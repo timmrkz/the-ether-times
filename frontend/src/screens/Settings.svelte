@@ -391,6 +391,7 @@
             options={themes}
             label="Theme"
             title="Light, dark, or as the system is"
+            align="right"
             fit
             onpick={(v) => {
               theme = v as Theme;
@@ -532,6 +533,15 @@
   }
 
   .act {
+    flex: none;
+  }
+
+  /* A list at the end of a row is as wide as what it says, see fit in
+     Pick, and hangs from the card's right edge, the way the models' lists
+     do in ModelCard.svelte. As wide as the row, the theme's list ran
+     across the whole card under the word Theme. */
+  .card :global(button.pick) {
+    width: max-content;
     flex: none;
   }
 
