@@ -9,8 +9,7 @@ import (
 
 // The log says whether the page updates at the screen's own rate, and a
 // page left at about 60 is a warning, since the video preview then cannot
-// play a video of 25 frames a second evenly on a screen of 120 Hz, issue
-// #251.
+// play a video of 25 frames a second evenly on a screen of 120 Hz.
 func TestTheLogSaysWhetherThePageUpdatesAtTheScreensRate(t *testing.T) {
 	cases := []struct {
 		done  int
@@ -31,7 +30,7 @@ func TestTheLogSaysWhetherThePageUpdatesAtTheScreensRate(t *testing.T) {
 }
 
 // The log says whether the web view still paints white behind the page,
-// which a resize shows as a white strip under the app, issue #1093, and a
+// which a resize shows as a white strip under the app, and a
 // web view that still does is a warning.
 func TestTheLogSaysWhetherTheWebViewPaintsWhiteBehindThePage(t *testing.T) {
 	cases := []struct {

@@ -117,7 +117,7 @@ func TestTheWindowIsToldOnlyWhatChanged(t *testing.T) {
 
 // Each window has a title bar of its own. With the app's window in
 // fullscreen, the report window beside it still has its buttons, and its
-// name stays clear of them. Found in the review of #217, where the report
+// name stays clear of them. Found in a review, where the report
 // window followed the app's window.
 func TestEachWindowHasATitleBarOfItsOwn(t *testing.T) {
 	t.Parallel()
@@ -140,8 +140,8 @@ func TestEachWindowHasATitleBarOfItsOwn(t *testing.T) {
 
 // A report says what macOS answered about the title bar, in points with
 // their fractions and with the close button's frame, and what the
-// interface was told, once for each change. The frame is what #399 was
-// read from. It reads what the package's log wrote, so it runs alone.
+// interface was told, once for each change. A misplaced title was
+// once found from the frame. It reads what the package's log wrote, so it runs alone.
 func TestTheLogSaysWhatMacOSAnswered(t *testing.T) {
 	_, read := testLog(t)
 	answer := chromeRaw{bar: 29.5, left: 12, right: 72, closeTop: 6, closeBottom: 22}

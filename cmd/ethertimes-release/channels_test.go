@@ -38,7 +38,7 @@ func TestTheChannelListIsWrittenFromWhatGitHubSays(t *testing.T) {
 		ended: []endedPull{{number: 9, merged: true}, {number: 6, merged: false}},
 		runs: map[string][2]string{
 			head7: {"in_progress", ""},
-			// main's newest build failed, so none is coming, #840.
+			// main's newest build failed, so none is coming.
 			mainHead: {"completed", "failure"},
 		},
 	}
@@ -132,8 +132,8 @@ type pullsDown struct{ *fakeGitHub }
 func (pullsDown) pulls() ([]pull, error) { return nil, errDown }
 
 // A signed build goes up before its entry, so no app is offered a build
-// it cannot download yet, #420, and a pull request's commit is marked the
-// moment its entry is up, #839.
+// it cannot download yet, and a pull request's commit is marked the
+// moment its entry is up.
 //
 // On the real disk: the release tool reads the zip and the entry from files.
 func TestAPublishedBuildIsMarkedOnceItsEntryIsUp(t *testing.T) {

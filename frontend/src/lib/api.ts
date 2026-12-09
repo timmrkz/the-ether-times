@@ -83,7 +83,7 @@ export interface LogStatus {
 }
 
 // A toast the app showed, read back from its log: when, in ms since
-// 1970, the video it was about and its words. Issue #421.
+// 1970, the video it was about and its words.
 export interface LoggedToast {
   at: number;
   video?: string;
@@ -583,7 +583,7 @@ export interface UpdateState {
   written: number;
   total: number;
   // What went wrong in a person's words, with what to do, and what the
-  // system said, as it said it, for a report. Issue #417.
+  // system said, as it said it, for a report.
   problem: string;
   detail: string;
 }

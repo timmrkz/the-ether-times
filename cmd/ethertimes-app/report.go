@@ -24,7 +24,7 @@ import (
 // with what they say happened, the app's log and what we need to read it.
 // It never holds a video, its transcript or its captions, and paths under
 // the home folder are written as ~, so the Mac's user name does not
-// travel. Bugs in the sidebar, plan rows 2.188 and 2.244, bugs.go and
+// travel. Bugs in the sidebar, bugs.go and
 // docs/LOGGING.md.
 
 // What the person may write, a few pages at most.

@@ -2,8 +2,7 @@
 // the app that is not a video, a call to the Go side that failed with no
 // row or card of its own, a file Report a Problem turns away. Each is a
 // toast, a note that lies over the app in its top right corner and moves
-// nothing under it. Issue #327, and Toasts.svelte, the one place they
-// are drawn.
+// nothing under it. Toasts.svelte is the one place they are drawn.
 //
 // Each time something goes wrong is a toast of its own, the way macOS
 // stacks its notes: the newest comes in on top and pushes the others
@@ -27,7 +26,7 @@ export type Toast = {
   // The video it is about, if it is about one.
   video?: string;
   // Whether it offers to be reported: a failure the person cannot put
-  // right by themselves, issue #311.
+  // right by themselves.
   report?: boolean;
 };
 

@@ -87,7 +87,6 @@ describe("toasts", () => {
   });
 
   // Settings lists the last toasts again, with the video each was about.
-  // Issue #421.
   test("a toast is in the log with its words and its video", () => {
     toasts.say("/v.mp4", "  The file notes.pdf is no video.  ", { video: "/v.mp4" });
     expect(logged).toEqual(["[toast] The file notes.pdf is no video."]);

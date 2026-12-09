@@ -214,7 +214,7 @@ func main() {
 
 // recovered fails a request of the window that panics, and only that
 // request. Wails serves each on a goroutine of its own with no recover,
-// so a panic in one ended the whole app, Frame Fairy's issue #604.
+// so a panic in one ended the whole app, Frame Fairy's.
 func recovered(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {

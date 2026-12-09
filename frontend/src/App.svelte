@@ -83,7 +83,7 @@
 
   // The sidebar opens when the hand moves the pointer onto it, and for
   // nothing else. Tim had the pointer on the sidebar, swiped up for
-  // Mission Control, and saw it open and close over and over until he
+  // Mission Control, and saw it open and close over and over until they
   // clicked back into the app. WebKit hands on every mouse entered and
   // exited macOS sends as a move of the pointer, and a sidebar that opens
   // and closes under a still pointer can have the system send another, so
@@ -91,7 +91,7 @@
   // where the move before them did. A move is the hand's when it lands
   // somewhere else, which every engine can tell. The movement a move
   // reports cannot be relied on for it: the moves of Playwright's WebKit
-  // report none, and the sidebar never opened there (#380). MDN gives the
+  // report none, and the sidebar never opened there. MDN gives the
   // same advice. Only the very first move is taken as it comes, since
   // the pointer had no place before it to have moved from. And the sidebar
   // only answers the pointer while the app is in front, the way the Mac's
@@ -127,7 +127,7 @@
   // which is a leave to nothing. A leave to somewhere in the app with no
   // move is no hand: WebKit sends one when what lies under a still
   // pointer changes, and Tim's logs showed the sidebar opened by the
-  // pointer closing again within 100 ms one time in three, #540. A leave
+  // pointer closing again within 100 ms one time in three. A leave
   // made by the hand comes with its move, which closes the sidebar in the
   // same task. A leave at a point outside the app is leaving it too,
   // whatever WebKit names as what the pointer went to.
@@ -189,7 +189,7 @@
   ] as const;
 
   // Where the app's updates stand, which the rail marks on Updates with
-  // the dot the Updates page's own mark makes, issue #406. See
+  // the dot the Updates page's own mark makes. See
   // docs/UPDATES.md.
   const update = $derived(updates.shown);
   const updateDot = $derived(railDot(update));

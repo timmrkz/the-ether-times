@@ -222,7 +222,7 @@ func TestASpeechLibraryNotCheckedIsRefused(t *testing.T) {
 // checked against its pin as a download is, and an archive the image
 // lacks fails the build with where to add it, rather than fetch it. The
 // build job fetched it from GitHub on every run, and a download that
-// failed failed a pull request for nothing in it, issue #1064.
+// failed failed a pull request for nothing in it.
 //
 // On the real disk: the image keeps the archive in a folder, and the
 // library lives in .build/speech between builds.

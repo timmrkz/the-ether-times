@@ -128,7 +128,7 @@ type trigger struct {
 // push found no pull request and the pull request had no build until its
 // next push. Building on the opening as well once built one commit twice
 // when Dependabot pushed and opened in the same second, and the second
-// build stopped the first, #642. So a push builds only for a pull request
+// build stopped the first. So a push builds only for a pull request
 // opened before it, and the opening builds the rest, the way Speaker
 // Trail decides it. Either is not built when its build is of the same
 // files, or it only changes what the app is not built from. Anything
@@ -282,7 +282,7 @@ func publishPlan(gh gitHub, run, branch, commit string) (plan, error) {
 // history holds it, or the history of the pull request's newest commit,
 // head. GitHub reports a tag pushed with the name main, or with a pull
 // request's branch, as a push to that branch, at any commit, so the
-// record of the run alone is not enough, #838.
+// record of the run alone is not enough.
 func held(gh gitHub, channel, commit, head string) error {
 	if channel == "main" {
 		var err error

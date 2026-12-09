@@ -18,7 +18,7 @@ import (
 // while WebKit counts a covered window as a hidden page, which keepDrawing
 // turns off. Tim saw part of the app flicker when Mission Control showed
 // it after a while behind other apps, and a glance in Mission Control is
-// a line here and a line a second or two later, #536.
+// a line here and a line a second or two later.
 type sight struct {
 	mu sync.Mutex
 	// Whether the window was out of sight at the last answer, and since
@@ -53,7 +53,7 @@ func (u cpuUse) since(before cpuUse) cpuUse {
 // sightChange is what one answer from macOS changed: whether the app came
 // back into sight, and for how long it was away when it did, with what
 // WebKit used while it was. That is what keeping a covered app drawn
-// costs, #536.
+// costs.
 type sightChange struct {
 	back bool
 	away time.Duration
@@ -134,7 +134,7 @@ const (
 // as a hidden page and stops drawing it, and Mission Control uncovering it
 // may then show the window before WebKit has drawn it again. That is the
 // likeliest cause of the flicker Tim saw, not proven, and this build is
-// the test of it, #536. What it costs while a covered app is busy is still
+// the test of it. What it costs while a covered app is busy is still
 // to be measured before it stays.
 //
 // It is done once the page is up, and again whenever it is loaded anew.

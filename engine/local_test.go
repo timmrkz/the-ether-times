@@ -63,7 +63,7 @@ func heardSaying() (*Machine, func() []string) {
 // "llama-server", with its process, at the level llama.cpp marks it with,
 // without the time it puts before it, and with the model's description
 // when the load fails. The error quotes its last lines, since a report of
-// a problem holds the log and nothing else, #664.
+// a problem holds the log and nothing else.
 //
 // On the real disk: the stand-in llama-server is a program that is run.
 func TestWhatTheServerSaysIsInTheLog(t *testing.T) {
@@ -183,7 +183,7 @@ func TestAServerThatWillNotStopIsKilledAtOnce(t *testing.T) {
 	up := make(chan time.Time)
 	close(up)
 	// The start ends on the server's word that it is listening, and never
-	// on a look of the clock, which here never comes, #550.
+	// on a look of the clock, which here never comes.
 	machine.llama.lookAgain = func(time.Duration) <-chan time.Time { return nil }
 	model := filepath.Join(t.TempDir(), "model.gguf")
 	if err := os.WriteFile(model, nil, 0o644); err != nil {
@@ -418,7 +418,7 @@ func TestTheServerIsHandedAKeyOfItsOwn(t *testing.T) {
 // The server keeps no copies of earlier prompts in ordinary memory. Left
 // to itself it keeps up to 8 GiB of them, one each time a search of the
 // next window starts, which the memory a model is judged by does not
-// count and nothing asks for again. Issue #433.
+// count and nothing asks for again.
 //
 // On the real disk: the stand-in llama-server is a program that is run, and its log is a file.
 func TestTheServerKeepsNoCopiesOfEarlierPrompts(t *testing.T) {

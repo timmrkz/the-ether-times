@@ -32,7 +32,7 @@ import (
 // fault on a customer's Mac is found by reading what happened, not by
 // asking them to try again. It is in the place Mac apps keep theirs, which
 // the Console app shows: ~/Library/Logs/The Ether Times/app.log. Elsewhere it
-// is in the user's cache folder. Plan rows 2.185 and 2.188, and the design
+// is in the user's cache folder. The design is
 // in docs/LOGGING.md.
 //
 // zerolog writes the lines, one JSON object each, and lumberjack keeps the
@@ -133,7 +133,7 @@ func (l *appLog) files() []string {
 
 // LogStatus is the app's log as Settings shows it: where the
 // file in use is, how many files there are with the older ones, and how
-// much they hold together. Plan row 2.245.
+// much they hold together.
 type LogStatus struct {
 	Path  string `json:"path"`
 	Files int    `json:"files"`
@@ -147,7 +147,7 @@ type LogStatus struct {
 // LoggedToast is a toast the app showed, read back from its log: when, in
 // ms since 1970, the video it was about, and its words. Settings shows
 // the last few, so a toast that ran out unread is not lost and can still
-// be reported. Issue #421.
+// be reported.
 type LoggedToast struct {
 	At    int64  `json:"at"`
 	Video string `json:"video,omitempty"`
@@ -297,7 +297,7 @@ func (l *appLog) watch(tell func(LogStatus), beat func() <-chan time.Time) {
 }
 
 // WatchAppLog says whether Settings is open, so the log it shows is sent
-// to it as lines are written, as the event applog. Issue #421.
+// to it as lines are written, as the event applog.
 func (s *EtherTimes) WatchAppLog(on bool) { theLog.settingsOpen(on) }
 
 // settingsOpen notes whether Settings is open. Opened, it is sent the log
@@ -369,7 +369,7 @@ func (s *EtherTimes) RemoveAppLog() (LogStatus, error) {
 // a line at its level, a detail at debug, and no progress. The engines that draw the captions, read the frames, measure
 // the loudness, probe a video, keep the model, check the setup and read a
 // recording all wrote to nothing before, so what the engine warned about
-// there never reached the log a report sends, issue #605. A caption file
+// there never reached the log a report sends. A caption file
 // without its pill was kept for the rest of a run with nothing to say why.
 func engineLog(from, path string) *runlog.Log {
 	log := runlog.New(io.Discard, false, false)
@@ -539,7 +539,7 @@ func (l *appLog) said(from, video string, pid int, level slog.Level, line string
 // by a library or by net/http, into the app's log as a warning, and where
 // it went before, the standard error or the file the checks from outside
 // read, see probe_outside.go. Only the standard error had it, which
-// nobody reads on a Mac app opened from Finder, issue #605. Our own code
+// nobody reads on a Mac app opened from Finder. Our own code
 // logs through theLog, see the lint in .golangci.yml.
 func (l *appLog) takeStandardLog() {
 	// The app's log has a field for the moment.

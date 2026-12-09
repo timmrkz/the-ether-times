@@ -8,7 +8,7 @@
 // run side by side and start programs all the time, so now and then a
 // stand-in was refused the first time it was run. That is how
 // TestTheSubtitleSyntaxIsFoundOnceForEveryEngine saw its ffmpeg asked once
-// and not twice, #410: the question for its filters was refused before the
+// and not twice: the question for its filters was refused before the
 // script ran.
 //
 // Write holds syscall.ForkLock for reading while the file is open. Every

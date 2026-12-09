@@ -16,8 +16,7 @@
   // the fill running down is its one movement. It slid in from the side
   // once, which across a tile read as a swipe to Tim, and in the clip list
   // slid in again every time its video was opened while it ran down,
-  // because an animation starts over whenever its element is shown again,
-  // issue #431.
+  // because an animation starts over whenever its element is shown again.
   let {
     drain,
     spent = 0,

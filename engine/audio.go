@@ -81,7 +81,7 @@ const SettleSamples = settlePause * frameSamples
 // without a pause before it is settled anyway, at its quietest moment
 // in its second half. Until then it is written down again on every pass,
 // and every pass may write it a little differently, so it is kept short:
-// at 20 s Tim watched words change well behind what he was saying.
+// at 20 s Tim watched words change well behind what they were saying.
 const dictateLongest = 12.0
 
 // Settled is where the words of a recording still being made can be
@@ -91,7 +91,7 @@ const dictateLongest = 12.0
 // is longer than dictateLongest and is cut at its quietest moment. What
 // counts as quiet is measured from the recording itself, a third of the
 // way up from its room noise to its voice, since every microphone and
-// every room is another level. Plan row 2.189.
+// every room is another level.
 func Settled(samples []float32) int {
 	frames := make([]float32, len(samples)/frameSamples)
 	if len(frames) == 0 {

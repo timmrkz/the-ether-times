@@ -57,7 +57,7 @@
   // What the system said copies with one click, so it can go into a
   // report or a message. The button says it copied in the same frame as
   // the click, and goes back a moment later, the way the key ID in the
-  // settings does. Issue #417.
+  // settings does.
   let copied = $state(false);
   let copyRefused = $state("");
   let copiedTimer: ReturnType<typeof setTimeout> | undefined;
@@ -255,7 +255,7 @@
                as it, the way a field and its button sit in the settings.
                Tim saw it as the reason itself, over three lines, and then
                the field under the words with Try again beside them both,
-               lined up with neither, issue #417. -->
+               lined up with neither. -->
           <div class="said">
             <div class="detail">
               <code class="selectable" title="What the system said">{detail}</code>

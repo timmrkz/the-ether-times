@@ -5,7 +5,7 @@ package main
 // and each commit of main it fails to merge into. GitHub sends no event
 // when a pull request starts to conflict, and runs no CI on one, so
 // without the comment nothing wakes the session that owns it. A comment
-// can get lost on its way to the session, #796, so the next push to main
+// can get lost on its way to the session, so the next push to main
 // that still leaves the pull request in conflict tells it again.
 //
 // After a push to main every open pull request into main is tried, and

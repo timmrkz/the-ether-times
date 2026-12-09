@@ -32,25 +32,25 @@
   // person says happened, the pictures they attach, and one button that
   // puts it on the Desktop with the app's log, as the one file they send
   // us. The Go side writes it and shows it in Finder, see report.go,
-  // bugs.go and docs/LOGGING.md. Plan rows 2.188 and 2.244. What is
+  // bugs.go and docs/LOGGING.md. What is
   // written and attached is a draft the Go side keeps until Report, so
   // closing the window loses nothing.
 
   let what = $state("");
   let making = $state(false);
   // Why a report could not be made, or pictures attached. It is a toast
-  // over the window, issue #327: beside the buttons it wrapped over
+  // over the window: beside the buttons it wrapped over
   // three lines and stood where nothing else was about it. Each time is
   // a toast of its own.
   const oops = (text: string) => toasts.say("report", text);
 
-  // Dictate, plan row 2.189: the words appear in the field while they
+  // Dictate: the words appear in the field while they
   // are said, where the cursor was, and the last of them change as more
   // is heard until a pause settles them. They can be corrected while the
   // person talks on. Enter, Escape or the button keeps all of it, written
   // in as one step Cmd+Z takes back. Escape removed it once, as on
   // claude.ai, and Tim lost a long report to an Escape meant for the app,
-  // with no Cmd+Z to bring it back, issue #355. On a Mac, Escape ends
+  // with no Cmd+Z to bring it back. On a Mac, Escape ends
   // Dictation and keeps what was said. The Go side records and writes
   // down, see listen.go.
   //
@@ -67,7 +67,7 @@
   let hearing = $state(false);
   // The last words of a dictation being written down, which Report
   // waits for, so Tab and Enter right after Enter make a report with
-  // them in it, issue #404.
+  // them in it.
   let writing: Promise<void> = Promise.resolve();
   // The recording in hand, and how many times the Go side was told to
   // settle or cut what it is hearing, see tell.
@@ -76,7 +76,7 @@
   // Which press of Dictate is the latest, and the last recording this
   // page finished with. While the Mac asks for the microphone, Stop
   // answers before Listen does, so a press of Dictate can still be
-  // waiting when the next one is made, issue #792. Only the latest press
+  // waiting when the next one is made. Only the latest press
   // takes Listen's answer, and nothing from a finished recording is
   // taken while the next one has no number yet.
   let presses = 0;
@@ -142,13 +142,13 @@
   const order = (id: string) => Number(id.slice(1)) || 0;
 
   // Whether there is nothing to report: no words and no pictures. Report
-  // and Clear are off then, issue #415. Words still being written down
+  // and Clear are off then. Words still being written down
   // after a dictation may be on their way, so Report waits for them
   // rather than being off.
   const nothing = $derived(!what.trim() && pictures.length === 0 && !hearing);
 
   // Clear empties the report, the words and every picture, once the box
-  // over the page has asked, issue #415. A report that turned out to be
+  // over the page has asked. A report that turned out to be
   // for nothing had to be emptied by hand, a picture at a time.
   let clearing = $state(false);
   // What the last Clear took, while Cmd+Z can still bring it back and
@@ -195,7 +195,7 @@
   // clears with a call of its own. Each waits for the one before to be
   // answered, or a Redo pressed while Undo was still putting pictures
   // back cleared between them, and the pictures put back after it stayed
-  // in the report with the words gone, issue #554.
+  // in the report with the words gone.
   let turn: Promise<void> = Promise.resolve();
 
   // Undo and Redo in the Edit menu, and the field's own Cmd+Z. After
@@ -290,7 +290,7 @@
   // home gives the focus back to the field when nothing has it, the way
   // a Mac app gives it back to where it was when a panel closes. A
   // button pressed with the mouse takes none in WebKit, so Attach left it
-  // on nothing, and with it the keys: Tim attached a recording while he
+  // on nothing, and with it the keys: Tim attached a recording while they
   // dictated, ended with Escape, and Tab and the arrows did nothing (30
   // October).
   function home() {
@@ -369,7 +369,7 @@
   // rest, see lib/spring.ts. A bounce of 0.5 in 0.25 s, a little past
   // what Apple calls as bouncy as an interface goes, and quick: followed
   // like a meter's needle, with none, it looked stiff, and on a spring of
-  // 0.4 in 0.4 s Tim still saw it slow and hardly bouncing (#739). It
+  // 0.4 in 0.4 s Tim still saw it slow and hardly bouncing. It
   // reaches nine tenths of a reading in about 0.1 s, the time between two.
   // It is worked out every frame, so it moves between readings rather
   // than jumping to them, and it is written straight to the icon as a
@@ -433,7 +433,7 @@
   // was before the key or the edit, even when the browser scrolled it
   // there itself: WebKit reveals the cursor as it makes an edit, before
   // the page hears of it, and a new line at the foot of the field was
-  // left drawn on the line it left in Playwright's WebKit (#380).
+  // left drawn on the line it left in Playwright's WebKit.
   function scroll(top: number, from = field.scrollTop) {
     if (top !== field.scrollTop) field.scrollTop = top;
     if (top === from || redrawing) return;
@@ -687,7 +687,7 @@
   }
 
   // Tab goes from the field to Report, then through the pictures and
-  // back to the field, and Shift+Tab the other way, issue #404. Tim ends
+  // back to the field, and Shift+Tab the other way. Tim ends
   // a dictation with Enter and makes the report with Tab and Enter. macOS
   // only tabs between buttons when full keyboard access is on, so WebKit
   // passed over Report to the first picture, or with none to nothing on
@@ -745,7 +745,7 @@
     note = "";
     // Pressed while the last words of a dictation are written down, it
     // shows it is making the report at once and waits for them, so they
-    // are in it, issue #404.
+    // are in it.
     if (hearing) log("report: Report waits for the last words of the dictation", { level: "info" });
     await writing;
     // Nothing was said after all, so there is nothing to report.
@@ -1007,7 +1007,7 @@
      little past that as it bounces, in a box of 28 px that never changes,
      so nothing in the row moves and the icon does not shift by a pixel as
      it grows. It went up to 28 px, nearly the button's 32, and Tim
-     wondered whether that was too large (#739). It is drawn at 28 px and scaled
+     wondered whether that was too large. It is drawn at 28 px and scaled
      down to rest, with a line as much thicker, so at rest it is the icon
      every other button has, and grown it is drawn from a picture at
      least as large as it is shown, never one blown up: WebKit draws a

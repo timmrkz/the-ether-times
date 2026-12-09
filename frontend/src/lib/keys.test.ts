@@ -11,7 +11,7 @@ describe("pressedAlone", () => {
     ["with Alt", { ...key, altKey: true }, false, false],
     ["held down, repeating", { ...key, repeat: true }, false, false],
     ["with shift", { ...key, shiftKey: true }, false, false],
-    // A French keyboard gives its digits only with shift, issue #539.
+    // A French keyboard gives its digits only with shift.
     ["with shift, where shift is let through", { ...key, shiftKey: true }, true, true],
     ["with shift and Cmd, where shift is let through", { ...key, shiftKey: true, metaKey: true }, true, false],
     ["held down with shift, where shift is let through", { ...key, shiftKey: true, repeat: true }, true, false],

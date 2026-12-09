@@ -1,6 +1,6 @@
 // A tall list in a scrolled column that builds the cards in view and a
 // screen either side at once, and the cards further ahead, over and
-// under, while the app is idle, issue #894. A scroll then mostly moves
+// under, while the app is idle. A scroll then mostly moves
 // through cards built already, the way it does through a list built
 // whole, and opening the list or typing in its search builds only what
 // is seen. Where the cards stand is lib/stack.ts.

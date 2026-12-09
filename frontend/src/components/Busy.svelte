@@ -73,7 +73,7 @@
   // runs out while another stands still. A search that stopped is removed
   // in its row and in each of its cards on the way at once, and its time
   // ran on in the cards while the hand rested on Put it back in the row,
-  // so the search went from under the hand, issue #431.
+  // so the search went from under the hand.
   //
   // Given seldom, the beam is not work at all but a mark on something
   // special, the key ID that was bought: the comet alone comes round once,
@@ -196,8 +196,7 @@
       // is told of it by events the browser makes up. They can name the
       // tile round the control, or say the pointer went off the app, for
       // the frame before it is seen on the control again. The time ran for
-      // that frame and stood a hair short of full on CI's Chromium
-      // (2.263). So the pointer is let go of only where the page finds
+      // that frame and stood a hair short of full on CI's Chromium. So the pointer is let go of only where the page finds
       // nothing of the control under it, and off the app only once no
       // over has said otherwise for two frames. An over on the tile with
       // the control under the pointer says otherwise too: WebKit, which

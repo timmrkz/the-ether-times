@@ -20,7 +20,7 @@
 #
 # A push to a pull request is built on the push, not on the pull request's
 # synchronize. GitHub runs no pull_request workflow while a pull request is
-# in conflict with main, and a commit pushed to #35 in that state got no
+# in conflict with main, and a commit pushed to a pull request in that state got no
 # build: the Updates page went on offering the one before as the newest.
 # GitHub runs push whatever the conflict, so every push to a branch of this
 # repository comes here, finds the branch's open pull request and builds
@@ -33,8 +33,8 @@
 # never by both: a push builds only for a pull request opened before it,
 # and the opening builds the rest. Dependabot pushes its branch and opens
 # its pull request in the same second, and when both built, the second
-# stopped the first and left a cancelled check on every update it opened,
-# #642. Now its opening alone builds. Speaker Trail decides it the same
+# stopped the first and left a cancelled check on every update it opened.
+# Now its opening alone builds. Speaker Trail decides it the same
 # way. A pull request opened in conflict with main waits for its next
 # push, since GitHub runs nothing for its opening. So does a commit
 # pushed in the same second as the opening but after it: the opening

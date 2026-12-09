@@ -12,7 +12,7 @@
 #
 # llama.cpp makes a build a day, so it counts as behind only once it is
 # LLAMA_SLACK builds back, about a month. Node is here too, since
-# Dependabot does not move it, #591, and so are golangci-lint and zizmor,
+# Dependabot does not move it, and so are golangci-lint and zizmor,
 # which make lint runs, and govulncheck and osv-scanner, which
 # security.yml runs: Dependabot moves none of them. The CI image carries
 # golangci-lint, zizmor and osv-scanner at these versions.

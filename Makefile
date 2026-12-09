@@ -473,7 +473,7 @@ interface:
 
 # Everything that reads the code without running it, over the whole tree,
 # the same here and in CI. gofmt and go vet. That ./... is our packages
-# and nothing the interface's packages carry, #471. That no Go test waits
+# and nothing the interface's packages carry. That no Go test waits
 # on the clock, see .golangci.yml. That no code only tests call is
 # outside the tests, read without them. Every script read by the shell its
 # first line names. And the tests of the repository's own rules,

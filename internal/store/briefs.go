@@ -58,7 +58,7 @@ type Story struct {
 	Support map[string]float64 `json:"support,omitempty"`
 	Rank    float64            `json:"rank,omitempty"`
 	// Default is what the votes decided, picked, open or left out, and
-	// State what Tim decided, empty while he has not.
+	// State what Tim decided, empty while they has not.
 	Default string  `json:"default,omitempty"`
 	State   string  `json:"state,omitempty"`
 	Drafts  []Draft `json:"drafts,omitempty"`

@@ -45,7 +45,7 @@ func TestTestsStayOffTheDisk(t *testing.T) {
 
 // Every program a test writes and runs is written through standin.Write,
 // see internal/standin. Written another way, it can be refused as busy
-// while another test starts a program, #410. A file written or made with
+// while another test starts a program. A file written or made with
 // a mode that lets it run, or with a mode the check cannot read, is named
 // here.
 //

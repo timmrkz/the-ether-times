@@ -198,7 +198,7 @@ jobs:
 
       # What the build is a build of, from GitHub's record of the run and
       # not from anything the build wrote, and only a commit its channel's
-      # history holds, #838. See publishPlan in plan.go.
+      # history holds. See publishPlan in plan.go.
       - id: which
         name: What this is a build of
         env:
@@ -304,7 +304,7 @@ jobs:
           -version "$VERSION" -commit "$COMMIT" -url "$URL" -made "$MADE" -out "$RUNNER_TEMP/entry.json" -refusal "$RUNNER_TEMP/refused.txt"
 
       # The zip first and its entry after, and a pull request's commit
-      # marked ready the moment its entry is up, #839. See publish.go.
+      # marked ready the moment its entry is up. See publish.go.
       - if: steps.sign.outcome == 'success'
         name: Upload the build and its entry
         env:
@@ -318,8 +318,8 @@ jobs:
 
       # Whatever failed, the refusal of the check or the signer, or any
       # step on the way, says so on the commit that was built, where the
-      # pull request shows it, issue #369. The list reads it too: a commit
-      # marked so has no build coming, #840.
+      # pull request shows it. The list reads it too: a commit
+      # marked so has no build coming.
       - name: Say on the commit why it is not published
         if: failure()
         env:

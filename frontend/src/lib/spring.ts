@@ -3,7 +3,7 @@
 // to go, goes a little past it and settles, and a new place to go, given
 // while it moves, takes it from where it is with the speed it has, so it
 // never jumps. The dictation microphone hangs on one and is pulled to how
-// loud the voice is, issue #739. Followed like a meter's needle instead,
+// loud the voice is. Followed like a meter's needle instead,
 // up fast and down slowly with no bounce, Tim found it stiff.
 //
 // Apple turns the two into a spring of mass 1 with a stiffness of

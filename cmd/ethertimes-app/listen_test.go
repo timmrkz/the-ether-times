@@ -77,7 +77,7 @@ func listenTo(t *testing.T, samples []float32) *EtherTimes {
 	f.listening.mic = func() microphone { return &playingMicrophone{samples: samples} }
 	// A recording still being written down when the test ends wrote its
 	// last lines into a log whose folder was being removed, and on the
-	// Mac the removal then found the folder not empty, issue #441. So
+	// Mac the removal then found the folder not empty. So
 	// the test lets go of the log only once nothing of a recording runs.
 	t.Cleanup(func() {
 		f.CancelListening()
@@ -100,8 +100,7 @@ func bubbleLog(t *testing.T) func() []map[string]any {
 
 // What the person says into the microphone is written down by the speech
 // model and handed back, and the log says how long it was and how many
-// words, never what they were, under the act that started it. Plan row
-// 2.189.
+// words, never what they were, under the act that started it.
 func TestWhatIsSaidIsWrittenDown(t *testing.T) {
 	// Not parallel: bubbleLog points the program's one log at this test.
 	read := bubbleLog(t)
@@ -148,7 +147,7 @@ func (brokenMicrophone) chime([]float32) <-chan bool { return playedAtOnce() }
 
 // The button can be pressed again and again, from a window that sends its
 // calls without waiting: every recording ends with words or nothing, never
-// a hang, a panic or a race. Plan row 2.189.
+// a hang, a panic or a race.
 func TestListeningAtOnce(t *testing.T) {
 	// Not parallel: bubbleLog points the program's one log at this test.
 	bubbleLog(t)
@@ -277,7 +276,6 @@ func awaitTold(t *testing.T, told chan Dictation, ok func(Dictation) bool) Dicta
 // does it: what follows the last pause is heard again and again as it
 // grows, and what came before it is settled and never changes again.
 // Stopping gives every piece, the last included. Tim asked for it.
-// Plan row 2.189.
 func TestWordsAppearWhileTheyAreSaid(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -306,7 +304,7 @@ func TestWordsAppearWhileTheyAreSaid(t *testing.T) {
 }
 
 // Dropping a recording drops what was said: the recording ends at once, the window is
-// told nothing more about it, and nothing is left to stop. Plan row 2.189.
+// told nothing more about it, and nothing is left to stop.
 func TestDroppingARecording(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -372,8 +370,8 @@ func (m *askingMicrophone) on() bool {
 // microphone is still starting, without waiting for it, and the
 // microphone is stopped as soon as it has started. Tim pressed Dictate,
 // the Mac asked whether the app may use the microphone, and Report
-// waited 45 s for the answer while nothing he clicked did anything,
-// #792. A test that waits here for good is ended by go test's -timeout.
+// waited 45 s for the answer while nothing they clicked did anything.
+// A test that waits here for good is ended by go test's -timeout.
 func TestEndingARecordingWhileTheMicrophoneStarts(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -444,7 +442,7 @@ func TestAMicrophoneThatCannotStart(t *testing.T) {
 
 // A speech model that cannot load ends the recording while the person is
 // still talking, and says why, rather than letting them talk on for
-// nothing. Plan row 2.189.
+// nothing.
 func TestListeningSaysAtOnceWhenTheSpeechModelFails(t *testing.T) {
 	// Not parallel: bubbleLog points the program's one log at this test.
 	bubbleLog(t)
@@ -497,7 +495,7 @@ func (sentences) Close() {}
 // A pause settles the words before it, but they are written down with
 // what was said around them, so a pause in the middle of a sentence gives
 // it no full stop and the words after it no capital. Tim got "there
-// should be some text. written right in front of me." Plan row 2.189.
+// should be some text. written right in front of me."
 func TestAPauseIsNoFullStop(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -594,7 +592,7 @@ func dictatingTo(t *testing.T, v *voices, set ...func(*listening)) (*EtherTimes,
 	// next one starts. Both read the same beats, and one that was still
 	// loading the speech model could take the test's pass in its last
 	// select and say it passed, so the new one never heard it and the
-	// test waited for good, in the macos job of #634.
+	// test waited for good, in a macos job.
 	f.CancelListening()
 	f.listening.running.Wait()
 	if _, err := f.Listen(); err != nil {
@@ -630,7 +628,7 @@ func room(t *testing.T, mic *talkingMicrophone) {
 // was said, while the room goes on sending its noise, and so does one
 // that has reached the longest a recording can be, rather than going on
 // listening and hearing nothing, which is what Tim found after ten
-// minutes. Stop pressed after that gives the same, once. Plan row 2.189.
+// minutes. Stop pressed after that gives the same, once.
 //
 // The bubble's clock is fake, so the quiet passes the moment everything
 // waits on it, on any machine. It is three passes long rather than two
@@ -674,7 +672,7 @@ func TestListeningStopsByItself(t *testing.T) {
 
 // Stop pressed while a recording that stopped by itself is still being
 // written down waits for it and gives every word, rather than nothing.
-// The review of #190 found the last piece lost that way. Plan row 2.189.
+// A review found the last piece lost that way.
 //
 // In the bubble the quiet of two minutes passes on a fake clock, and
 // synctest.Wait says when Stop is waiting for the words.
@@ -716,7 +714,7 @@ func TestStopWhileItStopsByItself(t *testing.T) {
 // A microphone that hands over nothing but zeros is said while it
 // records, so a Mac that may not use it says so before the person has
 // talked for minutes, and once it hears the room the window is told that
-// too. The review of #190 asked for it. Plan row 2.189.
+// too. A review asked for it.
 func TestAMicrophoneThatHearsNothingIsSaidAtOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -735,7 +733,7 @@ func TestAMicrophoneThatHearsNothingIsSaidAtOnce(t *testing.T) {
 // A click in the words still being heard settles them there and then,
 // as the window shows them, so the cursor can go in and they can be
 // corrected while the person talks on, and what follows is heard from
-// where they ended. Tim could not click into them. Plan row 2.189.
+// where they ended. Tim could not click into them.
 func TestClickingWhatIsHeardSettlesIt(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -762,7 +760,6 @@ func TestClickingWhatIsHeardSettlesIt(t *testing.T) {
 // The words the window settles may have been settled in part on the Go
 // side since it showed them, at a pause. The window's piece takes the
 // place of that one, which it holds, so nothing is written twice.
-// Plan row 2.189.
 func TestClickingWhatWasHeardBeforeAPause(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -787,7 +784,7 @@ func TestClickingWhatWasHeardBeforeAPause(t *testing.T) {
 // it was typed. What was said before it is the next piece, though the
 // speech model had not heard it yet, and what is said after it is heard
 // on its own. Tim said a lot quickly and pressed Shift+Enter, and the
-// words written down after went below the new line, issue #573.
+// words written down after went below the new line.
 func TestANewLineCutsWhatWasSaidWhereItWasTyped(t *testing.T) {
 	t.Parallel()
 	levels, passes := make(chan time.Time), make(chan time.Time)
@@ -825,7 +822,7 @@ func TestANewLineCutsWhatWasSaidWhereItWasTyped(t *testing.T) {
 // A cut after a piece settled at a pause writes down only what was said
 // since that piece, and a second cut after a moment nobody spoke in makes
 // an empty piece without asking the speech model, which on a slow
-// machine would hold up every answer after it. The review of #574 found
+// machine would hold up every answer after it. A review found
 // the pieces' ends unread by any test.
 func TestACutAfterAPauseHoldsOnlyWhatFollowedIt(t *testing.T) {
 	t.Parallel()
@@ -874,7 +871,7 @@ func TestACutAfterAPauseHoldsOnlyWhatFollowedIt(t *testing.T) {
 	}
 }
 
-// Tim, 29 October: while he said nothing, words came and the words before
+// Tim, 29 October: while they said nothing, words came and the words before
 // them changed. Nothing changes in a silence: what was said is settled
 // once by the pause after it, and from then on the passes ask the speech
 // model nothing and tell the window nothing, until somebody speaks again.
@@ -920,8 +917,8 @@ func TestSilenceChangesNothing(t *testing.T) {
 // A machine whose speech model is slower than the words should appear is
 // said in the log once, and the line at the end says how many passes
 // there were and how long the slowest took, so a report from a slower
-// machine shows why the words fell behind. The review of #190 asked for
-// it. Plan row 2.189.
+// machine shows why the words fell behind. A review asked for
+// it.
 //
 // Each pass takes three times listenEvery on the fake clock of a
 // testing/synctest bubble, so the speech model is slower than the words on
@@ -969,7 +966,6 @@ func TestASlowSpeechModelIsSaidOnce(t *testing.T) {
 
 // The window is told how loud the microphone is, a few times a second, so
 // the button can move with the voice and the person sees they are heard.
-// Plan row 2.189.
 //
 // The bubble's clock is fake, so each piece said is followed by exactly
 // one tenth of a second in which the window is told once.
@@ -1012,8 +1008,7 @@ func TestTheMicrophoneSaysHowLoud(t *testing.T) {
 // on each level beat and writes down what is said on each pass beat, and
 // says once each reading and each pass is over, after it told the window
 // what it found.
-// The bridge hands them, so a walk hears a recording at its own pace,
-// #551.
+// The bridge hands them, so a walk hears a recording at its own pace.
 func TestARecordingRunsOnTheBeatsItIsHanded(t *testing.T) {
 	t.Parallel()
 	levels, passes := make(chan time.Time), make(chan time.Time)
@@ -1061,9 +1056,8 @@ func TestARecordingRunsOnTheBeatsItIsHanded(t *testing.T) {
 }
 
 // A recording goes with the report window it was started in. Tim closed
-// the window with Cmd+W while he talked, the recording ran on, and the
-// next window took it up again with every word he had said. Plan row
-// 2.244.
+// the window with Cmd+W while they talked, the recording ran on, and the
+// next window took it up again with every word they had said.
 func TestClosingTheReportWindowDropsTheRecording(t *testing.T) {
 	// Not parallel: bubbleLog points the program's one log at this test.
 	read := bubbleLog(t)
@@ -1096,7 +1090,6 @@ func TestClosingTheReportWindowDropsTheRecording(t *testing.T) {
 // A recording nobody spoke into is written down as nothing, though the
 // speech model hears words in the hum of a room. Tim pressed Dictate and
 // Stop a few times in a row, said nothing, and was given "yeah yeah".
-// Plan row 2.244.
 func TestNobodySpeakingIsWrittenDownAsNothing(t *testing.T) {
 	// Not parallel: bubbleLog points the program's one log at this test.
 	read := bubbleLog(t)

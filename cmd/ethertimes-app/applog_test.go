@@ -85,7 +85,7 @@ func has(t *testing.T, line map[string]any, want map[string]any) {
 // the window said it, with its level, the video it is about and the run
 // of the app, with what one call may write held to a few hundred lines.
 // Several windows' calls at once keep their lines whole. A trace line is
-// kept in memory, not in the file. Plan rows 2.185 and 2.188.
+// kept in memory, not in the file.
 func TestSaidWritesTheAppLog(t *testing.T) {
 	_, read := testLog(t)
 
@@ -134,7 +134,7 @@ func TestSaidWritesTheAppLog(t *testing.T) {
 }
 
 // Wails's own lines go into the same file, from info up, since its debug
-// lines are one for every request the window makes. Plan row 2.188.
+// lines are one for every request the window makes.
 func TestWailsWritesTheAppLog(t *testing.T) {
 	_, read := testLog(t)
 	wails := theLog.slog("wails", zerolog.InfoLevel)
@@ -153,7 +153,7 @@ func TestWailsWritesTheAppLog(t *testing.T) {
 // A line said through slog goes the way every other line goes: the file
 // it lands in tells Settings that it grew, and a trace line is kept in
 // memory, not in the file. It went straight to the file before, so
-// Settings did not hear of Wails's lines, issue #858.
+// Settings did not hear of Wails's lines.
 //
 // On the real disk: lumberjack writes the log and knows only the disk.
 func TestALineSaidThroughSlogGoesTheWayEveryLineGoes(t *testing.T) {
@@ -185,7 +185,7 @@ func TestALineSaidThroughSlogGoesTheWayEveryLineGoes(t *testing.T) {
 
 // The log keeps to its size: past 10 MB it starts a new file and keeps
 // the one before beside it, so it never fills the disk. Lines written
-// from many places at once while it does stay whole. Plan row 2.188.
+// from many places at once while it does stay whole.
 //
 // On the real disk: lumberjack starts a new file of the log on the disk.
 func TestTheLogKeepsToItsSize(t *testing.T) {
@@ -215,7 +215,7 @@ func TestTheLogKeepsToItsSize(t *testing.T) {
 }
 
 // The trace lines kept in memory are the last few thousand, oldest first,
-// and lines written from many places at once stay whole. Plan row 2.188.
+// and lines written from many places at once stay whole.
 func TestTheRecentTraceLinesAreTheLast(t *testing.T) {
 	testLog(t)
 	var wg sync.WaitGroup
@@ -247,7 +247,7 @@ func TestTheRecentTraceLinesAreTheLast(t *testing.T) {
 // the caption file has no pill above all, which went nowhere before,
 // found by the second review. The engines that read the frames, measure
 // the loudness, probe a video, keep the model, check the setup and read a
-// recording wrote to nothing too, issue #605.
+// recording wrote to nothing too.
 func TestAnEngineOutsideAJobWritesIntoTheAppsLog(t *testing.T) {
 	_, read := testLog(t)
 	log := engineLog("captions", "/videos/start.mp4")
@@ -271,7 +271,7 @@ func TestAnEngineOutsideAJobWritesIntoTheAppsLog(t *testing.T) {
 
 // What a library or net/http says through the standard library's log
 // goes into the app's log as a warning. It went to the standard error,
-// which nobody reads on a Mac app opened from Finder, issue #605.
+// which nobody reads on a Mac app opened from Finder.
 //
 // Not parallel: it points the process's standard log at the app's log.
 // On the real disk: lumberjack writes the log and knows only the disk.
@@ -289,7 +289,7 @@ func TestTheStandardLogWritesIntoTheAppsLog(t *testing.T) {
 }
 
 // A panic Wails catches goes into the app's log with its stack, and the
-// app goes on. Wails' own handler ended the app, issue #604.
+// app goes on. Wails' own handler ended the app.
 //
 // On the real disk: lumberjack writes the log and knows only the disk.
 func TestAPanicWailsCatchesIsInTheAppsLog(t *testing.T) {
@@ -303,7 +303,6 @@ func TestAPanicWailsCatchesIsInTheAppsLog(t *testing.T) {
 // Settings, Advanced shows the app's log, its files with the older ones,
 // their size and their lines, and removes them all, and nothing else in
 // their folder. The next line starts a new log, which says what went.
-// Plan row 2.245.
 //
 // On the real disk: lumberjack writes the log and knows only the disk.
 func TestTheLogCanBeRemovedWhole(t *testing.T) {
@@ -366,7 +365,7 @@ func TestTheLogCanBeRemovedWhole(t *testing.T) {
 // back from its log, the older files too, with when each came and the
 // video it was about. A toast said again stands once, where it was said
 // last. A line that only names a toast, one from elsewhere and one cut off
-// are no toasts. Removing the log takes them away too. Issue #421.
+// are no toasts. Removing the log takes them away too.
 //
 // On the real disk: lumberjack writes the log and knows only the disk.
 func TestSettingsShowsTheLastToasts(t *testing.T) {
@@ -450,7 +449,7 @@ func (l *appLog) toast(text string) {
 // without a reload: the log as it stands when it opens, then the toasts
 // that came and the lines counted, once a beat however many lines come
 // in it, the same as read afresh. A log turned over is a new file of the
-// same name, and is counted as one. Issue #421.
+// same name, and is counted as one.
 //
 // The watch runs on its own goroutine, and may take the signal of a line
 // written before Settings opened only after it opened. Either way

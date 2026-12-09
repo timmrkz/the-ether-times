@@ -117,7 +117,7 @@ static int drawingKeep(void *nsWindow) {
 // its own. WebKit draws the page a frame or more after the window has
 // changed size, and until then the web view showed its own white where
 // the page was not drawn yet: a white strip under the app, coming and
-// going while the window was resized, issue #1093. Without it the
+// going while the window was resized. Without it the
 // window's own colour shows there, which is the app's dark. The key is
 // drawsBackground, a property WebKit has had since WebKit1 but not
 // Apple's public API, the same Wails sets for a transparent window.

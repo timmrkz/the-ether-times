@@ -9,7 +9,7 @@ import "unsafe"
 func refreshFree(unsafe.Pointer) refreshRaw { return refreshRaw{done: refreshNotHeld} }
 
 // drawingKeep does nothing away from macOS. Whether WebView2 and WebKitGTK
-// stop drawing a window another covers was not looked at, see #536.
+// stop drawing a window another covers was not looked at.
 func drawingKeep(unsafe.Pointer) int { return drawingNotDropped }
 
 // backgroundOff does nothing away from macOS, where the white strip under

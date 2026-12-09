@@ -19,7 +19,7 @@ import (
 // ended says whether the build of a commit ended without a build to
 // update to, and why: it failed, it was cancelled, or its publishing
 // failed and marked the commit. Then no build is coming until the next
-// push, and the list must not say one is, #840. Every doubt answers that
+// push, and the list must not say one is. Every doubt answers that
 // one is still coming, which is how it was before.
 func ended(gh gitHub, commit string) (bool, string) {
 	state, err := gh.ready(commit)
@@ -181,7 +181,7 @@ func writeChannels(gh gitHub, t trees, public ed25519.PublicKey, now time.Time, 
 			// The entry of a pull request that is not open any more goes.
 			// GitHub runs nothing for one closed while it conflicts with
 			// main, so it kept its entry for good, and the app went on
-			// offering it, #24.
+			// offering it.
 			if !open {
 				fmt.Fprintf(log, "taking away the entry of %s, which is not open\n", channel)
 				if err := gh.remove(a); err != nil {

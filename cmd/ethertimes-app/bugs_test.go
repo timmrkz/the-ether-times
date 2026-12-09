@@ -34,7 +34,7 @@ import (
 // Bugs in the sidebar opens one report window. Asked again while it is
 // open, it brings that window forward rather than making a second, and
 // once the window is gone the next ask makes a new one. The app's window
-// is told each time the report window opens and closes. Plan row 2.244.
+// is told each time the report window opens and closes.
 func TestBugsOpensOneReportWindow(t *testing.T) {
 	r := newReporting(engine.NewMachine(afero.NewMemMapFs()), "/config/report")
 	made, fronted, shut := 0, 0, 0
@@ -75,7 +75,7 @@ func TestBugsOpensOneReportWindow(t *testing.T) {
 }
 
 // Two quick clicks on Bugs are two calls at once, each on a goroutine of
-// its own, and still make one window. Found in the review of #217. The
+// its own, and still make one window. Found in a review. The
 // second click comes while the first is still making its window, which
 // waits until that click has had its answer.
 func TestTwoQuickClicksOnBugsMakeOneWindow(t *testing.T) {
@@ -108,7 +108,7 @@ func TestTwoQuickClicksOnBugsMakeOneWindow(t *testing.T) {
 
 // A window gone before it was made, closed at once, is not taken for open,
 // or Bugs would bring forward a window that is not there and nothing would
-// open until the app started again. Found in the review of #217.
+// open until the app started again. Found in a review.
 func TestAWindowGoneBeforeItWasMadeIsNotOpen(t *testing.T) {
 	r := newReporting(engine.NewMachine(afero.NewMemMapFs()), "/config/report")
 	made := 0
@@ -137,7 +137,7 @@ func TestAWindowGoneBeforeItWasMadeIsNotOpen(t *testing.T) {
 
 // Pictures are decoded before the draft is taken, so while ten are being
 // read, Bugs, the window closing and the text being kept wait for none of
-// them. Found in the review of #217. It holds a decode with the report's
+// them. Found in a review. It holds a decode with the report's
 // decoding.
 func TestNothingWaitsOnAPictureBeingDecoded(t *testing.T) {
 	t.Parallel()
@@ -167,8 +167,8 @@ func TestNothingWaitsOnAPictureBeingDecoded(t *testing.T) {
 }
 
 // A picture dropped or pasted while a report is being made goes into
-// none, and is the start of the next report rather than lost. Found in the
-// review of #217.
+// none, and is the start of the next report rather than lost. Found in a
+// review.
 func TestAPictureAttachedWhileAReportIsMadeIsKept(t *testing.T) {
 	r := newReporting(engine.NewMachine(afero.NewMemMapFs()), "/config/report")
 	s := &EtherTimes{report: r}
@@ -187,7 +187,7 @@ func TestAPictureAttachedWhileAReportIsMadeIsKept(t *testing.T) {
 }
 
 // Text is cut between two letters, never in the middle of one, when it is
-// kept, read again and put in a report. Found in the review of #217.
+// kept, read again and put in a report. Found in a review.
 func TestTextIsCutBetweenLetters(t *testing.T) {
 	files := afero.NewMemMapFs()
 	s := &EtherTimes{report: newReporting(engine.NewMachine(files), "/config/report")}
@@ -437,7 +437,7 @@ func TestPicturesPickedAreReadFromWhereTheyAre(t *testing.T) {
 
 // Clear empties the draft, the text and every picture, removed ones too.
 // Its pictures can be put back, the way Cmd+Z does it, and after a
-// restart the app's copies are gone and the draft stays empty. Issue #415.
+// restart the app's copies are gone and the draft stays empty.
 func TestClearEmptiesTheDraft(t *testing.T) {
 	files := afero.NewMemMapFs()
 	s := &EtherTimes{report: newReporting(engine.NewMachine(files), "/config/report")}
@@ -474,7 +474,7 @@ func TestClearEmptiesTheDraft(t *testing.T) {
 
 // Clear while pictures are dropped and text is typed, from several at
 // once: none of it races, and every picture the draft ends with still
-// has its file. Issue #415.
+// has its file.
 func TestClearWhileTheDraftChanges(t *testing.T) {
 	t.Parallel()
 	files := afero.NewMemMapFs()
@@ -647,7 +647,7 @@ func chunk(kind string, data []byte) []byte {
 // The Report button of a toast opens Report a Problem with the toast's
 // words in its field, after what was written there. There is one report
 // at a time, so with the window open a click only brings it forward and
-// writes nothing into the report being written. Issues #311 and #421.
+// writes nothing into the report being written.
 func TestAToastsReportButtonWritesItsWordsInTheReport(t *testing.T) {
 	files := afero.NewMemMapFs()
 	r := newReporting(engine.NewMachine(files), "/config/report")
@@ -734,7 +734,7 @@ func (h *heldWrite) Rename(from, to string) error {
 // here as it makes the folder, is let finish, whole, and a save after it
 // writes nothing, so no file is made in the folder while it is removed
 // and no draft lands in the next walk's.
-// Issue #632, where a draft written during the reset failed it with
+// A draft written during the reset failed it with
 // "directory not empty".
 func TestAnEndedReportWritesNothingMore(t *testing.T) {
 	files := afero.NewMemMapFs()

@@ -24,7 +24,7 @@ import (
 
 // Report a Problem's microphone: what the person says is recorded by the
 // app and written down by the speech model it already has, into the
-// report, where they correct it. Plan row 2.189, docs/LOGGING.md.
+// report, where they correct it. See docs/LOGGING.md.
 //
 // The app records, not the window. WKWebView on macOS asks for the
 // microphone in a box of its own on every launch, naming the page as
@@ -85,7 +85,7 @@ type listening struct {
 	still <-chan struct{}
 	// beats, when set, stands in for the two clocks of a recording, see
 	// listenBeats. The bridge sets it, so a walk hears a recording at its
-	// own pace rather than at the pace of the app's timers, #551.
+	// own pace rather than at the pace of the app's timers.
 	beats *listenBeats
 	// running is every goroutine a recording started, which goes on for a
 	// moment after the recording ends and may still write a line to the
@@ -115,12 +115,12 @@ type listenBeats struct {
 // listenQuiet is how long a recording goes on with no new words before it
 // stops by itself and keeps what was said. Tim left one running and came
 // back to find it had heard nothing for minutes. One minute is too short
-// to think about what to say next, he said, so it is two.
+// to think about what to say next, they said, so it is two.
 const listenQuiet = 2 * time.Minute
 
 // Loudness is how loud the microphone is, from 0 for a quiet room to 1
 // for a raised voice, told to the window ten times a second while it
-// records, so the button can move with the voice. Plan row 2.189.
+// records, so the button can move with the voice.
 type Loudness struct {
 	Recording int     `json:"recording"`
 	Level     float64 `json:"level"`
@@ -135,7 +135,7 @@ const listenEvery = 400 * time.Millisecond
 // every piece written down for good so far, in order, and Hearing is what
 // follows them, written down again on every pass as more of it is heard.
 // Every message carries all the pieces, because an event the window
-// misses is gone, so a missed one costs a piece nothing. Plan row 2.189.
+// misses is gone, so a missed one costs a piece nothing.
 type Dictation struct {
 	Recording int      `json:"recording"`
 	Said      []string `json:"said"`
@@ -198,7 +198,7 @@ type recording struct {
 	// recording asked it to stop, both behind mu, so whichever comes
 	// second stops it. A recording can end while its microphone still
 	// starts: on a Mac the first start waits for the person to answer
-	// whether the app may use it, #792.
+	// whether the app may use it.
 	// live is closed once the microphone is open and stays so.
 	// closed says the microphone was told to stop, after which what it
 	// hands over is not kept.
@@ -424,7 +424,7 @@ var errNoSpeechModel = errors.New(engine.NoSpeechModelSaid)
 // microphone starts outside the lock. On a Mac the first start waits
 // until the person answers whether the app may use the microphone, and
 // Tim's Mac asked for 45 s. Stop, Escape and Report waited on that lock
-// all the while, and the window took no clicks, #792. Now they end the
+// all the while, and the window took no clicks. Now they end the
 // recording while it starts, and the microphone stops as soon as it has
 // started.
 func (f *EtherTimes) Listen() (int, error) {
@@ -930,8 +930,8 @@ func (f *EtherTimes) SettleListening(recording, pieces int, text string) {
 // next piece, however much of it the speech model has written down by
 // then, and the window puts it in front of what was typed. Tim said a lot
 // quickly and pressed Shift+Enter, and the words the speech model wrote
-// down after that went below the new line, though he said them before
-// it, issues #573 and #584. A recording that is no longer in hand has
+// down after that went below the new line, though they said them before
+// it. A recording that is no longer in hand has
 // nothing to cut.
 func (f *EtherTimes) BreakListening(recording, pieces int) {
 	l := &f.listening
@@ -947,7 +947,7 @@ func (f *EtherTimes) BreakListening(recording, pieces int) {
 
 // CancelListening ends the recording and drops what was said, at once,
 // without waiting for the speech model, when Report a Problem goes while
-// it listens. Escape keeps what was said, issue #355.
+// it listens. Escape keeps what was said.
 func (f *EtherTimes) CancelListening() {
 	l := &f.listening
 	r, _ := l.take()
@@ -1048,7 +1048,7 @@ func (m *systemMicrophone) stop() {
 // chose for a recording, never their names, which often carry the name of
 // the person they belong to, see docs/LOGGING.md. Through Bluetooth
 // headphones the start sound of dictation was lost while the stop sound
-// came through, issue #1086. Headphones that record and play are one
+// came through. Headphones that record and play are one
 // device, and while they record they run at a low rate, 16 or 24 kHz.
 // It runs after Listen has answered, on a context of its own, and holds
 // audio, so it sets up nothing while the microphone or its speakers do.

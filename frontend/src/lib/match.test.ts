@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { matches } from "./match";
 
 // The search field over the Font list. Tim found it too strict, often
-// finding nothing, after letters from inside a word stopped counting (#349).
+// finding nothing, after letters from inside a word stopped counting.
 describe("matches", () => {
   it("finds a name by the letters that start its words", () => {
     expect(matches("American Typewriter", "amtyp")).toBe(true);

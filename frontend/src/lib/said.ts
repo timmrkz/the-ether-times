@@ -1,7 +1,7 @@
 // What the window says, written into the app's own log on the Go side,
 // ~/Library/Logs/The Ether Times/app.log on a Mac. The webview keeps its
 // console to itself, so without this a fault on a Mac the cloud cannot run
-// leaves nothing to read. Plan row 2.185, and the log of R.8.
+// leaves nothing to read.
 //
 // It says enough that a fault is found by reading it, not by asking the
 // person to try again: every step a video takes from its workspace opening
@@ -128,8 +128,7 @@ export function workspaces(): string {
 // the app take a moment to answer. So each act says how long it took
 // from the hand to the first frame drawn after it, and how much of that
 // the window was still busy with something else before it heard the act
-// at all, which tells work in the window from work it waits on. Plan row
-// 2.242.
+// at all, which tells work in the window from work it waits on.
 const SLOWLY = 150;
 
 function shown(what: string, e: Event) {

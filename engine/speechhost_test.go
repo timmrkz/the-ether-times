@@ -123,7 +123,7 @@ func TestTheSpeechModelIsSharedByHearingsAtOnce(t *testing.T) {
 // One speech model is in memory at a time, never two, the same as the
 // local model. A model kept while another hears gives way, and says it
 // loaded nothing: it loaded a second copy and threw it away, found by the
-// third review of #746. A hearing of another model waits for the one in
+// third review. A hearing of another model waits for the one in
 // use to be let go of, and then takes its place.
 func TestOneSpeechModelIsLoadedAtATime(t *testing.T) {
 	t.Parallel()

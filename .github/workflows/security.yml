@@ -111,8 +111,8 @@ jobs:
           node-version-file: .node-version
       # Everything, not only what ships: the build tools make the bundle
       # that does. Every warning fails, low ones too, but for the ones
-      # audit-ci.jsonc lets through by number and path, each with why,
-      # issue #579. audit-ci is IBM's, one of the interface's packages, so
+      # audit-ci.jsonc lets through by number and path, each with why.
+      # audit-ci is IBM's, one of the interface's packages, so
       # package-lock.json locks it with everything it brings. Installed
       # without running any package's scripts, since only audit-ci runs.
       - name: npm audit

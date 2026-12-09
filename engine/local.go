@@ -300,7 +300,7 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 		// saved is read again instead: a window searched again after
 		// another, and the transcript of a new video read ahead, when the
 		// read gave way to a search of another video. Both are rare, and
-		// a half hour window is read in about 30 seconds. Issue #433.
+		// a half hour window is read in about 30 seconds.
 		"--cache-ram", "0",
 		// Without the cache the server says at every start that it cannot
 		// keep idle slots in it, a warning about nothing.
@@ -383,7 +383,7 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 		// up, and a look every half second follows a server that says
 		// nothing, which no llama-server we know is. Waiting the half
 		// second before the first look was every stand-in server of the
-		// tests waiting for it, #550.
+		// tests waiting for it.
 		select {
 		case <-ctx.Done():
 			stop()

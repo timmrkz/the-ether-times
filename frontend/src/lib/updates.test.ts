@@ -29,7 +29,7 @@ const at = (u: Partial<UpdateState>): UpdateState => ({
 const inConflict = [{ id: "main" }, { id: "pr-400", conflict: true }] as UpdateState["channels"];
 
 // Tim followed a pull request that closed: the Updates page wore the
-// warning and the sidebar nothing, issue #406. Every mark the page shows
+// warning and the sidebar nothing. Every mark the page shows
 // gives the sidebar a dot in the page's colour, and only all well gives
 // none.
 describe("the dot on Updates in the sidebar", () => {

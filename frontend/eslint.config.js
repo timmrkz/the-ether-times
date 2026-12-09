@@ -6,7 +6,7 @@
 // walks, the probes in preview/, and the interface's
 // own tests, and has no rule about style. And the interface's scripts open
 // no microphone, camera or screen and read no clipboard by themselves,
-// issue #369, see What is never signed in docs/UPDATES.md. A component
+// see What is never signed in docs/UPDATES.md. A component
 // is not read, for ESLint here has no parser for Svelte, and there macOS
 // is the wall: the app gives no reason for the camera or the screen, so
 // they never open, and WebKit asks before a page reads the clipboard.

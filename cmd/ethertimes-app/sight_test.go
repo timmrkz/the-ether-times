@@ -13,7 +13,7 @@ import (
 // window the same twice is one. An app that starts in sight says nothing,
 // since it came back from nowhere. Coming back says what WebKit used while
 // the app was away, and nothing it cannot know: a process it does not
-// name, or one started again in between, #536.
+// name, or one started again in between.
 func TestTheLogSaysHowLongTheAppWasOutOfSight(t *testing.T) {
 	start := time.Date(2026, 10, 25, 13, 47, 46, 0, time.UTC)
 	unknown := cpuUse{web: -1, gpu: -1}
@@ -49,8 +49,8 @@ func TestTheLogSaysHowLongTheAppWasOutOfSight(t *testing.T) {
 }
 
 // The page kept drawn while the app is covered is said once in the log,
-// and a WebKit without the setting is a warning, since the test build of
-// #536 then tests nothing.
+// and a WebKit without the setting is a warning, since a test build
+// then tests nothing.
 func TestTheLogSaysWhetherThePageStaysDrawnWhileCovered(t *testing.T) {
 	cases := []struct {
 		done  int

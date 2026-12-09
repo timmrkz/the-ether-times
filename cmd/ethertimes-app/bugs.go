@@ -33,7 +33,7 @@ import (
 // through it in the app. What they write and the pictures they attach are
 // a draft, kept in the app's folder until a report is made from it, so
 // closing the window loses nothing, and neither does the app crashing,
-// which may be the problem being reported. Plan row 2.244 and
+// which may be the problem being reported. See
 // docs/LOGGING.md.
 
 // How many pictures and recordings a report takes, and how big a file each
@@ -164,10 +164,10 @@ func (s *EtherTimes) OpenReport(how string) {
 // before waits aside, and comes back when the window closes, while the
 // toast's report is let go, sent or not. Tim pressed Report on two toasts,
 // closed the window between them, and found both in one report, after
-// his own words. There is one report at a time: while the window is open,
+// their own words. There is one report at a time: while the window is open,
 // its Report buttons are greyed out, and a click that comes anyway only
 // brings the window forward and writes nothing into the report being
-// written. Issue #311, and Tim's asks of 13 November 2026.
+// written, as Tim asked on 13 November 2026.
 func (s *EtherTimes) ReportAbout(text string) {
 	if s.report == nil {
 		return
@@ -312,8 +312,8 @@ func (r *reporting) closed(which int, gone *bool) {
 	}
 	theLog.line(zerolog.InfoLevel, "report").Str("how", how).Msg("the report window closed")
 	// A recording is the window's, and goes with it. Tim closed the window
-	// with Cmd+W while he talked, and the recording ran on: the next
-	// window took it up again, and every word he had said came back grey
+	// with Cmd+W while they talked, and the recording ran on: the next
+	// window took it up again, and every word they had said came back grey
 	// into the text the draft had kept, with the cursor somewhere in it.
 	// What was written down is in the draft already.
 	if r.stop != nil {
@@ -466,7 +466,7 @@ func (s *EtherTimes) PutBackPicture(id string) ReportDraft {
 // recording, once Clear has asked first. The pictures are removed the way
 // the bin removes one, so Cmd+Z in the window puts them back with
 // PutBackPicture, and the app's copies go at the next start or the next
-// report. Never the files they were handed over from. Issue #415.
+// report. Never the files they were handed over from.
 func (s *EtherTimes) ClearReport() ReportDraft {
 	if s.report == nil {
 		return ReportDraft{Pictures: []ReportPicture{}}

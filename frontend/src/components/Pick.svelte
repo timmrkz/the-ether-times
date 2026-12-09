@@ -70,8 +70,8 @@
     // longest thing it could say. For a list that stands alone at the end
     // of a row, where nothing beside it moves when it changes width, and
     // whose longest name would leave the short ones in a wide empty box:
-    // the channel on the Updates page, where PR #175 sat in a box made for
-    // PR #20, conflicts.
+    // the channel on the Updates page, where one pull request's name sat in a
+    // box made for another's.
     fit = false,
     // A list long enough to search, which says this in its search field.
     // It is the same list with a field over its rows that narrows them as
@@ -243,11 +243,11 @@
 
   // A list that closes lets go of the keyboard, however it closed, so
   // nothing is left lit and the workspace has its keys again. Escape did
-  // this alone at first, issue #370: a plain list never takes the keyboard
+  // this alone at first: a plain list never takes the keyboard
   // from its trigger, and a list to search gives it back to the trigger
   // as it closes. A trigger left holding it after a pick took the letters
   // typed next as a pick of its own, so R changed the caption face, and
-  // the space bar opened the list instead of playing, issue #876. A field
+  // the space bar opened the list instead of playing. A field
   // lets go on Escape the same way, see escapeLetsGo.
   let button = $state<HTMLButtonElement>();
   let escaped = false;

@@ -3,7 +3,7 @@
 // wears a dot for it. Both read the one state kept here and the one mark
 // worked out from it, so the sidebar never says less than the page, or
 // something else. Tim followed a pull request that closed, and the page
-// wore the warning while the sidebar showed nothing, issue #406. See
+// wore the warning while the sidebar showed nothing. See
 // docs/UPDATES.md.
 
 import { api, onUpdates, size, type UpdateState } from "./api";

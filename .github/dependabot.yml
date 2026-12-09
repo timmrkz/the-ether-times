@@ -9,7 +9,7 @@
 # the build fails when they are not. The group wails below spans Go and
 # npm for that, and the go and interface entries leave both out, so
 # neither ever comes alone. Wails was left out altogether before, and sat
-# on a beta with published security advisories for two months, #843.
+# on a beta with published security advisories for two months.
 #
 # Left out, because it moves with something Dependabot cannot change: the
 # speech library, whose native libraries the release tool pins by
@@ -71,7 +71,7 @@ updates:
     # Every module go.sum holds, the ones marked indirect too. Left to
     # itself Dependabot moves only the modules go.mod requires by name,
     # so golang.org/x/text stayed on a version with a known flaw for
-    # months, #844.
+    # months.
     allow:
       - dependency-type: all
     ignore:

@@ -18,13 +18,13 @@ import (
 //
 // The zip goes up first and the entry only once it is there, because the
 // app reads the entry of the channel it follows and would be offered a
-// build it cannot download yet. Issue #420.
+// build it cannot download yet.
 //
 // The commit is marked here, the moment the entry is up, and not when the
 // list is written: the list shares its queue with the list written as a
 // build starts, GitHub keeps one waiting job a queue and cancels the one
-// before, and a cancelled list took the mark with it, so the builds of
-// #798 and #816 never said they were ready, #839. The app reads the entry
+// before, and a cancelled list took the mark with it, so two builds
+// never said they were ready. The app reads the entry
 // of the channel it follows, so the build is there to update to once the
 // entry is up, whenever the list follows.
 //
@@ -125,8 +125,8 @@ func uploadPieces(gh gitHub, packed string) ([]byte, error) {
 
 // notPublished marks a commit whose build was not published, whatever
 // failed: the check or the signer refused it, or a step on the way went
-// wrong. The pull request shows why on the commit, issue #369, and the
-// channel list reads the mark and stops saying a build is coming, #840.
+// wrong. The pull request shows why on the commit, and the
+// channel list reads the mark and stops saying a build is coming.
 // refusal is what check or sign wrote when they refused, if anything.
 func notPublished(gh gitHub, commit string, refusal []byte, run string) error {
 	why := "Not published: a step of its publishing failed, see the run"

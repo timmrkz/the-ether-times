@@ -493,7 +493,7 @@ func (c *updating) seen(l updates.List) {
 }
 
 // newerEntry says in the log that the followed channel's own entry was of
-// a newer build than the list, and is offered in its place, issue #420.
+// a newer build than the list, and is offered in its place.
 func newerEntry(listed, entry updates.Build) {
 	theLog.line(zerolog.InfoLevel, "updates").Str("channel", entry.Channel).Str("listed", listed.Version).
 		Str("build", entry.Version).Msg("the channel's own entry is newer than the list, so its build is offered")
@@ -1052,7 +1052,7 @@ func plainUpdateError(err error) string {
 // updateProblem says in a person's words what kept a check or a download
 // from getting through, and what to do. Tim saw the Go error itself on
 // the Updates page, an address and a port and a socket, wrapped over three
-// lines, issue #417. What the system said is still shown, apart, see
+// lines. What the system said is still shown, apart, see
 // plainUpdateError.
 //
 // It reads the error's words as well as its kind: the updater joins the

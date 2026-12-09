@@ -218,7 +218,7 @@ func (f *fakeGitHub) closeIssue(number int, why string) error {
 
 // A build is published for main or a pull request only when that
 // channel's history holds its commit. A tag named main, pushed at any
-// commit, reads to GitHub like a push to main, #838.
+// commit, reads to GitHub like a push to main.
 func TestOnlyACommitItsChannelHoldsIsPublished(t *testing.T) {
 	t.Parallel()
 	gh := &fakeGitHub{
@@ -262,7 +262,7 @@ func TestOnlyACommitItsChannelHoldsIsPublished(t *testing.T) {
 }
 
 // A build that ended without one is no longer said to be coming, so the
-// Updates page stops saying "A newer commit is being built", #840. Every
+// Updates page stops saying "A newer commit is being built". Every
 // doubt says it is coming, which is how it was before.
 func TestABuildThatEndedIsNotComing(t *testing.T) {
 	t.Parallel()

@@ -88,7 +88,7 @@ describe("words said while dictating", () => {
 });
 
 describe("typing while dictating", () => {
-  test("a new line right after the words keeps what was said before it above it, issue #573", () => {
+  test("a new line right after the words keeps what was said before it above it", () => {
     const f = new Field("");
     f.hear([], "one two");
     f.type("\n");
@@ -102,7 +102,7 @@ describe("typing while dictating", () => {
     expect(f.cursor).toBe(f.text.length);
   });
 
-  test("letters typed at the end stay after what was said before them and before what is said after, issue #584", () => {
+  test("letters typed at the end stay after what was said before them and before what is said after", () => {
     const f = new Field("");
     f.hear([], "hello");
     f.type("X");

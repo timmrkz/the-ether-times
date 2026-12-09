@@ -121,7 +121,7 @@
      Read off Tim's pictures, at 2 pixels a point: a bar 32 high, the
      edge over its first 2, the line on its last 1. Centred under the
      edge alone, the label stood 5 points under the edge and 4 over the
-     line, half a point low, #399. Between the two it stands 4.5 from
+     line, half a point low. Between the two it stands 4.5 from
      each. The circles are macOS's own, centred 17 down, half a point
      under the middle of what is seen. AppKit's frame for the close
      button says 16, so it is no measure of where they are drawn. */

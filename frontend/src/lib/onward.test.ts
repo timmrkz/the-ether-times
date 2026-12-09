@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { laps, shift } from "./onward";
 
-// Issue #1084: the fill of a model's download flashed at its head once a
+// the fill of a model's download flashed at its head once a
 // second, and the user asked that progress never be seen going back.
 describe("a fill of work in hand", () => {
   test("keeps its fill while the share holds or grows", () => {

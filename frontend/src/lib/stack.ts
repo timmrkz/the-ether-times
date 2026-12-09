@@ -1,6 +1,6 @@
 // Where each card of a tall stack stands, so only the cards in view and
 // the ones built ahead of them are built, and the rest are stood in for
-// by their heights, issue #894. The transcript search of a video of four hours has
+// by their heights. The transcript search of a video of four hours has
 // over a thousand cards, and building, restyling and laying out every one
 // of them took a fifth to a third of a second on opening the search, on
 // its first letter and on clearing it.

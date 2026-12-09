@@ -49,10 +49,10 @@ const (
 	HouseStyle = "house_style"
 )
 
-// DefaultEditorialBrief is the editorial brief until Tim writes his own.
+// DefaultEditorialBrief is the editorial brief until Tim writes their own.
 const DefaultEditorialBrief = `The Ether Times is a daily email brief on Ethereum for people who build on it, research it or invest in it. It covers what changed in the protocol, in layer 2s, in DeFi and apps, in security and in governance, and the dates that matter next. It leaves out prices, trading and hype.`
 
-// DefaultHouseStyle is the house style until Tim writes his own, from
+// DefaultHouseStyle is the house style until Tim writes their own, from
 // the spec of 9 December 2026.
 const DefaultHouseStyle = `English. Own words. Short sentences. No semicolons. No hype words. Numbers and dates only as the items state them. No quote longer than 15 words. Every claim linked.`
 

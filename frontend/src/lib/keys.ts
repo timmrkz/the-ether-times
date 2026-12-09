@@ -57,11 +57,10 @@ export function workspaceKey(event: KeyboardEvent, here: Element | null | undefi
 
 // Escape lets go of the field being typed in, the way it closes a list,
 // so the ring goes and the workspace has its keys again. What is typed
-// stays, as it does when the field is clicked away from: a report lost
-// to an Escape is what issue #355 was. Heard last, so a field or a layer
+// stays, as it does when the field is clicked away from: a report was
+// once lost to an Escape. Heard last, so a field or a layer
 // that takes Escape for itself, a word being corrected, a list, a pop-up,
 // the report while it listens, says so with preventDefault and keeps it.
-// Issue #370.
 export function escapeLetsGo(e: KeyboardEvent) {
   if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || !typing()) return;
   const field = document.activeElement as HTMLElement;

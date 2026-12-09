@@ -473,7 +473,7 @@ func TestAFailedCheckSaysWhy(t *testing.T) {
 
 // Tim checked with Wi-Fi off and the page showed the Go error, an address
 // and a port, as the reason. A list that cannot be reached says so in
-// words, and what the system said is kept apart. Issue #417. A server
+// words, and what the system said is kept apart. A server
 // that has closed is what a Mac without a network answers with.
 func TestACheckWithNoNetworkSaysSoInWords(t *testing.T) {
 	cs := newChannelServer(t)

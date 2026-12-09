@@ -1,4 +1,4 @@
-# unused, which finds code nothing calls, not even a test, issue #613.
+# unused, which finds code nothing calls, not even a test.
 # Code that is dead is code a reader works out for nothing, and a fix
 # that goes there fixes nothing the app runs. make lint runs it a second
 # time without the tests, so code only a test calls fails too: it goes in
@@ -17,12 +17,12 @@
 #
 # And no code of ours hears keys pressed in other apps or reads what was
 # copied in them, through Wails' global shortcuts or its clipboard,
-# however the call is reached, issue #369. Putting something on the
+# however the call is reached. Putting something on the
 # clipboard is no read. See What is never signed in docs/UPDATES.md.
 #
 # And no code of ours writes to the standard library's log, outside the
 # tests: the app logs through theLog and everything else through the
-# engine's Log, the ones that reach the log a report sends, issue #605.
+# engine's Log, the ones that reach the log a report sends.
 version: "2"
 linters:
   default: none
@@ -45,7 +45,7 @@ linters:
           msg: the app hears no keys pressed in other apps and reads no clipboard, see What is never signed in docs/UPDATES.md
         - pattern: ^log\.(Print|Printf|Println|Fatal|Fatalf|Fatalln|Panic|Panicf|Panicln)$
           pkg: ^log$
-          msg: "our code logs through theLog in the app and through the engine's Log everywhere else, which reach the log a report sends, issue #605"
+          msg: "our code logs through theLog in the app and through the engine's Log everywhere else, which reach the log a report sends"
   exclusions:
     rules:
       - path-except: _test\.go$
@@ -53,7 +53,7 @@ linters:
         text: see CLAUDE\.md
       - path: _test\.go$
         linters: [forbidigo]
-        text: "issue #605"
+        text: "which reach the log a report sends"
 issues:
   max-issues-per-linter: 0
   max-same-issues: 0

@@ -96,8 +96,8 @@ export class Dictating {
   // come, the words there are the person's as they stand. Typed right
   // after the words being heard, those words are the next piece, in a
   // place of their own, and what is typed stays after them: what is said
-  // next goes after it, and what was said before it stays before it,
-  // issues #573 and #584. Typed at the end of what was said, it is part of
+  // next goes after it, and what was said before it stays before it.
+  // Typed at the end of what was said, it is part of
   // it, and what is said next goes after it.
   edited(at: number, to: number, put: string, listening: boolean): Ask[] {
     const asks: Ask[] = [];

@@ -66,7 +66,7 @@ runs:
     # Elsewhere, on a Mac above all, setup-go takes the Go the CI image
     # pins, so every job tests with the same Go. A Mac runner has no Go
     # 1.27, and setup-go downloaded it and copied it into the runner's
-    # tool cache on every job, 28 s of a macos job, #686. So the toolchain
+    # tool cache on every job, 28 s of a macos job. So the toolchain
     # is kept in the Actions cache by that version, where setup-go finds
     # it, and Dependabot raising the image's Go raises it here too.
     - id: pinned-go
@@ -140,8 +140,8 @@ runs:
     # programs, see carry.go in internal/appbuild. The CI image keeps it on
     # Linux. A Mac has no image, and .build/ starts empty on every run, so
     # the build fetched it from GitHub's release pages every time, and a
-    # download that failed failed the pull request for nothing in it,
-    # #1071. Kept by the version go.mod names, since the archive is named
+    # download that failed failed the pull request for nothing in it.
+    # Kept by the version go.mod names, since the archive is named
     # for it. Only the archive is kept, never what is unpacked from it:
     # carry-libs checks the archive against the sum it pins before it
     # unpacks it, so what the cache holds is no way in.

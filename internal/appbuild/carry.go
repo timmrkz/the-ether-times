@@ -89,7 +89,7 @@ func getHTTP(url, path string) error {
 // CI image keeps what CI would download in, by the name url ends in, and
 // downloads nothing. The build job fetched the archive from GitHub's
 // release pages on every run, and a download that failed failed a pull
-// request for nothing in it, issue #1064. An archive the image lacks
+// request for nothing in it. An archive the image lacks
 // fails the build with where to add it, the way make refuses to fetch a
 // checker the image lacks, see ETHERTIMES_CI_TOOLS in the Makefile. Its
 // sum is checked all the same, by speechLibs.

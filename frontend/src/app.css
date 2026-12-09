@@ -77,7 +77,7 @@
   --halftone-ink: color-mix(in srgb, var(--ink-3) 70%, transparent);
   --halftone: radial-gradient(circle, var(--halftone-ink) 1.2px, transparent 1.7px);
   --halftone-lit: radial-gradient(circle, color-mix(in srgb, var(--line) 70%, transparent) 1.2px, transparent 1.7px);
-  --halftone-fade: linear-gradient(transparent 30%, #000);
+  --halftone-fade: linear-gradient(transparent 30%);
   --halftone-dash-x: repeating-linear-gradient(
     90deg,
     transparent 0 calc(var(--dot-pitch) / 4),
@@ -176,7 +176,7 @@
      as the gap after the rail on its left. */
   --edge: 24px;
   /* The reflection of the video preview at the foot of the workspace, as
-     Tim set it in the mockups of #717: a band as tall as this along the
+     Tim set it in the mockups: a band as tall as this along the
      bottom edge of the app, four fifths of its width and under the middle
      of it, where the picture is. How blurred and how strong it is are
      drawn into the canvas, see BLUR and STRENGTH in
@@ -821,7 +821,7 @@ input[type="password"] {
 /* The box bits-ui places a panel in takes the panel's z-index only once it
    has read it, a frame after the panel opens. For that frame the colour
    picker lay under the video's menu it opened from, and a click on its
-   shade landed on Remove, issue #401. So the box lies over the app from
+   shade landed on Remove. So the box lies over the app from
    its first frame, at the panel's own z-index, one rule for both, and a
    panel opened from another is over it at once. Since bits-ui 2.20.1 the
    box says z-index auto in its own style for that frame, and a style on

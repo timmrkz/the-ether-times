@@ -24,7 +24,7 @@ import (
 // There is no middle of the buttons to tell. AppKit's frame for the
 // close button is on the bar's middle while macOS draws the circles a
 // point lower, under the window's edge, so the stylesheet centres the
-// name there itself, see Bar.svelte and #399. The frame is still logged.
+// name there itself, see Bar.svelte. The frame is still logged.
 //
 // All zeros mean the system draws its own title bar, which is every other
 // system, and then the stylesheet keeps its own numbers.
