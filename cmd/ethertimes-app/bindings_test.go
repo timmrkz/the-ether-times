@@ -202,4 +202,3 @@ func split(inside string) []string {
 	}
 	return out
 }
-

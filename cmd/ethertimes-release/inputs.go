@@ -111,21 +111,6 @@ var linked = map[string][]string{
 		"/usr/lib/libSystem.B.dylib", "/usr/lib/libobjc.A.dylib", "/usr/lib/libresolv.9.dylib",
 		"@rpath/libonnxruntime.dylib", "@rpath/libsherpa-onnx-c-api.dylib",
 	},
-	"ethertimes-frames": {
-		"/System/Library/Frameworks/ApplicationServices.framework/Versions/A/ApplicationServices",
-		"/System/Library/Frameworks/AudioToolbox.framework/Versions/A/AudioToolbox",
-		"/System/Library/Frameworks/CoreAudio.framework/Versions/A/CoreAudio",
-		"/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation",
-		"/System/Library/Frameworks/CoreMedia.framework/Versions/A/CoreMedia",
-		"/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices",
-		"/System/Library/Frameworks/CoreText.framework/Versions/A/CoreText",
-		"/System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo",
-		"/System/Library/Frameworks/Security.framework/Versions/A/Security",
-		"/System/Library/Frameworks/VideoToolbox.framework/Versions/A/VideoToolbox",
-		"/usr/lib/libSystem.B.dylib", "/usr/lib/libiconv.2.dylib", "/usr/lib/libresolv.9.dylib", "/usr/lib/libz.1.dylib",
-	},
-	"ffmpeg":  ffmpegLinks,
-	"ffprobe": ffmpegLinks,
 	"llama-server": {
 		"/System/Library/Frameworks/Accelerate.framework/Versions/A/Accelerate",
 		"/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation",
@@ -146,19 +131,6 @@ var linked = map[string][]string{
 	"libsherpa-onnx-cxx-api.dylib": {
 		"/usr/lib/libSystem.B.dylib", "/usr/lib/libc++.1.dylib", "@rpath/libonnxruntime.dylib", "@rpath/libsherpa-onnx-c-api.dylib",
 	},
-}
-
-var ffmpegLinks = []string{
-	"/System/Library/Frameworks/ApplicationServices.framework/Versions/A/ApplicationServices",
-	"/System/Library/Frameworks/AudioToolbox.framework/Versions/A/AudioToolbox",
-	"/System/Library/Frameworks/CoreAudio.framework/Versions/A/CoreAudio",
-	"/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation",
-	"/System/Library/Frameworks/CoreMedia.framework/Versions/A/CoreMedia",
-	"/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices",
-	"/System/Library/Frameworks/CoreText.framework/Versions/A/CoreText",
-	"/System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo",
-	"/System/Library/Frameworks/VideoToolbox.framework/Versions/A/VideoToolbox",
-	"/usr/lib/libSystem.B.dylib", "/usr/lib/libiconv.2.dylib", "/usr/lib/libz.1.dylib",
 }
 
 // asks are the reasons Info.plist may give the person for what the app

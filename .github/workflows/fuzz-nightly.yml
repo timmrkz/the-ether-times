@@ -4,8 +4,7 @@
 # A pull request fuzzes every target for 10000 executions, in the job fuzz
 # of ci.yml. That is enough to catch a change that breaks a reader, not
 # enough to find what nobody thought of. This finds that: half a minute on
-# every target, new histories for the licence dispenser's simulation, and
-# the two targets about paths on a Mac, whose disk takes names in either
+# every target, and the target about paths on a Mac, whose disk takes names in either
 # case and has /var as a link.
 #
 # Go keeps the inputs that reached new code in its build cache, and that is
@@ -22,8 +21,11 @@ on:
     - cron: "17 3 * * *"
   workflow_dispatch:
 
+# packages read, so a job pulls the CI image, which is private, with its
+# own token, see ci-image.yml.
 permissions:
   contents: read
+  packages: read
 
 jobs:
   image:
@@ -43,6 +45,9 @@ jobs:
     container:
       image: ${{ needs.image.outputs.ref }} # zizmor: ignore[unpinned-images] the CI image, by the sum of its Dockerfile, see ci-image.yml
       options: --init
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,7 +61,7 @@ jobs:
       # others fuzz the rest.
       - name: Fuzz
         id: fuzz
-        run: make fuzz FUZZTIME=30s SIMTIME=600x
+        run: make fuzz FUZZTIME=30s
       # Go writes an input that crashed into the target's testdata/fuzz/,
       # where git sees it as new.
       - name: What crashed
@@ -78,7 +83,7 @@ jobs:
           key: fuzz-v3-${{ runner.os }}-nightly-${{ github.run_id }}
           save: true
 
-  # The two targets about paths, on the disk a customer has.
+  # The target about paths, on the disk a customer has.
   macos:
     runs-on: macos-latest
     timeout-minutes: 10
@@ -90,8 +95,8 @@ jobs:
         with:
           key: fuzz-v2-${{ runner.os }}-${{ github.sha }}
           restore-keys: fuzz-v2-${{ runner.os }}-
-      - name: Fuzz the targets about paths
-        run: make fuzz FUZZTIME=2m FUZZTARGETS='FuzzSafeChild FuzzKnownStaysInTheLibrary'
+      - name: Fuzz the target about paths
+        run: make fuzz FUZZTIME=2m FUZZTARGETS='FuzzSafeChild'
       - name: What crashed
         if: failure()
         run: |

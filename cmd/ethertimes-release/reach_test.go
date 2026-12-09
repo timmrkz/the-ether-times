@@ -19,15 +19,13 @@ func goSource(files map[string]string) source {
 	return s
 }
 
-// A module shaped like ours: the app and the program beside it it ships,
-// the engine both import, the release tool, which imports updates too,
+// A module shaped like ours: the app, the engine it imports, the release tool, which imports updates too,
 // a test helper only the app's tests import, and the steps of the build
 // make runs around the compiler.
 var shaped = goSource(map[string]string{
 	"cmd/ethertimes-app/main.go":          "package main\nimport (\n\t\"fmt\"\n\t\"ethertimes/engine\"\n\t\"ethertimes/updates\"\n)\n",
 	"cmd/ethertimes-app/main_test.go":     "package main\nimport \"ethertimes/internal/standin\"\n",
 	"cmd/ethertimes-app/mac_darwin.go":    "//go:build darwin\n\npackage main\nimport \"ethertimes/asr\"\n",
-	"cmd/ethertimes-frames/main.go":       "package main\nimport \"ethertimes/engine/num\"\n",
 	"engine/run.go":                       "package engine\nimport \"ethertimes/engine/num\"\n",
 	"engine/run_test.go":                  "package engine\nimport \"ethertimes/internal/fixtures\"\n",
 	"engine/num/num.go":                   "package num\n",
@@ -72,7 +70,6 @@ func TestAChangeReachesTheAppByWhatItsProgramsImport(t *testing.T) {
 		{"engine/run.go", true, true},
 		{"engine/num/num.go", true, true},
 		{"updates/updates.go", true, true},
-		{"cmd/ethertimes-frames/main.go", true, true},
 		{"internal/appbuild/bundle.go", true, true},
 		{"engine/fileio/unpack.go", true, true},
 		{"internal/appbuild/bundle_test.go", false, false},
@@ -154,7 +151,7 @@ func TestWhatTheAppsBuildRunsIsTheApp(t *testing.T) {
 		"cmd/ethertimes-app/main.go":     app,
 		"notices/gen/main.go":            "package main\nimport \"ethertimes/notices/licence\"\n",
 		"notices/licence/licence.go":     "package licence\n",
-		"cmd/ethertimes-frames/main.go":  "package main\n\n//go:generate go run ethertimes/tools/table -out table.go\n",
+		"cmd/ethertimes-app/table.go":    "package main\n\n//go:generate go run ethertimes/tools/table -out table_data.go\n",
 		"tools/table/main.go":            "package main\n",
 		"cmd/ethertimes-release/main.go": "package main\n",
 	})
@@ -273,7 +270,7 @@ func TestTheAppIsBuiltFromWhatGoSaysItIs(t *testing.T) {
 			}
 		}
 	}
-	if !slices.Equal(mains, []string{"cmd/ethertimes-app", "cmd/ethertimes-frames"}) {
+	if !slices.Equal(mains, []string{"cmd/ethertimes-app"}) {
 		t.Errorf("the app's programs are %v", mains)
 	}
 }

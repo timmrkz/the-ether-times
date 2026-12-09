@@ -92,13 +92,9 @@ func TestABuildNeedsEverythingItNeeds(t *testing.T) {
 func TestRunningSaysWhatTheAppWillFetch(t *testing.T) {
 	t.Parallel()
 	models := "/home/t/.ethertimes/models"
-	ours := map[string]string{
-		"go env CC":                         "clang",
-		"bin/ffmpeg -hide_banner -filters":  " T.. ass               V->V       Render ASS subtitles",
-		"bin/ffmpeg -hide_banner -encoders": " V....D h264_videotoolbox",
-	}
+	ours := map[string]string{"go env CC": "clang"}
 	everything := fakeMachine("darwin", []string{"clang", "npm"}, ours,
-		"bin/ffmpeg", "bin/llama-server", models+"/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/tokens.txt", models+"/gemma.gguf")
+		"bin/llama-server", models+"/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/tokens.txt", models+"/gemma.gguf")
 	var out strings.Builder
 	if err := toolchainCommand([]string{"-running"}, everything, &out); err != nil || out.Len() != 0 {
 		t.Errorf("a machine with everything: want silence, got %v and %q", err, out.String())
@@ -107,21 +103,19 @@ func TestRunningSaysWhatTheAppWillFetch(t *testing.T) {
 	if err := toolchainCommand([]string{"-all"}, everything, &out); err != nil {
 		t.Errorf("make check failed on a machine with everything: %v", err)
 	}
-	for _, want := range []string{"ok       Go 1.27.1", "ok       ffmpeg with libass (ours, from make)", "ok       llama-server (ours, from make)", "Everything is in place."} {
+	for _, want := range []string{"ok       Go 1.27.1", "ok       llama-server (ours, from make)", "Everything is in place."} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("want %q in %q", want, out.String())
 		}
 	}
 
-	// Homebrew's ffmpeg, without libass, and nothing else.
-	bare := fakeMachine("darwin", []string{"clang", "npm", "ffmpeg"}, map[string]string{"go env CC": "clang", "ffmpeg -hide_banner -filters": "nothing"})
+	// Nothing beside the programs.
+	bare := fakeMachine("darwin", []string{"clang", "npm"}, map[string]string{"go env CC": "clang"})
 	out.Reset()
 	if err := toolchainCommand([]string{"-running"}, bare, &out); err != nil {
 		t.Errorf("what running misses stopped make: %v", err)
 	}
 	for _, want := range []string{
-		"missing  ffmpeg with libass (on the search path)",
-		"missing  an H.264 encoder in that ffmpeg",
 		"missing  llama-server, which runs a local model",
 		"missing  speech model",
 		"missing  a language model in " + models,
@@ -137,16 +131,16 @@ func TestRunningSaysWhatTheAppWillFetch(t *testing.T) {
 	}
 }
 
-// On Windows our ffmpeg and llama-server end in .exe, and are still ours.
+// On Windows our llama-server ends in .exe, and is still ours.
 func TestOursAreFoundOnWindowsByTheirNames(t *testing.T) {
 	t.Parallel()
-	m := fakeMachine("windows", nil, map[string]string{"bin/ffmpeg.exe -hide_banner -filters": " T.. ass "}, "bin/ffmpeg.exe", "bin/llama-server.exe")
+	m := fakeMachine("windows", nil, nil, "bin/llama-server.exe")
 	m.exe = ".exe"
 	var out strings.Builder
 	// The building half misses everything on this machine, which is not
 	// what this is about.
 	_ = toolchainCommand([]string{"-all"}, m, &out)
-	for _, want := range []string{"ok       ffmpeg with libass (ours, from make)", "ok       llama-server (ours, from make)"} {
+	for _, want := range []string{"ok       llama-server (ours, from make)"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("want %q in %q", want, out.String())
 		}

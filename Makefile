@@ -1,14 +1,13 @@
 # One command does everything:
 #
-#   make            install what is missing, build all three programs
+#   make            install what is missing, build the app
 #   make run        the same, then start the app
 #
 # That is the whole of it for everyday work. make installs the tools this
-# machine lacks and builds the two programs ethertimes ships beside
-# itself, ffmpeg and llama-server, once, and after that it is an ordinary
-# build. The models are not make's business: the app fetches the speech
-# model and the language model itself, on first run, which is what a
-# customer does.
+# machine lacks and builds the one program the app ships beside itself,
+# llama-server, once, and after that it is an ordinary build. The models
+# are not make's business: the app fetches the speech model and the
+# language model itself, on first run.
 #
 # The rest, for when you want one part of it:
 #
@@ -17,47 +16,26 @@
 #   make install    the same, into /Applications, where it updates itself
 #   make update-key make the key updates are signed with, once, see
 #                   docs/UPDATES.md
-#   make dispenser  the licence dispenser on this machine, with a pretend
-#                   Paddle, at http://127.0.0.1:8090/dev
 #   make icon       the .icns, from build/icon.png. make app does it for you
-#   make ffmpeg     build the ffmpeg we ship again, from scratch
 #   make llama      build the llama-server we ship again, from scratch
-#   make frames     build the episode's decoder, on the ffmpeg make ffmpeg
-#                   builds, where it or its code changed
-#   make tools-archive
-#                   pack both of them, with a manifest, for a release
 #   make notices    write the licence notices again, from what the programs
 #                   are built from
-#   make hyphenation
-#                   write the caption hyphenation patterns again, from
-#                   hyph-utf8 and the German word list. Then make notices
-#   make test       all tests: lint, interface, unit, fuzz and walks. CI
+#   make test       all tests: lint, interface, unit and fuzz. CI
 #                   runs each part in a job of its own, with the same
 #                   command
 #   make lint       gofmt, go vet, golangci-lint, that the scripts read by
-#                   their shell, zizmor over the workflows, that
-#                   docs/GUI-PLAN.md stays as it was, and
-#                   the tests of the repository's rules
+#                   their shell, zizmor over the workflows, and the tests
+#                   of the repository's rules
 #   make unit       the Go tests, under the race detector except on a Mac.
 #                   UNITSHARD=1/3 runs a third of them, as CI does, and
 #                   the tests that took over SLOWEST, 5s, are named last
 #   make fuzz       the fuzz targets, FUZZTIME executions each
 #   make interface  the interface type check, its own tests, and that no
-#                   walk or interface test waits on the clock
-#   make walks      the interface against the real Go side, in Chromium
-#                   or the browser WALKBROWSER names, see below:
-#                   the sequences, and every walk for WALKS seeds, each of
-#                   its own length unless STEPS says, WALKERS at once,
-#                   stopped after WALKTIMEOUT, 30m unless set, with
-#                   a trace of each that failed in WALKTRACES, with
-#                   a film of the screen for those walks/filmed.mjs
-#                   names, or TRACE=film for all, TRACE=none for none
+#                   interface test waits on the clock
 #   make check      what this machine still needs to run ethertimes
 #   make tools      install the missing tools and nothing else
 #   make models     download the models for the command line, which has no
 #                   window to ask in
-#   make speechbench AUDIO=episode.mp4
-#                   how fast the speech model hears on this machine
 #   make clean      remove what make built and downloaded into the project
 #
 # The programs land in bin/. Details are in docs/BUILD.md.
@@ -78,20 +56,10 @@ RELEASE = CGO_ENABLED=0 $(GO) run ./cmd/ethertimes-release
 FUZZTIME ?= 10000x
 # Only these fuzz targets, by name and separated by spaces, or all of them.
 FUZZTARGETS ?=
-# The histories the licence dispenser's simulation plays, a fuzz target
-# whose every input is a whole history, so it gets a count of its own. 0
-# leaves it out, as CI does on a push, where the nightly fuzzing runs it.
-SIMTIME ?= 300x
 BIN := bin
 STAMPS := .build
-# The tests take ffmpeg and llama-server from the PATH, and on a Mac make
-# puts the ones it built first, the ones the programs ship with and take no
-# other. Without it a Mac tested Homebrew's ffmpeg, which is not the
-# version the app ships and not built the same way. Only on a Mac, because
-# that is the one system ours has an H.264 encoder on: on Linux it has
-# none yet, and every test that renders failed with ours first. There the
-# PATH keeps the system's. The walks keep it everywhere: they make their
-# episode in VP9, which Chromium plays and ours cannot write.
+# The tests take llama-server from the PATH, and on a Mac make puts the
+# one it built first, the one the app ships with and takes no other.
 TOOLS_FIRST := $(PATH)
 EXE :=
 ifeq ($(OS),Windows_NT)
@@ -133,13 +101,7 @@ export CGO_CXXFLAGS := -O2 -g -mmacosx-version-min=$(MACOS_MIN) $(CWARNINGS)
 FATAL_LINK := -Wl,-fatal_warnings
 export CGO_LDFLAGS := -O2 -g -Wl,-headerpad_max_install_names $(if $(filter 1,$(WERROR)),$(FATAL_LINK))
 LDFLAGS := -extldflags=-mmacosx-version-min=$(MACOS_MIN)
-# The episode's decoder links ffmpeg's static libraries, and pkg-config
-# names some of them more than once, each library listing what it needs.
-# Apple's linker uses each once and warns about the rest, and the build
-# must print no warning.
-FRAMES_LDFLAGS := -extldflags '-mmacosx-version-min=$(MACOS_MIN) -Wl,-no_warn_duplicate_libraries'
 endif
-FRAMES_LDFLAGS ?= $(LDFLAGS)
 
 # The speech library is native code, so Go's C support must be on. Go never
 # downloads another toolchain behind your back, unless GOTOOLCHAIN is set
@@ -182,11 +144,11 @@ SHIP_FLAGS := -trimpath -buildvcs=false
 SHIP_LDFLAGS := -s -w
 APP_LDFLAGS := $(SHIP_LDFLAGS) $(LDFLAGS) -X main.buildVersion=$(BUILD_VERSION) -X main.buildChannel=$(BUILD_CHANNEL) -X main.buildCommit=$(BUILD_COMMIT)
 
-PROGRAMS := $(BIN)/ethertimes$(EXE) $(BIN)/ethertimes-app$(EXE) $(BIN)/ethertimes-train$(EXE)
+PROGRAMS := $(BIN)/ethertimes-app$(EXE)
 
-.PHONY: frames all run app install update-key dispenser icon motion ffmpeg llama tools-archive notices hyphenation deps tools-beside test unit fuzz interface walks lint golangci-lint zizmor outside outside-allowed check tools models speechbench clean help toolchain has-go modules $(PROGRAMS)
+.PHONY: all run app install update-key icon motion llama notices deps tools-beside test unit fuzz interface lint golangci-lint zizmor check tools models clean help toolchain has-go modules $(PROGRAMS)
 
-all: deps toolchain frames $(PROGRAMS) tools-beside
+all: deps toolchain $(PROGRAMS) tools-beside
 	@echo "Ready: $(PROGRAMS)"
 	@$(RELEASE) toolchain -running
 
@@ -196,40 +158,30 @@ all: deps toolchain frames $(PROGRAMS) tools-beside
 # or a file test.
 deps:
 ifeq ($(INSTALL),1)
-	@sh scripts/tools.sh $(STAMPS)/ffmpeg $(STAMPS)/llama
+	@sh scripts/tools.sh $(STAMPS)/llama
 endif
 
-# Our own ffmpeg and llama-server go beside the programs, which is the only
-# place the programs take them from, and only once they are checked to be
-# the files whose sums were built into them, see scripts/tool-sums.sh.
+# Our own llama-server goes beside the app, which is the only place the
+# app takes it from, and only once it is checked to be the file whose sum
+# was built into it, see scripts/tool-sums.sh.
 #
-# A tool that is not there stops make. It used to be left to the search
-# path, so a build that had failed looked like one that worked, with
-# Homebrew's ffmpeg in it. NOTOOLS=1 builds the programs without them, for
-# a runner that only proves the programs link, and they then run no tool.
+# A tool that is not there stops make. NOTOOLS=1 builds the app without
+# it, for a runner that only proves the app links, and it then runs no
+# tool.
 #
-# Their licence texts come with them, because the release tool's bundle
+# Its licence text comes with it, because the release tool's bundle
 # carries whatever LICENSE-* it finds here into the app.
 NOTOOLS ?=
 tools-beside:
 ifneq ($(NOTOOLS),1)
-	@for tool in $(STAMPS)/ffmpeg/bin/ffmpeg $(STAMPS)/ffmpeg/bin/ffprobe $(STAMPS)/llama/bin/llama-server $(FRAMES); do \
-		if [ ! -x $$tool ]; then \
-			case $$tool in \
-			*llama-server) how="make llama" ;; \
-			*ethertimes-frames*) how="make frames, on the ffmpeg make ffmpeg builds" ;; \
-			*) how="make ffmpeg" ;; \
-			esac; \
-			echo "$$tool is missing, and the programs run no other. Build it with $$how."; \
-			exit 1; \
-		fi; \
-	done
-	@cp $(STAMPS)/ffmpeg/bin/ffmpeg $(STAMPS)/ffmpeg/bin/ffprobe $(STAMPS)/llama/bin/llama-server $(FRAMES) $(BIN)/
-	@echo "Using our own ffmpeg, llama-server and episode's decoder"
+	@if [ ! -x $(STAMPS)/llama/bin/llama-server ]; then \
+		echo "$(STAMPS)/llama/bin/llama-server is missing, and the app runs no other. Build it with make llama."; \
+		exit 1; \
+	fi
+	@cp $(STAMPS)/llama/bin/llama-server $(BIN)/
+	@echo "Using our own llama-server"
 endif
-	@for licence in $(STAMPS)/ffmpeg/bin/LICENSE-ffmpeg.txt $(STAMPS)/llama/bin/LICENSE-llama.cpp; do \
-		if [ -f $$licence ]; then cp $$licence $(BIN)/; fi; \
-	done
+	@if [ -f $(STAMPS)/llama/bin/LICENSE-llama.cpp ]; then cp $(STAMPS)/llama/bin/LICENSE-llama.cpp $(BIN)/; fi
 
 # The comment at the top of this file, however long it grows.
 help:
@@ -284,26 +236,16 @@ $(UI_BUILT): $(UI_SOURCES)
 	@echo "Building the interface"
 	@cd frontend && WERROR='$(WERROR)' $(NPM) run --silent build -- --logLevel warn || { rm -f $@; exit 1; }
 
-# The programs are always handed to go build, which rebuilds only what
-# changed and takes a moment otherwise.
-# The speech library travels with the program rather than being found in
-# the Go module cache, which is where the program would otherwise look and
-# which exists on no machine but the one that built it. See
-# docs/PACKAGING.md and carry.go in internal/appbuild.
+# The app is always handed to go build, which rebuilds only what changed
+# and takes a moment otherwise. The speech library travels with the
+# program rather than being found in the Go module cache, which exists on
+# no machine but the one that built it. See carry.go in internal/appbuild.
+# Done on every build rather than only when packaging, so what is run
+# every day is what is shipped.
 #
-# Done on every build rather than only when packaging, so what is run every
-# day is what is shipped. A program built without it runs on this machine
-# and nowhere else, which is a thing to find out here rather than from a
-# customer.
-# The SHA-256 of each tool tools-beside puts beside the programs is built
-# into every program that runs one, see scripts/tool-sums.sh. It is worked
-# out as the program is built, not when this file is read, because make
-# builds the tools after reading it.
-$(BIN)/ethertimes$(EXE): modules
-	@echo "Building $@"
-	@sums=$$(sh scripts/tool-sums.sh $(STAMPS)) && \
-		$(GO) build $(SHIP_FLAGS) -ldflags "$(SHIP_LDFLAGS) $(LDFLAGS) -X ethertimes/engine/tool.sums=$$sums" -o $@ ./cmd/ethertimes
-	@$(RELEASE) carry-libs $@ $(BIN)/lib
+# The SHA-256 of the tool tools-beside puts beside the app is built into
+# it, see scripts/tool-sums.sh. It is worked out as the app is built, not
+# when this file is read, because make builds the tool after reading it.
 
 # The licence of every Go module the programs compile on this system and
 # of every package in the interface bundle, written by the build from what
@@ -316,15 +258,11 @@ $(LICENCES_BUILT): go.mod go.sum $(UI_BUILT)
 	@echo "Writing the licences of the Go modules and the interface's packages"
 	@$(GO) generate ./cmd/ethertimes-app
 
-$(BIN)/ethertimes-app$(EXE): modules $(UI_BUILT) $(LICENCES_BUILT) frames
+$(BIN)/ethertimes-app$(EXE): modules $(UI_BUILT) $(LICENCES_BUILT)
 	@echo "Building $@"
 	@sums=$$(sh scripts/tool-sums.sh $(STAMPS)) && \
 		$(GO) build $(SHIP_FLAGS) -tags production -ldflags "$(APP_LDFLAGS) -X ethertimes/engine/tool.sums=$$sums" -o $@ ./cmd/ethertimes-app
 	@$(RELEASE) carry-libs $@ $(BIN)/lib
-
-$(BIN)/ethertimes-train$(EXE): modules
-	@echo "Building $@"
-	@$(GO) build -trimpath -ldflags '$(LDFLAGS)' -o $@ ./cmd/ethertimes-train
 
 # The bundle a customer gets, made out of what is already in bin/. It is
 # not only for shipping: make run starts it, so the app run every day has
@@ -356,13 +294,6 @@ endif
 update-key: toolchain modules
 	@$(RELEASE) key
 
-# The licence dispenser on this machine, with a pretend Paddle, mail
-# service and signer around it, to try every sale and every failure by
-# hand. Its dev page is at http://127.0.0.1:8090/dev. It keeps nothing, so
-# every start is an empty shop. See docs/LICENCE.md.
-dispenser: toolchain modules
-	@$(GO) run ./cmd/ethertimes-dispenser dev
-
 # The icon on its own, for when build/icon.png changed and you want to see
 # it without building everything. make app does this by itself.
 icon:
@@ -378,89 +309,25 @@ else
 	@$(BIN)/ethertimes-app$(EXE)
 endif
 
-# The episode's decoder, see cmd/ethertimes-frames and docs/VIDEO-PREVIEW.md:
-# a program of its own on the libraries of the ffmpeg below, built static
-# against them like ffmpeg itself, with the tag that builds it for real.
-# It is a tool beside the app like ffmpeg, summed and checked the same way.
-# Built when it is not there, or its code, the modules or the ffmpeg under
-# it changed since, which make decides by file times alone. Without the
-# ffmpeg make builds it cannot be built, and says so.
-FRAMES := $(STAMPS)/frames/ethertimes-frames$(EXE)
-FRAMES_SRC := $(wildcard cmd/ethertimes-frames/*.go internal/framewire/*.go) go.mod go.sum
-frames:
-ifneq ($(NOTOOLS),1)
-frames: $(FRAMES)
-endif
-$(FRAMES): $(FRAMES_SRC) $(wildcard $(STAMPS)/ffmpeg/built) | modules
-	@if [ ! -f $(STAMPS)/ffmpeg/lib/pkgconfig/libavcodec.pc ]; then \
-		echo "ethertimes-frames is built on the libraries of the ffmpeg make builds, and it is not there. Build it with make ffmpeg."; \
-		exit 1; \
-	fi
-	@echo "Building the episode's decoder, ethertimes-frames"
-	@mkdir -p $(dir $(FRAMES))
-	@PATH="$(CURDIR)/$(STAMPS)/tools/bin:$$PATH" PKG_CONFIG="$(CURDIR)/scripts/pkg-config-static.sh" \
-		PKG_CONFIG_PATH="$(CURDIR)/$(STAMPS)/ffmpeg/lib/pkgconfig:$(CURDIR)/$(STAMPS)/ffmpeg/deps/lib/pkgconfig" \
-		CGO_ENABLED=1 CGO_CFLAGS="$${CGO_CFLAGS:--O2} -Wno-unused-result" $(GO) build $(SHIP_FLAGS) -tags ffmpeglibs -ldflags "$(SHIP_LDFLAGS) $(FRAMES_LDFLAGS)" -o $(FRAMES) ./cmd/ethertimes-frames
-
-# In a cloud session the decoder is built in the background as the session
-# starts, see scripts/cloud-decoder.sh, and the targets that run it wait
-# for that build here, before they look for it. Without the wait, a test
-# run in the first minutes skips the decoder's tests and still says ok.
-ifeq ($(CLAUDE_CODE_REMOTE),true)
-ifneq ($(filter unit walks test,$(MAKECMDGOALS)),)
-$(shell bash scripts/cloud-decoder.sh wait >&2)
-endif
-endif
-
-# The tests run the decoder, so it is built before them, or built again
-# when it is older than its code, or new tests meet an old decoder and
-# fail for no reason in the change. Only where the ffmpeg it is built on
-# is there: without it the tests that need it skip.
-FRESH_FRAMES := $(if $(wildcard $(STAMPS)/ffmpeg/lib/pkgconfig/libavcodec.pc),frames)
-TEST_FRAMES := $(if $(FRESH_FRAMES),$(CURDIR)/$(FRAMES))
-
-# The ffmpeg we ship, built from source without libx264 so the build is
-# LGPL. make builds it when it is not there or scripts/build-ffmpeg.sh has
-# changed since, see scripts/tools.sh. This builds it again whatever is
-# there, for when the last one went wrong.
-ffmpeg:
-	@rm -rf $(STAMPS)/ffmpeg
-	@sh scripts/build-tools.sh --then sh scripts/build-ffmpeg.sh $(STAMPS)/ffmpeg
-	@cksum scripts/build-ffmpeg.sh | cut -d' ' -f1 >$(STAMPS)/ffmpeg/built
-
 # The llama-server we ship, so choosing a local model is not an instruction
-# to go and install something. Same rules as ffmpeg above: make builds it
-# when it is not there or its script changed, this builds it again
-# whatever is there.
+# to go and install something. make builds it when it is not there or its
+# script changed, see scripts/tools.sh. This builds it again whatever is
+# there, for when the last one went wrong.
 llama:
 	@rm -rf $(STAMPS)/llama
 	@sh scripts/build-tools.sh --then sh scripts/build-llama.sh $(STAMPS)/llama
 	@cksum scripts/build-llama.sh | cut -d' ' -f1 >$(STAMPS)/llama/built
 
-# Both of them in one archive, with a manifest that says what each one is
-# and the sha256 to check a copy against. This is what a release picks up
-# rather than building them itself, and the workflow that makes one by hand
-# is .github/workflows/tools.yml.
-tools-archive:
-	@sh scripts/pack-tools.sh $(STAMPS)/ffmpeg $(STAMPS)/llama $(STAMPS)/dist
-
 # The licence of what the programs bring with them whose version is pinned
 # by hand, and the text each asks to travel with every copy, into notices/,
-# which the app shows under Licences: Go, ffmpeg and llama-server with
-# what is in them, the speech runtime, the fonts, the hyphenation patterns
-# and the models. It reads the source trees ffmpeg and llama-server are
-# built from, so it builds everything first. The tests say when it is due:
+# which the app shows under Licences: Go, llama-server with what is in
+# it, the speech runtime, the fonts and the models. It reads the source
+# tree llama-server is built from, so it builds everything first. The tests say when it is due:
 # a pinned version that changed without it. The Go modules and the
 # interface's packages are not in it, see $(LICENCES_BUILT).
 notices: all
 	@$(GO) run ./notices/gen
 	@printf 'ok  \tnotices\n'
-
-# The patterns that break a word too long for a caption line, in
-# engine/hyphenation, from the commits scripts/hyphenation.sh pins. It
-# needs patgen, and is only run when a pin moves. The notices follow it.
-hyphenation:
-	@sh scripts/hyphenation.sh
 
 # Every way the app says work is in hand, on one page, in a browser. It is
 # preview material and never goes into the app.
@@ -469,7 +336,7 @@ motion: frontend/node_modules/.package-lock.json
 
 # Everything, the quickest answer first. Each part stands alone as well,
 # because none needs another, and CI runs each in jobs of its own.
-test: lint interface unit fuzz walks
+test: lint interface unit fuzz
 
 # The tests run with the race detector, because the app is a queue of jobs
 # on their own goroutines and a window asking them things from another, and
@@ -481,9 +348,8 @@ test: lint interface unit fuzz walks
 #
 # On a Mac without the race detector: the Go code is the same as on
 # Linux, where it runs with it, and it makes the tests 1.7 times slower.
-# And without the licence server's packages, which run on a Linux server
-# and never on a customer's Mac, nor the read of the workflows and of how
-# the video endings are named, which are the same on every machine. RACE= and UNITSKIP= say otherwise.
+# And without the read of the workflows and the docs, which is the same on
+# every machine. RACE= and UNITSKIP= say otherwise.
 #
 # And in CI on a Mac without Go's test cache, -count=1. To keep a result,
 # go test checks again every file the tests read, and the app's and the
@@ -516,7 +382,7 @@ test: lint interface unit fuzz walks
 # kept in UNITJSON, for a closer look.
 ifeq ($(UNAME),Darwin)
 RACE ?=
-UNITSKIP ?= ethertimes/licence/dispenser ethertimes/licence/paddle ethertimes/cmd/ethertimes-dispenser $(LINTPKGS)
+UNITSKIP ?= $(LINTPKGS)
 UNITCOUNT := $(if $(CI),-count=1)
 else
 RACE ?= -race
@@ -536,11 +402,10 @@ $(error UNITSHARD is 1/1, 1/3, 2/3 or 3/3, not $(UNITSHARD))
 endif
 UNITFLAGS ?=
 UNITPKGS ?= ./...
-# COVERAGE names a folder, and make unit, make interface and make walks
+# COVERAGE names a folder, and make unit and make interface
 # then count the lines their tests run and write them there, for the
 # nightly snapshot in Codecov, see Coverage in docs/TESTING.md. Every Go
-# package is counted for every test, -coverpkg, so a line of the engine a
-# walk runs counts as the engine's. Empty, nothing is counted, which is
+# package is counted for every test, -coverpkg. Empty, nothing is counted, which is
 # every run but the nightly one. A share of the tests writes its own file,
 # named by its share.
 COVERAGE ?=
@@ -550,13 +415,13 @@ UNITTIMEOUT ?= 10m
 SLOWEST ?= 5s
 UNITJSON ?= $(STAMPS)/unit-tests.json
 GOTESTSUM := gotest.tools/gotestsum@v1.13.0
-unit: toolchain modules $(FRESH_FRAMES)
+unit: toolchain modules
 	@pkgs=$$($(GO) list $(UNITPKGS)) || exit 1; \
 	$(if $(UNITSKIP),pkgs=$$(printf '%s\n' "$$pkgs" | grep -vxF $(foreach p,$(UNITSKIP),-e $(p)));) \
 	[ -n "$$pkgs" ] || { echo "no Go package to test"; exit 0; }; \
 	$(if $(COVERAGE),mkdir -p '$(COVERDIR)' || exit $$?;) \
 	mkdir -p $(dir $(UNITJSON)) && status=0 && \
-	PATH="$(TOOLS_FIRST)" ETHERTIMES_FRAMES="$(TEST_FRAMES)" \
+	PATH="$(TOOLS_FIRST)" \
 		$(GO) run $(GOTESTSUM) --format standard-quiet --hide-summary skipped --jsonfile $(UNITJSON) --raw-command -- \
 		$(GO) test -json $(RACE) $(UNITCOUNT) -timeout $(UNITTIMEOUT) $(if $(UNITFLAGS),'$(UNITFLAGS)') \
 		$(if $(COVERAGE),$(COVERPKG) -coverprofile='$(COVERDIR)/go-unit$(if $(UNITSHARD),-$(subst /,-of-,$(UNITSHARD))).txt') \
@@ -580,10 +445,10 @@ unit: toolchain modules $(FRESH_FRAMES)
 CORES := $(shell getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
 fuzz: toolchain modules
 	@mkdir -p $(STAMPS) && git grep -E '^func Fuzz[A-Za-z0-9_]*\(f \*testing\.F\)' -- '*_test.go' | \
-		awk -F: -v only='$(strip $(FUZZTARGETS))' -v all='$(FUZZTIME)' -v sim='$(SIMTIME)' ' \
+		awk -F: -v only='$(strip $(FUZZTARGETS))' -v all='$(FUZZTIME)' ' \
 		BEGIN { split(only, o, " "); for (i in o) want[o[i]] = 1 } \
 		{ dir = $$1; sub(/\/[^\/]*$$/, "", dir); name = $$2; sub(/^func /, "", name); sub(/\(.*/, "", name); \
-			w = name == "FuzzSimulation" ? sim : all; delete want[name]; \
+			w = all; delete want[name]; \
 			if ((only == "" || index(" " only " ", " " name " ")) && w !~ /^0[xs]?$$/) print "./" dir, name, w } \
 		END { for (w in want) { print "there is no fuzz target called " w >"/dev/stderr"; bad = 1 } exit bad }' \
 		>$(STAMPS)/fuzz-runs
@@ -591,104 +456,6 @@ fuzz: toolchain modules
 		'out=$$($(GO) test -run "^$$" -fuzz "^$$1\$$" -fuzztime "$$2" -fuzzminimizetime 100x -parallel 1 "$$0" 2>&1) \
 		&& case $$out in *"no fuzz tests"*) false ;; esac \
 		&& printf "ok  \t%s %s\n" "$$1" "$$2" || { printf "FAIL\t%s\n%s\n" "$$1" "$$out"; exit 1; }' <$(STAMPS)/fuzz-runs
-
-# The interface against the real Go side, see docs/TESTING.md:
-# every sequence and every walk for WALKS seeds, half as many again at
-# once as the machine has cores unless WALKERS says. It needs Node, ffmpeg and
-# the Chromium and WebKit Playwright drives, which CI's image holds and a
-# cloud session gets from its SessionStart hook. Built for the bridge
-# first, which takes seconds.
-# Every walk walks in Playwright's Chromium, the engine the app runs in on
-# Windows, see Two browsers there. WALKBROWSER=webkit walks every walk in
-# Playwright's WebKit, the engine of the Mac, as the nightly walks do.
-# The seeds are worked out from WALKSEED, the commit a CI run tests, so
-# every push walks new ground, and are 1 to WALKS without it. On a pull
-# request GITHUB_SHA is the commit GitHub makes to test it merged into
-# main. The seeds frontend/preview/walks/kept-seeds.txt keeps are walked
-# beside them.
-WALKS ?= 1
-WALKSEED ?= $(GITHUB_SHA)
-WALKBROWSER ?=
-STEPS ?=
-WALKERS ?=
-# One share of the runs, like 1/3, which is how CI spreads them over three
-# machines, each share as long as the others by frontend/preview/walks/
-# walk-times.tsv. WALKTIMES=1 writes what the runs took into that file.
-# After the walks, make walks prints how busy the walkers were and what
-# every run took, slowest first, from WALKSUMMARY, which TestWalks writes,
-# since go test prints nothing a passing test said.
-WALKSHARD ?=
-WALKTIMES ?=
-WALKSUMMARY = $(CURDIR)/$(STAMPS)/walk-summary.txt
-# STILL=none walks every sequence with the app's motion, see moving in
-# frontend/preview/walks/common/steps.mjs. WALKSWEEP=every resizes the app
-# a pixel at a time the whole way, as the nightly walks do, see
-# resizeSizes in frontend/preview/walks/app/steps.mjs.
-STILL ?=
-WALKSWEEP ?=
-# How long the runs may take before go test stops them. TestWalks stops
-# what still runs a minute before and names it with what it printed. CI
-# sets a few minutes over what a share takes, so a run that hangs is
-# named in minutes and does not hold its machine for half an hour.
-WALKTIMEOUT ?= 30m
-# A Playwright trace of a walk or sequence that failed, threw or was
-# stopped, one file for each page it had open, see Finding why a walk
-# failed in docs/TESTING.md. CI keeps the folder with a run that failed.
-# Only the walks frontend/preview/walks/filmed.mjs names have a film of
-# the screen in it, since the film makes a walk slower. TRACE=film films
-# every walk and sequence, and TRACE=none records no trace.
-WALKTRACES ?= $(CURDIR)/.build/walk-traces
-TRACE ?= light
-# With COVERAGE, the bridge counts the Go lines the walks run and every
-# page the interface lines, see COVERAGE above make unit. A run where
-# either counted nothing fails, since every walk reaches both: no line of
-# the job queue, jobs.go, which only a bridge runs, and no line of any
-# component.
-WALKCOVER = $(COVERDIR)/walks$(if $(WALKSHARD),-$(subst /,-of-,$(WALKSHARD)))
-# The decoder is built while the interface is, side by side: one after the
-# other they were most of the half minute before the first walk in CI.
-walks: toolchain modules frontend/node_modules/.package-lock.json
-	@$(if $(FRESH_FRAMES),$(MAKE) --no-print-directory $(FRESH_FRAMES) & frames=$$!; )cd frontend && $(if $(COVERAGE),WALKCOVERAGE='$(WALKCOVER)-pages') $(NPM) exec -- vite build --config preview/bridge.config.ts --logLevel error; \
-		built=$$?; $(if $(FRESH_FRAMES),wait $$frames || exit $$?; )exit $$built
-	@rm -f '$(WALKSUMMARY)'; mkdir -p '$(dir $(WALKSUMMARY))'; $(if $(COVERAGE),rm -rf '$(WALKCOVER)-pages' && mkdir -p '$(COVERDIR)' && )ETHERTIMES_FRAMES="$(TEST_FRAMES)" ETHERTIMES_WALKS=1 WALKS='$(WALKS)' WALKSEED='$(WALKSEED)' STEPS='$(STEPS)' WALKERS='$(WALKERS)' WALKSHARD='$(WALKSHARD)' WALKBROWSER='$(WALKBROWSER)' WALKTIMES='$(WALKTIMES)' STILL='$(STILL)' WALKSWEEP='$(WALKSWEEP)' WALKSUMMARY='$(WALKSUMMARY)' WALKTRACES='$(WALKTRACES)' TRACE='$(TRACE)' $(if $(COVERAGE),WALKCOVERAGE='$(WALKCOVER)-pages') $(GO) test -count=1 -ldflags '$(LDFLAGS)' -timeout $(WALKTIMEOUT) $(if $(COVERAGE),$(COVERPKG) -coverprofile='$(WALKCOVER)-go.txt') -run '^TestWalks$$' ./cmd/ethertimes-app; \
-		status=$$?; cat '$(WALKSUMMARY)' 2>/dev/null; exit $$status
-ifneq ($(COVERAGE),)
-	@awk -F'[ ]' '/^ethertimes\/cmd\/ethertimes-app\/jobs\.go:/ && $$NF > 0 { found = 1 } END { exit !found }' '$(WALKCOVER)-go.txt' || { echo "$(WALKCOVER)-go.txt counts no line of the job queue, so the bridge did not count what the walks ran"; exit 1; }
-	@printf 'ok  \tthe walks ran lines of the job queue\n'
-	@cd frontend && node preview/coverage.mjs '$(WALKCOVER)-pages' '$(WALKCOVER)-interface.lcov'
-endif
-
-# The checks from outside the app: a link that opens it, closed or open,
-# handed to macOS the way a browser does, with the local dispenser running
-# beside it. Only on a Mac, and only in CI, because it replaces the
-# licence in the keychain. The app is built again with the probe the test
-# drives it through, into a folder of its own, so bin/ never has it. See
-# From outside the app in docs/TESTING.md. Each check waits on what the
-# app says, with no limit of its own, so a check whose signal never comes
-# hangs until go test ends it after OUTSIDETIMEOUT, 2m in CI, and prints
-# every goroutine.
-OUTSIDE := $(STAMPS)/outside
-OUTSIDETIMEOUT ?= 10m
-outside: outside-allowed all
-	@rm -rf $(OUTSIDE) && mkdir -p $(OUTSIDE)
-	@cp -R $(BIN)/. $(OUTSIDE)/ && rm -rf "$(OUTSIDE)/The Ether Times.app"
-	@echo "Building $(OUTSIDE)/ethertimes-app with the probe"
-	@sums=$$(sh scripts/tool-sums.sh $(STAMPS)) && \
-		$(GO) build $(SHIP_FLAGS) -tags 'production outside' -ldflags "$(APP_LDFLAGS) -X ethertimes/engine/tool.sums=$$sums" -o $(OUTSIDE)/ethertimes-app ./cmd/ethertimes-app
-	@$(RELEASE) carry-libs $(OUTSIDE)/ethertimes-app $(OUTSIDE)/lib
-	@$(RELEASE) bundle $(OUTSIDE) $(OUTSIDE)
-	@$(GO) build -o $(OUTSIDE)/ethertimes-dispenser ./cmd/ethertimes-dispenser
-	@ETHERTIMES_OUTSIDE_APP="$(CURDIR)/$(OUTSIDE)/The Ether Times.app" ETHERTIMES_OUTSIDE_DISPENSER="$(CURDIR)/$(OUTSIDE)/ethertimes-dispenser" \
-		$(GO) test -tags outside -count=1 -v -timeout $(OUTSIDETIMEOUT) ./internal/outside
-
-# Said before anything is built, so the refusal is the first thing read.
-outside-allowed:
-ifneq ($(UNAME),Darwin)
-	@echo "make outside opens the app the way macOS does, and this is not a Mac."; exit 1
-endif
-ifeq ($(CI),)
-	@echo "make outside runs in CI only: on a Mac of your own it would replace the licence in the keychain."; exit 1
-endif
 
 # The interface needs Node and nothing else, no Go and no system libraries,
 # which is why it is worth having on its own: it answers in well under a
@@ -707,12 +474,9 @@ interface:
 # Everything that reads the code without running it, over the whole tree,
 # the same here and in CI. gofmt and go vet. That ./... is our packages
 # and nothing the interface's packages carry, #471. That no Go test waits
-# on the clock, see .golangci.yml. The checks from outside the app build
-# only on a Mac with the outside tag, so they are read a second time the
-# way they build. That no code only tests call is outside the tests, read
-# without them. Every script read by the shell its first line names. That
-# docs/GUI-PLAN.md stays the history it is, by the hash git gives it: open
-# work is in the issues. And the tests of the repository's own rules,
+# on the clock, see .golangci.yml. That no code only tests call is
+# outside the tests, read without them. Every script read by the shell its
+# first line names. And the tests of the repository's own rules,
 # LINTPKGS, which read the docs, the workflows and the interface's code,
 # and so run with lint on every pull request rather than with the Go tests.
 # zizmor reads the workflows and the actions for the ways a run can be
@@ -720,7 +484,6 @@ interface:
 # and fails on anything .github/zizmor.yml or a comment on the line does
 # not let through with its reason. Offline, so it asks GitHub nothing.
 LINTPKGS := ethertimes/internal/workflows ethertimes/internal/naming
-PLAN_HASH := d3164fbdd865de7cdc61b4bc1631e909f20c6725
 GOLANGCI_LINT_VERSION := 2.14.0
 # In the CI image the checkers are there already, see
 # docker/ci/Dockerfile and ETHERTIMES_CI_TOOLS there. CI fetches neither
@@ -735,9 +498,8 @@ lint: toolchain modules golangci-lint zizmor frontend/node_modules/.package-lock
 	@printf 'ok  \tgo vet\n'
 	@! $(GO) list ./... | grep /node_modules/ || { echo "go list ./... takes in the packages above, see the ignore in go.mod"; exit 1; }
 	@out=$$($(GOLANGCI_LINT) run ./... 2>&1) || { echo "$$out"; exit 1; }
-	@out=$$(GOOS=darwin $(GOLANGCI_LINT) run --build-tags outside ./internal/outside/ 2>&1) || { echo "$$out"; exit 1; }
 	@printf 'ok  \tGo tests wait on no clock\n'
-	@out=$$($(GOLANGCI_LINT) run --tests=false --enable-only=unused --build-tags outside ./... 2>&1) || { echo "$$out"; exit 1; }
+	@out=$$($(GOLANGCI_LINT) run --tests=false --enable-only=unused ./... 2>&1) || { echo "$$out"; exit 1; }
 	@printf 'ok  \tno code only tests call\n'
 	@for s in $$(git ls-files '*.sh'); do \
 		case $$(head -n 1 "$$s") in *bash*) bash -n "$$s" ;; *) sh -n "$$s" ;; esac || exit 1; \
@@ -745,8 +507,6 @@ lint: toolchain modules golangci-lint zizmor frontend/node_modules/.package-lock
 	@printf 'ok  \tscripts read\n'
 	@out=$$($(ZIZMOR) --offline --quiet --no-progress .github 2>&1) || { echo "$$out"; exit 1; }
 	@printf 'ok  \tworkflows read by zizmor\n'
-	@[ "$$(git hash-object docs/GUI-PLAN.md)" = $(PLAN_HASH) ] || { echo "docs/GUI-PLAN.md is history and does not change: open work is in the issues"; exit 1; }
-	@printf 'ok  \tdocs/GUI-PLAN.md is as it was\n'
 	@$(GO) test $(LINTPKGS)
 
 # The release golangci-lint builds and checks against its own checksums,
@@ -791,21 +551,12 @@ check: has-go
 	@$(RELEASE) toolchain -all || true
 
 tools:
-	@sh scripts/tools.sh $(STAMPS)/ffmpeg $(STAMPS)/llama
+	@sh scripts/tools.sh $(STAMPS)/llama
 
 models: toolchain modules
 	@$(GO) run ./scripts/models
 
-# How fast the speech model hears on this machine, every way it can run,
-# over three minutes of AUDIO, which can be an episode. It prints a table.
-# ARGS passes more to scripts/speechbench, for example ARGS="-seconds 60".
-speechbench: toolchain modules
-	@if [ -z "$(AUDIO)" ]; then \
-		echo "Say what to hear: make speechbench AUDIO=path/to/episode.mp4"; exit 1; \
-	fi
-	@$(GO) run -ldflags '$(LDFLAGS)' ./scripts/speechbench -audio "$(AUDIO)" $(ARGS)
-
 clean:
-	@rm -rf $(BIN) $(STAMPS) frontend/node_modules frontend/preview/dist frontend/preview/dist-motion frontend/preview/dist-bridge
+	@rm -rf $(BIN) $(STAMPS) frontend/node_modules frontend/preview/dist frontend/preview/dist-motion
 	@$(GO) clean -fuzzcache
 	@echo "Removed bin/, .build/, frontend/node_modules/, the preview builds and the fuzz corpus"

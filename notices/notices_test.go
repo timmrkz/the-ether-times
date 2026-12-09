@@ -3,7 +3,6 @@ package notices
 import (
 	"io/fs"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -65,8 +64,9 @@ func TestEveryNoticeIsWhole(t *testing.T) {
 	}
 }
 
-// What ffmpeg and llama-server are built from is pinned in their build
-// scripts, and the notices are for exactly those versions.
+// What llama-server is built from is pinned in its build script, and the
+// speech library in go.mod, and the notices are for exactly those
+// versions.
 //
 // On the real disk: what is read is the repository's own build scripts and go.mod.
 func TestTheToolsNoticesAreForTheVersionsBuilt(t *testing.T) {
@@ -81,15 +81,6 @@ func TestTheToolsNoticesAreForTheVersionsBuilt(t *testing.T) {
 			t.Fatalf("no %s in %s", key, script)
 		}
 		return string(m[1])
-	}
-	for name, key := range map[string]string{
-		"ffmpeg": "FFMPEG_VERSION", "FreeType": "FREETYPE_VERSION", "FriBidi": "FRIBIDI_VERSION",
-		"HarfBuzz": "HARFBUZZ_VERSION", "libass": "LIBASS_VERSION",
-	} {
-		n, ok := find(list, name)
-		if want := pinned(key, "../scripts/build-ffmpeg.sh"); !ok || n.Version != want {
-			t.Errorf("ffmpeg is built with %s %s, and the notice is for %q", name, want, n.Version)
-		}
 	}
 	mod, err := os.ReadFile("../go.mod")
 	if err != nil {
@@ -128,8 +119,8 @@ func TestTheNoticesTheBuildWroteAreShownWithTheRest(t *testing.T) {
 	for i, n := range list {
 		at[n.Name] = i
 	}
-	if at["Go"] > at["zerolog"] || at["zerolog"] > at["bits-ui"] || at["bits-ui"] > at["ffmpeg"] {
-		t.Errorf("Go, zerolog, bits-ui and ffmpeg stand at %d, %d, %d and %d", at["Go"], at["zerolog"], at["bits-ui"], at["ffmpeg"])
+	if at["Go"] > at["zerolog"] || at["zerolog"] > at["bits-ui"] || at["bits-ui"] > at["llama.cpp"] {
+		t.Errorf("Go, zerolog, bits-ui and llama.cpp stand at %d, %d, %d and %d", at["Go"], at["zerolog"], at["bits-ui"], at["llama.cpp"])
 	}
 	if text, err := Text(built, "npm-bits-ui.txt"); err != nil || text != "MIT, bits-ui" {
 		t.Errorf("the built text reads %q, %v", text, err)
@@ -139,46 +130,5 @@ func TestTheNoticesTheBuildWroteAreShownWithTheRest(t *testing.T) {
 	}
 	if empty, err := ReadBuilt(nil); err != nil || len(empty.Notices) != 0 {
 		t.Errorf("a program built without make reads %+v, %v", empty, err)
-	}
-}
-
-// binary can get its source. The notice says where.
-func TestTheFFmpegNoticeSaysWhereTheSourceIs(t *testing.T) {
-	n, _ := find(all(t), "ffmpeg")
-	if !strings.Contains(n.Note, "ethertimes-tools-source.tar.gz") {
-		t.Errorf("the ffmpeg notice does not say where its source is: %q", n.Note)
-	}
-}
-
-// Every hyphenation pattern file the engine carries has its notice, and
-// every notice for one has its file, so a language added or taken out
-// without make notices fails here.
-func TestEveryHyphenationFileHasANotice(t *testing.T) {
-	heads, err := filepath.Glob(filepath.Join("..", "engine", "hyphenation", "hyph-*.head.txt"))
-	if err != nil || len(heads) == 0 {
-		t.Fatalf("no hyphenation patterns found: %v", err)
-	}
-	want := map[string]bool{}
-	for _, head := range heads {
-		want[strings.TrimSuffix(filepath.Base(head), ".head.txt")+".txt"] = true
-	}
-	have := map[string]bool{}
-	for _, n := range all(t) {
-		if !strings.HasPrefix(n.Name, "Hyphenation patterns, ") {
-			continue
-		}
-		for _, text := range n.Texts {
-			have[text] = true
-		}
-	}
-	for text := range want {
-		if !have[text] {
-			t.Errorf("%s has no notice. Run make notices", text)
-		}
-	}
-	for text := range have {
-		if !want[text] {
-			t.Errorf("a notice for %s, which the engine does not carry. Run make notices", text)
-		}
 	}
 }

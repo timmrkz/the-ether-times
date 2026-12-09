@@ -163,20 +163,18 @@ jobs:
           # the pull request's own.
           ref: ${{ needs.which.outputs.sha }}
 
-      # Go, Node, the two programs we ship beside the app, and Go's build
+      # Go, Node, the llama-server we ship beside the app, and Go's build
       # cache, the one this job saves on main after every push, below.
       # setup-go keys its cache by go.sum alone and saves it only when
       # go.sum changes, so the build started from one days old and
       # compiled ever more again: make app went from 58 s to 113 s in the
-      # five days after go.sum last changed, #408. The ffmpeg cache is the
-      # one CI keeps, so it is usually there already.
+      # five days after go.sum last changed.
       - id: prepare
         uses: ./.github/actions/prepare
         with:
           key: go-v2-app-${{ runner.os }}-${{ needs.which.outputs.sha }}
           restore-keys: go-v2-app-${{ runner.os }}-
           node: npm
-          ffmpeg: true
           llama: true
           speech: true
 
@@ -214,7 +212,7 @@ jobs:
 
       # Saved after the upload, so no upload sits between a push and its
       # build on the Updates page: on main, where every build starts from
-      # it, and on a branch only when none was found. The job outside of
+      # it, and on a branch only when none was found. The job app of
       # mac-nightly.yml starts from it too.
       - uses: ./.github/actions/save
         with:

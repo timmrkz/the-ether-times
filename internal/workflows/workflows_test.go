@@ -131,8 +131,7 @@ func TestEveryActionIsPinned(t *testing.T) {
 	}
 }
 
-// Node is pinned once, in .node-version, which every workflow reads and
-// the CI image's Node agrees with.
+// Node is pinned once, in .node-version, which every workflow reads.
 //
 // On the real disk: what is read is the repository's own files.
 func TestNodeIsPinnedOnce(t *testing.T) {
@@ -153,17 +152,6 @@ func TestNodeIsPinnedOnce(t *testing.T) {
 		if regexp.MustCompile(`(?m)^\s*node-version:`).Match(b) {
 			t.Errorf("%s names a Node of its own: take it from node-version-file: .node-version", filepath.Base(f))
 		}
-	}
-	docker, err := os.ReadFile(filepath.Join("..", "..", "docker", "ci", "Dockerfile"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	image := "none"
-	if m := regexp.MustCompile(`(?m)^FROM node:([0-9.]+)-`).FindSubmatch(docker); m != nil {
-		image = string(m[1])
-	}
-	if image != node {
-		t.Errorf("the CI image lends Node %s, and .node-version says %s", image, node)
 	}
 }
 
@@ -1043,8 +1031,8 @@ func TestWhatOnlyAMacTellsRunsEveryNight(t *testing.T) {
 		readYAML(t, f, &wf)
 		_, push := wf.On["push"]
 		_, pr := wf.On["pull_request"]
-		if (push || pr) && runsOnAMac(wf, "make outside") {
-			t.Errorf("%s opens the app from outside on a push", filepath.Base(f))
+		if (push || pr) && runsOnAMac(wf, "make app") && filepath.Base(f) != "builds.yml" {
+			t.Errorf("%s builds the app on a Mac on a push, which only builds.yml may", filepath.Base(f))
 		}
 	}
 	var night workflow
@@ -1054,7 +1042,7 @@ func TestWhatOnlyAMacTellsRunsEveryNight(t *testing.T) {
 			t.Errorf("mac-nightly.yml does not run on %s", on)
 		}
 	}
-	for _, command := range []string{"make unit", "make outside"} {
+	for _, command := range []string{"make unit", "make app"} {
 		if !runsOnAMac(night, command) {
 			t.Errorf("mac-nightly.yml does not run %s on a Mac", command)
 		}
@@ -1181,8 +1169,8 @@ func TestAScheduledRunThatFailsTellsOfItself(t *testing.T) {
 			}
 		}
 	}
-	if scheduled < 4 {
-		t.Errorf("found %d workflows on a schedule, fewer than the four there are", scheduled)
+	if scheduled < 3 {
+		t.Errorf("found %d workflows on a schedule, fewer than the three there are", scheduled)
 	}
 }
 

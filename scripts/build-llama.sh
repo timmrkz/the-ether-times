@@ -10,8 +10,7 @@
 # gigabytes and then asks them to go and install a program. That is not a
 # product, it is an instruction.
 #
-# Why we may. llama.cpp is MIT. It is a separate process, the same as
-# ffmpeg, so nothing of it is linked into our binary and there is no
+# Why we may. llama.cpp is MIT. It is a separate process, so nothing of it is linked into our binary and there is no
 # entitlement to ask macOS for. Its licence travels with it, as
 # LICENSE-llama.cpp beside the binary. See docs/PACKAGING.md.
 #
@@ -23,7 +22,7 @@ set -e
 
 # Absolute once, here. Everything below runs from a folder it cd'd into,
 # and a relative path would point somewhere different in each. This is the
-# bug that made make ffmpeg fail for everyone but the person who wrote it.
+# bug that once made a build fail for everyone but the person who wrote it.
 OUT=${1:-llama-build}
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
@@ -78,7 +77,7 @@ say "llama.cpp $LLAMA_VERSION"
 rm -rf "${SRC:?}"
 if [ ! -d "$SRC" ]; then
 	echo "  fetching the source of llama.cpp $LLAMA_VERSION"
-	# advice.detachedHead off, as in build-ffmpeg.sh: a tag is not a
+	# advice.detachedHead off: a tag is not a
 	# branch and the fourteen lines saying so belong nowhere.
 	git -c advice.detachedHead=false clone --depth 1 --branch "$LLAMA_VERSION" \
 		-q "$LLAMA_REPO" "$SRC" >>"$LOG" 2>&1
@@ -98,8 +97,7 @@ fi
 # BUILD_SHARED_LIBS is ON by default here, which would leave libllama and
 # four ggml libraries beside the program, each needing its own signature and
 # its own search path inside the bundle. That is the sherpa-onnx runpath
-# problem five more times over. Off, it is one file with nothing to chase,
-# the same reason our ffmpeg is static.
+# problem five more times over. Off, it is one file with nothing to chase.
 #
 # GGML_NATIVE is ON by default and compiles for the machine doing the
 # building, which for anything we hand to somebody else is a binary that
@@ -148,7 +146,7 @@ if [ "$SYSTEM" = Darwin ]; then
 	# there is a .metal file to carry, to find at runtime and to sign, and
 	# one file is the whole point.
 	#
-	# The same macOS floor as the app and as our ffmpeg, so a tool beside
+	# The same macOS floor as the app, so a tool beside
 	# the program never wants a newer system than the program does.
 	FLAGS="$FLAGS -DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON \
 		-DCMAKE_OSX_DEPLOYMENT_TARGET=13.0"
@@ -196,7 +194,7 @@ say "what came out"
 LS="$OUT/bin/llama-server"
 "$LS" --version 2>&1 | head -2
 
-# Checked rather than assumed, the same as with ffmpeg, because the flags
+# Checked rather than assumed, because the flags
 # meant to prevent this are exactly what would be wrong.
 #
 # A build that names a library from this machine runs on this machine and
@@ -241,8 +239,7 @@ if [ "$SYSTEM" = Darwin ] && command -v strings >/dev/null 2>&1; then
 	fi
 fi
 
-# What this build is, written down beside the binary. The same idea as the
-# one build-ffmpeg.sh leaves: somebody holding only the finished program
+# What this build is, written down beside the binary, so somebody holding only the finished program
 # can still say what it is and what it came from.
 INFO="$OUT/bin/BUILD-llama.txt"
 {

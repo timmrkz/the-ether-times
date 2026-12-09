@@ -5,15 +5,10 @@
 #
 # It installs, side by side:
 # - Go 1.27, downloaded from the Go module proxy, so no Go needs to be there
-# - ffmpeg with libass and libx264, for the tests that render
-# - GTK 4 and WebKitGTK 6, for compiling the app
-# - the build tools for the ffmpeg we ship. That ffmpeg and the episode's
-#   decoder on it are not built here: building ffmpeg from source takes
-#   longer than the five minutes a setup script may take and still be
-#   cached. Each session builds them in the background instead, see
-#   scripts/cloud-decoder.sh
-# - the engineering skills from the two plugins Tim added on claude.ai, which
-#   do not reach cloud sessions by themselves, as skills Claude loads
+# - GTK 4 and WebKitGTK 6, for compiling the app, and patchelf, which make
+#   looks for before it builds
+# - the engineering skills from two plugins on claude.ai, which do not
+#   reach cloud sessions by themselves, as skills Claude loads
 #
 # A failed step never stops the session. Its log stays in /tmp, and running
 # this script again inside a session finishes the job.
@@ -74,10 +69,8 @@ install_packages() {
 	# allowed network. apt then reports an error, while Ubuntu's own lists
 	# still update, so only the install decides.
 	"${apt[@]}" update || echo "Some package sources could not be reached, continuing"
-	# meson, ninja and nasm build the ffmpeg we ship, see build-ffmpeg.sh.
 	"${apt[@]}" install -y --no-install-recommends \
-		ffmpeg patchelf pkg-config libgtk-4-dev libwebkitgtk-6.0-dev \
-		meson ninja-build nasm || return 1
+		patchelf pkg-config libgtk-4-dev libwebkitgtk-6.0-dev || return 1
 }
 
 # Every skill goes straight into ~/.claude/skills, the one level Claude Code

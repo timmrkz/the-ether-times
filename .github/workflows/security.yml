@@ -8,8 +8,8 @@
 # which fails on a package known to be malicious. Any failing is a red
 # check.
 #
-# Every Monday also scripts/upstream.sh, which compares ffmpeg, the
-# libraries it is built with, llama.cpp, the speech library and Node with
+# Every Monday also scripts/upstream.sh, which compares llama.cpp, the
+# speech library, Node and the checkers CI runs with
 # their newest releases. While anything is behind, one issue says so and
 # is kept up to date, and it is closed once everything is current. An issue is
 # what reaches Tim: GitHub tells whoever watches the repository.
@@ -29,8 +29,11 @@ on:
       - frontend/audit-ci.jsonc
       - .github/workflows/security.yml
 
+# packages read, so a job pulls the CI image, which is private, with its
+# own token, see ci-image.yml.
 permissions:
   contents: read
+  packages: read
 
 # A new push to a pull request stops the check of the one before. The
 # weekly run is never stopped.
@@ -48,13 +51,16 @@ jobs:
   # In the CI image with the checkers, see ci-image.yml, because
   # govulncheck compiles the app's package, which needs GTK and WebKit,
   # the image has them without asking the Ubuntu mirror, and it carries
-  # osv-scanner. The image is public, so a pull from
-  # it needs no login.
+  # osv-scanner.
   go:
     needs: image
     runs-on: ubuntu-24.04
-    container: ${{ needs.image.outputs.checkers }} # zizmor: ignore[unpinned-images] the CI image, by the sum of its Dockerfile, see ci-image.yml
-    # A container runs a step with sh, see the walks in ci.yml.
+    container:
+      image: ${{ needs.image.outputs.checkers }} # zizmor: ignore[unpinned-images] the CI image, by the sum of its Dockerfile, see ci-image.yml
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    # A container runs a step with sh, as GitHub does in a container.
     defaults:
       run:
         shell: bash -e {0}
@@ -62,8 +68,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The checkout is the runner's user's and the job runs as root, see
-      # the walks in ci.yml.
+      # The checkout is the runner's user's and the job runs as root.
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:

@@ -47,14 +47,12 @@ const (
 	PartApp      = "The app"
 	PartScreen   = "The app's interface"
 	PartSpeech   = "Speech recognition"
-	PartFFmpeg   = "ffmpeg"
 	PartLlama    = "llama-server"
-	PartFonts    = "Caption fonts"
 	PartDownload = "Fetched by the app"
 )
 
 // Parts is the order the parts are shown in.
-var Parts = []string{PartApp, PartScreen, PartSpeech, PartFFmpeg, PartLlama, PartFonts, PartDownload}
+var Parts = []string{PartApp, PartScreen, PartSpeech, PartLlama, PartDownload}
 
 //go:embed notices.json texts
 var files embed.FS

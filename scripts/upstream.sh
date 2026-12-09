@@ -7,8 +7,7 @@
 #   scripts/upstream.sh --behind only what is behind, and exit 1 if anything is
 #
 # Dependabot watches the Go modules and the interface's packages. Nothing
-# watches what the build scripts fetch, and ffmpeg is what reads a video
-# somebody else made, so this does: .github/workflows/security.yml runs it
+# watches what the build scripts fetch, so this does: .github/workflows/security.yml runs it
 # every week and keeps one issue open while anything is behind.
 #
 # llama.cpp makes a build a day, so it counts as behind only once it is
@@ -32,11 +31,6 @@ newest() {
 		grep -E "$2" | sed -E "s/$3//" | sort -V | tail -1
 }
 
-ffmpeg=$(pinned FFMPEG_VERSION scripts/build-ffmpeg.sh)
-freetype=$(pinned FREETYPE_VERSION scripts/build-ffmpeg.sh)
-fribidi=$(pinned FRIBIDI_VERSION scripts/build-ffmpeg.sh)
-harfbuzz=$(pinned HARFBUZZ_VERSION scripts/build-ffmpeg.sh)
-libass=$(pinned LIBASS_VERSION scripts/build-ffmpeg.sh)
 llama=$(pinned LLAMA_VERSION scripts/build-llama.sh)
 node=$(cat .node-version)
 sherpa=$(awk '/k2-fsa\/sherpa-onnx-go(\/v[0-9]+)? /{ print $2; exit }' go.mod | sed 's/^v//')
@@ -68,11 +62,6 @@ check() {
 	if [ -n "$3" ] && later "$2" "$3"; then row "$1" "$2" "$3" 1; else row "$1" "$2" "$3" 0; fi
 }
 
-check ffmpeg "$ffmpeg" "$(newest https://github.com/FFmpeg/FFmpeg '^n[0-9]+(\.[0-9]+)+$' '^n')"
-check freetype "$freetype" "$(newest https://github.com/freetype/freetype '^VER-[0-9]+-[0-9]+-[0-9]+$' '^VER-' | tr - .)"
-check fribidi "$fribidi" "$(newest https://github.com/fribidi/fribidi '^v[0-9]+(\.[0-9]+)+$' '^v')"
-check harfbuzz "$harfbuzz" "$(newest https://github.com/harfbuzz/harfbuzz '^[0-9]+(\.[0-9]+)+$' '^')"
-check libass "$libass" "$(newest https://github.com/libass/libass '^[0-9]+(\.[0-9]+)+$' '^')"
 check sherpa "$sherpa" "$(newest https://github.com/k2-fsa/sherpa-onnx '^v[0-9]+(\.[0-9]+)+$' '^v')"
 # Node within its major, the long-term support line the interface is
 # built on. A new major is a choice of its own, not a fix to catch up on.

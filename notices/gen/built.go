@@ -15,10 +15,8 @@ import (
 	"github.com/spf13/afero"
 )
 
-// programs is what ships. ethertimes-frames is built with the tag
-// ffmpeglibs, without which it compiles to a program that only says it was
-// built without them.
-var programs = []string{"./cmd/ethertimes-app", "./cmd/ethertimes", "./cmd/ethertimes-frames"}
+// programs is what ships.
+var programs = []string{"./cmd/ethertimes-app"}
 
 // extraTexts are licences inside a module besides the one at its top, for
 // code the module carries from someone else.
@@ -103,7 +101,7 @@ func textsOf(made map[string][]byte) map[string]string {
 // compiled is every module the programs in the module at dir compile for
 // goos, or for the system go builds for when goos is empty.
 func compiled(dir, goos string) ([]module, error) {
-	args := append([]string{"list", "-tags", "ffmpeglibs", "-deps", "-f",
+	args := append([]string{"list", "-deps", "-f",
 		`{{with .Module}}{{if not .Main}}{{.Path}}{{"\t"}}` +
 			`{{with .Replace}}{{or .Version "a copy of its own"}}{{"\t"}}{{.Dir}}{{else}}{{.Version}}{{"\t"}}{{.Dir}}{{end}}` +
 			`{{end}}{{end}}`}, programs...)

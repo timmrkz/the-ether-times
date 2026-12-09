@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -62,10 +61,6 @@ type LocalModel struct {
 // written, and most of every search. 2,048 tokens is 45 seconds. When the
 // budget runs out the model is told so and writes its answer.
 const DefaultThink = 2048
-
-// thinkEnough is what the model is told, at the end of its thoughts, when
-// its budget runs out.
-const thinkEnough = "\n\nThat is enough thinking. Time to write the answer.\n"
 
 // serverToRun is the llama-server an ask runs: the one named on the command
 // line with --llm-server, which is somebody's own choice, or else the
@@ -176,16 +171,6 @@ func freePort() (int, error) {
 	return listener.Addr().(*net.TCPAddr).Port, nil
 }
 
-// localStall is how long llama-server may send nothing before the ask is
-// given up on. It speaks all the time while it works: a word of how far it
-// has read the prompt after every batch of it, promptBatch tokens, then
-// every token of its thought and of its answer. So two minutes of silence is a server that hangs,
-// and a search waiting on it waits for good, with every video's
-// transcription held up behind it, see lanes.go in the app. The client has
-// no timeout of its own, because a whole answer takes minutes. Plan row
-// 2.224.
-const localStall = 2 * time.Minute
-
 // promptBatch is how many tokens of the prompt llama-server reads before
 // it says how far it has come, its logical batch, `-b`. Its own default is
 // 2048, and a machine that reads fewer than 17 tokens a second, the
@@ -198,38 +183,6 @@ const localStall = 2 * time.Minute
 // in post_decode in tools/server/server-context.cpp, once for every
 // logical batch it decodes.
 const promptBatch = 512
-
-// slowestReading is the fewest tokens of the prompt a second a machine the
-// app runs on may read without being taken for a stalled model. A
-// processor of the last ten years is expected to read a model of a few
-// billion active parameters, like Gemma 4 26B A4B, in tens of tokens a
-// second, not measured here.
-const slowestReading = 5.0
-
-// stallWatch calls its function once nothing has been read for a while.
-type stallWatch struct {
-	*time.Timer
-	after time.Duration
-}
-
-func watchStall(after time.Duration, gaveUp func()) *stallWatch {
-	return &stallWatch{Timer: time.AfterFunc(after, gaveUp), after: after}
-}
-
-// reader is r, and every read that brings something starts the wait again.
-func (w *stallWatch) reader(r io.Reader) io.Reader {
-	return readerFunc(func(p []byte) (int, error) {
-		n, err := r.Read(p)
-		if n > 0 {
-			w.Reset(w.after)
-		}
-		return n, err
-	})
-}
-
-type readerFunc func([]byte) (int, error)
-
-func (f readerFunc) Read(p []byte) (int, error) { return f(p) }
 
 // llamaLink is how a program reaches the llama-servers it starts, kept
 // on its machine, see Machine.llama.

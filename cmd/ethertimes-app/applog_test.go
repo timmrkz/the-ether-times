@@ -10,8 +10,6 @@ import (
 	"fmt"
 	"log"
 	"log/slog"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -36,7 +34,6 @@ func testLog(t *testing.T) (path string, read func() []map[string]any) {
 	t.Cleanup(func() {
 		theLog.close()
 		theLog.recent.forget()
-		theLog.repeats.forget()
 		theLog.act.Store(nil)
 	})
 	return path, func() []map[string]any {
@@ -133,79 +130,6 @@ func TestSaidWritesTheAppLog(t *testing.T) {
 		if l := find(lines, start); l == nil || l["msg"] != start+strings.Repeat("x", 2000-len(start))+"…" {
 			t.Errorf("the long line %d is not whole and cut at 2000 characters", i)
 		}
-	}
-}
-
-// The video's file and frames say in the log what was asked and how it
-// went, with the video and the stream as fields of their own. A pull of
-// a stream that plays as it should is a trace line, kept in memory for a
-// report, so a play does not fill the file. Plan rows 2.185 and 2.188.
-func TestFramesRequestsAreLogged(t *testing.T) {
-	_, read := testLog(t)
-
-	serve := func(target string, h func(w http.ResponseWriter, r *http.Request)) {
-		logged(&recorded{ResponseWriter: httptest.NewRecorder()}, httptest.NewRequest("GET", target, nil), h)
-	}
-	pull := func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(make([]byte, 64)) }
-	serve("/frames/play?path=/videos/start.mp4&pieces=1:3&at=1.5&w=874&h=492&rate=48000&ch=2&cue=1", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"pictures":"1dcdec3203858e5a"}`))
-	})
-	serve("/frames/read?id=1dcdec3203858e5a&n=4", pull)
-	serve("/frames/read?id=1dcdec3203858e5a&n=16", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("X-Frames-End", "1")
-		w.Header().Set("X-Frames-Error", "the picture could not be decoded")
-		w.WriteHeader(http.StatusOK)
-	})
-	serve("/frames/close?id=none", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) })
-	// A caption layer is bytes, one for every frame drawn: a trace line,
-	// without them.
-	serve("/frames/dress?path=/videos/start.mp4&at=1.5&w=270&h=480", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/octet-stream")
-		_, _ = w.Write(make([]byte, 2048))
-	})
-	// The same failure for the same video again, once a frame: written
-	// once, and counted after. It wrote two lines a frame before, found by
-	// the second review. testLog forgets what the log counted before.
-	for _, at := range []string{"1.6", "1.64", "1.68"} {
-		serve("/frames/dress?path=/videos/start.mp4&at="+at+"&w=270&h=480", func(w http.ResponseWriter, r *http.Request) {
-			http.Error(w, "the captions could not be drawn", http.StatusInternalServerError)
-		})
-	}
-	serve("/frames/hold?path=/videos/start.mp4", func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, "the video's decoder could not start", http.StatusInternalServerError)
-	})
-
-	lines := read()
-	has(t, find(lines, "play "), map[string]any{
-		"level": "debug", "from": "files", "video": "start.mp4", "msg": "play of 1:3 from 1.5 at 874x492, 48000 Hz, 2 channels, cued",
-		"status": 200, "bytes": 31, "said": `{"pictures":"1dcdec3203858e5a"}`,
-	})
-	has(t, find(lines, "read n 16"), map[string]any{
-		"level": "warn", "stream": "1dcdec", "msg": "read n 16, failed: the picture could not be decoded", "status": 200,
-	})
-	has(t, find(lines, "hold"), map[string]any{
-		"level": "warn", "video": "start.mp4", "status": 500, "said": "the video's decoder could not start",
-	})
-	has(t, find(lines, "captions at 1.6"), map[string]any{
-		"level": "warn", "video": "start.mp4", "status": 500, "said": "the captions could not be drawn",
-	})
-	if find(lines, "captions at 1.64") != nil || find(lines, "captions at 1.68") != nil {
-		t.Error("the same failure of the captions was written again straight after")
-	}
-	if find(lines, "captions at 1.5") != nil || strings.Contains(string(theLog.recent.all()), "captions at 1.5") {
-		t.Error("a caption layer that came as it should was written, to the file or to memory")
-	}
-	if kept := string(theLog.recent.all()); strings.Contains(kept, `\u0000`) {
-		t.Errorf("the memory holds the bytes of a caption layer: %s", kept)
-	}
-	if find(lines, "read n 4") != nil {
-		t.Error("a pull that went as it should was written to the file")
-	}
-	if kept := string(theLog.recent.all()); !strings.Contains(kept, `"msg":"read n 4"`) || strings.Contains(kept, "read n 16") {
-		t.Errorf("the memory holds %s, want the pull that went as it should and only that", kept)
-	}
-	if find(lines, "close") != nil {
-		t.Error("the worker's reach probe was written")
 	}
 }
 
@@ -316,38 +240,6 @@ func TestTheRecentTraceLinesAreTheLast(t *testing.T) {
 	if !strings.Contains(kept[len(kept)-1], "the last") {
 		t.Errorf("the newest line is not last: %s", kept[len(kept)-1])
 	}
-}
-
-// movedClock is a time of day that only the test moves. It tells the test
-// when it is next read, so the test knows a step has been taken.
-type movedClock struct {
-	mu   sync.Mutex
-	at   time.Time
-	read chan struct{}
-}
-
-func (c *movedClock) now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.read != nil {
-		close(c.read)
-		c.read = nil
-	}
-	return c.at
-}
-
-// nextRead is closed by the next read of the clock.
-func (c *movedClock) nextRead() <-chan struct{} {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.read = make(chan struct{})
-	return c.read
-}
-
-func (c *movedClock) move(d time.Duration) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.at = c.at.Add(d)
 }
 
 // What an engine the app makes outside a job says goes into the app's log
@@ -663,11 +555,4 @@ func (r *recentLines) forget() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.lines, r.next = nil, 0
-}
-
-// forget lets go of every failure counted, as a log opened again starts.
-func (f *repeatedFailures) forget() {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.last = nil
 }

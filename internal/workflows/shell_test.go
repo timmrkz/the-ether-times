@@ -21,21 +21,14 @@ const shellRecord = "docs/decisions/2026-11-14-update-decisions-in-go.md"
 // or packs what make made, and none decides what a build is or where it
 // goes.
 var scripts = []string{
-	"scripts/build-ffmpeg.sh",
 	"scripts/build-llama.sh",
 	"scripts/build-tools.sh",
-	"scripts/cloud-decoder.sh",
 	"scripts/cloud-setup.sh",
 	"scripts/cloud-webkit.sh",
-	"scripts/hyphenation.sh",
 	"scripts/make-icon.sh",
-	"scripts/pack-source.sh",
-	"scripts/pack-tools.sh",
-	"scripts/pkg-config-static.sh",
 	"scripts/tool-sums.sh",
 	"scripts/tools.sh",
 	"scripts/upstream.sh",
-	"scripts/verify-tools.sh",
 }
 
 // No new shell script. What a workflow or make has to decide is a
@@ -115,11 +108,8 @@ func shebang(t *testing.T, path string) bool {
 // with their length then. They may get shorter, never longer, and a step
 // that gets shorter lowers its number here.
 var longSteps = map[string]int{
-	".github/actions/prepare/action.yml: pinned-go":                   6,
-	"ci-image.yml image: The image, unless it is there":               6,
-	"mac-nightly.yml outside: A keychain of its own":                  6,
-	"speechbench.yml macos: A recorded talk":                          8,
-	"tools.yml release: Make the release and attach everything to it": 9,
+	".github/actions/prepare/action.yml: pinned-go":     6,
+	"ci-image.yml image: The image, unless it is there": 6,
 }
 
 // The most lines of shell a workflow step runs, comments and blank lines

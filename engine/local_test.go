@@ -479,46 +479,6 @@ func (c calledOff) Read([]byte) (int, error) {
 	return 0, c.ctx.Err()
 }
 
-// A machine that reads the prompt slowly is not taken for a stalled
-// model: llama-server says how far it has read once a batch, and a batch
-// is read inside localStall by any machine that reads slowestReading
-// tokens a second. With llama.cpp's own batch of 2048 a machine had to
-// read 17 a second, and a processor without a graphics chip llama.cpp can
-// use might not.
-func TestASlowMachineIsNotTakenForAStalledModel(t *testing.T) {
-	if need := float64(promptBatch) / localStall.Seconds(); need >= slowestReading {
-		t.Errorf("a batch of %d tokens read in %s needs %.1f tokens a second, want under %.1f",
-			promptBatch, localStall, need, slowestReading)
-	}
-}
-
-// streamFrom answers every request with what write writes, as it writes
-// it, the way llama-server streams an answer. A request called off ends
-// what is read, as a closed connection does. No network, so it runs in a
-// bubble.
-type streamFrom func(w http.ResponseWriter)
-
-func (write streamFrom) RoundTrip(r *http.Request) (*http.Response, error) {
-	read, w := io.Pipe()
-	stop := context.AfterFunc(r.Context(), func() { w.CloseWithError(r.Context().Err()) })
-	go func() {
-		defer stop()
-		write(pipeWriter{w, http.Header{}})
-		w.Close()
-	}()
-	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"text/event-stream"}},
-		Body: read, Request: r}, nil
-}
-
-// pipeWriter is a ResponseWriter over a pipe, for streamFrom.
-type pipeWriter struct {
-	*io.PipeWriter
-	header http.Header
-}
-
-func (w pipeWriter) Header() http.Header { return w.header }
-func (w pipeWriter) WriteHeader(int)     {}
-
 // The time a model took to load is told in its parts, from the lines
 // llama-server writes as it begins each, so the part to make shorter is
 // known. A part whose line is missing goes to the part before it.

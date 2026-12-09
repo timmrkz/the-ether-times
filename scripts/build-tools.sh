@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs what builds the ffmpeg and the llama-server we ship, cmake,
+# Installs what builds the llama-server we ship, cmake,
 # meson, ninja and pkg-config, at the versions requirements.txt pins with
 # the hashes of their files, into a Python environment of their own.
 #
@@ -8,21 +8,18 @@
 #   sh scripts/build-tools.sh --then COMMAND...
 #
 # DIR is .build/tools by default, and the packages the four tools. Any
-# other package requirements.txt pins can be asked for by name: the
-# episode's decoder needs only pkg-config, so a CI job whose ffmpeg came
-# from the cache asks for pkgconf alone and does not fetch cmake's 52 MB,
-# and the speech benchmark asks for pyarrow.
+# other package requirements.txt pins can be asked for by name.
 #
 # --recipe prints a checksum of the four tools' pins, which the caches of
 # CI's Mac builds are keyed on, so a newer tool builds them again.
 #
 # --then runs COMMAND with the four tools first on the path, installed in
-# .build/tools first. That is how scripts/tools.sh, make ffmpeg and make
-# llama build on a Mac. Elsewhere it runs COMMAND as it is, with the
+# .build/tools first. That is how scripts/tools.sh and make llama build on
+# a Mac. Elsewhere it runs COMMAND as it is, with the
 # system's tools, which the CI image takes from Ubuntu's archive.
 #
 # The tools came from Homebrew, which installs only its newest version,
-# so what built ffmpeg changed with the day it was built, #591. It does
+# so what built a tool changed with the day it was built. It does
 # nothing when DIR holds what requirements.txt pins now, so make can ask
 # it every time a build needs the tools.
 set -eu

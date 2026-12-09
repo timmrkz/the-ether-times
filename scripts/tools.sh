@@ -2,7 +2,7 @@
 # Everything this machine needs to build and run ethertimes, installed
 # where it is missing.
 #
-#   scripts/tools.sh [FFMPEG_DIR] [LLAMA_DIR]
+#   scripts/tools.sh [LLAMA_DIR]
 #
 # make calls this on every build, so it has to cost nothing when there is
 # nothing to do: every check below is a command -v or a file test, and no
@@ -16,8 +16,7 @@
 # so is what this machine should do too.
 set -e
 SYSTEM=$(uname -s 2>/dev/null)
-FFMPEG_DIR=${1:-.build/ffmpeg}
-LLAMA_DIR=${2:-.build/llama}
+LLAMA_DIR=${1:-.build/llama}
 
 if [ "$SYSTEM" != Darwin ]; then
 	# Nothing to say when nothing is missing, because make calls this every
@@ -35,7 +34,7 @@ missing=""
 want() { command -v "$1" >/dev/null 2>&1 || missing="$missing $2"; }
 want go go
 want npm node
-# What building our own ffmpeg and llama-server needs, meson, ninja,
+# What building our own llama-server needs, meson, ninja,
 # pkg-config and cmake, comes from requirements.txt at the versions it
 # pins, put in .build/tools by scripts/build-tools.sh as each build starts,
 # and not from Homebrew, which has only its newest, #591. Their
@@ -62,17 +61,14 @@ if [ -n "$missing" ]; then
 	done
 fi
 
-# The ffmpeg and the llama-server ethertimes ships, built from source: ffmpeg
-# without libx264 so the build is LGPL, llama-server from llama.cpp, which
-# is MIT. Each takes minutes and happens once for each version: after that
-# the file is there and this is a file test and a checksum.
+# The llama-server ethertimes ships, built from source from llama.cpp,
+# which is MIT. It takes minutes and happens once for each version: after
+# that the file is there and this is a file test and a checksum.
 #
 # They are built here rather than by hand because what is run every day has
-# to be what a customer runs. A build that fails stops make. It used to
-# leave the search path to answer, with Homebrew's ffmpeg, or a third
-# party's installed for the purpose, which made a broken build look like a
-# working one with somebody else's tools in it. The programs take no tool
-# from the search path any more, so there is nothing for it to answer.
+# to be what a customer runs. A build that fails stops make. The app takes
+# no tool from the search path, so a broken build never looks like a
+# working one with somebody else's tool in it.
 #
 # A tool is built again when the script that builds it is not the one it
 # was built with, which is what raising a pin is. It used to be built only
@@ -83,7 +79,7 @@ fi
 # A build that did not work is not tried again on every make. That would be
 # minutes of nothing before every build, for as long as it stays broken. It
 # is tried again the moment the script that does it changes, and make
-# ffmpeg and make llama always try again whatever happened.
+# llama always tries again whatever happened.
 build_tool() {
 	name=$1 dir=$2 script=$3 target=$4
 	recipe=$(cksum "$script" | cut -d' ' -f1)
@@ -111,5 +107,4 @@ build_tool() {
 	echo "The $name build did not work, and no other is used. Try it again with: make $target"
 	exit 1
 }
-build_tool ffmpeg "$FFMPEG_DIR" scripts/build-ffmpeg.sh ffmpeg
 build_tool llama-server "$LLAMA_DIR" scripts/build-llama.sh llama

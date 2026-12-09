@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"sync"
 	"time"
 )
 
@@ -27,37 +26,4 @@ func (SystemClock) Now() time.Time { return time.Now() }
 // AfterFunc calls f once d has passed.
 func (SystemClock) AfterFunc(d time.Duration, f func()) func() bool {
 	return time.AfterFunc(d, f).Stop
-}
-
-// ticking ticks on its channel each time d has passed on clock, until the
-// stop it returns is called, the way a time.Ticker does: a tick that
-// comes while the one before it is still unread is left out.
-func ticking(clock Clock, d time.Duration) (ticks <-chan struct{}, stop func()) {
-	tick := make(chan struct{}, 1)
-	var mu sync.Mutex
-	stopped := false
-	var cancel func() bool
-	var arm func()
-	arm = func() {
-		cancel = clock.AfterFunc(d, func() {
-			select {
-			case tick <- struct{}{}:
-			default:
-			}
-			mu.Lock()
-			defer mu.Unlock()
-			if !stopped {
-				arm()
-			}
-		})
-	}
-	mu.Lock()
-	arm()
-	mu.Unlock()
-	return tick, func() {
-		mu.Lock()
-		defer mu.Unlock()
-		stopped = true
-		cancel()
-	}
 }

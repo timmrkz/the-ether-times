@@ -20,8 +20,7 @@ sha256() {
 }
 
 out=""
-for pair in ffmpeg:"$STAMPS/ffmpeg/bin/ffmpeg" ffprobe:"$STAMPS/ffmpeg/bin/ffprobe" \
-	llama-server:"$STAMPS/llama/bin/llama-server" ethertimes-frames:"$STAMPS/frames/ethertimes-frames"; do
+for pair in llama-server:"$STAMPS/llama/bin/llama-server"; do
 	name=${pair%%:*}
 	file=${pair#*:}
 	if [ -f "$file" ]; then

@@ -14,14 +14,13 @@
 # Left out, because it moves with something Dependabot cannot change: the
 # speech library, whose native libraries the release tool pins by
 # checksum beside the Go module's version. scripts/upstream.sh watches it
-# instead, with ffmpeg and llama.cpp.
+# instead, with llama.cpp.
 #
 # The CI image, docker/ci/Dockerfile, starts from images pinned to
 # a digest. Dependabot moves Ubuntu's digest when the tag gets a new build,
 # with the security fixes in it, in one pull request a week, which builds
-# the image anew. Ubuntu stays on 24.04, the system the runners run, whose
-# ffmpeg cache the jobs in the image use: a newer Ubuntu is a change to
-# the runners too, made by hand. Go's image moves only within the Go
+# the image anew. Ubuntu stays on 24.04, the system the runners run: a
+# newer Ubuntu is a change to the runners too, made by hand. Go's image moves only within the Go
 # go.mod names: a newer Go is taken in go.mod first, by hand, and
 # internal/workflows fails when the two part, so a newer one in the group
 # would hold back Ubuntu's fixes beside it.
@@ -117,11 +116,7 @@ updates:
     directory: /docker/ci
     schedule:
       interval: weekly
-    # The image's Node is the one .node-version pins, which Dependabot
-    # cannot move, so scripts/upstream.sh watches both and they move
-    # together. internal/workflows fails when they part, #591.
     ignore:
-      - dependency-name: node
       - dependency-name: golang
         update-types: [version-update:semver-major, version-update:semver-minor]
       # Its digest still moves, see the head of this file. Dependabot

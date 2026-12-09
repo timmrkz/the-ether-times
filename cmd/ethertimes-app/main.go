@@ -264,25 +264,12 @@ type EtherTimes struct {
 	installLanguage func(m *engine.Machine, ctx context.Context, log *runlog.Log, model engine.LanguageModel, dir string) error
 	// clipboard stands in for the system's in tests, see copyText.
 	clipboard func(string) bool
-	// saveBox stands in for the system's save box in tests, see saveAs.
-	saveBox func(name string) (string, error)
-	// now is the time of day, time.Now unless a test hands in a clock it
-	// moves, see clock.
-	now func() time.Time
 }
 
 // idle says whether the app may quit into a new build now, and what to
 // call once it has. Nothing the app runs yet stops it: a model download
 // carries on from where it stopped.
 func (s *EtherTimes) idle() (func(), bool) { return func() {}, true }
-
-// clock is the time of day, from now when a test handed one in.
-func (s *EtherTimes) clock() time.Time {
-	if s.now != nil {
-		return s.now()
-	}
-	return time.Now()
-}
 
 // Updates says which build is running, which channel it follows and how far
 // a newer build has come. See docs/UPDATES.md.

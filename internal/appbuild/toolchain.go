@@ -152,21 +152,6 @@ func besideOrPath(m machine, name string) (path, whose string) {
 // running finds what running the programs needs on m.
 func running(m machine) []tool {
 	var tools []tool
-	if ff, whose := besideOrPath(m, "ffmpeg"); ff != "" {
-		// libass draws the captions. H.264 is not asked of the build:
-		// ours has no encoder of its own and reaches for the system's,
-		// which is h264_videotoolbox on macOS.
-		filters, _ := m.output(ff, "-hide_banner", "-filters")
-		tools = append(tools, tool{what: "ffmpeg with libass (" + whose + ")", ok: strings.Contains(filters, " ass "),
-			fix: m.hint("make", "see docs/INSTALL.md, step 2", "see docs/INSTALL.md, step 2")})
-		encoders, _ := m.output(ff, "-hide_banner", "-encoders")
-		if !containsAny(encoders, "h264_videotoolbox", "libx264", "h264_vaapi", "libopenh264") {
-			tools = append(tools, tool{what: "an H.264 encoder in that ffmpeg",
-				fix: "on macOS h264_videotoolbox comes with the system. On Linux an LGPL build has none yet, see docs/PACKAGING.md"})
-		}
-	} else {
-		tools = append(tools, tool{what: "ffmpeg", fix: m.hint("make", "sudo apt install ffmpeg", "winget install Gyan.FFmpeg")})
-	}
 	// A local model is only half of the local way: this is what runs it.
 	if ls, whose := besideOrPath(m, "llama-server"); ls != "" {
 		tools = append(tools, tool{what: "llama-server (" + whose + ")", ok: true})
@@ -187,15 +172,6 @@ func running(m machine) []tool {
 	tools = append(tools, tool{what: "a language model in " + models, ok: len(m.glob(filepath.Join(models, "*.gguf"))) > 0,
 		fix: "the app fetches one on its first run, or use an Anthropic API key instead"})
 	return tools
-}
-
-func containsAny(s string, subs ...string) bool {
-	for _, sub := range subs {
-		if strings.Contains(s, sub) {
-			return true
-		}
-	}
-	return false
 }
 
 // report writes what was found, only what is missing unless all, and

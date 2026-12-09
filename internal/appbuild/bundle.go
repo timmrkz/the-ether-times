@@ -142,7 +142,7 @@ func InfoPlist(version string, icon bool) []byte {
 
 // shippedTools are the tools that go beside the program, which is the
 // only place engine/tool/find.go takes them from.
-var shippedTools = []string{"ffmpeg", "ffprobe", "llama-server", "ethertimes-frames"}
+var shippedTools = []string{"llama-server"}
 
 // bundler is what bundleApp asks of the Mac, so a test can be one.
 type bundler struct {
@@ -188,8 +188,7 @@ func bundleApp(root, bin, out, version string, b bundler) (string, error) {
 			return "", err
 		}
 	}
-	// Their licence texts travel with them. LGPL asks for it and MIT asks
-	// for it. They go in Resources, not beside the programs: codesign
+	// Their licence texts travel with them. MIT asks for it. They go in Resources, not beside the programs: codesign
 	// takes everything in Contents/MacOS for code to be signed, so a text
 	// file there made the signing fail, the app went out unsigned, and
 	// macOS would not open it at all.

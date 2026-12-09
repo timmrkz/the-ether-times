@@ -102,10 +102,6 @@ func useStandIn(t *testing.T) *standIn {
 	return s
 }
 
-func quietEngine() *Engine {
-	return NewEngine(runlog.New(io.Discard, false, false), NewMachine(afero.NewMemMapFs()))
-}
-
 var gemma = LocalModel{Model: "gemma"}
 
 // A model loaded ahead of a search is the one the search uses, and the

@@ -28,7 +28,6 @@ func aBin(t *testing.T, lib string) (root, bin string) {
 	}
 	files := map[string]string{
 		filepath.Join(bin, "ethertimes-app"):                    string(exe.Bytes()),
-		filepath.Join(bin, "LICENSE-ffmpeg.txt"):                "LGPL",
 		filepath.Join(bin, "LICENSE-llama.cpp"):                 "MIT",
 		filepath.Join(bin, "lib", "libsherpa-onnx-c-api.dylib"): lib,
 		filepath.Join(root, "build", "icon.png"):                "png",
@@ -76,7 +75,6 @@ func TestTheAppIsBundled(t *testing.T) {
 	}
 	c := filepath.Join(app, "Contents")
 	want := map[string]string{
-		"Resources/LICENSE-ffmpeg.txt":          "LGPL",
 		"Resources/LICENSE-llama.cpp":           "MIT",
 		"Frameworks/libsherpa-onnx-c-api.dylib": "speech",
 		"Resources/icon.icns":                   "icns",
@@ -161,7 +159,6 @@ func TestABundleThatWouldNotWorkIsRefused(t *testing.T) {
 		want    string
 	}{
 		{"no program", "speech", func(bin string) error { return os.Remove(filepath.Join(bin, "ethertimes-app")) }, nil, "is not built"},
-		{"no ffmpeg", "speech", func(bin string) error { return os.Remove(filepath.Join(bin, "ffmpeg")) }, nil, "no ffmpeg"},
 		{"no llama-server", "speech", func(bin string) error { return os.Remove(filepath.Join(bin, "llama-server")) }, nil, "no llama-server"},
 		{"espeak-ng in the speech library", "speech espeak-ng", nil, nil, "carries espeak-ng"},
 		{"no speech library", "speech", func(bin string) error { return os.RemoveAll(filepath.Join(bin, "lib")) }, nil, "needs libsherpa-onnx-c-api.dylib and cannot find it"},
