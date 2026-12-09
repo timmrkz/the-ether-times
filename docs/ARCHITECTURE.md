@@ -79,8 +79,9 @@ waiting for the day the two disagree.
 | one brief, with its items, stories and simulations | `briefs/<id>/brief.json` in the app's folder, see `internal/store/briefs.go` | `internal/store/`, `Store.UpdateBrief` |
 | every act on a story, a draft or a source, and every undo of one | `decisions.jsonl` in the app's folder, only ever appended to. An undo is a line of its own that names the line it takes back | `internal/store/decisions.go`, `Log.Append`, `Log.Undo` and `Log.Redo` |
 | the five API keys | one file each in the app's folder, mode 0600. A key in the environment stands in while none is saved | `internal/keys/` |
-| the models the app runs, which models are installed | the settings in the app's config folder, and the models in `~/.ethertimes/models` | the app's Go side, and the engine for the downloads |
-| an update on trial: the build before it, and the build that last did not start | the folder `update-before` and the file `update-failed.json` in the app's config folder, see [2026-11-28-a-build-that-does-not-start-is-undone.md](decisions/2026-11-28-a-build-that-does-not-start-is-undone.md) | the step that puts a build in place, `install.go`, and the build on trial as it starts and says it started, `trial.go` |
+| the models the app runs, which models are installed | the models picked in `ethertimes.json`, and the models themselves in `~/.ethertimes/models` | `internal/store/` for the pick, the engine for the downloads |
+| what Updates follows, and when each build it saw was made | `updates.json` and `update-order.json` in the app's folder, written whole | the app's Go side, `cmd/ethertimes-app/updates.go` |
+| an update on trial: the build before it, and the build that last did not start | the folder `update-before` and the file `update-failed.json` in the app's folder, see [2026-11-28-a-build-that-does-not-start-is-undone.md](decisions/2026-11-28-a-build-that-does-not-start-is-undone.md) | the step that puts a build in place, `install.go`, and the build on trial as it starts and says it started, `trial.go` |
 | the app's log | the log folder, rotated, see [LOGGING.md](LOGGING.md) | `cmd/ethertimes-app/applog.go` |
 | what is on screen | the interface's stores in `frontend/src/lib/` | from what Go sends, and nothing else |
 
@@ -103,8 +104,8 @@ own, for a recording, a report and showing a file in Finder.
   `frontend/preview/wails-stub.ts` for the harness.
 - A new setting: a `Default` in `internal/store/settings.go`, in the
   group of Settings it belongs to. Settings shows it by itself.
-- A new key: a kind in `internal/keys/keys.go` and its row in
-  `frontend/src/lib/keys.ts`.
+- A new API key: a kind in `internal/keys/keys.go`, with its name and
+  where it is made. Settings shows its row by itself.
 - A new kind of source, from batch 1 on: one implementation of the one
   interface sources are read through, in a package of its own under
   `internal/`, and a kind in `internal/store/sources.go`.
@@ -163,7 +164,7 @@ other side relies on, and the pull request says so.
 - The bindings on `*EtherTimes` and `frontend/src/lib/api.ts`.
 - The events in `cmd/ethertimes-app/events.go`, which `api.ts` hears by
   the same names.
-- The files of the app's folder and of the config folder, which an older
+- The files of the app's folder, which an older
   and a newer build both read.
 - The update feed, which the builds people run read.
 
