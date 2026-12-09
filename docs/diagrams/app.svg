@@ -68,7 +68,7 @@
 <rect class="box" x="529" y="317" width="207" height="41" rx="8"/>
 <text class="n" x="541" y="337">licences of parts</text>
 <text class="p" x="541" y="354">notices/</text>
-<rect class="box" x="64" y="374" width="672" height="90" rx="8"/>
+<rect class="box" x="64" y="374" width="453" height="90" rx="8"/>
 <text class="n" x="76" y="396">the engine</text>
 <text class="p" x="76" y="414">engine/</text>
 <rect class="chip" x="76" y="424" width="80" height="22" rx="6"/>
@@ -77,6 +77,11 @@
 <text class="c" x="170" y="439">speech, through asr/</text>
 <rect class="chip" x="312" y="424" width="163" height="22" rx="6"/>
 <text class="c" x="320" y="439">the language model host</text>
+<rect class="box" x="529" y="374" width="207" height="90" rx="8"/>
+<text class="n" x="541" y="396">the sources</text>
+<text class="p" x="541" y="414">internal/sources/</text>
+<rect class="chip" x="541" y="424" width="174" height="22" rx="6"/>
+<text class="c" x="549" y="439">one package for each kind</text>
 <rect class="box" x="64" y="480" width="672" height="90" rx="8"/>
 <text class="n" x="76" y="502">small libraries</text>
 <text class="p" x="76" y="520">engine/fileio/, engine/runlog/, engine/tool/, internal/wake/</text>
@@ -95,6 +100,6 @@
 <text class="c" x="182" y="651">the models</text>
 <rect class="tint" x="260" y="636" width="118" height="22" rx="6"/>
 <text class="c" x="268" y="651">the app&#x27;s folder</text>
-<rect class="tint" x="384" y="636" width="144" height="22" rx="6"/>
-<text class="c" x="392" y="651">the paid APIs, later</text>
+<rect class="tint" x="384" y="636" width="160" height="22" rx="6"/>
+<text class="c" x="392" y="651">the feeds and the APIs</text>
 </svg>

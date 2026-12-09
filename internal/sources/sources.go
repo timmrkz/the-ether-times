@@ -1,0 +1,54 @@
+// Package sources is the one interface every kind of source is read
+// through, and what the kinds share: a conditional GET that costs nothing
+// when nothing changed, and text made plain. Each kind is a package of its
+// own under it, feed, forum, github, x, farcaster and exa, see the
+// decision record 2026-12-09-sources-read-through-one-interface.md.
+//
+// A reader writes nothing. It takes a source as it stands and gives what
+// it found and where the next collection carries on, and the collection,
+// internal/collect, is the one writer of items, cursors and health.
+// Everything a reader reads is untrusted: it goes through a parser made
+// for it, held to a size, and fuzzed.
+package sources
+
+import (
+	"context"
+	"time"
+
+	"ethertimes/internal/store"
+)
+
+// Reader reads one kind of source.
+type Reader interface {
+	Read(ctx context.Context, req Request) (Result, error)
+}
+
+// Request is one source to read, as the collection hands it over.
+type Request struct {
+	Source store.Source
+	// Key is the API key of the kind, empty for a kind that needs none.
+	// It never goes into an error or the log.
+	Key string
+	// Since is the oldest moment an item may be from: the start of the
+	// brief's window, or when the source was added if that is later. A
+	// feed read for the first time gives what it has, often months of
+	// it, and only the window's part is news.
+	Since time.Time
+	// Spend asks for a paid call before it is made, in millionths of a
+	// dollar, and refuses with store.ErrOverBudget when the month's
+	// budget has no room. Nil for a kind that costs nothing.
+	Spend func(micros int64) error
+}
+
+// Result is what a source gave.
+type Result struct {
+	// Items are what the source has that is new, as it said them. The
+	// collection drops any it has seen before.
+	Items []store.Item
+	// Cursor is where the next collection carries on, or the one it was
+	// handed when nothing changed.
+	Cursor string
+	// Unchanged says the source answered that nothing changed since the
+	// cursor, a 304, which costs nothing.
+	Unchanged bool
+}

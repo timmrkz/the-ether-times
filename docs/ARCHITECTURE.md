@@ -53,13 +53,14 @@ One row for each box of the drawing that holds code, from the top.
 | 3 | `internal/keys/` | the five API keys, each in a file of its own of mode 0600 | a key in the log, the settings or the keychain |
 | 3 | `updates/`, `notices/` | finding, checking and fetching a newer build, see [UPDATES.md](UPDATES.md), and the licences of what the app is made of | a second check of trust beside Wails' |
 | 4 the engine | `engine/` | the models: the speech model that dictation hears with, through `asr/`, and the local language model, run by llama-server and kept loaded, with their downloads and checks | anything about the screen, a binding or a click |
+| 4 the sources | `internal/sources/` | the one interface every kind of source is read through, `Reader`, and what the kinds share: a conditional GET that costs nothing when nothing changed, held to a size and to https, and text made plain. Each kind is a package under it. See [the decision record](decisions/2026-12-09-sources-read-through-one-interface.md) | a write of any file. A reader gives what it found and the cursor to carry on from, and the collection writes them |
 | 4 | `engine.Machine` | what a program keeps for its whole life: the files, the clock, the running servers, what was learned about the machine, made once in `main` | what belongs to one call, and a rule of its own |
 | 5 small libraries | `engine/fileio/` | a path and a file in whatever `afero.Fs` it is handed: where a path really leads, `SafeChild`, a file replaced in one step, one edit of a file at a time | anything about a brief |
 | 5 | `engine/runlog/`, `engine/tool/`, `engine/num/`, `engine/runes/`, `engine/timed/`, `internal/wake/` | the log of a run, finding and running llama-server, numbers and text the same on every platform, the times of what was said, how a waiter hears that something changed | a rule of a feature |
 
 Layer 6, at the edge, holds no code of ours: llama-server, the models,
-the app's folder and, from batch 1 on, the paid and free APIs the
-sources are read from.
+the app's folder, and the feeds and the paid and free APIs the sources
+are read from.
 
 Outside the picture, not shipped in the app: `frontend/preview/` holds
 the harness the interface is looked at in without the app,
@@ -106,9 +107,11 @@ own, for a recording, a report and showing a file in Finder.
   group of Settings it belongs to. Settings shows it by itself.
 - A new API key: a kind in `internal/keys/keys.go`, with its name and
   where it is made. Settings shows its row by itself.
-- A new kind of source, from batch 1 on: one implementation of the one
-  interface sources are read through, in a package of its own under
-  `internal/`, and a kind in `internal/store/sources.go`.
+- A new kind of source: one implementation of `sources.Reader`, in a
+  package of its own under `internal/sources/`, with its answers
+  recorded in a `testdata` folder of its own and a fuzz target for its parser, and a
+  kind in `internal/store/sources.go`. It reads through `sources.Get`
+  and writes nothing.
 - Something a person does that the brief learns from: a line in the
   decision log through `Log.Append`, never a file of its own.
 - A file of the app's folder: through the store's `afero.Fs`, never
@@ -143,7 +146,7 @@ which reads this file.
    fuzz target.
 7. What comes from outside is read by code made for it, never parsed on
    the way: a model answer, an API answer, a feed, a path. Held by their
-   fuzz targets, from batch 1 on for the sources.
+   fuzz targets, `FuzzParse` of each kind of source among them.
 8. A test waits on a signal, never on the clock, and stays off the disk.
    Held by forbidigo in `make lint` and by `internal/offdisk`.
 9. A decision is Go, never shell. A workflow step runs a command or two,
