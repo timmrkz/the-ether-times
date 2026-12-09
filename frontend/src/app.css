@@ -40,9 +40,6 @@
   --btn: #ffffff;
   --btn-line: #d5d5d0;
   --on-ink: #ffffff;
-  /* What is done of work whose length is known, before it is all done
-     and turns solid ink. */
-  --done: rgba(17, 18, 20, 0.22);
   --ok: #087040;
   /* The green of what is rendered, in the same two derivatives as the
      app's colour, so a rendered clip under the hand or chosen is lit and
@@ -51,10 +48,9 @@
   --ok-wash: rgba(8, 112, 64, 0.12);
   --warn: #9a5200;
   --err: #c42318;
-  /* How bright something is drawn while it is not in play: a button that
-     cannot be pressed, and the chosen clip while the playhead is on the
-     video. One share for both, so not in play looks the same wherever it
-     is. */
+  /* How bright something is drawn while it is not in play, like the
+     chosen clip while the playhead is on the video. A button that cannot
+     be pressed is not dimmed, it has a dashed edge, see button:disabled. */
   --dimmed: 0.45;
 
   /* What a control lays over whatever it sits on while the pointer is on
@@ -234,7 +230,6 @@
     --btn: #1e1f23;
     --btn-line: #34353a;
     --on-ink: #0e0f11;
-    --done: rgba(243, 243, 241, 0.22);
     --ok: #3dd68c;
     --ok-hi: #6ee2aa;
     --ok-wash: rgba(61, 214, 140, 0.16);
@@ -266,7 +261,6 @@
   --btn: #1e1f23;
   --btn-line: #34353a;
   --on-ink: #0e0f11;
-  --done: rgba(243, 243, 241, 0.22);
   --ok: #3dd68c;
   --ok-hi: #6ee2aa;
   --ok-wash: rgba(61, 214, 140, 0.16);
@@ -397,8 +391,12 @@ button:not(.quiet, .link, .item, .mark) {
   transition: transform 80ms cubic-bezier(0.2, 0, 0, 1);
 }
 
-button:not(.quiet, .link, .item, .mark):active:not(:disabled) {
-  transform: scale(0.97);
+/* Only where motion is welcome: under Reduce Motion a pressed button
+   stays its size, not jumps to 97 %. */
+@media (prefers-reduced-motion: no-preference) {
+  button:not(.quiet, .link, .item, .mark):active:not(:disabled) {
+    transform: scale(0.97);
+  }
 }
 
 /* A button that cannot be pressed says so by its edge, not by fading:
@@ -425,8 +423,9 @@ button.primary:hover:not(:disabled) {
   border-color: var(--accent-hi);
 }
 
+/* A quiet glyph has no face and no edge to draw, so it keeps none. */
 button.primary:disabled:not(:has(> .beam)),
-button.danger:disabled:not(:has(> .beam)) {
+button.danger:not(.quiet):disabled:not(:has(> .beam)) {
   background: var(--btn);
   border-color: var(--btn-line);
 }
@@ -460,6 +459,12 @@ button.quiet.danger {
 button.quiet.danger:hover:not(:disabled) {
   background: var(--lift-err);
   color: var(--err);
+}
+
+/* A quiet glyph that cannot be pressed has no edge to dash, so it says so
+   in ink 3, the words of every button that cannot be pressed. */
+button.quiet:disabled:not(:has(> .beam)) {
+  color: var(--faint);
 }
 
 button.on {
@@ -690,9 +695,10 @@ input[type="password"] {
 }
 
 /* Reduce Motion stills all of it and leaves the numbers, as the spec
-   says: nothing in the app slides, fades or turns while it is on. A
-   component may still say what it shows in place of what moved, like
-   Busy's steady rim. */
+   says. This stills every CSS animation and transition. What runs as a
+   Web Animation, Svelte's flip and fade and Busy's run-down, a stylesheet
+   cannot reach, and stills itself. A component may still say what it
+   shows in place of what moved, like Busy's steady rim. */
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
@@ -988,7 +994,6 @@ button.primary:has(> .beam) {
   --wash-from: rgba(255, 255, 255, 0.2);
   --wash-to: rgba(255, 255, 255, 0.38);
 }
-
 
 /* What explains an area waits until the pointer is on that area. The area
    is .asks, the mark in it is .ask, and .corner puts the mark in its top

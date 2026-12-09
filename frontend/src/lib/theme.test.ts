@@ -44,16 +44,46 @@ function contrast(a: string, b: string): number {
 const light = tokens(":root {");
 const dark = tokens(':root[data-theme="dark"] {');
 
+// Every rule of the stylesheet with its declarations, by each selector in
+// its list, the rules inside @media included. A selector written twice
+// keeps its last rule, as the cascade would.
+const rules = new Map<string, Map<string, string>>();
+for (const m of css
+  .replace(/\/\*[\s\S]*?\*\//g, "")
+  .matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+  const declarations = new Map(
+    [...m[2].matchAll(/([a-z-]+):\s*([^;]+);/g)].map((d) => [
+      d[1],
+      d[2].trim(),
+    ]),
+  );
+  for (const selector of m[1].split(","))
+    rules.set(selector.trim().replace(/\s+/g, " "), declarations);
+}
+
+// What a rule sets property to, as the name of the token it reads.
+function reads(selector: string, property: string): string {
+  const value = rules.get(selector)?.get(property);
+  expect(value, `${selector} { ${property} }`).toMatch(/^var\(--[a-z0-9-]+\)$/);
+  return value!.slice(4, -1);
+}
+
 // The paper, the rail, a surface, what is selected, and a button's face.
 const grounds = ["--ink-0", "--ink-1", "--ink-2", "--ink-3", "--btn"];
 const words = ["--text", "--muted", "--faint", "--ok", "--warn", "--err"];
-// Words that only stand on one ground: a primary button at rest and under
-// the pointer, and a button that removes under the pointer.
-const pairs = [
-  ["--on-ink", "--accent"],
-  ["--on-ink", "--accent-hi"],
-  ["--ink-0", "--err"],
+// The words of a button on its own face, as the rules of app.css paint
+// them: at rest, under the pointer and when it cannot be pressed.
+const buttons: [string, string][] = [
+  ["button.primary", "button.primary"],
+  ["button.primary", "button.primary:hover:not(:disabled)"],
+  ["button.danger", "button"],
+  ["button.danger:hover:not(:disabled)", "button.danger:hover:not(:disabled)"],
+  ["button:disabled:not(:has(> .beam))", "button"],
 ];
+const pairs = buttons.map(([w, g]) => [
+  reads(w, "color"),
+  reads(g, "background"),
+]);
 
 describe.each([
   ["light", light],

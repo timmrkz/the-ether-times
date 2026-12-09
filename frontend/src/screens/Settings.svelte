@@ -599,7 +599,4 @@
   .logged .report:focus-visible {
     opacity: 1;
   }
-  .logged:hover .report:disabled {
-    opacity: var(--dimmed);
-  }
 </style>
