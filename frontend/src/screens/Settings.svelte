@@ -228,7 +228,7 @@
               {#if refused[k.kind]}
                 <span class="small error selectable">{refused[k.kind]}</span>
               {:else}
-                <span class="small muted line" title={k.where}>{k.saved ? "Saved" : `From ${k.where}`}</span>
+                <span class="small muted line" title={k.saved ? undefined : `From ${k.where}`}>{k.saved ? "Saved" : "Not saved"}</span>
               {/if}
             </div>
             {#if k.saved}
@@ -302,11 +302,9 @@
             {#each rows as s (s.key)}
               <div class="item" class:tall={long(s)}>
                 <div class="words">
-                  <span class="head">{nameOf(s)}</span>
+                  <span class="head" title={s.description}>{nameOf(s)}</span>
                   {#if fieldError[s.key]}
                     <span class="small error">{fieldError[s.key]}</span>
-                  {:else}
-                    <span class="small muted">{s.description}</span>
                   {/if}
                   {#if long(s)}
                     <textarea
