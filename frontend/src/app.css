@@ -34,6 +34,15 @@
      screen with daylight on it: a wash of a fifth was read as no fill. */
   --accent-fill: rgba(17, 18, 20, 0.12);
   --accent-fill-hi: rgba(17, 18, 20, 0.2);
+  /* A button, from the Controls and motion artboard: its face, its
+     edge, and the words on a primary button, which is ink. A button is
+     lifted off the surface it stands on, in dark too. */
+  --btn: #ffffff;
+  --btn-line: #d5d5d0;
+  --on-ink: #ffffff;
+  /* What is done of work whose length is known, before it is all done
+     and turns solid ink. */
+  --done: rgba(17, 18, 20, 0.22);
   --ok: #087040;
   /* The green of what is rendered, in the same two derivatives as the
      app's colour, so a rendered clip under the hand or chosen is lit and
@@ -222,6 +231,10 @@
     --accent-faint: rgba(243, 243, 241, 0.05);
     --accent-fill: rgba(243, 243, 241, 0.14);
     --accent-fill-hi: rgba(243, 243, 241, 0.24);
+    --btn: #1e1f23;
+    --btn-line: #34353a;
+    --on-ink: #0e0f11;
+    --done: rgba(243, 243, 241, 0.22);
     --ok: #3dd68c;
     --ok-hi: #6ee2aa;
     --ok-wash: rgba(61, 214, 140, 0.16);
@@ -250,6 +263,10 @@
   --accent-faint: rgba(243, 243, 241, 0.05);
   --accent-fill: rgba(243, 243, 241, 0.14);
   --accent-fill-hi: rgba(243, 243, 241, 0.24);
+  --btn: #1e1f23;
+  --btn-line: #34353a;
+  --on-ink: #0e0f11;
+  --done: rgba(243, 243, 241, 0.22);
   --ok: #3dd68c;
   --ok-hi: #6ee2aa;
   --ok-wash: rgba(61, 214, 140, 0.16);
@@ -357,29 +374,61 @@ input {
 }
 
 /* A button is as wide as the words it shows and the padding round them,
-   never a width of its own, so it fits Check again and then Checking. */
+   never a width of its own, so it fits Check again and then Checking.
+   Its states are the spec's and the Controls and motion artboard's:
+   rest, hover by colour only, pressed at 97 % for 80 ms, focus with a
+   2 px ink ring, disabled with a dashed edge. */
 button {
   cursor: pointer;
   white-space: nowrap;
+  background: var(--btn);
+  border-color: var(--btn-line);
 }
 
 button:hover:not(:disabled) {
   background: var(--ink-3);
 }
 
+/* The weight and the press are a button's, one with a face and an edge.
+   A row of a list, a link, a quiet glyph and an info mark are pressed
+   as what they are. */
+button:not(.quiet, .link, .item, .mark) {
+  font-weight: 500;
+  transition: transform 80ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+button:not(.quiet, .link, .item, .mark):active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* A button that cannot be pressed says so by its edge, not by fading:
+   its words stay ink 3, which keeps 4.5 to 1 on its face. A button that
+   cannot be pressed because its own work runs is not this, it is drawn
+   at rest, working, see Busy. */
 button:disabled {
-  opacity: var(--dimmed);
   cursor: default;
+}
+
+button:disabled:not(:has(> .beam)) {
+  color: var(--faint);
+  border-style: dashed;
 }
 
 button.primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: var(--ink-0);
+  color: var(--on-ink);
 }
 
 button.primary:hover:not(:disabled) {
   background: var(--accent-hi);
+  border-color: var(--accent-hi);
+}
+
+button.primary:disabled:not(:has(> .beam)),
+button.danger:disabled:not(:has(> .beam)) {
+  background: var(--btn);
+  border-color: var(--btn-line);
 }
 
 /* A toggle that is on, for every control that stays switched on. */
@@ -394,7 +443,7 @@ button.danger {
 button.danger:hover:not(:disabled) {
   background: var(--err);
   border-color: var(--err);
-  color: #fff;
+  color: var(--ink-0);
 }
 
 /* The same meaning as the button above, said at the moment it is reached
@@ -633,9 +682,24 @@ input[type="password"] {
   pointer-events: none;
 }
 
+/* Focus is a 2 px ring of ink with 2 px of the ground between it and
+   the control, the artboard's focus state. */
 :focus-visible {
-  outline: 2px solid var(--accent-hi);
-  outline-offset: 1px;
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+/* Reduce Motion stills all of it and leaves the numbers, as the spec
+   says: nothing in the app slides, fades or turns while it is on. A
+   component may still say what it shows in place of what moved, like
+   Busy's steady rim. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 .row {
@@ -925,13 +989,6 @@ button.primary:has(> .beam) {
   --wash-to: rgba(255, 255, 255, 0.38);
 }
 
-/* A control that cannot be pressed while its own work runs still has to be
-   seen working. Its words say what is happening, Cancelling or Rendering,
-   so nothing is lost by leaving it at its full strength, and the beam
-   would have gone dim with it. */
-button:has(> .beam):disabled {
-  opacity: 1;
-}
 
 /* What explains an area waits until the pointer is on that area. The area
    is .asks, the mark in it is .ask, and .corner puts the mark in its top
