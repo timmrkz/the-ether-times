@@ -451,6 +451,7 @@
           options: languageOptions(language),
           onpick: pickLanguage,
           label: "Judge and draft with",
+          placeholder: "Choose a model",
           title: "What judges every story, runs the simulations and drafts the brief",
         }}
         rows={languageRows}
@@ -504,6 +505,7 @@
           options: speechOptions(speech),
           onpick: pickSpeech,
           label: "Dictate with",
+          placeholder: "Choose a model",
           title: "What hears what you say and writes it down",
         }}
         rows={speechRows}
@@ -673,15 +675,6 @@
   }
 
   .act {
-    flex: none;
-  }
-
-  /* A list at the end of a row is as wide as what it says, see fit in
-     Pick, and hangs from the card's right edge, the way the models' lists
-     do in ModelCard.svelte. As wide as the row, the theme's list ran
-     across the whole card under the word Theme. */
-  .card :global(button.pick) {
-    width: max-content;
     flex: none;
   }
 

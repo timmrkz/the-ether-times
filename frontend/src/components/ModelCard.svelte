@@ -50,6 +50,8 @@
       onpick?: (value: string) => void;
       label: string;
       title?: string;
+      // What the list says while nothing in it is chosen.
+      placeholder?: string;
     };
     rows: ModelRow[];
     room: string;
@@ -113,6 +115,7 @@
       options={pick.options}
       onpick={pick.onpick}
       label={pick.label}
+      placeholder={pick.placeholder}
       align="right"
       tone={line.state === "warn" || line.state === "err" ? line.state : undefined}
       disabled={!!install.running || install.starting}

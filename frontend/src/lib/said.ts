@@ -115,23 +115,26 @@ function shown(what: string, e: Event) {
   );
 }
 
-// One element as the log sees it, from the one pressed out to the page.
-export interface Seen {
-  tag: string;
-  role?: string;
-  label?: string;
+// An element as the log reads it, so a test can hand in one of its own.
+// Only what controlOf needs, and the words of the control it finds alone:
+// reading the words of every element round it cost a third of a
+// millisecond a press on a page as full as Today.
+export interface LogElement {
+  tagName: string;
   title?: string;
-  text?: string;
-  className?: string;
-  editable?: boolean;
+  className?: unknown;
+  textContent: string | null;
+  isContentEditable?: boolean;
+  parentElement: LogElement | null;
+  getAttribute(name: string): string | null;
+  hasAttribute(name: string): boolean;
 }
 
 // What a person can use: what the Mac would let them click or type in.
 const usable = new Set(["button", "a", "input", "textarea", "select", "label"]);
 const usableRoles = new Set(["button", "link", "menuitem", "menuitemradio", "menuitemcheckbox", "option", "tab", "checkbox", "radio", "switch", "slider", "textbox", "combobox", "listbox"]);
 // The controls whose own words are their name, written by the app: a
-// button says what it does. A row of a list is named by its label alone,
-// since its words may be what a story or an item says.
+// button says what it does. A row of a list is named by its label alone.
 const ownWords = new Set(["button", "a", "label"]);
 const ownWordRoles = new Set(["button", "tab", "checkbox", "switch"]);
 
@@ -139,35 +142,38 @@ const ownWordRoles = new Set(["button", "tab", "checkbox", "switch"]);
 // a press on nothing a person can use: the background, a line of text, the
 // space between two cards. Tim found every such click in the log, 9
 // December 2026, and a click that does nothing is not an act.
-export function controlOf(chain: Seen[]): string | null {
-  const el = chain.find((e) => usable.has(e.tag) || usableRoles.has(e.role ?? "") || e.editable);
-  if (!el) return null;
-  const words = ownWords.has(el.tag) || ownWordRoles.has(el.role ?? "") ? (el.text ?? "").trim().slice(0, 30) : "";
-  const name = el.label || el.title || words;
-  const kind = (el.className ?? "").split(" ").find((c) => c && !c.startsWith("svelte-"));
-  return `${el.tag}${kind ? `.${kind}` : ""}${name ? ` "${name}"` : ""}`;
-}
-
-// The element pressed and every element round it, for controlOf.
-function chainOf(target: Element | null): Seen[] {
-  const chain: Seen[] = [];
-  for (let el = target; el && el !== document.body; el = el.parentElement) {
-    const h = el as HTMLElement;
-    chain.push({
-      tag: el.tagName.toLowerCase(),
-      role: el.getAttribute("role") ?? undefined,
-      label: el.getAttribute("aria-label") ?? undefined,
-      title: h.title || undefined,
-      text: h.textContent ?? undefined,
-      className: typeof h.className === "string" ? h.className : undefined,
-      editable: h.isContentEditable,
-    });
+//
+// Never by what a story, an item or a note says, since a report of a
+// problem carries the log and never holds those. Whatever shows their
+// words is marked data-private, on itself or round it, and a control in
+// it is named by its aria-label alone, which the app writes.
+export function controlOf(target: LogElement | null): string | null {
+  let el = target;
+  for (; el && el.tagName.toLowerCase() !== "body"; el = el.parentElement) {
+    const tag = el.tagName.toLowerCase();
+    if (usable.has(tag) || usableRoles.has(el.getAttribute("role") ?? "") || el.isContentEditable) break;
   }
-  return chain;
+  if (!el || el.tagName.toLowerCase() === "body") return null;
+  const tag = el.tagName.toLowerCase();
+  const role = el.getAttribute("role") ?? "";
+  let open = true;
+  for (let up: LogElement | null = target; up; up = up.parentElement) {
+    if (up.hasAttribute("data-private")) open = false;
+  }
+  const words = open && (ownWords.has(tag) || ownWordRoles.has(role)) ? (el.textContent ?? "").trim().slice(0, 30) : "";
+  const name = el.getAttribute("aria-label") || (open ? el.title : "") || words;
+  const kind = typeof el.className === "string" ? el.className.split(" ").find((c) => c && !c.startsWith("svelte-")) : "";
+  return `${tag}${kind ? `.${kind}` : ""}${name ? ` "${name}"` : ""}`;
 }
 
-function control(target: Element | null): string | null {
-  return controlOf(chainOf(target));
+// A press, which is an act when it is on a control, see controlOf. Gives
+// what it said, or null for a press on nothing.
+export function pressed(target: LogElement | null): string | null {
+  const on = controlOf(target);
+  if (!on) return null;
+  const what = `pressed ${on}`;
+  act(what);
+  return what;
 }
 
 // Whether a key is typing into a field, which is not an act of its own:
@@ -180,24 +186,21 @@ function typing(e: KeyboardEvent): boolean {
 }
 
 // A key as the person pressed it: ⌘Z, Space, ArrowLeft.
-function pressed(e: KeyboardEvent): string {
+function keyName(e: KeyboardEvent): string {
   const key = e.key === " " ? "Space" : e.key;
   return `${e.metaKey ? "⌘" : ""}${e.ctrlKey ? "⌃" : ""}${e.altKey ? "⌥" : ""}${e.shiftKey && key.length > 1 ? "⇧" : ""}${key}`;
 }
 
 // The console's warnings and errors, and whatever is thrown and not
-// caught, go to the log as well as where they went. So does the window
-// going hidden and shown. Every click on a control and every key that is
-// not typing is an act.
+// caught, go to the log as well as where they went. Every press on a
+// control and every key that is not typing is an act. The window going
+// out of sight and back is the Go side's to say, see sight.go.
 export function listen() {
   window.addEventListener(
     "pointerdown",
     (e) => {
-      const on = control(e.target as Element | null);
-      if (!on) return;
-      const what = `pressed ${on}`;
-      act(what);
-      shown(what, e);
+      const what = pressed(e.target as Element | null);
+      if (what) shown(what, e);
     },
     true,
   );
@@ -205,7 +208,7 @@ export function listen() {
     "keydown",
     (e) => {
       if (e.repeat || ["Shift", "Meta", "Control", "Alt", "CapsLock"].includes(e.key) || typing(e)) return;
-      const what = `${pressed(e)} on ${control(document.activeElement) ?? "nothing"}`;
+      const what = `${keyName(e)} on ${controlOf(document.activeElement) ?? "nothing"}`;
       act(what);
       shown(what, e);
     },
@@ -225,7 +228,4 @@ export function listen() {
   window.addEventListener("error", (e) => said(`uncaught: ${text([e.error ?? e.message])}`, { level: "error" }));
   window.addEventListener("unhandledrejection", (e) => said(`unhandled: ${text([e.reason])}`, { level: "error" }));
   said(`window: started, ${navigator.userAgent}, ${window.devicePixelRatio}x, ${innerWidth}x${innerHeight}, WebGPU ${"gpu" in navigator ? "there" : "not there"}`, { level: "info" });
-  document.addEventListener("visibilitychange", () => {
-    said(`window: ${document.hidden ? "hidden" : "shown"}`);
-  });
 }

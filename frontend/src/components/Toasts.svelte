@@ -49,15 +49,15 @@
             title={reportTitle()}
             onclick={() => {
               api.reportAbout(t.text).catch(() => {});
-              toasts.close(t.id, "closed");
+              toasts.close(t.id);
             }}>Report</button
           >
         {/if}
       </div>
-      <button class="quiet bin close" aria-label="Close" title="Close" onclick={() => toasts.close(t.id, "closed")}>
+      <button class="quiet bin close" aria-label="Close" title="Close" onclick={() => toasts.close(t.id)}>
         <Icon name="close" />
       </button>
-      <Busy drain={newsShows} onend={() => toasts.close(t.id, "ran out")} />
+      <Busy drain={newsShows} onend={() => toasts.close(t.id)} />
     </div>
   {/each}
 </div>
