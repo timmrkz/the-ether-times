@@ -73,3 +73,4 @@ __pycache__/
 
 # What a merge tool leaves beside a file it resolved.
 *.orig
+docs/mockups/project/

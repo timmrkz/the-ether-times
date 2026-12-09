@@ -20,7 +20,7 @@ type notSaid struct {
 // and says what was learned, not where. A link to a heading,
 // `](#4-the-tests)`, is not a number, see numbers.
 var noSkill = []notSaid{
-	{"a person", regexp.MustCompile(`\bTim\b|timmrkz(?:$|[^/]|/[^f]|/f[^r])`)},
+	{"a person", regexp.MustCompile(`\bTim\b|timmrkz(?:$|[^/]|/[^t]|/t[^h])`)},
 	{"an issue or pull request by number", regexp.MustCompile(`(?i)\b(issues?|pull requests?|PRs?)( number)? [0-9]+|\b(pull|issues)/[0-9]+|\bGH-[0-9]+`)},
 }
 
@@ -37,7 +37,7 @@ var numbers = regexp.MustCompile(`(\]\([^)\s#]*)?#[0-9]{1,5}\b`)
 // records, captions for people who cannot hear, a JSON decoder, are not
 // banned, so an app example told in them is still the review's to catch.
 var notGeneric = []notSaid{
-	{"the product", regexp.MustCompile(`(?i)frame[ -]?fairy|My First Memory`)},
+	{"the product", regexp.MustCompile(`(?i)frame[ -]?fairy|ether ?times|My First Memory`)},
 	{"a word of this project", regexp.MustCompile(`(?i)\bwalks?\b|range picker|clip timeline|video preview|\bepisodes?\b`)},
 	{"a word of this kind of app", regexp.MustCompile(`(?i)ffmpeg|libass|llama|\bwails\b|svelte|\bgemma\b|parakeet|\bVP9\b|\bOpus\b|H\.264|\bAAC\b|AudioContext|AudioWorklet|sound card|playhead|frame queue|Go side|VideoToolbox|AudioToolbox|GStreamer|AppKit|\bsubtitles?\b|podcast|transcri|waveform|\bshorts\b`)},
 }
@@ -165,8 +165,7 @@ func TestSaidCatchesWhatItShould(t *testing.T) {
 
 // The docs, CLAUDE.md and the templates for issues and pull requests name
 // no person and no issue either: they say the user, and what was learned
-// rather than where. docs/GUI-PLAN.md is the history up to 16 October
-// 2026 and does not change, see `make lint`.
+// rather than where.
 //
 // On the real disk: what is read is the repository's own docs.
 func TestDocsNameNoPersonOrNumber(t *testing.T) {
@@ -186,13 +185,10 @@ func TestDocsNameNoPersonOrNumber(t *testing.T) {
 			files = append(files, filepath.ToSlash(rel))
 		}
 	}
-	if !slices.Contains(files, "docs/decisions/2026-11-01-committed-test-fixtures.md") || !slices.Contains(files, "docs/ARCHITECTURE.md") {
+	if !slices.Contains(files, "docs/decisions/2026-11-14-update-decisions-in-go.md") || !slices.Contains(files, "docs/ARCHITECTURE.md") {
 		t.Fatalf("read %d files without docs/ARCHITECTURE.md or a decision record, so this test reads the wrong folder", len(files))
 	}
 	for _, rel := range files {
-		if rel == "docs/GUI-PLAN.md" {
-			continue
-		}
 		text, err := os.ReadFile(filepath.Join(repo, filepath.FromSlash(rel)))
 		if err != nil {
 			t.Fatal(err)

@@ -7,49 +7,48 @@ person using it, or a customer.
 
 ## The project
 
-`ethertimes` turns a long podcast episode into finished vertical shorts for
-YouTube Shorts and Instagram Reels. It started for a podcast,
-*My First Memory*, with episodes in German and English, and is meant to
-become a paid desktop app, unlocked with a licence key.
+`ethertimes` turns the day's Ethereum news into a daily email brief, in
+about 15 to 20 minutes of the user's time. It is a Mac app built like
+the user's two earlier apps, from the same scaffold, skills, CI, signing
+and updates. The spec is the Claude Doc the user wrote it in, and the
+mockups are the artifacts made from `docs/mockups/`.
+
+The chain runs on its own up to one decision point, the user's review:
+collect new posts from curated X accounts, forums, GitHub, feeds,
+Farcaster and a few Exa searches, group the items about the same thing
+into one story, judge every story with the local language model,
+simulate the editor several times with different lenses so the votes
+give a default selection and mark the close calls, draft a headline and
+a short blurb for every story picked, let the user review, and publish
+the brief on Paragraph, which emails every subscriber.
 
 What the product has to be:
 
-- **A black box first.** The episode video is the only input. No captions
-  file, no timecodes. Transcription, word timing, clip choice, framing and
-  captions happen by themselves.
-- **Local.** Transcription always runs on the customer's machine. Choosing clips
-  is the one thing they pick between: a model in the cloud, Anthropic's or
-  OpenAI's with the customer's own key, which works on any machine and costs
-  per episode, or a local model, which is free per run and needs the
-  machine for it. No language model ships, so the app walks
-  them through installing the local one. See
-  [docs/PACKAGING.md](docs/PACKAGING.md).
-- **Faithful.** Audio and picture stay as close to the original as possible.
-  Only cutting and burned-in captions, no volume or colour changes.
-- **Crisp clips.** A good short cuts fluff and dead air inside a moment
-  instead of copying a linear stretch.
-- **Light manual control.** The app shows the clips before rendering and lets
-  a person trim edges, correct words, place the crop and the captions, and
-  change the cuts inside a clip, like Resolve's subtitle tools, and nothing
-  heavier. The engine still proposes every cut, and what it proposes is
-  right often enough that most clips are never touched. But a proposal is
-  not a verdict: a cut can be moved, put back or made by hand, because the
-  one thing the engine cannot hear is what the episode is about.
-- **For many people.** Native on macOS, Windows and Linux, not tuned to one
-  Mac. macOS ships first, because it is the machine that can be tested, and
-  on Apple silicon only: an Intel Mac would cost every binary twice and is
-  the wrong machine for a product that runs a language model from memory
-  through the media engine. A local model is chosen by what the machine's
-  memory can hold.
-- **Improving over time.** Recorded decisions train our own local selection
-  model. See [docs/TRAINING.md](docs/TRAINING.md).
+- **One decision point.** Everything before the review runs by itself,
+  and the review is fast: keys for every act, notes and dictation
+  everywhere, every act undoable.
+- **Local.** No paid language model. Judging, simulations and drafting
+  run on the Mac with llama-server. Only the sources cost money, X and
+  Exa, each held to a monthly budget in Settings.
+- **Careful with what goes out.** It is the first of the user's apps
+  that writes to the internet in their name. Publishing always asks
+  first, and nothing is sent twice.
+- **Careful with people.** Posts are public, but their authors are
+  people. Item texts are kept 60 days, then only what a brief used.
+  Report a Problem never includes items or notes.
+- **Learning from the user.** Every decision is logged with its note in
+  `decisions.jsonl`, so the selection can be measured now and trained
+  later, by a tool outside the app.
+- **Mac first.** macOS on Apple silicon, with the Developer ID and the
+  hardened runtime from the first build.
 
-Defaults that were chosen on purpose: windows that grow with the square root of
-the episode, one clip asked for every twelve clip lengths of a half hour window
-and by the square root for other windows, 20 to 30
-seconds per clip, the `middle` recipe with the pauses marked for asking
-the model, a bouncing word highlight in purple `#942192`,
-Gemma 4 26B A4B as the local model, Parakeet TDT 0.6B v3 for speech.
+Defaults chosen on purpose: Gemma 4 26B A4B as the local model through
+llama-server, Parakeet TDT 0.6B v3 for dictation, eight simulations,
+weekdays at 13:00 Berlin, English, a monthly budget of $40 for X.
+
+The build is in six batches. Batch 0 is the port and the files, 1
+collecting, 2 Today with judging and simulations, 3 the brief and
+publishing, 4 finding new sources, 5 the autopilot, after 20 briefs.
 
 ## Where things are
 
@@ -59,20 +58,21 @@ thing belongs. In short:
 
 | Part | Code | Docs |
 | --- | --- | --- |
-| engine | `engine/`, `asr/` | [docs/ENGINE.md](docs/ENGINE.md) |
-| command line `ethertimes` | `cmd/ethertimes/` | [docs/CLI.md](docs/CLI.md) |
-| desktop app `ethertimes-app` | `cmd/ethertimes-app/` (Go), `frontend/` (Svelte) | [docs/APP.md](docs/APP.md) |
-| training tool `ethertimes-train` | `cmd/ethertimes-train/`, `train/` | [docs/TRAINING.md](docs/TRAINING.md) |
+| what the app keeps | `internal/store/`, `internal/keys/` | the package comments, and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#where-state-lives) |
+| the models and dictation | `engine/`, `asr/` | [docs/PACKAGING.md](docs/PACKAGING.md) |
+| desktop app `ethertimes-app` | `cmd/ethertimes-app/` (Go), `frontend/` (Svelte) | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| how it began | | [the decision record](docs/decisions/2026-12-09-the-scaffold-ported.md), what came from the earlier apps and every difference |
+| updates | `updates/`, `cmd/ethertimes-release/` | [docs/UPDATES.md](docs/UPDATES.md) |
 | build | `Makefile`, `internal/appbuild/`, `scripts/` | [docs/BUILD.md](docs/BUILD.md) |
-| interface tests | `frontend/preview/`, `cmd/ethertimes-app/bridge_test.go` | [docs/TESTING.md](docs/TESTING.md) |
+| interface tests | `frontend/src/lib/*.test.ts`, `frontend/preview/` | [docs/TESTING.md](docs/TESTING.md) |
 | how the interface is changed without seeing it | `frontend/`, `frontend/preview/` | [the interface skill](.claude/skills/interface/SKILL.md), and where it meets this repository in [docs/INTERFACE.md](docs/INTERFACE.md) |
-| how every test is written | `*_test.go`, `*.test.ts`, `frontend/preview/walks/` | [the testing skill](.claude/skills/testing/SKILL.md), and where it meets this repository in [docs/TESTING.md](docs/TESTING.md#the-testing-skill-in-this-project) |
+| how every test is written | `*_test.go`, `*.test.ts` | [the testing skill](.claude/skills/testing/SKILL.md), and where it meets this repository in [docs/TESTING.md](docs/TESTING.md#the-testing-skill-in-this-project) |
 | how a pull request is reviewed | | [the review skill](.claude/skills/review/SKILL.md), and where it meets this repository in [docs/WORKFLOW.md](docs/WORKFLOW.md#the-review-skill-in-this-project) |
 | how the app, the build and the repository stay safe | | [the security skill](.claude/skills/security/SKILL.md), and where it meets this repository in [docs/SKILLS.md](docs/SKILLS.md#the-security-skill-in-this-project) |
 | which skills are written for any project, and copying them | `.claude/skills/` | [docs/SKILLS.md](docs/SKILLS.md) |
 | how the issues are looked over, and problems that come back | | [docs/TRIAGE.md](docs/TRIAGE.md) |
-| shipping | not yet | [docs/PACKAGING.md](docs/PACKAGING.md) |
-| open work | | the repository's GitHub issues, and the history in [docs/GUI-PLAN.md](docs/GUI-PLAN.md) |
+| the mockups, to make them again | `docs/mockups/` | the comments at the top of each script |
+| open work | | the repository's GitHub issues |
 
 ## How the user works
 
@@ -82,9 +82,11 @@ thing belongs. In short:
   Updates page, at the foot of the sidebar, which follows main, a branch or
   a pull request. So a test step says to update from there, to main or to
   the pull request, and never `git pull && make run`, unless the test
-  really needs a build made from the checkout, like the command line or a
+  really needs a build made from the checkout, like a
   change to `make` itself.
   Never hand them zip files or ask them to copy files around.
+  Keys go into Settings, and secrets into GitHub, by the user's own hand,
+  never into a chat.
 - **Every piece of work becomes a pull request, always.** A branch they have to
   find themselves is work they cannot see. Work with no pull request is work that
   has not been handed over.
@@ -157,16 +159,12 @@ thing belongs. In short:
   [docs/TRIAGE.md](docs/TRIAGE.md), which says how the issues are
   looked over every week and how a cause that comes back is kept as one
   problem.
-- **Open work is GitHub issues, never rows in a file.** Every pull
-  request once added its row at the end of the same table in
-  [docs/GUI-PLAN.md](docs/GUI-PLAN.md), so any two of them conflicted,
-  however they were numbered, and two often picked the same number too.
-  An issue number is never taken twice and lives in no file. A pull
+- **Open work is GitHub issues, never rows in a file.** A table in a
+  file that every pull request adds a row to makes any two of them
+  conflict. An issue number is never taken twice and lives in no file. A pull
   request names the issue it works on in its opening sentence and says
   `Fixes #N` for each issue it finishes, so merging it closes them, and
-  no file keeps a status. `docs/GUI-PLAN.md` is the history up to 16
-  October 2026, and a pull request changes no line of it, `make lint`
-  fails when one does. Opening an issue
+  no file keeps a status. Opening an issue
   changes no file, so it needs no push and starts no CI run, and the
   work on the open pull request carries on. Once that is merged, the
   next piece of work is the open issue of the highest priority, the
@@ -182,9 +180,9 @@ thing belongs. In short:
   [Problems that come back](docs/TRIAGE.md#problems-that-come-back).
   The session says which it picked and why.
 - Their machine is an M2 Max with 32 GB of memory, on the latest macOS, with
-  Go 1.27, Homebrew and the models in `~/.ethertimes/models`. ffmpeg and
-  llama-server are built by `make` and live in `bin/`, the only place the
-  programs take them from.
+  Go 1.27, Homebrew and the models in `~/.ethertimes/models`.
+  llama-server is built by `make` and lives in `bin/`, the only place the
+  app takes it from.
 - They test the app themselves. The cloud VM cannot show the window, so after each
   change say exactly what to look at and what should happen.
 - They answer in English or German. Reply in the language of their message.
@@ -230,12 +228,11 @@ thing belongs. In short:
   itself while it works:
   what runs more often or less, what waits on what, what is read, drawn,
   decoded or started again. A change on a path a person waits on,
-  hearing, searching, rendering, opening a video, the video preview, a
-  drag, is measured before and after, the way A measurement is written so
+  collecting, judging, a simulation, drafting, opening a screen, a key
+  pressed on Today, a drag, is measured before and after, the way A measurement is written so
   a person can compare it says below, and the numbers go in Proof. A
   cloud session has no models and no window, so it times what it can
-  reach: the speech benchmark for hearing, a Go benchmark of the code
-  that changed for the rest. CI is measured by the times of the jobs the
+  reach: a Go benchmark of the code that changed. CI is measured by the times of the jobs the
   change reaches, against the last runs on main. What cannot be timed is
   reasoned from the code, said as reasoning, never as a measurement, and
   Proof names what was not timed.
@@ -257,10 +254,10 @@ thing belongs. In short:
   report to find it. When there is nothing for them to do, the list says
   so in one line. The report above it stays short. For example:
 
-  **This thread:** the settings page, made ready for customers (#N)
+  **This thread:** the settings page, with the keys and budgets (#N)
   **For you:**
-  1. Pick a model you do not have, press Download, then click Updates. The
-     settings should stay and the card should shake.
+  1. Update to the pull request, open Settings and save an X key. Its
+     row should say Saved, and the key should never show again.
   2. Merge #N when it looks right.
 - **Watch a pull request, quietly.** Subscribe to its events the moment it
   is opened or taken over, so everything that needs the session reaches it
@@ -385,17 +382,17 @@ messages, pull request text, code comments and chat replies.
 - **Never use semicolons.** Use commas and full stops. Semicolons in code
   syntax are fine, in prose and comments they are not.
 - Plain, direct language. Short sentences.
-- **One name per thing.** What a person adds and works on is a **video**
-  in the interface, never an episode. The area the episode plays in is the **video
-  preview**, never the picture or the player. The slim strip under it, the
-  whole episode at a glance, is the **range picker**, and the part of the
-  episode a search reads is the **window**, never a stretch. In the
-  interface and in the code comments, where the app's own window is meant,
-  it is the app. The waveform below the workspace, the episode up close,
-  is the **clip timeline**. The key is
-  the **space bar**. Taking something away is **remove**, everywhere, in
-  every button and every message. Whatever a thing is called in the
-  interface, it is called that in the docs and in the code comments too.
+- **One name per thing.** An **item** is one thing a source gave: a
+  post, a cast, a forum topic, a release, an issue or an article. A
+  **story** is the items about one thing, grouped. A **source** is where
+  items are read from. A **brief** is the day's email, the stories in it
+  in order, and a **draft** is one wording of a story's headline and
+  blurb. A **simulation** is one run of the model as editor through a
+  **lens**, and its pick is a **vote**. Taking something away is
+  **remove**, everywhere, in every button and every message. Whatever a
+  thing is called in the interface, it is called that in the docs and in
+  the code comments too. Where the app's own window is meant, it is the
+  app. The key is the **space bar**.
 - **A measurement is written so a person can compare it.** Wherever
   numbers are put side by side, in a pull request, a reply or a doc:
   - Every number that is compared is in the same unit, with the same
@@ -425,7 +422,7 @@ messages, pull request text, code comments and chat replies.
 ## Interface rules
 
 - **The interface is the mechanism, not the machinery.** The app exists so
-  a person can turn an episode into shorts they are happy with. Every
+  the user can turn the day's news into a brief they are happy with. Every
   control has to earn its place by serving that, in the simplest form that
   does. What the engine needs in order to work is not a feature: a number it
   computes, a state it keeps, a step it takes, none of that belongs on
@@ -454,9 +451,9 @@ messages, pull request text, code comments and chat replies.
   is clicked. Everything else saves at once and is undone with a click.
 - **A click shows at once.** Never let a control sit as if nothing happened
   while a job starts or stops. The control says what it is doing and takes no
-  second click. The same frame, the same everywhere the work shows: the row of a
-  search says Stopping the moment Cancel is pressed, not a second later
-  when the search has stopped. See the interface skill, and
+  second click. The same frame, the same everywhere the work shows: Collect says
+  Stopping the moment it is pressed again, not a second later when the
+  collection has stopped. See the interface skill, and
   [docs/INTERFACE.md](docs/INTERFACE.md#what-a-hand-feels) for this app.
 - **What is taken away is seen going.** A row that is removed keeps its
   place for a moment, says what became of it and offers itself back, and
@@ -464,43 +461,29 @@ messages, pull request text, code comments and chat replies.
   pointer. Something undoable never asks first, it shows what it did.
 - **An outcome stays where its work was.** How a piece of work ended is
   said where it was started and where its result would have appeared, and
-  it stays there until it is acted on, after a restart too. A search that
-  stopped says so in the row its next clip would have appeared in, and
-  its window stays on the range picker. No banners: a banner is standing
-  text that moves the workspace. What goes wrong with no place of its own
-  on screen, a file dropped on the app that is not a video, a call that
-  failed with no row or card to say it in, is a toast, `Toasts.svelte`
-  and nothing else. It lies over the app in the top right corner and
-  moves nothing, in the red a removed row wears, and it is about one
-  video and shows only while that video is on screen. Its time runs
-  down from the moment it comes, the way toasts do everywhere, stands
-  still while the pointer is on it, and its cross takes it away at once.
-  Every toast is in the log, so one gone unread is not lost. Why
-  something failed is said in a toast too, whole, never pressed into a
-  row or a card, where it is cut to a line: a search that failed says
-  Failed with Continue in its row and why in a toast, with Report, which
-  opens Report a Problem with the toast's words in it. A video whose file
-  is gone says so in a toast, and its video preview shows nothing. A
-  field that was typed wrong is still said at the field.
-  Work called off by hand says so the same way as work cut off by the app
-  closing, Stopped with Continue, because what it did stays and can be
-  carried on. An empty column after Cancel reads as work that vanished.
-- **What the app can do by itself, it does.** Adding a video is enough: the
-  whole video is transcribed from its start. Search pressed meanwhile
-  goes first: the transcription stops, the window is transcribed as far
-  as it is not yet, the clips are found, and the transcription carries
-  on. A state every episode passes through, like having no transcript
+  it stays there until it is acted on, after a restart too. A collection
+  that failed for one source says so in that source's row. No banners: a
+  banner is standing text that moves the screen. What goes wrong with no
+  place of its own on screen is a toast, `Toasts.svelte` and nothing
+  else. It lies over the app in the top right corner and moves nothing.
+  Its time runs down from the moment it comes, stands still while the
+  pointer is on it, and its cross takes it away at once. Every toast is
+  in the log, so one gone unread is not lost. Why something failed is
+  said in a toast too, whole, with Report, which opens Report a Problem
+  with the toast's words in it. A field that was typed wrong is still
+  said at the field. Work called off by hand says Stopped with Continue,
+  because what it did stays and can be carried on.
+- **What the app can do by itself, it does.** Opening the app is enough:
+  it collects once as it starts, and groups, judges and simulates in
+  the background after each collection. Nothing runs on a timer, on
+  wake or at login. A state every day passes through, like no brief
   yet, is never reported as a failure.
-- **One space between two things.** Every gap in the workspace is `--gap`
-  from `frontend/src/app.css`: between the columns, between the video
-  preview and the range picker under it, between one row and the next, and
-  between the clips and the right side of the app. The foot of the
-  workspace keeps `--edge`, where the reflection of the video preview
-  shows, and so does every other page between the app and what is in
-  it. Any other number needs a reason that can be said out loud, and
-  inside a control is the usual one. A measurement that JavaScript has to
-  agree with, like the height the video preview may have, uses the same
-  number and says where it comes from.
+- **One space between two things.** Every gap on a screen is `--gap`
+  from `frontend/src/app.css`: between the columns, between one row and
+  the next, and between the list and the right side of the app. Every
+  page keeps `--edge` between the app and what is in it. Any other
+  number needs a reason that can be said out loud, and inside a control
+  is the usual one.
 - **Room that is there is used.** A bigger window makes the interface
   bigger, never emptier. No strip of nothing appears anywhere, so before
   anything is laid out it is decided what may grow and what may not, by
@@ -518,7 +501,7 @@ messages, pull request text, code comments and chat replies.
   window edge looks like when it feels laggy. So every size is one
   expression in the stylesheet, from the window itself, `100dvh` and
   `100dvw`, and the tokens in `app.css`. What the stylesheet cannot know,
-  like the shape of the episode, is one custom property set where it
+  like the width the story pane was dragged to, is one custom property set where it
   changes, and it must be something that does not change because the
   window changed. Nothing in the resize path measures anything. A
   measurement is only ever read, never turned back into a size: a canvas
@@ -560,12 +543,6 @@ messages, pull request text, code comments and chat replies.
   copied**: a copy made to look alike drifts the day either is changed,
   and then the two do not look the same. A change to how work looks is
   made once and is true everywhere.
-- **One frame for what is chosen.** The crop in the video preview, the
-  window on the range picker and the clip on the clip timeline are one
-  thing in three places, drawn by `.frame` in `app.css` with the same
-  line, corners and colour, and lit the same way under the hand. The
-  clip chosen is lit whether the hand is on it or not, because a clip
-  is lit one way however it was reached.
 - **One list to pick from.** Every list a person picks from in the app is
   `Pick.svelte`, and there is no `<select>` anywhere. A `<select>` is drawn
   by the system: on macOS the webview hands the whole list to AppKit, which
@@ -586,15 +563,13 @@ messages, pull request text, code comments and chat replies.
   starts at the top edge of the panel or the line over it, and the
   highlight of the last row ends at the bottom edge, with no strip of
   nothing above or under them, the way the rows of a list in Finder do.
-  The panel's corners clip the rows. The user saw such a strip twice, in the
-  font list and in a video's menu, see `Pick.svelte` and
-  `VideoMenu.svelte`.
+  The panel's corners clip the rows. See `Pick.svelte`.
 - **Borrow what people already know.** Where the Mac, or the apps people
   use every day, already have a way of doing something, an icon, a word, a
   place for a control, a flow like updating, do it their way. Look it up
   before choosing: what macOS does, then what the apps in the Dock do.
   Somebody who has used a Mac for a year should find nothing to learn in
-  this app that is not about making shorts. A choice of our own is made
+  this app that is not about making the brief. A choice of our own is made
   only where there is no convention, and the reason is said where it is
   made. An arrow pointing up for updates, chosen for "a newer version"
   without looking, was wrong: macOS brings updates in with an arrow
@@ -604,29 +579,27 @@ messages, pull request text, code comments and chat replies.
   for example the `--ink-3` background for a selected row, before inventing
   new ones. Two things of the same kind are the same size, in the same
   colour, in the same place: the head of a group of settings and the head
-  of the clip list are both the head of an area, so they match, and a
+  of a group of stories are both the head of an area, so they match, and a
   difference between them would read as a hierarchy that is not there.
-- Dark workspace, neutral greys, one accent, the system font, tabular
-  figures for times. Colours and sizes come from the tokens in `app.css`.
-  The accent is `--accent`, `#942192` until it is changed in the settings,
-  and the lighter shade and the wash are mixed from it, never set by hand.
-  The colour burned into a short is a different setting from the colour the
-  app wears, and neither follows the other.
-- The episode workspace is the centre of the app, in three columns: the
-  settings for finding clips and for the captions on the left, the video
-  preview with the crop frame and the range picker in the middle, the clip
-  list on the right with **Search** above it. Under all three, the clip panel
-  with the zoomed timeline. The words of a clip are written out in one
-  place, the caption box over the picture, which is also where they are
-  corrected. The whole of it fits the window without scrolling.
-- The sidebar is a rail until the pointer reaches it. Open, it lies over the
-  settings column rather than pushing the workspace about, so the video
-  preview never changes size. It stays open when it is pinned.
-- **The product only serves making shorts.** No training screens, no reasons
-  to pick, no dataset export in the app. Render is the action that matters.
-  Removing a clip is a product action, not a verdict to record by hand: the
-  engine reads what it means by itself.
-- Everything saves at once. No save buttons in the workspace.
+- A look of its own: black ink on paper, colour only for status, and
+  plain motion. Libre Caslon Text for headlines and the masthead, Inter
+  for everything else, tabular figures for numbers. Colours and sizes
+  come from the tokens in `app.css`, in a light and a dark theme.
+- The title bar is the thin macOS bar of 28 px. It holds the window
+  buttons and, centred, only the date the brief goes out. No controls in
+  it.
+- Today is where the daily work happens, in two columns: the list of
+  stories, In the brief, Undecided and Left out, and the story chosen on
+  the right, whose left edge is dragged to change its width.
+- The sidebar is a rail until the pointer reaches it: Today, Briefs and
+  Sources at the top, Settings, Bugs and Updates at the foot. Open, it
+  lies over the screen rather than pushing it about. It stays open when
+  it is pinned.
+- **The product only serves making the brief.** No training screens and
+  no dataset export in the app. Publish is the action that matters.
+  Removing a story is a product action, not a verdict to record by hand:
+  the decision log reads what it means by itself.
+- Everything saves at once. No save buttons on a screen.
 
 ## Engineering rules
 
@@ -634,15 +607,14 @@ messages, pull request text, code comments and chat replies.
   version exceptions. Upgrade with Go releases.
 - **One command, and the programs still install nothing.** `make` is the
   whole of it: it installs the tools this machine is missing, builds the
-  two programs we ship beside the app the first time, ffmpeg and
-  llama-server, and builds the programs. Nobody should
+  program we ship beside the app the first time, llama-server, and
+  builds the app. Nobody should
   have to remember a second command to get from a fresh machine to a
   running app. A build runner never installs: `CI` in the environment
   turns that off, so what CI builds is what its own workflow asked for.
   The programs themselves never run a package manager. The models are the
-  app's to fetch, on its first run, because that is what a customer does,
-  and `make models` is left for the command line, which has no window to
-  ask in.
+  app's to fetch, from Settings, and `make models` fetches them from a
+  terminal.
 - **Build with make.** `make` must finish without any warning on macOS, see
   [docs/BUILD.md](docs/BUILD.md). CI fails the macOS build on a warning from
   clang, Apple's linker or the interface build, with `WERROR=1`.
@@ -651,54 +623,36 @@ messages, pull request text, code comments and chat replies.
   package manager asked what it has.
 - **One primitive per thing, extended rather than copied.** A new use of
   something the app already has goes through the thing it has. Before
-  adding a second transcript, a second path that makes clips, a new kind
-  of job or another shape of a clip, find the one there is and extend it.
-  Where two uses differ, that is a field on the one thing, not a copy of
-  it with its own rules. A copy starts out the same and drifts, and every
-  place that handles the thing then needs to know which copy it has: a
-  clip made by hand was once built beside the clips a search makes, with
-  its own transcript, its own file, its own job and its own card, and each
-  needed special cases wherever clips, transcripts and jobs were handled.
-- **One engine, two front ends.** The app drives the engine through
-  `engine.Project`, which takes the same steps as `Run` on the command
-  line, in `engine/run.go`. Never
-  duplicate engine logic in the app. Keep every command-line flag working.
-- **Plain files, no database.** Settings and the episode list in the
-  customer's config folder, everything about an episode in
-  `<episode>.ethertimes/`, and a copy of its transcript and clip sets in
-  `~/.ethertimes/kept/`, so they come back when the episode is added
-  again after its folder was deleted.
-- **Plan edits** go through `editPlan` in `engine/edit.go`, which keeps key
-  order and unknown fields, writes atomically and validates with `LoadClips`.
-- **One word model.** What an episode says is `Transcript.Words` and what a
-  clip shows is made from it, see [docs/WORDS.md](docs/WORDS.md). A clip
-  keeps no words, captions are never read back from a file, and the
-  interface keeps no rules about where an edge lands: `ShapeClip` and
-  `Reshape` in `engine/shape.go` answer for every gesture.
-- **One drawing of the captions.** libass draws every caption the app
-  shows or makes, in the video preview, the thumbnails and the short, from
-  the file `CaptionTrack` makes, at the moment `CaptionMoment` names. The
-  size of the short comes from `Options.RenderSettings` and nowhere else.
-  The interface draws no caption of its own beyond a word being typed. A
-  second drawing made to look alike drifts, and the user then sees it before
-  any test does. See [docs/CAPTIONS.md](docs/CAPTIONS.md).
-- **Untrusted input.** Model answers, plan files and caption text are
-  untrusted. Keep the checks in `ReadPlan`, `LoadClips` and `SafeChild`.
-- **Every path is checked against the library.** The app reads, writes,
-  renders and serves only files that belong to an episode in its list, and
-  it judges a path by where it really leads, not by what it is called, so a
-  link inside a work folder is no way out of it. A call that names anything
-  else is refused, and one that would have been a job comes back as a job
-  that failed with the reason.
+  adding a second kind of story, a second log of what the user did, a new
+  kind of job or another file in the app's folder, find the one there is
+  and extend it. Where two uses differ, that is a field on the one thing,
+  not a copy of it with its own rules. A copy starts out the same and
+  drifts, and every place that handles the thing then needs to know which
+  copy it has.
+- **Plain files, no database.** Everything in the app's folder,
+  `~/Library/Application Support/The Ether Times` on a Mac:
+  `ethertimes.json` for the settings, the sources and the budgets, one
+  folder for each brief, `decisions.jsonl` for every act, and one file
+  for each key. Each file but the log is written whole and replaced in
+  one step, all through `internal/store/`. The log is only appended to.
+- **Keys are files of mode 0600**, read and written by `internal/keys/`
+  alone, and never logged, shown again or sent anywhere but to their API.
+- **Untrusted input.** Model answers, API answers, feeds, forum pages and
+  every text of an item are untrusted. They are read by code made for
+  them, held to a schema, and fuzzed.
+- **Every path is checked against the app's folder.** The app reads and
+  writes only files in its own folder and the models folder, and it
+  judges a path by where it really leads, not by what it is called,
+  `SafeChild` in `engine/fileio/`.
 - **A job that goes wrong fails itself, not the app.** Work in the queue
   runs behind a recover: a panic ends that job with its reason, and the
-  window, the other lane and whatever is being transcribed carry on.
+  window and every other job carry on.
 - **What watches running work does not watch the job.** The Go side sends
   a job event about once a second while anything runs, and every event
   replaces the job object in the store. An effect that mentions a job is
   torn down and set up again that often, so a timer inside one never
-  fires: that is how the app stopped reading the transcript as it grew,
-  and with it stopped finding the first clips. Anything that has to keep
+  fires: that is how the video app this one began as once stopped
+  reading its work as it grew. Anything that has to keep
   its own time is started once, in `onMount`, and asks when it fires
   whether the work is still running.
 - **What runs on its own goroutine is tested from several at once.** Every
@@ -723,107 +677,83 @@ messages, pull request text, code comments and chat replies.
   enough add up to minutes of CI. Work is counted in steps, not in
   milliseconds. A test that would hang is ended by `go test`'s own
   `-timeout`, which shows every goroutine, after `UNITTIMEOUT` in `make
-  unit`, 4m in CI. The walks are held to the
-  same. Where the code
+  unit`, 4m in CI. Where the code
   under test offers only the clock, the code gains the signal. The
   linters hold it, and CI fails a wait on the clock: golangci-lint in
   `make lint` for a Go test, a context with a deadline and a check on
   how long something took included, over
   the whole tree, where a line that keeps the real clock on purpose says
-  why on the line, and ESLint in `make interface` for a walk or an interface test,
+  why on the line, and ESLint in `make interface` for an interface test,
   which passes the uses counted in `frontend/eslint-suppressions.json`.
-  A clock the test controls is no clock to them: Playwright's
-  `page.clock`, Vitest's fake timers, and a `time.Sleep` in a
+  A clock the test controls is no clock to them: Vitest's fake timers, and a `time.Sleep` in a
   `testing/synctest` bubble, whose line says
   `//nolint:forbidigo // synctest bubble`.
-- **A test that fails now and then is explained, not loaded.** Its trace
-  comes first: every walk that fails keeps a Playwright trace, in CI
-  too, with every call, what the app logged and every request. A film of
-  the screen makes every walk slower, so only the walks
-  `frontend/preview/walks/filmed.mjs` names have one, once their trace
-  showed it is the screen that is missing. That line is pushed to the
-  pull request the walk failed on, the one change a pull request carries
-  that is not its own, because without it the next failure shows no more
-  than this one. Then the order it assumes,
+- **A test that fails now and then is explained, not loaded.** First the order it assumes,
   read in the code, then that one order made to happen on purpose, a
   call held, the clock stepped, then the orders tried by a tool, the
   race detector or fast-check's scheduler. Loading the machine with busy
-  loops comes last. See section 7 of the testing skill and Finding why a
-  walk failed in [docs/TESTING.md](docs/TESTING.md).
+  loops comes last. See section 7 of the testing skill.
 - **No test retries**, in the runner or in a loop of its own. A test
   that passes on its second try is a failing test. See section 1 of the
   testing skill.
-- **A fix to the interface comes with a walk** that does what the user did and
-  checks what they saw, so the fix is proven against the real Go side and
-  the user does not have to try it by hand to know it holds. See
-  [docs/TESTING.md](docs/TESTING.md).
-- **Tests** need no model and no network. Use the fake recogniser and the
-  fake llama-server in `engine/project_test.go`. Tests that render skip
-  without ffmpeg. **A change of your own is pushed as soon as the tests
-  of what it changed pass, and CI checks the rest.** Before the push, run
-  the test written for the change and the tests of the package it is in,
-  with `make interface` for `frontend/`: seconds, and what was worked on
-  is then known to work when the user tries it. Then push, so they are not
-  waiting. Nothing more runs in the session, no `make walks` and no
-  `make test`. A change that reaches the
-  walks walks every run, which is CI's work. The walks run in CI, and a single walk runs alone in the
-  session only when it is needed to write or fix that walk. CI runs the
-  tests a change reaches, on machines sized for it, and gives its answer before a cloud
-  session would, whose four cores take half an hour for the same and
-  whose walks hang under that load. A session
-  hears how CI went by the events of its pull request, see Watch a pull
-  request above. A failing check ends its log with the test that failed
-  and what it printed, gotestsum's summary in `make unit`, so that test
-  is run alone, fixed and pushed, and the reply says which update to take. Every reply says
-  whether CI passed on the last commit. Only a commit known to be broken,
-  a change half made, is held back, and the reply says it is not ready to
-  try.
+- **A fix to the interface comes with a test** that does what the user
+  did and checks what they saw. The walks, which drive the app against
+  the real Go side, were left out of the port and come back for this
+  app's screens. Until then it is a Vitest test of the code in
+  `frontend/src/lib/` the fix changed. See [docs/TESTING.md](docs/TESTING.md).
+- **Tests** need no model and no network. Use the stand-ins for
+  llama-server in the engine's tests, `internal/standin`, and a fake
+  server for every API a source reads. **A change of your own is pushed
+  as soon as the tests of what it changed pass, and CI checks the
+  rest.** Before the push, run the test written for the change and the
+  tests of the package it is in, with `make interface` for `frontend/`:
+  seconds, and what was worked on is then known to work when the user
+  tries it. Then push, so they are not waiting. Nothing more runs in the
+  session, no `make test`. CI runs the tests a change reaches, on
+  machines sized for it, and gives its answer before a cloud session
+  would. A session hears how CI went by the events of its pull request,
+  see Watch a pull request above. A failing check ends its log with the
+  test that failed and what it printed, gotestsum's summary in `make
+  unit`, so that test is run alone, fixed and pushed, and the reply says
+  which update to take. Every reply says whether CI passed on the last
+  commit. Only a commit known to be broken, a change half made, is held
+  back, and the reply says it is not ready to try.
 - **One way to test, everywhere.** `make test` is every test there is,
-  in five parts, `make lint`, `make interface`, `make unit`, `make fuzz`
-  and `make walks`, the same commands on a Mac, in a cloud session and
-  in CI. Every CI job runs one of them, with only what its machine needs
-  around it: the checkout and `.github/actions/prepare`. A pull request
-  starts only the jobs whose code it changed: no Go changed, no Go tests,
-  no interface changed, no interface tests, and the walks, which test
-  the whole app, for the interface, or for Go that reaches what the app
-  is built from, which the release tool works out of the code, and the
-  Go tests on a Mac only for code only a Mac builds. Every pull request runs `make lint` and the
-  build, since the repository's rules read the docs too, and a push to
-  main runs everything but the Mac's tests, which run there every night.
+  in four parts, `make lint`, `make interface`, `make unit` and `make
+  fuzz`, the same commands on a Mac, in a cloud session and in CI. Every
+  CI job runs one of them, with only what its machine needs around it:
+  the checkout and `.github/actions/prepare`. A pull request starts only
+  the jobs whose code it changed, and the Go tests on a Mac only for code
+  only a Mac builds. Every pull request runs `make lint` and the build,
+  since the repository's rules read the docs too, and a push to main
+  runs everything but the Mac's tests, which run there every night.
   Within a Go job, Go's own test cache, restored from main, runs only
-  the packages that changed. No
-  script picks, runs or reports a test. A check is added to a make
-  target, run by a job of `ci.yml`, and a new kind of file joins one of
-  the filters of its job `changes`, which `internal/workflows` holds to
-  the files the Go tests read. See
+  the packages that changed. No script picks, runs or reports a test. A
+  check is added to a make target, run by a job of `ci.yml`, and a new
+  kind of file joins one of the filters of its job `changes`, which
+  `internal/workflows` holds to the files the Go tests read. See
   [docs/BUILD.md](docs/BUILD.md#one-way-to-test).
 - **Test fixtures are committed, never made while the tests run.** A
-  video or a sound a test reads is a file in
-  `internal/fixtures/testdata/`, made once by its recipe and read with
-  `fixtures.Path`. A new test reads one that is there, unless what it
-  tests is a property none of them has. A file made at runtime is made
-  again on every run, and on CI's Mac it is made on the graphics chip,
-  which fails and hangs. `TestNoTestMakesItsOwnFixture` names a test
-  that does. See
-  [the decision record](docs/decisions/2026-11-01-committed-test-fixtures.md).
+  feed, a forum page or an API answer a test reads is a file in the
+  `testdata/` of its package, recorded once, never fetched while the
+  tests run.
 - **Tests stay off the disk.** A test is about our code, not the drive
-  under it. The engine, a project and the app's store hold an `afero.Fs`,
+  under it. The engine, the store and the keys hold an `afero.Fs`,
   see `engine/files.go`: the programs hand them the real disk, a test
   hands them memory, `afero.NewMemMapFs()`, and new code that reads or
-  writes a file of an episode goes through the one it is given, never
+  writes a file of the app's folder goes through the one it is given, never
   through `os`. A test goes to the real disk only when the disk itself or
-  another program is what it is about: a file ffmpeg, the frames decoder
-  or llama-server has to read, a link that must not lead out of the
-  library, the lock between two programs, the signer's record, an update
+  another program is what it is about: a file llama-server has to read, a link that must not lead out of the
+  app's folder, the lock between two programs, the signer's record, an update
   being installed. Such a test says why in a comment that starts with
   "On the real disk", on the test itself, never once for a whole file,
   and `internal/offdisk` fails on one that goes to the disk without it. A
   fuzz target that writes a file spends its runs waiting on the drive.
-- **Fuzz targets** cover what reads a model answer, a plan file or a caption
-  file. `make test` fuzzes every one of them for `FUZZTIME` executions, 10000
-  by default and the same in CI, as many targets at a time as the machine has
-  cores, see [docs/BUILD.md](docs/BUILD.md) and Keeping the tests quick
-  below.
+- **Fuzz targets** cover what reads bytes from outside: a model answer,
+  an API answer, a feed, the update feed, a path. `make test` fuzzes
+  every one of them for `FUZZTIME` executions, 10000 by default and the
+  same in CI, as many targets at a time as the machine has cores, see
+  [docs/BUILD.md](docs/BUILD.md) and Keeping the tests quick below.
 - **A table a program prints lines up in the terminal.** Every cell is
   padded to its column's width and numbers stand to the right, so a column
   is read straight down and two rows compare at a glance. It can stay a
@@ -856,37 +786,27 @@ request.
   is a push of someone else's that waits. A push takes one, the build to
   update to, without warnings, when it changes what the app is built
   from, and a second, the Go tests on a Mac, only when it changes code
-  only a Mac builds, a `_darwin` file, `go.mod` or
-  `go.sum`. A build that is published takes one more after its own, the
-  job that signs it with the Developer ID, because codesign is only on a
-  Mac, see The Developer ID in docs/UPDATES.md. What a Mac does
-  differently is in a file named for it, `*_darwin.go` or
-  `*_darwin_test.go`, never behind `runtime.GOOS` in a file every system
-  builds, and `internal/maccode` fails a pull request
-  that breaks that, because the filter that starts the Mac's tests looks
-  for those names. The one use it allows is `runtime.GOOS` handed on as
-  a value, to a function that takes the system as a parameter, like
-  `SystemMedia`, whose test on Linux hands it `"darwin"`. What no file
-  says is the Mac's, its disk's names, the ffmpeg built for it and the
-  app opened from outside, runs every night on main, in
-  `mac-nightly.yml`. A session whose change touches `internal/outside/`,
-  `probe_outside.go`, the Unlock link or the bundle, `bundle.go` in
-  `internal/appbuild`
-  starts `mac-nightly.yml` on its branch through the GitHub API, and
-  reads the run before it says the pull request is ready. Code that
-  never runs on a Mac, like the licence server, is tested on Linux only. The race
-  detector runs on Linux only, which covers the same Go code. A new Mac
-  job needs a reason that can be said out loud.
+  only a Mac builds, a `_darwin` file, `go.mod` or `go.sum`. A build
+  that is published takes one more after its own, the job that signs it
+  with the Developer ID, because codesign is only on a Mac, see The
+  Developer ID in docs/UPDATES.md. What a Mac does differently is in a
+  file named for it, `*_darwin.go` or `*_darwin_test.go`, never behind
+  `runtime.GOOS` in a file every system builds, and `internal/maccode`
+  fails a pull request that breaks that. What no file says is the
+  Mac's, the bundle and the hardened runtime, runs every night on main,
+  in `mac-nightly.yml`. A session whose change touches the bundle,
+  `bundle.go` in `internal/appbuild`, starts `mac-nightly.yml` on its
+  branch through the GitHub API, and reads the run before it says the
+  pull request is ready. The race detector runs on Linux only, which
+  covers the same Go code. A new Mac job needs a reason that can be said
+  out loud.
 - **Slow tests run side by side.** A test that takes over a second calls
   `t.Parallel()`, unless it changes what the whole process shares, an
   environment variable or a package variable, and then a comment says
-  which. A test video is as small and as short as the test allows.
-- **Fuzzing is for what reads bytes from outside**: a model answer, a plan
-  file, a caption file, a licence key, a webhook, the update feed, a path.
-  An invariant over made-up data is a table test or a test over fixed
-  seeds. A target whose only input is the seed of a random generator
-  gains nothing from fuzzing, because one bit more is a different history
-  and coverage cannot steer it.
+  which.
+- **Fuzzing is for what reads bytes from outside**: a model answer, an
+  API answer, a feed, the update feed, a path. An invariant over made-up
+  data is a table test or a test over fixed seeds.
 - **Fuzzing goes on from where it stopped.** The inputs Go found are kept
   in the Actions cache, so a run explores further instead of finding the
   same inputs again. A push fuzzes every target for 10000 executions, the
@@ -899,96 +819,60 @@ request.
   `concurrency` and `cancel-in-progress`, and so does CI on main, where
   only the newest commit is worth a runner. Only what writes shared
   state is never stopped halfway: publishing builds.
-- **What is long or costs a Mac and blocks nothing runs by hand or at
-  night**, like the speech benchmark and the long fuzzing, never on every
-  push. The speech benchmark runs only by hand: a session whose change
-  is about how fast the app hears starts it through the GitHub API,
-  workflow `speechbench.yml` on its branch, and reads the numbers from
-  the run.
+- **What is long or costs a Mac and blocks nothing runs at night**, like
+  the long fuzzing and the Mac's own tests, never on every push.
 
-## Training data rules
+## Decision log rules
 
-Full specification in [docs/TRAINING.md](docs/TRAINING.md). The essentials:
-
-- The engine records every new model answer and every action on a clip in
-  `~/.ethertimes/training/`. It stays on the machine.
-- **Never count a signal twice.** The same answer to the same prompt keeps
-  its record. The export merges by prompt and by proposed clip and uses only
-  the latest state. Episodes are known by content, not by file name.
-- **Signals, strongest first:** published, rendered (a full hit when
-  unchanged), edited or kept, played but passed over, rejected. Trimmed
-  edges become correction pairs.
-- The answer format is versioned by `PromptVersion`. Raise it whenever the
-  prompt or the line rules change, and keep each version a superset of the
-  one before. Version 5, the `middle` recipe, began a format of its own,
-  and the export writes every example in its own format.
-- Everything that works with the records lives in `ethertimes-train`, never in
-  the app.
+- Every act on a story, a draft, a simulation or a source is a line in
+  `decisions.jsonl`, with the user's note when there is one. It stays on
+  the machine.
+- **Only appended to.** An undo is a line of its own that names the line
+  it takes back. Nothing rewrites a line.
+- **Never count a signal twice.** What reads the log uses only the
+  latest state of each story.
+- A story the user never opened counts as passed over, not as rejected.
+- Everything that trains on the log lives in a tool of its own, never in
+  the app. Not in version 1.
 
 ## Cloud sessions
 
 Sessions at claude.ai/code run on Ubuntu 24.04 on x86_64, with the setup
 script from `scripts/cloud-setup.sh` pasted into the environment. It
-provides Go 1.27, ffmpeg, and the GTK and WebKit packages the app needs to
-compile. The ffmpeg we ship and the episode's decoder on it, which every
-frame of the video preview comes from, take longer to build than the five
-minutes a setup script may take and still be cached, so the SessionStart
-hook in `.claude/settings.json` builds them in the background as each
-session starts, see `scripts/cloud-decoder.sh`, logged in
-`/tmp/ethertimes-decoder.log`. The same hook installs Playwright's WebKit
-for the walks, see `scripts/cloud-webkit.sh`, logged in
-`/tmp/ethertimes-webkit.log`. There are no models in the cloud, which the tests do not need.
-It also installs the engineering skills from `samber/cc-skills-golang` and
-`addyosmani/agent-skills` into `~/.claude/skills`, each pinned to a commit,
-because plugins added on claude.ai do not reach cloud sessions. They are
-general advice. Where one disagrees with this file, this file wins, and
-on tests the skill in `.claude/skills/testing/` wins too, and on
-reviews the skill in `.claude/skills/review/`. Each lists the places
-they disagree.
-Most Go skills name `**/*.go` as their paths, so Claude Code lists them
-only once a Go file has been read in the session.
+provides Go 1.27 and the GTK and WebKit packages the app needs to
+compile. There are no models in the cloud, which the tests do not need.
+It also installs the engineering skills from `samber/cc-skills-golang`
+and `addyosmani/agent-skills` into `~/.claude/skills`, each pinned to a
+commit, because plugins added on claude.ai do not reach cloud sessions.
+They are general advice. Where one disagrees with this file, this file
+wins, and on tests the skill in `.claude/skills/testing/` wins too, and
+on reviews the skill in `.claude/skills/review/`. Each lists the places
+they disagree. Most Go skills name `**/*.go` as their paths, so Claude
+Code lists them only once a Go file has been read in the session.
 `.claude/settings.json` raises the room Claude Code gives the list of
-skills, `SLASH_COMMAND_TOOL_CHAR_BUDGET`, to 80000 characters. Below that,
-the skills listed last show their name without what they are for.
+skills, `SLASH_COMMAND_TOOL_CHAR_BUDGET`, to 80000 characters.
 
-- If `go version` does not show 1.27 or `make check` reports missing build
-  tools, run `bash scripts/cloud-setup.sh` and read `/tmp/ethertimes-setup-*.log`.
-  The background build takes about seven minutes, and it is done when
-  `/tmp/ethertimes-decoder.log` ends in `decoder ready`. `make unit`,
-  `walks` and `test` wait for it, so the decoder's tests do not
-  skip only because they came first. When it failed, they say so, and
-  `make ffmpeg frames` builds it by hand.
-- Push a change once its own tests pass, and let CI run the rest, see the
-  tests rule above. Waiting minutes on tests before a push is the user
-  waiting, and so is a session that reruns what CI has already passed.
+- If `go version` does not show 1.27 or `make check` reports missing
+  build tools, run `bash scripts/cloud-setup.sh` and read
+  `/tmp/ethertimes-setup-*.log`.
+- Push a change once its own tests pass, and let CI run the rest, see
+  the tests rule above.
 - The app cannot be started there, so there is no way to look at the
   window. Interface work goes through the skill in
   `.claude/skills/interface/`, which says what to measure and how to
   prove a fix instead of claiming one, and
   [docs/INTERFACE.md](docs/INTERFACE.md), which has the preview harness
-  in `frontend/preview/` and what went wrong here. Read both before
-  changing anything in `frontend/`.
-- Work on a branch, open a pull request, and let CI run. CI builds and tests
-  on Linux and on macOS, where the build has to be clean of warnings, and
-  fuzzes on Linux, and drives the interface against the real Go side, see
-  [docs/TESTING.md](docs/TESTING.md). It is up to twelve jobs at once rather than one after
-  another, so the answer comes back in the time the slowest takes. Every
-  job runs one part of `make test`, see One way to test above.
+  in `frontend/preview/`. Read both before changing anything in
+  `frontend/`.
+- Work on a branch, open a pull request, and let CI run. CI builds and
+  tests on Linux and on macOS, where the build has to be clean of
+  warnings, and fuzzes on Linux. Every job runs one part of `make test`,
+  see One way to test above.
 
 ## Open work
 
-Open work is in the repository's GitHub issues.
-The batch plan up to 16 October 2026, with the decisions it was built
-on, is in [docs/GUI-PLAN.md](docs/GUI-PLAN.md). The issues for this
-long-term work carry `priority/backlog`, and this list gives their
-order. Next up, roughly in this order:
-
-- The user's feedback from testing the current workspace
-- the video preview on one engine, ffmpeg, see
-  [docs/VIDEO-PREVIEW.md](docs/VIDEO-PREVIEW.md)
-- `ethertimes-train import` and `eval`, and loading a trained adapter
-- packaging, macOS first: the speech library carried in the bundle, an LGPL
-  ffmpeg encoding through the system, signing and notarisation, the choice
-  between an API key and a local model. The reasoning is in
-  [docs/PACKAGING.md](docs/PACKAGING.md)
-- the licence key, last of all
+Open work is in the repository's GitHub issues. The batches of the spec
+give their order: collecting, then Today, then the brief and publishing,
+then finding new sources, then the autopilot. What the user sets up
+before each batch, a key or an account, is asked for in the thread that
+starts it.

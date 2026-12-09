@@ -1,35 +1,39 @@
 # The Ether Times
 
-Turns a long-form podcast episode into finished vertical clips. It
-transcribes the audio, times every word, lets a language model pick the
-moments, works out the vertical framing, burns in captions and renders the
-clips. By default all of it runs on your machine, with no API and no cost per
-run.
+A Mac app that turns the day's Ethereum news into a daily email brief. It
+collects new posts from curated X accounts, forums, GitHub, feeds,
+Farcaster and a few Exa searches, groups them into stories, judges and
+votes on them with a language model that runs on the Mac, drafts a
+headline and a blurb for each story picked, and publishes the brief on
+Paragraph once its editor has reviewed it. No paid language model.
+
+This is batch 0, the scaffold: the app with its rail, an empty Today,
+Briefs and Sources, and Settings, Bugs and Updates working. How it began,
+and what came from the earlier apps it is built like, is in
+[the decision record](docs/decisions/2026-12-09-the-scaffold-ported.md).
 
 ## The parts
 
 | Part | Folder | What it is | Docs |
 | --- | --- | --- | --- |
-| `ethertimes` | `cmd/ethertimes/` | the command line | [docs/CLI.md](docs/CLI.md) |
-| `ethertimes-app` | `cmd/ethertimes-app/`, `frontend/` | the desktop app, Go side and interface | [docs/APP.md](docs/APP.md) |
-| engine | `engine/`, `asr/` | the code that does the work, shared by both | [docs/ENGINE.md](docs/ENGINE.md) |
-| `ethertimes-train` | `cmd/ethertimes-train/`, `train/` | turns recorded decisions into training data. Not part of the app | [docs/TRAINING.md](docs/TRAINING.md) |
-
-The command line and the app are two front ends for the same engine. What one
-does to an episode, the other can pick up.
+| `ethertimes-app` | `cmd/ethertimes-app/`, `frontend/` | the desktop app, Go side and interface | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| store | `internal/store/`, `internal/keys/` | the app's files: settings, sources, briefs, the decision log, the keys | the package comments |
+| engine | `engine/`, `asr/` | the models: dictation and the local language model | [docs/PACKAGING.md](docs/PACKAGING.md) |
+| `ethertimes-release` | `cmd/ethertimes-release/` | makes the update key, signs and publishes builds. Not part of the app | [docs/UPDATES.md](docs/UPDATES.md) |
 
 ## Working on it
 
 Changes arrive as pull requests from Claude's cloud sessions. The app brings
-them in from its Updates page, following main or a pull request. From the
-checkout, for the command line or a change to `make`:
+them in from its Updates page, following main or a pull request. Once, on
+the Mac:
 
 ```
-git pull
-make run
+make install   # installs what is missing, builds the app, puts it in /Applications
 ```
 
-[docs/WORKFLOW.md](docs/WORKFLOW.md) sets this up, once.
+Then open The Ether Times, pick main or a pull request on Updates, and
+every change after that arrives by itself.
+[docs/WORKFLOW.md](docs/WORKFLOW.md) sets this up.
 
 ## Getting started
 
@@ -37,21 +41,14 @@ make run
 make run       # installs what is missing, builds everything, starts the app
 ```
 
-That is the whole of it. The first run takes a while, because it installs
-the tools this machine lacks and builds the two programs ethertimes ships
-beside itself, ffmpeg and llama-server. After that it is an ordinary build. The app then walks you through the rest: it
-fetches the speech model itself and asks once how clips should be found.
+The first run takes a while, because it installs the tools this machine
+lacks and builds llama-server, which the app ships beside itself. After
+that it is an ordinary build. The app fetches the speech model and the
+language model itself, from Settings.
 
 `make check` lists what the machine still needs. [docs/BUILD.md](docs/BUILD.md)
 explains every target, and [docs/INSTALL.md](docs/INSTALL.md) has the manual
-steps for every system.
-
-After building:
-
-```
-bin/ethertimes episode.mp4
-bin/ethertimes-app
-```
+steps.
 
 ## The repository
 
@@ -59,52 +56,45 @@ bin/ethertimes-app
 README.md             this page
 CLAUDE.md             rules and context for Claude
 Makefile              builds everything, see docs/BUILD.md
-.github/workflows/    CI for every pull request
+.github/workflows/    CI for every pull request, builds, publishing
 go.mod, go.sum        one Go module for everything, Go 1.27
 scripts/              the checks, tool installs and model downloads make runs
 cmd/
-  ethertimes/             the command line
-  ethertimes-app/         the desktop app, Go side
+  ethertimes-app/     the desktop app, Go side
     dist/             the built interface, made by make, not in git
-  ethertimes-train/       the training tool
-  ethertimes-release/     makes the update key, signs builds to update to
-engine/               transcription, planning, framing, captions, rendering
+  ethertimes-release/ makes the update key, signs builds to update to
+internal/store/       the app's files, no database
+internal/keys/        the five API keys, one file each
+engine/               the models, and the small libraries under it
 asr/                  the speech recogniser, the only native code
-train/                the dataset export for ethertimes-train
 updates/              the channel list the app updates itself from
+notices/              the licences of what the app is made of
 frontend/             the app's interface, Svelte and TypeScript
 bin/                  the built programs, made by make
 docs/
+  ARCHITECTURE.md     where each kind of thing belongs, and what must stay true
+  decisions/          each architectural change, its five simulations and its choice
+  mockups/            the scripts that make the mockups, to make them again
   BUILD.md            building with make, and without
   WORKFLOW.md         working with Claude through GitHub
   TRIAGE.md           looking over the issues, and problems that come back
-  INSTALL.md          tools and models, for every part
-  CLI.md              the command line: running it, all flags
-  APP.md              the app: using it, how it is built
-  ARCHITECTURE.md     where each kind of thing belongs, and what must stay true
-  decisions/          each architectural change, its five simulations and its choice
-  ENGINE.md           how the engine works
-  TRAINING.md         training records and the training tool
-  GUI-PLAN.md         the app's build plan up to 16 October 2026, frozen,
-                      open work is in the GitHub issues
-  ROBUSTNESS.md       what can go wrong between the parts, and what was done
-  DESIGN-REVIEW.md    a review of the design, 6 October, and what became of it
-  ASSESSMENT.md       a review of design and practice, and what became of it
-  PACKAGING.md        what ships, what the user installs, which ffmpeg
+  INSTALL.md          tools and models
+  PACKAGING.md        what ships, and what the user installs
   UPDATES.md          how the app updates itself, to the next release and,
                       while it is being made, to any pull request
-  THUMBNAILS.md       the thumbnail of a short: spec, not built yet
-  CAPTIONS.md         captions drawn once by libass, in the video preview,
-                      the thumbnails and the short
-  VIDEO-PREVIEW.md    the video preview on one engine, ffmpeg: spec, not built yet
+  TESTING.md          how the tests are written and run
+  INTERFACE.md        how the interface is changed without seeing it
+  LOGGING.md          the app's log
+  SKILLS.md           the skills, and copying them
   THIRD_PARTY.md      licences of everything included
 ```
 
-Go code lives in `cmd/`, `engine/`, `asr/`, `train/` and `updates/`. JavaScript and
-TypeScript live only in `frontend/`. The one meeting point is
-`cmd/ethertimes-app/dist/app/`, which make builds from `frontend/` and the app
-embeds, because Go can only embed files from its own folder. Build output,
-the built interface included, never goes into git.
+Go code lives in `cmd/`, `internal/`, `engine/`, `asr/`, `updates/` and
+`notices/`. JavaScript and TypeScript live only in `frontend/`. The one
+meeting point is `cmd/ethertimes-app/dist/app/`, which make builds from
+`frontend/` and the app embeds, because Go can only embed files from its
+own folder. Build output, the built interface included, never goes into
+git.
 
 ## Tests
 
@@ -112,8 +102,7 @@ the built interface included, never goes into git.
 make test
 ```
 
-The tests need no model and no network. The ones that render are skipped
-when ffmpeg is missing.
+The tests need no model and no network.
 
 ## Licences
 
