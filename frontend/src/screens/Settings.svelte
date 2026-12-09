@@ -100,9 +100,8 @@
   }
 
   async function save(s: EditorSetting, raw: string) {
-    const value = s.kind === "number" ? Number(raw) : raw;
     try {
-      await api.setEditorSetting(s.key, value);
+      await api.setEditorSetting(s.key, raw);
       fieldError[s.key] = "";
       await readEditor();
     } catch (err) {

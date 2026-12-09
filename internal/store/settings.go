@@ -141,7 +141,7 @@ func SettingText(key, text string) (json.RawMessage, error) {
 	}
 	n, err := strconv.ParseFloat(strings.Replace(strings.TrimSpace(text), ",", ".", 1), 64)
 	if err != nil || math.IsInf(n, 0) || math.IsNaN(n) {
-		return nil, fmt.Errorf("%s takes a number", key)
+		return nil, errors.New("this takes a number")
 	}
 	return json.RawMessage(strconv.FormatFloat(n, 'f', -1, 64)), nil
 }

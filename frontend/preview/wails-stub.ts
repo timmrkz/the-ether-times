@@ -191,7 +191,14 @@ const Answers = {
       case "SetEditorSetting": {
         const s = editorSettings.find((e) => e.key === args[0]);
         if (!s) throw new Error(`${args[0]} is no setting`);
-        s.value = args[1] as never;
+        const text = String(args[1]);
+        if (typeof s.value === "number") {
+          const n = Number(text.trim().replace(",", "."));
+          if (text.trim() === "" || !Number.isFinite(n)) throw new Error("this takes a number");
+          s.value = n as never;
+        } else {
+          s.value = text as never;
+        }
         (s as any).updated_at = new Date().toISOString();
         return { ...s };
       }

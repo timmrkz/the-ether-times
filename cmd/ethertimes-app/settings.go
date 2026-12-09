@@ -172,9 +172,14 @@ func (s *EtherTimes) EditorSettings() []istore.Setting {
 	return all
 }
 
-// SetEditorSetting changes one of them, checked against its default's
-// kind and range. It saves at once, and undo sets the value before.
-func (s *EtherTimes) SetEditorSetting(key string, value json.RawMessage) error {
+// SetEditorSetting changes one of them to text as it was typed, read by
+// the kind of its default and checked against its range. It saves at
+// once. A number field left empty is refused, never read as 0.
+func (s *EtherTimes) SetEditorSetting(key, text string) error {
+	value, err := istore.SettingText(key, text)
+	if err != nil {
+		return err
+	}
 	return s.store.data.Update(func(d *istore.Data) error {
 		return d.SetSetting(key, value, s.store.data.Now())
 	})

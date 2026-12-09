@@ -311,7 +311,7 @@ export const api = {
   useLanguageModel: (name: string) => call<string>("UseLanguageModel", name),
   // The settings of the brief, the budgets and the keys, see settings.go.
   editorSettings: () => call<EditorSetting[]>("EditorSettings"),
-  setEditorSetting: (key: string, value: unknown) => call<void>("SetEditorSetting", key, value),
+  setEditorSetting: (key: string, text: string) => call<void>("SetEditorSetting", key, text),
   budgets: () => call<Budget[]>("Budgets"),
   keys: () => call<KeyState[]>("Keys"),
   saveKey: (kind: KeyKind, key: string) => call<void>("SaveKey", kind, key),

@@ -105,7 +105,7 @@ func TestEditorSettingsAndBudgetsFromSeveralGoroutines(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Go(func() {
-			_ = s.SetEditorSetting(istore.SendTime, json.RawMessage(`"07:30"`))
+			_ = s.SetEditorSetting(istore.SendTime, "07:30")
 			_ = s.EditorSettings()
 			_ = s.Budgets()
 		})
@@ -120,8 +120,11 @@ func TestEditorSettingsAndBudgetsFromSeveralGoroutines(t *testing.T) {
 	if !found {
 		t.Fatal("the send time did not land")
 	}
-	if err := s.SetEditorSetting(istore.SendTime, json.RawMessage(`"25:00"`)); err == nil {
+	if err := s.SetEditorSetting(istore.SendTime, "25:00"); err == nil {
 		t.Fatal("a time that is no time was saved")
+	}
+	if err := s.SetEditorSetting(istore.XBudget, " "); err == nil {
+		t.Fatal("an empty budget was saved")
 	}
 	if len(s.Budgets()) != 2 {
 		t.Fatalf("there are %d budgets, want X and Exa", len(s.Budgets()))
