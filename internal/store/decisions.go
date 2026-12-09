@@ -97,6 +97,9 @@ func (l *Log) Append(d Decision) (Decision, error) {
 	if err != nil {
 		return Decision{}, err
 	}
+	if err := l.mend(); err != nil {
+		return Decision{}, err
+	}
 	f, err := l.files.OpenFile(l.path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
 	if err != nil {
 		return Decision{}, err
@@ -113,6 +116,41 @@ func (l *Log) Append(d Decision) (Decision, error) {
 	}
 	l.last = d.Seq
 	return d, nil
+}
+
+// mend takes away the end of a line a crash or a failed write cut short,
+// so the next line starts on a line of its own. Appended to, the piece
+// would have joined the next line into one nobody can read, and every
+// read after it would have failed. The piece was never a decision: the
+// Append that wrote it did not return it.
+func (l *Log) mend() error {
+	f, err := l.files.OpenFile(l.path, os.O_RDWR, 0)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || info.Size() == 0 {
+		return err
+	}
+	last := make([]byte, 1)
+	if _, err := f.ReadAt(last, info.Size()-1); err != nil {
+		return err
+	}
+	if last[0] == '\n' {
+		return nil
+	}
+	raw, err := afero.ReadFile(l.files, l.path)
+	if err != nil {
+		return err
+	}
+	if err := f.Truncate(int64(bytes.LastIndexByte(raw, '\n') + 1)); err != nil {
+		return err
+	}
+	return f.Sync()
 }
 
 // Undo appends a line that takes back the line seq, with a note of why if

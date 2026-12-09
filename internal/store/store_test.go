@@ -260,6 +260,44 @@ func TestALineCutShortByACrashIsLeftOut(t *testing.T) {
 	}
 }
 
+// The next line after a crash starts on a line of its own, so the log
+// stays readable and carries on.
+func TestTheLogCarriesOnAfterALineCutShort(t *testing.T) {
+	s, files, c := open(t)
+	if _, err := s.Decisions().Append(Decision{Act: ActNote}); err != nil {
+		t.Fatal(err)
+	}
+	f, err := files.OpenFile("/app/decisions.jsonl", os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Write([]byte(`{"seq":2,"act":"acc`)); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	for _, log := range []*Log{s.Decisions(), reopened(t, files, c).Decisions()} {
+		if _, err := log.Append(Decision{Act: ActAccept}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all, err := reopened(t, files, c).Decisions().All()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) != 3 || all[1].Seq != 2 || all[2].Seq != 3 || all[2].Act != ActAccept {
+		t.Errorf("read %+v, want the first line and the two after the crash", all)
+	}
+}
+
+func reopened(t *testing.T, files afero.Fs, c *clock) *Store {
+	t.Helper()
+	s, err := Open(files, "/app", c.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
 func TestTheLogIsReadableByItsOwnerOnly(t *testing.T) {
 	s, files, _ := open(t)
 	if _, err := s.Decisions().Append(Decision{Act: ActNote}); err != nil {
