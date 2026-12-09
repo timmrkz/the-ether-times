@@ -79,7 +79,7 @@ const infoPlist = `<?xml version="1.0" encoding="UTF-8"?>
 %[2]s	<key>LSMinimumSystemVersion</key>
 	<string>13.0</string>
 	<key>LSApplicationCategoryType</key>
-	<string>public.app-category.video</string>
+	<string>public.app-category.news</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<!-- Full screen reaches the top of the display. Without this macOS
@@ -95,32 +95,14 @@ const infoPlist = `<?xml version="1.0" encoding="UTF-8"?>
 	<false/>
 	<key>NSSupportsAutomaticGraphicsSwitching</key>
 	<true/>
-	<!-- ethertimes:// links open the app. The Unlock button on the
-	     thank-you page and in the letter with the keys is one, carrying
-	     the key, see docs/LICENCE.md. -->
-	<key>CFBundleURLTypes</key>
-	<array>
-		<dict>
-			<key>CFBundleURLName</key>
-			<string>com.ethertimes.app.unlock</string>
-			<key>CFBundleURLSchemes</key>
-			<array>
-				<string>ethertimes</string>
-			</array>
-		</dict>
-	</array>
+	<!-- Asked the first time Report a Problem puts a report on the
+	     Desktop. -->
 	<key>NSDesktopFolderUsageDescription</key>
-	<string>The Ether Times opens the episodes you keep on the Desktop and writes each one's clips in a folder beside the video.</string>
-	<key>NSDocumentsFolderUsageDescription</key>
-	<string>The Ether Times opens the episodes you keep in Documents and writes each one's clips in a folder beside the video.</string>
-	<key>NSDownloadsFolderUsageDescription</key>
-	<string>The Ether Times opens the episodes you keep in Downloads and writes each one's clips in a folder beside the video.</string>
-	<!-- Asked the first time Dictate is pressed on Report a Problem.
-	     Without it macOS ends an app that opens the microphone. -->
+	<string>The Ether Times puts the reports you make with Report a Problem on the Desktop.</string>
+	<!-- Asked the first time Dictate is pressed. Without it macOS ends an
+	     app that opens the microphone. -->
 	<key>NSMicrophoneUsageDescription</key>
-	<string>The Ether Times writes down what you say about a problem, on this Mac, so you can send it in a report.</string>
-	<key>NSRemovableVolumesUsageDescription</key>
-	<string>The Ether Times opens the episodes you keep on an external disk and writes each one's clips in a folder beside the video.</string>
+	<string>The Ether Times writes down what you say, on this Mac, in a note or in a report about a problem.</string>
 </dict>
 </plist>
 `
