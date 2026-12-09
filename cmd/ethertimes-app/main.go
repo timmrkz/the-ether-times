@@ -86,6 +86,7 @@ func main() {
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "app").Err(err).Msg("the app's folder could not be opened")
 		fmt.Fprintln(os.Stderr, err)
+		cannotOpen(err)
 		os.Exit(1)
 	}
 

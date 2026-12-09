@@ -103,7 +103,7 @@ func Open(files afero.Fs, dir string, now func() time.Time) (*Store, error) {
 			return nil, fmt.Errorf("%s cannot be read: %w", s.path, err)
 		}
 		if d.Version > Version {
-			return nil, fmt.Errorf("%s was written by a newer The Ether Times, version %d. Update the app", s.path, d.Version)
+			return nil, fmt.Errorf("%s was written by a newer build of The Ether Times, version %d, so this build leaves it as it is", s.path, d.Version)
 		}
 		s.data = d
 	}
