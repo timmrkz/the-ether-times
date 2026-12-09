@@ -13,6 +13,9 @@ import (
 // reads .length of null stops drawing. Each builder is asked for what it
 // builds from as little as it is given: no model, no download, no report
 // and nothing said.
+//
+// On the real disk: the engine looks for the models under HOME through
+// the disk, so HOME is an empty folder of the test's.
 func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	s := &EtherTimes{store: memoryStore(), keeping: newKeeping()}

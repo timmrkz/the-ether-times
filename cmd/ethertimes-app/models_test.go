@@ -36,6 +36,9 @@ func (f *fetching) speech(_ *engine.Machine, ctx context.Context, log *runlog.Lo
 
 // modelsApp is the app with no model on the machine and the downloads
 // stood in for, telling told every time the models change.
+//
+// On the real disk: the engine looks for the models in the models folder
+// under HOME through the disk, so HOME is an empty folder of the test's.
 func modelsApp(t *testing.T, f *fetching) (*EtherTimes, chan ModelsState) {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
