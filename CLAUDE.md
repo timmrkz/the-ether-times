@@ -838,7 +838,7 @@ request.
 ## Cloud sessions
 
 Sessions at claude.ai/code run on Ubuntu 24.04 on x86_64, with the setup
-script from `scripts/cloud-setup.sh` pasted into the environment. It
+script of the environment running `scripts/cloud-setup.sh`. It
 provides Go 1.27 and the GTK and WebKit packages the app needs to
 compile. There are no models in the cloud, which the tests do not need.
 It also installs the engineering skills from `samber/cc-skills-golang`

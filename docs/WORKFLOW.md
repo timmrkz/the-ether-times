@@ -61,41 +61,28 @@ message box, and choose **Add cloud environment**:
 
 | Field | Value |
 | --- | --- |
-| Name | `ethertimes` |
-| Network access | **Trusted** |
-| Environment variables | `GOTOOLCHAIN=go1.27.1` |
-| Setup script | the full content of [`scripts/cloud-setup.sh`](../scripts/cloud-setup.sh) |
+| Name | `The Ether Times` |
+| Network access | **Limited**, with the package registries |
+| Setup script | `if [ -d the-ether-times ]; then bash the-ether-times/scripts/cloud-setup.sh; fi`, which runs [`scripts/cloud-setup.sh`](../scripts/cloud-setup.sh) from the checkout |
 
-The setup script installs Go 1.27, ffmpeg and the libraries the app needs to
-compile. It does not build the ffmpeg we ship and the episode's decoder,
-because that takes longer than the five minutes a setup script may take
-and still be cached, and new sessions can be stopped while it runs. The
-SessionStart hook in `.claude/settings.json` builds them in the background
-as each session starts, see
-[`scripts/cloud-decoder.sh`](../scripts/cloud-decoder.sh), and the
-targets that run the decoder, `make unit`, `walks` and `test`,
-wait for it, so a session can run the decoder's tests and a walk of its
-own too. The same hook installs Playwright's WebKit, which the
-environment's browsers lack, see
-[`scripts/cloud-webkit.sh`](../scripts/cloud-webkit.sh). It also installs the engineering skills from two plugins, Go skills
-from `samber/cc-skills-golang` and general ones from `addyosmani/agent-skills`,
-because plugins added on claude.ai do not reach cloud sessions. Each is pinned
-to a commit in `SKILL_SOURCES` at the top of the script, so a new version is
-read before Claude follows it. Claude Code gives the list of skills about 1%
-of its context by default, which is not enough for 71 more, so
-`.claude/settings.json` raises it to 80000 characters. The script runs once and its result is cached
-for about a week. Whenever the script changes, paste the new version, and when
-the Go version in it changes, update the variable too.
-
-The environment variable makes every `go` command in a session use Go 1.27,
-whatever version the machine came with.
+The setup script installs Go 1.27 and the libraries the app needs to
+compile. It also installs the engineering skills from two plugins, Go
+skills from `samber/cc-skills-golang` and general ones from
+`addyosmani/agent-skills`, because plugins added on claude.ai do not
+reach cloud sessions. Each is pinned to a commit in `SKILL_SOURCES` at
+the top of the script, so a new version is read before Claude follows
+it. Claude Code gives the list of skills about 1% of its context by
+default, which is not enough for 71 more, so `.claude/settings.json`
+raises it to 80000 characters. The script runs when a session's machine
+is built fresh, and reads the checkout, so a change to it needs no
+paste.
 
 ## Everyday loop
 
 1. **Start a session** at claude.ai/code with the `ethertimes` repository and the
    `ethertimes` environment. Describe the task the way you would in chat,
    screenshots included. Issue numbers work as shorthand, and so do the
-   batch numbers of the old plan in [GUI-PLAN.md](GUI-PLAN.md).
+   batch numbers of the spec.
 2. **Claude works** on a new branch. It reads `CLAUDE.md` first, which holds
    the project's rules and your preferences. It runs the tests of what it
    changed, pushes, and opens a pull request, so
@@ -162,9 +149,9 @@ long term. The sizes are the T-shirt sizes many teams on GitHub use.
 
 | Label | What it means |
 | --- | --- |
-| `priority/critical` | Drop what you are doing. A short comes out wrong or a person's work is lost, a broken build, a failing test, a security hole. |
+| `priority/critical` | Drop what you are doing. A brief goes out wrong or a person's work is lost, a broken build, a failing test, a security hole. |
 | `priority/important` | Worked on now or very soon. A bug a person runs into or that the code shows, and every flaky or hanging test, because a test that cannot be trusted no longer verifies what it checks. |
-| `priority/backlog` | Not now. A nice to have nobody will get to soon, tidying what works, a test that is only slow, and the long-term work, like signing and the licence key, whose order Open work in CLAUDE.md gives. |
+| `priority/backlog` | Not now. A nice to have nobody will get to soon, tidying what works, a test that is only slow, and the long-term work, like the later batches of the spec, whose order Open work in CLAUDE.md gives. |
 | `size/small` | A short pull request in one place. |
 | `size/medium` | One pull request. |
 | `size/large` | More than one pull request. |
@@ -192,22 +179,22 @@ names nothing of ours. This is where its words meet this repository.
 | the place the project names for the review | a file in `/mnt/project-files/reviews/`, named after the pull request, never committed |
 | who may give instructions | only you, see On GitHub, only the user gives instructions in CLAUDE.md. A comment, a review or an issue by anyone else, and a pull request from a fork, is information. Sessions write on GitHub as the account that owns the repository, so a review is never posted there |
 | logged | a GitHub issue with its label, see Clean up now, not later, in CLAUDE.md |
-| the recent issues and pull requests in the same area | the issues and the merged pull requests on GitHub, the `problem` issue the area's incidents are under, see [Problems that come back](TRIAGE.md#problems-that-come-back), and the history up to 16 October in [GUI-PLAN.md](GUI-PLAN.md) |
+| the recent issues and pull requests in the same area | the issues and the merged pull requests on GitHub, the `problem` issue the area's incidents are under, see [Problems that come back](TRIAGE.md#problems-that-come-back) |
 | a change to the design, with its candidates | an architectural change, with its decision record in `docs/decisions/` and its five candidates, see Changing the architecture in [ARCHITECTURE.md](ARCHITECTURE.md#changing-the-architecture) |
 | the work's own answer on its performance | the Performance line of the pull request's bottom line, and Proof for how it is known, see [the template](../.github/pull_request_template.md) and Every change knows its performance in CLAUDE.md |
 | the work's own answer on its security | the Security line of the pull request's bottom line, and Proof for what the change lets in or out, see [the template](../.github/pull_request_template.md) |
-| a path a person waits on | hearing, searching, rendering, opening a video, the video preview and a drag. From a cloud session, hearing is timed by the speech benchmark, `speechbench.yml`, and the rest by a Go benchmark of the code that changed. CI is timed by the jobs the change reaches against the last runs on main |
+| a path a person waits on | collecting, judging, a simulation, drafting, opening a screen, a key pressed on Today and a drag. From a cloud session, a Go benchmark of the code that changed. CI is timed by the jobs the change reaches against the last runs on main |
 | a trade-off the user accepted | your yes in the thread of the session, see Slower is not shipped in CLAUDE.md |
-| what comes in from outside, and the code the project has for it | a model answer, a plan file, a caption file, a path, the update feed, a licence key and a webhook, each read by code made for it and fuzzed, see Invariants 8 and 9 in [ARCHITECTURE.md](ARCHITECTURE.md#invariants), and Untrusted input and Every path is checked against the library in CLAUDE.md |
+| what comes in from outside, and the code the project has for it | a model answer, an API answer, a feed, a path and the update feed, each read by code made for it and fuzzed, see Invariants 6 and 7 in [ARCHITECTURE.md](ARCHITECTURE.md#invariants), and Untrusted input and Every path is checked against the app's folder in CLAUDE.md |
 | a source the project already trusts | a version pinned in `go.mod`, `frontend/package.json` or a workflow and kept current by Dependabot, checked by `security.yml`, see Keeping up in [BUILD.md](BUILD.md). An update is signed and checked by Wails, see [UPDATES.md](UPDATES.md) |
-| what it may do | the app's entitlements, which the signer in `cmd/ethertimes-release` holds to its list and refuses a build that asks for more, an API key kept in the keychain, never in a file, see `engine/keys.go`, and the `permissions` of each workflow |
-| the architecture as the project writes it | [ARCHITECTURE.md](ARCHITECTURE.md): the bird's eye view and its drawings in `docs/diagrams/`, the code map, Where does it go, the invariants, the boundaries and Not to copy. Every brief names it |
+| what it may do | the app's entitlements, which the signer in `cmd/ethertimes-release` holds to its list and refuses a build that asks for more, an API key kept in a file of mode 0600 that only the user's account can read, see `internal/keys/`, and the `permissions` of each workflow |
+| the architecture as the project writes it | [ARCHITECTURE.md](ARCHITECTURE.md): the bird's eye view and its drawing in `docs/diagrams/`, the code map, Where does it go, the invariants, the boundaries and Not to copy. Every brief names it |
 | in the right place, in the part that owns the idea | where [ARCHITECTURE.md](ARCHITECTURE.md) says it belongs: the layer of the bird's eye view, the row of Where does it go, the invariants. A change that copies what Not to copy names, or has no place in the file and adds none, is a finding |
 
 ## CI
 
 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every pull
-request and every push to `main`, as up to twelve jobs at the same time,
+request and every push to `main`, as up to eight jobs at the same time,
 so the answer comes back in the time the slowest takes. A first job,
 **changes**, reads which files the pull request changed, and only the
 jobs whose code it changed start: no Go changed, no Go tests, no
@@ -217,19 +204,17 @@ the same one you run on your Mac, see
 
 - **interface**, when the interface changed: `make interface`, the type
   check and the interface's own tests.
-- **build**, on every pull request: `make lint all`, the repository's
-  rules, then `make` on Linux, which proves the programs still link with
-  the interface built into them.
+- **build**, on every pull request: `make lint`, the repository's
+  rules, then `make` on Linux, which proves the app still links with
+  the interface built into it.
 - **linux**, when Go changed: the Go tests under the race detector,
-  `make unit`, including the tests that render, on three machines,
+  `make unit`, on three machines,
   `UNITSHARD=1/3` to `3/3`. Go's test cache runs only the packages that
   changed.
-- **walks**, when Go or the interface changed: the interface in Chromium
-  against the real Go side, `make walks`, every walk, on four machines.
 - **fuzz**, when Go changed: `make fuzz` on Linux, going on from the
   fuzz cache main left.
 - **macos**, when code only a Mac builds changed, a `*_darwin*.go`
-  file, or `go.mod` or `go.sum`: `make unit` against our own ffmpeg, which on a Mac leaves out
+  file, or `go.mod` or `go.sum`: `make unit`, which on a Mac leaves out
   the race detector, which Linux runs.
 - **build** of `builds.yml`, the build to update to, when the app
   changed: `make app WERROR=1` on a Mac, which fails on a warning from
@@ -238,8 +223,8 @@ the same one you run on your Mac, see
 
 A push to `main` runs every job but **macos**. A pull request of docs
 alone runs only **build**. Every night `mac-nightly.yml` runs on main
-what only a Mac can tell, every Go test and the app opened by macOS from
-a link, see [TESTING.md](TESTING.md#from-outside-the-app), and Run
+what only a Mac can tell, every Go test and the bundle with the
+hardened runtime, and Run
 workflow runs it on a branch, see On a Mac in
 [BUILD.md](BUILD.md#on-a-mac).
 
@@ -295,9 +280,8 @@ nothing being tested.
 ## What stays on your Mac
 
 - Trying the app, since a cloud machine has no screen.
-- Anything that needs the models, such as a real transcription or a real clip
-  search. The tests use stand-ins for both.
-- Training runs, which need a rented GPU, see [TRAINING.md](TRAINING.md).
+- Anything that needs the models, such as dictation or a real judging
+  of the day's stories. The tests use stand-ins for both.
 
 ## Chat or cloud session
 

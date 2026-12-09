@@ -34,7 +34,7 @@ claude.ai. It changes no file, so it opens no pull request. It works in
 this order, because what happens now comes first:
 
 1. **Main's CI runs of the last seven days**, the nightly runs among
-   them, the walks and the fuzzing, which no pull request waits on.
+   them, the Mac's tests and the fuzzing, which no pull request waits on.
    Every red run is matched to an issue. A run on a schedule that failed
    has opened its own, see the end of Tests in
    [BUILD.md](BUILD.md#tests). A red run with none gets one.
@@ -78,10 +78,9 @@ reply to the user that lists every change, each linked, and they check them.
 
 When the same thing goes wrong again and again, each time under a new
 issue, every fix looks done and none of them is. Seen together, the
-issues say what is broken underneath. On GitHub's virtual Mac the media
-engine hung in the decoder probe, then in the video preview's
-decoder, in the render, in a test's reference frame,
-and in the decoder again. Each pull request made one place give up
+issues say what is broken underneath. In the video app this one began as,
+the media engine on GitHub's virtual Mac hung in five places one after
+another. Each pull request made one place give up
 on it, which was a workaround, and the next hang came in a place that
 did not.
 
