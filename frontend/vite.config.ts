@@ -24,22 +24,14 @@ function notices(): Plugin {
           if (at < 0) continue;
           // node_modules/a/node_modules/@b/c/dist/c.js comes from
           // node_modules/a/node_modules/@b/c.
-          const hit = /^(?:node_modules\/(?:@[^/]+\/)?[^/]+\/)+/.exec(
-            file.slice(at + 1),
-          );
+          const hit = /^(?:node_modules\/(?:@[^/]+\/)?[^/]+\/)+/.exec(file.slice(at + 1));
           if (hit) folders.add(hit[0].slice(0, -1));
         }
       }
-      if (folders.size === 0)
-        this.error(
-          "no package was found in the bundle, so no licence can be shown",
-        );
+      if (folders.size === 0) this.error("no package was found in the bundle, so no licence can be shown");
       const dist = new URL("../cmd/ethertimes-app/dist/", import.meta.url);
       mkdirSync(dist, { recursive: true });
-      writeFileSync(
-        new URL("packages.json", dist),
-        JSON.stringify([...folders].sort(), null, 2) + "\n",
-      );
+      writeFileSync(new URL("packages.json", dist), JSON.stringify([...folders].sort(), null, 2) + "\n");
     },
   };
 }
