@@ -351,7 +351,7 @@ const Answers = {
 // list could not be read since the app started: no channels at all, and a
 // check that failed. The pull request is still open, so it must not read
 // as closed.
-// Picking a channel checks, downloads over two seconds with the fill, and
+// Picking a channel checks, downloads over two seconds with the ring filling, and
 // says ready, the way the Go side does.
 const updListeners = new Set<(ev: unknown) => void>();
 const updChannels = [

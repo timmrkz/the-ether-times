@@ -820,10 +820,9 @@
         <!-- Listening, the microphone moves with the voice. Writing down
              what was said is work of unknown length, so the ring takes the
              microphone's place until it is done. -->
-        {#if hearing}<Ring />{/if}
-        <span class="grows" class:hidden={hearing} bind:this={mic}
-          ><Icon name="mic" size={28} line={1.5 * (28 / 16)} /></span
-        >
+        {#if hearing}<Ring />{:else}<span class="grows" bind:this={mic}
+            ><Icon name="mic" size={28} line={1.5 * (28 / 16)} /></span
+          >{/if}
       </button>
       <button
         class="act square attach"
@@ -1007,7 +1006,7 @@
      are heard. It grows from 16 px to 24 px about its middle, and a
      little past that as it bounces, in a box of 28 px that never changes,
      so nothing in the row moves and the icon does not shift by a pixel as
-     it grows. It went up to 28 px, nearly the button's 32, and Tim
+     it grows. It once went up to 28 px, the whole button, and Tim
      wondered whether that was too large. It is drawn at 28 px and scaled
      down to rest, with a line as much thicker, so at rest it is the icon
      every other button has, and grown it is drawn from a picture at

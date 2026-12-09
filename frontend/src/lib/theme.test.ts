@@ -57,7 +57,8 @@ for (const m of css
       d[2].trim(),
     ]),
   );
-  for (const selector of m[1].split(","))
+  // A comma inside :not() or :has() belongs to that selector.
+  for (const selector of m[1].split(/,(?![^(]*\))/))
     rules.set(selector.trim().replace(/\s+/g, " "), declarations);
 }
 
@@ -72,13 +73,17 @@ function reads(selector: string, property: string): string {
 const grounds = ["--ink-0", "--ink-1", "--ink-2", "--ink-3", "--btn"];
 const words = ["--text", "--muted", "--faint", "--ok", "--warn", "--err"];
 // The words of a button on its own face, as the rules of app.css paint
-// them: at rest, under the pointer and when it cannot be pressed.
+// them: at rest, under the pointer, pressed and when it cannot be pressed.
 const buttons: [string, string][] = [
   ["button.primary", "button.primary"],
   ["button.primary", "button.primary:hover:not(:disabled)"],
   ["button.danger", "button"],
   ["button.danger:hover:not(:disabled)", "button.danger:hover:not(:disabled)"],
   ["button:disabled:not(:has(> .ring))", "button"],
+  [
+    "button:not(.quiet, .link, .item, .mark, .danger):active:not(:disabled)",
+    "button:not(.quiet, .link, .item, .mark, .danger):active:not(:disabled)",
+  ],
 ];
 const pairs = buttons.map(([w, g]) => [
   reads(w, "color"),

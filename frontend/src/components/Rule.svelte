@@ -1,12 +1,13 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { untrack } from "svelte";
   import { onFrame } from "../lib/frames";
-  import { laps } from "../lib/onward";
+  import { follow, gone, moving } from "../lib/rule";
   import { advance, place, strokes } from "../lib/strokes";
 
   // Work in hand along the foot of the row or card it belongs to: the
   // spec's 2 px rule, as the Controls and motion artboard draws it,
-  // docs/mockups/motion.py.
+  // docs/mockups/motion.py. Its line is .rule-line in app.css, the one
+  // RunDown draws time on too.
   //
   //   waiting  fraction -1: five strokes of ink travel round a loop the
   //            rule is a window onto, see lib/strokes.ts
@@ -14,14 +15,14 @@
   //            lands, so in uneven steps, with a hard edge, and a second
   //            set of strokes swings inside what is done, never ahead of
   //            it
-  //   done     fraction 1: what is done turns solid ink and drains off to
-  //            the right, and then the rule is gone, and says so with
-  //            ondrained
+  //   full     fraction 1: what is done turns solid ink and drains off to
+  //            the right, and then the rule is gone, says so with
+  //            ondrained, and is back for the next work, see lib/rule.ts
   //
-  // The strokes move on one frame loop for every rule on screen, started
-  // here in onMount, see lib/frames.ts. Under Reduce Motion there are no
-  // strokes and nothing glides or drains: what is done stands where it
-  // is, and the words beside the rule carry the numbers.
+  // The strokes move on one frame loop for every rule on screen, and only
+  // while they have something to do, see lib/frames.ts. Under Reduce
+  // Motion there are no strokes and nothing glides or drains: what is done
+  // stands where it is, and the words beside the rule carry the numbers.
   let {
     fraction = -1,
     ondrained,
@@ -30,35 +31,55 @@
     ondrained?: () => void;
   } = $props();
 
-  const next = laps();
-  const lap = $derived(next(fraction));
-  const full = $derived(fraction >= 1);
+  const still = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const see = follow();
+  const shown = $derived(see(fraction));
   const share = $derived(Math.min(Math.max(fraction, 0), 1));
 
-  let still = $state(false);
-  let gone = $state(false);
-  // A rule that comes up full still drains, from the frame after the
-  // first.
-  let drawn = $state(false);
-  const draining = $derived(full && drawn);
-  const waiting: HTMLElement[] = [];
-  const inside: HTMLElement[] = [];
+  // The lap that drained, and the lap whose done part has been drawn once,
+  // so its drain has a start to run from even when it comes up full.
+  let drainedLap = $state(-1);
+  let armedLap = $state(-1);
+  const away = $derived(gone(shown, drainedLap));
+  const draining = $derived(shown.phase === "full" && armedLap === shown.lap);
+  const runs = $derived(moving(shown, drainedLap, still));
 
-  onMount(() => {
-    still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const first = requestAnimationFrame(() => (drawn = true));
-    if (still) return () => cancelAnimationFrame(first);
-    const ahead = strokes(0);
-    const done = strokes(17);
-    let start = -1;
-    let last = 0;
-    const stop = onFrame((now) => {
-      if (start < 0) start = last = now;
-      const t = now - start;
-      // Only the strokes on show move: the ones ahead while waiting, the
-      // ones inside what is done while working.
-      const [set, els] = fraction < 0 ? [ahead, waiting] : [done, inside];
-      advance(set, now - last, t, Math.random);
+  // The done part is drawn as it stands before it is told to drain, by
+  // reading its style once. A part that came up full and drained in the
+  // same frame would start no transition and never drain.
+  function arm(node: HTMLElement) {
+    void getComputedStyle(node).transform;
+    untrack(() => (armedLap = shown.lap));
+  }
+
+  function drained() {
+    drainedLap = shown.lap;
+    ondrained?.();
+  }
+
+  // Full under Reduce Motion: nothing drains, so it is gone at once.
+  $effect(() => {
+    if (still && shown.phase === "full" && drainedLap !== shown.lap) untrack(drained);
+  });
+
+  // The strokes on show, moved on the one frame loop for as long as they
+  // have something to do. This runs again only when that changes, never
+  // with every report of the work, see CLAUDE.md.
+  const ahead = strokes(0);
+  const inside = strokes(17);
+  const aheadEls: HTMLElement[] = [];
+  const insideEls: HTMLElement[] = [];
+  let start = -1;
+  let last = -1;
+  $effect(() => {
+    if (!runs) return;
+    last = -1;
+    return onFrame((now) => {
+      if (start < 0) start = now;
+      if (last < 0) last = now;
+      const waiting = untrack(() => shown.phase === "waiting");
+      const [set, els] = waiting ? [ahead, aheadEls] : [inside, insideEls];
+      advance(set, now - last, now - start, Math.random);
       last = now;
       for (const [i, k] of set.strokes.entries()) {
         const el = els[i];
@@ -68,41 +89,31 @@
         el.style.width = `${width.toFixed(2)}%`;
       }
     });
-    return () => {
-      cancelAnimationFrame(first);
-      stop();
-    };
   });
-
-  // Full under Reduce Motion: nothing drains, so it is gone at once.
-  $effect(() => {
-    if (full && still && !gone) drained();
-  });
-
-  function drained() {
-    gone = true;
-    ondrained?.();
-  }
 </script>
 
-{#if !gone}
-  <span class="rule" aria-hidden="true">
-    {#if fraction < 0}
+{#if !away}
+  <span class="rule-line" aria-hidden="true">
+    {#if shown.phase === "waiting"}
       {#if !still}
-        {#each { length: 5 }, i (i)}<span class="stroke" bind:this={waiting[i]}></span>{/each}
+        {#each { length: 5 }, i (i)}<span class="stroke" bind:this={aheadEls[i]}></span>{/each}
       {/if}
     {:else}
-      {#key lap}
+      {#key shown.lap}
         <span
           class="done"
           class:full={draining}
           style="width: {share * 100}%"
+          {@attach arm}
           ontransitionend={(e) => {
+            if (draining && e.propertyName === "transform") drained();
+          }}
+          ontransitioncancel={(e) => {
             if (draining && e.propertyName === "transform") drained();
           }}
         >
           {#if !still}
-            {#each { length: 5 }, i (i)}<span class="stroke" bind:this={inside[i]}></span>{/each}
+            {#each { length: 5 }, i (i)}<span class="stroke" bind:this={insideEls[i]}></span>{/each}
           {/if}
         </span>
       {/key}
@@ -111,18 +122,6 @@
 {/if}
 
 <style>
-  /* Along the foot of what holds it, which is position: relative. */
-  .rule {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: 2px;
-    background: var(--line);
-    overflow: hidden;
-    pointer-events: none;
-  }
-
   .stroke {
     position: absolute;
     top: 0;

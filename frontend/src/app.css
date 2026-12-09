@@ -412,7 +412,6 @@ button.primary:hover:not(:disabled) {
   border-color: var(--accent-hi);
 }
 
-/* A quiet glyph has no face and no edge to draw, so it keeps none. */
 /* A button with work running in it holds the ring before its word, see
    Ring.svelte, 7 px apart as the artboard draws it. */
 button:has(> .ring) {
@@ -422,10 +421,21 @@ button:has(> .ring) {
   gap: 7px;
 }
 
-/* What holds a rule of work in hand or the time running down, see
-   Rule.svelte and RunDown.svelte, which lie along its foot. */
-:has(> .rule),
-:has(> .rundown) {
+/* The 2 px rule along the foot of a row or a card: work in hand on it,
+   Rule.svelte, and time running down, RunDown.svelte. One line for both,
+   so the two never drift apart. What holds it is its ground. */
+.rule-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--line);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+:has(> .rule-line) {
   position: relative;
 }
 
@@ -435,7 +445,6 @@ button.danger:not(.quiet):disabled:not(:has(> .ring)) {
   border-color: var(--btn-line);
 }
 
-/* A toggle that is on, for every control that stays switched on. */
 /* What cannot be taken back. It is not the highlighted answer and never
    the one the keyboard starts on: it is marked as what it does, so it is
    read before it is clicked rather than after. */
@@ -448,6 +457,15 @@ button.danger:hover:not(:disabled) {
   background: var(--err);
   border-color: var(--err);
   color: var(--ink-0);
+}
+
+/* Pressed, the artboard draws Publish and Redraft alike: the face of a
+   selected row, words in ink and the button's own edge, at 97 % above.
+   What cannot be taken back keeps its colour while it is pressed. */
+button:not(.quiet, .link, .item, .mark, .danger):active:not(:disabled) {
+  background: var(--ink-3);
+  border-color: var(--btn-line);
+  color: var(--text);
 }
 
 /* The same meaning as the button above, said at the moment it is reached
@@ -752,12 +770,6 @@ input[type="password"] {
    restart into: the same dot in the same colour, standing still, because
    nothing is running. */
 .dot.ready {
-  background: var(--accent);
-}
-
-/* Work running somewhere else, a build being made: the dot in ink,
-   standing still, since the spec lets nothing pulse. */
-.dot.busy {
   background: var(--accent);
 }
 

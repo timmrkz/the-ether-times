@@ -25,7 +25,12 @@
 <style>
   .count {
     font-variant-numeric: tabular-nums;
-    white-space: pre;
+  }
+
+  /* What is copied is the words in .said, never the columns of digits. */
+  .drawn {
+    user-select: none;
+    -webkit-user-select: none;
   }
 
   /* The words as they are, for a screen reader and for a copy, and

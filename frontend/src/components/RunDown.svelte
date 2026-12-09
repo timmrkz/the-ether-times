@@ -45,7 +45,7 @@
   // in several places: the hand on any of them holds them all, so none
   // runs out while another stands still. A search that stopped is removed
   // in its row and in each of its cards on the way at once, and its time
-  // ran on in the cards while the hand rested on Put it back in the row,
+  // ran on in the cards while the hand rested on Undo in the row,
   // so the search went from under the hand.
   let {
     drain,
@@ -226,21 +226,9 @@
   }
 </script>
 
-<span class="rundown" aria-hidden="true"><i {@attach runDown}></i></span>
+<span class="rule-line rundown" aria-hidden="true"><i {@attach runDown}></i></span>
 
 <style>
-  /* Along the foot of what holds it, see :has(> .rundown) in app.css. */
-  .rundown {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: 2px;
-    background: var(--line);
-    overflow: hidden;
-    pointer-events: none;
-  }
-
   /* The time left, as wide as the rule and moved, never laid out again. */
   .rundown i {
     display: block;

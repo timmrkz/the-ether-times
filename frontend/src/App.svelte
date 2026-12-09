@@ -5,6 +5,7 @@
   import { railDot, standing, updates } from "./lib/updates.svelte";
   import { models } from "./lib/downloads.svelte";
   import Icon from "./components/Icon.svelte";
+  import Ring from "./components/Ring.svelte";
   import Bar from "./components/Bar.svelte";
   import { titleBar } from "./lib/chrome.svelte";
   import Toasts from "./components/Toasts.svelte";
@@ -345,10 +346,13 @@
       >
         <span class="mark">
           <Icon name="update" />
-          <!-- Whatever the Updates page marks, the rail marks too, with a
-               dot, in the colour the page wears it in. Up to date is no
-               dot. -->
-          {#if updateDot}<span class="dot {updateDot}"></span>{/if}
+          <!-- Whatever the Updates page marks, the rail marks too, in the
+               colour the page wears it in: work on a build is the same
+               small ring that turns, and a build ready to relaunch is a
+               dot. Up to date is nothing. -->
+          {#if updateDot.startsWith("busy")}<span class="turning" class:warn={updateDot.endsWith("warn")}
+              ><Ring size={9} /></span
+            >{:else if updateDot}<span class="dot {updateDot}"></span>{/if}
         </span>
         <span class="label">Updates</span>
         <span class="label muted small num build">{update?.version ?? ""}</span>
@@ -582,13 +586,26 @@
     flex: none;
   }
 
-  /* The dot on Updates, in the corner of its icon, whatever its colour. */
+  /* The dot on Updates, in the corner of its icon, whatever its colour,
+     and the ring in its place while a build is being made. */
   .mark .dot {
     position: absolute;
     top: -2px;
     right: -3px;
     width: 7px;
     height: 7px;
+  }
+
+  .mark .turning {
+    position: absolute;
+    top: -3px;
+    right: -4px;
+    display: flex;
+    color: var(--accent);
+  }
+
+  .mark .turning.warn {
+    color: var(--warn);
   }
 
   /* The build stands at the far end of its row, where a count stands in

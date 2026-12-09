@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { untrack } from "svelte";
   import { laps } from "../lib/onward";
 
   // Work running in the button it was started from: the spec's ring, 12 px
@@ -33,13 +33,14 @@
   const next = laps();
   const lap = $derived(next(fraction));
   const share = $derived(Math.min(Math.max(fraction, 0), 1));
-  // A ring that comes up done still draws its check: it is drawn from
-  // nothing in the frame after the first.
+  // A ring that comes up done still draws its check: the check is drawn
+  // undrawn once, by reading its style, before it is told to draw, or it
+  // would start no transition and stand drawn at once.
   let drawn = $state(false);
-  onMount(() => {
-    const f = requestAnimationFrame(() => (drawn = true));
-    return () => cancelAnimationFrame(f);
-  });
+  function arm(node: SVGPathElement) {
+    void getComputedStyle(node).strokeDashoffset;
+    untrack(() => (drawn = true));
+  }
   const finished = $derived(done && drawn);
 </script>
 
@@ -57,7 +58,7 @@
         ></circle>
       </svg>
       <svg class="check" width={size} height={size} viewBox="0 0 24 24">
-        <path d="M5 12.5l4.5 4.5L19 7.5" style="stroke-dashoffset: {finished ? 0 : 24}"></path>
+        <path d="M5 12.5l4.5 4.5L19 7.5" style="stroke-dashoffset: {finished ? 0 : 24}" {@attach arm}></path>
       </svg>
     </span>
   {/key}

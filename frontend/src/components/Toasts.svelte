@@ -100,11 +100,6 @@
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
     pointer-events: auto;
     animation: arrive 0.18s ease-out;
-    /* The time running down wears the colour of what went wrong, the way
-       a removed row's does. */
-    --lit: var(--err);
-    --wash-from: color-mix(in srgb, var(--err) 10%, transparent);
-    --wash-to: color-mix(in srgb, var(--err) 20%, transparent);
   }
 
   /* Whole lines, beside a button the height of every control. */

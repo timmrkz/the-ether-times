@@ -15,7 +15,6 @@
   import type { ModelKind, ModelRow } from "../lib/api";
   import type { Install } from "../lib/install.svelte";
   import type { Line, ModelOption } from "../lib/standing";
-  import Count from "./Count.svelte";
   import Ring from "./Ring.svelte";
   import Icon from "./Icon.svelte";
   import ModelList from "./ModelList.svelte";
@@ -70,14 +69,27 @@
   // The models on this Mac are only about the room they take, so they
   // stay folded until somebody wants some of it back.
   let open = $state(false);
+
+  // The model whose download just came in whole. Its mark is the same
+  // ring that filled with the download, and it closes into a check, as
+  // the artboard draws the ring, once and only for that model.
+  let landed = $state("");
+  let ran = false;
+  $effect.pre(() => {
+    const running = !!install.running;
+    if (running) landed = "";
+    else if (ran) landed = pick.value;
+    ran = running;
+  });
+  const closing = $derived(!!landed && landed === pick.value && line.state === "ok");
   const plural = (n: number) => `${n.toLocaleString("en")} ${n === 1 ? "model" : "models"}`;
 </script>
 
 <div class="card">
   <div class="item">
     <span class="mark {line.state}" aria-hidden="true">
-      {#if line.state === "busy"}
-        <Ring />
+      {#if line.state === "busy" || closing}
+        <Ring fraction={install.running ? install.fraction : closing ? 1 : -1} done={closing} />
       {:else if line.state === "ok"}
         <Icon name="check" />
       {:else}
@@ -91,7 +103,7 @@
         class:muted={!line.tone}
         class:warn={line.tone === "warn"}
         class:error={line.tone === "err"}
-        title={line.text}>{#if line.state === "busy"}<Count text={line.text} />{:else}{line.text}{/if}</span
+        title={line.text}>{line.text}</span
       >
     </div>
     {#if install.running}

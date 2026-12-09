@@ -10,9 +10,9 @@ describe("a count's digits", () => {
     ]);
   });
 
-  test("words and signs stand still, and only digits count for the wait", () => {
+  test("words and signs stand still, and each number keeps its own wait", () => {
     const p = pieces("1.2 GB of 16.8 GB");
-    expect(p.filter((x) => x.digit >= 0).map((x) => x.wait)).toEqual([160, 120, 80, 40, 0]);
+    expect(p.filter((x) => x.digit >= 0).map((x) => x.wait)).toEqual([40, 0, 80, 40, 0]);
     expect(p.find((x) => x.char === "G")!.digit).toBe(-1);
   });
 

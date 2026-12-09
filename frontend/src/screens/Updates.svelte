@@ -12,7 +12,6 @@
   // Updates in the app menu. See docs/UPDATES.md.
   import { onDestroy, onMount } from "svelte";
   import { api, errorText } from "../lib/api";
-  import Count from "../components/Count.svelte";
   import Ring from "../components/Ring.svelte";
   import Icon from "../components/Icon.svelte";
   import Info from "../components/Info.svelte";
@@ -246,7 +245,7 @@
         <div class="words">
           <span class="head">{standing.head}</span>
           <span class="muted small selectable"
-            >{#if standing.mark === "look"}<Count text={standing.more} />{:else}{standing.more}{/if}</span
+            >{standing.more}</span
           >
         </div>
         {#if detail}

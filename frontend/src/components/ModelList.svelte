@@ -9,7 +9,7 @@
   // its size and what can be done with it, each in a column of its own.
   //
   // A download is work in hand like any other, so it wears what all work
-  // wears, in the row it was started from: the fill for how far it has
+  // wears, in the row it was started from: the rule along its foot for how far it has
   // come, and the button says Cancel while it runs. Its memory turns into
   // how far the download has come and its size into how long is left.
   //
@@ -99,10 +99,11 @@
   // The model whose download just came in whole. Its rule stays to fill
   // up and drain off to the right, and then goes, see Rule.svelte. A
   // download that failed or was stopped is still there, in its state,
-  // so only one that went altogether came in.
+  // so only one that went altogether came in. Told before the row is
+  // drawn again, so the row keeps the one rule it had.
   let finishing = $state("");
   let was: Download | undefined;
-  $effect(() => {
+  $effect.pre(() => {
     if (was && !download) finishing = was.name;
     was = running;
   });
@@ -140,10 +141,8 @@
     <li class="item">
       <!-- A model on its way wears the rule of work in hand along the
            foot of its row, and keeps it to drain off once it is whole. -->
-      {#if mine}
-        <Rule fraction={share(mine)} />
-      {:else if finishing === model.name}
-        <Rule fraction={1} ondrained={() => (finishing = "")} />
+      {#if mine || finishing === model.name}
+        <Rule fraction={mine ? share(mine) : 1} ondrained={() => (finishing = "")} />
       {/if}
       <span class="head name" title={model.about}>{model.title}</span>
       <span class="small muted cell">{model.maker}</span>
