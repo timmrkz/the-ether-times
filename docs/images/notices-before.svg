@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 200" width="760" height="200" role="img" aria-label="Before #500: Dependabot moves a version, the committed notices still name the old one, CI goes red, and a session builds ffmpeg and llama-server to write a new copy.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 200" width="760" height="200" role="img" aria-label="Before #500: Dependabot moves a version, the committed notices still name the old one, CI goes red, and a session builds llama-server to write a new copy.">
   <style>
     text { font-family: -apple-system, "Segoe UI", system-ui, sans-serif; fill: #1d1a20; }
     .t { font-size: 13px; font-weight: 600; }
@@ -43,7 +43,7 @@
   <text class="s" x="475" y="78" text-anchor="middle">the copy is stale: red</text>
   <rect class="box" x="580" y="30" width="170" height="70" rx="6"/>
   <text class="t" x="665" y="54" text-anchor="middle">A session</text>
-  <text class="s" x="665" y="72" text-anchor="middle">builds ffmpeg and llama,</text>
+  <text class="s" x="665" y="72" text-anchor="middle">builds llama-server,</text>
   <text class="s" x="665" y="86" text-anchor="middle">runs make notices</text>
   <line class="ar" x1="170" y1="65" x2="198" y2="65" marker-end="url(#a)"/>
   <line class="ar" x1="370" y1="65" x2="398" y2="65" marker-end="url(#a)"/>

@@ -1,8 +1,8 @@
 # Updates
 
-How a paying customer gets the next version of The Ether Times. This page is
-the research behind batch 5.9 in [GUI-PLAN.md](GUI-PLAN.md), written before
-any code, so the decisions at the end are made once. The packaging it
+How the next version of The Ether Times reaches the Mac. This page was
+the research behind the updates of the app this one began as, written
+before any code, so the decisions at the end are made once. The packaging it
 builds on is in [PACKAGING.md](PACKAGING.md).
 
 ## What an update is
@@ -56,12 +56,11 @@ sees, and whether a licence decides who may have it.
 | What | Where it lives | How it changes |
 | --- | --- | --- |
 | The program and the interface | `Contents/MacOS/ethertimes-app`, the interface embedded in it | the update |
-| ffmpeg, ffprobe, llama-server | `Contents/MacOS/` | the update. They are ours and inside the app, so a newer llama.cpp or ffmpeg ships the same way as a change to the interface |
+| llama-server | `Contents/MacOS/` | the update. It is ours and inside the app, so a newer llama.cpp ships the same way as a change to the interface |
 | The speech libraries | `Contents/Frameworks/` | the update |
 | `Info.plist`, the icon, the licence notices | the app | the update |
 | The speech model and the language models | `~/.ethertimes/models/` | not by the update. The app fetches them itself, as it does on the first run. A new version that wants another model says which, with its checksum, and fetches it with consent, the way it does today |
-| Settings and the episode list | `~/Library/Application Support/` | never replaced. A new version reads what the old one wrote |
-| An episode's work: transcript, clip sets, captions, renders | `<episode>.ethertimes/`, beside the video | never touched by an update. A new version has to read every format an older one wrote. The training records already work this way: `PromptVersion` rises, each version is a superset of the one before within its format, and the export writes every record in the format it was made in |
+| The settings, the briefs, the log of decisions and the keys | `~/Library/Application Support/The Ether Times` | never replaced. A new version reads what the old one wrote, and an older one leaves a file a newer one wrote as it is |
 
 And what an update cannot do:
 
@@ -170,10 +169,8 @@ receipt, and there is nothing of ours to run. Apple takes 15 percent under
 a million dollars a year, 30 above.
 
 The price for this app is the sandbox. Every bundled program has to run
-sandboxed too, ffmpeg and llama-server included. And the app writes its
-work into `<episode>.ethertimes/` beside the video, which a sandboxed app
-may only do in a folder the person has granted it. Possible, and a project
-of its own. A later second channel, not the first way.
+sandboxed too, llama-server included. Possible, and a project of its
+own, and not the way for an app made for one Mac.
 
 ### No updates in the app
 
@@ -189,47 +186,6 @@ work at all without a signature, and checks it against a public key built
 into the app. Chrome and Microsoft run updaters of their own. The shape is
 the same everywhere: a feed, a signed file, a swap on restart. The choice
 is only who wrote the code that does it.
-
-## Licences and updates
-
-**Decided: a licence is bought once and gets every update, for ever.** No
-yearly renewal, no paid major versions. If there is a reason to update the
-app, everyone who bought it gets the update. The worst that can happen to
-a customer is that updates stop. So the licence plays no part in the
-update check: the feed is public, every copy of the app reads it, and the
-licence key only decides whether the app runs.
-
-What was weighed. What a customer paid for decides which updates they
-get, and the common models for a paid Mac app are these:
-
-- **Every update, for ever.** Simplest. No income from people who already
-  bought.
-- **A year of updates, and the version you have is yours to keep.** After
-  the year, renew to keep getting updates, or stay on the last one. Sketch
-  and Panic's Nova work this way.
-- **Paid major versions.** 1.x free for owners of 1.0, 2.0 bought again.
-
-Two places can enforce it:
-
-1. **The feed is public and the app decides.** Anyone can fetch the feed
-   and the file. The app compares the release's date with the end of the
-   licence's update year and only offers what is covered. Cheapest to run:
-   GitHub Releases on this repository, which is public, costs nothing.
-2. **The download is gated.** The server only hands the file to a valid
-   licence. Keygen does exactly this: with its `RESTRICT_ACCESS` or
-   `MAINTAIN_ACCESS` strategy an expired licence keeps every release made
-   before it expired and is refused the ones after. Wails' updater already
-   speaks to it. It costs from 49 dollars a month.
-
-**The source is public**, on GitHub. Anyone can build the app from it
-today, so gating the download protects little that the licence key in the
-app does not already protect. That is an argument for the first way, and a
-question for the licence key, batch 5.8, rather than for updates.
-
-Who sells the licence, and handles VAT across the EU, is the same decision
-as the licence key: a merchant of record such as Paddle or Lemon Squeezy,
-or Keygen with a payment provider. Lemon Squeezy's licence API only
-answers online, so every check needs the network.
 
 ## What the person sees
 
@@ -297,8 +253,8 @@ licence come later.
 How it would work:
 
 - **Every push to a pull request builds the app**, in CI, on a macOS
-  runner, the same workflow a release will use. It takes ffmpeg and
-  llama-server from the tools archive rather than building them. The
+  runner, the same workflow a release will use. It builds
+  llama-server, kept in the Actions cache between runs. The
   repository is public, so the runner costs nothing. It is built on the
   push itself, which finds the branch's open pull request, and not on
   the pull request's own event: GitHub runs no workflow for a pull
@@ -361,7 +317,7 @@ What it can start with and what it cannot:
   `/Applications`, and updates itself there. An administrator can write
   there without a password prompt, and the user's account is one. `make run`
   still works, for a change the user wants to build themselves.
-- **Every build shares one set of settings and episodes.** A pull request
+- **Every build shares one set of settings and briefs.** A pull request
   that changes a file format can leave a file another build cannot read.
   That is rare, it is the same rule a release lives by, and it is the risk
   of switching back and forth between pull requests that are not yet
@@ -466,8 +422,8 @@ reviewed yet, and `sign` runs only once it passed:
 - **Linked libraries.** Every program links what is on its own list and
   nothing more. A new framework, ScreenCaptureKit or AVFoundation, or a
   program the list does not know, fails.
-- **Info.plist** gives reasons for the four folders a video is opened
-  from and the microphone, for Dictate, and for nothing else.
+- **Info.plist** gives reasons for the Desktop, where a report goes,
+  and the microphone, for dictation, and for nothing else.
 - **Entitlements**: the microphone and nothing else. The build is signed
   ad hoc without any, and `harden` adds the microphone after the check,
   from main's `build/entitlements.plist`.
@@ -528,7 +484,7 @@ runs main's signed build of the release tool for an Intel Mac, which
 
 codesign puts Apple's time stamp into every signature, so a library
 signed again is a new file even when its code did not change, and an
-update would download ffmpeg, llama-server and the speech libraries
+update would download llama-server and the speech libraries
 every time. So `ethertimes-release signed-before` first downloads the
 libraries and programs of main's build and of the channel's, as they
 were signed then, read the way the app reads a build. `harden` keeps
@@ -1010,74 +966,14 @@ Still to come, in the order they are needed:
 - **Customers.** The stable channel, Apple's signing and notarisation, the
   release key, and a release build that knows no channel list.
 
-## Open or closed source, and where releases live
-
-**Decided for now: the code stays public, and the builds live in this
-repository's releases.** What follows is why the question came up, and
-what going private would take, for the day it is asked again.
-
-A licence has to be worth paying for. If the code is open, anyone can
-build the app, and the check that asks for a licence is a line anyone can
-delete. Language models make that deletion easier every year. So the
-question of where releases live is really the question of whether the
-code is public.
-
-**What is true today.** The repository is public and has no licence file.
-With no licence, the code is all rights reserved: anyone may read it, and
-nobody may use, change or pass it on. That stops a business. It does not
-stop a person with a compiler. It has no forks.
-
-**What no choice changes.** A check can be removed from any app. Closed
-code only raises the bar from deleting a line to patching a binary, and
-language models lower that bar too. What makes people pay is that paying
-is easier than not: a signed, notarised app that updates itself, against
-a toolchain, a half hour building ffmpeg, and an app macOS warns about.
-The licence key gates what matters most and costs least to leave open
-elsewhere: a render without a watermark. That is batch 5.8.
-
-The two ways, side by side:
-
-| | Code public, source available | Code private, releases public |
-| --- | --- | --- |
-| Where the code is | this repository, public, with a licence that allows reading and building for yourself and nothing else, the way Aseprite does it | this repository, made private |
-| Where releases are | this repository's releases | a second, public repository, `ethertimes-releases`, holding only builds, feeds, the channel list and the source of the ffmpeg we ship, which its licence asks us to publish |
-| Removing the licence check | delete a line and build | patch a binary |
-| CI | free, as it is today, macOS included | 2000 minutes a month free, and a minute of macOS counts as ten. Past that, 0.062 dollars a macOS minute |
-| Claude's cloud sessions | as today | as today. They work in private repositories |
-
-**What private costs in CI.** A push that touches Go runs 10 to 15
-minutes on macOS today, tests and fuzzing, and a build per push for the
-pull request channel adds about 5 more. At twenty such pushes a day that
-is around 400 macOS minutes, 25 dollars a day, 500 to 700 a month. Three
-ways to bring it down, which can be combined:
-
-- **A runner on the user's Mac.** GitHub runs the macOS jobs on a machine of
-  our own, the M2 Max, faster than GitHub's and without the minutes. It
-  works while the Mac is awake, and it only ever runs this private
-  repository's own jobs.
-- **Fewer macOS jobs.** Tests and fuzzing on Linux for every push, macOS
-  only for what only macOS can show: the warning-free build and the app.
-- **Builds on request.** A pull request is built for its channel when it
-  is marked for testing, not on every push.
-
-**Pull request builds are public in both ways**, because the releases
-repository is. So every build, development or release, asks for the
-licence key before it renders without a watermark. The user has a key like any
-customer. A build is only ever as free as a release.
-
 ## Decisions
 
-1. **The update policy**: decided. A licence gets every update for ever,
-   and the licence plays no part in the update check.
-2. **The mechanism**: decided. Wails' updater, drawn by our own interface,
-   with a channel list of our own. It fits a Go app that runs on three
-   platforms and draws its own interface. Before it is final for
-   customers it has to prove itself on a Mac: a signed, notarised bundle
-   swapped, an app in a folder the person cannot write, and one never
-   moved out of the disk image.
-3. **Open or closed source**: decided for now. Public, with the builds in
-   this repository's releases.
-4. **The channels**: open. Stable and beta for customers, or stable alone
-   at first.
-5. **Updates for pull requests first**: decided and built, see
+1. **The mechanism**: decided. Wails' updater, drawn by our own
+   interface, with a channel list of our own.
+2. **Where builds live**: this repository's releases, which are public
+   like the code.
+3. **The channels**: main, a branch or a pull request, picked on the
+   Updates page. Channels for people other than the user come with the
+   first download for them.
+4. **Updates for pull requests first**: decided and built, see
    [What is built](#what-is-built).
