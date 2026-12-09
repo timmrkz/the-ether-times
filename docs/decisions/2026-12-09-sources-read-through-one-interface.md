@@ -72,90 +72,106 @@ asks the readers, drops what was seen, and writes the items into the
 open brief and each source's cursor and health into `ethertimes.json`,
 through the store. A paid call is asked for through a function the
 collection hands in, which spends from `Data.Spend` before the call.
+A collection reads every due source a few at a time, each on a
+goroutine behind a recover, and is stopped as one through its context.
+A test of a reader serves a recorded answer from an `httptest` server,
+so the base URL and the `http.Client` are handed in, never constants
+inside a reader.
 
 - Layers: `internal/sources/` and its kinds, then `internal/collect/`
   over them and the store, then the app's Go side over that.
 - Names that cross into a reader: `sources.Reader`, `sources.Request`
-  with the source, the key, the start of the window and `Spend`, and
+  with the source, the key, the start of the window and the budget, and
   `sources.Result` with the items, the cursor and what it read, 3 names
   and `store.Item` and `store.Source`.
 - Next changes: a new kind is a package and a line in the table of
   readers. Health, dropping what was seen and the budget are written once.
 - Cost: two packages and their rows, and one interface.
 
-### 4. What runs together: a collection is one piece of work, stopped as one
+### 4. What the shared types belong to: `Item` and `Source` under both
 
-A collection reads every due source at once, a few at a time, each on
-a goroutine behind a recover, and writes what each source gave as it
-arrives, so a collection stopped halfway keeps what it read. It says
-how far it has come by source.
+`Item` and `Source` move out of the store into a package of their own
+under both the store and the sources, so a reader imports neither the
+store nor anything over it, and the store keeps the two in its files.
 
-- Layers: as in 3. What runs together is the collection, so it is a
-  type of its own with `Start`, `Stop` and the news it sends.
-- Names that cross into the app: `collect.Collection`, its news, and
-  `Stop`.
-- Next changes: grouping and judging after each collection, batch 2,
-  start when its news says it ended.
-- Cost: as in 3, and a test that starts, stops and reads a collection
-  from several goroutines at once.
+- Layers: the item types with the small libraries, the store and the
+  sources side by side over them, the collection over both.
+- Names that cross into a reader: those of 3, with `item.Item` and
+  `item.Source` in place of the store's.
+- Next changes: none that 3 makes harder. A reader still holds the
+  store's types, under another name.
+- Cost: every use of `store.Item` and `store.Source` renamed, in the
+  store, the app's Go side and the bindings the interface is made from,
+  and `ErrOverBudget` moved with them. All of it buys one import fewer,
+  and a reader that imports the store breaks no layer, since the store
+  is under it. Dropped for now. Kept in mind if the store ever needs
+  something of the sources.
 
-### 5. What a test has to build: a reader is a URL and a fixture
+### 5. What a stopped collection costs: a reader hands back as it goes
 
-A test of a reader builds an `httptest` server that serves a recorded
-answer, and a `Request` pointing at it. A test of the collection builds a
-memory store and readers that answer from a table. So the base URL of
-each API and the `http.Client` are handed in, never constants inside a
-reader.
+A reader is handed a function and calls it with what each page gave and
+the cursor after it, and the collection writes each at once. A
+collection stopped after three pages of an X account keeps the three,
+and reading them again is never paid for.
 
 - Layers: as in 3.
-- Names that cross: the base URL and the client in the reader's
-  constructor, and the clock in the collection's.
-- Next changes: the fake X server of batch 1's done-when is one more
-  `httptest` server.
-- Cost: a constructor per kind with the URL it reads, which the
-  programs fill with the real one.
+- Names that cross into a reader: those of 3, with a function in place
+  of `Result`.
+- Next changes: a reader of a paged API writes nothing itself, still.
+  A feed or a forum is one page, so for them nothing changes.
+- Cost: every reader takes a callback, and a brief is written once per
+  page rather than once per source. What it saves is small: X counts a
+  post read again within the same day, in UTC, once, see its pricing
+  page, though it says that holds in most cases and not all. So a
+  collection stopped and started again on one day costs nothing twice,
+  most of the time. Dropped for now. Taken up if the Sources page shows
+  X's spend doubling.
 
 ## What converges
 
-Three, four and five are one design seen from three sides, and two
-would be one too, if the collection was the one writer. What comes back
-in most:
+Three is the design, and the others meet it from their sides. What
+comes back in most:
 
-- A reader writes nothing and gives what it found, the cursor to carry
-  on from and what it read, 3, 4, 5.
+- A reader writes nothing and gives what it found and the cursor to
+  carry on from, 3, 5, and 2 by its failure.
 - One collection is the one writer of items, cursors and health, and the
-  one place an item seen before is dropped, 2 by its failure, 3, 4.
-- A paid call is asked for before it is made, through the budget the
-  store keeps, 3, and the X server of the done-when tests it, 5.
-- The URL and the client are handed in, 5, and the collection is
-  stopped through its context, 4.
+  one place an item seen before is dropped, 2 by its failure, 3, 5.
+- A reader holds the store's `Item` and `Source`, not copies, 1 by its
+  failure, 3, and 4, which only moves them.
+- The URL and the client are handed in, and the collection is stopped
+  through its context, 3.
 
-Kept from one only: a reader's own `Item` from 1 is dropped, the store's
-is used.
+Changed from three as it was first worked through: a paid API charges
+for what a call returns, X for each post, so asking for a price before
+the call means asking for a full page every time. A reader holds what a
+full page would cost, asks for no more posts than what it was given
+room for, and spends what came back, `sources.Budget`.
 
 ## The decision
 
 ```
 the app's Go side    cmd/ethertimes-app/   Collect, the binding, and collecting as the app starts
 the collection       internal/collect/     due sources, seen items dropped, items, cursors and health written
-the sources          internal/sources/     Reader, Request, Result, a conditional GET
+the sources          internal/sources/     Reader, Request, Result, Budget, Fetch
                      internal/sources/feed/, forum/, github/, x/, farcaster/, exa/
 what the app keeps   internal/store/, internal/keys/
 ```
 
 Each uses only the ones under it. A reader reads the outside through
-`sources.Get`, which sends the cursor's ETag or Last-Modified date, takes
-a 304 as nothing new, reads at most a few megabytes of an answer, and
-never follows a redirect off https. What it read is untrusted and goes
-through a parser made for it, with a fuzz target, ARCHITECTURE.md's
-invariant 7.
+`sources.Fetch`, which sends the cursor's ETag or Last-Modified date on
+a GET, takes a 304 as nothing new, reads at most a few megabytes of an
+answer, never follows a redirect off https, and never sends a key on to
+another host. What it read is untrusted and goes through a parser made
+for it, with a fuzz target, ARCHITECTURE.md's invariant 7. HTML is made
+plain by a tokenizer made for HTML, `golang.org/x/net/html`, and a post
+or a cast, which is plain text, is never read as HTML at all.
 
 An item's ID is the kind and what the source calls it, a post's ID or a
 feed entry's guid, so the collection knows it again in any later brief.
 
 Batch 1 is built in pull requests of one part each: this record with the
-interface and feeds first, then the collection, then Collect in the app
-and the Sources page, then each other kind.
+interface first, then the feeds, then the collection, then Collect in
+the app and the Sources page, then each other kind.
 
 ## What follows
 
@@ -166,6 +182,6 @@ and the Sources page, then each other kind.
   is one package.
 - It would be wrong if a kind needs to write between two calls, which
   X's since_id does not: the cursor is written once the reader returns,
-  so a collection stopped halfway reads the same posts again, and X
-  charges for them only once a day. If that costs real money, the
-  reader gains a way to hand back a cursor as it goes.
+  so a collection stopped halfway reads the same posts again, which X
+  charges for once a day in most cases, see 5. If that costs real
+  money, the reader gains a way to hand back a cursor as it goes.

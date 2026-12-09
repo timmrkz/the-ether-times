@@ -1,6 +1,7 @@
 // Package sources is the one interface every kind of source is read
-// through, and what the kinds share: a conditional GET that costs nothing
-// when nothing changed, and text made plain. Each kind is a package of its
+// through, and what the kinds share: one call to a source, Fetch, that
+// costs nothing when nothing changed, the budget of a paid API, and text
+// made plain. Each kind is a package of its
 // own under it, feed, forum, github, x, farcaster and exa, see the
 // decision record 2026-12-09-sources-read-through-one-interface.md.
 //
@@ -34,10 +35,25 @@ type Request struct {
 	// feed read for the first time gives what it has, often months of
 	// it, and only the window's part is news.
 	Since time.Time
-	// Spend asks for a paid call before it is made, in millionths of a
-	// dollar, and refuses with store.ErrOverBudget when the month's
-	// budget has no room. Nil for a kind that costs nothing.
-	Spend func(micros int64) error
+	// Budget is the month's money of a paid API, nil for a kind that
+	// costs nothing.
+	Budget Budget
+}
+
+// Budget is the month's money of a paid API, in millionths of a dollar.
+// A paid API charges for what a call returns, X for each post, so a
+// reader holds what a full answer would cost, asks for no more than what
+// it was given room for, and then spends what the answer really cost.
+// Holding is what keeps two readers of one API from both spending the
+// last of the month.
+type Budget interface {
+	// Hold sets aside up to most for one call and gives how much it set
+	// aside: less when the month has less room left, and 0 when it has
+	// none, which the reader answers with store.ErrOverBudget.
+	Hold(most int64) int64
+	// Spend counts what the call cost, once it answered or failed, and
+	// gives back the rest of what was held. spent is never more than held.
+	Spend(held, spent int64)
 }
 
 // Result is what a source gave.

@@ -1,6 +1,7 @@
 package sources
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -24,10 +25,17 @@ const Timeout = 30 * time.Second
 const maxRedirects = 5
 
 // Client is the client a reader is given in the app: a timeout on every
-// request, and a redirect followed only to https and only a few times.
+// request, and a redirect followed only to https, only a few times, and
+// never to another host when the request carries a key.
 func Client() *http.Client {
 	return &http.Client{Timeout: Timeout, CheckRedirect: checkRedirect}
 }
+
+// keyed marks a request whose caller set headers of its own, a key among
+// them. Go takes Authorization and Cookie off a request sent on to
+// another host, but not a key in a header of an API's own, like
+// x-api-key, so such a request is not sent on to another host at all.
+type keyed struct{}
 
 func checkRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) >= maxRedirects {
@@ -36,7 +44,22 @@ func checkRedirect(req *http.Request, via []*http.Request) error {
 	if req.URL.Scheme != "https" {
 		return fmt.Errorf("sent on to %s, which is not https", req.URL.Scheme)
 	}
+	if req.Context().Value(keyed{}) != nil && req.URL.Host != via[0].URL.Host {
+		return fmt.Errorf("sent on from %s to %s, which would be given its key", via[0].URL.Host, req.URL.Host)
+	}
 	return nil
+}
+
+// maxValidator is the longest ETag or Last-Modified date that is kept. A
+// real one is tens of bytes. One longer is dropped, so a server cannot
+// make the settings file large, which is written whole on every change.
+const maxValidator = 256
+
+func short(s string) string {
+	if len(s) > maxValidator {
+		return ""
+	}
+	return s
 }
 
 // Validators are what a server said of an answer, so the next request
@@ -54,7 +77,7 @@ func ParseValidators(cursor string) Validators {
 	if cursor == "" || json.Unmarshal([]byte(cursor), &v) != nil {
 		return Validators{}
 	}
-	return v
+	return Validators{ETag: short(v.ETag), Modified: short(v.Modified)}
 }
 
 // Cursor writes the validators as a source's cursor.
@@ -69,7 +92,25 @@ func (v Validators) Cursor() string {
 // ErrStatus is an answer that was neither the document nor a 304.
 var ErrStatus = errors.New("the source answered with an error")
 
-// Answer is what a conditional GET gave.
+// Call is one request to a source.
+type Call struct {
+	// Method is GET when empty. A search API is asked with a POST.
+	Method string
+	// Address is where the call goes, https only. It carries no key: a
+	// key goes in Header, so an error that names the address names no key.
+	Address string
+	// Header is set on the request, an API's key for example, and is
+	// never part of an error.
+	Header http.Header
+	// Body is what a POST sends, nil for none.
+	Body []byte
+	// Validators are what the last answer said of itself. A GET sends
+	// them, so a server with nothing newer answers 304 and nothing is
+	// read.
+	Validators Validators
+}
+
+// Answer is what a call gave.
 type Answer struct {
 	// Body is the document, nil when the server said it had nothing newer.
 	Body []byte
@@ -79,30 +120,43 @@ type Answer struct {
 	Unchanged bool
 }
 
-// Get asks for the document at address, https only, sending the
-// validators so a server with nothing newer answers 304 and nothing is
-// read. header is set on the request, an API's token for example, and is
-// never part of an error.
-func Get(ctx context.Context, client *http.Client, address string, v Validators, header http.Header) (Answer, error) {
-	u, err := url.Parse(address)
+// Fetch makes one call to a source and reads its answer, held to
+// MaxAnswer, https only and with the client's limits. A 304 is an answer
+// that nothing changed.
+func Fetch(ctx context.Context, client *http.Client, c Call) (Answer, error) {
+	u, err := url.Parse(c.Address)
 	if err != nil || u.Scheme != "https" || u.Host == "" {
-		return Answer{}, fmt.Errorf("%q is not an https address", address)
+		return Answer{}, fmt.Errorf("%q is not an https address", c.Address)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	method := c.Method
+	if method == "" {
+		method = http.MethodGet
+	}
+	var send io.Reader
+	if c.Body != nil {
+		send = bytes.NewReader(c.Body)
+	}
+	if len(c.Header) > 0 {
+		ctx = context.WithValue(ctx, keyed{}, true)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, u.String(), send)
 	if err != nil {
 		return Answer{}, err
 	}
-	for k, vs := range header {
+	for k, vs := range c.Header {
 		for _, val := range vs {
 			req.Header.Add(k, val)
 		}
 	}
 	req.Header.Set("User-Agent", "The Ether Times")
-	if v.ETag != "" {
-		req.Header.Set("If-None-Match", v.ETag)
-	}
-	if v.Modified != "" {
-		req.Header.Set("If-Modified-Since", v.Modified)
+	v := c.Validators
+	if method == http.MethodGet {
+		if v.ETag != "" {
+			req.Header.Set("If-None-Match", v.ETag)
+		}
+		if v.Modified != "" {
+			req.Header.Set("If-Modified-Since", v.Modified)
+		}
 	}
 	res, err := client.Do(req)
 	if err != nil {
@@ -128,6 +182,6 @@ func Get(ctx context.Context, client *http.Client, address string, v Validators,
 	}
 	return Answer{
 		Body:       body,
-		Validators: Validators{ETag: res.Header.Get("ETag"), Modified: res.Header.Get("Last-Modified")},
+		Validators: Validators{ETag: short(res.Header.Get("ETag")), Modified: short(res.Header.Get("Last-Modified"))},
 	}, nil
 }

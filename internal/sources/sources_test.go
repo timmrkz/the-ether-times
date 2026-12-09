@@ -2,15 +2,24 @@ package sources
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"unicode/utf8"
 )
 
-func TestGet(t *testing.T) {
+func TestFetch(t *testing.T) {
 	big := strings.Repeat("x", MaxAnswer+1)
+	other := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("x-api-key") != "" {
+			t.Error("the key reached another host")
+		}
+		_, _ = w.Write([]byte("elsewhere"))
+	}))
+	defer other.Close()
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/doc":
@@ -24,44 +33,94 @@ func TestGet(t *testing.T) {
 			}
 			w.Header().Set("Last-Modified", "Mon, 08 Dec 2026 14:00:00 GMT")
 			_, _ = w.Write([]byte("hello"))
+		case "/search":
+			b, _ := io.ReadAll(r.Body)
+			if r.Method != http.MethodPost || string(b) != `{"query":"blobs"}` || r.Header.Get("If-None-Match") != "" {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			_, _ = w.Write([]byte("found"))
 		case "/big":
 			_, _ = w.Write([]byte(big))
+		case "/declared":
+			w.Header().Set("Content-Length", strconv.Itoa(len(big)))
+			_, _ = w.Write([]byte(big))
+		case "/long-etag":
+			w.Header().Set("ETag", `"`+strings.Repeat("e", maxValidator)+`"`)
+			w.Header().Set("Last-Modified", "Mon, 08 Dec 2026 14:00:00 GMT")
 		case "/gone":
 			w.WriteHeader(http.StatusNotFound)
 		case "/plain":
 			http.Redirect(w, r, "http://example.org/feed", http.StatusFound)
+		case "/away":
+			http.Redirect(w, r, other.URL+"/", http.StatusFound)
 		}
 	}))
 	defer srv.Close()
-	client := srv.Client()
-	client.CheckRedirect = checkRedirect
+	// The client the app gets, trusting the test server's certificate.
+	client := Client()
+	client.Transport = srv.Client().Transport
 	ctx := context.Background()
 	auth := http.Header{"Authorization": {"Bearer secret"}}
 
 	t.Run("a document, with what to send next time", func(t *testing.T) {
-		a, err := Get(ctx, client, srv.URL+"/doc", Validators{}, auth)
+		a, err := Fetch(ctx, client, Call{Address: srv.URL + "/doc", Header: auth})
 		if err != nil || string(a.Body) != "hello" || a.Unchanged || a.Validators.Modified != "Mon, 08 Dec 2026 14:00:00 GMT" {
 			t.Fatalf("got %+v, %v", a, err)
 		}
-		again, err := Get(ctx, client, srv.URL+"/doc", a.Validators, auth)
+		again, err := Fetch(ctx, client, Call{Address: srv.URL + "/doc", Header: auth, Validators: a.Validators})
 		if err != nil || !again.Unchanged || again.Body != nil || again.Validators != a.Validators {
 			t.Errorf("asked again: %+v, %v, want unchanged with the same validators", again, err)
 		}
 	})
+	t.Run("a search is a POST with a body and no validators", func(t *testing.T) {
+		a, err := Fetch(ctx, client, Call{
+			Method: http.MethodPost, Address: srv.URL + "/search", Body: []byte(`{"query":"blobs"}`),
+			Validators: Validators{ETag: `"x"`},
+		})
+		if err != nil || string(a.Body) != "found" {
+			t.Errorf("got %+v, %v", a, err)
+		}
+	})
 	t.Run("an error says the status and never the token", func(t *testing.T) {
-		_, err := Get(ctx, client, srv.URL+"/gone", Validators{}, auth)
+		_, err := Fetch(ctx, client, Call{Address: srv.URL + "/gone", Header: auth})
 		if err == nil || !strings.Contains(err.Error(), "404") || strings.Contains(err.Error(), "secret") {
 			t.Errorf("error %v", err)
 		}
 	})
 	t.Run("an answer over the limit is refused, not cut short", func(t *testing.T) {
-		if a, err := Get(ctx, client, srv.URL+"/big", Validators{}, nil); err == nil {
+		if a, err := Fetch(ctx, client, Call{Address: srv.URL + "/big"}); err == nil {
 			t.Errorf("read %d bytes", len(a.Body))
 		}
 	})
+	t.Run("an answer that says it is over the limit is refused unread", func(t *testing.T) {
+		_, err := Fetch(ctx, client, Call{Address: srv.URL + "/declared"})
+		if err == nil || !strings.Contains(err.Error(), strconv.Itoa(len(big))+" bytes") {
+			t.Errorf("error %v, want the size it declared", err)
+		}
+	})
+	t.Run("a validator too long to keep is dropped", func(t *testing.T) {
+		a, err := Fetch(ctx, client, Call{Address: srv.URL + "/long-etag"})
+		if err != nil || a.Validators.ETag != "" || a.Validators.Modified == "" {
+			t.Errorf("got %+v, %v, want the date kept and the ETag dropped", a.Validators, err)
+		}
+	})
 	t.Run("a redirect off https is not followed", func(t *testing.T) {
-		if _, err := Get(ctx, client, srv.URL+"/plain", Validators{}, nil); err == nil || !strings.Contains(err.Error(), "not https") {
+		_, err := Fetch(ctx, client, Call{Address: srv.URL + "/plain"})
+		if err == nil || !strings.Contains(err.Error(), "not https") {
 			t.Errorf("error %v", err)
+		}
+	})
+	t.Run("a key is never sent on to another host", func(t *testing.T) {
+		_, err := Fetch(ctx, client, Call{Address: srv.URL + "/away", Header: http.Header{"x-api-key": {"secret"}}})
+		if err == nil || !strings.Contains(err.Error(), "given its key") || strings.Contains(err.Error(), "secret") {
+			t.Errorf("error %v", err)
+		}
+	})
+	t.Run("a call with no key follows a redirect to another host", func(t *testing.T) {
+		a, err := Fetch(ctx, client, Call{Address: srv.URL + "/away"})
+		if err != nil || string(a.Body) != "elsewhere" {
+			t.Errorf("got %+v, %v", a, err)
 		}
 	})
 }
@@ -69,6 +128,10 @@ func TestGet(t *testing.T) {
 func TestValidatorsAsACursor(t *testing.T) {
 	v := Validators{ETag: `W/"abc"`, Modified: "Mon, 08 Dec 2026 14:00:00 GMT"}
 	if got := ParseValidators(v.Cursor()); got != v {
+		t.Errorf("read back %+v, want %+v", got, v)
+	}
+	long := Validators{ETag: strings.Repeat("e", maxValidator+1), Modified: v.Modified}
+	if got := ParseValidators(long.Cursor()); got != (Validators{Modified: v.Modified}) {
 		t.Errorf("read back %+v, want %+v", got, v)
 	}
 	for _, cursor := range []string{"", "not json", "1234567890"} {
@@ -83,13 +146,11 @@ func TestValidatorsAsACursor(t *testing.T) {
 
 func TestPlain(t *testing.T) {
 	for _, c := range []struct{ in, want string }{
-		{"<p>One</p><p>Two</p>", "One Two"},
+		{"gas <1 gwei today, nice", "gas <1 gwei today, nice"},
+		{"ETH < 3000 and BTC > 90000", "ETH < 3000 and BTC > 90000"},
 		{"a &amp; b &lt;c&gt;", "a & b <c>"},
-		{"before<script type=\"x\">alert(1)</script>after", "before after"},
-		{"<style>p{}</style>text", "text"},
-		{"<scripted>kept</scripted>", "kept"},
+		{"<p>a post about html</p>", "<p>a post about html</p>"},
 		{"  lines\n\n\tand   space ", "lines and space"},
-		{"cut <b", "cut"},
 		{"bad \xff byte", "bad byte"},
 		{"a\x00b", "ab"},
 	} {
@@ -100,21 +161,77 @@ func TestPlain(t *testing.T) {
 	if got := Plain(strings.Repeat("é", 50), 10); utf8.RuneCountInString(got) != 10 || !strings.HasSuffix(got, "…") {
 		t.Errorf("cut to %q, want 10 runes ending in an ellipsis", got)
 	}
+	for _, most := range []int{0, -1} {
+		if got := Plain("text", most); got != "" {
+			t.Errorf("Plain with most %d = %q, want nothing", most, got)
+		}
+	}
+}
+
+func TestPlainHTML(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"<p>One</p><p>Two</p>", "One Two"},
+		{"line<br>break", "line break"},
+		{"The <b>Fu</b>saka <a href=\"/x\">upgrade</a>", "The Fusaka upgrade"},
+		{"a &amp; b &lt;c&gt;", "a & b <c>"},
+		{"before<script type=\"x\">alert(1)</script>after", "before after"},
+		{"<style>p{}</style>text", "text"},
+		{"<scripted>kept</scripted>", "kept"},
+		{"gas <1 gwei today, nice", "gas <1 gwei today, nice"},
+		{"ETH < 3000 and BTC > 90000", "ETH < 3000 and BTC > 90000"},
+		{`<a title="x>y">link</a>`, "link"},
+		{"<!-- a > b -->text", "text"},
+		{"  lines\n\n\tand   space ", "lines and space"},
+		{"cut <b", "cut"},
+		{"bad \xff byte", "bad byte"},
+	} {
+		if got := PlainHTML(c.in, 100); got != c.want {
+			t.Errorf("PlainHTML(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+	if got := PlainHTML("<p>"+strings.Repeat("word ", 100)+"</p>", 10); got != "word word…" {
+		t.Errorf("cut to %q", got)
+	}
+	if got := PlainHTML("<p>text</p>", 0); got != "" {
+		t.Errorf("PlainHTML with most 0 = %q, want nothing", got)
+	}
+}
+
+// oneLine is what Plain and PlainHTML promise of any text: valid UTF-8,
+// one line, no space at either end, and no more than most runes.
+func oneLine(t *testing.T, got string, most int) {
+	t.Helper()
+	if !utf8.ValidString(got) || strings.ContainsAny(got, "\n\r\t") || utf8.RuneCountInString(got) > max(most, 0) {
+		t.Fatalf("gave %q, more than %d runes or not one line", got, most)
+	}
+	if strings.HasPrefix(got, " ") || strings.HasSuffix(got, " ") {
+		t.Fatalf("gave %q, with space at an end", got)
+	}
 }
 
 func FuzzPlain(f *testing.F) {
+	f.Add("gas <1 gwei &amp; more", 50)
+	f.Add("\xff\x00 a", 0)
+	f.Fuzz(func(t *testing.T, s string, most int) {
+		oneLine(t, Plain(s, most), most)
+	})
+}
+
+func FuzzPlainHTML(f *testing.F) {
 	f.Add("<p>The <b>Fusaka</b> upgrade &amp; more</p><script>x</script>", 50)
 	f.Add("\xff\x00<style", 3)
+	f.Add(`ETH < 3000 <a title="x>y">link</a><!-- a > b -->`, 20)
+	f.Add("<p>text", -1)
 	f.Fuzz(func(t *testing.T, s string, most int) {
-		if most < 1 || most > 5000 {
-			return
-		}
-		got := Plain(s, most)
-		if !utf8.ValidString(got) || strings.ContainsAny(got, "\n\r\t") || utf8.RuneCountInString(got) > most {
-			t.Fatalf("Plain gave %q, more than %d runes or not one line", got, most)
-		}
-		if strings.HasPrefix(got, " ") || strings.HasSuffix(got, " ") {
-			t.Fatalf("Plain gave %q, with space at an end", got)
-		}
+		oneLine(t, PlainHTML(s, most), most)
 	})
+}
+
+// BenchmarkPlainHTML reads a document of many scripts, the input that
+// once took time growing with the square of its length.
+func BenchmarkPlainHTML(b *testing.B) {
+	doc := strings.Repeat("<script></script>", 40_000)
+	for b.Loop() {
+		PlainHTML(doc, MaxText)
+	}
 }

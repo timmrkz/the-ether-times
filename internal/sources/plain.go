@@ -5,6 +5,9 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	xhtml "golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
 )
 
 // MaxText is the most of an item's text that is kept, in runes. A blurb
@@ -16,69 +19,114 @@ const MaxText = 2000
 // MaxTitle is the most of an item's title that is kept, in runes.
 const MaxTitle = 300
 
-// Plain is the text of a piece of HTML, or of plain text, as one line of
-// words: tags taken out, with what is inside a script or a style, the
-// entities read, every run of space made one space, invalid UTF-8
-// dropped, and cut to most runes. It never gives markup back, so what a
-// source wrote can never become a tag on a page of the app.
+// Plain is a piece of plain text, a post or a cast, as one line of words:
+// its entities read, every run of space made one space, invalid UTF-8 and
+// control characters dropped, and cut to most runes. A < in it is a <,
+// never the start of a tag.
+//
+// What it gives is text, not markup: it is escaped wherever it becomes
+// HTML, by Svelte on a screen and by the brief's template in an email.
 func Plain(s string, most int) string {
-	var out strings.Builder
-	space := false
-	put := func(text string) {
-		for _, r := range html.UnescapeString(text) {
-			if r == utf8.RuneError || unicode.IsControl(r) && !unicode.IsSpace(r) {
-				continue
+	var w words
+	w.most = most
+	w.put(html.UnescapeString(s))
+	return w.text()
+}
+
+// PlainHTML is the text of a piece of HTML, an article or a forum post,
+// as Plain gives it. Tags, comments and what is inside a script or a
+// style are left out, and a tag that starts a block, a paragraph or a
+// line break, parts the words on either side. It is read by a tokenizer
+// made for HTML, which knows quoted attributes, comments and a < that
+// starts no tag, and it stops reading once it has more than most runes.
+//
+// What it gives is text, not markup, see Plain.
+func PlainHTML(s string, most int) string {
+	var w words
+	w.most = most
+	z := xhtml.NewTokenizer(strings.NewReader(s))
+	skip := false
+	for !w.full() {
+		tt := z.Next()
+		switch tt {
+		case xhtml.ErrorToken:
+			// The end of the text, or a document broken past reading,
+			// which keeps what was read before it.
+			return w.text()
+		case xhtml.TextToken:
+			if !skip {
+				w.put(string(z.Text()))
 			}
-			if unicode.IsSpace(r) {
-				space = out.Len() > 0
-				continue
+		case xhtml.StartTagToken, xhtml.EndTagToken, xhtml.SelfClosingTagToken:
+			name, _ := z.TagName()
+			a := atom.Lookup(name)
+			if a == atom.Script || a == atom.Style {
+				skip = tt == xhtml.StartTagToken
 			}
-			if space {
-				out.WriteByte(' ')
-				space = false
-			}
-			out.WriteRune(r)
-		}
-	}
-	for s != "" {
-		open := strings.IndexByte(s, '<')
-		if open < 0 {
-			put(s)
-			break
-		}
-		put(s[:open])
-		s = s[open:]
-		end := strings.IndexByte(s, '>')
-		if end < 0 {
-			// A tag that never closes is not text either.
-			break
-		}
-		tag := strings.ToLower(s[1:end])
-		s = s[end+1:]
-		// A tag parts words, as a line break or a paragraph does.
-		space = out.Len() > 0
-		for _, skip := range []string{"script", "style"} {
-			if strings.HasPrefix(tag, skip) && (len(tag) == len(skip) || !isNameByte(tag[len(skip)])) {
-				if close := strings.Index(strings.ToLower(s), "</"+skip); close >= 0 {
-					s = s[close:]
-				} else {
-					s = ""
-				}
+			if !inline[a] {
+				w.part()
 			}
 		}
 	}
-	return cut(out.String(), most)
+	return w.text()
 }
 
-func isNameByte(b byte) bool {
-	return b >= 'a' && b <= 'z' || b >= '0' && b <= '9' || b == '-'
+// inline are the tags that sit inside a word or a sentence, so taking
+// them out must not part the words around them: Fu<b>sa</b>ka is Fusaka.
+var inline = map[atom.Atom]bool{
+	atom.A: true, atom.Abbr: true, atom.B: true, atom.Cite: true, atom.Code: true,
+	atom.Em: true, atom.I: true, atom.Kbd: true, atom.Mark: true, atom.Q: true,
+	atom.S: true, atom.Small: true, atom.Span: true, atom.Strong: true,
+	atom.Sub: true, atom.Sup: true, atom.Time: true, atom.U: true,
 }
 
-// cut gives s up to most runes, with an ellipsis where it was cut.
-func cut(s string, most int) string {
-	if utf8.RuneCountInString(s) <= most {
+// words gathers text as one line, and stops taking it once it has more
+// than most runes, so a long document costs no more than a short one past
+// that point.
+type words struct {
+	out   strings.Builder
+	runes int
+	most  int
+	space bool
+}
+
+func (w *words) full() bool { return w.runes > w.most }
+
+// part puts a space before the next word, if there is one.
+func (w *words) part() { w.space = w.runes > 0 }
+
+func (w *words) put(text string) {
+	for _, r := range text {
+		if w.full() {
+			return
+		}
+		if r == utf8.RuneError || unicode.IsControl(r) && !unicode.IsSpace(r) {
+			continue
+		}
+		if unicode.IsSpace(r) {
+			w.part()
+			continue
+		}
+		if w.space {
+			w.out.WriteByte(' ')
+			w.runes++
+			w.space = false
+		}
+		w.out.WriteRune(r)
+		w.runes++
+	}
+}
+
+// text is what was gathered, cut to most runes with an ellipsis where it
+// was cut. Nothing is given for most under 1.
+func (w *words) text() string {
+	s := w.out.String()
+	if w.most < 1 {
+		return ""
+	}
+	if w.runes <= w.most {
 		return s
 	}
 	runes := []rune(s)
-	return strings.TrimRightFunc(string(runes[:most-1]), unicode.IsSpace) + "…"
+	return strings.TrimRightFunc(string(runes[:w.most-1]), unicode.IsSpace) + "…"
 }
