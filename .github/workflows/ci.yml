@@ -1,0 +1,311 @@
+# Every job runs one make command, the same one anybody runs on their own
+# machine, see One way to test in docs/BUILD.md. Around it a job has only
+# what its machine needs: the checkout and .github/actions/prepare.
+#
+# A pull request starts only the jobs whose code it changed: the Go jobs
+# when Go changed, the interface's tests when the interface changed, and
+# the walks, which test the whole app, when either did, Go only when it
+# reaches what the app is built from, and the Go tests on a Mac when code only a Mac builds changed, a
+# *_darwin.go or *_darwin_test.go file, or go.mod or go.sum, which bring
+# the modules' own code only a Mac builds. What counts as which is the
+# filters of the job changes, below. A change to the docs alone starts
+# nothing. A push to main starts every job but the Mac's. The Go tests on
+# a Mac and the app opened from outside run every night on main instead,
+# and on any branch by hand, see mac-nightly.yml and
+# docs/decisions/2026-11-20-a-mac-only-for-mac-code.md. Inside a Go job
+# Go's own test cache, restored from main, runs only the packages whose
+# code changed.
+#
+# No branch rule requires a check, so nothing waits on a job that was
+# never started.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A second push makes the first answer worthless, so it is stopped rather
+# than left to finish, on main too. A group keeps one run waiting and
+# cancels any older one that waits, so a run on main that was left to
+# finish never gave every commit a result of its own: it only held the
+# newest commit back. When pull requests are merged one after another,
+# the run of a commit already outdated went on for minutes, often with a
+# Mac job still waiting in the account's Mac queue, and the newest waited
+# for all of it. A job saves its cache only at its end and only when it
+# passed, under its commit, so a run stopped halfway leaves the cache as
+# it was.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# A cache whose download stalls is given up after a minute, and the job
+# goes on as if there were no cache, where it would wait ten.
+#
+# A Go test waits on signals, never on the clock, so one whose signal never
+# comes hangs. go test ends it after UNITTIMEOUT and prints every
+# goroutine, well under a job's five minutes.
+env:
+  SEGMENT_DOWNLOAD_TIMEOUT_MINS: 1
+  UNITTIMEOUT: 4m
+
+jobs:
+  # What the pull request changed, by the files GitHub lists for it. Go is
+  # every file outside frontend/, the docs and .claude/, so a script, the
+  # Makefile or a workflow is Go, and the files of frontend/ a Go test
+  # reads, goread, which internal/workflows holds to what the tests read.
+  # The interface is frontend/, the Makefile, the workflows and the Node
+  # pin. See One way to test in docs/BUILD.md.
+  #
+  # The walks build the app, so a change of Go alone is walked only when
+  # it reaches what the app is built from. The release tool works that out
+  # of the code itself, from what the app's programs import, so no list of
+  # folders says it, and every doubt walks. See
+  # docs/decisions/2026-11-25-the-release-tool-knows-what-the-app-is-built-from.md.
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      attestations: read
+    outputs:
+      go: ${{ github.event_name == 'push' || steps.filter.outputs.go == 'true' || steps.filter.outputs.goread == 'true' }}
+      interface: ${{ github.event_name == 'push' || steps.filter.outputs.interface == 'true' }}
+      app: ${{ github.event_name == 'push' || steps.filter.outputs.goread == 'true' || steps.filter.outputs.interface == 'true' || steps.walks.outputs.walks == 'true' }}
+      mac: ${{ steps.filter.outputs.mac == 'true' }}
+    steps:
+      - id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          predicate-quantifier: every
+          filters: |
+            go:
+              - '**'
+              - '!frontend/**'
+              - '!docs/**'
+              - '!**/*.md'
+              - '!.claude/**'
+            goread:
+              - 'frontend/src/lib/{api.ts,loudness.ts,frames/*.ts,testdata/*.cases.json}'
+            interface:
+              - '{frontend/**,.github/workflows/**,.github/actions/**,.node-version,Makefile}'
+            # One line: with predicate-quantifier every, two lines must
+            # both match.
+            mac:
+              - '{**/*_darwin*.go,go.mod,go.sum}'
+      # The pull request's merge commit and main's under it.
+      - if: steps.filter.outputs.go == 'true' && steps.filter.outputs.goread != 'true' && steps.filter.outputs.interface != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - if: steps.filter.outputs.go == 'true' && steps.filter.outputs.goread != 'true' && steps.filter.outputs.interface != 'true'
+        uses: ./.github/actions/release-tool
+      - id: walks
+        if: steps.filter.outputs.go == 'true' && steps.filter.outputs.goread != 'true' && steps.filter.outputs.interface != 'true'
+        run: ethertimes-release walks
+
+  # The machine the Linux jobs run on, with every system package they use,
+  # so none waits on the Ubuntu mirror, see ci-image.yml.
+  # Waits for nothing, so the release tool in changes costs no time.
+  image:
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/ci-image.yml
+
+  # Needs Node and nothing else, so it is first back by a long way.
+  interface:
+    needs: changes
+    if: needs.changes.outputs.interface == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: make interface
+
+  # make lint, then the programs and the interface built, which proves they
+  # still link and that Go can embed what make built. Without the tools we
+  # ship, which nothing builds for Linux yet. On every pull request,
+  # whatever it changed, since make lint reads the docs and the workflows
+  # too, see One way to test in docs/BUILD.md. In the CI image with the
+  # checkers make lint runs, see ci-image.yml.
+  build:
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container: ${{ needs.image.outputs.checkers }} # zizmor: ignore[unpinned-images] the CI image, by the sum of its Dockerfile, see ci-image.yml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare
+        with:
+          key: go-v2-build-${{ runner.os }}-${{ github.sha }}
+          restore-keys: go-v2-build-${{ runner.os }}-
+          node: npm
+      - id: build
+        run: make lint all NOTOOLS=1
+      - if: steps.build.outcome == 'success'
+        uses: ./.github/actions/save
+        with:
+          key: go-v2-build-${{ runner.os }}-${{ github.sha }}
+          save: ${{ github.ref == 'refs/heads/main' }}
+
+  # The Go tests under the race detector, the seeds of the fuzz targets
+  # among them, on three machines, a third of the tests each by their
+  # names, see UNITSHARD in the Makefile: on one they took six minutes.
+  # Each machine keeps a cache of its own, since each keeps the results of
+  # other tests.
+  #
+  # The runners' work folder is mounted where it is on a runner, because
+  # the ffmpeg we ship comes from a cache filled on a runner, and its
+  # pkg-config files name the folder it was built in.
+  linux:
+    needs: [changes, image]
+    if: needs.changes.outputs.go == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/3, 2/3, 3/3]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container:
+      image: ${{ needs.image.outputs.ref }} # zizmor: ignore[unpinned-images] the CI image, by the sum of its Dockerfile, see ci-image.yml
+      options: --init
+      volumes:
+        - /home/runner/work:/home/runner/work
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare
+        with:
+          key: go-v4-linux-${{ runner.os }}-${{ strategy.job-index }}-${{ github.sha }}
+          restore-keys: go-v4-linux-${{ runner.os }}-${{ strategy.job-index }}-
+          node: node
+          ffmpeg: true
+      - id: tests
+        run: make unit UNITSHARD=${{ matrix.shard }}
+      # Trimmed to what the job used and saved on main, see
+      # .github/actions/save, and only when it passed: a job that stopped
+      # early used little, and would leave the next one a cache of little.
+      - if: steps.tests.outcome == 'success'
+        uses: ./.github/actions/save
+        with:
+          key: go-v4-linux-${{ runner.os }}-${{ strategy.job-index }}-${{ github.sha }}
+          save: ${{ github.ref == 'refs/heads/main' }}
+
+  # The interface in Chromium against the real Go side, see
+  # docs/TESTING.md, on four machines, each with a quarter of the walks by
+  # how long they took last, frontend/preview/walks/walk-times.tsv. A
+  # quarter takes about two and a half minutes, so one that hangs is
+  # stopped and named after eight. Playwright asks for the machine's IPC,
+  # since Chromium's shared memory does not fit a container's 64 MB, and
+  # an init process to reap what it leaves.
+  walks:
+    needs: [changes, image]
+    if: needs.changes.outputs.app == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/4, 2/4, 3/4, 4/4]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container:
+      image: ${{ needs.image.outputs.walks }} # zizmor: ignore[unpinned-images] the CI image, by the sum of its Dockerfile, see ci-image.yml
+      options: --init --ipc=host
+      volumes:
+        - /home/runner/work:/home/runner/work
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare
+        with:
+          key: go-v3-walks-${{ runner.os }}-${{ github.sha }}
+          restore-keys: go-v3-walks-${{ runner.os }}-
+          node: npm
+          ffmpeg: true
+      - id: walks
+        run: make walks WALKSHARD=${{ matrix.shard }} WALKTIMEOUT=8m
+      # The trace of every walk that failed, see Finding why a walk failed
+      # in docs/TESTING.md.
+      - if: failure() && steps.walks.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: walk-traces-${{ strategy.job-index }}
+          path: .build/walk-traces
+          retention-days: 14
+          if-no-files-found: ignore
+      - if: steps.walks.outcome == 'success' && strategy.job-index == 0
+        uses: ./.github/actions/save
+        with:
+          key: go-v3-walks-${{ runner.os }}-${{ github.sha }}
+          save: ${{ github.ref == 'refs/heads/main' }}
+
+  # Every fuzz target for 10000 executions. Go keeps the inputs that
+  # reached new code in its build cache, which main and the nightly
+  # fuzzing save, so a run goes on from where the last one stopped. The
+  # licence dispenser's simulation is fuzzed at night only, SIMTIME=0.
+  fuzz:
+    needs: [changes, image]
+    if: needs.changes.outputs.go == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container:
+      image: ${{ needs.image.outputs.ref }} # zizmor: ignore[unpinned-images] the CI image, by the sum of its Dockerfile, see ci-image.yml
+      options: --init
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare
+        with:
+          key: fuzz-v3-${{ runner.os }}-${{ github.sha }}
+          restore-keys: fuzz-v3-${{ runner.os }}-
+          node: node
+      - id: fuzz
+        run: make fuzz SIMTIME=0
+      - if: steps.fuzz.outcome == 'success'
+        uses: ./.github/actions/save
+        with:
+          key: fuzz-v3-${{ runner.os }}-${{ github.sha }}
+          save: ${{ github.ref == 'refs/heads/main' }}
+
+  # The Go tests on a Mac, against the ffmpeg we ship, when a pull request
+  # changed code only a Mac builds. Every other line of Go is built and
+  # tested on Linux, and internal/maccode keeps everything that behaves
+  # differently on a Mac in a *_darwin file. A change to go.mod or go.sum
+  # runs them too, since a module brings code only a Mac builds, like the
+  # speech library for the Mac. They run on main every night, see
+  # mac-nightly.yml, which saves the cache this job starts from. make unit
+  # on a Mac leaves out the race detector and the licence server, see the
+  # Makefile.
+  macos:
+    needs: changes
+    if: needs.changes.outputs.mac == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare
+        with:
+          key: go-v2-macos-${{ runner.os }}-${{ github.sha }}
+          restore-keys: go-v2-macos-${{ runner.os }}-
+          ffmpeg: true
+      - run: make unit

@@ -1,0 +1,197 @@
+package store
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"sync"
+	"time"
+
+	"github.com/spf13/afero"
+)
+
+// DecisionsName is the decision log in the app's folder.
+const DecisionsName = "decisions.jsonl"
+
+// The acts the log holds, see the spec's Notes, dictation and the
+// decision log. Undo is the one act that takes another back, by its
+// number, without changing the line it takes back.
+const (
+	ActAccept    = "accept"
+	ActReject    = "reject"
+	ActMove      = "move"
+	ActOverride  = "override"
+	ActHandEdit  = "hand_edit"
+	ActRedraft   = "redraft"
+	ActVariant   = "variant"
+	ActNote      = "note"
+	ActPullIn    = "pull_in"
+	ActAddLink   = "add_link"
+	ActSource    = "source"
+	ActPublish   = "publish"
+	ActUndo      = "undo"
+	ActRedo      = "redo"
+	ActDismissed = "dismissed"
+	ActPaused    = "paused"
+)
+
+// Decision is one line of the log: one act of Tim's, with his note and
+// what the app proposed at that moment.
+type Decision struct {
+	// Seq numbers the lines from 1, in the order they were written.
+	Seq   int64     `json:"seq"`
+	At    time.Time `json:"at"`
+	Act   string    `json:"act"`
+	Brief string    `json:"brief,omitempty"`
+	Story string    `json:"story,omitempty"`
+	// Source is the source an act on a source is about.
+	Source int64 `json:"source,omitempty"`
+	// Proposed is what the app proposed, Before and After what changed.
+	Proposed json.RawMessage `json:"proposed,omitempty"`
+	Before   json.RawMessage `json:"before,omitempty"`
+	After    json.RawMessage `json:"after,omitempty"`
+	Note     string          `json:"note,omitempty"`
+	// Undoes is the line an undo or a redo is about.
+	Undoes int64 `json:"undoes,omitempty"`
+}
+
+// Log is the decision log, a file that is only ever appended to. A line
+// is never changed or removed: an undo is a line of its own.
+type Log struct {
+	files afero.Fs
+	path  string
+	now   func() time.Time
+	// mu keeps one writer at a time, and last is the number of the last
+	// line, read from the file the first time it is needed.
+	mu      sync.Mutex
+	last    int64
+	counted bool
+}
+
+// errSeq is a decision handed in with a number of its own.
+var errSeq = errors.New("a decision is numbered by the log")
+
+// Append writes d as the next line, numbered and timed by the log, and
+// gives it as written. The line is on the disk when it returns.
+func (l *Log) Append(d Decision) (Decision, error) {
+	if d.Seq != 0 {
+		return Decision{}, errSeq
+	}
+	if d.Act == "" {
+		return Decision{}, errors.New("a decision needs its act")
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if err := l.count(); err != nil {
+		return Decision{}, err
+	}
+	d.Seq = l.last + 1
+	if d.At.IsZero() {
+		d.At = l.now()
+	}
+	line, err := json.Marshal(d)
+	if err != nil {
+		return Decision{}, err
+	}
+	f, err := l.files.OpenFile(l.path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
+	if err != nil {
+		return Decision{}, err
+	}
+	_, err = f.Write(append(line, '\n'))
+	if err == nil {
+		err = f.Sync()
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return Decision{}, err
+	}
+	l.last = d.Seq
+	return d, nil
+}
+
+// Undo appends a line that takes back the line seq, with a note of why if
+// Tim gave one. The line it takes back stays as it was, so the log keeps
+// what Tim did first.
+func (l *Log) Undo(seq int64, note string) (Decision, error) {
+	return l.step(ActUndo, seq, note)
+}
+
+// Redo appends a line that does the line seq again after an undo.
+func (l *Log) Redo(seq int64, note string) (Decision, error) {
+	return l.step(ActRedo, seq, note)
+}
+
+func (l *Log) step(act string, seq int64, note string) (Decision, error) {
+	l.mu.Lock()
+	if err := l.count(); err != nil {
+		l.mu.Unlock()
+		return Decision{}, err
+	}
+	last := l.last
+	l.mu.Unlock()
+	if seq < 1 || seq > last {
+		return Decision{}, fmt.Errorf("there is no decision %d to %s", seq, act)
+	}
+	return l.Append(Decision{Act: act, Undoes: seq, Note: note})
+}
+
+// count reads the number of the last line, once, under the lock.
+func (l *Log) count() error {
+	if l.counted {
+		return nil
+	}
+	all, err := l.read()
+	if err != nil {
+		return err
+	}
+	if n := len(all); n > 0 {
+		l.last = all[n-1].Seq
+	}
+	l.counted = true
+	return nil
+}
+
+// All reads every line of the log, oldest first.
+func (l *Log) All() ([]Decision, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.read()
+}
+
+// read reads the log. A last line cut short by a crash in the middle of
+// a write is left out, since nothing after it was written.
+func (l *Log) read() ([]Decision, error) {
+	raw, err := afero.ReadFile(l.files, l.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []Decision
+	sc := bufio.NewScanner(bytes.NewReader(raw))
+	sc.Buffer(make([]byte, 0, 1<<16), 1<<26)
+	n := 0
+	for sc.Scan() {
+		n++
+		line := bytes.TrimSpace(sc.Bytes())
+		if len(line) == 0 {
+			continue
+		}
+		var d Decision
+		if err := json.Unmarshal(line, &d); err != nil {
+			if !bytes.HasSuffix(raw, []byte("\n")) && !sc.Scan() {
+				break
+			}
+			return nil, fmt.Errorf("line %d of %s cannot be read: %w", n, l.path, err)
+		}
+		out = append(out, d)
+	}
+	return out, sc.Err()
+}

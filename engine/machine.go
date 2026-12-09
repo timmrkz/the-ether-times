@@ -1,0 +1,185 @@
+package engine
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+	"sync"
+
+	"github.com/spf13/afero"
+
+	"ethertimes/engine/runes"
+	"ethertimes/engine/runlog"
+	"ethertimes/engine/tool"
+)
+
+// Machine is what a program keeps for its whole life and shares with
+// every Engine it makes: the files, the programs it runs, the clock, the
+// network, and the one language model and the one speech model it keeps
+// loaded. Ported from Frame Fairy's engine/machine.go without everything
+// about a video: the episodes, ffmpeg, the media engine, the faces, the
+// fonts, the captions, the training records and the cloud models' keys,
+// which live in internal/keys here.
+type Machine struct {
+	// Files is where files are read and written, the real disk in the
+	// app, memory in a test.
+	Files afero.Fs
+	// Runner runs llama-server and says how a program whose work is
+	// called off is stopped.
+	Runner tool.Runner
+	// Tools finds the programs the engine runs and checks each is the one
+	// the program was built with.
+	Tools *tool.Finder
+	// Said hears what the programs the engine starts write for the log,
+	// see ProgramSaid. Nil hears nothing.
+	Said ProgramSaid
+	// Clock is the time kept for work that waits on its own.
+	Clock Clock
+
+	// host is the one local model this program keeps loaded, see
+	// modelhost.go.
+	host modelHost
+	// speechHost is the one speech model it keeps loaded, see
+	// speechhost.go.
+	speechHost speechHost
+	// llama is how the program reaches the llama-servers it starts, and
+	// notes are what it writes down of each, see leftover.go.
+	llama llamaLink
+	notes serverNotes
+	// modelChecks lets one check of a model's file at a time read and
+	// write what the checks found, see checkModel.
+	modelChecks sync.Mutex
+	// memory, free and servers are what is known of this machine's
+	// memory, each the system's when it is empty, see freemem.go.
+	memory  func() int64
+	free    func() int64
+	servers func() []string
+	// network is how a request leaves the program, for a model's
+	// download. A machine NewMachine makes has none until UseSystem
+	// hands it the system's.
+	network http.RoundTripper
+}
+
+// UseSystem hands the machine the system's network. Each program calls
+// it once, in main.
+func (m *Machine) UseSystem() {
+	m.network = http.DefaultTransport
+}
+
+// transport is the machine's network, or offline when it was handed none.
+func (m *Machine) transport() http.RoundTripper {
+	if m.network == nil {
+		return offline{}
+	}
+	return m.network
+}
+
+// errOffline is a request on a machine that was handed no network.
+var errOffline = errors.New("this program was handed no network")
+
+// offline is the network of a machine handed none: every request is
+// refused, and nothing leaves the program.
+type offline struct{}
+
+func (offline) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.Body != nil {
+		r.Body.Close()
+	}
+	return nil, errOffline
+}
+
+// NewMachine is the machine of a program whose files are on files, with
+// the tools beside the program.
+func NewMachine(files afero.Fs) *Machine {
+	return &Machine{Files: files, Tools: tool.NewFinder(), Clock: SystemClock{}}
+}
+
+// Engine is one piece of work: the log it writes to and how it opens the
+// speech model. What outlives it is on its Machine.
+type Engine struct {
+	// Machine is shared by every engine the program makes.
+	*Machine
+	Log *runlog.Log
+	// OpenRecognizer loads the speech model. The app sets it, which
+	// keeps the native speech library out of this package.
+	OpenRecognizer func(modelDir string) (Recognizer, error)
+}
+
+// NewEngine is an engine on m that writes to log.
+func NewEngine(log *runlog.Log, m *Machine) *Engine {
+	return &Engine{Machine: m, Log: log}
+}
+
+// Options are what the models are asked with: which speech model hears,
+// and which local model is kept loaded and how.
+type Options struct {
+	// ASRModel is the speech model's folder, the default one when empty.
+	ASRModel string
+	// LLMServer is the llama-server to run, the one beside the program
+	// when empty, and LLMModel the model's file, the only one in the
+	// models folder when empty. LLMURL is a server that runs already.
+	LLMServer, LLMModel, LLMURL string
+	// MaxTokens is the most a model may answer.
+	MaxTokens int
+	// Think, Seed and Temperature are as LocalModel has them.
+	Think       int
+	Seed        int
+	Temperature *float64
+}
+
+// speechModel is the speech model's folder opts name.
+func speechModel(opts Options) string {
+	if opts.ASRModel == "" {
+		return DefaultModelDir()
+	}
+	return opts.ASRModel
+}
+
+// resolveLocal finds the local model opts name, and checks it and its
+// server are there.
+func (e *Engine) resolveLocal(opts Options) (*LocalModel, error) {
+	m := &LocalModel{Server: opts.LLMServer, Model: opts.LLMModel, URL: opts.LLMURL,
+		Think: opts.Think, Seed: opts.Seed, Temperature: opts.Temperature}
+	if m.URL != "" {
+		return m, nil
+	}
+	if m.Model == "" {
+		found, err := DefaultLocalModel()
+		if err != nil {
+			return nil, err
+		}
+		m.Model = found
+	}
+	if _, err := e.Files.Stat(m.Model); err != nil {
+		return nil, renderErr("the language model %s cannot be read: %s", m.Model, err)
+	}
+	if _, err := e.serverToRun(m.Server); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+// warmContext is the context, in tokens, a model is kept loaded with:
+// room for a simulation's prompt of about 10,000 tokens and its answer.
+// Frame Fairy sized it by the window of a search.
+const warmContext = 16384
+
+// warmSize is the context a model is loaded with ahead of work.
+func (m *Machine) warmSize(string, float64, int) int { return warmContext }
+
+// tail keeps the last lines a program wrote, which say best why it
+// failed.
+type tail struct {
+	lines []string
+}
+
+func (t *tail) add(line string) {
+	t.lines = append(t.lines, line)
+	if len(t.lines) > 8 {
+		t.lines = t.lines[1:]
+	}
+}
+
+func (t *tail) String() string {
+	return runes.Scrub(strings.Join(t.lines, " "), 400)
+}

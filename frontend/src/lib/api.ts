@@ -1,0 +1,599 @@
+// Typed calls into the Go side. The names match the methods of the EtherTimes
+// service in main.go.
+import { Call, Events } from "@wailsio/runtime";
+
+// Every call into the Go side. One that fails, or takes longer than a
+// person waits without noticing, goes to the app's log, and so do the
+// calls of a second with more of them than the app makes on its own, which
+// is what a loop gone wrong looks like. See lib/said.ts.
+const call = <T>(method: string, ...args: unknown[]): Promise<T> => {
+  const p = Call.ByName(`main.EtherTimes.${method}`, ...args) as Promise<T>;
+  if (method === "Said" || method === "Acted") return p;
+  const from = performance.now();
+  counted(method);
+  return p.then(
+    (v) => {
+      const ms = performance.now() - from;
+      if (ms > SLOW) tell(`calls: ${method} took ${Math.round(ms)} ms`);
+      return v;
+    },
+    (e: unknown) => {
+      tell(`calls: ${method} failed after ${Math.round(performance.now() - from)} ms: ${e instanceof Error ? e.message : String(e)}`);
+      throw e;
+    },
+  );
+};
+
+// What the log is told through, set by lib/said.ts, which needs this file
+// and so cannot be imported here.
+let tell: (line: string) => void = () => {};
+
+export function tellTo(fn: (line: string) => void) {
+  tell = fn;
+}
+
+// A call slower than this is said, in ms. Low enough to catch what a
+// person feels as the app taking a moment, see SLOWLY in said.ts.
+const SLOW = 150;
+
+// More calls than this in a second are said, with which they were.
+const MANY = 60;
+
+let second = 0;
+
+let calls = new Map<string, number>();
+
+function counted(method: string) {
+  const now = Math.floor(performance.now() / 1000);
+  if (now !== second) {
+    const n = [...calls.values()].reduce((a, b) => a + b, 0);
+    if (n > MANY) {
+      const most = [...calls].sort((a, b) => b[1] - a[1]).slice(0, 5);
+      tell(`calls: ${n} in one second, ${most.map(([m, k]) => `${m} ${k}`).join(", ")}`);
+    }
+    second = now;
+    calls = new Map();
+  }
+  calls.set(method, (calls.get(method) ?? 0) + 1);
+}
+
+// One piece of other people's work the app is made of or brings with it,
+// and its licence. The texts are asked for one at a time, by name.
+export interface LicenceNotice {
+  name: string;
+  version: string;
+  licence: string;
+  url: string;
+  part: string;
+  note?: string;
+  texts: string[];
+}
+
+// The app's log as Settings shows it, see LogStatus in
+// applog.go: the file in use, how many files there are with the older
+// ones, and what they hold together. No path while the app keeps no log.
+export interface LogStatus {
+  path: string;
+  files: number;
+  bytes: number;
+  lines: number;
+  // The last toasts the app showed, newest first, see LoggedToast. Null
+  // from a log that could not be read.
+  toasts: LoggedToast[] | null;
+}
+
+// A toast the app showed, read back from its log: when, in ms since
+// 1970, the video it was about and its words. Issue #421.
+export interface LoggedToast {
+  at: number;
+  video?: string;
+  text: string;
+}
+
+// The models the app runs, as Settings edits them. Empty paths mean the
+// models in the models folder. See Settings in settings.go.
+export interface Settings {
+  llmModel: string;
+  asrModel: string;
+}
+
+// One setting of the brief, the editor, the simulations or the budgets,
+// with its value and its default, see internal/store/settings.go.
+export interface EditorSetting {
+  key: string;
+  value: unknown;
+  description: string;
+  // number or text, so the field fits.
+  kind: "number" | "text";
+  group: "budgets" | "brief" | "editor" | "simulations";
+  min?: number;
+  updated_at?: string;
+}
+
+// What a paid API spent this month and may spend, in millionths of a
+// dollar, see internal/store/budgets.go.
+export interface Budget {
+  api: "x" | "exa";
+  spent_micros: number;
+  budget_micros: number;
+}
+
+// The five keys, see internal/keys.
+export type KeyKind = "x" | "exa" | "neynar" | "github" | "paragraph";
+
+// One of the five keys, never with the key itself: only whether it is
+// there, in its file or the environment, see internal/keys.
+export interface KeyState {
+  kind: KeyKind;
+  title: string;
+  where: string;
+  saved: boolean;
+}
+
+export interface Check {
+  name: string;
+  ok: boolean;
+  detail: string;
+  // For a tool the app carries: the version it says it is, where it is,
+  // and its SHA-256, read again on every check.
+  version?: string;
+  path?: string;
+  sha256?: string;
+}
+
+// One speech model that can be installed, as the setup and the settings
+// see it. The engine holds the list, so a new model is one entry there and
+// nothing here changes.
+export interface SpeechModel {
+  name: string;
+  title: string;
+  about: string;
+  maker: string;
+  languages: string;
+  // What the download costs and what it costs on disk once it is there,
+  // in bytes. Both are said before anything starts.
+  download: number;
+  unpacked: number;
+  url: string;
+  // The one the app offers when nobody has chosen.
+  recommended: boolean;
+  installed: boolean;
+  // Whether the app hears with it: the first one installed, or the first
+  // one offered while none is.
+  inUse: boolean;
+  // How it stands picked in the list, with no folder named by hand.
+  standing: Standing;
+}
+
+// How a choice of model stands at rest, as the Go side judges it, see
+// cmd/ethertimes-app/standing.go. state is whether it can do its work
+// now, says what the line under the choice says, in the settings' words,
+// and detail the problem or the folder it names.
+export interface Standing {
+  state: "ok" | "warn" | "err";
+  says: "cloud" | "fetch" | "ready" | "folder" | "problem";
+  detail?: string;
+}
+
+// One model that can find clips. A model runs from memory, so what decides
+// whether a machine can have one is not the download but what it takes to
+// run.
+export interface LanguageModel {
+  name: string;
+  title: string;
+  // Who made it. A list of models is read by maker first: Google's Gemma
+  // and Meta's Llama are the same kind of thing from two houses.
+  maker: string;
+  about: string;
+  // Bytes to fetch, and bytes of memory to run.
+  download: number;
+  needs: number;
+  url: string;
+  installed: boolean;
+  // What this machine can do with it: "fits", "tight", "too big", or
+  // "unknown" where the machine would not say how much memory it has.
+  fit: "fits" | "tight" | "too big" | "unknown";
+  // Whether this is the one to offer this machine, which is the largest it
+  // can hold. It belongs to the machine and not to the model.
+  recommended: boolean;
+  // Whether clips are found with it: the file named in the settings, or
+  // with none named the only one there is.
+  inUse: boolean;
+  // How it stands as the one clips are found with.
+  standing: Standing;
+}
+
+// One row of a list of models, as the list draws it. Speech models and
+// language models are the same kind of thing on screen, so they are one
+// component and each screen says what to put in the row.
+export interface ModelRow {
+  name: string;
+  // What the install of it is called, which is the model's own title. What
+  // the row shows may say more, like who made it.
+  label: string;
+  title: string;
+  // What it is, for whoever asks: the title of its name.
+  about: string;
+  // The columns of its row: who made it, the memory it needs where that is
+  // known, and its size, the download before it is here and the room it
+  // takes once it is.
+  maker: string;
+  memory: string;
+  size: string;
+  installed: boolean;
+  // Whether it is the one in use, where there is a choice. Left out where
+  // there is none, and then being installed is being in use.
+  inUse?: boolean;
+  // The room it takes on the disk, said when it is removed.
+  room: string;
+  // A word about this model on this machine, where there is one, the
+  // title of the memory it needs.
+  note?: string;
+  // Whether that word is a warning rather than a fact, which the memory
+  // it needs then wears.
+  warn?: boolean;
+}
+
+// The two kinds of model, one download of each at a time.
+export type ModelKind = "speech" | "language";
+
+// A model on its way, see Download in models.go. A download that ended
+// well is no download any more: its model is installed.
+export interface Download {
+  kind: ModelKind;
+  name: string;
+  state: "running" | "failed" | "stopped";
+  // How far it has come, from 0 to 1, or -1 when it cannot say.
+  fraction: number;
+  // Seconds left, or -1 when it cannot say.
+  remaining: number;
+  said?: string;
+  error?: string;
+}
+
+// Everything Settings shows of the models, see ModelsState in models.go.
+export interface ModelsState {
+  speech: SpeechModel[];
+  language: LanguageModel[];
+  memory: number;
+  hasServer: boolean;
+  downloads: Download[];
+  modelsDir: string;
+  home: string;
+}
+
+export function onModels(fn: (m: ModelsState) => void): () => void {
+  return Events.On("models", (ev) => fn(ev.data as ModelsState));
+}
+
+export const api = {
+  platform: () => call<string>("Platform"),
+  // Lines for the app's log, see lib/said.ts.
+  said: (lines: { at: number; text: string; level?: string; video?: string; act?: string; toast?: boolean }[]) => call<void>("Said", lines),
+  // What the person did, so the lines the Go side writes for it carry its
+  // id, see Acted in applog.go.
+  acted: (act: { id: string; at: number; what: string; video?: string }) => call<void>("Acted", act),
+  // Report a Problem, see bugs.go and report.go.
+  reportProblem: (what: string, video: string) => call<string>("ReportProblem", what, video),
+  openReport: (how: string) => call<void>("OpenReport", how),
+  reportAbout: (text: string) => call<void>("ReportAbout", text),
+  reportWindowOpen: () => call<boolean>("ReportWindowOpen"),
+  reportDraft: () => call<ReportDraft>("ReportDraft"),
+  saveReportText: (text: string) => call<void>("SaveReportText", text),
+  attachPictures: () => call<ReportDraft>("AttachPictures"),
+  attachPasted: (name: string, data: string) => call<ReportDraft>("AttachPasted", name, data),
+  removePicture: (id: string) => call<ReportDraft>("RemovePicture", id),
+  putBackPicture: (id: string) => call<ReportDraft>("PutBackPicture", id),
+  clearReport: () => call<ReportDraft>("ClearReport"),
+  // Dictate, see listen.go.
+  listen: () => call<number>("Listen"),
+  stopListening: () => call<Dictation>("StopListening"),
+  cancelListening: () => call<void>("CancelListening"),
+  settleListening: (recording: number, pieces: number, text: string) => call<void>("SettleListening", recording, pieces, text),
+  breakListening: (recording: number, pieces: number) => call<void>("BreakListening", recording, pieces),
+  licences: () => call<LicenceNotice[]>("Licences"),
+  licenceText: (name: string) => call<string>("LicenceText", name),
+  chrome: (window: ChromeWindow) => call<Chrome>("Chrome", window),
+  // The app's log, in Settings.
+  appLog: () => call<LogStatus>("AppLog"),
+  watchAppLog: (on: boolean) => call<void>("WatchAppLog", on),
+  showAppLog: () => call<void>("ShowAppLog"),
+  removeAppLog: () => call<LogStatus>("RemoveAppLog"),
+  // The models, see models.go.
+  getSettings: () => call<Settings>("GetSettings"),
+  saveSettings: (changed: Partial<Settings>) => call<void>("SaveSettings", changed),
+  models: () => call<ModelsState>("Models"),
+  installSpeechModel: (name: string) => call<void>("InstallSpeechModel", name),
+  installLanguageModel: (name: string) => call<void>("InstallLanguageModel", name),
+  cancelDownload: (kind: ModelKind) => call<void>("CancelDownload", kind),
+  removeSpeechModel: (name: string) => call<void>("RemoveSpeechModel", name),
+  removeLanguageModel: (name: string) => call<void>("RemoveLanguageModel", name),
+  useLanguageModel: (name: string) => call<string>("UseLanguageModel", name),
+  // The settings of the brief, the budgets and the keys, see settings.go.
+  editorSettings: () => call<EditorSetting[]>("EditorSettings"),
+  setEditorSetting: (key: string, value: unknown) => call<void>("SetEditorSetting", key, value),
+  budgets: () => call<Budget[]>("Budgets"),
+  keys: () => call<KeyState[]>("Keys"),
+  saveKey: (kind: KeyKind, key: string) => call<void>("SaveKey", kind, key),
+  removeKey: (kind: KeyKind) => call<void>("RemoveKey", kind),
+  // Updates, see updates.go.
+  updates: () => call<UpdateState>("Updates"),
+  followChannel: (channel: string) => call<void>("FollowChannel", channel),
+  checkForUpdates: () => call<void>("CheckForUpdates"),
+  restartToUpdate: () => call<void>("RestartToUpdate"),
+  // The question Cmd+Q asked, taken away, see quit.go.
+  stayOpen: () => call<void>("StayOpen"),
+  openCommit: () => call<void>("OpenCommit"),
+  // Puts text on the clipboard, what the system said when an update check
+  // failed, for a report.
+  copy: (text: string) => call<void>("Copy", text),
+};
+
+// Where macOS put the title bar and its buttons, in whole CSS pixels. All
+// zeros means the system draws its own title bar, which is every other
+// system, and then the stylesheet keeps its own numbers.
+export interface Chrome {
+  // The title bar's height, which is the height of the bar the app draws.
+  bar: number;
+  // The left edge of the first of those buttons and the right edge of the
+  // last, so the name of what is on screen starts after them.
+  left: number;
+  right: number;
+}
+
+// The windows with a title bar of their own, each measured on its own:
+// the app's window can be fullscreen while the report window is not.
+export type ChromeWindow = "app" | "report";
+
+// A window is told again whenever the answer changes: a resize, either
+// way through fullscreen, another display, another scale, light or dark,
+// or back from the Dock. The app's window on "chrome", the report window
+// on "chrome-report", see chromeEvent in chrome.go. Each name is written
+// out, so the test of the events in events_test.go reads it.
+export function onChrome(window: ChromeWindow, fn: (c: Chrome) => void): () => void {
+  if (window === "report") return Events.On("chrome-report", (ev) => fn(ev.data as Chrome));
+  return Events.On("chrome", (ev) => fn(ev.data as Chrome));
+}
+
+// Undo and Redo in the Edit menu. The menu has the keys, so this is how
+// they reach the app. The event goes to every window, and only the one
+// the person is in takes it: Cmd+Z typing in the report window must not
+// take back an edit of a clip in the app's window behind it.
+export function onUndo(fn: (what: "undo" | "redo") => void): () => void {
+  return Events.On("undo", (ev) => {
+    if (document.hasFocus()) fn(ev.data as "undo" | "redo");
+  });
+}
+
+// Acknowledgements in the Help menu, which is where apps keep the notices
+// of the work they are made with.
+// Cmd+Q heard by the Go side: "ask" while work runs and the key has to be
+// pressed again, "going" once the app is on its way out.
+export function onQuit(fn: (what: "ask" | "going") => void): () => void {
+  return Events.On("quit", (ev) => fn(ev.data as "ask" | "going"));
+}
+
+export function onAcknowledgements(fn: () => void): () => void {
+  return Events.On("acknowledgements", () => fn());
+}
+
+// What is being written down while somebody dictates: every piece settled
+// so far, in order, and what follows them, still being heard. See
+// listen.go.
+export interface Dictation {
+  recording: number;
+  said: string[];
+  hearing: string;
+  error?: string;
+  // Why the recording stopped by itself, with said all of it.
+  ended?: string;
+  // Why the microphone hears nothing, while it goes on recording.
+  unheard?: string;
+  // How many settleListening and breakListening calls said holds.
+  asked: number;
+}
+
+// How loud the microphone is while it records, from 0 for a quiet room to
+// 1 for a raised voice, ten times a second. See listen.go.
+export interface Loudness {
+  recording: number;
+  level: number;
+}
+
+export function onLoudness(fn: (n: Loudness) => void): () => void {
+  return Events.On("loudness", (ev) => fn(ev.data as Loudness));
+}
+
+export function onDictation(fn: (d: Dictation) => void): () => void {
+  return Events.On("dictation", (ev) => fn(ev.data as Dictation));
+}
+
+// A picture or a screen recording attached to a report, which the window
+// shows from /report-picture?id=, a recording by a still of its first
+// frame. recording is the ending it is kept under, and seconds how long it
+// is.
+export interface ReportPicture {
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+  recording?: string;
+  seconds?: number;
+  // Removed by the person and kept to be put back. Never true in a draft
+  // the window is sent, which leaves removed pictures out.
+  removed?: boolean;
+}
+
+// A report before it is made. error says why pictures just given were
+// left out.
+export interface ReportDraft {
+  text: string;
+  pictures: ReportPicture[];
+  error?: string;
+}
+
+// The app's log as Settings shows it, sent while Settings watches it as
+// lines are written, see watch in applog.go.
+export function onAppLog(fn: (st: LogStatus) => void): () => void {
+  return Events.On("applog", (ev) => fn(ev.data as LogStatus));
+}
+
+// The report window opened or closed, for Bugs in the sidebar.
+export function onReportWindow(fn: (open: boolean) => void): () => void {
+  return Events.On("report-window", (ev) => fn(Boolean(ev.data)));
+}
+
+// What became of files dropped on the report window.
+export function onReportDraft(fn: (d: ReportDraft) => void): () => void {
+  return Events.On("report-draft", (ev) => fn(ev.data as ReportDraft));
+}
+
+export { clock } from "./clock";
+
+// What a machine can do with a model, in words, and whether that is a
+// warning. One place, because the setup and the settings say the same
+// thing and two wordings of one fact read as two facts.
+//
+// best is the one the machine is offered, the largest it can hold. Saying
+// so never hides the warning: the best of them on a small machine is still
+// tight on it, and somebody about to spend a download deserves to know.
+export function fitNote(
+  fit: LanguageModel["fit"],
+  best = false,
+): { note: string; warn: boolean } {
+  switch (fit) {
+    case "fits":
+      return { note: best ? "Best for this machine" : "Fits this machine", warn: false };
+    case "tight":
+      return { note: best ? "The best of these here, and tight on it" : "Tight on this machine", warn: true };
+    case "too big":
+      return { note: "Too big for this machine", warn: true };
+    default:
+      return { note: best ? "The safest of these" : "", warn: false };
+  }
+}
+
+// A model as a row of a list, in the words the setup and the settings
+// both use, so one fact is never worded two ways. What a model is made of,
+// how it was quantised and how many parameters it has, is for whoever asks:
+// it goes in the row's title with the languages a speech model hears, and
+// the row itself says who made it, what it needs and how big it is.
+export function speechRow(m: SpeechModel): ModelRow {
+  return {
+    name: m.name,
+    label: m.title,
+    title: m.title,
+    about: `${m.about} ${m.languages}.`,
+    maker: m.maker,
+    memory: "",
+    size: size(m.installed ? m.unpacked : m.download),
+    room: size(m.unpacked),
+    installed: m.installed,
+  };
+}
+
+export function languageRow(m: LanguageModel, pickable = false): ModelRow {
+  const { note, warn } = fitNote(m.fit, m.recommended);
+  const needs = memorySize(m.needs);
+  return {
+    name: m.name,
+    label: m.title,
+    title: m.title,
+    about: m.about,
+    maker: m.maker,
+    memory: `needs ${needs} of memory`,
+    size: size(m.download),
+    room: size(m.download),
+    inUse: pickable ? m.inUse : undefined,
+    installed: m.installed,
+    note,
+    warn,
+  };
+}
+
+// A size in bytes the way a download is always quoted: metric, a thousand
+// bytes to the kilobyte, and never more than one decimal. Under a megabyte
+// it is kilobytes, for a file as small as a log.
+export function size(bytes: number): string {
+  if (!isFinite(bytes) || bytes <= 0) return "";
+  if (bytes < 999_500) return `${Math.max(1, Math.round(bytes / 1e3))} KB`;
+  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
+  return `${Math.round(bytes / 1e6)} MB`;
+}
+
+// Memory, which is counted the other way. A machine sold as 32 GB has
+// 34,359,738,368 bytes of it, so quoting that as 34.4 GB would be true and
+// unrecognisable: nobody would find it on the box their machine came in.
+// A download counts in thousands and memory counts in 1024s, because that
+// is how each of them is quoted everywhere else.
+export function memorySize(bytes: number): string {
+  if (!isFinite(bytes) || bytes <= 0) return "";
+  const gb = bytes / (1 << 30);
+  if (gb < 1) return `${Math.round(bytes / (1 << 20))} MB`;
+  return `${gb >= 10 ? Math.round(gb) : Math.round(gb * 10) / 10} GB`;
+}
+
+export function errorText(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (typeof err === "string") return err;
+  try {
+    return JSON.stringify(err);
+  } catch {
+    return String(err);
+  }
+}
+
+// Which build of the app is running, which channel it follows and how far a
+// newer build has come. See docs/UPDATES.md.
+export interface UpdateChannel {
+  id: string;
+  name: string;
+  version: string;
+  // A pull request that no longer merges into main. Its build can still
+  // be installed.
+  conflict: boolean;
+}
+
+export interface UpdateState {
+  version: string;
+  commit: string;
+  // Where the running build came from, empty for one made by make.
+  channel: string;
+  // Why this build does not update itself, empty when it does.
+  off: string;
+  channels: UpdateChannel[] | null;
+  picked: string;
+  follows: string;
+  // The channel followed when it is not on the list any more, a pull
+  // request merged or closed. Nothing downloads until another is picked.
+  gone: string;
+  // What became of the pull request in gone, as the channel list says:
+  // merged, closed, or empty when the list does not say.
+  ended: "" | "merged" | "closed";
+  // The newest commit of the channel followed when its build has not come
+  // yet, empty when the build is the newest.
+  building: string;
+  phase: "" | "checking" | "current" | "gone" | "downloading" | "ready" | "failed" | "unstarted";
+  next: string;
+  nextName: string;
+  nextCommit: string;
+  // When the last check ended, whatever it found. Go's zero time before
+  // the first.
+  checked: string;
+  written: number;
+  total: number;
+  // What went wrong in a person's words, with what to do, and what the
+  // system said, as it said it, for a report. Issue #417.
+  problem: string;
+  detail: string;
+}
+
+export function onUpdates(fn: (u: UpdateState) => void): () => void {
+  return Events.On("updates", (ev) => fn(ev.data as UpdateState));
+}
+
+// Check for Updates in the app menu, which opens the settings where the
+// answer is shown.
+export function onShowUpdates(fn: () => void): () => void {
+  return Events.On("show-updates", () => fn());
+}

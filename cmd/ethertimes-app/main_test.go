@@ -1,0 +1,160 @@
+package main
+
+import (
+	"encoding/json"
+	"flag"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/spf13/afero"
+
+	"ethertimes/internal/hangdump"
+	"ethertimes/internal/keys"
+	istore "ethertimes/internal/store"
+)
+
+// memoryStore is a store in memory, for a test that reads and writes the
+// app's folder and is not about the disk.
+func memoryStore() *store {
+	st, err := openStoreIn(afero.NewMemMapFs(), "/app")
+	if err != nil {
+		panic(err)
+	}
+	return st
+}
+
+// The models the settings name are kept in ethertimes.json, and a key the
+// settings do not have is refused rather than dropped.
+func TestTheModelsTheSettingsNameAreKept(t *testing.T) {
+	st := memoryStore()
+	changed := 0
+	st.changed = func() { changed++ }
+	s := &EtherTimes{store: st}
+	if err := s.SaveSettings(map[string]json.RawMessage{"llmModel": json.RawMessage(`"/m/a.gguf"`)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveSettings(map[string]json.RawMessage{"asrModel": json.RawMessage(`"/m/speech"`)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.GetSettings(); got != (Settings{LLMModel: "/m/a.gguf", ASRModel: "/m/speech"}) {
+		t.Fatalf("the settings are %+v", got)
+	}
+	if changed != 2 {
+		t.Fatalf("the models to keep were asked for %d times, want 2", changed)
+	}
+	if err := s.SaveSettings(map[string]json.RawMessage{"planner": json.RawMessage(`"api"`)}); err == nil {
+		t.Fatal("a setting the app does not have was saved")
+	}
+	again, err := openStoreIn(st.files, "/app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := again.Settings(); got.LLMModel != "/m/a.gguf" || got.ASRModel != "/m/speech" {
+		t.Fatalf("read back, the settings are %+v", got)
+	}
+}
+
+// Settings shows the five keys and whether each is saved, never a key
+// itself, and saves and removes them.
+func TestSettingsSavesAndRemovesTheFiveKeys(t *testing.T) {
+	for _, a := range keys.All {
+		t.Setenv(a.Env, "")
+	}
+	s := &EtherTimes{store: memoryStore()}
+	if got := s.Keys(); len(got) != len(keys.All) {
+		t.Fatalf("Settings shows %d keys, want %d", len(got), len(keys.All))
+	}
+	if err := s.SaveKey("exa", "exa-secret"); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range s.Keys() {
+		if k.Saved != (k.Kind == keys.Exa) {
+			t.Errorf("%s says saved %v", k.Kind, k.Saved)
+		}
+	}
+	raw, err := json.Marshal(s.Keys())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "exa-secret") {
+		t.Fatal("what Settings is told holds the key")
+	}
+	if err := s.SaveKey("nobody", "x"); err == nil {
+		t.Fatal("a key the app does not have was saved")
+	}
+	if err := s.RemoveKey("exa"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RemoveKey("exa"); err != nil {
+		t.Fatalf("removing a key that is gone: %v", err)
+	}
+	for _, k := range s.Keys() {
+		if k.Saved {
+			t.Errorf("%s is still saved", k.Kind)
+		}
+	}
+}
+
+// The settings of the brief and the budgets are checked and saved, and
+// several changes at once all land.
+func TestEditorSettingsAndBudgetsFromSeveralGoroutines(t *testing.T) {
+	s := &EtherTimes{store: memoryStore()}
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			_ = s.SetEditorSetting(istore.SendTime, json.RawMessage(`"07:30"`))
+			_ = s.EditorSettings()
+			_ = s.Budgets()
+		})
+	}
+	wg.Wait()
+	var found bool
+	for _, set := range s.EditorSettings() {
+		if set.Key == istore.SendTime {
+			found = string(set.Value) == `"07:30"`
+		}
+	}
+	if !found {
+		t.Fatal("the send time did not land")
+	}
+	if err := s.SetEditorSetting(istore.SendTime, json.RawMessage(`"25:00"`)); err == nil {
+		t.Fatal("a time that is no time was saved")
+	}
+	if len(s.Budgets()) != 2 {
+		t.Fatalf("there are %d budgets, want X and Exa", len(s.Budgets()))
+	}
+}
+
+// The app's folder is called after the app, where the spec puts it.
+func TestTheAppsFolderIsCalledAfterTheApp(t *testing.T) {
+	if got := filepath.Base(appFolder()); got != "The Ether Times" {
+		t.Fatalf("the app's folder is %q", got)
+	}
+	if _, err := os.UserConfigDir(); err != nil {
+		t.Skip("this machine has no folder for settings")
+	}
+}
+
+// updaterHelper is what Wails' updater sets in the copy of the app's own
+// program it starts on a restart, see updating.Restart.
+const updaterHelper = "WAILS_UPDATER_HELPER"
+
+func TestMain(m *testing.M) {
+	// A restart hands over to a copy of the app's own program started as
+	// the updater's helper. The app answers that in application.New, but
+	// in a test the program is the test binary, which ran every test
+	// again and could start copies of its own. A copy started as the
+	// helper leaves at once, before any test.
+	if os.Getenv(updaterHelper) == "1" {
+		os.Exit(0)
+	}
+	// A test that hangs leaves what every goroutine was doing in the log.
+	flag.Parse()
+	stop := hangdump.BeforeTimeout()
+	code := m.Run()
+	stop()
+	os.Exit(code)
+}

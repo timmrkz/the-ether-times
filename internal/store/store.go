@@ -1,0 +1,197 @@
+// Package store keeps everything the app knows in plain files in the
+// app's folder, ~/Library/Application Support/The Ether Times on a Mac.
+// There is no database.
+//
+//   - ethertimes.json holds the settings, the sources and what each paid
+//     API spent this month. It is small and written whole on every change.
+//   - briefs/<id>/brief.json holds one brief with its items, stories and
+//     simulations, see briefs.go. A few hundred posts a day would make
+//     every save of one file slow, so each brief has a file of its own.
+//   - decisions.jsonl is the decision log, one line per act, only ever
+//     appended to, see decisions.go.
+//
+// Every file but the log is written to a new file beside it that then
+// takes the old one's place, so a crash in the middle of a write leaves
+// the last good file behind.
+//
+// It is safe to use from several goroutines. Read and Update hand out the
+// data under one lock, and nothing handed out may be kept after they
+// return.
+package store
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/spf13/afero"
+
+	"ethertimes/engine/fileio"
+)
+
+// Version is the shape of the files. A file of a newer version is not
+// opened, so an older build never writes over what a newer one kept.
+const Version = 1
+
+// FileName is the app's main file in its folder.
+const FileName = "ethertimes.json"
+
+// Data is what the main file holds.
+type Data struct {
+	Version int `json:"version"`
+	// Settings holds the settings changed from their defaults, see
+	// settings.go.
+	Settings map[string]SettingValue `json:"settings"`
+	// Sources are where collections read from, see sources.go.
+	Sources []*Source `json:"sources"`
+	// Spent is what each paid API spent in the month it names, see
+	// budgets.go.
+	Spent map[string]Spend `json:"spent"`
+	// LanguageModel is the model picked in Settings, downloaded or not.
+	// Empty until Tim picks one, and then the app takes the first it has.
+	LanguageModel string `json:"language_model,omitempty"`
+	// SpeechModel is the folder of the speech model Dictate hears with,
+	// named by hand. Empty is the one in the models folder.
+	SpeechModel string `json:"speech_model,omitempty"`
+	// LastID is the last id handed out, see NewID.
+	LastID int64 `json:"last_id"`
+}
+
+// SettingValue is a setting Tim changed, and when.
+type SettingValue struct {
+	Value     json.RawMessage `json:"value"`
+	UpdatedAt time.Time       `json:"updated_at"`
+}
+
+// Store is the app's folder, open.
+type Store struct {
+	// files is the disk in the app, memory in a test.
+	files     afero.Fs
+	dir, path string
+	mu        sync.Mutex
+	data      *Data
+	now       func() time.Time
+	// briefs keeps one writer at a time on the brief files, see briefs.go.
+	briefs sync.Mutex
+	// log is the decision log, see decisions.go.
+	log *Log
+}
+
+// Open reads the app's folder dir on files, or starts a new one there.
+// now is the clock, nil for the real one.
+func Open(files afero.Fs, dir string, now func() time.Time) (*Store, error) {
+	if now == nil {
+		now = time.Now
+	}
+	if err := files.MkdirAll(filepath.Join(dir, BriefsDir), 0o700); err != nil {
+		return nil, err
+	}
+	s := &Store{files: files, dir: dir, path: filepath.Join(dir, FileName), now: now}
+	raw, err := afero.ReadFile(files, s.path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		s.data = &Data{Version: Version}
+	case err != nil:
+		return nil, err
+	default:
+		d := &Data{}
+		if err := json.Unmarshal(raw, d); err != nil {
+			return nil, fmt.Errorf("%s cannot be read: %w", s.path, err)
+		}
+		if d.Version > Version {
+			return nil, fmt.Errorf("%s was written by a newer The Ether Times, version %d. Update the app", s.path, d.Version)
+		}
+		s.data = d
+	}
+	s.data.fill()
+	s.log = &Log{files: files, path: filepath.Join(dir, DecisionsName), now: now}
+	return s, nil
+}
+
+// fill gives every map and list a value, so the file always says {} and
+// [] rather than null, and code never meets a nil map.
+func (d *Data) fill() {
+	d.Version = Version
+	if d.Settings == nil {
+		d.Settings = map[string]SettingValue{}
+	}
+	if d.Sources == nil {
+		d.Sources = []*Source{}
+	}
+	if d.Spent == nil {
+		d.Spent = map[string]Spend{}
+	}
+}
+
+// Dir is the app's folder.
+func (s *Store) Dir() string { return s.dir }
+
+// Path is where the main file is.
+func (s *Store) Path() string { return s.path }
+
+// Now is the store's clock.
+func (s *Store) Now() time.Time { return s.now() }
+
+// Decisions is the decision log.
+func (s *Store) Decisions() *Log { return s.log }
+
+// Read hands the data to fn under the lock. fn must not change it.
+func (s *Store) Read(fn func(d *Data)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	fn(s.data)
+}
+
+// Update hands the data to fn under the lock and writes it when fn
+// returns nil. When fn fails, or the write does, the data in memory is put
+// back as it was, so memory and the file never disagree.
+func (s *Store) Update(fn func(d *Data) error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.update(fn)
+}
+
+// update is Update with the lock held.
+func (s *Store) update(fn func(d *Data) error) error {
+	before, err := json.Marshal(s.data)
+	if err != nil {
+		return err
+	}
+	undo := func() {
+		d := &Data{}
+		if json.Unmarshal(before, d) == nil {
+			d.fill()
+			s.data = d
+		}
+	}
+	if err := fn(s.data); err != nil {
+		undo()
+		return err
+	}
+	if err := write(s.files, s.path, s.data); err != nil {
+		undo()
+		return err
+	}
+	return nil
+}
+
+// write puts v, indented, in a new file beside the one at path, then
+// moves it into place, which on one disk is all or nothing. The file is
+// readable by its owner only, as a temporary file is made.
+func write(files afero.Fs, path string, v any) error {
+	body, err := json.MarshalIndent(v, "", "\t")
+	if err != nil {
+		return err
+	}
+	return fileio.WriteAtomic(files, path, append(body, '\n'))
+}
+
+// NewID gives the next id.
+func (d *Data) NewID() int64 {
+	d.LastID++
+	return d.LastID
+}

@@ -1,0 +1,630 @@
+<script lang="ts">
+  import { onMount, untrack } from "svelte";
+  import { api, onAcknowledgements, onUndo, onShowUpdates, onQuit } from "./lib/api";
+  import { nav, shell } from "./lib/state.svelte";
+  import { railDot, standing, updates } from "./lib/updates.svelte";
+  import { models } from "./lib/downloads.svelte";
+  import Icon from "./components/Icon.svelte";
+  import Bar from "./components/Bar.svelte";
+  import { titleBar } from "./lib/chrome.svelte";
+  import Toasts from "./components/Toasts.svelte";
+  import { reporting } from "./lib/reporting.svelte";
+  import Today from "./screens/Today.svelte";
+  import Briefs from "./screens/Briefs.svelte";
+  import Sources from "./screens/Sources.svelte";
+  import SettingsScreen from "./screens/Settings.svelte";
+  import Acknowledgements from "./screens/Acknowledgements.svelte";
+  import UpdatesScreen from "./screens/Updates.svelte";
+  import { said } from "./lib/said";
+  import { typing } from "./lib/keys";
+  import { briefDate } from "./lib/day";
+  import { followTheme } from "./lib/theme";
+
+  // The sidebar is a rail until the pointer reaches it, and stays open when
+  // it is pinned. Open, it lies over the workspace rather than pushing it,
+  // so the page never changes size while you reach for another.
+  let near = $state(false);
+  // The sort list and a video's menu lie over the app, outside the
+  // sidebar, so moving onto one is leaving the sidebar as far as the
+  // pointer can tell, and so is the keyboard going into it. The sidebar
+  // stays open while one of its own is. They are counted, not a yes or
+  // no: a video's menu opened while another's is open may hear itself open
+  // before the other hears itself close, and a yes and no let the second
+  // close the sidebar under the menu that was opening, which Tim saw as
+  // the menu squeezed into the rail.
+  let holding = $state(false);
+  let holds = 0;
+  const open = $derived(shell.pinned || near || holding);
+  let aside = $state<HTMLElement>();
+
+  // What opened or closed the sidebar last, for the log, so a report
+  // says what did it.
+  let why = "";
+  function reach(to: boolean, cause: string) {
+    if (near === to) return;
+    why = cause;
+    near = to;
+  }
+
+  // What the sidebar knew of the pointer is out of date once its list
+  // closes: while the list was open the pointer was on the list, not on
+  // the sidebar. Falling back on that closed the sidebar the moment Escape
+  // or a click shut the list. So it stays open and asks the next move of
+  // the pointer where it really is, and only a move outside closes it.
+  let asking = false;
+
+  function hold(isOpen: boolean) {
+    holds = Math.max(0, holds + (isOpen ? 1 : -1));
+    holding = holds > 0;
+    if (!holding) {
+      reach(true, "its list closed");
+      asking = true;
+    }
+  }
+
+  // Another window taking the focus takes the pointer with it, the report
+  // window above all, which Bugs opens. The app's window hears nothing of
+  // the pointer going, so the sidebar it was on stayed open until Tim
+  // clicked back in and moved. It closes when the app's window loses the
+  // focus, and the next move of the pointer, once it is back, says where
+  // the pointer is.
+  function away() {
+    if (holding) return;
+    reach(false, "the app lost the focus");
+    asking = true;
+  }
+
+  // Only the keyboard going into the sidebar opens it. Focus that comes
+  // back to the button last clicked, when the app's window has the focus
+  // again, is not the person reaching for the sidebar.
+  function focusIn(e: FocusEvent) {
+    if ((e.target as Element).matches?.(":focus-visible")) reach(true, "the keyboard went into it");
+  }
+
+  // The sidebar opens when the hand moves the pointer onto it, and for
+  // nothing else. Tim had the pointer on the sidebar, swiped up for
+  // Mission Control, and saw it open and close over and over until he
+  // clicked back into the app. WebKit hands on every mouse entered and
+  // exited macOS sends as a move of the pointer, and a sidebar that opens
+  // and closes under a still pointer can have the system send another, so
+  // the sidebar answered itself. Those moves move nothing: they land
+  // where the move before them did. A move is the hand's when it lands
+  // somewhere else, which every engine can tell. The movement a move
+  // reports cannot be relied on for it: the moves of Playwright's WebKit
+  // report none, and the sidebar never opened there (#380). MDN gives the
+  // same advice. Only the very first move is taken as it comes, since
+  // the pointer had no place before it to have moved from. And the sidebar
+  // only answers the pointer while the app is in front, the way the Mac's
+  // own windows do: a move while another app is in front is not taken
+  // in at all, or the sidebar took the pointer for already there and
+  // stayed a rail when the app came back to the front. WebKit hands the
+  // app such moves only on a Mac that shows scroll bars always, see
+  // trackingAreaOptions in WebKit's WebViewImpl.mm. Where the pointer was
+  // at its last real move, so it opens on the way in and not again while
+  // it stays, and closes on the way out.
+  let inside = false;
+  let moved = false;
+  let lastAt = [0, 0];
+  function pointerMoved(e: PointerEvent) {
+    if (moved && e.clientX === lastAt[0] && e.clientY === lastAt[1]) return;
+    if (!document.hasFocus()) return;
+    moved = true;
+    lastAt = [e.clientX, e.clientY];
+    const now = !!aside?.contains(e.target as Node);
+    const came = now && !inside;
+    const went = !now && inside;
+    inside = now;
+    if (holding) return;
+    if (asking) {
+      asking = false;
+      reach(now, now ? "the pointer is on it" : "the pointer is away from it");
+    } else if (came) reach(true, "the pointer moved onto it");
+    else if (went) reach(false, "the pointer moved off it");
+  }
+
+  // The sidebar closes by the rule that opens it: a move of the hand that
+  // ends outside it, above, or the pointer leaving the app altogether,
+  // which is a leave to nothing. A leave to somewhere in the app with no
+  // move is no hand: WebKit sends one when what lies under a still
+  // pointer changes, and Tim's logs showed the sidebar opened by the
+  // pointer closing again within 100 ms one time in three, #540. A leave
+  // made by the hand comes with its move, which closes the sidebar in the
+  // same task. A leave at a point outside the app is leaving it too,
+  // whatever WebKit names as what the pointer went to.
+  function pointerLeft(e: PointerEvent) {
+    const out = e.clientX < 0 || e.clientY < 0 || e.clientX >= innerWidth || e.clientY >= innerHeight;
+    if (e.relatedTarget && !out) return;
+    inside = false;
+    reach(false, "the pointer left the app");
+  }
+
+  // Escape closes one thing at a time, the way a menu on the Mac does: the
+  // list first, and the sidebar that hovering opened only on the next press.
+  // Read before the list hears it, so the press that closes the list is not
+  // also the press that closes the sidebar. A field being typed in is a
+  // layer too: the press lets go of it, see escapeLetsGo.
+  function escape(e: KeyboardEvent) {
+    if (e.key !== "Escape" || holding || shell.pinned || !near || typing()) return;
+    reach(false, "Escape");
+    asking = false;
+  }
+
+  // The button keeps the sidebar open or lets it go, the one thing hover
+  // cannot do, so it acts on the pin and not on whether the sidebar is
+  // open. Not kept, a click keeps it, whether hovering opened it or it was
+  // a rail. Kept, a click closes it at once, even with the pointer still
+  // on it, and hover opens it again once the pointer has left and come
+  // back. Tim clicked it on a sidebar hovering opened, to keep it, and it
+  // closed.
+  function toggleBar() {
+    const keep = !shell.pinned;
+    if (keep && open) said("sidebar: kept open, its button pinned it");
+    else why = keep ? "its button pinned it" : "its button closed it";
+    shell.set(keep);
+    if (!keep) near = false;
+  }
+
+  // Every time the sidebar opens or closes, and what did it, so a report
+  // shows a sidebar that went back and forth and why.
+  let wasOpen: boolean | null = null;
+  $effect(() => {
+    const now = open;
+    untrack(() => {
+      if (wasOpen !== null && wasOpen !== now) said(`sidebar: ${now ? "opened" : "closed"}, ${why || "pinned"}`);
+      wasOpen = now;
+      why = "";
+    });
+  });
+
+  // The title bar says only the date the brief goes out, see the spec's
+  // Today, read again each minute so it turns over at midnight.
+  let now = $state(new Date());
+  const title = $derived(briefDate(now));
+
+  // The pages at the top of the sidebar, in the order of the day's work.
+  const pages = [
+    { name: "today", label: "Today", title: "Today, the stories of the day and the brief they make" },
+    { name: "briefs", label: "Briefs", title: "Briefs, every brief that went out" },
+    { name: "sources", label: "Sources", title: "Sources, where the news is read from" },
+  ] as const;
+
+  // Where the app's updates stand, which the rail marks on Updates with
+  // the dot the Updates page's own mark makes, issue #406. See
+  // docs/UPDATES.md.
+  const update = $derived(updates.shown);
+  const updateDot = $derived(railDot(update));
+  const updateStanding = $derived(standing(update));
+  const updateReady = $derived(update?.phase === "ready");
+  // Cmd+Q heard: the app dims at once and says what happens next. See
+  // quit.go for why the first press only asks while work runs.
+  let leaving = $state<"ask" | "going" | null>(null);
+  const quitKey = /Mac/.test(navigator.userAgent) ? "⌘Q" : "Ctrl+Q";
+  // The question taken away, with Escape or a click. The Go side hears it
+  // too, so the next Cmd+Q asks again: the question went from the screen
+  // and the press still counted, so the next one quit on what looked like
+  // the first press.
+  function stayOpen() {
+    if (leaving !== "ask") return;
+    leaving = null;
+    api.stayOpen().catch(() => {});
+  }
+
+  // A pointer that lands anywhere else takes the keyboard with it. Clicking
+  // the arrows of a number field leaves that field holding the keyboard, and
+  // then the space bar types into it instead of playing the clip, however
+  // much else you did in between.
+  function handOverFocus(event: PointerEvent) {
+    const on = document.activeElement as HTMLElement | null;
+    if (!on || on === document.body) return;
+    if (event.target instanceof Node && on.contains(event.target)) return;
+    on.blur();
+  }
+
+  // A button pressed with the pointer does not keep the keyboard, the way
+  // a button on the Mac does not. WebKit on the Mac gives it none, and
+  // Chromium, on Windows and in the preview, does, and then Enter, which
+  // opens the word at the playhead, pressed the button again instead: a
+  // click on Highlight, then Enter, switched the highlight back on. A
+  // button pressed with the keyboard keeps it, and so does one that opens
+  // a list, which hands the keyboard on to the list itself.
+  function letButtonGo(event: MouseEvent) {
+    if (event.detail === 0) return;
+    const button = (event.target as Element | null)?.closest?.("button");
+    if (!button || button !== document.activeElement) return;
+    if (button.hasAttribute("aria-haspopup")) return;
+    button.blur();
+  }
+
+
+  onMount(() => {
+    const noChrome = titleBar.follow("app");
+    const noTheme = followTheme();
+    const tick = setInterval(() => (now = new Date()), 60_000);
+    const noAcknowledgements = onAcknowledgements(() => nav.go({ name: "acknowledgements" }));
+    // Undo and Redo in the Edit menu. A field being typed in answers them
+    // itself, or Cmd+Z in it would do nothing. The pages that save at once
+    // will take them over, see the spec's decision log.
+    const noUndo = onUndo((what) => {
+      if (typing()) document.execCommand(what);
+    });
+    // Bugs is lit while the report window is open, see bugs.go.
+    const noReport = reporting.listen();
+    // Where updates stand, heard from the start for the dot on Updates and
+    // kept for the Updates page, see lib/updates.svelte.ts.
+    const noUpdates = updates.listen();
+    // The models and their downloads, heard from the start, so Settings
+    // opened during a download picks it up, see lib/downloads.svelte.ts.
+    const noModels = models.listen();
+    // Check for Updates in the app menu shows the answer where it is kept.
+    const noShowUpdates = onShowUpdates(() => nav.go({ name: "updates" }));
+    // The question lasts as long as the Go side waits for the second
+    // press, quitAgain in quit.go.
+    let asked: ReturnType<typeof setTimeout> | undefined;
+    const dismiss = (e: KeyboardEvent) => {
+      if (e.key === "Escape") stayOpen();
+    };
+    window.addEventListener("keydown", dismiss);
+    const noQuit = onQuit((what) => {
+      clearTimeout(asked);
+      leaving = what;
+      if (what === "ask") asked = setTimeout(() => (leaving = null), 3000);
+    });
+    window.addEventListener("pointerdown", handOverFocus);
+    window.addEventListener("click", letButtonGo);
+    return () => {
+      clearTimeout(asked);
+      clearInterval(tick);
+      window.removeEventListener("keydown", dismiss);
+      noQuit();
+      window.removeEventListener("pointerdown", handOverFocus);
+      window.removeEventListener("click", letButtonGo);
+      noChrome();
+      noTheme();
+      noAcknowledgements();
+      noReport();
+      noUndo();
+      noUpdates();
+      noModels();
+      noShowUpdates();
+    };
+  });
+</script>
+
+<svelte:window onpointermove={pointerMoved} onkeydowncapture={escape} onblur={away} />
+
+<div class="shell" style={titleBar.style}>
+  <Bar {title} />
+
+  <div class="body">
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <aside
+    bind:this={aside}
+    class:open
+    onpointerleave={pointerLeft}
+    onfocusin={focusIn}
+    onfocusout={() => reach(false, "the keyboard left it")}
+  >
+    <div class="head row">
+      <button
+        class="quiet glyph"
+        onclick={toggleBar}
+        aria-pressed={shell.pinned}
+        title={shell.pinned ? "Close the sidebar" : "Keep the sidebar open"}
+      >
+        <Icon name={shell.pinned ? "sidebar-close" : "sidebar-keep"} />
+      </button>
+      <h2 class="masthead">The Ether Times</h2>
+    </div>
+    <!-- The three pages of the daily work, at the top. -->
+    <nav class="pages">
+      {#each pages as page (page.name)}
+        <button
+          class="quiet nav"
+          class:current={nav.view.name === page.name}
+          onclick={() => nav.go({ name: page.name })}
+          title={page.title}
+        >
+          <Icon name={page.name} />
+          <span class="label">{page.label}</span>
+        </button>
+      {/each}
+    </nav>
+    <div class="foot">
+      <button
+        class="quiet nav"
+        class:current={nav.view.name === "settings"}
+        onclick={() => nav.go({ name: "settings" })}
+        title="Settings"
+      >
+        <Icon name="sliders" />
+        <span class="label">Settings</span>
+      </button>
+      <!-- Report a Problem, in a window of its own, one at a time, so a
+           person can talk about a problem while going through it here.
+           Lit while that window is open. -->
+      <button class="quiet nav bugs" class:current={reporting.open} onclick={() => api.openReport("bugs").catch(() => {})} title="Report a problem">
+        <Icon name="report" />
+        <span class="label">Bugs</span>
+      </button>
+      <!-- The build that is running, which is also the way to its updates.
+           It says which build this is, so a report from testing always
+           names what was tested. -->
+      <button
+        class="quiet nav"
+        class:current={nav.view.name === "updates"}
+        onclick={() => nav.go({ name: "updates" })}
+        title={updateReady
+          ? `Updates. ${update?.nextName || update?.next} is ready, relaunch to finish updating`
+          : updateDot
+            ? `Updates. This is ${update?.version ?? "the app"}. ${updateStanding.head}. ${updateStanding.more}`.trim()
+            : `Updates. This is ${update?.version ?? "the app"}`}
+      >
+        <span class="mark">
+          <Icon name="update" />
+          <!-- Whatever the Updates page marks, the rail marks too, with a
+               dot, in the colour the page wears it in. Up to date is no
+               dot. -->
+          {#if updateDot}<span class="dot {updateDot}"></span>{/if}
+        </span>
+        <span class="label">Updates</span>
+        <span class="label muted small num build">{update?.version ?? ""}</span>
+      </button>
+    </div>
+  </aside>
+
+  <main>
+    {#if nav.view.name === "today"}
+      <Today />
+    {:else if nav.view.name === "briefs"}
+      <Briefs />
+    {:else if nav.view.name === "sources"}
+      <Sources />
+    {:else if nav.view.name === "updates"}
+      <UpdatesScreen />
+    {:else if nav.view.name === "settings"}
+      <SettingsScreen />
+    {:else if nav.view.name === "acknowledgements"}
+      <Acknowledgements />
+    {/if}
+  </main>
+  </div>
+
+  {#if leaving}
+    <!-- Over everything, the moment the key is heard. A click or Escape
+         takes the question away, the same as waiting does. -->
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div
+      class="leaving"
+      role="status"
+      onpointerdown={stayOpen}
+    >
+      <p>{leaving === "ask" ? `Press ${quitKey} again to quit` : "Quitting"}</p>
+    </div>
+  {/if}
+
+  <!-- What went wrong with nothing on screen about it, over the app. -->
+  <Toasts />
+</div>
+
+<style>
+  /* Cmd+Q heard. The dim is the one a box over the workspace brings,
+     Confirm.svelte, so the app looks the same whenever it is waiting on
+     an answer. The words are the size of a box's title. */
+  .leaving {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: grid;
+    place-items: center;
+    background: var(--backdrop);
+  }
+
+  /* The words on a ground of their own, the way macOS shows the volume,
+     because the dim alone leaves them over the page. No line round it and
+     nothing to press: a box over the page is Confirm.svelte, and it only
+     asks about what cannot be taken back. */
+  .leaving p {
+    margin: 0;
+    padding: 12px 20px;
+    border-radius: var(--radius-m);
+    background: var(--ink-0);
+    font-size: var(--size-l);
+    font-weight: 600;
+  }
+
+  /* The rail keeps its own column, so nothing of the page ever hides
+     under it. The sidebar grows over the page from there. */
+  .shell {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
+  .body {
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--rail) 1fr;
+    flex: 1;
+    min-height: 0;
+  }
+
+  aside {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 10;
+    width: var(--rail);
+    display: flex;
+    flex-direction: column;
+    background: var(--ink-1);
+    /* The line at the edge is drawn inside rather than as a border, so the
+       rail is 44px of room for the icons and not 43. That way an icon and
+       its highlight sit on whole pixels in the middle of the rail. */
+    box-shadow: inset -1px 0 var(--line);
+    min-height: 0;
+    overflow: hidden;
+    transition: width 0.14s ease;
+  }
+
+  /* As wide as the longest of its rows needs, the masthead, and no
+     wider. */
+  aside.open {
+    width: var(--sidebar-w);
+    box-shadow:
+      inset -1px 0 var(--line),
+      8px 0 24px rgba(0, 0, 0, 0.45);
+    /* The shadow falls on the workspace to the right and nowhere else. Its
+       blur reached up over the title bar too, which Tim saw as a shadow
+       cast on the bar the sidebar hangs from. Only the right side is let
+       out, as far as the blur goes. */
+    clip-path: inset(0 -40px 0 0);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    aside {
+      transition: none;
+    }
+  }
+
+  /* What there is no room for on the rail waits until the sidebar opens.
+     An icon on the rail has to be exactly where its row is when the
+     sidebar opens, or the sidebar opens and moves it out from under the
+     pointer that came for it. So a row keeps its height and only its
+     words go. */
+  aside:not(.open) h2,
+  aside:not(.open) .label {
+    display: none;
+  }
+
+  /* The sidebar slides open, so for as long as it moves its contents are
+     narrower than the room they will have. Nothing in it may reflow on the
+     way, or a line wraps, a row grows and the icons jump out from under the
+     pointer that came for them. Every line in the sidebar stays one line and
+     what does not fit yet is clipped by the sidebar. */
+  .head h2,
+  .nav .label {
+    white-space: nowrap;
+  }
+
+  .nav .label {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  /* Never squeezed by the rail, or the glyph would sit somewhere else on
+     the rail than it does when the sidebar is open. */
+  .glyph {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 36px;
+    padding: 0;
+    color: var(--muted);
+  }
+
+  .glyph:hover:not(:disabled) {
+    color: var(--text);
+  }
+
+  /* 4px each side of a 36px box leaves the icon in the middle of the rail,
+     and the same box holds the rows in the foot. */
+  .head {
+    justify-content: space-between;
+    padding: 8px 12px 8px 4px;
+  }
+
+  /* The masthead, in the face of the headlines, see the spec's Type. */
+  h2.masthead {
+    font-family: var(--serif);
+    font-size: var(--size-l);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  /* The pages of the day's work, at the top, one row each, the rows of
+     the foot, so the rail is one column of icons. What is left of the
+     height lies between them and the foot. */
+  .pages {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    padding: 0 4px;
+    flex: 1;
+    min-height: 0;
+  }
+
+  /* The page on screen, lit the way a chosen row is everywhere. */
+  .nav.current {
+    background: var(--ink-3);
+  }
+
+  .small {
+    font-size: var(--size-s);
+  }
+
+  .foot {
+    border-top: 1px solid var(--line);
+    padding: 8px 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+  }
+
+  /* The icon of a foot row sits where the sidebar glyph at the head sits,
+     so the rail is one column of icons and every one of them is in the
+     same place when the sidebar opens over it. */
+  .nav {
+    text-align: left;
+    display: flex;
+    align-items: center;
+    /* 9px and the button's own 1px border put the icon where the glyph at
+       the head has it, in the middle of the rail. */
+    gap: 8px;
+    padding: 0 9px;
+  }
+
+  .nav .label {
+    flex: 1;
+  }
+
+  .mark {
+    position: relative;
+    display: flex;
+    flex: none;
+  }
+
+  /* The dot on Updates, in the corner of its icon, whatever its colour. */
+  .mark .dot {
+    position: absolute;
+    top: -2px;
+    right: -3px;
+    width: 7px;
+    height: 7px;
+  }
+
+  /* The build stands at the far end of its row, where a count stands in
+     a list, and whole: it names what is being tested, so it keeps its own
+     width and Updates has what is left. Shared out evenly, the two had
+     half the row each, and 0.3.0-pr29.db33a28 lost its last letters. */
+  .nav .build {
+    flex: none;
+    margin-left: auto;
+  }
+
+  /* The sidebar is out of the flow, so the page has to be told to stay
+     in the second column and leave the rail alone. */
+  main {
+    position: relative;
+    grid-column: 2;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+
+</style>

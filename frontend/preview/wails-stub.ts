@@ -1,0 +1,605 @@
+// Stands in for the Wails runtime so the interface can be looked at in a
+// plain browser. Only for taking a picture of the layout and for the
+// preview's own tests. It answers the calls the interface makes the way
+// the Go side does, with made-up data and no disk.
+//
+// The page takes a few switches in its address:
+//   ?mac        the title bar and its buttons where macOS puts them
+//   ?full       the app fullscreen
+//   ?linux      the platform says linux
+//   ?keys       every key saved
+//   ?downloads  a download of each kind running
+//   ?pictures=N a report that starts with N pictures attached
+//   ?deaf       a microphone that hears nothing
+// and those of the updates, see below.
+import noticeList from "../../notices/notices.json";
+
+const noticeTexts = import.meta.glob("../../notices/texts/*.txt", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+}) as Record<string, string>;
+
+// A call that throws fails the way a call to Go that returned an error
+// does.
+export const Call = {
+  ByName(name: string, ...args: unknown[]): Promise<unknown> {
+    const method = name.split(".").pop() ?? "";
+    try {
+      return Promise.resolve(Answers.ByName(method, ...args));
+    } catch (e) {
+      return Promise.reject(e);
+    }
+  },
+};
+
+// The models, the way models.go tells them.
+const fits = { state: "ok", says: "ready" };
+const speechModels = () => [
+  {
+    name: "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
+    title: "Parakeet TDT 0.6B v3",
+    about: "NVIDIA's recogniser, quantised. Fast on any machine and accurate on speech.",
+    maker: "NVIDIA",
+    languages: "25 European languages, English among them",
+    download: 487170055,
+    unpacked: 671239000,
+    url: "https://github.com/k2-fsa/sherpa-onnx/releases",
+    recommended: true,
+    installed: installed.has("parakeet"),
+    inUse: installed.has("parakeet"),
+    standing: installed.has("parakeet") ? fits : { state: "warn", says: "fetch" },
+  },
+];
+const languageModel = (name: string, title: string, maker: string, download: number, needs: number, fit: string, recommended: boolean) => ({
+  name,
+  title,
+  maker,
+  about: `${maker}'s model, quantised to four bits.`,
+  download,
+  needs,
+  url: "https://huggingface.co/",
+  installed: installed.has(name),
+  fit,
+  recommended,
+  inUse: languageInUse === name,
+  standing: languageInUse === name ? fits : { state: "warn", says: "fetch" },
+});
+const languageModels = () => [
+  languageModel("qwen3.6-35b-a3b", "Qwen3.6 35B A3B", "Alibaba", 21.2e9, 24.1e9, "tight", false),
+  languageModel("gemma-4-26b-a4b", "Gemma 4 26B A4B", "Google", 16.8e9, 19.5e9, "fits", true),
+  languageModel("qwen3-14b", "Qwen3 14B", "Alibaba", 9.0e9, 11.2e9, "fits", false),
+  languageModel("gemma-4-12b", "Gemma 4 12B", "Google", 7.3e9, 9.1e9, "fits", false),
+  languageModel("ministral-3-8b", "Ministral 3 8B", "Mistral AI", 5.2e9, 6.8e9, "fits", false),
+];
+const installed = new Set<string>(["parakeet", "gemma-4-26b-a4b"]);
+let languageInUse = "gemma-4-26b-a4b";
+type StubDownload = { kind: "speech" | "language"; name: string; state: string; fraction: number; remaining: number; error?: string };
+const downloads: StubDownload[] = [];
+const modelsListeners = new Set<(ev: unknown) => void>();
+const modelsNow = () => ({
+  speech: speechModels(),
+  language: languageModels(),
+  memory: 32 * 2 ** 30,
+  hasServer: true,
+  downloads: downloads.map((d) => ({ ...d })),
+  modelsDir: "/Users/tim/.ethertimes/models",
+  home: "/Users/tim",
+});
+const modelsSend = () => modelsListeners.forEach((fn) => fn({ data: modelsNow() }));
+// A download runs over three seconds and installs its model, the way
+// models.go tells it, about once a second.
+const downloadTimers = new Map<string, ReturnType<typeof setInterval>>();
+function startDownload(kind: "speech" | "language", name: string) {
+  if (downloads.some((d) => d.kind === kind && d.state === "running")) throw new Error(`a ${kind} model is already on its way`);
+  const d: StubDownload = { kind, name, state: "running", fraction: 0, remaining: 3 };
+  downloads.splice(0, downloads.length, ...downloads.filter((o) => o.kind !== kind), d);
+  modelsSend();
+  downloadTimers.set(
+    kind,
+    setInterval(() => {
+      d.fraction = Math.min(1, d.fraction + 1 / 3);
+      d.remaining = Math.max(0, d.remaining - 1);
+      if (d.fraction >= 1) {
+        clearInterval(downloadTimers.get(kind));
+        downloads.splice(downloads.indexOf(d), 1);
+        installed.add(name);
+      }
+      modelsSend();
+    }, 1000),
+  );
+}
+if (location.search.includes("downloads")) {
+  installed.delete("parakeet");
+  startDownload("speech", "parakeet");
+  startDownload("language", "qwen3-14b");
+}
+
+// The five keys, see internal/keys. Never the key itself.
+const keyList = [
+  { kind: "x", title: "X Bearer token", where: "console.x.com, under your app's keys and tokens" },
+  { kind: "exa", title: "Exa API key", where: "dashboard.exa.ai, under API keys" },
+  { kind: "neynar", title: "Neynar API key", where: "dev.neynar.com, under your app" },
+  {
+    kind: "github",
+    title: "GitHub token",
+    where: "github.com, Settings, Developer settings, a fine-grained token with read access to public repositories only",
+  },
+  { kind: "paragraph", title: "Paragraph API key", where: "paragraph.com, your publication's Settings, under API keys" },
+];
+const keysSaved = new Set<string>(location.search.includes("keys") ? keyList.map((k) => k.kind) : []);
+const keysNow = () => keyList.map((k) => ({ ...k, saved: keysSaved.has(k.kind) }));
+
+// The settings of the brief, the editor, the simulations and the
+// budgets, see internal/store/settings.go.
+const editorSettings = [
+  { key: "x_monthly_budget_usd", value: 40, description: "Dollars X may cost a month. Collections stop asking X once it is spent", kind: "number", group: "budgets", min: 0 },
+  { key: "exa_monthly_budget_usd", value: 10, description: "Dollars Exa may cost a month. Collections stop asking Exa once it is spent", kind: "number", group: "budgets", min: 0 },
+  { key: "send_time", value: "13:00", description: "When the brief goes out, Berlin time, like 13:00", kind: "text", group: "brief" },
+  { key: "story_count_min", value: 8, description: "The fewest stories a brief aims for", kind: "number", group: "brief", min: 1 },
+  { key: "story_count_max", value: 12, description: "The most stories a brief aims for", kind: "number", group: "brief", min: 1 },
+  { key: "simulations", value: 8, description: "How many simulated editors pick the brief, from 1 to 32", kind: "number", group: "simulations", min: 1 },
+  { key: "draft_variants", value: 4, description: "How many drafts the language model writes for each picked story", kind: "number", group: "simulations", min: 1 },
+  {
+    key: "editorial_brief",
+    value:
+      "The Ether Times is a daily email brief on Ethereum for people who build on it, research it or invest in it. It covers what changed in the protocol, in layer 2s, in DeFi and apps, in security and in governance, and the dates that matter next. It leaves out prices, trading and hype.",
+    description: "What the newsletter covers and for whom. The language model reads it when it judges a story",
+    kind: "text",
+    group: "editor",
+  },
+  {
+    key: "house_style",
+    value: "English. Own words. Short sentences. No semicolons. No hype words. Numbers and dates only as the items state them. No quote longer than 15 words. Every claim linked.",
+    description: "How a blurb is written. The language model reads it with the last blurbs you published",
+    kind: "text",
+    group: "editor",
+  },
+];
+const settings = { llmModel: "", asrModel: "" };
+
+// The app's log, see applog.go.
+const appLog = { path: "/Users/tim/Library/Application Support/The Ether Times/logs/app.log", files: 1, bytes: 48213, lines: 412, toasts: [] as unknown[] };
+
+const Answers = {
+  ByName(method: string, ...args: unknown[]): unknown {
+    switch (method) {
+      case "Platform":
+        return location.search.includes("linux") ? "linux" : "darwin";
+      // Where macOS put the title bar and its buttons. Zeros stand for the
+      // systems that draw their own title bar, which is what a probe sees
+      // unless it asks for ?mac. ?full makes the app fullscreen.
+      case "Chrome":
+        if (location.search.includes("full") && args[0] !== "report") return { bar: 28, left: 0, right: 0 };
+        return location.search.includes("mac") ? { bar: 28, left: 20, right: 92 } : { bar: 0, left: 0, right: 0 };
+      case "Copy":
+        (window as any).__copied = String(args[0]);
+        return location.search.includes("denied") ? Promise.reject(new Error("the clipboard did not take it")) : null;
+
+      case "GetSettings":
+        return { ...settings };
+      case "SaveSettings": {
+        const changes = args[0] as Record<string, string>;
+        for (const k of Object.keys(changes)) {
+          if (k !== "llmModel" && k !== "asrModel") throw new Error(`${k} is no setting`);
+        }
+        Object.assign(settings, changes);
+        return { ...settings };
+      }
+      case "EditorSettings":
+        return editorSettings.map((s) => ({ ...s }));
+      case "SetEditorSetting": {
+        const s = editorSettings.find((e) => e.key === args[0]);
+        if (!s) throw new Error(`${args[0]} is no setting`);
+        s.value = args[1] as never;
+        (s as any).updated_at = new Date().toISOString();
+        return { ...s };
+      }
+      case "Budgets":
+        return [
+          { api: "x", spent_micros: 12_400_000, budget_micros: 40_000_000 },
+          { api: "exa", spent_micros: 1_250_000, budget_micros: 10_000_000 },
+        ];
+      case "Keys":
+        return keysNow();
+      case "SaveKey": {
+        const [kind, key] = args as [string, string];
+        if (!String(key).trim()) throw new Error(`paste the key from ${keyList.find((k) => k.kind === kind)?.where}`);
+        keysSaved.add(kind);
+        return keysNow();
+      }
+      case "RemoveKey":
+        keysSaved.delete(String(args[0]));
+        return keysNow();
+
+      case "Models":
+        return modelsNow();
+      case "InstallSpeechModel":
+        startDownload("speech", "parakeet");
+        return null;
+      case "InstallLanguageModel":
+        startDownload("language", String(args[0]));
+        return null;
+      case "CancelDownload": {
+        const kind = String(args[0]);
+        clearInterval(downloadTimers.get(kind));
+        const d = downloads.find((o) => o.kind === kind && o.state === "running");
+        if (d) d.state = "stopped";
+        modelsSend();
+        return null;
+      }
+      case "UseLanguageModel":
+        languageInUse = String(args[0]);
+        modelsSend();
+        return null;
+      case "RemoveLanguageModel":
+        installed.delete(String(args[0]));
+        if (languageInUse === args[0]) languageInUse = "";
+        modelsSend();
+        return null;
+      case "RemoveSpeechModel":
+        installed.delete("parakeet");
+        modelsSend();
+        return null;
+
+      case "Updates":
+        return { ...updNow() };
+      case "FollowChannel":
+        updNow().picked = args[0] as string;
+        updSend();
+        updFetch(args[0] as string);
+        return null;
+      case "CheckForUpdates":
+        // The channel followed, as updates.Followed has it: the one picked,
+        // or the one the build came from.
+        updFetch(updNow().picked || updNow().follows || updNow().channel);
+        return null;
+      case "RestartToUpdate":
+        (window as any).__restarted = true;
+        return null;
+      case "StayOpen":
+        (window as any).__stayed = ((window as any).__stayed ?? 0) + 1;
+        return null;
+      case "OpenCommit":
+        (window as any).__openedCommit = true;
+        return null;
+
+      // A report is made in a moment, and its name is the Go side's.
+      case "ReportProblem":
+        (window as any).__reported = { what: args[0] };
+        return new Promise((done) => setTimeout(() => done("/Users/tim/Desktop/The Ether Times report 2026-12-09 21.40.zip"), 400));
+      case "OpenReport":
+        (window as any).__openedReport = ((window as any).__openedReport ?? 0) + 1;
+        return null;
+      case "ReportWindowOpen":
+        return false;
+      case "ReportDraft":
+        return draftStub();
+      case "SaveReportText":
+        reportDraft.text = String(args[0]);
+        return null;
+      case "AttachPictures":
+        return new Promise((done) => setTimeout(() => done(attachStub(1)), 300));
+      case "AttachPasted":
+        return attachStub(1);
+      case "RemovePicture":
+        reportDraft.pictures = reportDraft.pictures.filter((p) => p.id !== args[0]);
+        reportGone.add(String(args[0]));
+        return draftStub();
+      case "ClearReport":
+        reportDraft.text = "";
+        reportDraft.pictures = [];
+        reportGone.clear();
+        return draftStub();
+      case "PutBackPicture":
+        reportGone.delete(String(args[0]));
+        reportDraft.pictures.push({ id: String(args[0]), name: `${args[0]}.png`, width: 1728, height: 1117 });
+        reportDraft.pictures.sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)));
+        return draftStub();
+      // Dictate: a recording that hears two sentences a word at a time,
+      // settling each at the pause after it, the way listen.go does.
+      case "Listen":
+        return dictateStart();
+      case "StopListening":
+        return dictateStop();
+      case "CancelListening":
+        dictateDrop();
+        return null;
+      // The script goes on as it was, but says it took the ask in.
+      case "SettleListening":
+      case "BreakListening":
+        if (dict) dict.asked++;
+        return null;
+
+      // The real notices kept in notices/, so the page is looked at with
+      // most of what it will really show.
+      case "Licences":
+        return noticeList;
+      case "LicenceText":
+        return noticeTexts[`../../notices/texts/${String(args[0])}`] ?? "";
+
+      case "AppLog":
+        return { ...appLog };
+      case "RemoveAppLog":
+        Object.assign(appLog, { files: 0, bytes: 0, lines: 0, toasts: [] });
+        return { ...appLog };
+      // Said, Acted, ReportAbout, WatchAppLog and ShowAppLog only write
+      // or show the log.
+      default:
+        return null;
+    }
+  },
+};
+
+// Updates, the way updates.go reports them. The build running is pull
+// request 18's, or with ?makebuild one made by make, which follows nothing
+// until a channel is picked, whatever a build before it picked, and with
+// ?updatesoff one with no update key.
+// ?prgone is pull request 1's build after the pull request was merged:
+// it is not on the list any more, and nothing downloads until another
+// channel is picked.
+// ?listfails is pull request 1's build, picked by hand, when the channel
+// list could not be read since the app started: no channels at all, and a
+// check that failed. The pull request is still open, so it must not read
+// as closed.
+// Picking a channel checks, downloads over two seconds with the fill, and
+// says ready, the way the Go side does.
+const updListeners = new Set<(ev: unknown) => void>();
+const updChannels = [
+  { id: "main", name: "main", version: "0.1.0-main.9f8e7d6" },
+  { id: "pr-3", name: "#3 Collect the sources", version: "0.1.0-pr3.c0ffee1" },
+  { id: "pr-1", name: "#1 The app, the folders and the keys", version: "0.1.0-pr1.db33a28" },
+];
+let upd: any = null;
+// The download in hand, stopped when another channel is picked, the way
+// the Go side stops it.
+let updTimers: ReturnType<typeof setTimeout>[] = [];
+const updNow = () => {
+  if (upd) return upd;
+  const local = location.search.includes("makebuild");
+  const gone = !local && location.search.includes("prgone");
+  const fails = location.search.includes("listfails");
+  upd = {
+    version: local ? "0.1.0-local" : "0.1.0-pr1.db33a28",
+    commit: local ? "" : "a1b2c3d4e5f6",
+    channel: local ? "" : "pr-1",
+    off: location.search.includes("updatesoff")
+      ? "This build has no update key yet, so it cannot tell a build of ours from anybody else's."
+      : "",
+    channels: fails ? [] : gone ? updChannels.filter((c) => c.id !== "pr-1") : updChannels,
+    picked: fails ? "pr-1" : "",
+    follows: local || gone || fails ? "" : "pr-1",
+    gone: gone ? "pr-1" : "",
+    // ?unbuilt: a push to the channel whose build has not come yet.
+    building: location.search.includes("unbuilt") ? "6ceea6d1f2a3" : "",
+    // A channel gone is the phase gone, whatever else, the way settle in
+    // updates.go keeps it.
+    phase: gone ? "gone" : local ? "" : fails ? "failed" : "current",
+    next: "",
+    nextName: "",
+    nextCommit: "",
+    checked: local ? "0001-01-01T00:00:00Z" : new Date(Date.now() - 7 * 60_000).toISOString(),
+    written: 0,
+    total: 0,
+    problem: fails ? "The channel list answered 404 Not Found." : "",
+  };
+  return upd;
+};
+const updSend = () => updListeners.forEach((fn) => fn({ data: { ...upd } }));
+const updFetch = (channel: string) => {
+  updTimers.forEach((t) => clearTimeout(t));
+  updTimers = [];
+  // A list that cannot be read fails the check and says nothing about the
+  // channel, the way checkOnce in updates.go does.
+  if (location.search.includes("listfails")) {
+    Object.assign(upd, { phase: "checking" });
+    updSend();
+    updTimers.push(setTimeout(() => {
+      Object.assign(upd, { phase: "failed", problem: "The channel list answered 404 Not Found.", checked: new Date().toISOString() });
+      updSend();
+    }, 80));
+    return;
+  }
+  // Following nothing, a build made by make before a channel is picked,
+  // has nothing to look for, the way check in updates.go does.
+  if (!channel) return;
+  const ch = upd.channels.find((c: any) => c.id === channel);
+  if (!ch) {
+    Object.assign(upd, { phase: "gone", gone: channel, follows: "", next: "", written: 0, total: 0 });
+    updSend();
+    return;
+  }
+  Object.assign(upd, { follows: ch.id, gone: "", ended: "", next: "", nextName: "", written: 0, total: 0 });
+  // A check that finds nothing is over at once, the way the real one is
+  // when the list is cached, which is what the page has to hold on to.
+  upd.phase = "checking";
+  updSend();
+  if (ch.version === upd.version) {
+    updTimers.push(setTimeout(() => {
+      Object.assign(upd, { phase: "current", next: "", checked: new Date().toISOString() });
+      updSend();
+    }, 80));
+    return;
+  }
+  updTimers.push(setTimeout(() => {
+    Object.assign(upd, {
+      phase: "downloading",
+      next: ch.version,
+      nextName: ch.name,
+      nextCommit: "9f8e7d6c5b4a",
+      total: 46e6,
+      written: 0,
+      checked: new Date().toISOString(),
+    });
+    updSend();
+    const step = () => {
+      upd.written = Math.min(upd.total, upd.written + 4.6e6);
+      if (upd.written >= upd.total) upd.phase = "ready";
+      else updTimers.push(setTimeout(step, 200));
+      updSend();
+    };
+    updTimers.push(setTimeout(step, 200));
+  }, 500));
+};
+
+
+// Dictation, see Listen above. Every 250 ms another word is heard, and
+// two steps after the last word of a sentence it is settled.
+const dictListeners = new Set<(ev: unknown) => void>();
+const loudListeners = new Set<(ev: unknown) => void>();
+// ?talk=N says the two sentences N times over, a word every 40 ms, for a
+// long dictation.
+const dictTalk = Number(new URLSearchParams(location.search).get("talk") ?? 1);
+const dictScript = Array.from({ length: dictTalk }, (_, i) => [
+  `The picture stopped when I pressed play${dictTalk > 1 ? ` ${i + 1}` : ""}.`,
+  "It came back when I clicked the clip again.",
+]).flat();
+let dictCount = 0;
+let dict: { id: number; step: number; asked: number; timer: ReturnType<typeof setInterval> } | null = null;
+// What has been said after so many steps: the sentences settled and the
+// words of the one still being heard.
+function dictHeard(step: number): { said: string[]; hearing: string } {
+  const said: string[] = [];
+  let left = step;
+  for (const s of dictScript) {
+    const words = s.split(" ");
+    if (left >= words.length + 2) {
+      said.push(s);
+      left -= words.length + 2;
+      continue;
+    }
+    return { said, hearing: words.slice(0, Math.min(left, words.length)).join(" ").replace(/\.$/, "") };
+  }
+  return { said, hearing: "" };
+}
+function dictateStart(): number {
+  if (dict) return dict.id;
+  const id = ++dictCount;
+  const now = {
+    id,
+    step: 0,
+    asked: 0,
+    timer: setInterval(() => {
+      now.step++;
+      if (location.search.includes("deaf")) return;
+      const heard = dictHeard(now.step);
+      // A voice that rises and falls while there are words, and a quiet
+      // room after them.
+      const level = heard.hearing ? 0.4 + 0.4 * Math.abs(Math.sin(now.step * 1.7)) : 0.05;
+      loudListeners.forEach((fn) => fn({ data: { recording: id, level } }));
+      // ?ends stops by itself once the sentences are said, the way the Go
+      // side does after two minutes without a word.
+      if (location.search.includes("ends") && !heard.hearing && now.step > 4) {
+        dictateDrop();
+        dictListeners.forEach((fn) =>
+          fn({ data: { recording: id, said: heard.said, hearing: "", ended: "stopped listening after 2 minutes without a word" } }),
+        );
+        return;
+      }
+      dictListeners.forEach((fn) => fn({ data: { recording: id, asked: now.asked, ...heard } }));
+    }, dictTalk > 1 ? 40 : 250),
+  };
+  dict = now;
+  return id;
+}
+function dictateStop(): Promise<unknown> {
+  const was = dict;
+  dictateDrop();
+  if (!was) return Promise.resolve({ recording: 0, said: [] });
+  if (location.search.includes("deaf"))
+    return new Promise((_, fail) =>
+      setTimeout(
+        () =>
+          fail(
+            new Error(
+              "the microphone heard nothing. If The Ether Times may not use it, allow it in System Settings, Privacy & Security, Microphone.",
+            ),
+          ),
+        300,
+      ),
+    );
+  const heard = dictHeard(was.step);
+  const said = heard.hearing ? [...heard.said, heard.hearing + "."] : heard.said;
+  return new Promise((done) => setTimeout(() => done({ recording: was.id, said }), 300));
+}
+function dictateDrop() {
+  if (dict) clearInterval(dict.timer);
+  dict = null;
+}
+
+// The report's draft, as bugs.go keeps it.
+type StubPicture = { id: string; name: string; width: number; height: number };
+const reportDraft: { text: string; pictures: StubPicture[]; next: number } = { text: "", pictures: [], next: 0 };
+const reportGone = new Set<string>();
+function attachStub(n: number) {
+  const left: string[] = [];
+  for (let i = 0; i < n; i++) {
+    if (reportDraft.pictures.length >= 10) {
+      left.push(`Screenshot ${reportDraft.next + 1}.png would be more than the 10 pictures and recordings a report takes`);
+      continue;
+    }
+    reportDraft.next++;
+    reportDraft.pictures.push({ id: `p${reportDraft.next}`, name: `Screenshot ${reportDraft.next}.png`, width: 1728, height: 1117 });
+  }
+  return { ...draftStub(), error: left.join(". ") };
+}
+function draftStub() {
+  return { text: reportDraft.text, pictures: reportDraft.pictures.map((p) => ({ ...p })) };
+}
+{
+  const n = Number(new URLSearchParams(location.search).get("pictures") ?? 0);
+  if (n > 0) attachStub(n);
+}
+
+
+export const Events = {
+  On(name: string, fn: (ev: unknown) => void): () => void {
+    // There is no menu bar here, so a probe presses Undo and Redo with
+    // window.__menu("undo") and window.__menu("redo").
+    if (name === "undo") {
+      (window as any).__menu = (what: string) => fn({ data: what });
+      return () => delete (window as any).__menu;
+    }
+    // Cmd+Q heard, with window.__quit("ask") or window.__quit("going").
+    if (name === "quit") {
+      (window as any).__quit = (what: string) => fn({ data: what });
+      return () => delete (window as any).__quit;
+    }
+    // And Help, Acknowledgements with window.__help().
+    if (name === "acknowledgements") {
+      (window as any).__help = () => fn({ data: null });
+      return () => delete (window as any).__help;
+    }
+    // What a drop on the report window attached, with
+    // window.__dropPictures(n), as bugs.go tells it.
+    if (name === "report-draft") {
+      (window as any).__dropPictures = (n: number) => fn({ data: attachStub(n) });
+      return () => delete (window as any).__dropPictures;
+    }
+    if (name === "dictation") {
+      dictListeners.add(fn);
+      return () => dictListeners.delete(fn);
+    }
+    if (name === "loudness") {
+      loudListeners.add(fn);
+      return () => loudListeners.delete(fn);
+    }
+    if (name === "models") {
+      modelsListeners.add(fn);
+      return () => modelsListeners.delete(fn);
+    }
+    if (name === "updates") {
+      updListeners.add(fn);
+      return () => updListeners.delete(fn);
+    }
+    // Check for Updates in the app menu, with window.__checkForUpdates().
+    if (name === "show-updates") {
+      (window as any).__checkForUpdates = () => {
+        updFetch(updNow().picked || updNow().follows || updNow().channel);
+        fn({ data: null });
+      };
+      return () => delete (window as any).__checkForUpdates;
+    }
+    return () => {};
+  },
+};

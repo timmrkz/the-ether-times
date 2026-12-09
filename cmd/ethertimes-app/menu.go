@@ -1,0 +1,50 @@
+package main
+
+import "github.com/wailsapp/wails/v3/pkg/application"
+
+// appMenu is the menu Wails gives every app, with two changes: Undo and
+// Redo in Edit belong to the app, and so does Help.
+//
+// The stock ones hand the keys to the web view, whose undo only knows about
+// text being typed. On macOS the menu takes Cmd-Z before the page ever sees
+// it, so without this the key would never reach an edit of a clip at all.
+// These send the interface an event, and the interface decides: the text of
+// a field being typed in when there is one, the episode's last edit
+// otherwise.
+func appMenu(app *application.App, tell emitter, checkForUpdates func()) *application.Menu {
+	menu := application.NewMenu()
+	// The app menu, the stock one with Check for Updates in it, where every
+	// Mac app keeps it. The first menu is the app menu whatever it is
+	// called.
+	addAppMenu(menu, checkForUpdates)
+	menu.AddRole(application.FileMenu)
+	edit := menu.AddSubmenu("Edit")
+	edit.Add("Undo").SetAccelerator("CmdOrCtrl+z").OnClick(func(*application.Context) {
+		undoEvent.to(tell, "undo")
+	})
+	// Redo is Cmd-Y, the key most people know it by, and Ctrl-Y on
+	// Windows and Linux. Shift-Cmd-Z is not bound to anything.
+	edit.Add("Redo").SetAccelerator("CmdOrCtrl+y").OnClick(func(*application.Context) {
+		undoEvent.to(tell, "redo")
+	})
+	edit.AddSeparator()
+	edit.AddRole(application.Cut)
+	edit.AddRole(application.Copy)
+	edit.AddRole(application.Paste)
+	addPasteAndMatchStyle(edit)
+	edit.AddRole(application.Delete)
+	edit.AddRole(application.SelectAll)
+	menu.AddRole(application.ViewMenu)
+	menu.AddRole(application.WindowMenu)
+	// Help holds what apps keep out of the way and within reach, the
+	// notices of the work The Ether Times is made with. The stock Help menu
+	// held one item, Learn More, which opened wails.io in the app's own
+	// window.
+	help := menu.AddSubmenu("Help")
+	// Report a Problem is Bugs at the foot of the sidebar, in a window
+	// of its own, see bugs.go. Tim did not want it here.
+	help.Add("Acknowledgements").OnClick(func(*application.Context) {
+		acknowledgementsEvent.to(tell)
+	})
+	return menu
+}
