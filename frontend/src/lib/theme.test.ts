@@ -78,7 +78,7 @@ const buttons: [string, string][] = [
   ["button.primary", "button.primary:hover:not(:disabled)"],
   ["button.danger", "button"],
   ["button.danger:hover:not(:disabled)", "button.danger:hover:not(:disabled)"],
-  ["button:disabled:not(:has(> .beam))", "button"],
+  ["button:disabled:not(:has(> .ring))", "button"],
 ];
 const pairs = buttons.map(([w, g]) => [
   reads(w, "color"),

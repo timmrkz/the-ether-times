@@ -622,7 +622,7 @@
       </p>
       {#snippet actions()}
         <button onclick={() => (removingLog = false)}>Cancel</button>
-        <button class="danger" onclick={removeLog}>Remove them</button>
+        <button class="danger" onclick={removeLog}>Remove</button>
       {/snippet}
     </Confirm>
   {/if}

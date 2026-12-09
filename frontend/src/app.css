@@ -18,28 +18,22 @@
   --muted: #46474c;
   --faint: #66676d;
   /* The one colour the app is picked out in is the ink itself: primary
-     buttons, the frame of what is chosen and the fill of work in hand.
-     Colour is kept for status, --ok, --warn and --err. */
+     buttons and the frame of what is chosen. Colour is kept for status,
+     --ok, --warn and --err. */
   --accent: #111214;
   --accent-hi: #46474c;
   --accent-wash: rgba(17, 18, 20, 0.08);
-  /* The two the moving lights are made of. The brightest point of the
-     app's colour, which is the head of a fill and the head of the beam,
-     and the faintest, which is the colour a place waiting to be filled
-     rests at between one pass of the shimmer and the next. */
+  /* A link in a line of text. */
   --accent-lit: #66676d;
-  --accent-faint: rgba(17, 18, 20, 0.04);
-  /* What a fill inside a control lays over what is done, from its start
-     to its head. Strong enough to be told from what is still to do on a
-     screen with daylight on it: a wash of a fifth was read as no fill. */
-  --accent-fill: rgba(17, 18, 20, 0.12);
-  --accent-fill-hi: rgba(17, 18, 20, 0.2);
   /* A button, from the Controls and motion artboard: its face, its
      edge, and the words on a primary button, which is ink. A button is
      lifted off the surface it stands on, in dark too. */
   --btn: #ffffff;
   --btn-line: #d5d5d0;
   --on-ink: #ffffff;
+  /* What is done of work whose length is known, on the rule, before it is
+     all done and turns solid ink. */
+  --done: rgba(17, 18, 20, 0.22);
   --ok: #087040;
   /* The green of what is rendered, in the same two derivatives as the
      app's colour, so a rendered clip under the hand or chosen is lit and
@@ -105,18 +99,17 @@
      sound of the episode is drawn. */
   --wave: #90929a;
 
-  --radius-s: 4px;
+  --radius-s: 6px;
   --radius-m: 8px;
   /* The line and the corners of a frame, the one look of what is chosen
      on a picture or a track: the crop in the video preview, the window on
      the range picker and the clip on the clip timeline. See .frame. */
   --frame-line: 2px;
   /* How thick the line round a control or a card is, and the line between
-     two rows of a card. The beam of work in hand runs on it, see Busy, so
-     the two are the one number. */
+     two rows of a card. */
   --line-w: 1px;
   --frame-radius: 3px;
-  --control-h: 32px;
+  --control-h: 28px;
   /* The room on either side of the words in a button or a field. */
   --control-pad: 10px;
   /* The bar at the top of the app. Where the system draws its own
@@ -224,12 +217,10 @@
     --accent-hi: #b6b7bc;
     --accent-wash: rgba(243, 243, 241, 0.1);
     --accent-lit: #f3f3f1;
-    --accent-faint: rgba(243, 243, 241, 0.05);
-    --accent-fill: rgba(243, 243, 241, 0.14);
-    --accent-fill-hi: rgba(243, 243, 241, 0.24);
     --btn: #1e1f23;
     --btn-line: #34353a;
     --on-ink: #0e0f11;
+    --done: rgba(243, 243, 241, 0.22);
     --ok: #3dd68c;
     --ok-hi: #6ee2aa;
     --ok-wash: rgba(61, 214, 140, 0.16);
@@ -255,12 +246,10 @@
   --accent-hi: #b6b7bc;
   --accent-wash: rgba(243, 243, 241, 0.1);
   --accent-lit: #f3f3f1;
-  --accent-faint: rgba(243, 243, 241, 0.05);
-  --accent-fill: rgba(243, 243, 241, 0.14);
-  --accent-fill-hi: rgba(243, 243, 241, 0.24);
   --btn: #1e1f23;
   --btn-line: #34353a;
   --on-ink: #0e0f11;
+  --done: rgba(243, 243, 241, 0.22);
   --ok: #3dd68c;
   --ok-hi: #6ee2aa;
   --ok-wash: rgba(61, 214, 140, 0.16);
@@ -402,12 +391,12 @@ button:not(.quiet, .link, .item, .mark) {
 /* A button that cannot be pressed says so by its edge, not by fading:
    its words stay ink 3, which keeps 4.5 to 1 on its face. A button that
    cannot be pressed because its own work runs is not this, it is drawn
-   at rest, working, see Busy. */
+   at rest with the ring in it, working, see Ring.svelte. */
 button:disabled {
   cursor: default;
 }
 
-button:disabled:not(:has(> .beam)) {
+button:disabled:not(:has(> .ring)) {
   color: var(--faint);
   border-style: dashed;
 }
@@ -424,8 +413,24 @@ button.primary:hover:not(:disabled) {
 }
 
 /* A quiet glyph has no face and no edge to draw, so it keeps none. */
-button.primary:disabled:not(:has(> .beam)),
-button.danger:not(.quiet):disabled:not(:has(> .beam)) {
+/* A button with work running in it holds the ring before its word, see
+   Ring.svelte, 7 px apart as the artboard draws it. */
+button:has(> .ring) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+/* What holds a rule of work in hand or the time running down, see
+   Rule.svelte and RunDown.svelte, which lie along its foot. */
+:has(> .rule),
+:has(> .rundown) {
+  position: relative;
+}
+
+button.primary:disabled:not(:has(> .ring)),
+button.danger:not(.quiet):disabled:not(:has(> .ring)) {
   background: var(--btn);
   border-color: var(--btn-line);
 }
@@ -463,7 +468,7 @@ button.quiet.danger:hover:not(:disabled) {
 
 /* A quiet glyph that cannot be pressed has no edge to dash, so it says so
    in ink 3, the words of every button that cannot be pressed. */
-button.quiet:disabled:not(:has(> .beam)) {
+button.quiet:disabled:not(:has(> .ring)) {
   color: var(--faint);
 }
 
@@ -696,9 +701,8 @@ input[type="password"] {
 
 /* Reduce Motion stills all of it and leaves the numbers, as the spec
    says. This stills every CSS animation and transition. What runs as a
-   Web Animation, Svelte's flip and fade and Busy's run-down, a stylesheet
-   cannot reach, and stills itself. A component may still say what it
-   shows in place of what moved, like Busy's steady rim. */
+   Web Animation, the toasts' flip and fade and the run-down, a
+   stylesheet cannot reach, and those still themselves. */
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
@@ -712,57 +716,6 @@ input[type="password"] {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-/* The light over what is done, in Busy's fill. */
-@keyframes sheen {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(100%);
-  }
-}
-
-/* Something that is not there yet: the shimmer. The place itself dims and
-   comes back, two seconds, in and out. It is animate-pulse, which is what
-   shadcn/ui and Tailwind ship and what most of the web wears, and it is
-   the whole of it: no band, no sweep, no light crossing anything.
-
-   Four brighter ways of doing this were tried and looked at side by side,
-   and this is the one that was chosen. They are all still in `make
-   motion` to be compared again, where they cost the app nothing.
-
-   The place breathing is the place's own opacity, which gives it a
-   surface of its own for as long as it waits. That is safe here and only
-   here: the surface is there the whole time rather than arriving with a
-   fade, so nothing steps. See the whole-pixel rule in CLAUDE.md.
-
-   The same breath lies over the stretch the transcript has not reached
-   and over the clips that have not been found. */
-.waiting {
-  animation: breath 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-  /* What sets one row of a list off after the row above it. */
-  animation-delay: var(--wait-in, 0ms);
-}
-
-/* Tailwind's own number here is 0.5. This is the 0.45 that stood on the
-   bench and was picked, and the two cannot be told apart. */
-@keyframes breath {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.45;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .waiting {
-    animation: none;
-    opacity: 0.75;
-  }
 }
 
 .dot {
@@ -802,74 +755,16 @@ input[type="password"] {
   background: var(--accent);
 }
 
-/* Work running somewhere else: the pulse. The dot keeps its size and its
-   place, and a ring of the same colour widens out of it and fades, once
-   every couple of seconds, so a job running out of sight is seen from
-   the corner of the eye and nothing on the rail moves for it. */
+/* Work running somewhere else, a build being made: the dot in ink,
+   standing still, since the spec lets nothing pulse. */
 .dot.busy {
-  position: relative;
   background: var(--accent);
 }
 
-.dot.busy::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  border: 1px solid var(--accent-hi);
-  animation: pulse 1.9s cubic-bezier(0.25, 0, 0.3, 1) infinite;
-}
-
-@keyframes pulse {
-  from {
-    transform: scale(1);
-    opacity: 0.75;
-  }
-  to {
-    transform: scale(2.7);
-    opacity: 0;
-  }
-}
-
-/* The pop the pill makes behind the word being spoken in the caption
-   box while a word is typed, a little under its size, a little over and
-   back. It is not the render's bounce, which goes from rest to 115 % and
-   back and which the video preview shows from libass's own frames. This
-   one starts under its size because what it answers is a key pressed,
-   and it is over in a fifth of a second so the next key is not kept
-   waiting. The caption block on the clip timeline that stands
-   for the caption shown makes the same one, so it is one animation. A
-   block is long and low, so the same share of its size is two pixels of
-   height and reads as nothing. It asks for more of the pop in height and
-   less in width through these four numbers, and it is still this one
-   animation. */
-@keyframes pop {
-  from {
-    transform: scale(var(--pop-from-x, 0.88), var(--pop-from-y, 0.88));
-  }
-  55% {
-    transform: scale(var(--pop-peak-x, 1.12), var(--pop-peak-y, 1.12));
-  }
-  to {
-    transform: scale(1);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dot.busy::after {
-    animation: none;
-    opacity: 0;
-  }
-}
-
 /* Work on something that needs a look, a pull request in conflict with
-   main: the same dot and the same pulse, in the colour of a warning. */
+   main: the same dot, in the colour of a warning. */
 .dot.warn {
   background: var(--warn);
-}
-
-.dot.warn::after {
-  border-color: var(--warn);
 }
 
 .dot.err {
@@ -932,67 +827,6 @@ input[type="password"] {
 
 .scroll {
   overflow: auto;
-}
-
-/* A control with work running in it carries the beam, and so does the
-   card in the clip list a search is filling next. The beam is drawn on
-   its line, over its own background and under its own words.
-   A stacking context of the control's own is what puts it there, and how
-   far outside the control its line lies is what puts the light on the
-   line: a button's border, and nothing for a clip card, which draws its
-   line inside itself. Both belong to the control rather than to the
-   beam, because only the control knows them. The control clips nothing
-   itself: it would clip the light at the inside of its line. The beam
-   cuts itself to the control's corners. */
-button:has(> .beam),
-li:has(> .beam),
-.busyhost:has(> .beam) {
-  position: relative;
-  isolation: isolate;
-  --beam-edge: 0px;
-  /* The light the control wears: its brightest point, and the two ends of
-     the wash the fill lays over what is done. On a control that is
-     already the app's colour they are white, because the app's colour
-     cannot be seen on itself. */
-  --lit: var(--accent-lit);
-  --wash-from: var(--accent-fill);
-  --wash-to: var(--accent-fill-hi);
-}
-
-button:has(> .beam) {
-  --beam-edge: var(--line-w);
-}
-
-/* A row of a card has no line round it of its own. Its lines are the
-   card's: the line over it, the card's sides, and the line under it, which
-   is the next row's or the card's. So the beam of a row runs on those,
-   and where the row meets a corner of the card, it goes round that
-   corner. The card then cuts nothing at the inside of its line while the
-   beam runs, and the row is drawn over the row under it, whose line the
-   light lies on too. */
-.card .item:has(> .beam) {
-  --beam-edge: var(--line-w);
-}
-
-.card:has(.item > .beam) {
-  overflow: visible;
-}
-
-.card > .item:first-child:has(> .beam) {
-  border-top-left-radius: var(--radius-m);
-  border-top-right-radius: var(--radius-m);
-}
-
-.card > .item:last-child:has(> .beam),
-.card > :last-child > .item:last-child:has(> .beam) {
-  border-bottom-left-radius: var(--radius-m);
-  border-bottom-right-radius: var(--radius-m);
-}
-
-button.primary:has(> .beam) {
-  --lit: var(--ink-0);
-  --wash-from: rgba(255, 255, 255, 0.2);
-  --wash-to: rgba(255, 255, 255, 0.38);
 }
 
 /* What explains an area waits until the pointer is on that area. The area
@@ -1123,37 +957,3 @@ button.primary:has(> .beam) {
   font-size: var(--size-s);
 }
 
-/* Not yet: what needs an answer shakes from side to side and settles,
-   the way the Mac's password field does, a few times and less each time.
-   Without motion it is lit for a moment instead. One shake for every
-   field and card that refuses, see ApiKey.svelte and Settings.svelte. */
-.shakes.shaking {
-  animation: shake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97);
-}
-
-@keyframes shake {
-  20% {
-    transform: translateX(-8px);
-  }
-  40% {
-    transform: translateX(8px);
-  }
-  60% {
-    transform: translateX(-5px);
-  }
-  80% {
-    transform: translateX(3px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .shakes.shaking {
-    animation: lit 0.6s ease;
-  }
-}
-
-@keyframes lit {
-  30% {
-    border-color: var(--warn);
-  }
-}

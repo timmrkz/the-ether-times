@@ -18,7 +18,9 @@
   import { clock, errorText, type Download, type ModelKind, type ModelRow } from "../lib/api";
   import { models as known } from "../lib/downloads.svelte";
   import { sentence } from "../lib/steps";
-  import Busy from "./Busy.svelte";
+  import Count from "./Count.svelte";
+  import Ring from "./Ring.svelte";
+  import Rule from "./Rule.svelte";
   import Confirm from "./Confirm.svelte";
   import Icon from "./Icon.svelte";
 
@@ -94,6 +96,16 @@
   const left = (d: Download) => (d.remaining > 0 ? `${clock(d.remaining)} left` : "");
   const share = (d: Download) => (d.fraction >= 0 ? d.fraction : -1);
 
+  // The model whose download just came in whole. Its rule stays to fill
+  // up and drain off to the right, and then goes, see Rule.svelte. A
+  // download that failed or was stopped is still there, in its state,
+  // so only one that went altogether came in.
+  let finishing = $state("");
+  let was: Download | undefined;
+  $effect(() => {
+    if (was && !download) finishing = was.name;
+    was = running;
+  });
   // The model the box is asking about.
   let removing = $state<ModelRow | null>(null);
 
@@ -126,15 +138,19 @@
     {@const mine = running?.name === model.name ? running : undefined}
     {@const failed = !mine && download?.name === model.name && download.state === "failed"}
     <li class="item">
-      <!-- A model on its way wears the fill the way a clip card on its way
-           does, across the whole row, the one place the work shows. -->
-      {#if mine}<Busy fraction={share(mine)} />{/if}
+      <!-- A model on its way wears the rule of work in hand along the
+           foot of its row, and keeps it to drain off once it is whole. -->
+      {#if mine}
+        <Rule fraction={share(mine)} />
+      {:else if finishing === model.name}
+        <Rule fraction={1} ondrained={() => (finishing = "")} />
+      {/if}
       <span class="head name" title={model.about}>{model.title}</span>
       <span class="small muted cell">{model.maker}</span>
       {#if mine}
         {@const far = said(mine)}
-        <span class="small muted num cell" title={far}>{far}</span>
-        <span class="small muted num size cell">{left(mine)}</span>
+        <span class="small muted num cell"><Count text={far} /></span>
+        <span class="small muted num size cell"><Count text={left(mine)} /></span>
       {:else}
         <span class="small cell" class:muted={!model.warn} class:warn={model.warn} title={model.note || undefined}
           >{model.memory}</span
@@ -159,7 +175,7 @@
               disabled={asked === model.name || !!running}
               onclick={() => install(model.name)}
             >
-              {#if asked === model.name}<Busy />{/if}
+              {#if asked === model.name}<Ring />{/if}
               {asked === model.name ? "Starting" : "Download"}
             </button>
           {/if}

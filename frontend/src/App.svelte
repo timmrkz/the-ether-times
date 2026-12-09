@@ -449,7 +449,7 @@
     box-shadow: inset -1px 0 var(--line);
     min-height: 0;
     overflow: hidden;
-    transition: width 0.14s ease;
+    transition: width 180ms cubic-bezier(0.2, 0, 0, 1);
   }
 
   /* As wide as the longest of its rows needs, the masthead, and no

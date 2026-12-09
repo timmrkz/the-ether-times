@@ -533,13 +533,16 @@ messages, pull request text, code comments and chat replies.
   something else.
 - **Work in hand looks the same wherever it is.** There is one way of
   showing that something is running and one way of showing how far it has
-  come, and every part of the app uses them: the beam round the control the
-  work was started from with the motes it sheds, the fill for how far, the
-  shimmer over a place waiting to be filled, and the pulse on a dot for work
-  running somewhere else. They are in `Busy.svelte` and `app.css`. A new
-  kind of loading is not a new animation, it is one of these five in a new
-  place. Work that is paused keeps its fill and stops moving, it does not
-  disappear. **An animation used in two places is one component, used, never
+  come, and every part of the app uses them, as the spec's Look and motion
+  and the Controls and motion artboard draw them: the ring in the button
+  the work was started from, turning while the length is not known, filling
+  once it is and closing into a check, the 2 px rule along the foot of a
+  row or card, with its strokes, for work there, and the count whose digits
+  roll. They are `Ring.svelte`, `Rule.svelte` and `Count.svelte`, and time
+  running down is the same rule, `RunDown.svelte`. A new kind of loading
+  is not a new animation, it is one of these in a new place. Nothing
+  pulses, shimmers or bounces. Work that is paused keeps what is done and
+  stops moving, it does not disappear. **An animation used in two places is one component, used, never
   copied**: a copy made to look alike drifts the day either is changed,
   and then the two do not look the same. A change to how work looks is
   made once and is true everywhere.

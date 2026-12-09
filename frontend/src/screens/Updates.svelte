@@ -12,7 +12,8 @@
   // Updates in the app menu. See docs/UPDATES.md.
   import { onDestroy, onMount } from "svelte";
   import { api, errorText } from "../lib/api";
-  import Busy from "../components/Busy.svelte";
+  import Count from "../components/Count.svelte";
+  import Ring from "../components/Ring.svelte";
   import Icon from "../components/Icon.svelte";
   import Info from "../components/Info.svelte";
   import Pick from "../components/Pick.svelte";
@@ -206,7 +207,7 @@
             onclick={install}
             disabled={restarting || !!working}
             title={working ? `Waits until ${working} is done` : "Quits and comes back as the new build"}
-            >{#if restarting}<Busy />{/if}{restarting ? "Relaunching" : "Relaunch"}</button
+            >{#if restarting}<Ring />{/if}{restarting ? "Relaunching" : "Relaunch"}</button
           >
         {:else if !update.off && following}
           <button
@@ -216,45 +217,45 @@
             title="Look for a newer build of the channel now"
           >
             {#if downloading}
-              <Busy fraction={update.total > 0 ? update.written / update.total : -1} />
+              <Ring fraction={update.total > 0 ? update.written / update.total : -1} />
             {:else if looking}
-              <Busy />
+              <Ring />
             {/if}
-            {downloading ? "Downloading" : looking ? "Checking" : update.phase === "failed" ? "Try again" : "Check"}
+            {downloading ? "Downloading" : looking ? "Checking" : update.phase === "failed" ? "Retry" : "Check"}
           </button>
         {/if}
       {/snippet}
       <div class="item" class:told={!!detail}>
-        <!-- A dot is work, running or waiting to be picked up. Something
-             that needs a look is the triangle, the way the settings mark a
-             missing key, in the colour of a warning or of a failure. Work
-             on a pull request in conflict keeps its dot, in the colour of
-             a warning. -->
-        <span class="mark {standing.mark}" aria-hidden="true">
+        <!-- Work running is the ring, and a build waiting to be picked up
+             is a dot. Something that needs a look is the triangle, the way
+             the settings mark a missing key, in the colour of a warning or
+             of a failure. Work on a pull request in conflict keeps its ring
+             or its dot, in the colour of a warning. -->
+        <span class="mark {standing.mark}" class:conflicted aria-hidden="true">
           {#if standing.mark === "ok"}
             <Icon name="check" />
           {:else if standing.mark === "warn" || standing.mark === "err"}
             <Icon name="warn" />
+          {:else if standing.mark === "look"}
+            <Ring />
           {:else}
-            <span
-              class="dot"
-              class:busy={standing.mark === "look"}
-              class:ready={standing.mark === "new"}
-              class:warn={conflicted && (standing.mark === "look" || standing.mark === "new")}
+            <span class="dot" class:ready={standing.mark === "new"} class:warn={conflicted && standing.mark === "new"}
             ></span>
           {/if}
         </span>
         <div class="words">
           <span class="head">{standing.head}</span>
-          <span class="muted small selectable">{standing.more}</span>
+          <span class="muted small selectable"
+            >{#if standing.mark === "look"}<Count text={standing.more} />{:else}{standing.more}{/if}</span
+          >
         </div>
         {#if detail}
           <!-- What the system said, apart from the words above it, on one
                line that scrolls sideways, so a long address never wraps
-               the row into a wall of text, and Try again on the same row
+               the row into a wall of text, and Retry on the same row
                as it, the way a field and its button sit in the settings.
                Tim saw it as the reason itself, over three lines, and then
-               the field under the words with Try again beside them both,
+               the field under the words with Retry beside them both,
                lined up with neither. -->
           <div class="said">
             <div class="detail">
@@ -317,7 +318,7 @@
 
   /* A row that says what the system said wraps: the mark and the words
      on its first line, as in every other row, and under them the field
-     and Try again on a line of their own, starting where the words start,
+     and Retry on a line of their own, starting where the words start,
      past the mark's 24 px and the row's 12 px gap, both from .card in
      app.css, which the walk holds them to. */
   .item.told {
@@ -388,5 +389,11 @@
 
   .detail .copy.copied {
     color: var(--ok);
+  }
+
+  /* The ring of work on a pull request in conflict, in the colour of a
+     warning, like its dot. */
+  .mark.conflicted {
+    color: var(--warn);
   }
 </style>

@@ -17,7 +17,7 @@ here. How the tests of the interface run is in [TESTING.md](TESTING.md).
 | the stub and its modes | `frontend/preview/wails-stub.ts`, see [The modes](#the-modes) |
 | a bench page for a shared component | `make motion`, see [The motion bench](#the-motion-bench) |
 | a test of the boundary typed on one side | `cmd/ethertimes-app/bindings_test.go` and `cmd/ethertimes-app/channel_test.go` |
-| one component for work in hand | `Busy.svelte` and `app.css` |
+| one component for each mark of work in hand | `Ring.svelte`, `Rule.svelte`, `Count.svelte` and `RunDown.svelte` |
 | one list to pick from | `Pick.svelte` |
 | the type check and the unit tests | `make interface` |
 | the rules of the layout | Interface rules in `CLAUDE.md` |
@@ -68,17 +68,19 @@ with every test green.
 
 ## The motion bench
 
-`make motion` shows the five ways the app shows work in hand on one page,
-the beam and its motes, the fill in a control and as a track, the shimmer
-and the pulse, at every share, in every kind of control. It is built from
-`frontend/preview/motion/` by `frontend/preview/motion.config.ts` with
-the app's own `app.css` and `Busy.svelte`. For a probe:
+`make motion` shows the Controls and motion artboard,
+`docs/mockups/motion.py`, built from the app's own buttons and marks on
+one page: the buttons in every state, the rule waiting and working, the
+ring, the count and the run-down, with work landing as unevenly as the
+artboard's own. It is built from `frontend/preview/motion/` by
+`frontend/preview/motion.config.ts` with the app's own `app.css` and
+components. For a probe:
 
 ```
 npx vite build --config frontend/preview/motion.config.ts
 ```
 
-Anything added to the five goes on that page in the same change.
+A new mark, or a change to one, goes on that page in the same change.
 
 ## What happened before
 
@@ -108,12 +110,11 @@ are not.
 
 - The head of a settings group and the head of a list share size and
   weight.
-- A second copy of the fill lacked the glow and the motes, and the user
-  saw it at once. A place that shows work puts `Busy` in it, `rim={false}`
-  where there is no edge to run round. The same for the shimmer and the
-  pulse.
-- A fill of 7 to 22 percent of the accent read as none by a window. A fill
-  is 30 to 50 percent.
+- A second copy of a mark of work in hand drifts from the first, and the
+  user sees it at once. A place that shows work puts `Ring`, `Rule` or
+  `Count` in it.
+- What is done on the rule is the artboard's 22 % of the ink, `--done`,
+  with a hard edge, and solid ink once it is full.
 - An element with `tabindex` took focus on a click, and a
   `:focus-visible` ring stayed after the first arrow key. Probe by
   clicking, pressing a key, and listing what matches `:focus-visible`.

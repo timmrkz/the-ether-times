@@ -2,7 +2,7 @@
   // The card of one kind of model in the settings, the language model's
   // and the speech model's: the choice, with the mark before it and the
   // one line under it, Download beside it when the one chosen is not here,
-  // Cancel with the beam and the fill while it comes, and under it,
+  // Cancel with its ring filling while it comes, and under it,
   // folded, the models of this kind on this Mac with the room they take,
   // the way a pop-up in the Mac's own settings changes the rows beneath
   // it. Ported from the video app as it is, where the two were found drawn
@@ -15,7 +15,8 @@
   import type { ModelKind, ModelRow } from "../lib/api";
   import type { Install } from "../lib/install.svelte";
   import type { Line, ModelOption } from "../lib/standing";
-  import Busy from "./Busy.svelte";
+  import Count from "./Count.svelte";
+  import Ring from "./Ring.svelte";
   import Icon from "./Icon.svelte";
   import ModelList from "./ModelList.svelte";
   import Pick from "./Pick.svelte";
@@ -76,7 +77,7 @@
   <div class="item">
     <span class="mark {line.state}" aria-hidden="true">
       {#if line.state === "busy"}
-        <span class="dot busy"></span>
+        <Ring />
       {:else if line.state === "ok"}
         <Icon name="check" />
       {:else}
@@ -90,24 +91,24 @@
         class:muted={!line.tone}
         class:warn={line.tone === "warn"}
         class:error={line.tone === "err"}
-        title={line.text}>{line.text}</span
+        title={line.text}>{#if line.state === "busy"}<Count text={line.text} />{:else}{line.text}{/if}</span
       >
     </div>
     {#if install.running}
-      <!-- The download carries the beam and the fill in the one control
-           that can do something about it. -->
+      <!-- The download carries its ring in the one control that can do
+           something about it, filling as the download comes in. -->
       <button
         class="act"
         title="Stop the download. What has arrived stays, and Download carries on from it"
         disabled={install.cancelling}
         onclick={oncancel}
       >
-        <Busy fraction={install.fraction} />
+        <Ring fraction={install.fraction} />
         {install.cancelling ? "Cancelling" : "Cancel"}
       </button>
     {:else if download}
       <button class="act" title={download.title} disabled={install.starting} onclick={download.onclick}
-        >{#if install.starting}<Busy />{/if}{install.starting ? "Starting" : "Download"}</button
+        >{#if install.starting}<Ring />{/if}{install.starting ? "Starting" : "Download"}</button
       >
     {/if}
     <Pick

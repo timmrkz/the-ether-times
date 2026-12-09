@@ -1,19 +1,23 @@
 <script lang="ts">
   import { flip } from "svelte/animate";
   import { fade } from "svelte/transition";
-  import Busy from "./Busy.svelte";
+  import RunDown from "./RunDown.svelte";
   import Icon from "./Icon.svelte";
   import { newsShows } from "../lib/removed";
   import { toasts, type Toast } from "../lib/toast.svelte";
   import { api } from "../lib/api";
   import { reporting, reportTitle } from "../lib/reporting.svelte";
 
+  // Svelte moves and fades a toast as a Web Animation, which the Reduce
+  // Motion rule in app.css cannot reach, so under it they take no time.
+  const moves = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 150;
+
   // The toasts, in the top right corner of the window they are about,
   // under its bar, the corner macOS brings its own notes in at. They lie
   // over whatever is there and move nothing, so the workspace stands where
   // it stood when one comes and goes. See toast.svelte.ts.
   //
-  // Its time runs down from the moment it comes, in the fill a removed
+  // Its time runs down from the moment it comes, on the rule a removed
   // clip's runs down in, and as long, the way a toast does everywhere
   // else. It once had eight seconds of its own, and Tim asked why it was
   // not the ten everything else that runs out has. It stands
@@ -31,11 +35,11 @@
 <div class="toasts">
   {#each list as t (t.id)}
     <div
-      class="toast busyhost"
+      class="toast"
       role="alert"
       data-id={t.id}
-      animate:flip={{ duration: 150 }}
-      out:fade={{ duration: 150 }}
+      animate:flip={{ duration: moves }}
+      out:fade={{ duration: moves }}
     >
       <span class="mark"><Icon name="warn" /></span>
       <div class="body">
@@ -57,7 +61,7 @@
       <button class="quiet bin close" aria-label="Close" title="Close" onclick={() => toasts.close(t.id)}>
         <Icon name="close" />
       </button>
-      <Busy drain={newsShows} onend={() => toasts.close(t.id)} />
+      <RunDown drain={newsShows} onend={() => toasts.close(t.id)} />
     </div>
   {/each}
 </div>
