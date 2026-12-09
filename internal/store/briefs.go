@@ -1,0 +1,278 @@
+package store
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"time"
+
+	"github.com/spf13/afero"
+)
+
+// BriefsDir is the folder of the briefs in the app's folder, one folder
+// for each brief, named by its ID.
+const BriefsDir = "briefs"
+
+// BriefFile is the file in a brief's folder that holds the brief with
+// everything it is made of.
+const BriefFile = "brief.json"
+
+// Item is one thing a collection found: a post, a cast, a forum topic, a
+// release, an issue or an article. Batch 1 fills them in.
+type Item struct {
+	ID     string    `json:"id"`
+	Source int64     `json:"source"`
+	Author string    `json:"author,omitempty"`
+	At     time.Time `json:"at"`
+	URL    string    `json:"url"`
+	Title  string    `json:"title,omitempty"`
+	Text   string    `json:"text,omitempty"`
+	Links  []string  `json:"links,omitempty"`
+	// Kind is post, cast, topic, release, issue or article.
+	Kind string `json:"kind"`
+}
+
+// Draft is one variant of a story's headline and blurb.
+type Draft struct {
+	Headline string `json:"headline"`
+	Blurb    string `json:"blurb"`
+}
+
+// Story is the items about the same news, with what the model and Tim
+// made of it. Batch 2 fills them in.
+type Story struct {
+	// ID is a hash of the first item's normalised link, so the same news
+	// keeps one ID across collections and briefs.
+	ID       string   `json:"id"`
+	Items    []string `json:"items"`
+	Headline string   `json:"headline,omitempty"`
+	Section  string   `json:"section,omitempty"`
+	// Score is the judge's, from 1 to 5, and Why its one line.
+	Score int    `json:"score,omitempty"`
+	Why   string `json:"why,omitempty"`
+	// Support is the share of simulations that picked it, by lens.
+	Support map[string]float64 `json:"support,omitempty"`
+	Rank    float64            `json:"rank,omitempty"`
+	// Default is what the votes decided, picked, open or left out, and
+	// State what Tim decided, empty while they has not.
+	Default string  `json:"default,omitempty"`
+	State   string  `json:"state,omitempty"`
+	Drafts  []Draft `json:"drafts,omitempty"`
+	Picked  int     `json:"picked,omitempty"`
+	// HandEdit is the draft as Tim typed it, which the model never
+	// overwrites.
+	HandEdit *Draft `json:"hand_edit,omitempty"`
+	Note     string `json:"note,omitempty"`
+	// Covered is a story of a recent brief, Update one that came back
+	// with something new.
+	Covered bool `json:"covered,omitempty"`
+	Update  bool `json:"update,omitempty"`
+}
+
+// Pick is one story a simulated editor picked, with its section and why.
+type Pick struct {
+	Story   string `json:"story"`
+	Section string `json:"section"`
+	Why     string `json:"why"`
+}
+
+// Simulation is one simulated editor picking the brief.
+type Simulation struct {
+	Lens        string        `json:"lens"`
+	Seed        int64         `json:"seed"`
+	Temperature float64       `json:"temperature"`
+	Model       string        `json:"model"`
+	Duration    time.Duration `json:"duration"`
+	Picks       []Pick        `json:"picks"`
+	Note        string        `json:"note,omitempty"`
+}
+
+// Window is what a brief covers: from the last brief to the latest
+// collection.
+type Window struct {
+	From time.Time `json:"from"`
+	To   time.Time `json:"to"`
+}
+
+// Brief is one issue of the newsletter, and the file it lives in holds
+// everything it is made of. Each step writes its result before the next
+// starts, so a quit or a crash loses nothing.
+type Brief struct {
+	Version int       `json:"version"`
+	ID      string    `json:"id"`
+	Window  Window    `json:"window"`
+	SendAt  time.Time `json:"send_at,omitzero"`
+	Title   string    `json:"title,omitempty"`
+	Opening string    `json:"opening,omitempty"`
+	// Order is the stories in the brief, in order, by ID.
+	Order       []string     `json:"order"`
+	Items       []Item       `json:"items"`
+	Stories     []Story      `json:"stories"`
+	Simulations []Simulation `json:"simulations"`
+	// Post is Paragraph's ID of the post, and Step how far publishing got,
+	// written before each call so a retry never sends twice. Link is the
+	// post once it is out.
+	Post string `json:"post,omitempty"`
+	Step string `json:"step,omitempty"`
+	Link string `json:"link,omitempty"`
+	Note string `json:"note,omitempty"`
+}
+
+// fill gives every list a value, so the file says [] rather than null.
+func (b *Brief) fill() {
+	b.Version = Version
+	if b.Order == nil {
+		b.Order = []string{}
+	}
+	if b.Items == nil {
+		b.Items = []Item{}
+	}
+	if b.Stories == nil {
+		b.Stories = []Story{}
+	}
+	if b.Simulations == nil {
+		b.Simulations = []Simulation{}
+	}
+}
+
+// briefID is the shape of a brief's ID: the date in Berlin, with a number
+// after it for a second brief the same day. Nothing else names a folder,
+// so an ID can never lead out of the briefs folder.
+var briefID = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}(-\d{1,3})?$`)
+
+// ErrNoBrief is a brief the app does not have.
+var ErrNoBrief = errors.New("there is no such brief")
+
+// briefPath is the file of the brief id, or an error for an id that is
+// no brief's.
+func (s *Store) briefPath(id string) (string, error) {
+	if !briefID.MatchString(id) {
+		return "", fmt.Errorf("%q is no brief: %w", id, ErrNoBrief)
+	}
+	return filepath.Join(s.dir, BriefsDir, id, BriefFile), nil
+}
+
+// Briefs lists the IDs of every brief, oldest first.
+func (s *Store) Briefs() ([]string, error) {
+	s.briefs.Lock()
+	defer s.briefs.Unlock()
+	return s.briefIDs()
+}
+
+func (s *Store) briefIDs() ([]string, error) {
+	entries, err := afero.ReadDir(s.files, filepath.Join(s.dir, BriefsDir))
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, e := range entries {
+		if e.IsDir() && briefID.MatchString(e.Name()) {
+			ids = append(ids, e.Name())
+		}
+	}
+	// A date sorts by its text. A second brief of a day, -2, after the
+	// first, which has no number.
+	slices.SortFunc(ids, func(a, b string) int {
+		if len(a) != len(b) && a[:10] == b[:10] {
+			return len(a) - len(b)
+		}
+		if a < b {
+			return -1
+		}
+		if a > b {
+			return 1
+		}
+		return 0
+	})
+	return ids, nil
+}
+
+// Brief reads the brief id.
+func (s *Store) Brief(id string) (Brief, error) {
+	s.briefs.Lock()
+	defer s.briefs.Unlock()
+	return s.readBrief(id)
+}
+
+func (s *Store) readBrief(id string) (Brief, error) {
+	path, err := s.briefPath(id)
+	if err != nil {
+		return Brief{}, err
+	}
+	raw, err := afero.ReadFile(s.files, path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return Brief{}, fmt.Errorf("%s: %w", id, ErrNoBrief)
+	}
+	if err != nil {
+		return Brief{}, err
+	}
+	var b Brief
+	if err := json.Unmarshal(raw, &b); err != nil {
+		return Brief{}, fmt.Errorf("%s cannot be read: %w", path, err)
+	}
+	if b.Version > Version {
+		return Brief{}, fmt.Errorf("%s was written by a newer The Ether Times, version %d. Update the app", path, b.Version)
+	}
+	b.fill()
+	b.ID = id
+	return b, nil
+}
+
+// NewBrief starts a brief for the day of at in Berlin, covering what came
+// since from, and gives it. A second brief the same day is numbered.
+func (s *Store) NewBrief(at, from time.Time) (Brief, error) {
+	s.briefs.Lock()
+	defer s.briefs.Unlock()
+	ids, err := s.briefIDs()
+	if err != nil {
+		return Brief{}, err
+	}
+	day := at.In(berlin).Format("2006-01-02")
+	id := day
+	for n := 2; slices.Contains(ids, id); n++ {
+		if n > 999 {
+			return Brief{}, fmt.Errorf("%s has too many briefs", day)
+		}
+		id = fmt.Sprintf("%s-%d", day, n)
+	}
+	b := Brief{ID: id, Window: Window{From: from, To: at}}
+	b.fill()
+	if err := s.writeBrief(b); err != nil {
+		return Brief{}, err
+	}
+	return b, nil
+}
+
+// UpdateBrief reads the brief id, hands it to fn and writes it whole when
+// fn returns nil. Briefs are written one at a time, so two changes never
+// lose one another.
+func (s *Store) UpdateBrief(id string, fn func(b *Brief) error) error {
+	s.briefs.Lock()
+	defer s.briefs.Unlock()
+	b, err := s.readBrief(id)
+	if err != nil {
+		return err
+	}
+	if err := fn(&b); err != nil {
+		return err
+	}
+	b.ID = id
+	b.fill()
+	return s.writeBrief(b)
+}
+
+// writeBrief writes b whole into its folder, made when it is not there.
+func (s *Store) writeBrief(b Brief) error {
+	path, err := s.briefPath(b.ID)
+	if err != nil {
+		return err
+	}
+	if err := s.files.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return write(s.files, path, b)
+}

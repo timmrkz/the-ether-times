@@ -1,0 +1,207 @@
+# Architecture
+
+Where each kind of thing belongs in The Ether Times, and what must stay true.
+Read it before a change, and put the change where it says. It says
+nothing about how a part works inside, that is the part's own doc. Its
+shape is [matklad's ARCHITECTURE.md](https://matklad.github.io/2021/02/06/ARCHITECTURE.md.html),
+short and only about what rarely changes.
+
+A line is added only for a new kind of thing: a new part, a new home for
+state, a new boundary. Such a change is simulated five times first, see
+Changing the architecture at the end. A pull request that fixes
+code listed under Not to copy removes its line there and rewrites the
+rows that name it. `internal/naming` checks that every path the file names exists.
+
+The app began as a copy of another app of the user's, with its video
+work taken out and the keys, budgets and files of a daily brief put in.
+What came over, what was left out and every difference are in
+[the decision record](decisions/2026-12-09-the-scaffold-ported.md).
+
+## Bird's eye view
+
+A part may use the parts under it and knows nothing of the parts over
+it. That direction is the architecture: it decides where a piece of code
+goes. A rule about a story, a source or a brief belongs as low as it can
+go, where every screen and every test reaches it. A rule found higher up,
+in a binding or in the interface, is in the wrong place.
+
+![The app in layers: each part uses only the parts under it](diagrams/app.svg)
+
+An act takes one path through the layers: the interface asks, a binding
+passes it on, the store or the engine works out the answer and saves it,
+and Go tells the interface what changed.
+
+The drawing is plain SVG in `docs/diagrams/`, a box a `rect` with its
+texts and a chip a small `rect` with its text, and it follows the
+reader's light or dark theme, on a background of its own. A change that
+adds a part, moves a box, or changes what a box holds changes the
+drawing in the same pull request, as the line it changes in this file
+does. `internal/naming` checks that every path the drawing names exists,
+written from the top of the repository.
+
+## Code map
+
+One row for each box of the drawing that holds code, from the top.
+
+| Layer | Code | Owns | Never holds |
+| --- | --- | --- | --- |
+| 1 the interface | `frontend/src/App.svelte`, started by `frontend/src/main.ts` | the rail and which screen shows: Today, Briefs and Sources at the top, Settings, Bugs and Updates at the foot | a screen's own layout |
+| 1 | `frontend/src/screens/`, `frontend/src/components/` | layout and wiring | logic worth a test, which goes in `frontend/src/lib/` |
+| 1 | `frontend/src/lib/` | what the interface keeps of what Go sent and of what the hand is doing, tested with Vitest, and `frontend/src/lib/api.ts`, the one door to Go | a rule about a story, a source or a brief |
+| 2 the app's Go side | `cmd/ethertimes-app/` | the bindings on `*EtherTimes`, the window and its title bar, settings and keys, updates, Report a Problem, dictation, the app's log | a rule of the store or the engine. A binding asks and passes the answer on |
+| 3 what the app keeps | `internal/store/` | `ethertimes.json` with the settings, the sources and what each paid API spent, one folder for each brief, and the decision log, `decisions.jsonl`, see the package's own comment | anything about the screen or a binding |
+| 3 | `internal/keys/` | the five API keys, each in a file of its own of mode 0600 | a key in the log, the settings or the keychain |
+| 3 | `updates/`, `notices/` | finding, checking and fetching a newer build, see [UPDATES.md](UPDATES.md), and the licences of what the app is made of | a second check of trust beside Wails' |
+| 4 the engine | `engine/` | the models: the speech model that dictation hears with, through `asr/`, and the local language model, run by llama-server and kept loaded, with their downloads and checks | anything about the screen, a binding or a click |
+| 4 | `engine.Machine` | what a program keeps for its whole life: the files, the clock, the running servers, what was learned about the machine, made once in `main` | what belongs to one call, and a rule of its own |
+| 5 small libraries | `engine/fileio/` | a path and a file in whatever `afero.Fs` it is handed: where a path really leads, `SafeChild`, a file replaced in one step, one edit of a file at a time | anything about a brief |
+| 5 | `engine/runlog/`, `engine/tool/`, `engine/num/`, `engine/runes/`, `engine/timed/`, `internal/wake/` | the log of a run, finding and running llama-server, numbers and text the same on every platform, the times of what was said, how a waiter hears that something changed | a rule of a feature |
+
+Layer 6, at the edge, holds no code of ours: llama-server, the models,
+the app's folder and, from batch 1 on, the paid and free APIs the
+sources are read from.
+
+Outside the picture, not shipped in the app: `frontend/preview/` holds
+the harness the interface is looked at in without the app,
+`cmd/ethertimes-release/` signs and publishes builds and answers what
+the workflows ask of GitHub, `internal/appbuild/` runs for `make` the
+steps of the build around the compiler, and the rest of `internal/`
+holds the checks and stand-ins the tests share.
+
+## Where state lives
+
+Every piece of state has one home and one writer. A second copy is a bug
+waiting for the day the two disagree.
+
+| State | Home | Writer |
+| --- | --- | --- |
+| the settings, the sources and what each paid API spent this month | `ethertimes.json` in the app's folder, `~/Library/Application Support/The Ether Times` on a Mac, written whole to a file beside it that then takes its place | `internal/store/`, under one lock, `Store.Update` |
+| one brief, with its items, stories and simulations | `briefs/<id>/brief.json` in the app's folder, see `internal/store/briefs.go` | `internal/store/`, `Store.UpdateBrief` |
+| every act on a story, a draft or a source, and every undo of one | `decisions.jsonl` in the app's folder, only ever appended to. An undo is a line of its own that names the line it takes back | `internal/store/decisions.go`, `Log.Append`, `Log.Undo` and `Log.Redo` |
+| the five API keys | one file each in the app's folder, mode 0600. A key in the environment stands in while none is saved | `internal/keys/` |
+| the models the app runs, which models are installed | the models picked in `ethertimes.json`, and the models themselves in `~/.ethertimes/models` | `internal/store/` for the pick, the engine for the downloads |
+| what Updates follows, and when each build it saw was made | `updates.json` and `update-order.json` in the app's folder, written whole | the app's Go side, `cmd/ethertimes-app/updates.go` |
+| an update on trial: the build before it, and the build that last did not start | the folder `update-before` and the file `update-failed.json` in the app's folder, see [2026-11-28-a-build-that-does-not-start-is-undone.md](decisions/2026-11-28-a-build-that-does-not-start-is-undone.md) | the step that puts a build in place, `install.go`, and the build on trial as it starts and says it started, `trial.go` |
+| the app's log | the log folder, rotated, see [LOGGING.md](LOGGING.md) | `cmd/ethertimes-app/applog.go` |
+| what is on screen | the interface's stores in `frontend/src/lib/` | from what Go sends, and nothing else |
+
+## The programs that run
+
+One app process holds the interface in the webview, WebKit on a Mac, and
+the Go side, with the speech model in the same process. A panic on a
+goroutine nothing recovers ends all of it. Wails recovers its callbacks,
+and the app's `PanicHandler` logs them. The engine starts llama-server
+for the local model and keeps it loaded. The speech model is no program
+of its own: it is loaded into the app and kept loaded the same way,
+`engine/speechhost.go`. The app's Go side starts a few programs of its
+own, for a recording, a report and showing a file in Finder.
+
+## Where does it go?
+
+- A new screen: `frontend/src/screens/`, a row in the rail in
+  `frontend/src/App.svelte`, and the bindings it needs on `*EtherTimes`,
+  named in `frontend/src/lib/api.ts` and answered in
+  `frontend/preview/wails-stub.ts` for the harness.
+- A new setting: a `Default` in `internal/store/settings.go`, in the
+  group of Settings it belongs to. Settings shows it by itself.
+- A new API key: a kind in `internal/keys/keys.go`, with its name and
+  where it is made. Settings shows its row by itself.
+- A new kind of source, from batch 1 on: one implementation of the one
+  interface sources are read through, in a package of its own under
+  `internal/`, and a kind in `internal/store/sources.go`.
+- Something a person does that the brief learns from: a line in the
+  decision log through `Log.Append`, never a file of its own.
+- A file of the app's folder: through the store's `afero.Fs`, never
+  through `os`, so its tests stay off the disk.
+
+## Invariants
+
+What must stay true, and what holds it: a check in CI, or the review,
+which reads this file.
+
+1. A part knows nothing of the parts over it. `engine/` and
+   `internal/store/` import nothing from `cmd/`, which Go refuses
+   anyway, and the small libraries nothing of the rest of the engine.
+   Held by Go's imports, which refuse a cycle, and by the review for the
+   rest.
+2. The files in the app's folder are the truth, and Go is the one that
+   reads them. The interface shows what Go sends and keeps nothing of
+   its own beyond what the hand is doing. Held by the review.
+3. Plain files, no database. Every file but the decision log is written
+   whole and replaced in one step, so a crash leaves the last good file.
+   The log is only appended to, and nothing rewrites a line of it. Held
+   by the tests in `internal/store/`, which write and read every file
+   from several goroutines at once.
+4. A key is read by `internal/keys/` alone, kept in a file only the
+   user's account can read, and never logged. Held by its tests, which
+   check the mode, and by the review.
+5. A call that goes wrong fails itself, not the app. Held by a recover
+   at each place work comes into the Go side, and by the app's
+   `PanicHandler` for the callbacks of Wails.
+6. Every path is judged by where it really leads, inside the app's
+   folder. Held by `SafeChild` in `engine/fileio/` and its tests and
+   fuzz target.
+7. What comes from outside is read by code made for it, never parsed on
+   the way: a model answer, an API answer, a feed, a path. Held by their
+   fuzz targets, from batch 1 on for the sources.
+8. A test waits on a signal, never on the clock, and stays off the disk.
+   Held by forbidigo in `make lint` and by `internal/offdisk`.
+9. A decision is Go, never shell. A workflow step runs a command or two,
+   and what it decides is a command of the Go program that owns it,
+   tested with `go test`. Held by `TestNoNewShellScript` and
+   `TestNoWorkflowStepIsAScript` in `internal/workflows`, see
+   [2026-11-14-update-decisions-in-go.md](decisions/2026-11-14-update-decisions-in-go.md).
+10. What a Mac does differently is in a file named for the Mac,
+    `*_darwin.go` or `*_darwin_test.go`, with its counterpart in a file
+    built for the other systems. Held by `internal/maccode`, see
+    [2026-11-20-a-mac-only-for-mac-code.md](decisions/2026-11-20-a-mac-only-for-mac-code.md).
+
+## Boundaries
+
+Where one layer meets another. A change to one of these changes what the
+other side relies on, and the pull request says so.
+
+- The bindings on `*EtherTimes` and `frontend/src/lib/api.ts`.
+- The events in `cmd/ethertimes-app/events.go`, which `api.ts` hears by
+  the same names.
+- The files of the app's folder, which an older
+  and a newer build both read.
+- The update feed, which the builds people run read.
+
+## Not to copy
+
+Code that breaks this map today. Each has an open issue, found by
+searching the issues for its path. A session copies what it finds
+nearby, so these are not the pattern for new code.
+
+None today.
+
+## Changing the architecture
+
+A change to how the code is organised or designed is worked through five
+times before any code, and the five converge on one. It is a change that
+decides something this file records: a package, a layer, a home for
+state or a boundary added, removed, split or joined, or a type moved
+between packages. Rewording a row is not one. Carrying out a design a
+decision record already holds is not one either, it names that record.
+When in doubt, do the five.
+
+1. **Five simulations.** Each is a candidate design from a principle of
+   its own, worked through on the code as it is, as if it were built: the
+   layers it gives, what moves where, the names that would cross each new
+   boundary, counted from the code and not guessed, the next likely
+   changes and what they would touch, and the cost in files and pull
+   requests. Five variations of one idea are one simulation. Five
+   principles make a good start: who may know about whom, what changes
+   together, where state lives, what runs together, and what a test has
+   to build.
+2. **They converge.** What comes back in most of them is kept, what only
+   one needs is dropped or kept for a reason that is said. The final
+   candidate is drawn as layers, each using only the ones under it, the
+   way `docs/diagrams/` draws them.
+3. **It is written down** as a decision record in `docs/decisions/`,
+   pushed with the first code of the change, see
+   [decisions/README.md](decisions/README.md). A change made over several
+   pull requests has one record, in the first, and the others name it.
+4. **The review agent gets the record** and reasons through the five
+   itself before it reads the verdict, see the review skill.

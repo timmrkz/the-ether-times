@@ -1,0 +1,169 @@
+# The app's log
+
+How the app keeps a record of what it did, so that a fault is found by
+reading what happened, not by trying it again.
+
+## What a person does
+
+Nothing beforehand. Whoever runs into a problem clicks **Bugs** in the
+sidebar, and the app writes one file with everything needed to find it.
+
+So the detail has to be there already when the fault happens. A log that
+writes errors only, with the steps behind a switch, would hold nothing
+the first time, and the person would have to turn the switch on, make it
+happen again and send the log, which is the round trip this log is there
+to save.
+
+So every line, the steps included, is always written, and what keeps the
+disk free is a cap, not a switch. The log is at most 10 MB of lines in
+use and three older files compressed beside it, a few MB more. That
+holds many hours of work. It is never more, whatever happens.
+
+Settings shows the log in an area of its own, Logs: where it is, how
+many files with the older ones, their size and their lines, sent again
+while Settings is open as lines are written, at most once a second.
+Each file is read once, and the file in use from where it was read last,
+so keeping up costs the lines written since. It shows it in Finder, and
+its trash can removes every file of it after asking, the next line
+starting a new log that says how many files, bytes and lines went. Under
+it are the last five toasts the app showed, read back from the lines the
+window marked `"toast":true`, newest first, with Report on each.
+
+The report window has one field, for what happened, pictures attached
+under it, and **Report**. The report is one zip file on the Desktop,
+shown in Finder:
+
+- what the person wrote, `what-happened.txt`
+- the pictures attached, as `pictures/1.png` and on
+- the screen recordings attached, as `recordings/1.mov` and on, stored
+  as they are, since they are squeezed already
+- the log and its older files, unpacked, in `logs/`
+- the trace lines of the last while, which are kept in memory, see
+  Levels below, `logs/recent-frames.log`
+- the build, the macOS version, the chip, the memory and the run of the
+  app, `about.json`
+- the settings, which hold no keys, `settings.json`
+
+Every name inside the zip is written one way, in small letters with a
+hyphen between words. Only the zip and the folder in it are called
+`The Ether Times report` and the time, the way macOS names a screenshot,
+since that is the name a person sees on the Desktop.
+
+It never holds an item, a story, a draft or a note: their texts are
+other people's words, and the user's. Paths under the home folder are
+written as `~`, so the Mac's user name does not travel. The person sees
+what is in it before sending: Finder shows the zip, and the zip holds
+plain text and the pictures they attached.
+
+## The library
+
+[zerolog](https://github.com/rs/zerolog) writes the lines, and
+[lumberjack](https://github.com/natefinch/lumberjack) keeps the file to
+its size. Both are MIT licensed and widely used.
+
+zerolog allocates nothing per line and has a trace level below debug for
+lines that come often. It also takes slog's lines. Wails, the library
+that runs the app's window, logs through slog, and its lines go into the
+same file. A panic Wails catches is an `error` line from `wails` with
+its `stack`, and the app goes on.
+
+What a library or net/http says through Go's standard log is a `warn`
+line from `app`, since nobody reads the standard error of a Mac app
+opened from Finder. Our own code never writes there, which the lint in
+`.golangci.yml` holds, with one exception: a start that cannot open the
+app's folder says so there too, before its alert.
+
+## What a line holds
+
+Each line is one JSON object, so it can be filtered by any field rather
+than read with the eye:
+
+```json
+{"level":"info","time":"2026-12-09T13:00:07.512+01:00","run":"9f3a01","from":"updates","act":"a41","build":"0.1.0-main.cf0e18e","msg":"the channel's own entry is newer than the list, so its build is offered"}
+```
+
+| Field | What it is |
+| --- | --- |
+| `time` | the moment, to the millisecond, with the Mac's offset from UTC |
+| `level` | `error`, `warn`, `info`, `debug` or `trace` |
+| `run` | one start of the app, so a restart is seen and two runs never mix |
+| `from` | the part that wrote it: `app`, `window`, `files`, `keys`, `listen`, `model`, `models`, `report`, `updates`, `wails` |
+| `act` | what the person did that led to it, see below |
+| `msg` | what happened, in words |
+
+Other fields come where they mean something: `ms` for how long something
+took, `status`, `bytes` and `said` for a call, `pid` for a line a program
+the app started wrote, llama-server, and `build` when the app starts.
+The log also has a `video` field, kept from the app this one began as,
+which nothing in this app fills yet.
+
+### Acts
+
+What the person did is the thread a fault is followed by. Each act is a
+line at `info` with a short id of its own, named by the control it was
+on and never by the words in it. Everything that act sets off carries
+its id, in the window and on the Go side. The window tells the Go side
+of each act the moment it happens, before the calls it makes for it, and
+the Go side's lines carry the act it was told of last. Work in the queue
+keeps the act that asked for it, so its end, minutes later, is still
+read with the click that started it.
+
+### Levels
+
+| Level | What it is for |
+| --- | --- |
+| `error` | something failed: a call, a program the app started, an exception in the window |
+| `warn` | something went wrong and the app carried on: a call slower than 150 ms, an act that took over 150 ms to reach the screen |
+| `info` | the acts, the app starting, a job starting and ending |
+| `debug` | the steps between |
+| `trace` | lines that come too often to keep for long |
+
+Everything from `debug` up is always written, see above. `trace` lines
+go to memory instead of the file, the last 8000, a few MB at most. A
+report carries them as `logs/recent-frames.log`.
+
+### Lag
+
+Lag is said where it is felt. An act that took over 150 ms from the hand
+to the first frame drawn after it is a `window` line, which says how much
+of that time the window was still busy with something else before it
+heard the act. A call to the Go side slower than 150 ms is a `window`
+line `calls: ... took N ms`.
+
+When the app goes out of sight and comes back is a `window` line too,
+`the app went out of sight` and `the app came back into sight` with
+`away_ms`, and with what WebKit's processes used of the processor while
+the app was away, `web_cpu_ms` and `gpu_cpu_ms`.
+
+```sh
+# what took long enough to be felt
+jq -c 'select(.msg | test("reach the screen|took [0-9]+ ms|was slow"))' app.log
+```
+
+## Reading a report
+
+The log is JSON lines, read with [jq](https://jqlang.org). For example:
+
+```sh
+# every error and warning
+jq -c 'select(.level == "error" or .level == "warn")' app.log
+# everything one act set off
+jq -c 'select(.act == "a41")' app.log
+```
+
+## What each part says
+
+- **Report a Problem**, `report`: the window opening, brought forward and
+  closed, with how it closed, each picture or recording attached or left
+  out with the reason, a draft kept from before, and the report made
+  with how many characters and pictures, never what was written.
+- **Dictation**, `listen`: with the number of the `recording` and, like a
+  job, the act that started it. How long it was, how many words, how
+  many passes of the speech model and the slowest, never what was said.
+  Every pass is a `trace` line, and a pass slower than the words should
+  appear is a `warn`, once.
+- **Updates**, `updates`: a channel picked, the build a check found for
+  it and the build running when that is the newest, the build ready for
+  Relaunch, a check or a download that failed with the reason, and the
+  channel's own entry when it was newer than the list and offered in its
+  place.

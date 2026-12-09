@@ -1,0 +1,479 @@
+// Command app is the desktop app for ethertimes. It drives the same engine as the
+// command line.
+package main
+
+import (
+	"context"
+	"embed"
+	"errors"
+	"fmt"
+	"image"
+	"io"
+	"io/fs"
+	"net/http"
+	"os"
+	"runtime"
+	"runtime/debug"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/rs/zerolog"
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
+
+	"ethertimes/engine"
+	"ethertimes/engine/runlog"
+	"ethertimes/notices"
+	"ethertimes/updates"
+)
+
+// dist/app/ holds the interface that make builds from frontend/. It is not
+// in the repository. dist/.keep is, so this compiles before the first build.
+// dist/licences.json is the licence of every Go module and interface
+// package the app is built with, which make has notices/gen write through
+// go generate, from the top of the repository, where it reads go.mod and
+// the interface. Run through go generate, the release tool sees that the
+// app is built with it, see cmd/ethertimes-release/reach.go.
+//
+//go:generate go -C ../.. run ./notices/gen -built cmd/ethertimes-app/dist/licences.json
+//go:embed all:dist
+var dist embed.FS
+
+// interfaceHandler serves the built interface, or a page that says how to
+// build it.
+func interfaceHandler() http.Handler {
+	built, err := fs.Sub(dist, "dist/app")
+	if err == nil {
+		if _, err = fs.Stat(built, "index.html"); err == nil {
+			return application.AssetFileServerFS(built)
+		}
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(w, notBuiltPage)
+	})
+}
+
+const notBuiltPage = `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>The Ether Times</title>
+<style>body{font-family:-apple-system,system-ui,sans-serif;background:#16171a;color:#ebe8e3;
+margin:0;display:grid;place-items:center;height:100vh}main{max-width:32rem;padding:2rem}
+code{background:#262930;padding:2px 6px;border-radius:4px}</style></head>
+<body><main><h1>The interface is not built</h1>
+<p>This program was built without its interface. Build it with <code>make</code> from the
+top of the repository, which builds the interface first, then start <code>bin/ethertimes-app</code>.</p>
+</main></body></html>`
+
+func main() {
+	// Started by the build before, to see that the system loads this
+	// program and every library it links, before it goes in, see
+	// trial.go. Getting here is all it asks.
+	if os.Getenv(envLoadCheck) == "1" {
+		os.Exit(0)
+	}
+	// Started again to put a new build in place once the app has quit,
+	// on quit and on Relaunch, see install.go.
+	installIfAsked()
+	theLog.started()
+	// A build on trial counts its start, and one that did not say it
+	// started twice puts the build before back and ends here, before it
+	// reads the app's files, see trial.go.
+	if undoIfUnstarted() {
+		os.Exit(0)
+	}
+	st, err := appStore()
+	if err != nil {
+		theLog.line(zerolog.ErrorLevel, "app").Err(err).Msg("the app's folder could not be opened")
+		fmt.Fprintln(os.Stderr, err)
+		cannotOpen(err)
+		os.Exit(1)
+	}
+
+	var app *application.App
+	svc := &EtherTimes{store: st, keeping: newKeeping()}
+	// The models are kept loaded while the app is open, and kept again
+	// when the settings change them, see keep.go. They are first loaded
+	// once a server the last run left behind is stopped, below.
+	st.changed = svc.keeping.ask
+	svc.newReport()
+	// What the Go side tells the window goes through Wails' events, once
+	// the app is made, see events.go.
+	svc.tellWindow(emitterFunc(func(name string, data ...any) bool {
+		return app != nil && app.Event.Emit(name, data...)
+	}))
+	// The log as Settings shows it, while Settings is open, as lines are
+	// written, about once a second at most. See watch in applog.go.
+	go theLog.watch(func(st LogStatus) { appLogEvent.to(svc.tell, st) },
+		func() <-chan time.Time { return time.After(time.Second) })
+	// Nothing the app started outlives it: a model loaded or still loading
+	// is stopped and no other is loaded. On macOS app.Run never returns:
+	// Cmd+Q ends the process from inside Cocoa once the shutdown hooks
+	// have run, so this has to be one of them.
+	quit := sync.OnceFunc(func() { svc.closeDown() })
+	// What Cmd+Q does, see quit.go. The hook above stays for whatever
+	// ends the app without asking, a signal from the terminal among them.
+	leave := &leaving{
+		asked: func() bool { return svc.updates.relaunchingNow() },
+		say:   func(what string) { quitEvent.to(svc.tell, what) },
+		stop:  quit,
+		quit:  func() { app.Quit() },
+	}
+
+	app = application.New(application.Options{
+		Name:        "The Ether Times",
+		Description: "Writes a daily brief on Ethereum from what was said the day before",
+		Services:    []application.Service{application.NewService(svc)},
+		Assets: application.AssetOptions{
+			Handler: interfaceHandler(),
+			Middleware: func(next http.Handler) http.Handler {
+				return recovered(reportMiddleware(svc.report)(next))
+			},
+		},
+		Mac: application.MacOptions{
+			ApplicationShouldTerminateAfterLastWindowClosed: true,
+		},
+		OnShutdown: quit,
+		ShouldQuit: leave.shouldQuit,
+		// What Wails says goes into the app's log. Its debug lines are one
+		// for every request the window makes.
+		Logger: theLog.slog("wails", zerolog.InfoLevel),
+		// A panic Wails catches, in a window's event, an event of the app
+		// or a call from the window, goes into the app's log and the app
+		// goes on. Without a handler of ours Wails ends the app.
+		PanicHandler: wailsPanicked,
+	})
+	svc.app = app
+	svc.leave = leave
+	go func() {
+		now := time.Now()
+		tidyUpdates(os.TempDir(), now)
+		if exe, err := os.Executable(); err == nil {
+			tidyUpdates(stagingFolder(exe), now)
+		}
+	}()
+	svc.updates = newUpdating(app.Updater, app.Quit, st, svc.idle, func(u UpdateState) {
+		updatesEvent.to(svc.tell, u)
+	})
+	app.Menu.Set(appMenu(app, svc.tell, func() {
+		go svc.updates.checkNow()
+		showUpdatesEvent.to(svc.tell)
+	}))
+	// The commit of the build on the Updates page is a link, so a right
+	// click on it offers what a right click on a link offers in Safari.
+	if commit := updates.CommitURL(buildCommit); commit != "" {
+		link := app.ContextMenu.New()
+		link.Add("Open Link").OnClick(func(*application.Context) { _ = svc.OpenCommit() })
+		link.Add("Copy Link").OnClick(func(*application.Context) { app.Clipboard.SetText(commit) })
+		app.ContextMenu.Add("commit", link)
+	}
+
+	// Narrow first: the window opens at the size of the mockups' desktop
+	// frame and narrows to a phone's width, see the spec's Interface.
+	svc.window = app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:            "The Ether Times",
+		Width:            1280,
+		Height:           820,
+		MinWidth:         390,
+		MinHeight:        560,
+		BackgroundColour: behindThePage(),
+		URL:              "/",
+		Mac:              macWindow(),
+	})
+	svc.chrome = watchChrome(svc.tell, svc.window, "app")
+	freeRefresh(svc.window)
+	keepDrawing(svc.window)
+	darkBehind(svc.window, "app")
+	watchSight(svc.window)
+	svc.window.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
+		leave.closing()
+		svc.report.closeWindow("app")
+	})
+	svc.report.make = func(closed func()) (front, shut func()) {
+		return openReportWindow(app, svc.window, svc.report, closed, func(w *application.WebviewWindow) {
+			svc.reportChrome.Store(watchChrome(svc.tell, w, "report"))
+		})
+	}
+
+	// A llama-server the last run left behind, because it crashed or was
+	// killed, is stopped before this run loads a model of its own.
+	if st.machine.StopLeftoverServer() {
+		theLog.line(zerolog.InfoLevel, "model").Msg("stopped a llama-server the last run of the app left behind")
+	}
+	go svc.keeping.run(st)
+	svc.keeping.ask()
+	svc.updates.start()
+	err = app.Run()
+	quit()
+	if err != nil {
+		theLog.line(zerolog.ErrorLevel, "app").Err(err).Msg("the app stopped")
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+// recovered fails a request of the window that panics, and only that
+// request. Wails serves each on a goroutine of its own with no recover,
+// so a panic in one ended the whole app, Frame Fairy's.
+func recovered(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if caught := recover(); caught != nil {
+				theLog.line(zerolog.ErrorLevel, "files").Str("path", r.URL.Path).Str("stack", string(debug.Stack())).
+					Msgf("the window's request stopped unexpectedly: %v", caught)
+				http.Error(w, fmt.Sprintf("the request stopped unexpectedly: %v", caught), http.StatusInternalServerError)
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+// EtherTimes is everything the interface can ask for.
+type EtherTimes struct {
+	app *application.App
+	// What the window is told through, see tellWindow.
+	tell emitter
+	// The app's only window, kept so the bar can ask macOS where it put
+	// the title bar and its buttons, and the watch that follows them.
+	window *application.WebviewWindow
+	chrome *chromeWatch
+	// The same for the report window, the one made last, see bugs.go.
+	reportChrome atomic.Pointer[chromeWatch]
+	store        *store
+	// Finding and installing a newer build of the app, see updates.go.
+	updates *updating
+	// What Cmd+Q does, see quit.go.
+	leave *leaving
+	// The recording for a report, see listen.go.
+	listening listening
+	// The report window and the draft of a report, see bugs.go.
+	report *reporting
+	// The models kept loaded while the app is open, see keep.go, and the
+	// ones on their way, see models.go.
+	keeping   *keeping
+	downloads downloads
+	// reportFolder is where a report is put, the Desktop when it is
+	// empty, and showReport how it is shown, in Finder when it is empty,
+	// see ReportProblem. A test hands in its own.
+	reportFolder func() string
+	showReport   func(path string) error
+	// installSpeech and installLanguage install a model through the
+	// machine's network when they are empty, see InstallSpeechModel. The
+	// bridge a walk drives hands in its own, so a walk never downloads a
+	// model.
+	installSpeech   func(m *engine.Machine, ctx context.Context, log *runlog.Log, model engine.SpeechModel, dir string) error
+	installLanguage func(m *engine.Machine, ctx context.Context, log *runlog.Log, model engine.LanguageModel, dir string) error
+	// clipboard stands in for the system's in tests, see copyText.
+	clipboard func(string) bool
+}
+
+// idle says whether the app may quit into a new build now, and what to
+// call once it has. Nothing the app runs yet stops it: a model download
+// carries on from where it stopped.
+func (s *EtherTimes) idle() (func(), bool) { return func() {}, true }
+
+// Updates says which build is running, which channel it follows and how far
+// a newer build has come. See docs/UPDATES.md.
+// Asking also reads the channel list, at most once a minute, so the
+// settings can offer the channels before the app has looked by itself.
+func (s *EtherTimes) Updates() UpdateState {
+	s.updates.saidStarted()
+	go s.updates.refreshList()
+	return s.updates.State()
+}
+
+// FollowChannel picks the channel to update from, main or a pull request,
+// and looks at once.
+func (s *EtherTimes) FollowChannel(channel string) error { return s.updates.Follow(channel) }
+
+// CheckForUpdates reads the channel list again and looks for a newer build
+// now, and downloads it.
+func (s *EtherTimes) CheckForUpdates() { go s.updates.checkNow() }
+
+// OpenCommit opens the commit the running build was made from, on
+// GitHub, in the browser. Only that commit, never one the interface names.
+func (s *EtherTimes) OpenCommit() error {
+	u := updates.CommitURL(buildCommit)
+	if u == "" {
+		return errors.New("this build was made on this Mac and has no commit")
+	}
+	if s.app == nil {
+		return errors.New("there is no app to open it from")
+	}
+	return s.app.Browser.OpenURL(u)
+}
+
+// StayOpen is the question Cmd+Q asked taken away, with Escape or a click,
+// so the next Cmd+Q asks again rather than quitting.
+func (s *EtherTimes) StayOpen() {
+	if s.leave != nil {
+		s.leave.stay()
+	}
+}
+
+// RestartToUpdate quits into the build that is ready.
+func (s *EtherTimes) RestartToUpdate() error { return s.updates.Restart() }
+
+// Platform is darwin, windows or linux.
+func (s *EtherTimes) Platform() string { return runtime.GOOS }
+
+// Licences is the notice of every piece of other people's work the app is
+// made of or brings with it, for Acknowledgements in the Help menu.
+func (s *EtherTimes) Licences() ([]notices.Notice, error) {
+	built, err := builtNotices()
+	if err != nil {
+		return nil, err
+	}
+	return notices.All(built)
+}
+
+// LicenceText is one of the texts a notice names. Only the texts built
+// into the app can be read this way, whatever name is asked for.
+func (s *EtherTimes) LicenceText(name string) (string, error) {
+	built, err := builtNotices()
+	if err != nil {
+		return "", err
+	}
+	return notices.Text(built, name)
+}
+
+// builtNotices are the notices make wrote of the Go modules and the
+// interface's packages this build has, see notices/gen. A program built
+// without make has none, and says so in the log.
+func builtNotices() (notices.Built, error) {
+	raw, err := dist.ReadFile("dist/licences.json")
+	if err != nil {
+		theLog.line(zerolog.WarnLevel, "app").Err(err).Msg("built without the licences of its modules and packages, run make")
+		return notices.Built{}, nil
+	}
+	return notices.ReadBuilt(raw)
+}
+
+// Chrome says where macOS put its own furniture in a window, "app" or
+// "report", or all zeros where the system draws its own title bar. The
+// interface asks once and is told again on the window's event, see
+// chromeEvent, whenever the answer changes.
+func (s *EtherTimes) Chrome(window string) Chrome {
+	c := s.chrome
+	if window == "report" {
+		c = s.reportChrome.Load()
+	}
+	if c == nil {
+		return Chrome{}
+	}
+	return c.measure()
+}
+
+// behindThePage is the colour of both of the app's windows, the page's own
+// background, --ink-0 in app.css. It shows wherever the page is not drawn:
+// while a window grows, along the side that grows, until WebKit draws the
+// page at its new size, and in the sliver between the window's rounded
+// corner and the web view's. The growing side is the one a person sees, a
+// band as wide as the hand moved, so it wears the colour of the workspace
+// around it. The sliver at the top corners then lies in the bar, --ink-1,
+// the way the one at the bottom corners lay in the workspace before.
+func behindThePage() application.RGBA {
+	return application.NewRGB(0x16, 0x17, 0x1a)
+}
+
+// macWindow is how both of the app's windows, the app and Report a
+// Problem, sit on a Mac.
+func macWindow() application.MacWindow {
+	return application.MacWindow{
+		// Hidden, not HiddenInset. The difference is one flag inside
+		// them, UseToolbar, and it is the whole reason the app did not
+		// look like a Mac's.
+		//
+		// A toolbar makes the title bar taller and macOS then insets
+		// the three buttons further to centre them in it. Measured
+		// against Terminal, VS Code and Chrome in the same screenshot,
+		// all at the same scale: their close button sits 16, 17 and 20
+		// points below their top edge and 16, 18 and 20 points in from
+		// their left. Ours sat at 26 and 26. Six to ten points out in
+		// both directions, every time, which is exactly
+		// the amount that reads as wrong without being nameable.
+		//
+		// Without the toolbar macOS lays out an ordinary title bar and
+		// puts the buttons where it puts everybody's, which is
+		// Terminal's 16 and 16. The bar's height follows by itself,
+		// because the app measures it rather than choosing it.
+		TitleBar: application.MacTitleBarHidden,
+		// No InvisibleTitleBarHeight. A window is dragged by its bar,
+		// which says so to Wails' page side, --wails-draggable in
+		// Bar.svelte, so only a press the page itself gets can start a
+		// drag. Wails' invisible title bar watches every press in the
+		// app instead, the ones macOS takes to resize the window by its
+		// top edge too, and starts a drag of its own beside the resize.
+		// The window then jumps between the two while its top edge is
+		// dragged. Wails leaves out only a press near the left or right
+		// edge, for the top corners. What the strip gave beyond the bar:
+		// a window behind another dragged by its bar in one motion. Now
+		// the first press brings it forward, since WebKit gives a page
+		// the first click on a window that is not in front only over a
+		// selection.
+	}
+}
+
+// openReportWindow makes the report window, beside the app's window, with
+// the app's own page showing Report a Problem alone, see main.ts. It gives
+// what brings it forward and what closes it, and calls closed once it is
+// gone. Files dropped on it are attached to the report, see bugs.go.
+func openReportWindow(app *application.App, main *application.WebviewWindow, report *reporting, closed func(), watch func(*application.WebviewWindow)) (front, shut func()) {
+	x, y := 0, 0
+	start := application.WindowCentered
+	if main != nil {
+		b := main.Bounds()
+		at := image.Rect(b.X, b.Y, b.X+b.Width, b.Y+b.Height)
+		work := at
+		if screen, err := main.GetScreen(); err == nil && screen != nil {
+			wa := screen.WorkArea
+			work = image.Rect(wa.X, wa.Y, wa.X+wa.Width, wa.Y+wa.Height)
+		}
+		p := beside(at, work, reportWidth, reportHeight)
+		x, y, start = p.X, p.Y, application.WindowXY
+	}
+	w := app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:             "report",
+		Title:            "Report a Problem",
+		Width:            reportWidth,
+		Height:           reportHeight,
+		MinWidth:         reportMinWidth,
+		MinHeight:        reportMinHeight,
+		InitialPosition:  start,
+		X:                x,
+		Y:                y,
+		BackgroundColour: behindThePage(),
+		URL:              "/?window=report",
+		Mac:              macWindow(),
+		// Pictures dropped anywhere on it are attached, see bugs.go.
+		EnableFileDrop: true,
+	})
+	w.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
+		files := e.Context().DroppedFiles()
+		go report.dropped(files)
+	})
+	w.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) { closed() })
+	darkBehind(w, "report")
+	// Its own title bar, measured on its own, before the page can ask.
+	watch(w)
+	w.Show()
+	w.Focus()
+	return func() { w.Show(); w.Focus() }, func() { w.Close() }
+}
+
+// Copy puts text on the clipboard: what the system said when an update
+// check failed, for a report, see Updates.svelte.
+func (s *EtherTimes) Copy(text string) error {
+	if !s.copyText(text) {
+		return errors.New("the clipboard did not take it")
+	}
+	return nil
+}
+
+// copyText puts text on the clipboard. Tests put their own in its place.
+func (s *EtherTimes) copyText(text string) bool {
+	if s.clipboard != nil {
+		return s.clipboard(text)
+	}
+	return s.app != nil && s.app.Clipboard.SetText(text)
+}

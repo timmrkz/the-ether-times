@@ -1,0 +1,161 @@
+# Keeping up with what is found in the code we ship but did not write.
+#
+# On a pull request that changes the Go modules or the interface's
+# packages, and on main every Monday: govulncheck over the Go code, which
+# reports only what the code really calls, npm audit over the
+# interface's packages, through audit-ci, which lets through only the
+# warnings frontend/audit-ci.jsonc names, and osv-scanner over both,
+# which fails on a package known to be malicious. Any failing is a red
+# check.
+#
+# Every Monday also scripts/upstream.sh, which compares llama.cpp, the
+# speech library, Node and the checkers CI runs with
+# their newest releases. While anything is behind, one issue says so and
+# is kept up to date, and it is closed once everything is current. An issue is
+# what reaches Tim: GitHub tells whoever watches the repository.
+# See docs/BUILD.md, Keeping up.
+name: Security
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - go.mod
+      - go.sum
+      - frontend/package.json
+      - frontend/package-lock.json
+      - frontend/audit-ci.jsonc
+      - .github/workflows/security.yml
+
+# packages read, so a job pulls the CI image, which is private, with its
+# own token, see ci-image.yml.
+permissions:
+  contents: read
+  packages: read
+
+# A new push to a pull request stops the check of the one before. The
+# weekly run is never stopped.
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  image:
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/ci-image.yml
+
+  # In the CI image with the checkers, see ci-image.yml, because
+  # govulncheck compiles the app's package, which needs GTK and WebKit,
+  # the image has them without asking the Ubuntu mirror, and it carries
+  # osv-scanner.
+  go:
+    needs: image
+    runs-on: ubuntu-24.04
+    container:
+      image: ${{ needs.image.outputs.checkers }} # zizmor: ignore[unpinned-images] the CI image, by the sum of its Dockerfile, see ci-image.yml
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    # A container runs a step with sh, as GitHub does in a container.
+    defaults:
+      run:
+        shell: bash -e {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The checkout is the runner's user's and the job runs as root.
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      # The interface is embedded in the app, and Go wants the folder.
+      - name: An interface to embed
+        run: mkdir -p cmd/ethertimes-app/dist/app && touch cmd/ethertimes-app/dist/app/index.html
+      # Pinned like everything else here. Raising it is a line in a pull
+      # request, where it can be read first.
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
+      # OSV's database lists the packages known to be malicious, the MAL
+      # entries, which govulncheck and npm audit do not read. osv-scanner
+      # reads it over the Go modules and the interface's packages, after
+      # govulncheck even when that failed, and fails on a MAL entry
+      # alone, which it prints. A flaw is govulncheck's and npm audit's to
+      # judge, with what audit-ci.jsonc lets through, so one finding never
+      # has two judges that disagree. It exits 1 when it finds anything,
+      # flaws too, and more on an error of its own. A release from GitHub,
+      # in the CI image, checked against its sha256 there, since
+      # Dependabot does not move it, scripts/upstream.sh says when a newer
+      # one is out. The version here is the one the image must have.
+      - name: osv-scanner
+        if: ${{ !cancelled() }}
+        run: |
+          OSV=$ETHERTIMES_CI_TOOLS/osv-scanner-2.7.1/osv-scanner
+          [ -x "$OSV" ] || { echo "::error::osv-scanner 2.7.1 is not in the CI image, raise it in docker/ci/Dockerfile"; exit 1; }
+          "$OSV" scan source --format json --lockfile go.mod --lockfile frontend/package-lock.json > "$RUNNER_TEMP/osv.json" || [ $? = 1 ]
+          ! grep -o '"MAL-[0-9]*-[0-9]*"' "$RUNNER_TEMP/osv.json"
+
+  npm:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      # Everything, not only what ships: the build tools make the bundle
+      # that does. Every warning fails, low ones too, but for the ones
+      # audit-ci.jsonc lets through by number and path, each with why.
+      # audit-ci is IBM's, one of the interface's packages, so
+      # package-lock.json locks it with everything it brings. Installed
+      # without running any package's scripts, since only audit-ci runs.
+      - name: npm audit
+        working-directory: frontend
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx --no-install audit-ci --config audit-ci.jsonc
+
+  upstream:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+      # To check the release tool's signature.
+      attestations: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # main's own build of the tool, signed, from no cache anybody else
+      # wrote, see .github/actions/release-tool.
+      - uses: ./.github/actions/release-tool
+      # upstream.sh says what is behind, and ethertimes-release keeps the
+      # issue from its answer, see cmd/ethertimes-release/behind.go.
+      - name: Newer releases of what we ship
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          status=0
+          sh scripts/upstream.sh --behind > "$RUNNER_TEMP/behind.md" || status=$?
+          ethertimes-release behind -status "$status" -table "$RUNNER_TEMP/behind.md"
+
+  # A run that fails on main tells of itself, in an issue of its own, see
+  # tell.yml. A run by hand on a branch is its session's to read, and a
+  # run that was stopped is no failure.
+  tell:
+    needs: [image, go, npm, upstream]
+    if: failure() && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+      attestations: read
+    uses: ./.github/workflows/tell.yml

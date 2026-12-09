@@ -1,0 +1,57 @@
+# Built by make
+/bin/
+/.build/
+
+# The built interface. make builds it from frontend/. Only dist/.keep is
+# in the repository, so Go can embed the folder before the first build.
+/cmd/ethertimes-app/dist/*
+!/cmd/ethertimes-app/dist/.keep
+/dist/
+/frontend/dist/
+
+# The preview of the interface, built by frontend/preview/vite.config.ts so
+# a session without a screen can look at a change. Build output like any
+# other.
+/frontend/preview/dist/
+/frontend/preview/dist-motion/
+/frontend/preview/dist-bridge/
+
+# Programs built by hand with go build
+/ethertimes-app
+/ethertimes-release
+# The same, built inside its own folder
+/cmd/ethertimes-app/ethertimes-app
+/cmd/ethertimes-release/ethertimes-release
+*.exe
+*.test
+*.out
+
+# Installed packages of the interface
+node_modules/
+
+# Recordings attached to a report, in case one is saved in here
+*.mov
+*.wav
+
+# Models
+*.gguf
+*.onnx
+*.tar.bz2
+
+__pycache__/
+
+# macOS, editors, logs, secrets. The one editor file in the repository is
+# .vscode/settings.json, which switches Go's C support on for the language
+# server, see docs/INSTALL.md.
+.DS_Store
+.idea/
+/.vscode/*
+!/.vscode/settings.json
+*.swp
+*.log
+.env
+
+# What a merge tool leaves beside a file it resolved.
+*.orig
+# What the mockup scripts write, see docs/mockups/README.md
+/docs/mockups/project/

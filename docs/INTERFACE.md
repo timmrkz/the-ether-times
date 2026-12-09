@@ -1,0 +1,195 @@
+# Changing the interface of this app
+
+The interface is TypeScript and Svelte in `frontend/`, run in a webview by
+Wails: WebKit on a Mac and on Linux, Chromium on Windows. A cloud session
+cannot open the app, so only the user can look at it. This page is where
+the [interface skill](../.claude/skills/interface/SKILL.md) meets this
+repository: the harness, the bench, and what went wrong in the video app
+this one began as, each a round of the user's testing that still holds
+here. How the tests of the interface run is in [TESTING.md](TESTING.md).
+
+## The interface skill in this project
+
+| The skill says | Here it is |
+| --- | --- |
+| a harness that renders the real interface | the preview, `frontend/preview/`, see [The harness](#the-harness) |
+| the real back end, where it can be reached | not yet: the bridge was left out of the port and comes back with the walks, see [TESTING.md](TESTING.md#the-walks-to-come-back) |
+| the stub and its modes | `frontend/preview/wails-stub.ts`, see [The modes](#the-modes) |
+| a bench page for a shared component | `make motion`, see [The motion bench](#the-motion-bench) |
+| a test of the boundary typed on one side | `cmd/ethertimes-app/bindings_test.go` and `cmd/ethertimes-app/channel_test.go` |
+| one component for work in hand | `Busy.svelte` and `app.css` |
+| one list to pick from | `Pick.svelte` |
+| the type check and the unit tests | `make interface` |
+| the rules of the layout | Interface rules in `CLAUDE.md` |
+
+## The harness
+
+`frontend/preview/` builds the interface against a fake Go side, which a
+headless browser then opens.
+
+```
+npx vite build --config frontend/preview/vite.config.ts
+```
+
+Serve `frontend/preview/dist/` over http, with `/` answered by
+`index.html`, open it in Playwright's Chromium or WebKit, and measure the
+one thing the change is about. Wait on what the page shows, never with
+`waitForTimeout`. A probe that hangs: run it with `DEBUG=pw:api`, and the
+last wait Playwright prints is the one that hung.
+
+`frontend/preview/dist/` is build output, never committed. Write one-off
+probes outside the checkout.
+
+### The modes
+
+The query of the page tells the fake Go side what to pretend,
+`frontend/preview/wails-stub.ts`:
+
+| mode | what it pretends |
+| --- | --- |
+| *(none)* | a Mac with both models installed, no keys saved, the updates following main |
+| `?mac` | the title bar of a Mac, 28 px with the window buttons, and `?full` the same in fullscreen |
+| `?linux` | the app on Linux |
+| `?keys` | all five keys saved |
+| `?downloads` | a download of each model running, over three seconds |
+| `?denied` | the clipboard refuses what it is given |
+| `?deaf` | Dictate hears nothing, and `?ends` stops by itself once the sentences are said |
+| `?makebuild` | a build made by make, which follows nothing until a channel is picked |
+| `?prgone` | a build of a pull request that was merged since, and is not on the list any more |
+| `?unbuilt` | a build to update to that is still being made |
+| `?listfails` | the list of builds cannot be read |
+| `?updatesoff` | updating turned off |
+
+A new argument of a Go call goes in `api.ts`, in whatever passes it down,
+and in `wails-stub.ts`, or the harness cannot reach it.
+`cmd/ethertimes-app/bindings_test.go` parses both sides and walks the
+boundary, since a call with one argument too few was once found by hand
+with every test green.
+
+## The motion bench
+
+`make motion` shows the five ways the app shows work in hand on one page,
+the beam and its motes, the fill in a control and as a track, the shimmer
+and the pulse, at every share, in every kind of control. It is built from
+`frontend/preview/motion/` by `frontend/preview/motion.config.ts` with
+the app's own `app.css` and `Busy.svelte`. For a probe:
+
+```
+npx vite build --config frontend/preview/motion.config.ts
+```
+
+Anything added to the five goes on that page in the same change.
+
+## What happened before
+
+Each of these cost at least one round of the user's testing in the video
+app this one began as. The parts they were about are gone, the lessons
+are not.
+
+### Measuring
+
+- Info marks that stepped as they faded in kept a still
+  `getBoundingClientRect`, and the bug was wrongly called unreproducible.
+  A screenshot's pixels, read back per row, showed it: every bar
+  straddled two pixels.
+- Three names reported the same right edge to the hundredth of a pixel,
+  and the one too long for its box ended four pixels short on screen.
+
+### Proving
+
+- The raster shift that made the info marks step never reproduced in
+  headless Chromium, and only the cause being gone could be proved.
+- Twice in one session a fix looked proved, and reverting showed the
+  harness had never produced the state.
+- A probe passed against broken code until the stub was made as slow as
+  the real Go side. A stub that answers at once hides every bug of order.
+
+### Same kind, same look
+
+- The head of a settings group and the head of a list share size and
+  weight.
+- A second copy of the fill lacked the glow and the motes, and the user
+  saw it at once. A place that shows work puts `Busy` in it, `rim={false}`
+  where there is no edge to run round. The same for the shimmer and the
+  pulse.
+- A fill of 7 to 22 percent of the accent read as none by a window. A fill
+  is 30 to 50 percent.
+- An element with `tabindex` took focus on a click, and a
+  `:focus-visible` ring stayed after the first arrow key. Probe by
+  clicking, pressing a key, and listing what matches `:focus-visible`.
+- Between the rail and the screen is `--gap`, and only the side on the
+  app's own border is `--edge`.
+
+### Against a real window
+
+The title bar looked wrong for round after round of tuning, and was fixed
+in one change once it was put next to Terminal. A traffic light 28 pixels
+wide means a 2x shot:
+
+| | down from the window top | in from its left |
+| --- | --- | --- |
+| ours | 26.0 pt | 26.0 pt |
+| VS Code | 17.0 pt | 18.0 pt |
+| Terminal | 16.0 pt | 16.0 pt |
+| Chrome | 20.0 pt | 20.0 pt |
+
+Six to ten points out both ways, on every window: the whole bug,
+invisible until written down. The cause was `UseToolbar: true` inside
+`MacTitleBarHiddenInset`: a toolbar makes the bar taller, and macOS
+insets the buttons to centre them in it. `chrome_darwin.go` reads the
+frame of `standardWindowButton:`, and the user asked how VS Code does
+it, which ended it.
+
+### WebKit
+
+The app on a Mac is WebKit. A removed row's fill grew back under the
+pointer for two rounds, as WebKit plays a paused animation on from its
+timeline's last frame and Chromium from now. A probe of anything that
+moves runs in Playwright's WebKit too.
+
+### What a hand feels
+
+- Continue left a Stopped row empty for six frames, and Cancel said
+  Cancelling at once while the row said the old state for a second. The
+  rule covers the control, the row and the fill, and a probe reads them
+  frame by frame after the click, against a stub that takes as long to
+  stop as the Go side does.
+- An effect that mentions a job is rebuilt about once a second, as every
+  job event replaces the job object, see `CLAUDE.md`.
+- A drag starting on a word does not refuse the pointer, and lets the word
+  go once the hand moves, or the caret never lands where the word was
+  clicked.
+
+### Layout and pixels
+
+- A layout that sized one part from another, which sized itself from the
+  first, took several frames per resize: a laggy window edge.
+- An edge that moved by `left` beside a mark that moved by `transform`
+  stood still on 6 frames of 240 in an idle harness. Two things that move
+  together move the same way.
+- `text-box: trim-both cap alphabetic` centres a name, and `overflow:
+  hidden`, for the ellipsis, then clipped the descender of a `y`.
+- The bar's box is twice the window buttons' middle. Fullscreen takes the
+  buttons away, and a middle of 0 left the box no height.
+- `width: var(--the-anchor-width)` with `min-width: max-content` was placed
+  at the anchor's width, came out wider, and spilled the other way. In
+  Chromium a ResizeObserver corrects the second pass, and the user saw the
+  first.
+- An info bubble fitted neither over nor under its mark and ran off the
+  foot of the app, while probes at a comfortable height passed.
+  `placeBubble` in `frontend/src/lib/bubble.ts` is the rule, with tests
+  that put a mark everywhere.
+- Every list is `Pick.svelte`. A menu closed the sidebar on the Mac as the
+  pointer reached a row, because the probe's sidebar was pinned.
+  `onopenchange` on `Pick` keeps the sidebar open.
+
+## Before saying it is done here
+
+- A test for the fix fails on main and passes with it, see the testing
+  skill.
+- `make interface`, the type check and the interface's own tests.
+- Build the preview and look at what changed, in Chromium and in WebKit,
+  and the motion bench if the change touches any of the five ways work in
+  hand is shown.
+- Say what to look at and what should happen in the app, in the order the
+  user would do it.

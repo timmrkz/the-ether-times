@@ -1,0 +1,91 @@
+<script lang="ts" module>
+  // Every glyph in the app is a Lucide icon, the open set much of the web
+  // and many desktop apps draw with, so none of them is one we made up
+  // and they all share one hand. The app knows them by what they are for,
+  // here, and nowhere else names a Lucide icon.
+  import PanelLeftOpen from "@lucide/svelte/icons/panel-left-open";
+  import PanelLeftClose from "@lucide/svelte/icons/panel-left-close";
+  import Folder from "@lucide/svelte/icons/folder";
+  import Trash2 from "@lucide/svelte/icons/trash-2";
+  import Info from "@lucide/svelte/icons/info";
+  import X from "@lucide/svelte/icons/x";
+  import ChevronsUpDown from "@lucide/svelte/icons/chevrons-up-down";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
+  import Check from "@lucide/svelte/icons/check";
+  import Copy from "@lucide/svelte/icons/copy";
+  import CircleArrowDown from "@lucide/svelte/icons/circle-arrow-down";
+  import Download from "@lucide/svelte/icons/download";
+  import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
+  import Mic from "@lucide/svelte/icons/mic";
+  import Bug from "@lucide/svelte/icons/bug";
+  import Paperclip from "@lucide/svelte/icons/paperclip";
+  import Search from "@lucide/svelte/icons/search";
+  import Undo2 from "@lucide/svelte/icons/undo-2";
+  import Newspaper from "@lucide/svelte/icons/newspaper";
+  import Archive from "@lucide/svelte/icons/archive";
+  import Rss from "@lucide/svelte/icons/rss";
+  import type { Component } from "svelte";
+
+  const glyphs: Record<string, Component<any>> = {
+    // What the sidebar button does: keep the sidebar open, with the
+    // arrow out, or close it, with the arrow in. A sidebar hover opened
+    // looks the same as one kept open, so one icon could not say which.
+    "sidebar-keep": PanelLeftOpen,
+    "sidebar-close": PanelLeftClose,
+    // The three pages at the top of the sidebar: the day's brief, the
+    // archive of the briefs sent, and where the news is read from.
+    today: Newspaper,
+    briefs: Archive,
+    sources: Rss,
+    folder: Folder,
+    trash: Trash2,
+    info: Info,
+    close: X,
+    back: Undo2,
+    pick: ChevronsUpDown,
+    chevron: ChevronRight,
+    warn: TriangleAlert,
+    check: Check,
+    copy: Copy,
+    // macOS brings updates in with an arrow pointing down.
+    update: CircleArrowDown,
+    // A model still to fetch, in a list of models: the arrow into a tray
+    // that Safari and most apps put on a download.
+    download: Download,
+    sliders: SlidersHorizontal,
+    // Dictate.
+    mic: Mic,
+    // Bugs in the sidebar, the mark issue trackers draw for a bug report,
+    // and the paperclip that attaches pictures to it, as in Mail.
+    report: Bug,
+    attach: Paperclip,
+    // The field over a list long enough to search, the magnifier of
+    // Spotlight and of every search field on the Mac.
+    search: Search,
+  };
+
+  // No mark is solid yet. Play and pause were, in Frame Fairy.
+  const solid = new Set<string>();
+</script>
+<script lang="ts">
+  // They take the colour of the text around them, and a line one and a
+  // half pixels wide at every size, the weight the workspace's text has.
+  // An icon drawn large to be shown smaller, by a scale, takes a line as
+  // much thicker, so it is that weight where it rests.
+  let { name, size = 16, line = 1.5 }: { name: string; size?: number; line?: number } = $props();
+
+  const Glyph = $derived(glyphs[name]);
+  const fill = $derived(solid.has(name) ? "currentColor" : "none");
+</script>
+
+{#if Glyph}
+  <Glyph {size} {fill} strokeWidth={line} absoluteStrokeWidth aria-hidden="true" />
+{/if}
+
+<style>
+  :global(svg.lucide-icon) {
+    flex: none;
+    display: block;
+  }
+</style>

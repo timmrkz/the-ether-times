@@ -1,0 +1,129 @@
+# The long fuzzing, once a night on main, so a pull request does not wait
+# for it. See Fuzzing in docs/BUILD.md.
+#
+# A pull request fuzzes every target for 10000 executions, in the job fuzz
+# of ci.yml. That is enough to catch a change that breaks a reader, not
+# enough to find what nobody thought of. This finds that: half a minute on
+# every target, and the target about paths on a Mac, whose disk takes names in either
+# case and has /var as a link.
+#
+# Go keeps the inputs that reached new code in its build cache, and that is
+# kept here between nights and shared with CI, so every night goes on from
+# where the last one stopped and every pull request starts from there.
+#
+# A crash fails the run, and the input that crashed is left as an artifact
+# called crashers. Put it in the target's testdata/fuzz/ folder in a pull
+# request with the fix: from then on every go test plays it.
+name: Nightly fuzzing
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+# packages read, so a job pulls the CI image, which is private, with its
+# own token, see ci-image.yml.
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  image:
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/ci-image.yml
+
+  # In the CI image, as the job fuzz of ci.yml is, whose cache this shares.
+  # One of the targets is in the app's package, so the fuzzing compiles
+  # it, and that needs GTK and WebKit, which the image has. Without them
+  # make stopped before fuzzing anything, every night.
+  linux:
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    container:
+      image: ${{ needs.image.outputs.ref }} # zizmor: ignore[unpinned-images] the CI image, by the sum of its Dockerfile, see ci-image.yml
+      options: --init
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare
+        with:
+          key: fuzz-v3-${{ runner.os }}-${{ github.sha }}
+          restore-keys: fuzz-v3-${{ runner.os }}-
+          node: node
+      # 600 histories of 400 steps, about a minute on one core while the
+      # others fuzz the rest.
+      - name: Fuzz
+        id: fuzz
+        run: make fuzz FUZZTIME=30s
+      # Go writes an input that crashed into the target's testdata/fuzz/,
+      # where git sees it as new.
+      - name: What crashed
+        if: failure()
+        run: |
+          mkdir -p "$RUNNER_TEMP/crashers"
+          git ls-files --others --exclude-standard -- '*testdata/fuzz/*' | tee /dev/stderr |
+            while read -r f; do mkdir -p "$RUNNER_TEMP/crashers/$(dirname "$f")" && cp "$f" "$RUNNER_TEMP/crashers/$f"; done
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crashers
+          path: ${{ runner.temp }}/crashers
+          retention-days: 30
+      # Only after the fuzzing ran to its end, see the job fuzz of ci.yml.
+      - if: ${{ !cancelled() && steps.fuzz.outcome != 'skipped' }}
+        uses: ./.github/actions/save
+        with:
+          key: fuzz-v3-${{ runner.os }}-nightly-${{ github.run_id }}
+          save: true
+
+  # The target about paths, on the disk a customer has.
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare
+        with:
+          key: fuzz-v2-${{ runner.os }}-${{ github.sha }}
+          restore-keys: fuzz-v2-${{ runner.os }}-
+      - name: Fuzz the target about paths
+        run: make fuzz FUZZTIME=2m FUZZTARGETS='FuzzSafeChild'
+      - name: What crashed
+        if: failure()
+        run: |
+          mkdir -p "$RUNNER_TEMP/crashers"
+          git ls-files --others --exclude-standard -- '*testdata/fuzz/*' | tee /dev/stderr |
+            while read -r f; do mkdir -p "$RUNNER_TEMP/crashers/$(dirname "$f")" && cp "$f" "$RUNNER_TEMP/crashers/$f"; done
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crashers-macos
+          path: ${{ runner.temp }}/crashers
+          retention-days: 30
+      - if: ${{ !cancelled() }}
+        uses: ./.github/actions/save
+        with:
+          key: fuzz-v2-${{ runner.os }}-nightly-${{ github.run_id }}
+          save: true
+
+  # A run that fails on main tells of itself, in an issue of its own, see
+  # tell.yml. A run by hand on a branch is its session's to read, and a
+  # run that was stopped is no failure.
+  tell:
+    needs: [image, linux, macos]
+    if: failure() && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+      attestations: read
+    uses: ./.github/workflows/tell.yml

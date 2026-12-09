@@ -1,0 +1,61 @@
+# The machines the Linux Go jobs run on in CI, docker/ci/Dockerfile:
+# Ubuntu with every system package they use, so none of them downloads
+# from the Ubuntu mirror. Two images of one file: ref for most jobs, and
+# checkers, the same with the checkers make lint and security.yml run,
+# for those two jobs. Called by every workflow with a job in one, ci.yml,
+# fuzz-nightly.yml and security.yml.
+#
+# It is kept in GitHub's container registry under a sum of what goes into
+# it, the Dockerfile. So nearly every run only asks the registry whether that image is there, and
+# builds and pushes one only when one of them changed. The step that
+# builds stops after ten minutes. A file the Dockerfile comes to read joins
+# the sum and the sparse checkout below.
+name: CI image
+
+on:
+  workflow_call:
+    outputs:
+      ref:
+        description: The image without browsers, by its tag in the registry.
+        value: ${{ jobs.image.outputs.ref }}
+      checkers:
+        description: The image without browsers with the checkers CI runs, by its tag in the registry.
+        value: ${{ jobs.image.outputs.checkers }}
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    name: find or build
+    runs-on: ubuntu-24.04
+    outputs:
+      ref: ${{ steps.tag.outputs.ref }}
+      checkers: ${{ steps.tag.outputs.checkers }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            docker/ci/Dockerfile
+          sparse-checkout-cone-mode: false
+      - id: tag
+        run: |
+          sum=$(sha256sum docker/ci/Dockerfile | cut -c1-16)
+          echo "ref=ghcr.io/${GITHUB_REPOSITORY}-ci:$sum" >> "$GITHUB_OUTPUT"
+          echo "checkers=ghcr.io/${GITHUB_REPOSITORY}-ci:$sum-checkers" >> "$GITHUB_OUTPUT"
+      - name: The image, unless it is there
+        timeout-minutes: 10
+        env:
+          REF: ${{ steps.tag.outputs.ref }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # Builds each of the two that is not there yet, base under the
+        # tag ref, checkers under ref and its name.
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for target in base checkers; do
+            case $target in base) tag=$REF ;; *) tag=$REF-$target ;; esac
+            docker buildx imagetools inspect "$tag" >/dev/null 2>&1 && { echo "$tag is there"; continue; }
+            docker buildx build --push --target "$target" -t "$tag" -f docker/ci/Dockerfile .
+          done

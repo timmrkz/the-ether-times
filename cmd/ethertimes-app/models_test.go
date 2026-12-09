@@ -1,0 +1,184 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+
+	"ethertimes/engine"
+	"ethertimes/engine/runlog"
+)
+
+// fetching is a stand-in download: it says how far it came once, then
+// waits until the test lets it end or the download is stopped.
+type fetching struct {
+	started chan struct{}
+	end     chan error
+}
+
+func newFetching() *fetching {
+	return &fetching{started: make(chan struct{}, 4), end: make(chan error, 4)}
+}
+
+func (f *fetching) speech(_ *engine.Machine, ctx context.Context, log *runlog.Log, _ engine.SpeechModel, _ string) error {
+	log.ProgressOf("1.0 MB of 2.0 MB", 0.5, 1)
+	f.started <- struct{}{}
+	select {
+	case err := <-f.end:
+		return err
+	case <-ctx.Done():
+		return engine.ErrCancelled
+	}
+}
+
+// modelsApp is the app with no model on the machine and the downloads
+// stood in for, telling told every time the models change.
+//
+// On the real disk: the engine looks for the models in the models folder
+// under HOME through the disk, so HOME is an empty folder of the test's.
+func modelsApp(t *testing.T, f *fetching) (*EtherTimes, chan ModelsState) {
+	t.Helper()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("ETHERTIMES_ASR_MODEL", "")
+	s := &EtherTimes{store: memoryStore(), keeping: newKeeping(), installSpeech: f.speech}
+	told := make(chan ModelsState, 64)
+	s.downloads.changed = func() { told <- s.Models() }
+	return s, told
+}
+
+// A download is said as it starts, as it moves and as it ends, and a
+// second one of the same kind waits for the first rather than writing
+// over its unpacking folder.
+func TestADownloadIsSaidWhereItRuns(t *testing.T) {
+	f := newFetching()
+	s, told := modelsApp(t, f)
+	name := engine.SpeechModels()[0].Name
+	if err := s.InstallSpeechModel(name); err != nil {
+		t.Fatal(err)
+	}
+	<-f.started
+	if err := s.InstallSpeechModel(name); err == nil {
+		t.Fatal("a second download of a speech model started beside the first")
+	}
+	f.end <- errors.New("the network went away")
+	var last ModelsState
+	for state := range told {
+		last = state
+		if len(state.Downloads) == 1 && state.Downloads[0].State == "failed" {
+			break
+		}
+	}
+	d := last.Downloads[0]
+	if d.Kind != kindSpeech || d.Name != name || d.Error != "the network went away" {
+		t.Fatalf("the download that failed is said as %+v", d)
+	}
+	// It can be started again, and stopped.
+	if err := s.InstallSpeechModel(name); err != nil {
+		t.Fatal(err)
+	}
+	<-f.started
+	s.CancelDownload(kindSpeech)
+	for state := range told {
+		if len(state.Downloads) == 1 && state.Downloads[0].State == "stopped" {
+			break
+		}
+	}
+	if !slicesHas(s.Models().Downloads, "stopped") {
+		t.Fatalf("the download stopped is said as %+v", s.Models().Downloads)
+	}
+}
+
+func slicesHas(all []Download, state string) bool {
+	for _, d := range all {
+		if d.State == state {
+			return true
+		}
+	}
+	return false
+}
+
+// A download that ends well leaves no row: its model is installed, and
+// the models are told again with it.
+func TestADownloadThatEndsIsGone(t *testing.T) {
+	f := newFetching()
+	s, told := modelsApp(t, f)
+	if err := s.InstallSpeechModel(engine.SpeechModels()[0].Name); err != nil {
+		t.Fatal(err)
+	}
+	<-f.started
+	f.end <- nil
+	for state := range told {
+		if len(state.Downloads) == 0 {
+			break
+		}
+	}
+}
+
+// Downloads started, stopped and read from several goroutines at once
+// leave one row of each kind at most.
+func TestDownloadsFromSeveralGoroutines(t *testing.T) {
+	var d downloads
+	var wg sync.WaitGroup
+	for i := range 16 {
+		kind := kindSpeech
+		if i%2 == 1 {
+			kind = kindLanguage
+		}
+		wg.Go(func() {
+			_ = d.start(kind, "m", func(ctx context.Context, _ *runlog.Log) error {
+				<-ctx.Done()
+				return engine.ErrCancelled
+			}, nil)
+			_ = d.list()
+			d.cancel(kind)
+			_ = d.running(kind)
+		})
+	}
+	wg.Wait()
+	d.cancel(kindSpeech)
+	d.cancel(kindLanguage)
+	seen := map[string]int{}
+	for _, dl := range d.list() {
+		seen[dl.Kind]++
+	}
+	if seen[kindSpeech] > 1 || seen[kindLanguage] > 1 {
+		t.Fatalf("the downloads are %+v", d.list())
+	}
+}
+
+// Settings says which language model is in use: the one named, or with
+// none named the only one there is, and removing it lets go of its name.
+func TestTheLanguageModelInUse(t *testing.T) {
+	// On the real disk: a model is a file in the models folder, which
+	// llama-server reads.
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	models := engine.ModelsDir()
+	if err := os.MkdirAll(models, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s := &EtherTimes{store: memoryStore(), keeping: newKeeping()}
+	if got := modelInUse(s.GetSettings()); got != "" {
+		t.Fatalf("with no model the one in use is %q", got)
+	}
+	lm := engine.LanguageModels()[0]
+	if err := os.WriteFile(filepath.Join(models, lm.Name), []byte("GGUF"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := modelInUse(s.GetSettings()); got != lm.Name {
+		t.Fatalf("with one model the one in use is %q", got)
+	}
+	path, err := s.UseLanguageModel(lm.Name)
+	if err != nil || path != filepath.Join(models, lm.Name) {
+		t.Fatalf("Use gave %q, %v", path, err)
+	}
+	if err := s.RemoveLanguageModel(lm.Name); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.GetSettings().LLMModel; got != "" {
+		t.Fatalf("the settings still name %q", got)
+	}
+}

@@ -1,0 +1,102 @@
+package main
+
+import (
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// Every list Go hands the window that api.ts reads as always there,
+// filledWhereBuilt, is made where its type is built, empty and never nil,
+// because encoding/json writes a nil one as null and the window that
+// reads .length of null stops drawing. Each builder is asked for what it
+// builds from as little as it is given: no model, no download, no report
+// and nothing said.
+//
+// On the real disk: the engine looks for the models under HOME through
+// the disk, so HOME is an empty folder of the test's.
+func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	s := &EtherTimes{store: memoryStore(), keeping: newKeeping()}
+	sent := []any{s.Models(), s.ReportDraft(), Dictation{Said: copySaid(nil)}}
+	licences, err := s.Licences()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent = append(sent, licences)
+
+	seen, null := map[string]bool{}, map[string]bool{}
+	for _, v := range sent {
+		listsIn(reflect.ValueOf(v), seen, null)
+	}
+	for _, key := range slices.Sorted(func(yield func(string) bool) {
+		for key := range filledWhereBuilt {
+			if !yield(key) {
+				return
+			}
+		}
+	}) {
+		switch {
+		case !seen[key]:
+			t.Errorf("%s was never built here, so nothing shows it is made", key)
+		case null[key]:
+			t.Errorf("%s is sent as null", key)
+		}
+	}
+}
+
+// listsIn walks v the way encoding/json writes it, and for every field of
+// filledWhereBuilt it meets says it was seen, and whether it was nil.
+func listsIn(v reflect.Value, seen, null map[string]bool) {
+	switch v.Kind() {
+	case reflect.Pointer, reflect.Interface:
+		if !v.IsNil() {
+			listsIn(v.Elem(), seen, null)
+		}
+	case reflect.Slice, reflect.Array:
+		for i := range v.Len() {
+			listsIn(v.Index(i), seen, null)
+		}
+	case reflect.Map:
+		for it := v.MapRange(); it.Next(); {
+			listsIn(it.Value(), seen, null)
+		}
+	case reflect.Struct:
+		fieldsIn(v, v.Type().String(), seen, null)
+	}
+}
+
+// fieldsIn walks the fields of a struct, those of a struct it embeds as
+// its own, the way encoding/json and the channel test name them.
+func fieldsIn(v reflect.Value, owner string, seen, null map[string]bool) {
+	for i := range v.NumField() {
+		f := v.Type().Field(i)
+		tag := f.Tag.Get("json")
+		if !f.IsExported() || tag == "-" {
+			continue
+		}
+		name, _, _ := strings.Cut(tag, ",")
+		field := v.Field(i)
+		if f.Anonymous && name == "" {
+			inner := field
+			for inner.Kind() == reflect.Pointer && !inner.IsNil() {
+				inner = inner.Elem()
+			}
+			if inner.Kind() == reflect.Struct {
+				fieldsIn(inner, owner, seen, null)
+				continue
+			}
+		}
+		if name == "" {
+			name = f.Name
+		}
+		if key := owner + "." + name; filledWhereBuilt[key] {
+			seen[key] = true
+			if (field.Kind() == reflect.Slice || field.Kind() == reflect.Map || field.Kind() == reflect.Pointer) && field.IsNil() {
+				null[key] = true
+			}
+		}
+		listsIn(field, seen, null)
+	}
+}

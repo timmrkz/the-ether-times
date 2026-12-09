@@ -1,0 +1,1097 @@
+:root {
+  /* The look of The Ether Times, see the spec's Look and motion: black
+     ink on paper, colour only for status. The names are Frame Fairy's,
+     so every component it brought reads them unchanged: --ink-0 is the
+     paper, the ground, --ink-1 the rail and the title bar, --ink-2 a
+     surface, --ink-3 what is selected, --text the ink, --muted ink 2
+     and --faint ink 3. Light here, dark below. Every text colour has a
+     contrast of at least 4.5 to 1 on every ground it sits on, in both
+     themes, see theme.test.ts. */
+  --ink-0: #f7f7f5;
+  --ink-1: #efefec;
+  --ink-2: #ffffff;
+  --ink-3: #ebebe7;
+  --line: #e3e3df;
+  /* The floor of a track, a step below the paper. */
+  --well: #efefec;
+  --text: #111214;
+  --muted: #46474c;
+  --faint: #66676d;
+  /* The one colour the app is picked out in is the ink itself: primary
+     buttons, the frame of what is chosen and the fill of work in hand.
+     Colour is kept for status, --ok, --warn and --err. */
+  --accent: #111214;
+  --accent-hi: #46474c;
+  --accent-wash: rgba(17, 18, 20, 0.08);
+  /* The two the moving lights are made of. The brightest point of the
+     app's colour, which is the head of a fill and the head of the beam,
+     and the faintest, which is the colour a place waiting to be filled
+     rests at between one pass of the shimmer and the next. */
+  --accent-lit: #66676d;
+  --accent-faint: rgba(17, 18, 20, 0.04);
+  /* What a fill inside a control lays over what is done, from its start
+     to its head. Strong enough to be told from what is still to do on a
+     screen with daylight on it: a wash of a fifth was read as no fill. */
+  --accent-fill: rgba(17, 18, 20, 0.12);
+  --accent-fill-hi: rgba(17, 18, 20, 0.2);
+  --ok: #087040;
+  /* The green of what is rendered, in the same two derivatives as the
+     app's colour, so a rendered clip under the hand or chosen is lit and
+     washed the way any clip is, only green. */
+  --ok-hi: #0a8a4f;
+  --ok-wash: rgba(8, 112, 64, 0.12);
+  --warn: #9a5200;
+  --err: #c42318;
+  /* How bright something is drawn while it is not in play: a button that
+     cannot be pressed, and the chosen clip while the playhead is on the
+     video. One share for both, so not in play looks the same wherever it
+     is. */
+  --dimmed: 0.45;
+
+  /* What a control lays over whatever it sits on while the pointer is on
+     it. It is a layer and not a colour on purpose. A control that names a
+     grey can only be right on one background, and these sit on several: a
+     row is --ink-1, the row under the pointer is --ink-2, the chosen row is
+     --ink-3. The trash can on a clip named --ink-2 and so was invisible on
+     the row it appears on, and darker than the chosen row, which is a hover
+     that sinks. A layer mixes with what is under it, so the step is the
+     same wherever the control stands. */
+  --lift: rgba(17, 18, 20, 0.05);
+  /* The dots of a part not transcribed yet, in a card and on the range
+     picker, a grid of them rising from the foot and thinning out upwards,
+     with none in the top third, where the minutes of the range picker
+     stand and a card has its time. Tim picked them from a sheet, after
+     dots over the whole height hid the minutes and their lines. They are
+     never brighter than the dashes round them, and under the hand they
+     go up a step with the grey of the card. They are that grey at a
+     share of its strength, because at full strength Tim found them too
+     strong. One dot is one tile of --dot-pitch, and the fade reaches the
+     foot, so the dots go on to the edge like a surface, the way Tim
+     liked them. A row and a column left clear round them looked cut off,
+     found by Tim.
+     A card's dashes run at the same pitch, a dash in the middle of each
+     tile, laid where its dots are, so every dash stands over a column or
+     beside a row of dots. Dashes the browser drew went their own way,
+     found by Tim. */
+  --dot-pitch: 6px;
+  --halftone-ink: color-mix(in srgb, var(--ink-3) 70%, transparent);
+  --halftone: radial-gradient(circle, var(--halftone-ink) 1.2px, transparent 1.7px);
+  --halftone-lit: radial-gradient(circle, color-mix(in srgb, var(--line) 70%, transparent) 1.2px, transparent 1.7px);
+  --halftone-fade: linear-gradient(transparent 30%);
+  --halftone-dash-x: repeating-linear-gradient(
+    90deg,
+    transparent 0 calc(var(--dot-pitch) / 4),
+    #000 0 calc(var(--dot-pitch) * 3 / 4),
+    transparent 0 var(--dot-pitch)
+  );
+  --halftone-dash-y: repeating-linear-gradient(
+    transparent 0 calc(var(--dot-pitch) / 4),
+    #000 0 calc(var(--dot-pitch) * 3 / 4),
+    transparent 0 var(--dot-pitch)
+  );
+  /* The same, for a control that takes something away. It says what the
+     control does as well as that the pointer is on it, which is what the
+     warning outline does on a button in a box. */
+  --lift-err: color-mix(in srgb, var(--err) 22%, transparent);
+  /* What lies over the workspace behind a box or a note that holds it,
+     so the box is what is read. */
+  --backdrop: rgba(17, 18, 20, 0.35);
+  /* The bars of a waveform, on the clip timeline and wherever else the
+     sound of the episode is drawn. */
+  --wave: #90929a;
+
+  --radius-s: 4px;
+  --radius-m: 8px;
+  /* The line and the corners of a frame, the one look of what is chosen
+     on a picture or a track: the crop in the video preview, the window on
+     the range picker and the clip on the clip timeline. See .frame. */
+  --frame-line: 2px;
+  /* How thick the line round a control or a card is, and the line between
+     two rows of a card. The beam of work in hand runs on it, see Busy, so
+     the two are the one number. */
+  --line-w: 1px;
+  --frame-radius: 3px;
+  --control-h: 32px;
+  /* The room on either side of the words in a button or a field. */
+  --control-pad: 10px;
+  /* The bar at the top of the app. Where the system draws its own
+     title bar, which is everywhere but macOS, this is the whole story and
+     the bar is an ordinary header. On macOS the bar is the title bar, and
+     macOS decides how tall that is, so the shell sets this from what
+     macOS answers and this number is only what the first frame uses. The
+     workspace works out its own height from the height of the app and
+     this either way, so it is a number both sides read rather than one
+     each. */
+  --bar-h: 44px;
+  /* The clip timeline at its smallest, with the range picker half of it,
+     to within a pixel. The range picker is the same episode seen from much further
+     away, so half the height is enough to read it, and the two together
+     read as one thing at two distances. */
+  --wave-min: 112px;
+  /* A card in the clip list: a clip, one on its way and one taken out,
+     so a card becomes its clip, and a clip its note, without a jump. */
+  --card-h: 56px;
+  /* The sidebar when it is closed, which is the column the workspace keeps
+     clear for it. */
+  --rail: 44px;
+  /* The sidebar open, wide enough for the masthead and the build on
+     Updates. */
+  --sidebar-w: 232px;
+  /* The settings column at its smallest, where its names and its fields
+     still fit whole. */
+  --settings-w: 204px;
+  /* The two columns beside the picture, the settings and the clips, are
+     measured from the app's own edges, so the picture stands in the middle
+     of the app: the settings with the rail in front of them on the left,
+     the clips with a gap after them on the right, the same as the gap
+     after the rail. Each side is a fifth of the app's width, so both grow
+     as the app grows and give the picture the room as it shrinks, and
+     never so little that the settings are under their smallest. The open sidebar is the left side, the rail and
+     the settings column, so it covers that column and nothing else.
+
+     The two sides are rounded once, together, and then split, the left the
+     half rounded down and the right the rest, so they are equal or a
+     pixel apart. Each side rounded on its own lost a pixel every fifth
+     step of a drag and gave the middle column two, so the picture shrank
+     a pixel four times and grew two. And the columns were once what the
+     picture left: a shorter app, with a narrower picture, made them wider,
+     and split in two they stood on a half pixel every other step, so the
+     settings column went 212, 213, 212 as the app was dragged and every
+     field in it shook. Then they were the same width as each other, 280
+     at least, which made no room for the rail and squeezed the picture on
+     a small app. */
+  --spans: max(calc(2 * (var(--rail) + var(--gap) + var(--settings-w))), calc(100dvw * 2 / 5));
+  --span-l: calc(var(--spans) / 2);
+  --side-w: calc(var(--span-l) - var(--rail) - var(--gap));
+  --clips-w: calc(var(--spans) - var(--span-l) - var(--gap));
+  /* One space between two things, everywhere: the columns of the
+     workspace, the video preview and the range picker under it, a row and
+     the next. A different number needs a reason, and inside a control is
+     the usual one. */
+  --gap: 12px;
+  /* Between the edge of the app and what is in it, which is not a gap
+     between two things and so is its own number: on the pages beside the
+     workspace, and at the workspace's foot, where the reflection of the
+     video preview shows. The workspace's right side is a gap, the same
+     as the gap after the rail on its left. */
+  --edge: 24px;
+  /* The reflection of the video preview at the foot of the workspace, as
+     Tim set it in the mockups: a band as tall as this along the
+     bottom edge of the app, four fifths of its width and under the middle
+     of it, where the picture is. How blurred and how strong it is are
+     drawn into the canvas, see BLUR and STRENGTH in
+     lib/frames/reflection.ts. */
+  --reflection-h: 100px;
+  --reflection-w: 80dvw;
+
+  /* Inter for everything, and Libre Caslon Text, bold, for headlines and
+     the masthead, both carried in the app, see fonts.css. */
+  --font: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --serif: "Libre Caslon Text", Georgia, "Times New Roman", serif;
+  --size-s: 12px;
+  --size-m: 13px;
+  --size-l: 16px;
+  --size-xl: 22px;
+
+  color-scheme: light;
+  font-family: var(--font);
+  font-size: var(--size-m);
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--ink-0);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Dark: the system's, unless the theme in Settings says light, or the
+   theme says dark. See lib/theme.ts. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ink-0: #0e0f11;
+    --ink-1: #0a0b0c;
+    --ink-2: #17181b;
+    --ink-3: #24252a;
+    --line: #26272b;
+    --well: #0a0b0c;
+    --text: #f3f3f1;
+    --muted: #b6b7bc;
+    --faint: #90929a;
+    --accent: #f3f3f1;
+    --accent-hi: #b6b7bc;
+    --accent-wash: rgba(243, 243, 241, 0.1);
+    --accent-lit: #f3f3f1;
+    --accent-faint: rgba(243, 243, 241, 0.05);
+    --accent-fill: rgba(243, 243, 241, 0.14);
+    --accent-fill-hi: rgba(243, 243, 241, 0.24);
+    --ok: #3dd68c;
+    --ok-hi: #6ee2aa;
+    --ok-wash: rgba(61, 214, 140, 0.16);
+    --warn: #ffb224;
+    --err: #ff5a4f;
+    --lift: rgba(255, 255, 255, 0.07);
+    --backdrop: rgba(0, 0, 0, 0.55);
+    --wave: #66676d;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --ink-0: #0e0f11;
+  --ink-1: #0a0b0c;
+  --ink-2: #17181b;
+  --ink-3: #24252a;
+  --line: #26272b;
+  --well: #0a0b0c;
+  --text: #f3f3f1;
+  --muted: #b6b7bc;
+  --faint: #90929a;
+  --accent: #f3f3f1;
+  --accent-hi: #b6b7bc;
+  --accent-wash: rgba(243, 243, 241, 0.1);
+  --accent-lit: #f3f3f1;
+  --accent-faint: rgba(243, 243, 241, 0.05);
+  --accent-fill: rgba(243, 243, 241, 0.14);
+  --accent-fill-hi: rgba(243, 243, 241, 0.24);
+  --ok: #3dd68c;
+  --ok-hi: #6ee2aa;
+  --ok-wash: rgba(61, 214, 140, 0.16);
+  --warn: #ffb224;
+  --err: #ff5a4f;
+  --lift: rgba(255, 255, 255, 0.07);
+  --backdrop: rgba(0, 0, 0, 0.55);
+  --wave: #66676d;
+  color-scheme: dark;
+}
+
+/* One pixel of the screen, the thinnest line that is still sharp: a
+   point of CSS on most screens, half of one on a Retina screen, and the
+   share of one that is a pixel at the scales Windows and Linux offer in
+   between, 125, 150 and 175 percent. */
+:root {
+  --hair: 1px;
+}
+@media (min-resolution: 1.25dppx) {
+  :root {
+    --hair: 0.8px;
+  }
+}
+@media (min-resolution: 1.5dppx) {
+  :root {
+    --hair: calc(1px / 1.5);
+  }
+}
+@media (min-resolution: 1.75dppx) {
+  :root {
+    --hair: calc(1px / 1.75);
+  }
+}
+@media (min-resolution: 2dppx) {
+  :root {
+    --hair: 0.5px;
+  }
+}
+
+/* The columns beside the picture on a whole pixel, see --spans. */
+@supports (width: round(down, 3px, 2px)) {
+  :root {
+    --spans: max(
+      calc(2 * (var(--rail) + var(--gap) + var(--settings-w))),
+      round(down, calc(100dvw * 2 / 5 + 0.01px), 1px)
+    );
+    --span-l: round(down, calc(var(--spans) / 2), 1px);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* Nothing in the app is dragged over and selected by accident: it is an
+   app, not a page. The rule is on the app rather than on the page around
+   it, because an info bubble hangs from the page, outside the app, and
+   WebKit will not let a selection begin inside an element whose ancestor
+   said none, whatever that element says for itself. Saying none on body
+   is what made the text in a bubble impossible to copy on a Mac while it
+   copied perfectly in a browser. */
+#app {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.selectable {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* One control size everywhere, so controls in a row always line up. */
+button,
+input {
+  font: inherit;
+  color: inherit;
+  height: var(--control-h);
+  border-radius: var(--radius-s);
+  border: var(--line-w) solid var(--line);
+  background: var(--ink-2);
+  padding: 0 var(--control-pad);
+}
+
+/* A button is as wide as the words it shows and the padding round them,
+   never a width of its own, so it fits Check again and then Checking. */
+button {
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+button:hover:not(:disabled) {
+  background: var(--ink-3);
+}
+
+button:disabled {
+  opacity: var(--dimmed);
+  cursor: default;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--ink-0);
+}
+
+button.primary:hover:not(:disabled) {
+  background: var(--accent-hi);
+}
+
+/* A toggle that is on, for every control that stays switched on. */
+/* What cannot be taken back. It is not the highlighted answer and never
+   the one the keyboard starts on: it is marked as what it does, so it is
+   read before it is clicked rather than after. */
+button.danger {
+  border-color: var(--err);
+  color: var(--err);
+}
+
+button.danger:hover:not(:disabled) {
+  background: var(--err);
+  border-color: var(--err);
+  color: #fff;
+}
+
+/* The same meaning as the button above, said at the moment it is reached
+   rather than all the time. A trash can in a list is quiet until the
+   pointer is on it, because a list of rows is not a row of red marks, and
+   then it says what it does. A button in a box has to declare itself
+   before it is reached, because there is no undoing what it does. One name
+   for the one meaning, and the quiet form decides only when it is said. */
+button.quiet.danger {
+  border-color: transparent;
+  color: var(--muted);
+}
+
+button.quiet.danger:hover:not(:disabled) {
+  background: var(--lift-err);
+  color: var(--err);
+}
+
+button.on {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+  color: var(--text);
+}
+
+button.on:hover:not(:disabled) {
+  background: var(--accent-wash);
+  border-color: var(--accent-hi);
+}
+
+/* A link in a line of text, which opens a page in the browser. It reads
+   as part of the sentence, in the accent, and is underlined under the
+   hand, the way links are in the Mac's own settings. */
+button.link {
+  display: inline;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--accent-lit);
+  cursor: pointer;
+}
+
+button.link:hover {
+  text-decoration: underline;
+  background: none;
+}
+
+/* The trash can: square at the height of every control, on a model and
+   on a key alike. */
+button.bin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-h);
+  padding: 0;
+  flex: none;
+}
+
+/* A mark that undoes something, and then does it again: the captions put
+   back in their column and the crop put back in its frame. One size for
+   both, the icon in the middle of a square of 24. */
+button.undo-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+}
+
+button.quiet {
+  background: transparent;
+  border-color: transparent;
+}
+
+button.quiet:hover:not(:disabled) {
+  background: var(--lift);
+}
+
+input[type="number"] {
+  width: 80px;
+}
+
+/* What a field is for, before anything is typed in it, a step below the
+   words typed: the browser's grey read like something already written,
+   found by Tim. */
+::placeholder {
+  color: color-mix(in srgb, var(--muted) 45%, var(--faint));
+  opacity: 1;
+}
+
+input[type="text"],
+input[type="password"] {
+  width: 100%;
+}
+
+/* A frame: the part of a picture or a track that is chosen. The crop in
+   the video preview, the window on the range picker and the clip on the
+   clip timeline are the same thing in three places, so they are drawn by
+   this one rule, in the app's colour, with the same line and the same
+   corners, and lit the same way while the hand is on them. The clip
+   chosen on the clip timeline is lit whether the hand is on it or not,
+   because a clip is lit one way however it was reached. Each place keeps
+   only where it sits and what it takes hold of. Three copies of
+   this were three frames that no longer matched: one with square corners,
+   one with a corner of 4 pixels, one of 3. */
+.frame {
+  box-sizing: border-box;
+  border: var(--frame-line) solid var(--accent);
+  border-radius: var(--frame-radius);
+}
+
+.frame.lit {
+  border-color: var(--accent-hi);
+}
+
+/* A clip as a mark on a track: a capsule from where it starts to where it
+   ends, in the app's colour, green once it is rendered, across the middle
+   of the track the way the captions run across the clip timeline. The
+   range picker and the clip timeline show the same clips at two distances,
+   so they draw them with this one mark, and it is the same share of each
+   track's height: the range picker is half as tall, and so is its mark.
+   Rounded to two pixels, so the middle of a mark lands on a whole pixel.
+   A soft shadow on all four sides, and no ring: the waveform's grey and
+   the app's colour are about as bright as each other, and two colours
+   that differ in hue but not in brightness make an edge the eye cannot
+   hold still, so the marks seemed framed and shimmered on the clip
+   timeline. The shadow puts a step in brightness where the colour ends.
+   A hard dark ring was tried first and looked wrong.
+
+   A mark names its colour once, --mark, with the lighter one and the
+   wash beside it, and every state draws from those three. A rendered
+   clip swaps all three for the green, so it stays green under the hand
+   and while it is chosen. The chosen mark drew from the app's colour
+   alone, so a rendered clip lost its green the moment it was chosen,
+   found by Tim.
+
+   The clip chosen is drawn the way the clip timeline draws it, a frame
+   round the wash, and stands out: nearly three times as tall as the rest,
+   and never too narrow to have wash inside its frame. It keeps the mark's
+   own colour, so it is green once rendered, while the frame on the clip
+   timeline stays the app's colour. On the clip timeline it has no mark,
+   because it is the frame already.
+
+   A mark is lit, .lit, while the hand is on the same clip somewhere else,
+   its card in the clip list or its mark on the other track, and looks
+   exactly as it does under the pointer. The clip chosen is lit as well,
+   however it was chosen: a clip is lit one way, by the hand or by the
+   keys. Chosen with the keys, its frame was a step darker than the hand
+   made it, found by Tim. */
+.clipmark {
+  --clipmark-h: round(16%, 2px);
+  position: absolute;
+  top: round(down, calc(50% - var(--clipmark-h) / 2), 1px);
+  height: var(--clipmark-h);
+  min-width: 4px;
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  --mark: var(--accent);
+  --mark-hi: var(--accent-hi);
+  --mark-wash: var(--accent-wash);
+  background: var(--mark);
+  box-shadow: 0 0 3px 0.5px rgba(0, 0, 0, 0.55);
+  z-index: 2;
+  cursor: pointer;
+}
+
+.clipmark:hover:not(:disabled),
+.clipmark.lit {
+  background: var(--mark-hi);
+}
+
+.clipmark.rendered {
+  --mark: var(--ok);
+  --mark-hi: var(--ok-hi);
+  --mark-wash: var(--ok-wash);
+}
+
+.clipmark.selected,
+.clipmark.selected:hover:not(:disabled) {
+  --clipmark-h: round(44%, 2px);
+  box-sizing: border-box;
+  min-width: 10px;
+  background: var(--mark-wash);
+  border: var(--frame-line) solid var(--mark-hi);
+  border-radius: var(--frame-radius);
+}
+
+/* The chosen clip while the playhead is on the video rather than on the
+   clip: the space bar plays the episode straight on and the clip's rules,
+   its cuts jumped and a stop at its end, are not in play. So the clip is
+   dimmed wherever it is drawn, as one thing, the way a control that is
+   not in play is dimmed: its mark on the range picker, and on the clip
+   timeline everything drawn for it, its frame, its pieces, its cuts and
+   their edges, its trim edges, its captions and their edges and its
+   thumbnails, which .chosen holds. The video preview shows the video
+   alone then, with no crop frame and no captions. One rule, so no
+   part of the clip can be left bright while the rest is dim. It is
+   brightness, the same share of every colour, so a caption keeps the
+   colours it was given. Lit as a whole while the hand is on the clip
+   somewhere else, and a mark under the pointer. See lib/playhead.ts.
+
+   .chosen lays nothing out, display: contents, so each part is placed
+   on the track and stacked on it as before. Each part takes the opacity
+   itself, because a box round them all would stack them as one. */
+.chosen {
+  display: contents;
+}
+
+.clipmark.selected.dim:not(.lit):not(:hover),
+.chosen.dim:not(.lit) > * {
+  opacity: var(--dimmed);
+}
+
+/* The edge of a card of the chosen clip, in the app's own colour, the
+   same in the clip list and in the transcript: a straight bar down the
+   card's left side, cut off by the card's rounded corners and never bent
+   round them. In the transcript it was a shadow on a rounded button, so
+   it curved round the corners, a pixel narrower than Tim wanted, and not
+   the clip list's, found by Tim. The card the class is on clips it. */
+.clip-edge {
+  position: relative;
+  overflow: hidden;
+}
+
+.clip-edge::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 4px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-hi);
+  outline-offset: 1px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The light over what is done, in Busy's fill. */
+@keyframes sheen {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* Something that is not there yet: the shimmer. The place itself dims and
+   comes back, two seconds, in and out. It is animate-pulse, which is what
+   shadcn/ui and Tailwind ship and what most of the web wears, and it is
+   the whole of it: no band, no sweep, no light crossing anything.
+
+   Four brighter ways of doing this were tried and looked at side by side,
+   and this is the one that was chosen. They are all still in `make
+   motion` to be compared again, where they cost the app nothing.
+
+   The place breathing is the place's own opacity, which gives it a
+   surface of its own for as long as it waits. That is safe here and only
+   here: the surface is there the whole time rather than arriving with a
+   fade, so nothing steps. See the whole-pixel rule in CLAUDE.md.
+
+   The same breath lies over the stretch the transcript has not reached
+   and over the clips that have not been found. */
+.waiting {
+  animation: breath 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  /* What sets one row of a list off after the row above it. */
+  animation-delay: var(--wait-in, 0ms);
+}
+
+/* Tailwind's own number here is 0.5. This is the 0.45 that stood on the
+   bench and was picked, and the two cannot be told apart. */
+@keyframes breath {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .waiting {
+    animation: none;
+    opacity: 0.75;
+  }
+}
+
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  flex: none;
+}
+
+.dot.ok {
+  background: var(--ok);
+}
+
+/* Fine, with nothing made yet: a video transcribed whole and ready to
+   search. The same green as clips made, as a ring, so the two are told
+   apart the way an empty box and a ticked one are. Two pixels, so the
+   ring stands on whole pixels. */
+.dot.ring {
+  background: transparent;
+  border: 2px solid var(--ok);
+}
+
+/* No mark, a lamp off: a video not transcribed whole and with nothing
+   else to say. It stays seen, since the rail shows a video by its dot
+   alone, in the grey of what sits in the background. The plain dot's
+   grey was the colour of a lit row and vanished on it. */
+.dot.off {
+  background: var(--faint);
+}
+
+/* Something waiting to be picked up, a new build of the app ready to
+   restart into: the same dot in the same colour, standing still, because
+   nothing is running. */
+.dot.ready {
+  background: var(--accent);
+}
+
+/* Work running somewhere else: the pulse. The dot keeps its size and its
+   place, and a ring of the same colour widens out of it and fades, once
+   every couple of seconds, so a job running out of sight is seen from
+   the corner of the eye and nothing on the rail moves for it. */
+.dot.busy {
+  position: relative;
+  background: var(--accent);
+}
+
+.dot.busy::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid var(--accent-hi);
+  animation: pulse 1.9s cubic-bezier(0.25, 0, 0.3, 1) infinite;
+}
+
+@keyframes pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  to {
+    transform: scale(2.7);
+    opacity: 0;
+  }
+}
+
+/* The pop the pill makes behind the word being spoken in the caption
+   box while a word is typed, a little under its size, a little over and
+   back. It is not the render's bounce, which goes from rest to 115 % and
+   back and which the video preview shows from libass's own frames. This
+   one starts under its size because what it answers is a key pressed,
+   and it is over in a fifth of a second so the next key is not kept
+   waiting. The caption block on the clip timeline that stands
+   for the caption shown makes the same one, so it is one animation. A
+   block is long and low, so the same share of its size is two pixels of
+   height and reads as nothing. It asks for more of the pop in height and
+   less in width through these four numbers, and it is still this one
+   animation. */
+@keyframes pop {
+  from {
+    transform: scale(var(--pop-from-x, 0.88), var(--pop-from-y, 0.88));
+  }
+  55% {
+    transform: scale(var(--pop-peak-x, 1.12), var(--pop-peak-y, 1.12));
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot.busy::after {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+/* Work on something that needs a look, a pull request in conflict with
+   main: the same dot and the same pulse, in the colour of a warning. */
+.dot.warn {
+  background: var(--warn);
+}
+
+.dot.warn::after {
+  border-color: var(--warn);
+}
+
+.dot.err {
+  background: var(--err);
+}
+
+/* What lies over the app for a moment, a list to pick from, a video's menu,
+   the colour picker: one panel, in the colour, border, corners and shadow
+   the lists wear, so the three are one thing and none drifts the day
+   another changes. Each keeps only its size and what is in it. */
+.panel {
+  color: var(--text);
+  background: var(--ink-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+}
+
+/* The box bits-ui places a panel in takes the panel's z-index only once it
+   has read it, a frame after the panel opens. For that frame the colour
+   picker lay under the video's menu it opened from, and a click on its
+   shade landed on Remove. So the box lies over the app from
+   its first frame, at the panel's own z-index, one rule for both, and a
+   panel opened from another is over it at once. Since bits-ui 2.20.1 the
+   box says z-index auto in its own style for that frame, and a style on
+   the element wins over a rule unless the rule is important. */
+.panel,
+[data-bits-floating-content-wrapper] {
+  z-index: 60 !important;
+}
+
+/* A video's label: its words in a pill of its own colour, the way Finder
+   draws a tag. The colour is the accent colour picked for it, laid on the
+   dark as a wash with a line round it and the words in a light shade of
+   it, so a strong colour reads as a label and not as a warning. One rule
+   for the sidebar and the title bar, so the two are one pill. It is a
+   whole number of pixels high, and never wider than a glance takes in:
+   longer words end in an ellipsis and are all in the row's title. */
+.tag {
+  flex: none;
+  max-width: 110px;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid color-mix(in srgb, var(--tag) 55%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--tag) 24%, transparent);
+  color: color-mix(in srgb, var(--tag) 35%, white);
+  font-size: var(--size-s);
+  font-weight: 500;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.error {
+  color: var(--err);
+  white-space: pre-wrap;
+}
+
+.scroll {
+  overflow: auto;
+}
+
+/* A control with work running in it carries the beam, and so does the
+   card in the clip list a search is filling next. The beam is drawn on
+   its line, over its own background and under its own words.
+   A stacking context of the control's own is what puts it there, and how
+   far outside the control its line lies is what puts the light on the
+   line: a button's border, and nothing for a clip card, which draws its
+   line inside itself. Both belong to the control rather than to the
+   beam, because only the control knows them. The control clips nothing
+   itself: it would clip the light at the inside of its line. The beam
+   cuts itself to the control's corners. */
+button:has(> .beam),
+li:has(> .beam),
+.busyhost:has(> .beam) {
+  position: relative;
+  isolation: isolate;
+  --beam-edge: 0px;
+  /* The light the control wears: its brightest point, and the two ends of
+     the wash the fill lays over what is done. On a control that is
+     already the app's colour they are white, because the app's colour
+     cannot be seen on itself. */
+  --lit: var(--accent-lit);
+  --wash-from: var(--accent-fill);
+  --wash-to: var(--accent-fill-hi);
+}
+
+button:has(> .beam) {
+  --beam-edge: var(--line-w);
+}
+
+/* A row of a card has no line round it of its own. Its lines are the
+   card's: the line over it, the card's sides, and the line under it, which
+   is the next row's or the card's. So the beam of a row runs on those,
+   and where the row meets a corner of the card, it goes round that
+   corner. The card then cuts nothing at the inside of its line while the
+   beam runs, and the row is drawn over the row under it, whose line the
+   light lies on too. */
+.card .item:has(> .beam) {
+  --beam-edge: var(--line-w);
+}
+
+.card:has(.item > .beam) {
+  overflow: visible;
+}
+
+.card > .item:first-child:has(> .beam) {
+  border-top-left-radius: var(--radius-m);
+  border-top-right-radius: var(--radius-m);
+}
+
+.card > .item:last-child:has(> .beam),
+.card > :last-child > .item:last-child:has(> .beam) {
+  border-bottom-left-radius: var(--radius-m);
+  border-bottom-right-radius: var(--radius-m);
+}
+
+button.primary:has(> .beam) {
+  --lit: var(--ink-0);
+  --wash-from: rgba(255, 255, 255, 0.2);
+  --wash-to: rgba(255, 255, 255, 0.38);
+}
+
+/* A control that cannot be pressed while its own work runs still has to be
+   seen working. Its words say what is happening, Cancelling or Rendering,
+   so nothing is lost by leaving it at its full strength, and the beam
+   would have gone dim with it. */
+button:has(> .beam):disabled {
+  opacity: 1;
+}
+
+/* What explains an area waits until the pointer is on that area. The area
+   is .asks, the mark in it is .ask, and .corner puts the mark in its top
+   right corner. One mark explains one thing, where that thing is. */
+/* Exactly as tall as the mark in it, never as tall as the line of text it
+   stands in. A box of 23 and a third pixels centred in a row of 32 puts
+   the mark a third of a pixel off, and a mark between two pixels is
+   painted in one place while it fades in and another once it is there,
+   which reads as the mark jumping as it arrives. */
+.ask {
+  display: flex;
+  align-items: center;
+  height: 20px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+  /* And painted the same way whether it is fading or arrived. A fade puts
+     an element on a surface of its own, and that surface starts on a whole
+     pixel, so a mark standing anywhere between two pixels is painted in
+     one place while it fades and another once it is there. Whole rows fix
+     the up and down of it, but a mark that follows a word cannot have a
+     whole number across: "Transcribing" ends where it ends. Asking for the
+     surface up front means there is never a moment where it is not there,
+     and so never a moment where the mark moves. */
+  will-change: opacity;
+}
+
+.asks:hover .ask,
+.asks:focus-within .ask {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* A mark whose bubble is up stays where it is. The bubble hangs from the
+   page rather than from the area, so reaching into it takes the pointer
+   off the area, and a mark that vanished then would leave its own answer
+   pointing at nothing. */
+.ask:has([aria-expanded="true"]) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.ask.corner {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  z-index: 6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ask {
+    transition: none;
+  }
+}
+
+/* A card: one subject and the few things about it, in rows split by a
+   line. The Updates page and the settings are made of these, so a page
+   of the app's own reads as one kind of thing wherever it is. A row is a
+   mark, what it is in a few words with a line under them, and at its end
+   the one thing to do about it. */
+.card {
+  display: flex;
+  flex-direction: column;
+  border: var(--line-w) solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--ink-1);
+  /* So nothing in a row spills over the card's corners. */
+  overflow: hidden;
+  /* Whole lines. The app's own 1.45 of 13 is 18.85, and a stack of those
+     leaves every row below a fraction off a whole pixel. */
+  line-height: 19px;
+}
+
+.card .item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  min-height: 64px;
+  box-sizing: border-box;
+}
+
+/* The line over a row is not part of its height. Inside the 64 px it
+   left 35 px for a 32 px control, which centred stood half a pixel down,
+   the buttons of Report a Problem at 309.5 px. So a row under a line is
+   the line and 64 px, as tall as the first row below its line. */
+.card .item + .item {
+  border-top: var(--line-w) solid var(--line);
+  min-height: 65px;
+}
+
+/* The mark before the words, as wide as the biggest icon a row carries,
+   so the words of every row in a card start in one column. */
+.card .mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  flex: none;
+}
+
+.card .mark.ok {
+  color: var(--ok);
+}
+
+.card .mark.warn {
+  color: var(--warn);
+}
+
+.card .mark.err {
+  color: var(--err);
+}
+
+.card .words {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.card .head {
+  font-weight: 600;
+}
+
+.card .words .small {
+  font-size: var(--size-s);
+}
+
+/* Not yet: what needs an answer shakes from side to side and settles,
+   the way the Mac's password field does, a few times and less each time.
+   Without motion it is lit for a moment instead. One shake for every
+   field and card that refuses, see ApiKey.svelte and Settings.svelte. */
+.shakes.shaking {
+  animation: shake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+@keyframes shake {
+  20% {
+    transform: translateX(-8px);
+  }
+  40% {
+    transform: translateX(8px);
+  }
+  60% {
+    transform: translateX(-5px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shakes.shaking {
+    animation: lit 0.6s ease;
+  }
+}
+
+@keyframes lit {
+  30% {
+    border-color: var(--warn);
+  }
+}

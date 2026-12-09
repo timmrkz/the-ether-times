@@ -1,0 +1,79 @@
+# Installing what ethertimes needs
+
+On a Mac, `make` does all of this page by itself, and `make check` shows
+what is still missing. The steps below are the same work by hand, and
+what Linux needs for the cloud sessions and CI, which build the app but
+never run it.
+
+## 1. A C compiler and Go
+
+The speech recogniser is a native library, so building needs a C compiler
+next to Go 1.27 or newer.
+
+That library travels with the program rather than being found in the Go
+module cache, which exists on no machine but the one that built it. Doing
+that needs `install_name_tool` on a Mac, which comes with the command line
+tools, and `patchelf` on Linux.
+
+| System | Commands |
+| --- | --- |
+| macOS | `xcode-select --install` and `brew install go` |
+| Debian, Ubuntu | `sudo apt install build-essential patchelf`, and Go 1.27 from go.dev, since the distribution's Go is older |
+
+## 2. llama-server
+
+The stories are judged, simulated and drafted by a language model running
+on the Mac through llama.cpp's `llama-server`. `make` builds one from
+source and puts it in `bin/` beside the app, the only place the app takes
+it from. `make llama` builds it again from scratch. Why it is built this
+way is in [PACKAGING.md](PACKAGING.md).
+
+## 3. The models
+
+The app fetches both models from Settings, the way a person using it gets
+them, into `~/.ethertimes/models`. `make models` fetches the same two from
+a terminal.
+
+- The language model is Google's Gemma 4 26B A4B in its official 4-bit
+  version, a 14.4 GB download that needs about 18 GB of free memory while
+  it runs.
+- The speech model, for dictation, is NVIDIA's Parakeet TDT 0.6B v3,
+  about 490 MB to download and 670 MB unpacked. It covers 25 European
+  languages, German and English among them.
+
+## 4. The interface
+
+The app needs the system web view, which macOS already has. Linux needs
+the development packages for it:
+
+```
+sudo apt install libgtk-4-dev libwebkitgtk-6.0-dev
+```
+
+Building the interface needs Node.js, `brew install node` on a Mac and
+`sudo apt install nodejs npm` on Linux.
+
+## 5. The keys
+
+The app reads X, Exa, Farcaster through Neynar, GitHub and Paragraph with
+a key each. They go into Settings, which keeps each in a file of its own
+in the app's folder, readable only by you. A variable of the environment
+stands in for a key while none is saved, `ETHERTIMES_GITHUB_TOKEN` for
+GitHub, and the other names are in `internal/keys/keys.go`. Settings says
+where each key is made.
+
+## 6. Before the first build
+
+The build needs Go's C support switched on. Go switches it off by itself
+when it finds no C compiler, and the build then fails with "build
+constraints exclude all Go files" for a `sherpa-onnx-go` package. Check
+with `go env CGO_ENABLED`, which must print `1`. If it prints `0`,
+install the compiler from step 1, or clear a saved setting with
+`go env -u CGO_ENABLED`.
+
+The same shows up in an editor on its own. VS Code's Go extension runs the
+language server with its own environment, so it can have C support off
+while your terminal has it on. `asr.go` is then full of red, and `make` in
+the terminal works. The repository carries `.vscode/settings.json` with
+`CGO_ENABLED=1` for that reason. After pulling it, run "Go: Restart
+Language Server" from the command palette.

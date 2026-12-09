@@ -1,0 +1,278 @@
+[
+  {
+    "name": "Go",
+    "version": "1.27",
+    "licence": "BSD-3-Clause",
+    "url": "https://go.dev",
+    "part": "The app",
+    "note": "The Go runtime and standard library are compiled into the app.",
+    "texts": [
+      "go.txt"
+    ]
+  },
+  {
+    "name": "Eigen",
+    "version": "5.0.1",
+    "licence": "MPL-2.0",
+    "url": "https://gitlab.com/libeigen/eigen",
+    "part": "Speech recognition",
+    "note": "Built into sherpa-onnx, unmodified. Its source is at https://gitlab.com/libeigen/eigen.",
+    "texts": [
+      "speech-eigen.txt"
+    ]
+  },
+  {
+    "name": "hclust-cpp",
+    "version": "2026-02-25",
+    "licence": "BSD-2-Clause",
+    "url": "https://github.com/csukuangfj/hclust-cpp",
+    "part": "Speech recognition",
+    "note": "Built into sherpa-onnx. It carries fastcluster by Daniel Müllner.",
+    "texts": [
+      "speech-hclust-cpp.txt"
+    ]
+  },
+  {
+    "name": "JSON for Modern C++",
+    "version": "3.12.0",
+    "licence": "MIT",
+    "url": "https://github.com/nlohmann/json",
+    "part": "Speech recognition",
+    "note": "Built into sherpa-onnx.",
+    "texts": [
+      "speech-json-for-modern-c.txt"
+    ]
+  },
+  {
+    "name": "kaldi-decoder",
+    "version": "0.3.0",
+    "licence": "Apache-2.0",
+    "url": "https://github.com/k2-fsa/kaldi-decoder",
+    "part": "Speech recognition",
+    "note": "Built into sherpa-onnx.",
+    "texts": [
+      "speech-kaldi-decoder.txt"
+    ]
+  },
+  {
+    "name": "kaldi-native-fbank",
+    "version": "1.22.4",
+    "licence": "Apache-2.0",
+    "url": "https://github.com/csukuangfj/kaldi-native-fbank",
+    "part": "Speech recognition",
+    "note": "Built into sherpa-onnx.",
+    "texts": [
+      "speech-kaldi-native-fbank.txt"
+    ]
+  },
+  {
+    "name": "kaldifst",
+    "version": "1.8.0",
+    "licence": "Apache-2.0",
+    "url": "https://github.com/k2-fsa/kaldifst",
+    "part": "Speech recognition",
+    "note": "Built into sherpa-onnx.",
+    "texts": [
+      "speech-kaldifst.txt"
+    ]
+  },
+  {
+    "name": "ONNX Runtime",
+    "version": "1.28.2",
+    "licence": "MIT",
+    "url": "https://github.com/microsoft/onnxruntime",
+    "part": "Speech recognition",
+    "note": "Runs the speech model. It travels beside the app as a library of its own.",
+    "texts": [
+      "onnxruntime-third-party.txt",
+      "onnxruntime.txt"
+    ]
+  },
+  {
+    "name": "OpenFst",
+    "version": "1.8.5",
+    "licence": "Apache-2.0",
+    "url": "https://github.com/csukuangfj/openfst",
+    "part": "Speech recognition",
+    "note": "Built into sherpa-onnx.",
+    "texts": [
+      "speech-openfst.txt"
+    ]
+  },
+  {
+    "name": "sherpa-onnx",
+    "version": "2.0.1",
+    "licence": "Apache-2.0",
+    "url": "https://github.com/k2-fsa/sherpa-onnx",
+    "part": "Speech recognition",
+    "note": "Recognises the speech. What travels beside the app is its release built without speech synthesis, so nothing of espeak-ng is in it.",
+    "texts": [
+      "speech-sherpa-onnx.txt"
+    ]
+  },
+  {
+    "name": "simple-sentencepiece",
+    "version": "0.7",
+    "licence": "Apache-2.0",
+    "url": "https://github.com/pkufool/simple-sentencepiece",
+    "part": "Speech recognition",
+    "note": "Built into sherpa-onnx.",
+    "texts": [
+      "speech-simple-sentencepiece.txt"
+    ]
+  },
+  {
+    "name": "cpp-httplib",
+    "version": "0.66.0",
+    "licence": "MIT",
+    "url": "https://github.com/yhirose/cpp-httplib",
+    "part": "llama-server",
+    "note": "Built into llama-server.",
+    "texts": [
+      "llama-cpp-httplib.txt"
+    ]
+  },
+  {
+    "name": "JSON for Modern C++",
+    "version": "vendored",
+    "licence": "MIT",
+    "url": "https://github.com/nlohmann/json",
+    "part": "llama-server",
+    "note": "Built into llama-server.",
+    "texts": [
+      "llama-json-for-modern-c.txt"
+    ]
+  },
+  {
+    "name": "llama.cpp",
+    "version": "b12332",
+    "licence": "MIT",
+    "url": "https://github.com/ggml-org/llama.cpp",
+    "part": "llama-server",
+    "note": "Built by us and shipped beside the app, to run a language model on this machine.",
+    "texts": [
+      "llama.cpp.txt"
+    ]
+  },
+  {
+    "name": "miniaudio",
+    "version": "vendored",
+    "licence": "MIT-0 OR Unlicense",
+    "url": "https://github.com/mackron/miniaudio",
+    "part": "llama-server",
+    "note": "Built into llama-server.",
+    "texts": [
+      "llama-miniaudio.txt"
+    ]
+  },
+  {
+    "name": "rotate-bits",
+    "version": "vendored",
+    "licence": "MIT",
+    "url": "https://github.com/jb55/rotate-bits.h",
+    "part": "llama-server",
+    "note": "Built into llama-server.",
+    "texts": [
+      "llama-rotate-bits.txt"
+    ]
+  },
+  {
+    "name": "sha256",
+    "version": "vendored",
+    "licence": "public domain",
+    "url": "https://github.com/jb55/sha256.c",
+    "part": "llama-server",
+    "note": "Built into llama-server.",
+    "texts": [
+      "llama-sha256.txt"
+    ]
+  },
+  {
+    "name": "stb_image",
+    "version": "vendored",
+    "licence": "MIT OR Unlicense",
+    "url": "https://github.com/nothings/stb",
+    "part": "llama-server",
+    "note": "Built into llama-server.",
+    "texts": [
+      "llama-stb-image.txt"
+    ]
+  },
+  {
+    "name": "subprocess.h",
+    "version": "vendored",
+    "licence": "Unlicense",
+    "url": "https://github.com/sheredom/subprocess.h",
+    "part": "llama-server",
+    "note": "Built into llama-server.",
+    "texts": [
+      "llama-subprocess.h.txt"
+    ]
+  },
+  {
+    "name": "xxHash",
+    "version": "vendored",
+    "licence": "BSD-2-Clause",
+    "url": "https://github.com/Cyan4973/xxHash",
+    "part": "llama-server",
+    "note": "Built into llama-server.",
+    "texts": [
+      "llama-xxhash.txt"
+    ]
+  },
+  {
+    "name": "Gemma 4",
+    "version": "as fetched",
+    "licence": "Apache-2.0",
+    "url": "https://ai.google.dev/gemma",
+    "part": "Fetched by the app",
+    "note": "The language models Gemma 4 26B A4B and Gemma 4 12B, © Google.",
+    "texts": [
+      "apache-2.0.txt"
+    ]
+  },
+  {
+    "name": "Ministral 3 8B",
+    "version": "as fetched",
+    "licence": "Apache-2.0",
+    "url": "https://huggingface.co/mistralai",
+    "part": "Fetched by the app",
+    "note": "A language model, © Mistral AI.",
+    "texts": [
+      "apache-2.0.txt"
+    ]
+  },
+  {
+    "name": "Parakeet TDT 0.6B v3",
+    "version": "v3",
+    "licence": "CC-BY-4.0",
+    "url": "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3",
+    "part": "Fetched by the app",
+    "note": "The speech model, © NVIDIA. Fetched in the int8 ONNX conversion published by the sherpa-onnx project, which converted it to ONNX and quantised it to int8. Used unmodified from there.",
+    "texts": [
+      "cc-by-4.0.txt"
+    ]
+  },
+  {
+    "name": "Qwen3 14B",
+    "version": "as fetched",
+    "licence": "Apache-2.0",
+    "url": "https://huggingface.co/Qwen",
+    "part": "Fetched by the app",
+    "note": "A language model, © Alibaba Cloud.",
+    "texts": [
+      "apache-2.0.txt"
+    ]
+  },
+  {
+    "name": "Qwen3.6 35B A3B",
+    "version": "as fetched",
+    "licence": "Apache-2.0",
+    "url": "https://huggingface.co/Qwen/Qwen3.6-35B-A3B",
+    "part": "Fetched by the app",
+    "note": "A language model, © Alibaba Cloud. Fetched in the GGUF conversion published by ggml-org, the organisation of llama.cpp, because Alibaba publishes none. Used unmodified from there.",
+    "texts": [
+      "apache-2.0.txt"
+    ]
+  }
+]
