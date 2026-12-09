@@ -392,7 +392,7 @@
 
   /* The ring of work on a pull request in conflict, in the colour of a
      warning, like its dot. */
-  .mark.conflicted {
+  .mark.look.conflicted {
     color: var(--warn);
   }
 </style>
