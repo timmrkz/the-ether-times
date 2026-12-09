@@ -17,14 +17,11 @@
 /frontend/preview/dist-bridge/
 
 # Programs built by hand with go build
-/ethertimes
 /ethertimes-app
-/ethertimes-train
 /ethertimes-release
 # The same, built inside its own folder
-/cmd/ethertimes/ethertimes
 /cmd/ethertimes-app/ethertimes-app
-/cmd/ethertimes-train/ethertimes-train
+/cmd/ethertimes-release/ethertimes-release
 *.exe
 *.test
 *.out
@@ -32,32 +29,15 @@
 # Installed packages of the interface
 node_modules/
 
-# Leftovers from the earlier layout
-/app/
-
-# Episode work folders and media, in case an episode ends up in here
-*.ethertimes/
-*.mp4
+# Recordings attached to a report, in case one is saved in here
 *.mov
-*.m4v
-*.mkv
 *.wav
-# Except the test fixtures, which are committed, see internal/fixtures,
-# and the open GOP that the Mac's own ffmpeg cannot make, see
-# engine/episodeframes_test.go
-!internal/fixtures/testdata/**
-!engine/testdata/open-gop.mp4
 
 # Models
 *.gguf
 *.onnx
 *.tar.bz2
 
-# Datasets exported by ethertimes-train
-/dataset/
-
-# Old Python parity checks
-parity/vectors.json
 __pycache__/
 
 # macOS, editors, logs, secrets. The one editor file in the repository is
@@ -73,4 +53,5 @@ __pycache__/
 
 # What a merge tool leaves beside a file it resolved.
 *.orig
-docs/mockups/project/
+# What the mockup scripts write, see docs/mockups/README.md
+/docs/mockups/project/

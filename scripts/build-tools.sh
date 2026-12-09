@@ -1,7 +1,7 @@
 #!/bin/sh
-# Installs what builds the llama-server we ship, cmake,
-# meson, ninja and pkg-config, at the versions requirements.txt pins with
-# the hashes of their files, into a Python environment of their own.
+# Installs what builds the llama-server we ship, cmake, at the version
+# requirements.txt pins with the hashes of its files, into a Python
+# environment of its own.
 #
 #   sh scripts/build-tools.sh [DIR [PACKAGE...]]
 #   sh scripts/build-tools.sh --recipe
@@ -25,7 +25,7 @@
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 pins=$here/../requirements.txt
-tools="cmake meson ninja pkgconf"
+tools="cmake"
 
 # The entries of the packages asked for, each with its hashes: pip takes
 # a requirements file whole.
@@ -69,8 +69,8 @@ if [ -x "$dir/bin/python" ] && [ "$(cat "$dir/built" 2>/dev/null)" = "$recipe" ]
 	exit 0
 fi
 
-# meson and pkgconf need a Python of 3.10 or newer. The one macOS brings
-# is 3.9, so Homebrew's goes first where there is one.
+# The environment is made with a Python of 3.10 or newer. The one macOS
+# brings is 3.9, so Homebrew's goes first where there is one.
 python=""
 for p in /opt/homebrew/bin/python3 /usr/local/bin/python3 python3; do
 	if "$p" -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then

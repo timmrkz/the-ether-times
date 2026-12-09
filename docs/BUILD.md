@@ -13,8 +13,8 @@ beside it. That works on a fresh copy of the repository, too.
 
 1. Installs what this machine is missing. On macOS that is Homebrew doing
    Go, Node.js and a Python of 3.10 or newer, and
-   `scripts/build-tools.sh` putting the few tools that build llama.cpp,
-   cmake, meson, ninja and pkg-config, in `.build/tools` at the versions
+   `scripts/build-tools.sh` putting the tool that builds llama.cpp,
+   cmake, in `.build/tools` at the versions
    `requirements.txt` pins as each build starts. Elsewhere it says what
    to install, because those need administrator rights.
 2. Builds llama-server, the one program the app ships beside itself, if
@@ -508,7 +508,7 @@ scan made once is out of date the week after.
   to a day before, and answered 500 to 503 for most of an hour on 11
   November, which held every change to the image. The
   Python packages CI and make install are in `requirements.txt`, each
-  with the hashes of its files, and Dependabot moves them: cmake, meson, ninja and pkg-config, which build
+  with the hashes of its files, and Dependabot moves them: cmake, which builds
   llama-server on a Mac. Homebrew installs only its newest
   version, so those came from it as they were on the day, and now
   `scripts/build-tools.sh` puts them in an environment of their own.
