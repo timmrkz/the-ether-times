@@ -59,11 +59,11 @@ class Toasts {
     });
   }
 
-  // The person closed it, or its time ran out.
-  close(id: number, how: "closed" | "ran out") {
+  // The person closed it, or its time ran out. Neither is written to the
+  // log: the toast was, as it came, and a press on its cross is an act.
+  close(id: number) {
     const t = this.list.find((x) => x.id === id);
     if (!t) return;
-    said(`toast ${how}: ${t.text}`, { level: "info", video: t.video });
     this.list = this.list.filter((x) => x.id !== id);
   }
 

@@ -4,11 +4,11 @@
 // leaves nothing to read.
 //
 // It says enough that a fault is found by reading it, not by asking the
-// person to try again: every step a video takes from its workspace opening
-// to its first frame and its play, every call to the Go side that fails or
-// is slow, every act slow to reach the screen, and what the space bar met.
-// Each line has its level and, where there is one, the video it is about,
-// see docs/LOGGING.md.
+// person to try again: every act on a control, every call to the Go side
+// that fails or is slow, and every act slow to reach the screen. A click
+// on nothing a person can use is no act and is not written, and nor is
+// anything a story, an item or a note says, since a report of a problem
+// carries the log. See docs/LOGGING.md.
 
 import { api, tellTo } from "./api";
 
@@ -21,7 +21,7 @@ export type Said = { level?: Level; video?: string; toast?: boolean };
 
 type Line = { at: number; text: string; act?: string } & Said;
 
-// The person's last act: a click, a key, a video picked. Every line said
+// The person's last act: a click or a key on a control. Every line said
 // after it carries its id, and so does every line the Go side writes for
 // it, so what one act set off is read together. See docs/LOGGING.md.
 let acts = 0;
@@ -30,15 +30,10 @@ let acting = "";
 // never stand for an act of the app's window, see bugs.go.
 const actMark = typeof location !== "undefined" && new URLSearchParams(location.search).get("window") === "report" ? "r" : "a";
 
-// The video in front, if there is one.
-function inFront(): string | undefined {
-  return document.querySelector<HTMLElement>(".workspace.front[data-path]")?.dataset.path || undefined;
-}
-
 // Starts an act: says what the person did, at once, and gives its id.
-export function act(what: string, video = inFront()): string {
+export function act(what: string): string {
   acting = `${actMark}${(++acts).toString(36)}`;
-  api.acted({ id: acting, at: Date.now(), what, video }).catch(() => {});
+  api.acted({ id: acting, at: Date.now(), what }).catch(() => {});
   return acting;
 }
 
@@ -101,28 +96,6 @@ export function text(args: unknown[]): string {
     .join(" ");
 }
 
-// The element that has the keyboard, in a few words.
-function described(el: Element | null): string {
-  if (!el || el === document.body) return "nothing";
-  const h = el as HTMLElement;
-  const name = h.getAttribute("aria-label") || h.title || (h.textContent ?? "").trim().slice(0, 30);
-  return `${el.tagName.toLowerCase()}${h.className && typeof h.className === "string" ? `.${h.className.split(" ")[0]}` : ""}${name ? ` "${name}"` : ""}`;
-}
-
-// The workspaces as they stand: which one is in front, which are behind,
-// and which take no keys.
-export function workspaces(): string {
-  const all = [...document.querySelectorAll<HTMLElement>(".workspace[data-path]")];
-  if (!all.length) return "no workspace";
-  return all
-    .map((w) => {
-      const name = (w.dataset.path ?? "").split("/").pop();
-      const how = [w.classList.contains("front") ? "front" : "behind", w.closest("[inert]") ? "inert" : "", w.isConnected ? "" : "put away"];
-      return `${name} (${how.filter(Boolean).join(", ")})`;
-    })
-    .join(", ");
-}
-
 // How long an act may take to reach the screen before it is said, in ms.
 // A tenth of a second is where a click starts to feel slow, and Tim felt
 // the app take a moment to answer. So each act says how long it took
@@ -142,16 +115,65 @@ function shown(what: string, e: Event) {
   );
 }
 
-// The control an act was on, by what the interface calls it, and never by
-// the words of a video: a word clicked in the caption box is named as the
-// caption box, so the log holds no transcript.
-function control(target: Element | null): string {
-  const el = target?.closest<HTMLElement>("button, a, input, textarea, select, canvas, label, [role], [contenteditable], [title], [aria-label]") ?? (target as HTMLElement | null);
-  if (!el || el === document.body) return "nothing";
-  const labelled = el.matches("button, a, label, [role=button], [role=menuitem], [role=option], [role=tab], [role=checkbox], [role=switch]");
-  const name = el.getAttribute("aria-label") || el.title || (labelled ? (el.textContent ?? "").trim().slice(0, 30) : "");
+// An element as the log reads it, so a test can hand in one of its own.
+// Only what controlOf needs, and the words of the control it finds alone:
+// reading the words of every element round it cost a third of a
+// millisecond a press on a page as full as Today.
+export interface LogElement {
+  tagName: string;
+  title?: string;
+  className?: unknown;
+  textContent: string | null;
+  isContentEditable?: boolean;
+  parentElement: LogElement | null;
+  getAttribute(name: string): string | null;
+  hasAttribute(name: string): boolean;
+}
+
+// What a person can use: what the Mac would let them click or type in.
+const usable = new Set(["button", "a", "input", "textarea", "select", "label"]);
+const usableRoles = new Set(["button", "link", "menuitem", "menuitemradio", "menuitemcheckbox", "option", "tab", "checkbox", "radio", "switch", "slider", "textbox", "combobox", "listbox"]);
+// The controls whose own words are their name, written by the app: a
+// button says what it does. A row of a list is named by its label alone.
+const ownWords = new Set(["button", "a", "label"]);
+const ownWordRoles = new Set(["button", "tab", "checkbox", "switch"]);
+
+// The control an act was on, by what the interface calls it, or null for
+// a press on nothing a person can use: the background, a line of text, the
+// space between two cards. Tim found every such click in the log, 9
+// December 2026, and a click that does nothing is not an act.
+//
+// Never by what a story, an item or a note says, since a report of a
+// problem carries the log and never holds those. Whatever shows their
+// words is marked data-private, on itself or round it, and a control in
+// it is named by its aria-label alone, which the app writes.
+export function controlOf(target: LogElement | null): string | null {
+  let el = target;
+  for (; el && el.tagName.toLowerCase() !== "body"; el = el.parentElement) {
+    const tag = el.tagName.toLowerCase();
+    if (usable.has(tag) || usableRoles.has(el.getAttribute("role") ?? "") || el.isContentEditable) break;
+  }
+  if (!el || el.tagName.toLowerCase() === "body") return null;
+  const tag = el.tagName.toLowerCase();
+  const role = el.getAttribute("role") ?? "";
+  let open = true;
+  for (let up: LogElement | null = target; up; up = up.parentElement) {
+    if (up.hasAttribute("data-private")) open = false;
+  }
+  const words = open && (ownWords.has(tag) || ownWordRoles.has(role)) ? (el.textContent ?? "").trim().slice(0, 30) : "";
+  const name = el.getAttribute("aria-label") || (open ? el.title : "") || words;
   const kind = typeof el.className === "string" ? el.className.split(" ").find((c) => c && !c.startsWith("svelte-")) : "";
-  return `${el.tagName.toLowerCase()}${kind ? `.${kind}` : ""}${name ? ` "${name}"` : ""}`;
+  return `${tag}${kind ? `.${kind}` : ""}${name ? ` "${name}"` : ""}`;
+}
+
+// A press, which is an act when it is on a control, see controlOf. Gives
+// what it said, or null for a press on nothing.
+export function pressed(target: LogElement | null): string | null {
+  const on = controlOf(target);
+  if (!on) return null;
+  const what = `pressed ${on}`;
+  act(what);
+  return what;
 }
 
 // Whether a key is typing into a field, which is not an act of its own:
@@ -164,22 +186,21 @@ function typing(e: KeyboardEvent): boolean {
 }
 
 // A key as the person pressed it: ⌘Z, Space, ArrowLeft.
-function pressed(e: KeyboardEvent): string {
+function keyName(e: KeyboardEvent): string {
   const key = e.key === " " ? "Space" : e.key;
   return `${e.metaKey ? "⌘" : ""}${e.ctrlKey ? "⌃" : ""}${e.altKey ? "⌥" : ""}${e.shiftKey && key.length > 1 ? "⇧" : ""}${key}`;
 }
 
 // The console's warnings and errors, and whatever is thrown and not
-// caught, go to the log as well as where they went. So does the window
-// going hidden and shown, and what the space bar met. Every click and every
-// key that is not typing is an act.
+// caught, go to the log as well as where they went. Every press on a
+// control and every key that is not typing is an act. The window going
+// out of sight and back is the Go side's to say, see sight.go.
 export function listen() {
   window.addEventListener(
     "pointerdown",
     (e) => {
-      const what = `pressed ${control(e.target as Element | null)}`;
-      act(what);
-      shown(what, e);
+      const what = pressed(e.target as Element | null);
+      if (what) shown(what, e);
     },
     true,
   );
@@ -187,7 +208,7 @@ export function listen() {
     "keydown",
     (e) => {
       if (e.repeat || ["Shift", "Meta", "Control", "Alt", "CapsLock"].includes(e.key) || typing(e)) return;
-      const what = `${pressed(e)} on ${control(document.activeElement)}`;
+      const what = `${keyName(e)} on ${controlOf(document.activeElement) ?? "nothing"}`;
       act(what);
       shown(what, e);
     },
@@ -207,18 +228,4 @@ export function listen() {
   window.addEventListener("error", (e) => said(`uncaught: ${text([e.error ?? e.message])}`, { level: "error" }));
   window.addEventListener("unhandledrejection", (e) => said(`unhandled: ${text([e.reason])}`, { level: "error" }));
   said(`window: started, ${navigator.userAgent}, ${window.devicePixelRatio}x, ${innerWidth}x${innerHeight}, WebGPU ${"gpu" in navigator ? "there" : "not there"}`, { level: "info" });
-  document.addEventListener("visibilitychange", () => {
-    said(`window: ${document.hidden ? "hidden" : "shown"}`);
-  });
-  // The space bar, before anything takes it: where the keyboard was, and
-  // which workspace could have heard it.
-  window.addEventListener(
-    "keydown",
-    (e) => {
-      if (e.code !== "Space" || e.repeat) return;
-      const asking = !!document.querySelector("dialog[open]");
-      said(`space bar: keyboard on ${described(document.activeElement)}${asking ? ", a box is asking" : ""}, workspaces ${workspaces()}`);
-    },
-    true,
-  );
 }

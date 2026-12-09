@@ -24,6 +24,8 @@
     type KeyState,
     type LogStatus,
   } from "../lib/api";
+  import { Install } from "../lib/install.svelte";
+  import { languageOptions, languageStanding, speechOptions, speechStanding } from "../lib/standing";
   import { models } from "../lib/downloads.svelte";
   import { shownFolder, shownPath } from "../lib/paths";
   import { reporting, reportTitle } from "../lib/reporting.svelte";
@@ -32,7 +34,7 @@
   import Confirm from "../components/Confirm.svelte";
   import Icon from "../components/Icon.svelte";
   import Info from "../components/Info.svelte";
-  import ModelList from "../components/ModelList.svelte";
+  import ModelCard from "../components/ModelCard.svelte";
   import Pick from "../components/Pick.svelte";
 
   let problem = $state("");
@@ -128,11 +130,15 @@
   const budgetSetting = (b: Budget) => settingOf(`${b.api}_monthly_budget_usd`);
 
   // The models, as the Go side last said them, see lib/downloads.svelte.ts.
+  // Each kind is one card, ModelCard.svelte, the way the video app this
+  // one began as shows them: the choice in one list, Download beside it
+  // while the one chosen is not here, and the models on this Mac folded
+  // under it.
   const known = $derived(models.state);
   const home = $derived(known?.home ?? "");
   const modelsFolder = $derived(shownFolder(known?.modelsDir ?? "", home));
-  const languageRows = $derived((known?.language ?? []).map((m) => languageRow(m, true)));
-  const speechRows = $derived((known?.speech ?? []).map(speechRow));
+  const language = $derived(known?.language ?? []);
+  const speech = $derived(known?.speech ?? []);
 
   async function modelsChanged() {
     try {
@@ -142,9 +148,97 @@
     }
   }
 
-  async function use(name: string) {
-    await api.useLanguageModel(name);
+  // Choosing a model chooses it, whether it is on this Mac or not. One
+  // that is not here yet is the choice all the same, and it cannot judge
+  // until it is downloaded, which is a step of its own: a download of
+  // gigabytes starts when Download is pressed, never as a side effect of
+  // looking through a list. What was just chosen is the one in use from
+  // the click on, until the Go side's answer is read, so the list, the
+  // mark, the line and Download all change in the frame of the click.
+  let choosing = $state("");
+  const inUse = $derived(language.find((m) => (choosing ? m.name === choosing : m.inUse)));
+  const languageInstall = new Install("language");
+  // Whatever is being downloaded, even one started before this page
+  // opened, is this page's to show.
+  const fetchingModel = $derived(
+    languageInstall.running
+      ? language.find((m) => m.name === languageInstall.running?.name)
+      : languageInstall.starting
+        ? inUse
+        : undefined,
+  );
+  const languageLine = $derived(
+    languageStanding({
+      rest: inUse?.standing,
+      inUse,
+      fetching: fetchingModel,
+      progress: languageInstall.running,
+      failed: languageInstall.failed,
+    }),
+  );
+
+  async function pickLanguage(name: string) {
+    languageInstall.failed = "";
+    choosing = name;
+    try {
+      await api.useLanguageModel(name);
+    } catch (err) {
+      problem = errorText(err);
+    }
+    await modelsChanged();
+    choosing = "";
   }
+
+  function downloadLanguage() {
+    const m = inUse;
+    if (m && !m.installed) languageInstall.start(() => api.installLanguageModel(m.name));
+  }
+
+  // The models on this Mac, folded under the choice. Here, what it needs
+  // is said by the one it is, and which one it is matters more.
+  const languageRows = $derived(
+    language
+      .filter((m) => m.installed)
+      .map((m) => ({
+        ...languageRow(m),
+        memory: m.inUse ? "Judges and drafts now" : languageRow(m).memory,
+        note: "",
+        warn: false,
+      })),
+  );
+  const languageRoom = $derived(size(language.filter((m) => m.installed).reduce((sum, m) => sum + m.download, 0)));
+
+  // The speech model, in the shape of the language model: one list of the
+  // speech models, each with its size, Download beside it when the one in
+  // use is not here, and the models on this Mac folded under it. There is
+  // one speech model today, so the list holds one.
+  const speechInUse = $derived(speech.find((m) => m.inUse));
+  const speechInstall = new Install("speech");
+  function downloadSpeech() {
+    const m = speechInUse;
+    if (m && !m.installed) speechInstall.start(() => api.installSpeechModel(m.name));
+  }
+  // Choosing the speech model in the list is choosing the one the app
+  // installs, so a folder named by hand before gives way to it.
+  async function pickSpeech() {
+    speechInstall.failed = "";
+    try {
+      const set = await api.getSettings();
+      if (set.asrModel) await api.saveSettings({ asrModel: "" });
+    } catch (err) {
+      problem = errorText(err);
+    }
+    await modelsChanged();
+  }
+  const speechLine = $derived(
+    speechStanding(
+      speechInUse,
+      { progress: speechInstall.running, running: !!speechInstall.running, starting: speechInstall.starting, failed: speechInstall.failed },
+      (path) => shownPath(path, home),
+    ),
+  );
+  const speechRows = $derived(speech.filter((m) => m.installed).map(speechRow));
+  const speechRoom = $derived(size(speech.filter((m) => m.installed).reduce((sum, m) => sum + m.unpacked, 0)));
 
   // The theme, a choice of the view, see lib/theme.ts.
   let theme = $state<Theme>(readTheme());
@@ -344,18 +438,48 @@
           </Info>
         </span>
       </div>
-      {#if known && !known.hasServer}
-        <p class="small error">llama-server, which runs the model, is missing. Installing the app again brings it back.</p>
-      {/if}
-      <ModelList
-        models={languageRows}
-        kind="language"
-        oninstall={api.installLanguageModel}
-        oncancel={() => api.cancelDownload("language")}
-        onchange={modelsChanged}
-        onremove={api.removeLanguageModel}
-        onuse={use}
-      />
+      <ModelCard
+        head="Judge and draft with"
+        line={languageLine}
+        install={languageInstall}
+        download={inUse && !inUse.installed
+          ? { title: `Fetch ${inUse.title}, ${size(inUse.download)}. It judges and drafts once it is here`, onclick: downloadLanguage }
+          : undefined}
+        oncancel={() => languageInstall.cancel((why) => (problem = why))}
+        pick={{
+          value: choosing || (inUse?.name ?? ""),
+          options: languageOptions(language),
+          onpick: pickLanguage,
+          label: "Judge and draft with",
+          placeholder: "Choose a model",
+          title: "What judges every story, runs the simulations and drafts the brief",
+        }}
+        rows={languageRows}
+        room={languageRoom}
+        list={{
+          kind: "language",
+          oninstall: api.installLanguageModel,
+          oncancel: () => api.cancelDownload("language"),
+          onchange: modelsChanged,
+          onremove: api.removeLanguageModel,
+        }}
+      >
+        {#if known && !known.hasServer}
+          <!-- A model is the answer and llama-server is what runs it, so
+               one without the other judges nothing. -->
+          <div class="item">
+            <span class="mark err" aria-hidden="true"><Icon name="warn" /></span>
+            <div class="words">
+              <span class="head">llama-server</span>
+              <span
+                class="small error line"
+                title="What runs a model on this Mac is missing. Installing the app again brings it back."
+                >Missing. Installing the app again brings it back.</span
+              >
+            </div>
+          </div>
+        {/if}
+      </ModelCard>
     </div>
 
     <div class="group asks">
@@ -368,14 +492,32 @@
           </Info>
         </span>
       </div>
-      <ModelList
-        models={speechRows}
-        kind="speech"
-        oninstall={api.installSpeechModel}
-        oncancel={() => api.cancelDownload("speech")}
-        onchange={modelsChanged}
-        onremove={api.removeSpeechModel}
-        removeSays="Dictate needs one, and is off until it is back."
+      <ModelCard
+        head="Dictate with"
+        line={speechLine}
+        install={speechInstall}
+        download={speechInUse && !speechInUse.installed
+          ? { title: `Fetch ${speechInUse.title}, ${size(speechInUse.download)}. Dictate hears with it once it is here`, onclick: downloadSpeech }
+          : undefined}
+        oncancel={() => speechInstall.cancel((why) => (problem = why))}
+        pick={{
+          value: speechInUse?.name ?? "",
+          options: speechOptions(speech),
+          onpick: pickSpeech,
+          label: "Dictate with",
+          placeholder: "Choose a model",
+          title: "What hears what you say and writes it down",
+        }}
+        rows={speechRows}
+        room={speechRoom}
+        list={{
+          kind: "speech",
+          oninstall: api.installSpeechModel,
+          oncancel: () => api.cancelDownload("speech"),
+          onchange: modelsChanged,
+          onremove: api.removeSpeechModel,
+          removeSays: "Dictate needs one, and is off until it is back.",
+        }}
       />
     </div>
 
@@ -391,6 +533,7 @@
             options={themes}
             label="Theme"
             title="Light, dark, or as the system is"
+            align="right"
             fit
             onpick={(v) => {
               theme = v as Theme;

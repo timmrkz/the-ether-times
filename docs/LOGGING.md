@@ -101,7 +101,16 @@ which nothing in this app fills yet.
 
 What the person did is the thread a fault is followed by. Each act is a
 line at `info` with a short id of its own, named by the control it was
-on and never by the words in it. Everything that act sets off carries
+on: a button by its label or its words, a row of a list by its label
+alone. Whatever shows what a story, an item or a note says is marked
+`data-private`, and a control inside it is named by its label alone,
+never by its words or its title, so the log, and every report that
+carries it, holds none of them. Only a press on a control is an act. A
+click on the background, on a line of text or between two cards does
+nothing, so it is not written. Nor is anything nobody did: the sidebar
+opening as the pointer passes over the rail, a list closing, or a
+toast's time running out. A key that is not typing is an act wherever
+the keyboard is, since Today is worked from the keyboard. Everything that act sets off carries
 its id, in the window and on the Go side. The window tells the Go side
 of each act the moment it happens, before the calls it makes for it, and
 the Go side's lines carry the act it was told of last. Work in the queue
