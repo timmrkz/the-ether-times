@@ -31,16 +31,17 @@
     oninstall,
     // How to stop one.
     oncancel,
-    // Called when a model was removed or put in use, so whoever asked
-    // can read again what is installed.
+    // Called when a model was removed, so whoever asked can read again
+    // what is installed.
     onchange,
     // How to remove one.
     onremove,
-    // How to put an installed one in use, where there is a choice.
-    onuse = undefined,
     // What removing a model means beyond the room it gives back, said in
     // the box that asks first.
     removeSays = "",
+    // Rows only, for a card that already holds the list: the models on
+    // this Mac, opened under the choice of which one the app runs.
+    bare = false,
   }: {
     models: ModelRow[];
     kind: ModelKind;
@@ -48,8 +49,8 @@
     oncancel: () => Promise<void>;
     onchange: () => void;
     onremove?: (name: string) => Promise<void>;
-    onuse?: (name: string) => Promise<void>;
     removeSays?: string;
+    bare?: boolean;
   } = $props();
 
   // The model a download was just asked for, so the row says so before
@@ -107,16 +108,6 @@
     onchange();
   }
 
-  async function use(model: ModelRow) {
-    problem = "";
-    try {
-      await onuse?.(model.name);
-    } catch (err) {
-      problem = errorText(err);
-    }
-    onchange();
-  }
-
   async function install(name: string) {
     asked = name;
     problem = "";
@@ -130,7 +121,7 @@
 </script>
 
 {#if problem}<p class="error selectable">{problem}</p>{/if}
-<ul class="models card">
+<ul class="models" class:card={!bare} class:bare>
   {#each models as model (model.name)}
     {@const mine = running?.name === model.name ? running : undefined}
     {@const failed = !mine && download?.name === model.name && download.state === "failed"}
@@ -172,11 +163,7 @@
               {asked === model.name ? "Starting" : "Download"}
             </button>
           {/if}
-        {:else}
-          {#if onuse && model.inUse === false}
-            <button class="act" title="Run the app with it from now on" onclick={() => use(model)}>Use</button>
-          {/if}
-          {#if onremove}
+        {:else if onremove}
           <!-- Quiet until it is reached, then the colour of what it does,
                the way the trash can on a clip is. -->
           <button
@@ -189,7 +176,6 @@
           >
             <Icon name="trash" />
           </button>
-          {/if}
         {/if}
       </span>
       {#if failed}
@@ -220,6 +206,12 @@
     padding: 0;
   }
 
+  /* Rows in a card that is already there: the line above the first one
+     parts it from the row before, as between any two rows of a card. */
+  ul.bare > li:first-child {
+    border-top: var(--line-w) solid var(--line);
+  }
+
   /* One grid for the whole list, and every row lays its cells on it, so
      the maker, the memory and the size of each row stand in the columns
      of the rows above and below, a table without its lines. The name
@@ -238,7 +230,7 @@
     --maker-w: 64px;
     --memory-w: 168px;
     --size-w: 72px;
-    --end-w: 132px;
+    --end-w: 98px;
     column-gap: 24px;
   }
 
@@ -272,7 +264,6 @@
      widest of its buttons, so the sizes before it line up. */
   .end {
     display: flex;
-    gap: 8px;
     justify-content: flex-end;
   }
 

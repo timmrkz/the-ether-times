@@ -311,13 +311,6 @@
     flex: none;
   }
 
-  /* The trigger is as wide as the channel it names and no wider, see fit
-     in Pick. The list hangs from its right edge, the edge of the card, and
-     grows away from it into the card as far as its longest name needs. */
-  .build :global(button.pick) {
-    width: max-content;
-  }
-
   .act {
     flex: none;
   }

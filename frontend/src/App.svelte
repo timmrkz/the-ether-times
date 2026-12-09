@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onMount } from "svelte";
   import { api, onAcknowledgements, onUndo, onShowUpdates, onQuit } from "./lib/api";
   import { nav, shell } from "./lib/state.svelte";
   import { railDot, standing, updates } from "./lib/updates.svelte";
@@ -15,7 +15,6 @@
   import SettingsScreen from "./screens/Settings.svelte";
   import Acknowledgements from "./screens/Acknowledgements.svelte";
   import UpdatesScreen from "./screens/Updates.svelte";
-  import { said } from "./lib/said";
   import { typing } from "./lib/keys";
   import { briefDate } from "./lib/day";
   import { followTheme } from "./lib/theme";
@@ -37,12 +36,11 @@
   const open = $derived(shell.pinned || near || holding);
   let aside = $state<HTMLElement>();
 
-  // What opened or closed the sidebar last, for the log, so a report
-  // says what did it.
-  let why = "";
-  function reach(to: boolean, cause: string) {
-    if (near === to) return;
-    why = cause;
+  // Whether the pointer or the keyboard is on the sidebar. Its opening
+  // and closing is not written to the log: hover opens it every time the
+  // pointer passes the rail, and a line for each said nothing Tim did,
+  // 9 December 2026.
+  function reach(to: boolean) {
     near = to;
   }
 
@@ -57,7 +55,7 @@
     holds = Math.max(0, holds + (isOpen ? 1 : -1));
     holding = holds > 0;
     if (!holding) {
-      reach(true, "its list closed");
+      reach(true);
       asking = true;
     }
   }
@@ -70,7 +68,7 @@
   // the pointer is.
   function away() {
     if (holding) return;
-    reach(false, "the app lost the focus");
+    reach(false);
     asking = true;
   }
 
@@ -78,7 +76,7 @@
   // back to the button last clicked, when the app's window has the focus
   // again, is not the person reaching for the sidebar.
   function focusIn(e: FocusEvent) {
-    if ((e.target as Element).matches?.(":focus-visible")) reach(true, "the keyboard went into it");
+    if ((e.target as Element).matches?.(":focus-visible")) reach(true);
   }
 
   // The sidebar opens when the hand moves the pointer onto it, and for
@@ -117,9 +115,9 @@
     if (holding) return;
     if (asking) {
       asking = false;
-      reach(now, now ? "the pointer is on it" : "the pointer is away from it");
-    } else if (came) reach(true, "the pointer moved onto it");
-    else if (went) reach(false, "the pointer moved off it");
+      reach(now);
+    } else if (came) reach(true);
+    else if (went) reach(false);
   }
 
   // The sidebar closes by the rule that opens it: a move of the hand that
@@ -135,7 +133,7 @@
     const out = e.clientX < 0 || e.clientY < 0 || e.clientX >= innerWidth || e.clientY >= innerHeight;
     if (e.relatedTarget && !out) return;
     inside = false;
-    reach(false, "the pointer left the app");
+    reach(false);
   }
 
   // Escape closes one thing at a time, the way a menu on the Mac does: the
@@ -145,7 +143,7 @@
   // layer too: the press lets go of it, see escapeLetsGo.
   function escape(e: KeyboardEvent) {
     if (e.key !== "Escape" || holding || shell.pinned || !near || typing()) return;
-    reach(false, "Escape");
+    reach(false);
     asking = false;
   }
 
@@ -158,23 +156,9 @@
   // closed.
   function toggleBar() {
     const keep = !shell.pinned;
-    if (keep && open) said("sidebar: kept open, its button pinned it");
-    else why = keep ? "its button pinned it" : "its button closed it";
     shell.set(keep);
     if (!keep) near = false;
   }
-
-  // Every time the sidebar opens or closes, and what did it, so a report
-  // shows a sidebar that went back and forth and why.
-  let wasOpen: boolean | null = null;
-  $effect(() => {
-    const now = open;
-    untrack(() => {
-      if (wasOpen !== null && wasOpen !== now) said(`sidebar: ${now ? "opened" : "closed"}, ${why || "pinned"}`);
-      wasOpen = now;
-      why = "";
-    });
-  });
 
   // The title bar says only the date the brief goes out, see the spec's
   // Today, read again each minute so it turns over at midnight.
@@ -302,7 +286,7 @@
     class:open
     onpointerleave={pointerLeft}
     onfocusin={focusIn}
-    onfocusout={() => reach(false, "the keyboard left it")}
+    onfocusout={() => reach(false)}
   >
     <div class="head row">
       <button

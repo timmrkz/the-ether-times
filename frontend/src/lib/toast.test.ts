@@ -78,11 +78,12 @@ describe("toasts", () => {
   });
 
   // Every toast is in the log, so one gone unread is not lost.
-  test("every toast, and how it went, is in the log", () => {
+  // Its time running out is nothing anybody did, so it is not written.
+  test("every toast is in the log once, as it came", () => {
     toasts.say("app", "a.png is not a video");
-    toasts.close(toasts.list[0].id, "ran out");
-    toasts.close(12345, "closed");
-    expect(logged).toEqual(["[toast] a.png is not a video", "toast ran out: a.png is not a video"]);
+    toasts.close(toasts.list[0].id);
+    toasts.close(12345);
+    expect(logged).toEqual(["[toast] a.png is not a video"]);
     expect(toasts.list).toEqual([]);
   });
 

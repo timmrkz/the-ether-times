@@ -28,7 +28,6 @@
   import Icon from "./Icon.svelte";
   import SearchField from "./SearchField.svelte";
   import { matches } from "../lib/match";
-  import { said } from "../lib/said";
   import { tick } from "svelte";
 
   let {
@@ -250,13 +249,9 @@
   // the space bar opened the list instead of playing. A field
   // lets go on Escape the same way, see escapeLetsGo.
   let button = $state<HTMLButtonElement>();
-  let escaped = false;
   function letGo() {
-    const how = escaped ? "Escape closed" : "closed";
-    escaped = false;
     if (document.activeElement !== button) return;
     button?.blur();
-    said(`pick: ${how} ${label} and let go of it`);
   }
 
   // A press anywhere else closes the list at once and leaves the keyboard
@@ -276,7 +271,6 @@
       pressedAway = search !== undefined;
       open = false;
       onopenchange?.(false);
-      said(`pick: a press elsewhere closed ${label}`);
     };
     document.addEventListener("pointerdown", press, true);
     return () => document.removeEventListener("pointerdown", press, true);
@@ -303,6 +297,7 @@
     class:face={face === "icon"}
     class:quiet={face === "icon"}
     class:right={align === "right"}
+    class:fit
     class:warn={tone === "warn"}
     class:err={tone === "err"}
     aria-label={label}
@@ -371,7 +366,6 @@
       <Popover.Content
         sideOffset={drop}
         align={edge}
-        onEscapeKeydown={() => (escaped = true)}
         onCloseAutoFocus={(e) => {
           if (stayAway(e)) return;
           e.preventDefault();
@@ -476,7 +470,7 @@
   <Select.Portal>
     <!-- Right under the trigger and along its left edge, so the list opens
          where the eye already is. -->
-    <Select.Content sideOffset={drop} align={edge} onEscapeKeydown={() => (escaped = true)}>
+    <Select.Content sideOffset={drop} align={edge}>
       {#snippet child({ props, wrapperProps, open })}
         {#if open}
           <div {...wrapperProps}>
@@ -533,6 +527,13 @@
     padding-right: 8px;
     color: var(--text);
     text-align: left;
+  }
+
+  /* A trigger that fits what it says is as wide as that and no wider,
+     wherever it stands, see fit. As wide as its row, the theme's list ran
+     across the whole card in Settings. */
+  .pick.fit {
+    width: max-content;
   }
 
   /* Only the icon of what is picked, in a box as wide as it is high plus

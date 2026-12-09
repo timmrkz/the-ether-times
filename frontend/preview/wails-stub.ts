@@ -63,7 +63,9 @@ const languageModel = (name: string, title: string, maker: string, download: num
   fit,
   recommended,
   inUse: languageInUse === name,
-  standing: languageInUse === name ? fits : { state: "warn", says: "fetch" },
+  // As standing.go judges it: a model not downloaded is still to fetch,
+  // chosen or not.
+  standing: !installed.has(name) ? { state: "warn", says: "fetch" } : fits,
 });
 const languageModels = () => [
   languageModel("qwen3.6-35b-a3b", "Qwen3.6 35B A3B", "Alibaba", 21.2e9, 24.1e9, "tight", false),
