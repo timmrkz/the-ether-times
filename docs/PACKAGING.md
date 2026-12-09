@@ -129,6 +129,22 @@ build is made on a Mac, and signing needs one anyway.
 Signing is inside-out. Every nested binary is signed first, each dylib and
 llama-server, and the app around them last.
 
+## Who builds the disk image
+
+Nobody yet. The first download for somebody other than the user will be
+a release job on a tag, on a Mac runner:
+
+| Step | What happens |
+| --- | --- |
+| 1 | Build the interface, then the app for arm64 |
+| 2 | Assemble the `.app`: `Info.plist`, the icon, the speech libraries into `Contents/Frameworks/`, llama-server into `Contents/MacOS/` and the licence texts into `Contents/Resources/`, because codesign takes anything in `Contents/MacOS/` for code |
+| 3 | Sign inside-out with the Developer ID, with the hardened runtime |
+| 4 | Make the `.dmg`, the `.app` beside a shortcut to Applications |
+| 5 | Send it to Apple to notarise, and staple the ticket to it |
+
+Steps 1 to 3 are what every build to update to already does, see
+[UPDATES.md](UPDATES.md).
+
 ## Signing on macOS, and what entitlements are
 
 An entitlement is a key and a value baked into the code signature. It is
