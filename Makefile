@@ -32,6 +32,8 @@
 #   make fuzz       the fuzz targets, FUZZTIME executions each
 #   make interface  the interface type check, its own tests, and that no
 #                   interface test waits on the clock
+#   make walks      the interface against the real Go side, in Playwright's
+#                   Chromium, WALKBROWSER=webkit in its WebKit
 #   make check      what this machine still needs to run ethertimes
 #   make tools      install the missing tools and nothing else
 #   make models     download the models for the command line, which has no
@@ -155,7 +157,7 @@ APP_LDFLAGS := $(SHIP_LDFLAGS) $(LDFLAGS) -X main.buildVersion=$(BUILD_VERSION) 
 
 PROGRAMS := $(BIN)/ethertimes-app$(EXE)
 
-.PHONY: all run app install update-key icon motion llama notices deps tools-beside test unit fuzz interface lint golangci-lint zizmor check tools models clean help toolchain has-go modules $(PROGRAMS)
+.PHONY: all run app install update-key icon motion llama notices deps tools-beside test unit fuzz interface walks lint golangci-lint zizmor check tools models clean help toolchain has-go modules $(PROGRAMS)
 
 all: deps toolchain $(PROGRAMS) tools-beside
 	@echo "Ready: $(PROGRAMS)"
@@ -345,7 +347,21 @@ motion: frontend/node_modules/.package-lock.json
 
 # Everything, the quickest answer first. Each part stands alone as well,
 # because none needs another, and CI runs each in jobs of its own.
-test: lint interface unit fuzz
+test: lint interface unit fuzz walks
+
+# The interface against the real Go side, see The walks in
+# docs/TESTING.md: the interface built for the bridge, then TestWalks,
+# which serves it with the app's own service and runs each walk in
+# frontend/preview/walks with Node. It needs the Chromium the pinned
+# Playwright drives, which CI's walks image holds, see
+# docker/ci/Dockerfile, and WALKBROWSER=webkit its WebKit. A walk waits on
+# what the page shows, so one that hangs is ended by go test after
+# WALKTIMEOUT, which prints where it was.
+WALKBROWSER ?=
+WALKTIMEOUT ?= 4m
+walks: frontend/node_modules/.package-lock.json
+	@cd frontend && $(NPM) exec -- vite build --config preview/bridge.config.ts --logLevel error
+	@ETHERTIMES_WALKS=1 WALKBROWSER='$(WALKBROWSER)' $(GO) test -count=1 -timeout $(WALKTIMEOUT) -run '^TestWalks$$' ./cmd/ethertimes-app
 
 # The tests run with the race detector, because the app is a queue of jobs
 # on their own goroutines and a window asking them things from another, and

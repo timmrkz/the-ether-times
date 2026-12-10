@@ -47,11 +47,10 @@ func withItems(t *testing.T, st *store.Store, now time.Time, items ...store.Item
 // headline line, an editor by picking what picks says of the numbered
 // stories it reads.
 type model struct {
-	mu      sync.Mutex
-	judge   func(user string) string
-	picks   func(lens string, stories []string) []string
-	asked   map[string]int
-	answers []string
+	mu    sync.Mutex
+	judge func(user string) string
+	picks func(lens string, stories []string) []string
+	asked map[string]int
 }
 
 var numbered = regexp.MustCompile(`(?m)^(\d+)\. (.*?) \[`)

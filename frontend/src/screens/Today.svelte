@@ -31,7 +31,7 @@
   const empty = $derived(!!t && t.in_brief.length + t.undecided.length + t.left_out.length === 0 && today.gone.length === 0);
 
   // The rows of the brief, in the order a drag shows them while it lasts.
-  let drag = $state<{ id: string; y: number; to: number; moved: boolean } | null>(null);
+  let drag = $state<{ id: string; y: number; to: number; moved: boolean; row: HTMLElement } | null>(null);
   const brief = $derived(drag?.moved && t ? dragged(t.in_brief, drag.id, drag.to) : (t?.in_brief ?? []));
 
   function choose(row: StoryRow) {
@@ -47,6 +47,10 @@
       e.preventDefault();
       return;
     }
+    // A key in a field is the field's, Escape too, which lets go of it
+    // and does not put the story away, see escapeLetsGo.
+    const on = e.target as HTMLElement | null;
+    if (on?.tagName === "TEXTAREA" || on?.tagName === "INPUT") return;
     if (!workspaceKey(e, page, true)) return;
     if (e.key === " " && today.open && !e.shiftKey) {
       e.preventDefault();
@@ -104,12 +108,14 @@
   let justDragged = false;
   function grab(e: PointerEvent, row: StoryRow) {
     if (e.button !== 0) return;
-    drag = { id: row.id, y: e.clientY, to: brief.findIndex((r) => r.id === row.id), moved: false };
+    drag = { id: row.id, y: e.clientY, to: brief.findIndex((r) => r.id === row.id), moved: false, row: e.currentTarget as HTMLElement };
   }
   function dragMove(e: PointerEvent) {
     if (!drag) return;
     if (!drag.moved && Math.abs(e.clientY - drag.y) < 4) return;
-    if (!drag.moved) (e.target as Element).setPointerCapture?.(e.pointerId);
+    // The row held takes the pointer, so it keeps the drag wherever the
+    // pointer goes.
+    if (!drag.moved) drag.row.setPointerCapture?.(e.pointerId);
     drag.moved = true;
     // Which row the pointer is over, read from where the rows are now.
     // Only read, never turned into a size, see CLAUDE.md.
@@ -241,13 +247,13 @@
           {/each}
         {/snippet}
         {#each heads as [group, name] (group)}
-          <div class="group {group === 'brief' ? 'brief' : ''}">
+          <div class="group {group}">
             <h3 class="head">{name} <span class="count num">{rowsOf(group).length}</span></h3>
             {@render rows(group)}
           </div>
         {/each}
         <!-- Left out, folded to one row, see the spec's Today. -->
-        <div class="group">
+        <div class="group left">
           <button
             class="item fold"
             aria-expanded={today.leftOpen}

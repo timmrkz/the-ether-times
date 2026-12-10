@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { api, errorText } from "../lib/api";
   import { Dictate } from "../lib/dictate.svelte";
   import { afterRest } from "../lib/rest";
+  import { Undo } from "../lib/undo";
   import { today } from "../lib/today.svelte";
   import { rowOf } from "../lib/today";
   import { toasts } from "../lib/toast.svelte";
@@ -20,7 +21,12 @@
   // Everything here shows what a story, an item or a note says, so the
   // pane is data-private and the log names its controls by their labels
   // alone, see docs/LOGGING.md.
-  let { id }: { id: string } = $props();
+  let { id: given }: { id: string } = $props();
+  // The pane is made again for each story, see Today, so the story is
+  // the one it was made for. Read once: as the pane goes, the prop
+  // already names the next story, and what is left of this note must
+  // not be saved there.
+  const id = untrack(() => given);
 
   const row = $derived(rowOf(today.now, id));
   const story = $derived(today.story?.id === id ? today.story : null);
@@ -45,11 +51,18 @@
   let field = $state<HTMLTextAreaElement>();
   let text = "";
   let filled = false;
-  // The note as the story had it, put in the field once it is read.
+  // The note as the Go side last had it. Put in the field once the story
+  // is read, and again when Undo or Redo of a note changed it, unless
+  // the field is being typed in or holds what is not saved yet.
+  let known = "";
   $effect(() => {
-    if (!story || filled || !field) return;
+    if (!story || !field) return;
+    if (filled && (story.note === known || unsaved || document.activeElement === field || d.listening || d.hearing)) return;
     filled = true;
+    known = story.note;
+    if (field.value === story.note) return;
     field.value = text = story.note;
+    d.steps = new Undo();
   });
 
   let saving: number | null = null;
@@ -61,18 +74,23 @@
     if (saving) clearTimeout(saving);
     saving = afterRest(save, 300);
   }
+  // The saves go one after the other, and the note is logged after the
+  // last of them, so the log never has a note older than the one kept.
+  let saved: Promise<unknown> = Promise.resolve();
   function save() {
     if (saving) clearTimeout(saving);
     saving = null;
     if (!unsaved) return;
     unsaved = false;
-    api.note(id, text).catch((e) => toasts.say("today", errorText(e), { report: true }));
+    known = text;
+    const words = text;
+    saved = saved.then(() => api.note(id, words)).catch((e) => toasts.say("today", errorText(e), { report: true }));
   }
   // done saves what is left and has the note logged, once the field is
   // left or the story is.
   function done() {
     save();
-    if (filled) api.noteDone(id).catch(() => {});
+    if (filled) saved = saved.then(() => api.noteDone(id)).catch(() => {});
   }
 
   const d = new Dictate({

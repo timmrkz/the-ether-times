@@ -128,9 +128,14 @@ func (s *EtherTimes) Note(id, text string) error {
 	return s.review.Note(s.current(), id, text)
 }
 
-// NoteDone logs the note on a story once the field is left.
+// NoteDone logs the note on a story once the field is left, and tells
+// the window Today, which has an act more to undo.
 func (s *EtherTimes) NoteDone(id string) error {
-	return s.review.NoteDone(s.current(), id)
+	if err := s.review.NoteDone(s.current(), id); err != nil {
+		return err
+	}
+	s.storiesChanged()
+	return nil
 }
 
 // UndoAct takes back the last act on the brief, and RedoAct does the last
