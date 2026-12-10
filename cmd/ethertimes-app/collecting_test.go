@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"testing"
@@ -155,5 +156,66 @@ func TestCollectingFromSeveralAtOnce(t *testing.T) {
 	ended(t, s, idle)
 	if got := s.Collection(); got.Running || got.Stopping || got.Last == nil {
 		t.Fatalf("after it all it says %+v", got)
+	}
+}
+
+// failing is a source that always fails, with the reason given.
+type failing string
+
+func (f failing) Read(context.Context, sources.Request) (sources.Result, error) {
+	return sources.Result{}, errors.New(string(f))
+}
+
+// The log says how each source's reading went, as the report of a
+// collection that seemed to do nothing needs: which source, what it
+// found, why it failed. It never holds an item's text. The log is the
+// app's one log, so this test runs alone.
+func TestTheLogSaysHowEachSourceWent(t *testing.T) {
+	_, read := testLog(t)
+	h := held{asked: make(chan struct{}, 1), let: make(chan struct{})}
+	close(h.let)
+	s, _, _, idle := collectingWith(t, h)
+	err := s.store.data.Update(func(d *istore.Data) error {
+		d.Sources = append(d.Sources, &istore.Source{ID: d.NewID(), Kind: istore.KindForum, Address: "https://forum.example.org", State: istore.Active})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.collecting.collector.Kinds[istore.KindForum] = collect.Kind{Reader: failing("the forum answered 503")}
+	s.Collect()
+	ended(t, s, idle)
+
+	lines := read()
+	var starts, ends int
+	read1, failed := map[string]any(nil), map[string]any(nil)
+	for _, l := range lines {
+		switch l["msg"] {
+		case "a collection starts":
+			starts++
+		case "the collection ended":
+			ends++
+			if l["sources"] != 2.0 || l["found"] != 1.0 || l["failed"] != 1.0 {
+				t.Errorf("the end says %v", l)
+			}
+		case "a source was read":
+			read1 = l
+		case "a source failed":
+			failed = l
+		}
+		for k, v := range l {
+			if v == "A post" {
+				t.Errorf("an item's text is in the log, at %s: %v", k, l)
+			}
+		}
+	}
+	if starts != 1 || ends != 1 {
+		t.Errorf("%d starts and %d ends in the log: %v", starts, ends, lines)
+	}
+	if read1 == nil || read1["address"] != "https://example.org/feed" || read1["kind"] != "feed" || read1["found"] != 1.0 {
+		t.Errorf("the source read says %v", read1)
+	}
+	if failed == nil || failed["level"] != "warn" || failed["why"] != "the forum answered 503" || failed["address"] != "https://forum.example.org" {
+		t.Errorf("the source that failed says %v", failed)
 	}
 }

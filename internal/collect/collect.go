@@ -83,6 +83,18 @@ type Progress struct {
 	Total int `json:"total"`
 	// Found is how many new items it wrote so far.
 	Found int `json:"found"`
+	// Last is the source read in this step and how its reading went,
+	// for the app's log.
+	Last Outcome `json:"-"`
+}
+
+// Outcome is how one source's reading went: the line it adds to the
+// source's health, and which source it was. It holds no item and no key.
+type Outcome struct {
+	Source  int64
+	Kind    store.SourceKind
+	Address string
+	store.Collection
 }
 
 // Result is what a collection did.
@@ -289,7 +301,8 @@ func (w *writer) write(ctx context.Context, src store.Source, r read) {
 		w.result.Failed++
 	}
 	if w.told != nil {
-		w.told(Progress{Done: w.done, Total: w.total, Found: w.result.Found})
+		w.told(Progress{Done: w.done, Total: w.total, Found: w.result.Found,
+			Last: Outcome{Source: src.ID, Kind: src.Kind, Address: src.Address, Collection: health}})
 	}
 }
 

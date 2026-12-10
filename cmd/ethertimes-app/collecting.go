@@ -87,7 +87,10 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc) {
 		c.mu.Unlock()
 		c.tell(st)
 	}()
+	started := time.Now()
+	theLog.line(zerolog.InfoLevel, "collect").Msg("a collection starts")
 	res, err := c.collector.Collect(ctx, func(p collect.Progress) {
+		logRead(p.Last)
 		c.mu.Lock()
 		c.state.Done, c.state.Total, c.state.Found = p.Done, p.Total, p.Found
 		st := c.state
@@ -98,6 +101,32 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc) {
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "collect").Err(err).Msg("what was collected could not be written")
 		end.Error = err.Error()
+	}
+	theLog.line(zerolog.InfoLevel, "collect").Int("sources", res.Sources).Int("found", res.Found).
+		Int("failed", res.Failed).Bool("stopped", res.Stopped).Int64("ms", time.Since(started).Milliseconds()).
+		Msg("the collection ended")
+}
+
+// logRead puts how one source's reading went in the log: which source,
+// what it found, what it cost, and why it failed or was not read. A
+// source's address is public, an item's text never comes here.
+func logRead(o collect.Outcome) {
+	level := zerolog.InfoLevel
+	if o.Error != "" {
+		level = zerolog.WarnLevel
+	}
+	ev := theLog.line(level, "collect").Int64("source", o.Source).Str("kind", string(o.Kind)).Str("address", o.Address).
+		Int("found", o.Found).Int64("ms", o.Took.Milliseconds())
+	if o.Cost > 0 {
+		ev = ev.Int64("cost", o.Cost)
+	}
+	switch {
+	case o.Error != "":
+		ev.Str("why", o.Error).Msg("a source failed")
+	case o.Skipped != "":
+		ev.Str("why", o.Skipped).Msg("a source was not read")
+	default:
+		ev.Msg("a source was read")
 	}
 }
 

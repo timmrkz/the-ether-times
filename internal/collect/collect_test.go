@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -142,8 +143,19 @@ func TestASecondCollectionFindsNothingNew(t *testing.T) {
 	if res.Found != 4 || res.Sources != 2 || res.Failed != 0 || res.Stopped {
 		t.Fatalf("first collection %+v: want 4 found in 2 sources", res)
 	}
-	if len(told) != 2 || told[1] != (Progress{Done: 2, Total: 2, Found: 4}) {
+	if len(told) != 2 || told[1].Done != 2 || told[1].Total != 2 || told[1].Found != 4 {
 		t.Errorf("told %+v: want one step a source, ending at 2 of 2", told)
+	}
+	// Each step names the source it read and what it found, for the log.
+	var named []int64
+	for _, p := range told {
+		if p.Last.Kind != store.KindFeed || p.Last.Found != 2 || p.Last.Error != "" || p.Last.At.IsZero() {
+			t.Errorf("a step says %+v of its source", p.Last)
+		}
+		named = append(named, p.Last.Source)
+	}
+	if slices.Sort(named); !slices.Equal(named, ids) {
+		t.Errorf("the steps named the sources %v, want %v", named, ids)
 	}
 	got := items(t, st, res.Brief)
 	if len(got) != 4 {
