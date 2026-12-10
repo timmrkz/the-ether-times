@@ -25,14 +25,16 @@
   }
 
   /* The bar over the list, as the mockup draws it: 44 px, a line at its
-     foot, its controls on the right. */
+     foot, its controls on the right. Its controls keep --edge from the
+     app's edge on both sides, so they line up with what is under them,
+     which the mockup's 16 px on the right did not. */
   .bar {
     flex: none;
     height: 44px;
     display: flex;
     align-items: center;
     gap: var(--gap);
-    padding: 0 16px 0 var(--edge);
+    padding: 0 var(--edge);
     box-shadow: inset 0 -1px var(--line);
   }
 

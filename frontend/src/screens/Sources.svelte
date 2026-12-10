@@ -140,7 +140,7 @@
         {#if adding}<span class="muted">Adding</span>{:else if problem}<span class="problem" title={problem}>{problem}</span>{/if}
       </SearchField>
     </span>
-    <Collect status={false} />
+    <Collect />
   </div>
 
   {#if page && page.sources.length === 0 && gone.length === 0}
@@ -188,6 +188,7 @@
                   <td class="n num">{r.in_briefs}</td>
                   <td class="n num" class:faint={r.cost < 0}>{dollars(r.cost)}</td>
                   <td class="act">
+                    <div class="acts">
                     {#if r.replies !== null}
                       <button
                         class="replies"
@@ -201,6 +202,7 @@
                     <button class="quiet danger bin" title="Remove the source. Collections leave it out" aria-label="Remove {r.name}" onclick={() => remove(r)}>
                       <Icon name="trash" />
                     </button>
+                    </div>
                   </td>
                 </tr>
               {/if}
@@ -222,14 +224,16 @@
 
   /* The bar over the page, as the mockup draws it: 44 px, a line at its
      foot, the switch on the left and the field and Collect on the right.
-     The same bar as Today's. */
+     The same bar as Today's, --edge from the app's edge on both sides, so
+     the switch lines up with the cards' left edge and Collect with their
+     right. */
   .bar {
     flex: none;
     height: 44px;
     display: flex;
     align-items: center;
     gap: var(--gap);
-    padding: 0 16px 0 var(--edge);
+    padding: 0 var(--edge);
     box-shadow: inset 0 -1px var(--line);
   }
 
@@ -354,11 +358,16 @@
     white-space: nowrap;
   }
 
-  /* Every row is 42 px with its line, so a removed source keeps exactly
-     the place it had. */
+  /* Every row is its line and 42 px under it, so a removed source keeps
+     exactly the place it had, and what stands in a row is centred on the
+     42 px under the line, a control of 32 px 5 px from each, on whole
+     pixels. The line was once inside the 42 px, which put every trash can
+     half a pixel low. */
   td {
-    height: 42px;
-    padding: 0 16px;
+    height: 43px;
+    box-sizing: border-box;
+    padding: var(--line-w) 16px 0;
+    line-height: 20px;
     box-shadow: inset 0 var(--line-w) var(--line);
     white-space: nowrap;
   }
@@ -402,13 +411,18 @@
      a state of the account. */
   .act {
     width: 1%;
-    /* As far from the right as from the top and the foot. */
-    padding: 0 5px 0 0;
-    text-align: right;
+    /* As far from the right as from the line over it and the foot. */
+    padding: var(--line-w) 5px 0 0;
   }
 
-  .act button + button {
-    margin-left: 4px;
+  /* The controls stand side by side in a box of their own, centred on
+     the row, never on the line of text a button sits on, which put
+     Replies and the trash can at two heights. */
+  .acts {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
   }
 
   .act button {
@@ -430,7 +444,7 @@
   }
 
   .gone {
-    padding: 0;
+    padding: var(--line-w) 0 0;
     --card-h: 42px;
   }
 </style>
