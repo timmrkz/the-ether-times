@@ -100,14 +100,14 @@ func item(id string, at time.Time) store.Item {
 	return store.Item{ID: id, At: at, URL: "https://example.org/" + id, Title: id, Kind: "article"}
 }
 
-// A feed that has two posts, answers 304 once its ETag comes back, and
+// twoPosts is a feed that has two posts, answers 304 once its ETag comes back, and
 // counts how often it was read whole.
-type feed struct {
+type twoPosts struct {
 	mu   sync.Mutex
 	sent int
 }
 
-func (f *feed) Read(_ context.Context, req sources.Request) (sources.Result, error) {
+func (f *twoPosts) Read(_ context.Context, req sources.Request) (sources.Result, error) {
 	if req.Source.Cursor == "v1" {
 		return sources.Result{Cursor: "v1", Unchanged: true}, nil
 	}
@@ -125,7 +125,7 @@ func (f *feed) Read(_ context.Context, req sources.Request) (sources.Result, err
 func TestASecondCollectionFindsNothingNew(t *testing.T) {
 	st, c := open(t)
 	ids := add(t, st, store.KindFeed, "blog", "news")
-	f := &feed{}
+	f := &twoPosts{}
 	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: f}}}
 
 	var told []Progress
@@ -304,9 +304,9 @@ func TestAKeyIsHandedOverOrItsSourceWaits(t *testing.T) {
 	}
 }
 
-// x reads like X: a post costs half a cent, a page is at most 15 posts,
+// xLike reads like X: a post costs half a cent, a page is at most 15 posts,
 // and it asks for no more posts than were held for.
-var x = reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+var xLike = reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
 	const post, page = 5_000, 15
 	held := req.Budget.Hold(post * page)
 	n := held / post
@@ -329,7 +329,7 @@ func paid(t *testing.T, n, parallel int) (*Collector, *store.Store, *clock, []in
 	}
 	ids := add(t, st, store.KindX, handles...)
 	col := &Collector{Store: st, Keys: keyring{keys.X: "t"}, Parallel: parallel,
-		Kinds: map[store.SourceKind]Kind{store.KindX: {Key: keys.X, Paid: store.PaidX, Reader: x}}}
+		Kinds: map[store.SourceKind]Kind{store.KindX: {Key: keys.X, Paid: store.PaidX, Reader: xLike}}}
 	return col, st, c, ids
 }
 
@@ -427,7 +427,7 @@ func TestCollectionsAtTheSameTime(t *testing.T) {
 		names = append(names, fmt.Sprintf("s%d", i))
 	}
 	add(t, st, store.KindFeed, names...)
-	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: &feed{}}}}
+	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: &twoPosts{}}}}
 	var wg sync.WaitGroup
 	results := make(chan Result, 2)
 	for range 2 {
