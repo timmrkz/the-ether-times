@@ -325,7 +325,7 @@
         <span class="mark">
           <Icon name="sliders" />
           <!-- What the Settings page has in hand, marked the way Updates
-               marks its own: a model downloading, in grey. -->
+               marks its own work: a model downloading, with the pulse. -->
           {#if settingsMark}<span class="dot {settingsMark}"></span>{/if}
         </span>
         <span class="label">Settings</span>
@@ -353,8 +353,8 @@
         <span class="mark">
           <Icon name="update" />
           <!-- Whatever the Updates page marks, the rail marks too, with a
-               dot in the colour the page wears it in: work on a build in
-               grey, a build ready to relaunch in ink, a pull request in
+               dot in the colour the page wears it in: work on a build
+               with the pulse, a build ready to relaunch in ink, a pull request in
                conflict, a check that failed. Up to date is nothing. -->
           {#if updateDot}<span class="dot {updateDot}"></span>{/if}
         </span>

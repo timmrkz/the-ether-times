@@ -856,10 +856,48 @@ input:not([type="checkbox"], [type="radio"], [type="range"]):focus-visible {
   background: var(--accent);
 }
 
+/* Work running out of sight: the pulse, on the rail, for Updates and
+   Settings. The dot keeps its size and its place, and a ring of the same
+   colour widens out of it and fades, once every couple of seconds, so a
+   job running on another page is seen from the corner of the eye and
+   nothing on the rail moves for it. The ring rests unseen, so Reduce
+   Motion, which stills it, leaves the plain dot. Tim asked for it back
+   on 10 Dec 2026 after the motion work had made it a grey dot standing
+   still. It is the one pulse in the app. */
+.dot.busy {
+  position: relative;
+  background: var(--accent);
+}
+
+.dot.busy::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid var(--accent-hi);
+  opacity: 0;
+  animation: pulse 1.9s cubic-bezier(0.25, 0, 0.3, 1) infinite;
+}
+
+@keyframes pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  to {
+    transform: scale(2.7);
+    opacity: 0;
+  }
+}
+
 /* Work on something that needs a look, a pull request in conflict with
-   main: the same dot, in the colour of a warning. */
+   main: the same dot and the same pulse, in the colour of a warning. */
 .dot.warn {
   background: var(--warn);
+}
+
+.dot.warn::after {
+  border-color: var(--warn);
 }
 
 .dot.err {

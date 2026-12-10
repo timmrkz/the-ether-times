@@ -13,10 +13,10 @@ const state = (...downloads: Partial<Download>[]): ModelsState => ({
 });
 
 describe("the dot on Settings in the sidebar", () => {
-  test("is grey while a model downloads, as work on Updates is", () => {
-    expect(settingsDot(state({ state: "running" }))).toBe("off");
+  test("pulses while a model downloads, as work on Updates does", () => {
+    expect(settingsDot(state({ state: "running" }))).toBe("busy");
     // One running outweighs one that failed: work in hand is what shows.
-    expect(settingsDot(state({ kind: "speech", state: "failed" }, { state: "running" }))).toBe("off");
+    expect(settingsDot(state({ kind: "speech", state: "failed" }, { state: "running" }))).toBe("busy");
   });
 
   test("is not there when nothing runs, a download failed or was stopped by hand", () => {
