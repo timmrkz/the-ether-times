@@ -97,6 +97,9 @@ func main() {
 	// once a server the last run left behind is stopped, below.
 	st.changed = svc.keeping.ask
 	svc.newReport()
+	// The collection reads every kind of source with the keys of the app,
+	// see collecting.go.
+	svc.collecting.collector = svc.collector
 	// What the Go side tells the window goes through Wails' events, once
 	// the app is made, see events.go.
 	svc.tellWindow(emitterFunc(func(name string, data ...any) bool {
@@ -203,6 +206,8 @@ func main() {
 	go svc.keeping.run(st)
 	svc.keeping.ask()
 	svc.updates.start()
+	// The app collects once as it starts, see the spec's Collect.
+	svc.collecting.start()
 	err = app.Run()
 	quit()
 	if err != nil {
@@ -265,6 +270,11 @@ type EtherTimes struct {
 	installLanguage func(m *engine.Machine, ctx context.Context, log *runlog.Log, model engine.LanguageModel, dir string) error
 	// clipboard stands in for the system's in tests, see copyText.
 	clipboard func(string) bool
+	// collecting runs the collections, see collecting.go, and removed
+	// keeps the sources removed while the app runs, so Put it back can
+	// bring one back whole, see sources.go.
+	collecting collecting
+	removed    removedSources
 }
 
 // idle says whether the app may quit into a new build now, and what to

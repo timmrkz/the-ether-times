@@ -484,3 +484,23 @@ func TestASourcesHealth(t *testing.T) {
 		t.Errorf("spent %+v", src.Spent)
 	}
 }
+
+// What was spent so far this month comes to, by its end, what the days
+// gone in Berlin say: half the month gone is twice as much. In its
+// first hour the month is on course for only what it spent.
+func TestTheMonthIsOnCourseForItsRate(t *testing.T) {
+	berlinAt := func(day, hour int) time.Time { return time.Date(2026, 12, day, hour, 0, 0, 0, berlin) }
+	cases := []struct {
+		at          time.Time
+		spent, want int64
+	}{
+		{berlinAt(15, 0), 14 * Micros, 31 * Micros},
+		{berlinAt(1, 0).Add(30 * time.Minute), 3 * Micros, 3 * Micros},
+		{berlinAt(15, 0), 0, 0},
+	}
+	for _, c := range cases {
+		if got := OnCourse(c.spent, c.at); got != c.want {
+			t.Errorf("%d spent by %s is on course for %d, want %d", c.spent, c.at, got, c.want)
+		}
+	}
+}

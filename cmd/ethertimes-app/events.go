@@ -58,6 +58,7 @@ const (
 	modelsEvent           event[ModelsState] = "models"
 	updatesEvent          event[UpdateState] = "updates"
 	showUpdatesEvent      cue                = "show-updates"
+	collectingEvent       event[Collecting]  = "collecting"
 )
 
 // tellWindow hands every part of the Go side that tells the window by
@@ -73,6 +74,8 @@ func (s *EtherTimes) tellWindow(w emitter) {
 	s.report.said = func(d ReportDraft) { reportDraftEvent.to(w, d) }
 	// A download of a model, as it goes, see models.go.
 	s.downloads.changed = func() { modelsEvent.to(w, s.Models()) }
+	// A collection, as it goes, see collecting.go.
+	s.collecting.told = func(c Collecting) { collectingEvent.to(w, c) }
 }
 
 // quietly is fn, or nothing when fn is nil, so a part of the app made
