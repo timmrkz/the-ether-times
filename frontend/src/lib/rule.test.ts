@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { follow, gone, leaving, moving, reach } from "./rule";
+import { follow, gone, leaving, lineIn, lineOut, moving, reach, strokesIn, strokesOut } from "./rule";
 
 describe("the rule of work in hand", () => {
   test("keeps one lap while work grows, and fills it", () => {
@@ -81,5 +81,43 @@ describe("the rule of work in hand", () => {
     see(-1);
     const full = see(1);
     expect(leaving(full, -1, false)).toBe(true);
+  });
+
+  // A Svelte transition calls css with t from 0 to 1 coming in and from 1
+  // to 0 going out, and u as 1 - t. Svelte eases by how far through it is:
+  // coming in t is easing(p), going out u is, as measured in the preview.
+  test("brings the waiting strokes in from the left and sends them out to the right", () => {
+    const come = strokesIn(false);
+    expect(come.css!(0, 1)).toBe("transform: translateX(-100%)");
+    expect(come.css!(1, 0)).toBe("transform: translateX(0%)");
+    const go = strokesOut(false, false);
+    expect(go.css!(1, 0)).toBe("transform: translateX(0%)");
+    expect(go.css!(0, 1)).toBe("transform: translateX(100%)");
+  });
+
+  test("eases each way: quick then slowing in, slow then quicker out", () => {
+    const { easing } = strokesIn(false);
+    // Coming in, most of the way is done in the first third.
+    expect(easing!(1 / 3)).toBeGreaterThan(0.6);
+    // Going out, the strokes have moved little a third of the way through
+    // and most in the last third.
+    const out = strokesOut(false, false);
+    const moved = (p: number) => out.easing!(p);
+    expect(moved(1 / 3)).toBeLessThan(0.1);
+    expect(moved(2 / 3)).toBeLessThan(0.4);
+  });
+
+  test("fades the line out late, once the strokes are nearly gone", () => {
+    const out = lineOut(false);
+    const shown = (p: number) => 1 - out.easing!(p);
+    expect(shown(1 / 2)).toBeGreaterThan(0.8);
+    expect(shown(1)).toBe(0);
+    expect(lineIn(false).duration).toBeGreaterThan(0);
+  });
+
+  test("takes no time under Reduce Motion, or for strokes that already left", () => {
+    for (const m of [strokesIn(true), strokesOut(true, false), strokesOut(false, true), lineIn(true), lineOut(true)]) {
+      expect(m.duration).toBe(0);
+    }
   });
 });

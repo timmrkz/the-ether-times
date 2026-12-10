@@ -124,9 +124,16 @@ are not.
   Changing straight over looked like a stutter to the user. See
   `leaving` in `lib/rule.ts`.
 - An element taken off the page in the middle of a CSS transition gets
-  `transitioncancel` after its component is gone. A handler that then
-  reads the component's state warns `derived_inert`. Check `isConnected`
-  first.
+  `transitioncancel` after its component is gone, and one that runs out
+  with a global `out:` transition gets its events while its component is
+  paused. A handler that then reads the component's `$derived` state
+  warns `derived_inert`. A handler reads plain copies of what it needs,
+  kept up to date in an `$effect.pre`, see `Rule.svelte`.
+- The rule comes and goes eased, never in one frame: the waiting strokes
+  come in from the left and run out to the right, and the line fades in,
+  and out late. They are global Svelte transitions, so they play when the
+  button takes the rule away too. Svelte eases by how far through it is,
+  so going out `u` is the eased share.
 - An element with `tabindex` took focus on a click, and a
   `:focus-visible` ring stayed after the first arrow key. Probe by
   clicking, pressing a key, and listing what matches `:focus-visible`.

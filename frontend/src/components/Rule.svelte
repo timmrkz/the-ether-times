@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { onFrame } from "../lib/frames";
-  import { follow, gone, leaving, moving, reach } from "../lib/rule";
+  import { follow, gone, leaving, lineIn, lineOut, moving, reach, strokesIn, strokesOut } from "../lib/rule";
   import { advance, place, strokes } from "../lib/strokes";
 
   // Work in hand along the foot of the button it was started from: the
@@ -67,21 +67,34 @@
     untrack(() => (armedLap = shown.lap));
   }
 
-  // Each of these reads the rule's state, so it checks first that the
-  // rule is still on the page: taking it off mid-move cancels the move
-  // after the rule's state is gone, see INTERFACE.md.
+  // What the handlers below need to know, kept apart from the rule's
+  // state. A move can end while the rule runs out with what held it, and
+  // after it is gone, when its state is no longer to be read, see
+  // INTERFACE.md.
+  const seen = { lap: 0, going: false, entering: true, draining: false };
+  $effect.pre(() => {
+    Object.assign(seen, { lap: shown.lap, going, entering, draining });
+  });
+
   function left(e: TransitionEvent & { currentTarget: HTMLElement }) {
-    if (e.target === e.currentTarget && e.currentTarget.isConnected && going) leftLap = shown.lap;
+    if (e.target === e.currentTarget && seen.going) leftLap = seen.lap;
   }
 
   function moved(e: TransitionEvent & { currentTarget: HTMLElement }) {
-    if (e.target !== e.currentTarget || !e.currentTarget.isConnected) return;
-    if (e.propertyName === "width" && entering) settledLap = shown.lap;
-    if (e.propertyName === "transform" && draining) drained();
+    if (e.target !== e.currentTarget) return;
+    if (e.propertyName === "width" && seen.entering) settledLap = seen.lap;
+    if (e.propertyName === "transform" && seen.draining) drained();
   }
 
+  // The rule comes and goes eased, see lib/rule.ts. Global, so it plays
+  // as the button that holds the rule takes it away too.
+  const lineCame = (_: Element) => lineIn(still);
+  const lineWent = (_: Element) => lineOut(still);
+  const strokesCame = (_: Element) => strokesIn(still);
+  const strokesWent = (node: HTMLElement) => strokesOut(still, node.classList.contains("going"));
+
   function drained() {
-    drainedLap = shown.lap;
+    drainedLap = seen.lap;
     ondrained?.();
   }
 
@@ -99,14 +112,20 @@
   const insideEls: HTMLElement[] = [];
   let start = -1;
   let last = -1;
+  // Which strokes move, kept apart from the rule's state, because the
+  // frame loop goes on while the rule runs out with what held it, and its
+  // state is then no longer to be read.
+  let waitingNow = true;
+  $effect.pre(() => {
+    waitingNow = shown.phase === "waiting" || going;
+  });
   $effect(() => {
     if (!runs) return;
     last = -1;
     return onFrame((now) => {
       if (start < 0) start = now;
       if (last < 0) last = now;
-      const waiting = untrack(() => shown.phase === "waiting" || going);
-      const [set, els] = waiting ? [ahead, aheadEls] : [inside, insideEls];
+      const [set, els] = waitingNow ? [ahead, aheadEls] : [inside, insideEls];
       advance(set, now - last, now - start, Math.random);
       last = now;
       for (const [i, k] of set.strokes.entries()) {
@@ -121,10 +140,17 @@
 </script>
 
 {#if !away}
-  <span class="rule-frame" aria-hidden="true"><span class="rule-line">
+  <span class="rule-frame" aria-hidden="true" in:lineCame|global out:lineWent|global><span class="rule-line">
     {#if shown.phase === "waiting" || going}
       {#if !still}
-        <span class="ahead" class:going ontransitionend={left} ontransitioncancel={left}>
+        <span
+          class="ahead"
+          class:going
+          ontransitionend={left}
+          ontransitioncancel={left}
+          in:strokesCame|global
+          out:strokesWent|global
+        >
           {#each { length: 5 }, i (i)}<span class="stroke" bind:this={aheadEls[i]}></span>{/each}
         </span>
       {/if}
