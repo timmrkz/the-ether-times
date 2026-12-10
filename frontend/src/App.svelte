@@ -320,17 +320,12 @@
         class="quiet nav"
         class:current={nav.view.name === "settings"}
         onclick={() => nav.go({ name: "settings" })}
-        title={settingsMark === "off"
-          ? "Settings. A model is downloading"
-          : settingsMark === "err"
-            ? "Settings. A model did not download, the settings say why"
-            : "Settings"}
+        title={settingsMark ? "Settings. A model is downloading" : "Settings"}
       >
         <span class="mark">
           <Icon name="sliders" />
           <!-- What the Settings page has in hand, marked the way Updates
-               marks its own: a model downloading in grey, one that did not
-               download in red. -->
+               marks its own: a model downloading, in grey. -->
           {#if settingsMark}<span class="dot {settingsMark}"></span>{/if}
         </span>
         <span class="label">Settings</span>

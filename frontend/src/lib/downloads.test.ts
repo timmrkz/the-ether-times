@@ -19,13 +19,12 @@ describe("the dot on Settings in the sidebar", () => {
     expect(settingsDot(state({ kind: "speech", state: "failed" }, { state: "running" }))).toBe("off");
   });
 
-  test("is red once a download failed, until the next one", () => {
-    expect(settingsDot(state({ state: "failed", error: "did not arrive as expected" }))).toBe("err");
-  });
-
-  test("is not there when nothing runs, or a download was stopped by hand", () => {
+  test("is not there when nothing runs, a download failed or was stopped by hand", () => {
     expect(settingsDot(null)).toBe("");
     expect(settingsDot(state())).toBe("");
+    // The page says why a download failed and clears it when another model
+    // is chosen, so a dot here would outlive what it points to.
+    expect(settingsDot(state({ state: "failed", error: "did not arrive as expected" }))).toBe("");
     expect(settingsDot(state({ state: "stopped" }))).toBe("");
   });
 });
