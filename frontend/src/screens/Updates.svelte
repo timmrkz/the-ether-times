@@ -176,7 +176,7 @@
             <Info label="How updates work" side="right">
               The list says where this app updates from: main, or one pull request. Every push to
               it makes a new build. The app looks when it starts, when you choose a channel and every
-              ten minutes, every twenty seconds while a newer commit is being built, and downloads the
+              minute, every twenty seconds while a newer commit is being built, and downloads the
               newest build by itself. <b>Relaunch</b> restarts the app into it, and if you quit instead,
               it goes in on the way out. A build made on this Mac follows nothing until you choose a
               channel. The commit under the version opens on GitHub.

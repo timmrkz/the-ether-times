@@ -425,13 +425,14 @@ func lookNow() <-chan time.Time {
 }
 
 // While a commit is being built the app looks every twenty seconds, so the
-// build is downloaded soon after it lands, and every ten minutes when
-// nothing is on its way.
+// build is downloaded soon after it lands, and every minute when nothing
+// is on its way, so it hears of a push while that push is still being
+// built.
 func TestItLooksOftenWhileACommitIsBeingBuilt(t *testing.T) {
 	if got := nextCheck(UpdateState{Building: "def5678abcde"}); got != 20*time.Second {
 		t.Errorf("while building, looks every %v", got)
 	}
-	if got := nextCheck(UpdateState{}); got != 10*time.Minute {
+	if got := nextCheck(UpdateState{}); got != time.Minute {
 		t.Errorf("otherwise, looks every %v", got)
 	}
 }

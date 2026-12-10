@@ -40,12 +40,16 @@ var updateKeyText string
 
 // checkEvery is how often a build from a channel looks for a newer one. The
 // channel list is a few hundred bytes, and a pull request gets a new build
-// a few minutes after each push.
-const checkEvery = 10 * time.Minute
+// a few minutes after each push. It was ten minutes, and the app learned
+// that a commit was being built only at that look: a build that took four
+// minutes reached the app up to ten minutes after it was published. Once a
+// minute, the app hears of a push while its build is still running, and
+// from then on looks every checkBuilding.
+const checkEvery = time.Minute
 
 // checkBuilding is how often it looks while the channel followed has a
 // commit being built. A build takes a few minutes, and at the pace above
-// it was found up to ten minutes after it was there. A look is one small
+// it was found up to a minute after it was there. A look is one small
 // file, and only a build it does not have yet is downloaded, so looking
 // this often costs nothing.
 const checkBuilding = 20 * time.Second
@@ -584,7 +588,7 @@ func (c *updating) refreshList() {
 // a choice: a build made on the Mac starts out following nothing, and once
 // a channel is picked another channel is what follows it. The first pick
 // on such a build follows the channel fully, the way a build from a
-// channel does: it looks at once, and then every ten minutes.
+// channel does: it looks at once, and then every minute.
 func (c *updating) Follow(channel string) error {
 	if !updates.ValidChannel(channel) {
 		return fmt.Errorf("%q is not a channel", channel)
@@ -673,7 +677,7 @@ func (c *updating) checkNow() {
 // on one side and a flag read on the other, and a check that had read
 // there was nothing more still held the lock for a moment: a pick that
 // landed then only left word nobody read, and stayed in Checking until
-// the next look, ten minutes later.
+// the next look, ten minutes later, when it looked that seldom.
 func (c *updating) check() {
 	if c.u == nil || updates.Followed(c.picked(), c.own) == "" {
 		return
