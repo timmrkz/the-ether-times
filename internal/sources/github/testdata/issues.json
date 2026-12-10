@@ -1,0 +1,5 @@
+[
+{"id":9001,"number":1702,"html_url":"https://github.com/ethereum/pm/issues/1702","title":"Execution Layer Meeting 225","user":{"login":"timbeiko"},"state":"open","created_at":"2026-12-09T14:00:00Z","body":"# Agenda\n\n- Fusaka mainnet\n- Glamsterdam scope"},
+{"id":9000,"number":1701,"html_url":"https://github.com/ethereum/pm/pull/1701","title":"Add notes of ACDC 170","user":{"login":"nixorokish"},"state":"closed","created_at":"2026-12-08T14:00:00Z","body":"Notes.","pull_request":{"url":"https://api.github.com/repos/ethereum/pm/pulls/1701","merged_at":"2026-12-08T16:00:00Z"}},
+{"id":8999,"number":1700,"html_url":"https://github.com/ethereum/pm/issues/1700","title":"Consensus Layer Call 171","user":{"login":"ralexstokes"},"state":"closed","created_at":"2026-12-02T14:00:00Z","body":null}
+]

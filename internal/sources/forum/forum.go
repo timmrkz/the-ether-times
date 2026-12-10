@@ -30,39 +30,13 @@ type Reader struct {
 	Client *http.Client
 }
 
-// cursor is where the next read carries on: the validators of the list
-// and when the newest topic it gave was started.
-type cursor struct {
-	sources.Validators
-	After time.Time `json:"after,omitzero"`
-}
-
-func parseCursor(s string) cursor {
-	c := cursor{Validators: sources.ParseValidators(s)}
-	var raw struct {
-		After time.Time `json:"after"`
-	}
-	if s != "" && json.Unmarshal([]byte(s), &raw) == nil {
-		c.After = raw.After
-	}
-	return c
-}
-
-func (c cursor) String() string {
-	if c == (cursor{}) {
-		return ""
-	}
-	b, _ := json.Marshal(c)
-	return string(b)
-}
-
 // Read asks the forum for the topics started since its cursor.
 func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
 	base, list, err := Addresses(req.Source.Address)
 	if err != nil {
 		return sources.Result{}, err
 	}
-	cur := parseCursor(req.Source.Cursor)
+	cur := sources.ParseCursor(req.Source.Cursor)
 	ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: list, Validators: cur.Validators})
 	if err != nil {
 		return sources.Result{}, err
@@ -70,15 +44,11 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	if ans.Unchanged {
 		return sources.Result{Cursor: req.Source.Cursor, Unchanged: true}, nil
 	}
-	after := req.Since
-	if cur.After.After(after) {
-		after = cur.After
-	}
-	topics, err := ParseLatest(ans.Body, base, after)
+	topics, err := ParseLatest(ans.Body, base, cur.From(req.Since))
 	if err != nil {
 		return sources.Result{}, err
 	}
-	next := cursor{Validators: ans.Validators, After: cur.After}
+	next := sources.Cursor{Validators: ans.Validators, After: cur.After}
 	var items []store.Item
 	for _, t := range topics {
 		// The first post's words. A topic whose post cannot be read is
@@ -96,9 +66,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		}
 		t.Item.Source = req.Source.ID
 		items = append(items, t.Item)
-		if t.Item.At.After(next.After) {
-			next.After = t.Item.At
-		}
+		next.Past(t.Item.At)
 	}
 	return sources.Result{Items: items, Cursor: next.String()}, nil
 }
