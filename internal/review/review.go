@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 
 	"ethertimes/internal/store"
@@ -32,6 +33,8 @@ type Review struct {
 	// does not read the whole log. Review is the one writer of the acts
 	// on a story, so the log and the books never part.
 	books map[string]*book
+	// past is the acts of the briefs before the one Today shows.
+	past *history
 }
 
 // book is the acts of one brief done, oldest first, and undone, the
@@ -96,6 +99,24 @@ func story(b *store.Brief, id string) (*store.Story, error) {
 		}
 	}
 	return nil, fmt.Errorf("%s: %w", id, ErrNoStory)
+}
+
+// applyLine puts m on what the line d is about: a simulation's note, or
+// a story. A simulation a new vote replaced is no more, and its note goes
+// with it.
+func applyLine(b *store.Brief, d store.Decision, m mark) error {
+	if d.Simulation != "" {
+		if i := simulation(b, d.Simulation); i >= 0 && m.Note != nil {
+			b.Simulations[i].Note = *m.Note
+		}
+		return nil
+	}
+	return apply(b, d.Story, m)
+}
+
+// simulation is where the simulation id is in b, -1 for nowhere.
+func simulation(b *store.Brief, id string) int {
+	return slices.IndexFunc(b.Simulations, func(s store.Simulation) bool { return stories.SimulationID(s) == id })
 }
 
 // apply puts m on the story id of b.
@@ -310,7 +331,7 @@ func (r *Review) noteDone(brief, id, note string, prop proposed) error {
 	if err != nil {
 		return err
 	}
-	logged := noteLogged(bk.done, id)
+	logged := noteLogged(bk.done, func(d store.Decision) bool { return d.Simulation == "" && d.Story == id })
 	if note == logged {
 		return nil
 	}
@@ -318,16 +339,62 @@ func (r *Review) noteDone(brief, id, note string, prop proposed) error {
 	return r.log(d, prop, mark{Note: ptr(logged)}, mark{Note: ptr(note)})
 }
 
-// noteLogged is the note the acts done have for a story now, "" when
+// noteLogged is the note the acts done have for what of says, "" when
 // they have none.
-func noteLogged(done []store.Decision, id string) string {
+func noteLogged(done []store.Decision, of func(store.Decision) bool) string {
 	note := ""
 	for _, d := range done {
-		if d.Act == store.ActNote && d.Story == id {
+		if d.Act == store.ActNote && of(d) {
 			note = d.Note
 		}
 	}
 	return note
+}
+
+// SimulationNote keeps the user's note on the simulation sim of brief as
+// it is typed or dictated, and logs nothing, as Note does.
+func (r *Review) SimulationNote(brief, sim, text string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+		i := simulation(b, sim)
+		if i < 0 {
+			return fmt.Errorf("%s: %w", sim, ErrNoSimulation)
+		}
+		b.Simulations[i].Note = text
+		return nil
+	})
+}
+
+// ErrNoSimulation is a note on a simulation the brief does not have, or
+// no more, since a new vote replaced it.
+var ErrNoSimulation = errors.New("the brief has no such simulation")
+
+// SimulationNoteDone logs the note on the simulation sim as it stands,
+// when it differs from the note the log last has for it, as NoteDone
+// does for a story. Undo takes it back like any act.
+func (r *Review) SimulationNoteDone(brief, sim string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	b, err := r.Store.Brief(brief)
+	if err != nil {
+		return err
+	}
+	i := simulation(&b, sim)
+	if i < 0 {
+		return fmt.Errorf("%s: %w", sim, ErrNoSimulation)
+	}
+	bk, err := r.bookOf(brief)
+	if err != nil {
+		return err
+	}
+	note := b.Simulations[i].Note
+	logged := noteLogged(bk.done, func(d store.Decision) bool { return d.Simulation == sim })
+	if note == logged {
+		return nil
+	}
+	d := store.Decision{Act: store.ActNote, Brief: brief, Simulation: sim, Note: note}
+	return r.log(d, proposed{Simulations: simulations(&b)}, mark{Note: ptr(logged)}, mark{Note: ptr(note)})
 }
 
 // isAct says the line is an act of the review, which Undo takes back.
@@ -397,7 +464,7 @@ func (r *Review) step(brief string, undo bool) (bool, error) {
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return false, fmt.Errorf("line %d of the log cannot be undone: %w", d.Seq, err)
 	}
-	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error { return apply(b, d.Story, m) }); err != nil {
+	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error { return applyLine(b, d, m) }); err != nil {
 		return false, err
 	}
 	if undo {
@@ -422,4 +489,54 @@ func (r *Review) Steps(brief string) (undo, redo bool, err error) {
 		return false, false, err
 	}
 	return len(bk.done) > 0, len(bk.undone) > 0, nil
+}
+
+// history is the acts done in every brief but one, by story, read from
+// the log once for that brief, see earlier. Acts land on the brief of
+// the day only, so what the briefs before hold no longer changes.
+type history struct {
+	brief string
+	acts  map[string][]store.Decision
+}
+
+// earlier is every act done on s in the briefs before brief, and on the
+// story s updates, the oldest first.
+func (r *Review) earlier(brief string, s store.Story) ([]Earlier, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.past == nil || r.past.brief != brief {
+		all, err := r.Store.Decisions().All()
+		if err != nil {
+			return nil, err
+		}
+		h := &history{brief: brief, acts: map[string][]store.Decision{}}
+		briefs := map[string]bool{}
+		for _, d := range all {
+			if d.Brief != "" && d.Brief != brief {
+				briefs[d.Brief] = true
+			}
+		}
+		for b := range briefs {
+			done, _ := stacks(all, b)
+			for _, d := range done {
+				if d.Story != "" && d.Simulation == "" {
+					h.acts[d.Story] = append(h.acts[d.Story], d)
+				}
+			}
+		}
+		r.past = h
+	}
+	out := []Earlier{}
+	for _, d := range r.past.acts[s.ID] {
+		out = append(out, Earlier{At: d.At, Act: d.Act, Note: d.Note})
+	}
+	if from, story, ok := strings.Cut(s.Covers, "/"); ok && story != s.ID {
+		for _, d := range r.past.acts[story] {
+			if d.Brief == from {
+				out = append(out, Earlier{At: d.At, Act: d.Act, Note: d.Note, Updated: true})
+			}
+		}
+	}
+	slices.SortStableFunc(out, func(a, b Earlier) int { return a.At.Compare(b.At) })
+	return out, nil
 }

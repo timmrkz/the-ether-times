@@ -10,10 +10,13 @@
   // Words alone only narrow the rows, since a search costs money each
   // time it runs. What cannot be added says why at the field. Why a
   // source failed is in the title of its health. A row's trash can removes the source,
-  // and the row says so in its place with Put it back.
+  // and the row says so in its place with Put it back. A row's Note opens
+  // the note on the source under it, with Dictate in its corner, see the
+  // spec's Notes everywhere.
   import Collect from "../components/Collect.svelte";
   import Empty from "../components/Empty.svelte";
   import Icon from "../components/Icon.svelte";
+  import Note from "../components/Note.svelte";
   import Removed from "../components/Removed.svelte";
   import SearchField from "../components/SearchField.svelte";
   import { api, errorText, type SourceRow, type SourcesPage } from "../lib/api";
@@ -104,6 +107,15 @@
       r.replies = !on;
       problem = errorText(e);
     });
+  }
+
+  // The source whose note is open under its row, one at a time. The note
+  // is kept as it is typed and logged once the field is left, through
+  // the source of its own row, and the row keeps the words it was given.
+  let noted = $state<number | null>(null);
+  function keepNote(r: SourceRow, text: string) {
+    r.note = text;
+    return api.sourceNote(r.id, text);
   }
 
   const names: [Tab, string][] = [
@@ -199,12 +211,33 @@
                         onclick={() => toggleReplies(r)}>Replies</button
                       >
                     {/if}
+                    <button
+                      class="replies"
+                      class:on={noted === r.id}
+                      class:shown={noted === r.id || r.note !== ""}
+                      aria-expanded={noted === r.id}
+                      title={r.note ? "Your note on this source. A click opens it" : "Write or say a note on this source"}
+                      onclick={() => (noted = noted === r.id ? null : r.id)}>Note</button
+                    >
                     <button class="quiet danger bin" title="Remove the source. Collections leave it out" aria-label="Remove {r.name}" onclick={() => remove(r)}>
                       <Icon name="trash" />
                     </button>
                     </div>
                   </td>
                 </tr>
+                {#if noted === r.id}
+                  <tr class="noted" data-private>
+                    <td colspan="8">
+                      <Note
+                        value={r.note}
+                        label="Note on {r.name}"
+                        placeholder="Note on this source. Say or type what it is worth to the brief"
+                        save={(text) => keepNote(r, text)}
+                        done={() => api.sourceNoteDone(r.id)}
+                      />
+                    </td>
+                  </tr>
+                {/if}
               {/if}
             {/each}
           </tbody>
@@ -441,6 +474,15 @@
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+
+  /* The note open under its row, the width of the table and no line
+     between them, so the two read as one. Its field is a story's. */
+  .noted td {
+    height: auto;
+    padding: 0 16px 12px;
+    white-space: normal;
+    box-shadow: none;
   }
 
   .gone {

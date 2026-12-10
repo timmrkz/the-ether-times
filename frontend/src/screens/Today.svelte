@@ -76,7 +76,7 @@
         break;
       case "note":
         if (!id) return;
-        pane?.note();
+        pane?.focusNote();
         break;
       case "undo":
       case "redo":

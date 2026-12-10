@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"ethertimes/internal/sources"
@@ -58,6 +59,8 @@ type SourceRow struct {
 	// Cost is what it is on course to cost this month, in millionths of
 	// a dollar, at the rate so far, -1 for a source that costs nothing.
 	Cost int64 `json:"cost"`
+	// Note is the user's note on the source.
+	Note string `json:"note"`
 }
 
 // counted is how far back Sources counts items and stories.
@@ -88,7 +91,7 @@ func (s *EtherTimes) Sources() (SourcesPage, error) {
 
 func (s *EtherTimes) row(src istore.Source, c istore.SourceCount, now time.Time) SourceRow {
 	r := SourceRow{ID: src.ID, Name: s.kinds.Title(src), Kind: s.kinds[src.Kind].Name, Address: src.Address,
-		State: string(src.State), Items: c.Items, InBriefs: c.InBriefs, Cost: -1}
+		State: string(src.State), Items: c.Items, InBriefs: c.InBriefs, Cost: -1, Note: src.Note}
 	r.Health, r.Says, r.Why = src.HealthAt(now)
 	r.Look = src.NeedsLook(now)
 	if !src.Checked.IsZero() {
@@ -198,4 +201,47 @@ func (s *EtherTimes) logSource(id int64, before, after *istore.Source) int64 {
 		return 0
 	}
 	return d.Seq
+}
+
+// SourceNote keeps the user's note on a source as it is typed or
+// dictated, and logs nothing, as a story's note on Today does.
+func (s *EtherTimes) SourceNote(id int64, text string) error {
+	return s.store.data.Update(func(d *istore.Data) error {
+		src := d.Source(id)
+		if src == nil {
+			return fmt.Errorf("there is no source %d", id)
+		}
+		src.Note = text
+		return nil
+	})
+}
+
+// SourceNoteDone logs the note on a source as it stands, once the field
+// is left, when it differs from the note the log last has for it.
+func (s *EtherTimes) SourceNoteDone(id int64) error {
+	note := ""
+	found := false
+	s.store.data.Read(func(d *istore.Data) {
+		if src := d.Source(id); src != nil {
+			note, found = src.Note, true
+		}
+	})
+	if !found {
+		return fmt.Errorf("there is no source %d", id)
+	}
+	all, err := s.store.data.Decisions().All()
+	if err != nil {
+		return err
+	}
+	logged := ""
+	for _, d := range all {
+		if d.Act == istore.ActNote && d.Source == id {
+			logged = d.Note
+		}
+	}
+	if note == logged {
+		return nil
+	}
+	_, err = s.store.data.Decisions().Append(istore.Decision{Act: istore.ActNote, Source: id, Note: note})
+	return err
 }

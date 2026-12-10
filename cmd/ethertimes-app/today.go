@@ -138,6 +138,22 @@ func (s *EtherTimes) NoteDone(id string) error {
 	return nil
 }
 
+// SimulationNote keeps the note on a simulation as it is typed or
+// dictated, see review.SimulationNote.
+func (s *EtherTimes) SimulationNote(sim, text string) error {
+	return s.review.SimulationNote(s.current(), sim, text)
+}
+
+// SimulationNoteDone logs the note on a simulation once its field is
+// left, and tells the window Today, which has an act more to undo.
+func (s *EtherTimes) SimulationNoteDone(sim string) error {
+	if err := s.review.SimulationNoteDone(s.current(), sim); err != nil {
+		return err
+	}
+	s.storiesChanged()
+	return nil
+}
+
 // UndoAct takes back the last act on the brief, and RedoAct does the last
 // act undone again.
 func (s *EtherTimes) UndoAct() (review.Today, error) {

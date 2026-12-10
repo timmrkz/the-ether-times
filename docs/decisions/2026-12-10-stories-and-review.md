@@ -156,6 +156,17 @@ engine                        Ask, the model on this Mac
   keeps each brief's acts done and undone in memory once read, so a key
   reads no log. A note kept and not logged when an act on its story
   comes is logged first, so Undo always takes back the last act made.
+- Notes everywhere, as far as this batch has things to note. A note on a
+  simulation is in the brief beside it and goes through review like a
+  story's, undone with Z on Today. A simulation has no number of its
+  own, so its line in the log names it by `stories.SimulationID`, a
+  fingerprint of its pool, its lens and its seed. A note on a source is
+  kept on the source and logged by `sources.go`, which logs every other
+  act on a source. A brief's own note and a draft's come with the
+  brief and the Briefs page, in batch 3.
+- Looking back: the story pane lists every act on the story in the
+  briefs before, and on the story it updates, read by review from the
+  log once per brief and kept, so a story opened reads no log.
 - What would show it wrong: a change that has to touch both packages for
   one act. Drafting in batch 3 is the test. Its drafts are stories', its
   hand edits review's, and if a redraft has to change both, the line

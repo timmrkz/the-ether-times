@@ -2,6 +2,7 @@ package review
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"sync"
@@ -439,5 +440,93 @@ func BenchmarkAnActWithALongLog(b *testing.B) {
 		if _, err := r.Today(br.ID); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+// A note on a simulation is kept as it is typed, logged once it is done,
+// shown with the editor in the story's pane, and taken back by Undo like
+// any act.
+func TestANoteOnASimulationIsKeptLoggedAndUndone(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, picked("a", "protocol"))
+	b, _ := r.Store.Brief(brief)
+	sim := stories.SimulationID(b.Simulations[0])
+	if err := r.SimulationNote(brief, sim, "Too much fluff."); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(acts(t, r)); n != 0 {
+		t.Errorf("%d lines logged while typing", n)
+	}
+	for range 2 {
+		if err := r.SimulationNoteDone(brief, sim); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all := acts(t, r)
+	if len(all) != 1 || all[0].Simulation != sim || all[0].Note != "Too much fluff." || all[0].Story != "" {
+		t.Fatalf("logged %+v, want the note on the simulation once", all)
+	}
+	s, err := r.Story(brief, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Editors) != 1 || s.Editors[0].ID != sim || s.Editors[0].Note != "Too much fluff." {
+		t.Errorf("the pane's editors %+v", s.Editors)
+	}
+	if ok, err := r.Undo(brief); !ok || err != nil {
+		t.Fatalf("undo: %v %v", ok, err)
+	}
+	if s, _ := r.Story(brief, "a"); s.Editors[0].Note != "" {
+		t.Errorf("Z left the note %q", s.Editors[0].Note)
+	}
+	if err := r.SimulationNote(brief, "none", "x"); !errors.Is(err, ErrNoSimulation) {
+		t.Errorf("a note on no simulation: %v", err)
+	}
+}
+
+// A story shows every act on it in the briefs before, and on the story it
+// updates, the oldest first, and none of the brief of the day.
+func TestAStoryLooksBack(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, picked("a", "protocol"), picked("b", "protocol"))
+	log := r.Store.Decisions()
+	lines := []store.Decision{
+		{Act: store.ActReject, Brief: "old", Story: "a", Note: "Not yet."},
+		{Act: store.ActAccept, Brief: "old", Story: "x"},
+		{Act: store.ActNote, Brief: "old", Story: "x", Note: "Leads."},
+		{Act: store.ActAccept, Brief: "old", Story: "y"},
+	}
+	for _, d := range lines {
+		if _, err := log.Append(d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The accept of y is taken back, so it was not done.
+	if _, err := log.Undo(4, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+		b.Stories[0].Covered, b.Stories[0].Covers = true, "old/x"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Accept(brief, "b"); err != nil {
+		t.Fatal(err)
+	}
+	s, err := r.Story(brief, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range s.Earlier {
+		got = append(got, fmt.Sprintf("%s %q %v", e.Act, e.Note, e.Updated))
+	}
+	want := []string{`reject "Not yet." false`, `accept "" true`, `note "Leads." true`}
+	if !slices.Equal(got, want) {
+		t.Errorf("looking back %v, want %v", got, want)
+	}
+	if s, _ := r.Story(brief, "b"); len(s.Earlier) != 0 {
+		t.Errorf("b looks back on %+v, the acts of today", s.Earlier)
 	}
 }

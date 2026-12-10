@@ -1,0 +1,192 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { errorText } from "../lib/api";
+  import { Dictate } from "../lib/dictate.svelte";
+  import { afterRest } from "../lib/rest";
+  import { Undo } from "../lib/undo";
+  import { toasts } from "../lib/toast.svelte";
+  import DictateButton from "./Dictate.svelte";
+
+  // A note with Dictate in its corner, the one notes field there is, on a
+  // story, a simulation and a source, see the spec's Notes everywhere. It
+  // is kept as it is typed or dictated, a moment after the last change,
+  // through save, and logged once the field is left or the note goes,
+  // through done. What it shows is a note, so whoever uses it marks it
+  // data-private.
+  let {
+    value,
+    label = "Note",
+    placeholder,
+    save: keep,
+    done: logged,
+    track,
+  }: {
+    // The note as the Go side has it, null until it is read, while the
+    // field takes no typing.
+    value: string | null;
+    label?: string;
+    placeholder: string;
+    save: (text: string) => Promise<unknown>;
+    done: () => Promise<unknown>;
+    // track hears each save and log as it is made, so an act can wait for
+    // them, see today.notes.
+    track?: (p: Promise<unknown>) => void;
+  } = $props();
+
+  let field = $state<HTMLTextAreaElement>();
+  let text = "";
+  let filled = false;
+  // The note as the Go side last had it. Put in the field once it is
+  // read, and again when Undo or Redo of a note changed it, unless the
+  // field is being typed in or holds what is not saved yet.
+  let known = "";
+  $effect(() => {
+    if (value === null || !field) return;
+    if (filled && (value === known || unsaved || document.activeElement === field || d.listening || d.hearing)) return;
+    filled = true;
+    known = value;
+    if (field.value === value) return;
+    field.value = text = value;
+    d.steps = new Undo();
+  });
+
+  let saving: number | null = null;
+  let unsaved = false;
+  function changed() {
+    if (!field || !filled) return;
+    text = field.value;
+    unsaved = true;
+    if (saving) clearTimeout(saving);
+    saving = afterRest(save, 300);
+  }
+  // The saves go one after the other, and the note is logged after the
+  // last of them, so the log never has a note older than the one kept.
+  let saved: Promise<unknown> = Promise.resolve();
+  function save() {
+    if (saving) clearTimeout(saving);
+    saving = null;
+    if (!unsaved) return;
+    unsaved = false;
+    known = text;
+    const words = text;
+    saved = saved.then(() => keep(words)).catch((e) => toasts.say("today", errorText(e), { report: true }));
+    track?.(saved);
+  }
+  // done saves what is left and has the note logged, once the field is
+  // left or the note goes.
+  function done() {
+    save();
+    if (filled) saved = saved.then(() => logged()).catch(() => {});
+    track?.(saved);
+  }
+
+  const d = new Dictate({
+    field: () => field!,
+    changed,
+    ended: () => save(),
+    problem: (words) => toasts.say("today", words, { report: true }),
+    home: () => {
+      const at = document.activeElement;
+      if (!at || at === document.body) field?.focus({ preventScroll: true });
+    },
+  });
+  onMount(() => {
+    const stop = d.follows();
+    return () => {
+      stop();
+      done();
+    };
+  });
+
+  // Dictate keeps the focus in the field when pressed with the mouse, so
+  // the field's ring does not flash at every press.
+  function stay(e: MouseEvent) {
+    if (document.activeElement === field) e.preventDefault();
+  }
+
+  // focus puts the keyboard in the note, and talk dictates into it while
+  // the space bar is held, see the spec's Keys on Today.
+  export function focus() {
+    field?.focus();
+  }
+  export function talk(down: boolean) {
+    if (down && !d.listening) {
+      field?.focus({ preventScroll: true });
+      void d.press();
+    } else if (!down && d.listening) void d.keep();
+  }
+</script>
+
+<!-- Enter and Escape keep what was said while the note is dictated, and
+     Tab waits, see Dictate.key. -->
+<svelte:window onkeydowncapture={(e) => d.key(e)} />
+
+<div class="note">
+  <textarea
+    bind:this={field}
+    aria-label={label}
+    rows="3"
+    readonly={value === null}
+    placeholder={d.listening ? "" : placeholder}
+    spellcheck="true"
+    oninput={() => d.typed(text)}
+    onbeforeinput={(e) => d.editing(e)}
+    onkeydown={d.moving}
+    onblur={done}
+    oncompositionstart={d.compose}
+    oncompositionend={d.composed}
+  ></textarea>
+  <span class="mic"><DictateButton {d} what="Say your note." onmousedown={stay} /></span>
+</div>
+{#if d.listening && d.unheard}
+  <p class="said err">{d.unheard}</p>
+{:else if !d.listening && !d.hearing && d.note}
+  <p class="said">{d.note}</p>
+{/if}
+
+<style>
+  /* The note, with Dictate in its top right corner, as the mockup draws
+     it. */
+  .note {
+    position: relative;
+    display: flex;
+  }
+
+  textarea {
+    flex: 1;
+    box-sizing: border-box;
+    resize: none;
+    border: var(--line-w) solid var(--line);
+    border-radius: var(--radius-m);
+    background: var(--ink-2);
+    color: var(--text);
+    padding: 10px 44px 10px 12px;
+    font: inherit;
+    line-height: 19px;
+  }
+
+  textarea::placeholder {
+    color: var(--muted);
+  }
+
+  .mic {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+  }
+
+  .mic :global(.dictate) {
+    border-color: transparent;
+    background: var(--ink-3);
+  }
+
+  .said {
+    margin: 0;
+    font-size: var(--size-s);
+    color: var(--muted);
+  }
+
+  .said.err {
+    color: var(--err);
+  }
+</style>

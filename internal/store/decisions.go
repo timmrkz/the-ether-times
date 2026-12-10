@@ -51,6 +51,9 @@ type Decision struct {
 	Story string    `json:"story,omitempty"`
 	// Source is the source an act on a source is about.
 	Source int64 `json:"source,omitempty"`
+	// Simulation is the simulation of the brief a note is about, by its
+	// ID, see stories.SimulationID.
+	Simulation string `json:"simulation,omitempty"`
 	// Proposed is what the app proposed, Before and After what changed.
 	Proposed json.RawMessage `json:"proposed,omitempty"`
 	Before   json.RawMessage `json:"before,omitempty"`

@@ -330,6 +330,10 @@ export const api = {
   removeSource: (id: number) => call<void>("RemoveSource", id),
   putBackSource: (id: number) => call<void>("PutBackSource", id),
   setReplies: (id: number, on: boolean) => call<void>("SetReplies", id, on),
+  // The note on a source, kept as it is typed and logged once its field
+  // is left, see sources.go.
+  sourceNote: (id: number, text: string) => call<void>("SourceNote", id, text),
+  sourceNoteDone: (id: number) => call<void>("SourceNoteDone", id),
   // Today, the stories and Tim's acts on them, see today.go. An act gives
   // Today as it is after it.
   today: () => call<Today>("Today"),
@@ -341,6 +345,9 @@ export const api = {
   note: (id: string, text: string) => call<void>("Note", id, text),
   openItem: (id: string, n: number) => call<void>("OpenItem", id, n),
   noteDone: (id: string) => call<void>("NoteDone", id),
+  // The note on one simulation, by its ID, see review.SimulationNote.
+  simulationNote: (sim: string, text: string) => call<void>("SimulationNote", sim, text),
+  simulationNoteDone: (sim: string) => call<void>("SimulationNoteDone", sim),
   // How long the last simulations took and how often the default agreed
   // with what went out, for Settings, see today.go.
   simulations: () => call<SimulationsSay>("Simulations"),
@@ -698,6 +705,8 @@ export interface SourceRow {
   // What this month is on course to cost, -1 for a source that costs
   // nothing.
   cost: number;
+  // The user's note on it.
+  note: string;
 }
 
 // Check for Updates in the app menu, which opens the settings where the
@@ -745,6 +754,28 @@ export interface StoryView extends StoryRow {
   why: string;
   note: string;
   items: StoryItem[];
+  // The simulations the votes were counted from, and every act on the
+  // story in the briefs before, see the spec's Looking back.
+  editors: Editor[];
+  earlier: Earlier[];
+}
+
+// One simulation as the story pane lists it: where it put the story, from
+// 1, 0 when it did not pick it, its line on it and the note on it.
+export interface Editor {
+  id: string;
+  lens: string;
+  place: number;
+  why: string;
+  note: string;
+}
+
+// One act on the story, or on the story it updates, in a brief before.
+export interface Earlier {
+  at: string;
+  act: string;
+  note: string;
+  updated: boolean;
 }
 
 // One item a story was built from.

@@ -18,6 +18,7 @@ const row = (r: Partial<SourceRow>): SourceRow => ({
   items: 0,
   in_briefs: 0,
   cost: 0,
+  note: "",
   ...r,
 });
 

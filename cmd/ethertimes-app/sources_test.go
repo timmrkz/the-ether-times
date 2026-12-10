@@ -140,3 +140,40 @@ func TestAnXAccountLetsItsRepliesIn(t *testing.T) {
 		t.Fatalf("the log ends %s", last.After)
 	}
 }
+
+// A note on a source is kept as it is typed and shown on its row, and
+// logged once its field is left, once for each note it ends as. Leaving
+// the field again with nothing changed logs nothing.
+func TestANoteOnASourceIsKeptAndLoggedOnce(t *testing.T) {
+	s := sourcesApp()
+	src, err := s.AddSource("@a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _ := s.store.data.Decisions().All()
+	for _, text := range []string{"G", "Good on", "Good on clients"} {
+		if err := s.SourceNote(src.ID, text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, _ := s.Sources()
+	if got := page.Sources[0].Note; got != "Good on clients" {
+		t.Fatalf("the row says %q", got)
+	}
+	for range 2 {
+		if err := s.SourceNoteDone(src.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	after, _ := s.store.data.Decisions().All()
+	logged := after[len(before):]
+	if len(logged) != 1 || logged[0].Act != istore.ActNote || logged[0].Source != src.ID || logged[0].Note != "Good on clients" {
+		t.Fatalf("the log has %+v", logged)
+	}
+	if err := s.SourceNote(src.ID+1, "x"); err == nil {
+		t.Fatal("a note was kept on a source there is not")
+	}
+	if err := s.SourceNoteDone(src.ID + 1); err == nil {
+		t.Fatal("a note was logged on a source there is not")
+	}
+}

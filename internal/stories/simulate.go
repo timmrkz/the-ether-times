@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -48,6 +49,12 @@ const PoolMost = 150
 // covered with nothing new, or not judged yet.
 func leftOut(s store.Story) bool {
 	return s.Judged == "" || s.Score < 2 || (s.Covered && !s.Update)
+}
+
+// SimulationID names a simulation within its brief, by what made it:
+// the pool, the lens and the seed.
+func SimulationID(s store.Simulation) string {
+	return fingerprint(s.Pool, s.Lens, strconv.FormatInt(s.Seed, 10))
 }
 
 // Pool is the stories of b the simulations pick from, the best judged

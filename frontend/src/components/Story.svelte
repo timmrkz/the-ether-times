@@ -1,14 +1,11 @@
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { untrack } from "svelte";
   import { api, errorText } from "../lib/api";
-  import { Dictate } from "../lib/dictate.svelte";
-  import { afterRest } from "../lib/rest";
-  import { Undo } from "../lib/undo";
   import { today } from "../lib/today.svelte";
-  import { rowOf } from "../lib/today";
+  import { actWords, day, ordinal, rowOf } from "../lib/today";
   import { toasts } from "../lib/toast.svelte";
-  import DictateButton from "./Dictate.svelte";
   import Icon from "./Icon.svelte";
+  import Note from "./Note.svelte";
   import Pick from "./Pick.svelte";
 
   // The story chosen on Today, in the pane beside the list, see the
@@ -46,95 +43,27 @@
     api.openItem(id, Number(n)).catch((e) => toasts.say("today", errorText(e), { report: true }));
   }
 
-  // The note, kept as it is typed or dictated, a moment after the last
-  // change, and logged once the field is left, see review.NoteDone.
-  let field = $state<HTMLTextAreaElement>();
-  let text = "";
-  let filled = false;
-  // The note as the Go side last had it. Put in the field once the story
-  // is read, and again when Undo or Redo of a note changed it, unless
-  // the field is being typed in or holds what is not saved yet.
-  let known = "";
-  $effect(() => {
-    if (!story || !field) return;
-    if (filled && (story.note === known || unsaved || document.activeElement === field || d.listening || d.hearing)) return;
-    filled = true;
-    known = story.note;
-    if (field.value === story.note) return;
-    field.value = text = story.note;
-    d.steps = new Undo();
-  });
+  // The note on the story, logged once the field is left, see
+  // review.NoteDone, and the acts wait for it, see today.notes.
+  let note = $state<Note>();
+  const track = (p: Promise<unknown>) => (today.notes = p);
 
-  let saving: number | null = null;
-  let unsaved = false;
-  function changed() {
-    if (!field || !filled) return;
-    text = field.value;
-    unsaved = true;
-    if (saving) clearTimeout(saving);
-    saving = afterRest(save, 300);
-  }
-  // The saves go one after the other, and the note is logged after the
-  // last of them, so the log never has a note older than the one kept.
-  let saved: Promise<unknown> = Promise.resolve();
-  function save() {
-    if (saving) clearTimeout(saving);
-    saving = null;
-    if (!unsaved) return;
-    unsaved = false;
-    known = text;
-    const words = text;
-    saved = saved.then(() => api.note(id, words)).catch((e) => toasts.say("today", errorText(e), { report: true }));
-    today.notes = saved;
-  }
-  // done saves what is left and has the note logged, once the field is
-  // left or the story is.
-  function done() {
-    save();
-    if (filled) saved = saved.then(() => api.noteDone(id)).catch(() => {});
-    today.notes = saved;
-  }
-
-  const d = new Dictate({
-    field: () => field!,
-    changed,
-    ended: () => save(),
-    problem: (words) => toasts.say("today", words, { report: true }),
-    home: () => {
-      const at = document.activeElement;
-      if (!at || at === document.body) field?.focus({ preventScroll: true });
-    },
-  });
-  onMount(() => {
-    const stop = d.follows();
-    return () => {
-      stop();
-      done();
-    };
-  });
-
-  // Dictate keeps the focus in the field when pressed with the mouse, so
-  // the field's ring does not flash at every press.
-  function stay(e: MouseEvent) {
-    if (document.activeElement === field) e.preventDefault();
-  }
+  // The editors the votes were counted from, each with what it made of
+  // this story. A click opens the note on that editor's simulation. Its
+  // note is saved and logged through the editor of its own row, so one
+  // closed as the next opens is logged as itself.
+  let chosen = $state<string | null>(null);
+  const place = (n: number) => (n === 0 ? "Did not pick it" : `Picked it ${ordinal(n)}`);
 
   // N on Today puts the keyboard in the note, and the space bar held
   // dictates into it until it is let go of, see the spec's Keys on Today.
-  export function note() {
-    field?.focus();
+  export function focusNote() {
+    note?.focus();
   }
   export function talk(down: boolean) {
-    if (down && !d.listening) {
-      field?.focus({ preventScroll: true });
-      void d.press();
-    } else if (!down && d.listening) void d.keep();
+    note?.talk(down);
   }
 </script>
-
-<!-- Enter and Escape keep what was said while the note is dictated, and
-     Tab waits, see Dictate.key. -->
-<svelte:window onkeydowncapture={(e) => d.key(e)} />
 
 <div class="head">
   <span class="status">{story?.status ?? row?.status ?? ""}</span>
@@ -161,27 +90,43 @@
 <div class="body">
   <h2 class="headline">{story?.headline ?? row?.headline ?? ""}</h2>
   {#if story?.why}<p class="why">{story.why}</p>{/if}
-  <div class="note">
-    <textarea
-      bind:this={field}
-      aria-label="Note"
-      rows="3"
-      readonly={!story}
-      placeholder={d.listening ? "" : "Note. Say or type why, and the judge learns from it"}
-      spellcheck="true"
-      oninput={() => d.typed(text)}
-      onbeforeinput={(e) => d.editing(e)}
-      onkeydown={d.moving}
-      onblur={done}
-      oncompositionstart={d.compose}
-      oncompositionend={d.composed}
-    ></textarea>
-    <span class="mic"><DictateButton {d} what="Say your note." onmousedown={stay} /></span>
-  </div>
-  {#if d.listening && d.unheard}
-    <p class="said err">{d.unheard}</p>
-  {:else if !d.listening && !d.hearing && d.note}
-    <p class="said">{d.note}</p>
+  <Note
+    bind:this={note}
+    value={story ? story.note : null}
+    placeholder="Note. Say or type why, and the judge learns from it"
+    save={(text) => api.note(id, text)}
+    done={() => api.noteDone(id)}
+    {track}
+  />
+  {#if story && story.editors.length > 0}
+    <section class="editors" aria-label="Editors">
+      <h3 class="area">Editors</h3>
+      {#each story.editors as e (e.id)}
+        <button class="editor" class:on={e.id === chosen} aria-expanded={e.id === chosen} title="What this editor made of the story. A click opens your note on it" onclick={() => (chosen = chosen === e.id ? null : e.id)}>
+          <span class="lens">{e.lens}</span>
+          <span class="place">{place(e.place)}</span>
+          {#if e.why}<span class="line">{e.why}</span>{/if}
+        </button>
+        {#if e.id === chosen}
+          <Note
+            value={e.note}
+            label="Note on {e.lens}"
+            placeholder="Note on this editor. Say or type what it should weigh otherwise"
+            save={(text) => api.simulationNote(e.id, text)}
+            done={() => api.simulationNoteDone(e.id)}
+            {track}
+          />
+        {/if}
+      {/each}
+    </section>
+  {/if}
+  {#if story && story.earlier.length > 0}
+    <section class="earlier" aria-label="Looking back">
+      <h3 class="area">Looking back</h3>
+      {#each story.earlier as e, i (i)}
+        <p class="was"><span class="when num">{day(e.at)}</span> {actWords(e.act)}{e.updated ? ", on the story this updates" : ""}{e.note ? `: ${e.note}` : ""}</p>
+      {/each}
+    </section>
   {/if}
 </div>
 
@@ -243,48 +188,64 @@
     line-height: 19px;
   }
 
-  /* The note, with Dictate in its top right corner, as the mockup draws
-     it. */
-  .note {
-    position: relative;
-    display: flex;
-  }
-
-  textarea {
-    flex: 1;
-    box-sizing: border-box;
-    resize: none;
-    border: var(--line-w) solid var(--line);
-    border-radius: var(--radius-m);
-    background: var(--ink-2);
-    color: var(--text);
-    padding: 10px 44px 10px 12px;
-    font: inherit;
-    line-height: 19px;
-  }
-
-  textarea::placeholder {
+  /* The head of an area of the pane, as the head of a group of the
+     list, see Consistency over novelty. */
+  .area {
+    margin: 0;
+    font-size: var(--size-s);
+    font-weight: 600;
     color: var(--muted);
   }
 
-  .mic {
-    position: absolute;
-    top: 8px;
-    right: 8px;
+  .editors,
+  .earlier {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
   }
 
-  .mic :global(.dictate) {
-    border-color: transparent;
+  /* An editor, a row from edge to edge of the pane's text, its lens and
+     its place on one line and its why under it. */
+  .editor {
+    height: auto;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 2px 8px;
+    padding: 6px 8px;
+    text-align: left;
+    border: none;
+    background: none;
+    border-radius: var(--radius-m);
+  }
+
+  .editor:hover,
+  .editor.on {
     background: var(--ink-3);
   }
 
-  .said {
-    margin: 0;
-    font-size: var(--size-s);
-    color: var(--muted);
+  .lens {
+    font-weight: 600;
   }
 
-  .said.err {
-    color: var(--err);
+  .place {
+    color: var(--muted);
+    font-size: var(--size-s);
+  }
+
+  .line {
+    grid-column: 1 / -1;
+    color: var(--muted);
+    font-size: var(--size-s);
+    line-height: 17px;
+  }
+
+  .was {
+    margin: 0;
+    font-size: var(--size-s);
+    line-height: 17px;
+  }
+
+  .when {
+    color: var(--muted);
   }
 </style>
