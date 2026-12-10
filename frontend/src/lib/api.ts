@@ -345,9 +345,6 @@ export const api = {
   note: (id: string, text: string) => call<void>("Note", id, text),
   openItem: (id: string, n: number) => call<void>("OpenItem", id, n),
   noteDone: (id: string) => call<void>("NoteDone", id),
-  // The note on one simulation, by its ID, see review.SimulationNote.
-  simulationNote: (sim: string, text: string) => call<void>("SimulationNote", sim, text),
-  simulationNoteDone: (sim: string) => call<void>("SimulationNoteDone", sim),
   // How long the last simulations took and how often the default agreed
   // with what went out, for Settings, see today.go.
   simulations: () => call<SimulationsSay>("Simulations"),
@@ -754,20 +751,9 @@ export interface StoryView extends StoryRow {
   why: string;
   note: string;
   items: StoryItem[];
-  // The simulations the votes were counted from, and every act on the
-  // story in the briefs before, see the spec's Looking back.
-  editors: Editor[];
+  // Every act on the story in the briefs before, see the spec's Looking
+  // back.
   earlier: Earlier[];
-}
-
-// One simulation as the story pane lists it: where it put the story, from
-// 1, 0 when it did not pick it, its line on it and the note on it.
-export interface Editor {
-  id: string;
-  lens: string;
-  place: number;
-  why: string;
-  note: string;
 }
 
 // One act on the story, or on the story it updates, in a brief before.

@@ -8,7 +8,7 @@
   import DictateButton from "./Dictate.svelte";
 
   // A note with Dictate in its corner, the one notes field there is, on a
-  // story, a simulation and a source, see the spec's Notes everywhere. It
+  // story and a source, see the spec's Notes everywhere. It
   // is kept as it is typed or dictated, a moment after the last change,
   // through save, and logged once the field is left or the note goes,
   // through done. What it shows is a note, so whoever uses it marks it

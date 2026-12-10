@@ -156,14 +156,14 @@ engine                        Ask, the model on this Mac
   keeps each brief's acts done and undone in memory once read, so a key
   reads no log. A note kept and not logged when an act on its story
   comes is logged first, so Undo always takes back the last act made.
-- Notes everywhere, as far as this batch has things to note. A note on a
-  simulation is in the brief beside it and goes through review like a
-  story's, undone with Z on Today. A simulation has no number of its
-  own, so its line in the log names it by `stories.SimulationID`, a
-  fingerprint of its pool, its lens and its seed. A note on a source is
+- Notes, as far as this batch has things to note. A note on a source is
   kept on the source and logged by `sources.go`, which logs every other
-  act on a source. A brief's own note and a draft's come with the
-  brief and the Briefs page, in batch 3.
+  act on a source, and the judge reads it with each story from that
+  source. A brief's own note and a draft's come with the brief and the
+  Briefs page, in batch 3. The pane listed the editors with a note on
+  each simulation for one build, and the user found it of no use and
+  in the way, so it came out again. A role is steered by its lens in
+  Settings.
 - Looking back: the story pane lists every act on the story in the
   briefs before, and on the story it updates, read by review from the
   log once per brief and kept, so a story opened reads no log.

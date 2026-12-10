@@ -218,22 +218,6 @@ try {
   await openIs(first[0]);
   await until((kept) => document.querySelector(".pane textarea")?.value === kept + " Short.", kept);
 
-  say("An editor opens its note, what is typed is kept, and Z and Shift Z take it back and do it again");
-  await page.locator(".pane .editors .editor").first().click();
-  await until(() => document.querySelector(".pane .editors textarea") && !document.querySelector(".pane .editors textarea").readOnly);
-  await page.locator(".pane .editors textarea").click();
-  await page.keyboard.type("Too keen on clients.");
-  await press("Escape");
-  await until(() => window.__calls.some((c) => c.name === "SimulationNoteDone"));
-  await settled();
-  await press("z");
-  await until(() => document.querySelector(".pane .editors textarea")?.value === "");
-  await press("Shift+Z");
-  await until(() => document.querySelector(".pane .editors textarea")?.value === "Too keen on clients.");
-  await until((kept) => document.querySelector(".pane textarea")?.value === kept + " Short.", kept);
-  await page.locator(".pane .editors .editor").first().click();
-  await until(() => !document.querySelector(".pane .editors textarea"));
-
   say("Escape puts the story away");
   await page.locator(".today .list").click({ position: { x: 10, y: 60 } });
   await press("Escape");

@@ -574,10 +574,10 @@ func TestNoVoteOnAPoolThatChanged(t *testing.T) {
 	}
 }
 
-// The user's notes steer the model: the note on a source is read with the
-// stories whose items came from it, and a note on a simulation by the
-// next editors of its lens, the newest first and no other lens's.
-func TestNotesSteerTheJudgeAndTheEditors(t *testing.T) {
+// The user's note on a source steers the judge: it is read once with
+// each story whose items came from it, and a source with no note says
+// nothing.
+func TestANoteOnASourceSteersTheJudge(t *testing.T) {
 	items := map[string]store.Item{
 		"a": {ID: "a", Source: 1, Kind: "post", Title: "Glamsterdam is set"},
 		"b": {ID: "b", Source: 2, Kind: "post", Title: "Glamsterdam, the date"},
@@ -592,20 +592,4 @@ func TestNotesSteerTheJudgeAndTheEditors(t *testing.T) {
 		t.Errorf("a source with no note was noted:\n%s", ask.User)
 	}
 
-	older := store.Brief{Simulations: []store.Simulation{{Lens: "Security", Note: "Missed the audit"}, {Lens: "Newcomer", Note: "Too technical"}}}
-	newer := store.Brief{Simulations: []store.Simulation{{Lens: "Security", Note: "Good"}, {Lens: "Security"}}}
-	notes := LensNotes([]store.Brief{newer, older}, "Security")
-	if want := "- Good\n- Missed the audit\n"; !strings.HasSuffix(notes, want) {
-		t.Errorf("the security editors read\n%s\nwant it to end\n%s", notes, want)
-	}
-	if strings.Contains(notes, "Too technical") {
-		t.Errorf("a note on another lens was read:\n%s", notes)
-	}
-	if LensNotes([]store.Brief{newer}, "Newcomer") != "" {
-		t.Error("a lens with no notes reads some")
-	}
-	sim := SimulationAsk([]store.Story{{ID: "x", Headline: "H"}}, Lens{Name: "Security"}, "The brief.", "", notes, 1, 2, time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC), items, 1, 0.7)
-	if !strings.Contains(sim.User, "- Missed the audit") {
-		t.Errorf("the simulation asks\n%s", sim.User)
-	}
 }

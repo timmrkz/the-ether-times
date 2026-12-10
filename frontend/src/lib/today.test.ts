@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { StoryRow, Today } from "./api";
-import { actWords, after, day, dragged, dropBefore, gone, meta, moved, ordinal, shown, snapShare, stepTo, still, todayKey, walked } from "./today";
+import { actWords, after, day, dragged, dropBefore, gone, meta, moved, shown, snapShare, stepTo, still, todayKey, walked } from "./today";
 
 const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryRow => ({
   id,
@@ -148,21 +148,5 @@ describe("Looking back", () => {
   test("says the day of an act, and nothing for a time it cannot read", () => {
     expect(day("2026-12-09T12:00:00Z")).toBe("9 Dec");
     expect(day("not a time")).toBe("");
-  });
-
-  test("says where an editor put a story as people say a place", () => {
-    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 101, 111].map(ordinal)).toEqual([
-      "1st",
-      "2nd",
-      "3rd",
-      "4th",
-      "11th",
-      "12th",
-      "13th",
-      "21st",
-      "22nd",
-      "101st",
-      "111th",
-    ]);
   });
 });

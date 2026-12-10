@@ -499,10 +499,6 @@ const Answers = {
           ...stubRow(st),
           why: st.why,
           note: st.note,
-          editors: [
-            { id: "sim-1", lens: "Protocol", place: 1, why: "It changes what every client has to ship.", note: "" },
-            { id: "sim-2", lens: "Users", place: 0, why: "", note: "" },
-          ],
           earlier: st.update ? [{ at: "2026-12-09T13:00:00Z", act: "accept", note: "", updated: true }] : [],
           items: Array.from({ length: st.sources }, (_, i) => ({
             source: ["ethresear.ch", "@example_client", "EF blog", "ethereum/pm"][i % 4],
@@ -541,9 +537,6 @@ const Answers = {
         return null;
       case "NoteDone":
         (window as any).__noted = ((window as any).__noted ?? 0) + 1;
-        return null;
-      case "SimulationNote":
-      case "SimulationNoteDone":
         return null;
       case "SourceNote": {
         const r = srcRows.find((o) => o.id === args[0]);

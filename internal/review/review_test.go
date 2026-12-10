@@ -2,7 +2,6 @@ package review
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"sync"
@@ -440,47 +439,6 @@ func BenchmarkAnActWithALongLog(b *testing.B) {
 		if _, err := r.Today(br.ID); err != nil {
 			b.Fatal(err)
 		}
-	}
-}
-
-// A note on a simulation is kept as it is typed, logged once it is done,
-// shown with the editor in the story's pane, and taken back by Undo like
-// any act.
-func TestANoteOnASimulationIsKeptLoggedAndUndone(t *testing.T) {
-	t.Parallel()
-	r, brief := briefOf(t, picked("a", "protocol"))
-	b, _ := r.Store.Brief(brief)
-	sim := stories.SimulationID(b.Simulations[0])
-	if err := r.SimulationNote(brief, sim, "Too much fluff."); err != nil {
-		t.Fatal(err)
-	}
-	if n := len(acts(t, r)); n != 0 {
-		t.Errorf("%d lines logged while typing", n)
-	}
-	for range 2 {
-		if err := r.SimulationNoteDone(brief, sim); err != nil {
-			t.Fatal(err)
-		}
-	}
-	all := acts(t, r)
-	if len(all) != 1 || all[0].Simulation != sim || all[0].Note != "Too much fluff." || all[0].Story != "" {
-		t.Fatalf("logged %+v, want the note on the simulation once", all)
-	}
-	s, err := r.Story(brief, "a")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(s.Editors) != 1 || s.Editors[0].ID != sim || s.Editors[0].Note != "Too much fluff." {
-		t.Errorf("the pane's editors %+v", s.Editors)
-	}
-	if ok, err := r.Undo(brief); !ok || err != nil {
-		t.Fatalf("undo: %v %v", ok, err)
-	}
-	if s, _ := r.Story(brief, "a"); s.Editors[0].Note != "" {
-		t.Errorf("Z left the note %q", s.Editors[0].Note)
-	}
-	if err := r.SimulationNote(brief, "none", "x"); !errors.Is(err, ErrNoSimulation) {
-		t.Errorf("a note on no simulation: %v", err)
 	}
 }
 

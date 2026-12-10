@@ -216,23 +216,9 @@ type Story struct {
 	Note string `json:"note"`
 	// Items are what it was built from, the first first.
 	Items []Item `json:"items"`
-	// Editors are the simulations the votes were counted from, each with
-	// what it made of this story and the user's note on it.
-	Editors []Editor `json:"editors"`
 	// Earlier is every act on this story in the briefs before, and on
 	// the story it updates, the oldest first, see the spec's Looking back.
 	Earlier []Earlier `json:"earlier"`
-}
-
-// Editor is one simulation as the story pane lists it.
-type Editor struct {
-	ID   string `json:"id"`
-	Lens string `json:"lens"`
-	// Place is where it put the story in its brief, from 1, 0 when it
-	// did not pick it, with Why its line on it.
-	Place int    `json:"place"`
-	Why   string `json:"why"`
-	Note  string `json:"note"`
 }
 
 // Earlier is one act on a story in a brief before, as Looking back
@@ -273,19 +259,7 @@ func (r *Review) Story(brief, id string) (Story, error) {
 			names[src.ID] = src.Name
 		}
 	})
-	out := Story{Row: rowOf(&b, *s, simulations(&b)), Why: s.Why, Note: s.Note, Items: []Item{}, Editors: []Editor{}}
-	for _, sim := range b.Simulations {
-		if sim.Pool != b.Voted || b.Voted == "" {
-			continue
-		}
-		e := Editor{ID: stories.SimulationID(sim), Lens: sim.Lens, Note: sim.Note}
-		for i, p := range sim.Picks {
-			if p.Story == id {
-				e.Place, e.Why = i+1, p.Why
-			}
-		}
-		out.Editors = append(out.Editors, e)
-	}
+	out := Story{Row: rowOf(&b, *s, simulations(&b)), Why: s.Why, Note: s.Note, Items: []Item{}}
 	if out.Earlier, err = r.earlier(brief, *s); err != nil {
 		return Story{}, err
 	}
