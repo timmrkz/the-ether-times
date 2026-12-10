@@ -131,7 +131,7 @@ describe("the line under the build", () => {
     ["closed", { phase: "gone", gone: "pr-400", ended: "closed" }, {}, "PR #400 is closed", "Nothing downloads until you choose what to follow next."],
     ["not open", { phase: "gone", gone: "pr-400" }, {}, "PR #400 is not open", "Nothing downloads until you choose what to follow next."],
     ["built on this Mac", { channel: "", phase: "" }, {}, "Built on this Mac", "It stays as it is until you choose a channel to follow."],
-    ["not checked yet", { phase: "" }, {}, "Not checked yet", "It looks when the app starts and every ten minutes."],
+    ["not checked yet", { phase: "" }, {}, "Not checked yet", "It looks when the app starts and every minute."],
     ["off", { off: "Made by make." }, {}, "This build does not update itself", "Made by make."],
   ];
   for (const [name, u, how, head, more] of cases) {

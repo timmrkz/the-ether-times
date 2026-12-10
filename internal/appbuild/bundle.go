@@ -134,6 +134,9 @@ type bundler struct {
 	icon func(out string) error
 	// gomod is the Go module cache, which the program must not look in.
 	gomod string
+	// arch is the processor the app is built for, as Go names it. Every
+	// program and library in the bundle is for it alone.
+	arch string
 }
 
 // bundleApp makes out/The Ether Times.app of the programs, the tools and the
@@ -215,6 +218,22 @@ func bundleApp(root, bin, out, version string, b bundler) (string, error) {
 		return "", fmt.Errorf("a speech library in the bundle carries espeak-ng:\n%s\n  See docs/THIRD_PARTY.md", strings.Join(gpl, "\n"))
 	}
 
+	// Every program and library is read back for the processor it is
+	// built for. The update is built on an Intel Mac for Apple silicon,
+	// and one built for the Mac that made it would be published, and run
+	// on the user's Mac under Rosetta, if it ran at all.
+	for _, d := range []string{"MacOS", "Frameworks"} {
+		entries, err := os.ReadDir(filepath.Join(contents, d))
+		if err != nil {
+			return "", err
+		}
+		for _, e := range entries {
+			if err := forArch(filepath.Join(contents, d, e.Name()), b.arch); err != nil {
+				return "", err
+			}
+		}
+	}
+
 	// The icon, built from build/icon.png by sips and iconutil, see
 	// scripts/make-icon.sh, which also explains why that PNG is inset
 	// rather than filling its square.
@@ -276,8 +295,9 @@ func makeIcon(out string) error {
 }
 
 // bundleCommand is make app's last step on a Mac, run from the
-// repository's top, on goos, the system it runs on.
-func bundleCommand(args []string, goos string, say io.Writer) error {
+// repository's top, on goos, the system it runs on, for goarch, the
+// processor the app is built for.
+func bundleCommand(args []string, goos, goarch string, say io.Writer) error {
 	if len(args) != 2 {
 		return errors.New("usage: ethertimes-release bundle BINDIR OUTDIR")
 	}
@@ -298,7 +318,7 @@ func bundleCommand(args []string, goos string, say io.Writer) error {
 	if err != nil {
 		return err
 	}
-	app, err := bundleApp(".", args[0], args[1], version, bundler{run: buildTools, icon: makeIcon, gomod: gomod})
+	app, err := bundleApp(".", args[0], args[1], version, bundler{run: buildTools, icon: makeIcon, gomod: gomod, arch: goarch})
 	if err != nil {
 		return err
 	}
@@ -311,7 +331,7 @@ func bundleCommand(args []string, goos string, say io.Writer) error {
 		}
 		return nil
 	})
-	fmt.Fprintf(say, "%s\n  version %s, %.0f MB\n", app, version, float64(size)/1e6)
+	fmt.Fprintf(say, "%s\n  version %s, %.0f MB, for %s\n", app, version, float64(size)/1e6, goarch)
 	for _, d := range []string{"MacOS", "Frameworks"} {
 		entries, _ := os.ReadDir(filepath.Join(app, "Contents", d))
 		var names []string
@@ -319,6 +339,28 @@ func bundleCommand(args []string, goos string, say io.Writer) error {
 			names = append(names, e.Name())
 		}
 		fmt.Fprintf(say, "  in Contents/%s: %s\n", d, strings.Join(names, " "))
+	}
+	return nil
+}
+
+// forArch says why the program at path is not for goarch alone, or nil.
+func forArch(path, goarch string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return archIs(filepath.Base(path), f, goarch)
+}
+
+// archIs is forArch for the bytes of the program called name.
+func archIs(name string, r io.ReaderAt, goarch string) error {
+	got, ok := archOf(r)
+	switch {
+	case !ok:
+		return fmt.Errorf("%s is no program for one processor, and the app is built for %s", name, goarch)
+	case got != goarch:
+		return fmt.Errorf("%s is built for %s, and the app is built for %s", name, got, goarch)
 	}
 	return nil
 }

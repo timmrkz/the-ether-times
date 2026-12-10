@@ -152,7 +152,7 @@ export function standing(
   }
   // A build from a channel, in the moment before its first look has
   // answered.
-  return { mark: "idle", head: "Not checked yet", more: "It looks when the app starts and every ten minutes." };
+  return { mark: "idle", head: "Not checked yet", more: "It looks when the app starts and every minute." };
 }
 
 // The dot Updates in the sidebar wears for where things stand, as the

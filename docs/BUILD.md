@@ -88,6 +88,10 @@ and nothing else. `make INSTALL=0` does the same by hand.
 `make TIDY=0` skips step 4, for a machine without network whose modules are
 already in place.
 
+`make app BUILD_ARCH=arm64` builds the app and llama-server for Apple
+silicon on an Intel Mac, which is how `builds.yml` builds the update.
+Empty, the default, builds for the machine make runs on.
+
 ## One way to test
 
 `make test` runs every test there is, in four parts, `make lint`, `make
@@ -277,7 +281,10 @@ after its last push, one cache for each job and for each machine of
 what the job used: `.github/actions/prepare` makes every entry old when
 it restores the cache, Go marks what it reads, and what is still old at
 the end goes. The build to update to in `builds.yml` keeps a cache of
-its own, `go-v2-app`.
+its own, `go-v2-app`, by the Mac's processor: it builds on an Intel Mac
+for Apple silicon, see The Developer ID in
+[UPDATES.md](UPDATES.md#the-developer-id), and the nightly `app` keeps
+the one for Apple silicon.
 
 When a Go test fails, gotestsum prints it again at the end of the log
 with what it printed, under `=== Failed`, so the failure is the last

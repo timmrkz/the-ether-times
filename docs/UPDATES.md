@@ -477,10 +477,33 @@ GitHub's Apple silicon Macs often kept a job waiting 5 or 10 minutes,
 or cancelled it after 15 with no runner, while no other Mac job of the
 account ran, and GitHub said on each such job that its Apple silicon
 Macs queue for want of capacity. Its Intel Macs are expected to come
-sooner, which the first publishes on them measure. The build and CI's
-Mac jobs stay on Apple silicon, since they run what they build. The Mac
-runs main's signed build of the release tool for an Intel Mac, which
+sooner, which the first publishes on them measure. The Mac runs main's
+signed build of the release tool for an Intel Mac, which
 `release-tool.yml` makes beside the one for Linux.
+
+They did. On 9 and 10 December 2026, 14 of 40 jobs on the Apple silicon
+Macs, `macos-latest`, waited 303 to 701 s before they started, at five
+and ten minutes and a few seconds, which is a Mac that never came up and
+GitHub trying again five minutes later. On the Intel Macs 1 of 22
+waited, 268 s, while Dependabot held all five of the account's Macs. So
+the build to update to in `builds.yml` runs on `macos-26-intel` too, and
+builds for Apple silicon there: `BUILD_ARCH=arm64` has make hand Go
+`GOARCH=arm64`, `scripts/build-llama.sh` hands cmake
+`CMAKE_OSX_ARCHITECTURES=arm64`, and the release tool's build steps
+take it from make, so carry-libs carries the speech library for Apple
+silicon, and the bundle step reads back every program and library in
+the app and refuses one built for any other processor. Nothing in the
+build runs what it builds, so the llama-server built there is first
+started on the user's Mac, and the nightly `app`, which builds it on
+Apple silicon, is what starts one in CI. It says in `--version` that it
+was built for Darwin x86_64, since cmake names the Mac it runs on, while
+its code is for Apple silicon. With no cache, llama.cpp takes about
+505 s to build on the Intel Mac, against about 212 s on Apple silicon,
+which happens again whenever `scripts/build-llama.sh` or the cmake pins
+change. CI's Mac tests and the nightly `app` of
+`mac-nightly.yml` stay on Apple silicon, since they run it. GitHub ends
+its Intel Macs in 2027, and the build goes back to `macos-latest` by
+that one line and that one flag.
 
 codesign puts Apple's time stamp into every signature, so a library
 signed again is a new file even when its code did not change, and an
@@ -782,9 +805,11 @@ with its newest build, so one fetch is the whole check:
    says a newer commit is being built, and the page says so, naming it,
    the next time it looks. A few minutes later the workflow
    has built `0.3.0-prN.e4f5a6b`, signed it, and put it in the channel list.
-   The app looks by itself the moment it starts and every ten minutes
-   after, and every twenty seconds while a commit is being built, so the
-   build is found soon after it lands. It downloads it quietly and puts
+   The app looks by itself the moment it starts and every minute after,
+   and every twenty seconds while a commit is being built, so the build
+   is found soon after it lands. It looked every ten minutes, and heard
+   of a push only at that look, so a build could wait up to ten minutes
+   on GitHub before the app saw it. It downloads it quietly and puts
    the dot on Updates. One click,
    one restart. **Check** looks at once, and reads the channel list again
    first, whatever else is going on, so a pull request whose first build
@@ -796,7 +821,7 @@ with its newest build, so one fetch is the whole check:
    channel from the moment of the pick. A pick is always looked for, also
    one that lands just as the check before is ending: it used to leave
    word that check had already stopped reading, and the page said
-   Checking until the next look, ten minutes later. The download before goes on, out
+   Checking until the next look. The download before goes on, out
    of sight, to the end: every build goes into the cache first,
    `~/Library/Caches/EtherTimes/builds`, under its SHA-256, and from there
    to the updater, so a download nobody waits for any more still arrives,
@@ -935,7 +960,7 @@ minutes. Once a channel is picked, another channel is what follows it.
 | --- | --- | --- |
 | The channel list and the source | `updates/` | reads and checks the list, picks the channel followed, and hands Wails' updater the build, its checksum and its signature. A build with parts is put together from the running app's own files, the patches of a file it holds an older copy of, `patch.go`, and the pieces it lacks, `assemble.go`, and downloaded as the stored zip packed with zstd when that fails or weighs less, `whole.go`. A build without parts is downloaded whole. `parts.go` holds what the parts are and how a build is packed in them. A channel that has gone is followed by nothing, never by main by itself. Every build downloads into the app's caches first and goes on to the end whoever still waits for it, so a channel picked again has its build at once or on its way, and whatever the list stops naming is removed each time it is read, unless it is still arriving |
 | The download and the swap | Wails' `pkg/updater`, `cmd/ethertimes-app/install.go` and `trial.go` | Wails' updater downloads, checks the checksum and the signature and unpacks the `.app`. Our own step puts it in place, on quit and on Relaunch alike, once its program loads, keeps the build before until the new one says it started, and puts it back when it never does |
-| The app's side | `cmd/ethertimes-app/updates.go` | whether this build can update at all and why not, the check the moment it starts and every ten minutes after for a build from a channel, every twenty seconds while the channel has a commit being built, a newer build in place of one that is ready once it is whole, the picked channel in `updates.json` beside the settings, the newest build taken of each channel in `update-order.json`, the build that last did not start in `update-failed.json`, which a check by itself does not take, when the last check ended, the restart into a new build, which waits for work in hand |
+| The app's side | `cmd/ethertimes-app/updates.go` | whether this build can update at all and why not, the check the moment it starts and every minute after for a build from a channel, every twenty seconds while the channel has a commit being built, a newer build in place of one that is ready once it is whole, the picked channel in `updates.json` beside the settings, the newest build taken of each channel in `update-order.json`, the build that last did not start in `update-failed.json`, which a check by itself does not take, when the last check ended, the restart into a new build, which waits for work in hand |
 | The interface | Updates, the last row of the sidebar, and its own page | the row says which build is running and wears a dot whenever the page marks something, in the colour the page wears it in: work on a newer build, looking, downloading or a newer commit being built, is a grey dot standing still, while the page's Check carries the rule along its foot, and a newer build ready is a dot standing still in the accent, a pull request followed that was merged or that conflicts with main stands still in the colour of a warning, the dot of work on it in that colour too, and a pull request followed that closed without a merge, a check that did not get through, or a newest build that did not start, stands still in red. Up to date, a build made on the Mac and a build that does not update itself wear none. Both read the one state and the one mark, in `frontend/src/lib/updates.svelte.ts`, so the row never says less than the page or something else. Its title then says what the page says. The page is one card: the build and its commit, which opens on GitHub, and the list of channels, which names the channel and nothing more, Branch main or PR #N, says Choose a channel while a build made on the Mac follows none, opens from its right edge, and says in its title what it is for. Under it one line says where things stand, up to date and when it last looked, a newer build downloading with how far, or ready, with the one thing to do at its end: Check while a channel is followed, or Relaunch, Chrome's word for it, which restarts into the new build. The dot on the row only comes once the build is on disk, so Relaunch never waits. A check or a download that did not get through says why in words a person uses, from `updateProblem`, no connection to GitHub, GitHub busy, nothing found, a build that could not be verified or a disk that took nothing, in one short sentence, and asks to check the internet connection only when the error was the network's, a certificate the Mac does not trust among them, which is what a hotel's Wi-Fi or a company's proxy shows it. What the system said is under it apart, in a field at the height of a control on one line that scrolls sideways, with a button at its end that copies it for a report, and Retry stands on the same row as the field. Looking is shown for at least 1.4 seconds, on the page and on the row alike, because a check that finds nothing is over before anybody can read that it happened. Check for Updates in the app menu opens it |
 | The key and the signing | `cmd/ethertimes-release` | every decision the two workflows make, one command a step. `key` makes the pair, `build-plan` says what a push is a build of and whether it needs one, `publish-plan` what a finished build is published as and refuses a commit its channel's history does not hold, `pack` writes the build again with each file stored as it is, its parts, its pieces, its patches against the builds `publish-plan` named and the zip packed with zstd, `check` refuses a build that could reach past the app, before the key is there, `sign` signs a build `check` passed, and the stored zip `pack` wrote beside it, and refuses a key that is not the app's, `publish` uploads the pieces and patches the release lacks, the zip, the stored zip packed, its parts, then its entry, then marks the commit, `not-published` marks a commit whose publishing failed and says why, `channels` writes the channel list and leaves out a newest commit whose build ended without one, and `unstick` cancels a publish stuck before its environment. What they ask GitHub is in `github.go`, behind an interface the tests replace. A decision about a build goes here, never into a script, see [the decision record](decisions/2026-11-14-update-decisions-in-go.md) |
 | The build | `.github/workflows/builds.yml` | builds main, every push to a branch with an open pull request of this repository, and the opening of such a pull request on macOS, and leaves the zip as an artifact. It runs the branch's code, so main's copy asks for no secret and no token that can write, which a branch's copy could, so what holds is the `updates` environment and the history check in `publish.yml`. A commit built already, or one that only changes docs against the build there is, gets no build, decided by `needsBuild` in `cmd/ethertimes-release` |

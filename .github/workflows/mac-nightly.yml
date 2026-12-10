@@ -54,9 +54,10 @@ jobs:
           key: go-v2-macos-${{ runner.os }}-${{ github.sha }}
           save: ${{ github.ref == 'refs/heads/main' }}
 
-  # The app built the way a Mac of one's own builds it, and signed the
-  # way publish.yml signs it. It starts from the cache the build to update
-  # to keeps in builds.yml.
+  # The app built the way a Mac of one's own builds it, on Apple silicon
+  # for Apple silicon, and signed the way publish.yml signs it. The build
+  # to update to in builds.yml runs on an Intel Mac, so this job keeps a
+  # cache of its own, by the Mac's processor, and saves it on main.
   app:
     runs-on: macos-latest
     timeout-minutes: 30
@@ -66,12 +67,18 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/prepare
         with:
-          key: go-v2-app-${{ runner.os }}-${{ github.sha }}
-          restore-keys: go-v2-app-${{ runner.os }}-
+          key: go-v2-app-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+          restore-keys: go-v2-app-${{ runner.os }}-${{ runner.arch }}-
           node: npm
           llama: true
           speech: true
-      - run: make app WERROR=1
+      - id: app
+        run: make app WERROR=1
+      - if: steps.app.outcome == 'success'
+        uses: ./.github/actions/save
+        with:
+          key: go-v2-app-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+          save: ${{ github.ref == 'refs/heads/main' }}
       # What publish.yml does to every build before the user gets it,
       # signed again with the hardened runtime and the microphone by
       # ethertimes-release harden, here with a certificate the test makes,

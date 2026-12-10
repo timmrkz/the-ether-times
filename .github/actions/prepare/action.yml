@@ -37,6 +37,9 @@ inputs:
   speech:
     description: true brings the archive of the speech library the app carries, on a Mac.
     default: "false"
+  arch:
+    description: The processor llama-server and the speech library are for, as Go names it, arm64 or amd64. Empty for this machine's.
+    default: ""
 
 outputs:
   cache-hit:
@@ -90,7 +93,7 @@ runs:
         go-version: ${{ steps.pinned-go.outputs.version }}
         cache: false
     - if: inputs.node == 'npm'
-      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version-file: .node-version
         cache: npm
@@ -98,7 +101,7 @@ runs:
     # make looks for npm before it builds anything, and the image has no
     # Node, which a runner has.
     - if: inputs.node == 'node'
-      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version-file: .node-version
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -135,7 +138,7 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .build/llama
-        key: llama-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-llama.sh') }}${{ steps.tools.outputs.recipe }}
+        key: llama-${{ runner.os }}-${{ inputs.arch || runner.arch }}-${{ hashFiles('scripts/build-llama.sh') }}${{ steps.tools.outputs.recipe }}
     # The archive of the speech library a build carries beside the
     # programs, see carry.go in internal/appbuild. The CI image keeps it on
     # Linux. A Mac has no image, and .build/ starts empty on every run, so
@@ -156,7 +159,7 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .build/speech/*.tar.bz2
-        key: speech-${{ runner.os }}-${{ runner.arch }}-${{ steps.speech.outputs.version }}
+        key: speech-${{ runner.os }}-${{ inputs.arch || runner.arch }}-${{ steps.speech.outputs.version }}
     # On a Mac, what builds it, at the versions requirements.txt pins,
     # when it did not come from the cache. The CI image has its own.
     - if: inputs.llama == 'true' && runner.os == 'macOS' && steps.llama.outputs.cache-hit != 'true'
@@ -166,4 +169,6 @@ runs:
         echo "$PWD/.build/tools/bin" >> "$GITHUB_PATH"
     - if: inputs.llama == 'true' && steps.llama.outputs.cache-hit != 'true'
       shell: bash
+      env:
+        BUILD_ARCH: ${{ inputs.arch }}
       run: sh scripts/build-llama.sh .build/llama
