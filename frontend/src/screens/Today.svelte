@@ -224,7 +224,7 @@
             <span class="num">{group === "brief" ? row.number || "" : ""}</span>
             <span class="words">
               <span class="headline">{row.headline}</span>
-              <span class="meta">{meta(row)}</span>
+              {#if meta(row)}<span class="meta">{meta(row)}</span>{/if}
             </span>
           </button>
         {/snippet}
@@ -336,6 +336,7 @@
   .rows {
     flex: 1;
     min-height: 0;
+    overflow-x: hidden;
     overflow-y: auto;
     padding-bottom: var(--edge);
   }
@@ -362,8 +363,9 @@
   }
 
   /* A story: its number in the brief, the headline in the face of the
-     headlines, and under it the section and how many sources told it, a
-     line over each. */
+     headlines, and under it its section and Update, a line over each.
+     How many sources told it is in the pane, not here, as the user
+     asked, 10 December 2026. */
   .row {
     display: flex;
     gap: 14px;
@@ -413,7 +415,11 @@
     min-width: 0;
   }
 
+  /* A headline breaks onto as many lines as the list's width needs, and
+     keeps --edge from the story beside it like everything else. */
   .headline {
+    white-space: normal;
+    overflow-wrap: anywhere;
     font-family: var(--serif);
     font-size: var(--size-l);
     font-weight: 700;

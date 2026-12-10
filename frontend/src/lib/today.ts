@@ -161,12 +161,12 @@ export function snapShare(v: number): number {
   return Math.round(Math.max(LEAST, Math.min(MOST, stepped)) * 100) / 100;
 }
 
-// The line under a row's headline: its section and how many sources
-// told it, and Update when it came back with something new.
+// The line under a row's headline: its section, and Update when it came
+// back with something new. Empty for a story not judged yet, which then
+// has no line.
 export function meta(r: StoryRow): string {
   const parts = [];
   if (r.section) parts.push(r.section);
-  parts.push(r.sources === 1 ? "1 source" : `${r.sources} sources`);
   if (r.update) parts.push("Update");
   return parts.join(" · ");
 }

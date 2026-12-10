@@ -91,6 +91,11 @@
     // data-private round its trigger, so it says so itself, see
     // docs/LOGGING.md.
     private: secret = false,
+    // The element the list hangs under and is as wide as, in place of the
+    // trigger: a list that belongs to a whole pane rather than to its
+    // trigger, like the sources of a story, lines up with the pane's text
+    // on both sides rather than hanging from the trigger into the air.
+    under = undefined,
   }: {
     // What is picked. It goes one way only, and nothing here ever writes
     // it back: what the trigger says is what the caller says is true, and
@@ -145,6 +150,7 @@
     search?: string;
     hang?: "left" | "right";
     private?: boolean;
+    under?: HTMLElement;
   } = $props();
 
   const edge = $derived((hang ?? align) === "right" ? "end" : "start");
@@ -477,11 +483,11 @@
   <Select.Portal>
     <!-- Right under the trigger and along its left edge, so the list opens
          where the eye already is. -->
-    <Select.Content sideOffset={drop} align={edge}>
+    <Select.Content sideOffset={drop} align={under ? "start" : edge} customAnchor={under}>
       {#snippet child({ props, wrapperProps, open })}
         {#if open}
           <div {...wrapperProps}>
-            <div {...props} class="pick-list panel" data-private={secret ? "" : undefined}>
+            <div {...props} class="pick-list panel" class:under data-private={secret ? "" : undefined}>
               {#each options as option, i (option.value)}
                 {#if option.group && option.group !== options[i - 1]?.group}
                   <div class="pick-group" class:first={i === 0}>{option.group}</div>
@@ -823,6 +829,16 @@
 
   /* A list to search keeps its field where it is and scrolls its rows
      under it. */
+  /* A list hung under a pane is exactly as wide as the pane's text, the
+     width bits-ui measured of the element it hangs under, so both its
+     edges stand in one line with what is under it. A name longer than
+     that is cut short, and the whole of it is in the row's title. */
+  .pick-list.under {
+    width: var(--bits-floating-anchor-width);
+    min-width: 0;
+    max-width: none;
+  }
+
   .pick-list.searching {
     display: flex;
     flex-direction: column;

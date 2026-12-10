@@ -39,6 +39,9 @@
       detail: [it.source, it.author].filter(Boolean).join(" · "),
     })),
   );
+  // The list hangs under the head along the text of the pane, from the
+  // headline's left edge to the note's right edge, see Pick's under.
+  let under = $state<HTMLElement>();
   function openItem(n: string) {
     api.openItem(id, Number(n)).catch((e) => toasts.say("today", errorText(e), { report: true }));
   }
@@ -75,6 +78,7 @@
     placeholder={`Sources ${items.length || row?.sources || ""}`.trim()}
     options={items}
     onpick={openItem}
+    {under}
   />
   {#if row}
     <button
@@ -86,6 +90,7 @@
   <button class="quiet close" aria-label="Close" title="Close the story. Escape does the same" onclick={() => today.close()}>
     <Icon name="close" />
   </button>
+  <span class="under" bind:this={under} aria-hidden="true"></span>
 </div>
 <div class="body">
   <h2 class="headline">{story?.headline ?? row?.headline ?? ""}</h2>
@@ -135,6 +140,7 @@
      the mockup draws it: the status in one line on the left, the controls
      on the right, the cross last. */
   .head {
+    position: relative;
     flex: none;
     height: 44px;
     display: flex;
@@ -142,6 +148,16 @@
     gap: 8px;
     padding: 0 12px 0 var(--edge);
     box-shadow: inset 0 -1px var(--line);
+  }
+
+  /* What the sources list hangs under: the foot of the head, as wide as
+     the text of the pane under it. */
+  .under {
+    position: absolute;
+    left: var(--edge);
+    right: var(--edge);
+    bottom: 0;
+    height: 0;
   }
 
   .status {

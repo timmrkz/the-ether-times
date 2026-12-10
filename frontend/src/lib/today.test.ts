@@ -126,9 +126,10 @@ describe("Today", () => {
     expect(snapShare(0.1)).toBe(0.3);
   });
 
-  test("says a row's section and sources", () => {
-    expect(meta(row("a", "brief"))).toBe("Protocol · 2 sources");
-    expect(meta({ ...row("a", "brief", ""), sources: 1, update: true })).toBe("1 source · Update");
+  test("says a row's section and Update, and never how many sources told it", () => {
+    expect(meta(row("a", "brief"))).toBe("Protocol");
+    expect(meta({ ...row("a", "brief", ""), sources: 1, update: true })).toBe("Update");
+    expect(meta({ ...row("a", "brief", ""), sources: 3 })).toBe("");
   });
 });
 
