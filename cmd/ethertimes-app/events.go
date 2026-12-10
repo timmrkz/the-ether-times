@@ -1,6 +1,10 @@
 package main
 
-import "path/filepath"
+import (
+	"path/filepath"
+
+	"ethertimes/internal/review"
+)
 
 // What the Go side tells the window by itself, without being asked. Each
 // event is heard by its name in lib/api.ts, with the data it carries there,
@@ -45,20 +49,21 @@ func (s cue) to(w emitter) {
 
 // Every event, in the order lib/api.ts hears them.
 const (
-	chromeAppEvent        event[Chrome]      = "chrome"
-	chromeReportEvent     event[Chrome]      = "chrome-report"
-	undoEvent             event[string]      = "undo"
-	quitEvent             event[string]      = "quit"
-	acknowledgementsEvent cue                = "acknowledgements"
-	loudnessEvent         event[Loudness]    = "loudness"
-	dictationEvent        event[Dictation]   = "dictation"
-	appLogEvent           event[LogStatus]   = "applog"
-	reportWindowEvent     event[bool]        = "report-window"
-	reportDraftEvent      event[ReportDraft] = "report-draft"
-	modelsEvent           event[ModelsState] = "models"
-	updatesEvent          event[UpdateState] = "updates"
-	showUpdatesEvent      cue                = "show-updates"
-	collectingEvent       event[Collecting]  = "collecting"
+	chromeAppEvent        event[Chrome]       = "chrome"
+	chromeReportEvent     event[Chrome]       = "chrome-report"
+	undoEvent             event[string]       = "undo"
+	quitEvent             event[string]       = "quit"
+	acknowledgementsEvent cue                 = "acknowledgements"
+	loudnessEvent         event[Loudness]     = "loudness"
+	dictationEvent        event[Dictation]    = "dictation"
+	appLogEvent           event[LogStatus]    = "applog"
+	reportWindowEvent     event[bool]         = "report-window"
+	reportDraftEvent      event[ReportDraft]  = "report-draft"
+	modelsEvent           event[ModelsState]  = "models"
+	updatesEvent          event[UpdateState]  = "updates"
+	showUpdatesEvent      cue                 = "show-updates"
+	collectingEvent       event[Collecting]   = "collecting"
+	todayEvent            event[review.Today] = "today"
 )
 
 // tellWindow hands every part of the Go side that tells the window by

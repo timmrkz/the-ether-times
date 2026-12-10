@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"ethertimes/internal/stories"
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // The groups of Today's list, in the order it shows them.

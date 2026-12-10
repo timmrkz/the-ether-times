@@ -11,12 +11,16 @@ import (
 
 	"ethertimes/internal/collect"
 	istore "ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // Collecting is the collection as Today and Sources show it: whether one
 // runs, how far it came, and how the last one ended, see the spec's
 // Collect. The app collects as it starts, unless it collected within the
 // hour, and again each time Collect is pressed, and never on a timer.
+// After each collection the stories are grouped, judged and simulated,
+// see internal/stories, and Collect shows that work too, as the rest of
+// what it started.
 type Collecting struct {
 	Running bool `json:"running"`
 	// Stopping is a collection asked to stop that has not yet.
@@ -24,6 +28,11 @@ type Collecting struct {
 	Done     int  `json:"done"`
 	Total    int  `json:"total"`
 	Found    int  `json:"found"`
+	// Stage is the work after the collection, group, judge or simulate,
+	// empty while it collects, with StageDone of StageTotal done in it.
+	Stage      string `json:"stage"`
+	StageDone  int    `json:"stage_done"`
+	StageTotal int    `json:"stage_total"`
 	// Last is how the last collection ended, null before the first.
 	Last *CollectionEnd `json:"last"`
 }
@@ -36,8 +45,14 @@ type CollectionEnd struct {
 	Failed  int       `json:"failed"`
 	// Stopped is a collection stopped by hand, which kept what it read.
 	Stopped bool `json:"stopped"`
-	// Error is why it could not write what it read, empty when it could.
+	// Error is why it could not write what it read, or why the stories
+	// could not be judged, empty when nothing went wrong.
 	Error string `json:"error"`
+	// NoModel says there is no language model to judge with, so the
+	// stories were only grouped.
+	NoModel bool `json:"no_model"`
+	// Unfit is how many answers of the model did not fit, twice.
+	Unfit int `json:"unfit"`
 }
 
 // collecting runs one collection at a time and says how it goes.
@@ -49,11 +64,20 @@ type collecting struct {
 	told func(Collecting)
 	// collector is the collection of the app, made once in main.
 	collector *collect.Collector
+	// editor is the work after a collection, made for each run, so it
+	// asks the model the settings name then. Nil does none.
+	editor func() *stories.Editor
+	// changed is told when that work changed the stories.
+	changed func()
 }
 
 // start begins a collection unless one runs, and says the state at once,
 // so the control that asked shows it in the frame it was pressed in.
-func (c *collecting) start() Collecting {
+func (c *collecting) start() Collecting { return c.begin(true) }
+
+// begin is start, with the collection itself left out when collect is
+// false: only the work after it.
+func (c *collecting) begin(collect bool) Collecting {
 	c.mu.Lock()
 	if c.state.Running {
 		st := c.state
@@ -63,16 +87,19 @@ func (c *collecting) start() Collecting {
 	ctx, cancel := context.WithCancel(context.Background())
 	c.cancel = cancel
 	c.state = Collecting{Running: true, Last: c.state.Last}
+	if !collect {
+		c.state.Stage = stories.StageGroup
+	}
 	st := c.state
 	c.mu.Unlock()
 	c.tell(st)
-	go c.run(ctx, cancel)
+	go c.run(ctx, cancel, collect)
 	return st
 }
 
 // run is one collection, behind a recover: a collection that panics ends
 // with its reason, and the app carries on.
-func (c *collecting) run(ctx context.Context, cancel context.CancelFunc) {
+func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collecting bool) {
 	var end CollectionEnd
 	defer func() {
 		if v := recover(); v != nil {
@@ -81,13 +108,30 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc) {
 		}
 		cancel()
 		c.mu.Lock()
-		end.At = time.Now()
+		// The work after a collection, run by itself, ends with the
+		// collection it came after, which keeps its time.
+		if collecting || end.At.IsZero() {
+			end.At = time.Now()
+		}
 		c.state = Collecting{Last: &end}
 		st := c.state
 		c.cancel = nil
 		c.mu.Unlock()
 		c.tell(st)
 	}()
+	if collecting {
+		end = c.collect(ctx)
+		if end.Stopped || end.Error != "" {
+			return
+		}
+	} else if last := c.now().Last; last != nil {
+		end = *last
+	}
+	c.edit(ctx, &end)
+}
+
+// collect is one collection, and how it ended.
+func (c *collecting) collect(ctx context.Context) CollectionEnd {
 	started := time.Now()
 	theLog.line(zerolog.InfoLevel, "collect").Msg("a collection starts")
 	res, err := c.collector.Collect(ctx, func(p collect.Progress) {
@@ -98,7 +142,7 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc) {
 		c.mu.Unlock()
 		c.tell(st)
 	})
-	end = CollectionEnd{Sources: res.Sources, Found: res.Found, Failed: res.Failed, Stopped: res.Stopped}
+	end := CollectionEnd{Sources: res.Sources, Found: res.Found, Failed: res.Failed, Stopped: res.Stopped}
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "collect").Err(err).Msg("what was collected could not be written")
 		end.Error = err.Error()
@@ -106,6 +150,38 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc) {
 	theLog.line(zerolog.InfoLevel, "collect").Int("sources", res.Sources).Int("found", res.Found).
 		Int("failed", res.Failed).Bool("stopped", res.Stopped).Int64("ms", time.Since(started).Milliseconds()).
 		Msg("the collection ended")
+	return end
+}
+
+// edit is the work after a collection: the stories grouped, judged and
+// simulated, see stories.Editor, said in end.
+func (c *collecting) edit(ctx context.Context, end *CollectionEnd) {
+	if c.editor == nil {
+		return
+	}
+	started := time.Now()
+	ed := c.editor()
+	res, err := ed.Run(ctx, func(p stories.Progress) {
+		c.mu.Lock()
+		c.state.Stage, c.state.StageDone, c.state.StageTotal = p.Stage, p.Done, p.Total
+		st := c.state
+		c.mu.Unlock()
+		c.tell(st)
+		if c.changed != nil {
+			c.changed()
+		}
+	})
+	if c.changed != nil {
+		c.changed()
+	}
+	end.NoModel, end.Unfit, end.Stopped = res.NoModel, res.Unfit, res.Stopped
+	if err != nil {
+		theLog.line(zerolog.ErrorLevel, "stories").Err(err).Msg("the stories could not be judged")
+		end.Error = "The stories could not be judged. " + err.Error()
+	}
+	theLog.line(zerolog.InfoLevel, "stories").Int("stories", res.Stories).Int("judged", res.Judged).
+		Int("simulated", res.Simulated).Int("unfit", res.Unfit).Bool("no_model", res.NoModel).Bool("stopped", res.Stopped).
+		Int64("ms", time.Since(started).Milliseconds()).Msg("the work on the stories ended")
 }
 
 // logRead puts how one source's reading went in the log: which source,
@@ -146,6 +222,11 @@ func (c *collecting) atStart(st *istore.Store) {
 	if !collect.DueAtStart(st, now) {
 		theLog.line(zerolog.InfoLevel, "collect").Time("last", last.At).
 			Msg("no collection at start, the last one was less than an hour ago")
+		// What the last run left undone, judging or the simulations, is
+		// carried on.
+		if c.editor != nil {
+			c.begin(false)
+		}
 		return
 	}
 	c.start()

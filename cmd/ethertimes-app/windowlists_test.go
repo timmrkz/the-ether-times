@@ -5,6 +5,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"ethertimes/internal/review"
+	istore "ethertimes/internal/store"
 )
 
 // Every list Go hands the window that api.ts reads as always there,
@@ -29,6 +32,26 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 		t.Fatal(err)
 	}
 	sent = append(sent, licences, page)
+	s.review = &review.Review{Store: s.store.data}
+	empty, err := s.Today()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := s.store.data.OpenBrief(s.store.data.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.data.UpdateBrief(b.ID, func(b *istore.Brief) error {
+		b.Stories = []istore.Story{{ID: "a"}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	story, err := s.Story("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent = append(sent, empty, story)
 
 	seen, null := map[string]bool{}, map[string]bool{}
 	for _, v := range sent {

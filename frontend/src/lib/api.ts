@@ -330,6 +330,18 @@ export const api = {
   removeSource: (id: number) => call<void>("RemoveSource", id),
   putBackSource: (id: number) => call<void>("PutBackSource", id),
   setReplies: (id: number, on: boolean) => call<void>("SetReplies", id, on),
+  // Today, the stories and Tim's acts on them, see today.go. An act gives
+  // Today as it is after it.
+  today: () => call<Today>("Today"),
+  story: (id: string) => call<StoryView>("Story", id),
+  accept: (id: string) => call<Today>("Accept", id),
+  reject: (id: string) => call<Today>("Reject", id),
+  move: (id: string, by: number) => call<Today>("Move", id, by),
+  place: (id: string, before: string) => call<Today>("Place", id, before),
+  note: (id: string, text: string) => call<void>("Note", id, text),
+  noteDone: (id: string) => call<void>("NoteDone", id),
+  undoAct: () => call<Today>("UndoAct"),
+  redoAct: () => call<Today>("RedoAct"),
   // The question Cmd+Q asked, taken away, see quit.go.
   stayOpen: () => call<void>("StayOpen"),
   openCommit: () => call<void>("OpenCommit"),
@@ -611,6 +623,11 @@ export interface Collecting {
   done: number;
   total: number;
   found: number;
+  // The work after the collection, empty while it collects, with how far
+  // it came in it.
+  stage: "" | "group" | "judge" | "simulate";
+  stage_done: number;
+  stage_total: number;
   last: CollectionEnd | null;
 }
 
@@ -621,8 +638,13 @@ export interface CollectionEnd {
   failed: number;
   // Stopped by hand. What it read is kept, and Continue carries it on.
   stopped: boolean;
-  // Why what was read could not be written, empty when it could.
+  // Why what was read could not be written, or why the stories could
+  // not be judged, empty when nothing went wrong.
   error: string;
+  // No language model to judge with, so the stories were only grouped.
+  no_model: boolean;
+  // Answers of the model that did not fit, twice.
+  unfit: number;
 }
 
 export function onCollecting(fn: (c: Collecting) => void): () => void {
@@ -675,4 +697,58 @@ export interface SourceRow {
 // answer is shown.
 export function onShowUpdates(fn: () => void): () => void {
   return Events.On("show-updates", () => fn());
+}
+
+// The brief as Today shows it, see internal/review/view.go. The stories
+// are grouped by Go: in the brief in the order it runs them, undecided
+// with the close calls first, and left out by the judge's score.
+export interface Today {
+  // The brief's ID, empty while there is none, and the day it goes out.
+  brief: string;
+  date: string;
+  in_brief: StoryRow[];
+  undecided: StoryRow[];
+  left_out: StoryRow[];
+  // An act to undo, and one to do again.
+  undo: boolean;
+  redo: boolean;
+}
+
+export interface StoryRow {
+  id: string;
+  headline: string;
+  // The section's name, empty before the story is judged.
+  section: string;
+  sources: number;
+  group: "brief" | "undecided" | "left out";
+  // Its place in the brief from 1, 0 out of it.
+  number: number;
+  update: boolean;
+  covered: boolean;
+  // The line its pane opens with.
+  status: string;
+  accepted: boolean;
+  rejected: boolean;
+}
+
+// One story as its pane shows it.
+export interface StoryView extends StoryRow {
+  why: string;
+  note: string;
+  items: StoryItem[];
+}
+
+// One item a story was built from.
+export interface StoryItem {
+  source: string;
+  kind: string;
+  author: string;
+  at: string;
+  url: string;
+  title: string;
+  text: string;
+}
+
+export function onToday(fn: (t: Today) => void): () => void {
+  return Events.On("today", (ev) => fn(ev.data as Today));
 }

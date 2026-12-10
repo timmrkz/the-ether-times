@@ -18,8 +18,8 @@ import (
 	"slices"
 	"sync"
 
-	"ethertimes/internal/stories"
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // Review takes Tim's acts on the stories of a brief. One act at a time,
