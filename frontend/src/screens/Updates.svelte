@@ -12,7 +12,7 @@
   // Updates in the app menu. See docs/UPDATES.md.
   import { onDestroy, onMount } from "svelte";
   import { api, errorText } from "../lib/api";
-  import Busy from "../components/Busy.svelte";
+  import Rule from "../components/Rule.svelte";
   import Icon from "../components/Icon.svelte";
   import Info from "../components/Info.svelte";
   import Pick from "../components/Pick.svelte";
@@ -135,6 +135,11 @@
   const looking = $derived(update?.phase === "checking");
   const downloading = $derived(update?.phase === "downloading");
 
+  // Work the page started is the rule along the foot of its button,
+  // waiting while Check looks or Relaunch restarts, filling while a build
+  // downloads, as Tim asked.
+  const share = $derived(downloading && update && update.total > 0 ? update.written / update.total : -1);
+
   onMount(() => {
     // The app listens from its start, see App.svelte. Opening the page
     // asks again, so what it shows is never older than the opening.
@@ -206,7 +211,7 @@
             onclick={install}
             disabled={restarting || !!working}
             title={working ? `Waits until ${working} is done` : "Quits and comes back as the new build"}
-            >{#if restarting}<Busy />{/if}{restarting ? "Relaunching" : "Relaunch"}</button
+            >{restarting ? "Relaunching" : "Relaunch"}<Rule on={restarting} /></button
           >
         {:else if !update.off && following}
           <button
@@ -215,21 +220,18 @@
             disabled={looking || downloading}
             title="Look for a newer build of the channel now"
           >
-            {#if downloading}
-              <Busy fraction={update.total > 0 ? update.written / update.total : -1} />
-            {:else if looking}
-              <Busy />
-            {/if}
-            {downloading ? "Downloading" : looking ? "Checking" : update.phase === "failed" ? "Try again" : "Check"}
+            {downloading ? "Downloading" : looking ? "Checking" : update.phase === "failed" ? "Retry" : "Check"}
+            <Rule on={looking || downloading} fraction={share} />
           </button>
         {/if}
       {/snippet}
       <div class="item" class:told={!!detail}>
-        <!-- A dot is work, running or waiting to be picked up. Something
-             that needs a look is the triangle, the way the settings mark a
-             missing key, in the colour of a warning or of a failure. Work
-             on a pull request in conflict keeps its dot, in the colour of
-             a warning. -->
+        <!-- Work running is the rule along the foot of Check, and its
+             mark a still grey dot. A build waiting to be picked up is a dot
+             in ink. Something that needs a look is the triangle, the way
+             the settings mark a missing key, in the colour of a warning or
+             of a failure. Work on a pull request in conflict keeps its dot,
+             in the colour of a warning. -->
         <span class="mark {standing.mark}" aria-hidden="true">
           {#if standing.mark === "ok"}
             <Icon name="check" />
@@ -238,23 +240,25 @@
           {:else}
             <span
               class="dot"
-              class:busy={standing.mark === "look"}
+              class:off={standing.mark === "look" && !conflicted}
               class:ready={standing.mark === "new"}
-              class:warn={conflicted && (standing.mark === "look" || standing.mark === "new")}
+              class:warn={conflicted && (standing.mark === "new" || standing.mark === "look")}
             ></span>
           {/if}
         </span>
         <div class="words">
           <span class="head">{standing.head}</span>
-          <span class="muted small selectable">{standing.more}</span>
+          <span class="muted small selectable"
+            >{standing.more}</span
+          >
         </div>
         {#if detail}
           <!-- What the system said, apart from the words above it, on one
                line that scrolls sideways, so a long address never wraps
-               the row into a wall of text, and Try again on the same row
+               the row into a wall of text, and Retry on the same row
                as it, the way a field and its button sit in the settings.
                Tim saw it as the reason itself, over three lines, and then
-               the field under the words with Try again beside them both,
+               the field under the words with Retry beside them both,
                lined up with neither. -->
           <div class="said">
             <div class="detail">
@@ -317,7 +321,7 @@
 
   /* A row that says what the system said wraps: the mark and the words
      on its first line, as in every other row, and under them the field
-     and Try again on a line of their own, starting where the words start,
+     and Retry on a line of their own, starting where the words start,
      past the mark's 24 px and the row's 12 px gap, both from .card in
      app.css, which the walk holds them to. */
   .item.told {
@@ -389,4 +393,5 @@
   .detail .copy.copied {
     color: var(--ok);
   }
+
 </style>

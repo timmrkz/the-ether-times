@@ -182,3 +182,29 @@ func TestTheLanguageModelInUse(t *testing.T) {
 		t.Fatalf("the settings still name %q", got)
 	}
 }
+
+// A download that fails says why in the app's log as well as in its row,
+// so a report of a problem holds it. A speech model whose sum no longer
+// matched failed with nothing in the report Tim sent, 10 December 2026.
+//
+// On the real disk: lumberjack writes the log and knows only the disk.
+func TestADownloadThatFailsIsInTheLog(t *testing.T) {
+	_, read := testLog(t)
+	f := newFetching()
+	s, told := modelsApp(t, f)
+	name := engine.SpeechModels()[0].Name
+	if err := s.InstallSpeechModel(name); err != nil {
+		t.Fatal(err)
+	}
+	<-f.started
+	f.end <- errors.New("Parakeet TDT 0.6B v3 did not arrive as expected")
+	for state := range told {
+		if len(state.Downloads) == 1 && state.Downloads[0].State == "failed" {
+			break
+		}
+	}
+	has(t, find(read(), "a download failed"), map[string]any{
+		"level": "warn", "from": "models", "model": name,
+		"error": "Parakeet TDT 0.6B v3 did not arrive as expected",
+	})
+}

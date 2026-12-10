@@ -14,7 +14,7 @@
   import { asking, keyFocus, typing } from "../lib/keys";
   import Removed from "../components/Removed.svelte";
   import { newsShows } from "../lib/removed";
-  import Busy from "../components/Busy.svelte";
+  import Rule from "../components/Rule.svelte";
   import Icon from "../components/Icon.svelte";
   import Info from "../components/Info.svelte";
   import Confirm from "../components/Confirm.svelte";
@@ -364,18 +364,15 @@
 
   // How far the microphone has grown, from 0 at rest to 1 for a raised
   // voice. It hangs on a spring that each reading, ten a second, pulls to
-  // the loudness: it swells with a word, goes a little past it and
-  // settles, and falls back between words with a small bounce under its
-  // rest, see lib/spring.ts. A bounce of 0.5 in 0.25 s, a little past
-  // what Apple calls as bouncy as an interface goes, and quick: followed
-  // like a meter's needle, with none, it looked stiff, and on a spring of
-  // 0.4 in 0.4 s Tim still saw it slow and hardly bouncing. It
-  // reaches nine tenths of a reading in about 0.1 s, the time between two.
+  // the loudness, see lib/spring.ts, in 0.25 s and with no bounce, since
+  // the spec's Look and motion allows none anywhere. Followed like a
+  // meter's needle it looked stiff, so the spring still eases it between
+  // readings, ten a second.
   // It is worked out every frame, so it moves between readings rather
   // than jumping to them, and it is written straight to the icon as a
   // scale: no layout, no transition, nothing else moves.
   let mic = $state<HTMLSpanElement>();
-  const grown = new Spring(0.25, 0.5);
+  const grown = new Spring(0.25, 0);
   let frame = 0;
   let then = 0;
   const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -820,8 +817,13 @@
             ? "Writing down what you said"
             : "Dictate. Say what happened. The speech model on this computer writes it into the field as you talk, and you can correct it while it does"}
       >
-        {#if listening || hearing}<Busy />{/if}
+        <!-- Listening, the microphone moves with the voice, and the speech
+             model writes down what is said as it comes, work of unknown
+             length, so the rule runs along the foot of this button from
+             the press until the last words are written, as all work in a
+             button does. It was missing while listening, found by Tim. -->
         <span class="grows" bind:this={mic}><Icon name="mic" size={28} line={1.5 * (28 / 16)} /></span>
+        <Rule on={listening || hearing} />
       </button>
       <button
         class="act square attach"
@@ -831,8 +833,8 @@
         aria-label="Attach screenshots or recordings"
         title="Attach screenshots or screen recordings. You can also drop them on this window or paste them"
       >
-        {#if attaching}<Busy />{/if}
         <Icon name="attach" />
+        <Rule on={attaching} />
       </button>
       <!-- Only what the microphone hears, and why a recording stopped by
            itself. What the buttons are doing shows on the buttons, how the
@@ -873,8 +875,8 @@
         Clear
       </button>
       <button bind:this={report} class="act primary report" onclick={make} disabled={nothing || making || listening || attaching} title="Saves the report on the Desktop, shows it in Finder and closes this window">
-        {#if making}<Busy />{/if}
-        {making ? "Making…" : "Report"}
+        {making ? "Making" : "Report"}
+        <Rule on={making} />
       </button>
     </div>
   </div>
@@ -977,9 +979,6 @@
     font: inherit;
     line-height: 19px;
     color: inherit;
-    background: var(--ink-2);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-s);
     padding: 8px 12px;
     margin: 0;
     resize: none;
@@ -1006,7 +1005,7 @@
      are heard. It grows from 16 px to 24 px about its middle, and a
      little past that as it bounces, in a box of 28 px that never changes,
      so nothing in the row moves and the icon does not shift by a pixel as
-     it grows. It went up to 28 px, nearly the button's 32, and Tim
+     it grows. It once went up to 28 px, the whole button, and Tim
      wondered whether that was too large. It is drawn at 28 px and scaled
      down to rest, with a line as much thicker, so at rest it is the icon
      every other button has, and grown it is drawn from a picture at

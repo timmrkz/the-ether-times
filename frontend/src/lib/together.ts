@@ -1,7 +1,7 @@
 // Run-downs that tell one time in several places, by a name they share.
 // The work behind a removal is one job, and its time is one time wherever
 // it shows: the hand on any of its run-downs holds them all, so none runs
-// out while another stands still under the hand. See Busy.
+// out while another stands still under the hand. See RunDown.
 
 // One run-down: whether the hand is on it, and what it does when told to
 // look again, hold or run.

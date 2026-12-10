@@ -650,6 +650,9 @@
      of the app. That is the one case a name is still cut short, and the
      whole of it is in the row's title. */
   .pick-list {
+    /* The row under the hand, a step darker than the raised list in light
+       and lighter in dark, so it shows on the list in both. */
+    --pick-lit: color-mix(in srgb, var(--text) 8%, var(--raised));
     width: max-content;
     min-width: var(--bits-floating-anchor-width);
     max-width: calc(var(--bits-floating-available-width, 100vw) - 8px);
@@ -695,19 +698,19 @@
      hover of its own would light a second row the moment the hand moved
      while the arrow keys were walking the list. */
   .pick-row[data-highlighted] {
-    background: var(--ink-3);
+    background: var(--pick-lit);
   }
 
   /* The list to search calls the same row selected, the word command bars
      use for the one the keyboard is on. */
   .searching .pick-row[data-selected] {
-    background: var(--ink-3);
+    background: var(--pick-lit);
   }
 
-  /* What is chosen is in the accent, the way a chosen row is everywhere
-     else in the app. */
+  /* What is chosen is in ink with its tick, the way a pop-up menu on
+     the Mac marks it. In grey it read as a row that could not be picked. */
   .pick-row[data-chosen] {
-    color: var(--accent-lit);
+    color: var(--text);
   }
 
   .pick-row[data-disabled] {
@@ -723,7 +726,7 @@
     justify-content: center;
     flex: none;
     width: 12px;
-    color: var(--accent-lit);
+    color: var(--text);
   }
 
   /* A mark of the row's own is in the row's colour, the accent where the

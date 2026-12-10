@@ -33,6 +33,7 @@
   import { readTheme, setTheme, type Theme } from "../lib/theme";
   import Confirm from "../components/Confirm.svelte";
   import Icon from "../components/Icon.svelte";
+  import Rule from "../components/Rule.svelte";
   import Info from "../components/Info.svelte";
   import ModelCard from "../components/ModelCard.svelte";
   import Pick from "../components/Pick.svelte";
@@ -54,8 +55,12 @@
     }
   }
 
+  // The key being saved, whose Save says Saving with the rule along its
+  // foot until it is.
+  let savingKey = $state("");
   async function saveKey(k: KeyState) {
     refused[k.kind] = "";
+    savingKey = k.kind;
     try {
       await api.saveKey(k.kind, typed[k.kind] ?? "");
       typed[k.kind] = "";
@@ -63,6 +68,7 @@
       refused[k.kind] = errorText(err);
     }
     await readKeys();
+    savingKey = "";
   }
 
   async function removeKey(k: KeyState) {
@@ -315,7 +321,9 @@
         {#each keys as k (k.kind)}
           <div class="item">
             <span class="mark" class:ok={k.saved} aria-hidden="true">
-              {#if k.saved}<Icon name="check" />{:else}<span class="dot off"></span>{/if}
+              {#if k.saved}<Icon name="check" />{:else}<span
+                  class="dot off"
+                ></span>{/if}
             </span>
             <div class="words">
               <span class="head">{k.title}</span>
@@ -344,7 +352,9 @@
                 bind:value={typed[k.kind]}
                 onkeydown={(e) => e.key === "Enter" && saveKey(k)}
               />
-              <button class="act" disabled={!typed[k.kind]?.trim()} onclick={() => saveKey(k)}>Save</button>
+              <button class="act" disabled={!typed[k.kind]?.trim() || savingKey === k.kind} onclick={() => saveKey(k)}
+                >{savingKey === k.kind ? "Saving" : "Save"}<Rule on={savingKey === k.kind} /></button
+              >
             {/if}
           </div>
         {/each}
@@ -622,7 +632,7 @@
       </p>
       {#snippet actions()}
         <button onclick={() => (removingLog = false)}>Cancel</button>
-        <button class="danger" onclick={removeLog}>Remove them</button>
+        <button class="danger" onclick={removeLog}>Remove</button>
       {/snippet}
     </Confirm>
   {/if}
@@ -724,8 +734,6 @@
     width: 100%;
     margin-top: 6px;
     padding: 8px var(--control-pad);
-    border: var(--line-w) solid var(--line);
-    border-radius: var(--radius-s);
     background: var(--ink-0);
     color: var(--text);
     font: inherit;
@@ -741,8 +749,5 @@
   .logged:hover .report,
   .logged .report:focus-visible {
     opacity: 1;
-  }
-  .logged:hover .report:disabled {
-    opacity: var(--dimmed);
   }
 </style>

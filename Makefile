@@ -11,7 +11,7 @@
 #
 # The rest, for when you want one part of it:
 #
-#   make motion     the five ways the app shows work in hand, in a browser
+#   make motion     the controls and the marks of work in hand, in a browser
 #   make app        the macOS bundle, The Ether Times.app, which make run starts
 #   make install    the same, into /Applications, where it updates itself
 #   make update-key make the key updates are signed with, once, see

@@ -2,7 +2,7 @@
   // The card of one kind of model in the settings, the language model's
   // and the speech model's: the choice, with the mark before it and the
   // one line under it, Download beside it when the one chosen is not here,
-  // Cancel with the beam and the fill while it comes, and under it,
+  // Cancel with the rule filling along its foot while it comes, and under it,
   // folded, the models of this kind on this Mac with the room they take,
   // the way a pop-up in the Mac's own settings changes the rows beneath
   // it. Ported from the video app as it is, where the two were found drawn
@@ -15,7 +15,7 @@
   import type { ModelKind, ModelRow } from "../lib/api";
   import type { Install } from "../lib/install.svelte";
   import type { Line, ModelOption } from "../lib/standing";
-  import Busy from "./Busy.svelte";
+  import Rule from "./Rule.svelte";
   import Icon from "./Icon.svelte";
   import ModelList from "./ModelList.svelte";
   import Pick from "./Pick.svelte";
@@ -69,6 +69,7 @@
   // The models on this Mac are only about the room they take, so they
   // stay folded until somebody wants some of it back.
   let open = $state(false);
+
   const plural = (n: number) => `${n.toLocaleString("en")} ${n === 1 ? "model" : "models"}`;
 </script>
 
@@ -76,7 +77,7 @@
   <div class="item">
     <span class="mark {line.state}" aria-hidden="true">
       {#if line.state === "busy"}
-        <span class="dot busy"></span>
+        <span class="dot off"></span>
       {:else if line.state === "ok"}
         <Icon name="check" />
       {:else}
@@ -94,20 +95,20 @@
       >
     </div>
     {#if install.running}
-      <!-- The download carries the beam and the fill in the one control
-           that can do something about it. -->
       <button
         class="act"
         title="Stop the download. What has arrived stays, and Download carries on from it"
         disabled={install.cancelling}
         onclick={oncancel}
       >
-        <Busy fraction={install.fraction} />
         {install.cancelling ? "Cancelling" : "Cancel"}
+        <!-- The download is the rule along the foot of the one control
+             that can do something about it, filling as it comes in. -->
+        <Rule fraction={install.fraction} />
       </button>
     {:else if download}
       <button class="act" title={download.title} disabled={install.starting} onclick={download.onclick}
-        >{#if install.starting}<Busy />{/if}{install.starting ? "Starting" : "Download"}</button
+        >{install.starting ? "Starting" : "Download"}<Rule on={install.starting} /></button
       >
     {/if}
     <Pick

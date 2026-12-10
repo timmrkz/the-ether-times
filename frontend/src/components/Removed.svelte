@@ -1,16 +1,16 @@
 <script lang="ts">
-  import Busy from "./Busy.svelte";
+  import RunDown from "./RunDown.svelte";
   import Icon from "./Icon.svelte";
 
   // Something removed, in the place it had, saying so and offering itself
-  // back for drain seconds, in the one fill the app has, running
-  // down to nothing, see Busy. Then onend, and the place closes. A clip's
+  // back for drain seconds, with the rule along its foot running down
+  // to nothing, see RunDown. Then onend, and the place closes. A clip's
   // row in the clip list and a picture's tile in a report wear it, so the
   // two look the same. spent is how many seconds of the time had run when
   // it was drawn, and onresume says how many are left when it starts
-  // again, and onhold each time it stands still and runs on, see Busy.
+  // again, and onhold each time it stands still and runs on, see RunDown.
   // Given together, every Removed of that name tells one time, see
-  // Busy: a search's row and its cards are removed as one.
+  // RunDown: a search's row and its cards are removed as one.
   //
   // It takes the place of what was removed in one frame and stands still:
   // the fill running down is its one movement. It slid in from the side
@@ -40,12 +40,12 @@
   } = $props();
 </script>
 
-<div class="gone busyhost" class:filling={tile}>
+<div class="gone" class:filling={tile}>
   <Icon name="trash" />
   <span class="what">Removed</span>
   {#if !tile}<span class="grow"></span>{/if}
-  <button class="quiet back" onclick={() => onputback?.()}>Put it back</button>
-  <Busy {drain} {spent} {together} {onend} {onresume} {onhold} />
+  <button class="quiet back" title="Put it back where it was" onclick={() => onputback?.()}>Undo</button>
+  <RunDown {drain} {spent} {together} {onend} {onresume} {onhold} />
 </div>
 
 <style>
@@ -70,14 +70,6 @@
     gap: 6px;
     border-radius: var(--radius-s);
     overflow: hidden;
-  }
-
-  /* The fill that runs down wears the colour of what was taken away,
-     over the light app.css gives every control that holds a Busy. */
-  .gone.busyhost {
-    --lit: var(--err);
-    --wash-from: color-mix(in srgb, var(--err) 12%, transparent);
-    --wash-to: color-mix(in srgb, var(--err) 24%, transparent);
   }
 
   .gone .what {

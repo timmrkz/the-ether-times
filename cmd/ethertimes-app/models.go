@@ -218,6 +218,7 @@ func (d *downloads) start(kind, name string, fetch func(ctx context.Context, log
 // end is a download over: gone once its model is here, kept as stopped
 // or failed otherwise, so Settings says so where the download was.
 func (d *downloads) end(kind string, err error) {
+	var failed Download
 	d.mu.Lock()
 	delete(d.stop, kind)
 	d.items = slices.DeleteFunc(d.items, func(dl Download) bool {
@@ -232,9 +233,17 @@ func (d *downloads) end(kind string, err error) {
 			d.items[i].State = "stopped"
 		default:
 			d.items[i].State, d.items[i].Error = "failed", err.Error()
+			failed = d.items[i]
 		}
 	}
 	d.mu.Unlock()
+	// Settings says why where the download was, and the log keeps it too,
+	// so a report of a problem holds it. The download's own log goes to
+	// its row alone, see start.
+	if failed.State == "failed" {
+		theLog.line(zerolog.WarnLevel, "models").Str("model", failed.Name).
+			Str("error", failed.Error).Msg("a download failed")
+	}
 	if d.changed != nil {
 		d.changed()
 	}
