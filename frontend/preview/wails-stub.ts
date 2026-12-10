@@ -12,6 +12,7 @@
 //   ?pictures=N a report that starts with N pictures attached
 //   ?deaf       a microphone that hears nothing
 //   ?nosources  no sources added yet
+//   ?nostories  no stories yet on Today
 // and those of the updates, see below.
 import noticeList from "../../notices/notices.json";
 
@@ -219,25 +220,143 @@ const sourcesNow = () => ({
   sources: srcRows.map((r) => ({ ...r })),
 });
 const colListeners = new Set<(ev: unknown) => void>();
-let col: any = { running: false, stopping: false, done: 0, total: 0, found: 0, last: srcRows.length ? { at: at630(), sources: srcRows.length, found: 12, failed: 1, stopped: false, error: "" } : null };
+let col: any = { running: false, stopping: false, done: 0, total: 0, found: 0, stage: "", stage_done: 0, stage_total: 0, last: srcRows.length ? { at: at630(), sources: srcRows.length, found: 12, failed: 1, stopped: false, error: "", no_model: false, unfit: 0 } : null };
 const colSend = () => colListeners.forEach((fn) => fn({ data: { ...col } }));
 let colTimer: ReturnType<typeof setInterval> | undefined;
 function colStart() {
   if (col.running) return { ...col };
-  col = { running: true, stopping: false, done: 0, total: srcRows.length, found: 0, last: col.last };
+  col = { running: true, stopping: false, done: 0, total: srcRows.length, found: 0, stage: "", stage_done: 0, stage_total: 0, last: col.last };
   colSend();
+  // The sources one after another, then the stories judged and the
+  // simulations run, as collecting.go tells it.
   colTimer = setInterval(() => {
-    if (col.stopping || col.done >= col.total) {
+    const end = () => {
       clearInterval(colTimer);
-      col = { running: false, stopping: false, done: 0, total: 0, found: 0, last: { at: new Date().toISOString(), sources: col.done, found: col.found, failed: 0, stopped: col.stopping, error: "" } };
-    } else {
+      col = { running: false, stopping: false, done: 0, total: 0, found: 0, stage: "", stage_done: 0, stage_total: 0, last: { at: new Date().toISOString(), sources: srcRows.length, found: col.found, failed: 0, stopped: col.stopping, error: "", no_model: false, unfit: 0 } };
+    };
+    if (col.stopping) end();
+    else if (col.done < col.total) {
       const r = srcRows[col.done];
       r.checked = new Date().toISOString();
       col = { ...col, done: col.done + 1, found: col.found + (r.health === "good" ? 2 : 0) };
-    }
+    } else if (col.stage === "") col = { ...col, stage: "judge", stage_done: 0, stage_total: 4 };
+    else if (col.stage === "judge" && col.stage_done < col.stage_total) col = { ...col, stage_done: col.stage_done + 1 };
+    else if (col.stage === "judge") col = { ...col, stage: "simulate", stage_done: 0, stage_total: 8 };
+    else if (col.stage_done < col.stage_total) col = { ...col, stage_done: col.stage_done + 1 };
+    else end();
     colSend();
   }, 250);
   return { ...col };
+}
+
+// Today, the way internal/review tells it: stories in the brief, undecided
+// and left out, and every act undone and done again from a stack of what
+// was before it. The headlines are made up.
+type StubStory = { id: string; headline: string; section: string; sources: number; votes: number; state: string; update?: boolean; note: string; why: string };
+const SECTIONS = ["Protocol", "Layer 2", "DeFi and apps", "Security", "Governance and ecosystem", "Dates"];
+const SIMS = 8;
+const stubStories: StubStory[] = location.search.includes("nostories")
+  ? []
+  : [
+      ["Execution clients ship fork-ready releases", "Protocol", 4, 8],
+      ["Lending market pauses after an oracle misprices collateral", "Security", 3, 7],
+      ["Research post weighs shorter slots against validator load", "Protocol", 2, 6],
+      ["Two rollups cut fees after the blob change", "Layer 2", 3, 6],
+      ["DAO votes to hold part of its treasury in stablecoins", "Governance and ecosystem", 2, 6],
+      ["Devnet for the next fork goes live", "Protocol", 2, 7],
+      ["Client teams propose an earlier date for the next fork devnet", "Protocol", 4, 4],
+      ["Rollup turns on permissionless fault proofs on testnet", "Layer 2", 2, 3],
+      ["A wallet adds passkeys for new accounts", "DeFi and apps", 1, 1],
+      ["Validator count passes a new high", "Protocol", 2, 0],
+      ["A bridge publishes its audit", "Security", 1, 0],
+    ].map(([headline, section, sources, votes], i) => ({
+      id: `s${i + 1}`,
+      headline: headline as string,
+      section: section as string,
+      sources: sources as number,
+      votes: votes as number,
+      state: "",
+      update: i === 3,
+      note: "",
+      why: "Every node operator has to act before the fork, so it leads.",
+    }));
+let stubOrder = stubStories.filter((s) => s.votes / SIMS >= 0.7).map((s) => s.id);
+const stubDone: string[] = [];
+const stubUndone: string[] = [];
+const stubSnap = () => JSON.stringify({ stories: stubStories.map((s) => ({ ...s, note: undefined })), order: stubOrder });
+function stubRestore(snap: string) {
+  const v = JSON.parse(snap);
+  for (const s of v.stories) Object.assign(stubStories.find((o) => o.id === s.id)!, { ...s, note: stubStories.find((o) => o.id === s.id)!.note });
+  stubOrder = v.order;
+}
+const stubGroup = (s: StubStory) =>
+  s.state === "accept" || (s.state === "" && s.votes / SIMS >= 0.7) ? "brief" : s.state === "reject" || s.votes / SIMS < 0.3 ? "left out" : "undecided";
+const stubInOrder = () => [...stubOrder].sort((a, b) => SECTIONS.indexOf(stubById(a).section) - SECTIONS.indexOf(stubById(b).section));
+const stubById = (id: string) => {
+  const s = stubStories.find((o) => o.id === id);
+  if (!s) throw new Error(`there is no story ${id}`);
+  return s;
+};
+function stubRow(s: StubStory) {
+  const number = stubInOrder().indexOf(s.id) + 1;
+  return {
+    id: s.id,
+    headline: s.headline,
+    section: s.section,
+    sources: s.sources,
+    group: stubGroup(s),
+    number,
+    update: !!s.update,
+    covered: false,
+    status: `${s.section} · Picked by ${s.votes} of ${SIMS} editors${s.update ? " · Update" : ""}`,
+    accepted: s.state === "accept",
+    rejected: s.state === "reject",
+  };
+}
+const todayListeners = new Set<(ev: unknown) => void>();
+function todayNow() {
+  if (stubStories.length === 0) return { brief: "", date: "", in_brief: [], undecided: [], left_out: [], undo: false, redo: false };
+  const rows = stubStories.map(stubRow);
+  return {
+    brief: "2026-12-10",
+    date: "10 December 2026",
+    in_brief: stubInOrder().map((id) => stubRow(stubById(id))),
+    undecided: rows.filter((r) => r.group === "undecided").sort((a, b) => stubById(b.id).votes - stubById(a.id).votes),
+    left_out: rows.filter((r) => r.group === "left out"),
+    undo: stubDone.length > 0,
+    redo: stubUndone.length > 0,
+  };
+}
+function stubAct(change: () => void) {
+  const before = stubSnap();
+  change();
+  stubDone.push(before);
+  stubUndone.length = 0;
+  const t = todayNow();
+  todayListeners.forEach((fn) => fn({ data: t }));
+  return t;
+}
+function stubStep(from: string[], to: string[]) {
+  const snap = from.pop();
+  if (snap) {
+    to.push(stubSnap());
+    stubRestore(snap);
+  }
+  const t = todayNow();
+  todayListeners.forEach((fn) => fn({ data: t }));
+  return t;
+}
+function stubMove(id: string, by: number) {
+  const s = stubById(id);
+  const order = stubInOrder();
+  const same = order.filter((o) => stubById(o).section === s.section);
+  const at = same.indexOf(id);
+  if (at < 0) throw new Error("only a story in the brief moves");
+  const other = same[at + by];
+  if (!other) return;
+  const i = stubOrder.indexOf(id);
+  const j = stubOrder.indexOf(other);
+  [stubOrder[i], stubOrder[j]] = [stubOrder[j], stubOrder[i]];
 }
 
 const Answers = {
@@ -351,6 +470,59 @@ const Answers = {
         return { ...col };
       case "Collection":
         return { ...col };
+      case "Today":
+        return todayNow();
+      case "Story": {
+        const st = stubById(String(args[0]));
+        return {
+          ...stubRow(st),
+          why: st.why,
+          note: st.note,
+          items: Array.from({ length: st.sources }, (_, i) => ({
+            source: ["ethresear.ch", "@example_client", "EF blog", "ethereum/pm"][i % 4],
+            kind: "post",
+            author: "example",
+            at: at630(),
+            url: `https://example.org/${st.id}/${i}`,
+            title: `${st.headline}, as source ${i + 1} put it`,
+            text: "",
+          })),
+        };
+      }
+      case "Accept":
+        return stubAct(() => {
+          const st = stubById(String(args[0]));
+          st.state = "accept";
+          if (!stubOrder.includes(st.id)) stubOrder.push(st.id);
+        });
+      case "Reject":
+        return stubAct(() => {
+          const st = stubById(String(args[0]));
+          st.state = "reject";
+          stubOrder = stubOrder.filter((o) => o !== st.id);
+        });
+      case "Move":
+        return stubAct(() => stubMove(String(args[0]), Number(args[1])));
+      case "Place":
+        return stubAct(() => {
+          const id = String(args[0]);
+          stubOrder = stubOrder.filter((o) => o !== id);
+          const at = args[1] ? stubOrder.indexOf(String(args[1])) : stubOrder.length;
+          stubOrder.splice(at < 0 ? stubOrder.length : at, 0, id);
+        });
+      case "Note":
+        stubById(String(args[0])).note = String(args[1]);
+        return null;
+      case "NoteDone":
+        (window as any).__noted = ((window as any).__noted ?? 0) + 1;
+        return null;
+      case "UndoAct":
+        return stubStep(stubDone, stubUndone);
+      case "RedoAct":
+        return stubStep(stubUndone, stubDone);
+      case "OpenItem":
+        (window as any).__openedItem = [args[0], args[1]];
+        return null;
       case "Sources":
         return sourcesNow();
       case "AddSource": {
@@ -727,6 +899,10 @@ export const Events = {
     if (name === "collecting") {
       colListeners.add(fn);
       return () => colListeners.delete(fn);
+    }
+    if (name === "today") {
+      todayListeners.add(fn);
+      return () => todayListeners.delete(fn);
     }
     if (name === "updates") {
       updListeners.add(fn);

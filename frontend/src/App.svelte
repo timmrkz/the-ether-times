@@ -18,6 +18,7 @@
   import { typing } from "./lib/keys";
   import { briefDate } from "./lib/day";
   import { followTheme } from "./lib/theme";
+  import { today } from "./lib/today.svelte";
 
   // The sidebar is a rail until the pointer reaches it, and stays open when
   // it is pinned. Open, it lies over the workspace rather than pushing it,
@@ -228,10 +229,12 @@
     const tick = setInterval(() => (now = new Date()), 60_000);
     const noAcknowledgements = onAcknowledgements(() => nav.go({ name: "acknowledgements" }));
     // Undo and Redo in the Edit menu. A field being typed in answers them
-    // itself, or Cmd+Z in it would do nothing. The pages that save at once
-    // will take them over, see the spec's decision log.
+    // itself, or Cmd+Z in it would do nothing. Otherwise on Today they take
+    // back the last act on a story and do it again, as Z and Shift Z do,
+    // see the spec's decision log.
     const noUndo = onUndo((what) => {
       if (typing()) document.execCommand(what);
+      else if (nav.view.name === "today" && !shell.asking) void today.step(what);
     });
     // Bugs is lit while the report window is open, see bugs.go.
     const noReport = reporting.listen();

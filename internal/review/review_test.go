@@ -279,3 +279,28 @@ func TestActsFromSeveralGoroutines(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// The browser is handed only a web page's address, read from the brief:
+// an item whose address is a file, or no address at all, opens nothing.
+func TestOnlyAWebPageOpens(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, picked("a", "protocol"))
+	if u, err := r.ItemLink(brief, "a", 0); err != nil || u != "https://a.example/a" {
+		t.Errorf("ItemLink = %q, %v", u, err)
+	}
+	if _, err := r.ItemLink(brief, "a", 1); err == nil {
+		t.Error("an item the story does not have opened")
+	}
+	for _, bad := range []string{"file:///etc/passwd", "javascript:alert(1)", "https://", "ethertimes://x"} {
+		err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+			b.Items[0].URL = bad
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if u, err := r.ItemLink(brief, "a", 0); err == nil {
+			t.Errorf("%s opened as %q", bad, u)
+		}
+	}
+}

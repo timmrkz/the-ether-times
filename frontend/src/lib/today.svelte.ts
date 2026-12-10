@@ -1,0 +1,126 @@
+// Today as the window holds it: the stories as the Go side last told
+// them, on the today event and in the answer to every act, the story
+// open in the pane, and the rows an act took out of their group while
+// they still show where they were, see lib/today.ts.
+
+import { api, errorText, onToday, type StoryView, type Today } from "./api";
+import { after, gone, rowOf, still, type Gone } from "./today";
+import { toasts } from "./toast.svelte";
+
+export type Act = "accept" | "reject" | "up" | "down";
+
+class TodayState {
+  now = $state<Today | null>(null);
+  // The story open in the pane, and what the pane shows of it.
+  open = $state<string | null>(null);
+  story = $state<StoryView | null>(null);
+  // Whether Left out is unfolded.
+  leftOpen = $state(false);
+  gone = $state<Gone[]>([]);
+  // How many acts were made, so only the last one's row offers Undo.
+  acts = $state(0);
+
+  // A ticket on every read, so an answer older than one already shown is
+  // dropped, see the interface skill.
+  private asked = 0;
+  private storyAsked = 0;
+
+  constructor() {
+    if (typeof window === "undefined") return;
+    onToday((t) => this.take(t));
+    this.load();
+  }
+
+  load() {
+    const ticket = ++this.asked;
+    api
+      .today()
+      .then((t) => ticket === this.asked && this.take(t))
+      .catch(() => {});
+  }
+
+  // take shows Today as the Go side says it is, and the open story with
+  // it, since the votes or an act may have changed what its pane says.
+  take(t: Today) {
+    this.asked++;
+    const changed = this.now?.brief !== t.brief;
+    this.now = t;
+    this.gone = changed ? [] : still(t, this.gone);
+    if (changed) this.close();
+    else if (this.open) this.read(this.open);
+  }
+
+  // show opens a story in the pane, or the next one there.
+  show(id: string) {
+    if (id === this.open) return;
+    this.open = id;
+    this.story = null;
+    this.read(id);
+  }
+
+  close() {
+    this.open = null;
+    this.story = null;
+  }
+
+  private read(id: string) {
+    const ticket = ++this.storyAsked;
+    api
+      .story(id)
+      .then((s) => {
+        if (ticket === this.storyAsked && this.open === id) this.story = s;
+      })
+      .catch(() => {});
+  }
+
+  // act does an act on a story and shows Today as it is after it. A
+  // story that left its group keeps its place there for a moment, and
+  // the pane goes on to the story that took its place, as the list does,
+  // so the next is a key away.
+  async act(what: Act, id: string) {
+    const before = this.now;
+    if (!before || !rowOf(before, id)) return;
+    const n = ++this.acts;
+    try {
+      const t = await (what === "accept" ? api.accept(id) : what === "reject" ? api.reject(id) : api.move(id, what === "up" ? -1 : 1));
+      const g = gone(before, t, id, n);
+      if (g) {
+        this.gone = [...still(t, this.gone), g];
+        if (this.open === id) this.show(after(before, t, id));
+      }
+      this.take(t);
+    } catch (e) {
+      toasts.say("today", errorText(e), { report: true });
+    }
+  }
+
+  // place puts a story of the brief before another, or last for "",
+  // where a drag let go of it.
+  async place(id: string, before: string) {
+    this.acts++;
+    try {
+      this.take(await api.place(id, before));
+    } catch (e) {
+      toasts.say("today", errorText(e), { report: true });
+    }
+  }
+
+  // undo takes back the last act, and redo does the last one undone
+  // again.
+  async step(how: "undo" | "redo") {
+    if (!this.now?.[how]) return;
+    this.acts++;
+    try {
+      this.take(await (how === "undo" ? api.undoAct() : api.redoAct()));
+    } catch (e) {
+      toasts.say("today", errorText(e), { report: true });
+    }
+  }
+
+  // forget lets go of a row gone once its moment is over.
+  forget(g: Gone) {
+    this.gone = this.gone.filter((x) => x !== g);
+  }
+}
+
+export const today = new TodayState();

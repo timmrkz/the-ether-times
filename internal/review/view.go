@@ -2,6 +2,7 @@ package review
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"net/url"
 	"slices"
@@ -267,4 +268,23 @@ func (r *Review) Story(brief, id string) (Story, error) {
 	}
 	slices.SortStableFunc(out.Items, func(a, b Item) int { return a.At.Compare(b.At) })
 	return out, nil
+}
+
+// ItemLink is the address of item n of the story id, as the pane lists
+// them, for the browser to open. Only a web page's address is given: an
+// item's address came from outside, and the browser is never handed
+// another kind of link, like a file or an app's own.
+func (r *Review) ItemLink(brief, id string, n int) (string, error) {
+	s, err := r.Story(brief, id)
+	if err != nil {
+		return "", err
+	}
+	if n < 0 || n >= len(s.Items) {
+		return "", fmt.Errorf("the story has no item %d", n)
+	}
+	u, err := url.Parse(s.Items[n].URL)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return "", errors.New("the item has no web page to open")
+	}
+	return u.String(), nil
 }

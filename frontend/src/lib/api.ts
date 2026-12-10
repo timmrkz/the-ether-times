@@ -339,6 +339,7 @@ export const api = {
   move: (id: string, by: number) => call<Today>("Move", id, by),
   place: (id: string, before: string) => call<Today>("Place", id, before),
   note: (id: string, text: string) => call<void>("Note", id, text),
+  openItem: (id: string, n: number) => call<void>("OpenItem", id, n),
   noteDone: (id: string) => call<void>("NoteDone", id),
   undoAct: () => call<Today>("UndoAct"),
   redoAct: () => call<Today>("RedoAct"),

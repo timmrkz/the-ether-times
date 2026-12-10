@@ -156,3 +156,17 @@ func (s *EtherTimes) storiesChanged() {
 	}
 	todayEvent.to(s.tell, t)
 }
+
+// OpenItem opens item n of a story, as its pane lists them under
+// Sources, in the browser. The address is read from the brief, never
+// taken from the window, see review.ItemLink.
+func (s *EtherTimes) OpenItem(id string, n int) error {
+	u, err := s.review.ItemLink(s.current(), id, n)
+	if err != nil {
+		return err
+	}
+	if s.app == nil {
+		return errors.New("there is no app to open it from")
+	}
+	return s.app.Browser.OpenURL(u)
+}

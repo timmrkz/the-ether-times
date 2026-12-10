@@ -145,7 +145,7 @@ func (c *collecting) collect(ctx context.Context) CollectionEnd {
 	end := CollectionEnd{Sources: res.Sources, Found: res.Found, Failed: res.Failed, Stopped: res.Stopped}
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "collect").Err(err).Msg("what was collected could not be written")
-		end.Error = err.Error()
+		end.Error = "What was collected could not be saved. " + err.Error()
 	}
 	theLog.line(zerolog.InfoLevel, "collect").Int("sources", res.Sources).Int("found", res.Found).
 		Int("failed", res.Failed).Bool("stopped", res.Stopped).Int64("ms", time.Since(started).Milliseconds()).

@@ -86,6 +86,11 @@
     // and then it lined up with nothing. So it hangs on the left edge and
     // grows into the workspace, where there is room.
     hang = undefined,
+    // A list whose rows show what a story, an item or a note says, which
+    // the log never holds: the list lies over the app, outside the
+    // data-private round its trigger, so it says so itself, see
+    // docs/LOGGING.md.
+    private: secret = false,
   }: {
     // What is picked. It goes one way only, and nothing here ever writes
     // it back: what the trigger says is what the caller says is true, and
@@ -139,6 +144,7 @@
     fit?: boolean;
     search?: string;
     hang?: "left" | "right";
+    private?: boolean;
   } = $props();
 
   const edge = $derived((hang ?? align) === "right" ? "end" : "start");
@@ -303,6 +309,7 @@
     aria-label={label}
     {title}
     {id}
+    data-private={secret ? "" : undefined}
   >
     {#if face === "icon"}
       <Icon name={icon ?? picked?.icon ?? "pick"} />
@@ -375,7 +382,7 @@
         {#snippet child({ props, wrapperProps, open })}
           {#if open}
             <div {...wrapperProps}>
-              <div {...props} class="pick-list panel searching">
+              <div {...props} class="pick-list panel searching" data-private={secret ? "" : undefined}>
                 <Command.Root bind:value={lit} vimBindings={false} shouldFilter={false} {label}>
                   {#snippet child({ props: root })}
                     <div {...root} class="pick-command">
@@ -474,7 +481,7 @@
       {#snippet child({ props, wrapperProps, open })}
         {#if open}
           <div {...wrapperProps}>
-            <div {...props} class="pick-list panel">
+            <div {...props} class="pick-list panel" data-private={secret ? "" : undefined}>
               {#each options as option, i (option.value)}
                 {#if option.group && option.group !== options[i - 1]?.group}
                   <div class="pick-group" class:first={i === 0}>{option.group}</div>
