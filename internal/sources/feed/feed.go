@@ -8,8 +8,6 @@ package feed
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -45,7 +43,13 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		return sources.Result{Cursor: req.Source.Cursor, Unchanged: true}, nil
 	}
 	base, _ := url.Parse(req.Source.Address)
-	items, err := Parse(ans.Body, base, req.Since)
+	// A post with no date is news only once the feed was read before:
+	// on a first read it is as likely to be a year old as new.
+	undated := req.Since
+	if req.Source.Checked.IsZero() {
+		undated = time.Time{}
+	}
+	items, err := Parse(ans.Body, base, req.Since, undated)
 	if err != nil {
 		return sources.Result{}, err
 	}
@@ -62,12 +66,12 @@ var ErrNotAFeed = errors.New("this is not an RSS or Atom feed")
 type rss struct {
 	XMLName xml.Name `xml:"rss"`
 	Items   []struct {
-		Title       string `xml:"title"`
+		Title       rich   `xml:"title"`
 		Link        string `xml:"link"`
 		GUID        string `xml:"guid"`
 		PubDate     string `xml:"pubDate"`
-		Description string `xml:"description"`
-		Content     string `xml:"http://purl.org/rss/1.0/modules/content/ encoded"`
+		Description rich   `xml:"description"`
+		Content     rich   `xml:"http://purl.org/rss/1.0/modules/content/ encoded"`
 		Creator     string `xml:"http://purl.org/dc/elements/1.1/ creator"`
 		Author      string `xml:"author"`
 	} `xml:"channel>item"`
@@ -76,7 +80,7 @@ type rss struct {
 type atom struct {
 	XMLName xml.Name `xml:"http://www.w3.org/2005/Atom feed"`
 	Entries []struct {
-		Title string `xml:"title"`
+		Title rich `xml:"title"`
 		Links []struct {
 			Href string `xml:"href,attr"`
 			Rel  string `xml:"rel,attr"`
@@ -84,10 +88,30 @@ type atom struct {
 		ID        string `xml:"id"`
 		Updated   string `xml:"updated"`
 		Published string `xml:"published"`
-		Summary   string `xml:"summary"`
-		Content   string `xml:"content"`
+		Summary   rich   `xml:"summary"`
+		Content   rich   `xml:"content"`
 		Author    string `xml:"author>name"`
 	} `xml:"entry"`
+}
+
+// rich is a field that may hold HTML in three ways: escaped, as CDATA,
+// or as elements of its own, which Atom writes as type="xhtml" and some
+// RSS feeds write without escaping it. A plain string would keep only the
+// first two and lose the words of the third.
+type rich struct {
+	Type  string `xml:"type,attr"`
+	Chars string `xml:",chardata"`
+	Inner string `xml:",innerxml"`
+}
+
+// html is the field as HTML, whichever way it was written.
+func (r rich) html() string {
+	if r.Type == "xhtml" || strings.TrimSpace(r.Chars) == "" {
+		// The inner XML of escaped text is the text still escaped, which
+		// PlainHTML reads the same.
+		return r.Inner
+	}
+	return r.Chars
 }
 
 // entry is one post of either shape.
@@ -98,9 +122,10 @@ type entry struct {
 // Parse reads a feed, RSS or Atom, and gives its posts from since on as
 // items, each with its link made whole against base, the address of the
 // feed. A post with no link that leads to a page on the web is left out,
-// and so is one older than since. A post with no date it can read is
-// kept, dated since, since the feed has it now.
-func Parse(doc []byte, base *url.URL, since time.Time) ([]store.Item, error) {
+// and so is one older than since, and one with neither a title nor a
+// text. A post with no date it can read is dated undated, or left out
+// when undated is zero.
+func Parse(doc []byte, base *url.URL, since, undated time.Time) ([]store.Item, error) {
 	entries, err := entriesOf(doc)
 	if err != nil {
 		return nil, err
@@ -108,31 +133,45 @@ func Parse(doc []byte, base *url.URL, since time.Time) ([]store.Item, error) {
 	if len(entries) > MaxEntries {
 		entries = entries[:MaxEntries]
 	}
+	host := ""
+	if base != nil {
+		host = base.Host
+	}
 	var items []store.Item
 	for _, e := range entries {
-		link, ok := page(base, e.link)
+		link, ok := sources.Page(base, e.link)
 		if !ok {
 			continue
 		}
 		at, ok := date(e.date)
 		if !ok {
-			at = since
+			if undated.IsZero() {
+				continue
+			}
+			at = undated
 		}
 		if at.Before(since) {
 			continue
 		}
-		key := strings.TrimSpace(e.id)
-		if key == "" {
-			key = link
+		title := sources.PlainHTML(e.title, sources.MaxTitle)
+		text := sources.PlainHTML(e.text, sources.MaxText)
+		if title == "" && text == "" {
+			continue
 		}
-		sum := sha256.Sum256([]byte(key))
+		// A guid is often a short slug or a number, so it names a post
+		// only together with the feed's host. A post without one is
+		// named by its link, which is whole already.
+		id := sources.ItemID("feed", link)
+		if guid := strings.TrimSpace(e.id); guid != "" {
+			id = sources.ItemID("feed", host, guid)
+		}
 		items = append(items, store.Item{
-			ID:     "feed:" + hex.EncodeToString(sum[:12]),
-			Author: sources.Plain(e.author, sources.MaxTitle),
+			ID:     id,
+			Author: sources.Author(e.author),
 			At:     at.UTC(),
 			URL:    link,
-			Title:  sources.PlainHTML(e.title, sources.MaxTitle),
-			Text:   sources.PlainHTML(e.text, sources.MaxText),
+			Title:  title,
+			Text:   text,
 			Kind:   "article",
 		})
 	}
@@ -152,15 +191,15 @@ func entriesOf(doc []byte) ([]entry, error) {
 		}
 		out := make([]entry, 0, len(f.Items))
 		for _, it := range f.Items {
-			text := it.Content
+			text := it.Content.html()
 			if strings.TrimSpace(text) == "" {
-				text = it.Description
+				text = it.Description.html()
 			}
 			author := it.Creator
 			if author == "" {
 				author = it.Author
 			}
-			out = append(out, entry{id: it.GUID, title: it.Title, link: it.Link, date: it.PubDate, text: text, author: author})
+			out = append(out, entry{id: it.GUID, title: it.Title.html(), link: it.Link, date: it.PubDate, text: text, author: author})
 		}
 		return out, nil
 	case xml.Name{Space: "http://www.w3.org/2005/Atom", Local: "feed"}:
@@ -181,11 +220,11 @@ func entriesOf(doc []byte) ([]entry, error) {
 			if d == "" {
 				d = e.Updated
 			}
-			text := e.Content
+			text := e.Content.html()
 			if strings.TrimSpace(text) == "" {
-				text = e.Summary
+				text = e.Summary.html()
 			}
-			out = append(out, entry{id: e.ID, title: e.Title, link: link, date: d, text: text, author: e.Author})
+			out = append(out, entry{id: e.ID, title: e.Title.html(), link: link, date: d, text: text, author: e.Author})
 		}
 		return out, nil
 	}
@@ -241,39 +280,44 @@ func decoder(doc []byte) *xml.Decoder {
 	return d
 }
 
-// page is a post's link made whole against the feed's own address, when
-// it leads to a page on the web, http or https, and nothing else: never
-// javascript:, data: or a file.
-func page(base *url.URL, link string) (string, bool) {
-	link = strings.TrimSpace(link)
-	if link == "" {
-		return "", false
-	}
-	u, err := url.Parse(link)
-	if err != nil {
-		return "", false
-	}
-	if base != nil {
-		u = base.ResolveReference(u)
-	}
-	if (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil {
-		return "", false
-	}
-	return u.String(), true
+// The ways feeds write a date: RFC 822 in RSS, with and without the day,
+// the seconds and the century, and RFC 3339 in Atom, with a space in
+// place of the T in some. A zone is always an offset by the time it is
+// parsed, see zoned, so the Mac's own zone never decides what it means.
+var layouts = []string{
+	time.RFC1123Z, time.RFC3339, time.RFC3339Nano,
+	"Mon, 2 Jan 2006 15:04:05 -0700", "2 Jan 2006 15:04:05 -0700",
+	"Mon, 2 Jan 2006 15:04 -0700", "2 Jan 2006 15:04 -0700",
+	"Mon, 2 Jan 06 15:04:05 -0700", "2 Jan 06 15:04:05 -0700",
+	"Mon, 2 Jan 06 15:04 -0700", "2 Jan 06 15:04 -0700",
+	"2006-01-02T15:04:05", "2006-01-02 15:04:05", "2006-01-02 15:04:05Z07:00",
+	"2006-01-02",
 }
 
-// The ways feeds write a date: RFC 822 in RSS, with and without the day
-// and the seconds, and RFC 3339 in Atom.
-var layouts = []string{
-	time.RFC1123Z, time.RFC1123, time.RFC3339, time.RFC3339Nano,
-	"Mon, 2 Jan 2006 15:04:05 -0700", "Mon, 2 Jan 2006 15:04:05 MST",
-	"2 Jan 2006 15:04:05 -0700", "2 Jan 2006 15:04:05 MST",
-	"Mon, 02 Jan 2006 15:04 -0700", "Mon, 2 Jan 2006 15:04 MST",
-	"2006-01-02T15:04:05", "2006-01-02",
+// zones are the names RFC 822 gives a zone, as offsets. Go reads a name
+// it does not know as UTC and one it does through the Mac's own zone, so
+// PST would be read as UTC in Berlin and placed 8 hours early.
+var zones = map[string]string{
+	"UT": "+0000", "GMT": "+0000", "UTC": "+0000", "Z": "+0000",
+	"EST": "-0500", "EDT": "-0400", "CST": "-0600", "CDT": "-0500",
+	"MST": "-0700", "MDT": "-0600", "PST": "-0800", "PDT": "-0700",
+	"CET": "+0100", "CEST": "+0200",
+}
+
+// zoned is s with a zone name at its end written as its offset.
+func zoned(s string) string {
+	cut := strings.LastIndexByte(s, ' ')
+	if cut < 0 {
+		return s
+	}
+	if off, ok := zones[strings.ToUpper(s[cut+1:])]; ok {
+		return s[:cut+1] + off
+	}
+	return s
 }
 
 func date(s string) (time.Time, bool) {
-	s = strings.TrimSpace(s)
+	s = zoned(strings.Join(strings.Fields(s), " "))
 	for _, l := range layouts {
 		if t, err := time.Parse(l, s); err == nil {
 			return t, true

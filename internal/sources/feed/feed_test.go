@@ -3,6 +3,8 @@ package feed
 import (
 	"context"
 	"embed"
+	"fmt"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -154,7 +156,7 @@ func TestAFeedWithoutAnETagIsReadWholeEachTime(t *testing.T) {
 func TestParse(t *testing.T) {
 	base, _ := url.Parse("https://example.org/feed.xml")
 	t.Run("Atom", func(t *testing.T) {
-		items, err := Parse(fixture(t, "releases.atom"), base, since)
+		items, err := Parse(fixture(t, "releases.atom"), base, since, since)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -168,7 +170,7 @@ func TestParse(t *testing.T) {
 		}
 	})
 	t.Run("Latin-1", func(t *testing.T) {
-		items, err := Parse(fixture(t, "latin1.rss"), base, since)
+		items, err := Parse(fixture(t, "latin1.rss"), base, since, since)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -177,20 +179,20 @@ func TestParse(t *testing.T) {
 		}
 	})
 	t.Run("the same post has the same ID every time", func(t *testing.T) {
-		a, _ := Parse(fixture(t, "ef-blog.rss"), base, since)
-		b, _ := Parse(fixture(t, "ef-blog.rss"), base, since)
+		a, _ := Parse(fixture(t, "ef-blog.rss"), base, since, since)
+		b, _ := Parse(fixture(t, "ef-blog.rss"), base, since, since)
 		if a[0].ID != b[0].ID || a[0].ID == a[1].ID || !strings.HasPrefix(a[0].ID, "feed:") {
 			t.Errorf("IDs %q, %q and %q", a[0].ID, b[0].ID, a[1].ID)
 		}
 	})
 	t.Run("a page that is no feed", func(t *testing.T) {
-		if _, err := Parse([]byte("<!doctype html><html><body>Hello</body></html>"), base, since); err == nil {
+		if _, err := Parse([]byte("<!doctype html><html><body>Hello</body></html>"), base, since, since); err == nil {
 			t.Error("an HTML page was read as a feed")
 		}
 	})
 	t.Run("an encoding the app does not read", func(t *testing.T) {
 		doc := `<?xml version="1.0" encoding="KOI8-R"?><rss><channel><item><title>x</title><link>https://a.b/c</link></item></channel></rss>`
-		if _, err := Parse([]byte(doc), base, since); err == nil {
+		if _, err := Parse([]byte(doc), base, since, since); err == nil {
 			t.Error("a feed in KOI8-R was read")
 		}
 	})
@@ -218,7 +220,7 @@ func FuzzParse(f *testing.F) {
 	}
 	base, _ := url.Parse("https://example.org/feed.xml")
 	f.Fuzz(func(t *testing.T, doc []byte) {
-		items, err := Parse(doc, base, since)
+		items, err := Parse(doc, base, since, since)
 		if err != nil {
 			return
 		}
@@ -227,7 +229,7 @@ func FuzzParse(f *testing.F) {
 		}
 		for _, it := range items {
 			u, err := url.Parse(it.URL)
-			if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || len(it.URL) > sources.MaxLink {
 				t.Fatalf("link %q is no page on the web", it.URL)
 			}
 			for _, s := range []string{it.Title, it.Text, it.Author} {
@@ -241,6 +243,166 @@ func FuzzParse(f *testing.F) {
 			if it.At.Before(since) {
 				t.Fatalf("an item from %v, before the window", it.At)
 			}
+			if it.Title == "" && it.Text == "" {
+				t.Fatal("an item with neither a title nor a text")
+			}
 		}
 	})
+}
+
+// rss is a feed of the items given, each written as the inside of an
+// <item>, and atomFeed the same for Atom's <entry>.
+func rssOf(items ...string) []byte {
+	return []byte(`<?xml version="1.0"?><rss version="2.0"><channel><title>t</title><item>` +
+		strings.Join(items, "</item><item>") + `</item></channel></rss>`)
+}
+
+func atomOf(entries ...string) []byte {
+	return []byte(`<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>t</title><entry>` +
+		strings.Join(entries, "</entry><entry>") + `</entry></feed>`)
+}
+
+// One rule of Parse a case, each made to fail when the rule is taken out.
+func TestEveryRuleOfParse(t *testing.T) {
+	base, _ := url.Parse("https://blog.example.org/feed.xml")
+	other, _ := url.Parse("https://news.example.com/rss")
+	dated := "<pubDate>Tue, 08 Dec 2026 14:00:00 +0000</pubDate>"
+	one := func(t *testing.T, doc []byte) store.Item {
+		t.Helper()
+		items, err := Parse(doc, base, since, since)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(items) != 1 {
+			t.Fatalf("%d items, want 1", len(items))
+		}
+		return items[0]
+	}
+
+	t.Run("a post whose link changes keeps the ID its guid gives", func(t *testing.T) {
+		a := one(t, rssOf("<title>A</title><guid>post-7</guid><link>https://blog.example.org/a</link>"+dated))
+		b := one(t, rssOf("<title>A</title><guid>post-7</guid><link>https://blog.example.org/a?utm=x</link>"+dated))
+		if a.ID != b.ID {
+			t.Errorf("IDs %q and %q: the same guid is the same post", a.ID, b.ID)
+		}
+	})
+	t.Run("the same short guid in two feeds is two posts", func(t *testing.T) {
+		doc := rssOf("<title>A</title><guid>42</guid><link>https://x.org/a</link>" + dated)
+		a, _ := Parse(doc, base, since, since)
+		b, _ := Parse(doc, other, since, since)
+		if len(a) != 1 || len(b) != 1 || a[0].ID == b[0].ID {
+			t.Errorf("items %+v and %+v: want two IDs", a, b)
+		}
+	})
+	t.Run("a post without a guid is named by its link", func(t *testing.T) {
+		a := one(t, rssOf("<title>A</title><link>https://blog.example.org/a</link>"+dated))
+		b := one(t, rssOf("<title>B</title><link>https://blog.example.org/b</link>"+dated))
+		if a.ID == b.ID {
+			t.Errorf("two links gave one ID %q", a.ID)
+		}
+	})
+	t.Run("Atom's alternate link, not its enclosure", func(t *testing.T) {
+		it := one(t, atomOf(`<title>A</title><id>x</id><updated>2026-12-08T10:00:00Z</updated>`+
+			`<link rel="enclosure" href="https://cdn.example.org/a.mp3"/><link rel="alternate" href="https://blog.example.org/a"/>`))
+		if it.URL != "https://blog.example.org/a" {
+			t.Errorf("link %q, want the alternate one", it.URL)
+		}
+	})
+	t.Run("Atom's published, not when it was last updated", func(t *testing.T) {
+		it := one(t, atomOf(`<title>A</title><id>x</id><link href="https://blog.example.org/a"/>`+
+			`<published>2026-12-02T10:00:00Z</published><updated>2026-12-08T10:00:00Z</updated>`))
+		if !it.At.Equal(time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)) {
+			t.Errorf("at %v, want when it was published", it.At)
+		}
+	})
+	t.Run("at most MaxEntries posts", func(t *testing.T) {
+		var entries []string
+		for i := range MaxEntries + 5 {
+			entries = append(entries, fmt.Sprintf("<title>%d</title><link>https://blog.example.org/%d</link>%s", i, i, dated))
+		}
+		items, err := Parse(rssOf(entries...), base, since, since)
+		if err != nil || len(items) != MaxEntries {
+			t.Errorf("%d items, %v: want %d", len(items), err, MaxEntries)
+		}
+	})
+	t.Run("an undated post is dated as asked, or left out on a first read", func(t *testing.T) {
+		doc := rssOf("<title>A</title><link>https://blog.example.org/a</link>")
+		later := since.Add(time.Hour)
+		items, _ := Parse(doc, base, since, later)
+		if len(items) != 1 || !items[0].At.Equal(later) {
+			t.Errorf("items %+v: want one dated %v", items, later)
+		}
+		if items, _ := Parse(doc, base, since, time.Time{}); len(items) != 0 {
+			t.Errorf("items %+v on a first read: an undated post may be a year old", items)
+		}
+	})
+	t.Run("a post with neither a title nor a text is left out", func(t *testing.T) {
+		items, _ := Parse(rssOf("<title> </title><link>https://blog.example.org/a</link>"+dated), base, since, since)
+		if len(items) != 0 {
+			t.Errorf("items %+v", items)
+		}
+	})
+	t.Run("Atom's xhtml title and content", func(t *testing.T) {
+		it := one(t, atomOf(`<title type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml">Fusaka <b>ships</b></div></title>`+
+			`<id>x</id><link href="https://blog.example.org/a"/><updated>2026-12-08T10:00:00Z</updated>`+
+			`<content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>It is <em>live</em>.</p></div></content>`))
+		if it.Title != "Fusaka ships" || it.Text != "It is live." {
+			t.Errorf("title %q, text %q", it.Title, it.Text)
+		}
+	})
+	t.Run("an RSS description written as tags", func(t *testing.T) {
+		it := one(t, rssOf("<title>A</title><link>https://blog.example.org/a</link>"+dated+"<description><p>Blob <b>fees</b> fell.</p></description>"))
+		if it.Text != "Blob fees fell." {
+			t.Errorf("text %q", it.Text)
+		}
+	})
+	t.Run("an author's email address is left out", func(t *testing.T) {
+		for author, want := range map[string]string{
+			"alice@example.org (Alice)": "Alice",
+			"Alice <alice@example.org>": "Alice",
+			"alice@example.org":         "",
+			"EF Protocol Support":       "EF Protocol Support",
+		} {
+			it := one(t, rssOf("<title>A</title><link>https://blog.example.org/a</link>"+dated+"<author>"+html.EscapeString(author)+"</author>"))
+			if it.Author != want {
+				t.Errorf("author %q gave %q, want %q", author, it.Author, want)
+			}
+		}
+	})
+	t.Run("a link too long is no page", func(t *testing.T) {
+		long := "https://blog.example.org/" + strings.Repeat("a", sources.MaxLink)
+		items, _ := Parse(rssOf("<title>A</title><link>"+long+"</link>"+dated), base, since, since)
+		if len(items) != 0 {
+			t.Errorf("a link of %d bytes was kept", len(long))
+		}
+	})
+}
+
+// Dates as feeds write them, each read as the moment it names whatever
+// zone the machine is in.
+func TestDates(t *testing.T) {
+	at := time.Date(2026, 12, 8, 14, 0, 0, 0, time.UTC)
+	for s, want := range map[string]time.Time{
+		"Tue, 08 Dec 2026 14:00:00 +0000": at,
+		"Tue, 08 Dec 2026 14:00:00 GMT":   at,
+		"Tue, 08 Dec 2026 14:00:00 UT":    at,
+		"Tue, 08 Dec 2026 06:00:00 PST":   at,
+		"Tue, 08 Dec 2026 09:00:00 EST":   at,
+		"Tue, 08 Dec 2026 15:00:00 CET":   at,
+		"8 Dec 2026 14:00:00 +0000":       at,
+		"Tue, 08 Dec 26 14:00:00 GMT":     at,
+		"Tue, 08 Dec 2026 14:00 GMT":      at,
+		"2026-12-08T14:00:00Z":            at,
+		"2026-12-08T15:00:00+01:00":       at,
+		"2026-12-08 14:00:00":             at,
+		"2026-12-08":                      time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC),
+	} {
+		got, ok := date(s)
+		if !ok || !got.Equal(want) {
+			t.Errorf("%q read as %v, %v: want %v", s, got, ok, want)
+		}
+	}
+	if _, ok := date("next Tuesday"); ok {
+		t.Error("words were read as a date")
+	}
 }
