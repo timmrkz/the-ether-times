@@ -165,3 +165,41 @@ func TestASourceIsAddedOnce(t *testing.T) {
 		t.Fatalf("words alone: %v", err)
 	}
 }
+
+// A source removed and added again comes back as it was, with its
+// cursor, rather than a second time.
+func TestASourceRemovedAndAddedAgainComesBack(t *testing.T) {
+	st, _ := open(t)
+	src, err := kinds.Add(context.Background(), nil, st, "@a", start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = st.Update(func(d *store.Data) error {
+		d.Source(src.ID).Cursor = `{"user":"1"}`
+		_, err := d.RemoveSource(src.ID)
+		return err
+	})
+	back, err := kinds.Add(context.Background(), nil, st, "@a", start.Add(time.Hour))
+	if err != nil || back.ID != src.ID || back.State != store.Active || back.Cursor != `{"user":"1"}` || !back.Added.Equal(start) {
+		t.Fatalf("added again: %+v, %v", back, err)
+	}
+	st.Read(func(d *store.Data) {
+		if len(d.Sources) != 1 {
+			t.Fatalf("the sources are %+v", d.Sources)
+		}
+	})
+}
+
+// Replies are let in on an X account and on nothing without replies.
+func TestRepliesAreLetInOnlyWhereThereAreSome(t *testing.T) {
+	st, _ := open(t)
+	acct, _ := kinds.Add(context.Background(), nil, st, "@a", start)
+	repo, _ := kinds.Add(context.Background(), nil, st, "github.com/ethereum/pm", start)
+	before, after, err := kinds.SetReplies(st, acct.ID, true)
+	if err != nil || before.Replies || !after.Replies || !source(st, acct.ID).Replies {
+		t.Fatalf("replies on the account: %v, %v, %v", before.Replies, after.Replies, err)
+	}
+	if _, _, err := kinds.SetReplies(st, repo.ID, true); err == nil {
+		t.Fatal("a repository let its replies in")
+	}
+}

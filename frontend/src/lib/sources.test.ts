@@ -12,6 +12,7 @@ const row = (r: Partial<SourceRow>): SourceRow => ({
   health: "good",
   says: "OK",
   why: "",
+  look: false,
   replies: null,
   checked: null,
   items: 0,
@@ -35,26 +36,24 @@ describe("Sources", () => {
     expect(lastCollected(null, now)).toBe("—");
   });
 
-  // Failing lists what needs a look, failed, empty or waiting for a key,
-  // so a source that failed once is there as Today says, and the field
-  // narrows any tab to the sources whose name, kind or address holds
-  // what was typed.
+  // Failing lists the rows Go marks for a look, Suggested the suggested
+  // ones, and the field narrows any tab to the sources whose name, kind
+  // or address holds what was typed. The tabs count what Go counted.
   test("shows the rows of a tab that hold what was typed", () => {
     const rows = [
-      row({ id: 1, name: "@a", health: "good" }),
-      row({ id: 2, name: "ethresear.ch", kind: "Forum", address: "https://ethresear.ch", health: "bad" }),
-      row({ id: 3, name: "EF blog", kind: "Feed", health: "warn" }),
-      row({ id: 4, name: "@new", health: "new" }),
-      row({ id: 5, name: "@s", state: "suggested", health: "warn" }),
-      row({ id: 6, name: "@nokey", health: "wait" }),
+      row({ id: 1, name: "@a" }),
+      row({ id: 2, name: "ethresear.ch", kind: "Forum", address: "https://ethresear.ch", health: "bad", look: true }),
+      row({ id: 3, name: "EF blog", kind: "Feed", health: "warn", look: true }),
+      row({ id: 4, name: "@s", state: "suggested", health: "warn" }),
     ];
     const ids = (rs: SourceRow[]) => rs.map((r) => r.id);
-    expect(ids(shown(rows, "all", ""))).toEqual([1, 2, 3, 4, 5, 6]);
-    expect(ids(shown(rows, "failing", ""))).toEqual([2, 3, 6]);
-    expect(ids(shown(rows, "suggested", ""))).toEqual([5]);
+    expect(ids(shown(rows, "all", ""))).toEqual([1, 2, 3, 4]);
+    expect(ids(shown(rows, "failing", ""))).toEqual([2, 3]);
+    expect(ids(shown(rows, "suggested", ""))).toEqual([4]);
     expect(ids(shown(rows, "all", " FORUM "))).toEqual([2]);
     expect(ids(shown(rows, "failing", "blog"))).toEqual([3]);
-    expect(counts(rows)).toEqual({ all: 6, suggested: 1, failing: 3 });
+    const page = { spent: 0, budget: 0, on_course: 0, read: 3, healthy: 1, failing: 1, empty: 1, look: 2, suggested: 1, sources: rows };
+    expect(counts(page)).toEqual({ all: 4, suggested: 1, failing: 2 });
   });
 
   test("says the three numbers on top as the mockup does", () => {
@@ -62,9 +61,11 @@ describe("Sources", () => {
       spent: 13_400_000,
       budget: 50_000_000,
       on_course: 46_300_000,
+      read: 2,
       healthy: 1,
       failing: 1,
       empty: 0,
+      look: 1,
       suggested: 0,
       sources: [row({}), row({ health: "bad" }), row({ state: "suggested" })],
     };

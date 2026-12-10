@@ -277,11 +277,8 @@ type EtherTimes struct {
 	installLanguage func(m *engine.Machine, ctx context.Context, log *runlog.Log, model engine.LanguageModel, dir string) error
 	// clipboard stands in for the system's in tests, see copyText.
 	clipboard func(string) bool
-	// collecting runs the collections, see collecting.go, and removed
-	// keeps the sources removed while the app runs, so Put it back can
-	// bring one back whole, see sources.go.
+	// collecting runs the collections, see collecting.go.
 	collecting collecting
-	removed    removedSources
 	// kinds is the table of the kinds of source, see collect.Readers.
 	kinds collect.Kinds
 }

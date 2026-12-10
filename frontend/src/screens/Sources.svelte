@@ -59,7 +59,7 @@
     for (const g of [...gone].sort((a, b) => a.at - b.at)) list.splice(Math.min(g.at, list.length), 0, g.row);
     return list;
   });
-  const tabs = $derived(counts(page?.sources ?? []));
+  const tabs = $derived(page ? counts(page) : { all: 0, suggested: 0, failing: 0 });
   const isGone = (id: number) => gone.some((g) => g.row.id === id);
   // A removed row stays in whatever tab and search it was removed from.
   const visible = $derived(rows.filter((r) => isGone(r.id) || shown([r], sourcesShow.tab, typed).length > 0));

@@ -25,39 +25,32 @@ const whole = (micros: number) => `$${Math.round(micros / 1_000_000)}`;
 
 export type Tab = "all" | "suggested" | "failing";
 
-// A source that needs a look: it failed, it is quiet for too long, or it
-// waits for a key or a budget.
-const needsLook = (r: SourceRow) => r.health === "bad" || r.health === "warn" || r.health === "wait";
-
 // The rows of a tab whose name, kind or address holds what was typed.
+// Which source is under Failing or Suggested is Go's to say, look and
+// state, so this only filters.
 export function shown(rows: SourceRow[], tab: Tab, typed: string): SourceRow[] {
   const q = typed.trim().toLowerCase();
   return rows.filter(
     (r) =>
-      (tab === "all" || (tab === "suggested" ? r.state === "suggested" : r.state !== "suggested" && needsLook(r))) &&
+      (tab === "all" || (tab === "suggested" ? r.state === "suggested" : r.look)) &&
       (!q || r.name.toLowerCase().includes(q) || r.kind.toLowerCase().includes(q) || r.address.toLowerCase().includes(q)),
   );
 }
 
-// How many rows each tab has, as its count says.
-export function counts(rows: SourceRow[]): Record<Tab, number> {
-  return {
-    all: rows.length,
-    suggested: rows.filter((r) => r.state === "suggested").length,
-    failing: rows.filter((r) => r.state !== "suggested" && needsLook(r)).length,
-  };
+// How many rows each tab has, as Go counted them.
+export function counts(p: SourcesPage): Record<Tab, number> {
+  return { all: p.sources.length, suggested: p.suggested, failing: p.look };
 }
 
 // The three numbers on top, each with its line.
 export function stats(p: SourcesPage): { label: string; value: string; sub: string }[] {
-  const read = p.sources.filter((r) => r.state !== "suggested").length;
   return [
     {
       label: "Cost this month",
       value: dollars(p.spent),
       sub: `of ${whole(p.budget)} · on course for ${whole(p.on_course)}`,
     },
-    { label: "Healthy", value: `${p.healthy} of ${read}`, sub: `${p.failing} failing · ${p.empty} empty` },
+    { label: "Healthy", value: `${p.healthy} of ${p.read}`, sub: `${p.failing} failing · ${p.empty} empty` },
     { label: "Suggested", value: String(p.suggested), sub: "to accept or dismiss" },
   ];
 }

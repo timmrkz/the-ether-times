@@ -546,3 +546,35 @@ func BenchmarkSourceCounts(b *testing.B) {
 		}
 	}
 }
+
+// A removed source is neither listed nor read, and put back it is where
+// it was, in the state it had. What needs a look is counted once, by
+// the one rule Sources and Today share.
+func TestRemovedSourcesAndTheTally(t *testing.T) {
+	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	d := &Data{Sources: []*Source{
+		{ID: 1, State: Active, Added: now},
+		{ID: 2, State: Probation, Added: now},
+		{ID: 3, State: Suggested, Added: now},
+		{ID: 4, State: Active, Added: now, Errors: 1, Health: []Collection{{At: now, Error: "500"}}},
+		{ID: 5, State: Active, Added: now, Health: []Collection{{At: now, Skipped: "No key in Settings"}}},
+		{ID: 6, State: Active, Added: now.Add(-20 * 24 * time.Hour), Health: []Collection{{At: now}}},
+	}}
+	d.Sources[0].Collected(Collection{At: now, Found: 1})
+	if _, err := d.RemoveSource(2); err != nil {
+		t.Fatal(err)
+	}
+	if src := d.Source(2); src.State != Removed || src.Due() || src.NeedsLook(now) || len(d.Listed()) != 5 {
+		t.Fatalf("removed: %+v, listed %d", src, len(d.Listed()))
+	}
+	want := Tally{Listed: 5, Read: 4, Healthy: 1, Failing: 1, Empty: 1, Waiting: 1, Look: 3, Suggested: 1}
+	if got := d.Tally(now); got != want {
+		t.Fatalf("tally %+v, want %+v", got, want)
+	}
+	if src, err := d.PutBackSource(2); err != nil || src.State != Probation || d.Sources[1].ID != 2 {
+		t.Fatalf("put back: %+v, %v", src, err)
+	}
+	if _, err := d.PutBackSource(2); err == nil {
+		t.Fatal("a source was put back twice")
+	}
+}

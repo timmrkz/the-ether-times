@@ -30,6 +30,10 @@ const (
 	Active    SourceState = "active"
 	Retired   SourceState = "retired"
 	Paused    SourceState = "paused"
+	// Removed is a source Tim removed. It is kept, with its cursor and
+	// its health, but neither read nor listed, so Put it back, or adding
+	// it again, brings it back as it was.
+	Removed SourceState = "removed"
 )
 
 // Source is one place collections read from: an X account, a forum, a
@@ -55,6 +59,9 @@ type Source struct {
 	Health []Collection `json:"health,omitempty"`
 	// Found is when it last gave an item that was new.
 	Found time.Time `json:"found,omitzero"`
+	// Was is the state a removed source had, which putting it back gives
+	// it again.
+	Was SourceState `json:"was,omitempty"`
 	// Spent is what it cost this month, for a source of a paid API.
 	Spent Spend `json:"spent,omitzero"`
 	// Replies lets an X account's replies in, for an account that
@@ -170,4 +177,105 @@ func (s Source) HealthAt(now time.Time) (state, words, why string) {
 // one is not read.
 func (s Source) Due() bool {
 	return s.State == Active || s.State == Probation
+}
+
+// NeedsLook says Tim should look at the source at now: it failed, it is
+// empty, or it waits for a key or a budget. Sources lists it under
+// Failing, and the source Today says failed is one of them.
+func (s Source) NeedsLook(now time.Time) bool {
+	if s.State == Suggested || s.State == Removed {
+		return false
+	}
+	switch state, _, _ := s.HealthAt(now); state {
+	case HealthFailed, HealthEmpty, HealthWaiting:
+		return true
+	}
+	return false
+}
+
+// Tally is how the listed sources stand at one moment, the numbers on
+// top of Sources and the counts of its tabs.
+type Tally struct {
+	// Listed is every source Sources lists, Read the ones collections
+	// read or will read, that is all but the suggested ones.
+	Listed, Read int
+	// Healthy, Failing, Empty and Waiting count the read sources by their
+	// health, Look the ones that need a look, see NeedsLook.
+	Healthy, Failing, Empty, Waiting, Look int
+	Suggested                              int
+}
+
+// Listed is every source Sources lists, in the order they were added:
+// all but the removed ones.
+func (d *Data) Listed() []*Source {
+	out := make([]*Source, 0, len(d.Sources))
+	for _, src := range d.Sources {
+		if src.State != Removed {
+			out = append(out, src)
+		}
+	}
+	return out
+}
+
+// Tally counts the listed sources by how they stand at now.
+func (d *Data) Tally(now time.Time) Tally {
+	var t Tally
+	for _, src := range d.Listed() {
+		t.Listed++
+		if src.State == Suggested {
+			t.Suggested++
+			continue
+		}
+		t.Read++
+		if src.NeedsLook(now) {
+			t.Look++
+		}
+		switch state, _, _ := src.HealthAt(now); state {
+		case HealthGood:
+			t.Healthy++
+		case HealthFailed:
+			t.Failing++
+		case HealthEmpty:
+			t.Empty++
+		case HealthWaiting:
+			t.Waiting++
+		}
+	}
+	return t
+}
+
+// Source is the source id, nil when there is none.
+func (d *Data) Source(id int64) *Source {
+	for _, src := range d.Sources {
+		if src.ID == id {
+			return src
+		}
+	}
+	return nil
+}
+
+// RemoveSource removes a listed source and gives it as it was. The next
+// collection leaves it out.
+func (d *Data) RemoveSource(id int64) (Source, error) {
+	src := d.Source(id)
+	if src == nil || src.State == Removed {
+		return Source{}, fmt.Errorf("there is no source %d to remove", id)
+	}
+	before := *src
+	src.Was, src.State = src.State, Removed
+	return before, nil
+}
+
+// PutBackSource brings a removed source back as it was, in the place it
+// had, and gives it.
+func (d *Data) PutBackSource(id int64) (Source, error) {
+	src := d.Source(id)
+	if src == nil || src.State != Removed {
+		return Source{}, fmt.Errorf("there is no source %d to put back", id)
+	}
+	src.State, src.Was = src.Was, ""
+	if src.State == "" {
+		src.State = Active
+	}
+	return *src, nil
 }

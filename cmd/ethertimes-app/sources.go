@@ -3,9 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"fmt"
-	"slices"
-	"sync"
 	"time"
 
 	"ethertimes/internal/sources"
@@ -23,11 +20,14 @@ type SourcesPage struct {
 	Spent    int64 `json:"spent"`
 	Budget   int64 `json:"budget"`
 	OnCourse int64 `json:"on_course"`
-	// Healthy, Failing and Empty count the sources read, Suggested the
-	// ones waiting for Tim.
+	// How the sources stand, see store.Tally: Read the ones collections
+	// read, Healthy, Failing and Empty of those by their health, Look the
+	// ones under Failing, and Suggested the ones waiting for Tim.
+	Read      int         `json:"read"`
 	Healthy   int         `json:"healthy"`
 	Failing   int         `json:"failing"`
 	Empty     int         `json:"empty"`
+	Look      int         `json:"look"`
 	Suggested int         `json:"suggested"`
 	Sources   []SourceRow `json:"sources"`
 }
@@ -44,6 +44,8 @@ type SourceRow struct {
 	Health string `json:"health"`
 	Says   string `json:"says"`
 	Why    string `json:"why"`
+	// Look says it is listed under Failing, see store.Source.NeedsLook.
+	Look bool `json:"look"`
 	// Checked is when it was last collected, null before the first.
 	Checked *time.Time `json:"checked"`
 	// Items is how many items it gave in the last 30 days, InBriefs how
@@ -74,23 +76,13 @@ func (s *EtherTimes) Sources() (SourcesPage, error) {
 			page.Spent += b.Spent
 			page.Budget += b.Budget
 		}
-		for _, src := range d.Sources {
+		for _, src := range d.Listed() {
 			page.Sources = append(page.Sources, s.row(*src, counts[src.ID], now))
 		}
+		t := d.Tally(now)
+		page.Read, page.Healthy, page.Failing, page.Empty, page.Look, page.Suggested = t.Read, t.Healthy, t.Failing, t.Empty, t.Look, t.Suggested
 	})
 	page.OnCourse = istore.OnCourse(page.Spent, now)
-	for _, r := range page.Sources {
-		switch {
-		case r.State == string(istore.Suggested):
-			page.Suggested++
-		case r.Health == istore.HealthFailed:
-			page.Failing++
-		case r.Health == istore.HealthEmpty:
-			page.Empty++
-		case r.Health == istore.HealthGood:
-			page.Healthy++
-		}
-	}
 	return page, nil
 }
 
@@ -98,6 +90,7 @@ func (s *EtherTimes) row(src istore.Source, c istore.SourceCount, now time.Time)
 	r := SourceRow{ID: src.ID, Name: s.kinds.Title(src), Kind: s.kinds[src.Kind].Name, Address: src.Address,
 		State: string(src.State), Items: c.Items, InBriefs: c.InBriefs, Cost: -1}
 	r.Health, r.Says, r.Why = src.HealthAt(now)
+	r.Look = src.NeedsLook(now)
 	if !src.Checked.IsZero() {
 		at := src.Checked
 		r.Checked = &at
@@ -124,92 +117,58 @@ func (s *EtherTimes) AddSource(text string) (SourceRow, error) {
 	return s.row(src, istore.SourceCount{}, now), nil
 }
 
-// removedSources keeps the sources removed while the app runs, each with
-// the line of the log that removed it, so Put it back brings one back as
-// it was, with its cursor and its health, and logs the undo of that line.
-type removedSources struct {
-	mu   sync.Mutex
-	kept map[int64]removedSource
-}
-
-type removedSource struct {
-	src istore.Source
-	at  int   // where it was in the list
-	seq int64 // the line of the log that removed it
-}
-
-// RemoveSource removes a source. The next collection leaves it out, and
-// PutBackSource brings it back as it was.
+// RemoveSource removes a source, see store.Data.RemoveSource, and logs
+// it.
 func (s *EtherTimes) RemoveSource(id int64) error {
-	var gone removedSource
-	err := s.store.data.Update(func(d *istore.Data) error {
-		i := slices.IndexFunc(d.Sources, func(src *istore.Source) bool { return src.ID == id })
-		if i < 0 {
-			return fmt.Errorf("there is no source %d", id)
-		}
-		gone = removedSource{src: *d.Sources[i], at: i}
-		d.Sources = slices.Delete(d.Sources, i, i+1)
-		return nil
+	var before istore.Source
+	err := s.store.data.Update(func(d *istore.Data) (err error) {
+		before, err = d.RemoveSource(id)
+		return err
 	})
 	if err != nil {
 		return err
 	}
-	gone.seq = s.logSource(id, &gone.src, nil)
-	s.removed.mu.Lock()
-	if s.removed.kept == nil {
-		s.removed.kept = map[int64]removedSource{}
-	}
-	s.removed.kept[id] = gone
-	s.removed.mu.Unlock()
+	s.logSource(id, &before, nil)
 	return nil
 }
 
-// PutBackSource brings a source removed while the app runs back, where
-// it was, as it was.
+// PutBackSource brings a removed source back as it was, and logs it as
+// the undo of its removal.
 func (s *EtherTimes) PutBackSource(id int64) error {
-	s.removed.mu.Lock()
-	gone, ok := s.removed.kept[id]
-	delete(s.removed.kept, id)
-	s.removed.mu.Unlock()
-	if !ok {
-		return fmt.Errorf("there is no source %d to put back", id)
-	}
 	err := s.store.data.Update(func(d *istore.Data) error {
-		if slices.ContainsFunc(d.Sources, func(src *istore.Source) bool { return src.ID == id }) {
-			return nil
-		}
-		src := gone.src
-		d.Sources = slices.Insert(d.Sources, min(gone.at, len(d.Sources)), &src)
-		return nil
+		_, err := d.PutBackSource(id)
+		return err
 	})
 	if err != nil {
 		return err
 	}
-	if gone.seq > 0 {
-		if _, err := s.store.data.Decisions().Undo(gone.seq, ""); err != nil {
+	if seq := s.removal(id); seq > 0 {
+		if _, err := s.store.data.Decisions().Undo(seq, ""); err != nil {
 			theLog.line(zerolog.ErrorLevel, "sources").Err(err).Msg("putting a source back could not be logged")
 		}
 	}
 	return nil
 }
 
-// SetReplies lets a source's replies in, or leaves them out again, from
-// the next collection on. Reposts stay out either way.
+// removal is the line of the log that removed source id last, 0 when
+// there is none.
+func (s *EtherTimes) removal(id int64) int64 {
+	all, err := s.store.data.Decisions().All()
+	if err != nil {
+		return 0
+	}
+	for i := len(all) - 1; i >= 0; i-- {
+		if d := all[i]; d.Act == istore.ActSource && d.Source == id && d.After == nil {
+			return d.Seq
+		}
+	}
+	return 0
+}
+
+// SetReplies lets a source's replies in, or leaves them out again, see
+// collect.Kinds.SetReplies, and logs it.
 func (s *EtherTimes) SetReplies(id int64, on bool) error {
-	var before, after istore.Source
-	err := s.store.data.Update(func(d *istore.Data) error {
-		i := slices.IndexFunc(d.Sources, func(src *istore.Source) bool { return src.ID == id })
-		if i < 0 {
-			return fmt.Errorf("there is no source %d", id)
-		}
-		if !s.kinds[d.Sources[i].Kind].Replies {
-			return fmt.Errorf("a source of kind %s has no replies", d.Sources[i].Kind)
-		}
-		before = *d.Sources[i]
-		d.Sources[i].Replies = on
-		after = *d.Sources[i]
-		return nil
-	})
+	before, after, err := s.kinds.SetReplies(s.store.data, id, on)
 	if err != nil {
 		return err
 	}

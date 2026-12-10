@@ -635,9 +635,13 @@ export interface SourcesPage {
   spent: number;
   budget: number;
   on_course: number;
+  // How the sources stand, counted by Go: read is all but the suggested,
+  // look the ones under Failing.
+  read: number;
   healthy: number;
   failing: number;
   empty: number;
+  look: number;
   suggested: number;
   sources: SourceRow[];
 }
@@ -653,6 +657,8 @@ export interface SourceRow {
   says: string;
   // What the last failure said, empty when there is none.
   why: string;
+  // Listed under Failing, as Go judges it.
+  look: boolean;
   // When it was last collected, null before the first.
   checked: string | null;
   // Items in the last 30 days, and stories of briefs that went out.
