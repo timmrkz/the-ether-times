@@ -229,7 +229,7 @@
           </button>
         {/snippet}
         {#snippet rows(group: Group)}
-          {#each shown(rowsOf(group), group, today.gone) as s (s.kind === "row" ? s.row.id : `gone-${s.gone.act}`)}
+          {#each shown(rowsOf(group), group, today.gone) as s (s.kind === "row" ? s.row.id : `gone-${s.gone.act}-${s.gone.row.id}`)}
             {#if s.kind === "row"}
               {@render line(s.row, group)}
             {:else}

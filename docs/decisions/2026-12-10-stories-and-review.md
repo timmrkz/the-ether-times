@@ -33,16 +33,24 @@ Measured on main at 1503e86:
 
 ## Five simulations
 
-### 1. Who may know about whom: the engine does it all
+### 1. What is true: the user's state only in the log
 
-The judge, the simulations and grouping live in `engine/`, beside the
-model they ask.
+The model's fields stay in `brief.json`, and the user's acts live only in
+`decisions.jsonl`. Nothing writes a story's state, place or note into
+the brief: Today replays the log over the brief each time it is read,
+and Undo is a line that drops an act from the replay.
 
-- Layers: the engine would hold rules about a story, under the store.
-- Names that cross: `store.Brief`, `store.Story`, `store.Item` into the
-  engine, which ARCHITECTURE.md says never holds a rule of a feature.
-- Next changes: a new section or a new lens changes the engine.
-- Cost: the engine would import the store, which sits over it. Dropped.
+- Layers: the app's Go side, then a review package that reads the log
+  and the brief, then the store.
+- Names that cross: the acts, the replay and the view of Today, about 12.
+- Next changes: a draft's hand edit is one more kind of line to replay.
+- Cost: every read of Today, so every key, replays the whole log, which
+  grows by every act of every day, and the judge, the votes and
+  publishing would each need the replay to know what the user decided.
+  One home for the state, and no second copy to keep in step, is what it
+  buys. Dropped for the replay on every key, but it names the price of
+  the design chosen below: two homes, the brief and the log, which must
+  never part. See What follows.
 
 ### 2. What changes together: one package for everything after a collection
 
@@ -70,7 +78,7 @@ which also writes his acts into the decision log.
 - Layers: the app's Go side over both, both over the store, stories over
   the engine through an interface of its own.
 - Names that cross: from stories `Model`, `Ask`, `Editor`, `Progress`,
-  and the pure steps `Plan`, `Apply`, `Covered`, `Vote`, `Agree` for
+  and the pure steps `Plan`, `Apply`, `Covers`, `Vote`, `Agree` for
   their tests. From review the acts and `Today`, the view. About 16.
 - Next changes: drafts are the model's, in stories. Hand edits and
   redraft instructions are the user's, in review. Publishing is a third
@@ -96,7 +104,7 @@ Frame Fairy's queue ran a video's work.
 ### 5. What a test has to build: pure steps, and the model as a function
 
 Every step that decides something is a function of a brief and an
-answer: `Plan` and `Apply` for grouping, `Covered`, the parsers of the
+answer: `Plan` and `Apply` for grouping, `Covers`, the parsers of the
 judge's and an editor's answers, `Vote`, and review's acts. The model is
 `stories.Model`, a function a test writes in a line.
 
@@ -111,7 +119,7 @@ judge's and an editor's answers, `Vote`, and review's acts. The model is
 - One writer per field of a story, from 3, which 2 had as a rule only a
   reader sees, and 5 needs, since a test of the votes must not need the
   log.
-- The model behind a function type in stories, from 1 and 5. The engine
+- The model behind a function type in stories, from 5. The engine
   answers it with `engine.Ask`, wired in the app.
 - No queue, from 4. The chain after a collection runs as the collection
   does, and says how far it came through the same state.
@@ -143,6 +151,11 @@ engine                        Ask, the model on this Mac
   in the drawing.
 - `engine.Ask` asks the model for JSON that fits a schema, streamed, and
   gives up on a server that says nothing for two minutes.
+- The price candidate 1 names: a story's state is in the brief and its
+  acts in the log. Review is the one writer of both, under one lock, and
+  keeps each brief's acts done and undone in memory once read, so a key
+  reads no log. A note kept and not logged when an act on its story
+  comes is logged first, so Undo always takes back the last act made.
 - What would show it wrong: a change that has to touch both packages for
   one act. Drafting in batch 3 is the test. Its drafts are stories', its
   hand edits review's, and if a redraft has to change both, the line

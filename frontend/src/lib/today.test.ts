@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { StoryRow, Today } from "./api";
-import { after, dragged, dropBefore, gone, meta, shown, snapShare, stepTo, still, todayKey, walked } from "./today";
+import { after, dragged, dropBefore, gone, meta, moved, shown, snapShare, stepTo, still, todayKey, walked } from "./today";
 
 const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryRow => ({
   id,
@@ -25,11 +25,27 @@ const today = (brief: string[], undecided: string[], left: string[]): Today => (
   left_out: left.map((id) => row(id, "left out")),
   undo: false,
   redo: false,
+  voted: "v1",
 });
 
 const ids = (rows: StoryRow[]) => rows.map((r) => r.id);
 
 describe("Today", () => {
+  // A new vote that moves a story the user did not touch shows it going
+  // from where it stood, with no Undo, and an act, which keeps the vote,
+  // shows none of that.
+  test("a new vote shows the rows it moved going", () => {
+    const before = today(["a", "b"], ["c"], []);
+    const after = { ...today(["a", "c"], [], ["b"]), voted: "v2" };
+    expect(moved(before, after)).toEqual([
+      { row: before.in_brief[1], group: "brief", at: 1, went: "left out", act: -1 },
+      { row: before.undecided[0], group: "undecided", at: 0, went: "brief", act: -1 },
+    ]);
+    expect(moved(before, { ...after, voted: "v1" })).toEqual([]);
+    expect(moved(null, after)).toEqual([]);
+    expect(moved({ ...before, voted: "" }, after)).toEqual([]);
+  });
+
   // J and K walk the list as it shows: the brief, the undecided, and the
   // left out only while that group is unfolded, stopping at either end.
   test("J and K walk the rows shown", () => {

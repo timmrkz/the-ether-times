@@ -13,9 +13,9 @@ describe("Simulations in Settings", () => {
 
   // The agreement over the briefs that went out, and each lens's.
   test("says how often the default agreed", () => {
-    expect(agreementSays({ briefs: 0, had: 0, kept: 0, lenses: [] }).all).toContain("Not compared yet");
+    expect(agreementSays({ briefs: 0, had: 0, kept: 0, lenses: [] })).toBeNull();
     const said = agreementSays({ briefs: 12, had: 0.854, kept: 0.9, lenses: [{ lens: "Security", had: 0.7, kept: 0.8 }] });
-    expect(said.all).toBe("Over the last 12 briefs, the default had 85 % of your picks, and you kept 90 % of it");
-    expect(said.lenses).toEqual(["Security: had 70 %, kept 80 %"]);
+    expect(said?.all).toBe("Over the last 12 briefs, the default had 85 % of your picks, and you kept 90 % of it");
+    expect(said?.lenses).toEqual(["Security: had 70 %, kept 80 %"]);
   });
 });

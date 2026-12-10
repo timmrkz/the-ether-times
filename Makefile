@@ -354,14 +354,25 @@ test: lint interface unit fuzz walks
 # which serves it with the app's own service and runs each walk in
 # frontend/preview/walks with Node. It needs the Chromium the pinned
 # Playwright drives, which CI's walks image holds, see
-# docker/ci/Dockerfile, and WALKBROWSER=webkit its WebKit. A walk waits on
-# what the page shows, so one that hangs is ended by go test after
+# docker/ci/Dockerfile, and WALKBROWSER=webkit its WebKit. Anywhere else
+# make installs the browser the first time, with Playwright's own
+# installer, where Playwright keeps its browsers, unless WALKEXECUTABLE
+# names one. Whether it is there is a file test. A walk waits on what
+# the page shows, so one that hangs is ended by go test after
 # WALKTIMEOUT, which prints where it was.
 WALKBROWSER ?=
+WALKEXECUTABLE ?=
 WALKTIMEOUT ?= 4m
 walks: frontend/node_modules/.package-lock.json
+	@if [ -z '$(WALKEXECUTABLE)' ] && [ '$(INSTALL)' = 1 ]; then \
+		browser=$$(cd frontend && node -e "const p = require('playwright'); console.log(p['$(or $(WALKBROWSER),chromium)'].executablePath())") && \
+		if [ ! -x "$$browser" ]; then \
+			echo "Installing the browser the walks drive"; \
+			out=$$(cd frontend && $(NPM) exec -- playwright install $(or $(WALKBROWSER),chromium) 2>&1) || { echo "$$out"; exit 1; }; \
+		fi; \
+	fi
 	@cd frontend && $(NPM) exec -- vite build --config preview/bridge.config.ts --logLevel error
-	@ETHERTIMES_WALKS=1 WALKBROWSER='$(WALKBROWSER)' $(GO) test -count=1 -timeout $(WALKTIMEOUT) -run '^TestWalks$$' ./cmd/ethertimes-app
+	@ETHERTIMES_WALKS=1 WALKBROWSER='$(WALKBROWSER)' WALKEXECUTABLE='$(WALKEXECUTABLE)' $(GO) test -count=1 -timeout $(WALKTIMEOUT) -run '^TestWalks$$' ./cmd/ethertimes-app
 
 # The tests run with the race detector, because the app is a queue of jobs
 # on their own goroutines and a window asking them things from another, and
@@ -582,6 +593,6 @@ models: toolchain modules
 	@$(GO) run ./scripts/models
 
 clean:
-	@rm -rf $(BIN) $(STAMPS) frontend/node_modules frontend/preview/dist frontend/preview/dist-motion
+	@rm -rf $(BIN) $(STAMPS) frontend/node_modules frontend/preview/dist frontend/preview/dist-motion frontend/preview/dist-bridge
 	@$(GO) clean -fuzzcache
 	@echo "Removed bin/, .build/, frontend/node_modules/, the preview builds and the fuzz corpus"

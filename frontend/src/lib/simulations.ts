@@ -17,9 +17,10 @@ export function timingSays(t: SimulationsSay["timing"]): string {
   return t.simulations === 1 ? `${n} took ${all} s` : `${n} took ${all} s, ${each} s each`;
 }
 
-// The agreement over the last briefs that went out, and each lens's.
-export function agreementSays(a: SimulationsSay["agreement"]): { all: string; lenses: string[] } {
-  if (a.briefs === 0) return { all: "Not compared yet. It is counted once a brief went out", lenses: [] };
+// The agreement over the last briefs that went out, and each lens's, or
+// null before the first went out, when there is nothing to say.
+export function agreementSays(a: SimulationsSay["agreement"]): { all: string; lenses: string[] } | null {
+  if (a.briefs === 0) return null;
   const over = a.briefs === 1 ? "Over the last brief" : `Over the last ${a.briefs} briefs`;
   return {
     all: `${over}, the default had ${share(a.had)} of your picks, and you kept ${share(a.kept)} of it`,

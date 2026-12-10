@@ -79,7 +79,8 @@ and nothing else. `make INSTALL=0` does the same by hand.
 | `make unit` | every Go test under the race detector, the fuzz seeds included. On a Mac without the race detector. `UNITSHARD=1/3` to `3/3` runs a third of the tests, which is how CI spreads them over three machines. `UNITFLAGS` adds one flag for go test, like `-run`. `UNITPKGS` names the packages, `./...` unless it says. `UNITTIMEOUT` is how long one package's tests may take before go test ends them and prints every goroutine, 10m unless it says, and 4m in CI. go test runs through [gotestsum](https://github.com/gotestyourself/gotestsum), which prints at the end every test that failed with what it printed, then every test that took over `SLOWEST`, 5s, slowest first |
 | `make fuzz` | every fuzz target, `FUZZTIME` executions each, looking for new cases. `FUZZTARGETS` names some, `CORES` how many run at once |
 | `make interface` | a type check of the interface, its own tests, and ESLint. Needs only Node |
-| `make walks` | the walks: the interface built for the bridge, then every walk in `frontend/preview/walks` in Chromium against the real Go side, see [The walks](TESTING.md#the-walks). `WALKBROWSER=webkit` walks in WebKit, `WALKEXECUTABLE` names a browser of another Playwright build, `WALKTIMEOUT` is how long the walks may take, 4m |
+| `make walks` | the walks: the interface built for the bridge, then every walk in `frontend/preview/walks` in Chromium against the real Go side, see [The walks](TESTING.md#the-walks). `WALKBROWSER=webkit` walks in WebKit, `WALKEXECUTABLE` names a browser of another Playwright build, and
+without it `make walks` installs Playwright's browser the first time, `WALKTIMEOUT` is how long the walks may take, 4m |
 | `make check` | what this machine has and what it still needs, with the command for each |
 | `make tools` | the installing part of `make` and nothing else |
 | `make models` | downloads the speech model and the language model into `~/.ethertimes/models`, through the engine's own installers, so each is held to its pinned size and SHA-256 |
@@ -362,9 +363,10 @@ install Chromium, from the `node` image the Dockerfile pins to the
 version `.node-version` names.
 
 `.github/workflows/ci-image.yml` names the image by a sum of the
-Dockerfile and the Playwright version, as
-`ghcr.io/timmrkz/the-ether-times-ci:<sum>`, the one with the checkers as
-`<sum>-checkers` and the one with Chromium as `<sum>-walks`. When the
+Dockerfile, as `ghcr.io/timmrkz/the-ether-times-ci:<sum>`, and the one
+with the checkers as `<sum>-checkers`. The one with Chromium is named by
+a sum of the Dockerfile and the Playwright version, as `<sum>-walks`, so
+a new Playwright builds that one alone. When the
 registry has every tag,
 the job is done in seconds, and when it does not, which is only when the
 Dockerfile changed, it builds the images and pushes them. Every image

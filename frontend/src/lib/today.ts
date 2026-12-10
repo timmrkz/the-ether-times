@@ -73,6 +73,22 @@ export function gone(before: Today, after: Today, id: string, act: number): Gone
   return { row: rows[at], group: from, at, went: to, act };
 }
 
+// moved is every row a new vote took out of its group, where it stood,
+// so a story the user did not touch is seen going too. Not one an act
+// moved: an act keeps the vote as it was. act is never the number of an
+// act, so the row offers no Undo.
+export function moved(before: Today | null, after: Today): Gone[] {
+  if (!before || before.brief !== after.brief || before.voted === after.voted || !before.voted) return [];
+  const out: Gone[] = [];
+  for (const [g, rows] of groups(before)) {
+    rows.forEach((row, at) => {
+      const to = groupOf(after, row.id);
+      if (to && to !== g) out.push({ row, group: g, at, went: to, act: -1 });
+    });
+  }
+  return out;
+}
+
 // still keeps the rows gone whose story is still out of the group it
 // left: Undo, or an act on it, brings it back, and then its place is its
 // own again.
