@@ -52,6 +52,20 @@ const (
 // DefaultEditorialBrief is the editorial brief until Tim writes their own.
 const DefaultEditorialBrief = `The Ether Times is a daily email brief on Ethereum for people who build on it, research it or invest in it. It covers what changed in the protocol, in layer 2s, in DeFi and apps, in security and in governance, and the dates that matter next. It leaves out prices, trading and hype.`
 
+// DefaultLenses are the simulated editors until Tim edits them, one a
+// line, from the spec's Simulations. The one named Tim reads his own
+// recent decisions too.
+const DefaultLenses = `Protocol researcher: cares about consensus, execution, forks, EIPs and research that changes how Ethereum works
+App developer: cares about tools, clients, standards and the changes that affect what developers build and ship
+DeFi user: cares about lending, exchanges, stablecoins and what changes for the people who use them
+Security: cares about hacks, exploits, audits and the risks people need to know about today
+Newcomer: cares about what someone new to Ethereum needs to understand today
+Tim: the editorial brief and his own recent decisions`
+
+// Temperature is the temperature the simulations sample at, the one
+// number setting that is not whole.
+const Temperature = "simulation_temperature"
+
 // DefaultHouseStyle is the house style until Tim writes their own, from
 // the spec of 9 December 2026.
 const DefaultHouseStyle = `English. Own words. Short sentences. No semicolons. No hype words. Numbers and dates only as the items state them. No quote longer than 15 words. Every claim linked.`
@@ -64,6 +78,8 @@ var Defaults = []Default{
 	{"story_count_min", "8", "The fewest stories a brief aims for", GroupBrief},
 	{"story_count_max", "12", "The most stories a brief aims for", GroupBrief},
 	{"simulations", "8", "How many simulated editors pick the brief, from 1 to 32", GroupSimulations},
+	{Temperature, "0.8", "How freely the simulated editors pick, from 0 for always the same to 2", GroupSimulations},
+	{"lenses", mustJSON(DefaultLenses), "The simulated editors, one a line: a name, a colon and what they care about. They pick in turn", GroupSimulations},
 	{"draft_variants", "4", "How many drafts the language model writes for each picked story", GroupSimulations},
 	{EditorialBrief, mustJSON(DefaultEditorialBrief), "What the newsletter covers and for whom. The language model reads it when it judges a story", GroupEditor},
 	{HouseStyle, mustJSON(DefaultHouseStyle), "How a blurb is written. The language model reads it with the last blurbs you published", GroupEditor},
@@ -178,13 +194,23 @@ func (d *Data) SetSetting(key string, value json.RawMessage, at time.Time) error
 		if json.Unmarshal(value, &n) == nil && (n < 1 || n > 32) {
 			return errors.New("simulations takes a number from 1 to 32")
 		}
+	case Temperature:
+		var n float64
+		if json.Unmarshal(value, &n) == nil && (n < 0 || n > 2) {
+			return errors.New("the temperature takes a number from 0 to 2")
+		}
+	case "lenses":
+		var text string
+		if err := json.Unmarshal(value, &text); err != nil || strings.TrimSpace(text) == "" {
+			return errors.New("it needs one editor at least")
+		}
 	}
 	if kindOf(value) == "number" {
 		var n float64
 		if err := json.Unmarshal(value, &n); err != nil || n < 0 {
 			return fmt.Errorf("%s takes a number of 0 or more", key)
 		}
-		if n != math.Trunc(n) {
+		if n != math.Trunc(n) && key != Temperature {
 			return fmt.Errorf("%s takes a whole number", key)
 		}
 	}
@@ -229,6 +255,16 @@ func (d *Data) Int(key string) int {
 		return 0
 	}
 	return int(min(f, math.MaxInt32))
+}
+
+// Float gives a setting as a number.
+func (d *Data) Float(key string) float64 {
+	s, _ := d.Setting(key)
+	var f float64
+	if json.Unmarshal(s.Value, &f) != nil || math.IsInf(f, 0) || math.IsNaN(f) {
+		return 0
+	}
+	return f
 }
 
 // Text gives a setting that is text.
