@@ -62,6 +62,20 @@ type Data struct {
 	// Started says the starting sources were added, once, so one Tim
 	// removed does not come back, see collect.AddStarting.
 	Started bool `json:"started,omitempty"`
+	// Collected is how the last collection ended, nil before the first,
+	// so the app knows after a restart when it last collected and says
+	// how that went, see collect.DueAtStart.
+	Collected *CollectionEnd `json:"collected,omitempty"`
+}
+
+// CollectionEnd is how one collection of every source ended.
+type CollectionEnd struct {
+	At      time.Time `json:"at"`
+	Sources int       `json:"sources"`
+	Found   int       `json:"found"`
+	Failed  int       `json:"failed"`
+	// Stopped is a collection stopped by hand, which kept what it read.
+	Stopped bool `json:"stopped,omitempty"`
 }
 
 // SettingValue is a setting Tim changed, and when.

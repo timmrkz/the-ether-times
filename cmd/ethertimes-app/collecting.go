@@ -10,12 +10,13 @@ import (
 	"github.com/rs/zerolog"
 
 	"ethertimes/internal/collect"
+	istore "ethertimes/internal/store"
 )
 
 // Collecting is the collection as Today and Sources show it: whether one
 // runs, how far it came, and how the last one ended, see the spec's
-// Collect. The app collects once as it starts and again each time Collect
-// is pressed, and never on a timer.
+// Collect. The app collects as it starts, unless it collected within the
+// hour, and again each time Collect is pressed, and never on a timer.
 type Collecting struct {
 	Running bool `json:"running"`
 	// Stopping is a collection asked to stop that has not yet.
@@ -128,6 +129,26 @@ func logRead(o collect.Outcome) {
 	default:
 		ev.Msg("a source was read")
 	}
+}
+
+// atStart is the collection as the app starts: how the last one ended,
+// kept from before the restart, and a new one only when the last is an
+// hour old, so starting the app again and again costs nothing.
+func (c *collecting) atStart(st *istore.Store) {
+	now := st.Now()
+	var last *istore.CollectionEnd
+	st.Read(func(d *istore.Data) { last = d.Collected })
+	if last != nil {
+		c.mu.Lock()
+		c.state.Last = &CollectionEnd{At: last.At, Sources: last.Sources, Found: last.Found, Failed: last.Failed, Stopped: last.Stopped}
+		c.mu.Unlock()
+	}
+	if !collect.DueAtStart(st, now) {
+		theLog.line(zerolog.InfoLevel, "collect").Time("last", last.At).
+			Msg("no collection at start, the last one was less than an hour ago")
+		return
+	}
+	c.start()
 }
 
 // stop asks the running collection to stop: what is being read is

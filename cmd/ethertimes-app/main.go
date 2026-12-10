@@ -209,12 +209,13 @@ func main() {
 	go svc.keeping.run(st)
 	svc.keeping.ask()
 	svc.updates.start()
-	// The app collects once as it starts, see the spec's Collect, the
-	// first time from the sources the spec names, see collect.Starting.
+	// The app collects as it starts, see the spec's Collect, unless it
+	// collected within the hour, see collect.DueAtStart. The first time
+	// it reads the sources the spec names, see collect.Starting.
 	if err := collect.AddStarting(st.data, st.data.Now()); err != nil {
 		theLog.line(zerolog.ErrorLevel, "collect").Err(err).Msg("the starting sources could not be added")
 	}
-	svc.collecting.start()
+	svc.collecting.atStart(st.data)
 	err = app.Run()
 	quit()
 	if err != nil {

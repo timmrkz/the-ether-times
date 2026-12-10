@@ -474,7 +474,8 @@ messages, pull request text, code comments and chat replies.
   said at the field. Work called off by hand says Stopped with Continue,
   because what it did stays and can be carried on.
 - **What the app can do by itself, it does.** Opening the app is enough:
-  it collects once as it starts, and groups, judges and simulates in
+  it collects as it starts, unless it collected within the hour, so a
+  restart costs nothing, and groups, judges and simulates in
   the background after each collection. Nothing runs on a timer, on
   wake or at login. A state every day passes through, like no brief
   yet, is never reported as a failure.

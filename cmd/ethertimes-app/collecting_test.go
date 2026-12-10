@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"ethertimes/internal/collect"
 	"ethertimes/internal/sources"
@@ -217,5 +218,38 @@ func TestTheLogSaysHowEachSourceWent(t *testing.T) {
 	}
 	if failed == nil || failed["level"] != "warn" || failed["why"] != "the forum answered 503" || failed["address"] != "https://forum.example.org" {
 		t.Errorf("the source that failed says %v", failed)
+	}
+}
+
+// Started again within the hour, the app does not collect, and Collect
+// still says how the last collection ended. Started an hour after it,
+// the app collects.
+func TestTheAppCollectsAtStartOnlyAnHourAfterTheLast(t *testing.T) {
+	h := held{asked: make(chan struct{}, 1), let: make(chan struct{})}
+	close(h.let)
+	s, _, _, idle := collectingWith(t, h)
+	recently := func(ago time.Duration) {
+		t.Helper()
+		err := s.store.data.Update(func(d *istore.Data) error {
+			d.Collected = &istore.CollectionEnd{At: s.store.data.Now().Add(-ago), Sources: 1, Found: 5, Failed: 1}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	recently(time.Minute)
+	s.collecting.atStart(s.store.data)
+	if got := s.Collection(); got.Running || got.Last == nil || got.Last.Found != 5 || got.Last.Failed != 1 {
+		t.Fatalf("started a minute after a collection, it says %+v, last %+v", got, got.Last)
+	}
+	recently(2 * time.Hour)
+	s.collecting.atStart(s.store.data)
+	if got := s.Collection(); !got.Running {
+		t.Fatalf("started two hours after a collection, it says %+v", got)
+	}
+	ended(t, s, idle)
+	if got := s.Collection(); got.Last == nil || got.Last.Found != 1 {
+		t.Fatalf("the collection at start ended as %+v", got.Last)
 	}
 }

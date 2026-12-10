@@ -175,7 +175,32 @@ feed:
 	close(work)
 	wg.Wait()
 	w.result.Stopped = ctx.Err() != nil && w.done < len(due)
+	if w.err == nil {
+		end := &store.CollectionEnd{At: c.Store.Now(), Sources: w.result.Sources, Found: w.result.Found,
+			Failed: w.result.Failed, Stopped: w.result.Stopped}
+		w.err = c.Store.Update(func(d *store.Data) error {
+			d.Collected = end
+			return nil
+		})
+	}
 	return w.result, w.err
+}
+
+// StartGap is how long after a collection the app, started again, does
+// not collect by itself. A restart a minute after the last collection
+// costs nothing and changes nothing, and Collect is there for more.
+const StartGap = time.Hour
+
+// DueAtStart says whether the app collects as it starts at now: before
+// its first collection, and once the last is StartGap old.
+func DueAtStart(st *store.Store, now time.Time) bool {
+	due := true
+	st.Read(func(d *store.Data) {
+		if d.Collected != nil {
+			due = now.Sub(d.Collected.At) >= StartGap
+		}
+	})
+	return due
 }
 
 // read is what one source gave, or why it gave nothing.

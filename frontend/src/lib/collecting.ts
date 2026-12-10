@@ -24,7 +24,7 @@ const items = (n: number) => (n === 0 ? "No new items" : n === 1 ? "1 new item" 
 // at as the clock on the wall says it, 13:02.
 export const clock = (at: Date) => `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
 
-export function collectView(c: Collecting | null): CollectView {
+export function collectView(c: Collecting | null, now: Date = new Date()): CollectView {
   if (c?.running && c.stopping) {
     return {
       button: "Stopping",
@@ -52,7 +52,10 @@ export function collectView(c: Collecting | null): CollectView {
     return { button: "Collect", press: "collect", busy: false, fraction: -1, status: "", title: "Read every source for what is new", failed: 0 };
   }
   const failed = last.error ? 0 : last.failed;
+  // The last collection is kept over a restart, so one from another day
+  // says its day rather than a time that reads as today.
   const at = new Date(last.at);
+  const when = at.toDateString() === now.toDateString() ? `at ${clock(at)}` : `on ${at.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
   if (last.stopped) {
     return {
       button: "Continue",
@@ -69,7 +72,7 @@ export function collectView(c: Collecting | null): CollectView {
     press: "collect",
     busy: false,
     fraction: -1,
-    status: last.error ? `Not saved at ${clock(at)}` : `${items(last.found)} at ${clock(at)}`,
+    status: last.error ? `Not saved ${when}` : `${items(last.found)} ${when}`,
     title: "Read every source for what is new",
     failed,
   };
