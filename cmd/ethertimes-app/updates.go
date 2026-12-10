@@ -732,11 +732,18 @@ func (c *updating) checkOnce() {
 	}()
 	mine := func(f func(*UpdateState)) { c.changeIn(round, f) }
 
+	// A look is shown as Checking when it was asked for, by Check or a
+	// pick, and the first time, when there is nothing else to show. A
+	// look the app takes by itself leaves the page as it stands until it
+	// finds something: once a minute, Checking made the dot on Updates
+	// pulse all day for looks that found nothing new.
+	var was string
 	mine(func(s *UpdateState) {
-		if s.Phase != "ready" {
+		was = s.Phase
+		if s.Phase != "ready" && (hand || s.Phase == "") {
 			s.Phase = "checking"
+			s.Problem, s.Detail = "", ""
 		}
-		s.Problem, s.Detail = "", ""
 	})
 	rel, err := c.u.Check(ctx)
 	if err != nil {
@@ -754,11 +761,15 @@ func (c *updating) checkOnce() {
 		return
 	}
 	if rel == nil {
-		theLog.line(zerolog.InfoLevel, "updates").Str("channel", updates.Followed(c.picked(), c.own)).
-			Str("build", c.cfg.CurrentVersion).Msg("the build running is the channel's newest")
+		// Said once, not on every look that finds the same.
+		if hand || was != "current" {
+			theLog.line(zerolog.InfoLevel, "updates").Str("channel", updates.Followed(c.picked(), c.own)).
+				Str("build", c.cfg.CurrentVersion).Msg("the build running is the channel's newest")
+		}
 		c.drop(round)
 		mine(func(s *UpdateState) {
 			s.Phase, s.Next, s.NextName, s.NextCommit, s.Written, s.Total = "current", "", "", "", 0, 0
+			s.Problem, s.Detail = "", ""
 			s.Checked = time.Now()
 		})
 		return
@@ -797,6 +808,7 @@ func (c *updating) checkOnce() {
 		if !swap {
 			s.Phase, s.Next, s.NextName, s.NextCommit = "downloading", rel.Version, rel.Name, commit
 			s.Written, s.Total = 0, rel.Artifact.Size
+			s.Problem, s.Detail = "", ""
 		}
 		s.Checked = time.Now()
 	})
