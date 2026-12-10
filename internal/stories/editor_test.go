@@ -381,3 +381,38 @@ func FuzzParseSame(f *testing.F) {
 	f.Add(`{"same": true}`)
 	f.Fuzz(func(t *testing.T, s string) { _, _ = parseSame(s) })
 }
+
+// The chain's own work around the model, for a day of 400 items, each
+// about another thing, with a model that answers at once: what the app
+// adds to the time llama-server takes, see Performance in the pull
+// request. go test -run '^$' -bench TheChain ./internal/stories
+func BenchmarkTheChainAroundTheModel(b *testing.B) {
+	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	var items []store.Item
+	for i := range 400 {
+		items = append(items, item(fmt.Sprintf("i%d", i), fmt.Sprintf("https://s%d.example/%d", i%40, i), fmt.Sprintf("Story %d about thing %d", i, i*7919), ""))
+	}
+	m := &model{
+		judge: func(string) string { return judgement("protocol", 4, false) },
+		picks: func(_ string, stories []string) []string { return stories[:min(8, len(stories))] },
+	}
+	for b.Loop() {
+		b.StopTimer()
+		st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
+		if err != nil {
+			b.Fatal(err)
+		}
+		brief, err := st.OpenBrief(now)
+		if err != nil {
+			b.Fatal(err)
+		}
+		if err := st.UpdateBrief(brief.ID, func(br *store.Brief) error { br.Items = items; return nil }); err != nil {
+			b.Fatal(err)
+		}
+		e := &Editor{Store: st, Model: m.ask, Seed: func() int64 { return 1 }}
+		b.StartTimer()
+		if _, err := e.Run(context.Background(), nil); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
