@@ -59,6 +59,7 @@ The query of the page tells the fake Go side what to pretend,
 | `?unbuilt` | a build to update to that is still being made |
 | `?listfails` | the list of builds cannot be read |
 | `?updatesoff` | updating turned off |
+| `?nosources` | no sources added yet. Otherwise Sources lists the mockup's eleven, and Collect reads one every quarter of a second |
 
 A new argument of a Go call goes in `api.ts`, in whatever passes it down,
 and in `wails-stub.ts`, or the harness cannot reach it.
