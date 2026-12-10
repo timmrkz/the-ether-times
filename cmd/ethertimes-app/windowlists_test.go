@@ -51,7 +51,11 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sent = append(sent, empty, story)
+	say, err := s.Simulations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent = append(sent, empty, story, say)
 
 	seen, null := map[string]bool{}, map[string]bool{}
 	for _, v := range sent {

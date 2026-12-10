@@ -519,6 +519,7 @@ var filledWhereBuilt = map[string]bool{
 	"review.Today.undecided":     true,
 	"review.Today.left_out":      true,
 	"review.Story.items":         true,
+	"stories.Agreement.lenses":   true,
 }
 
 // canBeNull says whether encoding/json can write a value of g as null: a

@@ -170,3 +170,27 @@ func (s *EtherTimes) OpenItem(id string, n int) error {
 	}
 	return s.app.Browser.OpenURL(u)
 }
+
+// SimulationsSay is what Settings says under Simulations: how long the
+// last simulations took, beside their number, and how often the default
+// agreed with what Tim published, over the last briefs and per lens.
+type SimulationsSay struct {
+	Timing    stories.Timing    `json:"timing"`
+	Agreement stories.Agreement `json:"agreement"`
+}
+
+// Simulations is what Settings says under Simulations.
+func (s *EtherTimes) Simulations() (SimulationsSay, error) {
+	timing, err := stories.SimulationTiming(s.store.data)
+	if err != nil {
+		return SimulationsSay{}, err
+	}
+	agreement, err := stories.AgreementOf(s.store.data)
+	if err != nil {
+		return SimulationsSay{}, err
+	}
+	if agreement.Lenses == nil {
+		agreement.Lenses = []stories.LensAgreement{}
+	}
+	return SimulationsSay{Timing: timing, Agreement: agreement}, nil
+}

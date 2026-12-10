@@ -341,6 +341,9 @@ export const api = {
   note: (id: string, text: string) => call<void>("Note", id, text),
   openItem: (id: string, n: number) => call<void>("OpenItem", id, n),
   noteDone: (id: string) => call<void>("NoteDone", id),
+  // How long the last simulations took and how often the default agreed
+  // with what went out, for Settings, see today.go.
+  simulations: () => call<SimulationsSay>("Simulations"),
   undoAct: () => call<Today>("UndoAct"),
   redoAct: () => call<Today>("RedoAct"),
   // The question Cmd+Q asked, taken away, see quit.go.
@@ -748,6 +751,25 @@ export interface StoryItem {
   url: string;
   title: string;
   text: string;
+}
+
+// What Settings says under Simulations, see stories.Timing and
+// stories.Agreement.
+export interface SimulationsSay {
+  timing: {
+    simulations: number;
+    // Nanoseconds, all of them together.
+    took: number;
+    at: string;
+  };
+  agreement: {
+    briefs: number;
+    // Shares from 0 to 1: of Tim's picks the default had, and of the
+    // default he kept.
+    had: number;
+    kept: number;
+    lenses: { lens: string; had: number; kept: number }[];
+  };
 }
 
 export function onToday(fn: (t: Today) => void): () => void {

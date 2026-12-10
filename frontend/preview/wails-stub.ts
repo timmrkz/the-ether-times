@@ -144,6 +144,14 @@ const editorSettings = [
   { key: "story_count_min", value: 8, description: "The fewest stories a brief aims for", kind: "number", group: "brief", min: 1 },
   { key: "story_count_max", value: 12, description: "The most stories a brief aims for", kind: "number", group: "brief", min: 1 },
   { key: "simulations", value: 8, description: "How many simulated editors pick the brief, from 1 to 32", kind: "number", group: "simulations", min: 1 },
+  { key: "simulation_temperature", value: 0.8, description: "How freely the simulated editors pick, from 0 for always the same to 2", kind: "number", group: "simulations", min: 0 },
+  {
+    key: "lenses",
+    value: "Protocol researcher: cares about consensus, execution, forks, EIPs and research\nApp developer: cares about tools, clients and standards\nDeFi user: cares about lending, exchanges and stablecoins\nSecurity: cares about hacks, exploits and audits\nNewcomer: cares about what someone new to Ethereum needs to know\nTim",
+    description: "The simulated editors, one a line: a name, a colon and what they care about. They pick in turn",
+    kind: "text",
+    group: "simulations",
+  },
   { key: "draft_variants", value: 4, description: "How many drafts the language model writes for each picked story", kind: "number", group: "simulations", min: 1 },
   {
     key: "editorial_brief",
@@ -472,6 +480,17 @@ const Answers = {
         return { ...col };
       case "Today":
         return todayNow();
+      // Eight simulations measured, and twelve briefs compared.
+      case "Simulations":
+        return {
+          timing: { simulations: 8, took: 196e9, at: at630() },
+          agreement: {
+            briefs: 12,
+            had: 0.86,
+            kept: 0.91,
+            lenses: ["Protocol researcher", "App developer", "DeFi user", "Security", "Newcomer", "Tim"].map((lens, i) => ({ lens, had: 0.6 + i * 0.05, kept: 0.7 + i * 0.04 })),
+          },
+        };
       case "Story": {
         const st = stubById(String(args[0]));
         return {

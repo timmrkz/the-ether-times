@@ -103,6 +103,12 @@ func TestAfterACollectionTodayShowsTheStoriesDecided(t *testing.T) {
 	if len(told()) == 0 {
 		t.Error("the window was never told Today")
 	}
+	// Settings shows how many simulations ran and how long they took,
+	// and no agreement before a brief went out.
+	say, err := s.Simulations()
+	if err != nil || say.Timing.Simulations != 8 || say.Agreement.Briefs != 0 || say.Agreement.Lenses == nil {
+		t.Errorf("Simulations() = %+v, %v", say, err)
+	}
 }
 
 // Every act on Today gives Today as it is after it, tells the window,

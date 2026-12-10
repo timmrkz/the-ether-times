@@ -222,3 +222,14 @@ func Agree(briefs []store.Brief) Agreement {
 	}
 	return a
 }
+
+// AgreementOf is the agreement over the newest briefs that went out, see
+// Agree.
+func AgreementOf(st *store.Store) (Agreement, error) {
+	sent, err := briefsBefore(st, "", AgreementBriefs, true)
+	if err != nil {
+		return Agreement{}, err
+	}
+	slices.Reverse(sent)
+	return Agree(sent), nil
+}

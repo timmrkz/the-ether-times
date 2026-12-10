@@ -310,6 +310,33 @@ func TestAgreement(t *testing.T) {
 	}
 }
 
+// The agreement Settings shows is counted over the briefs that went out
+// only, read from the store.
+func TestAgreementIsReadFromTheBriefsSent(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	st := openStore(t, now)
+	a, err := AgreementOf(st)
+	if err != nil || a.Briefs != 0 {
+		t.Fatalf("with no brief %+v, %v", a, err)
+	}
+	b, err := st.OpenBrief(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = st.UpdateBrief(b.ID, func(b *store.Brief) error {
+		b.Link, b.Order = "https://paragraph.com/p", []string{"a"}
+		b.Stories = []store.Story{{ID: "a", Default: store.DefaultPicked}, {ID: "b", Default: store.DefaultPicked}}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a, err = AgreementOf(st); err != nil || a.Briefs != 1 || a.Had != 1 || a.Kept != 0.5 {
+		t.Errorf("agreement %+v, %v", a, err)
+	}
+}
+
 func TestLenses(t *testing.T) {
 	t.Parallel()
 	ls := Lenses("Security: hacks\n\n  Tim  \nbad\x00name: x")
