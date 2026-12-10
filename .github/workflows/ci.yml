@@ -70,6 +70,9 @@ jobs:
       go: ${{ github.event_name == 'push' || steps.filter.outputs.go == 'true' || steps.filter.outputs.goread == 'true' }}
       interface: ${{ github.event_name == 'push' || steps.filter.outputs.interface == 'true' }}
       mac: ${{ steps.filter.outputs.mac == 'true' }}
+      # The walks drive the interface against the Go side, so a change to
+      # either walks.
+      app: ${{ github.event_name == 'push' || steps.filter.outputs.go == 'true' || steps.filter.outputs.goread == 'true' || steps.filter.outputs.interface == 'true' }}
     steps:
       - id: filter
         if: github.event_name == 'pull_request'
@@ -219,6 +222,39 @@ jobs:
         uses: ./.github/actions/save
         with:
           key: fuzz-v3-${{ runner.os }}-${{ github.sha }}
+          save: ${{ github.ref == 'refs/heads/main' }}
+
+  # The interface in Chromium against the real Go side, see The walks in
+  # docs/TESTING.md: make walks builds the interface for the bridge and
+  # runs every walk in frontend/preview/walks. Playwright asks for the
+  # machine's IPC, since Chromium's shared memory does not fit a
+  # container's 64 MB, and an init process to reap what it leaves.
+  walks:
+    needs: [changes, image]
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container:
+      image: ${{ needs.image.outputs.walks }} # zizmor: ignore[unpinned-images] the CI image, by the sum of its Dockerfile, see ci-image.yml
+      options: --init --ipc=host
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare
+        with:
+          key: go-v1-walks-${{ runner.os }}-${{ github.sha }}
+          restore-keys: go-v1-walks-${{ runner.os }}-
+          node: npm
+      - id: walks
+        run: make walks
+      - if: steps.walks.outcome == 'success'
+        uses: ./.github/actions/save
+        with:
+          key: go-v1-walks-${{ runner.os }}-${{ github.sha }}
           save: ${{ github.ref == 'refs/heads/main' }}
 
   # The Go tests on a Mac, when a pull request
