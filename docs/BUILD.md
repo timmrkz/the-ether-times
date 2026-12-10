@@ -74,11 +74,12 @@ and nothing else. `make INSTALL=0` does the same by hand.
 | `make icon` | builds the `.icns` from `build/icon.png`. `make app` does it for you |
 | `make llama` | builds the llama-server the app ships again, from scratch. `make` builds it by itself when it is missing or `scripts/build-llama.sh` changed, so this is for when the last one went wrong |
 | `make notices` | writes the licence notices in `notices/` again, for what is pinned by hand: Go, the source tree llama-server is built from, the speech runtime and the models. The Go modules and the interface's packages need nothing: every build writes theirs. See [THIRD_PARTY.md](THIRD_PARTY.md) |
-| `make test` | everything below: `lint`, `interface`, `unit` and `fuzz`, which is what CI runs, see [One way to test](#one-way-to-test) |
+| `make test` | everything below: `lint`, `interface`, `unit`, `fuzz` and `walks`, which is what CI runs, see [One way to test](#one-way-to-test) |
 | `make lint` | everything that reads the code without running it: `gofmt`, `go vet`, that `./...` is our packages alone, golangci-lint, see [No test waits on the clock](#no-test-waits-on-the-clock) and [No code nothing calls](#no-code-nothing-calls), every script read by its shell, zizmor over the workflows and the actions, see [Keeping up](#keeping-up), and the tests of the repository's own rules, `internal/workflows` and `internal/naming`, which read the workflows and the docs. It fetches the golangci-lint and the zizmor the Makefile pins into `.build/` the first time. CI fetches none: the CI image carries them |
 | `make unit` | every Go test under the race detector, the fuzz seeds included. On a Mac without the race detector. `UNITSHARD=1/3` to `3/3` runs a third of the tests, which is how CI spreads them over three machines. `UNITFLAGS` adds one flag for go test, like `-run`. `UNITPKGS` names the packages, `./...` unless it says. `UNITTIMEOUT` is how long one package's tests may take before go test ends them and prints every goroutine, 10m unless it says, and 4m in CI. go test runs through [gotestsum](https://github.com/gotestyourself/gotestsum), which prints at the end every test that failed with what it printed, then every test that took over `SLOWEST`, 5s, slowest first |
 | `make fuzz` | every fuzz target, `FUZZTIME` executions each, looking for new cases. `FUZZTARGETS` names some, `CORES` how many run at once |
 | `make interface` | a type check of the interface, its own tests, and ESLint. Needs only Node |
+| `make walks` | the walks: the interface built for the bridge, then every walk in `frontend/preview/walks` in Chromium against the real Go side, see [The walks](TESTING.md#the-walks). `WALKBROWSER=webkit` walks in WebKit, `WALKEXECUTABLE` names a browser of another Playwright build, `WALKTIMEOUT` is how long the walks may take, 4m |
 | `make check` | what this machine has and what it still needs, with the command for each |
 | `make tools` | the installing part of `make` and nothing else |
 | `make models` | downloads the speech model and the language model into `~/.ethertimes/models`, through the engine's own installers, so each is held to its pinned size and SHA-256 |
@@ -94,8 +95,8 @@ Empty, the default, builds for the machine make runs on.
 
 ## One way to test
 
-`make test` runs every test there is, in four parts, `make lint`, `make
-interface`, `make unit` and `make fuzz`, and each part runs on its own
+`make test` runs every test there is, in five parts, `make lint`, `make
+interface`, `make unit`, `make fuzz` and `make walks`, and each part runs on its own
 too. CI runs the same parts with the same commands, a job for each, see
 [CI](#ci), so a test runs the same on a Mac, in a cloud session and in
 CI. No script picks, runs or reports a test.
@@ -110,6 +111,7 @@ whose code it changed, by the filters of the job `changes` in `ci.yml`:
 | Go: any file outside `frontend/`, the docs and `.claude/`, a script, the Makefile and the workflows among them, and the files of `frontend/` a Go test reads, the filter `goread` | `linux` and `fuzz` |
 | code only a Mac builds, a `*_darwin*.go` file, or `go.mod` or `go.sum`, which bring the modules' own, the filter `mac` | `macos` too |
 | the interface: `frontend/`, the Makefile, `.github/workflows/`, `.github/actions/` and `.node-version` | `interface` |
+| Go or the interface | `walks` |
 | only the docs, `docs/`, any `.md`, `.claude/` | only `build` |
 
 Whether a push to a pull request needs a build to update to is worked
@@ -251,6 +253,7 @@ for. A job is its machine, the checkout, the setup every job shares,
 | `build` | Linux, in the CI image | Go or the interface | `make lint`, then `make NOTOOLS=1`, which proves the app and the interface still link. In CI `make` fails on a `go.mod` that is not tidy |
 | `linux (1/3)` to `linux (3/3)` | Linux, in the CI image | Go | `make unit UNITSHARD=1/3` to `3/3`, a third of the tests each by the first letters of their names |
 | `fuzz` | Linux, in the CI image | Go | `make fuzz`, from the fuzz cache main left, see [Tests](#tests) |
+| `walks` | Linux, in the CI image with Chromium | Go or the interface | `make walks`, see [The walks](TESTING.md#the-walks) |
 | `macos` | macOS | code only a Mac builds | `make unit`, without the race detector, which Linux runs |
 
 ### On a Mac
@@ -337,13 +340,16 @@ because the runners' Ubuntu mirror has crawled for minutes at a time.
 
 ### The CI image
 
-`build`, `linux`, `fuzz`, the nightly fuzzing and govulncheck run in a
-container, the CI image, built from `docker/ci/Dockerfile`: Ubuntu
+`build`, `linux`, `fuzz`, `walks`, the nightly fuzzing and govulncheck
+run in a container, the CI image, built from `docker/ci/Dockerfile`: Ubuntu
 24.04, the runners' own system, with every package the Go side compiles
 against, cmake and patchelf beside them, and Go, the version `go.mod`
 names. A second image of the same file adds the checkers,
 golangci-lint, zizmor and osv-scanner, each checked against its sha256,
-for the two jobs that run them, `build` and govulncheck's.
+for the two jobs that run them, `build` and govulncheck's. A third adds
+Chromium's headless shell, of the Playwright version
+`frontend/package-lock.json` pins, with the libraries and fonts it
+needs, for `walks`.
 `ETHERTIMES_CI_TOOLS` in it says where they are, and `internal/workflows`
 fails when the image carries another version than the Makefile and
 `security.yml` name, or another Go than `go.mod`. The archive of the
@@ -351,11 +357,15 @@ speech library without speech synthesis is there too, so the build
 fetches none. A Mac runs in no image, so a Mac job that builds the app
 asks `.github/actions/prepare` for `speech: true`, which keeps the
 archive in the Actions cache. Node is in none: setup-node finds it in
-the runner's tool cache at once.
+the runner's tool cache at once. The walks' image only borrows Node to
+install Chromium, from the `node` image the Dockerfile pins to the
+version `.node-version` names.
 
 `.github/workflows/ci-image.yml` names the image by a sum of the
-Dockerfile, as `ghcr.io/timmrkz/the-ether-times-ci:<sum>`, and the one
-with the checkers as `<sum>-checkers`. When the registry has both tags,
+Dockerfile and the Playwright version, as
+`ghcr.io/timmrkz/the-ether-times-ci:<sum>`, the one with the checkers as
+`<sum>-checkers` and the one with Chromium as `<sum>-walks`. When the
+registry has every tag,
 the job is done in seconds, and when it does not, which is only when the
 Dockerfile changed, it builds the images and pushes them. Every image
 the Dockerfile starts from is pinned to a digest, and Dependabot moves
