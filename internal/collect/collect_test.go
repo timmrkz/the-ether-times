@@ -4,6 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -13,6 +17,7 @@ import (
 
 	"ethertimes/internal/keys"
 	"ethertimes/internal/sources"
+	"ethertimes/internal/sources/x"
 	"ethertimes/internal/store"
 )
 
@@ -508,5 +513,52 @@ func BenchmarkACollectionOf40Sources(b *testing.B) {
 		if res, err := col.Collect(context.Background(), nil); err != nil || res.Found != 800 {
 			b.Fatalf("found %d, %v", res.Found, err)
 		}
+	}
+}
+
+// The spec's done-when: no token in the log. An X that answers every call
+// with the token it was given, in its words and its headers, leaves the
+// token nowhere in the app's folder: not in the source's health, not in
+// the brief, not in the decision log.
+func TestNoTokenIsWrittenAnywhere(t *testing.T) {
+	const token = "x-token-that-must-not-be-written"
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Www-Authenticate", r.Header.Get("Authorization"))
+		w.WriteHeader(http.StatusUnauthorized)
+		fmt.Fprintf(w, `{"title":"Unauthorized","detail":"%s is not valid"}`, r.Header.Get("Authorization"))
+	}))
+	defer srv.Close()
+	files := afero.NewMemMapFs()
+	c := &clock{at: start}
+	st, err := store.Open(files, "/app", c.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	add(t, st, store.KindX, "@alice", "@bob")
+	col := &Collector{Store: st, Keys: keyring{keys.X: token}, Kinds: map[store.SourceKind]Kind{
+		store.KindX: {Reader: x.Reader{Client: srv.Client(), API: srv.URL}, Key: keys.X, Paid: store.PaidX},
+	}}
+	res, err := col.Collect(context.Background(), nil)
+	if err != nil || res.Failed != 2 {
+		t.Fatalf("the collection gave %+v, %v, want two failed", res, err)
+	}
+	if got := source(st, 1).Health; len(got) != 1 || got[0].Error == "" {
+		t.Fatalf("the failure was not kept in the health: %+v", got)
+	}
+	err = afero.Walk(files, "/", func(path string, info os.FileInfo, err error) error {
+		if err != nil || info.IsDir() {
+			return err
+		}
+		b, err := afero.ReadFile(files, path)
+		if err != nil {
+			return err
+		}
+		if strings.Contains(string(b), token) {
+			t.Errorf("%s holds the token: %s", path, b)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
