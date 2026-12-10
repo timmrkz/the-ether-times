@@ -120,7 +120,7 @@ func Order(b *store.Brief) {
 		}
 	}
 	slices.SortStableFunc(fresh, func(a, b *store.Story) int {
-		return cmp.Or(cmp.Compare(sectionAt(a.Section), sectionAt(b.Section)), cmp.Compare(rankOf(a), rankOf(b)))
+		return cmp.Or(cmp.Compare(SectionAt(a.Section), SectionAt(b.Section)), cmp.Compare(rankOf(a), rankOf(b)))
 	})
 	for _, s := range fresh {
 		order = append(order, s.ID)

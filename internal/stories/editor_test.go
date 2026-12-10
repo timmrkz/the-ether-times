@@ -298,6 +298,49 @@ func TestAnAnswerThatDoesNotFitIsAskedAgainOnce(t *testing.T) {
 	}
 }
 
+// A simulation whose answer does not fit is asked again with a seed of
+// its own, since the same seed would sample the same answer, and keeps
+// the seed that answered.
+func TestASimulationIsAskedAgainWithAnotherSeed(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	st := openStore(t, now)
+	id := withItems(t, st, now, item("a", "https://a.example/1", "One", ""))
+	m := &model{
+		judge: func(string) string { return judgement("protocol", 4, false) },
+		picks: func(_ string, stories []string) []string { return stories },
+	}
+	var mu sync.Mutex
+	var seeds []int64
+	ask := func(ctx context.Context, a Ask) (string, error) {
+		if strings.Contains(a.Schema, `"picks"`) {
+			mu.Lock()
+			seeds = append(seeds, a.Seed)
+			first := len(seeds) == 1
+			mu.Unlock()
+			if first {
+				return "not JSON", nil
+			}
+		}
+		return m.ask(ctx, a)
+	}
+	next := int64(0)
+	r, err := (&Editor{Store: st, Model: ask, Seed: func() int64 { next++; return next }}).Run(context.Background(), nil)
+	if err != nil || r.Unfit != 0 {
+		t.Fatalf("result %+v, err %v", r, err)
+	}
+	if len(seeds) < 2 || seeds[0] == seeds[1] {
+		t.Fatalf("asked with the seeds %v, want a new one after the answer that did not fit", seeds)
+	}
+	b, err := st.Brief(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := b.Simulations[0].Seed; got != seeds[1] {
+		t.Errorf("kept the seed %d, the one that answered was %d", got, seeds[1])
+	}
+}
+
 func TestAgreement(t *testing.T) {
 	t.Parallel()
 	b := store.Brief{Link: "https://paragraph.com/p", Order: []string{"a", "b"},
@@ -413,6 +456,120 @@ func BenchmarkTheChainAroundTheModel(b *testing.B) {
 		b.StartTimer()
 		if _, err := e.Run(context.Background(), nil); err != nil {
 			b.Fatal(err)
+		}
+	}
+}
+
+// held is a model that holds its first answer of one kind until the test
+// lets it go, so the test can change the brief while the model thinks,
+// as a collection or the user's acts do.
+func held(m *model, kind string) (ask Model, asked chan struct{}, release chan struct{}) {
+	asked, release = make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	return func(ctx context.Context, a Ask) (string, error) {
+		hold := false
+		if strings.Contains(a.Schema, kind) {
+			once.Do(func() { hold = true })
+		}
+		if hold {
+			asked <- struct{}{}
+			<-release
+		}
+		return m.ask(ctx, a)
+	}, asked, release
+}
+
+// A judgement of a story that gained an item while the model judged it is
+// not written, since it judged what the story was. What the user did
+// meanwhile stays as they left it.
+func TestAJudgementOfAStoryThatChangedIsNotWritten(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	st := openStore(t, now)
+	id := withItems(t, st, now, item("a", "https://a.example/1", "One", ""), item("b", "https://b.example/2", "Two", ""))
+	m := &model{
+		judge: func(string) string { return judgement("protocol", 4, false) },
+		picks: func(_ string, stories []string) []string { return stories },
+	}
+	ask, asked, release := held(m, `"score"`)
+	done := make(chan error)
+	go func() {
+		_, err := (&Editor{Store: st, Model: ask, Seed: func() int64 { return 1 }}).Run(context.Background(), nil)
+		done <- err
+	}()
+	<-asked
+	var first, other string
+	err := st.UpdateBrief(id, func(b *store.Brief) error {
+		first, other = b.Stories[0].ID, b.Stories[1].ID
+		b.Items = append(b.Items, item("c", "https://c.example/3", "One more", ""))
+		b.Stories[0].Items = append(b.Stories[0].Items, "c")
+		b.Stories[1].State, b.Stories[1].Note = store.StateReject, "Not for builders."
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	b, err := st.Brief(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range b.Stories {
+		switch s.ID {
+		case first:
+			if s.Judged != "" || s.Score != 0 {
+				t.Errorf("the judgement of what the story was is written: judged %q, score %d", s.Judged, s.Score)
+			}
+		case other:
+			if s.State != store.StateReject || s.Note != "Not for builders." {
+				t.Errorf("the user's act is lost: state %q, note %q", s.State, s.Note)
+			}
+		}
+	}
+}
+
+// A pool judged again while the simulations ran is not voted on, since
+// the simulations picked from another pool. The next run votes.
+func TestNoVoteOnAPoolThatChanged(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	st := openStore(t, now)
+	id := withItems(t, st, now, item("a", "https://a.example/1", "One", ""), item("b", "https://b.example/2", "Two", ""))
+	m := &model{
+		judge: func(string) string { return judgement("protocol", 4, false) },
+		picks: func(_ string, stories []string) []string { return stories },
+	}
+	ask, asked, release := held(m, `"picks"`)
+	done := make(chan error)
+	go func() {
+		_, err := (&Editor{Store: st, Model: ask, Seed: func() int64 { return 1 }}).Run(context.Background(), nil)
+		done <- err
+	}()
+	<-asked
+	err := st.UpdateBrief(id, func(b *store.Brief) error {
+		b.Stories[0].Judged, b.Stories[0].Score = "judged again", 5
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	b, err := st.Brief(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Voted != "" {
+		t.Errorf("voted on %q, a pool that is no more", b.Voted)
+	}
+	for _, s := range b.Stories {
+		if s.Default != "" {
+			t.Errorf("%s has the default %q from a vote on another pool", s.ID, s.Default)
 		}
 	}
 }

@@ -364,12 +364,17 @@ func Apply(b *store.Brief, joinings []Joining) (changed []string) {
 	return changed
 }
 
-// Covered marks every story of b that is the news of a story in recent,
-// the briefs that went out last: covered, with the story it covers
-// named, so the judge asks whether what is new adds something. A story
-// that is covered comes back only as an update.
-func Covered(b *store.Brief, recent []store.Brief) {
+// Covers is the story of recent, the briefs that went out last, that
+// each story of b not yet covered is the news of, by brief/story: one
+// that shares a key with it, else one whose items read alike enough, or
+// that same says is the same news for a pair in between, as grouping
+// joins items. A story that is covered comes back only as an update, so
+// the judge is told what it covers and asks whether what is new adds
+// something. It changes nothing, so the model is asked without the
+// brief held: MarkCovered puts the answer into b.
+func Covers(ctx context.Context, b *store.Brief, recent []store.Brief, same func(ctx context.Context, a, b string) (bool, error)) (map[string]string, error) {
 	sent := map[string]string{}
+	var told []*group
 	for _, r := range recent {
 		items := map[string]store.Item{}
 		for _, it := range r.Items {
@@ -383,21 +388,31 @@ func Covered(b *store.Brief, recent []store.Brief) {
 			if !inBrief[s.ID] {
 				continue
 			}
+			g := &group{id: r.ID + "/" + s.ID, keys: map[string]bool{}}
 			for _, id := range s.Items {
-				for _, k := range keys(items[id]) {
+				it := items[id]
+				for _, k := range keys(it) {
+					g.keys[k] = true
 					if _, ok := sent[k]; !ok {
-						sent[k] = r.ID + "/" + s.ID
+						sent[k] = g.id
 					}
 				}
+				g.words = append(g.words, wordsOf(textOf(it)))
+				g.texts = append(g.texts, textOf(it))
 			}
+			told = append(told, g)
 		}
+	}
+	out := map[string]string{}
+	if len(told) == 0 {
+		return out, nil
 	}
 	items := map[string]store.Item{}
 	for _, it := range b.Items {
 		items[it.ID] = it
 	}
-	for i := range b.Stories {
-		s := &b.Stories[i]
+	asks := 0
+	for _, s := range b.Stories {
 		if s.Covered {
 			continue
 		}
@@ -405,10 +420,38 @@ func Covered(b *store.Brief, recent []store.Brief) {
 		for _, id := range s.Items {
 			for _, k := range keys(items[id]) {
 				if covers, ok := sent[k]; ok {
-					s.Covered, s.Covers = true, covers
+					out[s.ID] = covers
 					break look
 				}
 			}
+		}
+		if _, ok := out[s.ID]; ok {
+			continue
+		}
+		for _, id := range s.Items {
+			if err := ctx.Err(); err != nil {
+				return out, err
+			}
+			g, err := joinByWords(ctx, told, items[id], same, &asks)
+			if err != nil {
+				return out, err
+			}
+			if g != nil {
+				out[s.ID] = g.id
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
+// MarkCovered marks the stories of b covers names as covered, each with
+// the story it covers, see Covers.
+func MarkCovered(b *store.Brief, covers map[string]string) {
+	for i := range b.Stories {
+		s := &b.Stories[i]
+		if c, ok := covers[s.ID]; ok && !s.Covered {
+			s.Covered, s.Covers = true, c
 		}
 	}
 }

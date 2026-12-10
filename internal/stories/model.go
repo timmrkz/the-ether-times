@@ -34,11 +34,11 @@ const tries = 2
 // ErrNoFit is an answer that did not fit, twice.
 var ErrNoFit = errors.New("the language model's answer did not fit")
 
-// askFor asks m until parse takes its answer, at most tries times.
-func askFor[T any](ctx context.Context, m Model, a Ask, parse func(string) (T, error)) (T, error) {
+// askFor asks m until parse takes its answer, at most times times.
+func askFor[T any](ctx context.Context, m Model, a Ask, parse func(string) (T, error), times int) (T, error) {
 	var zero T
 	var last error
-	for range tries {
+	for range times {
 		text, err := m(ctx, a)
 		if err != nil {
 			return zero, err
@@ -114,7 +114,7 @@ const sameSystem = `You read two short texts from Ethereum news sources and say 
 func Same(m Model) func(ctx context.Context, a, b string) (bool, error) {
 	return func(ctx context.Context, a, b string) (bool, error) {
 		user := "First text:\n" + cut(a, 800) + "\n\nSecond text:\n" + cut(b, 800)
-		return askFor(ctx, m, Ask{System: sameSystem, User: user, Schema: sameSchema, MaxTokens: 20}, parseSame)
+		return askFor(ctx, m, Ask{System: sameSystem, User: user, Schema: sameSchema, MaxTokens: 20}, parseSame, tries)
 	}
 }
 

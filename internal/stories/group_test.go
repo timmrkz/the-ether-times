@@ -127,6 +127,43 @@ func sentBrief(id string, it store.Item) store.Brief {
 	return b
 }
 
+// covered marks what recent covers of br.
+func covered(t *testing.T, br *store.Brief, recent []store.Brief, same func(ctx context.Context, a, b string) (bool, error)) {
+	t.Helper()
+	covers, err := Covers(context.Background(), br, recent, same)
+	if err != nil {
+		t.Fatal(err)
+	}
+	MarkCovered(br, covers)
+}
+
+// The same news told in other words, with no link in common, is covered
+// too: by its words when they are nearly the same, and by the model's
+// answer for a pair in between.
+func TestTheSameNewsInOtherWordsIsCovered(t *testing.T) {
+	t.Parallel()
+	told := item("y", "https://blog.example/devnet", "Devnet launches", "The new devnet for the coming fork launched today with all client teams running nodes")
+	yesterday := sentBrief("2026-12-09", told)
+	for _, c := range []struct {
+		name, text string
+		same       bool
+		want       bool
+	}{
+		{"nearly the same words", "The new devnet for the coming fork launched today with all client teams running nodes again", false, true},
+		{"in between, the model says same", "Developers say client teams run nodes on the devnet launched for the fork", true, true},
+		{"in between, the model says other", "Developers say client teams run nodes on the devnet launched for the fork", false, false},
+		{"other news", "A lending protocol lost funds to an exploit in its price oracle this morning, auditors say", true, false},
+	} {
+		br := &store.Brief{Items: []store.Item{item("a", "https://x.com/z/status/9", "", c.text)}}
+		plan, _ := Plan(context.Background(), br, nil)
+		Apply(br, plan)
+		covered(t, br, []store.Brief{yesterday}, func(context.Context, string, string) (bool, error) { return c.same, nil })
+		if br.Stories[0].Covered != c.want {
+			t.Errorf("%s: covered %v, want %v", c.name, br.Stories[0].Covered, c.want)
+		}
+	}
+}
+
 // A story of a brief that went out is covered, with the story it covers
 // named, and a story only left out of one is not.
 func TestAStoryOfARecentBriefIsCovered(t *testing.T) {
@@ -137,7 +174,7 @@ func TestAStoryOfARecentBriefIsCovered(t *testing.T) {
 		item("b", "https://other.example/news", "Other", "")}}
 	plan, _ := Plan(context.Background(), br, nil)
 	Apply(br, plan)
-	Covered(br, []store.Brief{yesterday})
+	covered(t, br, []store.Brief{yesterday}, nil)
 	if !br.Stories[0].Covered || br.Stories[0].Covers != "2026-12-09/"+yesterday.Order[0] {
 		t.Errorf("story %+v, want it covered by yesterday's", br.Stories[0])
 	}
@@ -147,7 +184,7 @@ func TestAStoryOfARecentBriefIsCovered(t *testing.T) {
 	leftOut := yesterday
 	leftOut.Order = nil
 	br.Stories[0].Covered, br.Stories[0].Covers = false, ""
-	Covered(br, []store.Brief{leftOut})
+	covered(t, br, []store.Brief{leftOut}, nil)
 	if br.Stories[0].Covered {
 		t.Error("a story left out of yesterday's brief counts as covered")
 	}

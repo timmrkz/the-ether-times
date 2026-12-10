@@ -66,6 +66,9 @@ Tim: the editorial brief and his own recent decisions`
 // number setting that is not whole.
 const Temperature = "simulation_temperature"
 
+// Lenses is the simulated editors, one a line, see DefaultLenses.
+const Lenses = "lenses"
+
 // DefaultHouseStyle is the house style until Tim writes their own, from
 // the spec of 9 December 2026.
 const DefaultHouseStyle = `English. Own words. Short sentences. No semicolons. No hype words. Numbers and dates only as the items state them. No quote longer than 15 words. Every claim linked.`
@@ -79,7 +82,7 @@ var Defaults = []Default{
 	{"story_count_max", "12", "The most stories a brief aims for", GroupBrief},
 	{"simulations", "8", "How many simulated editors pick the brief, from 1 to 32", GroupSimulations},
 	{Temperature, "0.8", "How freely the simulated editors pick, from 0 for always the same to 2", GroupSimulations},
-	{"lenses", mustJSON(DefaultLenses), "The simulated editors, one a line: a name, a colon and what they care about. They pick in turn", GroupSimulations},
+	{Lenses, mustJSON(DefaultLenses), "The simulated editors, one a line: a name, a colon and what they care about. They pick in turn", GroupSimulations},
 	{"draft_variants", "4", "How many drafts the language model writes for each picked story", GroupSimulations},
 	{EditorialBrief, mustJSON(DefaultEditorialBrief), "What the newsletter covers and for whom. The language model reads it when it judges a story", GroupEditor},
 	{HouseStyle, mustJSON(DefaultHouseStyle), "How a blurb is written. The language model reads it with the last blurbs you published", GroupEditor},
@@ -199,7 +202,7 @@ func (d *Data) SetSetting(key string, value json.RawMessage, at time.Time) error
 		if json.Unmarshal(value, &n) == nil && (n < 0 || n > 2) {
 			return errors.New("the temperature takes a number from 0 to 2")
 		}
-	case "lenses":
+	case Lenses:
 		var text string
 		if err := json.Unmarshal(value, &text); err != nil || strings.TrimSpace(text) == "" {
 			return errors.New("it needs one editor at least")

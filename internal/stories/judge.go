@@ -40,9 +40,9 @@ func SectionName(key string) string {
 	return ""
 }
 
-// sectionAt is where the section key stands in the brief, after every
+// SectionAt is where the section key stands in the brief, after every
 // section for one that is none.
-func sectionAt(key string) int {
+func SectionAt(key string) int {
 	for i, s := range Sections {
 		if s.Key == key {
 			return i

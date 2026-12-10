@@ -10,14 +10,11 @@ import (
 	"ethertimes/internal/store"
 )
 
-// The settings the editor reads, beside store.EditorialBrief.
+// The settings the editor reads, beside store.EditorialBrief,
+// store.Lenses and store.Temperature.
 const (
-	// LensesSetting is the editors' roles, one a line.
-	LensesSetting = "lenses"
 	// SimulationsSetting is how many simulations pick the brief.
 	SimulationsSetting = "simulations"
-	// TemperatureSetting is the temperature the simulations sample at.
-	TemperatureSetting = "simulation_temperature"
 	// StoryCountMin and StoryCountMax are what a brief aims for.
 	StoryCountMin = "story_count_min"
 	StoryCountMax = "story_count_max"
@@ -94,8 +91,8 @@ type settings struct {
 func (e *Editor) settings() settings {
 	var s settings
 	e.Store.Read(func(d *store.Data) {
-		s = settings{brief: d.Text(store.EditorialBrief), sims: d.Int(SimulationsSetting), temperature: d.Float(TemperatureSetting),
-			least: d.Int(StoryCountMin), most: d.Int(StoryCountMax), lenses: Lenses(d.Text(LensesSetting))}
+		s = settings{brief: d.Text(store.EditorialBrief), sims: d.Int(SimulationsSetting), temperature: d.Float(store.Temperature),
+			least: d.Int(StoryCountMin), most: d.Int(StoryCountMax), lenses: Lenses(d.Text(store.Lenses))}
 	})
 	s.sims = min(max(s.sims, 1), 32)
 	s.most = max(s.most, 1)
@@ -221,9 +218,21 @@ func (e *Editor) group(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
+	// What recent briefs told, worked out on this copy of the brief with
+	// the plan in it, and put into the brief as it is by then.
+	Apply(&b, plan)
+	covers, err := Covers(ctx, &b, recent, same)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if covers, err = Covers(ctx, &b, recent, nil); err != nil {
+			return err
+		}
+	}
 	return e.Store.UpdateBrief(id, func(b *store.Brief) error {
 		Apply(b, plan)
-		Covered(b, recent)
+		MarkCovered(b, covers)
 		return nil
 	})
 }
@@ -261,7 +270,7 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 			return err
 		}
 		ask := JudgeAsk(s, set.brief, decisions, covered[s.Covers], today, items, names)
-		j, err := askFor(ctx, e.Model, ask, ParseJudgement)
+		j, err := askFor(ctx, e.Model, ask, ParseJudgement, tries)
 		switch {
 		case errors.Is(err, ErrNoFit):
 			r.Unfit++
@@ -356,11 +365,20 @@ func (e *Editor) simulate(ctx context.Context, id string, set settings, r *Resul
 				return err
 			}
 			lens := set.lenses[k%len(set.lenses)]
-			seed := e.seed()
-			order := Shuffle(pool, seed)
-			ask := SimulationAsk(order, lens, set.brief, decisions, set.least, set.most, today, items, seed, set.temperature)
 			started := e.Store.Now()
-			picks, err := askFor(ctx, e.Model, ask, func(answer string) ([]store.Pick, error) { return ParsePicks(answer, order) })
+			// An answer that does not fit is asked again with a seed of its
+			// own, since the same seed and the same words would most
+			// likely sample the same answer, and the seed kept is the one
+			// that answered.
+			var seed int64
+			var picks []store.Pick
+			err := ErrNoFit
+			for try := 0; try < tries && errors.Is(err, ErrNoFit); try++ {
+				seed = e.seed()
+				order := Shuffle(pool, seed)
+				ask := SimulationAsk(order, lens, set.brief, decisions, set.least, set.most, today, items, seed, set.temperature)
+				picks, err = askFor(ctx, e.Model, ask, func(answer string) ([]store.Pick, error) { return ParsePicks(answer, order) }, 1)
+			}
 			switch {
 			case errors.Is(err, ErrNoFit):
 				r.Unfit++
