@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import { together, type Member } from "./together";
 
-// A run-down as Busy keeps one: the hand on it or not, and held or running
+// A run-down as RunDown keeps one: the hand on it or not, and held or running
 // as its group says once it is told to look again.
 function runDown(name: string) {
   const one = { hand: false, held: false, group: null as ReturnType<typeof together> | null };

@@ -585,6 +585,30 @@ func moduleDir(module string) (dir, version string, err error) {
 	return m.Dir, m.Version, nil
 }
 
+// archOf reads the processor a Mach-O or an ELF program is built for,
+// as Go names it, from its header. A universal file is for more than one,
+// and says nothing.
+func archOf(r io.ReaderAt) (string, bool) {
+	if m, err := macho.NewFile(r); err == nil {
+		switch m.Cpu {
+		case macho.CpuArm64:
+			return "arm64", true
+		case macho.CpuAmd64:
+			return "amd64", true
+		}
+		return "", false
+	}
+	if e, err := elf.NewFile(r); err == nil {
+		switch e.Machine {
+		case elf.EM_AARCH64:
+			return "arm64", true
+		case elf.EM_X86_64:
+			return "amd64", true
+		}
+	}
+	return "", false
+}
+
 // carryLibsCommand is make's step after it builds a program that links
 // the speech library, and with -verify alone the check of a program in
 // the bundle, on goos and goarch, the system it runs on.

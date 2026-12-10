@@ -9,8 +9,8 @@
   // its size and what can be done with it, each in a column of its own.
   //
   // A download is work in hand like any other, so it wears what all work
-  // wears, in the row it was started from: the fill for how far it has
-  // come, and the button says Cancel while it runs. Its memory turns into
+  // wears: the button says Cancel while it runs, with the rule along its
+  // foot for how far it has come. Its memory turns into
   // how far the download has come and its size into how long is left.
   //
   // An installed model can be removed again, to give its room back. It
@@ -18,7 +18,8 @@
   import { clock, errorText, type Download, type ModelKind, type ModelRow } from "../lib/api";
   import { models as known } from "../lib/downloads.svelte";
   import { sentence } from "../lib/steps";
-  import Busy from "./Busy.svelte";
+  import Count from "./Count.svelte";
+  import Rule from "./Rule.svelte";
   import Confirm from "./Confirm.svelte";
   import Icon from "./Icon.svelte";
 
@@ -126,15 +127,12 @@
     {@const mine = running?.name === model.name ? running : undefined}
     {@const failed = !mine && download?.name === model.name && download.state === "failed"}
     <li class="item">
-      <!-- A model on its way wears the fill the way a clip card on its way
-           does, across the whole row, the one place the work shows. -->
-      {#if mine}<Busy fraction={share(mine)} />{/if}
       <span class="head name" title={model.about}>{model.title}</span>
       <span class="small muted cell">{model.maker}</span>
       {#if mine}
         {@const far = said(mine)}
-        <span class="small muted num cell" title={far}>{far}</span>
-        <span class="small muted num size cell">{left(mine)}</span>
+        <span class="small muted num cell"><Count text={far} /></span>
+        <span class="small muted num size cell"><Count text={left(mine)} /></span>
       {:else}
         <span class="small cell" class:muted={!model.warn} class:warn={model.warn} title={model.note || undefined}
           >{model.memory}</span
@@ -151,6 +149,9 @@
               onclick={cancel}
             >
               {cancelling ? "Cancelling" : "Cancel"}
+              <!-- A model on its way wears the rule of work in hand along
+                   the foot of the button that can stop it. -->
+              <Rule fraction={share(mine)} />
             </button>
           {:else}
             <button
@@ -159,8 +160,8 @@
               disabled={asked === model.name || !!running}
               onclick={() => install(model.name)}
             >
-              {#if asked === model.name}<Busy />{/if}
               {asked === model.name ? "Starting" : "Download"}
+              <Rule on={asked === model.name} />
             </button>
           {/if}
         {:else if onremove}

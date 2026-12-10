@@ -29,6 +29,25 @@ OUT=$(cd "$OUT" && pwd)
 WORK="$OUT/work"
 JOBS=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
 SYSTEM=$(uname -s 2>/dev/null)
+# The processor it is built for, as Go names it, from make's BUILD_ARCH.
+# Empty builds for this machine. On a Mac, arm64 builds for Apple silicon
+# on an Intel Mac, which is where builds.yml builds the update. A
+# llama-server built for another processor cannot be started here, so it
+# is asked its version only when it was built for this one.
+ARCH=${BUILD_ARCH:-}
+HOST=$(uname -m 2>/dev/null)
+CROSS=""
+if [ "$SYSTEM" = Darwin ] && [ -n "$ARCH" ]; then
+	case $ARCH in
+	arm64) want=arm64 ;;
+	amd64) want=x86_64 ;;
+	*)
+		echo "build-llama.sh: BUILD_ARCH=$ARCH is no processor a Mac has." >&2
+		exit 1
+		;;
+	esac
+	[ "$want" = "$HOST" ] || CROSS=$want
+fi
 
 # Pinned, because a build nobody can repeat is not a build. Raising this is
 # a deliberate act with a real plan generated after it.
@@ -151,6 +170,9 @@ if [ "$SYSTEM" = Darwin ]; then
 	FLAGS="$FLAGS -DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON \
 		-DCMAKE_OSX_DEPLOYMENT_TARGET=13.0"
 	export MACOSX_DEPLOYMENT_TARGET=13.0
+	if [ -n "$CROSS" ]; then
+		FLAGS="$FLAGS -DCMAKE_OSX_ARCHITECTURES=$CROSS"
+	fi
 fi
 
 say "building"
@@ -192,7 +214,17 @@ cp "$BUILT" "$OUT/bin/llama-server"
 
 say "what came out"
 LS="$OUT/bin/llama-server"
-"$LS" --version 2>&1 | head -2
+# What it says it is, by running it. One built for another processor
+# cannot run here: the bundle reads back which processor every program in
+# the app is for, see bundle.go in internal/appbuild.
+version() {
+	if [ -z "$CROSS" ]; then
+		"$LS" --version 2>&1
+	else
+		echo "version: $LLAMA_VERSION, built for $CROSS, not started here"
+	fi
+}
+version | head -2
 
 # Checked rather than assumed, because the flags
 # meant to prevent this are exactly what would be wrong.
@@ -245,14 +277,14 @@ INFO="$OUT/bin/BUILD-llama.txt"
 {
 	echo "llama-server, built for ethertimes"
 	echo
-	echo "built    $(date -u '+%Y-%m-%d %H:%M UTC') on $SYSTEM $(uname -m)"
+	echo "built    $(date -u '+%Y-%m-%d %H:%M UTC') on $SYSTEM $HOST${CROSS:+, for $CROSS}"
 	echo "recipe   scripts/build-llama.sh, cksum $(cksum <"$0" | cut -d' ' -f1)"
 	echo "source   $LLAMA_REPO at $LLAMA_VERSION"
 	echo "licence  MIT, the notice is in LICENSE-llama.cpp beside this file"
 	echo
 	echo "version, as the binary itself reports it"
 	# It says hello on its way to answering, so only the line that answers.
-	"$LS" --version 2>&1 | grep -m1 '^version:' | sed 's/^/  /'
+	version | grep -m1 '^version:' | sed 's/^/  /'
 	echo
 	echo "cmake"
 	# One flag a line, without the tabs this file is written with, and

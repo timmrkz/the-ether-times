@@ -1,0 +1,109 @@
+import { describe, expect, test } from "vitest";
+import { follow, gone, leaving, moving, reach } from "./rule";
+
+const ruleSource = Object.values(
+  import.meta.glob("../components/Rule.svelte", { query: "?raw", import: "default", eager: true }),
+)[0] as string;
+
+describe("the rule of work in hand", () => {
+  test("keeps one lap while work grows, and fills it", () => {
+    const see = follow();
+    const a = see(0.2);
+    const b = see(0.6);
+    const c = see(1);
+    expect([a.phase, b.phase, c.phase]).toEqual(["working", "working", "full"]);
+    expect(new Set([a.lap, b.lap, c.lap]).size).toBe(1);
+  });
+
+  test("is gone once its lap drained, and back for the next work", () => {
+    const see = follow();
+    see(0.5);
+    const full = see(1);
+    expect(gone(full, full.lap)).toBe(true);
+    // Work starting over is a new lap, so the rule is there again.
+    const again = see(0.2);
+    expect(gone(again, full.lap)).toBe(false);
+    expect(again.lap).not.toBe(full.lap);
+  });
+
+  test("comes back after waiting, even straight to full", () => {
+    const see = follow();
+    const first = see(1);
+    see(-1);
+    const second = see(1);
+    expect(second.lap).not.toBe(first.lap);
+    expect(gone(second, first.lap)).toBe(false);
+  });
+
+  test("moves its strokes only while there is work and motion is welcome", () => {
+    const see = follow();
+    expect(moving(see(-1), -1, false)).toBe(true);
+    expect(moving(see(0.4), -1, false)).toBe(true);
+    expect(moving(see(0.4), -1, true)).toBe(false);
+    const full = see(1);
+    expect(moving(full, -1, false)).toBe(false);
+    expect(moving(full, full.lap, false)).toBe(false);
+  });
+
+  test("shows begun work at once: the head at the start, all of it at the end", () => {
+    // A 20 GB model one percent in was under a pixel of a Cancel button.
+    expect(reach(0)).toBe("calc(var(--rule-head) + (100% - var(--rule-head)) * 0)");
+    expect(reach(0.5)).toBe("calc(var(--rule-head) + (100% - var(--rule-head)) * 0.5)");
+    expect(reach(1)).toBe("calc(var(--rule-head) + (100% - var(--rule-head)) * 1)");
+  });
+
+  test("never reaches back past the head or on past the end", () => {
+    expect(reach(-1)).toBe(reach(0));
+    expect(reach(2)).toBe(reach(1));
+  });
+
+  test("lets the waiting strokes leave before what is done comes in", () => {
+    const see = follow();
+    see(-1);
+    const begun = see(0);
+    expect(begun.waited).toBe(true);
+    expect(leaving(begun, -1, false)).toBe(true);
+    // Once they have left, the lap shows what is done.
+    expect(leaving(see(0.2), begun.lap, false)).toBe(false);
+    // Under Reduce Motion nothing leaves.
+    expect(leaving(begun, -1, true)).toBe(false);
+  });
+
+  test("has nothing to leave when work never waited", () => {
+    const see = follow();
+    const begun = see(0.3);
+    expect(begun.waited).toBe(false);
+    expect(leaving(begun, -1, false)).toBe(false);
+    // Work starting over without waiting has nothing to leave either.
+    const again = see(0.1);
+    expect(again.lap).not.toBe(begun.lap);
+    expect(leaving(again, begun.lap, false)).toBe(false);
+  });
+
+  test("leaves from waiting straight to full too", () => {
+    const see = follow();
+    see(-1);
+    const full = see(1);
+    expect(leaving(full, -1, false)).toBe(true);
+  });
+
+  // A Svelte transition on the rule that played as its button went kept
+  // the button on screen beside the one that replaced it, Starting beside
+  // Cancel, found by Tim. The rule comes and goes by CSS and its own on,
+  // so nothing in it can hold what holds it.
+  test("never holds the button it is in once the button goes", () => {
+    expect(ruleSource).not.toMatch(/\b(transition|in|out):[A-Za-z]/);
+    expect(ruleSource).toMatch(/@starting-style/);
+  });
+
+  // What is done slid in past where the work stood and came back, which
+  // read as work going backwards, found by Tim. An easing curve whose
+  // points stay between 0 and 1 never goes past where it ends.
+  test("moves only forward: no easing on the rule goes past its end", () => {
+    const curves = [...ruleSource.matchAll(/cubic-bezier\(([^)]*)\)/g)].map((m) => m[1].split(",").map(Number));
+    expect(curves.length).toBeGreaterThan(0);
+    for (const [, y1, , y2] of curves) {
+      expect([y1, y2].every((y) => y >= 0 && y <= 1)).toBe(true);
+    }
+  });
+});

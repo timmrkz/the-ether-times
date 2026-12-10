@@ -42,10 +42,10 @@ describe("the dot on Updates in the sidebar", () => {
     ["a build that did not start", { phase: "unstarted", next: "0.3.0-pr400.abcdef0" }, "err", "err"],
     ["a newer build ready", { phase: "ready", next: "0.3.0-pr400.abcdef0" }, "new", "ready"],
     ["a newer build ready on a pull request in conflict", { phase: "ready", channels: inConflict }, "new", "ready warn"],
-    ["looking for a newer build", { phase: "checking" }, "look", "busy"],
-    ["a newer build downloading", { phase: "downloading", total: 100, written: 50 }, "look", "busy"],
-    ["a newer commit being built", { building: "abcdef0123" }, "look", "busy"],
-    ["downloading on a pull request in conflict", { phase: "downloading", channels: inConflict }, "look", "busy warn"],
+    ["looking for a newer build", { phase: "checking" }, "look", "off"],
+    ["a newer build downloading", { phase: "downloading", total: 100, written: 50 }, "look", "off"],
+    ["a newer commit being built", { building: "abcdef0123" }, "look", "off"],
+    ["downloading on a pull request in conflict", { phase: "downloading", channels: inConflict }, "look", "off warn"],
     ["up to date", {}, "ok", ""],
     ["built on this Mac", { channel: "", phase: "" }, "idle", ""],
     ["not checked yet", { phase: "" }, "idle", ""],
@@ -131,7 +131,7 @@ describe("the line under the build", () => {
     ["closed", { phase: "gone", gone: "pr-400", ended: "closed" }, {}, "PR #400 is closed", "Nothing downloads until you choose what to follow next."],
     ["not open", { phase: "gone", gone: "pr-400" }, {}, "PR #400 is not open", "Nothing downloads until you choose what to follow next."],
     ["built on this Mac", { channel: "", phase: "" }, {}, "Built on this Mac", "It stays as it is until you choose a channel to follow."],
-    ["not checked yet", { phase: "" }, {}, "Not checked yet", "It looks when the app starts and every ten minutes."],
+    ["not checked yet", { phase: "" }, {}, "Not checked yet", "It looks when the app starts and every minute."],
     ["off", { off: "Made by make." }, {}, "This build does not update itself", "Made by make."],
   ];
   for (const [name, u, how, head, more] of cases) {

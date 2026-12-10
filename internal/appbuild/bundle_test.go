@@ -1,6 +1,7 @@
 package appbuild
 
 import (
+	"debug/macho"
 	"encoding/xml"
 	"errors"
 	"os"
@@ -29,11 +30,11 @@ func aBin(t *testing.T, lib string) (root, bin string) {
 	files := map[string]string{
 		filepath.Join(bin, "ethertimes-app"):                    string(exe.Bytes()),
 		filepath.Join(bin, "LICENSE-llama.cpp"):                 "MIT",
-		filepath.Join(bin, "lib", "libsherpa-onnx-c-api.dylib"): lib,
+		filepath.Join(bin, "lib", "libsherpa-onnx-c-api.dylib"): aMac(lib),
 		filepath.Join(root, "build", "icon.png"):                "png",
 	}
 	for _, tool := range shippedTools {
-		files[filepath.Join(bin, tool)] = tool
+		files[filepath.Join(bin, tool)] = aMac(tool)
 	}
 	for name, body := range files {
 		if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
@@ -45,6 +46,9 @@ func aBin(t *testing.T, lib string) (root, bin string) {
 	}
 	return root, bin
 }
+
+// aMac is a program or library for Apple silicon holding text.
+func aMac(text string) string { return string(machotest.Program{Text: text}.Bytes()) }
 
 // anIcon makes an .icns the way make-icon.sh would.
 //
@@ -66,7 +70,7 @@ func TestTheAppIsBundled(t *testing.T) {
 	root, bin := aBin(t, "speech")
 	out := filepath.Join(root, "out")
 	r := &recorder{}
-	app, err := bundleApp(root, bin, out, "0.3.0-pr7.0123456", bundler{run: r.run, icon: anIcon, gomod: "/go/pkg/mod"})
+	app, err := bundleApp(root, bin, out, "0.3.0-pr7.0123456", bundler{run: r.run, icon: anIcon, gomod: "/go/pkg/mod", arch: "arm64"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,12 +80,12 @@ func TestTheAppIsBundled(t *testing.T) {
 	c := filepath.Join(app, "Contents")
 	want := map[string]string{
 		"Resources/LICENSE-llama.cpp":           "MIT",
-		"Frameworks/libsherpa-onnx-c-api.dylib": "speech",
+		"Frameworks/libsherpa-onnx-c-api.dylib": aMac("speech"),
 		"Resources/icon.icns":                   "icns",
 		"PkgInfo":                               "APPL????",
 	}
 	for _, tool := range shippedTools {
-		want["MacOS/"+tool] = tool
+		want["MacOS/"+tool] = aMac(tool)
 	}
 	for name, w := range want {
 		if b, err := os.ReadFile(filepath.Join(c, name)); err != nil || string(b) != w {
@@ -126,7 +130,7 @@ func TestABundleWithoutAnIcon(t *testing.T) {
 		t.Fatal(err)
 	}
 	icon := func(string) error { return errors.New("no icon is made without a source") }
-	app, err := bundleApp(root, bin, bin, "dev</string>", bundler{run: (&recorder{}).run, icon: icon})
+	app, err := bundleApp(root, bin, bin, "dev</string>", bundler{run: (&recorder{}).run, icon: icon, arch: "arm64"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,6 +168,14 @@ func TestABundleThatWouldNotWorkIsRefused(t *testing.T) {
 		{"no speech library", "speech", func(bin string) error { return os.RemoveAll(filepath.Join(bin, "lib")) }, nil, "needs libsherpa-onnx-c-api.dylib and cannot find it"},
 		{"a signing that fails", "speech", nil, []string{"codesign -s"}, "codesign -s"},
 		{"a signature that does not hold", "speech", nil, []string{"codesign --verify"}, "codesign --verify"},
+		// Built on an Intel Mac for Apple silicon, a tool built for the
+		// Intel Mac would otherwise be published.
+		{"a llama-server for the Intel Mac that built it", "speech", func(bin string) error {
+			return standin.Write(filepath.Join(bin, "llama-server"), machotest.Program{CPU: uint32(macho.CpuAmd64)}.Bytes(), 0o755)
+		}, nil, "llama-server is built for amd64, and the app is built for arm64"},
+		{"a speech library for the Intel Mac that built it", "speech", func(bin string) error {
+			return standin.Write(filepath.Join(bin, "lib", "libsherpa-onnx-c-api.dylib"), machotest.Program{CPU: uint32(macho.CpuAmd64)}.Bytes(), 0o755)
+		}, nil, "libsherpa-onnx-c-api.dylib is built for amd64"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -173,7 +185,7 @@ func TestABundleThatWouldNotWorkIsRefused(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			_, err := bundleApp(root, bin, bin, "dev", bundler{run: (&recorder{failing: c.failing}).run, icon: anIcon})
+			_, err := bundleApp(root, bin, bin, "dev", bundler{run: (&recorder{failing: c.failing}).run, icon: anIcon, arch: "arm64"})
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("got %v, want %q", err, c.want)
 			}
@@ -184,7 +196,7 @@ func TestABundleThatWouldNotWorkIsRefused(t *testing.T) {
 // Only a Mac makes a bundle.
 func TestABundleIsMadeOnAMacAlone(t *testing.T) {
 	t.Parallel()
-	if err := bundleCommand([]string{"bin", "bin"}, "linux", nil); err == nil || !strings.Contains(err.Error(), "not a Mac") {
+	if err := bundleCommand([]string{"bin", "bin"}, "linux", "amd64", nil); err == nil || !strings.Contains(err.Error(), "not a Mac") {
 		t.Errorf("Linux said %v", err)
 	}
 }

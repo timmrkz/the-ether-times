@@ -177,6 +177,7 @@
   // docs/UPDATES.md.
   const update = $derived(updates.shown);
   const updateDot = $derived(railDot(update));
+
   const updateStanding = $derived(standing(update));
   const updateReady = $derived(update?.phase === "ready");
   // Cmd+Q heard: the app dims at once and says what happens next. See
@@ -346,8 +347,9 @@
         <span class="mark">
           <Icon name="update" />
           <!-- Whatever the Updates page marks, the rail marks too, with a
-               dot, in the colour the page wears it in. Up to date is no
-               dot. -->
+               dot in the colour the page wears it in: work on a build in
+               grey, a build ready to relaunch in ink, a pull request in
+               conflict, a check that failed. Up to date is nothing. -->
           {#if updateDot}<span class="dot {updateDot}"></span>{/if}
         </span>
         <span class="label">Updates</span>
@@ -449,7 +451,7 @@
     box-shadow: inset -1px 0 var(--line);
     min-height: 0;
     overflow: hidden;
-    transition: width 0.14s ease;
+    transition: width 180ms cubic-bezier(0.2, 0, 0, 1);
   }
 
   /* As wide as the longest of its rows needs, the masthead, and no
@@ -458,7 +460,7 @@
     width: var(--sidebar-w);
     box-shadow:
       inset -1px 0 var(--line),
-      8px 0 24px rgba(0, 0, 0, 0.45);
+      8px 0 24px var(--shade);
     /* The shadow falls on the workspace to the right and nowhere else. Its
        blur reached up over the title bar too, which Tim saw as a shadow
        cast on the bar the sidebar hangs from. Only the right side is let

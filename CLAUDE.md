@@ -533,13 +533,24 @@ messages, pull request text, code comments and chat replies.
   something else.
 - **Work in hand looks the same wherever it is.** There is one way of
   showing that something is running and one way of showing how far it has
-  come, and every part of the app uses them: the beam round the control the
-  work was started from with the motes it sheds, the fill for how far, the
-  shimmer over a place waiting to be filled, and the pulse on a dot for work
-  running somewhere else. They are in `Busy.svelte` and `app.css`. A new
-  kind of loading is not a new animation, it is one of these five in a new
-  place. Work that is paused keeps its fill and stops moving, it does not
-  disappear. **An animation used in two places is one component, used, never
+  come, and every part of the app uses them, as the spec's Look and motion
+  and the Controls and motion artboard draw them: the 2 px rule along the
+  foot of the button the work was started from, its strokes travelling
+  while the length is not known and filling once it is, with the button
+  at rest and saying what it does, Checking, and the count whose digits
+  roll. The user chose the rule in the button over the artboard's ring,
+  and over a rule along the card or row around it. The rule is clipped
+  to the corners of what it runs along, and a toast's time runs down the
+  same way along its foot. They are `Rule.svelte` and
+  `Count.svelte`, and time running down is the same rule, `RunDown.svelte`. A new kind of loading
+  is not a new animation, it is one of these in a new place. The rule
+  comes and goes eased, never in one frame: its waiting strokes come in
+  from the left and run out to the right, and as work comes out of
+  waiting they run off before what is done slides in. Everything on the
+  rule only ever moves forward, never past where the work stands and
+  back. Nothing pulses, shimmers or bounces.
+  Work that is paused keeps what is done and
+  stops moving, it does not disappear. **An animation used in two places is one component, used, never
   copied**: a copy made to look alike drifts the day either is changed,
   and then the two do not look the same. A change to how work looks is
   made once and is true everywhere.

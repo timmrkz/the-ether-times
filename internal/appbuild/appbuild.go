@@ -21,7 +21,7 @@ var Steps = map[string]Step{
 	"carry-libs": func(args []string, goos, goarch string, _ io.Writer) error {
 		return carryLibsCommand(args, goos, goarch)
 	},
-	"bundle": func(args []string, goos, _ string, out io.Writer) error {
-		return bundleCommand(args, goos, out)
+	"bundle": func(args []string, goos, goarch string, out io.Writer) error {
+		return bundleCommand(args, goos, goarch, out)
 	},
 }
