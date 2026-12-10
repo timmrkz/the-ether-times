@@ -534,12 +534,14 @@ messages, pull request text, code comments and chat replies.
 - **Work in hand looks the same wherever it is.** There is one way of
   showing that something is running and one way of showing how far it has
   come, and every part of the app uses them, as the spec's Look and motion
-  and the Controls and motion artboard draw them: the ring in the button
-  the work was started from, turning while the length is not known, filling
-  once it is and closing into a check, the 2 px rule along the foot of a
-  row or card, with its strokes, for work there, and the count whose digits
-  roll. They are `Ring.svelte`, `Rule.svelte` and `Count.svelte`, and time
-  running down is the same rule, `RunDown.svelte`. A new kind of loading
+  and the Controls and motion artboard draw them: the 2 px rule along the
+  foot of the row or card the work is in, its strokes travelling while the
+  length is not known, filling once it is and draining off when it is
+  full, and the count whose digits roll. A button that started the work
+  says so in its word, Checking, and carries no mark of its own: the user
+  chose the rule over the artboard's ring in the button. The rule is clipped
+  to the corners of what it runs along. They are `Rule.svelte` and
+  `Count.svelte`, and time running down is the same rule, `RunDown.svelte`. A new kind of loading
   is not a new animation, it is one of these in a new place. Nothing
   pulses, shimmers or bounces. Work that is paused keeps what is done and
   stops moving, it does not disappear. **An animation used in two places is one component, used, never

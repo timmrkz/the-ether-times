@@ -79,7 +79,8 @@ const buttons: [string, string][] = [
   ["button.primary", "button.primary:hover:not(:disabled)"],
   ["button.danger", "button"],
   ["button.danger:hover:not(:disabled)", "button.danger:hover:not(:disabled)"],
-  ["button:disabled:not(:has(> .ring))", "button"],
+  ["button:disabled", "button"],
+  ["button.primary:disabled", "button.primary:disabled"],
   [
     "button:not(.quiet, .link, .item, .mark, .danger):active:not(:disabled)",
     "button:not(.quiet, .link, .item, .mark, .danger):active:not(:disabled)",

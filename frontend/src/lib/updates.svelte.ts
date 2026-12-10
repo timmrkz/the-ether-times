@@ -16,7 +16,7 @@ import { said } from "./said";
 const LOOK_AT_LEAST = 1400;
 
 // What the line under the build starts with. look is work running, the
-// ring, and new a build waiting to be picked up, a dot. Something that
+// rule along the card, and new a build waiting to be picked up, a dot. Something that
 // needs a look is the triangle, warn or err. ok is the check, and idle and
 // off show nothing.
 export type Mark = "" | "off" | "look" | "new" | "err" | "warn" | "ok" | "idle";
@@ -86,7 +86,7 @@ export function standing(
       return { mark: "look", head: "Looking for a newer build", more: followingName ? `Of ${followingName}.` : "" };
     case "downloading": {
       const part = u.total > 0 ? `${Math.floor((u.written / u.total) * 100)} % of ${size(u.total)}.` : "";
-      // Work running, so the ring, the same as looking.
+      // Work running, so the rule, the same as looking.
       return { mark: "look", head: "A newer build is downloading", more: `${next}. ${part}${stillBuilding}`.trim() };
     }
     case "ready":
@@ -110,7 +110,7 @@ export function standing(
         more: `${next}. The build before it is still the one running. Click Check to try it again, or the next build goes in as usual. ${when(u.checked, now)}`.trim(),
       };
     // The newest build is here, and a newer commit is on its way. Work
-    // running somewhere else, so the ring.
+    // running somewhere else, so the rule.
     case "current":
       if (building)
         return {

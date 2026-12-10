@@ -409,14 +409,11 @@ button:not(.quiet, .link, .item, .mark) {
 }
 
 /* A button that cannot be pressed says so by its words, not by fading
-   the whole of it: ink 3 keeps 4.5 to 1 on its face. A button that
-   cannot be pressed because its own work runs is not this, it is drawn
-   at rest with the ring in it, working, see Ring.svelte. */
+   the whole of it: ink 3 keeps 4.5 to 1 on its face. A button whose own
+   work runs says so in its word, Checking, and its work is the rule along
+   the foot of the card or row it is in, see Rule.svelte. */
 button:disabled {
   cursor: default;
-}
-
-button:disabled:not(:has(> .ring)) {
   color: var(--faint);
 }
 
@@ -429,15 +426,6 @@ button.primary {
 button.primary:hover:not(:disabled) {
   background: var(--accent-hi);
   border-color: var(--accent-hi);
-}
-
-/* A button with work running in it holds the ring before its word, see
-   Ring.svelte, 7 px apart as the artboard draws it. */
-button:has(> .ring) {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
 }
 
 /* The 2 px rule along the foot of a row or a card: work in hand on it,
@@ -471,10 +459,11 @@ button:has(> .ring) {
   position: relative;
 }
 
-button.primary:disabled:not(:has(> .ring)),
-button.danger:not(.quiet):disabled:not(:has(> .ring)) {
+button.primary:disabled,
+button.danger:not(.quiet):disabled {
   background: var(--btn);
   border-color: var(--btn-line);
+  color: var(--faint);
 }
 
 /* What cannot be taken back. It is not the highlighted answer and never
@@ -518,7 +507,7 @@ button.quiet.danger:hover:not(:disabled) {
 
 /* A quiet glyph that cannot be pressed says so in ink 3 too, the words
    of every button that cannot be pressed. */
-button.quiet:disabled:not(:has(> .ring)) {
+button.quiet:disabled {
   color: var(--faint);
 }
 

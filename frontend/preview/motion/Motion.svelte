@@ -2,14 +2,13 @@
   // The Controls and motion artboard, docs/mockups/motion.py, built from
   // the app's own components and stylesheet, so the two can be laid side
   // by side: the buttons in every state, and the four marks of work in
-  // hand, the waiting rule, the working rule, the ring and the count, with
+  // hand, the waiting rule, the working rule and the count, with
   // the run-down of a toast beside them. Work lands here the way the
   // artboard's script lands it, unevenly, and starts over once it is done.
   //
   // This is preview material. It is never built into the app.
   import { onMount } from "svelte";
   import Count from "../../src/components/Count.svelte";
-  import Ring from "../../src/components/Ring.svelte";
   import Rule from "../../src/components/Rule.svelte";
   import RunDown from "../../src/components/RunDown.svelte";
 
@@ -57,14 +56,8 @@
     <div class="state">
       <span>Disabled</span><button class="primary" disabled>Publish</button><button disabled>Redraft</button>
     </div>
-    <div class="state">
-      <span>Working</span><button class="primary" disabled><Ring />Publish</button><button disabled
-        ><Ring />Redraft</button
-      >
-    </div>
-    <div class="state">
-      <span>Done</span><button><Ring done />Sent</button>
-    </div>
+    <!-- No working or done state of their own: Tim chose the rule along
+         the card the work is in over a ring in the button. -->
   </div>
 
   <h2>Progress, where the life is</h2>
@@ -81,13 +74,6 @@
             >{#key done}<Count text={done ? "Done" : `${Math.round(share * 8)} of 8`} />{/key}</span
           ><Rule fraction={share} />
         </div>
-      </div>
-    </section>
-    <section>
-      <h3>Ring</h3>
-      <div class="rings">
-        <span><Ring size={18} /> waiting</span>
-        <span><Ring size={18} fraction={share} done={done} /> <Count text={done ? "Done" : `${Math.round(share * 100)} %`} /></span>
       </div>
     </section>
     <section>
@@ -152,7 +138,7 @@
 
   .progress {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 16px;
   }
 
@@ -164,18 +150,5 @@
 
   .muted {
     color: var(--faint);
-  }
-
-  .rings {
-    display: flex;
-    gap: 22px;
-    align-items: center;
-    font-size: 12px;
-  }
-
-  .rings span {
-    display: flex;
-    gap: 8px;
-    align-items: center;
   }
 </style>
