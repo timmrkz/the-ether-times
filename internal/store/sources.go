@@ -1,6 +1,9 @@
 package store
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 // SourceKind is what a source is, and so how a collection reads it.
 type SourceKind string
@@ -30,8 +33,9 @@ const (
 )
 
 // Source is one place collections read from: an X account, a forum, a
-// feed, a GitHub repository. Batch 1 fills them in. Batch 0 only keeps
-// the shape, so the file is right from the first build.
+// feed, a GitHub repository, a Farcaster account or channel, or an Exa
+// search. The collection, internal/collect, is the one writer of its
+// cursor and its health.
 type Source struct {
 	ID      int64       `json:"id"`
 	Kind    SourceKind  `json:"kind"`
@@ -46,4 +50,115 @@ type Source struct {
 	// Errors is how many collections in a row failed on it.
 	Errors int    `json:"errors,omitempty"`
 	Note   string `json:"note,omitempty"`
+	// Health is what its last collections made of it, the newest last,
+	// at most KeptCollections of them.
+	Health []Collection `json:"health,omitempty"`
+	// Found is when it last gave an item that was new.
+	Found time.Time `json:"found,omitzero"`
+	// Spent is what it cost this month, for a source of a paid API.
+	Spent Spend `json:"spent,omitzero"`
+}
+
+// KeptCollections is how many collections of a source its health keeps,
+// so Sources can say Failed 3 of last 10.
+const KeptCollections = 10
+
+// Collection is what one collection made of one source.
+type Collection struct {
+	At time.Time `json:"at"`
+	// Found is how many items were new.
+	Found int `json:"found"`
+	// Error is why it failed, empty when it did not.
+	Error string        `json:"error,omitempty"`
+	Took  time.Duration `json:"took"`
+	// Cost is what it cost, in millionths of a dollar.
+	Cost int64 `json:"cost,omitempty"`
+	// Skipped is why it was not read, when that was no fault of its own:
+	// no key saved, or the month's budget spent.
+	Skipped string `json:"skipped,omitempty"`
+}
+
+// Collected keeps what a collection at made of the source: c in its
+// health, the errors in a row, and when it last found something.
+func (s *Source) Collected(c Collection) {
+	s.Health = append(s.Health, c)
+	if n := len(s.Health); n > KeptCollections {
+		s.Health = append([]Collection(nil), s.Health[n-KeptCollections:]...)
+	}
+	s.Checked = c.At
+	switch {
+	case c.Error != "":
+		s.Errors++
+	case c.Skipped == "":
+		s.Errors = 0
+	}
+	if c.Found > 0 {
+		s.Found = c.At
+	}
+	if c.Cost > 0 {
+		spent := c.Cost
+		if s.Spent.Month == monthOf(c.At) {
+			spent += s.Spent.Micros
+		}
+		s.Spent = Spend{Month: monthOf(c.At), Micros: spent}
+	}
+}
+
+// SpentIn is what the source cost in the month of at.
+func (s Source) SpentIn(at time.Time) int64 {
+	if s.Spent.Month != monthOf(at) {
+		return 0
+	}
+	return s.Spent.Micros
+}
+
+// The states of a source's health, as Sources colours them.
+const (
+	HealthNew    = "new"
+	HealthGood   = "good"
+	HealthEmpty  = "warn"
+	HealthFailed = "bad"
+)
+
+// Failing is how many errors in a row make a source failing, and Empty
+// how long without a new item makes it empty, see the spec's Health.
+const (
+	Failing = 3
+	Empty   = 14 * 24 * time.Hour
+)
+
+// HealthAt says how the source stands at now, as a state and the words
+// Sources shows: OK, Failed 3 of last 10, Empty for 14 days, or why the
+// last collection could not read it.
+func (s Source) HealthAt(now time.Time) (state, words string) {
+	if len(s.Health) == 0 {
+		return HealthNew, "Not collected yet"
+	}
+	if last := s.Health[len(s.Health)-1]; last.Skipped != "" {
+		return HealthEmpty, last.Skipped
+	}
+	if s.Errors >= Failing {
+		failed := 0
+		for _, c := range s.Health {
+			if c.Error != "" {
+				failed++
+			}
+		}
+		return HealthFailed, fmt.Sprintf("Failed %d of last %d", failed, len(s.Health))
+	}
+	since := s.Found
+	if since.IsZero() {
+		since = s.Added
+	}
+	if quiet := now.Sub(since); quiet >= Empty {
+		return HealthEmpty, fmt.Sprintf("Empty for %d days", int(quiet/(24*time.Hour)))
+	}
+	return HealthGood, "OK"
+}
+
+// Due says whether a collection reads the source: one that is active or
+// on probation. A suggested one waits for Tim, and a retired or paused
+// one is not read.
+func (s Source) Due() bool {
+	return s.State == Active || s.State == Probation
 }

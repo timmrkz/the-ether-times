@@ -395,3 +395,92 @@ func TestASettingIsCheckedBeforeItIsKept(t *testing.T) {
 		t.Error("a value equal to the default was kept as a change")
 	}
 }
+
+// A collection adds to the brief that has not gone out, and once it has,
+// starts the next where it ended.
+func TestTheOpenBriefIsTheOneNotSentYet(t *testing.T) {
+	s, _, c := open(t)
+	first, err := s.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !first.Window.From.Equal(c.now().Add(-FirstWindow)) {
+		t.Errorf("the first brief's window starts %v", first.Window.From)
+	}
+	again, _ := s.OpenBrief(c.now().Add(time.Hour))
+	if again.ID != first.ID {
+		t.Errorf("a second collection opened %s, want %s again", again.ID, first.ID)
+	}
+	end := c.now().Add(2 * time.Hour)
+	_ = s.UpdateBrief(first.ID, func(b *Brief) error { b.Window.To = end; b.Link = "https://paragraph.com/@x/1"; return nil })
+	next, err := s.OpenBrief(c.now().Add(20 * time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next.ID == first.ID || !next.Window.From.Equal(end) {
+		t.Errorf("after it went out: %s from %v, want a new brief from %v", next.ID, next.Window.From, end)
+	}
+}
+
+// What Sources counts: the items of each source in the stretch, and the
+// stories of briefs that went out, once a story for each source.
+func TestSourceCounts(t *testing.T) {
+	s, _, c := open(t)
+	b, _ := s.OpenBrief(c.now())
+	at := c.now()
+	_ = s.UpdateBrief(b.ID, func(b *Brief) error {
+		b.Items = []Item{{ID: "a", Source: 1, At: at}, {ID: "b", Source: 1, At: at}, {ID: "c", Source: 2, At: at}, {ID: "d", Source: 3, At: at}}
+		b.Stories = []Story{{ID: "s1", Items: []string{"a", "b", "c"}}, {ID: "s2", Items: []string{"d"}}}
+		b.Order = []string{"s1"}
+		return nil
+	})
+	counts, err := s.SourceCounts(at.Add(-time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if counts[1] != (SourceCount{Items: 2}) || counts[3] != (SourceCount{Items: 1}) {
+		t.Errorf("before it went out %+v: want items and no stories in briefs", counts)
+	}
+	_ = s.UpdateBrief(b.ID, func(b *Brief) error { b.Link = "https://paragraph.com/@x/1"; return nil })
+	counts, _ = s.SourceCounts(at.Add(-time.Hour))
+	if counts[1] != (SourceCount{Items: 2, InBriefs: 1}) || counts[2] != (SourceCount{Items: 1, InBriefs: 1}) || counts[3].InBriefs != 0 {
+		t.Errorf("after %+v: want one story for 1 and 2, none for 3, which was left out", counts)
+	}
+	ids, _ := s.ItemIDs(at.Add(-time.Hour))
+	if len(ids) != 4 || !ids["d"] {
+		t.Errorf("item IDs %v", ids)
+	}
+}
+
+func TestASourcesHealth(t *testing.T) {
+	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	src := Source{Added: now.Add(-30 * 24 * time.Hour)}
+	if state, _ := src.HealthAt(now); state != HealthNew {
+		t.Errorf("never collected: %s", state)
+	}
+	for i := range 12 {
+		c := Collection{At: now.Add(time.Duration(i-12) * time.Hour), Found: 1}
+		if i >= 9 {
+			c.Error, c.Found = "500", 0
+		}
+		src.Collected(c)
+	}
+	if len(src.Health) != KeptCollections {
+		t.Errorf("%d collections kept, want %d", len(src.Health), KeptCollections)
+	}
+	if state, words := src.HealthAt(now); state != HealthFailed || words != "Failed 3 of last 10" {
+		t.Errorf("%s, %q", state, words)
+	}
+	src.Collected(Collection{At: now})
+	if state, words := src.HealthAt(now); state != HealthGood || words != "OK" {
+		t.Errorf("after a good one: %s, %q", state, words)
+	}
+	if state, words := src.HealthAt(now.Add(15 * 24 * time.Hour)); state != HealthEmpty || words != "Empty for 15 days" {
+		t.Errorf("quiet: %s, %q", state, words)
+	}
+	src.Collected(Collection{At: now, Cost: 5000})
+	src.Collected(Collection{At: now, Cost: 5000})
+	if src.SpentIn(now) != 10000 || src.SpentIn(now.AddDate(0, 1, 0)) != 0 {
+		t.Errorf("spent %+v", src.Spent)
+	}
+}
