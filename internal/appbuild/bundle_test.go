@@ -184,7 +184,7 @@ func TestABundleThatWouldNotWorkIsRefused(t *testing.T) {
 // Only a Mac makes a bundle.
 func TestABundleIsMadeOnAMacAlone(t *testing.T) {
 	t.Parallel()
-	if err := bundleCommand([]string{"bin", "bin"}, "linux", nil); err == nil || !strings.Contains(err.Error(), "not a Mac") {
+	if err := bundleCommand([]string{"bin", "bin"}, "linux", "amd64", nil); err == nil || !strings.Contains(err.Error(), "not a Mac") {
 		t.Errorf("Linux said %v", err)
 	}
 }

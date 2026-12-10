@@ -585,25 +585,9 @@ func moduleDir(module string) (dir, version string, err error) {
 	return m.Dir, m.Version, nil
 }
 
-// programArch is the architecture program was built for, as Go names it,
-// or goarch, the machine's own, when its header does not say. The update
-// is built on an Intel Mac for Apple silicon, and the release tool runs
-// as the Intel program it is there, so the machine's own was the wrong
-// speech library for the program beside it.
-func programArch(program, goarch string) string {
-	f, err := os.Open(program)
-	if err != nil {
-		return goarch
-	}
-	defer f.Close()
-	if arch, ok := archOf(f); ok {
-		return arch
-	}
-	return goarch
-}
-
-// archOf reads the architecture from the header of a Mach-O or an ELF
-// program.
+// archOf reads the processor a Mach-O or an ELF program is built for,
+// as Go names it, from its header. A universal file is for more than one,
+// and says nothing.
 func archOf(r io.ReaderAt) (string, bool) {
 	if m, err := macho.NewFile(r); err == nil {
 		switch m.Cpu {
@@ -648,7 +632,6 @@ func carryLibsCommand(args []string, goos, goarch string) error {
 		return verified(goos, program, cache, buildTools)
 	}
 	libdir := args[1]
-	goarch = programArch(program, goarch)
 	module, triple := speechModule(goos, goarch)
 	dir, version, err := moduleDir(module)
 	if err != nil {

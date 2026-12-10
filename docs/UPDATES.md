@@ -489,9 +489,11 @@ waited, 268 s, while Dependabot held all five of the account's Macs. So
 the build to update to in `builds.yml` runs on `macos-26-intel` too, and
 builds for Apple silicon there: `make app BUILD_ARCH=arm64` hands Go
 `GOARCH=arm64`, `scripts/build-llama.sh` hands cmake
-`CMAKE_OSX_ARCHITECTURES=arm64`, and carry-libs carries the speech
-library for the processor the program's own header names. Nothing in
-the build runs what it builds. CI's Mac tests and the nightly `app` of
+`CMAKE_OSX_ARCHITECTURES=arm64`, and the release tool's build steps
+take it from make, so carry-libs carries the speech library for Apple
+silicon, and the bundle step reads back every program and library in
+the app and refuses one built for any other processor. Nothing in the
+build runs what it builds. CI's Mac tests and the nightly `app` of
 `mac-nightly.yml` stay on Apple silicon, since they run it. GitHub ends
 its Intel Macs in 2027, and the build goes back to `macos-latest` by
 that one line and that one flag.

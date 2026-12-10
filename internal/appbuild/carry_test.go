@@ -578,34 +578,36 @@ func elfHeader(machine elf.Machine) []byte {
 	return b
 }
 
-// The update is built on an Intel Mac for Apple silicon, where the
-// release tool is an Intel program. The speech library carried beside the
-// app is the one for the architecture the app was built for, read from
-// its header, not the one for the machine that built it.
-func TestTheLibraryIsForTheProgramsArchitecture(t *testing.T) {
+// The update is built on an Intel Mac for Apple silicon. Every program
+// and library in the app is read back, and one built for another
+// processor, the Mac's own above all, stops the build.
+func TestEveryProgramIsForTheAppsProcessor(t *testing.T) {
 	cases := []struct {
-		name   string
-		header []byte
-		want   string
-		ok     bool
+		name    string
+		program []byte
+		want    string // empty when it is for the app's processor
 	}{
-		{"an Apple silicon program", machotest.Program{}.Bytes(), "arm64", true},
-		{"an Intel Mac program", machotest.Program{CPU: uint32(macho.CpuAmd64)}.Bytes(), "amd64", true},
-		{"a Linux program on Intel", elfHeader(elf.EM_X86_64), "amd64", true},
-		{"a Linux program on Arm", elfHeader(elf.EM_AARCH64), "arm64", true},
-		{"a Mach-O program for another processor", machotest.Program{CPU: uint32(macho.Cpu386)}.Bytes(), "", false},
-		{"no program at all", []byte("#!/bin/sh\necho hello\n"), "", false},
+		{"an Apple silicon program", machotest.Program{}.Bytes(), ""},
+		{"a program for the Intel Mac that built it", machotest.Program{CPU: uint32(macho.CpuAmd64)}.Bytes(), "built for amd64, and the app is built for arm64"},
+		{"a universal program", machotest.Fat(machotest.Program{}, machotest.Program{CPU: uint32(macho.CpuAmd64)}), "no program for one processor"},
+		{"a Mach-O program for another processor", machotest.Program{CPU: uint32(macho.Cpu386)}.Bytes(), "no program for one processor"},
+		{"a script", []byte("#!/bin/sh\necho hello\n"), "no program for one processor"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got, ok := archOf(bytes.NewReader(c.header))
-			if got != c.want || ok != c.ok {
-				t.Errorf("archOf = %q, %v, want %q, %v", got, ok, c.want, c.ok)
+			err := archIs("llama-server", bytes.NewReader(c.program), "arm64")
+			switch {
+			case c.want == "" && err != nil:
+				t.Errorf("refused: %v", err)
+			case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)):
+				t.Errorf("got %v, want it to say %q", err, c.want)
 			}
 		})
 	}
-	// The Apple silicon library, whatever machine the tool runs on.
-	if module, triple := speechModule("darwin", "arm64"); triple != "aarch64-apple-darwin" {
-		t.Errorf("an Apple silicon program carries %s from %s", triple, module)
+	// Linux programs are read the same way.
+	for machine, want := range map[elf.Machine]string{elf.EM_X86_64: "amd64", elf.EM_AARCH64: "arm64"} {
+		if got, ok := archOf(bytes.NewReader(elfHeader(machine))); got != want || !ok {
+			t.Errorf("an ELF program for %v reads as %q, %v", machine, got, ok)
+		}
 	}
 }

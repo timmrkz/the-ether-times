@@ -276,8 +276,9 @@ func makeIcon(out string) error {
 }
 
 // bundleCommand is make app's last step on a Mac, run from the
-// repository's top, on goos, the system it runs on.
-func bundleCommand(args []string, goos string, say io.Writer) error {
+// repository's top, on goos, the system it runs on, for goarch, the
+// processor the app is built for.
+func bundleCommand(args []string, goos, goarch string, say io.Writer) error {
 	if len(args) != 2 {
 		return errors.New("usage: ethertimes-release bundle BINDIR OUTDIR")
 	}
@@ -311,14 +312,42 @@ func bundleCommand(args []string, goos string, say io.Writer) error {
 		}
 		return nil
 	})
-	fmt.Fprintf(say, "%s\n  version %s, %.0f MB\n", app, version, float64(size)/1e6)
+	fmt.Fprintf(say, "%s\n  version %s, %.0f MB, for %s\n", app, version, float64(size)/1e6, goarch)
 	for _, d := range []string{"MacOS", "Frameworks"} {
 		entries, _ := os.ReadDir(filepath.Join(app, "Contents", d))
 		var names []string
 		for _, e := range entries {
 			names = append(names, e.Name())
+			if err := forArch(filepath.Join(app, "Contents", d, e.Name()), goarch); err != nil {
+				return err
+			}
 		}
 		fmt.Fprintf(say, "  in Contents/%s: %s\n", d, strings.Join(names, " "))
+	}
+	return nil
+}
+
+// forArch says why the program at path is not for goarch alone, or nil.
+// The update is built on an Intel Mac for Apple silicon, and a program
+// built for the Mac that made it would be published, and run on the
+// user's Mac under Rosetta if it ran at all.
+func forArch(path, goarch string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return archIs(filepath.Base(path), f, goarch)
+}
+
+// archIs is forArch for the bytes of the program called name.
+func archIs(name string, r io.ReaderAt, goarch string) error {
+	got, ok := archOf(r)
+	switch {
+	case !ok:
+		return fmt.Errorf("%s is no program for one processor, and the app is built for %s", name, goarch)
+	case got != goarch:
+		return fmt.Errorf("%s is built for %s, and the app is built for %s", name, got, goarch)
 	}
 	return nil
 }
