@@ -58,35 +58,3 @@ export function reach(share: number): string {
   const s = Math.min(Math.max(share, 0), 1);
   return `calc(var(--rule-head) + (100% - var(--rule-head)) * ${s})`;
 }
-
-// How the rule comes and goes, found by Tim: put on the page and taken off
-// in one frame, it looked laid over the button and then snatched away.
-// The strokes that wait come in from the left, quick and then slowing,
-// and run out to the right, slow and then quicker, as the strokes do when
-// work comes out of waiting. The line under them fades in, and fades out
-// late, once the strokes are nearly gone. Each is a Svelte transition, so
-// it plays as the rule comes or goes with what holds it. Under Reduce
-// Motion each takes no time.
-export interface Motion {
-  duration: number;
-  easing?: (t: number) => number;
-  css?: (t: number, u: number) => string;
-}
-
-// Svelte eases a transition by how far through it is: coming in, t is the
-// eased share, going out, u is. So settle reads quick then slowing either
-// way, and gather slow then quicker.
-const settle = (p: number) => 1 - (1 - p) ** 3;
-const gather = (p: number) => p ** 3;
-
-export const strokesIn = (still: boolean): Motion =>
-  still ? { duration: 0 } : { duration: 360, easing: settle, css: (_, u) => `transform: translateX(${-100 * u}%)` };
-
-// Strokes that already left, as work came out of waiting, have nowhere
-// to go.
-export const strokesOut = (still: boolean, gone: boolean): Motion =>
-  still || gone ? { duration: 0 } : { duration: 320, easing: gather, css: (_, u) => `transform: translateX(${100 * u}%)` };
-
-export const lineIn = (still: boolean): Motion => (still ? { duration: 0 } : { duration: 240, easing: settle, css: (t) => `opacity: ${t}` });
-
-export const lineOut = (still: boolean): Motion => (still ? { duration: 0 } : { duration: 320, easing: gather, css: (t) => `opacity: ${t}` });

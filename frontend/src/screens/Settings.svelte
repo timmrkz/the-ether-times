@@ -353,7 +353,7 @@
                 onkeydown={(e) => e.key === "Enter" && saveKey(k)}
               />
               <button class="act" disabled={!typed[k.kind]?.trim() || savingKey === k.kind} onclick={() => saveKey(k)}
-                >{savingKey === k.kind ? "Saving" : "Save"}{#if savingKey === k.kind}<Rule />{/if}</button
+                >{savingKey === k.kind ? "Saving" : "Save"}<Rule on={savingKey === k.kind} /></button
               >
             {/if}
           </div>

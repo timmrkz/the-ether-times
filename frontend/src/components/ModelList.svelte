@@ -161,7 +161,7 @@
               onclick={() => install(model.name)}
             >
               {asked === model.name ? "Starting" : "Download"}
-              {#if asked === model.name}<Rule />{/if}
+              <Rule on={asked === model.name} />
             </button>
           {/if}
         {:else if onremove}

@@ -211,7 +211,7 @@
             onclick={install}
             disabled={restarting || !!working}
             title={working ? `Waits until ${working} is done` : "Quits and comes back as the new build"}
-            >{restarting ? "Relaunching" : "Relaunch"}{#if restarting}<Rule />{/if}</button
+            >{restarting ? "Relaunching" : "Relaunch"}<Rule on={restarting} /></button
           >
         {:else if !update.off && following}
           <button
@@ -221,7 +221,7 @@
             title="Look for a newer build of the channel now"
           >
             {downloading ? "Downloading" : looking ? "Checking" : update.phase === "failed" ? "Retry" : "Check"}
-            {#if looking || downloading}<Rule fraction={share} />{/if}
+            <Rule on={looking || downloading} fraction={share} />
           </button>
         {/if}
       {/snippet}

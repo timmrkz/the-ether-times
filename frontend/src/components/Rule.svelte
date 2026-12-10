@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { onFrame } from "../lib/frames";
-  import { follow, gone, leaving, lineIn, lineOut, moving, reach, strokesIn, strokesOut } from "../lib/rule";
+  import { follow, gone, leaving, moving, reach } from "../lib/rule";
   import { advance, place, strokes } from "../lib/strokes";
 
   // Work in hand along the foot of the button it was started from: the
@@ -26,11 +26,23 @@
   // while they have something to do, see lib/frames.ts. Under Reduce
   // Motion there are no strokes and nothing glides or drains: what is done
   // stands where it is, and the words beside the rule carry the numbers.
+  //
+  // The rule comes and goes eased, found by Tim: its line fades in as its
+  // strokes come in from the left, and when on turns false its strokes run
+  // out to the right and the line fades late, and only then is the rule
+  // off the page. A button that keeps its place after the work, like
+  // Dictate, holds its rule with on, so the rule can run out in it. A
+  // button that gives way to another, Download to Cancel, takes its rule
+  // with it at once. So the rule never holds what holds it: a Svelte
+  // transition that went out with the button kept the button on screen
+  // beside the one that replaced it, found by Tim.
   let {
     fraction = -1,
+    on = true,
     ondrained,
   }: {
     fraction?: number;
+    on?: boolean;
     ondrained?: () => void;
   } = $props();
 
@@ -56,7 +68,15 @@
   const entering = $derived(settledLap !== shown.lap);
   // A lap that comes up full slides in first and then drains.
   const draining = $derived(shown.phase === "full" && (still || settledLap === shown.lap));
-  const runs = $derived(moving(shown, drainedLap, still) || going);
+  // Whether the rule has run out since on turned false. A rule that
+  // starts off has nothing to run out.
+  let shut = $state(untrack(() => !on));
+  $effect.pre(() => {
+    if (on) shut = false;
+    else if (still) shut = true;
+  });
+  const ending = $derived(!on && !shut);
+  const runs = $derived((on || ending) && (moving(shown, drainedLap, still) || going || ending));
 
   // The done part is drawn once at nothing before it is told where the
   // work stands, by reading its style, so it slides in from the left. A
@@ -71,10 +91,14 @@
   // state. A move can end while the rule runs out with what held it, and
   // after it is gone, when its state is no longer to be read, see
   // INTERFACE.md.
-  const seen = { lap: 0, going: false, entering: true, draining: false };
+  const seen = { lap: 0, going: false, entering: true, draining: false, on: true };
   $effect.pre(() => {
-    Object.assign(seen, { lap: shown.lap, going, entering, draining });
+    Object.assign(seen, { lap: shown.lap, going, entering, draining, on });
   });
+
+  function faded(e: TransitionEvent & { currentTarget: HTMLElement }) {
+    if (e.target === e.currentTarget && e.propertyName === "opacity" && !seen.on) shut = true;
+  }
 
   function left(e: TransitionEvent & { currentTarget: HTMLElement }) {
     if (e.target === e.currentTarget && seen.going) leftLap = seen.lap;
@@ -85,13 +109,6 @@
     if (e.propertyName === "width" && seen.entering) settledLap = seen.lap;
     if (e.propertyName === "transform" && seen.draining) drained();
   }
-
-  // The rule comes and goes eased, see lib/rule.ts. Global, so it plays
-  // as the button that holds the rule takes it away too.
-  const lineCame = (_: Element) => lineIn(still);
-  const lineWent = (_: Element) => lineOut(still);
-  const strokesCame = (_: Element) => strokesIn(still);
-  const strokesWent = (node: HTMLElement) => strokesOut(still, node.classList.contains("going"));
 
   function drained() {
     drainedLap = seen.lap;
@@ -117,7 +134,7 @@
   // state is then no longer to be read.
   let waitingNow = true;
   $effect.pre(() => {
-    waitingNow = shown.phase === "waiting" || going;
+    waitingNow = shown.phase === "waiting" || going || ending;
   });
   $effect(() => {
     if (!runs) return;
@@ -139,18 +156,17 @@
   });
 </script>
 
-{#if !away}
-  <span class="rule-frame" aria-hidden="true" in:lineCame|global out:lineWent|global><span class="rule-line">
+{#if !away && (on || !shut)}
+  <span
+    class="rule-frame"
+    class:ending
+    aria-hidden="true"
+    ontransitionend={faded}
+    ontransitioncancel={faded}
+    ><span class="rule-line">
     {#if shown.phase === "waiting" || going}
       {#if !still}
-        <span
-          class="ahead"
-          class:going
-          ontransitionend={left}
-          ontransitioncancel={left}
-          in:strokesCame|global
-          out:strokesWent|global
-        >
+        <span class="ahead" class:going={going || ending} ontransitionend={left} ontransitioncancel={left}>
           {#each { length: 5 }, i (i)}<span class="stroke" bind:this={aheadEls[i]}></span>{/each}
         </span>
       {/if}
@@ -197,11 +213,36 @@
       background-color 300ms ease;
   }
 
-  /* The strokes that waited, run off to the right as work comes out of
-     waiting, quicker as they go. */
+  /* The line fades in as the rule comes, and when the work is over it
+     stays nearly whole while the strokes run out, and fades late. */
+  .rule-frame {
+    transition: opacity 240ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  @starting-style {
+    .rule-frame {
+      opacity: 0;
+    }
+  }
+
+  .rule-frame.ending {
+    opacity: 0;
+    transition: opacity 320ms cubic-bezier(0.7, 0, 0.85, 0);
+  }
+
+  /* The strokes that wait come in from the left, quick and then slowing,
+     and run out to the right, slow and then quicker, as work comes out of
+     waiting or as it ends. */
   .ahead {
     position: absolute;
     inset: 0;
+    transition: transform 360ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  @starting-style {
+    .ahead {
+      transform: translateX(-100%);
+    }
   }
 
   .ahead.going {

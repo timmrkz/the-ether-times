@@ -823,7 +823,7 @@
              the press until the last words are written, as all work in a
              button does. It was missing while listening, found by Tim. -->
         <span class="grows" bind:this={mic}><Icon name="mic" size={28} line={1.5 * (28 / 16)} /></span>
-        {#if listening || hearing}<Rule />{/if}
+        <Rule on={listening || hearing} />
       </button>
       <button
         class="act square attach"
@@ -834,7 +834,7 @@
         title="Attach screenshots or screen recordings. You can also drop them on this window or paste them"
       >
         <Icon name="attach" />
-        {#if attaching}<Rule />{/if}
+        <Rule on={attaching} />
       </button>
       <!-- Only what the microphone hears, and why a recording stopped by
            itself. What the buttons are doing shows on the buttons, how the
@@ -876,7 +876,7 @@
       </button>
       <button bind:this={report} class="act primary report" onclick={make} disabled={nothing || making || listening || attaching} title="Saves the report on the Desktop, shows it in Finder and closes this window">
         {making ? "Making" : "Report"}
-        {#if making}<Rule />{/if}
+        <Rule on={making} />
       </button>
     </div>
   </div>

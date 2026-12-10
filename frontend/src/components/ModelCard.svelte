@@ -108,7 +108,7 @@
       </button>
     {:else if download}
       <button class="act" title={download.title} disabled={install.starting} onclick={download.onclick}
-        >{install.starting ? "Starting" : "Download"}{#if install.starting}<Rule />{/if}</button
+        >{install.starting ? "Starting" : "Download"}<Rule on={install.starting} /></button
       >
     {/if}
     <Pick
