@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -466,5 +467,46 @@ func TestCollectionsAtTheSameTime(t *testing.T) {
 	}
 	if len(seen) != 40 {
 		t.Errorf("%d items, want 2 from each of 20 sources", len(seen))
+	}
+}
+
+// twenty is a source with twenty new posts each time it is read.
+type twenty struct{ n atomic.Int64 }
+
+func (f *twenty) Read(_ context.Context, req sources.Request) (sources.Result, error) {
+	round := f.n.Add(1)
+	out := make([]store.Item, 0, 20)
+	for i := range 20 {
+		out = append(out, item(fmt.Sprintf("%s-%d-%d", req.Source.Address, round, i), start.Add(-time.Duration(i)*time.Minute)))
+	}
+	return sources.Result{Cursor: "c", Items: out}, nil
+}
+
+// What one collection of 40 sources costs the app itself, the sources
+// answering at once with twenty new posts each: the writing, the
+// deduplication and the brief written whole, in memory. The network is
+// not in it.
+func BenchmarkACollectionOf40Sources(b *testing.B) {
+	for b.Loop() {
+		b.StopTimer()
+		c := &clock{at: start}
+		st, err := store.Open(afero.NewMemMapFs(), "/app", c.now)
+		if err != nil {
+			b.Fatal(err)
+		}
+		err = st.Update(func(d *store.Data) error {
+			for i := range 40 {
+				d.Sources = append(d.Sources, &store.Source{ID: d.NewID(), Kind: store.KindFeed, Address: fmt.Sprint("s", i), State: store.Active, Added: start.Add(-48 * time.Hour)})
+			}
+			return nil
+		})
+		if err != nil {
+			b.Fatal(err)
+		}
+		col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: &twenty{}}}}
+		b.StartTimer()
+		if res, err := col.Collect(context.Background(), nil); err != nil || res.Found != 800 {
+			b.Fatalf("found %d, %v", res.Found, err)
+		}
 	}
 }
