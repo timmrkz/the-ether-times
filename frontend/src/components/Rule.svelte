@@ -1,10 +1,10 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { onFrame } from "../lib/frames";
-  import { follow, gone, moving } from "../lib/rule";
+  import { follow, gone, moving, reach } from "../lib/rule";
   import { advance, place, strokes } from "../lib/strokes";
 
-  // Work in hand along the foot of the row or card it belongs to: the
+  // Work in hand along the foot of the button it was started from: the
   // spec's 2 px rule, as the Controls and motion artboard draws it,
   // docs/mockups/motion.py. Its line is .rule-line in app.css, in the
   // .rule-frame that clips it to the corners of what holds it, the one
@@ -12,7 +12,9 @@
   //
   //   waiting  fraction -1: five strokes of ink travel round a loop the
   //            rule is a window onto, see lib/strokes.ts
-  //   working  fraction from 0 to 1: what is done grows only when work
+  //   working  fraction from 0 to 1: what is done starts at the rule's
+  //            head, so begun work shows at once, see reach in
+  //            lib/rule.ts, and grows only when work
   //            lands, so in uneven steps, with a hard edge, and a second
   //            set of strokes swings inside what is done, never ahead of
   //            it
@@ -35,7 +37,7 @@
   const still = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const see = follow();
   const shown = $derived(see(fraction));
-  const share = $derived(Math.min(Math.max(fraction, 0), 1));
+  const width = $derived(reach(fraction));
 
   // The lap that drained, and the lap whose done part has been drawn once,
   // so its drain has a start to run from even when it comes up full.
@@ -104,13 +106,15 @@
         <span
           class="done"
           class:full={draining}
-          style="width: {share * 100}%"
+          style="width: {width}"
           {@attach arm}
           ontransitionend={(e) => {
             if (draining && e.propertyName === "transform") drained();
           }}
           ontransitioncancel={(e) => {
-            if (draining && e.propertyName === "transform") drained();
+            // Taking the rule off the page mid-move cancels its move too,
+            // and by then the rule is gone and its state with it.
+            if (e.currentTarget.isConnected && e.propertyName === "transform" && draining) drained();
           }}
         >
           {#if !still}

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { follow, gone, moving } from "./rule";
+import { follow, gone, moving, reach } from "./rule";
 
 describe("the rule of work in hand", () => {
   test("keeps one lap while work grows, and fills it", () => {
@@ -39,5 +39,17 @@ describe("the rule of work in hand", () => {
     const full = see(1);
     expect(moving(full, -1, false)).toBe(false);
     expect(moving(full, full.lap, false)).toBe(false);
+  });
+
+  test("shows begun work at once: the head at the start, all of it at the end", () => {
+    // A 20 GB model one percent in was under a pixel of a Cancel button.
+    expect(reach(0)).toBe("calc(var(--rule-head) + (100% - var(--rule-head)) * 0)");
+    expect(reach(0.5)).toBe("calc(var(--rule-head) + (100% - var(--rule-head)) * 0.5)");
+    expect(reach(1)).toBe("calc(var(--rule-head) + (100% - var(--rule-head)) * 1)");
+  });
+
+  test("never reaches back past the head or on past the end", () => {
+    expect(reach(-1)).toBe(reach(0));
+    expect(reach(2)).toBe(reach(1));
   });
 });

@@ -454,7 +454,7 @@ button.primary:hover:not(:disabled) {
   border-color: var(--accent-hi);
 }
 
-/* The 2 px rule along the foot of a row or a card: work in hand on it,
+/* The 2 px rule along the foot of a button or a toast: work in hand on it,
    Rule.svelte, and time running down, RunDown.svelte. One line for both,
    so the two never drift apart. What holds it is its ground.
 
@@ -472,6 +472,12 @@ button.primary:hover:not(:disabled) {
 }
 
 .rule-line {
+  /* Where what is done starts, so work that has begun shows from its
+     first second: a tenth of the way along, and never less than the
+     widest corner and as much again of straight edge, since the corner
+     clips what lies inside it. Found by Tim: a 20 GB model one percent
+     in was under a pixel of a Cancel button. See reach in lib/rule.ts. */
+  --rule-head: max(10%, 2 * var(--radius-m));
   position: absolute;
   left: 0;
   right: 0;

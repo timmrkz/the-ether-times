@@ -34,3 +34,12 @@ export function gone(shown: Shown, drained: number): boolean {
 export function moving(shown: Shown, drained: number, still: boolean): boolean {
   return !still && shown.phase !== "full" && !gone(shown, drained);
 }
+
+// How far along the rule what is done reaches for a share of the work, as
+// a width for its style. It starts at the rule's head, --rule-head in
+// app.css, and fills the rest, so begun work shows from its first second.
+// The head is the stylesheet's, since it depends on the rule's width.
+export function reach(share: number): string {
+  const s = Math.min(Math.max(share, 0), 1);
+  return `calc(var(--rule-head) + (100% - var(--rule-head)) * ${s})`;
+}

@@ -114,7 +114,14 @@ are not.
   user sees it at once. A place that shows work puts `Rule` in the
   button the work was started from, and `Count` on its numbers.
 - What is done on the rule is the artboard's 22 % of the ink, `--done`,
-  with a hard edge, and solid ink once it is full.
+  with a hard edge, and solid ink once it is full. It starts at the
+  rule's head, `--rule-head`, a tenth of the way along and never inside
+  a corner, so begun work shows at once. A 20 GB model one percent in
+  was under a pixel of a Cancel button.
+- An element taken off the page in the middle of a CSS transition gets
+  `transitioncancel` after its component is gone. A handler that then
+  reads the component's state warns `derived_inert`. Check `isConnected`
+  first.
 - An element with `tabindex` took focus on a click, and a
   `:focus-visible` ring stayed after the first arrow key. Probe by
   clicking, pressing a key, and listing what matches `:focus-visible`.
