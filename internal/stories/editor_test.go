@@ -302,7 +302,7 @@ func TestAnAnswerThatDoesNotFitIsAskedAgainOnce(t *testing.T) {
 func TestAgreement(t *testing.T) {
 	t.Parallel()
 	b := store.Brief{Link: "https://paragraph.com/p", Order: []string{"a", "b"},
-		Stories: []store.Story{{ID: "a", Default: store.DefaultPicked}, {ID: "b", Default: store.DefaultOpen}, {ID: "c", Default: store.DefaultPicked}},
+		Stories:     []store.Story{{ID: "a", Default: store.DefaultPicked}, {ID: "b", Default: store.DefaultOpen}, {ID: "c", Default: store.DefaultPicked}},
 		Simulations: []store.Simulation{{Lens: "Security", Picks: []store.Pick{{Story: "a"}, {Story: "c"}}}}}
 	a := Agree([]store.Brief{b, {Order: []string{"x"}}})
 	if a.Briefs != 1 || a.Had != 0.5 || a.Kept != 0.5 || len(a.Lenses) != 1 || a.Lenses[0].Had != 0.5 || a.Lenses[0].Kept != 0.5 {

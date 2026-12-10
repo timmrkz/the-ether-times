@@ -19,12 +19,13 @@ const DecisionsName = "decisions.jsonl"
 
 // The acts the log holds, see the spec's Notes, dictation and the
 // decision log. Undo is the one act that takes another back, by its
-// number, without changing the line it takes back.
+// number, without changing the line it takes back. An override of a
+// default is an accept, a reject or a pull in whose Proposed says the
+// default and the votes it went against.
 const (
 	ActAccept    = "accept"
 	ActReject    = "reject"
 	ActMove      = "move"
-	ActOverride  = "override"
 	ActHandEdit  = "hand_edit"
 	ActRedraft   = "redraft"
 	ActVariant   = "variant"
@@ -167,16 +168,20 @@ func (l *Log) Redo(seq int64, note string) (Decision, error) {
 
 func (l *Log) step(act string, seq int64, note string) (Decision, error) {
 	l.mu.Lock()
-	if err := l.count(); err != nil {
-		l.mu.Unlock()
+	all, err := l.read()
+	l.mu.Unlock()
+	if err != nil {
 		return Decision{}, err
 	}
-	last := l.last
-	l.mu.Unlock()
-	if seq < 1 || seq > last {
-		return Decision{}, fmt.Errorf("there is no decision %d to %s", seq, act)
+	for _, d := range all {
+		if d.Seq == seq {
+			// The line names what the line it is about was about, so
+			// whoever reads the acts on one brief, one story or one
+			// source finds its undo among them.
+			return l.Append(Decision{Act: act, Undoes: seq, Note: note, Brief: d.Brief, Story: d.Story, Source: d.Source})
+		}
 	}
-	return l.Append(Decision{Act: act, Undoes: seq, Note: note})
+	return Decision{}, fmt.Errorf("there is no decision %d to %s", seq, act)
 }
 
 // count reads the number of the last line, once, under the lock.
