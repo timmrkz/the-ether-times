@@ -66,7 +66,7 @@ def button(t, label, kind="secondary", width=88, extra=""):
         "hover": f"background: {t['sel']}; color: {t['ink']}; border: 1px solid {t['btnline']}",
         "hoverprimary": f"background: {t['ink2']}; color: {t['onink']}; border: 1px solid {t['ink2']}",
         "focus": f"background: {t['btn']}; color: {t['ink']}; border: 1px solid {t['btnline']}; box-shadow: 0 0 0 2px {t['bg']}, 0 0 0 4px {t['ink']}",
-        "disabled": f"background: {t['btn']}; color: {t['ink3']}; border: 1px dashed {t['btnline']}",
+        "disabled": f"background: {t['btn']}; color: {t['ink3']}; border: 1px solid {t['btnline']}",
         "pressed": f"background: {t['sel']}; color: {t['ink']}; border: 1px solid {t['btnline']}; transform: scale(.97)",
     }
     return (f'<button type="button" style="height: 28px; width: {width}px; border-radius: 6px; font: 500 13px {SANS}; '

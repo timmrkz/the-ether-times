@@ -33,7 +33,6 @@
   import { readTheme, setTheme, type Theme } from "../lib/theme";
   import Confirm from "../components/Confirm.svelte";
   import Icon from "../components/Icon.svelte";
-  import Ring from "../components/Ring.svelte";
   import Info from "../components/Info.svelte";
   import ModelCard from "../components/ModelCard.svelte";
   import Pick from "../components/Pick.svelte";
@@ -55,17 +54,14 @@
     }
   }
 
-  // The key being saved, whose Save wears the ring, and the key just
-  // saved, whose mark draws its check once, the artboard's done.
+  // The key being saved, whose Save says Saving until it is.
   let savingKey = $state("");
-  let savedKey = $state("");
   async function saveKey(k: KeyState) {
     refused[k.kind] = "";
     savingKey = k.kind;
     try {
       await api.saveKey(k.kind, typed[k.kind] ?? "");
       typed[k.kind] = "";
-      savedKey = k.kind;
     } catch (err) {
       refused[k.kind] = errorText(err);
     }
@@ -323,7 +319,7 @@
         {#each keys as k (k.kind)}
           <div class="item">
             <span class="mark" class:ok={k.saved} aria-hidden="true">
-              {#if k.saved && savedKey === k.kind}<Ring done size={16} />{:else if k.saved}<Icon name="check" />{:else}<span
+              {#if k.saved}<Icon name="check" />{:else}<span
                   class="dot off"
                 ></span>{/if}
             </span>
@@ -355,7 +351,7 @@
                 onkeydown={(e) => e.key === "Enter" && saveKey(k)}
               />
               <button class="act" disabled={!typed[k.kind]?.trim() || savingKey === k.kind} onclick={() => saveKey(k)}
-                >{#if savingKey === k.kind}<Ring />{/if}{savingKey === k.kind ? "Saving" : "Save"}</button
+                >{savingKey === k.kind ? "Saving" : "Save"}</button
               >
             {/if}
           </div>
@@ -736,8 +732,6 @@
     width: 100%;
     margin-top: 6px;
     padding: 8px var(--control-pad);
-    border: var(--line-w) solid var(--line);
-    border-radius: var(--radius-s);
     background: var(--ink-0);
     color: var(--text);
     font: inherit;

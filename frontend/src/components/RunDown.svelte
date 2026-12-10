@@ -226,7 +226,7 @@
   }
 </script>
 
-<span class="rule-line rundown" aria-hidden="true"><i {@attach runDown}></i></span>
+<span class="rule-frame rundown" aria-hidden="true"><span class="rule-line"><i {@attach runDown}></i></span></span>
 
 <style>
   /* The time left, as wide as the rule and moved, never laid out again. */

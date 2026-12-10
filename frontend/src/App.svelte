@@ -5,7 +5,7 @@
   import { railDot, standing, updates } from "./lib/updates.svelte";
   import { models } from "./lib/downloads.svelte";
   import Icon from "./components/Icon.svelte";
-  import Ring from "./components/Ring.svelte";
+  import Rule from "./components/Rule.svelte";
   import Bar from "./components/Bar.svelte";
   import { titleBar } from "./lib/chrome.svelte";
   import Toasts from "./components/Toasts.svelte";
@@ -178,6 +178,10 @@
   // docs/UPDATES.md.
   const update = $derived(updates.shown);
   const updateDot = $derived(railDot(update));
+  // Work on a build is the rule along the row, and only the colour of a
+  // warning is left for its dot, see railDot.
+  const updateBusy = $derived(updateDot.startsWith("busy"));
+  const updateDotShown = $derived(updateBusy ? updateDot.replace(/^busy ?/, "") : updateDot);
   const updateStanding = $derived(standing(update));
   const updateReady = $derived(update?.phase === "ready");
   // Cmd+Q heard: the app dims at once and says what happens next. See
@@ -346,16 +350,16 @@
       >
         <span class="mark">
           <Icon name="update" />
-          <!-- Whatever the Updates page marks, the rail marks too, in the
-               colour the page wears it in: work on a build is the same
-               small ring that turns, and a build ready to relaunch is a
-               dot. Up to date is nothing. -->
-          {#if updateDot.startsWith("busy")}<span class="turning" class:warn={updateDot.endsWith("warn")}
-              ><Ring size={9} /></span
-            >{:else if updateDot}<span class="dot {updateDot}"></span>{/if}
+          <!-- Whatever the Updates page marks, the rail marks too, with a
+               dot in the colour the page wears it in: a build ready to
+               relaunch, a pull request in conflict, a check that failed.
+               Work on a build is the page's rule, along the foot of this
+               row, below. Up to date is nothing. -->
+          {#if updateDotShown}<span class="dot {updateDotShown}"></span>{/if}
         </span>
         <span class="label">Updates</span>
         <span class="label muted small num build">{update?.version ?? ""}</span>
+        {#if updateBusy}<Rule />{/if}
       </button>
     </div>
   </aside>
@@ -462,7 +466,7 @@
     width: var(--sidebar-w);
     box-shadow:
       inset -1px 0 var(--line),
-      8px 0 24px rgba(0, 0, 0, 0.45);
+      8px 0 24px var(--shade);
     /* The shadow falls on the workspace to the right and nowhere else. Its
        blur reached up over the title bar too, which Tim saw as a shadow
        cast on the bar the sidebar hangs from. Only the right side is let
@@ -586,26 +590,13 @@
     flex: none;
   }
 
-  /* The dot on Updates, in the corner of its icon, whatever its colour,
-     and the ring in its place while a build is being made. */
+  /* The dot on Updates, in the corner of its icon, whatever its colour. */
   .mark .dot {
     position: absolute;
     top: -2px;
     right: -3px;
     width: 7px;
     height: 7px;
-  }
-
-  .mark .turning {
-    position: absolute;
-    top: -3px;
-    right: -4px;
-    display: flex;
-    color: var(--accent);
-  }
-
-  .mark .turning.warn {
-    color: var(--warn);
   }
 
   /* The build stands at the far end of its row, where a count stands in

@@ -95,9 +95,9 @@
     gap: 8px;
     padding: 6px 6px 6px 12px;
     border-radius: var(--radius-m);
-    background: color-mix(in srgb, var(--err) 16%, var(--ink-1));
+    background: color-mix(in srgb, var(--err) 12%, var(--raised));
     color: color-mix(in srgb, var(--err) 30%, var(--text));
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    box-shadow: var(--float);
     pointer-events: auto;
     animation: arrive 0.18s ease-out;
   }

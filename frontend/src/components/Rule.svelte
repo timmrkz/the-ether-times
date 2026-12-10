@@ -6,7 +6,8 @@
 
   // Work in hand along the foot of the row or card it belongs to: the
   // spec's 2 px rule, as the Controls and motion artboard draws it,
-  // docs/mockups/motion.py. Its line is .rule-line in app.css, the one
+  // docs/mockups/motion.py. Its line is .rule-line in app.css, in the
+  // .rule-frame that clips it to the corners of what holds it, the one
   // RunDown draws time on too.
   //
   //   waiting  fraction -1: five strokes of ink travel round a loop the
@@ -93,7 +94,7 @@
 </script>
 
 {#if !away}
-  <span class="rule-line" aria-hidden="true">
+  <span class="rule-frame" aria-hidden="true"><span class="rule-line">
     {#if shown.phase === "waiting"}
       {#if !still}
         {#each { length: 5 }, i (i)}<span class="stroke" bind:this={aheadEls[i]}></span>{/each}
@@ -118,7 +119,7 @@
         </span>
       {/key}
     {/if}
-  </span>
+  </span></span>
 {/if}
 
 <style>

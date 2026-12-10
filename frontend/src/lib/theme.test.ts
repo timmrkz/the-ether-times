@@ -70,7 +70,7 @@ function reads(selector: string, property: string): string {
 }
 
 // The paper, the rail, a surface, what is selected, and a button's face.
-const grounds = ["--ink-0", "--ink-1", "--ink-2", "--ink-3", "--btn"];
+const grounds = ["--ink-0", "--ink-1", "--ink-2", "--ink-3", "--btn", "--raised"];
 const words = ["--text", "--muted", "--faint", "--ok", "--warn", "--err"];
 // The words of a button on its own face, as the rules of app.css paint
 // them: at rest, under the pointer, pressed and when it cannot be pressed.

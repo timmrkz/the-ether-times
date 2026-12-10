@@ -71,11 +71,11 @@
   dialog {
     width: min(440px, calc(100vw - 48px));
     padding: 18px 20px 16px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--btn-line);
     border-radius: var(--radius-m);
-    background: var(--ink-1);
+    background: var(--raised);
     color: var(--text);
-    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.6);
+    box-shadow: var(--float-high);
   }
 
   dialog::backdrop {

@@ -2,7 +2,7 @@
   // The card of one kind of model in the settings, the language model's
   // and the speech model's: the choice, with the mark before it and the
   // one line under it, Download beside it when the one chosen is not here,
-  // Cancel with its ring filling while it comes, and under it,
+  // Cancel while it comes, with the rule filling along the row, and under it,
   // folded, the models of this kind on this Mac with the room they take,
   // the way a pop-up in the Mac's own settings changes the rows beneath
   // it. Ported from the video app as it is, where the two were found drawn
@@ -15,7 +15,7 @@
   import type { ModelKind, ModelRow } from "../lib/api";
   import type { Install } from "../lib/install.svelte";
   import type { Line, ModelOption } from "../lib/standing";
-  import Ring from "./Ring.svelte";
+  import Rule from "./Rule.svelte";
   import Icon from "./Icon.svelte";
   import ModelList from "./ModelList.svelte";
   import Pick from "./Pick.svelte";
@@ -70,9 +70,10 @@
   // stay folded until somebody wants some of it back.
   let open = $state(false);
 
-  // The model whose download just came in whole. Its mark is the same
-  // ring that filled with the download, and it closes into a check, as
-  // the artboard draws the ring, once and only for that model.
+  // The download is the rule along the foot of the card's row, waiting
+  // while it starts, filling as it comes in. One that came in whole keeps
+  // its rule to fill and drain, once and only for that model, see
+  // Rule.svelte. One stopped or failed has nothing to drain.
   let landed = $state("");
   let ran = false;
   $effect.pre(() => {
@@ -88,8 +89,8 @@
 <div class="card">
   <div class="item">
     <span class="mark {line.state}" aria-hidden="true">
-      {#if line.state === "busy" || closing}
-        <Ring fraction={install.running ? install.fraction : closing ? 1 : -1} done={closing} />
+      {#if line.state === "busy"}
+        <span class="dot off"></span>
       {:else if line.state === "ok"}
         <Icon name="check" />
       {:else}
@@ -107,20 +108,17 @@
       >
     </div>
     {#if install.running}
-      <!-- The download carries its ring in the one control that can do
-           something about it, filling as the download comes in. -->
       <button
         class="act"
         title="Stop the download. What has arrived stays, and Download carries on from it"
         disabled={install.cancelling}
         onclick={oncancel}
       >
-        <Ring fraction={install.fraction} />
         {install.cancelling ? "Cancelling" : "Cancel"}
       </button>
     {:else if download}
       <button class="act" title={download.title} disabled={install.starting} onclick={download.onclick}
-        >{#if install.starting}<Ring />{/if}{install.starting ? "Starting" : "Download"}</button
+        >{install.starting ? "Starting" : "Download"}</button
       >
     {/if}
     <Pick
@@ -134,6 +132,12 @@
       disabled={!!install.running || install.starting}
       title={pick.title}
     />
+    {#if install.running || install.starting || closing}
+      <Rule
+        fraction={install.running ? install.fraction : install.starting ? -1 : 1}
+        ondrained={() => (landed = "")}
+      />
+    {/if}
   </div>
   {@render children?.()}
   {#if rows.length > 0}

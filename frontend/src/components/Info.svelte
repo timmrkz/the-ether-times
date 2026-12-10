@@ -167,10 +167,10 @@
     position: fixed;
     z-index: 200;
     padding: 8px 10px;
-    background: var(--ink-2);
-    border: 1px solid var(--line);
+    background: var(--raised);
+    border: 1px solid var(--btn-line);
     border-radius: var(--radius-m);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+    box-shadow: var(--float);
     color: var(--text);
     font-size: var(--size-s);
     line-height: 1.5;

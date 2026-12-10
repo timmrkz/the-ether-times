@@ -12,7 +12,7 @@
   // Updates in the app menu. See docs/UPDATES.md.
   import { onDestroy, onMount } from "svelte";
   import { api, errorText } from "../lib/api";
-  import Ring from "../components/Ring.svelte";
+  import Rule from "../components/Rule.svelte";
   import Icon from "../components/Icon.svelte";
   import Info from "../components/Info.svelte";
   import Pick from "../components/Pick.svelte";
@@ -135,6 +135,22 @@
   const looking = $derived(update?.phase === "checking");
   const downloading = $derived(update?.phase === "downloading");
 
+  // Work on the next build is the rule along the foot of the card,
+  // waiting while the app looks, a newer commit is built or it relaunches,
+  // filling while a build downloads, as the artboard's card draws it. A
+  // build that came in whole keeps its rule until it has filled and
+  // drained, then the card is still. Told before the card is drawn again,
+  // so the card keeps the one rule it had.
+  const busy = $derived(standing.mark === "look" || restarting);
+  const share = $derived(downloading && update && update.total > 0 ? update.written / update.total : -1);
+  let landing = $state(false);
+  let wasDownloading = false;
+  $effect.pre(() => {
+    if (wasDownloading && !downloading && update?.phase === "ready") landing = true;
+    if (downloading) landing = false;
+    wasDownloading = downloading;
+  });
+
   onMount(() => {
     // The app listens from its start, see App.svelte. Opening the page
     // asks again, so what it shows is never older than the opening.
@@ -206,7 +222,7 @@
             onclick={install}
             disabled={restarting || !!working}
             title={working ? `Waits until ${working} is done` : "Quits and comes back as the new build"}
-            >{#if restarting}<Ring />{/if}{restarting ? "Relaunching" : "Relaunch"}</button
+            >{restarting ? "Relaunching" : "Relaunch"}</button
           >
         {:else if !update.off && following}
           <button
@@ -215,30 +231,28 @@
             disabled={looking || downloading}
             title="Look for a newer build of the channel now"
           >
-            {#if downloading}
-              <Ring fraction={update.total > 0 ? update.written / update.total : -1} />
-            {:else if looking}
-              <Ring />
-            {/if}
             {downloading ? "Downloading" : looking ? "Checking" : update.phase === "failed" ? "Retry" : "Check"}
           </button>
         {/if}
       {/snippet}
       <div class="item" class:told={!!detail}>
-        <!-- Work running is the ring, and a build waiting to be picked up
-             is a dot. Something that needs a look is the triangle, the way
+        <!-- Work running is the rule along the foot of the card, and its
+             mark a still grey dot. A build waiting to be picked up is a dot
+             in ink. Something that needs a look is the triangle, the way
              the settings mark a missing key, in the colour of a warning or
-             of a failure. Work on a pull request in conflict keeps its ring
-             or its dot, in the colour of a warning. -->
-        <span class="mark {standing.mark}" class:conflicted aria-hidden="true">
+             of a failure. Work on a pull request in conflict keeps its dot,
+             in the colour of a warning. -->
+        <span class="mark {standing.mark}" aria-hidden="true">
           {#if standing.mark === "ok"}
             <Icon name="check" />
           {:else if standing.mark === "warn" || standing.mark === "err"}
             <Icon name="warn" />
-          {:else if standing.mark === "look"}
-            <Ring />
           {:else}
-            <span class="dot" class:ready={standing.mark === "new"} class:warn={conflicted && standing.mark === "new"}
+            <span
+              class="dot"
+              class:off={standing.mark === "look" && !conflicted}
+              class:ready={standing.mark === "new"}
+              class:warn={conflicted && (standing.mark === "new" || standing.mark === "look")}
             ></span>
           {/if}
         </span>
@@ -274,6 +288,9 @@
           {@render act()}
         {/if}
       </div>
+      {#if busy || landing}
+        <Rule fraction={busy ? share : 1} ondrained={() => (landing = false)} />
+      {/if}
     </div>
   {/if}
 </section>
@@ -390,9 +407,4 @@
     color: var(--ok);
   }
 
-  /* The ring of work on a pull request in conflict, in the colour of a
-     warning, like its dot. */
-  .mark.look.conflicted {
-    color: var(--warn);
-  }
 </style>

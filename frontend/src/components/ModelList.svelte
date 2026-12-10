@@ -19,7 +19,6 @@
   import { models as known } from "../lib/downloads.svelte";
   import { sentence } from "../lib/steps";
   import Count from "./Count.svelte";
-  import Ring from "./Ring.svelte";
   import Rule from "./Rule.svelte";
   import Confirm from "./Confirm.svelte";
   import Icon from "./Icon.svelte";
@@ -140,9 +139,10 @@
     {@const failed = !mine && download?.name === model.name && download.state === "failed"}
     <li class="item">
       <!-- A model on its way wears the rule of work in hand along the
-           foot of its row, and keeps it to drain off once it is whole. -->
-      {#if mine || finishing === model.name}
-        <Rule fraction={mine ? share(mine) : 1} ondrained={() => (finishing = "")} />
+           foot of its row, waiting while it starts, and keeps it to drain
+           off once it is whole. -->
+      {#if mine || asked === model.name || finishing === model.name}
+        <Rule fraction={mine ? share(mine) : asked === model.name ? -1 : 1} ondrained={() => (finishing = "")} />
       {/if}
       <span class="head name" title={model.about}>{model.title}</span>
       <span class="small muted cell">{model.maker}</span>
@@ -174,7 +174,6 @@
               disabled={asked === model.name || !!running}
               onclick={() => install(model.name)}
             >
-              {#if asked === model.name}<Ring />{/if}
               {asked === model.name ? "Starting" : "Download"}
             </button>
           {/if}

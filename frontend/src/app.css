@@ -34,6 +34,17 @@
   /* What is done of work whose length is known, on the rule, before it is
      all done and turns solid ink. */
   --done: rgba(17, 18, 20, 0.22);
+  /* What lies over the app for a moment, a list, a bubble, a toast or a
+     box: a surface a step above everything under it, lighter in both
+     themes, the way a menu on the Mac stands over its window, with a
+     shadow that is close and soft in light and deeper in dark. The two
+     shadows are the whole of the depth there is: --float for what hangs
+     off a control, --float-high for what stands over the whole app. */
+  --raised: #ffffff;
+  --shade: rgba(17, 18, 20, 0.12);
+  --shade-near: rgba(17, 18, 20, 0.06);
+  --float: 0 1px 2px var(--shade-near), 0 8px 24px var(--shade);
+  --float-high: 0 2px 6px var(--shade-near), 0 18px 48px var(--shade);
   --ok: #087040;
   /* The green of what is rendered, in the same two derivatives as the
      app's colour, so a rendered clip under the hand or chosen is lit and
@@ -44,7 +55,7 @@
   --err: #c42318;
   /* How bright something is drawn while it is not in play, like the
      chosen clip while the playhead is on the video. A button that cannot
-     be pressed is not dimmed, it has a dashed edge, see button:disabled. */
+     be pressed is not dimmed, its words turn ink 3, see button:disabled. */
   --dimmed: 0.45;
 
   /* What a control lays over whatever it sits on while the pointer is on
@@ -221,6 +232,9 @@
     --btn-line: #34353a;
     --on-ink: #0e0f11;
     --done: rgba(243, 243, 241, 0.22);
+    --raised: #1e1f23;
+    --shade: rgba(0, 0, 0, 0.5);
+    --shade-near: rgba(0, 0, 0, 0.4);
     --ok: #3dd68c;
     --ok-hi: #6ee2aa;
     --ok-wash: rgba(61, 214, 140, 0.16);
@@ -250,6 +264,9 @@
   --btn-line: #34353a;
   --on-ink: #0e0f11;
   --done: rgba(243, 243, 241, 0.22);
+  --raised: #1e1f23;
+  --shade: rgba(0, 0, 0, 0.5);
+  --shade-near: rgba(0, 0, 0, 0.4);
   --ok: #3dd68c;
   --ok-hi: #6ee2aa;
   --ok-wash: rgba(61, 214, 140, 0.16);
@@ -360,7 +377,10 @@ input {
    never a width of its own, so it fits Check again and then Checking.
    Its states are the spec's and the Controls and motion artboard's:
    rest, hover by colour only, pressed at 97 % for 80 ms, focus with a
-   2 px ink ring, disabled with a dashed edge. */
+   2 px ink ring. Disabled is the button at rest with its words in ink 3,
+   the way a Mac greys a button it will not take. The artboard drew a
+   dashed edge, and Tim found it wrong on screen, on a button and on a
+   list's trigger alike. */
 button {
   cursor: pointer;
   white-space: nowrap;
@@ -388,8 +408,8 @@ button:not(.quiet, .link, .item, .mark) {
   }
 }
 
-/* A button that cannot be pressed says so by its edge, not by fading:
-   its words stay ink 3, which keeps 4.5 to 1 on its face. A button that
+/* A button that cannot be pressed says so by its words, not by fading
+   the whole of it: ink 3 keeps 4.5 to 1 on its face. A button that
    cannot be pressed because its own work runs is not this, it is drawn
    at rest with the ring in it, working, see Ring.svelte. */
 button:disabled {
@@ -398,7 +418,6 @@ button:disabled {
 
 button:disabled:not(:has(> .ring)) {
   color: var(--faint);
-  border-style: dashed;
 }
 
 button.primary {
@@ -423,7 +442,21 @@ button:has(> .ring) {
 
 /* The 2 px rule along the foot of a row or a card: work in hand on it,
    Rule.svelte, and time running down, RunDown.svelte. One line for both,
-   so the two never drift apart. What holds it is its ground. */
+   so the two never drift apart. What holds it is its ground.
+
+   It lies in a frame over the whole of what holds it, with the same
+   corners and nothing let out past them, the way the artboard's card
+   clips its rule. A line laid straight along a rounded foot ran out over
+   the corners of a toast, found by Tim. The frame clips only the line,
+   so a focus ring or a list in the row still reaches past its edge. */
+.rule-frame {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+
 .rule-line {
   position: absolute;
   left: 0;
@@ -432,10 +465,9 @@ button:has(> .ring) {
   height: 2px;
   background: var(--line);
   overflow: hidden;
-  pointer-events: none;
 }
 
-:has(> .rule-line) {
+:has(> .rule-frame) {
   position: relative;
 }
 
@@ -484,8 +516,8 @@ button.quiet.danger:hover:not(:disabled) {
   color: var(--err);
 }
 
-/* A quiet glyph that cannot be pressed has no edge to dash, so it says so
-   in ink 3, the words of every button that cannot be pressed. */
+/* A quiet glyph that cannot be pressed says so in ink 3 too, the words
+   of every button that cannot be pressed. */
 button.quiet:disabled:not(:has(> .ring)) {
   color: var(--faint);
 }
@@ -550,6 +582,14 @@ button.quiet {
 
 button.quiet:hover:not(:disabled) {
   background: var(--lift);
+}
+
+/* A field of several lines has the face, the edge and the corners of a
+   field of one, so the two show the keyboard in them the same way. */
+textarea {
+  background: var(--ink-2);
+  border: var(--line-w) solid var(--line);
+  border-radius: var(--radius-s);
 }
 
 input[type="number"] {
@@ -717,6 +757,17 @@ input[type="password"] {
   outline-offset: 2px;
 }
 
+/* A field to type in is not a button: its own edge darkens and a soft
+   wash of ink hugs it, the way a text field on the Mac shows the keyboard
+   is in it. The ring of a button, 2 px out with the ground between, stood
+   round the report's field as a second, black frame, found by Tim. */
+textarea:focus-visible,
+input:not([type="checkbox"], [type="radio"], [type="range"]):focus-visible {
+  outline: none;
+  border-color: var(--muted);
+  box-shadow: 0 0 0 3px var(--accent-wash);
+}
+
 /* Reduce Motion stills all of it and leaves the numbers, as the spec
    says. This stills every CSS animation and transition. What runs as a
    Web Animation, the toasts' flip and fade and the run-down, a
@@ -789,10 +840,10 @@ input[type="password"] {
    another changes. Each keeps only its size and what is in it. */
 .panel {
   color: var(--text);
-  background: var(--ink-1);
-  border: 1px solid var(--line);
+  background: var(--raised);
+  border: 1px solid var(--btn-line);
   border-radius: var(--radius-s);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+  box-shadow: var(--float);
 }
 
 /* The box bits-ui places a panel in takes the panel's z-index only once it
