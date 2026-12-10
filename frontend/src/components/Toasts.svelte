@@ -85,19 +85,21 @@
     pointer-events: none;
   }
 
-  /* The red of what went wrong laid over the dark of the app, the way a
-     removed row wears it, and no line round it. A grey note with a thin
-     red line was a look the app has nowhere else, and Tim found it wrong.
-     Solid, since it lies over whatever is under it. */
+  /* The red of what went wrong, --toast in app.css, and no line round
+     it. A grey note with a thin red line was a look the app has nowhere
+     else, and Tim found it wrong. Solid, since it lies over whatever is
+     under it. Its time runs down in its own colours. */
   .toast {
     display: flex;
     align-items: flex-start;
     gap: 8px;
     padding: 6px 6px 6px 12px;
     border-radius: var(--radius-m);
-    background: color-mix(in srgb, var(--err) 12%, var(--raised));
-    color: color-mix(in srgb, var(--err) 30%, var(--text));
+    background: var(--toast);
+    color: var(--on-toast);
     box-shadow: var(--float);
+    --rule-track: var(--toast-track);
+    --rule-time: var(--toast-time);
     pointer-events: auto;
     animation: arrive 0.18s ease-out;
   }
@@ -107,7 +109,7 @@
     display: flex;
     align-items: center;
     height: var(--control-h);
-    color: var(--err);
+    color: var(--toast-mark);
   }
 
   .body {

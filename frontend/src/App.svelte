@@ -5,7 +5,6 @@
   import { railDot, standing, updates } from "./lib/updates.svelte";
   import { models } from "./lib/downloads.svelte";
   import Icon from "./components/Icon.svelte";
-  import Rule from "./components/Rule.svelte";
   import Bar from "./components/Bar.svelte";
   import { titleBar } from "./lib/chrome.svelte";
   import Toasts from "./components/Toasts.svelte";
@@ -178,10 +177,7 @@
   // docs/UPDATES.md.
   const update = $derived(updates.shown);
   const updateDot = $derived(railDot(update));
-  // Work on a build is the rule along the row, and only the colour of a
-  // warning is left for its dot, see railDot.
-  const updateBusy = $derived(updateDot.startsWith("busy"));
-  const updateDotShown = $derived(updateBusy ? updateDot.replace(/^busy ?/, "") : updateDot);
+
   const updateStanding = $derived(standing(update));
   const updateReady = $derived(update?.phase === "ready");
   // Cmd+Q heard: the app dims at once and says what happens next. See
@@ -351,15 +347,13 @@
         <span class="mark">
           <Icon name="update" />
           <!-- Whatever the Updates page marks, the rail marks too, with a
-               dot in the colour the page wears it in: a build ready to
-               relaunch, a pull request in conflict, a check that failed.
-               Work on a build is the page's rule, along the foot of this
-               row, below. Up to date is nothing. -->
-          {#if updateDotShown}<span class="dot {updateDotShown}"></span>{/if}
+               dot in the colour the page wears it in: work on a build in
+               grey, a build ready to relaunch in ink, a pull request in
+               conflict, a check that failed. Up to date is nothing. -->
+          {#if updateDot}<span class="dot {updateDot}"></span>{/if}
         </span>
         <span class="label">Updates</span>
         <span class="label muted small num build">{update?.version ?? ""}</span>
-        {#if updateBusy}<Rule />{/if}
       </button>
     </div>
   </aside>

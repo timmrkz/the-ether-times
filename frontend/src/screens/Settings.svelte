@@ -33,6 +33,7 @@
   import { readTheme, setTheme, type Theme } from "../lib/theme";
   import Confirm from "../components/Confirm.svelte";
   import Icon from "../components/Icon.svelte";
+  import Rule from "../components/Rule.svelte";
   import Info from "../components/Info.svelte";
   import ModelCard from "../components/ModelCard.svelte";
   import Pick from "../components/Pick.svelte";
@@ -54,7 +55,8 @@
     }
   }
 
-  // The key being saved, whose Save says Saving until it is.
+  // The key being saved, whose Save says Saving with the rule along its
+  // foot until it is.
   let savingKey = $state("");
   async function saveKey(k: KeyState) {
     refused[k.kind] = "";
@@ -351,7 +353,7 @@
                 onkeydown={(e) => e.key === "Enter" && saveKey(k)}
               />
               <button class="act" disabled={!typed[k.kind]?.trim() || savingKey === k.kind} onclick={() => saveKey(k)}
-                >{savingKey === k.kind ? "Saving" : "Save"}</button
+                >{savingKey === k.kind ? "Saving" : "Save"}{#if savingKey === k.kind}<Rule />{/if}</button
               >
             {/if}
           </div>

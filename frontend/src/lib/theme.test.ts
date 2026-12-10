@@ -79,8 +79,8 @@ const buttons: [string, string][] = [
   ["button.primary", "button.primary:hover:not(:disabled)"],
   ["button.danger", "button"],
   ["button.danger:hover:not(:disabled)", "button.danger:hover:not(:disabled)"],
-  ["button:disabled", "button"],
-  ["button.primary:disabled", "button.primary:disabled"],
+  ["button:disabled:not(:has(> .rule-frame))", "button"],
+  ["button.primary:disabled:not(:has(> .rule-frame))", "button.primary:disabled:not(:has(> .rule-frame))"],
   [
     "button:not(.quiet, .link, .item, .mark, .danger):active:not(:disabled)",
     "button:not(.quiet, .link, .item, .mark, .danger):active:not(:disabled)",
@@ -115,6 +115,13 @@ describe.each([
 
 // Dark is written twice, once for the system's choice and once for the
 // theme picked in Settings. The two must be one theme.
+// A toast on paper is the red itself with white words, so the words are
+// held to the red. In dark the toast is the red laid over the raised
+// surface, and its words are mixed the same way.
+test("a toast's words read at 4.5 to 1 on the red of a toast on paper", () => {
+  expect(contrast(light.get("--on-toast")!, light.get("--toast")!)).toBeGreaterThanOrEqual(4.5);
+});
+
 test("dark is the same theme whichever way it is chosen", () => {
   expect(tokens(':root:not([data-theme="light"]) {')).toEqual(dark);
 });

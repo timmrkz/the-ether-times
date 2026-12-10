@@ -234,7 +234,7 @@
     display: block;
     width: 100%;
     height: 100%;
-    background: var(--faint);
+    background: var(--rule-time, var(--faint));
     will-change: transform;
   }
 

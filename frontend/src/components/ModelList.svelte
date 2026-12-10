@@ -9,8 +9,8 @@
   // its size and what can be done with it, each in a column of its own.
   //
   // A download is work in hand like any other, so it wears what all work
-  // wears, in the row it was started from: the rule along its foot for how far it has
-  // come, and the button says Cancel while it runs. Its memory turns into
+  // wears: the button says Cancel while it runs, with the rule along its
+  // foot for how far it has come. Its memory turns into
   // how far the download has come and its size into how long is left.
   //
   // An installed model can be removed again, to give its room back. It
@@ -95,17 +95,6 @@
   const left = (d: Download) => (d.remaining > 0 ? `${clock(d.remaining)} left` : "");
   const share = (d: Download) => (d.fraction >= 0 ? d.fraction : -1);
 
-  // The model whose download just came in whole. Its rule stays to fill
-  // up and drain off to the right, and then goes, see Rule.svelte. A
-  // download that failed or was stopped is still there, in its state,
-  // so only one that went altogether came in. Told before the row is
-  // drawn again, so the row keeps the one rule it had.
-  let finishing = $state("");
-  let was: Download | undefined;
-  $effect.pre(() => {
-    if (was && !download) finishing = was.name;
-    was = running;
-  });
   // The model the box is asking about.
   let removing = $state<ModelRow | null>(null);
 
@@ -138,12 +127,6 @@
     {@const mine = running?.name === model.name ? running : undefined}
     {@const failed = !mine && download?.name === model.name && download.state === "failed"}
     <li class="item">
-      <!-- A model on its way wears the rule of work in hand along the
-           foot of its row, waiting while it starts, and keeps it to drain
-           off once it is whole. -->
-      {#if mine || asked === model.name || finishing === model.name}
-        <Rule fraction={mine ? share(mine) : asked === model.name ? -1 : 1} ondrained={() => (finishing = "")} />
-      {/if}
       <span class="head name" title={model.about}>{model.title}</span>
       <span class="small muted cell">{model.maker}</span>
       {#if mine}
@@ -166,6 +149,9 @@
               onclick={cancel}
             >
               {cancelling ? "Cancelling" : "Cancel"}
+              <!-- A model on its way wears the rule of work in hand along
+                   the foot of the button that can stop it. -->
+              <Rule fraction={share(mine)} />
             </button>
           {:else}
             <button
@@ -175,6 +161,7 @@
               onclick={() => install(model.name)}
             >
               {asked === model.name ? "Starting" : "Download"}
+              {#if asked === model.name}<Rule />{/if}
             </button>
           {/if}
         {:else if onremove}

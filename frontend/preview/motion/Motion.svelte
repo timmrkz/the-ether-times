@@ -56,8 +56,13 @@
     <div class="state">
       <span>Disabled</span><button class="primary" disabled>Publish</button><button disabled>Redraft</button>
     </div>
-    <!-- No working or done state of their own: Tim chose the rule along
-         the card the work is in over a ring in the button. -->
+    <!-- Working is the rule along the button's foot, as Tim chose over
+         the artboard's ring. -->
+    <div class="state">
+      <span>Working</span><button class="primary" disabled>Publish<Rule /></button><button disabled
+        >Redraft<Rule fraction={share} /></button
+      >
+    </div>
   </div>
 
   <h2>Progress, where the life is</h2>

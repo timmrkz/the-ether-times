@@ -2,7 +2,7 @@
   // The card of one kind of model in the settings, the language model's
   // and the speech model's: the choice, with the mark before it and the
   // one line under it, Download beside it when the one chosen is not here,
-  // Cancel while it comes, with the rule filling along the row, and under it,
+  // Cancel with the rule filling along its foot while it comes, and under it,
   // folded, the models of this kind on this Mac with the room they take,
   // the way a pop-up in the Mac's own settings changes the rows beneath
   // it. Ported from the video app as it is, where the two were found drawn
@@ -70,19 +70,6 @@
   // stay folded until somebody wants some of it back.
   let open = $state(false);
 
-  // The download is the rule along the foot of the card's row, waiting
-  // while it starts, filling as it comes in. One that came in whole keeps
-  // its rule to fill and drain, once and only for that model, see
-  // Rule.svelte. One stopped or failed has nothing to drain.
-  let landed = $state("");
-  let ran = false;
-  $effect.pre(() => {
-    const running = !!install.running;
-    if (running) landed = "";
-    else if (ran) landed = pick.value;
-    ran = running;
-  });
-  const closing = $derived(!!landed && landed === pick.value && line.state === "ok");
   const plural = (n: number) => `${n.toLocaleString("en")} ${n === 1 ? "model" : "models"}`;
 </script>
 
@@ -115,10 +102,13 @@
         onclick={oncancel}
       >
         {install.cancelling ? "Cancelling" : "Cancel"}
+        <!-- The download is the rule along the foot of the one control
+             that can do something about it, filling as it comes in. -->
+        <Rule fraction={install.fraction} />
       </button>
     {:else if download}
       <button class="act" title={download.title} disabled={install.starting} onclick={download.onclick}
-        >{install.starting ? "Starting" : "Download"}</button
+        >{install.starting ? "Starting" : "Download"}{#if install.starting}<Rule />{/if}</button
       >
     {/if}
     <Pick
@@ -132,12 +122,6 @@
       disabled={!!install.running || install.starting}
       title={pick.title}
     />
-    {#if install.running || install.starting || closing}
-      <Rule
-        fraction={install.running ? install.fraction : install.starting ? -1 : 1}
-        ondrained={() => (landed = "")}
-      />
-    {/if}
   </div>
   {@render children?.()}
   {#if rows.length > 0}

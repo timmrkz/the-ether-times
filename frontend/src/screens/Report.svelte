@@ -818,9 +818,10 @@
             : "Dictate. Say what happened. The speech model on this computer writes it into the field as you talk, and you can correct it while it does"}
       >
         <!-- Listening, the microphone moves with the voice. Writing down
-             what was said is work of unknown length, shown by the rule
-             along the foot of the card. -->
+             what was said is work of unknown length, the rule along the
+             foot of this button, as all work in a button is. -->
         <span class="grows" bind:this={mic}><Icon name="mic" size={28} line={1.5 * (28 / 16)} /></span>
+        {#if hearing}<Rule />{/if}
       </button>
       <button
         class="act square attach"
@@ -831,6 +832,7 @@
         title="Attach screenshots or screen recordings. You can also drop them on this window or paste them"
       >
         <Icon name="attach" />
+        {#if attaching}<Rule />{/if}
       </button>
       <!-- Only what the microphone hears, and why a recording stopped by
            itself. What the buttons are doing shows on the buttons, how the
@@ -872,12 +874,9 @@
       </button>
       <button bind:this={report} class="act primary report" onclick={make} disabled={nothing || making || listening || attaching} title="Saves the report on the Desktop, shows it in Finder and closes this window">
         {making ? "Making" : "Report"}
+        {#if making}<Rule />{/if}
       </button>
     </div>
-    <!-- Work on the report, writing down what was said, reading what was
-         attached or making the zip, is the rule along the foot of the
-         card, as the artboard draws work on a card. -->
-    {#if hearing || attaching || making}<Rule />{/if}
   </div>
   {#if tiles.length > 0}
     <!-- The pictures attached, in the order they came, each with a bin

@@ -135,21 +135,10 @@
   const looking = $derived(update?.phase === "checking");
   const downloading = $derived(update?.phase === "downloading");
 
-  // Work on the next build is the rule along the foot of the card,
-  // waiting while the app looks, a newer commit is built or it relaunches,
-  // filling while a build downloads, as the artboard's card draws it. A
-  // build that came in whole keeps its rule until it has filled and
-  // drained, then the card is still. Told before the card is drawn again,
-  // so the card keeps the one rule it had.
-  const busy = $derived(standing.mark === "look" || restarting);
+  // Work the page started is the rule along the foot of its button,
+  // waiting while Check looks or Relaunch restarts, filling while a build
+  // downloads, as Tim asked.
   const share = $derived(downloading && update && update.total > 0 ? update.written / update.total : -1);
-  let landing = $state(false);
-  let wasDownloading = false;
-  $effect.pre(() => {
-    if (wasDownloading && !downloading && update?.phase === "ready") landing = true;
-    if (downloading) landing = false;
-    wasDownloading = downloading;
-  });
 
   onMount(() => {
     // The app listens from its start, see App.svelte. Opening the page
@@ -222,7 +211,7 @@
             onclick={install}
             disabled={restarting || !!working}
             title={working ? `Waits until ${working} is done` : "Quits and comes back as the new build"}
-            >{restarting ? "Relaunching" : "Relaunch"}</button
+            >{restarting ? "Relaunching" : "Relaunch"}{#if restarting}<Rule />{/if}</button
           >
         {:else if !update.off && following}
           <button
@@ -232,11 +221,12 @@
             title="Look for a newer build of the channel now"
           >
             {downloading ? "Downloading" : looking ? "Checking" : update.phase === "failed" ? "Retry" : "Check"}
+            {#if looking || downloading}<Rule fraction={share} />{/if}
           </button>
         {/if}
       {/snippet}
       <div class="item" class:told={!!detail}>
-        <!-- Work running is the rule along the foot of the card, and its
+        <!-- Work running is the rule along the foot of Check, and its
              mark a still grey dot. A build waiting to be picked up is a dot
              in ink. Something that needs a look is the triangle, the way
              the settings mark a missing key, in the colour of a warning or
@@ -288,9 +278,6 @@
           {@render act()}
         {/if}
       </div>
-      {#if busy || landing}
-        <Rule fraction={busy ? share : 1} ondrained={() => (landing = false)} />
-      {/if}
     </div>
   {/if}
 </section>

@@ -15,8 +15,8 @@ import { said } from "./said";
 // least this long, the answer after it, on the page and in the sidebar.
 const LOOK_AT_LEAST = 1400;
 
-// What the line under the build starts with. look is work running, the
-// rule along the card, and new a build waiting to be picked up, a dot. Something that
+// What the line under the build starts with. look is work running, a
+// grey dot, with the rule along Check, and new a build waiting to be picked up, a dot. Something that
 // needs a look is the triangle, warn or err. ok is the check, and idle and
 // off show nothing.
 export type Mark = "" | "off" | "look" | "new" | "err" | "warn" | "ok" | "idle";
@@ -86,7 +86,7 @@ export function standing(
       return { mark: "look", head: "Looking for a newer build", more: followingName ? `Of ${followingName}.` : "" };
     case "downloading": {
       const part = u.total > 0 ? `${Math.floor((u.written / u.total) * 100)} % of ${size(u.total)}.` : "";
-      // Work running, so the rule, the same as looking.
+      // Work running, the same as looking.
       return { mark: "look", head: "A newer build is downloading", more: `${next}. ${part}${stillBuilding}`.trim() };
     }
     case "ready":
@@ -110,7 +110,7 @@ export function standing(
         more: `${next}. The build before it is still the one running. Click Check to try it again, or the next build goes in as usual. ${when(u.checked, now)}`.trim(),
       };
     // The newest build is here, and a newer commit is on its way. Work
-    // running somewhere else, so the rule.
+    // running somewhere else.
     case "current":
       if (building)
         return {
@@ -157,8 +157,8 @@ export function standing(
 
 // The dot Updates in the sidebar wears for where things stand, as the
 // classes of app.css's .dot, empty for none. It is the page's mark in the
-// colour the page wears it in, standing still for work and for a build ready,
-// in the accent or, on a pull request in conflict, in the colour of a
+// colour the page wears it in, standing still: grey for work, the accent
+// for a build ready, or, on a pull request in conflict, the colour of a
 // warning, and a triangle on the page is a dot that stands still in the
 // triangle's colour. All is well, the check, is no dot: the sidebar only
 // speaks when there is something to look at.
@@ -167,7 +167,7 @@ export function railDot(u: UpdateState | null): string {
   const warn = conflicted(u) ? " warn" : "";
   switch (mark) {
     case "look":
-      return `busy${warn}`;
+      return `off${warn}`;
     case "new":
       return `ready${warn}`;
     case "warn":

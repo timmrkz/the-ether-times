@@ -111,8 +111,8 @@ are not.
 - The head of a settings group and the head of a list share size and
   weight.
 - A second copy of a mark of work in hand drifts from the first, and the
-  user sees it at once. A place that shows work puts `Rule` along the
-  foot of its card or row, and `Count` on its numbers.
+  user sees it at once. A place that shows work puts `Rule` in the
+  button the work was started from, and `Count` on its numbers.
 - What is done on the rule is the artboard's 22 % of the ink, `--done`,
   with a hard edge, and solid ink once it is full.
 - An element with `tabindex` took focus on a click, and a

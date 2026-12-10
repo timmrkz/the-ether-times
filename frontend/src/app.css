@@ -52,7 +52,19 @@
   --ok-hi: #0a8a4f;
   --ok-wash: rgba(8, 112, 64, 0.12);
   --warn: #9a5200;
-  --err: #c42318;
+  /* A red that reads as red on paper: the old #c42318 read as a dark
+     brown beside the dark theme's coral, found by Tim. It keeps 4.5 to 1
+     on every ground. */
+  --err: #d0021b;
+  /* A toast is the red of what went wrong itself, with white words, so
+     it reads as red at a glance. Tinted on paper it was a pale pink, found
+     by Tim. In dark the red laid over the raised surface already reads as
+     red, so dark keeps that. */
+  --toast: #d0021b;
+  --on-toast: #ffffff;
+  --toast-mark: #ffffff;
+  --toast-track: rgba(255, 255, 255, 0.3);
+  --toast-time: rgba(255, 255, 255, 0.9);
   /* How bright something is drawn while it is not in play, like the
      chosen clip while the playhead is on the video. A button that cannot
      be pressed is not dimmed, its words turn ink 3, see button:disabled. */
@@ -240,6 +252,11 @@
     --ok-wash: rgba(61, 214, 140, 0.16);
     --warn: #ffb224;
     --err: #ff5a4f;
+    --toast: color-mix(in srgb, var(--err) 12%, var(--raised));
+    --on-toast: color-mix(in srgb, var(--err) 30%, var(--text));
+    --toast-mark: var(--err);
+    --toast-track: var(--line);
+    --toast-time: var(--faint);
     --lift: rgba(255, 255, 255, 0.07);
     --backdrop: rgba(0, 0, 0, 0.55);
     --wave: #66676d;
@@ -272,6 +289,11 @@
   --ok-wash: rgba(61, 214, 140, 0.16);
   --warn: #ffb224;
   --err: #ff5a4f;
+  --toast: color-mix(in srgb, var(--err) 12%, var(--raised));
+  --on-toast: color-mix(in srgb, var(--err) 30%, var(--text));
+  --toast-mark: var(--err);
+  --toast-track: var(--line);
+  --toast-time: var(--faint);
   --lift: rgba(255, 255, 255, 0.07);
   --backdrop: rgba(0, 0, 0, 0.55);
   --wave: #66676d;
@@ -410,10 +432,14 @@ button:not(.quiet, .link, .item, .mark) {
 
 /* A button that cannot be pressed says so by its words, not by fading
    the whole of it: ink 3 keeps 4.5 to 1 on its face. A button whose own
-   work runs says so in its word, Checking, and its work is the rule along
-   the foot of the card or row it is in, see Rule.svelte. */
+   work runs is not this: it says so in its word, Checking, stands at
+   rest, and its work is the rule along its foot, see Rule.svelte, as Tim
+   asked. */
 button:disabled {
   cursor: default;
+}
+
+button:disabled:not(:has(> .rule-frame)) {
   color: var(--faint);
 }
 
@@ -451,7 +477,7 @@ button.primary:hover:not(:disabled) {
   right: 0;
   bottom: 0;
   height: 2px;
-  background: var(--line);
+  background: var(--rule-track, var(--line));
   overflow: hidden;
 }
 
@@ -459,8 +485,15 @@ button.primary:hover:not(:disabled) {
   position: relative;
 }
 
-button.primary:disabled,
-button.danger:not(.quiet):disabled {
+/* In a button the rule is its bottom edge: the frame takes the whole of
+   the button, edge included, so the line lies over the edge and follows
+   its corners exactly. */
+button > .rule-frame {
+  inset: calc(-1 * var(--line-w));
+}
+
+button.primary:disabled:not(:has(> .rule-frame)),
+button.danger:not(.quiet):disabled:not(:has(> .rule-frame)) {
   background: var(--btn);
   border-color: var(--btn-line);
   color: var(--faint);
