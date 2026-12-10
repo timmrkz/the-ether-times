@@ -817,11 +817,13 @@
             ? "Writing down what you said"
             : "Dictate. Say what happened. The speech model on this computer writes it into the field as you talk, and you can correct it while it does"}
       >
-        <!-- Listening, the microphone moves with the voice. Writing down
-             what was said is work of unknown length, the rule along the
-             foot of this button, as all work in a button is. -->
+        <!-- Listening, the microphone moves with the voice, and the speech
+             model writes down what is said as it comes, work of unknown
+             length, so the rule runs along the foot of this button from
+             the press until the last words are written, as all work in a
+             button does. It was missing while listening, found by Tim. -->
         <span class="grows" bind:this={mic}><Icon name="mic" size={28} line={1.5 * (28 / 16)} /></span>
-        {#if hearing}<Rule />{/if}
+        {#if listening || hearing}<Rule />{/if}
       </button>
       <button
         class="act square attach"
