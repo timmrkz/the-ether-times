@@ -56,15 +56,15 @@
      brown beside the dark theme's coral, found by Tim. It keeps 4.5 to 1
      on every ground. */
   --err: #d0021b;
-  /* A toast is the red of what went wrong itself, with white words, so
-     it reads as red at a glance. Tinted on paper it was a pale pink, found
-     by Tim. In dark the red laid over the raised surface already reads as
-     red, so dark keeps that. */
-  --toast: #d0021b;
-  --on-toast: #ffffff;
-  --toast-mark: #ffffff;
-  --toast-track: rgba(255, 255, 255, 0.3);
-  --toast-time: rgba(255, 255, 255, 0.9);
+  /* A toast is a red that reads as red at a glance without shouting:
+     the red at 40 % on paper, with ink words and a deep red mark and time.
+     Tim found the red at 12 % a pale pink, and the red itself too much.
+     Written out rather than mixed, so the test can hold its words to it. */
+  --toast: #ec9aa4;
+  --on-toast: #111214;
+  --toast-mark: #a00015;
+  --toast-track: rgba(160, 0, 21, 0.25);
+  --toast-time: #a00015;
   /* How bright something is drawn while it is not in play, like the
      chosen clip while the playhead is on the video. A button that cannot
      be pressed is not dimmed, its words turn ink 3, see button:disabled. */
@@ -252,11 +252,13 @@
     --ok-wash: rgba(61, 214, 140, 0.16);
     --warn: #ffb224;
     --err: #ff5a4f;
-    --toast: color-mix(in srgb, var(--err) 12%, var(--raised));
-    --on-toast: color-mix(in srgb, var(--err) 30%, var(--text));
-    --toast-mark: var(--err);
-    --toast-track: var(--line);
-    --toast-time: var(--faint);
+    /* The deep red at 45 % on the raised surface, white words: the red
+       at 12 % read as a pale brown, found by Tim. */
+    --toast: #6e121f;
+    --on-toast: #f3f3f1;
+    --toast-mark: #ff8a80;
+    --toast-track: rgba(255, 255, 255, 0.2);
+    --toast-time: rgba(255, 255, 255, 0.8);
     --lift: rgba(255, 255, 255, 0.07);
     --backdrop: rgba(0, 0, 0, 0.55);
     --wave: #66676d;
@@ -289,11 +291,13 @@
   --ok-wash: rgba(61, 214, 140, 0.16);
   --warn: #ffb224;
   --err: #ff5a4f;
-  --toast: color-mix(in srgb, var(--err) 12%, var(--raised));
-  --on-toast: color-mix(in srgb, var(--err) 30%, var(--text));
-  --toast-mark: var(--err);
-  --toast-track: var(--line);
-  --toast-time: var(--faint);
+  /* The deep red at 45 % on the raised surface, white words: the red
+     at 12 % read as a pale brown, found by Tim. */
+  --toast: #6e121f;
+  --on-toast: #f3f3f1;
+  --toast-mark: #ff8a80;
+  --toast-track: rgba(255, 255, 255, 0.2);
+  --toast-time: rgba(255, 255, 255, 0.8);
   --lift: rgba(255, 255, 255, 0.07);
   --backdrop: rgba(0, 0, 0, 0.55);
   --wave: #66676d;

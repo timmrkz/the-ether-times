@@ -115,11 +115,14 @@ describe.each([
 
 // Dark is written twice, once for the system's choice and once for the
 // theme picked in Settings. The two must be one theme.
-// A toast on paper is the red itself with white words, so the words are
-// held to the red. In dark the toast is the red laid over the raised
-// surface, and its words are mixed the same way.
-test("a toast's words read at 4.5 to 1 on the red of a toast on paper", () => {
-  expect(contrast(light.get("--on-toast")!, light.get("--toast")!)).toBeGreaterThanOrEqual(4.5);
+// A toast is a red of its own in each theme, so its words are held to
+// that red at 4.5 to 1, and its mark, which is no text, at 3 to 1.
+test.each([
+  ["light", light],
+  ["dark", dark],
+])("a toast's words and mark read on the red of a toast in %s", (_, theme) => {
+  expect(contrast(theme.get("--on-toast")!, theme.get("--toast")!)).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(theme.get("--toast-mark")!, theme.get("--toast")!)).toBeGreaterThanOrEqual(3);
 });
 
 test("dark is the same theme whichever way it is chosen", () => {
