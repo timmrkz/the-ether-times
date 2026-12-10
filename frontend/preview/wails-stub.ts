@@ -42,7 +42,7 @@ const speechModels = () => [
     about: "NVIDIA's recogniser, quantised. Fast on any machine and accurate on speech.",
     maker: "NVIDIA",
     languages: "25 European languages, English among them",
-    download: 487170055,
+    download: 487211443,
     unpacked: 671239000,
     url: "https://github.com/k2-fsa/sherpa-onnx/releases",
     recommended: true,

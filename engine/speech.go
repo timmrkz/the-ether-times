@@ -61,15 +61,17 @@ type SpeechModel struct {
 // SpeechModels is every model that can be installed, best first.
 func SpeechModels() []SpeechModel {
 	return []SpeechModel{{
-		Name:        "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
-		Title:       "Parakeet TDT 0.6B v3",
-		About:       "NVIDIA's recogniser, quantised. Fast on any machine and accurate on speech.",
-		Maker:       "NVIDIA",
-		Languages:   "25 European languages, German and English among them",
-		Download:    487_170_055,
-		Unpacked:    671_239_000,
-		URL:         "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2",
-		SHA256:      "5793d0fd397c5778d2cf2126994d58e9d56b1be7c04d13c7a15bb1b4eafb16bf",
+		Name:      "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
+		Title:     "Parakeet TDT 0.6B v3",
+		About:     "NVIDIA's recogniser, quantised. Fast on any machine and accurate on speech.",
+		Maker:     "NVIDIA",
+		Languages: "25 European languages, German and English among them",
+		Download:  487_211_443,
+		Unpacked:  671_341_917,
+		URL:       "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2",
+		// sherpa-onnx built this archive again on 7 November 2026 under the
+		// same name, so the sum and the sizes are of that build.
+		SHA256:      "1495e91b59d7fc53ddca91f3431758ec99f8fa253fdb0e1e851be0f72b14b0f9",
 		Recommended: true,
 	}}
 }
