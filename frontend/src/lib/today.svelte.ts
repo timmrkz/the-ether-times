@@ -4,7 +4,7 @@
 // they still show where they were, see lib/today.ts.
 
 import { api, errorText, onToday, type StoryView, type Today } from "./api";
-import { after, gone, rowOf, still, type Gone } from "./today";
+import { after, gone, moved, rowOf, still, type Gone } from "./today";
 import { toasts } from "./toast.svelte";
 
 export type Act = "accept" | "reject" | "up" | "down";
@@ -19,6 +19,11 @@ class TodayState {
   gone = $state<Gone[]>([]);
   // How many acts were made, so only the last one's row offers Undo.
   acts = $state(0);
+
+  // The note of the pane as it is saved and logged, which every act
+  // waits for, so the log has the note before the act and Z takes back
+  // the act, see Story.svelte.
+  notes: Promise<unknown> = Promise.resolve();
 
   // A ticket on every read, so an answer older than one already shown is
   // dropped, see the interface skill.
@@ -44,8 +49,9 @@ class TodayState {
   take(t: Today) {
     this.asked++;
     const changed = this.now?.brief !== t.brief;
+    const voted = moved(this.now, t);
     this.now = t;
-    this.gone = changed ? [] : still(t, this.gone);
+    this.gone = changed ? [] : [...still(t, this.gone), ...voted];
     if (changed) this.close();
     else if (this.open) this.read(this.open);
   }
@@ -82,6 +88,7 @@ class TodayState {
     if (!before || !rowOf(before, id)) return;
     const n = ++this.acts;
     try {
+      await this.notes;
       const t = await (what === "accept" ? api.accept(id) : what === "reject" ? api.reject(id) : api.move(id, what === "up" ? -1 : 1));
       const g = gone(before, t, id, n);
       if (g) {
@@ -99,6 +106,7 @@ class TodayState {
   async place(id: string, before: string) {
     this.acts++;
     try {
+      await this.notes;
       this.take(await api.place(id, before));
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
@@ -111,6 +119,7 @@ class TodayState {
     if (!this.now?.[how]) return;
     this.acts++;
     try {
+      await this.notes;
       this.take(await (how === "undo" ? api.undoAct() : api.redoAct()));
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });

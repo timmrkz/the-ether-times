@@ -45,18 +45,9 @@ func InOrder(b *store.Brief) []string {
 	}
 	out := slices.Clone(b.Order)
 	slices.SortStableFunc(out, func(x, y string) int {
-		return cmp.Compare(sectionAt(section[x]), sectionAt(section[y]))
+		return cmp.Compare(stories.SectionAt(section[x]), stories.SectionAt(section[y]))
 	})
 	return out
-}
-
-func sectionAt(key string) int {
-	for i, s := range stories.Sections {
-		if s.Key == key {
-			return i
-		}
-	}
-	return len(stories.Sections)
 }
 
 // Today is the brief as Today shows it.
@@ -72,6 +63,9 @@ type Today struct {
 	// Undo and Redo say there is an act to take back and one to do again.
 	Undo bool `json:"undo"`
 	Redo bool `json:"redo"`
+	// Voted names the vote the groups come from, so the window can tell
+	// a story a new vote moved from one an act moved.
+	Voted string `json:"voted"`
 }
 
 // Row is one story in Today's list.
@@ -107,7 +101,7 @@ func (r *Review) Today(brief string) (Today, error) {
 	if err != nil {
 		return Today{}, err
 	}
-	t := Today{Brief: brief, Date: sendDay(r.Store, b), InBrief: []Row{}, Undecided: []Row{}, LeftOut: []Row{}}
+	t := Today{Brief: brief, Date: sendDay(r.Store, b), Voted: b.Voted, InBrief: []Row{}, Undecided: []Row{}, LeftOut: []Row{}}
 	t.Undo, t.Redo, err = r.Steps(brief)
 	if err != nil {
 		return Today{}, err

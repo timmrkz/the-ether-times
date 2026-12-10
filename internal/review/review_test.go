@@ -207,6 +207,93 @@ func TestAStoryMovesWithinItsSection(t *testing.T) {
 	}
 }
 
+// U and D on a story outside the brief change nothing and are no error,
+// since a key pressed on a close call is an everyday thing.
+func TestAStoryOutsideTheBriefStaysWhereItIs(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, picked("a", "protocol"), store.Story{ID: "c", Section: "protocol", Default: store.DefaultOpen, Votes: 1})
+	for _, by := range []int{-1, 1} {
+		if err := r.Move(brief, "c", by); err != nil {
+			t.Errorf("a move by %d of a close call: %v", by, err)
+		}
+	}
+	if n := len(acts(t, r)); n != 0 {
+		t.Errorf("%d lines logged for moves that moved nothing", n)
+	}
+}
+
+// A note kept and not yet logged when an act comes goes into the log
+// before the act, so Z takes back the act and the note stays, whatever
+// order the window's calls arrive in.
+func TestANoteBeforeAnActIsLoggedFirst(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, picked("a", "protocol"), picked("b", "protocol"))
+	if err := r.Note(brief, "a", "Leads the brief."); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Reject(brief, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.NoteDone(brief, "a"); err != nil {
+		t.Fatal(err)
+	}
+	all := acts(t, r)
+	if len(all) != 2 || all[0].Act != store.ActNote || all[1].Act != store.ActReject {
+		t.Fatalf("logged %+v, want the note, then the reject", all)
+	}
+	if ok, err := r.Undo(brief); !ok || err != nil {
+		t.Fatalf("undo: %v %v", ok, err)
+	}
+	td := today(t, r, brief)
+	if !slices.Contains(ids(td.InBrief), "a") {
+		t.Errorf("Z left a out: %v", ids(td.InBrief))
+	}
+	b, _ := r.Store.Brief(brief)
+	if s, _ := story(&b, "a"); s.Note != "Leads the brief." {
+		t.Errorf("Z took the note too: %q", s.Note)
+	}
+}
+
+// What Undo and Redo take from is read from the log once and kept, so a
+// review opened again over the same log finds the same acts to undo and
+// redo.
+func TestTheBooksAreTheLogs(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, picked("a", "protocol"), picked("b", "protocol"))
+	for _, step := range []func() error{
+		func() error { return r.Reject(brief, "a") },
+		func() error { return r.Move(brief, "b", -1) },
+		func() error { _, err := r.Undo(brief); return err },
+		func() error { return r.Accept(brief, "a") },
+		func() error { _, err := r.Undo(brief); return err },
+		func() error { _, err := r.Undo(brief); return err },
+		func() error { _, err := r.Redo(brief); return err },
+	} {
+		if err := step(); err != nil {
+			t.Fatal(err)
+		}
+		again := &Review{Store: r.Store}
+		got, err := r.bookOf(brief)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := again.bookOf(brief)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seqs := func(ds []store.Decision) []int64 {
+			var out []int64
+			for _, d := range ds {
+				out = append(out, d.Seq)
+			}
+			return out
+		}
+		if !slices.Equal(seqs(got.done), seqs(want.done)) || !slices.Equal(seqs(got.undone), seqs(want.undone)) {
+			t.Errorf("kept done %v undone %v, the log has done %v undone %v", seqs(got.done), seqs(got.undone), seqs(want.done), seqs(want.undone))
+		}
+	}
+}
+
 // A note is kept as it is typed and logged once it is done, once.
 func TestANoteIsLoggedOnceItIsDone(t *testing.T) {
 	t.Parallel()
@@ -301,6 +388,56 @@ func TestOnlyAWebPageOpens(t *testing.T) {
 		}
 		if u, err := r.ItemLink(brief, "a", 0); err == nil {
 			t.Errorf("%s opened as %q", bad, u)
+		}
+	}
+}
+
+// A key on Today, an act and the Today it answers with, on a brief of
+// 400 stories and a log of 20,000 lines from earlier briefs: what the
+// window waits on before the row moves, see Performance in the pull
+// request. go test -run '^$' -bench AnAct ./internal/review
+func BenchmarkAnActWithALongLog(b *testing.B) {
+	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
+	if err != nil {
+		b.Fatal(err)
+	}
+	for i := range 20000 {
+		if _, err := st.Decisions().Append(store.Decision{Act: store.ActReject, Brief: "earlier", Story: fmt.Sprintf("s%d", i%400), Note: "an earlier note"}); err != nil {
+			b.Fatal(err)
+		}
+	}
+	br, err := st.OpenBrief(now)
+	if err != nil {
+		b.Fatal(err)
+	}
+	err = st.UpdateBrief(br.ID, func(br *store.Brief) error {
+		for i := range 400 {
+			id := fmt.Sprintf("s%d", i)
+			it := store.Item{ID: "i" + id, URL: "https://a.example/" + id, Title: "Story " + id, Text: "What the item says, in a sentence or two of plain text.", At: now}
+			br.Items = append(br.Items, it)
+			br.Stories = append(br.Stories, store.Story{ID: id, Items: []string{it.ID}, Headline: it.Title, Section: "protocol", Default: store.DefaultPicked, Votes: 1, Judged: "j", Score: 3})
+		}
+		br.Simulations = []store.Simulation{{Lens: "Tim", Pool: "p"}}
+		br.Voted = "p"
+		stories.Order(br)
+		return nil
+	})
+	if err != nil {
+		b.Fatal(err)
+	}
+	r := &Review{Store: st}
+	for b.Loop() {
+		if err := r.Reject(br.ID, "s1"); err != nil {
+			b.Fatal(err)
+		}
+		if _, err := r.Today(br.ID); err != nil {
+			b.Fatal(err)
+		}
+		if err := r.Accept(br.ID, "s1"); err != nil {
+			b.Fatal(err)
+		}
+		if _, err := r.Today(br.ID); err != nil {
+			b.Fatal(err)
 		}
 	}
 }

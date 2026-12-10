@@ -27,6 +27,36 @@ import (
 type Review struct {
 	Store *store.Store
 	mu    sync.Mutex
+	// books is what Undo and Redo of each brief take from, read from the
+	// log once and then kept as this writes the log, so a key on Today
+	// does not read the whole log. Review is the one writer of the acts
+	// on a story, so the log and the books never part.
+	books map[string]*book
+}
+
+// book is the acts of one brief done, oldest first, and undone, the
+// last undone last, see stacks.
+type book struct {
+	done, undone []store.Decision
+}
+
+// bookOf is the book of brief, read from the log the first time. Called
+// with r.mu held.
+func (r *Review) bookOf(brief string) (*book, error) {
+	if bk := r.books[brief]; bk != nil {
+		return bk, nil
+	}
+	all, err := r.Store.Decisions().All()
+	if err != nil {
+		return nil, err
+	}
+	done, undone := stacks(all, brief)
+	if r.books == nil {
+		r.books = map[string]*book{}
+	}
+	bk := &book{done: done, undone: undone}
+	r.books[brief] = bk
+	return bk, nil
 }
 
 // ErrNoStory is an act on a story the brief does not have.
@@ -99,6 +129,7 @@ func (r *Review) act(brief, id string, act *string, change func(b *store.Brief, 
 	defer r.mu.Unlock()
 	var before, after mark
 	var prop proposed
+	var note string
 	changed := false
 	err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
 		s, err := story(b, id)
@@ -106,6 +137,7 @@ func (r *Review) act(brief, id string, act *string, change func(b *store.Brief, 
 			return err
 		}
 		prop = proposed{Default: s.Default, Votes: s.Votes, Simulations: simulations(b), Score: s.Score}
+		note = s.Note
 		was, _ := json.Marshal(b)
 		if before, after, err = change(b, s); err != nil {
 			return err
@@ -116,6 +148,11 @@ func (r *Review) act(brief, id string, act *string, change func(b *store.Brief, 
 		return nil
 	})
 	if err != nil || !changed {
+		return err
+	}
+	// A note kept and not logged yet goes into the log before the act, so
+	// the act is the last line and Undo takes back the act, not the note.
+	if err := r.noteDone(brief, id, note, prop); err != nil {
 		return err
 	}
 	return r.log(store.Decision{Act: *act, Brief: brief, Story: id}, prop, before, after)
@@ -132,8 +169,16 @@ func (r *Review) log(d store.Decision, prop proposed, before, after mark) error 
 	if d.After, err = json.Marshal(after); err != nil {
 		return err
 	}
-	_, err = r.Store.Decisions().Append(d)
-	return err
+	bk, err := r.bookOf(d.Brief)
+	if err != nil {
+		return err
+	}
+	if d, err = r.Store.Decisions().Append(d); err != nil {
+		return err
+	}
+	bk.done = append(bk.done, d)
+	bk.undone = nil
+	return nil
 }
 
 // simulations is how many simulations the brief's votes were counted
@@ -184,7 +229,9 @@ func (r *Review) Move(brief, id string, by int) error {
 	return r.act(brief, id, ptr(store.ActMove), func(b *store.Brief, s *store.Story) (mark, mark, error) {
 		from := place(b, id)
 		if from < 0 {
-			return mark{}, mark{}, errors.New("only a story in the brief moves")
+			// U and D on a story outside the brief change nothing, as at
+			// the edge of a section.
+			return mark{}, mark{}, nil
 		}
 		shown := InOrder(b)
 		at := slices.Index(shown, id)
@@ -244,36 +291,36 @@ func (r *Review) Note(brief, id, text string) error {
 // another story.
 func (r *Review) NoteDone(brief, id string) error {
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	b, err := r.Store.Brief(brief)
 	if err != nil {
-		r.mu.Unlock()
 		return err
 	}
 	s, err := story(&b, id)
 	if err != nil {
-		r.mu.Unlock()
 		return err
 	}
-	all, err := r.Store.Decisions().All()
-	r.mu.Unlock()
+	return r.noteDone(brief, id, s.Note, proposed{Default: s.Default, Votes: s.Votes, Simulations: simulations(&b), Score: s.Score})
+}
+
+// noteDone logs note as the note on the story id, unless the log has it
+// already. Called with r.mu held.
+func (r *Review) noteDone(brief, id, note string, prop proposed) error {
+	bk, err := r.bookOf(brief)
 	if err != nil {
 		return err
 	}
-	logged := noteLogged(all, brief, id)
-	if s.Note == logged {
+	logged := noteLogged(bk.done, id)
+	if note == logged {
 		return nil
 	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	d := store.Decision{Act: store.ActNote, Brief: brief, Story: id, Note: s.Note}
-	return r.log(d, proposed{Default: s.Default, Votes: s.Votes, Simulations: simulations(&b), Score: s.Score},
-		mark{Note: ptr(logged)}, mark{Note: ptr(s.Note)})
+	d := store.Decision{Act: store.ActNote, Brief: brief, Story: id, Note: note}
+	return r.log(d, prop, mark{Note: ptr(logged)}, mark{Note: ptr(note)})
 }
 
-// noteLogged is the note the log has for a story now, after the undos
-// and redos of the notes, "" when it has none.
-func noteLogged(all []store.Decision, brief, id string) string {
-	done, _ := stacks(all, brief)
+// noteLogged is the note the acts done have for a story now, "" when
+// they have none.
+func noteLogged(done []store.Decision, id string) string {
 	note := ""
 	for _, d := range done {
 		if d.Act == store.ActNote && d.Story == id {
@@ -330,19 +377,18 @@ func (r *Review) Redo(brief string) (bool, error) { return r.step(brief, false) 
 func (r *Review) step(brief string, undo bool) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	all, err := r.Store.Decisions().All()
+	bk, err := r.bookOf(brief)
 	if err != nil {
 		return false, err
 	}
-	done, undone := stacks(all, brief)
-	from := done
+	from, to := &bk.done, &bk.undone
 	if !undo {
-		from = undone
+		from, to = to, from
 	}
-	if len(from) == 0 {
+	if len(*from) == 0 {
 		return false, nil
 	}
-	d := from[len(from)-1]
+	d := (*from)[len(*from)-1]
 	var m mark
 	raw := d.After
 	if undo {
@@ -359,15 +405,21 @@ func (r *Review) step(brief string, undo bool) (bool, error) {
 	} else {
 		_, err = r.Store.Decisions().Redo(d.Seq, "")
 	}
-	return err == nil, err
+	if err != nil {
+		return false, err
+	}
+	*from = (*from)[:len(*from)-1]
+	*to = append(*to, d)
+	return true, nil
 }
 
 // Steps says whether brief has an act to undo and one to redo.
 func (r *Review) Steps(brief string) (undo, redo bool, err error) {
-	all, err := r.Store.Decisions().All()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	bk, err := r.bookOf(brief)
 	if err != nil {
 		return false, false, err
 	}
-	done, undone := stacks(all, brief)
-	return len(done) > 0, len(undone) > 0, nil
+	return len(bk.done) > 0, len(bk.undone) > 0, nil
 }

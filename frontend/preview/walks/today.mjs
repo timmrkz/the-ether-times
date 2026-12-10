@@ -204,6 +204,20 @@ try {
   await openIs(first[0]);
   await until((kept) => document.querySelector(".pane textarea")?.value === kept, kept);
 
+  say("X at once after a note: the note is logged first, so Z brings the story back with its note");
+  await press("n");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
+  await page.keyboard.type(" Short.");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("x");
+  await settled();
+  await countIs("in the brief", 2);
+  await press("z");
+  await countIs("in the brief", 3);
+  await page.locator(".today .row", { hasText: first[0] }).click();
+  await openIs(first[0]);
+  await until((kept) => document.querySelector(".pane textarea")?.value === kept + " Short.", kept);
+
   say("Escape puts the story away");
   await page.locator(".today .list").click({ position: { x: 10, y: 60 } });
   await press("Escape");

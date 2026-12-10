@@ -85,12 +85,14 @@
     known = text;
     const words = text;
     saved = saved.then(() => api.note(id, words)).catch((e) => toasts.say("today", errorText(e), { report: true }));
+    today.notes = saved;
   }
   // done saves what is left and has the note logged, once the field is
   // left or the story is.
   function done() {
     save();
     if (filled) saved = saved.then(() => api.noteDone(id)).catch(() => {});
+    today.notes = saved;
   }
 
   const d = new Dictate({
