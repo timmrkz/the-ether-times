@@ -104,13 +104,24 @@ func (e *Engine) Ask(ctx context.Context, opts Options, q Question) (Answer, err
 		if err != nil {
 			return Answer{}, err
 		}
-		held, release, err := e.hold(ctx, *local, askContext(q), false)
-		if err != nil {
-			return Answer{}, err
-		}
-		defer release(0)
-		url = held
+		return e.askLocal(ctx, *local, q)
 	}
+	return e.askAt(ctx, url, q)
+}
+
+// askKeep is how long a model asked stays loaded after its answer when
+// it is not the one kept loaded, so the next question of a run, the next
+// story judged or the next simulation, finds it as it is rather than
+// loading it again.
+const askKeep = time.Minute
+
+// askLocal asks the model m on this Mac, loading it when it is not.
+func (e *Engine) askLocal(ctx context.Context, m LocalModel, q Question) (Answer, error) {
+	url, release, err := e.hold(ctx, m, askContext(q), false)
+	if err != nil {
+		return Answer{}, err
+	}
+	defer release(askKeep)
 	return e.askAt(ctx, url, q)
 }
 

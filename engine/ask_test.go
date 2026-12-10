@@ -175,3 +175,29 @@ func FuzzReadAnswer(f *testing.F) {
 		}
 	})
 }
+
+// A model asked and not kept loaded stays a while after its answer, so a
+// run that asks one question after another loads it once.
+func TestAModelAskedStaysForTheNextQuestion(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		streamed(w, `{"same":true}`)
+	}))
+	defer srv.Close()
+	s := useStandIn(t)
+	launch := s.machine.host.launch
+	s.machine.host.launch = func(e *Engine, ctx context.Context, m LocalModel, size int) (string, func(), error) {
+		_, stop, err := launch(e, ctx, m, size)
+		return srv.URL, stop, err
+	}
+	idle := idleInHand(s.machine)
+	q := Question{Messages: []Message{{Role: "user", Content: "Same news?"}}, MaxTokens: 20}
+	for range 2 {
+		if _, err := s.engine().askLocal(context.Background(), gemma, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if kept := idle.kept(); kept != askKeep || s.started.Load() != 1 || s.running.Load() != 1 {
+		t.Errorf("kept for %s, %d started, %d running, want %s, one and one", kept, s.started.Load(), s.running.Load(), askKeep)
+	}
+}
