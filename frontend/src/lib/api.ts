@@ -330,6 +330,26 @@ export const api = {
   removeSource: (id: number) => call<void>("RemoveSource", id),
   putBackSource: (id: number) => call<void>("PutBackSource", id),
   setReplies: (id: number, on: boolean) => call<void>("SetReplies", id, on),
+  // The note on a source, kept as it is typed and logged once its field
+  // is left, see sources.go.
+  sourceNote: (id: number, text: string) => call<void>("SourceNote", id, text),
+  sourceNoteDone: (id: number) => call<void>("SourceNoteDone", id),
+  // Today, the stories and Tim's acts on them, see today.go. An act gives
+  // Today as it is after it.
+  today: () => call<Today>("Today"),
+  story: (id: string) => call<StoryView>("Story", id),
+  accept: (id: string) => call<Today>("Accept", id),
+  reject: (id: string) => call<Today>("Reject", id),
+  move: (id: string, by: number) => call<Today>("Move", id, by),
+  place: (id: string, before: string) => call<Today>("Place", id, before),
+  note: (id: string, text: string) => call<void>("Note", id, text),
+  openItem: (id: string, n: number) => call<void>("OpenItem", id, n),
+  noteDone: (id: string) => call<void>("NoteDone", id),
+  // How long the last simulations took and how often the default agreed
+  // with what went out, for Settings, see today.go.
+  simulations: () => call<SimulationsSay>("Simulations"),
+  undoAct: () => call<Today>("UndoAct"),
+  redoAct: () => call<Today>("RedoAct"),
   // The question Cmd+Q asked, taken away, see quit.go.
   stayOpen: () => call<void>("StayOpen"),
   openCommit: () => call<void>("OpenCommit"),
@@ -611,6 +631,11 @@ export interface Collecting {
   done: number;
   total: number;
   found: number;
+  // The work after the collection, empty while it collects, with how far
+  // it came in it.
+  stage: "" | "group" | "judge" | "simulate";
+  stage_done: number;
+  stage_total: number;
   last: CollectionEnd | null;
 }
 
@@ -621,8 +646,16 @@ export interface CollectionEnd {
   failed: number;
   // Stopped by hand. What it read is kept, and Continue carries it on.
   stopped: boolean;
-  // Why what was read could not be written, empty when it could.
+  // The stage of the work on the stories it was stopped in, empty when it
+  // was stopped while reading the sources. Continue then reads none.
+  stopped_in: string;
+  // Why what was read could not be written, or why the stories could
+  // not be judged, empty when nothing went wrong.
   error: string;
+  // No language model to judge with, so the stories were only grouped.
+  no_model: boolean;
+  // Answers of the model that did not fit, twice.
+  unfit: number;
 }
 
 export function onCollecting(fn: (c: Collecting) => void): () => void {
@@ -669,10 +702,98 @@ export interface SourceRow {
   // What this month is on course to cost, -1 for a source that costs
   // nothing.
   cost: number;
+  // The user's note on it.
+  note: string;
 }
 
 // Check for Updates in the app menu, which opens the settings where the
 // answer is shown.
 export function onShowUpdates(fn: () => void): () => void {
   return Events.On("show-updates", () => fn());
+}
+
+// The brief as Today shows it, see internal/review/view.go. The stories
+// are grouped by Go: in the brief in the order it runs them, undecided
+// with the close calls first, and left out by the judge's score.
+export interface Today {
+  // The brief's ID, empty while there is none, and the day it goes out.
+  brief: string;
+  date: string;
+  in_brief: StoryRow[];
+  undecided: StoryRow[];
+  left_out: StoryRow[];
+  // An act to undo, and one to do again.
+  undo: boolean;
+  redo: boolean;
+  // The vote the groups come from, which a new vote changes.
+  voted: string;
+}
+
+export interface StoryRow {
+  id: string;
+  headline: string;
+  // The section's name, empty before the story is judged.
+  section: string;
+  sources: number;
+  group: "brief" | "undecided" | "left out";
+  // Its place in the brief from 1, 0 out of it.
+  number: number;
+  update: boolean;
+  covered: boolean;
+  // The line its pane opens with.
+  status: string;
+  accepted: boolean;
+  rejected: boolean;
+}
+
+// One story as its pane shows it.
+export interface StoryView extends StoryRow {
+  why: string;
+  note: string;
+  items: StoryItem[];
+  // Every act on the story in the briefs before, see the spec's Looking
+  // back.
+  earlier: Earlier[];
+}
+
+// One act on the story, or on the story it updates, in a brief before.
+export interface Earlier {
+  at: string;
+  act: string;
+  note: string;
+  updated: boolean;
+}
+
+// One item a story was built from.
+export interface StoryItem {
+  source: string;
+  kind: string;
+  author: string;
+  at: string;
+  url: string;
+  title: string;
+  text: string;
+}
+
+// What Settings says under Simulations, see stories.Timing and
+// stories.Agreement.
+export interface SimulationsSay {
+  timing: {
+    simulations: number;
+    // Nanoseconds, all of them together.
+    took: number;
+    at: string;
+  };
+  agreement: {
+    briefs: number;
+    // Shares from 0 to 1: of Tim's picks the default had, and of the
+    // default he kept.
+    had: number;
+    kept: number;
+    lenses: { lens: string; had: number; kept: number }[];
+  };
+}
+
+export function onToday(fn: (t: Today) => void): () => void {
+  return Events.On("today", (ev) => fn(ev.data as Today));
 }

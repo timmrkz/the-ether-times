@@ -25,7 +25,9 @@ import (
 	"ethertimes/engine"
 	"ethertimes/engine/runlog"
 	"ethertimes/internal/collect"
+	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
+	"ethertimes/internal/stories"
 	"ethertimes/notices"
 	"ethertimes/updates"
 )
@@ -103,6 +105,13 @@ func main() {
 	// keys of the app, made once, see collecting.go.
 	svc.kinds = collect.Readers(sources.Client())
 	svc.collecting.collector = &collect.Collector{Store: st.data, Keys: st.keys, Kinds: svc.kinds}
+	// The stories after each collection, and Tim's acts on them, see
+	// today.go.
+	svc.review = &review.Review{Store: st.data}
+	svc.collecting.editor = svc.editor
+	svc.collecting.changed = svc.storiesChanged
+	// A language model that arrives judges what waited for one.
+	svc.keeping.loaded = svc.collecting.modelHere
 	// What the Go side tells the window goes through Wails' events, once
 	// the app is made, see events.go.
 	svc.tellWindow(emitterFunc(func(name string, data ...any) bool {
@@ -282,6 +291,11 @@ type EtherTimes struct {
 	collecting collecting
 	// kinds is the table of the kinds of source, see collect.Readers.
 	kinds collect.Kinds
+	// review takes Tim's acts on the stories, see today.go.
+	review *review.Review
+	// askModel stands in for the local model when a test sets it, so the
+	// stories are judged without one, see editor.
+	askModel stories.Model
 }
 
 // idle says whether the app may quit into a new build now, and what to

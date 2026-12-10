@@ -1,0 +1,354 @@
+package main
+
+// The bridge: the interface in a browser, against the real Go side.
+//
+// The preview in frontend/preview answers the interface's calls with a
+// stand-in written in TypeScript, wails-stub.ts. It is quick and it can be
+// made to do anything, but it is a second engine, and it drifts from the
+// first. The bridge answers the same calls with the service the app runs:
+// the real store, collection, grouping, judging, simulations and Today,
+// with stand-ins only for what reaches outside the app, the sources, the
+// language model, the microphone and the browser. The walks in
+// frontend/preview/walks drive it in Playwright's Chromium, as Frame
+// Fairy's do. See The walks in docs/TESTING.md.
+//
+// The browser side is frontend/preview/wails-bridge.ts, which takes the
+// place of the Wails runtime: a call is a POST to /call, and what the Go
+// side tells the interface comes as server-sent events on /events.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+
+	"ethertimes/internal/review"
+	"ethertimes/internal/sources"
+	istore "ethertimes/internal/store"
+	"ethertimes/internal/stories"
+)
+
+// bus is what the Go side tells the interface, Wails's app.Event.Emit,
+// for every browser listening.
+type bus struct {
+	mu   sync.Mutex
+	subs map[chan []byte]struct{}
+}
+
+func newBus() *bus { return &bus{subs: map[chan []byte]struct{}{}} }
+
+// Emit sends what the app tells its window, carrying its data the way
+// Wails does: one piece as it is, several as a list.
+func (b *bus) Emit(name string, data ...any) bool {
+	var v any
+	switch len(data) {
+	case 0:
+	case 1:
+		v = data[0]
+	default:
+		v = data
+	}
+	b.send(name, v)
+	return true
+}
+
+func (b *bus) send(name string, data any) {
+	msg, err := json.Marshal(map[string]any{"name": name, "data": data})
+	if err != nil {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for ch := range b.subs {
+		ch <- msg
+	}
+}
+
+// ServeHTTP is /events: every event, in the order it was told, for as
+// long as the page listens.
+func (b *bus) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	// Large enough that the app never waits on a page that reads slowly.
+	ch := make(chan []byte, 4096)
+	b.mu.Lock()
+	b.subs[ch] = struct{}{}
+	b.mu.Unlock()
+	defer func() {
+		b.mu.Lock()
+		delete(b.subs, ch)
+		b.mu.Unlock()
+	}()
+	flush := http.NewResponseController(w)
+	_, _ = io.WriteString(w, ": open\n\n")
+	_ = flush.Flush()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case msg := <-ch:
+			if _, err := fmt.Fprintf(w, "data: %s\n\n", msg); err != nil {
+				return
+			}
+			_ = flush.Flush()
+		}
+	}
+}
+
+// outside are the calls that reach beyond the app: the microphone, the
+// browser, the network and the updates. The bridge answers them itself,
+// so no walk records, opens a page or downloads anything, whatever it
+// presses. A dictation hears one sentence and writes it down when it is
+// stopped. What a walk asked of them is kept, for it to read at
+// /outside.
+type outside struct {
+	mu    sync.Mutex
+	asked []string
+	rec   int
+}
+
+const heardSentence = "Every operator has to act on it."
+
+func (o *outside) answer(name string, args []json.RawMessage) (any, bool) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	answers := map[string]func() any{
+		"Listen": func() any {
+			o.rec++
+			return o.rec
+		},
+		"StopListening":   func() any { return Dictation{Recording: o.rec, Said: []string{heardSentence}} },
+		"CancelListening": func() any { return nil },
+		"SettleListening": func() any { return nil },
+		"BreakListening":  func() any { return nil },
+		"OpenItem":        func() any { return nil },
+		"OpenReport":      func() any { return nil },
+		"OpenCommit":      func() any { return nil },
+		"CheckForUpdates": func() any { return nil },
+		"Updates":         func() any { return UpdateState{} },
+		"Models": func() any {
+			return ModelsState{Speech: []SpeechModelView{}, Language: []LanguageModelView{}, Downloads: []Download{}}
+		},
+	}
+	fn, ok := answers[name]
+	if !ok {
+		return nil, false
+	}
+	o.asked = append(o.asked, name+string(mustJSON(args)))
+	return fn(), true
+}
+
+func mustJSON(v any) []byte {
+	b, _ := json.Marshal(v)
+	return b
+}
+
+// callSafely calls a method and turns a panic into the reason the call
+// failed, so a method that needs what the bridge does not have fails
+// that call and not the bridge.
+func callSafely(method reflect.Value, in []reflect.Value) (out []reflect.Value, failed string) {
+	defer func() {
+		if v := recover(); v != nil {
+			failed = fmt.Sprint(v)
+		}
+	}()
+	return method.Call(in), ""
+}
+
+// callHandler answers a call the way Wails does: the method of the
+// service by its name, the arguments by position, and the error, when
+// there is one, as a call that failed with its message.
+func callHandler(s *EtherTimes, o *outside) http.HandlerFunc {
+	errType := reflect.TypeFor[error]()
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Name string            `json:"name"`
+			Args []json.RawMessage `json:"args"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		name := req.Name[strings.LastIndex(req.Name, ".")+1:]
+		if v, ok := o.answer(name, req.Args); ok {
+			_ = json.NewEncoder(w).Encode(v)
+			return
+		}
+		method := reflect.ValueOf(s).MethodByName(name)
+		if !method.IsValid() {
+			http.Error(w, "there is no call "+name, http.StatusNotFound)
+			return
+		}
+		mt := method.Type()
+		var in []reflect.Value
+		for i := range mt.NumIn() {
+			at := mt.In(i)
+			if at == reflect.TypeFor[context.Context]() {
+				in = append(in, reflect.ValueOf(r.Context()))
+				continue
+			}
+			v := reflect.New(at)
+			if n := len(in); n < len(req.Args) {
+				if err := json.Unmarshal(req.Args[n], v.Interface()); err != nil {
+					http.Error(w, err.Error(), http.StatusBadRequest)
+					return
+				}
+			}
+			in = append(in, v.Elem())
+		}
+		out, failed := callSafely(method, in)
+		if failed != "" {
+			http.Error(w, failed, http.StatusInternalServerError)
+			return
+		}
+		var answer any
+		for _, v := range out {
+			if v.Type().Implements(errType) {
+				if !v.IsNil() {
+					http.Error(w, v.Interface().(error).Error(), http.StatusInternalServerError)
+					return
+				}
+				continue
+			}
+			answer = v.Interface()
+		}
+		_ = json.NewEncoder(w).Encode(answer)
+	}
+}
+
+// walkItems are what the bridge's one source gives, each about another
+// thing, so each is a story. Their words tell the stand-in model below
+// what to make of them.
+type walkItems struct{}
+
+func (walkItems) Read(_ context.Context, req sources.Request) (sources.Result, error) {
+	titles := []string{
+		"Devnet for the next fork goes live",
+		"Execution clients ship fork-ready releases",
+		"Rollup cuts fees after the blob change",
+		"Close call: DAO votes on its treasury",
+		"Close call: wallet adds passkeys",
+		"Validator count passes a new high",
+	}
+	var out []istore.Item
+	for i, title := range titles {
+		out = append(out, istore.Item{ID: fmt.Sprintf("walk:%d", i), Title: title, URL: fmt.Sprintf("https://example.org/%d", i), At: req.Since, Kind: "article"})
+	}
+	return sources.Result{Items: out}, nil
+}
+
+// walkModel answers as the local model would: a rollup is layer 2 and
+// the rest protocol, every editor picks the first three, the researcher,
+// the developer and the DeFi user the close calls too, five of eight, and
+// none the validator count, so Today has stories in the brief, undecided
+// and left out.
+func walkModel(_ context.Context, a stories.Ask) (string, error) {
+	switch {
+	case strings.Contains(a.Schema, `"picks"`):
+		takesClose := strings.Contains(a.System, "researcher") || strings.Contains(a.System, "developer") || strings.Contains(a.System, "defi user")
+		var picks []string
+		for line := range strings.SplitSeq(a.User, "\n") {
+			n, rest, ok := strings.Cut(line, ". ")
+			if !ok || strings.HasPrefix(rest, "Validator") || (strings.HasPrefix(rest, "Close call") && !takesClose) {
+				continue
+			}
+			if strings.Trim(n, "0123456789") == "" && n != "" {
+				section := "protocol"
+				if strings.HasPrefix(rest, "Rollup") {
+					section = "layer2"
+				}
+				picks = append(picks, fmt.Sprintf(`{"story":%s,"section":%q,"why":"it matters"}`, n, section))
+			}
+		}
+		return `{"picks":[` + strings.Join(picks, ",") + `]}`, nil
+	case strings.Contains(a.Schema, `"same"`):
+		return `{"same":false}`, nil
+	}
+	section := "protocol"
+	if strings.Contains(a.User, "Rollup") {
+		section = "layer2"
+	}
+	return fmt.Sprintf(`{"section":%q,"score":4,"update":false,"why":"It matters to builders today."}`, section), nil
+}
+
+// bridgeService is the app as the walks have it: a store in memory, one
+// feed with the walk's items, and the stand-in model.
+func bridgeService(t *testing.T) *EtherTimes {
+	t.Helper()
+	s, _, _, _ := collectingWith(t, walkItems{})
+	s.review = &review.Review{Store: s.store.data}
+	s.askModel = walkModel
+	s.collecting.editor = s.editor
+	s.collecting.changed = s.storiesChanged
+	s.newReport()
+	return s
+}
+
+// The walks, see frontend/preview/walks: each walk is a script Node runs
+// against the bridge, with a fresh app for each. Only with make walks,
+// which builds the interface for the bridge first.
+func TestWalks(t *testing.T) {
+	if os.Getenv("ETHERTIMES_WALKS") == "" {
+		t.Skip("the walks run with make walks")
+	}
+	frontend, err := filepath.Abs(filepath.Join("..", "..", "frontend"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dist := filepath.Join(frontend, "preview", "dist-bridge")
+	// On the real disk: the interface the walks open is the one vite built.
+	if _, err := os.Stat(filepath.Join(dist, "index.html")); err != nil {
+		t.Fatalf("the interface for the bridge is not built, run make walks: %v", err)
+	}
+	walks, err := filepath.Glob(filepath.Join(frontend, "preview", "walks", "*.mjs"))
+	if err != nil || len(walks) == 0 {
+		t.Fatalf("no walks in %s: %v", frontend, err)
+	}
+	for _, walk := range walks {
+		t.Run(strings.TrimSuffix(filepath.Base(walk), ".mjs"), func(t *testing.T) {
+			s := bridgeService(t)
+			b := newBus()
+			s.tellWindow(b)
+			o := &outside{}
+			mux := http.NewServeMux()
+			mux.Handle("POST /call", callHandler(s, o))
+			mux.Handle("GET /events", b)
+			// What the menu bar sends, which a browser has no menu bar for.
+			mux.HandleFunc("POST /menu/{what}", func(w http.ResponseWriter, r *http.Request) {
+				b.Emit("undo", r.PathValue("what"))
+			})
+			mux.HandleFunc("GET /outside", func(w http.ResponseWriter, r *http.Request) {
+				o.mu.Lock()
+				defer o.mu.Unlock()
+				_ = json.NewEncoder(w).Encode(o.asked)
+			})
+			files := http.FileServer(http.Dir(dist))
+			mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+				if _, err := os.Stat(filepath.Join(dist, filepath.Clean(r.URL.Path))); errors.Is(err, os.ErrNotExist) {
+					r.URL.Path = "/"
+				}
+				files.ServeHTTP(w, r)
+			})
+			srv := httptest.NewServer(mux)
+			defer srv.Close()
+			cmd := exec.Command("node", walk, srv.URL)
+			cmd.Dir = frontend
+			cmd.Env = append(os.Environ(), "WALKBROWSER="+os.Getenv("WALKBROWSER"))
+			out, err := cmd.CombinedOutput()
+			t.Logf("%s", out)
+			if err != nil {
+				t.Fatalf("the walk failed: %v\n%s", err, out)
+			}
+		})
+	}
+}

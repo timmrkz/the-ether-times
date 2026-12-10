@@ -19,6 +19,10 @@
 # and Dependabot moves them once a week, see .github/dependabot.yml.
 FROM golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS go
 
+# Node, the version .node-version names, lent to the walks' machine
+# below for the steps that install Playwright's browser, and nowhere else.
+FROM node:22.23.5-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS node
+
 FROM ubuntu:24.04@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff33ac AS base
 
 # Every package comes from Ubuntu's archive of the day the image is
@@ -92,3 +96,20 @@ RUN tmp=$(mktemp -d) && cd "$tmp" && \
 	install -D zizmor /opt/ci-tools/zizmor-1.32.0/zizmor && \
 	install -D osv-scanner /opt/ci-tools/osv-scanner-2.7.1/osv-scanner && \
 	cd / && rm -rf "$tmp"
+
+# The walks' machine is the first one above, without the checkers, with
+# Chromium for the Playwright the interface pins, with the libraries and
+# fonts it needs, in the place Playwright's own images keep them. Of
+# Chromium only its headless shell, which is the one a headless launch
+# runs, as the walks' is: the full browser beside it would add some
+# 170 MB to every pull and never start. ci-image.yml passes the version
+# from frontend/package-lock.json, which joins the image's sum, so a
+# new Playwright builds a new image. Node is lent from the image above
+# for these steps only. See The walks in docs/TESTING.md.
+FROM base AS walks
+ARG PLAYWRIGHT
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+RUN --mount=type=bind,from=node,source=/usr/local,target=/opt/node \
+	test -n "$PLAYWRIGHT" && \
+	PATH="/opt/node/bin:$PATH" npx --yes "playwright@$PLAYWRIGHT" install --with-deps --only-shell chromium && \
+	rm -rf /root/.npm /var/lib/apt/lists/*

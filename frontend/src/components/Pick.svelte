@@ -86,6 +86,16 @@
     // and then it lined up with nothing. So it hangs on the left edge and
     // grows into the workspace, where there is room.
     hang = undefined,
+    // A list whose rows show what a story, an item or a note says, which
+    // the log never holds: the list lies over the app, outside the
+    // data-private round its trigger, so it says so itself, see
+    // docs/LOGGING.md.
+    private: secret = false,
+    // The element the list hangs under and is as wide as, in place of the
+    // trigger: a list that belongs to a whole pane rather than to its
+    // trigger, like the sources of a story, lines up with the pane's text
+    // on both sides rather than hanging from the trigger into the air.
+    under = undefined,
   }: {
     // What is picked. It goes one way only, and nothing here ever writes
     // it back: what the trigger says is what the caller says is true, and
@@ -139,6 +149,8 @@
     fit?: boolean;
     search?: string;
     hang?: "left" | "right";
+    private?: boolean;
+    under?: HTMLElement;
   } = $props();
 
   const edge = $derived((hang ?? align) === "right" ? "end" : "start");
@@ -303,6 +315,7 @@
     aria-label={label}
     {title}
     {id}
+    data-private={secret ? "" : undefined}
   >
     {#if face === "icon"}
       <Icon name={icon ?? picked?.icon ?? "pick"} />
@@ -375,7 +388,7 @@
         {#snippet child({ props, wrapperProps, open })}
           {#if open}
             <div {...wrapperProps}>
-              <div {...props} class="pick-list panel searching">
+              <div {...props} class="pick-list panel searching" data-private={secret ? "" : undefined}>
                 <Command.Root bind:value={lit} vimBindings={false} shouldFilter={false} {label}>
                   {#snippet child({ props: root })}
                     <div {...root} class="pick-command">
@@ -470,11 +483,11 @@
   <Select.Portal>
     <!-- Right under the trigger and along its left edge, so the list opens
          where the eye already is. -->
-    <Select.Content sideOffset={drop} align={edge}>
+    <Select.Content sideOffset={drop} align={under ? "start" : edge} customAnchor={under}>
       {#snippet child({ props, wrapperProps, open })}
         {#if open}
           <div {...wrapperProps}>
-            <div {...props} class="pick-list panel">
+            <div {...props} class="pick-list panel" class:under data-private={secret ? "" : undefined}>
               {#each options as option, i (option.value)}
                 {#if option.group && option.group !== options[i - 1]?.group}
                   <div class="pick-group" class:first={i === 0}>{option.group}</div>
@@ -816,6 +829,16 @@
 
   /* A list to search keeps its field where it is and scrolls its rows
      under it. */
+  /* A list hung under a pane is exactly as wide as the pane's text, the
+     width bits-ui measured of the element it hangs under, so both its
+     edges stand in one line with what is under it. A name longer than
+     that is cut short, and the whole of it is in the row's title. */
+  .pick-list.under {
+    width: var(--bits-floating-anchor-width);
+    min-width: 0;
+    max-width: none;
+  }
+
   .pick-list.searching {
     display: flex;
     flex-direction: column;

@@ -22,6 +22,10 @@
         sourcesShow.tab = "failing";
         nav.go({ name: "sources" });
       }}>{view.failed === 1 ? "1 source failed" : `${view.failed} sources failed`}</button
+    >{/if}{#if view.noModel}, <button
+      class="link"
+      title="The stories were grouped, and not judged, since there is no language model yet. Open Settings to download it"
+      onclick={() => nav.go({ name: "settings" })}>not judged</button
     >{/if}
 </span>
 <button title={view.title} disabled={!view.press} onclick={() => collecting.press()}

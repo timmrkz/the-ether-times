@@ -9,10 +9,13 @@ const end = (e: Partial<CollectionEnd>): CollectionEnd => ({
   found: 0,
   failed: 0,
   stopped: false,
+  stopped_in: "",
   error: "",
+  no_model: false,
+  unfit: 0,
   ...e,
 });
-const idle = (last: CollectionEnd | null): Collecting => ({ running: false, stopping: false, done: 0, total: 0, found: 0, last });
+const idle = (last: CollectionEnd | null): Collecting => ({ running: false, stopping: false, done: 0, total: 0, found: 0, stage: "", stage_done: 0, stage_total: 0, last });
 
 describe("Collect", () => {
   // Collect pressed says Stop in the same frame, pressed again says
@@ -32,6 +35,16 @@ describe("Collect", () => {
     expect(collectView(c)).toMatchObject({ button: "Continue", press: "collect", busy: false, status: "Stopped, 7 new items" });
   });
 
+  // Stopped while the stories were judged, Continue carries on with the
+  // stories and says so at once, and reads no source again.
+  test("continues the stories where their work was stopped", () => {
+    let c: Collecting | null = idle(end({ stopped: true, stopped_in: "judge", found: 7 }));
+    expect(collectView(c)).toMatchObject({ button: "Continue", press: "collect" });
+    expect(collectView(c).title).toContain("No source is read again");
+    c = pressed(c, collectView(c).press);
+    expect(collectView(c)).toMatchObject({ button: "Stop", busy: true, status: "Grouping the stories" });
+  });
+
   // How the last collection ended stays beside Collect, with the sources
   // that failed, until the next one.
   test("says how the last collection ended", () => {
@@ -39,7 +52,7 @@ describe("Collect", () => {
     expect(collectView(idle(end({ found: 12, failed: 2 })), today)).toMatchObject({ button: "Collect", status: "12 new items at 13:02", failed: 2 });
     expect(collectView(idle(end({ found: 1 })), today).status).toBe("1 new item at 13:02");
     expect(collectView(idle(end({})), today).status).toBe("No new items at 13:02");
-    expect(collectView(idle(end({ error: "disk full", failed: 2 })), today)).toMatchObject({ status: "Not saved at 13:02", failed: 0 });
+    expect(collectView(idle(end({ error: "disk full", failed: 2 })), today)).toMatchObject({ status: "Failed at 13:02", failed: 0 });
   });
 
   // The last collection is kept over a restart, and the app does not
@@ -53,9 +66,30 @@ describe("Collect", () => {
   // ends, and never again for the same end.
   test("says a failure once, as the collection ends", () => {
     const running: Collecting = { ...idle(null), running: true };
-    const broken = idle(end({ error: "disk full" }));
+    const broken = idle(end({ error: "What was collected could not be saved. disk full" }));
     expect(ended(running, broken)).toBe("What was collected could not be saved. disk full");
     expect(ended(broken, broken)).toBe("");
     expect(ended(running, idle(end({})))).toBe("");
+  });
+
+  // After the sources come the stories: grouped, judged and simulated, each
+  // said on Collect with how far it came, the rule filling from the start
+  // again for each, see stories.Editor.
+  test("says the work on the stories while it runs", () => {
+    const run = (stage: Collecting["stage"], done: number, total: number): Collecting => ({ ...idle(null), running: true, stage, stage_done: done, stage_total: total });
+    expect(collectView(run("group", 0, 0))).toMatchObject({ button: "Stop", status: "Grouping the stories", fraction: -1 });
+    expect(collectView(run("judge", 3, 12))).toMatchObject({ status: "Judging 3 of 12 stories", fraction: 0.25 });
+    expect(collectView(run("simulate", 2, 8))).toMatchObject({ status: "Simulation 2 of 8", fraction: 0.25 });
+    expect(collectView({ ...run("simulate", 2, 8), stopping: true })).toMatchObject({ button: "Stopping", status: "Stopping", fraction: 0.25 });
+  });
+
+  // No language model means the stories are only grouped, which Collect
+  // says beside itself until the next collection, with the way to
+  // Settings. An answer that did not fit is in its title.
+  test("says the stories were not judged without a model", () => {
+    const today = new Date(2026, 11, 10, 15, 0);
+    expect(collectView(idle(end({ found: 3, no_model: true })), today)).toMatchObject({ status: "3 new items at 13:02", noModel: true });
+    expect(collectView(idle(end({ found: 3 })), today).noModel).toBe(false);
+    expect(collectView(idle(end({ unfit: 2 })), today).title).toContain("2 answers of the language model did not fit");
   });
 });

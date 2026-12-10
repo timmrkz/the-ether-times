@@ -33,6 +33,7 @@ var told = map[string]reflect.Type{
 	string(updatesEvent):          carries(updatesEvent),
 	string(showUpdatesEvent):      nil,
 	string(collectingEvent):       carries(collectingEvent),
+	string(todayEvent):            carries(todayEvent),
 }
 
 func carries[T any](event[T]) reflect.Type { return reflect.TypeFor[T]() }

@@ -1,0 +1,249 @@
+// The walk of Today against the real Go side, through the bridge in
+// cmd/ethertimes-app/bridge_test.go: a collection, then every key of the
+// spec's Keys on Today and every act taken back and done again, with Z,
+// Shift Z and Undo and Redo in the Edit menu, checked by what the page
+// shows after each. See The walks in docs/TESTING.md.
+//
+//   node preview/walks/today.mjs http://127.0.0.1:PORT
+//
+// It waits only on what the page shows, never on the clock: each step
+// says what it expects and waits for the page to show it.
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chromium, webkit } from "playwright";
+
+const url = process.argv[2];
+if (!url) throw new Error("the walk needs the bridge's address");
+// WALKEXECUTABLE names a browser of another Playwright build, like the
+// one a cloud session comes with.
+const browser = await (process.env.WALKBROWSER === "webkit" ? webkit : chromium).launch({
+  executablePath: process.env.WALKEXECUTABLE || undefined,
+});
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+const errors = [];
+page.on("pageerror", (e) => errors.push(String(e)));
+let step = "opening";
+const say = (what) => {
+  step = what;
+  console.log(`walk: ${what}`);
+};
+
+// What Today shows: the headlines of a group, without the rows gone, the
+// story open in the pane, and how far the calls are answered.
+const group = (name) =>
+  page.evaluate((name) => [...document.querySelectorAll(`.today .group.${name} .row .headline`)].map((h) => h.textContent), name);
+const until = (fn, arg) => page.waitForFunction(fn, arg);
+const settled = () => page.evaluate(() => window.__settled());
+const open = () => page.evaluate(() => document.querySelector(".pane .headline")?.textContent ?? null);
+const openIs = (headline) => until((h) => document.querySelector(".pane .headline")?.textContent === h, headline);
+const briefIs = (order) =>
+  until(
+    (order) => [...document.querySelectorAll(".today .group.brief .row .headline")].map((h) => h.textContent).join("|") === order.join("|"),
+    order,
+  );
+const countIs = (name, n) =>
+  until(
+    ([name, n]) => {
+      const head = [...document.querySelectorAll(".today h3.head")].find((h) => h.textContent.trim().toLowerCase().startsWith(name));
+      return Number(head?.querySelector(".count")?.textContent) === n;
+    },
+    [name, n],
+  );
+const leftOutIs = (n) => until((n) => Number(document.querySelector(".today .fold .count")?.textContent) === n, n);
+async function press(key) {
+  await page.keyboard.press(key);
+  await settled();
+}
+const menu = async (what) => {
+  await page.evaluate((what) => fetch(`/menu/${what}`, { method: "POST" }), what);
+};
+function expect(ok, what) {
+  if (!ok) throw new Error(what);
+}
+
+try {
+  await page.addInitScript(() => localStorage.setItem("sidebar", "closed"));
+  await page.goto(url);
+  await page.evaluate(() => window.__listening);
+
+  say("Collect reads the source, and the stories are grouped, judged and simulated");
+  await page.getByRole("button", { name: "Collect" }).click();
+  await countIs("in the brief", 3);
+  await countIs("undecided", 2);
+  await leftOutIs(1);
+  const first = await group("brief");
+  expect(first.length === 3, `the brief has ${first}`);
+
+  say("J opens the first story, J the next, K the one before");
+  await press("j");
+  await openIs(first[0]);
+  await press("j");
+  await openIs(first[1]);
+  await press("k");
+  await openIs(first[0]);
+
+  say("D moves the story down in its section, Z takes it back, Shift Z does it again");
+  const protocol = first.filter((h) => !h.startsWith("Rollup"));
+  expect(protocol.length === 2 && protocol[0] === first[0], `the protocol stories run ${first}`);
+  await press("d");
+  await briefIs([protocol[1], protocol[0], ...first.slice(2)]);
+  await press("z");
+  await briefIs(first);
+  await press("Shift+Z");
+  await briefIs([protocol[1], protocol[0], ...first.slice(2)]);
+  await press("z");
+  await briefIs(first);
+
+  say("U moves the second story up, and Undo in the Edit menu takes it back");
+  await press("j");
+  await openIs(first[1]);
+  await press("u");
+  await briefIs([first[1], first[0], ...first.slice(2)]);
+  await menu("undo");
+  await briefIs(first);
+  await menu("redo");
+  await briefIs([first[1], first[0], ...first.slice(2)]);
+  await menu("undo");
+  await briefIs(first);
+
+  say("X leaves the story out: its row says so in its place, and Z brings it back");
+  await press("k");
+  await openIs(first[0]);
+  await press("x");
+  await countIs("in the brief", 2);
+  await leftOutIs(2);
+  await until(() => document.querySelector(".today .group.brief .gone")?.textContent.includes("Left out"));
+  await openIs(first[1]);
+  await press("z");
+  await countIs("in the brief", 3);
+  await leftOutIs(1);
+  await until(() => !document.querySelector(".today .group.brief .gone"));
+  await press("Shift+Z");
+  await countIs("in the brief", 2);
+  await press("z");
+  await briefIs(first);
+
+  say("A takes a close call into the brief, and Z takes it back to Undecided");
+  const close = await group("undecided");
+  expect(close.length === 2, `the close calls are ${close}`);
+  await page.locator(".today .row", { hasText: close[0] }).click();
+  await openIs(close[0]);
+  await press("a");
+  await countIs("in the brief", 4);
+  await countIs("undecided", 1);
+  await until(() => [...document.querySelectorAll(".today .gone")].some((g) => g.textContent.includes("In the brief")));
+  await press("z");
+  await countIs("in the brief", 3);
+  await countIs("undecided", 2);
+
+  say("Left out unfolds, and A pulls its story in, which Z takes back");
+  await page.locator(".today .fold").click();
+  await until(() => document.querySelector(".today .fold")?.getAttribute("aria-expanded") === "true");
+  await page.locator(".today .row", { hasText: "Validator" }).click();
+  await openIs("Validator count passes a new high");
+  await press("a");
+  await countIs("in the brief", 4);
+  await leftOutIs(0);
+  await press("z");
+  await leftOutIs(1);
+  await countIs("in the brief", 3);
+
+  say("Remove and Add in the pane do what X and A do");
+  await page.locator(".today .row", { hasText: first[2] }).click();
+  await openIs(first[2]);
+  await page.locator(".pane button", { hasText: "Remove" }).click();
+  await countIs("in the brief", 2);
+  await press("z");
+  await countIs("in the brief", 3);
+
+  say("A story of the brief is dragged above another of its section, and Z puts it back");
+  const rows = page.locator(".today .group.brief .row");
+  const from = await rows.nth(1).boundingBox();
+  const to = await rows.nth(0).boundingBox();
+  await page.mouse.move(from.x + 200, from.y + from.height / 2);
+  await page.mouse.down();
+  for (let y = from.y + from.height / 2; y > to.y + 4; y -= 8) await page.mouse.move(from.x + 200, y);
+  await page.mouse.up();
+  await settled();
+  await briefIs([first[1], first[0], ...first.slice(2)]);
+  await press("z");
+  await briefIs(first);
+
+  say("N puts the keyboard in the note, what is typed is kept, and Z takes the note back");
+  await page.locator(".today .row", { hasText: first[0] }).click();
+  await openIs(first[0]);
+  await until(() => !document.querySelector(".pane textarea")?.readOnly);
+  await press("n");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
+  await page.keyboard.type("Leads the brief.");
+  await press("Escape");
+  await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
+  await until(() => window.__calls.some((c) => c.name === "NoteDone"));
+  await settled();
+  await press("z");
+  await until(() => document.querySelector(".pane textarea")?.value === "");
+  await press("Shift+Z");
+  await until(() => document.querySelector(".pane textarea")?.value === "Leads the brief.");
+
+  say("The space bar held dictates into the note, and letting go keeps what was said");
+  await page.keyboard.down(" ");
+  await until(() => document.querySelector(".pane .dictate")?.getAttribute("aria-label") === "Stop");
+  await page.keyboard.up(" ");
+  await until(() => document.querySelector(".pane textarea")?.value.includes("Every operator has to act on it."));
+  const asked = await page.evaluate(() => fetch("/outside").then((r) => r.json()));
+  expect(asked.some((a) => a.startsWith("Listen")) && asked.some((a) => a.startsWith("StopListening")), `the microphone was asked ${asked}`);
+
+  say("J leaves the note with its story, and K finds it there again");
+  const kept = await page.evaluate(() => document.querySelector(".pane textarea")?.value);
+  await press("Escape");
+  await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
+  await press("j");
+  await openIs(first[1]);
+  await until(() => document.querySelector(".pane textarea")?.value === "");
+  await press("k");
+  await openIs(first[0]);
+  await until((kept) => document.querySelector(".pane textarea")?.value === kept, kept);
+
+  say("X at once after a note: the note is logged first, so Z brings the story back with its note");
+  await press("n");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
+  await page.keyboard.type(" Short.");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("x");
+  await settled();
+  await countIs("in the brief", 2);
+  await press("z");
+  await countIs("in the brief", 3);
+  await page.locator(".today .row", { hasText: first[0] }).click();
+  await openIs(first[0]);
+  await until((kept) => document.querySelector(".pane textarea")?.value === kept + " Short.", kept);
+
+  say("Escape puts the story away");
+  await page.locator(".today .list").click({ position: { x: 10, y: 60 } });
+  await press("Escape");
+  await until(() => !document.querySelector(".pane"));
+  expect((await open()) === null, "the pane is still open");
+
+  const failed = await page.evaluate(() => window.__calls.filter((c) => c.failed && !["Updates", "Chrome"].includes(c.name)).map((c) => `${c.name}: ${c.failed}`));
+  expect(failed.length === 0, `calls failed: ${failed.join("; ")}`);
+  expect(errors.length === 0, `the page threw: ${errors.join("; ")}`);
+  console.log("walk: done");
+} catch (e) {
+  console.error(`walk: failed at "${step}": ${e.message}`);
+  // What the page showed then, so a failure in CI reads without a screen.
+  const shown = await page
+    .evaluate(() => ({
+      heads: [...document.querySelectorAll(".today h3.head, .today .fold")].map((h) => h.textContent.replace(/\s+/g, " ").trim()),
+      rows: [...document.querySelectorAll(".today .row .headline, .today .gone")].map((h) => h.textContent.replace(/\s+/g, " ").trim()),
+      open: document.querySelector(".pane .headline")?.textContent ?? null,
+      calls: window.__calls.filter((c) => c.failed).map((c) => `${c.name}: ${c.failed}`),
+    }))
+    .catch((e) => String(e));
+  console.error(`walk: the page showed ${JSON.stringify(shown)}`);
+  if (errors.length > 0) console.error(`walk: the page threw: ${errors.join("; ")}`);
+  const shot = join(tmpdir(), "today-walk-failed.png");
+  await page.screenshot({ path: shot }).then(() => console.error(`walk: the page is in ${shot}`), () => {});
+  await browser.close();
+  process.exit(1);
+}
+await browser.close();

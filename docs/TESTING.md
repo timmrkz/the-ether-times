@@ -11,6 +11,7 @@ the tests are run, by `make test` and by CI, is in
 | Go tests | `make unit`, every package under the race detector | every rule that can be said without a page: what the store writes, what a key file holds, how an update is put together, what a dictation does to the text |
 | fuzz targets | `make fuzz` | what reads bytes from outside: a path, the update feed, a patch, a model answer, and from batch 1 on every API answer and feed |
 | interface tests | `make interface`, Vitest, svelte-check and ESLint | the code in `frontend/src/lib/`: where an arrow key takes the cursor, how a toast runs down, what undo takes back |
+| the walks | `make walks`, Playwright against the real Go side | what a person does on a screen and what they see after it, every key and every undo on Today, see [The walks](#the-walks) |
 | the preview | `frontend/preview/`, by hand and in a session's screenshots | the layout, a picture of any state, see [INTERFACE.md](INTERFACE.md) |
 
 The preview answers every call the interface makes to the Go side from
@@ -19,15 +20,30 @@ quick and can be made to show anything, but it is a second Go side, and
 it drifts from the first. So anything about what the Go side answers is
 a Go test, and the stand-in only gives the interface something to draw.
 
-## The walks, to come back
+## The walks
 
-The video app this one began as walked its interface against the real
-Go side, through a bridge, in Chromium on every push and in WebKit at
-night. The walks tested the video workspace and were left out of the
-port, see [the decision record](decisions/2026-12-09-the-scaffold-ported.md).
-They come back for this app's screens, with Today in batch 2, so every
-key and every undo there is walked. Until then a fix to the interface
-comes with a Vitest test of what it changed.
+A walk drives the interface in a browser against the real Go side, the
+way a person would, and checks what the page shows after each step. It
+is the test a fix to the interface brings when the fix is about what the
+Go side answers, and it is how every key and every undo on Today is
+known to work.
+
+| Part | Where | What it does |
+| --- | --- | --- |
+| the bridge | `cmd/ethertimes-app/bridge_test.go`, `TestWalks` | the app's own Go side, with its store in memory, one source that gives the walk's items and a stand-in model whose answers follow the items' words. It answers every call of the interface on `POST /call` by the method's name, sends every event the app would send on `GET /events`, and stands in for what reaches outside the app: the microphone, which hears one sentence, the browser, Report a Problem and the updates. `POST /menu/undo` and `/menu/redo` are the Edit menu, and `GET /outside` lists what was asked of the outside |
+| the interface for the bridge | `frontend/preview/bridge.config.ts`, `frontend/preview/wails-bridge.ts` | the app's interface, built with the Wails runtime swapped for one that calls the bridge, into `frontend/preview/dist-bridge`. `window.__settled()` waits until no call is out and a frame has been painted |
+| the walks | `frontend/preview/walks/*.mjs` | one Node script for each screen, run by Playwright against a fresh app for each. `today.mjs` walks Collect, J and K, A, X, U and D, the drag, Remove and Add in the pane, N and the note, the space bar held for Dictate, Escape, and takes every act back with Z, the Edit menu's Undo and Redo, and Shift Z |
+
+`make walks` builds the interface for the bridge and runs them, in
+Chromium. `WALKBROWSER=webkit` walks in WebKit, the engine the app runs
+in on a Mac. A walk waits only on what the page shows, never on the
+clock, and one that fails prints the step it was at, what the page
+showed then, and where it saved a picture of it.
+
+The walks came from the video app this one began as. Today's are the
+first. Settings, Sources, Updates and Report a Problem are not walked
+yet. Until a screen is, a fix to it comes with a Vitest test of what it
+changed.
 
 ## The testing skill in this project
 

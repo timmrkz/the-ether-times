@@ -571,8 +571,11 @@ messages, pull request text, code comments and chat replies.
   the column. A list wider than the room on that side, like the fonts, each
   drawn in its own face, hangs on the left edge and grows into the
   workspace, because a list pushed back from the edge of the app lines up
-  with nothing. A list long enough to search has a search field over its
-  rows, from the same file, never a second list of its own.
+  with nothing. A list that belongs to a whole pane, like the sources
+  of a story, hangs under the pane's head instead, exactly as wide as
+  the pane's text, `under` in `Pick.svelte`. A list long enough to
+  search has a search field over its rows, from the same file, never a
+  second list of its own.
 - **A menu's rows run from edge to edge.** Whatever a person picks from,
   a list, a menu, the rows of a pop-up, the highlight of the first row
   starts at the top edge of the panel or the line over it, and the
@@ -712,10 +715,10 @@ messages, pull request text, code comments and chat replies.
   that passes on its second try is a failing test. See section 1 of the
   testing skill.
 - **A fix to the interface comes with a test** that does what the user
-  did and checks what they saw. The walks, which drive the app against
-  the real Go side, were left out of the port and come back for this
-  app's screens. Until then it is a Vitest test of the code in
-  `frontend/src/lib/` the fix changed. See [docs/TESTING.md](docs/TESTING.md).
+  did and checks what they saw: a walk, which drives the app against
+  the real Go side, on a screen that is walked, Today first, and a
+  Vitest test of the code in `frontend/src/lib/` the fix changed on
+  one that is not walked yet. See [docs/TESTING.md](docs/TESTING.md#the-walks).
 - **Tests** need no model and no network. Use the stand-ins for
   llama-server in the engine's tests, `internal/standin`, and a fake
   server for every API a source reads. **A change of your own is pushed
@@ -734,8 +737,8 @@ messages, pull request text, code comments and chat replies.
   commit. Only a commit known to be broken, a change half made, is held
   back, and the reply says it is not ready to try.
 - **One way to test, everywhere.** `make test` is every test there is,
-  in four parts, `make lint`, `make interface`, `make unit` and `make
-  fuzz`, the same commands on a Mac, in a cloud session and in CI. Every
+  in five parts, `make lint`, `make interface`, `make unit`, `make
+  fuzz` and `make walks`, the same commands on a Mac, in a cloud session and in CI. Every
   CI job runs one of them, with only what its machine needs around it:
   the checkout and `.github/actions/prepare`. A pull request starts only
   the jobs whose code it changed, and the Go tests on a Mac only for code

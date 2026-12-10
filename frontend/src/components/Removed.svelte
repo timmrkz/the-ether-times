@@ -17,7 +17,15 @@
   // once, which across a tile read as a swipe to Tim, and in the clip list
   // slid in again every time its video was opened while it ran down,
   // because an animation starts over whenever its element is shown again.
+  //
+  // A story that left its group on Today wears it too, saying where it
+  // went, In the brief or Left out, in the colour of the text: it was not
+  // removed, only moved, and red is kept for what is, see the spec's
+  // Story. It offers Undo only while its act is the last one, back.
   let {
+    what = "Removed",
+    plain = false,
+    back = true,
     drain,
     spent = 0,
     tile = false,
@@ -27,6 +35,9 @@
     onresume,
     onhold,
   }: {
+    what?: string;
+    plain?: boolean;
+    back?: boolean;
     // How many seconds it shows in all: Go's time for removed work,
     // JobAway.whole, or the window's for a clip or a picture, newsShows.
     drain: number;
@@ -40,11 +51,11 @@
   } = $props();
 </script>
 
-<div class="gone" class:filling={tile}>
-  <Icon name="trash" />
-  <span class="what">Removed</span>
+<div class="gone" class:filling={tile} class:plain>
+  {#if !plain}<Icon name="trash" />{/if}
+  <span class="what">{what}</span>
   {#if !tile}<span class="grow"></span>{/if}
-  <button class="quiet back" title="Put it back where it was" onclick={() => onputback?.()}>Undo</button>
+  {#if back}<button class="quiet back" title="Put it back where it was" onclick={() => onputback?.()}>Undo</button>{/if}
   <RunDown {drain} {spent} {together} {onend} {onresume} {onhold} />
 </div>
 
@@ -82,6 +93,11 @@
 
   .back {
     color: var(--text);
+  }
+
+  .gone.plain {
+    background: var(--ink-3);
+    color: var(--muted);
   }
 
 </style>

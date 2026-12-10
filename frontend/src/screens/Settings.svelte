@@ -21,6 +21,7 @@
     onAppLog,
     type Budget,
     type EditorSetting,
+    type SimulationsSay,
     type KeyState,
     type LogStatus,
   } from "../lib/api";
@@ -30,6 +31,7 @@
   import { shownFolder, shownPath } from "../lib/paths";
   import { reporting, reportTitle } from "../lib/reporting.svelte";
   import { afterRest } from "../lib/rest";
+  import { agreementSays, timingSays } from "../lib/simulations";
   import { readTheme, setTheme, type Theme } from "../lib/theme";
   import Confirm from "../components/Confirm.svelte";
   import Icon from "../components/Icon.svelte";
@@ -89,9 +91,14 @@
   const timers: Record<string, number> = {};
   const SAVE_AFTER = 400;
 
+  // How long the last simulations took and how often the default agreed
+  // with what went out, see lib/simulations.ts.
+  let sims = $state<SimulationsSay | null>(null);
+  const agreement = $derived(sims ? agreementSays(sims.agreement) : null);
+
   async function readEditor() {
     try {
-      [editor, budgets] = await Promise.all([api.editorSettings(), api.budgets()]);
+      [editor, budgets, sims] = await Promise.all([api.editorSettings(), api.budgets(), api.simulations()]);
     } catch (err) {
       problem = errorText(err);
     }
@@ -128,10 +135,12 @@
     editorial_brief: "Editorial brief",
     house_style: "House style",
     simulations: "Simulations",
+    simulation_temperature: "Temperature",
+    lenses: "Editors",
     draft_variants: "Drafts of each story",
   };
   const nameOf = (s: EditorSetting) => names[s.key] ?? s.key;
-  const long = (s: EditorSetting) => s.key === "editorial_brief" || s.key === "house_style";
+  const long = (s: EditorSetting) => s.key === "editorial_brief" || s.key === "house_style" || s.key === "lenses";
   const dollars = (micros: number) => `$${(micros / 1_000_000).toFixed(2)}`;
   const budgetSetting = (b: Budget) => settingOf(`${b.api}_monthly_budget_usd`);
 
@@ -409,6 +418,8 @@
                   <span class="head" title={s.description}>{nameOf(s)}</span>
                   {#if fieldError[s.key]}
                     <span class="small error">{fieldError[s.key]}</span>
+                  {:else if s.key === "simulations" && sims && timingSays(sims.timing)}
+                    <span class="small muted num">{timingSays(sims.timing)}</span>
                   {/if}
                   {#if long(s)}
                     <textarea
@@ -424,6 +435,7 @@
                     class="num"
                     type={s.kind === "number" ? "number" : "text"}
                     min={s.min}
+                    step={s.key === "simulation_temperature" ? 0.1 : undefined}
                     value={s.value as string | number}
                     aria-label={nameOf(s)}
                     oninput={(e) => change(s, e.currentTarget.value)}
@@ -431,6 +443,20 @@
                 {/if}
               </div>
             {/each}
+            {#if g.name === "simulations" && agreement}
+              <!-- How often the default agreed with what went out, over
+                   the last briefs and for each editor, see the spec's
+                   Agreement. Counted, never set. -->
+              <div class="item">
+                <div class="words">
+                  <span class="head" title="How the default selection compares with the briefs you published">Agreement</span>
+                  <span class="small muted num">{agreement.all}</span>
+                  {#each agreement.lenses as line (line)}
+                    <span class="small muted num">{line}</span>
+                  {/each}
+                </div>
+              </div>
+            {/if}
           </div>
         </div>
       {/if}

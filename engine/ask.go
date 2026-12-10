@@ -1,0 +1,304 @@
+package engine
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"ethertimes/engine/num"
+	"ethertimes/engine/runes"
+)
+
+// ---------------------------------------------------------------------------
+// Asking the local model for an answer in JSON
+//
+// The judge, the same-news question and the simulated editors all ask the
+// model on this Mac one thing at a time and want JSON back that fits a
+// schema. llama-server turns the schema into a grammar the model cannot
+// write outside of, see response_format in its README. Whoever asked
+// still checks what comes back, because the grammar may leave out a limit
+// of the schema, and an answer may stop at its most tokens.
+//
+// The answer is streamed, so a server that hangs is seen: it speaks all
+// the time while it works, and two minutes of nothing is a server that
+// stopped. Frame Fairy's askLocal and Speaker Trail's AskFor, for an
+// answer in JSON with no thinking before it.
+// ---------------------------------------------------------------------------
+
+// Message is one turn of a conversation with the model.
+type Message struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
+// Question is one ask of the model.
+type Question struct {
+	Messages []Message
+	// Schema is the JSON Schema the answer is held to.
+	Schema json.RawMessage
+	// MaxTokens is the most the answer may take.
+	MaxTokens int
+	// Seed and Temperature sample the answer, the server's own when Seed
+	// is 0 and Temperature nil.
+	Seed        int64
+	Temperature *float64
+}
+
+// Answer is what the model wrote and what it took.
+type Answer struct {
+	Text string
+	// PromptTokens is what it read, Written what it wrote.
+	PromptTokens, Written int
+	// Finish is why it stopped: stop, or length when it ran into
+	// MaxTokens.
+	Finish string
+	Took   time.Duration
+}
+
+// ErrStalled is a server that stopped answering in the middle of an ask.
+var ErrStalled = errors.New("the language model stopped answering")
+
+// askStall is how long the server may send nothing before an ask is
+// given up on, Frame Fairy's localStall.
+const askStall = 2 * time.Minute
+
+// charsPerToken is about how many characters of English one token of
+// Gemma holds, to size the context a question needs.
+const charsPerToken = 3.5
+
+// contextCeiling is the largest context a question is given.
+const contextCeiling = 65536
+
+// askContext is the context a question needs: its messages and the room
+// for its answer, in steps of the context the model is kept loaded with,
+// so a question that fits it finds the model as it is.
+func askContext(q Question) int {
+	chars := 0
+	for _, m := range q.Messages {
+		chars += runes.Len(m.Content)
+	}
+	need := int(float64(chars)/charsPerToken) + q.MaxTokens + 512
+	size := warmContext
+	for size < need && size < contextCeiling {
+		size *= 2
+	}
+	return size
+}
+
+// Ask asks the local model opts name for an answer to q. A model that is
+// not loaded is loaded first, and the one kept loaded is used as it is
+// when it has room. The ask ends with ctx.
+func (e *Engine) Ask(ctx context.Context, opts Options, q Question) (Answer, error) {
+	url := strings.TrimRight(opts.LLMURL, "/")
+	if url == "" {
+		local, err := e.resolveLocal(opts)
+		if err != nil {
+			return Answer{}, err
+		}
+		return e.askLocal(ctx, *local, q)
+	}
+	return e.askAt(ctx, url, q)
+}
+
+// askKeep is how long a model asked stays loaded after its answer when
+// it is not the one kept loaded, so the next question of a run, the next
+// story judged or the next simulation, finds it as it is rather than
+// loading it again.
+const askKeep = time.Minute
+
+// askLocal asks the model m on this Mac, loading it when it is not.
+func (e *Engine) askLocal(ctx context.Context, m LocalModel, q Question) (Answer, error) {
+	url, release, err := e.hold(ctx, m, askContext(q), false)
+	if err != nil {
+		return Answer{}, err
+	}
+	defer release(askKeep)
+	return e.askAt(ctx, url, q)
+}
+
+// askAt asks the server at url.
+func (e *Engine) askAt(ctx context.Context, url string, q Question) (Answer, error) {
+	ask := map[string]any{
+		"messages":   q.Messages,
+		"max_tokens": max(q.MaxTokens, 1),
+		// No thinking before the answer. Gemma 4 thinks for minutes when
+		// it is let, and a verdict on one story needs none.
+		"reasoning_budget_tokens": 0,
+		"stream":                  true,
+		"stream_options":          map[string]any{"include_usage": true},
+	}
+	if q.Schema != nil {
+		ask["response_format"] = map[string]any{
+			"type":        "json_schema",
+			"json_schema": map[string]any{"name": "answer", "strict": true, "schema": q.Schema},
+		}
+	}
+	if q.Seed != 0 {
+		ask["seed"] = q.Seed
+	}
+	if q.Temperature != nil {
+		ask["temperature"] = *q.Temperature
+	}
+	body, err := json.Marshal(ask)
+	if err != nil {
+		return Answer{}, err
+	}
+	asking, stop := context.WithCancel(ctx)
+	defer stop()
+	// The wait for a server that stopped starts again with every word
+	// it sends, on the engine's clock.
+	var stalled atomic.Bool
+	var watching sync.Mutex
+	stopWatch := func() bool { return false }
+	watch := func() {
+		watching.Lock()
+		defer watching.Unlock()
+		stopWatch()
+		stopWatch = e.Clock.AfterFunc(askStall, func() {
+			stalled.Store(true)
+			stop()
+		})
+	}
+	watch()
+	defer func() {
+		watching.Lock()
+		stopWatch()
+		watching.Unlock()
+	}()
+	gaveUp := func(err error) error {
+		if stalled.Load() {
+			return fmt.Errorf("%w: nothing came from it for %s seconds", ErrStalled, num.Fixed(askStall.Seconds(), 0))
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return err
+	}
+	request, err := http.NewRequestWithContext(asking, http.MethodPost, url+"/v1/chat/completions", bytes.NewReader(body))
+	if err != nil {
+		return Answer{}, err
+	}
+	request.Header.Set("Content-Type", "application/json")
+	e.authorize(request, url)
+	started := e.Clock.Now()
+	response, err := e.localClient().Do(request)
+	if err != nil {
+		return Answer{}, gaveUp(renderErr("the local model did not answer: %s", runes.Scrub(err.Error(), 200)))
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		raw, _ := io.ReadAll(io.LimitReader(response.Body, 1<<20))
+		return Answer{}, renderErr("the local model reported an error: %s", runes.Scrub(refusal(response.StatusCode, raw), 400))
+	}
+	a, err := readAnswer(response.Body, watch)
+	if err != nil {
+		return Answer{}, gaveUp(err)
+	}
+	a.Took = e.Clock.Now().Sub(started)
+	if strings.TrimSpace(a.Text) == "" {
+		return Answer{}, renderErr("the local model wrote nothing")
+	}
+	if e.Log != nil {
+		e.Log.Info("local model answered in %ss  read %s tok  wrote %s tok", num.Fixed(a.Took.Seconds(), 1),
+			num.Thousands(a.PromptTokens), num.Thousands(a.Written))
+	}
+	return a, nil
+}
+
+// refusal is what llama-server said when it answered status with raw.
+func refusal(status int, raw []byte) string {
+	var said struct {
+		Error *struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(raw, &said) == nil && said.Error != nil {
+		return said.Error.Message
+	}
+	return fmt.Sprintf("status %d", status)
+}
+
+// piece is one event of a streamed answer.
+type piece struct {
+	Choices []struct {
+		Delta struct {
+			Content *string `json:"content"`
+		} `json:"delta"`
+		FinishReason *string `json:"finish_reason"`
+	} `json:"choices"`
+	Usage *struct {
+		PromptTokens     int `json:"prompt_tokens"`
+		CompletionTokens int `json:"completion_tokens"`
+	} `json:"usage"`
+	Error *struct {
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
+// maxAnswer is the most of an answer that is read, in bytes. A brief's
+// simulation writes a few kilobytes.
+const maxAnswer = 1 << 20
+
+// readAnswer reads the server's events, a line "data: {...}" each, until
+// "data: [DONE]". came is told whenever anything arrives. What the model
+// writes is untrusted: it is kept as text, for whoever asked to read
+// with a parser made for it.
+func readAnswer(r io.Reader, came func()) (Answer, error) {
+	var a Answer
+	var text strings.Builder
+	finished := false
+	lines := bufio.NewScanner(r)
+	lines.Buffer(make([]byte, 64<<10), 1<<20)
+	for lines.Scan() {
+		came()
+		data, ok := strings.CutPrefix(lines.Text(), "data:")
+		if !ok {
+			continue
+		}
+		data = strings.TrimSpace(data)
+		if data == "[DONE]" {
+			finished = true
+			break
+		}
+		var p piece
+		if err := json.Unmarshal([]byte(data), &p); err != nil {
+			return Answer{}, renderErr("the local model sent a piece of its answer that is not JSON")
+		}
+		if p.Error != nil {
+			return Answer{}, renderErr("the local model reported an error: %s", runes.Scrub(p.Error.Message, 400))
+		}
+		for _, choice := range p.Choices {
+			if choice.Delta.Content != nil {
+				text.WriteString(*choice.Delta.Content)
+			}
+			if choice.FinishReason != nil && *choice.FinishReason != "" {
+				a.Finish = *choice.FinishReason
+			}
+		}
+		if text.Len() > maxAnswer {
+			return Answer{}, renderErr("the local model wrote more than %s bytes", num.Thousands(maxAnswer))
+		}
+		if p.Usage != nil {
+			a.PromptTokens, a.Written = p.Usage.PromptTokens, p.Usage.CompletionTokens
+		}
+	}
+	if err := lines.Err(); err != nil {
+		return Answer{}, err
+	}
+	// The last word is the end marker or a reason to stop. Neither means
+	// the connection went before the answer was done.
+	if !finished && a.Finish == "" {
+		return Answer{}, renderErr("the local model's answer stopped before it was finished")
+	}
+	a.Text = text.String()
+	return a, nil
+}

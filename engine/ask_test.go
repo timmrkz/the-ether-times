@@ -1,0 +1,203 @@
+package engine
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/spf13/afero"
+)
+
+// streamed writes text as llama-server streams an answer, a few letters
+// an event, with the usage and the end marker.
+func streamed(w io.Writer, text string) {
+	for len(text) > 0 {
+		n := min(len(text), 7)
+		chunk, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"delta": map[string]any{"content": text[:n]}}}})
+		fmt.Fprintf(w, "data: %s\n\n", chunk)
+		text = text[n:]
+	}
+	fmt.Fprint(w, `data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":120,"completion_tokens":9}}`+"\n\n")
+	fmt.Fprint(w, "data: [DONE]\n\n")
+}
+
+func askEngine() *Engine {
+	return NewEngine(nil, NewMachine(afero.NewMemMapFs()))
+}
+
+func TestAskSendsTheSchemaAndReadsTheStreamedAnswer(t *testing.T) {
+	t.Parallel()
+	var asked map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/chat/completions" {
+			http.NotFound(w, r)
+			return
+		}
+		_ = json.NewDecoder(r.Body).Decode(&asked)
+		streamed(w, `{"score": 4}`)
+	}))
+	defer server.Close()
+	temp := 0.8
+	a, err := askEngine().Ask(context.Background(), Options{LLMURL: server.URL}, Question{
+		Messages:  []Message{{"system", "Judge."}, {"user", "A story."}},
+		Schema:    json.RawMessage(`{"type":"object"}`),
+		MaxTokens: 300, Seed: 42, Temperature: &temp,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Text != `{"score": 4}` || a.PromptTokens != 120 || a.Written != 9 || a.Finish != "stop" {
+		t.Errorf("answer %+v", a)
+	}
+	format, _ := asked["response_format"].(map[string]any)
+	if format["type"] != "json_schema" {
+		t.Errorf("response_format %v, want the schema", asked["response_format"])
+	}
+	if asked["seed"] != 42.0 || asked["temperature"] != 0.8 || asked["max_tokens"] != 300.0 || asked["reasoning_budget_tokens"] != 0.0 {
+		t.Errorf("asked %v", asked)
+	}
+}
+
+func TestAskSaysWhatTheServerRefused(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		fmt.Fprint(w, `{"error":{"message":"the context is full"}}`)
+	}))
+	defer server.Close()
+	_, err := askEngine().Ask(context.Background(), Options{LLMURL: server.URL}, Question{MaxTokens: 10})
+	if err == nil || !strings.Contains(err.Error(), "the context is full") {
+		t.Errorf("err %v, want what the server said", err)
+	}
+}
+
+func TestAskRefusesAnAnswerCutShort(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `data: {"choices":[{"delta":{"content":"{\"sc"}}]}`+"\n\n")
+	}))
+	defer server.Close()
+	_, err := askEngine().Ask(context.Background(), Options{LLMURL: server.URL}, Question{MaxTokens: 10})
+	if err == nil || !strings.Contains(err.Error(), "before it was finished") {
+		t.Errorf("err %v, want an answer cut short", err)
+	}
+}
+
+// heldClock is a clock whose waits run when the test says.
+type heldClock struct {
+	mu    sync.Mutex
+	waits []func()
+	armed chan struct{}
+}
+
+func (c *heldClock) Now() time.Time { return time.Unix(0, 0) }
+
+func (c *heldClock) AfterFunc(_ time.Duration, f func()) func() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.waits = append(c.waits, f)
+	select {
+	case c.armed <- struct{}{}:
+	default:
+	}
+	return func() bool { return true }
+}
+
+func (c *heldClock) last() func() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.waits[len(c.waits)-1]
+}
+
+func TestAskGivesUpOnAServerThatSaysNothing(t *testing.T) {
+	t.Parallel()
+	arrived := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The server hears the ask called off only once it read the
+		// whole request.
+		_, _ = io.Copy(io.Discard, r.Body)
+		close(arrived)
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+	e := askEngine()
+	clock := &heldClock{armed: make(chan struct{}, 1)}
+	e.Clock = clock
+	done := make(chan error, 1)
+	go func() {
+		_, err := e.Ask(context.Background(), Options{LLMURL: server.URL}, Question{MaxTokens: 10})
+		done <- err
+	}()
+	<-arrived
+	clock.last()()
+	if err := <-done; !errors.Is(err, ErrStalled) {
+		t.Errorf("err %v, want a stalled server", err)
+	}
+}
+
+func TestAskContextGrowsWithThePrompt(t *testing.T) {
+	t.Parallel()
+	small := askContext(Question{Messages: []Message{{"user", "a story"}}, MaxTokens: 300})
+	if small != warmContext {
+		t.Errorf("a short question takes %d, want the context the model is kept with, %d", small, warmContext)
+	}
+	big := askContext(Question{Messages: []Message{{"user", strings.Repeat("word ", 20000)}}, MaxTokens: 2000})
+	if big != 2*warmContext {
+		t.Errorf("100,000 letters take %d, want %d", big, 2*warmContext)
+	}
+	huge := askContext(Question{Messages: []Message{{"user", strings.Repeat("word ", 200000)}}, MaxTokens: 2000})
+	if huge != contextCeiling {
+		t.Errorf("a million letters take %d, want the ceiling %d", huge, contextCeiling)
+	}
+}
+
+// FuzzReadAnswer reads what a server streams, which is untrusted: it
+// never panics, and an answer it gives was finished.
+func FuzzReadAnswer(f *testing.F) {
+	var b strings.Builder
+	streamed(&b, `{"picks":[1,2]}`)
+	f.Add(b.String())
+	f.Add("data: {\"error\":{\"message\":\"no\"}}\n")
+	f.Add("data: [DONE]\n")
+	f.Add("data: {\"choices\":[{\"delta\":{\"content\":null},\"finish_reason\":\"length\"}]}\n")
+	f.Fuzz(func(t *testing.T, s string) {
+		a, err := readAnswer(strings.NewReader(s), func() {})
+		if err == nil && len(a.Text) > maxAnswer {
+			t.Errorf("an answer of %d bytes", len(a.Text))
+		}
+	})
+}
+
+// A model asked and not kept loaded stays a while after its answer, so a
+// run that asks one question after another loads it once.
+func TestAModelAskedStaysForTheNextQuestion(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		streamed(w, `{"same":true}`)
+	}))
+	defer srv.Close()
+	s := useStandIn(t)
+	launch := s.machine.host.launch
+	s.machine.host.launch = func(e *Engine, ctx context.Context, m LocalModel, size int) (string, func(), error) {
+		_, stop, err := launch(e, ctx, m, size)
+		return srv.URL, stop, err
+	}
+	idle := idleInHand(s.machine)
+	q := Question{Messages: []Message{{Role: "user", Content: "Same news?"}}, MaxTokens: 20}
+	for range 2 {
+		if _, err := s.engine().askLocal(context.Background(), gemma, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if kept := idle.kept(); kept != askKeep || s.started.Load() != 1 || s.running.Load() != 1 {
+		t.Errorf("kept for %s, %d started, %d running, want %s, one and one", kept, s.started.Load(), s.running.Load(), askKeep)
+	}
+}

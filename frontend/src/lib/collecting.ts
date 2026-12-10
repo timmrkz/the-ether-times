@@ -17,7 +17,21 @@ export type CollectView = {
   title: string;
   // Sources that failed in the last collection, which Sources lists.
   failed: number;
+  // The stories were not judged, since there is no language model, which
+  // Settings downloads.
+  noModel: boolean;
 };
+
+// The work after the collection, in the words Collect says it in while
+// it runs, see stories.Editor in the Go side: what it is doing, and of
+// what it counts.
+function stage(c: Collecting): string {
+  const of = c.stage_total > 0 ? ` ${c.stage_done} of ${c.stage_total}` : "";
+  if (c.stage === "group") return "Grouping the stories";
+  if (c.stage === "judge") return `Judging${of} stories`;
+  if (c.stage === "simulate") return `Simulation${of}`;
+  return "";
+}
 
 const items = (n: number) => (n === 0 ? "No new items" : n === 1 ? "1 new item" : `${n} new items`);
 
@@ -25,15 +39,20 @@ const items = (n: number) => (n === 0 ? "No new items" : n === 1 ? "1 new item" 
 export const clock = (at: Date) => `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
 
 export function collectView(c: Collecting | null, now: Date = new Date()): CollectView {
+  // How far the work in hand came: the sources while it collects, and
+  // then the stories or the simulations, each from the start of the rule.
+  const fraction = (c: Collecting) =>
+    c.stage ? (c.stage_total > 0 ? c.stage_done / c.stage_total : -1) : c.total > 0 ? c.done / c.total : -1;
   if (c?.running && c.stopping) {
     return {
       button: "Stopping",
       press: "",
       busy: true,
-      fraction: c.total > 0 ? c.done / c.total : -1,
-      status: `Stopping, ${items(c.found).toLowerCase()} so far`,
-      title: "Stopping. What was read is kept",
+      fraction: fraction(c),
+      status: c.stage ? "Stopping" : `Stopping, ${items(c.found).toLowerCase()} so far`,
+      title: "Stopping. What was read and judged is kept",
       failed: 0,
+      noModel: false,
     };
   }
   if (c?.running) {
@@ -41,15 +60,18 @@ export function collectView(c: Collecting | null, now: Date = new Date()): Colle
       button: "Stop",
       press: "stop",
       busy: true,
-      fraction: c.total > 0 ? c.done / c.total : -1,
-      status: c.total === 0 ? "Collecting" : `${c.done} of ${c.total} sources, ${items(c.found).toLowerCase()}`,
-      title: "Stop collecting. What was read is kept, and Continue reads the rest",
+      fraction: fraction(c),
+      status: c.stage ? stage(c) : c.total === 0 ? "Collecting" : `${c.done} of ${c.total} sources, ${items(c.found).toLowerCase()}`,
+      title: c.stage
+        ? "Stop. What was judged and simulated is kept, and Continue carries on"
+        : "Stop collecting. What was read is kept, and Continue reads the rest",
       failed: 0,
+      noModel: false,
     };
   }
   const last = c?.last;
   if (!last) {
-    return { button: "Collect", press: "collect", busy: false, fraction: -1, status: "", title: "Read every source for what is new", failed: 0 };
+    return { button: "Collect", press: "collect", busy: false, fraction: -1, status: "", title: "Read every source for what is new", failed: 0, noModel: false };
   }
   const failed = last.error ? 0 : last.failed;
   // The last collection is kept over a restart, so one from another day
@@ -63,18 +85,26 @@ export function collectView(c: Collecting | null, now: Date = new Date()): Colle
       busy: false,
       fraction: -1,
       status: `Stopped, ${items(last.found).toLowerCase()}`,
-      title: "Collect what the stopped collection did not read",
+      title: last.stopped_in
+        ? "Carry on with the stories where the stopped work left off. No source is read again"
+        : "Carry on where the stopped work left off: the sources not read, then the stories not judged",
       failed,
+      noModel: false,
     };
   }
+  // Answers of the model that did not fit its form twice are said in the
+  // title, since the stories they were about are judged at the next
+  // collection.
+  const unfit = last.unfit > 0 ? `. ${last.unfit === 1 ? "1 answer" : `${last.unfit} answers`} of the language model did not fit, and are asked again next time` : "";
   return {
     button: "Collect",
     press: "collect",
     busy: false,
     fraction: -1,
-    status: last.error ? `Not saved ${when}` : `${items(last.found)} ${when}`,
-    title: "Read every source for what is new",
+    status: last.error ? `Failed ${when}` : `${items(last.found)} ${when}`,
+    title: last.error ? `${last.error}. Read every source for what is new` : `Read every source for what is new${unfit}`,
     failed,
+    noModel: !last.error && last.no_model,
   };
 }
 
@@ -82,7 +112,12 @@ export function collectView(c: Collecting | null, now: Date = new Date()): Colle
 // Go side answers, so the press shows in the frame it lands in.
 export function pressed(c: Collecting | null, press: CollectView["press"]): Collecting | null {
   if (press === "stop" && c?.running) return { ...c, stopping: true };
-  if (press === "collect" && !c?.running) return { running: true, stopping: false, done: 0, total: 0, found: 0, last: c?.last ?? null };
+  if (press === "collect" && !c?.running) {
+    // Continue after a stop in the work on the stories carries on with
+    // the stories, so it shows their first stage, not the sources.
+    const stage = c?.last?.stopped ? (c.last.stopped_in ?? "") : "";
+    return { running: true, stopping: false, done: 0, total: 0, found: 0, stage: stage ? "group" : "", stage_done: 0, stage_total: 0, last: c?.last ?? null };
+  }
   return c;
 }
 
@@ -90,5 +125,5 @@ export function pressed(c: Collecting | null, press: CollectView["press"]): Coll
 // ends, or "" when nothing went wrong that has no place on screen.
 export function ended(before: Collecting | null, after: Collecting): string {
   if (!before?.running || after.running || !after.last?.error) return "";
-  return `What was collected could not be saved. ${after.last.error}`;
+  return after.last.error;
 }

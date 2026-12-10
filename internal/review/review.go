@@ -1,0 +1,478 @@
+// Package review is Tim's review of the day's stories on Today: what he
+// decides of a story, accept or reject, its place in the brief, and his
+// note, each written into the brief and as a line of the decision log at
+// once, and each undone and done again by a line of its own, see the
+// spec's Notes, dictation and the decision log. It is the one writer of
+// a story's State and Note and of the brief's order, beside the votes,
+// which only add to the order what they newly pick, see stories.Order.
+// What the model makes of a story is internal/stories'.
+//
+// It also says how Today shows the brief, Today and Story, so the window
+// shows what Go sends and decides nothing of its own.
+package review
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+
+	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
+)
+
+// Review takes Tim's acts on the stories of a brief. One act at a time,
+// so an undo always finds the act it takes back as it was written.
+type Review struct {
+	Store *store.Store
+	mu    sync.Mutex
+	// books is what Undo and Redo of each brief take from, read from the
+	// log once and then kept as this writes the log, so a key on Today
+	// does not read the whole log. Review is the one writer of the acts
+	// on a story, so the log and the books never part.
+	books map[string]*book
+	// past is the acts of the briefs before the one Today shows.
+	past *history
+}
+
+// book is the acts of one brief done, oldest first, and undone, the
+// last undone last, see stacks.
+type book struct {
+	done, undone []store.Decision
+}
+
+// bookOf is the book of brief, read from the log the first time. Called
+// with r.mu held.
+func (r *Review) bookOf(brief string) (*book, error) {
+	if bk := r.books[brief]; bk != nil {
+		return bk, nil
+	}
+	all, err := r.Store.Decisions().All()
+	if err != nil {
+		return nil, err
+	}
+	done, undone := stacks(all, brief)
+	if r.books == nil {
+		r.books = map[string]*book{}
+	}
+	bk := &book{done: done, undone: undone}
+	r.books[brief] = bk
+	return bk, nil
+}
+
+// ErrNoStory is an act on a story the brief does not have.
+var ErrNoStory = errors.New("the brief has no such story")
+
+// mark is what an act changed of one story, before or after it, as the
+// log keeps it: its state, its place in the brief's order, -1 for none,
+// and its note. A part an act did not change is left out, so undoing it
+// leaves that part alone.
+type mark struct {
+	State *string `json:"state,omitempty"`
+	At    *int    `json:"at,omitempty"`
+	Note  *string `json:"note,omitempty"`
+}
+
+// proposed is what the app proposed of a story at the moment of an act:
+// the default the votes gave it, how many of how many simulations picked
+// it, and the judge's score. An accept or a reject against the default
+// is an override of it.
+type proposed struct {
+	Default     string `json:"default,omitempty"`
+	Votes       int    `json:"votes"`
+	Simulations int    `json:"simulations"`
+	Score       int    `json:"score,omitempty"`
+}
+
+func ptr[T any](v T) *T { return &v }
+
+// place is where id stands in the brief's order, -1 for nowhere.
+func place(b *store.Brief, id string) int { return slices.Index(b.Order, id) }
+
+// story is the story id of b.
+func story(b *store.Brief, id string) (*store.Story, error) {
+	for i := range b.Stories {
+		if b.Stories[i].ID == id {
+			return &b.Stories[i], nil
+		}
+	}
+	return nil, fmt.Errorf("%s: %w", id, ErrNoStory)
+}
+
+// apply puts m on the story id of b.
+func apply(b *store.Brief, id string, m mark) error {
+	s, err := story(b, id)
+	if err != nil {
+		return err
+	}
+	if m.State != nil {
+		s.State = *m.State
+	}
+	if m.Note != nil {
+		s.Note = *m.Note
+	}
+	if m.At != nil {
+		b.Order = slices.DeleteFunc(b.Order, func(o string) bool { return o == id })
+		if at := *m.At; at >= 0 && stories.InBrief(*s) {
+			b.Order = slices.Insert(b.Order, min(at, len(b.Order)), id)
+		}
+	}
+	stories.Order(b)
+	return nil
+}
+
+// act changes the story id of brief by change, which says what it
+// changed, before and after, and logs it as act, which change may name
+// otherwise. A change that changes
+// nothing is not logged.
+func (r *Review) act(brief, id string, act *string, change func(b *store.Brief, s *store.Story) (before, after mark, err error)) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var before, after mark
+	var prop proposed
+	var note string
+	changed := false
+	err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+		s, err := story(b, id)
+		if err != nil {
+			return err
+		}
+		prop = proposed{Default: s.Default, Votes: s.Votes, Simulations: simulations(b), Score: s.Score}
+		note = s.Note
+		was, _ := json.Marshal(b)
+		if before, after, err = change(b, s); err != nil {
+			return err
+		}
+		stories.Order(b)
+		now, _ := json.Marshal(b)
+		changed = string(was) != string(now)
+		return nil
+	})
+	if err != nil || !changed {
+		return err
+	}
+	// A note kept and not logged yet goes into the log before the act, so
+	// the act is the last line and Undo takes back the act, not the note.
+	if err := r.noteDone(brief, id, note, prop); err != nil {
+		return err
+	}
+	return r.log(store.Decision{Act: *act, Brief: brief, Story: id}, prop, before, after)
+}
+
+func (r *Review) log(d store.Decision, prop proposed, before, after mark) error {
+	var err error
+	if d.Proposed, err = json.Marshal(prop); err != nil {
+		return err
+	}
+	if d.Before, err = json.Marshal(before); err != nil {
+		return err
+	}
+	if d.After, err = json.Marshal(after); err != nil {
+		return err
+	}
+	bk, err := r.bookOf(d.Brief)
+	if err != nil {
+		return err
+	}
+	if d, err = r.Store.Decisions().Append(d); err != nil {
+		return err
+	}
+	bk.done = append(bk.done, d)
+	bk.undone = nil
+	return nil
+}
+
+// simulations is how many simulations the brief's votes were counted
+// from.
+func simulations(b *store.Brief) int {
+	n := 0
+	for _, s := range b.Simulations {
+		if s.Pool == b.Voted {
+			n++
+		}
+	}
+	return n
+}
+
+// Accept takes the story into the brief, at the end of its section. A
+// story pulled in from Left out is logged as a pull in, since the source
+// behind a missed story counts double.
+func (r *Review) Accept(brief, id string) error {
+	act := store.ActAccept
+	return r.act(brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
+		if group(*s) == GroupLeftOut {
+			act = store.ActPullIn
+		}
+		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
+		s.State = store.StateAccept
+		stories.Order(b)
+		return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil
+	})
+}
+
+// Reject leaves the story out of the brief.
+func (r *Review) Reject(brief, id string) error {
+	return r.act(brief, id, ptr(store.ActReject), func(b *store.Brief, s *store.Story) (mark, mark, error) {
+		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
+		s.State = store.StateReject
+		stories.Order(b)
+		return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil
+	})
+}
+
+// Move moves a story of the brief up, by -1, or down, by 1, past the next
+// story of its own section, since the brief runs its sections in order.
+// A story at the edge of its section stays.
+func (r *Review) Move(brief, id string, by int) error {
+	if by != -1 && by != 1 {
+		return fmt.Errorf("a story moves by one, not %d", by)
+	}
+	return r.act(brief, id, ptr(store.ActMove), func(b *store.Brief, s *store.Story) (mark, mark, error) {
+		from := place(b, id)
+		if from < 0 {
+			// U and D on a story outside the brief change nothing, as at
+			// the edge of a section.
+			return mark{}, mark{}, nil
+		}
+		shown := InOrder(b)
+		at := slices.Index(shown, id)
+		next := at + by
+		if next < 0 || next >= len(shown) {
+			return mark{At: ptr(from)}, mark{At: ptr(from)}, nil
+		}
+		other, _ := story(b, shown[next])
+		if other.Section != s.Section {
+			return mark{At: ptr(from)}, mark{At: ptr(from)}, nil
+		}
+		to := place(b, shown[next])
+		b.Order = slices.Delete(b.Order, from, from+1)
+		b.Order = slices.Insert(b.Order, to, id)
+		return mark{At: ptr(from)}, mark{At: ptr(to)}, nil
+	})
+}
+
+// Place puts a story of the brief before the story before in the
+// brief's order, or at its end for "", as a drag puts it.
+func (r *Review) Place(brief, id, before string) error {
+	return r.act(brief, id, ptr(store.ActMove), func(b *store.Brief, s *store.Story) (mark, mark, error) {
+		from := place(b, id)
+		if from < 0 {
+			return mark{}, mark{}, errors.New("only a story in the brief moves")
+		}
+		b.Order = slices.Delete(b.Order, from, from+1)
+		to := len(b.Order)
+		if before != "" {
+			if to = place(b, before); to < 0 {
+				return mark{}, mark{}, fmt.Errorf("%s is not in the brief", before)
+			}
+		}
+		b.Order = slices.Insert(b.Order, to, id)
+		return mark{At: ptr(from)}, mark{At: ptr(to)}, nil
+	})
+}
+
+// Note keeps Tim's note on a story as it is typed or dictated, at once,
+// and logs nothing: the note goes into the log once it is done, see
+// NoteDone, not once a letter.
+func (r *Review) Note(brief, id, text string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+		s, err := story(b, id)
+		if err != nil {
+			return err
+		}
+		s.Note = text
+		return nil
+	})
+}
+
+// NoteDone logs the note on a story as it stands, when it differs from
+// the note the log last has for it: Tim left the field, or moved to
+// another story.
+func (r *Review) NoteDone(brief, id string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	b, err := r.Store.Brief(brief)
+	if err != nil {
+		return err
+	}
+	s, err := story(&b, id)
+	if err != nil {
+		return err
+	}
+	return r.noteDone(brief, id, s.Note, proposed{Default: s.Default, Votes: s.Votes, Simulations: simulations(&b), Score: s.Score})
+}
+
+// noteDone logs note as the note on the story id, unless the log has it
+// already. Called with r.mu held.
+func (r *Review) noteDone(brief, id, note string, prop proposed) error {
+	bk, err := r.bookOf(brief)
+	if err != nil {
+		return err
+	}
+	logged := noteLogged(bk.done, id)
+	if note == logged {
+		return nil
+	}
+	d := store.Decision{Act: store.ActNote, Brief: brief, Story: id, Note: note}
+	return r.log(d, prop, mark{Note: ptr(logged)}, mark{Note: ptr(note)})
+}
+
+// noteLogged is the note the acts done have for a story now, "" when
+// they have none.
+func noteLogged(done []store.Decision, id string) string {
+	note := ""
+	for _, d := range done {
+		if d.Act == store.ActNote && d.Story == id {
+			note = d.Note
+		}
+	}
+	return note
+}
+
+// isAct says the line is an act of the review, which Undo takes back.
+func isAct(act string) bool {
+	switch act {
+	case store.ActAccept, store.ActReject, store.ActPullIn, store.ActMove, store.ActNote:
+		return true
+	}
+	return false
+}
+
+// stacks reads the log of brief into what is done, oldest first, and
+// what is undone, the last undone last, as Undo and Redo use them: an
+// act is done, an undo moves the act it names to the undone, a redo moves
+// it back, and a new act forgets what was undone.
+func stacks(all []store.Decision, brief string) (done, undone []store.Decision) {
+	for _, d := range all {
+		if d.Brief != brief {
+			continue
+		}
+		switch {
+		case isAct(d.Act):
+			done = append(done, d)
+			undone = nil
+		case d.Act == store.ActUndo:
+			if i := slices.IndexFunc(done, func(x store.Decision) bool { return x.Seq == d.Undoes }); i >= 0 {
+				undone = append(undone, done[i])
+				done = slices.Delete(done, i, i+1)
+			}
+		case d.Act == store.ActRedo:
+			if i := slices.IndexFunc(undone, func(x store.Decision) bool { return x.Seq == d.Undoes }); i >= 0 {
+				done = append(done, undone[i])
+				undone = slices.Delete(undone, i, i+1)
+			}
+		}
+	}
+	return done, undone
+}
+
+// Undo takes back the last act on brief that is not undone, and says
+// whether there was one.
+func (r *Review) Undo(brief string) (bool, error) { return r.step(brief, true) }
+
+// Redo does the last act undone again, and says whether there was one.
+func (r *Review) Redo(brief string) (bool, error) { return r.step(brief, false) }
+
+func (r *Review) step(brief string, undo bool) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	bk, err := r.bookOf(brief)
+	if err != nil {
+		return false, err
+	}
+	from, to := &bk.done, &bk.undone
+	if !undo {
+		from, to = to, from
+	}
+	if len(*from) == 0 {
+		return false, nil
+	}
+	d := (*from)[len(*from)-1]
+	var m mark
+	raw := d.After
+	if undo {
+		raw = d.Before
+	}
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return false, fmt.Errorf("line %d of the log cannot be undone: %w", d.Seq, err)
+	}
+	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error { return apply(b, d.Story, m) }); err != nil {
+		return false, err
+	}
+	if undo {
+		_, err = r.Store.Decisions().Undo(d.Seq, "")
+	} else {
+		_, err = r.Store.Decisions().Redo(d.Seq, "")
+	}
+	if err != nil {
+		return false, err
+	}
+	*from = (*from)[:len(*from)-1]
+	*to = append(*to, d)
+	return true, nil
+}
+
+// Steps says whether brief has an act to undo and one to redo.
+func (r *Review) Steps(brief string) (undo, redo bool, err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	bk, err := r.bookOf(brief)
+	if err != nil {
+		return false, false, err
+	}
+	return len(bk.done) > 0, len(bk.undone) > 0, nil
+}
+
+// history is the acts done in every brief but one, by story, read from
+// the log once for that brief, see earlier. Acts land on the brief of
+// the day only, so what the briefs before hold no longer changes.
+type history struct {
+	brief string
+	acts  map[string][]store.Decision
+}
+
+// earlier is every act done on s in the briefs before brief, and on the
+// story s updates, the oldest first.
+func (r *Review) earlier(brief string, s store.Story) ([]Earlier, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.past == nil || r.past.brief != brief {
+		all, err := r.Store.Decisions().All()
+		if err != nil {
+			return nil, err
+		}
+		h := &history{brief: brief, acts: map[string][]store.Decision{}}
+		briefs := map[string]bool{}
+		for _, d := range all {
+			if d.Brief != "" && d.Brief != brief {
+				briefs[d.Brief] = true
+			}
+		}
+		for b := range briefs {
+			done, _ := stacks(all, b)
+			for _, d := range done {
+				if d.Story != "" {
+					h.acts[d.Story] = append(h.acts[d.Story], d)
+				}
+			}
+		}
+		r.past = h
+	}
+	out := []Earlier{}
+	for _, d := range r.past.acts[s.ID] {
+		out = append(out, Earlier{At: d.At, Act: d.Act, Note: d.Note})
+	}
+	if from, story, ok := strings.Cut(s.Covers, "/"); ok && story != s.ID {
+		for _, d := range r.past.acts[story] {
+			if d.Brief == from {
+				out = append(out, Earlier{At: d.At, Act: d.Act, Note: d.Note, Updated: true})
+			}
+		}
+	}
+	slices.SortStableFunc(out, func(a, b Earlier) int { return a.At.Compare(b.At) })
+	return out, nil
+}
