@@ -132,6 +132,15 @@ LICENCES_BUILT := cmd/ethertimes-app/dist/licences.json
 BUILD_VERSION ?=
 BUILD_CHANNEL ?=
 BUILD_COMMIT ?=
+# The processor the app is built for, as Go names it, arm64 for Apple
+# silicon. Empty builds for this machine. builds.yml builds the update on
+# an Intel Mac, whose Macs start in seconds where GitHub's Apple silicon
+# Macs kept a third of the jobs waiting five or ten minutes, and sets
+# arm64. Only the app is built for it: what make runs on the way, go
+# generate and the release tool, stays this machine's. llama-server is
+# built for it by scripts/build-llama.sh, which reads it too.
+BUILD_ARCH ?=
+export BUILD_ARCH
 # What every program that ships is built with. -s -w leaves out the symbol
 # table and the debug information, 6.5 MB of the app's 14 MB in the zip an
 # update downloads. Nobody reads them from a build: a panic and a hang dump
@@ -261,7 +270,7 @@ $(LICENCES_BUILT): go.mod go.sum $(UI_BUILT)
 $(BIN)/ethertimes-app$(EXE): modules $(UI_BUILT) $(LICENCES_BUILT)
 	@echo "Building $@"
 	@sums=$$(sh scripts/tool-sums.sh $(STAMPS)) && \
-		$(GO) build $(SHIP_FLAGS) -tags production -ldflags "$(APP_LDFLAGS) -X ethertimes/engine/tool.sums=$$sums" -o $@ ./cmd/ethertimes-app
+		$(if $(BUILD_ARCH),GOARCH=$(BUILD_ARCH)) $(GO) build $(SHIP_FLAGS) -tags production -ldflags "$(APP_LDFLAGS) -X ethertimes/engine/tool.sums=$$sums" -o $@ ./cmd/ethertimes-app
 	@$(RELEASE) carry-libs $@ $(BIN)/lib
 
 # The bundle a customer gets, made out of what is already in bin/. It is

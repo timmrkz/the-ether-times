@@ -477,10 +477,24 @@ GitHub's Apple silicon Macs often kept a job waiting 5 or 10 minutes,
 or cancelled it after 15 with no runner, while no other Mac job of the
 account ran, and GitHub said on each such job that its Apple silicon
 Macs queue for want of capacity. Its Intel Macs are expected to come
-sooner, which the first publishes on them measure. The build and CI's
-Mac jobs stay on Apple silicon, since they run what they build. The Mac
-runs main's signed build of the release tool for an Intel Mac, which
+sooner, which the first publishes on them measure. The Mac runs main's
+signed build of the release tool for an Intel Mac, which
 `release-tool.yml` makes beside the one for Linux.
+
+They did. On 9 and 10 December 2026, 14 of 40 jobs on the Apple silicon
+Macs, `macos-latest`, waited 303 to 701 s before they started, at five
+and ten minutes and a few seconds, which is a Mac that never came up and
+GitHub trying again five minutes later. On the Intel Macs 1 of 22
+waited, 268 s, while Dependabot held all five of the account's Macs. So
+the build to update to in `builds.yml` runs on `macos-26-intel` too, and
+builds for Apple silicon there: `make app BUILD_ARCH=arm64` hands Go
+`GOARCH=arm64`, `scripts/build-llama.sh` hands cmake
+`CMAKE_OSX_ARCHITECTURES=arm64`, and carry-libs carries the speech
+library for the processor the program's own header names. Nothing in
+the build runs what it builds. CI's Mac tests and the nightly `app` of
+`mac-nightly.yml` stay on Apple silicon, since they run it. GitHub ends
+its Intel Macs in 2027, and the build goes back to `macos-latest` by
+that one line and that one flag.
 
 codesign puts Apple's time stamp into every signature, so a library
 signed again is a new file even when its code did not change, and an

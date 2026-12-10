@@ -4,6 +4,9 @@ import (
 	"archive/tar"
 	"bytes"
 	"crypto/sha256"
+	"debug/elf"
+	"debug/macho"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"io"
@@ -555,5 +558,54 @@ func TestTheSpeechPinsAreOfTheModulesVersion(t *testing.T) {
 		if !strings.Contains(string(mod), path+" v2.0.1") {
 			t.Errorf("go.mod does not name %s v2.0.1, the version speechPins holds the sums of", path)
 		}
+	}
+}
+
+// elfHeader is the header of a 64-bit ELF program for machine, with no
+// sections.
+func elfHeader(machine elf.Machine) []byte {
+	b := []byte{0x7f, 'E', 'L', 'F', byte(elf.ELFCLASS64), byte(elf.ELFDATA2LSB), byte(elf.EV_CURRENT), 0, 0, 0, 0, 0, 0, 0, 0, 0}
+	b = binary.LittleEndian.AppendUint16(b, uint16(elf.ET_EXEC))
+	b = binary.LittleEndian.AppendUint16(b, uint16(machine))
+	b = binary.LittleEndian.AppendUint32(b, uint32(elf.EV_CURRENT))
+	b = binary.LittleEndian.AppendUint64(b, 0) // entry
+	b = binary.LittleEndian.AppendUint64(b, 0) // program headers
+	b = binary.LittleEndian.AppendUint64(b, 0) // sections
+	b = binary.LittleEndian.AppendUint32(b, 0) // flags
+	for _, v := range []uint16{64, 56, 0, 64, 0, 0} {
+		b = binary.LittleEndian.AppendUint16(b, v)
+	}
+	return b
+}
+
+// The update is built on an Intel Mac for Apple silicon, where the
+// release tool is an Intel program. The speech library carried beside the
+// app is the one for the architecture the app was built for, read from
+// its header, not the one for the machine that built it.
+func TestTheLibraryIsForTheProgramsArchitecture(t *testing.T) {
+	cases := []struct {
+		name   string
+		header []byte
+		want   string
+		ok     bool
+	}{
+		{"an Apple silicon program", machotest.Program{}.Bytes(), "arm64", true},
+		{"an Intel Mac program", machotest.Program{CPU: uint32(macho.CpuAmd64)}.Bytes(), "amd64", true},
+		{"a Linux program on Intel", elfHeader(elf.EM_X86_64), "amd64", true},
+		{"a Linux program on Arm", elfHeader(elf.EM_AARCH64), "arm64", true},
+		{"a Mach-O program for another processor", machotest.Program{CPU: uint32(macho.Cpu386)}.Bytes(), "", false},
+		{"no program at all", []byte("#!/bin/sh\necho hello\n"), "", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, ok := archOf(bytes.NewReader(c.header))
+			if got != c.want || ok != c.ok {
+				t.Errorf("archOf = %q, %v, want %q, %v", got, ok, c.want, c.ok)
+			}
+		})
+	}
+	// The Apple silicon library, whatever machine the tool runs on.
+	if module, triple := speechModule("darwin", "arm64"); triple != "aarch64-apple-darwin" {
+		t.Errorf("an Apple silicon program carries %s from %s", triple, module)
 	}
 }

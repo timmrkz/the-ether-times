@@ -58,9 +58,10 @@
 #    cmd/ethertimes-release/plan.go.
 # 1. tool, on main, only when which found no signed release tool that
 #    fits main's code: release-tool.yml builds, signs and keeps it.
-# 2. build, on macOS, per channel. A second push to a pull request stops the
-#    build of the first, whose result nobody wants any more. It leaves the
-#    zip as an artifact called build, and nothing else.
+# 2. build, on an Intel Mac for Apple silicon, per channel. A second push
+#    to a pull request stops the build of the first, whose result nobody
+#    wants any more. It leaves the zip as an artifact called build, and
+#    nothing else.
 #
 # Only branches of this repository are built. A build runs whatever the
 # pull request holds, and one from a fork gets no secrets anyway. Until the
@@ -150,7 +151,16 @@ jobs:
   build:
     needs: which
     if: needs.which.outputs.build == 'true'
-    runs-on: macos-latest
+    # GitHub's Intel Macs, building for Apple silicon, BUILD_ARCH below.
+    # On 9 and 10 December 2026, 14 of 40 jobs on its Apple silicon Macs,
+    # macos-latest, waited 303 to 701 s before they started, at five and
+    # ten minutes and a few seconds: a Mac that never came up, tried
+    # again five minutes later. On its Intel Macs 1 of 22 waited, 268 s,
+    # while Dependabot held all five of the account's Macs. Nothing here
+    # runs what it builds, so the Mac need not be the one the app runs
+    # on. CI's Mac tests and mac-nightly.yml stay on Apple silicon, since
+    # they do. See The Developer ID in docs/UPDATES.md.
+    runs-on: macos-26-intel
     timeout-minutes: 90
     concurrency:
       group: builds-build-${{ needs.which.outputs.channel }}
@@ -172,11 +182,12 @@ jobs:
       - id: prepare
         uses: ./.github/actions/prepare
         with:
-          key: go-v2-app-${{ runner.os }}-${{ needs.which.outputs.sha }}
-          restore-keys: go-v2-app-${{ runner.os }}-
+          key: go-v2-app-${{ runner.os }}-${{ runner.arch }}-${{ needs.which.outputs.sha }}
+          restore-keys: go-v2-app-${{ runner.os }}-${{ runner.arch }}-
           node: npm
           llama: true
           speech: true
+          arch: arm64
 
       # Through the environment, never pasted into the shell, like every
       # value a step did not write itself. zizmor in make lint holds it.
@@ -186,7 +197,7 @@ jobs:
           CHANNEL: ${{ needs.which.outputs.channel }}
           COMMIT: ${{ needs.which.outputs.commit }}
         run: >-
-          make app WERROR=1
+          make app WERROR=1 BUILD_ARCH=arm64
           BUILD_VERSION="$VERSION"
           BUILD_CHANNEL="$CHANNEL"
           BUILD_COMMIT="$COMMIT"
@@ -212,9 +223,10 @@ jobs:
 
       # Saved after the upload, so no upload sits between a push and its
       # build on the Updates page: on main, where every build starts from
-      # it, and on a branch only when none was found. The job app of
-      # mac-nightly.yml starts from it too.
+      # it, and on a branch only when none was found. Keyed by the Mac's
+      # processor, since Go's cache holds what this Mac's own compiler
+      # made, which a compiler for the other processor cannot take.
       - uses: ./.github/actions/save
         with:
-          key: go-v2-app-${{ runner.os }}-${{ needs.which.outputs.sha }}
+          key: go-v2-app-${{ runner.os }}-${{ runner.arch }}-${{ needs.which.outputs.sha }}
           save: ${{ needs.which.outputs.channel == 'main' || steps.prepare.outputs.matched-key == '' }}

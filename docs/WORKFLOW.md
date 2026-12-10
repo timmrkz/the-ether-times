@@ -217,7 +217,8 @@ the same one you run on your Mac, see
   file, or `go.mod` or `go.sum`: `make unit`, which on a Mac leaves out
   the race detector, which Linux runs.
 - **build** of `builds.yml`, the build to update to, when the app
-  changed: `make app WERROR=1` on a Mac, which fails on a warning from
+  changed: `make app WERROR=1 BUILD_ARCH=arm64` on an Intel Mac, for
+  Apple silicon, which fails on a warning from
   clang, the linker or the interface build, see No build warnings on
   macOS in [BUILD.md](BUILD.md#no-build-warnings-on-macos).
 
