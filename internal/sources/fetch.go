@@ -1,0 +1,187 @@
+package sources
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"time"
+)
+
+// MaxAnswer is the most of an answer a reader reads. A feed or a forum's
+// latest topics is tens of kilobytes. One that says more is refused
+// unread, not cut short, so half a document is never taken for a whole.
+const MaxAnswer = 4 << 20
+
+// Timeout bounds one request, so a source that never answers holds the
+// collection for no longer than this.
+const Timeout = 30 * time.Second
+
+// maxRedirects is how many times a request may be sent on.
+const maxRedirects = 5
+
+// Client is the client a reader is given in the app: a timeout on every
+// request, and a redirect followed only to https, only a few times, and
+// never to another host when the request carries a key.
+func Client() *http.Client {
+	return &http.Client{Timeout: Timeout, CheckRedirect: checkRedirect}
+}
+
+// keyed marks a request whose caller set headers of its own, a key among
+// them. Go takes Authorization and Cookie off a request sent on to
+// another host, but not a key in a header of an API's own, like
+// x-api-key, so such a request is not sent on to another host at all.
+type keyed struct{}
+
+func checkRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= maxRedirects {
+		return fmt.Errorf("sent on more than %d times", maxRedirects)
+	}
+	if req.URL.Scheme != "https" {
+		return fmt.Errorf("sent on to %s, which is not https", req.URL.Scheme)
+	}
+	if req.Context().Value(keyed{}) != nil && req.URL.Host != via[0].URL.Host {
+		return fmt.Errorf("sent on from %s to %s, which would be given its key", via[0].URL.Host, req.URL.Host)
+	}
+	return nil
+}
+
+// maxValidator is the longest ETag or Last-Modified date that is kept. A
+// real one is tens of bytes. One longer is dropped, so a server cannot
+// make the settings file large, which is written whole on every change.
+const maxValidator = 256
+
+func short(s string) string {
+	if len(s) > maxValidator {
+		return ""
+	}
+	return s
+}
+
+// Validators are what a server said of an answer, so the next request
+// asks only for something newer: its ETag and its Last-Modified date.
+type Validators struct {
+	ETag     string `json:"etag,omitempty"`
+	Modified string `json:"modified,omitempty"`
+}
+
+// ParseValidators reads a cursor written by Validators.Cursor. An empty
+// or unreadable cursor is no validators, so the next request asks for
+// everything, which is what a first collection does anyway.
+func ParseValidators(cursor string) Validators {
+	var v Validators
+	if cursor == "" || json.Unmarshal([]byte(cursor), &v) != nil {
+		return Validators{}
+	}
+	return Validators{ETag: short(v.ETag), Modified: short(v.Modified)}
+}
+
+// Cursor writes the validators as a source's cursor.
+func (v Validators) Cursor() string {
+	if v == (Validators{}) {
+		return ""
+	}
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+// ErrStatus is an answer that was neither the document nor a 304.
+var ErrStatus = errors.New("the source answered with an error")
+
+// Call is one request to a source.
+type Call struct {
+	// Method is GET when empty. A search API is asked with a POST.
+	Method string
+	// Address is where the call goes, https only. It carries no key: a
+	// key goes in Header, so an error that names the address names no key.
+	Address string
+	// Header is set on the request, an API's key for example, and is
+	// never part of an error.
+	Header http.Header
+	// Body is what a POST sends, nil for none.
+	Body []byte
+	// Validators are what the last answer said of itself. A GET sends
+	// them, so a server with nothing newer answers 304 and nothing is
+	// read.
+	Validators Validators
+}
+
+// Answer is what a call gave.
+type Answer struct {
+	// Body is the document, nil when the server said it had nothing newer.
+	Body []byte
+	// Validators are the ones to send next time.
+	Validators Validators
+	// Unchanged is a 304: nothing newer than the validators sent.
+	Unchanged bool
+}
+
+// Fetch makes one call to a source and reads its answer, held to
+// MaxAnswer, https only and with the client's limits. A 304 is an answer
+// that nothing changed.
+func Fetch(ctx context.Context, client *http.Client, c Call) (Answer, error) {
+	u, err := url.Parse(c.Address)
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return Answer{}, fmt.Errorf("%q is not an https address", c.Address)
+	}
+	method := c.Method
+	if method == "" {
+		method = http.MethodGet
+	}
+	var send io.Reader
+	if c.Body != nil {
+		send = bytes.NewReader(c.Body)
+	}
+	if len(c.Header) > 0 {
+		ctx = context.WithValue(ctx, keyed{}, true)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, u.String(), send)
+	if err != nil {
+		return Answer{}, err
+	}
+	for k, vs := range c.Header {
+		for _, val := range vs {
+			req.Header.Add(k, val)
+		}
+	}
+	req.Header.Set("User-Agent", "The Ether Times")
+	v := c.Validators
+	if method == http.MethodGet {
+		if v.ETag != "" {
+			req.Header.Set("If-None-Match", v.ETag)
+		}
+		if v.Modified != "" {
+			req.Header.Set("If-Modified-Since", v.Modified)
+		}
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		// The error names the address, which carries no token: a token
+		// goes in a header, never in an address.
+		return Answer{}, err
+	}
+	defer res.Body.Close()
+	switch {
+	case res.StatusCode == http.StatusNotModified:
+		return Answer{Validators: v, Unchanged: true}, nil
+	case res.StatusCode != http.StatusOK:
+		return Answer{}, fmt.Errorf("%s: %w, %d %s", u.Host, ErrStatus, res.StatusCode, http.StatusText(res.StatusCode))
+	case res.ContentLength > MaxAnswer:
+		return Answer{}, fmt.Errorf("%s answered with %d bytes, more than the %d a source may", u.Host, res.ContentLength, MaxAnswer)
+	}
+	body, err := io.ReadAll(io.LimitReader(res.Body, MaxAnswer+1))
+	if err != nil {
+		return Answer{}, err
+	}
+	if len(body) > MaxAnswer {
+		return Answer{}, fmt.Errorf("%s answered with more than the %d bytes a source may", u.Host, MaxAnswer)
+	}
+	return Answer{
+		Body:       body,
+		Validators: Validators{ETag: short(res.Header.Get("ETag")), Modified: short(res.Header.Get("Last-Modified"))},
+	}, nil
+}
