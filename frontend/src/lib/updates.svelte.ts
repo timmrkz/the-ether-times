@@ -156,18 +156,18 @@ export function standing(
 }
 
 // The dot Updates in the sidebar wears for where things stand, as the
-// classes of app.css's .dot, empty for none. It is the page's mark in the
-// colour the page wears it in, standing still: grey for work, the accent
-// for a build ready, or, on a pull request in conflict, the colour of a
-// warning, and a triangle on the page is a dot that stands still in the
-// triangle's colour. All is well, the check, is no dot: the sidebar only
+// classes of app.css's .dot, empty for none. Work running is the pulse,
+// busy, so it is seen from any page. Otherwise it is the page's mark in
+// the colour the page wears it in, standing still: the accent for a build
+// ready, or, on a pull request in conflict, the colour of a warning, and
+// a triangle on the page is a dot in the triangle's colour. All is well, the check, is no dot: the sidebar only
 // speaks when there is something to look at.
 export function railDot(u: UpdateState | null): string {
   const { mark } = standing(u);
   const warn = conflicted(u) ? " warn" : "";
   switch (mark) {
     case "look":
-      return `off${warn}`;
+      return `busy${warn}`;
     case "new":
       return `ready${warn}`;
     case "warn":

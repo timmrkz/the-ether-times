@@ -3,7 +3,7 @@
   import { api, onAcknowledgements, onUndo, onShowUpdates, onQuit } from "./lib/api";
   import { nav, shell } from "./lib/state.svelte";
   import { railDot, standing, updates } from "./lib/updates.svelte";
-  import { models } from "./lib/downloads.svelte";
+  import { models, settingsDot } from "./lib/downloads.svelte";
   import Icon from "./components/Icon.svelte";
   import Bar from "./components/Bar.svelte";
   import { titleBar } from "./lib/chrome.svelte";
@@ -177,6 +177,7 @@
   // docs/UPDATES.md.
   const update = $derived(updates.shown);
   const updateDot = $derived(railDot(update));
+  const settingsMark = $derived(settingsDot(models.state));
 
   const updateStanding = $derived(standing(update));
   const updateReady = $derived(update?.phase === "ready");
@@ -319,9 +320,14 @@
         class="quiet nav"
         class:current={nav.view.name === "settings"}
         onclick={() => nav.go({ name: "settings" })}
-        title="Settings"
+        title={settingsMark ? "Settings. A model is downloading" : "Settings"}
       >
-        <Icon name="sliders" />
+        <span class="mark">
+          <Icon name="sliders" />
+          <!-- What the Settings page has in hand, marked the way Updates
+               marks its own work: a model downloading, with the pulse. -->
+          {#if settingsMark}<span class="dot {settingsMark}"></span>{/if}
+        </span>
         <span class="label">Settings</span>
       </button>
       <!-- Report a Problem, in a window of its own, one at a time, so a
@@ -347,8 +353,8 @@
         <span class="mark">
           <Icon name="update" />
           <!-- Whatever the Updates page marks, the rail marks too, with a
-               dot in the colour the page wears it in: work on a build in
-               grey, a build ready to relaunch in ink, a pull request in
+               dot in the colour the page wears it in: work on a build
+               with the pulse, a build ready to relaunch in ink, a pull request in
                conflict, a check that failed. Up to date is nothing. -->
           {#if updateDot}<span class="dot {updateDot}"></span>{/if}
         </span>
@@ -584,7 +590,8 @@
     flex: none;
   }
 
-  /* The dot on Updates, in the corner of its icon, whatever its colour. */
+  /* The dot on Settings and on Updates, in the corner of its icon,
+     whatever its colour. */
   .mark .dot {
     position: absolute;
     top: -2px;

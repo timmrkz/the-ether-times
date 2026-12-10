@@ -141,6 +141,14 @@ are not.
   clicking, pressing a key, and listing what matches `:focus-visible`.
 - Between the rail and the screen is `--gap`, and only the side on the
   app's own border is `--edge`.
+- A row of the rail wears a dot in the corner of its icon while its page
+  has work in hand or an outcome waiting, in the colour the page shows it
+  in: the pulse for work running, `.dot.busy` in `app.css`, the accent
+  for something ready, red for a failure. Updates has `railDot`, Settings
+  has `settingsDot`, which pulses while a model downloads and shows
+  nothing else, so work on a page is seen from any page. A
+  failed download is said on the Settings page alone, which clears it
+  when another model is chosen.
 
 ### Against a real window
 
