@@ -12,6 +12,7 @@ const row = (r: Partial<SourceRow>): SourceRow => ({
   health: "good",
   says: "OK",
   why: "",
+  replies: null,
   checked: null,
   items: 0,
   in_briefs: 0,

@@ -50,6 +50,9 @@ type SourceRow struct {
 	// many stories of briefs that went out it was in.
 	Items    int `json:"items"`
 	InBriefs int `json:"in_briefs"`
+	// Replies says whether its replies are let in, null for a kind that
+	// has none, see the spec's X accounts.
+	Replies *bool `json:"replies"`
 	// Cost is what it is on course to cost this month, in millionths of
 	// a dollar, at the rate so far, -1 for a source that costs nothing.
 	Cost int64 `json:"cost"`
@@ -98,6 +101,10 @@ func (s *EtherTimes) row(src istore.Source, c istore.SourceCount, now time.Time)
 	if !src.Checked.IsZero() {
 		at := src.Checked
 		r.Checked = &at
+	}
+	if s.kinds[src.Kind].Replies {
+		on := src.Replies
+		r.Replies = &on
 	}
 	if s.kinds.Paid(src.Kind) {
 		r.Cost = istore.OnCourse(src.SpentIn(now), now)
@@ -186,6 +193,30 @@ func (s *EtherTimes) PutBackSource(id int64) error {
 	return nil
 }
 
+// SetReplies lets a source's replies in, or leaves them out again, from
+// the next collection on. Reposts stay out either way.
+func (s *EtherTimes) SetReplies(id int64, on bool) error {
+	var before, after istore.Source
+	err := s.store.data.Update(func(d *istore.Data) error {
+		i := slices.IndexFunc(d.Sources, func(src *istore.Source) bool { return src.ID == id })
+		if i < 0 {
+			return fmt.Errorf("there is no source %d", id)
+		}
+		if !s.kinds[d.Sources[i].Kind].Replies {
+			return fmt.Errorf("a source of kind %s has no replies", d.Sources[i].Kind)
+		}
+		before = *d.Sources[i]
+		d.Sources[i].Replies = on
+		after = *d.Sources[i]
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	s.logSource(id, &before, &after)
+	return nil
+}
+
 // logSource writes an act on a source in the decision log, what it was
 // before and after, without its health, and gives the line's number, 0
 // when it could not be written.
@@ -198,7 +229,8 @@ func (s *EtherTimes) logSource(id int64, before, after *istore.Source) int64 {
 			Kind    istore.SourceKind  `json:"kind"`
 			Address string             `json:"address"`
 			State   istore.SourceState `json:"state"`
-		}{src.Kind, src.Address, src.State})
+			Replies bool               `json:"replies,omitempty"`
+		}{src.Kind, src.Address, src.State, src.Replies})
 		return b
 	}
 	d, err := s.store.data.Decisions().Append(istore.Decision{Act: istore.ActSource, Source: id, Before: plain(before), After: plain(after)})

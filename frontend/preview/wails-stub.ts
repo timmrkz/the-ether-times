@@ -185,6 +185,7 @@ const srcRow = (id: number, name: string, kind: string, health: string, says: st
   checked: at630(),
   items,
   in_briefs: inBriefs,
+  replies: kind === "X" ? false : (null as boolean | null),
   cost,
 });
 const srcRows = location.search.includes("nosources")
@@ -363,7 +364,7 @@ const Answers = {
                 : text.includes(".")
                   ? "Feed"
                   : "";
-        if (!kind) throw new Error("this names no source the app can read");
+        if (!kind) throw new Error("this names no source. A search is added as search: and its words");
         const row = { ...srcRow(Math.max(0, ...srcRows.map((r) => r.id)) + 1, text, kind, "new", "Not collected yet", 0, 0, kind === "X" || kind === "Search" ? 0 : -1), checked: null as unknown as string };
         srcRows.push(row);
         return { ...row };
@@ -373,6 +374,12 @@ const Answers = {
         if (i < 0) throw new Error(`there is no source ${args[0]}`);
         srcRemoved.set(srcRows[i].id, { row: srcRows[i], at: i });
         srcRows.splice(i, 1);
+        return null;
+      }
+      case "SetReplies": {
+        const r = srcRows.find((o) => o.id === args[0]);
+        if (!r || r.replies === null) throw new Error(`there is no account ${args[0]}`);
+        r.replies = Boolean(args[1]);
         return null;
       }
       case "PutBackSource": {

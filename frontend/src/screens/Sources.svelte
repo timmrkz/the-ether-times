@@ -96,6 +96,16 @@
       .finally(() => (gone = gone.filter((g) => g.row.id !== id)));
   }
 
+  // An X account's replies let in or left out again, shown at once.
+  function toggleReplies(r: SourceRow) {
+    const on = !r.replies;
+    r.replies = on;
+    api.setReplies(r.id, on).catch((e) => {
+      r.replies = !on;
+      problem = errorText(e);
+    });
+  }
+
   const names: [Tab, string][] = [
     ["all", "All"],
     ["suggested", "Suggested"],
@@ -178,6 +188,16 @@
                   <td class="n num">{r.in_briefs}</td>
                   <td class="n num" class:faint={r.cost < 0}>{dollars(r.cost)}</td>
                   <td class="act">
+                    {#if r.replies !== null}
+                      <button
+                        class="replies"
+                        class:on={r.replies}
+                        class:shown={r.replies}
+                        aria-pressed={r.replies}
+                        title={r.replies ? "Replies are let in. Reposts stay out" : "Let this account's replies in. Reposts stay out"}
+                        onclick={() => toggleReplies(r)}>Replies</button
+                      >
+                    {/if}
                     <button class="quiet danger bin" title="Remove the source. Collections leave it out" aria-label="Remove {r.name}" onclick={() => remove(r)}>
                       <Icon name="trash" />
                     </button>
@@ -376,12 +396,19 @@
     color: var(--faint);
   }
 
-  /* The trash can only shows on the row the pointer is on, or that has
-     the keyboard, so the list is not a column of marks. */
+  /* The row's own controls, Replies on an X account and the trash can,
+     only show on the row the pointer is on, or that has the keyboard, so
+     the list is not a column of marks. Replies let in stays, since it is
+     a state of the account. */
   .act {
-    width: var(--control-h);
+    width: 1%;
     /* As far from the right as from the top and the foot. */
     padding: 0 5px 0 0;
+    text-align: right;
+  }
+
+  .act button + button {
+    margin-left: 4px;
   }
 
   .act button {
@@ -389,7 +416,8 @@
   }
 
   tr:hover .act button,
-  .act button:focus-visible {
+  .act button:focus-visible,
+  .act button.shown {
     visibility: visible;
   }
 

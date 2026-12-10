@@ -30,7 +30,7 @@ func Readers(client *http.Client) Kinds {
 		store.KindForum: {Name: "Forum", Reader: forum.Reader{Client: client}, Probe: forum.Probe, Title: forum.Title},
 		store.KindGitHub: {Name: "GitHub", Reader: github.Reader{Client: client}, Key: keys.GitHub,
 			Recognise: github.Recognise, Title: github.Title},
-		store.KindX: {Name: "X", Reader: x.Reader{Client: client}, Key: keys.X, Paid: store.PaidX, Recognise: x.Recognise},
+		store.KindX: {Name: "X", Reader: x.Reader{Client: client}, Key: keys.X, Paid: store.PaidX, Recognise: x.Recognise, Replies: true},
 		store.KindFarcaster: {Name: "Farcaster", Reader: farcaster.Reader{Client: client}, Key: keys.Neynar,
 			Recognise: farcaster.Recognise, Title: farcaster.Title},
 		store.KindExa: {Name: "Search", Reader: exa.Reader{Client: client}, Key: keys.Exa, Paid: store.PaidExa, Recognise: exa.Recognise},
@@ -41,7 +41,7 @@ func Readers(client *http.Client) Kinds {
 type Kinds map[store.SourceKind]Kind
 
 // ErrNotASource is text that names no source the app can read.
-var ErrNotASource = errors.New("this names no source the app can read")
+var ErrNotASource = errors.New("this names no source. A search is added as search: and its words")
 
 // Recognise reads what Tim typed or pasted to add a source: whatever a
 // kind's Recognise knows, an X account, a Farcaster channel, a

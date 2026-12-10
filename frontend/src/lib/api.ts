@@ -329,6 +329,7 @@ export const api = {
   addSource: (text: string) => call<SourceRow>("AddSource", text),
   removeSource: (id: number) => call<void>("RemoveSource", id),
   putBackSource: (id: number) => call<void>("PutBackSource", id),
+  setReplies: (id: number, on: boolean) => call<void>("SetReplies", id, on),
   // The question Cmd+Q asked, taken away, see quit.go.
   stayOpen: () => call<void>("StayOpen"),
   openCommit: () => call<void>("OpenCommit"),
@@ -657,6 +658,8 @@ export interface SourceRow {
   // Items in the last 30 days, and stories of briefs that went out.
   items: number;
   in_briefs: number;
+  // Whether its replies are let in, null for a kind that has none.
+  replies: boolean | null;
   // What this month is on course to cost, -1 for a source that costs
   // nothing.
   cost: number;

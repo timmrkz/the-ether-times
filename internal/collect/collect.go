@@ -53,6 +53,9 @@ type Kind struct {
 	Probe func(ctx context.Context, client *http.Client, link string) (string, error)
 	// Title names a source of this kind in Sources, its address when nil.
 	Title func(address string) string
+	// Replies says a source of this kind can let its replies in, see
+	// store.Source.Replies.
+	Replies bool
 }
 
 // Keys gives an API key, keys.Keys in the app.

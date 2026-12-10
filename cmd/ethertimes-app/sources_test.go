@@ -109,3 +109,34 @@ func TestSourcesSaysWhatTheMonthIsOnCourseFor(t *testing.T) {
 		t.Fatalf("with nothing spent Sources says %+v", page)
 	}
 }
+
+// An X account's replies are let in from Sources and left out again,
+// each a line in the log. A kind without replies has no such switch.
+func TestAnXAccountLetsItsRepliesIn(t *testing.T) {
+	s := sourcesApp()
+	acct, err := s.AddSource("@a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo, err := s.AddSource("github.com/ethereum/pm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if acct.Replies == nil || *acct.Replies || repo.Replies != nil {
+		t.Fatalf("replies of the account %v, of the repository %v", acct.Replies, repo.Replies)
+	}
+	if err := s.SetReplies(acct.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	page, _ := s.Sources()
+	if r := page.Sources[0].Replies; r == nil || !*r {
+		t.Fatalf("after letting them in, replies are %v", r)
+	}
+	if err := s.SetReplies(repo.ID, true); err == nil {
+		t.Fatal("a repository let its replies in")
+	}
+	decisions, _ := s.store.data.Decisions().All()
+	if last := decisions[len(decisions)-1]; string(last.After) != `{"kind":"x","address":"@a","state":"active","replies":true}` {
+		t.Fatalf("the log ends %s", last.After)
+	}
+}
