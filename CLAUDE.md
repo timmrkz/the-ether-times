@@ -571,8 +571,11 @@ messages, pull request text, code comments and chat replies.
   the column. A list wider than the room on that side, like the fonts, each
   drawn in its own face, hangs on the left edge and grows into the
   workspace, because a list pushed back from the edge of the app lines up
-  with nothing. A list long enough to search has a search field over its
-  rows, from the same file, never a second list of its own.
+  with nothing. A list that belongs to a whole pane, like the sources
+  of a story, hangs under the pane's head instead, exactly as wide as
+  the pane's text, `under` in `Pick.svelte`. A list long enough to
+  search has a search field over its rows, from the same file, never a
+  second list of its own.
 - **A menu's rows run from edge to edge.** Whatever a person picks from,
   a list, a menu, the rows of a pop-up, the highlight of the first row
   starts at the top edge of the panel or the line over it, and the
