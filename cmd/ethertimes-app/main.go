@@ -24,6 +24,7 @@ import (
 
 	"ethertimes/engine"
 	"ethertimes/engine/runlog"
+	"ethertimes/internal/collect"
 	"ethertimes/notices"
 	"ethertimes/updates"
 )
@@ -206,7 +207,11 @@ func main() {
 	go svc.keeping.run(st)
 	svc.keeping.ask()
 	svc.updates.start()
-	// The app collects once as it starts, see the spec's Collect.
+	// The app collects once as it starts, see the spec's Collect, the
+	// first time from the sources the spec names, see collect.Starting.
+	if err := collect.AddStarting(st.data, st.data.Now()); err != nil {
+		theLog.line(zerolog.ErrorLevel, "collect").Err(err).Msg("the starting sources could not be added")
+	}
 	svc.collecting.start()
 	err = app.Run()
 	quit()

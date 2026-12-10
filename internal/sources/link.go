@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"net/mail"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -17,7 +18,10 @@ const MaxLink = 2048
 // it was read from, when it leads to a page on the web, http or https,
 // with a host and no user in it, of at most MaxLink bytes. Anything else,
 // javascript:, data:, a file or a link too long, is no page. Every kind
-// of source keeps an item's link through it.
+// of source keeps an item's link through it, so it is where links are
+// normalised, see the spec's Items: tracking parameters are dropped and
+// a mirror is named by its one domain, so two items that share a page
+// say the same link.
 func Page(base *url.URL, link string) (string, bool) {
 	link = strings.TrimSpace(link)
 	if link == "" || len(link) > MaxLink {
@@ -33,11 +37,56 @@ func Page(base *url.URL, link string) (string, bool) {
 	if (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil {
 		return "", false
 	}
+	normalise(u)
 	out := u.String()
 	if len(out) > MaxLink {
 		return "", false
 	}
 	return out, true
+}
+
+// mirrors are the other names of a site, by the name it goes by.
+var mirrors = map[string]string{
+	"twitter.com":        "x.com",
+	"www.twitter.com":    "x.com",
+	"mobile.twitter.com": "x.com",
+	"www.x.com":          "x.com",
+	"mobile.x.com":       "x.com",
+	"warpcast.com":       "farcaster.xyz",
+	"www.warpcast.com":   "farcaster.xyz",
+	"www.github.com":     "github.com",
+}
+
+// tracking are the parameters that only say who shared a link or how it
+// was found, on any site, and xTracking the ones X adds to a post.
+var (
+	tracking  = []string{"fbclid", "gclid", "dclid", "mc_cid", "mc_eid", "igshid", "ref_src", "ref_url", "_hsenc", "_hsmi", "mkt_tok"}
+	xTracking = []string{"s", "t", "ref"}
+)
+
+// normalise names u's site by its one domain and drops the parameters
+// that track who followed it.
+func normalise(u *url.URL) {
+	host := strings.ToLower(u.Host)
+	if to, ok := mirrors[host]; ok {
+		host = to
+	}
+	u.Host = host
+	if u.RawQuery == "" {
+		return
+	}
+	q, dropped := u.Query(), false
+	for name := range q {
+		lower := strings.ToLower(name)
+		if strings.HasPrefix(lower, "utm_") || slices.Contains(tracking, lower) || (host == "x.com" && slices.Contains(xTracking, lower)) {
+			q.Del(name)
+			dropped = true
+		}
+	}
+	// A query with nothing to drop is left as it was written.
+	if dropped {
+		u.RawQuery = q.Encode()
+	}
 }
 
 // ItemID is the ID of an item: its kind and a hash of what the source

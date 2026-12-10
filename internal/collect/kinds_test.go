@@ -7,6 +7,9 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/spf13/afero"
 
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
@@ -127,6 +130,42 @@ func FuzzFeedOf(f *testing.F) {
 	f.Fuzz(func(t *testing.T, page []byte) {
 		if got := FeedOf(page, base); got != "" && (!strings.HasPrefix(got, "https://") || len(got) > sources.MaxLink) {
 			t.Fatalf("feed %q", got)
+		}
+	})
+}
+
+// The starting sources are added once, each as Sources would add it when
+// typed, and one removed does not come back.
+func TestTheStartingSourcesAreAddedOnce(t *testing.T) {
+	for _, src := range Starting {
+		if src.Kind == store.KindForum || src.Kind == store.KindFeed {
+			continue
+		}
+		if got, err := Recognise(src.Address); err != nil || got.Kind != src.Kind || got.Address != src.Address {
+			t.Errorf("%s is recognised as %+v, %v", src.Address, got, err)
+		}
+	}
+	st, err := store.Open(afero.NewMemMapFs(), "/app", time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	if err := AddStarting(st, at); err != nil {
+		t.Fatal(err)
+	}
+	err = st.Update(func(d *store.Data) error {
+		d.Sources = d.Sources[1:]
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := AddStarting(st, at); err != nil {
+		t.Fatal(err)
+	}
+	st.Read(func(d *store.Data) {
+		if len(d.Sources) != len(Starting)-1 || d.Sources[0].Address != Starting[1].Address || !d.Sources[0].Added.Equal(at) || d.Sources[0].State != store.Active {
+			t.Fatalf("after adding twice the sources are %+v", d.Sources)
 		}
 	})
 }

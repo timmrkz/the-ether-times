@@ -59,6 +59,9 @@ type Data struct {
 	SpeechModel string `json:"speech_model,omitempty"`
 	// LastID is the last id handed out, see NewID.
 	LastID int64 `json:"last_id"`
+	// Started says the starting sources were added, once, so one Tim
+	// removed does not come back, see collect.AddStarting.
+	Started bool `json:"started,omitempty"`
 }
 
 // SettingValue is a setting Tim changed, and when.
