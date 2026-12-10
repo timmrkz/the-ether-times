@@ -219,6 +219,7 @@ func (s *Store) readBrief(id string) (Brief, error) {
 	}
 	b.fill()
 	b.ID = id
+	s.keepIndex(&b)
 	return b, nil
 }
 
@@ -231,6 +232,11 @@ func (s *Store) NewBrief(at, from time.Time) (Brief, error) {
 	if err != nil {
 		return Brief{}, err
 	}
+	return s.newBrief(ids, at, from)
+}
+
+// newBrief is NewBrief with the lock held and the briefs there are.
+func (s *Store) newBrief(ids []string, at, from time.Time) (Brief, error) {
 	day := at.In(berlin).Format("2006-01-02")
 	id := day
 	for n := 2; slices.Contains(ids, id); n++ {
@@ -274,5 +280,160 @@ func (s *Store) writeBrief(b Brief) error {
 	if err := s.files.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	return write(s.files, path, b)
+	if err := write(s.files, path, b); err != nil {
+		return err
+	}
+	s.keepIndex(&b)
+	return nil
+}
+
+// briefIndex is what the counts read of a brief: who gave each item and
+// when, and the items of each story it sent. It is a few bytes an item,
+// where the brief holds every text.
+type briefIndex struct {
+	items []itemRef
+	// sent are the items of each story in a brief that went out.
+	sent [][]string
+}
+
+type itemRef struct {
+	id     string
+	source int64
+	at     time.Time
+}
+
+// keepIndex keeps b's index, with the briefs lock held.
+func (s *Store) keepIndex(b *Brief) {
+	x := &briefIndex{items: make([]itemRef, 0, len(b.Items))}
+	for _, it := range b.Items {
+		x.items = append(x.items, itemRef{it.ID, it.Source, it.At})
+	}
+	if b.Link != "" {
+		inBrief := make(map[string]bool, len(b.Order))
+		for _, id := range b.Order {
+			inBrief[id] = true
+		}
+		for _, st := range b.Stories {
+			if inBrief[st.ID] {
+				x.sent = append(x.sent, slices.Clone(st.Items))
+			}
+		}
+	}
+	if s.index == nil {
+		s.index = map[string]*briefIndex{}
+	}
+	s.index[b.ID] = x
+}
+
+// Sent says the brief has started going out, or is out: from then on it
+// takes no more items.
+func (b *Brief) Sent() bool { return b.Step != "" || b.Post != "" || b.Link != "" }
+
+// FirstWindow is how far back the first brief there is reaches.
+const FirstWindow = 24 * time.Hour
+
+// OpenBrief is the brief a collection at now adds to: the newest that
+// has not started going out, or else a new one, whose window starts
+// where the last one's ended, or FirstWindow before now for the first.
+func (s *Store) OpenBrief(now time.Time) (Brief, error) {
+	s.briefs.Lock()
+	defer s.briefs.Unlock()
+	ids, err := s.briefIDs()
+	if err != nil {
+		return Brief{}, err
+	}
+	from := now.Add(-FirstWindow)
+	if len(ids) > 0 {
+		last, err := s.readBrief(ids[len(ids)-1])
+		if err != nil {
+			return Brief{}, err
+		}
+		if !last.Sent() {
+			return last, nil
+		}
+		if last.Window.To.Before(now) {
+			from = last.Window.To
+		}
+	}
+	return s.newBrief(ids, now, from)
+}
+
+// briefsSince hands fn the index of every brief of a day from the day
+// of since on, in Berlin, oldest first, reading a brief only the first
+// time.
+func (s *Store) briefsSince(since time.Time, fn func(x *briefIndex)) error {
+	s.briefs.Lock()
+	defer s.briefs.Unlock()
+	ids, err := s.briefIDs()
+	if err != nil {
+		return err
+	}
+	day := since.In(berlin).Format("2006-01-02")
+	for _, id := range ids {
+		if id[:10] < day {
+			continue
+		}
+		x, ok := s.index[id]
+		if !ok {
+			if _, err := s.readBrief(id); err != nil {
+				return err
+			}
+			x = s.index[id]
+		}
+		fn(x)
+	}
+	return nil
+}
+
+// ItemIDs is the ID of every item of the briefs from the day of since on,
+// so a collection drops what it saw before.
+func (s *Store) ItemIDs(since time.Time) (map[string]bool, error) {
+	seen := map[string]bool{}
+	err := s.briefsSince(since, func(x *briefIndex) {
+		for _, it := range x.items {
+			seen[it.id] = true
+		}
+	})
+	return seen, err
+}
+
+// SourceCount is what one source gave in a stretch of time, as Sources
+// shows it.
+type SourceCount struct {
+	// Items is how many items it gave.
+	Items int `json:"items"`
+	// InBriefs is how many stories of briefs that went out had an item
+	// of it.
+	InBriefs int `json:"in_briefs"`
+}
+
+// SourceCounts counts, for every source, the items of the briefs from the
+// day of since on, and the stories of those that went out.
+func (s *Store) SourceCounts(since time.Time) (map[int64]SourceCount, error) {
+	counts := map[int64]SourceCount{}
+	err := s.briefsSince(since, func(x *briefIndex) {
+		from := make(map[string]int64, len(x.items))
+		for _, it := range x.items {
+			if it.at.Before(since) {
+				continue
+			}
+			from[it.id] = it.source
+			c := counts[it.source]
+			c.Items++
+			counts[it.source] = c
+		}
+		for _, story := range x.sent {
+			// A story with two items of one source counts once for it.
+			once := map[int64]bool{}
+			for _, id := range story {
+				if src, ok := from[id]; ok && !once[src] {
+					once[src] = true
+					c := counts[src]
+					c.InBriefs++
+					counts[src] = c
+				}
+			}
+		}
+	})
+	return counts, err
 }

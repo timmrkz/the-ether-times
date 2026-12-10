@@ -395,3 +395,186 @@ func TestASettingIsCheckedBeforeItIsKept(t *testing.T) {
 		t.Error("a value equal to the default was kept as a change")
 	}
 }
+
+// A collection adds to the brief that has not gone out, and once it has,
+// starts the next where it ended.
+func TestTheOpenBriefIsTheOneNotSentYet(t *testing.T) {
+	s, _, c := open(t)
+	first, err := s.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !first.Window.From.Equal(c.now().Add(-FirstWindow)) {
+		t.Errorf("the first brief's window starts %v", first.Window.From)
+	}
+	again, _ := s.OpenBrief(c.now().Add(time.Hour))
+	if again.ID != first.ID {
+		t.Errorf("a second collection opened %s, want %s again", again.ID, first.ID)
+	}
+	end := c.now().Add(2 * time.Hour)
+	_ = s.UpdateBrief(first.ID, func(b *Brief) error { b.Window.To = end; b.Link = "https://paragraph.com/@x/1"; return nil })
+	next, err := s.OpenBrief(c.now().Add(20 * time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next.ID == first.ID || !next.Window.From.Equal(end) {
+		t.Errorf("after it went out: %s from %v, want a new brief from %v", next.ID, next.Window.From, end)
+	}
+}
+
+// What Sources counts: the items of each source in the stretch, and the
+// stories of briefs that went out, once a story for each source.
+func TestSourceCounts(t *testing.T) {
+	s, _, c := open(t)
+	b, _ := s.OpenBrief(c.now())
+	at := c.now()
+	_ = s.UpdateBrief(b.ID, func(b *Brief) error {
+		b.Items = []Item{{ID: "a", Source: 1, At: at}, {ID: "b", Source: 1, At: at}, {ID: "c", Source: 2, At: at}, {ID: "d", Source: 3, At: at}}
+		b.Stories = []Story{{ID: "s1", Items: []string{"a", "b", "c"}}, {ID: "s2", Items: []string{"d"}}}
+		b.Order = []string{"s1"}
+		return nil
+	})
+	counts, err := s.SourceCounts(at.Add(-time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if counts[1] != (SourceCount{Items: 2}) || counts[3] != (SourceCount{Items: 1}) {
+		t.Errorf("before it went out %+v: want items and no stories in briefs", counts)
+	}
+	_ = s.UpdateBrief(b.ID, func(b *Brief) error { b.Link = "https://paragraph.com/@x/1"; return nil })
+	counts, _ = s.SourceCounts(at.Add(-time.Hour))
+	if counts[1] != (SourceCount{Items: 2, InBriefs: 1}) || counts[2] != (SourceCount{Items: 1, InBriefs: 1}) || counts[3].InBriefs != 0 {
+		t.Errorf("after %+v: want one story for 1 and 2, none for 3, which was left out", counts)
+	}
+	ids, _ := s.ItemIDs(at.Add(-time.Hour))
+	if len(ids) != 4 || !ids["d"] {
+		t.Errorf("item IDs %v", ids)
+	}
+}
+
+func TestASourcesHealth(t *testing.T) {
+	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	src := Source{Added: now.Add(-30 * 24 * time.Hour)}
+	if state, _, _ := src.HealthAt(now); state != HealthNew {
+		t.Errorf("never collected: %s", state)
+	}
+	for i := range 12 {
+		c := Collection{At: now.Add(time.Duration(i-12) * time.Hour), Found: 1}
+		if i >= 9 {
+			c.Error, c.Found = "500", 0
+		}
+		src.Collected(c)
+	}
+	if len(src.Health) != KeptCollections {
+		t.Errorf("%d collections kept, want %d", len(src.Health), KeptCollections)
+	}
+	if state, words, why := src.HealthAt(now); state != HealthFailed || words != "Failed 3 of last 10" || why != "500" {
+		t.Errorf("%s, %q, %q", state, words, why)
+	}
+	src.Collected(Collection{At: now})
+	// One failure says so at once, with what it said.
+	src.Collected(Collection{At: now, Error: "402 Payment Required"})
+	if state, words, why := src.HealthAt(now); state != HealthFailed || words != "Failed 4 of last 10" || why != "402 Payment Required" {
+		t.Errorf("after one failure: %s, %q, %q", state, words, why)
+	}
+	// Waiting for a key is no failure of its own.
+	src.Collected(Collection{At: now, Skipped: "No key in Settings"})
+	if state, words, _ := src.HealthAt(now); state != HealthWaiting || words != "No key in Settings" {
+		t.Errorf("without its key: %s, %q", state, words)
+	}
+	src.Collected(Collection{At: now})
+	if state, words, _ := src.HealthAt(now); state != HealthGood || words != "OK" {
+		t.Errorf("after a good one: %s, %q", state, words)
+	}
+	if state, words, _ := src.HealthAt(now.Add(15 * 24 * time.Hour)); state != HealthEmpty || words != "Empty for 15 days" {
+		t.Errorf("quiet: %s, %q", state, words)
+	}
+	src.Collected(Collection{At: now, Cost: 5000})
+	src.Collected(Collection{At: now, Cost: 5000})
+	if src.SpentIn(now) != 10000 || src.SpentIn(now.AddDate(0, 1, 0)) != 0 {
+		t.Errorf("spent %+v", src.Spent)
+	}
+}
+
+// What was spent so far this month comes to, by its end, what the days
+// gone in Berlin say: half the month gone is twice as much. In its
+// first hour the month is on course for only what it spent.
+func TestTheMonthIsOnCourseForItsRate(t *testing.T) {
+	berlinAt := func(day, hour int) time.Time { return time.Date(2026, 12, day, hour, 0, 0, 0, berlin) }
+	cases := []struct {
+		at          time.Time
+		spent, want int64
+	}{
+		{berlinAt(15, 0), 14 * Micros, 31 * Micros},
+		{berlinAt(1, 0).Add(30 * time.Minute), 3 * Micros, 3 * Micros},
+		{berlinAt(15, 0), 0, 0},
+	}
+	for _, c := range cases {
+		if got := OnCourse(c.spent, c.at); got != c.want {
+			t.Errorf("%d spent by %s is on course for %d, want %d", c.spent, c.at, got, c.want)
+		}
+	}
+}
+
+// What Sources asks of the briefs each time it is read, over 30 briefs of
+// 500 items each, in memory: the counts of the last 30 days.
+func BenchmarkSourceCounts(b *testing.B) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	s, err := Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
+	if err != nil {
+		b.Fatal(err)
+	}
+	for day := range 30 {
+		at := now.AddDate(0, 0, -day)
+		br, err := s.NewBrief(at, at.Add(-24*time.Hour))
+		if err != nil {
+			b.Fatal(err)
+		}
+		err = s.UpdateBrief(br.ID, func(br *Brief) error {
+			for i := range 500 {
+				br.Items = append(br.Items, Item{ID: fmt.Sprintf("%d-%d", day, i), Source: int64(i % 80), At: at, Title: "A title of a post", Text: strings.Repeat("words ", 200)})
+			}
+			return nil
+		})
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+	for b.Loop() {
+		if _, err := s.SourceCounts(now.AddDate(0, 0, -30)); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+// A removed source is neither listed nor read, and put back it is where
+// it was, in the state it had. What needs a look is counted once, by
+// the one rule Sources and Today share.
+func TestRemovedSourcesAndTheTally(t *testing.T) {
+	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	d := &Data{Sources: []*Source{
+		{ID: 1, State: Active, Added: now},
+		{ID: 2, State: Probation, Added: now},
+		{ID: 3, State: Suggested, Added: now},
+		{ID: 4, State: Active, Added: now, Errors: 1, Health: []Collection{{At: now, Error: "500"}}},
+		{ID: 5, State: Active, Added: now, Health: []Collection{{At: now, Skipped: "No key in Settings"}}},
+		{ID: 6, State: Active, Added: now.Add(-20 * 24 * time.Hour), Health: []Collection{{At: now}}},
+	}}
+	d.Sources[0].Collected(Collection{At: now, Found: 1})
+	if _, err := d.RemoveSource(2); err != nil {
+		t.Fatal(err)
+	}
+	if src := d.Source(2); src.State != Removed || src.Due() || src.NeedsLook(now) || len(d.Listed()) != 5 {
+		t.Fatalf("removed: %+v, listed %d", src, len(d.Listed()))
+	}
+	want := Tally{Listed: 5, Read: 4, Healthy: 1, Failing: 1, Empty: 1, Waiting: 1, Look: 3, Suggested: 1}
+	if got := d.Tally(now); got != want {
+		t.Fatalf("tally %+v, want %+v", got, want)
+	}
+	if src, err := d.PutBackSource(2); err != nil || src.State != Probation || d.Sources[1].ID != 2 {
+		t.Fatalf("put back: %+v, %v", src, err)
+	}
+	if _, err := d.PutBackSource(2); err == nil {
+		t.Fatal("a source was put back twice")
+	}
+}

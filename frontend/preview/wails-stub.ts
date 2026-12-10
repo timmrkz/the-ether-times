@@ -11,6 +11,7 @@
 //   ?downloads  a download of each kind running
 //   ?pictures=N a report that starts with N pictures attached
 //   ?deaf       a microphone that hears nothing
+//   ?nosources  no sources added yet
 // and those of the updates, see below.
 import noticeList from "../../notices/notices.json";
 
@@ -164,6 +165,81 @@ const settings = { llmModel: "", asrModel: "" };
 // The app's log, see applog.go.
 const appLog = { path: "/Users/tim/Library/Application Support/The Ether Times/logs/app.log", files: 1, bytes: 48213, lines: 412, toasts: [] as unknown[] };
 
+// The sources and the collection, see sources.go and collecting.go. The
+// rows are the mockup's. A collection reads one source every quarter of
+// a second, and a Stop is heard at the next one, the way a source being
+// read is dropped.
+const at630 = () => {
+  const d = new Date();
+  d.setHours(6, 30, 0, 0);
+  return d.toISOString();
+};
+const srcRow = (id: number, name: string, kind: string, health: string, says: string, items: number, inBriefs: number, cost: number) => ({
+  id,
+  name,
+  kind,
+  address: name,
+  state: "active",
+  health,
+  says,
+  look: health === "bad" || health === "warn",
+  why: health === "bad" ? "forum.example-gov.org: the source answered with an error, 502 Bad Gateway" : "",
+  checked: at630(),
+  items,
+  in_briefs: inBriefs,
+  replies: kind === "X" ? false : (null as boolean | null),
+  cost,
+});
+const srcRows = location.search.includes("nosources")
+  ? []
+  : [
+      srcRow(1, "@example_client", "X", "good", "OK", 126, 9, 630_000),
+      srcRow(2, "ethresear.ch", "Forum", "good", "OK", 58, 3, -1),
+      srcRow(3, "ethereum/pm", "GitHub", "good", "OK", 31, 4, -1),
+      srcRow(4, "Exa news scout", "Search", "good", "OK", 140, 3, 2_200_000),
+      srcRow(5, "@example_l2", "X", "good", "OK", 204, 4, 1_020_000),
+      srcRow(6, "Ethereum Magicians", "Forum", "good", "OK", 92, 2, -1),
+      srcRow(7, "EF blog", "Feed", "good", "OK", 4, 2, -1),
+      srcRow(8, "forum.example-gov.org", "Forum", "bad", "Failed 3 of last 10", 0, 0, -1),
+      srcRow(9, "Farcaster ethereum channel", "Farcaster", "good", "OK", 480, 1, -1),
+      srcRow(10, "@example_defi", "X", "good", "OK", 345, 0, 1_730_000),
+      srcRow(11, "example-client.dev/blog", "Feed", "warn", "Empty for 14 days", 0, 0, -1),
+    ];
+const srcRemoved = new Map<number, { row: (typeof srcRows)[number]; at: number }>();
+const sourcesNow = () => ({
+  spent: 13_400_000,
+  budget: 50_000_000,
+  on_course: 46_000_000,
+  read: srcRows.length,
+  healthy: srcRows.filter((r) => r.health === "good").length,
+  failing: srcRows.filter((r) => r.health === "bad").length,
+  empty: srcRows.filter((r) => r.health === "warn").length,
+  look: srcRows.filter((r) => r.look).length,
+  suggested: 0,
+  sources: srcRows.map((r) => ({ ...r })),
+});
+const colListeners = new Set<(ev: unknown) => void>();
+let col: any = { running: false, stopping: false, done: 0, total: 0, found: 0, last: srcRows.length ? { at: at630(), sources: srcRows.length, found: 12, failed: 1, stopped: false, error: "" } : null };
+const colSend = () => colListeners.forEach((fn) => fn({ data: { ...col } }));
+let colTimer: ReturnType<typeof setInterval> | undefined;
+function colStart() {
+  if (col.running) return { ...col };
+  col = { running: true, stopping: false, done: 0, total: srcRows.length, found: 0, last: col.last };
+  colSend();
+  colTimer = setInterval(() => {
+    if (col.stopping || col.done >= col.total) {
+      clearInterval(colTimer);
+      col = { running: false, stopping: false, done: 0, total: 0, found: 0, last: { at: new Date().toISOString(), sources: col.done, found: col.found, failed: 0, stopped: col.stopping, error: "" } };
+    } else {
+      const r = srcRows[col.done];
+      r.checked = new Date().toISOString();
+      col = { ...col, done: col.done + 1, found: col.found + (r.health === "good" ? 2 : 0) };
+    }
+    colSend();
+  }, 250);
+  return { ...col };
+}
+
 const Answers = {
   ByName(method: string, ...args: unknown[]): unknown {
     switch (method) {
@@ -267,6 +343,56 @@ const Answers = {
       case "RestartToUpdate":
         (window as any).__restarted = true;
         return null;
+      case "Collect":
+        return colStart();
+      case "StopCollecting":
+        if (col.running) col = { ...col, stopping: true };
+        colSend();
+        return { ...col };
+      case "Collection":
+        return { ...col };
+      case "Sources":
+        return sourcesNow();
+      case "AddSource": {
+        const text = String(args[0]).trim();
+        if (srcRows.some((r) => r.name.toLowerCase() === text.toLowerCase())) throw new Error(`${text}: this source is there already`);
+        if (/^https?:\/\/[^/]*example\.com/.test(text)) throw new Error("there is no feed and no forum at this link");
+        const kind = text.startsWith("@")
+          ? "X"
+          : text.startsWith("/")
+            ? "Farcaster"
+            : /^(https?:\/\/)?github\.com\//.test(text)
+              ? "GitHub"
+              : /^(search|tweets):/i.test(text)
+                ? "Search"
+                : text.includes(".")
+                  ? "Feed"
+                  : "";
+        if (!kind) throw new Error("this names no source. A search is added as search: and its words");
+        const row = { ...srcRow(Math.max(0, ...srcRows.map((r) => r.id)) + 1, text, kind, "new", "Not collected yet", 0, 0, kind === "X" || kind === "Search" ? 0 : -1), checked: null as unknown as string };
+        srcRows.push(row);
+        return { ...row };
+      }
+      case "RemoveSource": {
+        const i = srcRows.findIndex((r) => r.id === args[0]);
+        if (i < 0) throw new Error(`there is no source ${args[0]}`);
+        srcRemoved.set(srcRows[i].id, { row: srcRows[i], at: i });
+        srcRows.splice(i, 1);
+        return null;
+      }
+      case "SetReplies": {
+        const r = srcRows.find((o) => o.id === args[0]);
+        if (!r || r.replies === null) throw new Error(`there is no account ${args[0]}`);
+        r.replies = Boolean(args[1]);
+        return null;
+      }
+      case "PutBackSource": {
+        const g = srcRemoved.get(args[0] as number);
+        if (!g) throw new Error(`there is no source ${args[0]} to put back`);
+        srcRemoved.delete(g.row.id);
+        srcRows.splice(Math.min(g.at, srcRows.length), 0, g.row);
+        return null;
+      }
       case "StayOpen":
         (window as any).__stayed = ((window as any).__stayed ?? 0) + 1;
         return null;
@@ -597,6 +723,10 @@ export const Events = {
     if (name === "models") {
       modelsListeners.add(fn);
       return () => modelsListeners.delete(fn);
+    }
+    if (name === "collecting") {
+      colListeners.add(fn);
+      return () => colListeners.delete(fn);
     }
     if (name === "updates") {
       updListeners.add(fn);

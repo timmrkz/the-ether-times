@@ -24,6 +24,8 @@ import (
 
 	"ethertimes/engine"
 	"ethertimes/engine/runlog"
+	"ethertimes/internal/collect"
+	"ethertimes/internal/sources"
 	"ethertimes/notices"
 	"ethertimes/updates"
 )
@@ -97,6 +99,10 @@ func main() {
 	// once a server the last run left behind is stopped, below.
 	st.changed = svc.keeping.ask
 	svc.newReport()
+	// The kinds of source, and the collection that reads them with the
+	// keys of the app, made once, see collecting.go.
+	svc.kinds = collect.Readers(sources.Client())
+	svc.collecting.collector = &collect.Collector{Store: st.data, Keys: st.keys, Kinds: svc.kinds}
 	// What the Go side tells the window goes through Wails' events, once
 	// the app is made, see events.go.
 	svc.tellWindow(emitterFunc(func(name string, data ...any) bool {
@@ -203,6 +209,13 @@ func main() {
 	go svc.keeping.run(st)
 	svc.keeping.ask()
 	svc.updates.start()
+	// The app collects as it starts, see the spec's Collect, unless it
+	// collected within the hour, see collect.DueAtStart. The first time
+	// it reads the sources the spec names, see collect.Starting.
+	if err := collect.AddStarting(st.data, st.data.Now()); err != nil {
+		theLog.line(zerolog.ErrorLevel, "collect").Err(err).Msg("the starting sources could not be added")
+	}
+	svc.collecting.atStart(st.data)
 	err = app.Run()
 	quit()
 	if err != nil {
@@ -265,6 +278,10 @@ type EtherTimes struct {
 	installLanguage func(m *engine.Machine, ctx context.Context, log *runlog.Log, model engine.LanguageModel, dir string) error
 	// clipboard stands in for the system's in tests, see copyText.
 	clipboard func(string) bool
+	// collecting runs the collections, see collecting.go.
+	collecting collecting
+	// kinds is the table of the kinds of source, see collect.Readers.
+	kinds collect.Kinds
 }
 
 // idle says whether the app may quit into a new build now, and what to

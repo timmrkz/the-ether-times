@@ -1,0 +1,359 @@
+// Package collect is the collection: it asks every due source for what
+// is new, drops what was seen before, and writes the items into the open
+// brief and each source's cursor and health into ethertimes.json. It is
+// the one writer of items, cursors and health, see the decision record
+// 2026-12-09-sources-read-through-one-interface.md. The readers it asks
+// write nothing.
+//
+// A collection reads a few sources at a time, each on a goroutine of its
+// own behind a recover, and writes what each gave as soon as it is read,
+// so a collection that is stopped, or a source that panics, loses none of
+// what the others gave.
+package collect
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"sync"
+	"time"
+
+	"ethertimes/internal/keys"
+	"ethertimes/internal/sources"
+	"ethertimes/internal/store"
+)
+
+// Kept is how long an item is known again: a source that gives a post
+// again within it is not news twice. Item texts are kept as long.
+const Kept = 60 * 24 * time.Hour
+
+// Parallel is how many sources are read at once when the collector does
+// not say.
+const Parallel = 4
+
+// Kind is one kind of source: how the collection reads it, and how what
+// Tim types becomes one. Everything about the kind itself comes from its
+// package under internal/sources, see Readers.
+type Kind struct {
+	// Name is the kind as Sources names it.
+	Name   string
+	Reader sources.Reader
+	// Key is the API key the kind needs, empty for none.
+	Key keys.Kind
+	// Paid is the paid API whose budget it spends, empty for a free one.
+	Paid string
+	// Recognise reads what Tim typed as a source of this kind and gives
+	// its address, "" for text that is not one, or why it is one written
+	// wrong. Nil for a kind only Probe can tell.
+	Recognise func(text string) (string, error)
+	// Probe asks a link whether it is a source of this kind and gives its
+	// address, or "". Nil for a kind Recognise tells.
+	Probe func(ctx context.Context, client *http.Client, link string) (string, error)
+	// Title names a source of this kind in Sources, its address when nil.
+	Title func(address string) string
+	// Replies says a source of this kind can let its replies in, see
+	// store.Source.Replies.
+	Replies bool
+}
+
+// Keys gives an API key, keys.Keys in the app.
+type Keys interface {
+	Get(kind keys.Kind) (string, error)
+}
+
+// Collector collects into a store.
+type Collector struct {
+	Store *store.Store
+	Keys  Keys
+	// Kinds are the readers by kind of source. A source of a kind with
+	// no reader is left alone.
+	Kinds Kinds
+	// Parallel is how many sources are read at once, Parallel when 0.
+	Parallel int
+	// one keeps one collection at a time: a second waits for the first,
+	// and then finds what the first wrote as seen.
+	one sync.Mutex
+}
+
+// Progress is how far a collection has come.
+type Progress struct {
+	Done  int `json:"done"`
+	Total int `json:"total"`
+	// Found is how many new items it wrote so far.
+	Found int `json:"found"`
+	// Last is the source read in this step and how its reading went,
+	// for the app's log.
+	Last Outcome `json:"-"`
+}
+
+// Outcome is how one source's reading went: the line it adds to the
+// source's health, and which source it was. It holds no item and no key.
+type Outcome struct {
+	Source  int64
+	Kind    store.SourceKind
+	Address string
+	store.Collection
+}
+
+// Result is what a collection did.
+type Result struct {
+	Brief   string `json:"brief"`
+	Sources int    `json:"sources"`
+	Found   int    `json:"found"`
+	// Failed is how many sources failed, each said in its health.
+	Failed int `json:"failed"`
+	// Stopped says the collection was stopped before it read every
+	// source. What it read is kept.
+	Stopped bool `json:"stopped"`
+}
+
+// The reasons a source was not read, which are not its failure: the
+// collection could not ask it. They show in its health until it is read.
+const (
+	NoKey         = "No key in Settings"
+	BudgetSpent   = "This month's budget is spent"
+	errPanicPlain = "the reader stopped on a fault of its own"
+)
+
+// Collect reads every due source once, and tells told how far it came
+// after each, from the goroutine that read it, one at a time.
+func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, error) {
+	c.one.Lock()
+	defer c.one.Unlock()
+	now := c.Store.Now()
+	brief, err := c.Store.OpenBrief(now)
+	if err != nil {
+		return Result{}, err
+	}
+	seen, err := c.Store.ItemIDs(now.Add(-Kept))
+	if err != nil {
+		return Result{}, err
+	}
+	var due []store.Source
+	c.Store.Read(func(d *store.Data) {
+		for _, s := range d.Sources {
+			if _, ok := c.Kinds[s.Kind]; ok && s.Due() {
+				due = append(due, *s)
+			}
+		}
+	})
+	w := &writer{c: c, brief: brief.ID, seen: seen, told: told, total: len(due)}
+	w.result.Brief, w.result.Sources = brief.ID, len(due)
+	budgets := map[string]*budget{}
+	for _, k := range c.Kinds {
+		if k.Paid != "" && budgets[k.Paid] == nil {
+			budgets[k.Paid] = &budget{store: c.Store, api: k.Paid}
+		}
+	}
+
+	parallel := c.Parallel
+	if parallel <= 0 {
+		parallel = Parallel
+	}
+	work := make(chan store.Source)
+	var wg sync.WaitGroup
+	for range min(parallel, max(len(due), 1)) {
+		wg.Go(func() {
+			for src := range work {
+				w.write(ctx, src, c.read(ctx, src, brief.Window.From, budgets))
+			}
+		})
+	}
+feed:
+	for _, src := range due {
+		if ctx.Err() != nil {
+			break
+		}
+		select {
+		case work <- src:
+		case <-ctx.Done():
+			break feed
+		}
+	}
+	close(work)
+	wg.Wait()
+	w.result.Stopped = ctx.Err() != nil && w.done < len(due)
+	if w.err == nil {
+		end := &store.CollectionEnd{At: c.Store.Now(), Sources: w.result.Sources, Found: w.result.Found,
+			Failed: w.result.Failed, Stopped: w.result.Stopped}
+		w.err = c.Store.Update(func(d *store.Data) error {
+			d.Collected = end
+			return nil
+		})
+	}
+	return w.result, w.err
+}
+
+// StartGap is how long after a collection the app, started again, does
+// not collect by itself. A restart a minute after the last collection
+// costs nothing and changes nothing, and Collect is there for more.
+const StartGap = time.Hour
+
+// DueAtStart says whether the app collects as it starts at now: before
+// its first collection, and once the last is StartGap old.
+func DueAtStart(st *store.Store, now time.Time) bool {
+	due := true
+	st.Read(func(d *store.Data) {
+		if d.Collected != nil {
+			due = now.Sub(d.Collected.At) >= StartGap
+		}
+	})
+	return due
+}
+
+// read is what one source gave, or why it gave nothing.
+type read struct {
+	res     sources.Result
+	err     error
+	skipped string
+	took    time.Duration
+	cost    int64
+	at      time.Time
+}
+
+// read asks one source, behind a recover, so a reader's fault fails its
+// source and not the collection.
+func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, budgets map[string]*budget) (r read) {
+	kind := c.Kinds[src.Kind]
+	start := c.Store.Now()
+	defer func() {
+		if p := recover(); p != nil {
+			r = read{err: errors.New(errPanicPlain)}
+		}
+		r.at = c.Store.Now()
+		r.took = r.at.Sub(start)
+	}()
+	// Every source is asked from the start of the brief's window, one
+	// added an hour ago too: the brief covers its window, and an account
+	// added today brings today's news to it.
+	req := sources.Request{Source: src, Since: from}
+	if kind.Key != "" {
+		key, err := c.Keys.Get(kind.Key)
+		if errors.Is(err, keys.ErrNoKey) {
+			return read{skipped: NoKey}
+		}
+		if err != nil {
+			return read{err: err}
+		}
+		req.Key = key
+	}
+	var spent *spending
+	if b := budgets[kind.Paid]; b != nil {
+		spent = &spending{budget: b}
+		req.Budget = spent
+	}
+	res, err := kind.Reader.Read(ctx, req)
+	if spent != nil {
+		r.cost = spent.total()
+	}
+	r.res = res
+	if errors.Is(err, store.ErrOverBudget) {
+		r.skipped = BudgetSpent
+		return r
+	}
+	r.err = err
+	return r
+}
+
+// writer writes what each source gave, one source at a time.
+type writer struct {
+	c      *Collector
+	brief  string
+	told   func(Progress)
+	total  int
+	mu     sync.Mutex
+	seen   map[string]bool
+	done   int
+	result Result
+	err    error
+}
+
+// write keeps what src gave: its new items in the brief, and its cursor
+// and health in ethertimes.json. A read the collection's stop cut short
+// is not the source's failure and is not kept at all, so the next
+// collection asks it again from the same cursor.
+func (w *writer) write(ctx context.Context, src store.Source, r read) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if r.err != nil && ctx.Err() != nil {
+		return
+	}
+	var fresh []store.Item
+	if r.err == nil && r.skipped == "" {
+		fresh = w.fresh(src, r)
+	}
+	if len(fresh) > 0 {
+		err := w.c.Store.UpdateBrief(w.brief, func(b *store.Brief) error {
+			b.Items = append(b.Items, fresh...)
+			if r.at.After(b.Window.To) {
+				b.Window.To = r.at
+			}
+			return nil
+		})
+		if err != nil {
+			w.failed(err)
+			return
+		}
+		for _, it := range fresh {
+			w.seen[it.ID] = true
+		}
+	}
+	health := store.Collection{At: r.at, Found: len(fresh), Took: r.took, Cost: r.cost, Skipped: r.skipped}
+	if r.err != nil {
+		health.Error = r.err.Error()
+	}
+	err := w.c.Store.Update(func(d *store.Data) error {
+		for _, s := range d.Sources {
+			if s.ID != src.ID {
+				continue
+			}
+			if (r.err == nil && r.skipped == "") || r.res.Cursor != "" {
+				s.Cursor = r.res.Cursor
+			}
+			s.Collected(health)
+		}
+		return nil
+	})
+	if err != nil {
+		w.failed(err)
+		return
+	}
+	w.done++
+	w.result.Found += len(fresh)
+	if r.err != nil {
+		w.result.Failed++
+	}
+	if w.told != nil {
+		w.told(Progress{Done: w.done, Total: w.total, Found: w.result.Found,
+			Last: Outcome{Source: src.ID, Kind: src.Kind, Address: src.Address, Collection: health}})
+	}
+}
+
+// fresh is what of r was not seen before, each once, from src, dated
+// never after the moment it was read, so a post dated in the future does
+// not stay at the top.
+func (w *writer) fresh(src store.Source, r read) []store.Item {
+	var out []store.Item
+	once := map[string]bool{}
+	for _, it := range r.res.Items {
+		if it.ID == "" || w.seen[it.ID] || once[it.ID] {
+			continue
+		}
+		once[it.ID] = true
+		it.Source = src.ID
+		if it.At.After(r.at) {
+			it.At = r.at
+		}
+		it.Links = slices.Clone(it.Links)
+		out = append(out, it)
+	}
+	return out
+}
+
+func (w *writer) failed(err error) {
+	if w.err == nil {
+		w.err = fmt.Errorf("what was collected could not be written: %w", err)
+	}
+}

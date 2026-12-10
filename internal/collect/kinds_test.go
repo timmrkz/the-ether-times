@@ -1,0 +1,205 @@
+package collect
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/spf13/afero"
+
+	"ethertimes/internal/sources"
+	"ethertimes/internal/store"
+)
+
+// kinds is the app's table, for what does not read.
+var kinds = Readers(http.DefaultClient)
+
+// What is typed in Sources is recognised by the kind it names. Words
+// alone name no source: they only search the list, since a search costs
+// money each time it runs.
+func TestWhatIsTypedToAddASource(t *testing.T) {
+	for in, want := range map[string]store.Source{
+		"@example_client":                          {Kind: store.KindX, Address: "@example_client"},
+		"https://x.com/example_client":             {Kind: store.KindX, Address: "@example_client"},
+		"https://twitter.com/example_client/":      {Kind: store.KindX, Address: "@example_client"},
+		"/ethereum":                                {Kind: store.KindFarcaster, Address: "/ethereum"},
+		"https://farcaster.xyz/~/channel/ethereum": {Kind: store.KindFarcaster, Address: "/ethereum"},
+		"https://farcaster.xyz/vitalik.eth":        {Kind: store.KindFarcaster, Address: "@vitalik.eth"},
+		"https://github.com/ethereum/go-ethereum":  {Kind: store.KindGitHub, Address: "https://github.com/ethereum/go-ethereum"},
+		"github.com/ethereum/pm/issues":            {Kind: store.KindGitHub, Address: "https://github.com/ethereum/pm/issues"},
+		"https://github.com/ethereum/EIPs/pulls":   {Kind: store.KindGitHub, Address: "https://github.com/ethereum/EIPs/pulls"},
+		"search: Ethereum protocol upgrades":       {Kind: store.KindExa, Address: "Ethereum protocol upgrades"},
+		"tweets: Ethereum client releases":         {Kind: store.KindExa, Address: "tweets: Ethereum client releases"},
+		"https://blog.ethereum.org/en/feed.xml":    {Address: "https://blog.ethereum.org/en/feed.xml"},
+		"http://ethresear.ch":                      {Address: "https://ethresear.ch"},
+	} {
+		got, err := kinds.Recognise(in)
+		if err != nil || got.Kind != want.Kind || got.Address != want.Address {
+			t.Errorf("%q gave %+v, %v: want %+v", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{"", "   ", "@not-a-handle!", "ftp://example.org/feed", "https://user@example.org/feed", "https://github.com/ethereum", "geth", "Ethereum protocol upgrades", "search:"} {
+		if got, err := kinds.Recognise(bad); err == nil {
+			t.Errorf("%q was taken as %+v", bad, got)
+		}
+	}
+}
+
+// A site to add by its link: a feed, a page that names its feed, and a
+// forum, each told apart by asking it.
+func site(t *testing.T) *httptest.Server {
+	t.Helper()
+	s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/feed.xml":
+			_, _ = w.Write([]byte(`<?xml version="1.0"?><rss version="2.0"><channel><title>Blog</title></channel></rss>`))
+		case "/blog":
+			_, _ = w.Write([]byte(`<!doctype html><html><head><title>Blog</title><link rel="alternate" type="application/rss+xml" href="/feed.xml"></head><body>Hi</body></html>`))
+		case "/latest.json":
+			_, _ = w.Write([]byte(`{"users":[],"topic_list":{"topics":[]}}`))
+		case "/":
+			_, _ = w.Write([]byte(`<!doctype html><html><head><title>Forum</title></head><body></body></html>`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(s.Close)
+	return s
+}
+
+func TestALinkIsToldApartByAskingIt(t *testing.T) {
+	s := site(t)
+	c := sources.Client()
+	c.Transport = s.Client().Transport
+	for path, want := range map[string]store.Source{
+		"/feed.xml": {Kind: store.KindFeed, Address: s.URL + "/feed.xml"},
+		"/blog":     {Kind: store.KindFeed, Address: s.URL + "/feed.xml"},
+		"/":         {Kind: store.KindForum, Address: s.URL},
+	} {
+		got, err := kinds.Probe(context.Background(), c, s.URL+path)
+		if err != nil || got.Kind != want.Kind || got.Address != want.Address {
+			t.Errorf("%s gave %+v, %v: want %+v", path, got, err, want)
+		}
+	}
+	none := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`<!doctype html><html><head></head><body>Nothing</body></html>`))
+	}))
+	defer none.Close()
+	c.Transport = none.Client().Transport
+	if got, err := kinds.Probe(context.Background(), c, none.URL+"/about"); err == nil || !strings.Contains(err.Error(), "no feed") {
+		t.Errorf("a page with no feed gave %+v, %v", got, err)
+	}
+}
+
+func TestTitle(t *testing.T) {
+	for _, c := range []struct {
+		src  store.Source
+		want string
+	}{
+		{store.Source{Kind: store.KindGitHub, Address: "https://github.com/ethereum/pm/issues"}, "ethereum/pm issues"},
+		{store.Source{Kind: store.KindGitHub, Address: "https://github.com/ethereum/go-ethereum"}, "ethereum/go-ethereum"},
+		{store.Source{Kind: store.KindFeed, Address: "https://blog.ethereum.org/en/feed.xml"}, "blog.ethereum.org/en"},
+		{store.Source{Kind: store.KindForum, Address: "https://ethresear.ch"}, "ethresear.ch"},
+		{store.Source{Kind: store.KindFarcaster, Address: "/ethereum"}, "Farcaster /ethereum"},
+		{store.Source{Kind: store.KindX, Address: "@example_client"}, "@example_client"},
+		{store.Source{Kind: store.KindFeed, Address: "https://a.org/f", Name: "EF blog"}, "EF blog"},
+	} {
+		if got := kinds.Title(c.src); got != c.want {
+			t.Errorf("%+v is %q, want %q", c.src, got, c.want)
+		}
+	}
+}
+
+// The starting sources are added once, each as Sources would add it when
+// typed, and one removed does not come back.
+func TestTheStartingSourcesAreAddedOnce(t *testing.T) {
+	for _, src := range Starting {
+		if kinds[src.Kind].Recognise == nil {
+			continue
+		}
+		if got, err := kinds.Recognise(src.Address); err != nil || got.Kind != src.Kind || got.Address != src.Address {
+			t.Errorf("%s is recognised as %+v, %v", src.Address, got, err)
+		}
+	}
+	st, err := store.Open(afero.NewMemMapFs(), "/app", time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	if err := AddStarting(st, at); err != nil {
+		t.Fatal(err)
+	}
+	err = st.Update(func(d *store.Data) error {
+		d.Sources = d.Sources[1:]
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := AddStarting(st, at); err != nil {
+		t.Fatal(err)
+	}
+	st.Read(func(d *store.Data) {
+		if len(d.Sources) != len(Starting)-1 || d.Sources[0].Address != Starting[1].Address || !d.Sources[0].Added.Equal(at) || d.Sources[0].State != store.Active {
+			t.Fatalf("after adding twice the sources are %+v", d.Sources)
+		}
+	})
+}
+
+// A source is added once: the same kind at the same address again, in
+// other letters too, is refused and names the one there.
+func TestASourceIsAddedOnce(t *testing.T) {
+	st, _ := open(t)
+	src, err := kinds.Add(context.Background(), nil, st, "@Example_Client", start)
+	if err != nil || src.ID == 0 || src.State != store.Active || !src.Added.Equal(start) {
+		t.Fatalf("added %+v, %v", src, err)
+	}
+	if _, err := kinds.Add(context.Background(), nil, st, "https://x.com/example_client", start); !errors.Is(err, ErrThere) || !strings.Contains(err.Error(), "@Example_Client") {
+		t.Fatalf("added twice: %v", err)
+	}
+	if _, err := kinds.Add(context.Background(), nil, st, "geth", start); !errors.Is(err, ErrNotASource) {
+		t.Fatalf("words alone: %v", err)
+	}
+}
+
+// A source removed and added again comes back as it was, with its
+// cursor, rather than a second time.
+func TestASourceRemovedAndAddedAgainComesBack(t *testing.T) {
+	st, _ := open(t)
+	src, err := kinds.Add(context.Background(), nil, st, "@a", start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = st.Update(func(d *store.Data) error {
+		d.Source(src.ID).Cursor = `{"user":"1"}`
+		_, err := d.RemoveSource(src.ID)
+		return err
+	})
+	back, err := kinds.Add(context.Background(), nil, st, "@a", start.Add(time.Hour))
+	if err != nil || back.ID != src.ID || back.State != store.Active || back.Cursor != `{"user":"1"}` || !back.Added.Equal(start) {
+		t.Fatalf("added again: %+v, %v", back, err)
+	}
+	st.Read(func(d *store.Data) {
+		if len(d.Sources) != 1 {
+			t.Fatalf("the sources are %+v", d.Sources)
+		}
+	})
+}
+
+// Replies are let in on an X account and on nothing without replies.
+func TestRepliesAreLetInOnlyWhereThereAreSome(t *testing.T) {
+	st, _ := open(t)
+	acct, _ := kinds.Add(context.Background(), nil, st, "@a", start)
+	repo, _ := kinds.Add(context.Background(), nil, st, "github.com/ethereum/pm", start)
+	before, after, err := kinds.SetReplies(st, acct.ID, true)
+	if err != nil || before.Replies || !after.Replies || !source(st, acct.ID).Replies {
+		t.Fatalf("replies on the account: %v, %v, %v", before.Replies, after.Replies, err)
+	}
+	if _, _, err := kinds.SetReplies(st, repo.ID, true); err == nil {
+		t.Fatal("a repository let its replies in")
+	}
+}

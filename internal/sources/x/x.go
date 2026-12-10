@@ -1,0 +1,293 @@
+// Package x reads the X accounts Tim keeps in Sources through X's
+// official API, pay per use: half a cent for each post it returns, and a
+// cent to look an account's user ID up, once. An account is asked for
+// its posts since the last one read, without replies and reposts, and
+// never for more posts than the month's budget has room for.
+package x
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"ethertimes/internal/sources"
+	"ethertimes/internal/store"
+)
+
+// API is X's API.
+const API = "https://api.x.com"
+
+// What X charges, in millionths of a dollar, see the spec's X accounts
+// and docs.x.com/x-api/getting-started/pricing.
+const (
+	PostCost   = 5_000
+	LookupCost = 10_000
+)
+
+// The fewest and the most posts X returns for one call.
+const (
+	MinPosts = 5
+	MaxPosts = 100
+)
+
+// Reader reads X accounts through its client, from API or the server a
+// test gives.
+type Reader struct {
+	Client *http.Client
+	API    string
+}
+
+var handle = regexp.MustCompile(`^[A-Za-z0-9_]{1,15}$`)
+
+// Handle reads an account as Tim gives it, @name, name or a link to its
+// page on x.com or twitter.com, and gives its name without the @.
+func Handle(address string) (string, error) {
+	a := strings.TrimSpace(address)
+	if strings.Contains(a, "://") {
+		u, err := url.Parse(a)
+		if err != nil || u.Scheme != "https" {
+			return "", fmt.Errorf("%q is not an X account", address)
+		}
+		if sources.Site(u.Host) != "x.com" {
+			return "", fmt.Errorf("%q is not an X account", address)
+		}
+		a = strings.Split(strings.Trim(u.Path, "/"), "/")[0]
+	}
+	a = strings.TrimPrefix(a, "@")
+	if !handle.MatchString(a) {
+		return "", fmt.Errorf("%q is not an X account", address)
+	}
+	return a, nil
+}
+
+// Recognise reads what Tim typed to add a source as an X account, @name
+// or a link on x.com or twitter.com, and gives its address, @name. Text
+// that is not about X gives "", and an account written wrong an error.
+func Recognise(text string) (string, error) {
+	if !strings.HasPrefix(text, "@") && !onX(text) {
+		return "", nil
+	}
+	h, err := Handle(text)
+	if err != nil {
+		return "", err
+	}
+	return "@" + h, nil
+}
+
+func onX(text string) bool {
+	u, err := url.Parse(text)
+	return err == nil && u.Host != "" && sources.Site(u.Host) == "x.com"
+}
+
+// cursor is where the next read of an account carries on: its user ID,
+// looked up once, and the newest post read.
+type cursor struct {
+	User  string `json:"user,omitempty"`
+	Since string `json:"since,omitempty"`
+}
+
+var number = regexp.MustCompile(`^[0-9]{1,20}$`)
+
+func parseCursor(s string) cursor {
+	var c cursor
+	if s == "" || json.Unmarshal([]byte(s), &c) != nil {
+		return cursor{}
+	}
+	if !number.MatchString(c.User) {
+		c.User = ""
+	}
+	if !number.MatchString(c.Since) {
+		c.Since = ""
+	}
+	return c
+}
+
+func (c cursor) String() string {
+	if c == (cursor{}) {
+		return ""
+	}
+	b, _ := json.Marshal(c)
+	return string(b)
+}
+
+// Read asks the account for its posts since the cursor, as many as the
+// budget has room for. Without room for the fewest X returns, it asks
+// nothing and says the budget is spent.
+func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
+	name, err := Handle(req.Source.Address)
+	if err != nil {
+		return sources.Result{}, err
+	}
+	if req.Budget == nil {
+		return sources.Result{}, errors.New("X is read only with a budget")
+	}
+	api := r.API
+	if api == "" {
+		api = API
+	}
+	header := http.Header{"Authorization": {"Bearer " + req.Key}}
+	cur := parseCursor(req.Source.Cursor)
+	if cur.User == "" {
+		held := req.Budget.Hold(LookupCost)
+		if held < LookupCost {
+			req.Budget.Spend(held, 0)
+			return sources.Result{}, store.ErrOverBudget
+		}
+		ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: api + "/2/users/by/username/" + url.PathEscape(name), Header: header})
+		if err != nil {
+			// X charges for a lookup it answers, not for one it refuses.
+			req.Budget.Spend(held, 0)
+			return sources.Result{}, err
+		}
+		req.Budget.Spend(held, LookupCost)
+		id, err := ParseUser(ans.Body)
+		if err != nil {
+			return sources.Result{}, err
+		}
+		cur.User = id
+	}
+
+	held := req.Budget.Hold(MaxPosts * PostCost)
+	most := min(held/PostCost, MaxPosts)
+	if most < MinPosts {
+		req.Budget.Spend(held, 0)
+		// The lookup is kept, so it is never paid for twice.
+		return sources.Result{Cursor: cur.String()}, store.ErrOverBudget
+	}
+	exclude := "replies,retweets"
+	if req.Source.Replies {
+		exclude = "retweets"
+	}
+	q := url.Values{
+		"max_results":  {strconv.FormatInt(most, 10)},
+		"exclude":      {exclude},
+		"tweet.fields": {"created_at,entities,note_tweet"},
+	}
+	if cur.Since != "" {
+		q.Set("since_id", cur.Since)
+	} else if !req.Since.IsZero() {
+		q.Set("start_time", req.Since.UTC().Format(time.RFC3339))
+	}
+	ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: api + "/2/users/" + cur.User + "/tweets?" + q.Encode(), Header: header})
+	if err != nil {
+		req.Budget.Spend(held, 0)
+		return sources.Result{Cursor: cur.String()}, err
+	}
+	items, newest, returned, err := ParsePosts(ans.Body, name, int(most))
+	// X charges for every post it returned, kept or not.
+	req.Budget.Spend(held, min(int64(returned)*PostCost, held))
+	if err != nil {
+		return sources.Result{Cursor: cur.String()}, err
+	}
+	for i := range items {
+		items[i].Source = req.Source.ID
+	}
+	if newest != "" {
+		cur.Since = newest
+	}
+	return sources.Result{Items: items, Cursor: cur.String()}, nil
+}
+
+// ErrNotX is an answer that is not X's.
+var ErrNotX = errors.New("X did not answer as its API does")
+
+// ParseUser reads X's answer to a lookup by username and gives the
+// account's user ID.
+func ParseUser(doc []byte) (string, error) {
+	var u struct {
+		Data *struct {
+			ID string `json:"id"`
+		} `json:"data"`
+		Errors []struct {
+			Detail string `json:"detail"`
+		} `json:"errors"`
+	}
+	if err := json.Unmarshal(doc, &u); err != nil {
+		return "", ErrNotX
+	}
+	if u.Data == nil || !number.MatchString(u.Data.ID) {
+		if len(u.Errors) > 0 {
+			return "", fmt.Errorf("X has no such account: %s", sources.Plain(u.Errors[0].Detail, 200))
+		}
+		return "", ErrNotX
+	}
+	return u.Data.ID, nil
+}
+
+// ParsePosts reads X's answer of an account's posts, of the account
+// name, and gives them oldest first, at most most of them, with the ID
+// of the newest, which the next read starts after, and how many posts X
+// returned, which is what it charges for.
+func ParsePosts(doc []byte, name string, most int) (items []store.Item, newest string, returned int, err error) {
+	var p struct {
+		Data []struct {
+			ID        string    `json:"id"`
+			Text      string    `json:"text"`
+			CreatedAt time.Time `json:"created_at"`
+			NoteTweet *struct {
+				Text string `json:"text"`
+			} `json:"note_tweet"`
+			Entities *struct {
+				URLs []struct {
+					ExpandedURL string `json:"expanded_url"`
+				} `json:"urls"`
+			} `json:"entities"`
+		} `json:"data"`
+		Meta *struct {
+			NewestID string `json:"newest_id"`
+		} `json:"meta"`
+	}
+	if err := json.Unmarshal(doc, &p); err != nil || p.Meta == nil {
+		return nil, "", 0, ErrNotX
+	}
+	if !handle.MatchString(name) {
+		return nil, "", 0, fmt.Errorf("%q is not an X account", name)
+	}
+	returned = len(p.Data)
+	if number.MatchString(p.Meta.NewestID) {
+		newest = p.Meta.NewestID
+	}
+	for _, d := range p.Data {
+		if len(items) == most {
+			break
+		}
+		if !number.MatchString(d.ID) {
+			continue
+		}
+		text := d.Text
+		if d.NoteTweet != nil && strings.TrimSpace(d.NoteTweet.Text) != "" {
+			text = d.NoteTweet.Text
+		}
+		text = sources.Plain(text, sources.MaxText)
+		if text == "" {
+			continue
+		}
+		var links []string
+		if d.Entities != nil {
+			for _, u := range d.Entities.URLs {
+				if link, ok := sources.Page(nil, u.ExpandedURL); ok && !slices.Contains(links, link) && len(links) < 10 {
+					links = append(links, link)
+				}
+			}
+		}
+		items = append(items, store.Item{
+			ID:     sources.ItemID("x", d.ID),
+			Author: "@" + name,
+			At:     d.CreatedAt.UTC(),
+			URL:    "https://x.com/" + name + "/status/" + d.ID,
+			Text:   text,
+			Links:  links,
+			Kind:   "post",
+		})
+	}
+	slices.SortStableFunc(items, func(a, b store.Item) int { return a.At.Compare(b.At) })
+	return items, newest, returned, nil
+}

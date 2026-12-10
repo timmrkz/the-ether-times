@@ -47,6 +47,19 @@ var berlin = func() *time.Location {
 // monthOf names the month at, in Berlin.
 func monthOf(at time.Time) string { return at.In(berlin).Format("2006-01") }
 
+// OnCourse is what spent by at comes to by the end of its month in
+// Berlin, at the rate of the days gone. The first hour says only what
+// was spent, since a rate from minutes means nothing.
+func OnCourse(spent int64, at time.Time) int64 {
+	in := at.In(berlin)
+	first := time.Date(in.Year(), in.Month(), 1, 0, 0, 0, 0, berlin)
+	gone := in.Sub(first)
+	if gone < time.Hour {
+		return spent
+	}
+	return int64(float64(spent) * float64(first.AddDate(0, 1, 0).Sub(first)) / float64(gone))
+}
+
 // Budget is one paid API's budget as Settings shows it.
 type Budget struct {
 	API    string `json:"api"`

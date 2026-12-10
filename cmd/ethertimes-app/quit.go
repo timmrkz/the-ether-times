@@ -99,6 +99,7 @@ func (l *leaving) closing() {
 // on the way out stops here, so the bridge stops it too. It says whether
 // everything stopped in time.
 func (s *EtherTimes) closeDown() bool {
+	s.collecting.stop()
 	s.store.machine.CloseModels()
 	s.downloads.cancel(kindSpeech)
 	s.downloads.cancel(kindLanguage)

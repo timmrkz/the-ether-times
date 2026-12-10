@@ -1,0 +1,201 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"ethertimes/internal/sources"
+	istore "ethertimes/internal/store"
+
+	"github.com/rs/zerolog"
+)
+
+// SourcesPage is everything Sources shows, see the spec's Sources: three
+// numbers on top, and one row for every source.
+type SourcesPage struct {
+	// Spent is what the paid APIs cost this month together, Budget what
+	// they may, and OnCourse what they will have cost by the month's end
+	// at the rate so far, all in millionths of a dollar.
+	Spent    int64 `json:"spent"`
+	Budget   int64 `json:"budget"`
+	OnCourse int64 `json:"on_course"`
+	// How the sources stand, see store.Tally: Read the ones collections
+	// read, Healthy, Failing and Empty of those by their health, Look the
+	// ones under Failing, and Suggested the ones waiting for Tim.
+	Read      int         `json:"read"`
+	Healthy   int         `json:"healthy"`
+	Failing   int         `json:"failing"`
+	Empty     int         `json:"empty"`
+	Look      int         `json:"look"`
+	Suggested int         `json:"suggested"`
+	Sources   []SourceRow `json:"sources"`
+}
+
+// SourceRow is one source as its row shows it.
+type SourceRow struct {
+	ID      int64  `json:"id"`
+	Name    string `json:"name"`
+	Kind    string `json:"kind"`
+	Address string `json:"address"`
+	State   string `json:"state"`
+	// Health is new, good, warn, bad or wait, Says the words of it, and
+	// Why what the last failure said, empty when there is none.
+	Health string `json:"health"`
+	Says   string `json:"says"`
+	Why    string `json:"why"`
+	// Look says it is listed under Failing, see store.Source.NeedsLook.
+	Look bool `json:"look"`
+	// Checked is when it was last collected, null before the first.
+	Checked *time.Time `json:"checked"`
+	// Items is how many items it gave in the last 30 days, InBriefs how
+	// many stories of briefs that went out it was in.
+	Items    int `json:"items"`
+	InBriefs int `json:"in_briefs"`
+	// Replies says whether its replies are let in, null for a kind that
+	// has none, see the spec's X accounts.
+	Replies *bool `json:"replies"`
+	// Cost is what it is on course to cost this month, in millionths of
+	// a dollar, at the rate so far, -1 for a source that costs nothing.
+	Cost int64 `json:"cost"`
+}
+
+// counted is how far back Sources counts items and stories.
+const counted = 30 * 24 * time.Hour
+
+// Sources is the page of sources, in the order they were added.
+func (s *EtherTimes) Sources() (SourcesPage, error) {
+	now := s.store.data.Now()
+	counts, err := s.store.data.SourceCounts(now.Add(-counted))
+	if err != nil {
+		return SourcesPage{}, err
+	}
+	page := SourcesPage{Sources: []SourceRow{}}
+	s.store.data.Read(func(d *istore.Data) {
+		for _, b := range d.Budgets(now) {
+			page.Spent += b.Spent
+			page.Budget += b.Budget
+		}
+		for _, src := range d.Listed() {
+			page.Sources = append(page.Sources, s.row(*src, counts[src.ID], now))
+		}
+		t := d.Tally(now)
+		page.Read, page.Healthy, page.Failing, page.Empty, page.Look, page.Suggested = t.Read, t.Healthy, t.Failing, t.Empty, t.Look, t.Suggested
+	})
+	page.OnCourse = istore.OnCourse(page.Spent, now)
+	return page, nil
+}
+
+func (s *EtherTimes) row(src istore.Source, c istore.SourceCount, now time.Time) SourceRow {
+	r := SourceRow{ID: src.ID, Name: s.kinds.Title(src), Kind: s.kinds[src.Kind].Name, Address: src.Address,
+		State: string(src.State), Items: c.Items, InBriefs: c.InBriefs, Cost: -1}
+	r.Health, r.Says, r.Why = src.HealthAt(now)
+	r.Look = src.NeedsLook(now)
+	if !src.Checked.IsZero() {
+		at := src.Checked
+		r.Checked = &at
+	}
+	if s.kinds[src.Kind].Replies {
+		on := src.Replies
+		r.Replies = &on
+	}
+	if s.kinds.Paid(src.Kind) {
+		r.Cost = istore.OnCourse(src.SpentIn(now), now)
+	}
+	return r
+}
+
+// AddSource adds what Tim typed or pasted in Sources, see
+// collect.Kinds.Add, and logs it.
+func (s *EtherTimes) AddSource(text string) (SourceRow, error) {
+	now := s.store.data.Now()
+	src, err := s.kinds.Add(context.Background(), sources.Client(), s.store.data, text, now)
+	if err != nil {
+		return SourceRow{}, err
+	}
+	s.logSource(src.ID, nil, &src)
+	return s.row(src, istore.SourceCount{}, now), nil
+}
+
+// RemoveSource removes a source, see store.Data.RemoveSource, and logs
+// it.
+func (s *EtherTimes) RemoveSource(id int64) error {
+	var before istore.Source
+	err := s.store.data.Update(func(d *istore.Data) (err error) {
+		before, err = d.RemoveSource(id)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	s.logSource(id, &before, nil)
+	return nil
+}
+
+// PutBackSource brings a removed source back as it was, and logs it as
+// the undo of its removal.
+func (s *EtherTimes) PutBackSource(id int64) error {
+	err := s.store.data.Update(func(d *istore.Data) error {
+		_, err := d.PutBackSource(id)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if seq := s.removal(id); seq > 0 {
+		if _, err := s.store.data.Decisions().Undo(seq, ""); err != nil {
+			theLog.line(zerolog.ErrorLevel, "sources").Err(err).Msg("putting a source back could not be logged")
+		}
+	}
+	return nil
+}
+
+// removal is the line of the log that removed source id last, 0 when
+// there is none.
+func (s *EtherTimes) removal(id int64) int64 {
+	all, err := s.store.data.Decisions().All()
+	if err != nil {
+		return 0
+	}
+	for i := len(all) - 1; i >= 0; i-- {
+		if d := all[i]; d.Act == istore.ActSource && d.Source == id && d.After == nil {
+			return d.Seq
+		}
+	}
+	return 0
+}
+
+// SetReplies lets a source's replies in, or leaves them out again, see
+// collect.Kinds.SetReplies, and logs it.
+func (s *EtherTimes) SetReplies(id int64, on bool) error {
+	before, after, err := s.kinds.SetReplies(s.store.data, id, on)
+	if err != nil {
+		return err
+	}
+	s.logSource(id, &before, &after)
+	return nil
+}
+
+// logSource writes an act on a source in the decision log, what it was
+// before and after, without its health, and gives the line's number, 0
+// when it could not be written.
+func (s *EtherTimes) logSource(id int64, before, after *istore.Source) int64 {
+	plain := func(src *istore.Source) json.RawMessage {
+		if src == nil {
+			return nil
+		}
+		b, _ := json.Marshal(struct {
+			Kind    istore.SourceKind  `json:"kind"`
+			Address string             `json:"address"`
+			State   istore.SourceState `json:"state"`
+			Replies bool               `json:"replies,omitempty"`
+		}{src.Kind, src.Address, src.State, src.Replies})
+		return b
+	}
+	d, err := s.store.data.Decisions().Append(istore.Decision{Act: istore.ActSource, Source: id, Before: plain(before), After: plain(after)})
+	if err != nil {
+		theLog.line(zerolog.ErrorLevel, "sources").Err(err).Msg("an act on a source could not be logged")
+		return 0
+	}
+	return d.Seq
+}

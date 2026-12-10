@@ -1,7 +1,450 @@
 <script lang="ts">
-  // Sources, where the news is read from, with the health and the cost of
-  // each, see the spec's Sources. None are added yet.
+  // Sources, where the news is read from, see the spec's Sources and the
+  // mockup's sources page, which this draws as it is: a bar with All,
+  // Suggested and Failing, the field that searches or adds, and Collect,
+  // then the cost and the health on top and a row for every source. The
+  // mockup's Sync is Collect, the one collection there is.
+  //
+  // Typing narrows the rows, and Enter adds what was typed: an @account,
+  // a Farcaster /channel, a link, or search: and words for the Exa scout.
+  // Words alone only narrow the rows, since a search costs money each
+  // time it runs. What cannot be added says why at the field. Why a
+  // source failed is in the title of its health. A row's trash can removes the source,
+  // and the row says so in its place with Put it back.
+  import Collect from "../components/Collect.svelte";
   import Empty from "../components/Empty.svelte";
+  import Icon from "../components/Icon.svelte";
+  import Removed from "../components/Removed.svelte";
+  import SearchField from "../components/SearchField.svelte";
+  import { api, errorText, type SourceRow, type SourcesPage } from "../lib/api";
+  import { collecting } from "../lib/collecting.svelte";
+  import { newsShows } from "../lib/removed";
+  import { counts, dollars, lastCollected, shown, stats, type Tab } from "../lib/sources";
+  import { sourcesShow } from "../lib/sources.svelte";
+
+  let page = $state<SourcesPage | null>(null);
+  let now = $state(new Date());
+  let typed = $state("");
+  let adding = $state(false);
+  let problem = $state("");
+  // Sources removed and still offering themselves back, each where it was.
+  let gone = $state<{ row: SourceRow; at: number }[]>([]);
+
+  // A ticket on every read, so an answer older than one already shown is
+  // dropped, see the interface skill.
+  let asked = 0;
+  function load() {
+    const ticket = ++asked;
+    api
+      .sources()
+      .then((p) => {
+        if (ticket !== asked) return;
+        page = p;
+        now = new Date();
+      })
+      .catch(() => {});
+  }
+
+  // Read again as a collection reads each source and as it ends, so the
+  // rows say what happened while it happens.
+  $effect(() => {
+    void collecting.now?.done;
+    void collecting.now?.running;
+    load();
+  });
+
+  // The rows on screen, the removed ones back in the places they had.
+  const rows = $derived.by(() => {
+    const list = [...(page?.sources ?? [])].filter((r) => !gone.some((g) => g.row.id === r.id));
+    for (const g of [...gone].sort((a, b) => a.at - b.at)) list.splice(Math.min(g.at, list.length), 0, g.row);
+    return list;
+  });
+  const tabs = $derived(page ? counts(page) : { all: 0, suggested: 0, failing: 0 });
+  const isGone = (id: number) => gone.some((g) => g.row.id === id);
+  // A removed row stays in whatever tab and search it was removed from.
+  const visible = $derived(rows.filter((r) => isGone(r.id) || shown([r], sourcesShow.tab, typed).length > 0));
+
+  function add() {
+    const text = typed.trim();
+    if (!text || adding) return;
+    adding = true;
+    problem = "";
+    api
+      .addSource(text)
+      .then(() => {
+        typed = "";
+        sourcesShow.tab = "all";
+        load();
+      })
+      .catch((e) => (problem = errorText(e)))
+      .finally(() => (adding = false));
+  }
+
+  function remove(row: SourceRow) {
+    gone = [...gone, { row, at: rows.indexOf(row) }];
+    api.removeSource(row.id).catch((e) => {
+      gone = gone.filter((g) => g.row.id !== row.id);
+      problem = errorText(e);
+    });
+  }
+
+  function putBack(id: number) {
+    api
+      .putBackSource(id)
+      .then(load)
+      .catch((e) => (problem = errorText(e)))
+      .finally(() => (gone = gone.filter((g) => g.row.id !== id)));
+  }
+
+  // An X account's replies let in or left out again, shown at once.
+  function toggleReplies(r: SourceRow) {
+    const on = !r.replies;
+    r.replies = on;
+    api.setReplies(r.id, on).catch((e) => {
+      r.replies = !on;
+      problem = errorText(e);
+    });
+  }
+
+  const names: [Tab, string][] = [
+    ["all", "All"],
+    ["suggested", "Suggested"],
+    ["failing", "Failing"],
+  ];
+  const tone = { good: "", warn: "warn", bad: "err", new: "off", wait: "warn" } as const;
 </script>
 
-<Empty head="No sources yet" line="The feeds, forums, repositories and accounts the news is read from will be listed here, with how each is doing and what it costs." />
+<section class="page" aria-label="Sources">
+  <div class="bar">
+    <div class="switch" role="group" aria-label="Show">
+      {#each names as [tab, name] (tab)}
+        <button
+          class:on={sourcesShow.tab === tab}
+          aria-pressed={sourcesShow.tab === tab}
+          onclick={() => (sourcesShow.tab = tab)}>{name} <span class="count num">{tabs[tab]}</span></button
+        >
+      {/each}
+    </div>
+    <span class="grow"></span>
+    <span class="field" class:wrong={!!problem}>
+      <SearchField
+        framed
+        bind:value={typed}
+        aria-label="Search sources"
+        placeholder="Search or paste a link to add"
+        title="Narrows the list. Enter adds an @account, a /channel, a link, or search: and words, which Exa searches at a cost"
+        disabled={adding}
+        oninput={() => (problem = "")}
+        onkeydown={(e: KeyboardEvent) => e.key === "Enter" && add()}
+      >
+        {#if adding}<span class="muted">Adding</span>{:else if problem}<span class="problem" title={problem}>{problem}</span>{/if}
+      </SearchField>
+    </span>
+    <Collect />
+  </div>
+
+  {#if page && page.sources.length === 0 && gone.length === 0}
+    <Empty head="No sources yet" line="Paste a link, an @account, a /channel, or search: and words into the field above, and press Enter." />
+  {:else if page}
+    <div class="body">
+      <div class="stats">
+        {#each stats(page) as s (s.label)}
+          <div class="stat">
+            <div class="label muted">{s.label}</div>
+            <div class="value num">{s.value}</div>
+            <div class="sub muted">{s.sub}</div>
+          </div>
+        {/each}
+      </div>
+      <div class="table">
+        <table>
+          <thead>
+            <tr>
+              <th>Source</th>
+              <th>Kind</th>
+              <th>Health</th>
+              <th>Last collected</th>
+              <th class="n">Items, 30 days</th>
+              <th class="n">In briefs, 30 days</th>
+              <th class="n">Cost a month</th>
+              <th class="act"><span class="hidden">Remove</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each visible as r (r.id)}
+              {#if isGone(r.id)}
+                <tr>
+                  <td class="gone" colspan="8">
+                    <Removed drain={newsShows} onputback={() => putBack(r.id)} onend={() => (gone = gone.filter((g) => g.row.id !== r.id))} />
+                  </td>
+                </tr>
+              {:else}
+                <tr>
+                  <td class="name" title={r.address}>{r.name}</td>
+                  <td class="muted">{r.kind}</td>
+                  <td class="health {tone[r.health]}" title={r.why || undefined}><span class="dot {tone[r.health] || 'ok'}"></span>{r.says}</td>
+                  <td class="muted num">{lastCollected(r.checked, now)}</td>
+                  <td class="n num">{r.items}</td>
+                  <td class="n num">{r.in_briefs}</td>
+                  <td class="n num" class:faint={r.cost < 0}>{dollars(r.cost)}</td>
+                  <td class="act">
+                    <div class="acts">
+                    {#if r.replies !== null}
+                      <button
+                        class="replies"
+                        class:on={r.replies}
+                        class:shown={r.replies}
+                        aria-pressed={r.replies}
+                        title={r.replies ? "Replies are let in. Reposts stay out" : "Let this account's replies in. Reposts stay out"}
+                        onclick={() => toggleReplies(r)}>Replies</button
+                      >
+                    {/if}
+                    <button class="quiet danger bin" title="Remove the source. Collections leave it out" aria-label="Remove {r.name}" onclick={() => remove(r)}>
+                      <Icon name="trash" />
+                    </button>
+                    </div>
+                  </td>
+                </tr>
+              {/if}
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {/if}
+</section>
+
+<style>
+  .page {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  /* The bar over the page, as the mockup draws it: 44 px, a line at its
+     foot, the switch on the left and the field and Collect on the right.
+     The same bar as Today's, --edge from the app's edge on both sides, so
+     the switch lines up with the cards' left edge and Collect with their
+     right. */
+  .bar {
+    flex: none;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    gap: var(--gap);
+    padding: 0 var(--edge);
+    box-shadow: inset 0 -1px var(--line);
+  }
+
+  .grow {
+    flex: 1;
+  }
+
+  /* All, Suggested and Failing, one of them on: the mockup's switch, its
+     three parts sharing a well as tall as a control. */
+  .switch {
+    flex: none;
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    width: 340px;
+    box-sizing: border-box;
+    border-radius: var(--radius-m);
+    background: var(--ink-1);
+  }
+
+  .switch button {
+    flex: 1;
+    height: calc(var(--control-h) - 6px);
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--muted);
+    font-size: var(--size-s);
+    font-weight: 500;
+  }
+
+  .switch button.on {
+    background: var(--ink-2);
+    color: var(--text);
+    font-weight: 600;
+    box-shadow: 0 0 0 var(--line-w) var(--line);
+  }
+
+  .count {
+    color: var(--faint);
+    font-weight: 500;
+  }
+
+  .field {
+    flex: none;
+    width: 280px;
+    display: flex;
+  }
+
+  .field > :global(*) {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .field.wrong > :global(*) {
+    border-color: var(--err);
+  }
+
+  .problem {
+    color: var(--err);
+    max-width: 140px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 20px var(--edge);
+  }
+
+  .stats {
+    display: flex;
+    gap: var(--gap);
+  }
+
+  .stat {
+    flex: 1;
+    padding: 14px 18px;
+    border-radius: 10px;
+    background: var(--ink-2);
+    border: var(--line-w) solid var(--line);
+  }
+
+  .label,
+  .sub {
+    font-size: var(--size-s);
+    line-height: 16px;
+  }
+
+  .value {
+    font-size: var(--size-xl);
+    font-weight: 600;
+    line-height: 29px;
+  }
+
+  .table {
+    flex: none;
+    background: var(--ink-2);
+    border: var(--line-w) solid var(--line);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  th {
+    text-align: left;
+    padding: 10px 16px;
+    font-size: var(--size-s);
+    line-height: 16px;
+    font-weight: 500;
+    color: var(--faint);
+    white-space: nowrap;
+  }
+
+  /* Every row is its line and 42 px under it, so a removed source keeps
+     exactly the place it had, and what stands in a row is centred on the
+     42 px under the line, a control of 32 px 5 px from each, on whole
+     pixels. The line was once inside the 42 px, which put every trash can
+     half a pixel low. */
+  td {
+    height: 43px;
+    box-sizing: border-box;
+    padding: var(--line-w) 16px 0;
+    line-height: 20px;
+    box-shadow: inset 0 var(--line-w) var(--line);
+    white-space: nowrap;
+  }
+
+  .n {
+    text-align: right;
+  }
+
+  .name {
+    font-weight: 500;
+    max-width: 320px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .health .dot {
+    margin-right: 8px;
+    width: 7px;
+    height: 7px;
+  }
+
+  .health.warn {
+    color: var(--warn);
+  }
+
+  .health.err {
+    color: var(--err);
+  }
+
+  .health.off {
+    color: var(--muted);
+  }
+
+  .faint {
+    color: var(--faint);
+  }
+
+  /* The row's own controls, Replies on an X account and the trash can,
+     only show on the row the pointer is on, or that has the keyboard, so
+     the list is not a column of marks. Replies let in stays, since it is
+     a state of the account. */
+  .act {
+    width: 1%;
+    /* As far from the right as from the line over it and the foot. */
+    padding: var(--line-w) 5px 0 0;
+  }
+
+  /* The controls stand side by side in a box of their own, centred on
+     the row, never on the line of text a button sits on, which put
+     Replies and the trash can at two heights. */
+  .acts {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+
+  .act button {
+    visibility: hidden;
+  }
+
+  tr:hover .act button,
+  .act button:focus-visible,
+  .act button.shown {
+    visibility: visible;
+  }
+
+  .hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .gone {
+    padding: var(--line-w) 0 0;
+    --card-h: 42px;
+  }
+</style>

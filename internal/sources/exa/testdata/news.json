@@ -1,0 +1,6 @@
+{"requestId":"b5947044c4b78efa9552a7c89b306d95","resolvedSearchType":"neural","results":[
+{"id":"https://www.theblock.co/post/380000/fusaka-mainnet","title":"Fusaka goes live on Ethereum mainnet","url":"https://www.theblock.co/post/380000/fusaka-mainnet","publishedDate":"2026-12-08T16:20:00.000Z","author":"Jane Writer","text":"Ethereum's Fusaka upgrade activated on mainnet on Monday, raising the blob target."},
+{"id":"x","title":"An old article","url":"https://example.com/old","publishedDate":"2026-11-02T10:00:00.000Z","author":null,"text":"From November."},
+{"id":"y","title":"No date","url":"https://example.com/nodate","publishedDate":null,"text":"Undated."},
+{"id":"z","title":"Not a page","url":"javascript:alert(1)","publishedDate":"2026-12-08T10:00:00.000Z","text":"x"}
+],"costDollars":{"total":0.007,"search":{"neural":0.005},"contents":{"text":0.002}}}

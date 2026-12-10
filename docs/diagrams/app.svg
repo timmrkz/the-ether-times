@@ -50,14 +50,16 @@
 <rect class="chip" x="516" y="212" width="60" height="22" rx="6"/>
 <text class="c" x="524" y="227">the log</text>
 <rect class="box" x="64" y="268" width="672" height="90" rx="8"/>
-<text class="n" x="76" y="290">the sources</text>
-<text class="p" x="76" y="308">internal/sources/</text>
+<text class="n" x="76" y="290">the collection and the sources</text>
+<text class="p" x="76" y="308">internal/collect/, internal/sources/</text>
 <rect class="chip" x="76" y="318" width="174" height="22" rx="6"/>
 <text class="c" x="84" y="333">one package for each kind</text>
 <rect class="chip" x="256" y="318" width="183" height="22" rx="6"/>
 <text class="c" x="264" y="333">a GET that costs nothing</text>
 <rect class="chip" x="445" y="318" width="117" height="22" rx="6"/>
 <text class="c" x="453" y="333">text made plain</text>
+<rect class="chip" x="568" y="318" width="140" height="22" rx="6"/>
+<text class="c" x="576" y="333">the one collection</text>
 <rect class="box" x="64" y="374" width="453" height="90" rx="8"/>
 <text class="n" x="76" y="396">what the app keeps</text>
 <text class="p" x="76" y="414">internal/store/, internal/keys/</text>

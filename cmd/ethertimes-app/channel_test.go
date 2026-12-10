@@ -513,6 +513,7 @@ var filledWhereBuilt = map[string]bool{
 	"main.ModelsState.language":  true,
 	"main.ModelsState.speech":    true,
 	"main.ReportDraft.pictures":  true,
+	"main.SourcesPage.sources":   true,
 	"notices.Notice.texts":       true,
 }
 

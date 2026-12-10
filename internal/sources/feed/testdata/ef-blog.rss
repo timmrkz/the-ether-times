@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Ethereum Foundation Blog</title>
+    <link>https://blog.ethereum.org</link>
+    <description>The Ethereum Foundation's blog</description>
+    <atom:link href="https://blog.ethereum.org/en/feed.xml" rel="self" type="application/rss+xml"/>
+    <item>
+      <title><![CDATA[Fusaka Mainnet Announcement]]></title>
+      <link>https://blog.ethereum.org/2026/12/08/fusaka-mainnet-announcement</link>
+      <guid isPermaLink="false">https://blog.ethereum.org/2026/12/08/fusaka-mainnet-announcement</guid>
+      <pubDate>Mon, 08 Dec 2026 14:00:00 GMT</pubDate>
+      <dc:creator><![CDATA[EF Protocol Support]]></dc:creator>
+      <description><![CDATA[<p>The <strong>Fusaka</strong> network upgrade activates on mainnet at epoch 411392.</p><script>track()</script>]]></description>
+    </item>
+    <item>
+      <title><![CDATA[Allocation Update: Q3 2026]]></title>
+      <link>/2026/12/02/allocation-update-q3-2026</link>
+      <guid isPermaLink="false">ef-allocation-q3-2026</guid>
+      <pubDate>Tue, 2 Dec 2026 09:30:00 +0000</pubDate>
+      <dc:creator><![CDATA[EF Team]]></dc:creator>
+      <description><![CDATA[<p>Grants of the third quarter &amp; what they fund.</p>]]></description>
+    </item>
+    <item>
+      <title><![CDATA[Devcon 8 tickets]]></title>
+      <link>https://blog.ethereum.org/2026/10/01/devcon-8-tickets</link>
+      <guid isPermaLink="false">devcon-8-tickets</guid>
+      <pubDate>Thu, 01 Oct 2026 10:00:00 GMT</pubDate>
+      <description><![CDATA[<p>An older post, from before the window.</p>]]></description>
+    </item>
+    <item>
+      <title>A link that is not a page</title>
+      <link>javascript:alert(1)</link>
+      <guid>bad-link</guid>
+      <pubDate>Mon, 08 Dec 2026 15:00:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>

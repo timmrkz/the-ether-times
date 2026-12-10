@@ -1,0 +1,624 @@
+package collect
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/spf13/afero"
+
+	"ethertimes/internal/keys"
+	"ethertimes/internal/sources"
+	"ethertimes/internal/sources/x"
+	"ethertimes/internal/store"
+)
+
+// clock says one moment until a test moves it.
+type clock struct {
+	mu sync.Mutex
+	at time.Time
+}
+
+func (c *clock) now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.at }
+func (c *clock) move(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.at = c.at.Add(d)
+}
+
+// reader answers as its function says.
+type reader func(ctx context.Context, req sources.Request) (sources.Result, error)
+
+func (r reader) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
+	return r(ctx, req)
+}
+
+// keyring has the keys it was given.
+type keyring map[keys.Kind]string
+
+func (k keyring) Get(kind keys.Kind) (string, error) {
+	if v, ok := k[kind]; ok {
+		return v, nil
+	}
+	return "", keys.ErrNoKey
+}
+
+var start = time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+
+func open(t *testing.T) (*store.Store, *clock) {
+	t.Helper()
+	c := &clock{at: start}
+	st, err := store.Open(afero.NewMemMapFs(), "/app", c.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st, c
+}
+
+// add puts sources of kind into the store, added two days before start.
+func add(t *testing.T, st *store.Store, kind store.SourceKind, addresses ...string) []int64 {
+	t.Helper()
+	var ids []int64
+	err := st.Update(func(d *store.Data) error {
+		for _, a := range addresses {
+			s := &store.Source{ID: d.NewID(), Kind: kind, Address: a, State: store.Active, Added: start.Add(-48 * time.Hour)}
+			d.Sources = append(d.Sources, s)
+			ids = append(ids, s.ID)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ids
+}
+
+func source(st *store.Store, id int64) store.Source {
+	var out store.Source
+	st.Read(func(d *store.Data) {
+		for _, s := range d.Sources {
+			if s.ID == id {
+				out = *s
+			}
+		}
+	})
+	return out
+}
+
+func items(t *testing.T, st *store.Store, brief string) []store.Item {
+	t.Helper()
+	b, err := st.Brief(brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b.Items
+}
+
+func item(id string, at time.Time) store.Item {
+	return store.Item{ID: id, At: at, URL: "https://example.org/" + id, Title: id, Kind: "article"}
+}
+
+// twoPosts is a feed that has two posts, answers 304 once its ETag comes back, and
+// counts how often it was read whole.
+type twoPosts struct {
+	mu   sync.Mutex
+	sent int
+}
+
+func (f *twoPosts) Read(_ context.Context, req sources.Request) (sources.Result, error) {
+	if req.Source.Cursor == "v1" {
+		return sources.Result{Cursor: "v1", Unchanged: true}, nil
+	}
+	f.mu.Lock()
+	f.sent++
+	f.mu.Unlock()
+	return sources.Result{Cursor: "v1", Items: []store.Item{
+		item(req.Source.Address+"-a", start.Add(-time.Hour)),
+		item(req.Source.Address+"-b", start.Add(-2*time.Hour)),
+	}}, nil
+}
+
+// The spec's done-when: a second collection finds nothing new, and a 304
+// costs nothing.
+func TestASecondCollectionFindsNothingNew(t *testing.T) {
+	st, c := open(t)
+	ids := add(t, st, store.KindFeed, "blog", "news")
+	f := &twoPosts{}
+	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: f}}}
+
+	var told []Progress
+	res, err := col.Collect(context.Background(), func(p Progress) { told = append(told, p) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Found != 4 || res.Sources != 2 || res.Failed != 0 || res.Stopped {
+		t.Fatalf("first collection %+v: want 4 found in 2 sources", res)
+	}
+	if len(told) != 2 || told[1].Done != 2 || told[1].Total != 2 || told[1].Found != 4 {
+		t.Errorf("told %+v: want one step a source, ending at 2 of 2", told)
+	}
+	// Each step names the source it read and what it found, for the log.
+	var named []int64
+	for _, p := range told {
+		if p.Last.Kind != store.KindFeed || p.Last.Found != 2 || p.Last.Error != "" || p.Last.At.IsZero() {
+			t.Errorf("a step says %+v of its source", p.Last)
+		}
+		named = append(named, p.Last.Source)
+	}
+	if slices.Sort(named); !slices.Equal(named, ids) {
+		t.Errorf("the steps named the sources %v, want %v", named, ids)
+	}
+	got := items(t, st, res.Brief)
+	if len(got) != 4 {
+		t.Fatalf("the brief has %d items, want 4", len(got))
+	}
+	for _, it := range got {
+		if it.Source != ids[0] && it.Source != ids[1] {
+			t.Errorf("item %s names source %d", it.ID, it.Source)
+		}
+	}
+	s := source(st, ids[0])
+	if s.Cursor != "v1" || len(s.Health) != 1 || s.Health[0].Found != 2 || !s.Found.Equal(start) {
+		t.Errorf("source after the first collection %+v", s)
+	}
+
+	c.move(time.Hour)
+	res, err = col.Collect(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Found != 0 || len(items(t, st, res.Brief)) != 4 {
+		t.Errorf("second collection %+v: want nothing new", res)
+	}
+	if f.sent != 2 {
+		t.Errorf("the feeds were read whole %d times, want once each", f.sent)
+	}
+	if s := source(st, ids[0]); len(s.Health) != 2 || s.Health[1].Found != 0 || s.Health[1].Error != "" {
+		t.Errorf("health after the second %+v", s.Health)
+	}
+}
+
+// A source that gives again what an earlier one gave, or the same post
+// twice in one answer, adds it once.
+func TestAnItemSeenBeforeIsDropped(t *testing.T) {
+	st, _ := open(t)
+	add(t, st, store.KindFeed, "a", "b")
+	same := reader(func(context.Context, sources.Request) (sources.Result, error) {
+		return sources.Result{Items: []store.Item{item("x", start), item("x", start), item("y", start)}}, nil
+	})
+	col := &Collector{Store: st, Parallel: 1, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: same}}}
+	res, err := col.Collect(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Found != 2 || len(items(t, st, res.Brief)) != 2 {
+		t.Errorf("%+v: want x and y once", res)
+	}
+}
+
+func TestAPostDatedInTheFutureIsDatedWhenItWasRead(t *testing.T) {
+	st, _ := open(t)
+	add(t, st, store.KindFeed, "a")
+	ahead := reader(func(context.Context, sources.Request) (sources.Result, error) {
+		return sources.Result{Items: []store.Item{item("x", start.Add(72*time.Hour))}}, nil
+	})
+	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: ahead}}}
+	res, _ := col.Collect(context.Background(), nil)
+	if got := items(t, st, res.Brief); len(got) != 1 || !got[0].At.Equal(start) {
+		t.Errorf("items %+v: want dated %v", got, start)
+	}
+}
+
+// A reader is asked from the start of the brief's window, a source added
+// inside the window too, so it brings the window's news.
+func TestAReaderIsAskedFromTheWindow(t *testing.T) {
+	st, _ := open(t)
+	old := add(t, st, store.KindFeed, "old")[0]
+	var newer int64
+	_ = st.Update(func(d *store.Data) error {
+		s := &store.Source{ID: d.NewID(), Kind: store.KindFeed, Address: "new", State: store.Probation, Added: start.Add(-time.Hour)}
+		d.Sources = append(d.Sources, s, &store.Source{ID: d.NewID(), Kind: store.KindFeed, Address: "paused", State: store.Paused})
+		newer = s.ID
+		return nil
+	})
+	var mu sync.Mutex
+	asked := map[int64]time.Time{}
+	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+		mu.Lock()
+		asked[req.Source.ID] = req.Since
+		mu.Unlock()
+		return sources.Result{}, nil
+	})}}}
+	if _, err := col.Collect(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(asked) != 2 {
+		t.Fatalf("asked %v: want the active and the probation source, not the paused one", asked)
+	}
+	if !asked[old].Equal(start.Add(-store.FirstWindow)) || !asked[newer].Equal(start.Add(-store.FirstWindow)) {
+		t.Errorf("asked %v", asked)
+	}
+}
+
+// A source that fails says so in its health, and the others are kept.
+// Three failures in a row make it failing.
+func TestAFailingSourceFailsAlone(t *testing.T) {
+	st, c := open(t)
+	ids := add(t, st, store.KindFeed, "good", "bad")
+	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+		if req.Source.Address == "bad" {
+			return sources.Result{}, errors.New("bad.example: the source answered with an error, 500")
+		}
+		return sources.Result{Items: []store.Item{item(fmt.Sprint(c.now().Unix()), start)}}, nil
+	})}}}
+	for range 3 {
+		res, err := col.Collect(context.Background(), nil)
+		if err != nil || res.Failed != 1 || res.Found != 1 {
+			t.Fatalf("collection %+v, %v: want one failed and one found", res, err)
+		}
+		c.move(time.Hour)
+	}
+	bad := source(st, ids[1])
+	if state, words, _ := bad.HealthAt(c.now()); state != store.HealthFailed || words != "Failed 3 of last 3" {
+		t.Errorf("health %s, %q", state, words)
+	}
+	if bad.Health[0].Error == "" || bad.Cursor != "" {
+		t.Errorf("bad source %+v: want its error kept and no cursor", bad)
+	}
+	if state, _, _ := source(st, ids[0]).HealthAt(c.now()); state != store.HealthGood {
+		t.Errorf("the good source is %s", state)
+	}
+}
+
+func TestAReaderThatPanicsFailsItsSourceAlone(t *testing.T) {
+	st, _ := open(t)
+	ids := add(t, st, store.KindFeed, "fine", "broken")
+	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+		if req.Source.Address == "broken" {
+			var m map[string]int
+			m["x"]++
+		}
+		return sources.Result{Items: []store.Item{item("x", start)}}, nil
+	})}}}
+	res, err := col.Collect(context.Background(), nil)
+	if err != nil || res.Failed != 1 || res.Found != 1 {
+		t.Fatalf("%+v, %v", res, err)
+	}
+	if h := source(st, ids[1]).Health; len(h) != 1 || h[0].Error != errPanicPlain {
+		t.Errorf("health %+v", h)
+	}
+}
+
+// A kind that needs a key is not read without one, and that is no
+// failure of the source, see NoKey. The key it has goes to the reader.
+func TestAKeyIsHandedOverOrItsSourceWaits(t *testing.T) {
+	st, c := open(t)
+	ids := add(t, st, store.KindX, "@a")
+	var got string
+	ring := keyring{}
+	col := &Collector{Store: st, Keys: ring, Kinds: map[store.SourceKind]Kind{store.KindX: {Key: keys.X, Reader: reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+		got = req.Key
+		return sources.Result{}, nil
+	})}}}
+	if res, _ := col.Collect(context.Background(), nil); res.Failed != 0 {
+		t.Errorf("%+v: a missing key is no failure", res)
+	}
+	s := source(st, ids[0])
+	if state, words, _ := s.HealthAt(c.now()); state != store.HealthWaiting || words != NoKey || s.Errors != 0 {
+		t.Errorf("health %s, %q, errors %d", state, words, s.Errors)
+	}
+	ring[keys.X] = "token"
+	if _, err := col.Collect(context.Background(), nil); err != nil || got != "token" {
+		t.Errorf("the reader got %q, %v", got, err)
+	}
+}
+
+// xLike reads like X: a post costs half a cent, a page is at most 15 posts,
+// and it asks for no more posts than were held for.
+var xLike = reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+	const post, page = 5_000, 15
+	held := req.Budget.Hold(post * page)
+	n := held / post
+	if n == 0 {
+		req.Budget.Spend(held, 0)
+		return sources.Result{}, store.ErrOverBudget
+	}
+	req.Budget.Spend(held, n*post)
+	return sources.Result{Items: []store.Item{item(req.Source.Address, start)}}, nil
+})
+
+// paid is a collector of n X accounts on a budget of one dollar.
+func paid(t *testing.T, n, parallel int) (*Collector, *store.Store, *clock, []int64) {
+	t.Helper()
+	st, c := open(t)
+	_ = st.Update(func(d *store.Data) error { return d.SetSetting(store.XBudget, []byte("1"), c.now()) })
+	var handles []string
+	for i := range n {
+		handles = append(handles, fmt.Sprintf("@a%d", i))
+	}
+	ids := add(t, st, store.KindX, handles...)
+	col := &Collector{Store: st, Keys: keyring{keys.X: "t"}, Parallel: parallel,
+		Kinds: map[store.SourceKind]Kind{store.KindX: {Key: keys.X, Paid: store.PaidX, Reader: xLike}}}
+	return col, st, c, ids
+}
+
+// One account after another: 13 full pages of 7.5 cents, one of what is
+// left, and the rest wait for next month, which is no failure.
+func TestAPaidAPIStopsWhenItsBudgetIsSpent(t *testing.T) {
+	col, st, c, ids := paid(t, 30, 1)
+	res, err := col.Collect(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Found != 14 || res.Failed != 0 {
+		t.Errorf("%+v: want 14 accounts read", res)
+	}
+	var spent int64
+	st.Read(func(d *store.Data) { spent = d.SpentIn(store.PaidX, c.now()) })
+	if spent != store.Micros {
+		t.Errorf("spent %d, want the whole dollar", spent)
+	}
+	if s := source(st, ids[0]); s.SpentIn(c.now()) != 75_000 {
+		t.Errorf("the first account cost %d, want 75000", s.SpentIn(c.now()))
+	}
+	last := source(st, ids[len(ids)-1])
+	if state, words, _ := last.HealthAt(c.now()); state != store.HealthWaiting || words != BudgetSpent || last.Errors != 0 {
+		t.Errorf("the last account is %s, %q, %d errors", state, words, last.Errors)
+	}
+}
+
+// What the readers of a paid API hold and spend, from several at once,
+// never goes past the month's budget, and each source keeps what it cost.
+// Eight readers each hold 20 cents of a dollar, and none spends until all
+// eight have held, so they all hold at the same time: without what is
+// held set aside, they would spend $1.60.
+func TestAPaidAPIReadFromSeveralAtOnceKeepsItsBudget(t *testing.T) {
+	const readers, each = 8, 200_000
+	var held atomic.Int64
+	all := make(chan struct{})
+	together := reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+		got := req.Budget.Hold(each)
+		if held.Add(1) == readers {
+			close(all)
+		}
+		<-all
+		if got == 0 {
+			req.Budget.Spend(0, 0)
+			return sources.Result{}, store.ErrOverBudget
+		}
+		req.Budget.Spend(got, got)
+		return sources.Result{Items: []store.Item{item(req.Source.Address, start)}}, nil
+	})
+	col, st, c, ids := paid(t, readers, readers)
+	col.Kinds = Kinds{store.KindX: {Key: keys.X, Paid: store.PaidX, Reader: together}}
+	res, err := col.Collect(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spent int64
+	st.Read(func(d *store.Data) { spent = d.SpentIn(store.PaidX, c.now()) })
+	if spent != store.Micros {
+		t.Fatalf("spent %d, want the budget of %d and no more", spent, store.Micros)
+	}
+	var cost int64
+	skipped := 0
+	for _, id := range ids {
+		s := source(st, id)
+		cost += s.SpentIn(c.now())
+		if _, words, _ := s.HealthAt(c.now()); words == BudgetSpent {
+			skipped++
+		}
+	}
+	if cost != spent {
+		t.Errorf("the sources cost %d together, the month spent %d", cost, spent)
+	}
+	if res.Found != 5 || skipped != 3 || res.Failed != 0 {
+		t.Errorf("%+v with %d skipped: want five read and three waiting", res, skipped)
+	}
+}
+
+// Stopping keeps what was read, and asks a source the stop cut short
+// again next time from the same cursor.
+func TestAStoppedCollectionKeepsWhatItRead(t *testing.T) {
+	st, _ := open(t)
+	ids := add(t, st, store.KindFeed, "first", "cut", "never")
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	col := &Collector{Store: st, Parallel: 1, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: reader(func(ctx context.Context, req sources.Request) (sources.Result, error) {
+		switch req.Source.Address {
+		case "cut":
+			stop()
+			return sources.Result{}, ctx.Err()
+		case "never":
+			t.Error("a source was read after the stop")
+		}
+		return sources.Result{Cursor: "c1", Items: []store.Item{item(req.Source.Address, start)}}, nil
+	})}}}
+	res, err := col.Collect(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Stopped || res.Found != 1 || res.Failed != 0 {
+		t.Errorf("%+v: want stopped with the first source's item", res)
+	}
+	if cut := source(st, ids[1]); len(cut.Health) != 0 || cut.Errors != 0 {
+		t.Errorf("the source cut short %+v: want nothing kept of it", cut)
+	}
+}
+
+// Everything a collection does, from several goroutines at once: two
+// collections, sources added and paused while they read, and the brief
+// read. Run under the race detector. Each post lands once.
+func TestCollectionsAtTheSameTime(t *testing.T) {
+	st, _ := open(t)
+	var names []string
+	for i := range 20 {
+		names = append(names, fmt.Sprintf("s%d", i))
+	}
+	add(t, st, store.KindFeed, names...)
+	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: &twoPosts{}}}}
+	var wg sync.WaitGroup
+	results := make(chan Result, 2)
+	for range 2 {
+		wg.Go(func() {
+			res, err := col.Collect(context.Background(), nil)
+			if err != nil {
+				t.Error(err)
+			}
+			results <- res
+		})
+	}
+	wg.Go(func() {
+		for i := range 10 {
+			_ = st.Update(func(d *store.Data) error {
+				d.Sources = append(d.Sources, &store.Source{ID: d.NewID(), Kind: store.KindFeed, Address: fmt.Sprintf("late%d", i), State: store.Paused})
+				d.Sources[i].Note = "read while collecting"
+				return nil
+			})
+			if ids, err := st.Briefs(); err == nil && len(ids) > 0 {
+				_, _ = st.Brief(ids[0])
+			}
+		}
+	})
+	wg.Wait()
+	close(results)
+	var brief string
+	for r := range results {
+		brief = r.Brief
+	}
+	seen := map[string]bool{}
+	for _, it := range items(t, st, brief) {
+		if seen[it.ID] {
+			t.Errorf("%s landed twice", it.ID)
+		}
+		seen[it.ID] = true
+	}
+	if len(seen) != 40 {
+		t.Errorf("%d items, want 2 from each of 20 sources", len(seen))
+	}
+}
+
+// twenty is a source with twenty new posts each time it is read.
+type twenty struct{ n atomic.Int64 }
+
+func (f *twenty) Read(_ context.Context, req sources.Request) (sources.Result, error) {
+	round := f.n.Add(1)
+	out := make([]store.Item, 0, 20)
+	for i := range 20 {
+		out = append(out, item(fmt.Sprintf("%s-%d-%d", req.Source.Address, round, i), start.Add(-time.Duration(i)*time.Minute)))
+	}
+	return sources.Result{Cursor: "c", Items: out}, nil
+}
+
+// What one collection of 40 sources costs the app itself, the sources
+// answering at once with twenty new posts each: the writing, the
+// deduplication and the brief written whole, in memory. The network is
+// not in it.
+func BenchmarkACollectionOf40Sources(b *testing.B) {
+	for b.Loop() {
+		b.StopTimer()
+		c := &clock{at: start}
+		st, err := store.Open(afero.NewMemMapFs(), "/app", c.now)
+		if err != nil {
+			b.Fatal(err)
+		}
+		err = st.Update(func(d *store.Data) error {
+			for i := range 40 {
+				d.Sources = append(d.Sources, &store.Source{ID: d.NewID(), Kind: store.KindFeed, Address: fmt.Sprint("s", i), State: store.Active, Added: start.Add(-48 * time.Hour)})
+			}
+			return nil
+		})
+		if err != nil {
+			b.Fatal(err)
+		}
+		col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: &twenty{}}}}
+		b.StartTimer()
+		if res, err := col.Collect(context.Background(), nil); err != nil || res.Found != 800 {
+			b.Fatalf("found %d, %v", res.Found, err)
+		}
+	}
+}
+
+// The spec's done-when: no token in the log. An X that answers every call
+// with the token it was given, in its words and its headers, leaves the
+// token nowhere in the app's folder: not in the source's health, not in
+// the brief, not in the decision log.
+func TestNoTokenIsWrittenAnywhere(t *testing.T) {
+	const token = "x-token-that-must-not-be-written"
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Www-Authenticate", r.Header.Get("Authorization"))
+		w.WriteHeader(http.StatusUnauthorized)
+		fmt.Fprintf(w, `{"title":"Unauthorized","detail":"%s is not valid"}`, r.Header.Get("Authorization"))
+	}))
+	defer srv.Close()
+	files := afero.NewMemMapFs()
+	c := &clock{at: start}
+	st, err := store.Open(files, "/app", c.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	add(t, st, store.KindX, "@alice", "@bob")
+	col := &Collector{Store: st, Keys: keyring{keys.X: token}, Kinds: map[store.SourceKind]Kind{
+		store.KindX: {Reader: x.Reader{Client: srv.Client(), API: srv.URL}, Key: keys.X, Paid: store.PaidX},
+	}}
+	res, err := col.Collect(context.Background(), nil)
+	if err != nil || res.Failed != 2 {
+		t.Fatalf("the collection gave %+v, %v, want two failed", res, err)
+	}
+	if got := source(st, 1).Health; len(got) != 1 || got[0].Error == "" {
+		t.Fatalf("the failure was not kept in the health: %+v", got)
+	}
+	err = afero.Walk(files, "/", func(path string, info os.FileInfo, err error) error {
+		if err != nil || info.IsDir() {
+			return err
+		}
+		b, err := afero.ReadFile(files, path)
+		if err != nil {
+			return err
+		}
+		if strings.Contains(string(b), token) {
+			t.Errorf("%s holds the token: %s", path, b)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The app collects as it starts only when the last collection is an hour
+// old, so a restart a minute later costs nothing. How the last one ended
+// is kept, stopped or not, for after the restart.
+func TestTheAppCollectsAtStartOnlyAnHourAfterTheLast(t *testing.T) {
+	st, c := open(t)
+	add(t, st, store.KindFeed, "blog")
+	if !DueAtStart(st, c.now()) {
+		t.Fatal("before the first collection, starting does not collect")
+	}
+	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: &twoPosts{}}}}
+	if _, err := col.Collect(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	var last *store.CollectionEnd
+	st.Read(func(d *store.Data) { last = d.Collected })
+	if last == nil || !last.At.Equal(start) || last.Sources != 1 || last.Found != 2 || last.Stopped {
+		t.Fatalf("the last collection is kept as %+v", last)
+	}
+	for _, step := range []struct {
+		after time.Duration
+		due   bool
+	}{{time.Minute, false}, {StartGap - time.Second, false}, {StartGap, true}, {26 * time.Hour, true}} {
+		if got := DueAtStart(st, start.Add(step.after)); got != step.due {
+			t.Errorf("%s after the last collection, starting collects %v, want %v", step.after, got, step.due)
+		}
+	}
+}

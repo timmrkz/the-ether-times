@@ -1,0 +1,38 @@
+// The collection as Today and Sources show it: one state, told by the Go
+// side on the collecting event, see collecting.go. A press shows at once,
+// see pressed, and the next event says how it really stands.
+
+import { api, errorText, onCollecting, type Collecting } from "./api";
+import { collectView, ended, pressed } from "./collecting";
+import { toasts } from "./toast.svelte";
+
+class CollectingState {
+  now = $state<Collecting | null>(null);
+  view = $derived(collectView(this.now));
+
+  constructor() {
+    if (typeof window === "undefined") return;
+    onCollecting((c) => this.told(c));
+    // The app collects as it starts, before the window listens, so the
+    // window asks once. An event that came first wins.
+    api
+      .collection()
+      .then((c) => this.now ?? (this.now = c))
+      .catch(() => {});
+  }
+
+  told(c: Collecting) {
+    const words = ended(this.now, c);
+    this.now = c;
+    if (words) toasts.say("collect", words, { report: true });
+  }
+
+  press() {
+    const press = this.view.press;
+    if (!press) return;
+    this.now = pressed(this.now, press);
+    (press === "stop" ? api.stopCollecting() : api.collect()).catch((e) => toasts.say("collect", errorText(e), { report: true }));
+  }
+}
+
+export const collecting = new CollectingState();

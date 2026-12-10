@@ -1,0 +1,147 @@
+package collect
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"ethertimes/internal/keys"
+	"ethertimes/internal/sources/exa"
+	"ethertimes/internal/sources/farcaster"
+	"ethertimes/internal/sources/feed"
+	"ethertimes/internal/sources/forum"
+	"ethertimes/internal/sources/github"
+	"ethertimes/internal/sources/x"
+	"ethertimes/internal/store"
+)
+
+// Readers is the table of kinds: every kind of source the app reads, with
+// what it needs, each reading through client. A new kind is a package
+// under internal/sources and a line here.
+func Readers(client *http.Client) Kinds {
+	return Kinds{
+		store.KindFeed:  {Name: "Feed", Reader: feed.Reader{Client: client}, Probe: feed.Probe, Title: feed.Title},
+		store.KindForum: {Name: "Forum", Reader: forum.Reader{Client: client}, Probe: forum.Probe, Title: forum.Title},
+		store.KindGitHub: {Name: "GitHub", Reader: github.Reader{Client: client}, Key: keys.GitHub,
+			Recognise: github.Recognise, Title: github.Title},
+		store.KindX: {Name: "X", Reader: x.Reader{Client: client}, Key: keys.X, Paid: store.PaidX, Recognise: x.Recognise, Replies: true},
+		store.KindFarcaster: {Name: "Farcaster", Reader: farcaster.Reader{Client: client}, Key: keys.Neynar,
+			Recognise: farcaster.Recognise, Title: farcaster.Title},
+		store.KindExa: {Name: "Search", Reader: exa.Reader{Client: client}, Key: keys.Exa, Paid: store.PaidExa, Recognise: exa.Recognise},
+	}
+}
+
+// Kinds are the kinds of source the app reads, by their kind.
+type Kinds map[store.SourceKind]Kind
+
+// ErrNotASource is text that names no source the app can read.
+var ErrNotASource = errors.New("this names no source. A search is added as search: and its words")
+
+// Recognise reads what Tim typed or pasted to add a source: whatever a
+// kind's Recognise knows, an X account, a Farcaster channel, a
+// repository's page, search: or tweets: and words. A link none of them
+// knows is given with no kind, for Probe to ask. Words that are none of
+// these name no source, since the field they are typed in also searches
+// the list.
+func (k Kinds) Recognise(text string) (store.Source, error) {
+	t := strings.TrimSpace(text)
+	if t == "" {
+		return store.Source{}, ErrNotASource
+	}
+	if !strings.Contains(t, "://") && looksLikeLink(t) {
+		t = "https://" + t
+	}
+	if rest, ok := strings.CutPrefix(t, "http://"); ok {
+		t = "https://" + rest
+	}
+	for _, kind := range k.sorted() {
+		if k[kind].Recognise == nil {
+			continue
+		}
+		address, err := k[kind].Recognise(t)
+		if err != nil {
+			return store.Source{}, err
+		}
+		if address != "" {
+			return store.Source{Kind: kind, Address: address}, nil
+		}
+	}
+	u, err := url.Parse(t)
+	if err != nil || u.Host == "" || !strings.Contains(t, "://") {
+		return store.Source{}, ErrNotASource
+	}
+	if u.Scheme != "https" || u.User != nil {
+		return store.Source{}, fmt.Errorf("%q is not an https link", text)
+	}
+	return store.Source{Address: u.String()}, nil
+}
+
+// sorted is the kinds in one order, so a text two kinds could know is
+// always given to the same one.
+func (k Kinds) sorted() []store.SourceKind {
+	return slices.Sorted(maps.Keys(k))
+}
+
+// Title is how Sources names a source: its name when it has one, what
+// its kind makes of its address, or its address.
+func (k Kinds) Title(s store.Source) string {
+	if s.Name != "" {
+		return s.Name
+	}
+	if title := k[s.Kind].Title; title != nil {
+		return title(s.Address)
+	}
+	return s.Address
+}
+
+// Paid says whether a source of kind costs money to read.
+func (k Kinds) Paid(kind store.SourceKind) bool { return k[kind].Paid != "" }
+
+// looksLikeLink says whether t, written without https://, is a link
+// all the same: one word whose first part is a host, like
+// github.com/ethereum/pm.
+func looksLikeLink(t string) bool {
+	if strings.ContainsAny(t, " \t") {
+		return false
+	}
+	host, _, _ := strings.Cut(t, "/")
+	return strings.Contains(host, ".") && !strings.HasPrefix(host, ".") && !strings.HasSuffix(host, ".") && !strings.Contains(host, ":")
+}
+
+// probeTime bounds how long adding a link may ask it.
+const probeTime = 20 * time.Second
+
+// Probe asks a link Recognise could not place which kind it is, through
+// each kind's own Probe: a feed, a page that names its feed, a forum. It
+// gives the source to add, or says the link is none of them.
+func (k Kinds) Probe(ctx context.Context, client *http.Client, link string) (store.Source, error) {
+	ctx, cancel := context.WithTimeout(ctx, probeTime)
+	defer cancel()
+	var failed error
+	for _, kind := range k.sorted() {
+		if k[kind].Probe == nil {
+			continue
+		}
+		address, err := k[kind].Probe(ctx, client, link)
+		if address != "" {
+			return store.Source{Kind: kind, Address: address}, nil
+		}
+		if err != nil && failed == nil {
+			failed = err
+		}
+	}
+	host := link
+	if u, err := url.Parse(link); err == nil && u.Host != "" {
+		host = u.Host
+	}
+	if failed != nil {
+		return store.Source{}, fmt.Errorf("%s could not be read: %w", host, failed)
+	}
+	return store.Source{}, fmt.Errorf("%s has no feed and is no forum the app can read", host)
+}

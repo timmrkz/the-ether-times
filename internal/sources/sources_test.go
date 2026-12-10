@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -233,5 +234,30 @@ func BenchmarkPlainHTML(b *testing.B) {
 	doc := strings.Repeat("<script></script>", 40_000)
 	for b.Loop() {
 		PlainHTML(doc, MaxText)
+	}
+}
+
+// Two items that share a page say the same link: tracking parameters
+// dropped, a mirror named by its one domain, see the spec's Items. What
+// is no page is refused.
+func TestPage(t *testing.T) {
+	base, _ := url.Parse("https://blog.example.org/feed/")
+	cases := []struct{ in, want string }{
+		{"/post/1?utm_source=rss&utm_medium=feed", "https://blog.example.org/post/1"},
+		{"https://example.org/a?id=7&fbclid=abc#part", "https://example.org/a?id=7#part"},
+		{"https://example.org/a?b=2&a=1", "https://example.org/a?b=2&a=1"},
+		{"https://twitter.com/alice/status/1?s=20&t=xyz", "https://x.com/alice/status/1"},
+		{"https://Mobile.Twitter.com/alice", "https://x.com/alice"},
+		{"https://warpcast.com/alice/0xab12", "https://farcaster.xyz/alice/0xab12"},
+		{"https://example.org/search?s=ethereum", "https://example.org/search?s=ethereum"},
+		{"javascript:alert(1)", ""},
+		{"https://user@example.org/", ""},
+		{"https://example.org/" + strings.Repeat("a", MaxLink), ""},
+	}
+	for _, c := range cases {
+		got, ok := Page(base, c.in)
+		if got != c.want || ok != (c.want != "") {
+			t.Errorf("Page(%q) = %q, %v, want %q", c.in, got, ok, c.want)
+		}
 	}
 }

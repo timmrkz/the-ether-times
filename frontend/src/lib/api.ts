@@ -321,6 +321,15 @@ export const api = {
   followChannel: (channel: string) => call<void>("FollowChannel", channel),
   checkForUpdates: () => call<void>("CheckForUpdates"),
   restartToUpdate: () => call<void>("RestartToUpdate"),
+  // The collection, see collecting.go, and the sources, see sources.go.
+  collect: () => call<Collecting>("Collect"),
+  stopCollecting: () => call<Collecting>("StopCollecting"),
+  collection: () => call<Collecting>("Collection"),
+  sources: () => call<SourcesPage>("Sources"),
+  addSource: (text: string) => call<SourceRow>("AddSource", text),
+  removeSource: (id: number) => call<void>("RemoveSource", id),
+  putBackSource: (id: number) => call<void>("PutBackSource", id),
+  setReplies: (id: number, on: boolean) => call<void>("SetReplies", id, on),
   // The question Cmd+Q asked, taken away, see quit.go.
   stayOpen: () => call<void>("StayOpen"),
   openCommit: () => call<void>("OpenCommit"),
@@ -590,6 +599,76 @@ export interface UpdateState {
 
 export function onUpdates(fn: (u: UpdateState) => void): () => void {
   return Events.On("updates", (ev) => fn(ev.data as UpdateState));
+}
+
+// The collection as Today and Sources show it: whether one runs, how far
+// it came, and how the last one ended. The app collects once as it
+// starts and each time Collect is pressed.
+export interface Collecting {
+  running: boolean;
+  // Asked to stop and not stopped yet.
+  stopping: boolean;
+  done: number;
+  total: number;
+  found: number;
+  last: CollectionEnd | null;
+}
+
+export interface CollectionEnd {
+  at: string;
+  sources: number;
+  found: number;
+  failed: number;
+  // Stopped by hand. What it read is kept, and Continue carries it on.
+  stopped: boolean;
+  // Why what was read could not be written, empty when it could.
+  error: string;
+}
+
+export function onCollecting(fn: (c: Collecting) => void): () => void {
+  return Events.On("collecting", (ev) => fn(ev.data as Collecting));
+}
+
+// Sources: the money and the health on top, and a row for every source.
+// Money is in millionths of a dollar.
+export interface SourcesPage {
+  spent: number;
+  budget: number;
+  on_course: number;
+  // How the sources stand, counted by Go: read is all but the suggested,
+  // look the ones under Failing.
+  read: number;
+  healthy: number;
+  failing: number;
+  empty: number;
+  look: number;
+  suggested: number;
+  sources: SourceRow[];
+}
+
+export interface SourceRow {
+  id: number;
+  name: string;
+  kind: string;
+  address: string;
+  state: string;
+  // wait is a source not read for want of a key or a budget.
+  health: "new" | "good" | "warn" | "bad" | "wait";
+  says: string;
+  // What the last failure said, empty when there is none.
+  why: string;
+  // Listed under Failing, as Go judges it.
+  look: boolean;
+  // When it was last collected, null before the first.
+  checked: string | null;
+  // Items in the last 30 days, and stories of briefs that went out.
+  items: number;
+  in_briefs: number;
+  // Whether its replies are let in, null for a kind that has none.
+  replies: boolean | null;
+  // What this month is on course to cost, -1 for a source that costs
+  // nothing.
+  cost: number;
 }
 
 // Check for Updates in the app menu, which opens the settings where the
