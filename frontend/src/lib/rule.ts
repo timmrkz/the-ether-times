@@ -11,15 +11,22 @@ export type Phase = "waiting" | "working" | "full";
 export interface Shown {
   phase: Phase;
   lap: number;
+  // Whether this lap came out of waiting, so the strokes that waited are
+  // still on show and have to leave before what is done comes in.
+  waited: boolean;
 }
 
 export function follow(): (fraction: number) => Shown {
-  let last = -1;
+  let last: number | undefined;
   let lap = 0;
+  let waited = false;
   return (fraction) => {
-    if (fraction >= 0 && (fraction < last || last < 0)) lap++;
+    if (fraction >= 0 && (last === undefined || last < 0 || fraction < last)) {
+      lap++;
+      waited = last !== undefined && last < 0;
+    }
     last = fraction;
-    return { phase: fraction < 0 ? "waiting" : fraction >= 1 ? "full" : "working", lap };
+    return { phase: fraction < 0 ? "waiting" : fraction >= 1 ? "full" : "working", lap, waited };
   };
 }
 
@@ -33,6 +40,14 @@ export function gone(shown: Shown, drained: number): boolean {
 // gone or still.
 export function moving(shown: Shown, drained: number, still: boolean): boolean {
   return !still && shown.phase !== "full" && !gone(shown, drained);
+}
+
+// Whether the strokes that waited are on their way out to the right: work
+// came out of waiting, and they have not left yet. What is done comes in
+// only once they have, so the rule never jumps from one to the other,
+// found by Tim. Under Reduce Motion nothing leaves, it changes at once.
+export function leaving(shown: Shown, left: number, still: boolean): boolean {
+  return !still && shown.phase !== "waiting" && shown.waited && left !== shown.lap;
 }
 
 // How far along the rule what is done reaches for a share of the work, as

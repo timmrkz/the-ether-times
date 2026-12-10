@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { follow, gone, moving, reach } from "./rule";
+import { follow, gone, leaving, moving, reach } from "./rule";
 
 describe("the rule of work in hand", () => {
   test("keeps one lap while work grows, and fills it", () => {
@@ -51,5 +51,35 @@ describe("the rule of work in hand", () => {
   test("never reaches back past the head or on past the end", () => {
     expect(reach(-1)).toBe(reach(0));
     expect(reach(2)).toBe(reach(1));
+  });
+
+  test("lets the waiting strokes leave before what is done comes in", () => {
+    const see = follow();
+    see(-1);
+    const begun = see(0);
+    expect(begun.waited).toBe(true);
+    expect(leaving(begun, -1, false)).toBe(true);
+    // Once they have left, the lap shows what is done.
+    expect(leaving(see(0.2), begun.lap, false)).toBe(false);
+    // Under Reduce Motion nothing leaves.
+    expect(leaving(begun, -1, true)).toBe(false);
+  });
+
+  test("has nothing to leave when work never waited", () => {
+    const see = follow();
+    const begun = see(0.3);
+    expect(begun.waited).toBe(false);
+    expect(leaving(begun, -1, false)).toBe(false);
+    // Work starting over without waiting has nothing to leave either.
+    const again = see(0.1);
+    expect(again.lap).not.toBe(begun.lap);
+    expect(leaving(again, begun.lap, false)).toBe(false);
+  });
+
+  test("leaves from waiting straight to full too", () => {
+    const see = follow();
+    see(-1);
+    const full = see(1);
+    expect(leaving(full, -1, false)).toBe(true);
   });
 });

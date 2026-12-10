@@ -118,6 +118,11 @@ are not.
   rule's head, `--rule-head`, a tenth of the way along and never inside
   a corner, so begun work shows at once. A 20 GB model one percent in
   was under a pixel of a Cancel button.
+- Work that comes out of waiting does not jump from strokes to what is
+  done. The strokes that waited run off to the right, then what is done
+  slides in from nothing with a short bounce, then follows the work.
+  Changing straight over looked like a stutter to the user. See
+  `leaving` in `lib/rule.ts`.
 - An element taken off the page in the middle of a CSS transition gets
   `transitioncancel` after its component is gone. A handler that then
   reads the component's state warns `derived_inert`. Check `isConnected`

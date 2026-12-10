@@ -89,19 +89,20 @@ const modelsNow = () => ({
   home: "/Users/tim",
 });
 const modelsSend = () => modelsListeners.forEach((fn) => fn({ data: modelsNow() }));
-// A download runs over three seconds and installs its model, the way
-// models.go tells it, about once a second.
+// A download runs over four seconds and installs its model, the way
+// models.go tells it, about once a second. Its share is unknown until the
+// first bytes come, as models.go starts it.
 const downloadTimers = new Map<string, ReturnType<typeof setInterval>>();
 function startDownload(kind: "speech" | "language", name: string) {
   if (downloads.some((d) => d.kind === kind && d.state === "running")) throw new Error(`a ${kind} model is already on its way`);
-  const d: StubDownload = { kind, name, state: "running", fraction: 0, remaining: 3 };
+  const d: StubDownload = { kind, name, state: "running", fraction: -1, remaining: -1 };
   downloads.splice(0, downloads.length, ...downloads.filter((o) => o.kind !== kind), d);
   modelsSend();
   downloadTimers.set(
     kind,
     setInterval(() => {
-      d.fraction = Math.min(1, d.fraction + 1 / 3);
-      d.remaining = Math.max(0, d.remaining - 1);
+      d.fraction = d.fraction < 0 ? 0.02 : Math.min(1, d.fraction + 1 / 3);
+      d.remaining = d.remaining < 0 ? 3 : Math.max(0, d.remaining - 1);
       if (d.fraction >= 1) {
         clearInterval(downloadTimers.get(kind));
         downloads.splice(downloads.indexOf(d), 1);
