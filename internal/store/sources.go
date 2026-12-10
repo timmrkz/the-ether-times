@@ -117,46 +117,52 @@ func (s Source) SpentIn(at time.Time) int64 {
 
 // The states of a source's health, as Sources colours them.
 const (
-	HealthNew    = "new"
-	HealthGood   = "good"
-	HealthEmpty  = "warn"
+	HealthNew  = "new"
+	HealthGood = "good"
+	// HealthEmpty has found nothing for Empty.
+	HealthEmpty = "warn"
+	// HealthFailed failed the last time it was read.
 	HealthFailed = "bad"
+	// HealthWaiting was not read for want of a key or a budget, no fault
+	// of its own.
+	HealthWaiting = "wait"
 )
 
-// Failing is how many errors in a row make a source failing, and Empty
-// how long without a new item makes it empty, see the spec's Health.
-const (
-	Failing = 3
-	Empty   = 14 * 24 * time.Hour
-)
+// Empty is how long without a new item makes a source empty, see the
+// spec's Health.
+const Empty = 14 * 24 * time.Hour
 
-// HealthAt says how the source stands at now, as a state and the words
-// Sources shows: OK, Failed 3 of last 10, Empty for 14 days, or why the
-// last collection could not read it.
-func (s Source) HealthAt(now time.Time) (state, words string) {
+// HealthAt says how the source stands at now, as a state, the words
+// Sources shows, and why: OK, Failed 1 of last 4 with what the last
+// failure said, Empty for 14 days, or why it could not be read. A source
+// whose last collection failed says so at once, in its row, so the one
+// that failed is the one Tim sees.
+func (s Source) HealthAt(now time.Time) (state, words, why string) {
 	if len(s.Health) == 0 {
-		return HealthNew, "Not collected yet"
+		return HealthNew, "Not collected yet", ""
 	}
-	if last := s.Health[len(s.Health)-1]; last.Skipped != "" {
-		return HealthEmpty, last.Skipped
+	last := s.Health[len(s.Health)-1]
+	if last.Skipped != "" {
+		return HealthWaiting, last.Skipped, ""
 	}
-	if s.Errors >= Failing {
-		failed := 0
+	if s.Errors > 0 {
+		failed, said := 0, ""
 		for _, c := range s.Health {
 			if c.Error != "" {
 				failed++
+				said = c.Error
 			}
 		}
-		return HealthFailed, fmt.Sprintf("Failed %d of last %d", failed, len(s.Health))
+		return HealthFailed, fmt.Sprintf("Failed %d of last %d", failed, len(s.Health)), said
 	}
 	since := s.Found
 	if since.IsZero() {
 		since = s.Added
 	}
 	if quiet := now.Sub(since); quiet >= Empty {
-		return HealthEmpty, fmt.Sprintf("Empty for %d days", int(quiet/(24*time.Hour)))
+		return HealthEmpty, fmt.Sprintf("Empty for %d days", int(quiet/(24*time.Hour))), ""
 	}
-	return HealthGood, "OK"
+	return HealthGood, "OK", ""
 }
 
 // Due says whether a collection reads the source: one that is active or

@@ -52,6 +52,42 @@ type Repo struct {
 
 var name = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,100}$`)
 
+// Recognise reads what Tim typed to add a source as a repository on
+// github.com, its releases, its issues or its merged pull requests, and
+// gives its address. Text that is not a link on github.com gives "", and
+// one that names no repository an error.
+func Recognise(text string) (string, error) {
+	u, err := url.Parse(text)
+	if err != nil || u.Host == "" || sources.Site(u.Host) != "github.com" {
+		return "", nil
+	}
+	r, err := ParseAddress(text)
+	if err != nil {
+		return "", err
+	}
+	address := "https://github.com/" + r.Owner + "/" + r.Name
+	if r.What != Releases {
+		address += "/" + r.What
+	}
+	return address, nil
+}
+
+// Title is how Sources names a repository: owner/name, with what is read
+// of it when that is not its releases.
+func Title(address string) string {
+	r, err := ParseAddress(address)
+	if err != nil {
+		return address
+	}
+	switch r.What {
+	case Issues:
+		return r.Owner + "/" + r.Name + " issues"
+	case Merged:
+		return r.Owner + "/" + r.Name + " merged"
+	}
+	return r.Owner + "/" + r.Name
+}
+
 // ParseAddress reads a source's address, a page of a repository on
 // github.com or owner/name, as what to read: the releases of a
 // repository by default, or its issues or its pull requests.
@@ -61,7 +97,7 @@ func ParseAddress(address string) (Repo, error) {
 		a = "https://github.com/" + strings.TrimPrefix(a, "/")
 	}
 	u, err := url.Parse(a)
-	if err != nil || u.Scheme != "https" || (u.Host != "github.com" && u.Host != "www.github.com") {
+	if err != nil || u.Scheme != "https" || sources.Site(u.Host) != "github.com" {
 		return Repo{}, fmt.Errorf("%q is not a repository on github.com", address)
 	}
 	parts := strings.Split(strings.Trim(u.Path, "/"), "/")

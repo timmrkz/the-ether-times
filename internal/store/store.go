@@ -78,8 +78,11 @@ type Store struct {
 	mu        sync.Mutex
 	data      *Data
 	now       func() time.Time
-	// briefs keeps one writer at a time on the brief files, see briefs.go.
+	// briefs keeps one writer at a time on the brief files, see briefs.go,
+	// and guards index, what the counts read of each brief, kept as each
+	// is read or written so a brief is parsed once while the app runs.
 	briefs sync.Mutex
+	index  map[string]*briefIndex
 	// log is the decision log, see decisions.go.
 	log *Log
 }

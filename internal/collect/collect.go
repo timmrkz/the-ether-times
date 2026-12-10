@@ -15,6 +15,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"sync"
 	"time"
@@ -32,13 +33,26 @@ const Kept = 60 * 24 * time.Hour
 // not say.
 const Parallel = 4
 
-// Kind is how the collection reads one kind of source.
+// Kind is one kind of source: how the collection reads it, and how what
+// Tim types becomes one. Everything about the kind itself comes from its
+// package under internal/sources, see Readers.
 type Kind struct {
+	// Name is the kind as Sources names it.
+	Name   string
 	Reader sources.Reader
 	// Key is the API key the kind needs, empty for none.
 	Key keys.Kind
 	// Paid is the paid API whose budget it spends, empty for a free one.
 	Paid string
+	// Recognise reads what Tim typed as a source of this kind and gives
+	// its address, "" for text that is not one, or why it is one written
+	// wrong. Nil for a kind only Probe can tell.
+	Recognise func(text string) (string, error)
+	// Probe asks a link whether it is a source of this kind and gives its
+	// address, or "". Nil for a kind Recognise tells.
+	Probe func(ctx context.Context, client *http.Client, link string) (string, error)
+	// Title names a source of this kind in Sources, its address when nil.
+	Title func(address string) string
 }
 
 // Keys gives an API key, keys.Keys in the app.
@@ -52,7 +66,7 @@ type Collector struct {
 	Keys  Keys
 	// Kinds are the readers by kind of source. A source of a kind with
 	// no reader is left alone.
-	Kinds map[store.SourceKind]Kind
+	Kinds Kinds
 	// Parallel is how many sources are read at once, Parallel when 0.
 	Parallel int
 	// one keeps one collection at a time: a second waits for the first,

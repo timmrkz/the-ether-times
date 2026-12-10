@@ -10,7 +10,6 @@ import (
 	"github.com/rs/zerolog"
 
 	"ethertimes/internal/collect"
-	"ethertimes/internal/sources"
 )
 
 // Collecting is the collection as Today and Sources show it: whether one
@@ -45,13 +44,10 @@ type collecting struct {
 	mu     sync.Mutex
 	state  Collecting
 	cancel context.CancelFunc
-	// done is closed when the running collection has ended, so a test
-	// hears it end rather than wait for it.
-	done chan struct{}
 	// told is told the state each time it changes.
 	told func(Collecting)
-	// collector is made once, the first time a collection runs.
-	collector func() *collect.Collector
+	// collector is the collection of the app, made once in main.
+	collector *collect.Collector
 }
 
 // start begins a collection unless one runs, and says the state at once,
@@ -65,18 +61,17 @@ func (c *collecting) start() Collecting {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	c.cancel = cancel
-	c.done = make(chan struct{})
 	c.state = Collecting{Running: true, Last: c.state.Last}
-	st, done := c.state, c.done
+	st := c.state
 	c.mu.Unlock()
 	c.tell(st)
-	go c.run(ctx, cancel, done)
+	go c.run(ctx, cancel)
 	return st
 }
 
 // run is one collection, behind a recover: a collection that panics ends
 // with its reason, and the app carries on.
-func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, done chan struct{}) {
+func (c *collecting) run(ctx context.Context, cancel context.CancelFunc) {
 	var end CollectionEnd
 	defer func() {
 		if v := recover(); v != nil {
@@ -91,9 +86,8 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, done ch
 		c.cancel = nil
 		c.mu.Unlock()
 		c.tell(st)
-		close(done)
 	}()
-	res, err := c.collector().Collect(ctx, func(p collect.Progress) {
+	res, err := c.collector.Collect(ctx, func(p collect.Progress) {
 		c.mu.Lock()
 		c.state.Done, c.state.Total, c.state.Found = p.Done, p.Total, p.Found
 		st := c.state
@@ -127,28 +121,10 @@ func (c *collecting) now() Collecting {
 	return c.state
 }
 
-// wait is closed once the collection running now has ended.
-func (c *collecting) wait() <-chan struct{} {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.done == nil {
-		closed := make(chan struct{})
-		close(closed)
-		return closed
-	}
-	return c.done
-}
-
 func (c *collecting) tell(st Collecting) {
 	if c.told != nil {
 		c.told(st)
 	}
-}
-
-// collector is the collection of the app: every kind of source read
-// through the client the sources share, with the keys of the app.
-func (s *EtherTimes) collector() *collect.Collector {
-	return &collect.Collector{Store: s.store.data, Keys: s.store.keys, Kinds: collect.Readers(sources.Client())}
 }
 
 // Collect starts a collection, unless one runs, and says how it stands.

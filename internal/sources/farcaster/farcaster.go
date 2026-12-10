@@ -49,6 +49,35 @@ var (
 	hash     = regexp.MustCompile(`^0x[0-9a-f]{8,64}$`)
 )
 
+// Recognise reads what Tim typed to add a source as a Farcaster channel,
+// /ethereum, or a link on farcaster.xyz or warpcast.com to an account or
+// a channel, and gives its address, /channel or @name. Text that is not
+// about Farcaster gives "", and one written wrong an error.
+func Recognise(text string) (string, error) {
+	u, err := url.Parse(text)
+	onFarcaster := err == nil && u.Host != "" && sources.Site(u.Host) == "farcaster.xyz"
+	if !strings.HasPrefix(text, "/") && !onFarcaster {
+		return "", nil
+	}
+	f, err := ParseAddress(text)
+	if err != nil {
+		return "", err
+	}
+	if f.Channel != "" {
+		return "/" + f.Channel, nil
+	}
+	return "@" + f.User, nil
+}
+
+// Title is how Sources names a Farcaster source: a channel as Farcaster
+// /name, an account as its @name.
+func Title(address string) string {
+	if f, err := ParseAddress(address); err == nil && f.Channel != "" {
+		return "Farcaster /" + f.Channel
+	}
+	return address
+}
+
 // ParseAddress reads a source's address as Tim gives it: @name or a
 // link to the account, /ethereum or a link to the channel.
 func ParseAddress(address string) (Feed, error) {
@@ -58,9 +87,7 @@ func ParseAddress(address string) (Feed, error) {
 		if err != nil || u.Scheme != "https" {
 			return Feed{}, fmt.Errorf("%q is not a Farcaster account or channel", address)
 		}
-		switch strings.TrimPrefix(u.Host, "www.") {
-		case "farcaster.xyz", "warpcast.com":
-		default:
+		if sources.Site(u.Host) != "farcaster.xyz" {
 			return Feed{}, fmt.Errorf("%q is not a Farcaster account or channel", address)
 		}
 		parts := strings.Split(strings.Trim(u.Path, "/"), "/")

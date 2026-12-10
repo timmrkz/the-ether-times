@@ -181,6 +181,7 @@ const srcRow = (id: number, name: string, kind: string, health: string, says: st
   state: "active",
   health,
   says,
+  why: health === "bad" ? "forum.example-gov.org: the source answered with an error, 502 Bad Gateway" : "",
   checked: at630(),
   items,
   in_briefs: inBriefs,
@@ -351,7 +352,18 @@ const Answers = {
         const text = String(args[0]).trim();
         if (srcRows.some((r) => r.name.toLowerCase() === text.toLowerCase())) throw new Error(`${text}: this source is there already`);
         if (/^https?:\/\/[^/]*example\.com/.test(text)) throw new Error("there is no feed and no forum at this link");
-        const kind = text.startsWith("@") ? "X" : text.startsWith("/") ? "Farcaster" : /^(https?:\/\/)?github\.com\//.test(text) ? "GitHub" : text.includes(".") ? "Feed" : "Search";
+        const kind = text.startsWith("@")
+          ? "X"
+          : text.startsWith("/")
+            ? "Farcaster"
+            : /^(https?:\/\/)?github\.com\//.test(text)
+              ? "GitHub"
+              : /^(search|tweets):/i.test(text)
+                ? "Search"
+                : text.includes(".")
+                  ? "Feed"
+                  : "";
+        if (!kind) throw new Error("this names no source the app can read");
         const row = { ...srcRow(Math.max(0, ...srcRows.map((r) => r.id)) + 1, text, kind, "new", "Not collected yet", 0, 0, kind === "X" || kind === "Search" ? 0 : -1), checked: null as unknown as string };
         srcRows.push(row);
         return { ...row };

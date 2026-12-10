@@ -455,7 +455,7 @@ func TestSourceCounts(t *testing.T) {
 func TestASourcesHealth(t *testing.T) {
 	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
 	src := Source{Added: now.Add(-30 * 24 * time.Hour)}
-	if state, _ := src.HealthAt(now); state != HealthNew {
+	if state, _, _ := src.HealthAt(now); state != HealthNew {
 		t.Errorf("never collected: %s", state)
 	}
 	for i := range 12 {
@@ -468,14 +468,25 @@ func TestASourcesHealth(t *testing.T) {
 	if len(src.Health) != KeptCollections {
 		t.Errorf("%d collections kept, want %d", len(src.Health), KeptCollections)
 	}
-	if state, words := src.HealthAt(now); state != HealthFailed || words != "Failed 3 of last 10" {
-		t.Errorf("%s, %q", state, words)
+	if state, words, why := src.HealthAt(now); state != HealthFailed || words != "Failed 3 of last 10" || why != "500" {
+		t.Errorf("%s, %q, %q", state, words, why)
 	}
 	src.Collected(Collection{At: now})
-	if state, words := src.HealthAt(now); state != HealthGood || words != "OK" {
+	// One failure says so at once, with what it said.
+	src.Collected(Collection{At: now, Error: "402 Payment Required"})
+	if state, words, why := src.HealthAt(now); state != HealthFailed || words != "Failed 4 of last 10" || why != "402 Payment Required" {
+		t.Errorf("after one failure: %s, %q, %q", state, words, why)
+	}
+	// Waiting for a key is no failure of its own.
+	src.Collected(Collection{At: now, Skipped: "No key in Settings"})
+	if state, words, _ := src.HealthAt(now); state != HealthWaiting || words != "No key in Settings" {
+		t.Errorf("without its key: %s, %q", state, words)
+	}
+	src.Collected(Collection{At: now})
+	if state, words, _ := src.HealthAt(now); state != HealthGood || words != "OK" {
 		t.Errorf("after a good one: %s, %q", state, words)
 	}
-	if state, words := src.HealthAt(now.Add(15 * 24 * time.Hour)); state != HealthEmpty || words != "Empty for 15 days" {
+	if state, words, _ := src.HealthAt(now.Add(15 * 24 * time.Hour)); state != HealthEmpty || words != "Empty for 15 days" {
 		t.Errorf("quiet: %s, %q", state, words)
 	}
 	src.Collected(Collection{At: now, Cost: 5000})
@@ -501,6 +512,37 @@ func TestTheMonthIsOnCourseForItsRate(t *testing.T) {
 	for _, c := range cases {
 		if got := OnCourse(c.spent, c.at); got != c.want {
 			t.Errorf("%d spent by %s is on course for %d, want %d", c.spent, c.at, got, c.want)
+		}
+	}
+}
+
+// What Sources asks of the briefs each time it is read, over 30 briefs of
+// 500 items each, in memory: the counts of the last 30 days.
+func BenchmarkSourceCounts(b *testing.B) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	s, err := Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
+	if err != nil {
+		b.Fatal(err)
+	}
+	for day := range 30 {
+		at := now.AddDate(0, 0, -day)
+		br, err := s.NewBrief(at, at.Add(-24*time.Hour))
+		if err != nil {
+			b.Fatal(err)
+		}
+		err = s.UpdateBrief(br.ID, func(br *Brief) error {
+			for i := range 500 {
+				br.Items = append(br.Items, Item{ID: fmt.Sprintf("%d-%d", day, i), Source: int64(i % 80), At: at, Title: "A title of a post", Text: strings.Repeat("words ", 200)})
+			}
+			return nil
+		})
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+	for b.Loop() {
+		if _, err := s.SourceCounts(now.AddDate(0, 0, -30)); err != nil {
+			b.Fatal(err)
 		}
 	}
 }

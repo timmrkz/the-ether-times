@@ -56,9 +56,7 @@ func Handle(address string) (string, error) {
 		if err != nil || u.Scheme != "https" {
 			return "", fmt.Errorf("%q is not an X account", address)
 		}
-		switch strings.TrimPrefix(u.Host, "www.") {
-		case "x.com", "twitter.com", "mobile.twitter.com":
-		default:
+		if sources.Site(u.Host) != "x.com" {
 			return "", fmt.Errorf("%q is not an X account", address)
 		}
 		a = strings.Split(strings.Trim(u.Path, "/"), "/")[0]
@@ -68,6 +66,25 @@ func Handle(address string) (string, error) {
 		return "", fmt.Errorf("%q is not an X account", address)
 	}
 	return a, nil
+}
+
+// Recognise reads what Tim typed to add a source as an X account, @name
+// or a link on x.com or twitter.com, and gives its address, @name. Text
+// that is not about X gives "", and an account written wrong an error.
+func Recognise(text string) (string, error) {
+	if !strings.HasPrefix(text, "@") && !onX(text) {
+		return "", nil
+	}
+	h, err := Handle(text)
+	if err != nil {
+		return "", err
+	}
+	return "@" + h, nil
+}
+
+func onX(text string) bool {
+	u, err := url.Parse(text)
+	return err == nil && u.Host != "" && sources.Site(u.Host) == "x.com"
 }
 
 // cursor is where the next read of an account carries on: its user ID,

@@ -3,14 +3,11 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
-	"ethertimes/internal/collect"
 	"ethertimes/internal/sources"
 	istore "ethertimes/internal/store"
 
@@ -42,17 +39,19 @@ type SourceRow struct {
 	Kind    string `json:"kind"`
 	Address string `json:"address"`
 	State   string `json:"state"`
-	// Health is new, good, warn or bad, and Says the words of it.
+	// Health is new, good, warn, bad or wait, Says the words of it, and
+	// Why what the last failure said, empty when there is none.
 	Health string `json:"health"`
 	Says   string `json:"says"`
+	Why    string `json:"why"`
 	// Checked is when it was last collected, null before the first.
 	Checked *time.Time `json:"checked"`
 	// Items is how many items it gave in the last 30 days, InBriefs how
 	// many stories of briefs that went out it was in.
 	Items    int `json:"items"`
 	InBriefs int `json:"in_briefs"`
-	// Cost is what it cost this month in millionths of a dollar, -1 for
-	// a source that costs nothing.
+	// Cost is what it is on course to cost this month, in millionths of
+	// a dollar, at the rate so far, -1 for a source that costs nothing.
 	Cost int64 `json:"cost"`
 }
 
@@ -73,7 +72,7 @@ func (s *EtherTimes) Sources() (SourcesPage, error) {
 			page.Budget += b.Budget
 		}
 		for _, src := range d.Sources {
-			page.Sources = append(page.Sources, row(*src, counts[src.ID], now))
+			page.Sources = append(page.Sources, s.row(*src, counts[src.ID], now))
 		}
 	})
 	page.OnCourse = istore.OnCourse(page.Spent, now)
@@ -92,56 +91,30 @@ func (s *EtherTimes) Sources() (SourcesPage, error) {
 	return page, nil
 }
 
-func row(src istore.Source, c istore.SourceCount, now time.Time) SourceRow {
-	r := SourceRow{ID: src.ID, Name: collect.Title(src), Kind: collect.KindNames[src.Kind], Address: src.Address,
+func (s *EtherTimes) row(src istore.Source, c istore.SourceCount, now time.Time) SourceRow {
+	r := SourceRow{ID: src.ID, Name: s.kinds.Title(src), Kind: s.kinds[src.Kind].Name, Address: src.Address,
 		State: string(src.State), Items: c.Items, InBriefs: c.InBriefs, Cost: -1}
-	r.Health, r.Says = src.HealthAt(now)
+	r.Health, r.Says, r.Why = src.HealthAt(now)
 	if !src.Checked.IsZero() {
 		at := src.Checked
 		r.Checked = &at
 	}
-	if src.Kind == istore.KindX || src.Kind == istore.KindExa {
-		r.Cost = src.SpentIn(now)
+	if s.kinds.Paid(src.Kind) {
+		r.Cost = istore.OnCourse(src.SpentIn(now), now)
 	}
 	return r
 }
 
-// ErrSourceThere is a source added twice.
-var ErrSourceThere = errors.New("this source is there already")
-
-// AddSource adds what Tim typed or pasted in Sources: an X account, a
-// Farcaster account or channel, a repository, a feed, a forum or a
-// search, see collect.Recognise. A link of a site is asked what it is.
-// The next collection reads it for the brief's whole window.
+// AddSource adds what Tim typed or pasted in Sources, see
+// collect.Kinds.Add, and logs it.
 func (s *EtherTimes) AddSource(text string) (SourceRow, error) {
-	src, err := collect.Recognise(text)
-	if err != nil {
-		return SourceRow{}, err
-	}
-	if src.Kind == "" {
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
-		if src, err = collect.Probe(ctx, sources.Client(), src.Address); err != nil {
-			return SourceRow{}, err
-		}
-	}
 	now := s.store.data.Now()
-	src.State, src.Added = istore.Active, now
-	err = s.store.data.Update(func(d *istore.Data) error {
-		for _, have := range d.Sources {
-			if have.Kind == src.Kind && strings.EqualFold(have.Address, src.Address) {
-				return fmt.Errorf("%s: %w", collect.Title(*have), ErrSourceThere)
-			}
-		}
-		src.ID = d.NewID()
-		d.Sources = append(d.Sources, &src)
-		return nil
-	})
+	src, err := s.kinds.Add(context.Background(), sources.Client(), s.store.data, text, now)
 	if err != nil {
 		return SourceRow{}, err
 	}
 	s.logSource(src.ID, nil, &src)
-	return row(src, istore.SourceCount{}, now), nil
+	return s.row(src, istore.SourceCount{}, now), nil
 }
 
 // removedSources keeps the sources removed while the app runs, each with

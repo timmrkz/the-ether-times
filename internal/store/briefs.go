@@ -219,6 +219,7 @@ func (s *Store) readBrief(id string) (Brief, error) {
 	}
 	b.fill()
 	b.ID = id
+	s.keepIndex(&b)
 	return b, nil
 }
 
@@ -279,7 +280,49 @@ func (s *Store) writeBrief(b Brief) error {
 	if err := s.files.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	return write(s.files, path, b)
+	if err := write(s.files, path, b); err != nil {
+		return err
+	}
+	s.keepIndex(&b)
+	return nil
+}
+
+// briefIndex is what the counts read of a brief: who gave each item and
+// when, and the items of each story it sent. It is a few bytes an item,
+// where the brief holds every text.
+type briefIndex struct {
+	items []itemRef
+	// sent are the items of each story in a brief that went out.
+	sent [][]string
+}
+
+type itemRef struct {
+	id     string
+	source int64
+	at     time.Time
+}
+
+// keepIndex keeps b's index, with the briefs lock held.
+func (s *Store) keepIndex(b *Brief) {
+	x := &briefIndex{items: make([]itemRef, 0, len(b.Items))}
+	for _, it := range b.Items {
+		x.items = append(x.items, itemRef{it.ID, it.Source, it.At})
+	}
+	if b.Link != "" {
+		inBrief := make(map[string]bool, len(b.Order))
+		for _, id := range b.Order {
+			inBrief[id] = true
+		}
+		for _, st := range b.Stories {
+			if inBrief[st.ID] {
+				x.sent = append(x.sent, slices.Clone(st.Items))
+			}
+		}
+	}
+	if s.index == nil {
+		s.index = map[string]*briefIndex{}
+	}
+	s.index[b.ID] = x
 }
 
 // Sent says the brief has started going out, or is out: from then on it
@@ -315,9 +358,10 @@ func (s *Store) OpenBrief(now time.Time) (Brief, error) {
 	return s.newBrief(ids, now, from)
 }
 
-// briefsSince reads every brief of a day from the day of since on, in
-// Berlin, oldest first, and hands each to fn.
-func (s *Store) briefsSince(since time.Time, fn func(b *Brief)) error {
+// briefsSince hands fn the index of every brief of a day from the day
+// of since on, in Berlin, oldest first, reading a brief only the first
+// time.
+func (s *Store) briefsSince(since time.Time, fn func(x *briefIndex)) error {
 	s.briefs.Lock()
 	defer s.briefs.Unlock()
 	ids, err := s.briefIDs()
@@ -329,11 +373,14 @@ func (s *Store) briefsSince(since time.Time, fn func(b *Brief)) error {
 		if id[:10] < day {
 			continue
 		}
-		b, err := s.readBrief(id)
-		if err != nil {
-			return err
+		x, ok := s.index[id]
+		if !ok {
+			if _, err := s.readBrief(id); err != nil {
+				return err
+			}
+			x = s.index[id]
 		}
-		fn(&b)
+		fn(x)
 	}
 	return nil
 }
@@ -342,9 +389,9 @@ func (s *Store) briefsSince(since time.Time, fn func(b *Brief)) error {
 // so a collection drops what it saw before.
 func (s *Store) ItemIDs(since time.Time) (map[string]bool, error) {
 	seen := map[string]bool{}
-	err := s.briefsSince(since, func(b *Brief) {
-		for _, it := range b.Items {
-			seen[it.ID] = true
+	err := s.briefsSince(since, func(x *briefIndex) {
+		for _, it := range x.items {
+			seen[it.id] = true
 		}
 	})
 	return seen, err
@@ -364,31 +411,21 @@ type SourceCount struct {
 // day of since on, and the stories of those that went out.
 func (s *Store) SourceCounts(since time.Time) (map[int64]SourceCount, error) {
 	counts := map[int64]SourceCount{}
-	err := s.briefsSince(since, func(b *Brief) {
-		from := make(map[string]int64, len(b.Items))
-		for _, it := range b.Items {
-			if it.At.Before(since) {
+	err := s.briefsSince(since, func(x *briefIndex) {
+		from := make(map[string]int64, len(x.items))
+		for _, it := range x.items {
+			if it.at.Before(since) {
 				continue
 			}
-			from[it.ID] = it.Source
-			c := counts[it.Source]
+			from[it.id] = it.source
+			c := counts[it.source]
 			c.Items++
-			counts[it.Source] = c
+			counts[it.source] = c
 		}
-		if b.Link == "" {
-			return
-		}
-		inBrief := make(map[string]bool, len(b.Order))
-		for _, id := range b.Order {
-			inBrief[id] = true
-		}
-		for _, st := range b.Stories {
-			if !inBrief[st.ID] {
-				continue
-			}
+		for _, story := range x.sent {
 			// A story with two items of one source counts once for it.
 			once := map[int64]bool{}
-			for _, id := range st.Items {
+			for _, id := range story {
 				if src, ok := from[id]; ok && !once[src] {
 					once[src] = true
 					c := counts[src]

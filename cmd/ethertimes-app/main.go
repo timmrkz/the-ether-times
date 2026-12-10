@@ -25,6 +25,7 @@ import (
 	"ethertimes/engine"
 	"ethertimes/engine/runlog"
 	"ethertimes/internal/collect"
+	"ethertimes/internal/sources"
 	"ethertimes/notices"
 	"ethertimes/updates"
 )
@@ -98,9 +99,10 @@ func main() {
 	// once a server the last run left behind is stopped, below.
 	st.changed = svc.keeping.ask
 	svc.newReport()
-	// The collection reads every kind of source with the keys of the app,
-	// see collecting.go.
-	svc.collecting.collector = svc.collector
+	// The kinds of source, and the collection that reads them with the
+	// keys of the app, made once, see collecting.go.
+	svc.kinds = collect.Readers(sources.Client())
+	svc.collecting.collector = &collect.Collector{Store: st.data, Keys: st.keys, Kinds: svc.kinds}
 	// What the Go side tells the window goes through Wails' events, once
 	// the app is made, see events.go.
 	svc.tellWindow(emitterFunc(func(name string, data ...any) bool {
@@ -280,6 +282,8 @@ type EtherTimes struct {
 	// bring one back whole, see sources.go.
 	collecting collecting
 	removed    removedSources
+	// kinds is the table of the kinds of source, see collect.Readers.
+	kinds collect.Kinds
 }
 
 // idle says whether the app may quit into a new build now, and what to

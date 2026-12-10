@@ -2,16 +2,23 @@ package main
 
 import (
 	"errors"
+	"net/http"
 	"testing"
 
+	"ethertimes/internal/collect"
 	istore "ethertimes/internal/store"
 )
+
+// sourcesApp is the app with its table of kinds, in memory.
+func sourcesApp() *EtherTimes {
+	return &EtherTimes{store: memoryStore(), kinds: collect.Readers(http.DefaultClient)}
+}
 
 // What is typed in Sources is added as a source of its kind, read from
 // now on, shows as a new row, and the same source typed again is refused
 // at the field.
 func TestASourceTypedInSourcesIsAdded(t *testing.T) {
-	s := &EtherTimes{store: memoryStore()}
+	s := sourcesApp()
 	for _, typed := range []string{"@VitalikButerin", "github.com/ethereum/pm", "/ethereum"} {
 		r, err := s.AddSource(typed)
 		if err != nil {
@@ -21,7 +28,7 @@ func TestASourceTypedInSourcesIsAdded(t *testing.T) {
 			t.Fatalf("%q was added as %+v", typed, r)
 		}
 	}
-	if _, err := s.AddSource("@vitalikbuterin"); !errors.Is(err, ErrSourceThere) {
+	if _, err := s.AddSource("@vitalikbuterin"); !errors.Is(err, collect.ErrThere) {
 		t.Fatalf("the same account again said %v", err)
 	}
 	page, err := s.Sources()
@@ -50,7 +57,7 @@ func TestASourceTypedInSourcesIsAdded(t *testing.T) {
 // A source removed is out of the list, and put back it is where it was,
 // as it was, with an undo in the log that names its removal.
 func TestASourceRemovedIsPutBackWhereItWas(t *testing.T) {
-	s := &EtherTimes{store: memoryStore()}
+	s := sourcesApp()
 	var ids []int64
 	for _, typed := range []string{"@a", "@b", "@c"} {
 		r, err := s.AddSource(typed)
@@ -93,7 +100,7 @@ func TestASourceRemovedIsPutBackWhereItWas(t *testing.T) {
 
 // The month is on course for what was spent at the rate of its days gone.
 func TestSourcesSaysWhatTheMonthIsOnCourseFor(t *testing.T) {
-	s := &EtherTimes{store: memoryStore()}
+	s := sourcesApp()
 	page, err := s.Sources()
 	if err != nil {
 		t.Fatal(err)

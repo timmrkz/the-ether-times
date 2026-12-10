@@ -49,7 +49,7 @@ One row for each box of the drawing that holds code, from the top.
 | 1 | `frontend/src/screens/`, `frontend/src/components/` | layout and wiring | logic worth a test, which goes in `frontend/src/lib/` |
 | 1 | `frontend/src/lib/` | what the interface keeps of what Go sent and of what the hand is doing, tested with Vitest, and `frontend/src/lib/api.ts`, the one door to Go | a rule about a story, a source or a brief |
 | 2 the app's Go side | `cmd/ethertimes-app/` | the bindings on `*EtherTimes`, the window and its title bar, settings and keys, updates, Report a Problem, dictation, the app's log | a rule of the store or the engine. A binding asks and passes the answer on |
-| 3 the collection and the sources | `internal/collect/` | the collection: every due source asked through its reader a few at a time, each behind a recover, what was seen before dropped, the new items written into the open brief and each source's cursor and health into `ethertimes.json`, and a paid API's month held for its readers. The one writer of items, cursors and health | a reader of its own, a rule about one kind of source, or a story, which comes after it |
+| 3 the collection and the sources | `internal/collect/` | the collection: every due source asked through its reader a few at a time, each behind a recover, what was seen before dropped, the new items written into the open brief and each source's cursor and health into `ethertimes.json`, and a paid API's month held for its readers. The one writer of items, cursors and health | a reader of its own, a rule about one kind of source, which its package gives through the table of kinds, or a story, which comes after it |
 | 3 | `internal/sources/` | the one interface every kind of source is read through, `Reader`, and what the kinds share: one call to a source, `Fetch`, held to a size and to https, that never sends a key on to another host and costs nothing when nothing changed, the budget of a paid API, and text made plain. Each kind is a package under it. See [the decision record](decisions/2026-12-09-sources-read-through-one-interface.md) | a write of any file. A reader gives what it found and the cursor to carry on from, and the collection writes them |
 | 4 what the app keeps | `internal/store/` | `ethertimes.json` with the settings, the sources and what each paid API spent, one folder for each brief, and the decision log, `decisions.jsonl`, see the package's own comment | anything about the screen or a binding |
 | 4 | `internal/keys/` | the five API keys, each in a file of its own of mode 0600 | a key in the log, the settings or the keychain |
@@ -112,7 +112,11 @@ own, for a recording, a report and showing a file in Finder.
   package of its own under `internal/sources/`, with its answers
   recorded in a `testdata` folder of its own and a fuzz target for its parser, and a
   kind in `internal/store/sources.go`. It reads through `sources.Fetch`
-  and writes nothing.
+  and writes nothing. The same package says how what the user types becomes
+  one of its sources, `Recognise` or `Probe`, and how Sources names it,
+  `Title`, knowing its site by `sources.Site`. Then one line in the
+  table of kinds, `collect.Readers`, and nothing else in the app names
+  the kind.
 - Something a person does that the brief learns from: a line in the
   decision log through `Log.Append`, never a file of its own.
 - A file of the app's folder: through the store's `afero.Fs`, never

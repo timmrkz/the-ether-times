@@ -71,6 +71,23 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	return sources.Result{Items: items, Cursor: next.String()}, nil
 }
 
+// Probe asks link whether it is a Discourse forum, or one of its
+// categories, and gives its address, or "" when it is not one.
+func Probe(ctx context.Context, client *http.Client, link string) (string, error) {
+	root, list, err := Addresses(link)
+	if err != nil {
+		return "", nil
+	}
+	a, err := sources.Fetch(ctx, client, sources.Call{Address: list})
+	if err != nil {
+		return "", nil
+	}
+	if _, err := ParseLatest(a.Body, root, time.Now()); err != nil {
+		return "", nil
+	}
+	return strings.TrimSuffix(strings.TrimSuffix(list, ".json"), "/latest"), nil
+}
+
 // Addresses reads a forum's address as Tim gives it, the forum itself or
 // one of its categories, and gives the forum's root and the address of
 // its latest topics as JSON.
@@ -210,4 +227,14 @@ func ParseTopic(doc []byte) (First, error) {
 		return First{Author: sources.Plain(name, sources.MaxTitle), Text: sources.PlainHTML(p.Cooked, sources.MaxText)}, nil
 	}
 	return First{}, errors.New("the topic has no first post")
+}
+
+// Title is how Sources names a forum: its host, and the path of a
+// category.
+func Title(address string) string {
+	u, err := url.Parse(address)
+	if err != nil || u.Host == "" {
+		return address
+	}
+	return strings.TrimPrefix(u.Host, "www.") + strings.TrimSuffix(strings.TrimSuffix(u.Path, "/"), "/latest")
 }

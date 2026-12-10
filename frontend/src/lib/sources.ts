@@ -25,8 +25,9 @@ const whole = (micros: number) => `$${Math.round(micros / 1_000_000)}`;
 
 export type Tab = "all" | "suggested" | "failing";
 
-// A source that needs a look: failing, or quiet for too long.
-const needsLook = (r: SourceRow) => r.health === "bad" || r.health === "warn";
+// A source that needs a look: it failed, it is quiet for too long, or it
+// waits for a key or a budget.
+const needsLook = (r: SourceRow) => r.health === "bad" || r.health === "warn" || r.health === "wait";
 
 // The rows of a tab whose name, kind or address holds what was typed.
 export function shown(rows: SourceRow[], tab: Tab, typed: string): SourceRow[] {

@@ -6,8 +6,10 @@
   // mockup's Sync is Collect, the one collection there is.
   //
   // Typing narrows the rows, and Enter adds what was typed: an @account,
-  // a Farcaster /channel, a link, or words for the Exa scout. What cannot
-  // be added says why at the field. A row's trash can removes the source,
+  // a Farcaster /channel, a link, or search: and words for the Exa scout.
+  // Words alone only narrow the rows, since a search costs money each
+  // time it runs. What cannot be added says why at the field. Why a
+  // source failed is in the title of its health. A row's trash can removes the source,
   // and the row says so in its place with Put it back.
   import Collect from "../components/Collect.svelte";
   import Empty from "../components/Empty.svelte";
@@ -99,7 +101,7 @@
     ["suggested", "Suggested"],
     ["failing", "Failing"],
   ];
-  const tone = { good: "", warn: "warn", bad: "err", new: "off" } as const;
+  const tone = { good: "", warn: "warn", bad: "err", new: "off", wait: "warn" } as const;
 </script>
 
 <section class="page" aria-label="Sources">
@@ -120,7 +122,7 @@
         bind:value={typed}
         aria-label="Search sources"
         placeholder="Search or paste a link to add"
-        title="Narrows the list. Enter adds an @account, a /channel, a link or words to search"
+        title="Narrows the list. Enter adds an @account, a /channel, a link, or search: and words, which Exa searches at a cost"
         disabled={adding}
         oninput={() => (problem = "")}
         onkeydown={(e: KeyboardEvent) => e.key === "Enter" && add()}
@@ -132,7 +134,7 @@
   </div>
 
   {#if page && page.sources.length === 0 && gone.length === 0}
-    <Empty head="No sources yet" line="Paste a link, an @account, a /channel or words to search into the field above, and press Enter." />
+    <Empty head="No sources yet" line="Paste a link, an @account, a /channel, or search: and words into the field above, and press Enter." />
   {:else if page}
     <div class="body">
       <div class="stats">
@@ -170,7 +172,7 @@
                 <tr>
                   <td class="name" title={r.address}>{r.name}</td>
                   <td class="muted">{r.kind}</td>
-                  <td class="health {tone[r.health]}"><span class="dot {tone[r.health] || 'ok'}"></span>{r.says}</td>
+                  <td class="health {tone[r.health]}" title={r.why || undefined}><span class="dot {tone[r.health] || 'ok'}"></span>{r.says}</td>
                   <td class="muted num">{lastCollected(r.checked, now)}</td>
                   <td class="n num">{r.items}</td>
                   <td class="n num">{r.in_briefs}</td>

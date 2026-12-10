@@ -11,6 +11,7 @@ const row = (r: Partial<SourceRow>): SourceRow => ({
   state: "active",
   health: "good",
   says: "OK",
+  why: "",
   checked: null,
   items: 0,
   in_briefs: 0,
@@ -33,7 +34,8 @@ describe("Sources", () => {
     expect(lastCollected(null, now)).toBe("—");
   });
 
-  // Failing lists what needs a look, failing or empty, and the field
+  // Failing lists what needs a look, failed, empty or waiting for a key,
+  // so a source that failed once is there as Today says, and the field
   // narrows any tab to the sources whose name, kind or address holds
   // what was typed.
   test("shows the rows of a tab that hold what was typed", () => {
@@ -43,14 +45,15 @@ describe("Sources", () => {
       row({ id: 3, name: "EF blog", kind: "Feed", health: "warn" }),
       row({ id: 4, name: "@new", health: "new" }),
       row({ id: 5, name: "@s", state: "suggested", health: "warn" }),
+      row({ id: 6, name: "@nokey", health: "wait" }),
     ];
     const ids = (rs: SourceRow[]) => rs.map((r) => r.id);
-    expect(ids(shown(rows, "all", ""))).toEqual([1, 2, 3, 4, 5]);
-    expect(ids(shown(rows, "failing", ""))).toEqual([2, 3]);
+    expect(ids(shown(rows, "all", ""))).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(ids(shown(rows, "failing", ""))).toEqual([2, 3, 6]);
     expect(ids(shown(rows, "suggested", ""))).toEqual([5]);
     expect(ids(shown(rows, "all", " FORUM "))).toEqual([2]);
     expect(ids(shown(rows, "failing", "blog"))).toEqual([3]);
-    expect(counts(rows)).toEqual({ all: 5, suggested: 1, failing: 2 });
+    expect(counts(rows)).toEqual({ all: 6, suggested: 1, failing: 3 });
   });
 
   test("says the three numbers on top as the mockup does", () => {

@@ -57,6 +57,17 @@ var mirrors = map[string]string{
 	"www.github.com":     "github.com",
 }
 
+// Site is the one name of a host, lower case, a mirror named by the site
+// it mirrors and www. left out, so x.com is x.com however a link wrote
+// it. Every kind of source knows its own links by it.
+func Site(host string) string {
+	h := strings.ToLower(host)
+	if to, ok := mirrors[h]; ok {
+		return to
+	}
+	return strings.TrimPrefix(h, "www.")
+}
+
 // tracking are the parameters that only say who shared a link or how it
 // was found, on any site, and xTracking the ones X adds to a post.
 var (

@@ -248,7 +248,7 @@ func TestAFailingSourceFailsAlone(t *testing.T) {
 		}
 		return sources.Result{Items: []store.Item{item(fmt.Sprint(c.now().Unix()), start)}}, nil
 	})}}}
-	for range store.Failing {
+	for range 3 {
 		res, err := col.Collect(context.Background(), nil)
 		if err != nil || res.Failed != 1 || res.Found != 1 {
 			t.Fatalf("collection %+v, %v: want one failed and one found", res, err)
@@ -256,13 +256,13 @@ func TestAFailingSourceFailsAlone(t *testing.T) {
 		c.move(time.Hour)
 	}
 	bad := source(st, ids[1])
-	if state, words := bad.HealthAt(c.now()); state != store.HealthFailed || words != "Failed 3 of last 3" {
+	if state, words, _ := bad.HealthAt(c.now()); state != store.HealthFailed || words != "Failed 3 of last 3" {
 		t.Errorf("health %s, %q", state, words)
 	}
 	if bad.Health[0].Error == "" || bad.Cursor != "" {
 		t.Errorf("bad source %+v: want its error kept and no cursor", bad)
 	}
-	if state, _ := source(st, ids[0]).HealthAt(c.now()); state != store.HealthGood {
+	if state, _, _ := source(st, ids[0]).HealthAt(c.now()); state != store.HealthGood {
 		t.Errorf("the good source is %s", state)
 	}
 }
@@ -301,7 +301,7 @@ func TestAKeyIsHandedOverOrItsSourceWaits(t *testing.T) {
 		t.Errorf("%+v: a missing key is no failure", res)
 	}
 	s := source(st, ids[0])
-	if state, words := s.HealthAt(c.now()); state != store.HealthEmpty || words != NoKey || s.Errors != 0 {
+	if state, words, _ := s.HealthAt(c.now()); state != store.HealthWaiting || words != NoKey || s.Errors != 0 {
 		t.Errorf("health %s, %q, errors %d", state, words, s.Errors)
 	}
 	ring[keys.X] = "token"
@@ -359,38 +359,58 @@ func TestAPaidAPIStopsWhenItsBudgetIsSpent(t *testing.T) {
 		t.Errorf("the first account cost %d, want 75000", s.SpentIn(c.now()))
 	}
 	last := source(st, ids[len(ids)-1])
-	if state, words := last.HealthAt(c.now()); state != store.HealthEmpty || words != BudgetSpent || last.Errors != 0 {
+	if state, words, _ := last.HealthAt(c.now()); state != store.HealthWaiting || words != BudgetSpent || last.Errors != 0 {
 		t.Errorf("the last account is %s, %q, %d errors", state, words, last.Errors)
 	}
 }
 
 // What the readers of a paid API hold and spend, from several at once,
 // never goes past the month's budget, and each source keeps what it cost.
+// Eight readers each hold 20 cents of a dollar, and none spends until all
+// eight have held, so they all hold at the same time: without what is
+// held set aside, they would spend $1.60.
 func TestAPaidAPIReadFromSeveralAtOnceKeepsItsBudget(t *testing.T) {
-	col, st, c, ids := paid(t, 30, 8)
+	const readers, each = 8, 200_000
+	var held atomic.Int64
+	all := make(chan struct{})
+	together := reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+		got := req.Budget.Hold(each)
+		if held.Add(1) == readers {
+			close(all)
+		}
+		<-all
+		if got == 0 {
+			req.Budget.Spend(0, 0)
+			return sources.Result{}, store.ErrOverBudget
+		}
+		req.Budget.Spend(got, got)
+		return sources.Result{Items: []store.Item{item(req.Source.Address, start)}}, nil
+	})
+	col, st, c, ids := paid(t, readers, readers)
+	col.Kinds = Kinds{store.KindX: {Key: keys.X, Paid: store.PaidX, Reader: together}}
 	res, err := col.Collect(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var spent int64
 	st.Read(func(d *store.Data) { spent = d.SpentIn(store.PaidX, c.now()) })
-	if spent > store.Micros {
-		t.Fatalf("spent %d, more than the budget of %d", spent, store.Micros)
+	if spent != store.Micros {
+		t.Fatalf("spent %d, want the budget of %d and no more", spent, store.Micros)
 	}
 	var cost int64
 	skipped := 0
 	for _, id := range ids {
 		s := source(st, id)
 		cost += s.SpentIn(c.now())
-		if _, words := s.HealthAt(c.now()); words == BudgetSpent {
+		if _, words, _ := s.HealthAt(c.now()); words == BudgetSpent {
 			skipped++
 		}
 	}
 	if cost != spent {
 		t.Errorf("the sources cost %d together, the month spent %d", cost, spent)
 	}
-	if res.Found+skipped != len(ids) || res.Failed != 0 {
-		t.Errorf("%+v with %d skipped: want every account read or waiting", res, skipped)
+	if res.Found != 5 || skipped != 3 || res.Failed != 0 {
+		t.Errorf("%+v with %d skipped: want five read and three waiting", res, skipped)
 	}
 }
 

@@ -647,14 +647,18 @@ export interface SourceRow {
   kind: string;
   address: string;
   state: string;
-  health: "new" | "good" | "warn" | "bad";
+  // wait is a source not read for want of a key or a budget.
+  health: "new" | "good" | "warn" | "bad" | "wait";
   says: string;
+  // What the last failure said, empty when there is none.
+  why: string;
   // When it was last collected, null before the first.
   checked: string | null;
   // Items in the last 30 days, and stories of briefs that went out.
   items: number;
   in_briefs: number;
-  // This month, -1 for a source that costs nothing.
+  // What this month is on course to cost, -1 for a source that costs
+  // nothing.
   cost: number;
 }
 

@@ -50,11 +50,44 @@ type Search struct {
 // TweetsPrefix starts the address of a search of posts on X.
 const TweetsPrefix = "tweets:"
 
+// SearchPrefix comes before the words of a news search typed to add
+// one, as TweetsPrefix before a search of posts on X. Words alone only
+// search the list in Sources, since a search costs money each time it
+// runs.
+const SearchPrefix = "search:"
+
+// Recognise reads what Tim typed to add a source as a search, search:
+// or tweets: and its words, and gives its address: the words of a news
+// search, or tweets: and the words. Text without either gives "", and
+// one with no words or too many an error.
+func Recognise(text string) (string, error) {
+	t := strings.TrimSpace(text)
+	switch {
+	case hasPrefix(t, SearchPrefix):
+		t = strings.TrimSpace(t[len(SearchPrefix):])
+	case hasPrefix(t, TweetsPrefix):
+	default:
+		return "", nil
+	}
+	s, err := ParseAddress(t)
+	if err != nil {
+		return "", err
+	}
+	if s.Category == "tweet" {
+		return TweetsPrefix + " " + s.Query, nil
+	}
+	return s.Query, nil
+}
+
+func hasPrefix(s, prefix string) bool {
+	return len(s) >= len(prefix) && strings.EqualFold(s[:len(prefix)], prefix)
+}
+
 // ParseAddress reads a source's address as a search: news, or posts on X
 // when it starts with TweetsPrefix.
 func ParseAddress(address string) (Search, error) {
 	s := Search{Query: strings.TrimSpace(address), Category: "news"}
-	if len(s.Query) >= len(TweetsPrefix) && strings.EqualFold(s.Query[:len(TweetsPrefix)], TweetsPrefix) {
+	if hasPrefix(s.Query, TweetsPrefix) {
 		s.Query, s.Category = strings.TrimSpace(s.Query[len(TweetsPrefix):]), "tweet"
 	}
 	s.Query = sources.Plain(s.Query, 4*MaxQuery)
