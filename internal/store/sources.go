@@ -57,6 +57,9 @@ type Source struct {
 	Found time.Time `json:"found,omitzero"`
 	// Spent is what it cost this month, for a source of a paid API.
 	Spent Spend `json:"spent,omitzero"`
+	// Replies lets an X account's replies in, for an account that
+	// answers with substance. Reposts stay out.
+	Replies bool `json:"replies,omitempty"`
 }
 
 // KeptCollections is how many collections of a source its health keeps,

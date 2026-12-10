@@ -62,7 +62,9 @@ type Result struct {
 	// collection drops any it has seen before.
 	Items []store.Item
 	// Cursor is where the next collection carries on, or the one it was
-	// handed when nothing changed.
+	// handed when nothing changed. Given with an error, it is kept when it
+	// is not empty: what the reader learned before it failed, an X
+	// account's user ID that was paid for, is not asked for again.
 	Cursor string
 	// Unchanged says the source answered that nothing changed since the
 	// cursor, a 304, which costs nothing.

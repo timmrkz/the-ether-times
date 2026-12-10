@@ -194,11 +194,12 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 	if spent != nil {
 		r.cost = spent.total()
 	}
+	r.res = res
 	if errors.Is(err, store.ErrOverBudget) {
 		r.skipped = BudgetSpent
 		return r
 	}
-	r.res, r.err = res, err
+	r.err = err
 	return r
 }
 
@@ -254,7 +255,7 @@ func (w *writer) write(ctx context.Context, src store.Source, r read) {
 			if s.ID != src.ID {
 				continue
 			}
-			if r.err == nil && r.skipped == "" {
+			if (r.err == nil && r.skipped == "") || r.res.Cursor != "" {
 				s.Cursor = r.res.Cursor
 			}
 			s.Collected(health)
