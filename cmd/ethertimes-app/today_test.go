@@ -223,3 +223,34 @@ func TestContinueAfterAStopInTheStoriesReadsNoSource(t *testing.T) {
 		t.Errorf("the source was read %d times, want twice", reads)
 	}
 }
+
+// A language model that arrives after a collection, downloaded or chosen
+// in Settings, judges what was collected by itself, with no source read
+// again. Once the stories are judged, another load starts nothing.
+func TestAModelThatArrivesJudgesWhatWaitedForOne(t *testing.T) {
+	reads := 0
+	s, _, _, idle := collectingWith(t, countedReads{&reads})
+	s.review = &review.Review{Store: s.store.data}
+	s.collecting.editor = s.editor
+	s.Collect()
+	end := ended(t, s, idle)
+	if end.Last == nil || !end.Last.NoModel {
+		t.Fatalf("with no model the collection ended %+v", end.Last)
+	}
+	s.askModel = standInModel
+	s.collecting.modelHere()
+	end = ended(t, s, idle)
+	if end.Last == nil || end.Last.NoModel || end.Last.Error != "" {
+		t.Fatalf("once the model was here it ended %+v", end.Last)
+	}
+	if reads != 1 {
+		t.Errorf("the source was read %d times, want once", reads)
+	}
+	if td, err := s.Today(); err != nil || len(td.InBrief) == 0 {
+		t.Errorf("Today once the model was here: %+v %v", td, err)
+	}
+	s.collecting.modelHere()
+	if s.Collection().Running {
+		t.Error("a second load started the work again")
+	}
+}

@@ -87,6 +87,19 @@ func (c *collecting) start() Collecting {
 	return c.begin(last == nil || !last.Stopped || last.StoppedIn == "")
 }
 
+// modelHere carries on the work on the stories once a language model is
+// loaded, when the last run ended for want of one. A model downloaded or
+// chosen in Settings then judges and simulates what was collected, with
+// no second Collect and no source read again.
+func (c *collecting) modelHere() {
+	c.mu.Lock()
+	wanted := !c.state.Running && c.state.Last != nil && c.state.Last.NoModel
+	c.mu.Unlock()
+	if wanted && c.editor != nil {
+		c.begin(false)
+	}
+}
+
 // begin is start, with the collection itself left out when collect is
 // false: only the work after it.
 func (c *collecting) begin(collect bool) Collecting {

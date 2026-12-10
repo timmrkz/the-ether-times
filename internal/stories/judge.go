@@ -131,7 +131,7 @@ func ParseJudgement(answer string) (Judgement, error) {
 
 // judgeVersion is how the judge is asked. A change to judgeFormat or to
 // the story's text raises it, so every story is judged again.
-const judgeVersion = "1"
+const judgeVersion = "2"
 
 // Judged is the fingerprint of what the judge reads of s with brief: the
 // way it is asked, the brief, the story's items and what it covers. A
@@ -209,10 +209,19 @@ const (
 	judgeItemWords = 600
 )
 
+// Source is a source as the judge names it: its name, and the user's
+// note on it, which says what it is worth to the brief.
+type Source struct {
+	Name string
+	Note string
+}
+
 // storyText is a story as the model reads it: its items, oldest first,
-// each with where it came from.
-func storyText(s store.Story, items map[string]store.Item, names map[int64]string) string {
+// each with where it came from, and below them what the user noted on
+// those sources.
+func storyText(s store.Story, items map[string]store.Item, names map[int64]Source) string {
 	var b strings.Builder
+	var noted []int64
 	for i, id := range s.Items {
 		if i == judgeItems {
 			fmt.Fprintf(&b, "and %d more items\n", len(s.Items)-judgeItems)
@@ -222,7 +231,11 @@ func storyText(s store.Story, items map[string]store.Item, names map[int64]strin
 		if !ok {
 			continue
 		}
-		from := names[it.Source]
+		src := names[it.Source]
+		if src.Note != "" && !slices.Contains(noted, it.Source) {
+			noted = append(noted, it.Source)
+		}
+		from := src.Name
 		if u, err := url.Parse(it.URL); err == nil && from == "" {
 			from = u.Host
 		}
@@ -239,6 +252,12 @@ func storyText(s store.Story, items map[string]store.Item, names map[int64]strin
 		}
 		b.WriteString("\n")
 	}
+	for i, id := range noted {
+		if i == 0 {
+			b.WriteString("\nTim's notes on these sources:\n")
+		}
+		fmt.Fprintf(&b, "- %s: %s\n", cut(names[id].Name, 80), cut(names[id].Note, exampleMost))
+	}
 	return b.String()
 }
 
@@ -247,7 +266,7 @@ func storyText(s store.Story, items map[string]store.Item, names map[int64]strin
 // today's date, what the story covers and its items. The brief and the
 // decisions are the same for one story after another, so llama-server
 // reads them once.
-func JudgeAsk(s store.Story, brief, decisions, covered string, today time.Time, items map[string]store.Item, names map[int64]string) Ask {
+func JudgeAsk(s store.Story, brief, decisions, covered string, today time.Time, items map[string]store.Item, names map[int64]Source) Ask {
 	var user strings.Builder
 	if decisions != "" {
 		user.WriteString(decisions + "\n")

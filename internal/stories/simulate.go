@@ -114,12 +114,32 @@ func Shuffle(pool []store.Story, seed int64) []store.Story {
 // beside its headline, in letters, about 70 tokens with the headline.
 const simulationLine = 200
 
+// LensNotes is what the user noted on the simulations through lens, the
+// newest first, at most Examples of them, as that editor reads them
+// before it picks. briefs are the newest first. Empty when there is none.
+func LensNotes(briefs []store.Brief, lens string) string {
+	var b strings.Builder
+	n := 0
+	for _, br := range briefs {
+		for i := len(br.Simulations) - 1; i >= 0 && n < Examples; i-- {
+			if sim := br.Simulations[i]; sim.Lens == lens && strings.TrimSpace(sim.Note) != "" {
+				fmt.Fprintf(&b, "- %s\n", cut(oneLine(sim.Note), exampleMost))
+				n++
+			}
+		}
+	}
+	if n == 0 {
+		return ""
+	}
+	return "Tim's notes on what you picked before, the newest first. Pick with them in mind:\n" + b.String()
+}
+
 // SimulationAsk is the question of one simulation: the brief, the lens
 // and the format as the system turn, and the stories in the order given
 // as the user's, each with its headline, the judge's section and score,
 // and the start of its first item. The lens that is Tim reads his
-// decisions too.
-func SimulationAsk(order []store.Story, lens Lens, brief, decisions string, least, most int, today time.Time, items map[string]store.Item, seed int64, temperature float64) Ask {
+// decisions too, and every lens what he noted on its picks before.
+func SimulationAsk(order []store.Story, lens Lens, brief, decisions, notes string, least, most int, today time.Time, items map[string]store.Item, seed int64, temperature float64) Ask {
 	var system strings.Builder
 	system.WriteString(strings.TrimSpace(brief) + "\n\n")
 	if lens.Name == TimLens {
@@ -134,6 +154,9 @@ func SimulationAsk(order []store.Story, lens Lens, brief, decisions string, leas
 	var user strings.Builder
 	if lens.Name == TimLens && decisions != "" {
 		user.WriteString(decisions + "\n")
+	}
+	if notes != "" {
+		user.WriteString(notes + "\n")
 	}
 	user.WriteString("Today is " + today.Format("2 January 2006") + ".\n\nThe stories:\n\n")
 	for i, s := range order {

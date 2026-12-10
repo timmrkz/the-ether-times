@@ -21,6 +21,9 @@ type keeping struct {
 	// wake asks for the model the settings name to be kept. One ask
 	// waiting is enough, whatever changed since.
 	wake chan struct{}
+	// loaded hears that the local model was loaded, so what waited for
+	// one can carry on, see collecting.modelHere. Set before run starts.
+	loaded func()
 }
 
 func newKeeping() *keeping {
@@ -68,9 +71,10 @@ func (k *keeping) keep(st *store, said string) string {
 	models := []struct {
 		name string
 		keep func(context.Context, engine.Options) (bool, error)
+		then func()
 	}{
-		{"the speech model", e.KeepSpeech},
-		{"the local model", e.KeepModel},
+		{"the speech model", e.KeepSpeech, nil},
+		{"the local model", e.KeepModel, k.loaded},
 	}
 	var reasons []string
 	for _, m := range models {
@@ -89,6 +93,9 @@ func (k *keeping) keep(st *store, said string) string {
 		case loaded:
 			theLog.line(zerolog.InfoLevel, "model").Int64("ms", time.Since(started).Milliseconds()).
 				Msgf("%s is loaded and kept while the app is open", m.name)
+			if m.then != nil {
+				m.then()
+			}
 		}
 	}
 	return strings.Join(reasons, "\n")

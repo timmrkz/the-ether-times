@@ -110,6 +110,8 @@ func main() {
 	svc.review = &review.Review{Store: st.data}
 	svc.collecting.editor = svc.editor
 	svc.collecting.changed = svc.storiesChanged
+	// A language model that arrives judges what waited for one.
+	svc.keeping.loaded = svc.collecting.modelHere
 	// What the Go side tells the window goes through Wails' events, once
 	// the app is made, see events.go.
 	svc.tellWindow(emitterFunc(func(name string, data ...any) bool {

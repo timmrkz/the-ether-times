@@ -1,6 +1,7 @@
 package stories
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"math/rand/v2"
@@ -318,14 +319,11 @@ func coveredHeadlines(b store.Brief, recent []store.Brief) map[string]string {
 
 // sourceNames is every source's name, as the model reads where an item
 // came from.
-func (e *Editor) sourceNames() map[int64]string {
-	names := map[int64]string{}
+func (e *Editor) sourceNames() map[int64]Source {
+	names := map[int64]Source{}
 	e.Store.Read(func(d *store.Data) {
 		for _, s := range d.Sources {
-			names[s.ID] = s.Name
-			if s.Name == "" {
-				names[s.ID] = s.Address
-			}
+			names[s.ID] = Source{Name: cmp.Or(s.Name, s.Address), Note: s.Note}
 		}
 	})
 	return names
@@ -354,6 +352,10 @@ func (e *Editor) simulate(ctx context.Context, id string, set settings, r *Resul
 			return err
 		}
 		decisions := Decisions(append([]store.Brief{b}, recent...))
+		notes := map[string]string{}
+		for _, lens := range set.lenses {
+			notes[lens.Name] = LensNotes(append([]store.Brief{b}, recent...), lens.Name)
+		}
 		items := map[string]store.Item{}
 		for _, it := range b.Items {
 			items[it.ID] = it
@@ -376,7 +378,7 @@ func (e *Editor) simulate(ctx context.Context, id string, set settings, r *Resul
 			for try := 0; try < tries && errors.Is(err, ErrNoFit); try++ {
 				seed = e.seed()
 				order := Shuffle(pool, seed)
-				ask := SimulationAsk(order, lens, set.brief, decisions, set.least, set.most, today, items, seed, set.temperature)
+				ask := SimulationAsk(order, lens, set.brief, decisions, notes[lens.Name], set.least, set.most, today, items, seed, set.temperature)
 				picks, err = askFor(ctx, e.Model, ask, func(answer string) ([]store.Pick, error) { return ParsePicks(answer, order) }, 1)
 			}
 			switch {
