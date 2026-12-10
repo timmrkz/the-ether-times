@@ -214,8 +214,9 @@ cp "$BUILT" "$OUT/bin/llama-server"
 
 say "what came out"
 LS="$OUT/bin/llama-server"
-# What it says it is, by running it, or for a build for another processor
-# by what lipo reads in it, which must be that processor and only that.
+# What it says it is, by running it. One built for another processor
+# cannot run here: the bundle reads back which processor every program in
+# the app is for, see bundle.go in internal/appbuild.
 version() {
 	if [ -z "$CROSS" ]; then
 		"$LS" --version 2>&1
@@ -223,13 +224,6 @@ version() {
 		echo "version: $LLAMA_VERSION, built for $CROSS, not started here"
 	fi
 }
-if [ -n "$CROSS" ]; then
-	got=$(lipo -archs "$LS")
-	if [ "$got" != "$CROSS" ]; then
-		echo "build-llama.sh: this llama-server is for $got, and $CROSS was asked for." >&2
-		exit 1
-	fi
-fi
 version | head -2
 
 # Checked rather than assumed, because the flags

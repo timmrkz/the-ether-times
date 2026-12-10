@@ -487,13 +487,20 @@ and ten minutes and a few seconds, which is a Mac that never came up and
 GitHub trying again five minutes later. On the Intel Macs 1 of 22
 waited, 268 s, while Dependabot held all five of the account's Macs. So
 the build to update to in `builds.yml` runs on `macos-26-intel` too, and
-builds for Apple silicon there: `make app BUILD_ARCH=arm64` hands Go
+builds for Apple silicon there: `BUILD_ARCH=arm64` has make hand Go
 `GOARCH=arm64`, `scripts/build-llama.sh` hands cmake
 `CMAKE_OSX_ARCHITECTURES=arm64`, and the release tool's build steps
 take it from make, so carry-libs carries the speech library for Apple
 silicon, and the bundle step reads back every program and library in
 the app and refuses one built for any other processor. Nothing in the
-build runs what it builds. CI's Mac tests and the nightly `app` of
+build runs what it builds, so the llama-server built there is first
+started on the user's Mac, and the nightly `app`, which builds it on
+Apple silicon, is what starts one in CI. It says in `--version` that it
+was built for Darwin x86_64, since cmake names the Mac it runs on, while
+its code is for Apple silicon. With no cache, llama.cpp takes about
+505 s to build on the Intel Mac, against about 212 s on Apple silicon,
+which happens again whenever `scripts/build-llama.sh` or the cmake pins
+change. CI's Mac tests and the nightly `app` of
 `mac-nightly.yml` stay on Apple silicon, since they run it. GitHub ends
 its Intel Macs in 2027, and the build goes back to `macos-latest` by
 that one line and that one flag.

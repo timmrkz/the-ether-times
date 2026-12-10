@@ -134,6 +134,9 @@ type bundler struct {
 	icon func(out string) error
 	// gomod is the Go module cache, which the program must not look in.
 	gomod string
+	// arch is the processor the app is built for, as Go names it. Every
+	// program and library in the bundle is for it alone.
+	arch string
 }
 
 // bundleApp makes out/The Ether Times.app of the programs, the tools and the
@@ -213,6 +216,22 @@ func bundleApp(root, bin, out, version string, b bundler) (string, error) {
 	}
 	if gpl != nil {
 		return "", fmt.Errorf("a speech library in the bundle carries espeak-ng:\n%s\n  See docs/THIRD_PARTY.md", strings.Join(gpl, "\n"))
+	}
+
+	// Every program and library is read back for the processor it is
+	// built for. The update is built on an Intel Mac for Apple silicon,
+	// and one built for the Mac that made it would be published, and run
+	// on the user's Mac under Rosetta, if it ran at all.
+	for _, d := range []string{"MacOS", "Frameworks"} {
+		entries, err := os.ReadDir(filepath.Join(contents, d))
+		if err != nil {
+			return "", err
+		}
+		for _, e := range entries {
+			if err := forArch(filepath.Join(contents, d, e.Name()), b.arch); err != nil {
+				return "", err
+			}
+		}
 	}
 
 	// The icon, built from build/icon.png by sips and iconutil, see
@@ -299,7 +318,7 @@ func bundleCommand(args []string, goos, goarch string, say io.Writer) error {
 	if err != nil {
 		return err
 	}
-	app, err := bundleApp(".", args[0], args[1], version, bundler{run: buildTools, icon: makeIcon, gomod: gomod})
+	app, err := bundleApp(".", args[0], args[1], version, bundler{run: buildTools, icon: makeIcon, gomod: gomod, arch: goarch})
 	if err != nil {
 		return err
 	}
@@ -318,9 +337,6 @@ func bundleCommand(args []string, goos, goarch string, say io.Writer) error {
 		var names []string
 		for _, e := range entries {
 			names = append(names, e.Name())
-			if err := forArch(filepath.Join(app, "Contents", d, e.Name()), goarch); err != nil {
-				return err
-			}
 		}
 		fmt.Fprintf(say, "  in Contents/%s: %s\n", d, strings.Join(names, " "))
 	}
@@ -328,9 +344,6 @@ func bundleCommand(args []string, goos, goarch string, say io.Writer) error {
 }
 
 // forArch says why the program at path is not for goarch alone, or nil.
-// The update is built on an Intel Mac for Apple silicon, and a program
-// built for the Mac that made it would be published, and run on the
-// user's Mac under Rosetta if it ran at all.
 func forArch(path, goarch string) error {
 	f, err := os.Open(path)
 	if err != nil {

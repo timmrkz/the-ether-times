@@ -162,6 +162,9 @@ jobs:
     # they do. See The Developer ID in docs/UPDATES.md.
     runs-on: macos-26-intel
     timeout-minutes: 90
+    # The processor the app is built for, read by make and by prepare.
+    env:
+      BUILD_ARCH: arm64
     concurrency:
       group: builds-build-${{ needs.which.outputs.channel }}
       cancel-in-progress: true
@@ -187,7 +190,7 @@ jobs:
           node: npm
           llama: true
           speech: true
-          arch: arm64
+          arch: ${{ env.BUILD_ARCH }}
 
       # Through the environment, never pasted into the shell, like every
       # value a step did not write itself. zizmor in make lint holds it.
@@ -197,7 +200,7 @@ jobs:
           CHANNEL: ${{ needs.which.outputs.channel }}
           COMMIT: ${{ needs.which.outputs.commit }}
         run: >-
-          make app WERROR=1 BUILD_ARCH=arm64
+          make app WERROR=1
           BUILD_VERSION="$VERSION"
           BUILD_CHANNEL="$CHANNEL"
           BUILD_COMMIT="$COMMIT"
