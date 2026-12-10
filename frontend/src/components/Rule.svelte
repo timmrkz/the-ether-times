@@ -52,7 +52,7 @@
 
   // How a lap comes in, found by Tim: the strokes that waited run off to
   // the right, then what is done slides in from nothing to where the work
-  // stands with a short bounce, and only then follows the work. Changing
+  // stands, never past it, and only then follows the work. Changing
   // straight from one to the other looked like a stutter.
   //
   // The lap whose waiting strokes have left, the lap whose done part has
@@ -250,11 +250,13 @@
     transition: transform 320ms cubic-bezier(0.5, 0, 0.9, 0.5);
   }
 
-  /* What is done slides in from nothing with a short bounce past where
-     the work stands, and then follows the work as above. */
+  /* What is done slides in from nothing, quick and then slowing, and
+     stops where the work stands. It never goes past it and comes back:
+     a bounce past it read as work going backwards, found by Tim. Then it
+     follows the work as above. */
   .done.entering {
     transition:
-      width 480ms cubic-bezier(0.34, 1.56, 0.64, 1),
+      width 480ms cubic-bezier(0.2, 0, 0, 1),
       transform 700ms cubic-bezier(0.6, 0, 0.4, 1),
       background-color 300ms ease;
   }

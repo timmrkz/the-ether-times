@@ -546,8 +546,9 @@ messages, pull request text, code comments and chat replies.
   is not a new animation, it is one of these in a new place. The rule
   comes and goes eased, never in one frame: its waiting strokes come in
   from the left and run out to the right, and as work comes out of
-  waiting they run off before what is done slides in, with the one short
-  bounce the user asked for. Nothing else pulses, shimmers or bounces.
+  waiting they run off before what is done slides in. Everything on the
+  rule only ever moves forward, never past where the work stands and
+  back. Nothing pulses, shimmers or bounces.
   Work that is paused keeps what is done and
   stops moving, it does not disappear. **An animation used in two places is one component, used, never
   copied**: a copy made to look alike drifts the day either is changed,

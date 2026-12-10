@@ -120,7 +120,8 @@ are not.
   was under a pixel of a Cancel button.
 - Work that comes out of waiting does not jump from strokes to what is
   done. The strokes that waited run off to the right, then what is done
-  slides in from nothing with a short bounce, then follows the work.
+  slides in from nothing to where the work stands, never past it, then
+  follows the work. A bounce past it read as going backwards.
   Changing straight over looked like a stutter to the user. See
   `leaving` in `lib/rule.ts`.
 - An element taken off the page in the middle of a CSS transition gets

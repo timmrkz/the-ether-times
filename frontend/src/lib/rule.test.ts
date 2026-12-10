@@ -95,4 +95,15 @@ describe("the rule of work in hand", () => {
     expect(ruleSource).not.toMatch(/\b(transition|in|out):[A-Za-z]/);
     expect(ruleSource).toMatch(/@starting-style/);
   });
+
+  // What is done slid in past where the work stood and came back, which
+  // read as work going backwards, found by Tim. An easing curve whose
+  // points stay between 0 and 1 never goes past where it ends.
+  test("moves only forward: no easing on the rule goes past its end", () => {
+    const curves = [...ruleSource.matchAll(/cubic-bezier\(([^)]*)\)/g)].map((m) => m[1].split(",").map(Number));
+    expect(curves.length).toBeGreaterThan(0);
+    for (const [, y1, , y2] of curves) {
+      expect([y1, y2].every((y) => y >= 0 && y <= 1)).toBe(true);
+    }
+  });
 });
