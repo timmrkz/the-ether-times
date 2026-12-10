@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xml:lang="en-US">
+  <id>tag:github.com,2008:https://github.com/ethereum/go-ethereum/releases</id>
+  <link type="text/html" rel="alternate" href="https://github.com/ethereum/go-ethereum/releases"/>
+  <link type="application/atom+xml" rel="self" href="https://github.com/ethereum/go-ethereum/releases.atom"/>
+  <title>Release notes from go-ethereum</title>
+  <updated>2026-12-07T11:20:41Z</updated>
+  <entry>
+    <id>tag:github.com,2008:Repository/15452919/v1.17.2</id>
+    <updated>2026-12-07T11:20:41Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/ethereum/go-ethereum/releases/tag/v1.17.2"/>
+    <title>Bucharest Rotor (v1.17.2)</title>
+    <content type="html">&lt;p&gt;Geth v1.17.2 is a maintenance release.&lt;/p&gt;</content>
+    <author>
+      <name>fjl</name>
+    </author>
+  </entry>
+</feed>
