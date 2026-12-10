@@ -3,7 +3,7 @@
   import { api, onAcknowledgements, onUndo, onShowUpdates, onQuit } from "./lib/api";
   import { nav, shell } from "./lib/state.svelte";
   import { railDot, standing, updates } from "./lib/updates.svelte";
-  import { models } from "./lib/downloads.svelte";
+  import { models, settingsDot } from "./lib/downloads.svelte";
   import Icon from "./components/Icon.svelte";
   import Bar from "./components/Bar.svelte";
   import { titleBar } from "./lib/chrome.svelte";
@@ -177,6 +177,7 @@
   // docs/UPDATES.md.
   const update = $derived(updates.shown);
   const updateDot = $derived(railDot(update));
+  const settingsMark = $derived(settingsDot(models.state));
 
   const updateStanding = $derived(standing(update));
   const updateReady = $derived(update?.phase === "ready");
@@ -319,9 +320,19 @@
         class="quiet nav"
         class:current={nav.view.name === "settings"}
         onclick={() => nav.go({ name: "settings" })}
-        title="Settings"
+        title={settingsMark === "off"
+          ? "Settings. A model is downloading"
+          : settingsMark === "err"
+            ? "Settings. A model did not download, the settings say why"
+            : "Settings"}
       >
-        <Icon name="sliders" />
+        <span class="mark">
+          <Icon name="sliders" />
+          <!-- What the Settings page has in hand, marked the way Updates
+               marks its own: a model downloading in grey, one that did not
+               download in red. -->
+          {#if settingsMark}<span class="dot {settingsMark}"></span>{/if}
+        </span>
         <span class="label">Settings</span>
       </button>
       <!-- Report a Problem, in a window of its own, one at a time, so a
@@ -584,7 +595,8 @@
     flex: none;
   }
 
-  /* The dot on Updates, in the corner of its icon, whatever its colour. */
+  /* The dot on Settings and on Updates, in the corner of its icon,
+     whatever its colour. */
   .mark .dot {
     position: absolute;
     top: -2px;
