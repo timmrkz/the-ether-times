@@ -85,7 +85,9 @@ export function collectView(c: Collecting | null, now: Date = new Date()): Colle
       busy: false,
       fraction: -1,
       status: `Stopped, ${items(last.found).toLowerCase()}`,
-      title: "Carry on where the stopped work left off: the sources not read, then the stories not judged",
+      title: last.stopped_in
+        ? "Carry on with the stories where the stopped work left off. No source is read again"
+        : "Carry on where the stopped work left off: the sources not read, then the stories not judged",
       failed,
       noModel: false,
     };
@@ -110,7 +112,12 @@ export function collectView(c: Collecting | null, now: Date = new Date()): Colle
 // Go side answers, so the press shows in the frame it lands in.
 export function pressed(c: Collecting | null, press: CollectView["press"]): Collecting | null {
   if (press === "stop" && c?.running) return { ...c, stopping: true };
-  if (press === "collect" && !c?.running) return { running: true, stopping: false, done: 0, total: 0, found: 0, stage: "", stage_done: 0, stage_total: 0, last: c?.last ?? null };
+  if (press === "collect" && !c?.running) {
+    // Continue after a stop in the work on the stories carries on with
+    // the stories, so it shows their first stage, not the sources.
+    const stage = c?.last?.stopped ? (c.last.stopped_in ?? "") : "";
+    return { running: true, stopping: false, done: 0, total: 0, found: 0, stage: stage ? "group" : "", stage_done: 0, stage_total: 0, last: c?.last ?? null };
+  }
   return c;
 }
 

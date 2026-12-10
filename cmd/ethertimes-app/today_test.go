@@ -164,3 +164,62 @@ func TestAtStartTheStoriesWorkCarriesOn(t *testing.T) {
 		t.Errorf("Today %+v", today)
 	}
 }
+
+// countedReads is the two posts, counting how often the source is read.
+type countedReads struct{ reads *int }
+
+func (c countedReads) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
+	*c.reads++
+	return twoPosts{}.Read(ctx, req)
+}
+
+// Work on the stories stopped by hand is carried on by Continue, which
+// reads no source again, since that would spend the budget of the paid
+// ones for nothing.
+func TestContinueAfterAStopInTheStoriesReadsNoSource(t *testing.T) {
+	reads := 0
+	s, _, _, idle := collectingWith(t, countedReads{&reads})
+	s.review = &review.Review{Store: s.store.data}
+	asked := make(chan struct{})
+	var once sync.Once
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		hold := false
+		if strings.Contains(a.Schema, `"score"`) {
+			once.Do(func() { hold = true })
+		}
+		if hold {
+			close(asked)
+			<-ctx.Done()
+			return "", ctx.Err()
+		}
+		return standInModel(ctx, a)
+	}
+	s.collecting.editor = s.editor
+	s.Collect()
+	<-asked
+	s.StopCollecting()
+	end := ended(t, s, idle)
+	if end.Last == nil || !end.Last.Stopped || end.Last.StoppedIn != stories.StageJudge {
+		t.Fatalf("after Stop in the judging it says %+v", end.Last)
+	}
+	if started := s.Collect(); started.Stage != stories.StageGroup {
+		t.Errorf("Continue started %+v, want the stories", started)
+	}
+	end = ended(t, s, idle)
+	if reads != 1 {
+		t.Errorf("the source was read %d times, want once", reads)
+	}
+	if end.Last == nil || end.Last.Stopped || end.Last.StoppedIn != "" || end.Last.Error != "" {
+		t.Errorf("after Continue it says %+v", end.Last)
+	}
+	if td, err := s.Today(); err != nil || len(td.InBrief) == 0 {
+		t.Errorf("Today after Continue: %+v %v", td, err)
+	}
+	if got := s.Collect(); got.Stage != "" {
+		t.Errorf("Collect after the stories were done started %+v, want a collection", got)
+	}
+	ended(t, s, idle)
+	if reads != 2 {
+		t.Errorf("the source was read %d times, want twice", reads)
+	}
+}

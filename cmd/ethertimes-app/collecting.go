@@ -45,6 +45,10 @@ type CollectionEnd struct {
 	Failed  int       `json:"failed"`
 	// Stopped is a collection stopped by hand, which kept what it read.
 	Stopped bool `json:"stopped"`
+	// StoppedIn is the stage of the work after the collection it was
+	// stopped in, empty when it was stopped while reading the sources.
+	// Continue then carries on with the stories and reads no source.
+	StoppedIn string `json:"stopped_in"`
 	// Error is why it could not write what it read, or why the stories
 	// could not be judged, empty when nothing went wrong.
 	Error string `json:"error"`
@@ -72,8 +76,16 @@ type collecting struct {
 }
 
 // start begins a collection unless one runs, and says the state at once,
-// so the control that asked shows it in the frame it was pressed in.
-func (c *collecting) start() Collecting { return c.begin(true) }
+// so the control that asked shows it in the frame it was pressed in. Work
+// on the stories stopped by hand is carried on instead, since its
+// collection is done: reading the sources again would spend the budget
+// of the paid ones for nothing.
+func (c *collecting) start() Collecting {
+	c.mu.Lock()
+	last := c.state.Last
+	c.mu.Unlock()
+	return c.begin(last == nil || !last.Stopped || last.StoppedIn == "")
+}
 
 // begin is start, with the collection itself left out when collect is
 // false: only the work after it.
@@ -174,7 +186,13 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd) {
 	if c.changed != nil {
 		c.changed()
 	}
-	end.NoModel, end.Unfit, end.Stopped = res.NoModel, res.Unfit, res.Stopped
+	end.NoModel, end.Unfit, end.Stopped, end.StoppedIn = res.NoModel, res.Unfit, res.Stopped, ""
+	if res.Stopped {
+		end.StoppedIn = c.now().Stage
+		if end.StoppedIn == "" {
+			end.StoppedIn = stories.StageGroup
+		}
+	}
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "stories").Err(err).Msg("the stories could not be judged")
 		end.Error = "The stories could not be judged. " + err.Error()

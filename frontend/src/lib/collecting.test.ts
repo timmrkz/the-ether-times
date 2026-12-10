@@ -9,6 +9,7 @@ const end = (e: Partial<CollectionEnd>): CollectionEnd => ({
   found: 0,
   failed: 0,
   stopped: false,
+  stopped_in: "",
   error: "",
   no_model: false,
   unfit: 0,
@@ -32,6 +33,16 @@ describe("Collect", () => {
     expect(pressed(c, collectView(c).press)).toBe(c);
     c = idle(end({ stopped: true, found: 7 }));
     expect(collectView(c)).toMatchObject({ button: "Continue", press: "collect", busy: false, status: "Stopped, 7 new items" });
+  });
+
+  // Stopped while the stories were judged, Continue carries on with the
+  // stories and says so at once, and reads no source again.
+  test("continues the stories where their work was stopped", () => {
+    let c: Collecting | null = idle(end({ stopped: true, stopped_in: "judge", found: 7 }));
+    expect(collectView(c)).toMatchObject({ button: "Continue", press: "collect" });
+    expect(collectView(c).title).toContain("No source is read again");
+    c = pressed(c, collectView(c).press);
+    expect(collectView(c)).toMatchObject({ button: "Stop", busy: true, status: "Grouping the stories" });
   });
 
   // How the last collection ended stays beside Collect, with the sources

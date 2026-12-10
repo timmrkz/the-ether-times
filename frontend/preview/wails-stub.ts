@@ -228,7 +228,7 @@ const sourcesNow = () => ({
   sources: srcRows.map((r) => ({ ...r })),
 });
 const colListeners = new Set<(ev: unknown) => void>();
-let col: any = { running: false, stopping: false, done: 0, total: 0, found: 0, stage: "", stage_done: 0, stage_total: 0, last: srcRows.length ? { at: at630(), sources: srcRows.length, found: 12, failed: 1, stopped: false, error: "", no_model: false, unfit: 0 } : null };
+let col: any = { running: false, stopping: false, done: 0, total: 0, found: 0, stage: "", stage_done: 0, stage_total: 0, last: srcRows.length ? { at: at630(), sources: srcRows.length, found: 12, failed: 1, stopped: false, stopped_in: "", error: "", no_model: false, unfit: 0 } : null };
 const colSend = () => colListeners.forEach((fn) => fn({ data: { ...col } }));
 let colTimer: ReturnType<typeof setInterval> | undefined;
 function colStart() {
@@ -323,7 +323,7 @@ function stubRow(s: StubStory) {
 }
 const todayListeners = new Set<(ev: unknown) => void>();
 function todayNow() {
-  if (stubStories.length === 0) return { brief: "", date: "", in_brief: [], undecided: [], left_out: [], undo: false, redo: false };
+  if (stubStories.length === 0) return { brief: "", date: "", in_brief: [], undecided: [], left_out: [], undo: false, redo: false, voted: "" };
   const rows = stubStories.map(stubRow);
   return {
     brief: "2026-12-10",
@@ -333,6 +333,7 @@ function todayNow() {
     left_out: rows.filter((r) => r.group === "left out"),
     undo: stubDone.length > 0,
     redo: stubUndone.length > 0,
+    voted: "stub",
   };
 }
 function stubAct(change: () => void) {

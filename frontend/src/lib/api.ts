@@ -642,6 +642,9 @@ export interface CollectionEnd {
   failed: number;
   // Stopped by hand. What it read is kept, and Continue carries it on.
   stopped: boolean;
+  // The stage of the work on the stories it was stopped in, empty when it
+  // was stopped while reading the sources. Continue then reads none.
+  stopped_in: string;
   // Why what was read could not be written, or why the stories could
   // not be judged, empty when nothing went wrong.
   error: string;
@@ -716,6 +719,8 @@ export interface Today {
   // An act to undo, and one to do again.
   undo: boolean;
   redo: boolean;
+  // The vote the groups come from, which a new vote changes.
+  voted: string;
 }
 
 export interface StoryRow {
