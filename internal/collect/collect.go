@@ -171,10 +171,10 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 		r.at = c.Store.Now()
 		r.took = r.at.Sub(start)
 	}()
+	// Every source is asked from the start of the brief's window, one
+	// added an hour ago too: the brief covers its window, and an account
+	// added today brings today's news to it.
 	req := sources.Request{Source: src, Since: from}
-	if src.Added.After(from) {
-		req.Since = src.Added
-	}
 	if kind.Key != "" {
 		key, err := c.Keys.Get(kind.Key)
 		if errors.Is(err, keys.ErrNoKey) {

@@ -112,8 +112,7 @@ var ErrSourceThere = errors.New("this source is there already")
 // AddSource adds what Tim typed or pasted in Sources: an X account, a
 // Farcaster account or channel, a repository, a feed, a forum or a
 // search, see collect.Recognise. A link of a site is asked what it is.
-// The source is read from the next collection on, which reads it from
-// the moment it was added.
+// The next collection reads it for the brief's whole window.
 func (s *EtherTimes) AddSource(text string) (SourceRow, error) {
 	src, err := collect.Recognise(text)
 	if err != nil {

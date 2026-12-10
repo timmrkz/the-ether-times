@@ -206,9 +206,9 @@ func TestAPostDatedInTheFutureIsDatedWhenItWasRead(t *testing.T) {
 	}
 }
 
-// A reader is asked from the start of the brief's window, or from when
-// its source was added if that is later.
-func TestAReaderIsAskedFromTheWindowOrWhenItWasAdded(t *testing.T) {
+// A reader is asked from the start of the brief's window, a source added
+// inside the window too, so it brings the window's news.
+func TestAReaderIsAskedFromTheWindow(t *testing.T) {
 	st, _ := open(t)
 	old := add(t, st, store.KindFeed, "old")[0]
 	var newer int64
@@ -232,7 +232,7 @@ func TestAReaderIsAskedFromTheWindowOrWhenItWasAdded(t *testing.T) {
 	if len(asked) != 2 {
 		t.Fatalf("asked %v: want the active and the probation source, not the paused one", asked)
 	}
-	if !asked[old].Equal(start.Add(-store.FirstWindow)) || !asked[newer].Equal(start.Add(-time.Hour)) {
+	if !asked[old].Equal(start.Add(-store.FirstWindow)) || !asked[newer].Equal(start.Add(-store.FirstWindow)) {
 		t.Errorf("asked %v", asked)
 	}
 }
