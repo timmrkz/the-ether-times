@@ -54,11 +54,19 @@ type Story struct {
 	// Score is the judge's, from 1 to 5, and Why its one line.
 	Score int    `json:"score,omitempty"`
 	Why   string `json:"why,omitempty"`
-	// Support is the share of simulations that picked it, by lens.
+	// Judged says what the judge read, see stories.Judged, so a story is
+	// judged again when an item joins it or the brief changes. Empty
+	// before its first judgement.
+	Judged string `json:"judged,omitempty"`
+	// Votes is how many simulations picked it, and Support the share of
+	// each lens's simulations that did.
+	Votes   int                `json:"votes,omitempty"`
 	Support map[string]float64 `json:"support,omitempty"`
-	Rank    float64            `json:"rank,omitempty"`
+	// Rank is the average place the simulations that picked it gave it,
+	// from 1.
+	Rank float64 `json:"rank,omitempty"`
 	// Default is what the votes decided, picked, open or left out, and
-	// State what Tim decided, empty while they has not.
+	// State what Tim decided, accept or reject, empty while he has not.
 	Default string  `json:"default,omitempty"`
 	State   string  `json:"state,omitempty"`
 	Drafts  []Draft `json:"drafts,omitempty"`
@@ -68,10 +76,22 @@ type Story struct {
 	HandEdit *Draft `json:"hand_edit,omitempty"`
 	Note     string `json:"note,omitempty"`
 	// Covered is a story of a recent brief, Update one that came back
-	// with something new.
-	Covered bool `json:"covered,omitempty"`
-	Update  bool `json:"update,omitempty"`
+	// with something new. Covers names the story it covers, as the
+	// brief's ID and the story's, brief/story.
+	Covered bool   `json:"covered,omitempty"`
+	Update  bool   `json:"update,omitempty"`
+	Covers  string `json:"covers,omitempty"`
 }
+
+// What the votes decide of a story, Story.Default, and what Tim decides,
+// Story.State.
+const (
+	DefaultPicked  = "picked"
+	DefaultOpen    = "open"
+	DefaultLeftOut = "left out"
+	StateAccept    = "accept"
+	StateReject    = "reject"
+)
 
 // Pick is one story a simulated editor picked, with its section and why.
 type Pick struct {
@@ -89,6 +109,9 @@ type Simulation struct {
 	Duration    time.Duration `json:"duration"`
 	Picks       []Pick        `json:"picks"`
 	Note        string        `json:"note,omitempty"`
+	// Pool says which stories, as judged, it picked from, see
+	// stories.Pool. A simulation of another pool is of no use to a vote.
+	Pool string `json:"pool,omitempty"`
 }
 
 // Window is what a brief covers: from the last brief to the latest
@@ -113,6 +136,9 @@ type Brief struct {
 	Items       []Item       `json:"items"`
 	Stories     []Story      `json:"stories"`
 	Simulations []Simulation `json:"simulations"`
+	// Voted is the pool the stories' votes were counted from, empty
+	// before the first vote, see stories.Pool.
+	Voted string `json:"voted,omitempty"`
 	// Post is Paragraph's ID of the post, and Step how far publishing got,
 	// written before each call so a retry never sends twice. Link is the
 	// post once it is out.
