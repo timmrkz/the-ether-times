@@ -425,13 +425,14 @@ func lookNow() <-chan time.Time {
 }
 
 // While a commit is being built the app looks every twenty seconds, so the
-// build is downloaded soon after it lands, and every ten minutes when
-// nothing is on its way.
+// build is downloaded soon after it lands, and every minute when nothing
+// is on its way, so it hears of a push while that push is still being
+// built.
 func TestItLooksOftenWhileACommitIsBeingBuilt(t *testing.T) {
 	if got := nextCheck(UpdateState{Building: "def5678abcde"}); got != 20*time.Second {
 		t.Errorf("while building, looks every %v", got)
 	}
-	if got := nextCheck(UpdateState{}); got != 10*time.Minute {
+	if got := nextCheck(UpdateState{}); got != time.Minute {
 		t.Errorf("otherwise, looks every %v", got)
 	}
 }
@@ -450,6 +451,47 @@ func TestTheRunningBuildIsCurrent(t *testing.T) {
 	}
 	if err := c.Restart(); err == nil {
 		t.Error("restarted with nothing ready")
+	}
+}
+
+// The app looks by itself every minute. A look that finds nothing new
+// leaves the page as it stands: shown as Checking, the dot on Updates
+// pulsed every minute all day. A look asked for by Check still shows
+// Checking, so the click is answered.
+func TestALookByItselfThatFindsNothingShowsNothing(t *testing.T) {
+	cs := newChannelServer(t)
+	cs.publish(t, [3]string{"main", runningVersion(), "main"})
+	c, sent := newTestUpdating(t, cs, false)
+	c.mu.Lock()
+	c.state.Picked = "main"
+	c.mu.Unlock()
+	c.check()
+	if s := c.State(); s.Phase != "current" {
+		t.Fatalf("the first look ended %+v", s)
+	}
+	before := len(sent(nil))
+
+	c.check()
+	for _, s := range sent(nil)[before:] {
+		if s.Phase != "current" {
+			t.Errorf("a look by itself showed %q", s.Phase)
+		}
+	}
+	if s := c.State(); s.Phase != "current" || s.Checked.IsZero() {
+		t.Errorf("after a look by itself %+v", s)
+	}
+
+	before = len(sent(nil))
+	c.checkNow()
+	shown := false
+	for _, s := range sent(nil)[before:] {
+		shown = shown || s.Phase == "checking"
+	}
+	if !shown {
+		t.Error("Check did not show Checking")
+	}
+	if s := c.State(); s.Phase != "current" {
+		t.Errorf("after Check %+v", s)
 	}
 }
 

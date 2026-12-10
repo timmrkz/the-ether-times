@@ -168,7 +168,7 @@ func main() {
 		if !ok {
 			usage()
 		}
-		err = step(args, runtime.GOOS, runtime.GOARCH, os.Stdout)
+		err = step(args, runtime.GOOS, buildArch(), os.Stdout)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "ethertimes-release:", err)
@@ -513,4 +513,14 @@ func writeJSON(path string, v any) error {
 		return err
 	}
 	return os.WriteFile(path, append(data, '\n'), 0o644)
+}
+
+// buildArch is the processor make builds the app for: BUILD_ARCH, which
+// make hands on, or this machine's when it is empty. builds.yml builds
+// on an Intel Mac for Apple silicon, see the Makefile.
+func buildArch() string {
+	if a := os.Getenv("BUILD_ARCH"); a != "" {
+		return a
+	}
+	return runtime.GOARCH
 }

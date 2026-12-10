@@ -4,6 +4,9 @@ import (
 	"archive/tar"
 	"bytes"
 	"crypto/sha256"
+	"debug/elf"
+	"debug/macho"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"io"
@@ -554,6 +557,57 @@ func TestTheSpeechPinsAreOfTheModulesVersion(t *testing.T) {
 		path, _ := speechModule(module, "arm64")
 		if !strings.Contains(string(mod), path+" v2.0.1") {
 			t.Errorf("go.mod does not name %s v2.0.1, the version speechPins holds the sums of", path)
+		}
+	}
+}
+
+// elfHeader is the header of a 64-bit ELF program for machine, with no
+// sections.
+func elfHeader(machine elf.Machine) []byte {
+	b := []byte{0x7f, 'E', 'L', 'F', byte(elf.ELFCLASS64), byte(elf.ELFDATA2LSB), byte(elf.EV_CURRENT), 0, 0, 0, 0, 0, 0, 0, 0, 0}
+	b = binary.LittleEndian.AppendUint16(b, uint16(elf.ET_EXEC))
+	b = binary.LittleEndian.AppendUint16(b, uint16(machine))
+	b = binary.LittleEndian.AppendUint32(b, uint32(elf.EV_CURRENT))
+	b = binary.LittleEndian.AppendUint64(b, 0) // entry
+	b = binary.LittleEndian.AppendUint64(b, 0) // program headers
+	b = binary.LittleEndian.AppendUint64(b, 0) // sections
+	b = binary.LittleEndian.AppendUint32(b, 0) // flags
+	for _, v := range []uint16{64, 56, 0, 64, 0, 0} {
+		b = binary.LittleEndian.AppendUint16(b, v)
+	}
+	return b
+}
+
+// The update is built on an Intel Mac for Apple silicon. Every program
+// and library in the app is read back, and one built for another
+// processor, the Mac's own above all, stops the build.
+func TestEveryProgramIsForTheAppsProcessor(t *testing.T) {
+	cases := []struct {
+		name    string
+		program []byte
+		want    string // empty when it is for the app's processor
+	}{
+		{"an Apple silicon program", machotest.Program{}.Bytes(), ""},
+		{"a program for the Intel Mac that built it", machotest.Program{CPU: uint32(macho.CpuAmd64)}.Bytes(), "built for amd64, and the app is built for arm64"},
+		{"a universal program", machotest.Fat(machotest.Program{}, machotest.Program{CPU: uint32(macho.CpuAmd64)}), "no program for one processor"},
+		{"a Mach-O program for another processor", machotest.Program{CPU: uint32(macho.Cpu386)}.Bytes(), "no program for one processor"},
+		{"a script", []byte("#!/bin/sh\necho hello\n"), "no program for one processor"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := archIs("llama-server", bytes.NewReader(c.program), "arm64")
+			switch {
+			case c.want == "" && err != nil:
+				t.Errorf("refused: %v", err)
+			case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)):
+				t.Errorf("got %v, want it to say %q", err, c.want)
+			}
+		})
+	}
+	// Linux programs are read the same way.
+	for machine, want := range map[elf.Machine]string{elf.EM_X86_64: "amd64", elf.EM_AARCH64: "arm64"} {
+		if got, ok := archOf(bytes.NewReader(elfHeader(machine))); got != want || !ok {
+			t.Errorf("an ELF program for %v reads as %q, %v", machine, got, ok)
 		}
 	}
 }
