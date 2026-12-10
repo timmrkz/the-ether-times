@@ -1,0 +1,169 @@
+package farcaster
+
+import (
+	"context"
+	"embed"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf8"
+
+	"ethertimes/internal/sources"
+	"ethertimes/internal/store"
+)
+
+// Answers of Neynar's API in the shapes its references give, written by
+// hand, since neither the API nor its docs are reachable from where the
+// tests are written. A real collection on Tim's Mac checks them first.
+//
+//go:embed testdata
+var testdata embed.FS
+
+func fixture(t testing.TB, name string) []byte {
+	t.Helper()
+	b, err := testdata.ReadFile("testdata/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+var since = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+
+type api struct {
+	*httptest.Server
+	asked []*http.Request
+}
+
+func serve(t *testing.T) *api {
+	t.Helper()
+	a := &api{}
+	a.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		a.asked = append(a.asked, r)
+		if r.Header.Get("X-Api-Key") != "neynar-secret" {
+			http.Error(w, `{"message":"Unauthorized"}`, http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/v2/farcaster/user/by_username":
+			_, _ = w.Write(fixture(t, "user.json"))
+		case "/v2/farcaster/feed/user/casts", "/v2/farcaster/feed/channels":
+			_, _ = w.Write(fixture(t, "casts.json"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(a.Close)
+	return a
+}
+
+func (a *api) read(t *testing.T, address, cursor string) sources.Result {
+	t.Helper()
+	c := sources.Client()
+	c.Transport = a.Client().Transport
+	src := store.Source{ID: 5, Kind: store.KindFarcaster, Address: address, Cursor: cursor, State: store.Active}
+	res, err := Reader{Client: c, API: a.URL}.Read(context.Background(), sources.Request{Source: src, Key: "neynar-secret", Since: since})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+func TestAChannelsCastsOfTheWindow(t *testing.T) {
+	a := serve(t)
+	res := a.read(t, "https://farcaster.xyz/~/channel/ethereum", "")
+	if len(res.Items) != 2 {
+		t.Fatalf("%d items, want two: not the one without words or links, not the one from November", len(res.Items))
+	}
+	link, post := res.Items[0], res.Items[1]
+	if link.Text != "" || len(link.Links) != 1 || link.URL != "https://farcaster.xyz/jessepollak/0x1a2b3c4d" {
+		t.Errorf("a cast of only a link %+v", link)
+	}
+	if post.Author != "@vitalik.eth" || post.Kind != "cast" || post.Source != 5 || post.Text != "New post on lowering the cost of running a node." {
+		t.Errorf("cast %+v", post)
+	}
+	q := a.asked[0].URL
+	if q.Path != "/v2/farcaster/feed/channels" || q.Query().Get("channel_ids") != "ethereum" {
+		t.Errorf("asked %s", q)
+	}
+	if res.Cursor != `{"after":"2026-12-09T12:00:00Z"}` {
+		t.Errorf("cursor %s", res.Cursor)
+	}
+}
+
+// The spec's done-when: a second collection finds nothing new.
+func TestAnAccountIsLookedUpOnceAndReadFromItsCursor(t *testing.T) {
+	a := serve(t)
+	first := a.read(t, "@vitalik.eth", "")
+	if a.asked[0].URL.Query().Get("username") != "vitalik.eth" || a.asked[1].URL.Query().Get("fid") != "5650" || a.asked[1].URL.Query().Get("include_replies") != "false" {
+		t.Errorf("asked %s then %s", a.asked[0].URL, a.asked[1].URL)
+	}
+	second := a.read(t, "@vitalik.eth", first.Cursor)
+	if len(second.Items) != 0 || second.Cursor != first.Cursor {
+		t.Errorf("second %+v", second)
+	}
+	if len(a.asked) != 3 {
+		t.Errorf("asked %d times, want the lookup once", len(a.asked))
+	}
+}
+
+func TestTheKeyIsNeverInAnError(t *testing.T) {
+	a := serve(t)
+	c := sources.Client()
+	c.Transport = a.Client().Transport
+	src := store.Source{Kind: store.KindFarcaster, Address: "/ethereum"}
+	_, err := Reader{Client: c, API: a.URL}.Read(context.Background(), sources.Request{Source: src, Key: "wrong-secret", Since: since})
+	if err == nil || strings.Contains(err.Error(), "secret") {
+		t.Errorf("error %v", err)
+	}
+}
+
+func TestParseAddress(t *testing.T) {
+	for in, want := range map[string]Feed{
+		"/ethereum": {Channel: "ethereum"},
+		"https://farcaster.xyz/~/channel/ethereum": {Channel: "ethereum"},
+		"https://warpcast.com/~/channel/base":      {Channel: "base"},
+		"@vitalik.eth":                             {User: "vitalik.eth"},
+		"https://farcaster.xyz/dwr":                {User: "dwr"},
+	} {
+		if got, err := ParseAddress(in); err != nil || got != want {
+			t.Errorf("%s gave %+v, %v", in, got, err)
+		}
+	}
+	for _, bad := range []string{"ethereum", "@", "/", "https://evil.example/~/channel/x", "http://farcaster.xyz/dwr", "@a/b"} {
+		if _, err := ParseAddress(bad); err == nil {
+			t.Errorf("%q was taken", bad)
+		}
+	}
+}
+
+// Untrusted bytes: whatever Neynar says, a cast is a page on
+// farcaster.xyz, after the cursor, with plain text of a bounded length.
+func FuzzParseCasts(f *testing.F) {
+	f.Add(fixture(f, "casts.json"))
+	f.Fuzz(func(t *testing.T, doc []byte) {
+		items, err := ParseCasts(doc, since)
+		if err != nil {
+			return
+		}
+		for _, it := range items {
+			if !strings.HasPrefix(it.URL, Web+"/") || strings.Count(it.URL, "/") != 4 || len(it.URL) > sources.MaxLink {
+				t.Fatalf("link %q", it.URL)
+			}
+			if !it.At.After(since) || !utf8.ValidString(it.Text) || utf8.RuneCountInString(it.Text) > sources.MaxText || strings.ContainsAny(it.Text, "\n\r\t") {
+				t.Fatalf("item %+v", it)
+			}
+		}
+	})
+}
+
+func FuzzParseUser(f *testing.F) {
+	f.Add(fixture(f, "user.json"))
+	f.Fuzz(func(t *testing.T, doc []byte) {
+		if fid, err := ParseUser(doc); err == nil && fid <= 0 {
+			t.Fatalf("fid %d", fid)
+		}
+	})
+}
