@@ -8,7 +8,8 @@ export type CollectView = {
   // The words on the button, and what a press does.
   button: "Collect" | "Stop" | "Stopping" | "Continue";
   press: "collect" | "stop" | "";
-  // Running work wears Busy, with how far it came, -1 when not known.
+  // Running work wears the rule along Collect's foot, with how far it
+  // came, -1 when not known.
   busy: boolean;
   fraction: number;
   // Where things stand, in a few words beside the button.

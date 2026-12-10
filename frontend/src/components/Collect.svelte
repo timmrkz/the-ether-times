@@ -6,7 +6,7 @@
   // read from the one state in lib/collecting.svelte.ts. Pressed while it
   // runs it stops, saying Stopping in the frame it was pressed in, see
   // CLAUDE.md.
-  import Busy from "./Busy.svelte";
+  import Rule from "./Rule.svelte";
   import { collecting } from "../lib/collecting.svelte";
   import { nav } from "../lib/state.svelte";
   import { sourcesShow } from "../lib/sources.svelte";
@@ -25,7 +25,7 @@
     >{/if}
 </span>
 <button title={view.title} disabled={!view.press} onclick={() => collecting.press()}
-  >{#if view.busy}<Busy fraction={view.fraction} />{/if}{view.button}</button
+  >{view.button}<Rule on={view.busy} fraction={view.fraction} /></button
 >
 
 <style>
