@@ -269,6 +269,18 @@ func TestARunRetiresWhatReachedNoBrief(t *testing.T) {
 	srv, _ := site(t)
 	st, had := fixture(t, srv.URL)
 	f := &Finder{Store: st, Kinds: collect.Readers(srv.Client()), Client: srv.Client()}
+	// Nineteen briefs and the fixture's one went out since the quiet feed
+	// went on probation, a month ago, and none had a story of it.
+	for n := 2; n <= 20; n++ {
+		to := now.Add(-time.Duration(n) * 24 * time.Hour)
+		b, err := st.NewBrief(to, to.Add(-24*time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.UpdateBrief(b.ID, func(b *store.Brief) error { b.Step = store.StepSent; return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
 	res, err := f.Find(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)

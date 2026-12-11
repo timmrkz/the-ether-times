@@ -5,32 +5,47 @@ import (
 	"time"
 )
 
-// A source on probation that reaches a brief stays, one that does not
-// is retired after its 30 days, and an active one in no brief for 60
-// days goes back on probation. What the user keeps by hand, suggested,
-// paused or retired, the app never moves.
+// daily is a brief that went out every day at noon, from days ago to
+// the day before now, the oldest first.
+func daily(now time.Time, days int) []time.Time {
+	var out []time.Time
+	for n := days; n >= 1; n-- {
+		out = append(out, now.Add(-time.Duration(n)*24*time.Hour))
+	}
+	return out
+}
+
+// A source on probation that reaches a brief stays, one that does not is
+// retired after its 20 briefs, and an active one in none of 40 briefs
+// goes back on probation. Days with no brief age nothing. What the user
+// keeps by hand, suggested, paused or retired, the app never moves.
 func TestASourceLivesByItsYield(t *testing.T) {
 	now := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
 	day := 24 * time.Hour
+	// A brief each day, and briefs that stopped 60 days ago, a holiday.
+	every, holiday := daily(now, 300), daily(now.Add(-60*day), 240)
 	cases := []struct {
 		name  string
 		src   Source
 		last  time.Time
+		sent  []time.Time
 		want  SourceState
 		since bool
 	}{
-		{"on probation, in a brief since", Source{State: Probation, Since: now.Add(-10 * day)}, now.Add(-2 * day), Active, true},
-		{"on probation, in a brief only before it began", Source{State: Probation, Since: now.Add(-10 * day)}, now.Add(-11 * day), Probation, false},
-		{"on probation 29 days, in none", Source{State: Probation, Since: now.Add(-29 * day)}, time.Time{}, Probation, false},
-		{"on probation 30 days, in none", Source{State: Probation, Since: now.Add(-30 * day)}, time.Time{}, Retired, true},
-		{"active, in a brief 59 days ago", Source{State: Active, Since: now.Add(-200 * day)}, now.Add(-59 * day), Active, false},
-		{"active, in a brief 60 days ago", Source{State: Active, Since: now.Add(-200 * day)}, now.Add(-60 * day), Probation, true},
-		{"active 59 days, never in a brief", Source{State: Active, Since: now.Add(-59 * day)}, time.Time{}, Active, false},
-		{"active from before Since was kept, added 61 days ago", Source{State: Active, Added: now.Add(-61 * day)}, time.Time{}, Probation, true},
-		{"suggested long ago", Source{State: Suggested, Since: now.Add(-300 * day)}, time.Time{}, Suggested, false},
-		{"paused long ago", Source{State: Paused, Since: now.Add(-300 * day)}, time.Time{}, Paused, false},
-		{"retired long ago", Source{State: Retired, Since: now.Add(-300 * day)}, time.Time{}, Retired, false},
-		{"removed long ago", Source{State: Removed, Since: now.Add(-300 * day)}, time.Time{}, Removed, false},
+		{"on probation, in a brief since", Source{State: Probation, Since: now.Add(-10 * day)}, now.Add(-2 * day), every, Active, true},
+		{"on probation, in a brief only before it began", Source{State: Probation, Since: now.Add(-10 * day)}, now.Add(-11 * day), every, Probation, false},
+		{"on probation 19 briefs, in none", Source{State: Probation, Since: now.Add(-20*day + time.Hour)}, time.Time{}, every, Probation, false},
+		{"on probation 20 briefs, in none", Source{State: Probation, Since: now.Add(-21*day + time.Hour)}, time.Time{}, every, Retired, true},
+		{"on probation 50 days of holiday", Source{State: Probation, Since: now.Add(-50 * day)}, time.Time{}, holiday, Probation, false},
+		{"active, in the 40th brief back", Source{State: Active, Since: now.Add(-200 * day)}, now.Add(-40 * day), every, Active, false},
+		{"active, in the 41st brief back", Source{State: Active, Since: now.Add(-200 * day)}, now.Add(-41 * day), every, Probation, true},
+		{"active, in a brief before 30 days of briefs and a holiday", Source{State: Active, Since: now.Add(-200 * day)}, now.Add(-90 * day), holiday, Active, false},
+		{"active 39 briefs, never in one", Source{State: Active, Since: now.Add(-39*day - time.Hour)}, time.Time{}, every, Active, false},
+		{"active from before Since was kept, added 41 days ago", Source{State: Active, Added: now.Add(-41 * day)}, time.Time{}, every, Probation, true},
+		{"suggested long ago", Source{State: Suggested, Since: now.Add(-300 * day)}, time.Time{}, every, Suggested, false},
+		{"paused long ago", Source{State: Paused, Since: now.Add(-300 * day)}, time.Time{}, every, Paused, false},
+		{"retired long ago", Source{State: Retired, Since: now.Add(-300 * day)}, time.Time{}, every, Retired, false},
+		{"removed long ago", Source{State: Removed, Since: now.Add(-300 * day)}, time.Time{}, every, Removed, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -41,7 +56,7 @@ func TestASourceLivesByItsYield(t *testing.T) {
 			if !c.last.IsZero() {
 				counts[7] = SourceCount{InBriefs: 1, Last: c.last}
 			}
-			moved := d.Age(now, counts)
+			moved := d.Age(now, counts, c.sent)
 			if src.State != c.want {
 				t.Fatalf("state %s, want %s", src.State, c.want)
 			}
@@ -61,6 +76,18 @@ func TestASourceLivesByItsYield(t *testing.T) {
 				t.Errorf("why %q", src.Why)
 			}
 		})
+	}
+}
+
+// The counts Age needs reach back to the brief before the last 40.
+func TestQuietBeginsBeforeTheLastFortyBriefs(t *testing.T) {
+	now := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
+	if !Quiet(daily(now, QuietBriefs)).IsZero() {
+		t.Error("with 40 briefs the counts do not reach back to the first")
+	}
+	sent := daily(now, 100)
+	if got := Quiet(sent); !got.Equal(sent[len(sent)-QuietBriefs-1]) {
+		t.Errorf("quiet from %v", got)
 	}
 }
 
@@ -90,14 +117,14 @@ func TestTheUserMovesASource(t *testing.T) {
 	if src.State != Paused || src.Resumed() != Probation {
 		t.Errorf("paused %s, resumes to %s, want back on probation", src.State, src.Resumed())
 	}
-	// Ten days paused do not count on probation: it has the 25 days it
-	// had left when it was paused.
+	// Ten days paused do not count on probation: it has the 15 briefs it
+	// had left when it was paused, of a brief each day.
 	later := now.Add(10 * 24 * time.Hour)
 	if _, _, err := d.Live(2, LifeResume, later); err != nil || src.State != Probation || src.Resumes != "" {
 		t.Errorf("resumed %s, resumes %q, %v", src.State, src.Resumes, err)
 	}
-	if left := src.ProbationLeft(later); left != 25 {
-		t.Errorf("%d days left on probation after a pause, want 25", left)
+	if left := src.ProbationLeft(daily(later.Add(time.Hour), 60)); left != 15 {
+		t.Errorf("%d briefs left on probation after a pause, want 15", left)
 	}
 	if _, _, err := d.Live(2, LifeAdd, later); err == nil {
 		t.Error("a source on probation was added")
@@ -122,19 +149,20 @@ func TestTheUserMovesASource(t *testing.T) {
 	}
 }
 
-func TestProbationLeftCountsWholeDaysUp(t *testing.T) {
+func TestProbationLeftCountsBriefs(t *testing.T) {
 	now := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
+	sent := daily(now, 60)
 	for _, c := range []struct {
 		since time.Duration
 		want  int
-	}{{0, 30}, {time.Hour, 30}, {24 * time.Hour, 29}, {29*24*time.Hour + time.Hour, 1}, {30 * 24 * time.Hour, 0}, {40 * 24 * time.Hour, 0}} {
+	}{{0, 20}, {time.Hour, 20}, {24*time.Hour + time.Hour, 19}, {19*24*time.Hour + time.Hour, 1}, {20*24*time.Hour + time.Hour, 0}, {40 * 24 * time.Hour, 0}} {
 		src := Source{State: Probation, Since: now.Add(-c.since)}
-		if got := src.ProbationLeft(now); got != c.want {
-			t.Errorf("on probation for %v: %d days left, want %d", c.since, got, c.want)
+		if got := src.ProbationLeft(sent); got != c.want {
+			t.Errorf("on probation for %v: %d briefs left, want %d", c.since, got, c.want)
 		}
 	}
-	if (Source{State: Active, Since: now}).ProbationLeft(now) != 0 {
-		t.Error("an active source has days of probation left")
+	if (Source{State: Active, Since: now}).ProbationLeft(sent) != 0 {
+		t.Error("an active source has briefs of probation left")
 	}
 }
 

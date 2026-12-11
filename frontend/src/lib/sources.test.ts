@@ -88,12 +88,12 @@ describe("Sources", () => {
     expect(shown(rows, "all", "").map((r) => r.id)).toEqual([1, 2, 3]);
   });
 
-  // A source read says its health, on probation with its days left
+  // A source read says its health, on probation with its briefs left
   // beside it. One not read says where it is in its life, muted, and a
   // costly one why it might go, as a warning.
   test("says where a source stands", () => {
     expect(standing(row({ health: "bad", says: "Failed 1 of last 4" }))).toEqual({ tone: "err", words: "Failed 1 of last 4" });
-    expect(standing(row({ state: "probation", says: "OK", life: "On probation, 12 days left" }))).toEqual({ tone: "", words: "OK · On probation, 12 days left" });
+    expect(standing(row({ state: "probation", says: "OK", life: "On probation, 12 briefs left" }))).toEqual({ tone: "", words: "OK · On probation, 12 briefs left" });
     expect(standing(row({ state: "suggested", health: "new", says: "Not collected yet", life: "Linked from 2 stories in briefs" }))).toEqual({
       tone: "off",
       words: "Linked from 2 stories in briefs",
@@ -115,6 +115,6 @@ describe("Sources", () => {
     expect(lifeAct(row({ state: "paused" }))?.label).toBe("Resume");
     expect(lifeAct(row({ state: "retired" }))?.label).toBe("Bring back");
     expect(lifeAct(row({ state: "removed" }))).toBeNull();
-    expect(actSaid("accept")).toBe("Added, on probation for 30 days");
+    expect(actSaid("accept")).toBe("Added, on probation for 20 briefs");
   });
 });

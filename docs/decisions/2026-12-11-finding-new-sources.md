@@ -177,6 +177,13 @@ internal/store                 Source.Since, Source.Why, Data.Live, Data.TakeBac
   they wait for no site, and the sites left are asked next time. A site
   is a host, or on a host of many authors, like mirror.xyz, the
   author's path on it.
+- A source's life is counted in briefs that went out, not in days:
+  probation is 20 briefs, and an
+  active source in none of 40 briefs goes back on probation, `Data.Age`
+  over `Store.Sent`. With a brief every weekday that is the spec's 30
+  and 60 days, about, and days with no brief, a holiday, age nothing.
+  So a source no longer moves on by the calendar, which is what 5 got
+  right.
 - A paid source read for 30 days, in no brief in 30 days, and costing
   more this month than the average source of its kind, is suggested
   for removal, `Data.Costly`, worked out when Sources asks, never
@@ -192,4 +199,4 @@ internal/store                 Source.Since, Source.Why, Data.Live, Data.TakeBac
 - It would be wrong if the suggestions are mostly removed by hand: the
   decision log holds every add and remove of a suggested source, so the
   share is there to read. Or if the active sources the user relies on retire:
-  a source only retires after 90 days without a story in a brief.
+  a source only retires after 60 briefs without a story in one.

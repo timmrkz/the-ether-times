@@ -309,6 +309,17 @@ func TestACollectionEndsByFindingSources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Twenty briefs went out in that month, with no story of it.
+	for n := 2; n <= 21; n++ {
+		to := s.store.data.Now().Add(-time.Duration(n) * 24 * time.Hour)
+		b, err := s.store.data.NewBrief(to, to.Add(-24*time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.store.data.UpdateBrief(b.ID, func(b *istore.Brief) error { b.Step = istore.StepSent; return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
 	s.collecting.finder = &discover.Finder{Store: s.store.data, Kinds: s.collecting.collector.Kinds}
 	s.Collect()
 	ended(t, s, idle)

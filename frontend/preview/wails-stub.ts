@@ -243,7 +243,7 @@ const srcRows = location.search.includes("nosources")
       srcRow(11, "example-client.dev/blog", "Feed", "warn", "Empty for 14 days", 0, 0, -1),
       srcLife(srcRow(12, "blog.example-client.dev", "Feed", "new", "Not collected yet", 0, 0, -1), "suggested", "Linked from 2 stories in briefs"),
       srcLife(srcRow(13, "@example_researcher", "X", "new", "Not collected yet", 0, 0, 0), "suggested", "Named 4 times this week by accounts you follow"),
-      srcLife(srcRow(14, "example/node", "GitHub", "good", "OK", 6, 1, -1), "probation", "On probation, 12 days left"),
+      srcLife(srcRow(14, "example/node", "GitHub", "good", "OK", 6, 1, -1), "probation", "On probation, 12 briefs left"),
       srcLife(srcRow(15, "forum.example-dao.org", "Forum", "good", "OK", 0, 0, -1), "retired", "Retired. In no brief in its 30 days on probation"),
       srcLife(srcRow(16, "@example_paused", "X", "good", "OK", 12, 0, 40_000), "paused", "Paused"),
     ];
@@ -899,7 +899,7 @@ const Answers = {
         if (!r || (to[0] && r.state !== to[0]) || (!to[0] && r.state !== "active" && r.state !== "probation")) throw new Error(`the source ${args[0]} cannot be moved so`);
         srcActs.set(r.id, { state: r.state, life: r.life });
         r.state = to[1];
-        r.life = to[1] === "probation" ? "On probation, 30 days left" : to[1] === "paused" ? "Paused" : "";
+        r.life = to[1] === "probation" ? "On probation, 20 briefs left" : to[1] === "paused" ? "Paused" : "";
         return null;
       }
       case "UndoSource": {

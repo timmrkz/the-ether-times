@@ -85,6 +85,10 @@ func (s *EtherTimes) Sources() (SourcesPage, error) {
 	if err != nil {
 		return SourcesPage{}, err
 	}
+	sent, err := s.store.data.Sent()
+	if err != nil {
+		return SourcesPage{}, err
+	}
 	page := SourcesPage{Sources: []SourceRow{}}
 	s.store.data.Read(func(d *istore.Data) {
 		costly := d.Costly(now, counts)
@@ -97,6 +101,7 @@ func (s *EtherTimes) Sources() (SourcesPage, error) {
 		page.OnCourse = istore.OnCourse(page.Spent, once, now)
 		for _, src := range d.Listed() {
 			r := s.row(*src, counts[src.ID], now)
+			r.Life = life(*src, sent)
 			if costly[src.ID] {
 				r.Costly = true
 				r.Life = fmt.Sprintf("Costs $%.2f this month, in no brief in %d days", float64(r.Cost)/1e6, counted/(24*time.Hour))
@@ -125,20 +130,20 @@ func (s *EtherTimes) row(src istore.Source, c istore.SourceCount, now time.Time)
 	if s.kinds.Paid(src.Kind) {
 		r.Cost = src.SpentIn(now)
 	}
-	r.Life = life(src, now)
 	return r
 }
 
-// life is where src is in its life at now, in the words its row says.
-func life(src istore.Source, now time.Time) string {
+// life is where src is in its life, of the briefs sent, see
+// store.Data.Age, in the words its row says.
+func life(src istore.Source, sent []time.Time) string {
 	switch src.State {
 	case istore.Suggested:
 		return src.Why
 	case istore.Probation:
-		if left := src.ProbationLeft(now); left == 1 {
-			return "On probation, 1 day left"
+		if left := src.ProbationLeft(sent); left == 1 {
+			return "On probation, 1 brief left"
 		} else if left > 1 {
-			return fmt.Sprintf("On probation, %d days left", left)
+			return fmt.Sprintf("On probation, %d briefs left", left)
 		}
 		return "On probation"
 	case istore.Retired:

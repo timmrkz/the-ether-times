@@ -202,7 +202,7 @@ func TestASuggestedSourceIsAddedAndTakenBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	page, _ = s.Sources()
-	if page.Suggested != 0 || page.Read != 1 || page.Sources[0].State != string(istore.Probation) || page.Sources[0].Life != "On probation, 30 days left" {
+	if page.Suggested != 0 || page.Read != 1 || page.Sources[0].State != string(istore.Probation) || page.Sources[0].Life != "On probation, 20 briefs left" {
 		t.Fatalf("after Add %+v", page)
 	}
 	if err := s.AcceptSource(1); err == nil {

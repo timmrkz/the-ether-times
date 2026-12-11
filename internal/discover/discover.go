@@ -75,12 +75,16 @@ type Result struct {
 func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) {
 	var res Result
 	now := f.Store.Now()
-	counts, err := f.Store.SourceCounts(now.Add(-store.QuietFor))
+	sent, err := f.Store.Sent()
+	if err != nil {
+		return res, err
+	}
+	counts, err := f.Store.SourceCounts(store.Quiet(sent))
 	if err != nil {
 		return res, err
 	}
 	err = f.Store.Update(func(d *store.Data) error {
-		res.Moved = d.Age(now, counts)
+		res.Moved = d.Age(now, counts, sent)
 		return nil
 	})
 	if err != nil {

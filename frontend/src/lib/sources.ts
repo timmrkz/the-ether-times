@@ -76,11 +76,11 @@ export type LifeAct = "accept" | "pause" | "resume" | "bring back";
 export function lifeAct(r: SourceRow): { act: LifeAct; label: string; title: string } | null {
   switch (r.state) {
     case "suggested":
-      return { act: "accept", label: "Add", title: "Read it from the next collection, on probation for 30 days" };
+      return { act: "accept", label: "Add", title: "Read it from the next collection, on probation for 20 briefs" };
     case "paused":
       return { act: "resume", label: "Resume", title: "Read it again from the next collection" };
     case "retired":
-      return { act: "bring back", label: "Bring back", title: "Read it again, on probation for 30 days" };
+      return { act: "bring back", label: "Bring back", title: "Read it again, on probation for 20 briefs" };
     case "active":
     case "probation":
       return { act: "pause", label: "Pause", title: "Leave it out of collections until you resume it" };
@@ -91,5 +91,5 @@ export function lifeAct(r: SourceRow): { act: LifeAct; label: string; title: str
 // What a row that left its tab by an act says in its place, the way a
 // removed row says Removed, with Undo.
 export function actSaid(act: LifeAct): string {
-  return { accept: "Added, on probation for 30 days", pause: "Paused", resume: "Resumed", "bring back": "Brought back, on probation for 30 days" }[act];
+  return { accept: "Added, on probation for 20 briefs", pause: "Paused", resume: "Resumed", "bring back": "Brought back, on probation for 20 briefs" }[act];
 }
