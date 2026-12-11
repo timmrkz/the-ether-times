@@ -2,6 +2,7 @@
 // side tells it, see internal/review/view.go, as plain values with no
 // page in them, so each is tested on its own. Today.svelte draws it.
 
+import { actOf, NONE_CHOSEN, type Act } from "./shortcuts";
 import type { StoryItem, StoryRow, Today } from "./api";
 import { matches } from "./match";
 
@@ -68,37 +69,16 @@ export function stepTo(rows: StoryRow[], id: string | null, by: 1 | -1): string 
   return rows[Math.max(0, Math.min(rows.length - 1, at + by))].id;
 }
 
-// The keys of Today, see the spec's Keys on Today. Shift is only for Z,
-// which redoes. M held dictates into the note, which Today.svelte hears
-// itself, since it is held rather than pressed.
-export type TodayKey =
-  | "next"
-  | "previous"
-  | "accept"
-  | "done"
-  | "reject"
-  | "up"
-  | "down"
-  | "note"
-  | "edit"
-  | "redraft"
-  | "variant"
-  | "preview"
-  | "undo"
-  | "redo"
-  | "close";
+// The keys of Today: the acts of lib/shortcuts.ts on the keys they have
+// now, chosen in Settings or the ones they came with, and Escape, which
+// closes the story or the email, as on every Mac. M held dictates into
+// the note and the slash puts the keyboard in the search, which
+// Today.svelte does itself.
+export type TodayKey = Act | "close";
 
-export function todayKey(e: Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey">): TodayKey | null {
-  if (e.metaKey || e.ctrlKey || e.altKey) return null;
-  if (e.key === "Escape") return "close";
-  // The space bar marks the story open done, or takes Done back, as Tim
-  // asked, 11 December 2026. Dictation into the note is M held.
-  if (e.key === " " && !e.shiftKey) return "done";
-  const k = e.key.toLowerCase();
-  if (k === "z") return e.shiftKey ? "redo" : "undo";
-  if (e.shiftKey) return null;
-  const keys: Record<string, TodayKey> = { j: "next", k: "previous", a: "accept", x: "reject", u: "up", d: "down", n: "note", e: "edit", r: "redraft", v: "variant", p: "preview" };
-  return keys[k] ?? null;
+export function todayKey(e: Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey">, chosen: Record<string, string> = NONE_CHOSEN): TodayKey | null {
+  if (e.key === "Escape") return e.metaKey || e.ctrlKey || e.altKey || e.shiftKey ? null : "close";
+  return actOf(e, chosen);
 }
 
 const groups = (t: Today): [Group, StoryRow[]][] => [

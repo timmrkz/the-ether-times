@@ -335,6 +335,9 @@ const stubStories: StubStory[] = location.search.includes("nostories")
     }));
 // Four drafts of a story, as the model words them: a headline of a few
 // words and a blurb of 30 words or fewer.
+// The keys chosen in Settings, see shortcuts.go.
+let stubShortcuts: Record<string, string> = {};
+
 function stubDraftsOf(headline: string, asked = ""): StubDraft[] {
   const words = headline.split(" ");
   return [
@@ -863,6 +866,15 @@ const Answers = {
       case "OpenSource":
         (window as any).__openedSource = args[0];
         return null;
+      case "Shortcuts":
+        return { ...stubShortcuts };
+      case "SetShortcuts": {
+        const keys = args[0] as Record<string, string>;
+        const used = Object.values(keys).filter((k) => k);
+        if (new Set(used).size !== used.length) throw new Error("one key for two acts");
+        stubShortcuts = { ...keys };
+        return { ...stubShortcuts };
+      }
       case "LinksOpen":
         return { ...linksWhere };
       case "SetLinksOpen": {

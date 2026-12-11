@@ -219,7 +219,7 @@ func TestAStoryMovesPastAnyOther(t *testing.T) {
 	}
 }
 
-// U and D on a story outside the brief change nothing and are no error,
+// Move story up and down on a story outside the brief change nothing and are no error,
 // since a key pressed on a close call is an everyday thing.
 func TestAStoryOutsideTheBriefStaysWhereItIs(t *testing.T) {
 	t.Parallel()

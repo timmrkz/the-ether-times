@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { saysKey } from "../lib/keymap.svelte";
   import { untrack } from "svelte";
   import { api, errorText } from "../lib/api";
   import { findingWords } from "../lib/brief";
@@ -95,15 +96,15 @@
       aria-pressed={row.rejected}
       onclick={() => today.act(row.rejected ? "reopen" : "reject", id)}
       title={row.rejected
-        ? "Rejected by you. Press again to leave it to the editors' votes. Z undoes it too"
-        : "Reject this story: it goes to the top of Rejected. X does the same, and Z undoes it"}>Reject</button
+        ? `Rejected by you. Press again to leave it to the editors' votes.${saysKey("undo", "undoes it too")}`
+        : `Reject this story: it goes to the top of Rejected.${saysKey("reject")}${saysKey("undo", "undoes it")}`}>Reject</button
     >
     <button
       disabled={redrafting}
       onclick={redraft}
       title={cards.length > 0
-        ? "Ask the language model for new drafts, doing what the note says. R does the same, and Z undoes it"
-        : "Ask the language model to draft this story, doing what the note says, in the brief or not. R does the same"}
+        ? `Ask the language model for new drafts, doing what the note says.${saysKey("draft")}${saysKey("undo", "undoes it")}`
+        : `Ask the language model to draft this story, doing what the note says, in the brief or not.${saysKey("draft")}`}
       >{redrafting ? "Drafting" : "Draft"}<Rule on={redrafting} /></button
     >
     <button
@@ -112,8 +113,8 @@
       aria-pressed={row.accepted}
       onclick={() => today.act(row.accepted ? "reopen" : "accept", id)}
       title={row.accepted
-        ? "Done: in the brief by your hand. Press again, or the space bar, to leave it to the editors' votes. Z undoes it too"
-        : "Done: take this story into the brief, by your hand. The space bar does the same, and Z undoes it"}><Icon name="check" size={14} />Done</button
+        ? `Done: in the brief by your hand. Press again to leave it to the editors' votes.${saysKey("done", "does it too")}${saysKey("undo", "undoes it")}`
+        : `Done: take this story into the brief, by your hand.${saysKey("done")}${saysKey("undo", "undoes it")}`}><Icon name="check" size={14} />Done</button
     >
   {/if}
   <button class="quiet close" aria-label="Close" title="Close the story. Escape does the same" onclick={() => today.close()}>

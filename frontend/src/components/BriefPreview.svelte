@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { saysKey } from "../lib/keymap.svelte";
   // The preview of the email, in the pane in place of a story, as the
   // mockup's Today with the preview draws it, see the spec's Today:
   // Preview shows the email in the same place. What it shows is the very
@@ -135,7 +136,7 @@
 
 <div class="head">
   <span class="status">{today.sent ? "The email that went out" : "Preview of the email"}{p?.step ? ` · ${stepWords(p.step)}` : ""}{tested ? ` · ${tested}` : ""}</span>
-  <button class="quiet close" aria-label="Close" title="Close the preview. P or Escape does the same" onclick={() => today.preview(false)}>
+  <button class="quiet close" aria-label="Close" title={`Close the preview. Escape does the same.${saysKey("preview", "does it too")}`} onclick={() => today.preview(false)}>
     <Icon name="close" />
   </button>
 </div>
