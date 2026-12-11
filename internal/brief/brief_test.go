@@ -128,7 +128,7 @@ func TestTheEmailShowsTheNewsUnderTheSubject(t *testing.T) {
 	if !strings.HasPrefix(mail, hidden) {
 		t.Errorf("the email starts %q, want the preview text hidden first", mail[:min(len(mail), 120)])
 	}
-	if !strings.Contains(mail, `<div style="max-width:600px;margin:0 auto">`+"\n<h1") || !strings.HasSuffix(mail, "</p>\n</div>\n") {
+	if !strings.Contains(mail, `max-width:600px;margin:0 auto"><tr><td>`+"\n<h1") || !strings.HasSuffix(mail, "</p>\n</td></tr></table>\n") {
 		t.Errorf("the brief is not in one column:\n%s", mail)
 	}
 	if strings.Contains(HTML(Markdown(out)), "display:none") {
@@ -136,12 +136,27 @@ func TestTheEmailShowsTheNewsUnderTheSubject(t *testing.T) {
 	}
 	is := issue()
 	is.Masthead = ""
-	if !strings.Contains(Email(Of(&b, is)), `margin:0 auto">`+"\n<h2") {
+	if !strings.Contains(Email(Of(&b, is)), `<tr><td>`+"\n<h2") {
 		t.Error("with no title the email does not start with the line under it")
 	}
 	b.Order = nil
 	if got := Of(&b, issue()).Title; got != "The Ether Times" {
 		t.Errorf("a brief with no story is titled %q, want the name, not an empty subject", got)
+	}
+}
+
+// A blurb of dashes reads as dashes, not as the rule over the footer,
+// which would set every story after it in the footer's small grey.
+func TestABlurbOfDashesIsNoRule(t *testing.T) {
+	t.Parallel()
+	b := fixture()
+	b.Stories[1].HandEdit.Blurb = "---"
+	page := HTML(Markdown(Of(&b, issue())))
+	if n := strings.Count(page, "<hr"); n != 1 {
+		t.Errorf("%d rules, want the footer's alone:\n%s", n, page)
+	}
+	if !strings.Contains(page, ">---</p>") || !strings.Contains(page, "font-size:16px;line-height:1.6;color:#2e2f33;margin:0\">Every execution client") {
+		t.Errorf("the dashes or the story after them are not set as a story:\n%s", page)
 	}
 }
 

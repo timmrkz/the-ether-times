@@ -10,7 +10,7 @@ import (
 	"unicode/utf8"
 )
 
-// Markdown is the brief as Markdown: its title, Friday's brief, when
+// Markdown is the brief as Markdown: its heading, Friday's brief, when
 // Settings has one, and the line under it with its date, number and
 // reading time as a small heading, its stories, each a bold headline that links to the
 // story's main source, see Main, and its blurb, and the footer. No section
@@ -58,13 +58,16 @@ func Email(b Brief) string {
 		// rest of the line with the email's first words.
 		out.WriteString(`<div style="display:none;max-height:0;overflow:hidden;mso-hide:all">` + html.EscapeString(p) + strings.Repeat("&#847;&zwnj;&nbsp;", 60) + "</div>\n")
 	}
-	fmt.Fprintf(&out, `<div style="max-width:%dpx;margin:0 auto">`+"\n%s</div>\n", Column, HTML(Markdown(b)))
+	// A table of one cell, as Outlook on Windows knows no max-width.
+	out.WriteString(column)
+	out.WriteString(HTML(Markdown(b)))
+	out.WriteString("</td></tr></table>\n")
 	return out.String()
 }
 
-// Column is how wide the email's text runs at most, in CSS pixels, the
-// width email is read at everywhere.
-const Column = 600
+// column opens the one column the email runs in, 600 CSS pixels at
+// most, the width email is read at everywhere, and centred.
+const column = `<table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;margin:0 auto"><tr><td>` + "\n"
 
 // Preview is the email's preview text: the second and third headlines
 // and how many more there are, so what shows under the subject, the
@@ -89,11 +92,12 @@ func Preview(b Brief) string {
 }
 
 // escape is text written so Markdown reads it as text: every character
-// Markdown gives a meaning to behind a backslash, on one line.
+// Markdown gives a meaning to behind a backslash, on one line, and a dash
+// that starts it, so a blurb of dashes is never the rule over the footer.
 func escape(s string) string {
 	var b strings.Builder
-	for _, r := range strings.Join(strings.Fields(s), " ") {
-		if strings.ContainsRune("\\`*_[]()#<>!|~", r) {
+	for i, r := range strings.Join(strings.Fields(s), " ") {
+		if strings.ContainsRune("\\`*_[]()#<>!|~", r) || i == 0 && r == '-' {
 			b.WriteByte('\\')
 		}
 		b.WriteRune(r)
