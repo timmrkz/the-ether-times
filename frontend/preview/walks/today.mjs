@@ -78,6 +78,17 @@ try {
   await page.goto(url);
   await page.evaluate(() => window.__listening);
 
+  say("The search on Sources shows the keyboard in it with one frame, the field's own, and no ring inside");
+  await page.mouse.move(4, 120);
+  await page.getByRole("button", { name: "Sources", exact: true }).click();
+  await page.mouse.move(700, 300);
+  await page.getByLabel("Search sources").focus();
+  const rings = await page.evaluate(() => {
+    const input = document.querySelector('[aria-label="Search sources"]');
+    return { input: getComputedStyle(input).boxShadow, outline: getComputedStyle(input).outlineStyle, frame: getComputedStyle(input.closest("label")).boxShadow };
+  });
+  expect(rings.input === "none" && rings.outline === "none" && rings.frame !== "none", `the search shows ${JSON.stringify(rings)}`);
+
   say("Collect, on Sources, reads the source, and the stories are grouped, judged and simulated");
   await collect();
   await countIs("in the brief", 3);
