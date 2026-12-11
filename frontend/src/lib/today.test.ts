@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { StoryRow, Today } from "./api";
-import { actWords, after, counts, day, dragged, dropAct, dropBefore, found, groupOf, meta, snapShare, sourceNames, stepTo, todayKey, walked } from "./today";
+import { actWords, after, counts, day, dragged, drafting, dropAct, dropBefore, found, groupOf, meta, snapShare, sourceNames, stepTo, todayKey, walked } from "./today";
 
 const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryRow => ({
   id,
@@ -78,6 +78,20 @@ describe("Today", () => {
     expect(counts(t, "")).toEqual({ brief: 1, undecided: 1, "left out": 2 });
   });
 
+  // A row says the model drafts its story: one Tim asked to draft,
+  // anywhere, and one in the brief with no drafts while the work after a
+  // collection runs, never one already drafted or out of the brief then.
+  test("a row says while its story is drafted", () => {
+    const brief = row("b", "brief");
+    const done = { ...row("d", "brief"), drafted: true };
+    const close = row("c", "undecided");
+    expect(drafting(close, ["c"], false)).toBe(true);
+    expect(drafting(brief, [], true)).toBe(true);
+    expect(drafting(brief, [], false)).toBe(false);
+    expect(drafting(done, [], true)).toBe(false);
+    expect(drafting(close, [], true)).toBe(false);
+  });
+
   // A story dropped on a tab goes to that list: Brief takes it in,
   // Undecided leaves it to be decided, Rejected rejects it, and its own
   // tab does nothing.
@@ -94,10 +108,11 @@ describe("Today", () => {
   test("knows its keys", () => {
     const key = (k: string, more: Partial<KeyboardEvent> = {}) =>
       todayKey({ key: k, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, ...more });
-    expect(["j", "k", "a", "x", "u", "d", "n", "e", "r", "v", "p", "z", "Escape"].map((k) => key(k))).toEqual([
+    expect(["j", "k", "a", " ", "x", "u", "d", "n", "e", "r", "v", "p", "z", "Escape"].map((k) => key(k))).toEqual([
       "next",
       "previous",
       "accept",
+      "done",
       "reject",
       "up",
       "down",

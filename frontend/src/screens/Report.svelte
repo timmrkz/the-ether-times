@@ -45,6 +45,7 @@
   let field: HTMLTextAreaElement;
   let report: HTMLButtonElement;
   const d = new Dictate({
+    place: "report",
     field: () => field,
     changed: () => read(),
     problem: (text) => oops(text),

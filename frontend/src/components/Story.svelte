@@ -60,7 +60,7 @@
   let note = $state<Note>();
   const track = (p: Promise<unknown>) => (today.notes = p);
 
-  // N on Today puts the keyboard in the note, and the space bar held
+  // N on Today puts the keyboard in the note, and M held
   // dictates into it until it is let go of, see the spec's Keys on Today.
   export function focusNote() {
     note?.focus();
@@ -107,8 +107,8 @@
       aria-pressed={row.accepted}
       onclick={() => today.act(row.accepted ? "reopen" : "accept", id)}
       title={row.accepted
-        ? "Done: in the brief by your hand. Press again to leave it to the editors' votes. Z undoes it too"
-        : "Done: take this story into the brief, by your hand. A does the same, and Z undoes it"}><Icon name="check" size={14} />Done</button
+        ? "Done: in the brief by your hand. Press again, or the space bar, to leave it to the editors' votes. Z undoes it too"
+        : "Done: take this story into the brief, by your hand. The space bar does the same, and Z undoes it"}><Icon name="check" size={14} />Done</button
     >
   {/if}
   <button class="quiet close" aria-label="Close" title="Close the story. Escape does the same" onclick={() => today.close()}>
@@ -204,6 +204,17 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
+  }
+
+  /* Done pressed wears the green of the check on its row. */
+  .done.on,
+  .done.on:hover:not(:disabled) {
+    border-color: var(--ok);
+    background: var(--ok-wash);
+  }
+
+  .done.on :global(svg) {
+    color: var(--ok);
   }
 
   .close {

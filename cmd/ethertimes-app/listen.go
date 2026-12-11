@@ -171,7 +171,9 @@ const listenUnheard = 2 * engine.SampleRate
 // CancelListening. Each keeps what it heard apart, so a recording started
 // while the one before is still being written down never takes its sound.
 type recording struct {
-	id  int
+	id int
+	// who is the field that asked for it, see Listen.
+	who string
 	mic microphone
 	// speech loads the speech model that writes it down, see
 	// speechOpener.
@@ -417,8 +419,12 @@ var errNoSpeechModel = errors.New(engine.NoSpeechModelSaid)
 // Listen starts recording what the person says for a report, and gives
 // the recording's number, which every Dictation about it carries, once
 // the microphone is open. The speech model loads while they talk and
-// writes down what they say as they say it. A second call while one
-// records gives the same number.
+// writes down what they say as they say it. who names the field that
+// asks, its place and a number of its own, "report#3" or "note#7". A
+// second call from the same field while it records gives the same
+// number. A call from another field is refused: the report's dictation
+// once ran on into a story's note, when Space on Today took the report's
+// recording as its own and then stopped it, 11 December 2026.
 //
 // The recording is in hand before its microphone starts, and the
 // microphone starts outside the lock. On a Mac the first start waits
@@ -427,9 +433,9 @@ var errNoSpeechModel = errors.New(engine.NoSpeechModelSaid)
 // all the while, and the window took no clicks. Now they end the
 // recording while it starts, and the microphone stops as soon as it has
 // started.
-func (f *EtherTimes) Listen() (int, error) {
+func (f *EtherTimes) Listen(who string) (int, error) {
 	l := &f.listening
-	r, dir, err := l.begin(f.store)
+	r, dir, err := l.begin(f.store, who)
 	if err != nil {
 		return 0, err
 	}
@@ -460,10 +466,13 @@ func (f *EtherTimes) Listen() (int, error) {
 // begin puts a new recording in hand and gives it with the folder of the
 // speech model that writes it down, or gives the one in hand already,
 // with no folder.
-func (l *listening) begin(st *store) (*recording, string, error) {
+func (l *listening) begin(st *store, who string) (*recording, string, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.now != nil {
+		if l.now.who != who {
+			return nil, "", fmt.Errorf("dictation is on in %s. Stop it there first", placeOf(l.now.who))
+		}
 		return l.now, "", nil
 	}
 	// The folder the settings name, or the installed model's usual place
@@ -484,10 +493,25 @@ func (l *listening) begin(st *store) (*recording, string, error) {
 	}
 	l.count++
 	l.last = nil
-	r := &recording{id: l.count, mic: mic(), speech: st.speechOpener(), started: time.Now(), act: theLog.acting(), most: cmp.Or(l.most, listenMost), running: &l.running,
+	r := &recording{id: l.count, who: who, mic: mic(), speech: st.speechOpener(), started: time.Now(), act: theLog.acting(), most: cmp.Or(l.most, listenMost), running: &l.running,
 		peak: -200, live: make(chan struct{}), over: make(chan struct{}), ended: make(chan struct{}), written: make(chan writtenDown, 1)}
 	l.now = r
 	return r, dir, nil
+}
+
+// placeOf says where the field named who is, for a person: who is a
+// place and a number of its own, see Listen.
+func placeOf(who string) string {
+	place, _, _ := strings.Cut(who, "#")
+	switch place {
+	case "report":
+		return "the report"
+	case "note":
+		return "a note"
+	case "brief":
+		return "the brief's note"
+	}
+	return "another field"
 }
 
 // drop ends a recording whose microphone could not start, if it is still

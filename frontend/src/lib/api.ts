@@ -286,7 +286,7 @@ export const api = {
   putBackPicture: (id: string) => call<ReportDraft>("PutBackPicture", id),
   clearReport: () => call<ReportDraft>("ClearReport"),
   // Dictate, see listen.go.
-  listen: () => call<number>("Listen"),
+  listen: (who: string) => call<number>("Listen", who),
   stopListening: () => call<Dictation>("StopListening"),
   cancelListening: () => call<void>("CancelListening"),
   settleListening: (recording: number, pieces: number, text: string) => call<void>("SettleListening", recording, pieces, text),

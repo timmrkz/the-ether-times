@@ -6,6 +6,7 @@
   import { models, settingsDot } from "./lib/downloads.svelte";
   import Icon from "./components/Icon.svelte";
   import Bar from "./components/Bar.svelte";
+  import ReadingTime from "./components/ReadingTime.svelte";
   import { titleBar } from "./lib/chrome.svelte";
   import Toasts from "./components/Toasts.svelte";
   import { reporting } from "./lib/reporting.svelte";
@@ -162,8 +163,9 @@
     if (!keep) near = false;
   }
 
-  // The title bar says only the date the brief goes out, see the spec's
-  // Today, read again each minute so it turns over at midnight.
+  // The title bar says the date the brief goes out, see the spec's
+  // Today, read again each minute so it turns over at midnight, and
+  // beside it the brief's reading time.
   let now = $state(new Date());
   const title = $derived(briefDate(now));
 
@@ -287,7 +289,7 @@
 <svelte:window onpointermove={pointerMoved} onkeydowncapture={escape} onblur={away} />
 
 <div class="shell" style={titleBar.style}>
-  <Bar {title} />
+  <Bar {title}><ReadingTime /></Bar>
 
   <div class="body">
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->

@@ -3,10 +3,12 @@
   // markup. The app's window and the report window both wear it, inside a
   // .shell that carries titleBar.style, see lib/chrome.svelte.ts.
   //
-  // The app's window says only the date the brief goes out, centred, and
-  // holds no controls, see the spec's Today. The report window says what
-  // it is, the same way.
-  let { title }: { title: string } = $props();
+  // The app's window says the date the brief goes out, centred, with the
+  // reading time of the brief beside it, ReadingTime.svelte given as
+  // children, and holds no controls, see the spec's Today. The report
+  // window says what it is, the same way.
+  import type { Snippet } from "svelte";
+  let { title, children }: { title: string; children?: Snippet } = $props();
 </script>
 
 <!-- The bar across the top: the close, minimise and zoom buttons, and
@@ -30,7 +32,7 @@
      bar there is nothing to agree with and the stylesheet keeps its
      own numbers. -->
 <header class="bar">
-  <span class="name"><span class="what num">{title}</span></span>
+  <span class="name"><span class="what num">{title}</span>{@render children?.()}</span>
 </header>
 
 <style>
@@ -69,6 +71,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    gap: var(--gap);
     overflow: hidden;
   }
 

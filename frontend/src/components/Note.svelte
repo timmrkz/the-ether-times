@@ -81,6 +81,7 @@
   }
 
   const d = new Dictate({
+    place: "note",
     field: () => field!,
     changed,
     ended: () => save(),
@@ -105,7 +106,7 @@
   }
 
   // focus puts the keyboard in the note, and talk dictates into it while
-  // the space bar is held, see the spec's Keys on Today.
+  // M is held on Today, see the spec's Keys on Today.
   export function focus() {
     field?.focus();
   }

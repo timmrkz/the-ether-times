@@ -555,7 +555,10 @@ messages, pull request text, code comments and chat replies.
   back. Nothing pulses, shimmers or bounces, but for one mark: the dot
   in the sidebar on a page with work running out of sight, Updates,
   Settings or Sources, `.dot.busy` in `app.css`, whose ring widens and fades. The
-  user asked for it.
+  user asked for it. The mark of a story on Today is the one other
+  motion they asked for: while the language model drafts the story, the
+  dashes of its ring run round, forward only, so drafts asked for on
+  several stories show where they still run.
   Work that is paused keeps what is done and
   stops moving, it does not disappear. **An animation used in two places is one component, used, never
   copied**: a copy made to look alike drifts the day either is changed,
@@ -607,11 +610,16 @@ messages, pull request text, code comments and chat replies.
   for everything else, tabular figures for numbers. Colours and sizes
   come from the tokens in `app.css`, in a light and a dark theme.
 - The title bar is the thin macOS bar of 28 px. It holds the window
-  buttons and, centred, only the date the brief goes out. No controls in
-  it.
+  buttons and, centred, only the date the brief goes out and beside it
+  how long the brief takes to read. No controls in it.
 - Today is where the daily work happens, in two columns: the list of
   stories, Brief, Undecided and Rejected, and the story chosen on
-  the right, whose left edge is dragged to change its width.
+  the right, whose left edge is dragged to change its width. The list
+  is laid out as People in Speaker Trail: the search, Preview and
+  Publish in a head level with the story's, the tabs in a row under
+  it, and the rows on the app's one card. The space bar marks the
+  story open done, and M held dictates into its note. Done and its
+  check are green, the one colour of what is settled.
 - The sidebar is a rail until the pointer reaches it: Today, Briefs and
   Sources at the top, Settings, Bugs and Updates at the foot. Open, it
   lies over the screen rather than pushing it about. It stays open when

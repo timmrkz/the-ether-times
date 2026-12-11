@@ -25,6 +25,9 @@ import { revealed } from "./reveal";
 import { Undo } from "./undo";
 
 export type DictateField = {
+  // Where the field is, which the Go side names when another field asks
+  // to dictate while this one records, see Listen in listen.go.
+  place: "report" | "note";
   field: () => HTMLTextAreaElement;
   // The field's text changed, by what was said, by a key or by Undo.
   changed: () => void;
@@ -96,6 +99,13 @@ export class Dictate {
   private held: number | null = null;
 
   constructor(private on: DictateField) {}
+
+  // The field's own name for the Go side: its place and a number no other
+  // field has, so a field can never take, or stop, another's recording.
+  private named = "";
+  private get who() {
+    return (this.named ||= `${this.on.place}#${Math.random().toString(36).slice(2, 10)}`);
+  }
 
   private get field() {
     return this.on.field();
@@ -354,7 +364,7 @@ export class Dictate {
     field.setSelectionRange(at, at);
     const press = ++this.presses;
     try {
-      const r = await api.listen();
+      const r = await api.listen(this.who);
       if (press !== this.presses) return;
       this.recording = r;
     } catch (e) {

@@ -109,12 +109,12 @@ func TestWhatIsSaidIsWrittenDown(t *testing.T) {
 		// Its lines carry the act that started it, not the one after it.
 		first, next := "a1", "a2"
 		theLog.act.Store(&first)
-		id, err := f.Listen()
+		id, err := f.Listen("report#1")
 		if err != nil {
 			t.Fatal(err)
 		}
 		theLog.act.Store(&next)
-		if again, err := f.Listen(); err != nil || again != id {
+		if again, err := f.Listen("report#1"); err != nil || again != id {
 			t.Errorf("a second Listen while one records gives %d, %v, want %d", again, err, id)
 		}
 		d, err := f.StopListening()
@@ -134,6 +134,37 @@ func TestWhatIsSaidIsWrittenDown(t *testing.T) {
 		}
 		if d, err := f.StopListening(); len(d.Said) != 0 || err != nil {
 			t.Errorf("stopping with nothing recording gives %q, %v", d.Said, err)
+		}
+	})
+}
+
+// A field that asks to dictate while another one records is refused, and
+// the recording stays with the field that started it, words and all: the
+// report's dictation once ran on into a story's note when Space on Today
+// asked for it, 11 December 2026.
+func TestASecondFieldCannotTakeTheRecording(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		f := listenTo(t, tone(3))
+		id, err := f.Listen("report#1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := f.Listen("note#2"); err == nil || !strings.Contains(err.Error(), "dictation is on in the report") {
+			t.Errorf("a note asking while the report records gets %d, %v", got, err)
+		}
+		d, err := f.StopListening()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d.Recording != id || strings.Join(d.Said, " ") != "wort wort wort wort wort" {
+			t.Errorf("the report's recording %d ended as %d with %q", id, d.Recording, d.Said)
+		}
+		if _, err := f.Listen("note#2"); err != nil {
+			t.Errorf("the note cannot dictate once the report stopped: %v", err)
+		}
+		if _, err := f.StopListening(); err != nil {
+			t.Fatal(err)
 		}
 	})
 }
@@ -160,7 +191,7 @@ func TestListeningAtOnce(t *testing.T) {
 		for range 8 {
 			wg.Go(func() {
 				for i := range 10 {
-					_, _ = f.Listen()
+					_, _ = f.Listen("report#1")
 					if i%3 == 0 {
 						f.CancelListening()
 						continue
@@ -254,7 +285,7 @@ func dictating(t *testing.T, set ...func(*listening)) (*EtherTimes, *talkingMicr
 	for _, s := range set {
 		s(&f.listening)
 	}
-	if _, err := f.Listen(); err != nil {
+	if _, err := f.Listen("report#1"); err != nil {
 		t.Fatal(err)
 	}
 	return f, mic, told
@@ -398,7 +429,7 @@ func TestEndingARecordingWhileTheMicrophoneStarts(t *testing.T) {
 				f.listening.mic = func() microphone { return mic }
 				listened := make(chan error, 1)
 				go func() {
-					_, err := f.Listen()
+					_, err := f.Listen("report#1")
 					listened <- err
 				}()
 				<-mic.asked
@@ -427,14 +458,14 @@ func TestAMicrophoneThatCannotStart(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := listenTo(t, tone(3))
 		f.listening.mic = func() microphone { return brokenMicrophone{} }
-		if _, err := f.Listen(); err == nil || !strings.Contains(err.Error(), "no input device") {
+		if _, err := f.Listen("report#1"); err == nil || !strings.Contains(err.Error(), "no input device") {
 			t.Fatalf("a microphone that cannot start gave %v", err)
 		}
 		if d, err := f.StopListening(); len(d.Said) != 0 || err != nil || d.Recording != 0 {
 			t.Errorf("stopping after the microphone failed gave recording %d %q, %v", d.Recording, d.Said, err)
 		}
 		f.listening.mic = func() microphone { return &playingMicrophone{samples: tone(1)} }
-		if id, err := f.Listen(); err != nil || id != 2 {
+		if id, err := f.Listen("report#1"); err != nil || id != 2 {
 			t.Errorf("Dictate after the microphone failed gave recording %d, %v, want a new one, 2", id, err)
 		}
 	})
@@ -454,14 +485,14 @@ func TestListeningSaysAtOnceWhenTheSpeechModelFails(t *testing.T) {
 		f.store.standIns = fakes
 		told := make(chan Dictation, 10)
 		f.listening.say = func(d Dictation) { told <- d }
-		if _, err := f.Listen(); err != nil {
+		if _, err := f.Listen("report#1"); err != nil {
 			t.Fatal(err)
 		}
 		d := awaitTold(t, told, func(d Dictation) bool { return d.Error != "" })
 		if !strings.Contains(d.Error, "the file is damaged") {
 			t.Errorf("told %q", d.Error)
 		}
-		again, err := f.Listen()
+		again, err := f.Listen("report#1")
 		if err != nil {
 			t.Fatalf("listening again after the model failed: %v", err)
 		}
@@ -509,7 +540,7 @@ func TestAPauseIsNoFullStop(t *testing.T) {
 		// one is handed the same model, not this one, see dictatingTo.
 		f.CancelListening()
 		f.listening.running.Wait()
-		if _, err := f.Listen(); err != nil {
+		if _, err := f.Listen("report#1"); err != nil {
 			t.Fatal(err)
 		}
 		mic.say(tone(2), hush(1), tone(1.3))
@@ -595,7 +626,7 @@ func dictatingTo(t *testing.T, v *voices, set ...func(*listening)) (*EtherTimes,
 	// test waited for good, in a macos job.
 	f.CancelListening()
 	f.listening.running.Wait()
-	if _, err := f.Listen(); err != nil {
+	if _, err := f.Listen("report#1"); err != nil {
 		t.Fatal(err)
 	}
 	return f, mic, told
@@ -663,7 +694,7 @@ func TestListeningStopsByItself(t *testing.T) {
 		if !strings.Contains(d.Ended, "longest") || len(d.Said) == 0 {
 			t.Errorf("at the longest the window was told %q with %q", d.Ended, d.Said)
 		}
-		if _, err := f.Listen(); err != nil {
+		if _, err := f.Listen("report#1"); err != nil {
 			t.Errorf("listening again: %v", err)
 		}
 		f.CancelListening()
@@ -796,7 +827,7 @@ func TestANewLineCutsWhatWasSaidWhereItWasTyped(t *testing.T) {
 	// Three words, and no pass of the speech model since: it is behind.
 	mic.say(tone(1.8))
 	// A second Listen gives the recording in hand.
-	recording, err := f.Listen()
+	recording, err := f.Listen("report#1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -833,7 +864,7 @@ func TestACutAfterAPauseHoldsOnlyWhatFollowedIt(t *testing.T) {
 		l.beats = &listenBeats{levels: levels, passes: passes, measured: measured, passed: passed}
 	})
 	defer f.CancelListening()
-	recording, err := f.Listen()
+	recording, err := f.Listen("report#1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -935,7 +966,7 @@ func TestASlowSpeechModelIsSaidOnce(t *testing.T) {
 			e.OpenRecognizer = func(string) (engine.Recognizer, error) { return v, nil }
 		}
 		f.store.standIns = fakes
-		if _, err := f.Listen(); err != nil {
+		if _, err := f.Listen("report#1"); err != nil {
 			t.Fatal(err)
 		}
 		// A person talks on, so a pass is taken between one piece and the
@@ -1067,7 +1098,7 @@ func TestClosingTheReportWindowDropsTheRecording(t *testing.T) {
 		f.report.stop = f.CancelListening
 		f.report.make = func(closed func()) (func(), func()) { return func() {}, closed }
 		f.OpenReport("bugs")
-		first, err := f.Listen()
+		first, err := f.Listen("report#1")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1076,7 +1107,7 @@ func TestClosingTheReportWindowDropsTheRecording(t *testing.T) {
 			t.Fatal("the window closed and the recording ran on")
 		}
 		f.OpenReport("bugs")
-		next, err := f.Listen()
+		next, err := f.Listen("report#1")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1099,7 +1130,7 @@ func TestNobodySpeakingIsWrittenDownAsNothing(t *testing.T) {
 			room[i] /= 30
 		}
 		f := listenTo(t, room)
-		if _, err := f.Listen(); err != nil {
+		if _, err := f.Listen("report#1"); err != nil {
 			t.Fatal(err)
 		}
 		f.listening.mu.Lock()
@@ -1131,7 +1162,7 @@ func TestListeningSaysWhyNothingWasWrittenDown(t *testing.T) {
 	bubbleLog(t)
 	synctest.Test(t, func(t *testing.T) {
 		f := listenTo(t, make([]float32, 2*engine.SampleRate))
-		if _, err := f.Listen(); err != nil {
+		if _, err := f.Listen("report#1"); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := f.StopListening(); err == nil || !strings.Contains(err.Error(), "heard nothing") {
@@ -1144,7 +1175,7 @@ func TestListeningSaysWhyNothingWasWrittenDown(t *testing.T) {
 		if err := f.store.UpdateSettings(func(s *Settings) { s.ASRModel = t.TempDir() }); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.Listen(); err != errNoSpeechModel || started {
+		if _, err := f.Listen("report#1"); err != errNoSpeechModel || started {
 			t.Errorf("without a speech model Listen gives %v and the microphone started %v", err, started)
 		}
 	})
@@ -1167,7 +1198,7 @@ func TestListeningFindsTheInstalledSpeechModel(t *testing.T) {
 	// The microphone does not start, so nothing tries to load the files.
 	f := &EtherTimes{store: memoryStore()}
 	f.listening.mic = func() microphone { return brokenMicrophone{} }
-	if _, err := f.Listen(); err == nil || err == errNoSpeechModel {
+	if _, err := f.Listen("report#1"); err == nil || err == errNoSpeechModel {
 		t.Errorf("with the speech model in its usual place Listen gives %v, want it to reach the microphone", err)
 	}
 }

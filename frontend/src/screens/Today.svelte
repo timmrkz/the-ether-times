@@ -23,9 +23,9 @@
   import SearchField from "../components/SearchField.svelte";
   import Story from "../components/Story.svelte";
   import Tabs from "../components/Tabs.svelte";
-  import { meter } from "../lib/brief";
+  import { collecting } from "../lib/collecting.svelte";
   import { workspaceKey } from "../lib/keys";
-  import { counts, dragged, dropAct, dropBefore, LEAST, meta, MOST, rowOf, snapShare, STEP, stepTo, TABS, todayKey, walked, type Group } from "../lib/today";
+  import { counts, dragged, drafting, dropAct, dropBefore, LEAST, meta, MOST, rowOf, snapShare, STEP, stepTo, TABS, todayKey, walked, type Group } from "../lib/today";
   import { today } from "../lib/today.svelte";
   import type { StoryRow } from "../lib/api";
 
@@ -34,7 +34,6 @@
   let search = $state<HTMLInputElement>();
 
   const t = $derived(today.now);
-  const reading = $derived(meter(t?.seconds ?? 0, t?.cap ?? 0));
   const empty = $derived(!!t && t.in_brief.length + t.undecided.length + t.left_out.length === 0);
   const held = $derived(counts(t, today.query));
   const tabs = $derived(
@@ -60,16 +59,22 @@
   });
   const dragging = $derived(drag?.moved ? rowOf(t, drag.id) : undefined);
 
+  // A story the language model drafts now, whose row's mark says so,
+  // see lib/today.ts.
+  const working = (row: StoryRow) => drafting(row, today.redrafting, !!collecting.now?.running);
+
   function choose(row: StoryRow) {
     if (justDragged) return;
     today.show(row.id);
   }
 
   // The keys of Today, when the keyboard is the workspace's, see
-  // lib/keys.ts. The space bar held dictates into the story's note.
+  // lib/keys.ts. M held dictates into the story's note, and the space bar
+  // marks it done.
   let talking = false;
+  const isTalkKey = (e: KeyboardEvent) => e.key.toLowerCase() === "m" && !e.metaKey && !e.ctrlKey && !e.altKey;
   function key(e: KeyboardEvent) {
-    if (talking && e.key === " ") {
+    if (talking && isTalkKey(e)) {
       e.preventDefault();
       return;
     }
@@ -86,7 +91,7 @@
     const on = e.target as HTMLElement | null;
     if (on?.tagName === "TEXTAREA" || on?.tagName === "INPUT" || on?.isContentEditable) return;
     if (!workspaceKey(e, page, true)) return;
-    if (e.key === " " && today.open && !today.previewing && !e.shiftKey) {
+    if (isTalkKey(e) && !e.shiftKey && today.open && !today.previewing) {
       e.preventDefault();
       talking = true;
       pane?.talk(true);
@@ -100,6 +105,15 @@
       case "previous": {
         const to = stepTo(shown, id, k === "next" ? 1 : -1);
         if (to) show(to);
+        break;
+      }
+      case "done": {
+        const row = rowOf(t, id);
+        if (!id || !row || today.previewing) return;
+        // A button with the keyboard on it would take the space bar too,
+        // as a click as it comes up, and press itself after Done.
+        if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
+        void today.act(row.accepted ? "reopen" : "accept", id);
         break;
       }
       case "accept":
@@ -141,7 +155,7 @@
     e.preventDefault();
   }
   function keyUp(e: KeyboardEvent) {
-    if (e.key !== " " || !talking) return;
+    if (!isTalkKey(e) || !talking) return;
     talking = false;
     e.preventDefault();
     pane?.talk(false);
@@ -274,24 +288,21 @@
 
 <div class="today" class:sizing class:open={!!today.open || today.previewing} style:--share={share} bind:this={page}>
   <section class="list" aria-label="Stories">
+    <!-- The head of the list, level with the story's head beside it: the
+         search, and Preview and Publish. The tabs stand under it, as
+         Speaker Trail's People has them, Tim's example, 11 December
+         2026. -->
     <div class="bar">
       <div class="lane">
         {#if t?.brief}
-          <span class="tabs">
-            <Tabs {tabs} value={today.tab} onpick={(v) => (today.tab = v)} over={drag?.over ?? null} />
-          </span>
           <SearchField
             framed
             bind:value={today.query}
             bind:field={search}
             aria-label="Search the stories"
-            placeholder="Search"
+            placeholder="Search the stories, their drafts and sources"
             title="Narrows the list to the stories that say it, in their headlines, drafts, sources or authors. Each tab counts what it holds of it. Cmd+F does the same"
           />
-          <span class="meter num" class:over={reading.over} title="The reading time of the brief. The most it may take is in Settings"
-            ><span class="words">{reading.words}</span><span class="track" aria-hidden="true"><span class="fill" style:--fill={reading.fill}></span></span
-            ></span
-          >
         {:else}
           <span class="grow"></span>
         {/if}
@@ -305,6 +316,13 @@
         <Publish />
       </div>
     </div>
+    {#if t?.brief}
+      <div class="tabs">
+        <div class="lane">
+          <Tabs {tabs} value={today.tab} onpick={(v) => (today.tab = v)} over={drag?.over ?? null} />
+        </div>
+      </div>
+    {/if}
     {#if t?.went && !t.brief}
       <Empty
         head={t.step === "scheduled" ? "The brief is scheduled" : "The brief went out"}
@@ -324,45 +342,57 @@
     {:else}
       <div class="rows" data-private>
         <div class="lane">
-          {#each shown as row (row.id)}
-            <button
-              id="story-{row.id}"
-              class="item row"
-              class:on={today.open === row.id}
-              class:held={drag?.moved && drag.id === row.id}
-              data-id={row.id}
-              data-drafted={row.drafted}
-              onclick={() => choose(row)}
-              onpointerdown={(e) => grab(e, row)}
-            >
-              <span class="handle" aria-hidden="true">
-                <svg width="10" height="16" viewBox="0 0 10 16"
-                  ><circle cx="3" cy="4" r="1.2" /><circle cx="7" cy="4" r="1.2" /><circle cx="3" cy="8" r="1.2" /><circle cx="7" cy="8" r="1.2" /><circle
-                    cx="3"
-                    cy="12"
-                    r="1.2"
-                  /><circle cx="7" cy="12" r="1.2" /></svg
-                >
-              </span>
-              <span class="words">
-                <span class="headline">{row.headline}</span>
-                {#if meta(row)}<span class="meta">{meta(row)}</span>{/if}
-              </span>
-              {#if today.tab === "brief"}
-                <!-- Done, a solid check: Tim decided it. A dashed ring: the
-                     editors put it in and Tim has not decided yet. -->
-                <span class="mark" class:done={row.accepted} title={row.accepted ? "Done" : "In by the editors' votes, not done yet"}>
-                  <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-                    {#if row.accepted}
-                      <circle cx="9" cy="9" r="8" class="disc" /><path d="M5.2 9.3l2.4 2.4 5-5.2" class="tick" />
-                    {:else}
-                      <circle cx="9" cy="9" r="7.5" class="ring" />
-                    {/if}
-                  </svg>
+          <div class="card">
+            {#each shown as row (row.id)}
+              {@const busy = working(row)}
+              <button
+                id="story-{row.id}"
+                class="item row"
+                class:on={today.open === row.id}
+                class:held={drag?.moved && drag.id === row.id}
+                data-id={row.id}
+                data-drafted={row.drafted}
+                onclick={() => choose(row)}
+                onpointerdown={(e) => grab(e, row)}
+              >
+                <span class="handle" aria-hidden="true">
+                  <svg width="10" height="16" viewBox="0 0 10 16"
+                    ><circle cx="3" cy="4" r="1.2" /><circle cx="7" cy="4" r="1.2" /><circle cx="3" cy="8" r="1.2" /><circle cx="7" cy="8" r="1.2" /><circle
+                      cx="3"
+                      cy="12"
+                      r="1.2"
+                    /><circle cx="7" cy="12" r="1.2" /></svg
+                  >
                 </span>
-              {/if}
-            </button>
-          {/each}
+                <span class="words">
+                  <span class="headline">{row.headline}</span>
+                  {#if meta(row)}<span class="meta">{meta(row)}</span>{/if}
+                </span>
+                {#if busy || today.tab === "brief"}
+                  <!-- Done, a green disc with a tick: Tim decided it. A
+                       dashed ring: the editors put it in and Tim has not
+                       decided yet. Its dashes running round: the language
+                       model drafts it now. -->
+                  <span
+                    class="mark"
+                    class:done={row.accepted && !busy}
+                    class:working={busy}
+                    title={busy ? "Drafting" : row.accepted ? "Done" : "In by the editors' votes, not done yet"}
+                  >
+                    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+                      {#if busy}
+                        <circle cx="9" cy="9" r="7.5" class="ring going" />
+                      {:else if row.accepted}
+                        <circle cx="9" cy="9" r="8" class="disc" /><path d="M5.2 9.3l2.4 2.4 5-5.2" class="tick" />
+                      {:else}
+                        <circle cx="9" cy="9" r="7.5" class="ring" />
+                      {/if}
+                    </svg>
+                  </span>
+                {/if}
+              </button>
+            {/each}
+          </div>
         </div>
       </div>
     {/if}
@@ -421,18 +451,16 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    background: var(--ink-2);
+    background: var(--ink-0);
   }
 
-  /* The bar over the list, as the mockup draws it: 44 px, a line at its
-     foot, the tabs and the search on the left, the meter, Preview and
-     Publish on the right. Its controls keep --edge from the list's edge
-     on both sides, so they line up with the rows under them. */
+  /* The head of the list, 44 px and a line at its foot, level with the
+     story's head beside it. Not --bar-h, which is the title bar's and is
+     what macOS gives it, 28 on Tim's Mac: the two heads stood apart. */
   .bar {
     flex: none;
-    height: var(--bar-h);
+    height: 44px;
     box-shadow: inset 0 -1px var(--line);
-    container-type: inline-size;
   }
 
   .bar .lane {
@@ -440,24 +468,30 @@
     display: flex;
     align-items: center;
     gap: var(--gap);
-    padding: 0 var(--edge);
   }
 
-  /* The list, or the bar over it, as wide as it is beside an open story,
-     in the middle of the room while none is open, as Tim asked on the
-     mockup, 11 December 2026. Beside a story it is the whole column. */
+  /* The list, with its head and its tabs, stands in a column of its own,
+     the way Speaker Trail's People does. With no story open the column
+     is as wide as a list reads well, 1040 px, in the middle of the
+     window. Beside a story it is the whole of the room left. */
   .lane {
     box-sizing: border-box;
     width: 100%;
+    padding: 0 var(--edge);
     margin-inline: auto;
   }
 
   .today:not(.open) .lane {
-    width: round(down, calc((100dvw - var(--rail)) * (1 - var(--share))), 1px);
+    max-width: calc(1040px + 2 * var(--edge));
   }
 
+  /* The tabs, as wide as the column, each an even share of it. */
   .tabs {
     flex: none;
+    padding-top: var(--gap);
+  }
+
+  .tabs .lane {
     display: flex;
   }
 
@@ -470,28 +504,30 @@
     min-height: 0;
     overflow-x: hidden;
     overflow-y: auto;
-    padding-bottom: var(--edge);
+    padding: var(--gap) 0 var(--edge);
   }
 
   /* A story: a grip to drag it by, the headline in the face of the
-     headlines, and under it Update or Rejected by you, a line over each,
-     and in the brief whether it is done. No number and no section, as
-     Tim asked, 11 December 2026. */
+     headlines, and under it Update or Rejected by you, and whether it is
+     done or being drafted. No number and no section, as Tim asked, 11
+     December 2026. */
+  /* The stories stand on the app's one card, .card and .item in app.css,
+     the rows of Settings and Report a Problem, as Speaker Trail draws a
+     list: its height, its padding and the line between two rows. */
   .row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
     width: 100%;
-    min-height: var(--card-h);
     height: auto;
-    padding: 8px var(--edge) 8px 12px;
-    border: 0;
+    border-inline: 0;
+    border-bottom: 0;
     border-radius: 0;
-    box-shadow: inset 0 var(--line-w) var(--line);
     background: transparent;
     text-align: left;
     color: var(--text);
     touch-action: none;
+  }
+
+  .row:first-child {
+    border-top: 0;
   }
 
   .row:hover {
@@ -505,9 +541,7 @@
   /* The story being dragged, lifted off the list while it moves. */
   .row.held {
     background: var(--ink-3);
-    box-shadow:
-      inset 0 var(--line-w) var(--line),
-      0 4px 16px var(--shade);
+    box-shadow: 0 4px 16px var(--shade);
     position: relative;
     z-index: 1;
   }
@@ -548,19 +582,15 @@
 
   /* Done or not, on the right of a row of the brief, as the mockup draws
      it: a solid disc with a tick, or a dashed ring. */
-  .mark {
-    flex: none;
-    display: flex;
-    width: 18px;
-  }
 
+  /* Done is the one colour on the row, the green of what is settled. */
   .disc {
-    fill: var(--text);
+    fill: var(--ok);
   }
 
   .tick {
     fill: none;
-    stroke: var(--ink-0);
+    stroke: var(--on-ink);
     stroke-width: 1.7;
     stroke-linecap: round;
     stroke-linejoin: round;
@@ -571,6 +601,33 @@
     stroke: var(--faint);
     stroke-width: 1.3;
     stroke-dasharray: 2.4 2;
+  }
+
+  /* The language model drafts the story: the ring's dashes run round it,
+     forward only and evenly, as the strokes of the rule run along a
+     button, see Rule.svelte. Tim asked for it here, where the row says
+     how the story stands, 11 December 2026. The one other motion in the
+     list. */
+  .ring.going {
+    stroke: var(--text);
+    stroke-width: 1.6;
+    stroke-dasharray: 3.5 2.4;
+    transform-origin: 9px 9px;
+    animation: round 1.6s linear infinite;
+  }
+
+  @keyframes round {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  /* Under Reduce Motion the dashes stand still, darker than a ring at
+     rest, and the title says Drafting. */
+  @media (prefers-reduced-motion: reduce) {
+    .ring.going {
+      animation: none;
+    }
   }
 
   /* The story on its way to a tab: its headline on a raised layer under
@@ -593,47 +650,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     pointer-events: none;
-  }
-
-  /* The reading time of the brief against its cap, and under it a short
-     bar that fills to it, as the mockup's meter draws it. Past the cap
-     its words turn to the colour of a warning. */
-  .meter {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: var(--size-s);
-    font-weight: 500;
-    color: var(--muted);
-    white-space: nowrap;
-  }
-
-  .meter.over {
-    color: var(--err);
-  }
-
-  /* In a narrow bar the meter keeps its bar and leaves its words to its
-     title, so the search keeps room to type in. */
-  @container (max-width: 720px) {
-    .meter .words {
-      display: none;
-    }
-  }
-
-  .track {
-    display: flex;
-    width: 56px;
-    height: 2px;
-    background: var(--line);
-  }
-
-  .fill {
-    width: round(calc(var(--fill) * 56px), 1px);
-    background: var(--text);
-  }
-
-  .over .fill {
-    background: var(--err);
   }
 
   /* The story beside the list takes its share of the room beside the
@@ -663,9 +679,6 @@
       display: none;
     }
 
-    .today:not(.open) .lane {
-      width: 100%;
-    }
   }
 
   /* The edge to drag, as the mockup draws it: a grip in the middle of the

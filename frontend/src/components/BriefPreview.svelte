@@ -4,10 +4,13 @@
   // Preview shows the email in the same place. What it shows is the very
   // HTML Kit sends, made from the brief's Markdown, see internal/brief,
   // so the preview equals what goes out. It is drawn as a mail app draws
-  // an email, on its own white page, in a frame that runs nothing.
+  // an email, on a page of its own in the app's theme, dark in the dark
+  // one as Mail shows an email, which Tim asked for, 11 December 2026.
   //
-  // Over it only the subject, one line as a mail app shows it, typed into
-  // where it stands, the brief's own while the field is empty. The checks
+  // Over it only the subject, one line as a mail app shows it, the text
+  // itself, edited where it stands, and back to the Subject in Settings
+  // once emptied. Tim found a blank field to retype the whole subject in
+  // no use, 11 December 2026. The checks
   // are in each story's pane and in the box Publish asks in, so the email
   // has the pane, as Tim asked on 11 December 2026. Its head holds Send a
   // test, which sends it to the test tag in Kit only, see Settings.
@@ -23,8 +26,24 @@
   import Icon from "./Icon.svelte";
   import Rule from "./Rule.svelte";
 
+  // Whether the app wears its dark theme, from Settings or the system,
+  // see lib/theme.ts, followed as it changes.
+  let dark = $state(false);
   onMount(() => {
     void preview.load();
+    const system = matchMedia("(prefers-color-scheme: dark)");
+    const read = () => {
+      const theme = document.documentElement.dataset.theme;
+      dark = theme ? theme === "dark" : system.matches;
+    };
+    read();
+    system.addEventListener("change", read);
+    const watch = new MutationObserver(read);
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => {
+      system.removeEventListener("change", read);
+      watch.disconnect();
+    };
   });
 
   const p = $derived(preview.now);
@@ -37,7 +56,7 @@
   let saved: Promise<unknown> = Promise.resolve();
   $effect(() => {
     if (!p || typing) return;
-    if (title && title.value !== p.title_typed) title.value = p.title_typed;
+    if (title && title.value !== p.title) title.value = p.title;
   });
   function changed() {
     typing = true;
@@ -93,8 +112,12 @@
     api.openLink(d.link).catch((err) => toasts.say("today", errorText(err), { report: true }));
   }
   const catcher = `<script>document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(!a)return;e.preventDefault();parent.postMessage({kind:"${OPEN}",link:a.getAttribute("href")},"*")})<\/script>`;
-  const page = (html: string) =>
-    `<!doctype html><html><head><meta charset="utf-8">${catcher}</head><body style="margin:0;padding:22px 28px;background:#ffffff">${html}</body></html>`;
+  // In the dark theme the email's own colours give way to the app's dark
+  // ones, the words light on the dark page, as Mail shows an email in
+  // dark mode. What goes out keeps its own.
+  const darkStyle = `<style>html,body{background:#17181b!important}body *{color:#e6e6e3!important;background-color:transparent!important;border-color:#34353a!important}</style>`;
+  const page = (html: string, dark: boolean) =>
+    `<!doctype html><html><head><meta charset="utf-8">${catcher}<style>body{margin:0;padding:22px 28px;background:#ffffff}</style>${dark ? darkStyle : ""}</head><body>${html}</body></html>`;
 
   const tested = $derived(
     preview.tested ? `Test sent at ${preview.tested.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "",
@@ -120,8 +143,7 @@
     <input
       bind:this={title}
       aria-label="Subject"
-      placeholder={p?.title ?? ""}
-      title="The subject of this newsletter, what readers see in their inbox. Empty, it is the Subject from Settings"
+      title="The subject of this newsletter, what readers see in their inbox. Change it here for this one. Emptied, it goes back to the Subject in Settings"
       spellcheck="true"
       oninput={changed}
       onblur={left}
@@ -129,7 +151,7 @@
     />
   </label>
   {#if p}
-    <iframe bind:this={frame} class="email" title="The email" sandbox="allow-scripts" srcdoc={page(p.html)}></iframe>
+    <iframe bind:this={frame} class="email" title="The email" sandbox="allow-scripts" class:dark srcdoc={page(p.html, dark)}></iframe>
   {/if}
 </div>
 
@@ -203,13 +225,9 @@
     font-weight: 600;
   }
 
-  .subject input::placeholder {
-    color: var(--text);
-  }
-
-  /* The email on its own white page, as a mail app shows it, whatever
-     the app's theme: its colours are the email's own. It takes the rest
-     of the pane and scrolls by itself. */
+  /* The email on a page of its own, as a mail app shows it, white, or
+     dark in the dark theme. It takes the rest of the pane and scrolls by
+     itself. */
   .email {
     flex: 1;
     min-height: 0;
@@ -217,5 +235,9 @@
     border: var(--line-w) solid var(--line);
     border-radius: var(--radius-m);
     background: #ffffff;
+  }
+
+  .email.dark {
+    background: #17181b;
   }
 </style>

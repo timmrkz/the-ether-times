@@ -69,11 +69,13 @@ export function stepTo(rows: StoryRow[], id: string | null, by: 1 | -1): string 
 }
 
 // The keys of Today, see the spec's Keys on Today. Shift is only for Z,
-// which redoes.
+// which redoes. M held dictates into the note, which Today.svelte hears
+// itself, since it is held rather than pressed.
 export type TodayKey =
   | "next"
   | "previous"
   | "accept"
+  | "done"
   | "reject"
   | "up"
   | "down"
@@ -89,6 +91,9 @@ export type TodayKey =
 export function todayKey(e: Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey">): TodayKey | null {
   if (e.metaKey || e.ctrlKey || e.altKey) return null;
   if (e.key === "Escape") return "close";
+  // The space bar marks the story open done, or takes Done back, as Tim
+  // asked, 11 December 2026. Dictation into the note is M held.
+  if (e.key === " " && !e.shiftKey) return "done";
   const k = e.key.toLowerCase();
   if (k === "z") return e.shiftKey ? "redo" : "undo";
   if (e.shiftKey) return null;
@@ -138,6 +143,15 @@ export function dragged(rows: StoryRow[], id: string, to: number): StoryRow[] {
 export function dropBefore(order: StoryRow[], id: string): string {
   const at = order.findIndex((r) => r.id === id);
   return order[at + 1]?.id ?? "";
+}
+
+// Whether the language model drafts a story now: one Tim asked to draft,
+// or one in the brief with no drafts yet while the work after a
+// collection runs, which drafts it. Its row's mark says so while it
+// lasts, so Tim can move on and see where work goes on, as he asked, 11
+// December 2026.
+export function drafting(r: StoryRow, asked: string[], running: boolean): boolean {
+  return asked.includes(r.id) || (running && r.group === "brief" && !r.drafted);
 }
 
 // What a drop on a tab does to a story from another: Brief takes it in,

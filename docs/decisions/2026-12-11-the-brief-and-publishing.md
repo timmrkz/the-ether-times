@@ -277,3 +277,15 @@ profile it is used without asking. An https link opens in the profile,
 anything else, or no profile chosen, opens where the Mac opens links,
 as before. It is the one read outside the app's folder, and it reads
 only the names of the profiles.
+
+## Later: one recording for one field
+
+A report of 11 December showed a report being dictated stop the moment
+the space bar was pressed on Today: the words went into the story's
+note. `Listen` handed the recording running to whoever asked, so the
+note took the report's, and letting go of the key stopped it. Now
+every field asks with a name of its own, `report#…` or `note#…`, and
+`Listen` refuses a second field while the first one records, saying
+where dictation is on. The space bar on Today marks the story done,
+and M held dictates, so the key the user reaches for most no longer
+starts the microphone.

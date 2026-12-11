@@ -909,7 +909,7 @@ const Answers = {
       // Dictate: a recording that hears two sentences a word at a time,
       // settling each at the pause after it, the way listen.go does.
       case "Listen":
-        return dictateStart();
+        return dictateStart(String(args[0] ?? ""));
       case "StopListening":
         return dictateStop();
       case "CancelListening":
@@ -1082,8 +1082,13 @@ function dictHeard(step: number): { said: string[]; hearing: string } {
   }
   return { said, hearing: "" };
 }
-function dictateStart(): number {
+// The field that asked for the recording in hand, as listen.go keeps it:
+// another field is refused.
+let dictWho = "";
+function dictateStart(who: string): number {
+  if (dict && dictWho !== who) throw new Error(`dictation is on in ${who.startsWith("report") ? "the report" : "a note"}. Stop it there first`);
   if (dict) return dict.id;
+  dictWho = who;
   const id = ++dictCount;
   const now = {
     id,
