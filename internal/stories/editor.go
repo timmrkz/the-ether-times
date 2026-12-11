@@ -88,16 +88,23 @@ type settings struct {
 	brief       string
 	style       string
 	variants    int
+	words       int
 	sims        int
 	temperature float64
 	least, most int
 	lenses      []Lens
 }
 
+// parseDrafts reads a drafting's answer with the blurb's words of
+// Settings.
+func (s settings) parseDrafts(answer string) ([]store.Draft, error) {
+	return ParseDrafts(answer, s.words)
+}
+
 func (e *Editor) settings() settings {
 	var s settings
 	e.Store.Read(func(d *store.Data) {
-		s = settings{brief: d.Text(store.EditorialBrief), style: d.Text(store.HouseStyle), variants: d.Int(VariantsSetting), sims: d.Int(SimulationsSetting), temperature: d.Float(store.Temperature),
+		s = settings{brief: d.Text(store.EditorialBrief), style: d.Text(store.HouseStyle), variants: d.Int(VariantsSetting), words: BlurbWords(d.Int(BlurbWordsSetting)), sims: d.Int(SimulationsSetting), temperature: d.Float(store.Temperature),
 			least: d.Int(StoryCountMin), most: d.Int(StoryCountMax), lenses: Lenses(d.Text(store.Lenses))}
 	})
 	s.sims = min(max(s.sims, 1), 32)

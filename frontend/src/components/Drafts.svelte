@@ -16,7 +16,7 @@
   //
   // Every card shows what a story says, so the pane around it is
   // data-private.
-  let { id: given, cards, asked }: { id: string; cards: DraftCard[]; asked: string } = $props();
+  let { id: given, cards }: { id: string; cards: DraftCard[] } = $props();
   const id = untrack(() => given);
 
   const names = $derived(cardNames(cards));
@@ -112,9 +112,6 @@
   }
 </script>
 
-{#if asked}
-  <p class="asked">Redrafted: {asked}</p>
-{/if}
 <div class="cards" role="radiogroup" aria-label="Drafts">
   {#each cards as c, i (c.n)}
     {@const on = c.n === typed}
@@ -170,12 +167,6 @@
 </div>
 
 <style>
-  .asked {
-    margin: 0;
-    font-size: var(--size-s);
-    color: var(--muted);
-  }
-
   /* Two cards side by side, so four fit at half the window without
      scrolling, as the mockup draws them. */
   .cards {

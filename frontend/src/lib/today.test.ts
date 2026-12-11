@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { StoryRow, Today } from "./api";
-import { actWords, after, day, dragged, dropBefore, gone, meta, moved, shown, snapShare, stepTo, still, todayKey, walked } from "./today";
+import { actWords, after, day, dragged, dropBefore, gone, meta, moved, shown, snapShare, sourceNames, stepTo, still, todayKey, walked } from "./today";
 
 const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryRow => ({
   id,
@@ -159,5 +159,14 @@ describe("Looking back", () => {
   test("says the day of an act, and nothing for a time it cannot read", () => {
     expect(day("2026-12-09T12:00:00Z")).toBe("9 Dec");
     expect(day("not a time")).toBe("");
+  });
+});
+
+describe("sourceNames", () => {
+  const item = (source: string, author: string, url: string) => ({ source, author, url, kind: "post", at: "", title: "", text: "" });
+  test("names each source, an author where one source gave two, and a host where there is no name", () => {
+    expect(
+      sourceNames([item("ethresear.ch", "a", "https://ethresear.ch/t/1"), item("ethresear.ch", "b", "https://ethresear.ch/t/2"), item("", "", "https://www.example.org/x")]).map((s) => s.name),
+    ).toEqual(["ethresear.ch", "ethresear.ch, b", "example.org"]);
   });
 });

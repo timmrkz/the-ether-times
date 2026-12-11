@@ -31,6 +31,17 @@ async function press(key) {
   await page.keyboard.press(key);
   await settled();
 }
+// Collect is on Sources alone: the walk goes there through the sidebar,
+// presses it, and comes back to Today.
+async function collect() {
+  await page.mouse.move(4, 120);
+  await page.getByRole("button", { name: "Sources", exact: true }).click();
+  await page.getByRole("button", { name: "Collect", exact: true }).click();
+  await page.mouse.move(4, 120);
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await page.mouse.move(700, 300);
+}
+
 function expect(ok, what) {
   if (!ok) throw new Error(what);
 }
@@ -47,26 +58,25 @@ try {
   await page.goto(url);
   await page.evaluate(() => window.__listening);
 
-  say("Collect drafts the stories in the brief, and the bar says how long the brief takes to read");
-  await page.getByRole("button", { name: "Collect" }).click();
+  say("Collect, on Sources, drafts the stories in the brief, and the bar says how long the brief takes to read");
+  await collect();
   await until(() => document.querySelectorAll(".today .group.brief .row .secs").length === 3);
   await until(() => /^\d+ s of 90 s$/.test(document.querySelector(".today .meter")?.textContent.trim() ?? ""));
 
-  say("P shows the email in the pane, with the stories as they go out, and the checks run: only Length fails, three stories of eight");
+  say("P shows the email in the pane, with the stories as they go out, the headlines linked, and nothing over it but the subject");
   await page.locator(".today .list .bar").click({ position: { x: 4, y: 4 } });
   await press("p");
   await until(() => document.querySelector(".pane iframe.email")?.srcdoc.includes("The Ether Times"));
   const headlines = await page.evaluate(() => [...document.querySelectorAll(".today .group.brief .row .headline")].map((h) => h.textContent));
   const html = await email();
   for (const h of headlines) expect(html.includes(h), `the email has no ${h}`);
-  await until(() => {
-    const checks = [...document.querySelectorAll(".pane .checks li")];
-    return checks.length === 1 && checks[0].classList.contains("failed") && checks[0].textContent.startsWith("Length");
-  });
+  expect(!html.includes("seconds to read"), "the email says its reading time");
+  for (const h of headlines) expect(html.includes(`text-decoration:none">${h}</a></h3>`), `the headline ${h} is no link`);
+  expect(await page.evaluate(() => !document.querySelector(".pane .checks") && !document.querySelector(".pane textarea")), "the preview shows more than the subject and the email");
 
-  say("The title is typed into, and the email takes it");
-  await page.getByLabel("Title").fill("A title of my own");
-  await page.getByLabel("Title").press("Enter");
+  say("The subject is typed into, and the email takes it");
+  await page.getByLabel("Subject").fill("A title of my own");
+  await page.getByLabel("Subject").press("Enter");
   await until(() => window.__calls.some((c) => c.name === "EditDone" && c.args?.[0] === ""));
   await settled();
   const preview = await page.evaluate(() => window.__calls.filter((c) => c.name === "Retitle").at(-1)?.args);
@@ -100,12 +110,12 @@ try {
     fetch("/call", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: "main.EtherTimes.Retitle", args: ["A title changed meanwhile", ""] }),
+      body: JSON.stringify({ name: "main.EtherTimes.Retitle", args: ["A title changed meanwhile"] }),
     }),
   );
   await page.locator("dialog button", { hasText: "Send now" }).click();
   await until(() => document.querySelector(".toast")?.textContent.includes("changed since you looked at it"));
-  await until(() => document.querySelector(".pane input")?.value === "A title changed meanwhile");
+  await until(() => document.querySelector(".pane .subject input")?.value === "A title changed meanwhile");
   expect(
     await page.evaluate(() => window.__calls.filter((c) => c.name === "Publish").every((c) => c.failed)),
     "a changed brief was published",

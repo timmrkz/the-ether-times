@@ -3,7 +3,7 @@
 // open in the pane, and the rows an act took out of their group while
 // they still show where they were, see lib/today.ts.
 
-import { api, errorText, onToday, type StoryView, type Today } from "./api";
+import { api, errorText, onPreview, onToday, type StoryView, type Today } from "./api";
 import { after, gone, moved, rowOf, still, type Gone } from "./today";
 import { toasts } from "./toast.svelte";
 
@@ -39,6 +39,11 @@ class TodayState {
   constructor() {
     if (typeof window === "undefined") return;
     onToday((t) => this.take(t));
+    // A check that lands tells the preview, and the open story shows its
+    // own checks, so it is read again.
+    onPreview(() => {
+      if (this.open && !this.previewing) this.read(this.open);
+    });
     this.load();
   }
 

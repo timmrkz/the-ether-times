@@ -62,7 +62,6 @@ type body struct {
 	Subject     string   `json:"subject"`
 	Content     string   `json:"content"`
 	Description string   `json:"description"`
-	PreviewText string   `json:"preview_text"`
 	Public      bool     `json:"public"`
 	PublishedAt string   `json:"published_at"`
 	SendAt      *string  `json:"send_at"`
@@ -90,7 +89,7 @@ func (k *Kit) now() time.Time {
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
 func bodyOf(p publish.Post, public bool, published time.Time, sendAt *time.Time) body {
-	b := body{Subject: p.Subject, Content: p.HTML, Description: p.Marker, PreviewText: p.Preview, Public: public, PublishedAt: stamp(published)}
+	b := body{Subject: p.Subject, Content: p.HTML, Description: p.Marker, Public: public, PublishedAt: stamp(published)}
 	if sendAt != nil {
 		s := stamp(*sendAt)
 		b.SendAt = &s

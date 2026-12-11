@@ -133,17 +133,18 @@
     story_count_min: "Stories, at least",
     story_count_max: "Stories, at most",
     editorial_brief: "Editorial brief",
-    house_style: "House style",
+    house_style: "Writing style",
     simulations: "Simulations",
     simulation_temperature: "Temperature",
     lenses: "Editors",
     draft_variants: "Drafts of each story",
     reading_seconds: "Reading time, at most",
+    blurb_words: "Blurb words, at most",
     kit_test_tag: "Test tag in Kit",
     footer: "Footer",
   };
   const nameOf = (s: EditorSetting) => names[s.key] ?? s.key;
-  const long = (s: EditorSetting) => s.key === "editorial_brief" || s.key === "house_style" || s.key === "lenses";
+  const long = (s: EditorSetting) => s.key === "editorial_brief" || s.key === "house_style" || s.key === "lenses" || s.key === "footer";
   const dollars = (micros: number) => `$${(micros / 1_000_000).toFixed(2)}`;
   const budgetSetting = (b: Budget) => settingOf(`${b.api}_monthly_budget_usd`);
 

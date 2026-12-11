@@ -10,7 +10,7 @@
   // internal/publish, which sends nothing twice.
   import Confirm from "./Confirm.svelte";
   import Rule from "./Rule.svelte";
-  import { failing, kindWords, later, out, publishWords, sendWords } from "../lib/brief";
+  import { failing, findingWords, later, out, publishWords, sendWords } from "../lib/brief";
   import { preview } from "../lib/preview.svelte";
   import { today } from "../lib/today.svelte";
   import type { Preview } from "../lib/api";
@@ -64,7 +64,7 @@
       <p>{checks.failed.length === 1 ? "A check fails:" : `${checks.failed.length} checks fail:`}</p>
       <ul class="failed" data-private>
         {#each checks.failed as f, i (i)}
-          <li>{kindWords(f.kind)}{f.headline ? `, ${f.headline}` : ""}: {f.says}</li>
+          <li>{f.headline ? `${f.headline}. ` : ""}{findingWords(f)}</li>
         {/each}
       </ul>
     {:else if checks.waiting.length > 0}

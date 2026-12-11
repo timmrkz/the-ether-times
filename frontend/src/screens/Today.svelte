@@ -3,8 +3,10 @@
   // brief, undecided and left out, and the one chosen beside them, see
   // the spec's Today and the mockup's Today, which this draws as it is.
   // The bar over the list holds the reading time of the brief against
-  // its cap, then Collect, Preview and Publish, all the same size. Preview
-  // shows the email in the pane in place of a story.
+  // its cap, then Preview and Publish, the same size. Preview shows the
+  // email in the pane in place of a story. Collect is on Sources only:
+  // the app collects as it starts, and Tim took it off Today, 11
+  // December 2026.
   //
   // The list shows Today as the Go side tells it, see
   // internal/review/view.go and lib/today.svelte.ts. Every act is a key
@@ -16,7 +18,6 @@
   // What a story says is data-private, so the log names a row by its
   // kind alone, see docs/LOGGING.md.
   import BriefPreview from "../components/BriefPreview.svelte";
-  import Collect from "../components/Collect.svelte";
   import Empty from "../components/Empty.svelte";
   import Publish from "../components/Publish.svelte";
   import Removed from "../components/Removed.svelte";
@@ -231,7 +232,6 @@
         >
       {/if}
       <span class="grow"></span>
-      <Collect />
       <button
         class:on={today.previewing}
         aria-pressed={today.previewing}

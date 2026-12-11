@@ -144,12 +144,6 @@ type Brief struct {
 	// Title is the title as Tim typed it, empty for the one the brief
 	// gives itself, see brief.Title.
 	Title string `json:"title,omitempty"`
-	// Opening is the line on the day the model drafted, Opened what it
-	// was drafted from, see stories.Opened, and OpeningEdit the line as
-	// Tim typed it, which goes in instead.
-	Opening     string `json:"opening,omitempty"`
-	Opened      string `json:"opened,omitempty"`
-	OpeningEdit string `json:"opening_edit,omitempty"`
 	// Order is the stories in the brief, in order, by ID.
 	Order       []string     `json:"order"`
 	Items       []Item       `json:"items"`

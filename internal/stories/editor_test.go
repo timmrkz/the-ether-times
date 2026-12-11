@@ -78,7 +78,7 @@ func (m *model) ask(ctx context.Context, a Ask) (string, error) {
 		return draftsOf(4, "Clients ship", "Every client has a release for the fork, out today."), nil
 	case strings.Contains(a.Schema, `"opening"`):
 		m.asked["opening"]++
-		return `{"opening": "A day of releases for the fork."}`, nil
+		return `{}`, nil
 	case strings.Contains(a.Schema, `"picks"`):
 		m.asked["simulate"]++
 		lens := strings.TrimSuffix(strings.SplitN(strings.SplitN(a.System, "You pick as ", 2)[1], " would pick.", 2)[0], "")

@@ -22,8 +22,8 @@ func draftsOf(n int, headline, blurb string) string {
 }
 
 // The stories in the brief get their drafts after the vote, four each,
-// the first picked, and the brief its opening line, see the spec's
-// Draft. A story out of the brief gets none, and a second run asks
+// the first picked, see the spec's Draft. The brief has no opening
+// line, and the model is never asked for one. A story out of the brief gets none, and a second run asks
 // nothing more.
 func TestTheStoriesInTheBriefAreDrafted(t *testing.T) {
 	t.Parallel()
@@ -55,14 +55,14 @@ func TestTheStoriesInTheBriefAreDrafted(t *testing.T) {
 			}
 		}
 	}
-	if b.Opening != "A day of releases for the fork." || b.Opened != Opened(&b) {
-		t.Errorf("opening %q, opened %q", b.Opening, b.Opened)
+	if m.asked["opening"] != 0 {
+		t.Errorf("the model was asked for an opening line %d times", m.asked["opening"])
 	}
-	asked := m.asked["draft"] + m.asked["opening"]
+	asked := m.asked["draft"]
 	if _, err := e.Run(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if m.asked["draft"]+m.asked["opening"] != asked {
+	if m.asked["draft"] != asked {
 		t.Errorf("a run with nothing new drafted again: %v", m.asked)
 	}
 }
@@ -135,12 +135,12 @@ func TestParseDraftsKeepsTheRules(t *testing.T) {
 		{"more after it", draftsOf(1, "A", "The teams set the date of the fork today.") + "{}", 0},
 		{"another field", `{"drafts":[{"headline":"Fork","blurb":"The teams set the date of the fork today.","x":1}]}`, 0},
 	} {
-		got, err := ParseDrafts(c.answer)
+		got, err := ParseDrafts(c.answer, 30)
 		if len(got) != c.want || (c.want == 0) != (err != nil) {
 			t.Errorf("%s: %d drafts, err %v, want %d", c.name, len(got), err, c.want)
 		}
 	}
-	d, _ := ParseDrafts(`{"drafts":[{"headline":"  Fork\n date set. ","blurb":"The teams\tset the date of the fork today."}]}`)
+	d, _ := ParseDrafts(`{"drafts":[{"headline":"  Fork\n date set. ","blurb":"The teams\tset the date of the fork today."}]}`, 30)
 	if d[0].Headline != "Fork date set" || d[0].Blurb != "The teams set the date of the fork today." {
 		t.Errorf("not on one line: %+v", d)
 	}
@@ -189,25 +189,14 @@ func FuzzParseDrafts(f *testing.F) {
 	f.Add(`{"drafts":[{"headline":"\u202eA","blurb":"` + strings.Repeat("x", 300) + `"}]}`)
 	f.Add(`{"drafts":null}`)
 	f.Fuzz(func(t *testing.T, answer string) {
-		ds, err := ParseDrafts(answer)
+		ds, err := ParseDrafts(answer, 40)
 		if err != nil {
 			return
 		}
 		for _, d := range ds {
-			if d.Headline == "" || strings.ContainsAny(d.Headline+d.Blurb, "\n\r\t") || words(d.Blurb) > blurbWords || words(d.Headline) > draftHeadlineWords {
+			if d.Headline == "" || strings.ContainsAny(d.Headline+d.Blurb, "\n\r\t") || words(d.Blurb) > 40 || words(d.Headline) > draftHeadlineWords {
 				t.Errorf("a draft that breaks the rules: %+v", d)
 			}
-		}
-	})
-}
-
-func FuzzParseOpening(f *testing.F) {
-	f.Add(`{"opening": "A day of releases for the fork."}`)
-	f.Add(`{"opening": ""}`)
-	f.Fuzz(func(t *testing.T, answer string) {
-		line, err := ParseOpening(answer)
-		if err == nil && (strings.ContainsAny(line, "\n\r") || len([]rune(line)) < 10) {
-			t.Errorf("line %q", line)
 		}
 	})
 }

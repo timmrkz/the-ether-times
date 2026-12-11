@@ -144,7 +144,9 @@ const editorSettings = [
   { key: "story_count_min", value: 8, description: "The fewest stories a brief aims for", kind: "number", group: "brief", min: 1 },
   { key: "story_count_max", value: 12, description: "The most stories a brief aims for", kind: "number", group: "brief", min: 1 },
   { key: "reading_seconds", value: 90, description: "The longest the brief may take to read, in seconds", kind: "number", group: "brief", min: 0 },
+  { key: "blurb_words", value: 40, description: "The most words a blurb has, from 10 to 80. The language model writes to it, and a draft over it is left out", kind: "number", group: "brief", min: 0 },
   { key: "kit_test_tag", value: "Test", description: "The tag in Kit that a test email goes to. Give your own address that tag in Kit", kind: "text", group: "brief" },
+  { key: "footer", value: "Reply to this email with a tip or a correction.", description: "The text at the foot of every brief, under a line. Markdown links work, like [Kit](https://kit.com)", kind: "text", group: "brief" },
   { key: "simulations", value: 8, description: "How many simulated editors pick the brief, from 1 to 32", kind: "number", group: "simulations", min: 1 },
   { key: "simulation_temperature", value: 0.8, description: "How freely the simulated editors pick, from 0 for always the same to 2", kind: "number", group: "simulations", min: 0 },
   {
@@ -166,11 +168,10 @@ const editorSettings = [
   {
     key: "house_style",
     value: "English. Own words. Short sentences. No semicolons. No hype words. Numbers and dates only as the items state them. No quote longer than 15 words. Every claim linked.",
-    description: "How a blurb is written. The language model reads it with the last blurbs you published",
+    description: "How a blurb is written: its tone and its rules, not its length, which is Blurb words. The language model reads it with the last blurbs you published",
     kind: "text",
     group: "editor",
   },
-  { key: "footer", value: "Reply to this email with a tip or a correction.", description: "The line at the foot of every brief. Markdown links work, like [Kit](https://kit.com)", kind: "text", group: "editor" },
 ];
 const settings = { llmModel: "", asrModel: "" };
 
@@ -367,36 +368,32 @@ function stubCards(s: StubStory) {
   s.drafts.forEach((d, n) => cards.push({ n, ...d, seconds: stubWords(d), picked: !s.mine && s.picked === n }));
   return cards;
 }
-// The brief's title and opening line as Tim typed them, its note, and
-// how far publishing got.
-const stubBrief = { title: "", opening: "", note: "", step: "", link: "", tests: 0 };
+// The brief's subject as Tim typed it, its note, and how far publishing
+// got.
+const stubBrief = { title: "", note: "", step: "", link: "", tests: 0 };
 const previewListeners = new Set<(ev: unknown) => void>();
 function stubPreview() {
   const t = todayNow();
   const rows = t.in_brief;
   const own = `The Ether Times #12 · 10 December: ${rows[0]?.headline ?? ""}`;
   const title = stubBrief.title || own;
-  const opening = stubBrief.opening || "A fork gets closer, and the clients are ready for it.";
   const esc = (x: string) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;");
   const html =
     `<h1 style="font-family:Georgia,serif;font-size:32px;margin:0 0 8px">The Ether Times</h1>` +
-    `<p style="font-family:sans-serif;font-size:12px;color:#66676d">No. 12 · 10 December 2026 · ${t.seconds} seconds to read</p>` +
-    `<p style="font-family:sans-serif;font-size:15px">${esc(opening)}</p>` +
+    `<p style="font-family:sans-serif;font-size:15px;color:#111214">No. 12 · 10 December 2026</p>` +
     rows
       .map((r) => {
         const d = stubChosen(stubById(r.id));
-        return `<h3 style="font-family:Georgia,serif;font-size:17px;margin:16px 0 4px">${esc(d?.headline ?? r.headline)}</h3><p style="font-family:sans-serif;font-size:15px;line-height:1.55;margin:0 0 6px">${esc(d?.blurb ?? "")}</p><p style="font-family:sans-serif;font-size:12px"><a href="https://example.org">ethresear.ch</a></p>`;
+        return `<h3 style="font-family:Georgia,serif;font-size:17px;margin:16px 0 4px"><a href="https://example.org" style="color:#111214;text-decoration:none">${esc(d?.headline ?? r.headline)}</a></h3><p style="font-family:sans-serif;font-size:15px;line-height:1.55;margin:0 0 6px">${esc(d?.blurb ?? "")}</p>`;
       })
       .join("");
   return {
     brief: t.brief,
     title,
-    opening,
     title_typed: stubBrief.title,
-    opening_typed: stubBrief.opening,
     html,
     // Not the app's hash, only something that changes with the words.
-    version: `${title.length}.${opening.length}.${html.length}.${[...title, ...opening, ...html].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 0)}`,
+    version: `${title.length}.${html.length}.${[...title, ...html].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 0)}`,
     stories: rows.length,
     seconds: t.seconds,
     cap: t.cap,
@@ -588,7 +585,10 @@ const Answers = {
         return {
           ...stubRow(st),
           cards: stubCards(st),
-          asked: st.drafts[0]?.asked ?? "",
+          checks:
+            location.search.includes("failing") && stubRow(st).group === "brief"
+              ? [{ kind: "backed", story: st.id, headline: st.headline, says: "Vitalik Buterin confirms" }]
+              : [],
           why: st.why,
           note: st.note,
           earlier: st.update ? [{ at: "2026-12-09T13:00:00Z", act: "accept", note: "", updated: true }] : [],
@@ -640,7 +640,6 @@ const Answers = {
         });
       case "Retitle":
         stubBrief.title = String(args[0]);
-        stubBrief.opening = String(args[1]);
         return null;
       case "Preview": {
         const p = stubPreview();

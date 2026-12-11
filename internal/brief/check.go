@@ -73,13 +73,13 @@ func Findings(b *store.Brief, out Brief, bounds Bounds) []Finding {
 			found = append(found, Finding{Kind: kind, Story: e.Story, Headline: e.Headline, Says: says})
 		}
 		if !e.Drafted {
-			say(CheckDrafts, "No wording yet")
+			say(CheckDrafts, "")
 		}
 		if s != nil && s.Covered && !s.Update {
-			say(CheckRepeat, "In a recent brief, with nothing new")
+			say(CheckRepeat, "in a recent brief, with nothing new")
 		}
 		if len(e.Links) == 0 {
-			say(CheckCredits, "No source to link and credit")
+			say(CheckCredits, "")
 		}
 		for _, kind := range []string{CheckBacked, CheckLinks} {
 			if s == nil || (kind == CheckBacked && !e.Drafted) || (kind == CheckLinks && len(e.Links) == 0) {
@@ -260,7 +260,7 @@ func (c *Checker) backed(ctx context.Context, e Entry, s *store.Story, items map
 	if len(said) == 0 {
 		return "", nil
 	}
-	return "Not in its sources: " + strings.Join(said, ". "), nil
+	return strings.Join(said, ". "), nil
 }
 
 // ParseBacked reads the answer of the backed check: what the blurb says

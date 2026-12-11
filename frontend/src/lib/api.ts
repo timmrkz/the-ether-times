@@ -354,12 +354,11 @@ export const api = {
   nextDraft: (id: string) => call<Today>("NextDraft", id),
   editDraft: (id: string, headline: string, blurb: string) =>
     call<void>("EditDraft", id, headline, blurb),
-  // Logs what was typed into a story, or into the brief's title and
-  // opening line for "", once the field is left.
+  // Logs what was typed into a story, or into the brief's subject for "",
+  // once the field is left.
   editDone: (id: string) => call<void>("EditDone", id),
   redraft: (id: string, asked: string) => call<Today>("Redraft", id, asked),
-  retitle: (title: string, opening: string) =>
-    call<void>("Retitle", title, opening),
+  retitle: (title: string) => call<void>("Retitle", title),
   // The email as it goes out, and its checks, which then run again on
   // what changed and tell the window with onPreview.
   preview: () => call<Preview>("Preview"),
@@ -801,10 +800,10 @@ export interface StoryView extends StoryRow {
   // Every act on the story in the briefs before, see the spec's Looking
   // back.
   earlier: Earlier[];
-  // Its drafts as cards, Tim's own wording first, and what he asked of
-  // the round shown, empty for the first.
+  // Its drafts as cards, Tim's own wording first.
   cards: DraftCard[];
-  asked: string;
+  // The checks of a story in the brief that failed or have not run yet.
+  checks: Finding[];
 }
 
 // One draft of a story, as a card in its pane.
@@ -821,12 +820,10 @@ export interface DraftCard {
 // The brief as Preview shows it, see review.Preview.
 export interface Preview {
   brief: string;
-  // What goes out, and what Tim typed in its place, empty for the
-  // brief's own.
+  // The subject that goes out, and what Tim typed in its place, empty
+  // for the brief's own.
   title: string;
-  opening: string;
   title_typed: string;
-  opening_typed: string;
   // The email itself, the HTML Kit sends.
   html: string;
   stories: number;

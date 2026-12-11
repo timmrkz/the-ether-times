@@ -77,17 +77,26 @@ export function later(at: string, now: Date): boolean {
 }
 
 // What each kind of check is called.
+// What a check that failed found, said as what is wrong, since a name of
+// the check, like Backed by its items, read as a mystery in red, Tim
+// said on 11 December 2026.
 const kinds: Record<Finding["kind"], string> = {
-  drafts: "Drafts",
-  backed: "Backed by its items",
-  links: "Links work",
-  repeat: "Not a repeat",
+  drafts: "No wording yet",
+  backed: "Says what its sources do not",
+  links: "A link does not work",
+  repeat: "A repeat",
   length: "Length",
-  credits: "Credits",
+  credits: "No source to link",
 };
 
 export function kindWords(k: Finding["kind"]): string {
   return kinds[k] ?? k;
+}
+
+// A finding in words: what is wrong, and what it found where there is
+// more to say.
+export function findingWords(f: Finding): string {
+  return f.waiting ? `${kindWords(f.kind)}: checking` : f.says ? `${kindWords(f.kind)}: ${f.says}` : kindWords(f.kind);
 }
 
 // The checks that failed, and those still running, of a preview.

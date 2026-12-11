@@ -140,8 +140,8 @@ func (r *Review) typed(brief, id string, prop proposed) error {
 	var after mark
 	d := store.Decision{Act: store.ActHandEdit, Brief: brief, Story: id}
 	if id == "" {
-		after = mark{Title: ptr(b.Title), Opening: ptr(b.OpeningEdit)}
-		if *before.Title == *after.Title && *before.Opening == *after.Opening {
+		after = mark{Title: ptr(b.Title)}
+		if *before.Title == *after.Title {
 			return nil
 		}
 	} else {
@@ -167,9 +167,9 @@ func same(a, b *store.Draft) bool {
 	return (a == nil && b == nil) || (a != nil && b != nil && *a == *b)
 }
 
-// Retitle keeps the brief's title and opening line as Tim types them,
+// Retitle keeps the brief's title, the email's subject, as Tim types it,
 // "" for the brief's own, logged once he is done, see EditDone with "".
-func (r *Review) Retitle(brief, title, opening string) error {
+func (r *Review) Retitle(brief, title string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.Store.UpdateBrief(brief, func(b *store.Brief) error {
@@ -178,9 +178,9 @@ func (r *Review) Retitle(brief, title, opening string) error {
 			if r.typing == nil {
 				r.typing = map[string]mark{}
 			}
-			r.typing[key] = mark{Title: ptr(b.Title), Opening: ptr(b.OpeningEdit)}
+			r.typing[key] = mark{Title: ptr(b.Title)}
 		}
-		b.Title, b.OpeningEdit = oneLine(title), oneLine(opening)
+		b.Title = oneLine(title)
 		return nil
 	})
 }

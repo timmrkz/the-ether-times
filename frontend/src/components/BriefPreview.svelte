@@ -6,15 +6,16 @@
   // so the preview equals what goes out. It is drawn as a mail app draws
   // an email, on its own white page, in a frame that runs nothing.
   //
-  // Over it the title and the opening line, typed into where they stand,
-  // the brief's own while the field is empty, and the checks that fail.
-  // Its head holds Send a test, which sends it to the test tag in Kit
-  // only, see Settings.
+  // Over it only the subject, one line as a mail app shows it, typed into
+  // where it stands, the brief's own while the field is empty. The checks
+  // are in each story's pane and in the box Publish asks in, so the email
+  // has the pane, as Tim asked on 11 December 2026. Its head holds Send a
+  // test, which sends it to the test tag in Kit only, see Settings.
   //
   // Everything here is what the brief says, so the pane is data-private.
   import { onMount } from "svelte";
   import { api, errorText } from "../lib/api";
-  import { failing, kindWords, stepWords } from "../lib/brief";
+  import { stepWords } from "../lib/brief";
   import { preview } from "../lib/preview.svelte";
   import { afterRest } from "../lib/rest";
   import { today } from "../lib/today.svelte";
@@ -27,20 +28,16 @@
   });
 
   const p = $derived(preview.now);
-  const checks = $derived(failing(p));
 
-  // The title and the opening line as Tim types them, kept a moment
-  // after the last key and logged once the field is left, the way a
-  // note is.
+  // The subject as Tim types it, kept a moment after the last key and
+  // logged once the field is left, the way a note is.
   let title = $state<HTMLInputElement>();
-  let opening = $state<HTMLTextAreaElement>();
   let typing = false;
   let saving: number | null = null;
   let saved: Promise<unknown> = Promise.resolve();
   $effect(() => {
     if (!p || typing) return;
     if (title && title.value !== p.title_typed) title.value = p.title_typed;
-    if (opening && opening.value !== p.opening_typed) opening.value = p.opening_typed;
   });
   function changed() {
     typing = true;
@@ -51,16 +48,14 @@
     if (saving) clearTimeout(saving);
     saving = null;
     const t = title?.value.trim() ?? "";
-    const o = opening?.value.trim() ?? "";
     saved = saved
-      .then(() => api.retitle(t, o))
+      .then(() => api.retitle(t))
       .then(() => preview.load())
       .catch((e) => toasts.say("today", errorText(e), { report: true }));
     today.notes = saved;
   }
-  function left(e: FocusEvent) {
-    const to = e.relatedTarget as Node | null;
-    if (to === title || to === opening || !typing) return;
+  function left() {
+    if (!typing) return;
     save();
     saved = saved
       .then(() => api.editDone(""))
@@ -69,7 +64,7 @@
     today.notes = saved;
   }
   function key(e: KeyboardEvent) {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === "Enter") {
       e.preventDefault();
       (e.currentTarget as HTMLElement).blur();
     } else if (e.key === "Escape") {
@@ -102,42 +97,19 @@
   </button>
 </div>
 <div class="body">
-  <div class="fields">
+  <label class="subject">
+    <span class="what">Subject</span>
     <input
       bind:this={title}
-      class="title"
-      aria-label="Title"
-      placeholder={p?.title ?? "Title"}
-      title="The title of the email. Empty, it is the number, the date and the top story"
+      aria-label="Subject"
+      placeholder={p?.title ?? ""}
+      title="The subject of the email. Empty, it is the number, the date and the top story"
       spellcheck="true"
       oninput={changed}
       onblur={left}
       onkeydown={key}
     />
-    <textarea
-      bind:this={opening}
-      rows="2"
-      aria-label="Opening line"
-      placeholder={p?.opening || "The opening line, drafted once the stories are"}
-      title="The line that opens the brief. Empty, it is the language model's"
-      spellcheck="true"
-      oninput={changed}
-      onblur={left}
-      onkeydown={key}
-    ></textarea>
-  </div>
-  {#if checks.failed.length > 0 || checks.waiting.length > 0}
-    <ul class="checks" aria-label="Checks">
-      {#each checks.failed as f, i (i)}
-        <li class="failed"><span class="kind">{kindWords(f.kind)}</span>{f.headline ? ` · ${f.headline}` : ""}: {f.says}</li>
-      {/each}
-      {#each checks.waiting as f, i (i)}
-        <li class="waiting"><span class="kind">{kindWords(f.kind)}</span>{f.headline ? ` · ${f.headline}` : ""}: checking</li>
-      {/each}
-    </ul>
-  {:else if p}
-    <p class="passed">Every check passes</p>
-  {/if}
+  </label>
   {#if p}
     <iframe class="email" title="The email" sandbox="" srcdoc={page(p.html)}></iframe>
   {/if}
@@ -183,71 +155,38 @@
     padding: 20px var(--edge);
   }
 
-  .fields {
+  /* The subject, one line as a mail app shows it over an email: the word
+     Subject in the muted ink, then the subject itself, and a line under
+     it. */
+  .subject {
     flex: none;
     display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .title,
-  textarea {
-    box-sizing: border-box;
-    width: 100%;
-    border: var(--line-w) solid var(--line);
-    border-radius: var(--radius-m);
-    background: var(--ink-2);
-    color: var(--text);
-    font: inherit;
-  }
-
-  .title {
+    align-items: center;
+    gap: 10px;
     height: var(--control-h);
-    padding: 0 12px;
-    font-family: var(--serif);
-    font-weight: 700;
+    box-shadow: inset 0 -1px var(--line);
   }
 
-  textarea {
-    resize: none;
-    padding: 8px 12px;
-    line-height: 19px;
-  }
-
-  .title::placeholder,
-  textarea::placeholder {
+  .what {
+    flex: none;
+    font-size: var(--size-s);
     color: var(--muted);
   }
 
-  .checks {
-    flex: none;
-    margin: 0;
+  .subject input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
     padding: 0;
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    font-size: var(--size-s);
-    line-height: 17px;
-  }
-
-  .kind {
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
     font-weight: 600;
   }
 
-  .failed {
-    color: var(--err);
-  }
-
-  .waiting,
-  .passed {
-    color: var(--muted);
-  }
-
-  .passed {
-    flex: none;
-    margin: 0;
-    font-size: var(--size-s);
+  .subject input::placeholder {
+    color: var(--text);
   }
 
   /* The email on its own white page, as a mail app shows it, whatever

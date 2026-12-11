@@ -73,10 +73,10 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 	return s.acted(s.review.Redrafted(brief, id, round, asked))
 }
 
-// Retitle keeps the brief's title and opening line as Tim types them, ""
-// for the brief's own.
-func (s *EtherTimes) Retitle(title, opening string) error {
-	return s.review.Retitle(s.current(), title, opening)
+// Retitle keeps the brief's title, the email's subject, as Tim types
+// it, "" for the brief's own.
+func (s *EtherTimes) Retitle(title string) error {
+	return s.review.Retitle(s.current(), title)
 }
 
 // afterAct drafts what an act took into the brief, by running the work

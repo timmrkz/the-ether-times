@@ -104,13 +104,13 @@ func TestEveryActOnTheDraftsIsUndone(t *testing.T) {
 	if len(st.Cards) != 3 || st.Cards[0].N != -1 || st.Cards[0].Headline != "Mine" || st.Cards[0].Blurb != "As I typed it." || st.Cards[1].N != 2 || !st.Cards[1].Picked {
 		t.Errorf("cards %+v, want Tim's own first, then the redraft's round with its first picked", st.Cards)
 	}
-	if st.Asked != "shorter" || st.Headline != "Three" {
+	if st.Cards[1].Asked != "shorter" || st.Headline != "Three" {
 		t.Errorf("story %+v", st.Row)
 	}
 }
 
-// The brief's title and opening line as Tim typed them go out in place of
-// its own, and Z takes them back.
+// The brief's title as Tim typed it goes out as the subject in place of
+// its own, and Z takes it back.
 func TestTheTitleAsTyped(t *testing.T) {
 	t.Parallel()
 	r, brief := briefOf(t, drafted("a"))
@@ -121,20 +121,20 @@ func TestTheTitleAsTyped(t *testing.T) {
 	if !strings.HasPrefix(p.Title, "The Ether Times #1 · ") || !strings.HasSuffix(p.Title, ": One") {
 		t.Errorf("title %q", p.Title)
 	}
-	if err := r.Retitle(brief, "My title", "My opening."); err != nil {
+	if err := r.Retitle(brief, "My title"); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.EditDone(brief, ""); err != nil {
 		t.Fatal(err)
 	}
 	p, _ = r.Preview(brief)
-	if p.Title != "My title" || p.Opening != "My opening." || !strings.Contains(p.HTML, "My opening.") {
+	if p.Title != "My title" {
 		t.Errorf("preview %+v", p)
 	}
 	if ok, err := r.Undo(brief); !ok || err != nil {
 		t.Fatalf("undo %v %v", ok, err)
 	}
-	if p, _ = r.Preview(brief); p.TitleTyped != "" || p.OpeningTyped != "" {
+	if p, _ = r.Preview(brief); p.TitleTyped != "" {
 		t.Errorf("undone %+v", p)
 	}
 }

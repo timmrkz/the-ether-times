@@ -222,10 +222,12 @@ type Story struct {
 	// Earlier is every act on this story in the briefs before, and on
 	// the story it updates, the oldest first, see the spec's Looking back.
 	Earlier []Earlier `json:"earlier"`
-	// Cards are its drafts as the pane shows them, see Cards, and Asked
-	// what Tim asked of the round shown, empty for the first.
+	// Cards are its drafts as the pane shows them, see Cards.
 	Cards []Card `json:"cards"`
-	Asked string `json:"asked"`
+	// Checks are the checks of a story in the brief that failed or have
+	// not run yet, shown in its pane, where the story is, rather than
+	// over the email, see the spec's Checks before publishing.
+	Checks []thebrief.Finding `json:"checks"`
 }
 
 // Earlier is one act on a story in a brief before, as Looking back
@@ -266,20 +268,31 @@ func (r *Review) Story(brief, id string) (Story, error) {
 			names[src.ID] = src.Name
 		}
 	})
-	out := Story{Row: rowOf(&b, *s, simulations(&b)), Why: s.Why, Note: s.Note, Items: []Item{}, Cards: Cards(s)}
-	for _, c := range out.Cards {
-		if c.N >= 0 {
-			out.Asked = c.Asked
-		}
-	}
+	out := Story{Row: rowOf(&b, *s, simulations(&b)), Why: s.Why, Note: s.Note, Items: []Item{}, Cards: Cards(s), Checks: []thebrief.Finding{}}
 	if out.Earlier, err = r.earlier(brief, *s); err != nil {
 		return Story{}, err
 	}
 	if out.Group == GroupBrief {
 		out.Number = slices.Index(InOrder(&b), id) + 1
+		_, _, found, err := r.checked(&b)
+		if err != nil {
+			return Story{}, err
+		}
+		for _, f := range found {
+			if f.Story == id {
+				out.Checks = append(out.Checks, f)
+			}
+		}
 	}
+	// In the story's own order, the first first, as the email links
+	// them: the headline links to the first.
+	byID := map[string]store.Item{}
 	for _, it := range b.Items {
-		if !slices.Contains(s.Items, it.ID) {
+		byID[it.ID] = it
+	}
+	for _, itemID := range s.Items {
+		it, ok := byID[itemID]
+		if !ok {
 			continue
 		}
 		from := names[it.Source]
@@ -288,7 +301,6 @@ func (r *Review) Story(brief, id string) (Story, error) {
 		}
 		out.Items = append(out.Items, Item{Source: from, Kind: it.Kind, Author: it.Author, At: it.At, URL: it.URL, Title: it.Title, Text: it.Text})
 	}
-	slices.SortStableFunc(out.Items, func(a, b Item) int { return a.At.Compare(b.At) })
 	return out, nil
 }
 
@@ -315,12 +327,10 @@ func (r *Review) ItemLink(brief, id string, n int) (string, error) {
 // checks and how far publishing got.
 type Preview struct {
 	Brief string `json:"brief"`
-	// Title and Opening are what goes out, TitleTyped and OpeningTyped
-	// what Tim typed in their place, empty for the brief's own.
-	Title        string `json:"title"`
-	Opening      string `json:"opening"`
-	TitleTyped   string `json:"title_typed"`
-	OpeningTyped string `json:"opening_typed"`
+	// Title is the email's subject as it goes out, TitleTyped what Tim
+	// typed in its place, empty for the brief's own.
+	Title      string `json:"title"`
+	TitleTyped string `json:"title_typed"`
 	// HTML is the email, the very HTML the newsletter service sends.
 	HTML     string             `json:"html"`
 	Stories  int                `json:"stories"`
@@ -343,17 +353,27 @@ func (r *Review) Preview(brief string) (Preview, error) {
 	if err != nil {
 		return Preview{}, err
 	}
-	is, err := thebrief.IssueOf(r.Store, &b)
+	out, is, found, err := r.checked(&b)
 	if err != nil {
 		return Preview{}, err
 	}
-	out := thebrief.Of(&b, is)
+	html := thebrief.HTML(thebrief.Markdown(out))
+	return Preview{Brief: brief, Title: out.Title, TitleTyped: b.Title,
+		HTML: html, Version: thebrief.Version(out.Title, html), Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
+		Findings: found, SendAt: is.Day, Step: b.Step, Link: b.Link}, nil
+}
+
+// checked is the brief b as it goes out, what it knows of itself, and
+// every check of it that failed or has not run yet.
+func (r *Review) checked(b *store.Brief) (thebrief.Brief, thebrief.Issue, []thebrief.Finding, error) {
+	is, err := thebrief.IssueOf(r.Store, b)
+	if err != nil {
+		return thebrief.Brief{}, is, nil, err
+	}
+	out := thebrief.Of(b, is)
 	var bounds thebrief.Bounds
 	r.Store.Read(func(d *store.Data) {
 		bounds = thebrief.Bounds{Least: d.Int(stories.StoryCountMin), Most: d.Int(stories.StoryCountMax)}
 	})
-	html := thebrief.HTML(thebrief.Markdown(out))
-	return Preview{Brief: brief, Title: out.Title, Opening: out.Opening, TitleTyped: b.Title, OpeningTyped: b.OpeningEdit,
-		HTML: html, Version: thebrief.Version(out.Title, out.Opening, html), Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
-		Findings: thebrief.Findings(&b, out, bounds), SendAt: is.Day, Step: b.Step, Link: b.Link}, nil
+	return out, is, thebrief.Findings(b, out, bounds), nil
 }

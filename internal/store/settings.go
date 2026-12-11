@@ -85,14 +85,15 @@ var Defaults = []Default{
 	{"story_count_min", "8", "The fewest stories a brief aims for", GroupBrief},
 	{"story_count_max", "12", "The most stories a brief aims for", GroupBrief},
 	{"reading_seconds", "90", "The longest the brief may take to read, in seconds", GroupBrief},
+	{"blurb_words", "40", "The most words a blurb has, from 10 to 80. The language model writes to it, and a draft over it is left out", GroupBrief},
 	{"kit_test_tag", `"Test"`, "The tag in Kit that a test email goes to. Give your own address that tag in Kit", GroupBrief},
 	{"simulations", "8", "How many simulated editors pick the brief, from 1 to 32", GroupSimulations},
 	{Temperature, "0.8", "How freely the simulated editors pick, from 0 for always the same to 2", GroupSimulations},
 	{Lenses, mustJSON(DefaultLenses), "The simulated editors, one a line: a name, a colon and what they care about. They pick in turn", GroupSimulations},
 	{"draft_variants", "4", "How many drafts the language model writes for each picked story", GroupSimulations},
 	{EditorialBrief, mustJSON(DefaultEditorialBrief), "What the newsletter covers and for whom. The language model reads it when it judges a story", GroupEditor},
-	{HouseStyle, mustJSON(DefaultHouseStyle), "How a blurb is written. The language model reads it with the last blurbs you published", GroupEditor},
-	{"footer", mustJSON(DefaultFooter), "The line at the foot of every brief. Markdown links work, like [Kit](https://kit.com)", GroupEditor},
+	{HouseStyle, mustJSON(DefaultHouseStyle), "How a blurb is written: its tone and its rules, not its length, which is Blurb words. The language model reads it with the last blurbs you published", GroupEditor},
+	{"footer", mustJSON(DefaultFooter), "The text at the foot of every brief, under a line. Markdown links work, like [Kit](https://kit.com)", GroupBrief},
 }
 
 func mustJSON(v any) string {

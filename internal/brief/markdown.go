@@ -10,31 +10,36 @@ import (
 	"unicode/utf8"
 )
 
-// Markdown is the brief as Markdown: the masthead and the line under it,
-// the opening line, each section with its stories, a bold headline, the
-// blurb and the links, and the footer. Every word that came from a
+// Markdown is the brief as Markdown: the masthead and the line under it
+// with its number and date, each section with its stories, a bold
+// headline that links to the story's first source, the blurb and any
+// other source, and the footer. Every word that came from a
 // model, a source or a field is escaped, so it reads as text and never
 // as Markdown. The footer is Tim's own Markdown, links and all.
 func Markdown(b Brief) string {
 	var m strings.Builder
 	fmt.Fprintf(&m, "# %s\n\n", Name)
-	fmt.Fprintf(&m, "No. %d · %s · %d seconds to read\n\n", b.Number, escape(b.Date), b.Seconds)
-	if o := strings.TrimSpace(b.Opening); o != "" {
-		m.WriteString(escape(o) + "\n\n")
-	}
+	fmt.Fprintf(&m, "No. %d · %s\n\n", b.Number, escape(b.Date))
 	for _, s := range b.Sections {
 		fmt.Fprintf(&m, "## %s\n\n", escape(s.Name))
 		for _, e := range s.Entries {
-			fmt.Fprintf(&m, "**%s**\n\n", escape(e.Headline))
+			// The headline is the link to the story's first source, and
+			// any other source follows the blurb, as Tim asked on 11
+			// December 2026.
+			if len(e.Links) > 0 {
+				fmt.Fprintf(&m, "**[%s](%s)**\n\n", escape(e.Headline), escapeURL(e.Links[0].URL))
+			} else {
+				fmt.Fprintf(&m, "**%s**\n\n", escape(e.Headline))
+			}
 			if e.Blurb != "" {
 				m.WriteString(escape(e.Blurb) + "\n\n")
 			}
-			if len(e.Links) > 0 {
-				parts := make([]string, len(e.Links))
-				for i, l := range e.Links {
+			if len(e.Links) > 1 {
+				parts := make([]string, len(e.Links)-1)
+				for i, l := range e.Links[1:] {
 					parts[i] = fmt.Sprintf("[%s](%s)", escape(l.Name), escapeURL(l.URL))
 				}
-				m.WriteString(strings.Join(parts, " · ") + "\n\n")
+				m.WriteString("Also: " + strings.Join(parts, " · ") + "\n\n")
 			}
 		}
 	}
@@ -87,7 +92,7 @@ func HTML(md string) string {
 		case strings.HasPrefix(block, "## "):
 			out.WriteString(`<h2 style="` + sansStyle + `font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#66676d;margin:28px 0 4px">` + inline(oneBlock(block[3:])) + "</h2>\n")
 		case strings.HasPrefix(block, "**") && strings.HasSuffix(block, "**") && !strings.HasSuffix(block, `\**`) && len(block) > 4 && !strings.Contains(block[2:len(block)-2], "**"):
-			out.WriteString(`<h3 style="` + headStyle + `font-size:17px;line-height:1.3;margin:16px 0 4px">` + inline(oneBlock(block[2:len(block)-2])) + "</h3>\n")
+			out.WriteString(`<h3 style="` + headStyle + `font-size:17px;line-height:1.3;margin:16px 0 4px">` + inlineLinked(oneBlock(block[2:len(block)-2]), headLink) + "</h3>\n")
 		default:
 			out.WriteString(`<p style="` + textStyle + `">` + inline(oneBlock(block)) + "</p>\n")
 		}
@@ -104,9 +109,19 @@ const (
 	textStyle = sansStyle + `font-size:15px;line-height:1.55;color:#111214;margin:0 0 6px`
 )
 
+// The style of a link: underlined in a line of text, and in a headline
+// only its ink, as a headline in a newspaper's email is.
+const (
+	textLink = `color:#111214`
+	headLink = `color:#111214;text-decoration:none`
+)
+
 // inline is a line of Markdown as HTML: bold, links and escapes, and
 // every other character as text.
-func inline(s string) string {
+func inline(s string) string { return inlineLinked(s, textLink) }
+
+// inlineLinked is inline with its links in the style given.
+func inlineLinked(s, linkStyle string) string {
 	var out strings.Builder
 	bold := false
 	for i := 0; i < len(s); {
@@ -131,7 +146,7 @@ func inline(s string) string {
 				i++
 				continue
 			}
-			fmt.Fprintf(&out, `<a href="%s" style="color:#111214">%s</a>`, html.EscapeString(link), inline(label))
+			fmt.Fprintf(&out, `<a href="%s" style="%s">%s</a>`, html.EscapeString(link), linkStyle, inlineLinked(label, linkStyle))
 			i += n
 		default:
 			out.WriteString(html.EscapeString(s[i : i+1]))
@@ -178,12 +193,12 @@ func linkAt(s string) (label, link string, n int) {
 	return s[1:end], link, end + 3 + close
 }
 
-// Version names what an email says, its subject, the line a mail app
-// shows beside it and its HTML: the same words give the same version.
-// Publish holds a send to the version the user saw.
-func Version(subject, opening, html string) string {
+// Version names what an email says, its subject and its HTML: the same
+// words give the same version. Publish holds a send to the version the
+// user saw.
+func Version(subject, html string) string {
 	h := sha256.New()
-	for _, part := range []string{subject, opening, html} {
+	for _, part := range []string{subject, html} {
 		h.Write([]byte(part))
 		h.Write([]byte{0})
 	}

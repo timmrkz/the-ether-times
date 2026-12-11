@@ -26,8 +26,6 @@ import (
 type Post struct {
 	Subject string
 	HTML    string
-	// Preview is the line a mail app shows beside the subject.
-	Preview string
 	// Marker names the brief in the service, so a draft whose making
 	// was cut off is found again rather than made twice.
 	Marker string
@@ -90,7 +88,7 @@ func PostOf(st *store.Store, b *store.Brief) (Post, string, error) {
 	}
 	out := brief.Of(b, is)
 	md := brief.Markdown(out)
-	return Post{Subject: out.Title, HTML: brief.HTML(md), Preview: out.Opening, Marker: Marker(b.ID)}, md, nil
+	return Post{Subject: out.Title, HTML: brief.HTML(md), Marker: Marker(b.ID)}, md, nil
 }
 
 // Marker names the brief id in the service.
@@ -163,7 +161,7 @@ var ErrChanged = errors.New("the brief changed since you looked at it, as the wo
 // Version names what a post says, so a send can hold to the brief the
 // user saw: the same subject, opening line and email give the same
 // version.
-func Version(p Post) string { return brief.Version(p.Subject, p.Preview, p.HTML) }
+func Version(p Post) string { return brief.Version(p.Subject, p.HTML) }
 
 // Send sends the brief id to every subscriber at at, now when at is zero
 // or past, after it made its draft equal to the brief. want is the

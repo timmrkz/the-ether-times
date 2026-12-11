@@ -58,6 +58,17 @@ async function press(key) {
 const menu = async (what) => {
   await page.evaluate((what) => fetch(`/menu/${what}`, { method: "POST" }), what);
 };
+// Collect is on Sources alone: the walk goes there through the sidebar,
+// presses it, and comes back to Today.
+async function collect() {
+  await page.mouse.move(4, 120);
+  await page.getByRole("button", { name: "Sources", exact: true }).click();
+  await page.getByRole("button", { name: "Collect", exact: true }).click();
+  await page.mouse.move(4, 120);
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await page.mouse.move(700, 300);
+}
+
 function expect(ok, what) {
   if (!ok) throw new Error(what);
 }
@@ -67,8 +78,8 @@ try {
   await page.goto(url);
   await page.evaluate(() => window.__listening);
 
-  say("Collect reads the source, and the stories are grouped, judged and simulated");
-  await page.getByRole("button", { name: "Collect" }).click();
+  say("Collect, on Sources, reads the source, and the stories are grouped, judged and simulated");
+  await collect();
   await countIs("in the brief", 3);
   await countIs("undecided", 2);
   await leftOutIs(1);
@@ -267,11 +278,19 @@ try {
   await page.keyboard.press("Escape");
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
   await press("r");
-  await until(() => document.querySelector(".pane .asked")?.textContent === "Redrafted: shorter");
   await until(() => document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Shorter: "));
+  expect(await page.evaluate(() => window.__calls.some((c) => c.name === "Redraft" && c.args?.[1] === "shorter")), "Redraft was not asked with the note");
   await press("z");
-  await until(() => !document.querySelector(".pane .asked"));
+  await until(() => !document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Shorter: "));
   await briefIs(first);
+
+  say("A story not in the brief is drafted with R too, and its sources are links over its cards");
+  await page.locator(".today .row", { hasText: "Close call: wallet" }).click();
+  await until(() => document.querySelector(".pane .sources .link")?.textContent === "example.org");
+  expect(await page.evaluate(() => !!document.querySelector(".pane h2.headline .link")), "the headline of a story with no drafts is no link");
+  await press("r");
+  await until(() => document.querySelectorAll(".pane .card").length === 2);
+  expect(await page.evaluate(() => !document.querySelector(".pane .asked")), "the redraft says what was asked over the cards");
 
   say("Escape puts the story away");
   await page.locator(".today .list").click({ position: { x: 10, y: 60 } });

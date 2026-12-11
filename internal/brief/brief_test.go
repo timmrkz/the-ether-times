@@ -21,9 +21,8 @@ var day = time.Date(2026, 12, 11, 13, 0, 0, 0, time.UTC)
 func fixture() store.Brief {
 	mine := store.Draft{Headline: "Rollup fees fall", Blurb: "Both rollups cut fees a day after the blob change. Swaps cost cents."}
 	return store.Brief{
-		ID:      "2026-12-11",
-		Order:   []string{"l2", "fork"},
-		Opening: "A day of releases.",
+		ID:    "2026-12-11",
+		Order: []string{"l2", "fork"},
 		Items: []store.Item{
 			{ID: "a", Source: 1, Kind: "post", Author: "@client", URL: "https://x.com/client/status/1", Text: "Our fork release is out."},
 			{ID: "b", Source: 2, Kind: "article", URL: "https://blog.example.org/fork", Title: "Fork release"},
@@ -83,15 +82,22 @@ func TestThePreviewEqualsTheMarkdown(t *testing.T) {
 	page := HTML(md)
 	for _, want := range []string{
 		"<h1", ">The Ether Times</h1>",
-		">Clients ship fork releases</h3>",
+		// The headline is the link to the first source, the other source
+		// after the blurb.
+		`<a href="https://x.com/client/status/1" style="color:#111214;text-decoration:none">Clients ship fork releases</a></h3>`,
 		"Uses *stars*, [brackets](javascript:alert(1)) and &lt;script&gt;x&lt;/script&gt; as text.",
-		`<a href="https://x.com/client/status/1" style="color:#111214">@client</a>`,
+		`Also: <a href="https://blog.example.org/fork" style="color:#111214">Example blog</a>`,
 		`<a href="mailto:tips@example.org" style="color:#111214">tips</a>`,
-		">Layer 2</h2>", "A day of releases.", "No. 12 · 11 December 2026 · ",
+		">Layer 2</h2>", ">No. 12 · 11 December 2026</p>",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the preview lacks %q:\n%s", want, page)
 		}
+	}
+	// No opening line and no reading time: the news alone, as Tim asked
+	// on 11 December 2026.
+	if strings.Contains(page, "seconds to read") {
+		t.Errorf("the email says its reading time:\n%s", page)
 	}
 	if strings.Contains(page, "<script") || strings.Contains(page, "javascript:") && strings.Contains(page, `href="javascript`) {
 		t.Errorf("text from outside became HTML:\n%s", page)

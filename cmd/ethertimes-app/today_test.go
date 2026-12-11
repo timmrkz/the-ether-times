@@ -39,8 +39,6 @@ func standInModel(_ context.Context, a stories.Ask) (string, error) {
 		return `{"same":false}`, nil
 	case strings.Contains(a.Schema, `"drafts"`):
 		return `{"drafts":[{"headline":"Devnet date set","blurb":"The core developers set the date of the first devnet of the next fork, where clients test the upgrade together before any testnet."}]}`, nil
-	case strings.Contains(a.Schema, `"opening"`):
-		return `{"opening":"The next fork gets its first devnet."}`, nil
 	}
 	return `{"section":"protocol","score":4,"update":false,"why":"It matters to builders today."}`, nil
 }

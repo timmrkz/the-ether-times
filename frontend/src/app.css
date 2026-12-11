@@ -11,6 +11,10 @@
   --ink-1: #efefec;
   --ink-2: #ffffff;
   --ink-3: #ebebe7;
+  /* The page on screen in the sidebar, a step darker than a chosen row,
+     since the rail it sits on is a step darker than the paper. Tim found
+     --ink-3 too faint there in light, 11 December 2026. */
+  --rail-on: #dadad6;
   --line: #e3e3df;
   /* The floor of a track, a step below the paper. */
   --well: #efefec;
@@ -231,6 +235,7 @@
     --ink-1: #0a0b0c;
     --ink-2: #17181b;
     --ink-3: #24252a;
+    --rail-on: #24252a;
     --line: #26272b;
     --well: #0a0b0c;
     --text: #f3f3f1;
@@ -270,6 +275,7 @@
   --ink-1: #0a0b0c;
   --ink-2: #17181b;
   --ink-3: #24252a;
+  --rail-on: #24252a;
   --line: #26272b;
   --well: #0a0b0c;
   --text: #f3f3f1;

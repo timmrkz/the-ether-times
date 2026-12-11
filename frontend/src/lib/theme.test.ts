@@ -108,6 +108,14 @@ describe.each([
     },
   );
 
+  // The page on screen in the sidebar holds only its icon and its name.
+  test.each([
+    ["--text", "--rail-on"],
+    ["--muted", "--rail-on"],
+  ])("%s reads at 4.5 to 1 on %s", (w, g) => {
+    expect(contrast(hex(w), hex(g))).toBeGreaterThanOrEqual(4.5);
+  });
+
   test.each(pairs)("%s reads at 4.5 to 1 on %s", (w, g) => {
     expect(contrast(hex(w), hex(g))).toBeGreaterThanOrEqual(4.5);
   });

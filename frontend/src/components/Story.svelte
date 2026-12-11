@@ -1,22 +1,25 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { api, errorText } from "../lib/api";
+  import { findingWords } from "../lib/brief";
   import { today } from "../lib/today.svelte";
-  import { actWords, day, rowOf } from "../lib/today";
+  import { actWords, day, rowOf, sourceNames } from "../lib/today";
   import { toasts } from "../lib/toast.svelte";
   import Drafts from "./Drafts.svelte";
   import Icon from "./Icon.svelte";
   import Note from "./Note.svelte";
-  import Pick from "./Pick.svelte";
   import Rule from "./Rule.svelte";
 
   // The story chosen on Today, in the pane beside the list, see the
   // spec's Story and the mockup's story pane. Its head is level with the
   // bar over the list and works the same way: the status on the left,
-  // and Sources, Remove or Add, Redraft and the cross on the right. Under
-  // it the drafts as cards, or the headline of a story with none, the
-  // note with Dictate in its corner, which Redraft takes as what to
-  // change, and what was done with the story before. What the judge said
+  // and Remove or Add, Draft or Redraft and the cross on the right. Under
+  // it the sources, each a link, as the email links them, then the drafts
+  // as cards, or the headline of a story with none, which links to its
+  // source, the note with Dictate in its corner, which Redraft takes as
+  // what to change, and what was done with the story before. Tim wanted
+  // the sources as links rather than a list in the head, 11 December
+  // 2026. What the judge said
   // of a story is not shown: it is the model's reason for a score, and
   // the user read it as a blurb, 10 December 2026.
   //
@@ -36,21 +39,14 @@
   const cards = $derived(story?.cards ?? []);
   const redrafting = $derived(today.redrafting.includes(id));
 
-  // The posts and pages the story was built from, in the one list there
-  // is to pick from. A pick opens it in the browser, read by the Go side
-  // from the brief, never from here, see OpenItem.
-  const items = $derived(
-    (story?.items ?? []).map((it, n) => ({
-      value: String(n),
-      label: it.title || it.text.slice(0, 80) || it.url,
-      detail: [it.source, it.author].filter(Boolean).join(" · "),
-    })),
-  );
-  // The list hangs under the head along the text of the pane, from the
-  // headline's left edge to the note's right edge, see Pick's under.
-  let under = $state<HTMLElement>();
-  function openItem(n: string) {
-    api.openItem(id, Number(n)).catch((e) => toasts.say("today", errorText(e), { report: true }));
+  // The posts and pages the story was built from, each named by its
+  // source, and by its author too where one source gave two. The first
+  // is the one the headline links to, in the email too. A click opens it
+  // in the browser, read by the Go side from the brief, never from here,
+  // see OpenItem.
+  const items = $derived(sourceNames(story?.items ?? []));
+  function openItem(n: number) {
+    api.openItem(id, n).catch((e) => toasts.say("today", errorText(e), { report: true }));
   }
 
   // The note on the story, logged once the field is left, see
@@ -71,7 +67,7 @@
   // change, as R does, see the spec's Redraft.
   let drafts = $state<Drafts>();
   export function redraft() {
-    if (!inBrief || redrafting) return;
+    if (!row || redrafting) return;
     void today.redraft(id, note?.words() ?? "");
   }
   // edit puts the keyboard in the picked draft, as E does.
@@ -82,16 +78,6 @@
 
 <div class="head">
   <span class="status">{story?.status ?? row?.status ?? ""}</span>
-  <Pick
-    private
-    fit
-    label="Sources"
-    title="The posts and pages this story was built from. A pick opens it in the browser"
-    placeholder={`Sources ${items.length || row?.sources || ""}`.trim()}
-    options={items}
-    onpick={openItem}
-    {under}
-  />
   {#if row}
     <button
       onclick={() => today.act(inBrief ? "reject" : "accept", id)}
@@ -99,31 +85,49 @@
       >{inBrief ? "Remove" : "Add"}</button
     >
   {/if}
-  {#if inBrief}
+  {#if row}
     <button
       disabled={redrafting}
       onclick={redraft}
       title={cards.length > 0
         ? "Ask the language model for new drafts, doing what the note says. R does the same, and Z undoes it"
-        : "Ask the language model to draft this story, doing what the note says. R does the same"}
+        : "Ask the language model to draft this story, doing what the note says, in the brief or not. R does the same"}
       >{redrafting ? (cards.length > 0 ? "Redrafting" : "Drafting") : cards.length > 0 ? "Redraft" : "Draft"}<Rule on={redrafting} /></button
     >
   {/if}
   <button class="quiet close" aria-label="Close" title="Close the story. Escape does the same" onclick={() => today.close()}>
     <Icon name="close" />
   </button>
-  <span class="under" bind:this={under} aria-hidden="true"></span>
 </div>
 <div class="body">
+  {#if items.length > 0}
+    <p class="sources">
+      {#each items as it (it.n)}<button class="link" title={`${it.title}. Opens in the browser`} onclick={() => openItem(it.n)}>{it.name}</button
+        >{/each}
+    </p>
+  {/if}
   {#if story && cards.length > 0}
-    <Drafts bind:this={drafts} {id} {cards} asked={story.asked} />
+    <Drafts bind:this={drafts} {id} {cards} />
+  {:else if items.length > 0}
+    <h2 class="headline">
+      <button class="link" title="Open its source in the browser" onclick={() => openItem(0)}>{story?.headline ?? row?.headline ?? ""}</button>
+    </h2>
   {:else}
     <h2 class="headline">{story?.headline ?? row?.headline ?? ""}</h2>
+  {/if}
+  {#if story && story.checks.length > 0}
+    <!-- The checks of a story in the brief, where the story is: what is
+         wrong in red, a check still running in the muted ink. -->
+    <ul class="checks" aria-label="Checks">
+      {#each story.checks as f, i (i)}
+        <li class:waiting={f.waiting}>{findingWords(f)}</li>
+      {/each}
+    </ul>
   {/if}
   <Note
     bind:this={note}
     value={story ? story.note : null}
-    placeholder={inBrief ? "Note. Say or type what to change, Redraft uses it." : "Note. Say or type why, and the judge learns from it"}
+    placeholder="Note. Say or type why, or what to change: Redraft uses it, and the judge learns from it"
     save={(text) => api.note(id, text)}
     done={() => api.noteDone(id)}
     {track}
@@ -151,16 +155,6 @@
     gap: 8px;
     padding: 0 12px 0 var(--edge);
     box-shadow: inset 0 -1px var(--line);
-  }
-
-  /* What the sources list hangs under: the foot of the head, as wide as
-     the text of the pane under it. */
-  .under {
-    position: absolute;
-    left: var(--edge);
-    right: var(--edge);
-    bottom: 0;
-    height: 0;
   }
 
   .status {
@@ -199,6 +193,44 @@
     font-size: var(--size-xl);
     line-height: 28px;
     font-weight: 700;
+  }
+
+  /* The headline that links to its source reads as the headline, in ink,
+     and is underlined under the hand like every link. */
+  .headline .link {
+    color: inherit;
+    text-align: left;
+  }
+
+  /* The sources in one line, a dot between two, like the links under a
+     story in the email. */
+  .sources {
+    margin: 0;
+    font-size: var(--size-s);
+    line-height: 17px;
+  }
+
+  .sources .link + .link::before {
+    content: "·";
+    display: inline-block;
+    margin: 0 6px;
+    color: var(--muted);
+  }
+
+  .checks {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: var(--size-s);
+    line-height: 17px;
+    color: var(--err);
+  }
+
+  .checks .waiting {
+    color: var(--muted);
   }
 
   /* The head of an area of the pane, as the head of a group of the

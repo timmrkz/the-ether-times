@@ -85,8 +85,7 @@ type mark struct {
 	Edit   *editMark `json:"edit,omitempty"`
 	// The brief's own title and opening line as Tim typed them, for an
 	// act on the brief as a whole.
-	Title   *string `json:"title,omitempty"`
-	Opening *string `json:"opening,omitempty"`
+	Title *string `json:"title,omitempty"`
 }
 
 // editMark is Tim's own wording of a story, D, nil for none.
@@ -131,9 +130,6 @@ func apply(b *store.Brief, id string, m mark) error {
 		}
 		if m.Title != nil {
 			b.Title = *m.Title
-		}
-		if m.Opening != nil {
-			b.OpeningEdit = *m.Opening
 		}
 		return nil
 	}

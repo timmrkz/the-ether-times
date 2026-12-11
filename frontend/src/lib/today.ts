@@ -2,7 +2,7 @@
 // side tells it, see internal/review/view.go, as plain values with no
 // page in them, so each is tested on its own. Today.svelte draws it.
 
-import type { StoryRow, Today } from "./api";
+import type { StoryItem, StoryRow, Today } from "./api";
 
 export type Group = StoryRow["group"];
 
@@ -217,4 +217,26 @@ export function actWords(act: string): string {
 export function day(at: string): string {
   const d = new Date(at);
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+
+// A story's sources as its pane links them: each item by the name of its
+// source, or the host of its page, and by its author too where the name
+// came before, so two posts of one source are told apart. n is the
+// item's place in the story, which OpenItem takes.
+export function sourceNames(items: StoryItem[]): { n: number; name: string; title: string }[] {
+  const seen = new Set<string>();
+  return items.map((it, n) => {
+    let name = it.source || hostOf(it.url);
+    if (seen.has(name)) name = `${name}, ${it.author || n + 1}`;
+    seen.add(name);
+    return { n, name, title: it.title || it.text.slice(0, 80) || it.url };
+  });
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
 }

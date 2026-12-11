@@ -76,7 +76,6 @@ type Brief struct {
 	Title    string    `json:"title"`
 	Number   int       `json:"number"`
 	Date     string    `json:"date"`
-	Opening  string    `json:"opening"`
 	Sections []Section `json:"sections"`
 	Footer   string    `json:"footer"`
 	Seconds  int       `json:"seconds"`
@@ -107,8 +106,7 @@ type Issue struct {
 // Of is the brief b as it goes out: the stories of its order, in the
 // order the brief runs them, each with its wording and links.
 func Of(b *store.Brief, is Issue) Brief {
-	out := Brief{Number: is.Number, Date: is.Day.Format("2 January 2006"), Footer: strings.TrimSpace(is.Footer), Cap: is.Cap,
-		Opening: cmp.Or(b.OpeningEdit, b.Opening), Sections: []Section{}}
+	out := Brief{Number: is.Number, Date: is.Day.Format("2 January 2006"), Footer: strings.TrimSpace(is.Footer), Cap: is.Cap, Sections: []Section{}}
 	items := map[string]store.Item{}
 	for _, it := range b.Items {
 		items[it.ID] = it

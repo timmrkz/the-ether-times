@@ -157,10 +157,18 @@
     display: flex;
   }
 
+  /* Three lines to start with, and it grows with what is said or typed,
+     up to six, twice that, then scrolls. Tim found three and a half
+     lines too few for a dictated note, 11 December 2026. The browser
+     sizes it, nothing measures it, see CLAUDE.md's The layout is the
+     stylesheet's work. */
   textarea {
     flex: 1;
     box-sizing: border-box;
     resize: none;
+    field-sizing: content;
+    min-height: calc(3 * 19px + 20px + 2 * var(--line-w));
+    max-height: calc(6 * 19px + 20px + 2 * var(--line-w));
     border: var(--line-w) solid var(--line);
     border-radius: var(--radius-m);
     background: var(--ink-2);

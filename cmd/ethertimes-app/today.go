@@ -86,7 +86,13 @@ func (s *EtherTimes) Story(id string) (review.Story, error) {
 	if brief == "" {
 		return review.Story{}, errors.New("there is no brief yet")
 	}
-	return s.review.Story(brief, id)
+	st, err := s.review.Story(brief, id)
+	if err == nil && st.Group == review.GroupBrief {
+		// Its checks show in its pane: those that ask the model and the
+		// web run on what changed, and tell the window as they land.
+		s.checking.run(s, brief)
+	}
+	return st, err
 }
 
 // acted is Today after an act, or the act's error. A story the act took

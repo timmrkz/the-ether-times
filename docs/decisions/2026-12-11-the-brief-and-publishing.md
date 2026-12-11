@@ -132,9 +132,9 @@ review made.
   never send twice are the same for any service, are tested against a
   fake Kit, an `httptest.Server` that counts the emails it would send,
   and only the calls differ.
-- One writer per field, against 4. The model's fields, the drafts and
-  the opening line, are written by `internal/stories`. The user's, the
-  round shown, the draft picked, the hand edit, the title and opening
+- One writer per field, against 4. The model's fields and the drafts
+  are written by `internal/stories`. The user's, the
+  round shown, the draft picked, the hand edit, the title
   as typed and the brief's note, by `internal/review`. The checks by
   `internal/brief`, and the post, its step, its link and its send time
   by `internal/publish`. A redraft is two writes: the stories add a
@@ -142,7 +142,7 @@ review made.
   shown, as the user's act that Z takes back. Neither changes what the
   other writes, which is the test the record of batch 2 set.
 - No new queue. The first drafts of each story in the brief, and the
-  opening line, are a stage of `stories.Editor`, after the vote. The
+  are a stage of `stories.Editor`, after the vote. The
   chain runs again, with no collection, after an act that takes a story
   into the brief, once for each story, so a story pulled in gets its
   drafts the way a collected one does. A redraft is the user's and runs
@@ -176,6 +176,11 @@ engine                        Ask, the model on this Mac
   made as a draft for the tag first and read back, and sent only when
   Kit holds that tag alone, so a filter Kit read another way never
   sends the test to everyone.
+- Tried in the app, the opening line and the reading time were noise
+  in the email, so both went, and each headline became the link to
+  its story's first source. The checks moved from over the email to
+  each story's pane, and the preview shows the email and its subject
+  alone.
 - Work after a collection can change the brief while the confirm box is
   open. Publish carries the version of the brief the box showed,
   `brief.Version`, and a brief that changed since is refused, so what
