@@ -6,8 +6,8 @@
   // Publish, only the list of the tab chosen shown, and while a search
   // runs each tab counts what it holds of it. With no story open the list
   // stands in the middle of the window, as wide as it is beside a story,
-  // and moves to the side when one opens. Collect is on Sources only: the
-  // app collects as it starts, and Tim took it off Today.
+  // and moves to the side when one opens. Collect is on Sources only, as
+  // Tim asked, and the app collects only when it is pressed.
   //
   // The list shows Today as the Go side tells it, see
   // internal/review/view.go and lib/today.svelte.ts. Every act is a key,

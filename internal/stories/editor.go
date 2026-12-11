@@ -46,8 +46,11 @@ type Result struct {
 	// made, and Unfit how many answers did not fit, twice.
 	Judged    int `json:"judged"`
 	Simulated int `json:"simulated"`
-	// Drafted is how many stories got their first drafts.
+	// Drafted is how many stories got their first drafts, and Drafts
+	// how many drafts those got in all, which the log says, so a round
+	// with more drafts than Settings asks shows there.
 	Drafted int `json:"drafted"`
+	Drafts  int `json:"drafts"`
 	Unfit   int `json:"unfit"`
 	// NoModel says no language model is there to ask: the items were
 	// grouped by what they share, and nothing was judged.

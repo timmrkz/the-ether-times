@@ -245,6 +245,7 @@ func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, 
 					return err
 				}
 				r.Drafted++
+				r.Drafts += len(drafts)
 			}
 			tell(Progress{Stage: StageDraft, Done: i + 1, Total: len(todo)})
 		}

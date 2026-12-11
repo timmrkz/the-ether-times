@@ -13,8 +13,9 @@ class CollectingState {
   constructor() {
     if (typeof window === "undefined") return;
     onCollecting((c) => this.told(c));
-    // The app collects as it starts, before the window listens, so the
-    // window asks once. An event that came first wins.
+    // How the last collection ended is known as the app starts, before
+    // the window listens, so the window asks once. An event that came
+    // first wins.
     api
       .collection()
       .then((c) => this.now ?? (this.now = c))
