@@ -89,6 +89,25 @@ try {
   });
   expect(rings.input === "none" && rings.outline === "none" && rings.frame !== "none", `the search shows ${JSON.stringify(rings)}`);
 
+  say("Escape empties the search on Sources, and the next Escape lets go of it");
+  const search = page.getByLabel("Search sources");
+  await search.fill("feed");
+  await search.selectText();
+  expect(
+    await page.evaluate(() => getComputedStyle(document.querySelector('[aria-label="Search sources"]')).boxShadow === "none"),
+    "the search shows a ring inside while its words are selected",
+  );
+  await page.keyboard.press("Escape");
+  expect(
+    await page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "Search sources" && document.activeElement.value === ""),
+    "the first Escape did not empty the search and keep the keyboard in it",
+  );
+  await page.keyboard.press("Escape");
+  expect(
+    await page.evaluate(() => document.activeElement?.getAttribute("aria-label") !== "Search sources"),
+    "the second Escape did not let go of the search",
+  );
+
   say("Collect, on Sources, reads the source, and the stories are grouped, judged and simulated");
   await collect();
   await countIs("in the brief", 3);

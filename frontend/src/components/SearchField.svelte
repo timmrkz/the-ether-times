@@ -6,14 +6,17 @@
 
   `framed` gives it an edge of its own all round, which shows the
   keyboard is in it as every text field does, for a field that stands in
-  a head among buttons. Without it the field is the top of a list and only a line parts it from
-  the rows. What comes after the text, the count and the cross, are the
-  children.
+  a head among buttons. Without it the field is the top of a list and
+  only a line parts it from the rows. What comes after the text, the
+  count and the cross, are the children. Escape in a framed field empties
+  it first, and the next Escape lets go of it, as a search field on the
+  Mac does.
 -->
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type { HTMLInputAttributes } from "svelte/elements";
   import Icon from "./Icon.svelte";
+  import { escapeEmpties } from "../lib/keys";
 
   let {
     value = $bindable(""),
@@ -31,7 +34,15 @@
 
 <label class="search" class:framed>
   <Icon name="search" size={12} />
-  <input {...rest} bind:this={field} bind:value />
+  <input
+    {...rest}
+    bind:this={field}
+    bind:value
+    onkeydown={(e) => {
+      rest.onkeydown?.(e as Parameters<NonNullable<typeof rest.onkeydown>>[0]);
+      if (framed) escapeEmpties(e);
+    }}
+  />
   {@render children?.()}
 </label>
 

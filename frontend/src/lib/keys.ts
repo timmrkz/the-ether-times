@@ -68,6 +68,20 @@ export function escapeLetsGo(e: KeyboardEvent) {
   said(`keys: Escape let go of ${field.getAttribute("aria-label") || field.id || field.tagName.toLowerCase()}`);
 }
 
+// Escape in a search field with words in it empties it and keeps the
+// keyboard there, and the next Escape, on an empty field, lets go of it
+// through escapeLetsGo, the way a search field on the Mac does, as Tim
+// asked on 11 December 2026. The field hears it as typed, so what reads
+// it, a list it narrows, follows.
+export function escapeEmpties(e: KeyboardEvent) {
+  const field = e.currentTarget as HTMLInputElement | null;
+  if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || !field?.value) return;
+  e.preventDefault();
+  field.value = "";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  said(`keys: Escape emptied ${field.getAttribute("aria-label") || field.id || "a search"}`);
+}
+
 // A key that moves the focus shows where it went. Where macOS would not
 // move it, Tab to a button or an arrow along a row of them, the page moves
 // it itself, and WebKit draws no ring on a focus a script moved when the
