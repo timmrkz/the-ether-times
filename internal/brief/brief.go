@@ -274,6 +274,16 @@ func credit(it store.Item, src store.Source) string {
 	return "Source"
 }
 
+// Secure is a web page's address over https, as every link the email
+// carries is, whatever scheme the source gave: the reader's browser takes
+// care of the rest, as Tim asked, 11 December 2026.
+func Secure(link string) string {
+	if len(link) > 5 && strings.EqualFold(link[:5], "http:") {
+		return "https:" + link[5:]
+	}
+	return link
+}
+
 // web says link is the address of a web page, the only kind of link a
 // brief carries.
 func web(link string) bool {

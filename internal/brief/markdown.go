@@ -121,7 +121,8 @@ func oneBlock(s string) string {
 // preview shows and the newsletter service sends. It reads the Markdown
 // Markdown writes: headings, paragraphs, a rule, bold and links, with
 // backslash escapes. Anything else is text. A link leads only to a web
-// page or an address, and every character that is not ours is escaped.
+// page, over https, or an address, and every character that is not ours
+// is escaped.
 // What comes after the rule is the footer, in the small grey of the line
 // under the masthead.
 func HTML(md string) string {
@@ -242,7 +243,7 @@ func linkAt(s string) (label, link string, n int) {
 	if err != nil || strings.ContainsAny(link, " \"'<>") || !(((u.Scheme == "https" || u.Scheme == "http") && u.Host != "") || (u.Scheme == "mailto" && u.Opaque != "")) {
 		return "", "", 0
 	}
-	return s[1:end], link, end + 3 + close
+	return s[1:end], Secure(link), end + 3 + close
 }
 
 // Version names what an email says, its subject and its HTML: the same

@@ -145,6 +145,26 @@ func TestTheEmailShowsTheNewsUnderTheSubject(t *testing.T) {
 	}
 }
 
+// Every link of the email is over https, the story's as the source gave
+// it over http and the footer's as Tim typed it: no reader is sent to a
+// page in the clear, as Tim asked, 11 December 2026.
+func TestEveryLinkOfTheEmailIsHTTPS(t *testing.T) {
+	t.Parallel()
+	b := fixture()
+	b.Items[1].URL = "http://blog.example.org/fork"
+	is := issue()
+	is.Footer = "Tips to [us](HTTP://example.org/tips) or [mail](mailto:tips@example.org)."
+	page := HTML(Markdown(Of(&b, is)))
+	for _, want := range []string{`href="https://blog.example.org/fork"`, `href="https://example.org/tips"`, `href="mailto:tips@example.org"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the email lacks %s:\n%s", want, page)
+		}
+	}
+	if strings.Contains(strings.ToLower(page), `href="http:`) {
+		t.Errorf("a link in the clear:\n%s", page)
+	}
+}
+
 // A blurb of dashes reads as dashes, not as the rule over the footer,
 // which would set every story after it in the footer's small grey.
 func TestABlurbOfDashesIsNoRule(t *testing.T) {
