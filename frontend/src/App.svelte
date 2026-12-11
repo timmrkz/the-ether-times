@@ -312,7 +312,6 @@
       >
         <Icon name={shell.pinned ? "sidebar-close" : "sidebar-keep"} />
       </button>
-      <h2 class="masthead">The Ether Times</h2>
     </div>
     <!-- The three pages of the daily work, at the top. -->
     <nav class="pages">
@@ -476,8 +475,8 @@
     transition: width 180ms cubic-bezier(0.2, 0, 0, 1);
   }
 
-  /* As wide as the longest of its rows needs, the masthead, and no
-     wider. */
+  /* As wide as the longest of its rows needs, Updates with its build,
+     and no wider. */
   aside.open {
     width: var(--sidebar-w);
     box-shadow:
@@ -501,7 +500,6 @@
      sidebar opens, or the sidebar opens and moves it out from under the
      pointer that came for it. So a row keeps its height and only its
      words go. */
-  aside:not(.open) h2,
   aside:not(.open) .label {
     display: none;
   }
@@ -511,7 +509,6 @@
      way, or a line wraps, a row grows and the icons jump out from under the
      pointer that came for them. Every line in the sidebar stays one line and
      what does not fit yet is clipped by the sidebar. */
-  .head h2,
   .nav .label {
     white-space: nowrap;
   }
@@ -538,18 +535,11 @@
   }
 
   /* 4px each side of a 36px box leaves the icon in the middle of the rail,
-     and the same box holds the rows in the foot. */
+     and the same box holds the rows in the foot. The button is all the
+     head holds: the name of the app is in the Mac's menu bar, so Tim had
+     the masthead beside it taken out, 11 December 2026. */
   .head {
-    justify-content: space-between;
-    padding: 8px 12px 8px 4px;
-  }
-
-  /* The masthead, in the face of the headlines, see the spec's Type. */
-  h2.masthead {
-    font-family: var(--serif);
-    font-size: var(--size-l);
-    font-weight: 700;
-    white-space: nowrap;
+    padding: 8px 4px;
   }
 
   /* The pages of the day's work, at the top, one row each, the rows of
