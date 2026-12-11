@@ -48,7 +48,7 @@ type Result struct {
 	Simulated int `json:"simulated"`
 	// Drafted is how many stories got their first drafts.
 	Drafted int `json:"drafted"`
-	Unfit     int `json:"unfit"`
+	Unfit   int `json:"unfit"`
 	// NoModel says no language model is there to ask: the items were
 	// grouped by what they share, and nothing was judged.
 	NoModel bool `json:"no_model"`

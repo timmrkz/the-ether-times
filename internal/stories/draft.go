@@ -26,10 +26,10 @@ const VariantsSetting = "draft_variants"
 // words or fewer that says what the thing is or how it works.
 const (
 	draftHeadlineWords = 8
-	headlineMost  = 80
-	blurbWords    = 30
-	blurbMost     = 260
-	blurbLeast    = 20
+	headlineMost       = 80
+	blurbWords         = 30
+	blurbMost          = 260
+	blurbLeast         = 20
 )
 
 // draftFormat is what a drafting answers and how, after the editorial

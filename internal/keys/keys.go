@@ -31,11 +31,11 @@ type Kind string
 
 // The five keys, see the spec's Differences, named.
 const (
-	X         Kind = "x"
-	Exa       Kind = "exa"
-	Neynar    Kind = "neynar"
-	GitHub    Kind = "github"
-	Kit       Kind = "kit"
+	X      Kind = "x"
+	Exa    Kind = "exa"
+	Neynar Kind = "neynar"
+	GitHub Kind = "github"
+	Kit    Kind = "kit"
 )
 
 // About is what the app knows of one key: its file, the variable that
