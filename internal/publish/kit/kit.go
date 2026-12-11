@@ -256,9 +256,14 @@ func (k *Kit) call(ctx context.Context, method, path string, send any, into any)
 	if send != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	client := k.Client
-	if client == nil {
-		client = http.DefaultClient
+	// A call carries the key in a header of Kit's own, which Go would
+	// pass on to wherever a redirect sends it, so a call is never sent on.
+	client := http.Client{}
+	if k.Client != nil {
+		client = *k.Client
+	}
+	client.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return errors.New("Kit sent the call on to another address, and the key does not go with it")
 	}
 	resp, err := client.Do(req)
 	if err != nil {

@@ -182,6 +182,9 @@ func (s *EtherTimes) linkWorks(ctx context.Context, link string) error {
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15")
 	resp, err := linkClient.Do(req)
+	if errors.Is(err, sources.ErrNotPublic) {
+		return sources.ErrNotPublic
+	}
 	if err != nil {
 		return fmt.Errorf("no answer")
 	}
@@ -192,8 +195,11 @@ func (s *EtherTimes) linkWorks(ctx context.Context, link string) error {
 	return nil
 }
 
-// linkClient asks for the brief's links, with a limit on each.
-var linkClient = &http.Client{Timeout: 20 * time.Second}
+// linkClient asks for the brief's links, with a limit on each, and only
+// on the internet: a link is written by whoever posted the item, and
+// never leads the app into this Mac or its network, see
+// sources.PublicClient.
+var linkClient = sources.PublicClient(20 * time.Second)
 
 // publisher is the publisher of the app, through Kit with its key.
 func (s *EtherTimes) publisher() *publish.Publisher {

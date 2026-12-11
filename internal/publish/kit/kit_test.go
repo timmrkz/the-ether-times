@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -250,6 +251,28 @@ func TestTheKey(t *testing.T) {
 	p.Service.(*Kit).Key = func() (string, error) { return "wrong", nil }
 	if _, err := p.Draft(context.Background(), id); err == nil || !strings.Contains(err.Error(), "Kit API key in Settings") {
 		t.Errorf("err %v", err)
+	}
+}
+
+// Kit's answer that sends a call on elsewhere is not followed, so the key
+// never reaches another address.
+func TestTheKeyNeverFollowsARedirect(t *testing.T) {
+	t.Parallel()
+	var reached atomic.Bool
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reached.Store(r.Header.Get("X-Kit-Api-Key") != "")
+	}))
+	defer elsewhere.Close()
+	kit := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, elsewhere.URL+r.URL.Path, http.StatusTemporaryRedirect)
+	}))
+	defer kit.Close()
+	k := &Kit{Client: kit.Client(), Base: kit.URL, Key: func() (string, error) { return "kit-key", nil }}
+	if _, err := k.Find(context.Background(), "The Ether Times brief 2026-12-11"); err == nil {
+		t.Error("a call sent on elsewhere said nothing")
+	}
+	if reached.Load() {
+		t.Error("the key reached the address Kit sent the call on to")
 	}
 }
 
