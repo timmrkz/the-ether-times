@@ -93,3 +93,64 @@ export function lifeAct(r: SourceRow): { act: LifeAct; label: string; title: str
 export function actSaid(act: LifeAct): string {
   return { accept: "Added, on probation for 20 briefs", pause: "Paused", resume: "Resumed", "bring back": "Brought back, on probation for 20 briefs" }[act];
 }
+
+// The columns Sources sorts by, as a column head clicked sorts in Finder:
+// once sorts, again turns it round. Words start from A, and numbers and
+// times from the most, newest first, as Finder's Size and Date Modified
+// do. Rows the same in the column keep the order of their names, A first,
+// and then of when they were added, so the order never jumps about.
+export type SortKey = "name" | "kind" | "health" | "checked" | "items" | "in_briefs" | "cost";
+export type Sort = { key: SortKey; down: boolean };
+
+export const startSort: Sort = { key: "name", down: false };
+
+// What a click on a column head makes of the sort there is.
+export function nextSort(now: Sort, key: SortKey): Sort {
+  if (now.key === key) return { key, down: !now.down };
+  return { key, down: key !== "name" && key !== "kind" };
+}
+
+// The sort read back as it was kept, the one to start with for anything
+// that is no sort.
+export function keptSort(text: string | null): Sort {
+  try {
+    const s = JSON.parse(text ?? "") as Sort;
+    if (["name", "kind", "health", "checked", "items", "in_briefs", "cost"].includes(s.key) && typeof s.down === "boolean") return s;
+  } catch {
+    // Nothing kept, or something else: the sort to start with.
+  }
+  return startSort;
+}
+
+// How bad a source's health is, the worst the most, so Health sorted
+// from the most puts what needs a look on top.
+const badness: Record<SourceRow["health"], number> = { bad: 4, warn: 3, wait: 2, new: 1, good: 0 };
+
+const names = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+
+function compare(a: SourceRow, b: SourceRow, key: SortKey): number {
+  switch (key) {
+    case "name":
+      return names.compare(a.name.replace(/^@/, ""), b.name.replace(/^@/, ""));
+    case "kind":
+      return names.compare(a.kind, b.kind);
+    case "health":
+      return badness[a.health] - badness[b.health];
+    case "checked":
+      return (a.checked ? Date.parse(a.checked) : 0) - (b.checked ? Date.parse(b.checked) : 0);
+    case "items":
+      return a.items - b.items;
+    case "in_briefs":
+      return a.in_briefs - b.in_briefs;
+    case "cost":
+      return a.cost - b.cost;
+  }
+}
+
+// rows sorted by s, a new list.
+export function sorted(rows: SourceRow[], s: Sort): SourceRow[] {
+  return [...rows].sort((a, b) => {
+    const by = compare(a, b, s.key) * (s.down ? -1 : 1);
+    return by || compare(a, b, "name") || a.id - b.id;
+  });
+}

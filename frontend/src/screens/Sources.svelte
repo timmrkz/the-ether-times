@@ -31,7 +31,7 @@
   import { asleep, findKey, keysElsewhere } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { newsShows } from "../lib/removed";
-  import { actSaid, counts, dollars, lastCollected, lifeAct, shown, standing, stats, type LifeAct, type Tab } from "../lib/sources";
+  import { actSaid, counts, dollars, keptSort, lastCollected, lifeAct, nextSort, shown, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
   import { sourcesShow } from "../lib/sources.svelte";
   import Tabs from "../components/Tabs.svelte";
   import { toasts } from "../lib/toast.svelte";
@@ -81,11 +81,28 @@
     load();
   });
 
-  // The rows on screen, the removed ones back in the places they had.
+  // The column the rows are sorted by, kept on this Mac as the sidebar's
+  // state is, so Sources opens as it was left.
+  let sort = $state<Sort>(keptSort(localStorage.getItem("sources-sort")));
+  function sortBy(key: SortKey) {
+    sort = nextSort(sort, key);
+    localStorage.setItem("sources-sort", JSON.stringify(sort));
+  }
+  const columns: { key: SortKey; label: string; n?: boolean; title?: string }[] = [
+    { key: "name", label: "Source" },
+    { key: "kind", label: "Kind" },
+    { key: "health", label: "Health" },
+    { key: "checked", label: "Last collected" },
+    { key: "items", label: "Items, 30 days", n: true },
+    { key: "in_briefs", label: "In briefs, 30 days", n: true },
+    { key: "cost", label: "Cost this month", n: true, title: "What its calls cost this month so far, counted at the API's price list" },
+  ];
+
+  // The rows on screen, sorted, the removed ones among them: a removed
+  // row keeps what it had, so it sorts into the place it had.
   const rows = $derived.by(() => {
     const list = [...(page?.sources ?? [])].filter((r) => !gone.some((g) => g.row.id === r.id));
-    for (const g of [...gone].sort((a, b) => a.at - b.at)) list.splice(Math.min(g.at, list.length), 0, g.row);
-    return list;
+    return sorted([...list, ...gone.map((g) => g.row)], sort);
   });
   const tabs = $derived(page ? counts(page) : { all: 0, suggested: 0, failing: 0 });
   const isGone = (id: number) => gone.some((g) => g.row.id === id);
@@ -235,13 +252,13 @@
         <table>
           <thead>
             <tr>
-              <th>Source</th>
-              <th>Kind</th>
-              <th>Health</th>
-              <th>Last collected</th>
-              <th class="n">Items, 30 days</th>
-              <th class="n">In briefs, 30 days</th>
-              <th class="n" title="What its calls cost this month so far, counted at the API's price list">Cost this month</th>
+              {#each columns as c (c.key)}
+                <th class:n={c.n} aria-sort={sort.key === c.key ? (sort.down ? "descending" : "ascending") : undefined}
+                  ><button class="sort" class:on={sort.key === c.key} title={c.title ?? `Sort by ${c.label.split(",")[0].toLowerCase()}`} onclick={() => sortBy(c.key)}
+                    >{c.label}<span class="way"><Icon name={sort.key === c.key && sort.down ? "descending" : "ascending"} size={12} /></span></button
+                  ></th
+                >
+              {/each}
               <th class="act"><span class="hidden">Remove</span></th>
             </tr>
           </thead>
@@ -447,6 +464,34 @@
   table {
     width: 100%;
     border-collapse: collapse;
+  }
+
+  /* A column head is a button that sorts by it, plain as the head was,
+     its words brighter while the rows are sorted by it, and the chevron
+     of which way beside them, as in Finder's list view. The chevron
+     stands in the head's padding, beside the words, so it takes no room
+     from the columns and a click moves no words. */
+  .sort {
+    all: unset;
+    position: relative;
+    display: inline-block;
+    cursor: default;
+    color: inherit;
+  }
+
+  .sort.on {
+    color: var(--text);
+  }
+
+  .sort .way {
+    display: none;
+    position: absolute;
+    top: 2px;
+    left: calc(100% + 2px);
+  }
+
+  .sort.on .way {
+    display: block;
   }
 
   th {

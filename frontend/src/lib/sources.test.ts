@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { SourceRow, SourcesPage } from "./api";
-import { actSaid, counts, dollars, lastCollected, lifeAct, shown, standing, stats } from "./sources";
+import { actSaid, counts, dollars, keptSort, lastCollected, lifeAct, nextSort, shown, sorted, standing, startSort, stats } from "./sources";
 
 const row = (r: Partial<SourceRow>): SourceRow => ({
   id: 1,
@@ -118,5 +118,36 @@ describe("Sources", () => {
     expect(lifeAct(row({ state: "retired" }))?.label).toBe("Bring back");
     expect(lifeAct(row({ state: "removed" }))).toBeNull();
     expect(actSaid("accept")).toBe("Added, on probation for 20 briefs");
+  });
+
+  // A column head sorts as Finder's do: words from A, numbers and times
+  // from the most, a second click turns it round, and ties keep their
+  // names in order.
+  test("sorts by a column, ties by name", () => {
+    const rs = [
+      row({ id: 1, name: "ethresear.ch", kind: "Forum", items: 7, cost: -1, health: "good" }),
+      row({ id: 2, name: "@avsa", kind: "X", items: 6, cost: 40000, health: "good" }),
+      row({ id: 3, name: "@dannyryan", kind: "X", items: 0, cost: 10000, health: "bad" }),
+      row({ id: 4, name: "blog.ethereum.org", kind: "Feed", items: 0, cost: -1, health: "warn" }),
+      row({ id: 5, name: "source 10", kind: "Feed", items: 0, cost: -1, health: "good" }),
+      row({ id: 6, name: "source 9", kind: "Feed", items: 0, cost: -1, health: "good" }),
+    ];
+    const names = (s: Parameters<typeof sorted>[1]) => sorted(rs, s).map((r) => r.name);
+    expect(names(startSort)).toEqual(["@avsa", "blog.ethereum.org", "@dannyryan", "ethresear.ch", "source 9", "source 10"]);
+    expect(names(nextSort(startSort, "name"))).toEqual(["source 10", "source 9", "ethresear.ch", "@dannyryan", "blog.ethereum.org", "@avsa"]);
+    const items = nextSort(startSort, "items");
+    expect(items).toEqual({ key: "items", down: true });
+    expect(names(items)).toEqual(["ethresear.ch", "@avsa", "blog.ethereum.org", "@dannyryan", "source 9", "source 10"]);
+    expect(names(nextSort(startSort, "cost")).slice(0, 2)).toEqual(["@avsa", "@dannyryan"]);
+    expect(names(nextSort(startSort, "health")).slice(0, 2)).toEqual(["@dannyryan", "blog.ethereum.org"]);
+    expect(nextSort(startSort, "kind")).toEqual({ key: "kind", down: false });
+    expect(names(nextSort(startSort, "kind"))).toEqual(["blog.ethereum.org", "source 9", "source 10", "ethresear.ch", "@avsa", "@dannyryan"]);
+  });
+
+  test("keeps the sort chosen, and starts from the name", () => {
+    expect(keptSort(JSON.stringify({ key: "cost", down: true }))).toEqual({ key: "cost", down: true });
+    expect(keptSort(null)).toEqual(startSort);
+    expect(keptSort("{\"key\":\"nope\",\"down\":true}")).toEqual(startSort);
+    expect(keptSort("not json")).toEqual(startSort);
   });
 });
