@@ -62,7 +62,10 @@ export function publishWords(step: Step, link: string, busy: boolean): string {
 
 // When the brief goes out, in words, in the Mac's own time: today or
 // tomorrow at a time, or the day and date, see the spec's send time.
-export function sendWords(at: string, now: Date): string {
+// Short, for a button, a day within the week is only its name, Monday
+// at 13:00, since the whole date made the box's buttons wider than the
+// box, Tim saw on 11 December 2026. What the box says has the date.
+export function sendWords(at: string, now: Date, short = false): string {
   const when = new Date(at);
   if (Number.isNaN(when.getTime()) || when.getFullYear() < 2000) return "";
   const time = when.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -70,7 +73,22 @@ export function sendWords(at: string, now: Date): string {
   const days = Math.round((day(when) - day(now)) / 86_400_000);
   if (days === 0) return `today at ${time}`;
   if (days === 1) return `tomorrow at ${time}`;
+  if (short && days > 0 && days < 7) return `${when.toLocaleDateString("en-GB", { weekday: "long" })} at ${time}`;
   return `${when.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} at ${time}`;
+}
+
+// wentWords says where Publish stood how the brief went out: Sent at a
+// time, Sending, or Scheduled for when it goes, see sendWords. Tim
+// picked "Sent and its time in place of Publish", 11 December 2026.
+export function wentWords(step: Step, at: string | undefined, now: Date): string {
+  const when = at ? sendWords(at, now, true) : "";
+  switch (step) {
+    case "scheduled":
+      return when ? `Scheduled ${when}` : "Scheduled";
+    case "sending":
+      return "Sending";
+  }
+  return when ? `Sent ${when}` : "Sent";
 }
 
 // later says the time to send at is still ahead, so Publish can offer to
@@ -98,6 +116,31 @@ export function kindWords(k: Finding["kind"]): string {
 // more to say.
 export function findingWords(f: Finding): string {
   return f.waiting ? `${kindWords(f.kind)}: checking` : f.says ? `${kindWords(f.kind)}: ${f.says}` : kindWords(f.kind);
+}
+
+// The checks that failed, one line for each story, as the box Publish
+// asks in lists them: the story's headline and what is wrong with it,
+// in a few words, and the whole of what each check found, for the
+// line's title. A check of the whole brief, its length, has a line of
+// its own named The brief, as internal/brief's Says names it, with what
+// it found, since that is short and is the point. What a check of a
+// story found in full, a link and its answer, is in the story's pane.
+// Listed in full in the box, every check ran to a wall of red.
+export function failedStories(failed: Finding[]): { headline: string; wrong: string; all: string }[] {
+  const lines: { headline: string; wrong: string; all: string }[] = [];
+  const by = new Map<string, Finding[]>();
+  for (const f of failed) {
+    if (!f.story) {
+      lines.push({ headline: "The brief", wrong: f.says || kindWords(f.kind), all: findingWords(f) });
+      continue;
+    }
+    by.set(f.story, [...(by.get(f.story) ?? []), f]);
+  }
+  for (const fs of by.values()) {
+    const wrong = [...new Set(fs.map((f) => kindWords(f.kind)))].join(", ");
+    lines.push({ headline: fs[0].headline ?? "", wrong, all: fs.map(findingWords).join("\n") });
+  }
+  return lines;
 }
 
 // The checks that failed, and those still running, of a preview.

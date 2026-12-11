@@ -245,6 +245,7 @@ func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, 
 					return err
 				}
 				r.Drafted++
+				r.Drafts += len(drafts)
 			}
 			tell(Progress{Stage: StageDraft, Done: i + 1, Total: len(todo)})
 		}
@@ -279,7 +280,7 @@ func (e *Editor) reading(id string, b store.Brief) (reading, error) {
 // shows, which Tim's Redraft changes, see review.Redrafted.
 func (e *Editor) addRound(id, story string, drafts []store.Draft, asked string, first bool) (int, error) {
 	round := -1
-	err := e.Store.UpdateBrief(id, func(b *store.Brief) error {
+	err := e.Store.UpdateOpen(id, func(b *store.Brief) error {
 		for i := range b.Stories {
 			s := &b.Stories[i]
 			if s.ID != story {

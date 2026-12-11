@@ -201,9 +201,19 @@ type Brief struct {
 	Post string `json:"post,omitempty"`
 	Step string `json:"step,omitempty"`
 	Link string `json:"link,omitempty"`
+	// Sent is the email as it went out, written with StepSending, so a
+	// brief that went out shows the subject and the email its readers
+	// got, whatever Settings says since.
+	Sent *Email `json:"sent,omitempty"`
 	// Checks is what the checks before publishing found, see brief.Check.
 	Checks []Check `json:"checks,omitempty"`
 	Note   string  `json:"note,omitempty"`
+}
+
+// Email is an email as it went out: its subject and its HTML.
+type Email struct {
+	Subject string `json:"subject"`
+	HTML    string `json:"html"`
 }
 
 // How far publishing a brief got, Brief.Step. Each is written before the
@@ -368,6 +378,24 @@ func (s *Store) newBrief(ids []string, at, from time.Time) (Brief, error) {
 		return Brief{}, err
 	}
 	return b, nil
+}
+
+// ErrOut is a change to a brief that went out, or is on its way: what
+// was sent stays as it was sent.
+var ErrOut = errors.New("this brief went out already, and stays as it went out")
+
+// UpdateOpen is UpdateBrief for the work on a brief, the model's and
+// Tim's, refused with ErrOut once the brief went out. Work still running
+// when the brief is sent, a drafting or a redraft, then writes nothing
+// into it, and no act on it reaches the decision log. Only publishing
+// writes a brief that is out, through UpdateBrief.
+func (s *Store) UpdateOpen(id string, fn func(b *Brief) error) error {
+	return s.UpdateBrief(id, func(b *Brief) error {
+		if b.Out() {
+			return ErrOut
+		}
+		return fn(b)
+	})
 }
 
 // UpdateBrief reads the brief id, hands it to fn and writes it whole when

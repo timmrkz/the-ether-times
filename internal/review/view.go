@@ -67,9 +67,12 @@ type Today struct {
 	// brief on the web once it is out.
 	Step string `json:"step"`
 	Link string `json:"link"`
-	// Went is the brief that went out last, while there is no brief to
-	// work on yet, with its Step and Link.
+	// Went is the brief when it went out, or is on its way: Today shows
+	// it read only, with its Step and Link, until the next collection
+	// opens the next brief.
 	Went string `json:"went"`
+	// SentAt is when it went out, or goes out when it is scheduled.
+	SentAt time.Time `json:"sent_at,omitzero"`
 }
 
 // Row is one story in Today's list.
@@ -107,21 +110,7 @@ type Row struct {
 // Today says how Today shows brief, or an empty Today for "".
 func (r *Review) Today(brief string) (Today, error) {
 	if brief == "" {
-		t := Today{InBrief: []Row{}, Undecided: []Row{}, LeftOut: []Row{}}
-		// The brief that went out last, so Today says it went until the
-		// next collection opens the next one.
-		ids, err := r.Store.Briefs()
-		if err != nil || len(ids) == 0 {
-			return t, err
-		}
-		b, err := r.Store.Brief(ids[len(ids)-1])
-		if err != nil {
-			return t, err
-		}
-		if b.Out() {
-			t.Went, t.Step, t.Link = b.ID, b.Step, b.Link
-		}
-		return t, nil
+		return Today{InBrief: []Row{}, Undecided: []Row{}, LeftOut: []Row{}}, nil
 	}
 	b, err := r.Store.Brief(brief)
 	if err != nil {
@@ -129,10 +118,17 @@ func (r *Review) Today(brief string) (Today, error) {
 	}
 	t := Today{Brief: brief, Date: thebrief.SendDay(r.Store, &b).Format("2 January 2006"), Voted: b.Voted, Step: b.Step, Link: b.Link,
 		InBrief: []Row{}, Undecided: []Row{}, LeftOut: []Row{}}
+	if b.Out() {
+		t.Went, t.SentAt = brief, b.SendAt
+	}
 	r.Store.Read(func(d *store.Data) { t.Cap = d.Int(thebrief.SecondsSetting) })
 	t.Undo, t.Redo, err = r.Steps(brief)
 	if err != nil {
 		return Today{}, err
+	}
+	if t.Went != "" {
+		// Nothing of a brief that was sent is taken back.
+		t.Undo, t.Redo = false, false
 	}
 	sims := simulations(&b)
 	names := r.sourceNames()
@@ -377,8 +373,11 @@ type Preview struct {
 	// Version names what the preview shows, so Publish sends only that,
 	// see internal/publish.
 	Version string `json:"version"`
-	// VersionNow names the same email sent now, dated today.
+	// VersionNow names the same email sent now, dated today, and
+	// TitleNow is its subject, so the box that asks first names the
+	// subject each of its buttons sends.
 	VersionNow string `json:"version_now"`
+	TitleNow   string `json:"title_now"`
 	// SendAt is when it goes out by Settings, or when it was sent or
 	// scheduled, and Step and Link how far publishing got.
 	SendAt time.Time `json:"send_at"`
@@ -415,21 +414,30 @@ func (r *Review) Preview(brief string) (Preview, error) {
 	if err != nil {
 		return Preview{}, err
 	}
+	if b.Out() && b.Sent != nil {
+		// What went out, as it went: no checks, and no other version.
+		v := thebrief.Version(b.Sent.Subject, b.Sent.HTML)
+		return Preview{Brief: brief, Title: b.Sent.Subject, TitleTyped: b.Title, HTML: b.Sent.HTML,
+			Version: v, VersionNow: v, TitleNow: b.Sent.Subject,
+			Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
+			Findings: []thebrief.Finding{}, SendAt: is.Day, Step: b.Step, Link: b.Link}, nil
+	}
 	html := thebrief.HTML(thebrief.Markdown(out))
 	// Sent now, the email carries today's date, which is not the send
 	// day's after a collection past the send time: Send now holds to
 	// that email's version, see internal/publish.
 	// The email is made a second time only when the days differ.
 	version := thebrief.Version(out.Title, html)
-	versionNow := version
+	versionNow, titleNow := version, out.Title
 	if today := r.Store.Now().In(store.Berlin); today.Format(time.DateOnly) != is.Day.Format(time.DateOnly) {
 		dated := is
 		dated.Day = today
 		nowOut := thebrief.Of(&b, dated)
 		versionNow = thebrief.Version(nowOut.Title, thebrief.HTML(thebrief.Markdown(nowOut)))
+		titleNow = nowOut.Title
 	}
 	return Preview{Brief: brief, Title: out.Title, TitleTyped: b.Title,
-		HTML: html, Version: version, VersionNow: versionNow,
+		HTML: html, Version: version, VersionNow: versionNow, TitleNow: titleNow,
 		Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
 		Findings: found, SendAt: is.Day, Step: b.Step, Link: b.Link}, nil
 }

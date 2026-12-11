@@ -102,7 +102,7 @@ func (r *Review) Redrafted(brief, id string, round int, asked string) error {
 func (r *Review) Edit(brief, id, headline, blurb string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+	return r.Store.UpdateOpen(brief, func(b *store.Brief) error {
 		s, err := story(b, id)
 		if err != nil {
 			return err
@@ -179,7 +179,7 @@ func same(a, b *store.Draft) bool {
 func (r *Review) Retitle(brief, title string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+	return r.Store.UpdateOpen(brief, func(b *store.Brief) error {
 		key := brief + "/"
 		if _, ok := r.typing[key]; !ok {
 			if r.typing == nil {
