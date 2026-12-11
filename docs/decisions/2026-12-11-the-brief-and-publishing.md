@@ -143,8 +143,10 @@ engine                        Ask, the model on this Mac
 
 ## What follows
 
-- Two new packages, with a line each in ARCHITECTURE.md and a box each
-  in the drawing.
+- Two new packages, with a line each in ARCHITECTURE.md. In the
+  drawing `internal/publish` is a box of its own over the stories and
+  the review, and `internal/brief` joins their box, since it sits
+  between the two and a box of its own would have to split theirs.
 - `Brief.Sent` becomes `Brief.Out`: a brief is out once a send or a
   schedule is asked for, never for a draft in the service.
 - Kit has no call for a test email. The app sends the test as a

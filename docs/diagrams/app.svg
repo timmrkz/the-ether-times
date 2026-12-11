@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 908" width="760" height="908" role="img" aria-label="The app in layers: each part uses only the parts under it">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 1014" width="760" height="1014" role="img" aria-label="The app in layers: each part uses only the parts under it">
 <style>
 .t{font:600 15px -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;fill:#1f2328}
 .n{font:600 13px -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;fill:#1f2328}
@@ -18,11 +18,11 @@
 .box,.dash{stroke:#5d6570}.tint{fill:#1c2128;stroke:#5d6570}
 .chip{fill:#212830;stroke:#3d444d}.ax{stroke:#7d8590}.ah{fill:#7d8590}}
 </style>
-<rect class="bg" width="760" height="908" rx="12"/>
+<rect class="bg" width="760" height="1014" rx="12"/>
 <text class="t" x="24" y="30">The app in layers: each part uses only the parts under it</text>
 <text class="q" x="24" y="50">may use</text>
-<path class="ax" d="M40 60V878"/>
-<path class="ah" d="M35 874L40 884L45 874z"/>
+<path class="ax" d="M40 60V984"/>
+<path class="ah" d="M35 980L40 990L45 980z"/>
 <rect class="box" x="64" y="56" width="672" height="90" rx="8"/>
 <text class="n" x="76" y="78">the interface</text>
 <text class="p" x="76" y="96">frontend/</text>
@@ -50,75 +50,82 @@
 <rect class="chip" x="516" y="212" width="60" height="22" rx="6"/>
 <text class="c" x="524" y="227">the log</text>
 <rect class="box" x="64" y="268" width="672" height="90" rx="8"/>
-<text class="n" x="76" y="290">the stories and the review</text>
-<text class="p" x="76" y="308">internal/stories/, internal/review/</text>
-<rect class="chip" x="76" y="318" width="146" height="22" rx="6"/>
-<text class="c" x="84" y="333">grouping into stories</text>
-<rect class="chip" x="228" y="318" width="72" height="22" rx="6"/>
-<text class="c" x="236" y="333">the judge</text>
-<rect class="chip" x="306" y="318" width="146" height="22" rx="6"/>
-<text class="c" x="314" y="333">simulations and votes</text>
-<rect class="chip" x="458" y="318" width="134" height="22" rx="6"/>
-<text class="c" x="466" y="333">acts and their undo</text>
-<rect class="chip" x="598" y="318" width="121" height="22" rx="6"/>
-<text class="c" x="606" y="333">the view of Today</text>
+<text class="n" x="76" y="290">publishing</text>
+<text class="p" x="76" y="308">internal/publish/, internal/publish/kit/</text>
+<rect class="chip" x="76" y="318" width="96" height="22" rx="6"/>
+<text class="c" x="84" y="333">a draft in Kit</text>
+<rect class="chip" x="178" y="318" width="122" height="22" rx="6"/>
+<text class="c" x="186" y="333">never sent twice</text>
+<rect class="chip" x="306" y="318" width="108" height="22" rx="6"/>
+<text class="c" x="314" y="333">the test email</text>
 <rect class="box" x="64" y="374" width="672" height="90" rx="8"/>
-<text class="n" x="76" y="396">the collection and the sources</text>
-<text class="p" x="76" y="414">internal/collect/, internal/sources/</text>
-<rect class="chip" x="76" y="424" width="174" height="22" rx="6"/>
-<text class="c" x="84" y="439">one package for each kind</text>
-<rect class="chip" x="256" y="424" width="183" height="22" rx="6"/>
-<text class="c" x="264" y="439">a GET that costs nothing</text>
-<rect class="chip" x="445" y="424" width="117" height="22" rx="6"/>
-<text class="c" x="453" y="439">text made plain</text>
-<rect class="chip" x="568" y="424" width="140" height="22" rx="6"/>
-<text class="c" x="576" y="439">the one collection</text>
-<rect class="box" x="64" y="480" width="453" height="90" rx="8"/>
-<text class="n" x="76" y="502">what the app keeps</text>
-<text class="p" x="76" y="520">internal/store/, internal/keys/</text>
-<rect class="chip" x="76" y="530" width="112" height="22" rx="6"/>
-<text class="c" x="84" y="545">ethertimes.json</text>
-<rect class="chip" x="194" y="530" width="54" height="22" rx="6"/>
-<text class="c" x="202" y="545">briefs</text>
-<rect class="chip" x="254" y="530" width="112" height="22" rx="6"/>
-<text class="c" x="262" y="545">decisions.jsonl</text>
-<rect class="chip" x="372" y="530" width="73" height="22" rx="6"/>
-<text class="c" x="380" y="545">key files</text>
-<rect class="chip" x="451" y="530" width="60" height="22" rx="6"/>
-<text class="c" x="459" y="545">budgets</text>
-<rect class="box" x="529" y="480" width="207" height="41" rx="8"/>
-<text class="n" x="541" y="500">newer builds</text>
-<text class="p" x="541" y="517">updates/</text>
-<rect class="box" x="529" y="529" width="207" height="41" rx="8"/>
-<text class="n" x="541" y="549">licences of parts</text>
-<text class="p" x="541" y="566">notices/</text>
-<rect class="box" x="64" y="586" width="672" height="90" rx="8"/>
-<text class="n" x="76" y="608">the engine</text>
-<text class="p" x="76" y="626">engine/</text>
-<rect class="chip" x="76" y="636" width="80" height="22" rx="6"/>
-<text class="c" x="84" y="651">the models</text>
-<rect class="chip" x="162" y="636" width="144" height="22" rx="6"/>
-<text class="c" x="170" y="651">speech, through asr/</text>
-<rect class="chip" x="312" y="636" width="163" height="22" rx="6"/>
-<text class="c" x="320" y="651">the language model host</text>
+<text class="n" x="76" y="396">the stories, the brief and the review</text>
+<text class="p" x="76" y="414">internal/stories/, internal/brief/, internal/review/</text>
+<rect class="chip" x="76" y="424" width="200" height="22" rx="6"/>
+<text class="c" x="84" y="439">stories, the judge, the votes</text>
+<rect class="chip" x="282" y="424" width="54" height="22" rx="6"/>
+<text class="c" x="290" y="439">drafts</text>
+<rect class="chip" x="342" y="424" width="170" height="22" rx="6"/>
+<text class="c" x="350" y="439">the email and its checks</text>
+<rect class="chip" x="518" y="424" width="134" height="22" rx="6"/>
+<text class="c" x="526" y="439">acts and their undo</text>
+<rect class="box" x="64" y="480" width="672" height="90" rx="8"/>
+<text class="n" x="76" y="502">the collection and the sources</text>
+<text class="p" x="76" y="520">internal/collect/, internal/sources/</text>
+<rect class="chip" x="76" y="530" width="174" height="22" rx="6"/>
+<text class="c" x="84" y="545">one package for each kind</text>
+<rect class="chip" x="256" y="530" width="183" height="22" rx="6"/>
+<text class="c" x="264" y="545">a GET that costs nothing</text>
+<rect class="chip" x="445" y="530" width="117" height="22" rx="6"/>
+<text class="c" x="453" y="545">text made plain</text>
+<rect class="chip" x="568" y="530" width="140" height="22" rx="6"/>
+<text class="c" x="576" y="545">the one collection</text>
+<rect class="box" x="64" y="586" width="453" height="90" rx="8"/>
+<text class="n" x="76" y="608">what the app keeps</text>
+<text class="p" x="76" y="626">internal/store/, internal/keys/</text>
+<rect class="chip" x="76" y="636" width="112" height="22" rx="6"/>
+<text class="c" x="84" y="651">ethertimes.json</text>
+<rect class="chip" x="194" y="636" width="54" height="22" rx="6"/>
+<text class="c" x="202" y="651">briefs</text>
+<rect class="chip" x="254" y="636" width="112" height="22" rx="6"/>
+<text class="c" x="262" y="651">decisions.jsonl</text>
+<rect class="chip" x="372" y="636" width="73" height="22" rx="6"/>
+<text class="c" x="380" y="651">key files</text>
+<rect class="chip" x="451" y="636" width="60" height="22" rx="6"/>
+<text class="c" x="459" y="651">budgets</text>
+<rect class="box" x="529" y="586" width="207" height="41" rx="8"/>
+<text class="n" x="541" y="606">newer builds</text>
+<text class="p" x="541" y="623">updates/</text>
+<rect class="box" x="529" y="635" width="207" height="41" rx="8"/>
+<text class="n" x="541" y="655">licences of parts</text>
+<text class="p" x="541" y="672">notices/</text>
 <rect class="box" x="64" y="692" width="672" height="90" rx="8"/>
-<text class="n" x="76" y="714">small libraries</text>
-<text class="p" x="76" y="732">engine/fileio/, engine/runlog/, engine/tool/, internal/wake/</text>
-<rect class="chip" x="76" y="742" width="188" height="22" rx="6"/>
-<text class="c" x="84" y="757">writes that survive a crash</text>
-<rect class="chip" x="270" y="742" width="118" height="22" rx="6"/>
-<text class="c" x="278" y="757">the log of a run</text>
-<rect class="chip" x="394" y="742" width="131" height="22" rx="6"/>
-<text class="c" x="402" y="757">programs it starts</text>
-<rect class="dash" x="64" y="798" width="672" height="86" rx="8"/>
-<text class="n" x="76" y="820">at the edge</text>
-<text class="q" x="76" y="838">programs and files the Go code starts and reads</text>
-<rect class="tint" x="76" y="848" width="92" height="22" rx="6"/>
-<text class="c" x="84" y="863">llama-server</text>
-<rect class="tint" x="174" y="848" width="80" height="22" rx="6"/>
-<text class="c" x="182" y="863">the models</text>
-<rect class="tint" x="260" y="848" width="118" height="22" rx="6"/>
-<text class="c" x="268" y="863">the app&#x27;s folder</text>
-<rect class="tint" x="384" y="848" width="160" height="22" rx="6"/>
-<text class="c" x="392" y="863">the feeds and the APIs</text>
+<text class="n" x="76" y="714">the engine</text>
+<text class="p" x="76" y="732">engine/</text>
+<rect class="chip" x="76" y="742" width="80" height="22" rx="6"/>
+<text class="c" x="84" y="757">the models</text>
+<rect class="chip" x="162" y="742" width="144" height="22" rx="6"/>
+<text class="c" x="170" y="757">speech, through asr/</text>
+<rect class="chip" x="312" y="742" width="163" height="22" rx="6"/>
+<text class="c" x="320" y="757">the language model host</text>
+<rect class="box" x="64" y="798" width="672" height="90" rx="8"/>
+<text class="n" x="76" y="820">small libraries</text>
+<text class="p" x="76" y="838">engine/fileio/, engine/runlog/, engine/tool/, internal/wake/</text>
+<rect class="chip" x="76" y="848" width="188" height="22" rx="6"/>
+<text class="c" x="84" y="863">writes that survive a crash</text>
+<rect class="chip" x="270" y="848" width="118" height="22" rx="6"/>
+<text class="c" x="278" y="863">the log of a run</text>
+<rect class="chip" x="394" y="848" width="131" height="22" rx="6"/>
+<text class="c" x="402" y="863">programs it starts</text>
+<rect class="dash" x="64" y="904" width="672" height="86" rx="8"/>
+<text class="n" x="76" y="926">at the edge</text>
+<text class="q" x="76" y="944">programs and files the Go code starts and reads</text>
+<rect class="tint" x="76" y="954" width="92" height="22" rx="6"/>
+<text class="c" x="84" y="969">llama-server</text>
+<rect class="tint" x="174" y="954" width="80" height="22" rx="6"/>
+<text class="c" x="182" y="969">the models</text>
+<rect class="tint" x="260" y="954" width="118" height="22" rx="6"/>
+<text class="c" x="268" y="969">the app&#x27;s folder</text>
+<rect class="tint" x="384" y="954" width="160" height="22" rx="6"/>
+<text class="c" x="392" y="969">the feeds and the APIs</text>
 </svg>

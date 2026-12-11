@@ -4,12 +4,14 @@ A Mac app that turns the day's Ethereum news into a daily email brief. It
 collects new posts from curated X accounts, forums, GitHub, feeds,
 Farcaster and a few Exa searches, groups them into stories, judges and
 votes on them with a language model that runs on the Mac, drafts a
-headline and a blurb for each story picked, and publishes the brief on
-Paragraph once its editor has reviewed it. No paid language model.
+headline and a blurb for each story picked, and publishes the brief
+through Kit, which emails every subscriber and keeps it on its page of
+past briefs, once its editor has reviewed it. No paid language model.
 
-This is batch 0, the scaffold: the app with its rail, an empty Today,
-Briefs and Sources, and Settings, Bugs and Updates working. How it began,
-and what came from the earlier apps it is built like, is in
+Batches 0 to 3 of the spec are in: the scaffold, collecting, Today with
+the judge and the simulations, and the brief with its drafts, preview,
+checks and publishing. How it began, and what came from the earlier apps
+it is built like, is in
 [the decision record](docs/decisions/2026-12-09-the-scaffold-ported.md).
 
 ## The parts
@@ -17,6 +19,9 @@ and what came from the earlier apps it is built like, is in
 | Part | Folder | What it is | Docs |
 | --- | --- | --- | --- |
 | `ethertimes-app` | `cmd/ethertimes-app/`, `frontend/` | the desktop app, Go side and interface | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| collecting | `internal/collect/`, `internal/sources/` | reading every source into the brief of the day | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| stories, the brief and the review | `internal/stories/`, `internal/brief/`, `internal/review/` | grouping, judging, simulations, drafts, the email and its checks, and the editor's acts | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| publishing | `internal/publish/` | sending the brief through Kit, never twice | [the decision record](docs/decisions/2026-12-11-the-brief-and-publishing.md) |
 | store | `internal/store/`, `internal/keys/` | the app's files: settings, sources, briefs, the decision log, the keys | the package comments |
 | engine | `engine/`, `asr/` | the models: dictation and the local language model | [docs/PACKAGING.md](docs/PACKAGING.md) |
 | `ethertimes-release` | `cmd/ethertimes-release/` | makes the update key, signs and publishes builds. Not part of the app | [docs/UPDATES.md](docs/UPDATES.md) |

@@ -20,7 +20,8 @@ into one story, judge every story with the local language model,
 simulate the editor several times with different lenses so the votes
 give a default selection and mark the close calls, draft a headline and
 a short blurb for every story picked, let the user review, and publish
-the brief on Paragraph, which emails every subscriber.
+the brief through Kit, which emails every subscriber and keeps it on its
+page of past briefs.
 
 What the product has to be:
 
