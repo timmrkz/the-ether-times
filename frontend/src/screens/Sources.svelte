@@ -13,6 +13,13 @@
   // and the row says so in its place with Put it back. A row's Note opens
   // the note on the source under it, with Dictate in its corner, see the
   // spec's Notes everywhere.
+  //
+  // A source lives by its yield, see the spec's Finding new sources: the
+  // app suggests sources it found, listed under Suggested with why, and a
+  // row's Add takes one in, on probation, while its trash can removes it
+  // for good. Pause and Resume stop and start a source, and Bring back
+  // reads a retired one again. Add and Bring back move a row out of where
+  // it was, so it says so in its place with Undo, as a removed row does.
   import Collect from "../components/Collect.svelte";
   import Empty from "../components/Empty.svelte";
   import Icon from "../components/Icon.svelte";
@@ -23,7 +30,7 @@
   import { collecting } from "../lib/collecting.svelte";
   import { findKey, workspaceKey } from "../lib/keys";
   import { newsShows } from "../lib/removed";
-  import { counts, dollars, lastCollected, shown, stats, type Tab } from "../lib/sources";
+  import { actSaid, counts, dollars, lastCollected, lifeAct, shown, standing, stats, type LifeAct, type Tab } from "../lib/sources";
   import { sourcesShow } from "../lib/sources.svelte";
   import Tabs from "../components/Tabs.svelte";
   import { toasts } from "../lib/toast.svelte";
@@ -43,8 +50,10 @@
     search?.focus();
     search?.select();
   }
-  // Sources removed and still offering themselves back, each where it was.
-  let gone = $state<{ row: SourceRow; at: number }[]>([]);
+  // Sources removed, added or brought back, still offering themselves
+  // back, each where it was. act is the act on its life, none for a
+  // removal.
+  let gone = $state<{ row: SourceRow; at: number; act?: LifeAct }[]>([]);
 
   // A ticket on every read, so an answer older than one already shown is
   // dropped, see the interface skill.
@@ -104,6 +113,37 @@
     });
   }
 
+  // An act on a source's life. Add and Bring back leave the row saying so
+  // in its place with Undo. Pause and Resume, each the other's undo, turn
+  // the row's button over in the frame of the click.
+  function live(r: SourceRow, act: LifeAct) {
+    problem = "";
+    if (act === "accept" || act === "bring back") {
+      gone = [...gone, { row: r, at: rows.indexOf(r), act }];
+      (act === "accept" ? api.acceptSource(r.id) : api.bringBackSource(r.id)).then(load).catch((e) => {
+        gone = gone.filter((g) => g.row.id !== r.id);
+        problem = errorText(e);
+      });
+      return;
+    }
+    const was = { state: r.state, life: r.life };
+    r.state = act === "pause" ? "paused" : "active";
+    r.life = act === "pause" ? "Paused" : "";
+    (act === "pause" ? api.pauseSource(r.id) : api.resumeSource(r.id)).then(load).catch((e) => {
+      r.state = was.state;
+      r.life = was.life;
+      problem = errorText(e);
+    });
+  }
+
+  function undoLife(id: number) {
+    api
+      .undoSource(id)
+      .then(load)
+      .catch((e) => (problem = errorText(e)))
+      .finally(() => (gone = gone.filter((g) => g.row.id !== id)));
+  }
+
   function putBack(id: number) {
     api
       .putBackSource(id)
@@ -143,7 +183,6 @@
     ["suggested", "Suggested"],
     ["failing", "Failing"],
   ];
-  const tone = { good: "", warn: "warn", bad: "err", new: "off", wait: "warn" } as const;
 </script>
 
 <svelte:window onkeydown={key} />
@@ -201,20 +240,35 @@
           </thead>
           <tbody>
             {#each visible as r (r.id)}
-              {#if isGone(r.id)}
+              {@const left = gone.find((g) => g.row.id === r.id)}
+              {#if left}
                 <tr>
                   <td class="gone" colspan="8">
-                    <Removed drain={newsShows} onputback={() => putBack(r.id)} onend={() => (gone = gone.filter((g) => g.row.id !== r.id))} />
+                    {#if left.act}
+                      <Removed
+                        plain
+                        what={actSaid(left.act)}
+                        drain={newsShows}
+                        onputback={() => undoLife(r.id)}
+                        onend={() => (gone = gone.filter((g) => g.row.id !== r.id))}
+                      />
+                    {:else}
+                      <Removed drain={newsShows} onputback={() => putBack(r.id)} onend={() => (gone = gone.filter((g) => g.row.id !== r.id))} />
+                    {/if}
                   </td>
                 </tr>
               {:else}
+                {@const stands = standing(r)}
+                {@const life = lifeAct(r)}
                 <tr>
                   <td class="name" title={r.page ? undefined : r.address}>
                     {#if r.page}<button class="link" title={`${r.page}. Opens in the browser`} onclick={() => openSource(r)}>{r.name}</button
                       >{:else}<span class="selectable">{r.name}</span>{/if}
                   </td>
                   <td class="muted">{r.kind}</td>
-                  <td class="health {tone[r.health]}" title={r.why || undefined}><span class="dot {tone[r.health] || 'ok'}"></span>{r.says}</td>
+                  <td class="health {stands.tone}" title={r.why || (stands.words !== r.says ? stands.words : undefined)}
+                    ><span class="dot {stands.tone || 'ok'}"></span><span class="words">{stands.words}</span></td
+                  >
                   <td class="muted num">{lastCollected(r.checked, now)}</td>
                   <td class="n num">{r.items}</td>
                   <td class="n num">{r.in_briefs}</td>
@@ -239,7 +293,22 @@
                       title={r.note ? "Your note on this source. A click opens it" : "Write or say a note on this source"}
                       onclick={() => (noted = noted === r.id ? null : r.id)}>Note</button
                     >
-                    <button class="quiet danger bin" title="Remove the source. Collections leave it out" aria-label="Remove {r.name}" onclick={() => remove(r)}>
+                    {#if life}
+                      <button
+                        class="replies"
+                        class:shown={life.act !== "pause"}
+                        title={life.title}
+                        aria-label="{life.label} {r.name}"
+                        onclick={() => live(r, life.act)}>{life.label}</button
+                      >
+                    {/if}
+                    <button
+                      class="quiet danger bin"
+                      class:shown={r.state === "suggested" || r.costly}
+                      title={r.state === "suggested" ? "Remove the suggestion. It is not suggested again" : "Remove the source. Collections leave it out"}
+                      aria-label="Remove {r.name}"
+                      onclick={() => remove(r)}
+                    >
                       <Icon name="trash" />
                     </button>
                     </div>
@@ -406,6 +475,17 @@
     max-width: 320px;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  /* Why the app suggested a source can run long, so it ends in an
+     ellipsis rather than push the row's buttons out of the table, and
+     its title says all of it. */
+  .health .words {
+    display: inline-block;
+    max-width: 300px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: top;
   }
 
   .health .dot {

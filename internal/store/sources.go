@@ -198,11 +198,11 @@ func (s Source) Due() bool {
 	return s.State == Active || s.State == Probation
 }
 
-// NeedsLook says Tim should look at the source at now: it failed, it is
-// empty, or it waits for a key or a budget. Sources lists it under
+// NeedsLook says Tim should look at the source at now: one collections
+// read failed, is empty, or waits for a key or a budget. Sources lists it under
 // Failing, and the source Today says failed is one of them.
 func (s Source) NeedsLook(now time.Time) bool {
-	if s.State == Suggested || s.State == Removed {
+	if !s.Due() {
 		return false
 	}
 	switch state, _, _ := s.HealthAt(now); state {
@@ -216,7 +216,7 @@ func (s Source) NeedsLook(now time.Time) bool {
 // top of Sources and the counts of its tabs.
 type Tally struct {
 	// Listed is every source Sources lists, Read the ones collections
-	// read or will read, that is all but the suggested ones.
+	// read, active or on probation, see Source.Due.
 	Listed, Read int
 	// Healthy, Failing, Empty and Waiting count the read sources by their
 	// health, Look the ones that need a look, see NeedsLook.
@@ -243,6 +243,8 @@ func (d *Data) Tally(now time.Time) Tally {
 		t.Listed++
 		if src.State == Suggested {
 			t.Suggested++
+		}
+		if !src.Due() {
 			continue
 		}
 		t.Read++

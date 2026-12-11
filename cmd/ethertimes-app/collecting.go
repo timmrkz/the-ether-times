@@ -10,6 +10,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"ethertimes/internal/collect"
+	"ethertimes/internal/discover"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -71,6 +72,9 @@ type collecting struct {
 	// editor is the work after a collection, made for each run, so it
 	// asks the model the settings name then. Nil does none.
 	editor func() *stories.Editor
+	// finder finds new sources after each collection, and moves the
+	// sources on by their yield, see internal/discover. Nil finds none.
+	finder *discover.Finder
 	// changed is told when that work changed the stories.
 	changed func()
 	// again asks for the work after a collection once more when the
@@ -209,6 +213,50 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 		end = *last
 	}
 	c.edit(ctx, &end)
+	// New sources are looked for after a collection, not after the work
+	// an act on Today asks for again, and not when that work was stopped.
+	if collecting && !end.Stopped {
+		c.find(ctx)
+	}
+}
+
+// StageFind is the work after a collection that finds new sources, see
+// internal/discover, as Collect says it.
+const StageFind = "find"
+
+// find finds new sources and moves the sources on by their yield, after
+// the stories, since the judge needs none of it. What it did goes in the
+// app's log, and on Sources. A stop ends the sites it asks, and what it
+// found is kept.
+func (c *collecting) find(ctx context.Context) {
+	if c.finder == nil {
+		return
+	}
+	started := time.Now()
+	c.stage(StageFind, 0, 0)
+	res, err := c.finder.Find(ctx, func(p discover.Progress) { c.stage(StageFind, p.Done, p.Total) })
+	for _, m := range res.Moved {
+		theLog.line(zerolog.InfoLevel, "sources").Int64("source", m.After.ID).Str("kind", string(m.After.Kind)).Str("address", m.After.Address).
+			Str("from", string(m.Before.State)).Str("to", string(m.After.State)).Str("why", m.After.Why).Msg("a source moved on by its yield")
+	}
+	for _, src := range res.Suggested {
+		theLog.line(zerolog.InfoLevel, "sources").Int64("source", src.ID).Str("kind", string(src.Kind)).Str("address", src.Address).
+			Str("why", src.Why).Msg("a source was suggested")
+	}
+	if err != nil {
+		theLog.line(zerolog.ErrorLevel, "sources").Err(err).Msg("new sources could not be found")
+	}
+	theLog.line(zerolog.InfoLevel, "sources").Int("suggested", len(res.Suggested)).Int("moved", len(res.Moved)).Int("asked", res.Asked).
+		Int("unread", res.Unread).Int64("ms", time.Since(started).Milliseconds()).Msg("finding new sources ended")
+}
+
+// stage says the work after a collection is at stage, done of total.
+func (c *collecting) stage(stage string, done, total int) {
+	c.mu.Lock()
+	c.state.Stage, c.state.StageDone, c.state.StageTotal = stage, done, total
+	st := c.state
+	c.mu.Unlock()
+	c.tell(st)
 }
 
 // collect is one collection, and how it ended.

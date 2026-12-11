@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { SourceRow, SourcesPage } from "./api";
-import { counts, dollars, lastCollected, shown, stats } from "./sources";
+import { actSaid, counts, dollars, lastCollected, lifeAct, shown, standing, stats } from "./sources";
 
 const row = (r: Partial<SourceRow>): SourceRow => ({
   id: 1,
@@ -20,6 +20,8 @@ const row = (r: Partial<SourceRow>): SourceRow => ({
   cost: 0,
   page: "",
   note: "",
+  life: "",
+  costly: false,
   ...r,
 });
 
@@ -74,7 +76,45 @@ describe("Sources", () => {
     expect(stats(page)).toEqual([
       { label: "Cost this month", value: "$13.40", sub: "of $50 · about $46 by month's end" },
       { label: "Healthy", value: "1 of 2", sub: "1 failing · 0 empty" },
-      { label: "Suggested", value: "0", sub: "to accept or dismiss" },
+      { label: "Suggested", value: "0", sub: "to add or remove" },
     ]);
+  });
+
+  // Suggested lists what the app found and the paid sources it suggests
+  // removing, which stay in All as well.
+  test("lists the costly sources under Suggested", () => {
+    const rows = [row({ id: 1 }), row({ id: 2, costly: true, life: "Costs $3.20 this month, in no brief in 30 days" }), row({ id: 3, state: "suggested" })];
+    expect(shown(rows, "suggested", "").map((r) => r.id)).toEqual([2, 3]);
+    expect(shown(rows, "all", "").map((r) => r.id)).toEqual([1, 2, 3]);
+  });
+
+  // A source read says its health, on probation with its days left
+  // beside it. One not read says where it is in its life, muted, and a
+  // costly one why it might go, as a warning.
+  test("says where a source stands", () => {
+    expect(standing(row({ health: "bad", says: "Failed 1 of last 4" }))).toEqual({ tone: "err", words: "Failed 1 of last 4" });
+    expect(standing(row({ state: "probation", says: "OK", life: "On probation, 12 days left" }))).toEqual({ tone: "", words: "OK · On probation, 12 days left" });
+    expect(standing(row({ state: "suggested", health: "new", says: "Not collected yet", life: "Linked from 2 stories in briefs" }))).toEqual({
+      tone: "off",
+      words: "Linked from 2 stories in briefs",
+    });
+    expect(standing(row({ state: "retired", life: "Retired. In no brief in its 30 days on probation" })).words).toBe("Retired. In no brief in its 30 days on probation");
+    expect(standing(row({ state: "paused", life: "Paused", health: "bad", says: "Failed 3 of last 10" }))).toEqual({ tone: "off", words: "Paused" });
+    expect(standing(row({ costly: true, life: "Costs $3.20 this month, in no brief in 30 days" }))).toEqual({
+      tone: "warn",
+      words: "Costs $3.20 this month, in no brief in 30 days",
+    });
+  });
+
+  // Each state offers the one act that moves it on, and Add and Bring
+  // back say what they did in the row's place.
+  test("offers the act that moves a source on", () => {
+    expect(lifeAct(row({ state: "suggested" }))?.label).toBe("Add");
+    expect(lifeAct(row({ state: "active" }))?.label).toBe("Pause");
+    expect(lifeAct(row({ state: "probation" }))?.label).toBe("Pause");
+    expect(lifeAct(row({ state: "paused" }))?.label).toBe("Resume");
+    expect(lifeAct(row({ state: "retired" }))?.label).toBe("Bring back");
+    expect(lifeAct(row({ state: "removed" }))).toBeNull();
+    expect(actSaid("accept")).toBe("Added, on probation for 30 days");
   });
 });

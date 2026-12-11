@@ -10,8 +10,10 @@ import (
 	"time"
 
 	"ethertimes/internal/collect"
+	"ethertimes/internal/discover"
 	"ethertimes/internal/sources"
 	istore "ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // held is a source that reads only once let: it says when it is asked,
@@ -285,5 +287,55 @@ func TestTheAppCollectsAtStartOnlyAnHourAfterTheLast(t *testing.T) {
 	ended(t, s, idle)
 	if got := s.Collection(); got.Last == nil || got.Last.Found != 1 {
 		t.Fatalf("the collection at start ended as %+v", got.Last)
+	}
+}
+
+// After a collection the app looks for new sources and moves the sources
+// on by their yield, and Collect says so while it does: a forum on
+// probation for a month that reached no brief is retired. The work an act
+// on Today asks for again finds nothing, so a key on Today never asks a
+// site anything.
+func TestACollectionEndsByFindingSources(t *testing.T) {
+	h := held{asked: make(chan struct{}, 1), let: make(chan struct{})}
+	close(h.let)
+	s, heard, mu, idle := collectingWith(t, h)
+	month := 31 * 24 * time.Hour
+	err := s.store.data.Update(func(d *istore.Data) error {
+		// A forum, which the collection here has no reader for.
+		d.Sources = append(d.Sources, &istore.Source{ID: d.NewID(), Kind: istore.KindForum, Address: "https://quiet.example.org",
+			State: istore.Probation, Added: s.store.data.Now().Add(-month), Since: s.store.data.Now().Add(-month)})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.collecting.finder = &discover.Finder{Store: s.store.data, Kinds: s.collecting.collector.Kinds}
+	s.Collect()
+	ended(t, s, idle)
+	state := func() istore.SourceState {
+		var st istore.SourceState
+		s.store.data.Read(func(d *istore.Data) { st = d.Sources[1].State })
+		return st
+	}
+	if got := state(); got != istore.Retired {
+		t.Fatalf("the quiet forum is %s, want retired", got)
+	}
+	mu.Lock()
+	found := slices.ContainsFunc(*heard, func(c Collecting) bool { return c.Running && c.Stage == StageFind })
+	mu.Unlock()
+	if !found {
+		t.Error("Collect never said it was finding sources")
+	}
+
+	// Brought back by hand, the work after an act leaves it as it is.
+	_ = s.store.data.Update(func(d *istore.Data) error {
+		d.Sources[1].State, d.Sources[1].Since = istore.Probation, s.store.data.Now().Add(-month)
+		return nil
+	})
+	s.collecting.editor = func() *stories.Editor { return &stories.Editor{Store: s.store.data} }
+	s.collecting.redo()
+	ended(t, s, idle)
+	if got := state(); got != istore.Probation {
+		t.Errorf("the work after an act moved the forum to %s", got)
 	}
 }

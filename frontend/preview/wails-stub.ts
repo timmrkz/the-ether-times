@@ -204,7 +204,12 @@ const srcRow = (id: number, name: string, kind: string, health: string, says: st
   cost,
   note: "",
   page: kind === "Search" ? "" : kind === "X" ? `https://x.com/${name.slice(1)}` : `https://${name.includes(".") ? name : `github.com/${name}`}`,
+  life: "",
+  costly: false,
 });
+// A source in another state of its life, see the spec's Finding new
+// sources: suggested with why, on probation, retired or paused.
+const srcLife = (r: ReturnType<typeof srcRow>, state: string, life: string) => ({ ...r, state, life });
 // Where links open: two Chrome profiles, none chosen yet, the way a Mac
 // with more than one profile starts.
 let linksWhere = {
@@ -236,18 +241,29 @@ const srcRows = location.search.includes("nosources")
       srcRow(9, "Farcaster ethereum channel", "Farcaster", "good", "OK", 480, 1, -1),
       srcRow(10, "@example_defi", "X", "good", "OK", 345, 0, 1_730_000),
       srcRow(11, "example-client.dev/blog", "Feed", "warn", "Empty for 14 days", 0, 0, -1),
+      srcLife(srcRow(12, "blog.example-client.dev", "Feed", "new", "Not collected yet", 0, 0, -1), "suggested", "Linked from 2 stories in briefs"),
+      srcLife(srcRow(13, "@example_researcher", "X", "new", "Not collected yet", 0, 0, 0), "suggested", "Named 4 times this week by accounts you follow"),
+      srcLife(srcRow(14, "example/node", "GitHub", "good", "OK", 6, 1, -1), "probation", "On probation, 12 days left"),
+      srcLife(srcRow(15, "forum.example-dao.org", "Forum", "good", "OK", 0, 0, -1), "retired", "Retired. In no brief in its 30 days on probation"),
+      srcLife(srcRow(16, "@example_paused", "X", "good", "OK", 12, 0, 40_000), "paused", "Paused"),
     ];
+// The account that costs the most and was in no brief is suggested for
+// removal.
+if (srcRows[9]) Object.assign(srcRows[9], { costly: true, life: "Costs $1.73 this month, in no brief in 30 days" });
+// The last act on each source's life, for Undo, as Go reads it from the
+// log.
+const srcActs = new Map<number, { state: string; life: string }>();
 const srcRemoved = new Map<number, { row: (typeof srcRows)[number]; at: number }>();
 const sourcesNow = () => ({
   spent: 13_400_000,
   budget: 50_000_000,
   on_course: 46_000_000,
-  read: srcRows.length,
-  healthy: srcRows.filter((r) => r.health === "good").length,
+  read: srcRows.filter((r) => r.state === "active" || r.state === "probation").length,
+  healthy: srcRows.filter((r) => (r.state === "active" || r.state === "probation") && r.health === "good").length,
   failing: srcRows.filter((r) => r.health === "bad").length,
   empty: srcRows.filter((r) => r.health === "warn").length,
   look: srcRows.filter((r) => r.look).length,
-  suggested: 0,
+  suggested: srcRows.filter((r) => r.state === "suggested" || r.costly).length,
   sources: srcRows.map((r) => ({ ...r })),
 });
 const colListeners = new Set<(ev: unknown) => void>();
@@ -872,6 +888,26 @@ const Answers = {
         const r = srcRows.find((o) => o.id === args[0]);
         if (!r || r.replies === null) throw new Error(`there is no account ${args[0]}`);
         r.replies = Boolean(args[1]);
+        return null;
+      }
+      case "AcceptSource":
+      case "PauseSource":
+      case "ResumeSource":
+      case "BringBackSource": {
+        const r = srcRows.find((o) => o.id === args[0]);
+        const to = { AcceptSource: ["suggested", "probation"], PauseSource: ["", "paused"], ResumeSource: ["paused", "active"], BringBackSource: ["retired", "probation"] }[method as string]!;
+        if (!r || (to[0] && r.state !== to[0]) || (!to[0] && r.state !== "active" && r.state !== "probation")) throw new Error(`the source ${args[0]} cannot be moved so`);
+        srcActs.set(r.id, { state: r.state, life: r.life });
+        r.state = to[1];
+        r.life = to[1] === "probation" ? "On probation, 30 days left" : to[1] === "paused" ? "Paused" : "";
+        return null;
+      }
+      case "UndoSource": {
+        const r = srcRows.find((o) => o.id === args[0]);
+        const was = srcActs.get(args[0] as number);
+        if (!r || !was) throw new Error("there is nothing to undo on this source");
+        srcActs.delete(r.id);
+        Object.assign(r, was);
         return null;
       }
       case "PutBackSource": {
