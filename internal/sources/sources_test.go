@@ -228,6 +228,35 @@ func FuzzPlainHTML(f *testing.F) {
 	})
 }
 
+func TestPlainMarkdown(t *testing.T) {
+	readme := "<p align=\"center\"><img src=\"logo.svg\"></p>\n\n" +
+		"# zk-wallet\n\n" +
+		"[![CI](https://img.shields.io/ci.svg)](https://github.com/x/y/actions) ![stars](https://img.shields.io/s.svg)\n\n" +
+		"A **wallet** that proves _who_ you are with [EIP-7702](https://eips.ethereum.org/EIPS/eip-7702), not a `seed`.\n\n" +
+		"```sh\nnpm install zk-wallet\n```\n\n" +
+		"## Why\n\n- [x] Passkeys\n- Session keys &amp; limits\n1. Read [the spec][spec]\n\n" +
+		"| a | b |\n|---|---|\n\n---\n\n[spec]: https://example.org/spec\n"
+	want := "zk-wallet A wallet that proves _who_ you are with EIP-7702, not a seed. Why Passkeys Session keys & limits Read [the spec][spec] a b"
+	if got := PlainMarkdown(readme, 500); got != want {
+		t.Errorf("PlainMarkdown =\n%q\nwant\n%q", got, want)
+	}
+	if got := PlainMarkdown("~~~\nnot closed\n", 50); got != "" {
+		t.Errorf("a code block never closed = %q, want nothing", got)
+	}
+	if got := PlainMarkdown(strings.Repeat("word ", 100), 10); got != "word word…" {
+		t.Errorf("a long text = %q, want it cut", got)
+	}
+}
+
+func FuzzPlainMarkdown(f *testing.F) {
+	f.Add("# Title\n[![b](i)](l) **bold** [x](y)\n```\ncode\n```", 50)
+	f.Add("<p>a</p>\n> - [ ] 1) <b", 5)
+	f.Add("\xff[\x00](", -1)
+	f.Fuzz(func(t *testing.T, s string, most int) {
+		oneLine(t, PlainMarkdown(s, most), most)
+	})
+}
+
 // BenchmarkPlainHTML reads a document of many scripts, the input that
 // once took time growing with the square of its length.
 func BenchmarkPlainHTML(b *testing.B) {

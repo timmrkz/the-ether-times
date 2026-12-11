@@ -132,8 +132,19 @@ func SimulationAsk(order []store.Story, lens Lens, brief, decisions string, leas
 	for i, s := range order {
 		fmt.Fprintf(&user, "%d. %s [%s, %d]", i+1, cut(s.Headline, 160), s.Section, s.Score)
 		if len(s.Items) > 0 {
-			if it, ok := items[s.Items[0]]; ok && it.Text != "" && oneLine(it.Text) != oneLine(s.Headline) {
-				user.WriteString(" " + cut(it.Text, simulationLine))
+			if it, ok := items[s.Items[0]]; ok {
+				line := ""
+				if it.Text != "" && oneLine(it.Text) != oneLine(s.Headline) {
+					line = oneLine(it.Text)
+				}
+				// A post that is little more than a link is read by the
+				// page it links to.
+				if pages := pagesOf(it); len(pages) > 0 {
+					line = strings.TrimSpace(line + " (links to: " + oneLine(pages[0].Title) + ")")
+				}
+				if line != "" {
+					user.WriteString(" " + cut(line, simulationLine))
+				}
 			}
 		}
 		user.WriteString("\n")

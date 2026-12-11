@@ -220,7 +220,13 @@ func ParseCasts(doc []byte, after time.Time) ([]store.Item, error) {
 				DisplayName string `json:"display_name"`
 			} `json:"author"`
 			Embeds []struct {
-				URL string `json:"url"`
+				URL      string `json:"url"`
+				Metadata *struct {
+					HTML *struct {
+						Title       string `json:"ogTitle"`
+						Description string `json:"ogDescription"`
+					} `json:"html"`
+				} `json:"metadata"`
 			} `json:"embeds"`
 		} `json:"casts"`
 	}
@@ -240,9 +246,18 @@ func ParseCasts(doc []byte, after time.Time) ([]store.Item, error) {
 		}
 		text := sources.Plain(c.Text, sources.MaxText)
 		var links []string
+		var linked []store.Linked
 		for _, e := range c.Embeds {
-			if link, ok := sources.Page(nil, e.URL); ok && !slices.Contains(links, link) && len(links) < 10 {
-				links = append(links, link)
+			link, ok := sources.Page(nil, e.URL)
+			if !ok || slices.Contains(links, link) || len(links) == 10 {
+				continue
+			}
+			links = append(links, link)
+			// Neynar reads the page's head for its card.
+			if e.Metadata != nil && e.Metadata.HTML != nil {
+				if l, ok := sources.Said(link, e.Metadata.HTML.Title, e.Metadata.HTML.Description); ok {
+					linked = append(linked, l)
+				}
 			}
 		}
 		if text == "" && len(links) == 0 {
@@ -256,6 +271,7 @@ func ParseCasts(doc []byte, after time.Time) ([]store.Item, error) {
 			URL:    Web + "/" + name + "/" + h[:10],
 			Text:   text,
 			Links:  links,
+			Linked: linked,
 			Kind:   "cast",
 		})
 	}

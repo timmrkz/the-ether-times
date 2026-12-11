@@ -1,5 +1,5 @@
 {"data":[
-{"id":"1866000000000000003","text":"Fork-ready release is out. Upgrade before the mainnet date. https://t.co/abc123","created_at":"2026-12-09T09:30:00.000Z","edit_history_tweet_ids":["1866000000000000003"],"entities":{"urls":[{"start":61,"end":84,"url":"https://t.co/abc123","expanded_url":"https://github.com/example/client/releases/tag/v2.4.0","display_url":"github.com/example/client/…"}]}},
+{"id":"1866000000000000003","text":"Fork-ready release is out. Upgrade before the mainnet date. https://t.co/abc123","created_at":"2026-12-09T09:30:00.000Z","edit_history_tweet_ids":["1866000000000000003"],"entities":{"urls":[{"start":61,"end":84,"url":"https://t.co/abc123","expanded_url":"https://bit.ly/client-v240","display_url":"bit.ly/client-v240","unwound_url":"https://github.com/example/client/releases/tag/v2.4.0?utm_source=x","status":200,"title":"Release v2.4.0 · example/client","description":"Fork-ready release &amp; mainnet date."}]}},
 {"id":"1866000000000000002","text":"A long post that X cut short…","created_at":"2026-12-08T18:00:00.000Z","note_tweet":{"text":"A long post that X cut short in its text field, and whose whole words are in note_tweet. It explains the fork's timeline in detail."}},
 {"id":"1866000000000000001","text":"   ","created_at":"2026-12-08T10:00:00.000Z"}
 ],

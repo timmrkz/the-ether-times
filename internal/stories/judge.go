@@ -209,6 +209,30 @@ const (
 	judgeItemWords = 600
 )
 
+// linkedWords is the most letters of the first page an item links to
+// that the judge reads, and linkedPages how many pages of one item it
+// reads at all, the rest only by their titles.
+const (
+	linkedWords = 500
+	linkedPages = 3
+)
+
+// pagesOf is what an item's links lead to, as the model reads it: those
+// a kind read behind the link first, since they say the most, then what
+// the item's source said beside a link, at most linkedPages, and none
+// without a title. See docs/decisions/2026-12-11-what-a-link-leads-to.md.
+func pagesOf(it store.Item) []store.Linked {
+	var out []store.Linked
+	for _, followed := range []bool{true, false} {
+		for _, l := range it.Linked {
+			if l.Followed == followed && oneLine(l.Title) != "" && len(out) < linkedPages {
+				out = append(out, l)
+			}
+		}
+	}
+	return out
+}
+
 // Source is a source as the judge names it: its name, and the user's
 // note on it, which says what it is worth to the brief.
 type Source struct {
@@ -217,11 +241,12 @@ type Source struct {
 }
 
 // storyText is a story as the model reads it: its items, oldest first,
-// each with where it came from, and below them what the user noted on
-// those sources.
+// each with where it came from and what its links lead to, and below
+// them what the user noted on those sources.
 func storyText(s store.Story, items map[string]store.Item, names map[int64]Source) string {
 	var b strings.Builder
 	var noted []int64
+	told := map[string]bool{}
 	for i, id := range s.Items {
 		if i == judgeItems {
 			fmt.Fprintf(&b, "and %d more items\n", len(s.Items)-judgeItems)
@@ -249,6 +274,19 @@ func storyText(s store.Story, items map[string]store.Item, names map[int64]Sourc
 		}
 		if it.Text != "" {
 			b.WriteString(" " + cut(it.Text, judgeItemWords))
+		}
+		for i, l := range pagesOf(it) {
+			// A page several items of the story link to is read once,
+			// with the first of them.
+			if i == 0 && !told[l.URL] {
+				b.WriteString(" The page it links to: " + cut(l.Title, 200))
+				if l.Text != "" {
+					b.WriteString(". " + cut(l.Text, linkedWords))
+				}
+			} else {
+				b.WriteString(" It links to: " + cut(l.Title, 200))
+			}
+			told[l.URL] = true
 		}
 		b.WriteString("\n")
 	}

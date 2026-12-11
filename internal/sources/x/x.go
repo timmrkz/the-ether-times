@@ -248,6 +248,9 @@ func ParsePosts(doc []byte, name string, most int) (items []store.Item, newest s
 			Entities *struct {
 				URLs []struct {
 					ExpandedURL string `json:"expanded_url"`
+					UnwoundURL  string `json:"unwound_url"`
+					Title       string `json:"title"`
+					Description string `json:"description"`
 				} `json:"urls"`
 			} `json:"entities"`
 		} `json:"data"`
@@ -281,10 +284,21 @@ func ParsePosts(doc []byte, name string, most int) (items []store.Item, newest s
 			continue
 		}
 		var links []string
+		var linked []store.Linked
 		if d.Entities != nil {
 			for _, u := range d.Entities.URLs {
-				if link, ok := sources.Page(nil, u.ExpandedURL); ok && !slices.Contains(links, link) && len(links) < 10 {
-					links = append(links, link)
+				// The unwound address is where a shortener really leads,
+				// when X followed it.
+				link, ok := sources.Page(nil, u.UnwoundURL)
+				if !ok {
+					link, ok = sources.Page(nil, u.ExpandedURL)
+				}
+				if !ok || slices.Contains(links, link) || len(links) == 10 {
+					continue
+				}
+				links = append(links, link)
+				if l, ok := sources.Said(link, u.Title, u.Description); ok {
+					linked = append(linked, l)
 				}
 			}
 		}
@@ -295,6 +309,7 @@ func ParsePosts(doc []byte, name string, most int) (items []store.Item, newest s
 			URL:    "https://x.com/" + name + "/status/" + d.ID,
 			Text:   text,
 			Links:  links,
+			Linked: linked,
 			Kind:   "post",
 		})
 	}

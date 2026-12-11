@@ -4,7 +4,8 @@
 // pull requests of ethereum/pm, ethereum/EIPs and ethereum/ERCs, which
 // bring the notes and the EIPs and ERCs. Tim names what to read by the
 // page he would read it on: a repository or its releases, its issues or
-// its pull requests.
+// its pull requests. It also follows a link to GitHub, or to an EIP or an
+// ERC, that an item of any source holds, see follow.go.
 package github
 
 import (
