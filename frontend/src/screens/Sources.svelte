@@ -49,11 +49,12 @@
   let gone = $state<{ row: SourceRow; at: number }[]>([]);
 
   // A ticket on every read, so an answer older than one already shown is
-  // dropped, see the interface skill.
+  // dropped, see the interface skill. It gives the read, so Undo can wait
+  // for the page that holds the row before the row stops showing Removed.
   let asked = 0;
-  function load() {
+  function load(): Promise<void> {
     const ticket = ++asked;
-    api
+    return api
       .sources()
       .then((p) => {
         if (ticket !== asked) return;
@@ -98,9 +99,13 @@
       .finally(() => (adding = false));
   }
 
+  // The page is read again once Go has answered, so the row is gone from
+  // it by the time the row stops offering itself back. It was not, and
+  // the row came back from the page read before, to be removed a second
+  // time, which Go refused, as Tim found on 11 December 2026.
   function remove(row: SourceRow) {
     gone = [...gone, { row, at: rows.indexOf(row) }];
-    api.removeSource(row.id).catch((e) => {
+    api.removeSource(row.id).finally(load).catch((e) => {
       gone = gone.filter((g) => g.row.id !== row.id);
       problem = errorText(e);
     });
