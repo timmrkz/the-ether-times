@@ -162,8 +162,8 @@ try {
   await press("k");
   await openIs(first[0]);
 
-  say("D moves the story down, Z takes it back, Shift Z does it again");
-  await press("d");
+  say("Shift J moves the story down, Z takes it back, Shift Z does it again");
+  await press("Shift+J");
   await briefIs([first[1], first[0], first[2]]);
   await press("z");
   await briefIs(first);
@@ -172,10 +172,10 @@ try {
   await press("z");
   await briefIs(first);
 
-  say("U moves the second story up, and Undo in the Edit menu takes it back");
+  say("Shift K moves the second story up, and Undo in the Edit menu takes it back");
   await press("j");
   await openIs(first[1]);
-  await press("u");
+  await press("Shift+K");
   await briefIs([first[1], first[0], first[2]]);
   await menu("undo");
   await briefIs(first);
@@ -479,6 +479,36 @@ try {
   await press("r");
   await until(() => document.querySelectorAll(".pane .card").length === 2);
   expect(await page.evaluate(() => !document.querySelector(".pane .asked")), "the redraft says what was asked over the cards");
+
+  say("A key chosen in Settings is the one Today hears: Note on O, N then does nothing, and its arrow gives N back");
+  const drafted = await open();
+  await page.mouse.move(4, 120);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.mouse.move(700, 300);
+  await page.getByRole("button", { name: "Note: N" }).click();
+  await until(() => document.querySelector(".says .muted")?.textContent === "Note waits for its new key. Esc keeps N.");
+  await press("o");
+  await page.getByRole("button", { name: "Note: O" }).waitFor();
+  await page.mouse.move(4, 120);
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await page.mouse.move(700, 300);
+  await openIs(drafted);
+  await press("n");
+  expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label") !== "Note"), "N still puts the keyboard in the note");
+  await press("o");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
+  await page.keyboard.press("Escape");
+  await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
+  await page.mouse.move(4, 120);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.mouse.move(700, 300);
+  await page.getByRole("button", { name: "Note back to N" }).click();
+  await page.getByRole("button", { name: "Note: N" }).waitFor();
+  expect(await page.evaluate(() => window.__calls.filter((c) => c.name === "SetShortcuts").length === 2), "the keys were not kept twice, once chosen and once given back");
+  await page.mouse.move(4, 120);
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await page.mouse.move(700, 300);
+  await openIs(drafted);
 
   say("Escape puts the story away");
   await page.locator(".today .list").click({ position: { x: 10, y: 60 } });
