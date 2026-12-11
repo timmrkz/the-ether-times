@@ -9,11 +9,12 @@
   // offered again: the button then says how far it went, see
   // internal/publish, which sends nothing twice.
   //
-  // Beside it, a kept choice of who the button sends to, as Tim asked on
-  // 11 December 2026: Test sends the brief to the test tag in Kit only,
-  // at once and as often as he likes, a sent brief as it went, and
-  // Everyone is Publish. The choice stays between runs, see
-  // lib/preview.svelte.ts.
+  // It is one split button, as GitHub's merge button is, which Tim asked
+  // for on 11 December 2026: its arrow half picks what the button does,
+  // and the pick is kept between runs, see lib/preview.svelte.ts. Send a
+  // test sends the email to the test tag in Kit only, at once and as
+  // often as he likes, exactly the email Send now would send, a sent
+  // brief as it went. Publish sends to every subscriber and asks first.
   import Pick from "./Pick.svelte";
   import Confirm from "./Confirm.svelte";
   import Rule from "./Rule.svelte";
@@ -58,53 +59,56 @@
     preview.tested ? `Test sent at ${preview.tested.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "",
   );
   const aims = [
-    { value: "test", label: "Test", detail: "the test tag" },
-    { value: "all", label: "Everyone", detail: "asks first" },
+    { value: "test", label: "Send a test", detail: "to the test tag" },
+    { value: "all", label: "Publish", detail: "to everyone, asks first" },
   ];
   const checks = $derived(failing(asking));
 </script>
 
-{#if testing}
-  {#if tested}<span class="went">{tested}</span>{/if}
-{:else if gone && t?.brief}
-  <!-- Sent, the brief stays on Today, read only, and Publish gives way
-       to how it went out, Sent and its time, as Tim picked on 11
-       December 2026, and its page on Kit once Kit gives it, as Briefs
-       links it, see review.Today's Went. -->
-  <span class="went">{wentWords(step, t.sent_at, now())}</span>
+{#if testing && tested}
+  <span class="went">{tested}</span>
 {/if}
-<Pick
-  value={preview.to}
-  options={aims}
-  onpick={(v) => preview.aim(v === "all" ? "all" : "test")}
-  label="Send to"
-  align="right"
-  fit
-  disabled={!t?.brief}
-  title="Who the button beside sends the brief to: Test, the test tag in Kit only, as often as you like, or Everyone, every subscriber, which asks first. The choice is kept"
-/>
-{#if testing}
-  <button
-    class="primary"
-    disabled={preview.testing || !t?.brief}
-    title={gone
-      ? "Send the email as it went out to the test tag in Kit only, again, not to the subscribers. The tag is in Settings"
-      : "Send the brief as it is now to the test tag in Kit only, not to the subscribers. The tag is in Settings"}
-    onclick={() => preview.test()}>{preview.testing ? "Sending a test" : "Send a test"}<Rule on={preview.testing} /></button
-  >
-{:else if gone && t?.brief}
-  {#if link}
+<span class="split">
+  {#if testing}
     <button
-      title="Open the brief on Kit's page of past briefs, in the browser"
-      onclick={() => api.openBriefLink(t.brief).catch((e) => toasts.say("today", errorText(e), { report: true }))}>On the web</button
+      class="primary"
+      disabled={preview.testing || !t?.brief}
+      title={gone
+        ? "Send the email as it went out to the test tag in Kit only, again, not to the subscribers. The tag is in Settings"
+        : "Send the email as Send now would send it to the test tag in Kit only, not to the subscribers. The tag is in Settings"}
+      onclick={() => preview.test()}>{preview.testing ? "Sending a test" : "Send a test"}<Rule on={preview.testing} /></button
+    >
+  {:else if gone && t?.brief}
+    <!-- Sent, the brief stays on Today, read only, and Publish gives way
+         to how it went out, Sent and its time, as Tim picked on 11
+         December 2026, see review.Today's Went. -->
+    <button disabled title="The brief went out, see Briefs">{wentWords(step, t.sent_at, now())}</button>
+  {:else}
+    <button
+      class="primary"
+      disabled={busy || !t?.brief || (t?.in_brief.length ?? 0) === 0}
+      title="Send the brief to every subscriber through Kit, now or at the send time. It asks first"
+      onclick={ask}>{publishWords(step, link, busy)}<Rule on={busy} /></button
     >
   {/if}
-{:else}
+  <Pick
+    value={preview.to}
+    options={aims}
+    onpick={(v) => preview.aim(v === "all" ? "all" : "test")}
+    label="What the button does"
+    face="icon"
+    icon="more"
+    split={!testing && gone ? "plain" : "ink"}
+    align="right"
+    disabled={!t?.brief}
+    title="Pick what the button does: Send a test, to the test tag in Kit only, or Publish, to every subscriber. The pick is kept"
+  />
+</span>
+{#if !testing && gone && link}
+  <!-- Its page on Kit once Kit gives it, as Briefs links it. -->
   <button
-    class="primary"
-    disabled={busy || gone || !t?.brief || (t?.in_brief.length ?? 0) === 0}
-    title={gone ? "The brief went out, see Briefs" : "Send the brief to every subscriber through Kit, now or at the send time. It asks first"}
-    onclick={ask}>{publishWords(step, link, busy)}<Rule on={busy} /></button
+    title="Open the brief on Kit's page of past briefs, in the browser"
+    onclick={() => api.openBriefLink(t!.brief).catch((e) => toasts.say("today", errorText(e), { report: true }))}>On the web</button
   >
 {/if}
 
@@ -155,6 +159,17 @@
     font-size: var(--size-s);
     color: var(--muted);
     white-space: nowrap;
+  }
+
+  /* The two halves of the split button meet with no corners between
+     them, the arrow's side in Pick.svelte. */
+  .split {
+    display: flex;
+  }
+
+  .split > button {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
   }
 
   /* One line for each story. A long headline is cut short with an

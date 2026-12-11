@@ -11,6 +11,7 @@
   import X from "@lucide/svelte/icons/x";
   import ChevronsUpDown from "@lucide/svelte/icons/chevrons-up-down";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import Check from "@lucide/svelte/icons/check";
   import Copy from "@lucide/svelte/icons/copy";
@@ -45,6 +46,9 @@
     back: Undo2,
     pick: ChevronsUpDown,
     chevron: ChevronRight,
+    // The other half of a split button, which opens what the button may
+    // do instead, as GitHub's merge button does.
+    more: ChevronDown,
     warn: TriangleAlert,
     check: Check,
     copy: Copy,

@@ -13,7 +13,7 @@ export type SendTo = "test" | "all";
 const TO_KEY = "send-to";
 
 // A choice never made is a test: nothing reaches a subscriber until
-// Everyone is picked, and that still asks first.
+// Publish is picked, and that still asks first.
 function readTo(): SendTo {
   try {
     return localStorage.getItem(TO_KEY) === "all" ? "all" : "test";
@@ -29,7 +29,7 @@ class PreviewState {
   testing = $state(false);
   publishing = $state(false);
   tested = $state<Date | null>(null);
-  // Who the button by Preview sends to, kept between runs of the app:
+  // What the split button by Preview does, kept between runs of the app:
   // test, the test tag in Kit only, as often as Tim likes, or all, every
   // subscriber, which asks first. Tim asked for a kept choice so he can
   // test the brief again and again, 11 December 2026. It is a view
