@@ -180,8 +180,8 @@ func TestABlurbOfDashesIsNoRule(t *testing.T) {
 	}
 }
 
-// The preview text names the two headlines after the first and how
-// many more there are.
+// The preview text names the headline after the first and how many more
+// there are, in one short line.
 func TestThePreviewTextNamesTheNextHeadlines(t *testing.T) {
 	t.Parallel()
 	brief := func(heads ...string) Brief {
@@ -198,8 +198,8 @@ func TestThePreviewTextNamesTheNextHeadlines(t *testing.T) {
 		{nil, ""},
 		{[]string{"Lead"}, ""},
 		{[]string{"Lead", "Fees fall"}, "Also: Fees fall"},
-		{[]string{"Lead", "Fees fall", "A fork date"}, "Also: Fees fall and A fork date"},
-		{[]string{"Lead", "Fees fall", "A fork  date", "Four", "Five"}, "Also: Fees fall, A fork date, and 2 more"},
+		{[]string{"Lead", "Fees  fall", "A fork date"}, "Also: Fees fall and 1 more"},
+		{[]string{"Lead", "Fees fall", "A fork date", "Four", "Five"}, "Also: Fees fall and 3 more"},
 	} {
 		if got := Preview(brief(c.heads...)); got != c.want {
 			t.Errorf("Preview of %q = %q, want %q", c.heads, got, c.want)

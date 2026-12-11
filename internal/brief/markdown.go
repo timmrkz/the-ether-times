@@ -54,9 +54,7 @@ func Markdown(b Brief) string {
 func Email(b Brief) string {
 	var out strings.Builder
 	if p := Preview(b); p != "" {
-		// The run of joiners after it keeps a mail app from filling the
-		// rest of the line with the email's first words.
-		out.WriteString(`<div style="display:none;max-height:0;overflow:hidden;mso-hide:all">` + html.EscapeString(p) + strings.Repeat("&#847;&zwnj;&nbsp;", 60) + "</div>\n")
+		out.WriteString(`<div style="display:none;max-height:0;overflow:hidden;mso-hide:all">` + html.EscapeString(p) + previewPad + "</div>\n")
 	}
 	// A table of one cell, as Outlook on Windows knows no max-width.
 	out.WriteString(column)
@@ -69,26 +67,28 @@ func Email(b Brief) string {
 // most, the width email is read at everywhere, and centred.
 const column = `<table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;margin:0 auto"><tr><td>` + "\n"
 
-// Preview is the email's preview text: the second and third headlines
-// and how many more there are, so what shows under the subject, the
-// first headline, is news and not the name again. Empty for a brief of
-// one story.
+// previewPad follows the preview text: characters a reader cannot see,
+// enough of them to fill what an inbox or a notification shows, so it
+// shows the preview text alone and not the email's first lines after it.
+// Tim's notification ran on into the heading, the date and the lead
+// story again, 11 December 2026. Each kind is one some mail app keeps
+// where it drops another.
+var previewPad = strings.Repeat("&#847;&zwnj;&nbsp;&#8199;&shy;", 150)
+
+// Preview is the email's preview text: the second headline and how many
+// more stories there are, so what shows under the subject, the first
+// headline, is news and not the name again, in one short line. Tim found
+// two headlines and a count too busy in his notification, 11 December
+// 2026. Empty for a brief of one story.
 func Preview(b Brief) string {
 	all := b.Stories()
-	if len(all) < 2 {
+	switch {
+	case len(all) < 2:
 		return ""
+	case len(all) == 2:
+		return "Also: " + oneLine(all[1].Headline)
 	}
-	next := []string{oneLine(all[1].Headline)}
-	if len(all) > 2 {
-		next = append(next, oneLine(all[2].Headline))
-	}
-	switch more := len(all) - 3; {
-	case more > 0:
-		return fmt.Sprintf("Also: %s, %s, and %d more", next[0], next[1], more)
-	case len(next) == 2:
-		return "Also: " + next[0] + " and " + next[1]
-	}
-	return "Also: " + next[0]
+	return fmt.Sprintf("Also: %s and %d more", oneLine(all[1].Headline), len(all)-2)
 }
 
 // escape is text written so Markdown reads it as text: every character
