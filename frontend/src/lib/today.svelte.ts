@@ -3,18 +3,20 @@
 // open in the pane, see lib/today.ts.
 
 import { api, errorText, onPreview, onToday, type StoryView, type Today } from "./api";
-import { after, groupOf, rowOf } from "./today";
+import { after, groupOf, rowOf, type Group } from "./today";
 import { toasts } from "./toast.svelte";
 
-export type Act = "accept" | "reject" | "up" | "down";
+export type Act = "accept" | "reject" | "undecide" | "reopen" | "up" | "down";
 
 class TodayState {
   now = $state<Today | null>(null);
   // The story open in the pane, and what the pane shows of it.
   open = $state<string | null>(null);
   story = $state<StoryView | null>(null);
-  // Whether Rejected is unfolded.
-  leftOpen = $state(false);
+  // The list shown, under its tab, and what the search over the lists
+  // holds, see lib/today.ts.
+  tab = $state<Group>("brief");
+  query = $state("");
   // Whether the pane shows the preview of the email in place of a story,
   // see Preview.svelte.
   previewing = $state(false);
@@ -100,10 +102,20 @@ class TodayState {
     if (!before || !rowOf(before, id)) return;
     try {
       await this.notes;
-      const t = await (what === "accept" ? api.accept(id) : what === "reject" ? api.reject(id) : api.move(id, what === "up" ? -1 : 1));
+      const t = await (what === "up" || what === "down" ? api.move(id, what === "up" ? -1 : 1) : api[what](id));
       const from = groupOf(before, id);
       if (from && from !== groupOf(t, id) && this.open === id) this.show(after(before, t, id));
       this.take(t);
+    } catch (e) {
+      toasts.say("today", errorText(e), { report: true });
+    }
+  }
+
+  // setMain chooses the item a story's headline links to.
+  async setMain(id: string, item: string) {
+    try {
+      await this.notes;
+      this.take(await api.setMain(id, item));
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
     }

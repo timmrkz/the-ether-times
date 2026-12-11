@@ -86,6 +86,9 @@ type mark struct {
 	// The brief's own title and opening line as Tim typed them, for an
 	// act on the brief as a whole.
 	Title *string `json:"title,omitempty"`
+	// Main is the item the headline links to, chosen by hand, "" for
+	// the one brief.Main picks.
+	Main *string `json:"main,omitempty"`
 }
 
 // editMark is Tim's own wording of a story, D, nil for none, and the
@@ -156,6 +159,9 @@ func apply(b *store.Brief, id string, m mark) error {
 	}
 	if m.Note != nil {
 		s.Note = *m.Note
+	}
+	if m.Main != nil {
+		s.Main = *m.Main
 	}
 	if m.At != nil {
 		b.Order = slices.DeleteFunc(b.Order, func(o string) bool { return o == id })
@@ -260,6 +266,41 @@ func (r *Review) Accept(brief, id string) error {
 	})
 }
 
+// Undecide puts the story in Undecided, out of the brief, as a drag onto
+// Undecided's tab does, whatever the votes say of it.
+func (r *Review) Undecide(brief, id string) error {
+	return r.settle(brief, id, store.ActUndecide, store.StateUndecided)
+}
+
+// Reopen takes back what was decided of the story, a Done or a Reject
+// pressed again: it goes where the votes put it.
+func (r *Review) Reopen(brief, id string) error {
+	return r.settle(brief, id, store.ActReopen, "")
+}
+
+// settle gives the story the state, logged as act.
+func (r *Review) settle(brief, id, act, state string) error {
+	return r.act(brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
+		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
+		s.State = state
+		stories.Order(b)
+		return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil
+	})
+}
+
+// SetMain chooses the item the story's headline links to, one of its
+// own items on the web.
+func (r *Review) SetMain(brief, id, item string) error {
+	return r.act(brief, id, ptr(store.ActMain), func(b *store.Brief, s *store.Story) (mark, mark, error) {
+		if !slices.Contains(s.Items, item) {
+			return mark{}, mark{}, fmt.Errorf("%s is not an item of this story", item)
+		}
+		before := mark{Main: ptr(s.Main)}
+		s.Main = item
+		return before, mark{Main: ptr(s.Main)}, nil
+	})
+}
+
 // Reject leaves the story out of the brief.
 func (r *Review) Reject(brief, id string) error {
 	return r.act(brief, id, ptr(store.ActReject), func(b *store.Brief, s *store.Story) (mark, mark, error) {
@@ -270,9 +311,8 @@ func (r *Review) Reject(brief, id string) error {
 	})
 }
 
-// Move moves a story of the brief up, by -1, or down, by 1, past the next
-// story of its own section, since the brief runs its sections in order.
-// A story at the edge of its section stays.
+// Move moves a story of the brief up, by -1, or down, by 1, past the
+// next story. A story at the edge of the brief stays.
 func (r *Review) Move(brief, id string, by int) error {
 	if by != -1 && by != 1 {
 		return fmt.Errorf("a story moves by one, not %d", by)
@@ -288,10 +328,6 @@ func (r *Review) Move(brief, id string, by int) error {
 		at := slices.Index(shown, id)
 		next := at + by
 		if next < 0 || next >= len(shown) {
-			return mark{At: ptr(from)}, mark{At: ptr(from)}, nil
-		}
-		other, _ := story(b, shown[next])
-		if other.Section != s.Section {
 			return mark{At: ptr(from)}, mark{At: ptr(from)}, nil
 		}
 		to := place(b, shown[next])
@@ -391,7 +427,8 @@ func noteLogged(done []store.Decision, id string) string {
 // isAct says the line is an act of the review, which Undo takes back.
 func isAct(act string) bool {
 	switch act {
-	case store.ActAccept, store.ActReject, store.ActPullIn, store.ActMove, store.ActNote, store.ActVariant, store.ActHandEdit, store.ActRedraft:
+	case store.ActAccept, store.ActReject, store.ActPullIn, store.ActUndecide, store.ActReopen, store.ActMain,
+		store.ActMove, store.ActNote, store.ActVariant, store.ActHandEdit, store.ActRedraft:
 		return true
 	}
 	return false

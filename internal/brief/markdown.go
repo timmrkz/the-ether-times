@@ -1,6 +1,7 @@
 package brief
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -20,8 +21,10 @@ import (
 // as Markdown. The footer is Tim's own Markdown, links and all.
 func Markdown(b Brief) string {
 	var m strings.Builder
-	fmt.Fprintf(&m, "# %s\n\n", Name)
-	fmt.Fprintf(&m, "No. %d · %s\n\n", b.Number, escape(b.Date))
+	fmt.Fprintf(&m, "# %s\n\n", escape(cmp.Or(b.Masthead, Name)))
+	if b.Dateline != "" {
+		m.WriteString(escape(b.Dateline) + "\n\n")
+	}
 	for _, s := range b.Sections {
 		for _, e := range s.Entries {
 			if len(e.Links) > 0 {

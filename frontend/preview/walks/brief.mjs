@@ -60,9 +60,9 @@ try {
 
   say("Collect, on Sources, fills the brief up from the close calls by their votes, drafts its stories, and the bar says how long the brief takes to read");
   await collect();
-  await until(() => document.querySelectorAll(".today .group.brief .row .secs").length === 5);
+  await until(() => document.querySelectorAll(".today .rows .row[data-drafted=\"true\"]").length === 5);
   expect(
-    await page.evaluate(() => [...document.querySelectorAll(".today .group.brief .row")].some((r) => r.textContent.includes("Close call"))),
+    await page.evaluate(() => [...document.querySelectorAll(".today .rows .row")].some((r) => r.textContent.includes("Close call"))),
     "no close call filled the brief up",
   );
   await until(() => /^\d+ s of 90 s$/.test(document.querySelector(".today .meter")?.textContent.trim() ?? ""));
@@ -71,7 +71,7 @@ try {
   await page.locator(".today .list .bar").click({ position: { x: 4, y: 4 } });
   await press("p");
   await until(() => document.querySelector(".pane iframe.email")?.srcdoc.includes("The Ether Times"));
-  const headlines = await page.evaluate(() => [...document.querySelectorAll(".today .group.brief .row .headline")].map((h) => h.textContent));
+  const headlines = await page.evaluate(() => [...document.querySelectorAll(".today .rows .row .headline")].map((h) => h.textContent));
   const html = await email();
   for (const h of headlines) expect(html.includes(h), `the email has no ${h}`);
   expect(!html.includes("seconds to read"), "the email says its reading time");

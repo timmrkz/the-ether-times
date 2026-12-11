@@ -34,7 +34,7 @@ func InBrief(s store.Story) bool {
 // Vote counts the simulations of b that picked from the pool fp: each
 // story's votes, its support by lens, its average rank, its section by
 // the most picks and its default, and puts what the votes newly picked
-// at the end of the brief's order, by section and rank. What is in the
+// at the end of the brief's order, by rank. What is in the
 // order stays where Tim put it, and what is in it no more goes. A story
 // out of the pool is left out. When fewer than least stories are in the
 // brief, the open ones fill it up to least, the most votes first, then
@@ -129,7 +129,7 @@ func fill(b *store.Brief, least int) {
 
 // Order keeps the brief's order to the stories in the brief: what is in
 // it stays where it is, what is in it no more goes, and what newly is
-// goes at the end, by section and then by its rank.
+// goes at the end, by its rank.
 func Order(b *store.Brief) {
 	byID := map[string]*store.Story{}
 	for i := range b.Stories {
@@ -150,7 +150,7 @@ func Order(b *store.Brief) {
 		}
 	}
 	slices.SortStableFunc(fresh, func(a, b *store.Story) int {
-		return cmp.Or(cmp.Compare(SectionAt(a.Section), SectionAt(b.Section)), cmp.Compare(rankOf(a), rankOf(b)))
+		return cmp.Compare(rankOf(a), rankOf(b))
 	})
 	for _, s := range fresh {
 		order = append(order, s.ID)

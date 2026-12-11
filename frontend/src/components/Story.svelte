@@ -8,18 +8,21 @@
   import Drafts from "./Drafts.svelte";
   import Icon from "./Icon.svelte";
   import Note from "./Note.svelte";
+  import Pick from "./Pick.svelte";
   import Rule from "./Rule.svelte";
 
   // The story chosen on Today, in the pane beside the list, see the
   // spec's Story and the mockup's story pane. Its head is level with the
   // bar over the list and works the same way: the status on the left,
-  // and Remove or Add, Draft or Redraft and the cross on the right. Under
-  // it the sources, each a link, as the email links them, then the drafts
-  // as cards, or the headline of a story with none, which links to its
-  // source, the note with Dictate in its corner, which Redraft takes as
-  // what to change, and what was done with the story before. Tim wanted
-  // the sources as links rather than a list in the head, 11 December
-  // 2026. What the judge said
+  // and Reject, Draft, Done and the cross on the right, in the order Tim
+  // gave on the mockup, 11 December 2026. Reject and Done stay pressed
+  // for a story Tim decided, and pressed again leave it to the votes.
+  // Under the head the sources: the main one, which the headline links
+  // to, in the email too, picked from a list, and the others each a
+  // link. Then the drafts as cards, or the headline of a story with none,
+  // which links to its main source, the note with Dictate in its corner,
+  // which Draft takes as what to change, and what was done with the
+  // story before. What the judge said
   // of a story is not shown: it is the model's reason for a score, and
   // the user read it as a blurb, 10 December 2026.
   //
@@ -45,6 +48,9 @@
   // in the browser, read by the Go side from the brief, never from here,
   // see OpenItem.
   const items = $derived(sourceNames(story?.items ?? []));
+  // The line of the sources, which the list to pick the main one from
+  // hangs under, as wide as the pane's text, see Pick's under.
+  let line = $state<HTMLElement>();
   function openItem(n: number) {
     api.openItem(id, n).catch((e) => toasts.say("today", errorText(e), { report: true }));
   }
@@ -80,19 +86,29 @@
   <span class="status">{story?.status ?? row?.status ?? ""}</span>
   {#if row}
     <button
-      onclick={() => today.act(inBrief ? "reject" : "accept", id)}
-      title={inBrief ? "Reject this story: it goes to the top of Rejected. X does the same, and Z undoes it" : "Add this story to the brief. A does the same, and Z undoes it"}
-      >{inBrief ? "Reject" : "Add"}</button
+      class:on={row.rejected}
+      aria-pressed={row.rejected}
+      onclick={() => today.act(row.rejected ? "reopen" : "reject", id)}
+      title={row.rejected
+        ? "Rejected by you. Press again to leave it to the editors' votes. Z undoes it too"
+        : "Reject this story: it goes to the top of Rejected. X does the same, and Z undoes it"}>Reject</button
     >
-  {/if}
-  {#if row}
     <button
       disabled={redrafting}
       onclick={redraft}
       title={cards.length > 0
         ? "Ask the language model for new drafts, doing what the note says. R does the same, and Z undoes it"
         : "Ask the language model to draft this story, doing what the note says, in the brief or not. R does the same"}
-      >{redrafting ? (cards.length > 0 ? "Redrafting" : "Drafting") : cards.length > 0 ? "Redraft" : "Draft"}<Rule on={redrafting} /></button
+      >{redrafting ? "Drafting" : "Draft"}<Rule on={redrafting} /></button
+    >
+    <button
+      class="done"
+      class:on={row.accepted}
+      aria-pressed={row.accepted}
+      onclick={() => today.act(row.accepted ? "reopen" : "accept", id)}
+      title={row.accepted
+        ? "Done: in the brief by your hand. Press again to leave it to the editors' votes. Z undoes it too"
+        : "Done: take this story into the brief, by your hand. A does the same, and Z undoes it"}><Icon name="check" size={14} />Done</button
     >
   {/if}
   <button class="quiet close" aria-label="Close" title="Close the story. Escape does the same" onclick={() => today.close()}>
@@ -101,8 +117,25 @@
 </div>
 <div class="body">
   {#if items.length > 0}
-    <p class="sources">
-      {#each items as it (it.n)}<button class="link" title={`${it.title}. Opens in the browser`} onclick={() => openItem(it.n)}>{it.name}</button
+    <p class="sources" bind:this={line}>
+      {#if items.length > 1}
+        <span class="main">
+          <Pick
+            label="The source the headline links to"
+            title="The source the headline links to, in the email too. Pick another of the story's sources"
+            value={story?.items[0]?.id ?? ""}
+            options={(story?.items ?? []).map((it, n) => ({ value: it.id, label: items[n].name, detail: it.kind }))}
+            onpick={(item) => today.setMain(id, item)}
+            fit
+            private
+            under={line}
+          />
+        </span>
+      {/if}
+      {#each items.length > 1 ? items.slice(1) : items as it (it.n)}<button
+          class="link"
+          title={`${it.title}. Opens in the browser`}
+          onclick={() => openItem(it.n)}>{it.name}</button
         >{/each}
     </p>
   {/if}
@@ -127,7 +160,7 @@
   <Note
     bind:this={note}
     value={story ? story.note : null}
-    placeholder="Note. Say or type why, or what to change: Redraft uses it, and the judge learns from it"
+    placeholder="Note. Say or type why, or what to change: Draft uses it, and the judge learns from it"
     save={(text) => api.note(id, text)}
     done={() => api.noteDone(id)}
     {track}
@@ -165,6 +198,12 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .done {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
   }
 
   .close {
@@ -206,8 +245,18 @@
      story in the email. */
   .sources {
     margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 0;
     font-size: var(--size-s);
     line-height: 17px;
+  }
+
+  /* The main source, a list to pick another from, then the rest. */
+  .main {
+    display: inline-flex;
+    margin-right: var(--gap);
   }
 
   .sources .link + .link::before {

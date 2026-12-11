@@ -24,6 +24,7 @@
   import { newsShows } from "../lib/removed";
   import { counts, dollars, lastCollected, shown, stats, type Tab } from "../lib/sources";
   import { sourcesShow } from "../lib/sources.svelte";
+  import Tabs from "../components/Tabs.svelte";
   import { toasts } from "../lib/toast.svelte";
 
   let page = $state<SourcesPage | null>(null);
@@ -136,15 +137,9 @@
 
 <section class="page" aria-label="Sources">
   <div class="bar">
-    <div class="switch" role="group" aria-label="Show">
-      {#each names as [tab, name] (tab)}
-        <button
-          class:on={sourcesShow.tab === tab}
-          aria-pressed={sourcesShow.tab === tab}
-          onclick={() => (sourcesShow.tab = tab)}>{name} <span class="count num">{tabs[tab]}</span></button
-        >
-      {/each}
-    </div>
+    <span class="tabs">
+      <Tabs tabs={names.map(([value, label]) => ({ value, label, count: tabs[value] }))} value={sourcesShow.tab} onpick={(t) => (sourcesShow.tab = t)} />
+    </span>
     <span class="grow"></span>
     <span class="field" class:wrong={!!problem}>
       <SearchField
@@ -287,38 +282,10 @@
 
   /* All, Suggested and Failing, one of them on: the mockup's switch, its
      three parts sharing a well as tall as a control. */
-  .switch {
+  .tabs {
     flex: none;
     display: flex;
-    gap: 2px;
-    padding: 3px;
     width: 340px;
-    box-sizing: border-box;
-    border-radius: var(--radius-m);
-    background: var(--ink-1);
-  }
-
-  .switch button {
-    flex: 1;
-    height: calc(var(--control-h) - 6px);
-    border: 0;
-    border-radius: 5px;
-    background: transparent;
-    color: var(--muted);
-    font-size: var(--size-s);
-    font-weight: 500;
-  }
-
-  .switch button.on {
-    background: var(--ink-2);
-    color: var(--text);
-    font-weight: 600;
-    box-shadow: 0 0 0 var(--line-w) var(--line);
-  }
-
-  .count {
-    color: var(--faint);
-    font-weight: 500;
   }
 
   .field {

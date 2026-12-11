@@ -21,10 +21,10 @@ import (
 
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
-	"ethertimes/internal/stories"
 )
 
-// Name is the newsletter's name, its masthead.
+// Name is the newsletter's name, as Kit's broadcasts are marked with it.
+// The masthead the email shows is a setting, MastheadSetting.
 const Name = "The Ether Times"
 
 // The settings the brief reads.
@@ -33,6 +33,12 @@ const (
 	SecondsSetting = "reading_seconds"
 	// FooterSetting is the line at the foot of every brief.
 	FooterSetting = "footer"
+	// SubjectSetting, MastheadSetting and DatelineSetting are the
+	// email's subject, its name at the top and the line under it, each
+	// with the words in braces filled in, see fill.
+	SubjectSetting  = "subject"
+	MastheadSetting = "masthead"
+	DatelineSetting = "dateline"
 )
 
 // WordsAMinute is how fast a reader reads, as the mockups count it.
@@ -76,6 +82,8 @@ type Brief struct {
 	Title    string    `json:"title"`
 	Number   int       `json:"number"`
 	Date     string    `json:"date"`
+	Masthead string    `json:"masthead"`
+	Dateline string    `json:"dateline"`
 	Sections []Section `json:"sections"`
 	Footer   string    `json:"footer"`
 	Seconds  int       `json:"seconds"`
@@ -99,6 +107,9 @@ type Issue struct {
 	Day    time.Time
 	Footer string
 	Cap    int
+	// Subject, Masthead and Dateline are the settings of the same
+	// names, the words in braces not yet filled in.
+	Subject, Masthead, Dateline string
 	// Sources are the sources by ID, for the credits.
 	Sources map[int64]store.Source
 }
@@ -107,6 +118,8 @@ type Issue struct {
 // order the brief runs them, each with its wording and links.
 func Of(b *store.Brief, is Issue) Brief {
 	out := Brief{Number: is.Number, Date: is.Day.Format("2 January 2006"), Footer: strings.TrimSpace(is.Footer), Cap: is.Cap, Sections: []Section{}}
+	out.Masthead = cmp.Or(oneLine(fill(is.Masthead, out, "")), Name)
+	out.Dateline = oneLine(fill(is.Dateline, out, ""))
 	items := map[string]store.Item{}
 	for _, it := range b.Items {
 		items[it.ID] = it
@@ -126,56 +139,64 @@ func Of(b *store.Brief, is Issue) Brief {
 		}
 		e.Seconds = Seconds(store.Draft{Headline: e.Headline, Blurb: e.Blurb})
 		out.Seconds += e.Seconds
-		name := cmp.Or(stories.SectionName(s.Section), "Other")
-		if n := len(out.Sections); n == 0 || out.Sections[n-1].Name != name {
-			out.Sections = append(out.Sections, Section{Name: name})
+		// One section with no name: the brief runs in the order it was
+		// put in, and the email names no sections, as the user asked on
+		// 11 December 2026.
+		if len(out.Sections) == 0 {
+			out.Sections = append(out.Sections, Section{})
 		}
-		last := &out.Sections[len(out.Sections)-1]
-		last.Entries = append(last.Entries, e)
+		out.Sections[0].Entries = append(out.Sections[0].Entries, e)
 	}
-	out.Title = Title(b, out)
+	out.Title = Title(b, out, is.Subject)
 	return out
 }
 
-// InOrder is the stories of the brief in the order it runs them: its
-// sections in their order, and within each the brief's order.
-func InOrder(b *store.Brief) []string {
-	section := map[string]string{}
-	for _, s := range b.Stories {
-		section[s.ID] = s.Section
-	}
-	out := slices.Clone(b.Order)
-	slices.SortStableFunc(out, func(x, y string) int {
-		return cmp.Compare(stories.SectionAt(section[x]), stories.SectionAt(section[y]))
-	})
-	return out
-}
+// InOrder is the stories of the brief in the order it runs them, the
+// brief's order as it was put.
+func InOrder(b *store.Brief) []string { return slices.Clone(b.Order) }
 
-// Title is the brief's title: Tim's own, or the number, the day and the
-// top story, as the spec has it, The Ether Times #12 · 9 December: Glamsterdam
-// gets a devnet date.
-func Title(b *store.Brief, out Brief) string {
+// Title is the brief's title, the email's subject: the one typed on
+// Preview for this brief, or else the subject of Settings filled in, as
+// the spec has it, The Ether Times #12 · 9 December: Glamsterdam gets a
+// devnet date.
+func Title(b *store.Brief, out Brief, subject string) string {
 	if t := strings.TrimSpace(b.Title); t != "" {
 		return t
 	}
+	first := ""
+	if all := out.Stories(); len(all) > 0 {
+		first = all[0].Headline
+	}
+	t := oneLine(fill(cmp.Or(subject, store.DefaultSubject), out, first))
+	// A subject whose headline was the last word ends in a colon on a
+	// brief with no story yet.
+	return strings.TrimRight(t, ": ")
+}
+
+// fill is a setting's words with {number}, {date}, {day} and
+// {headline} filled in from the brief. Any other braces stay as typed.
+func fill(text string, out Brief, headline string) string {
 	day := out.Date
 	if i := strings.LastIndexByte(day, ' '); i > 0 {
 		day = day[:i]
 	}
-	t := fmt.Sprintf("%s #%d · %s", Name, out.Number, day)
-	if all := out.Stories(); len(all) > 0 {
-		t += ": " + all[0].Headline
-	}
-	return t
+	return strings.NewReplacer("{number}", fmt.Sprint(out.Number), "{date}", out.Date, "{day}", day, "{headline}", headline).Replace(text)
 }
 
-// Links is the links of a story: each item's page, the first item first,
-// each once, at most LinksMost, credited by the author's handle for a
-// post or a cast, else by the source's name, else by the site.
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// Links is the links of a story: each item's page, its main item first,
+// the one its headline links to, see Main, then the rest in the story's
+// order, each once, at most LinksMost, credited by the author's handle
+// for a post or a cast, else by the source's name, else by the site.
 func Links(s *store.Story, items map[string]store.Item, srcs map[int64]store.Source) []Link {
 	out := []Link{}
 	seen := map[string]bool{}
-	for _, id := range s.Items {
+	ids := s.Items
+	if main := Main(s, items); main != "" {
+		ids = append([]string{main}, slices.DeleteFunc(slices.Clone(s.Items), func(id string) bool { return id == main })...)
+	}
+	for _, id := range ids {
 		it, ok := items[id]
 		if !ok || seen[it.URL] || !web(it.URL) {
 			continue
@@ -187,6 +208,42 @@ func Links(s *store.Story, items map[string]store.Item, srcs map[int64]store.Sou
 		}
 	}
 	return out
+}
+
+// Main is the item a story's headline links to: the one chosen by hand,
+// Story.Main, while the story still has it, or else the original before
+// what was said of it: a release, an issue, a forum topic or an article
+// before a post or a cast about it, and the earliest of a kind. Empty
+// for a story with no item on the web.
+func Main(s *store.Story, items map[string]store.Item) string {
+	if it, ok := items[s.Main]; ok && slices.Contains(s.Items, s.Main) && web(it.URL) {
+		return s.Main
+	}
+	best := ""
+	for _, id := range s.Items {
+		it, ok := items[id]
+		if !ok || !web(it.URL) {
+			continue
+		}
+		if b, ok := items[best]; best == "" || !ok || cmp.Or(cmp.Compare(kindRank(it.Kind), kindRank(b.Kind)), it.At.Compare(b.At)) < 0 {
+			best = id
+		}
+	}
+	return best
+}
+
+// kindRank is how near a kind of item is to the news itself: the thing
+// that happened before the article on it, and that before a post.
+func kindRank(kind string) int {
+	switch kind {
+	case "release", "issue":
+		return 0
+	case "topic":
+		return 1
+	case "article":
+		return 2
+	}
+	return 3
 }
 
 // credit is who an item is credited to.
@@ -221,6 +278,7 @@ func IssueOf(st *store.Store, b *store.Brief) (Issue, error) {
 	is := Issue{Number: before + 1, Day: SendDay(st, b), Sources: map[int64]store.Source{}}
 	st.Read(func(d *store.Data) {
 		is.Footer, is.Cap = d.Text(FooterSetting), d.Int(SecondsSetting)
+		is.Subject, is.Masthead, is.Dateline = d.Text(SubjectSetting), d.Text(MastheadSetting), d.Text(DatelineSetting)
 		for _, s := range d.Sources {
 			is.Sources[s.ID] = *s
 		}

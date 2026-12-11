@@ -340,6 +340,12 @@ export const api = {
   story: (id: string) => call<StoryView>("Story", id),
   accept: (id: string) => call<Today>("Accept", id),
   reject: (id: string) => call<Today>("Reject", id),
+  // A story put in Undecided by hand, as a drop on its tab does, and a
+  // Done or a Reject taken back, so the votes place it again.
+  undecide: (id: string) => call<Today>("Undecide", id),
+  reopen: (id: string) => call<Today>("Reopen", id),
+  // The item a story's headline links to, in the pane and in the email.
+  setMain: (id: string, item: string) => call<Today>("SetMain", id, item),
   move: (id: string, by: number) => call<Today>("Move", id, by),
   place: (id: string, before: string) => call<Today>("Place", id, before),
   note: (id: string, text: string) => call<void>("Note", id, text),
@@ -807,6 +813,9 @@ export interface StoryRow {
   // Its reading time in seconds, and whether it has a draft yet.
   seconds: number;
   drafted: boolean;
+  // What the search over the list looks in: the headline, the titles,
+  // authors and sources of its items, and its draft.
+  find: string;
 }
 
 // One story as its pane shows it.
@@ -912,6 +921,10 @@ export interface Earlier {
 
 // One item a story was built from.
 export interface StoryItem {
+  // Names it for setMain, and main says the headline links to it. The
+  // main item comes first.
+  id: string;
+  main: boolean;
   source: string;
   kind: string;
   author: string;

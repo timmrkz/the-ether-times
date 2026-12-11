@@ -143,10 +143,16 @@
     reading_seconds: "Reading time, at most",
     blurb_words: "Blurb words, at most",
     kit_test_tag: "Test tag in Kit",
+    subject: "Subject",
+    masthead: "Name at the top",
+    dateline: "Line under the name",
     footer: "Footer",
   };
   const nameOf = (s: EditorSetting) => names[s.key] ?? s.key;
   const long = (s: EditorSetting) => s.key === "editorial_brief" || s.key === "house_style" || s.key === "lenses" || s.key === "footer";
+  // The parts of the newsletter that are one line, read whole under their
+  // names like the long ones, as the mockup's The email draws them.
+  const line = (s: EditorSetting) => s.key === "subject" || s.key === "masthead" || s.key === "dateline";
   const dollars = (micros: number) => `$${(micros / 1_000_000).toFixed(2)}`;
   const budgetSetting = (b: Budget) => settingOf(`${b.api}_monthly_budget_usd`);
 
@@ -448,7 +454,7 @@
           <h2>{g.head}</h2>
           <div class="card">
             {#each rows as s (s.key)}
-              <div class="item" class:tall={long(s)}>
+              <div class="item" class:tall={long(s) || line(s)}>
                 <div class="words">
                   <span class="head" title={s.description}>{nameOf(s)}</span>
                   {#if fieldError[s.key]}
@@ -456,7 +462,15 @@
                   {:else if s.key === "simulations" && sims && timingSays(sims.timing)}
                     <span class="small muted num">{timingSays(sims.timing)}</span>
                   {/if}
-                  {#if long(s)}
+                  {#if line(s)}
+                    <input
+                      class="line"
+                      type="text"
+                      value={s.value as string}
+                      aria-label={nameOf(s)}
+                      oninput={(e) => change(s, e.currentTarget.value)}
+                    />
+                  {:else if long(s)}
                     <textarea
                       rows="5"
                       value={s.value as string}
@@ -465,7 +479,7 @@
                     ></textarea>
                   {/if}
                 </div>
-                {#if !long(s)}
+                {#if !long(s) && !line(s)}
                   <input
                     class="num"
                     type={s.kind === "number" ? "number" : "text"}
@@ -818,6 +832,11 @@
      names, as wide as the card. */
   .item.tall .words {
     flex: 1;
+  }
+
+  .item input.line {
+    width: 100%;
+    margin-top: 6px;
   }
 
   textarea {

@@ -89,6 +89,10 @@ type Story struct {
 	HandEdit *Draft `json:"hand_edit,omitempty"`
 	EditOf   *int   `json:"edit_of,omitempty"`
 	Note     string `json:"note,omitempty"`
+	// Main is the item the story's headline links to, chosen by hand,
+	// empty for the one brief.Main picks: the original before posts
+	// about it.
+	Main string `json:"main,omitempty"`
 	// Covered is a story of a recent brief, Update one that came back
 	// with something new. Covers names the story it covers, as the
 	// brief's ID and the story's, brief/story.
@@ -105,6 +109,9 @@ const (
 	DefaultLeftOut = "left out"
 	StateAccept    = "accept"
 	StateReject    = "reject"
+	// StateUndecided is a story put in Undecided by hand, by a drag onto
+	// its tab, whatever the votes say of it.
+	StateUndecided = "undecided"
 )
 
 // Pick is one story a simulated editor picked, with its section and why.

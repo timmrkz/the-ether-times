@@ -84,10 +84,10 @@ func TestTodayGroupsTheStories(t *testing.T) {
 		store.Story{ID: "out", Default: store.DefaultLeftOut},
 		store.Story{ID: "old", Covered: true, Default: store.DefaultLeftOut})
 	td := today(t, r, brief)
-	if got := ids(td.InBrief); !slices.Equal(got, []string{"p1", "p2"}) {
-		t.Errorf("in the brief %v, want its sections in order", got)
+	if got := ids(td.InBrief); !slices.Equal(got, []string{"p2", "p1"}) {
+		t.Errorf("in the brief %v, want the order the votes put, whatever the sections", got)
 	}
-	if td.InBrief[0].Number != 1 || td.InBrief[0].Section != "Protocol" || td.InBrief[0].Status != "Protocol · Picked by 1 of 1 editors" {
+	if td.InBrief[0].Number != 1 || td.InBrief[0].Status != "Picked by 1 of 1 editors" {
 		t.Errorf("row %+v", td.InBrief[0])
 	}
 	if got := ids(td.Undecided); !slices.Equal(got, []string{"open"}) {
@@ -187,20 +187,24 @@ func TestEveryActIsUndoneAndDoneAgain(t *testing.T) {
 	}
 }
 
-// A story moves only within its section, which is where the brief runs
-// it, and an act that changes nothing is not logged.
-func TestAStoryMovesWithinItsSection(t *testing.T) {
+// A story moves past any other, whatever its section, a move at the
+// edge of the brief changes nothing, and an act that changes nothing is
+// not logged.
+func TestAStoryMovesPastAnyOther(t *testing.T) {
 	t.Parallel()
 	r, brief := briefOf(t, picked("a", "protocol"), picked("b", "security"))
 	before := len(acts(t, r))
-	if err := r.Move(brief, "a", 1); err != nil {
-		t.Fatal(err)
-	}
 	if err := r.Move(brief, "a", -1); err != nil {
 		t.Fatal(err)
 	}
 	if n := len(acts(t, r)); n != before {
-		t.Errorf("%d lines logged for moves that moved nothing", n-before)
+		t.Errorf("%d lines logged for a move that moved nothing", n-before)
+	}
+	if err := r.Move(brief, "a", 1); err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(today(t, r, brief).InBrief); !slices.Equal(got, []string{"b", "a"}) {
+		t.Errorf("after D the brief is %v", got)
 	}
 	if err := r.Move(brief, "a", 2); err == nil {
 		t.Error("a move by two")
@@ -519,5 +523,64 @@ func TestARejectedStoryGoesToTheTopOfRejected(t *testing.T) {
 	td := today(t, r, brief)
 	if got := ids(td.LeftOut); !slices.Equal(got, []string{"a", "z"}) || !slices.Contains(ids(td.InBrief), "b") {
 		t.Fatalf("after Z, Rejected lists %v and the brief %v", got, ids(td.InBrief))
+	}
+}
+
+// Done pressed again, or Reject, takes back what was decided, and the
+// story goes where the votes put it. A story dragged onto Undecided
+// stays there whatever the votes say. Each is undone by Z.
+func TestDecidedAndUndecidedByHand(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, picked("a", "protocol"), picked("b", "protocol"))
+	if err := r.Accept(brief, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if td := today(t, r, brief); !td.InBrief[0].Accepted {
+		t.Fatalf("a is not decided: %+v", td.InBrief[0])
+	}
+	if err := r.Reopen(brief, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if td := today(t, r, brief); td.InBrief[0].Accepted || !slices.Contains(ids(td.InBrief), "a") {
+		t.Fatalf("after Done again a is %+v", td.InBrief)
+	}
+	if err := r.Undecide(brief, "b"); err != nil {
+		t.Fatal(err)
+	}
+	td := today(t, r, brief)
+	if !slices.Equal(ids(td.Undecided), []string{"b"}) || slices.Contains(ids(td.InBrief), "b") {
+		t.Fatalf("b dragged to Undecided is in %v / %v", ids(td.InBrief), ids(td.Undecided))
+	}
+	if all := acts(t, r); all[len(all)-1].Act != store.ActUndecide || all[len(all)-2].Act != store.ActReopen {
+		t.Errorf("logged %+v", all)
+	}
+	if ok, err := r.Undo(brief); !ok || err != nil {
+		t.Fatalf("undo %v %v", ok, err)
+	}
+	if got := ids(today(t, r, brief).InBrief); !slices.Equal(got, []string{"a", "b"}) {
+		t.Errorf("Z put the brief back as %v", got)
+	}
+}
+
+// The main source is one of the story's own items, and Z takes it back.
+func TestTheMainSourceIsChosenFromTheStorysItems(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, picked("a", "protocol"))
+	if err := r.SetMain(brief, "a", "nope"); err == nil {
+		t.Fatal("an item of no story became the main source")
+	}
+	if err := r.SetMain(brief, "a", "i0"); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := r.Store.Brief(brief)
+	if s, _ := story(&b, "a"); s.Main != "i0" {
+		t.Fatalf("main %q", s.Main)
+	}
+	if ok, err := r.Undo(brief); !ok || err != nil {
+		t.Fatalf("undo %v %v", ok, err)
+	}
+	b, _ = r.Store.Brief(brief)
+	if s, _ := story(&b, "a"); s.Main != "" {
+		t.Fatalf("after Z main %q", s.Main)
 	}
 }

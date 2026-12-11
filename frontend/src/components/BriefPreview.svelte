@@ -121,7 +121,7 @@
       bind:this={title}
       aria-label="Subject"
       placeholder={p?.title ?? ""}
-      title="The subject of the email. Empty, it is the number, the date and the top story"
+      title="The subject of this newsletter, what readers see in their inbox. Empty, it is the Subject from Settings"
       spellcheck="true"
       oninput={changed}
       onblur={left}

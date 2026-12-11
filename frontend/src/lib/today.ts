@@ -3,14 +3,53 @@
 // page in them, so each is tested on its own. Today.svelte draws it.
 
 import type { StoryItem, StoryRow, Today } from "./api";
+import { matches } from "./match";
 
 export type Group = StoryRow["group"];
 
-// The rows the keys walk, in the order the list shows them: the brief,
-// then the undecided, then the rejected while that group is unfolded.
-export function walked(t: Today | null, leftOpen: boolean): StoryRow[] {
+// The lists of Today, one shown at a time under its tab, the way People
+// in Speaker Trail shows one list: the brief, the undecided and the
+// rejected. Tim chose the tabs on the mockup, 11 December 2026.
+export const TABS: [Group, string][] = [
+  ["brief", "Brief"],
+  ["undecided", "Undecided"],
+  ["left out", "Rejected"],
+];
+
+// The rows of one list, all of them.
+export function rowsIn(t: Today | null, tab: Group): StoryRow[] {
   if (!t) return [];
-  return [...t.in_brief, ...t.undecided, ...(leftOpen ? t.left_out : [])];
+  return tab === "brief" ? t.in_brief : tab === "undecided" ? t.undecided : t.left_out;
+}
+
+// Whether a story answers what was typed in the search: the whole of it
+// in what the story says, or else every word typed in one word of it, by
+// its letters in order, so rolup finds Rollup and lido v3 finds Lido v3
+// vaults. A word at a time, since a story says many words, and letters
+// picked out of a whole paragraph would find almost anything.
+export function found(r: StoryRow, typed: string): boolean {
+  const want = typed.trim().toLowerCase();
+  if (!want) return true;
+  const have = (r.find || r.headline).toLowerCase();
+  if (have.includes(want)) return true;
+  const words = have.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  return want.split(/\s+/).every((w) => words.some((h) => matches(h, w)));
+}
+
+// The rows the list shows and the keys walk: those of the tab chosen
+// that answer the search.
+export function walked(t: Today | null, tab: Group, typed = ""): StoryRow[] {
+  return rowsIn(t, tab).filter((r) => found(r, typed));
+}
+
+// How many stories each tab holds, or holds of what was searched for, so
+// the tabs say where the rest of what was found is.
+export function counts(t: Today | null, typed = ""): Record<Group, number> {
+  return {
+    brief: walked(t, "brief", typed).length,
+    undecided: walked(t, "undecided", typed).length,
+    "left out": walked(t, "left out", typed).length,
+  };
 }
 
 // The row of a story, wherever it is in Today.
@@ -84,29 +123,29 @@ export function after(before: Today, now: Today, id: string): string {
 }
 
 // dragged is the brief's rows while id is dragged to place to, in the
-// order they show meanwhile. A story stays in its own section, since the
-// brief runs its sections in their order, so it goes no further than the
-// first and the last row of it.
+// order they show meanwhile. The brief has no sections any more, so a
+// story goes anywhere in it.
 export function dragged(rows: StoryRow[], id: string, to: number): StoryRow[] {
   const from = rows.findIndex((r) => r.id === id);
   if (from < 0) return rows;
-  const section = rows[from].section;
-  const first = rows.findIndex((r) => r.section === section);
-  const last = rows.findLastIndex((r) => r.section === section);
-  const at = Math.max(first, Math.min(last, to));
   const out = rows.filter((r) => r.id !== id);
-  out.splice(at, 0, rows[from]);
+  out.splice(Math.max(0, Math.min(out.length, to)), 0, rows[from]);
   return out;
 }
 
 // dropBefore is the story id is placed before once let go of in order,
-// the next of its own section, or "" for the last of it: the brief keeps
-// its order whatever the sections, and sorts them in at the end, so the
-// last of a section is the last of the brief's order.
+// or "" for the last.
 export function dropBefore(order: StoryRow[], id: string): string {
   const at = order.findIndex((r) => r.id === id);
-  const next = order[at + 1];
-  return next && next.section === order[at].section ? next.id : "";
+  return order[at + 1]?.id ?? "";
+}
+
+// What a drop on a tab does to a story from another: Brief takes it in,
+// Undecided leaves it to be decided, Rejected rejects it. A drop on its
+// own tab does nothing.
+export function dropAct(from: Group, on: Group): "accept" | "undecide" | "reject" | null {
+  if (from === on) return null;
+  return on === "brief" ? "accept" : on === "undecided" ? "undecide" : "reject";
 }
 
 // The story pane takes a share of the window that Tim sets by dragging its
@@ -121,13 +160,13 @@ export function snapShare(v: number): number {
   return Math.round(Math.max(LEAST, Math.min(MOST, stepped)) * 100) / 100;
 }
 
-// The line under a row's headline: its section, and Update when it came
-// back with something new. Empty for a story not judged yet, which then
-// has no line.
+// The line under a row's headline: Update when the story came back with
+// something new, and Rejected by you for one rejected by hand rather than
+// by the votes. No section, which Tim did not want, 11 December 2026.
 export function meta(r: StoryRow): string {
   const parts = [];
-  if (r.section) parts.push(r.section);
   if (r.update) parts.push("Update");
+  if (r.rejected) parts.push("Rejected by you");
   return parts.join(" · ");
 }
 
@@ -135,11 +174,17 @@ export function meta(r: StoryRow): string {
 export function actWords(act: string): string {
   switch (act) {
     case "accept":
-      return "Taken in";
+      return "Done";
     case "reject":
       return "Rejected";
     case "pull_in":
       return "Pulled in from Rejected";
+    case "undecide":
+      return "Put in Undecided";
+    case "reopen":
+      return "Left to the editors";
+    case "main":
+      return "Chose the main source";
     case "move":
       return "Moved";
     case "note":

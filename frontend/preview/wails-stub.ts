@@ -300,8 +300,9 @@ type StubStory = {
   own: StubDraft | null;
   ownOf?: number;
   mine: boolean;
+  // The item the headline links to, by its place, see brief.Main.
+  main?: number;
 };
-const SECTIONS = ["Protocol", "Layer 2", "DeFi and apps", "Security", "Governance and ecosystem", "Dates"];
 const SIMS = 8;
 const stubStories: StubStory[] = location.search.includes("nostories")
   ? []
@@ -355,11 +356,16 @@ function stubRestore(snap: string) {
   stubOrder = v.order;
 }
 const stubGroup = (s: StubStory) =>
-  s.state === "accept" || (s.state === "" && s.votes / SIMS >= 0.7) ? "brief" : s.state === "reject" || s.votes / SIMS < 0.3 ? "left out" : "undecided";
+  s.state === "accept" || (s.state === "" && s.votes / SIMS >= 0.7)
+    ? "brief"
+    : s.state === "reject" || (s.state === "" && s.votes / SIMS < 0.3)
+      ? "left out"
+      : "undecided";
 // When each story was rejected by hand, in acts, for the order of Rejected.
 const stubRejectedAt = new Map<string, number>();
 let stubRejects = 0;
-const stubInOrder = () => [...stubOrder].sort((a, b) => SECTIONS.indexOf(stubById(a).section) - SECTIONS.indexOf(stubById(b).section));
+// The brief in Tim's order, with no sections, as review.InOrder.
+const stubInOrder = () => [...stubOrder];
 const stubById = (id: string) => {
   const s = stubStories.find((o) => o.id === id);
   if (!s) throw new Error(`there is no story ${id}`);
@@ -377,12 +383,30 @@ function stubRow(s: StubStory) {
     number,
     update: !!s.update,
     covered: false,
-    status: `${s.section} · Picked by ${s.votes} of ${SIMS} editors${s.update ? " · Update" : ""}`,
+    status: `Picked by ${s.votes} of ${SIMS} editors${s.update ? " · Update" : ""}`,
     accepted: s.state === "accept",
     rejected: s.state === "reject",
     seconds: chosen ? stubWords(chosen) : 0,
     drafted: !!chosen,
+    find: [chosen?.headline ?? s.headline, s.headline, ...stubItems(s).flatMap((it) => [it.title, it.source]), chosen?.blurb ?? ""].join(" · "),
   };
+}
+// A story's items, the main one first, as review.Story lists them.
+function stubItems(s: StubStory) {
+  const items = Array.from({ length: s.sources }, (_, i) => ({
+    id: `${s.id}-i${i}`,
+    main: false,
+    source: ["ethresear.ch", "@example_client", "EF blog", "ethereum/pm"][i % 4],
+    kind: ["topic", "post", "article", "release"][i % 4],
+    author: "example",
+    at: at630(),
+    url: `https://example.org/${s.id}/${i}`,
+    title: `${s.headline}, as source ${i + 1} put it`,
+    text: "",
+  }));
+  const main = s.main ?? 0;
+  const first = items.splice(main, 1)[0];
+  return first ? [{ ...first, main: true }, ...items] : items;
 }
 // As review.Cards: Tim's words stand on the card of the draft they were
 // typed into.
@@ -476,12 +500,10 @@ function stubStep(from: string[], to: string[]) {
   return t;
 }
 function stubMove(id: string, by: number) {
-  const s = stubById(id);
   const order = stubInOrder();
-  const same = order.filter((o) => stubById(o).section === s.section);
-  const at = same.indexOf(id);
-  if (at < 0) throw new Error("only a story in the brief moves");
-  const other = same[at + by];
+  const at = order.indexOf(id);
+  if (at < 0) return;
+  const other = order[at + by];
   if (!other) return;
   const i = stubOrder.indexOf(id);
   const j = stubOrder.indexOf(other);
@@ -624,15 +646,7 @@ const Answers = {
           why: st.why,
           note: st.note,
           earlier: st.update ? [{ at: "2026-12-09T13:00:00Z", act: "accept", note: "", updated: true }] : [],
-          items: Array.from({ length: st.sources }, (_, i) => ({
-            source: ["ethresear.ch", "@example_client", "EF blog", "ethereum/pm"][i % 4],
-            kind: "post",
-            author: "example",
-            at: at630(),
-            url: `https://example.org/${st.id}/${i}`,
-            title: `${st.headline}, as source ${i + 1} put it`,
-            text: "",
-          })),
+          items: stubItems(st),
         };
       }
       case "PickDraft":
@@ -745,6 +759,27 @@ const Answers = {
           st.state = "reject";
           stubRejectedAt.set(st.id, ++stubRejects);
           stubOrder = stubOrder.filter((o) => o !== st.id);
+        });
+      case "Undecide":
+        return stubAct(() => {
+          const st = stubById(String(args[0]));
+          st.state = "undecided";
+          stubOrder = stubOrder.filter((o) => o !== st.id);
+        });
+      case "Reopen":
+        return stubAct(() => {
+          const st = stubById(String(args[0]));
+          st.state = "";
+          const inBrief = st.votes / SIMS >= 0.7;
+          if (inBrief && !stubOrder.includes(st.id)) stubOrder.push(st.id);
+          if (!inBrief) stubOrder = stubOrder.filter((o) => o !== st.id);
+        });
+      case "SetMain":
+        return stubAct(() => {
+          const st = stubById(String(args[0]));
+          const at = Array.from({ length: st.sources }, (_, i) => `${st.id}-i${i}`).indexOf(String(args[1]));
+          if (at < 0) throw new Error(`${args[1]} is not an item of this story`);
+          st.main = at;
         });
       case "Move":
         return stubAct(() => stubMove(String(args[0]), Number(args[1])));

@@ -207,6 +207,37 @@ engine                        Ask, the model on this Mac
 - What would show it wrong: a check or a preview that has to render the
   brief its own way, or a second service that needs more than its file.
 
+## Later: Today in tabs, and the email without sections
+
+The user tried the brief with sections and found them noise, in the
+email and on Today, and asked for the lists to be sorted by hand and
+for every part of the email to be theirs to see and change. They chose
+layout A of three on the mockup: one list at a time under a tab,
+Brief, Undecided and Rejected, as Sources already shows its lists.
+
+- The brief has no sections any more. The order is the user's, by
+  drag or by U and D, and a story new to the brief joins it by its
+  rank, `stories.Order`. Sections stay on a story, since the judge
+  still names one, but nothing on screen or in the email shows them.
+- Moving between lists is a drop on a tab, and each is an act of the
+  log like a key: Brief is `accept`, Rejected `reject`, Undecided the
+  new `undecide`, and a Done or a Reject pressed again is `reopen`,
+  which leaves the story to the votes. Each is undone with Z.
+- A story's main source is what its headline links to, in the pane
+  and in the email: one the user picked, `Story.Main` set by the act
+  `main`, or else the original over what was said of it, a release or
+  an issue first, then a forum topic, then an article, then a post,
+  the earliest on a tie, `brief.Main`.
+- The email's subject, its name at the top and the line under it are
+  settings, beside the footer, with `{number}`, `{date}`, `{day}` and
+  `{headline}` filled in, `brief.Title`. The line under the name may
+  be empty, the subject and the name may not.
+- The search looks in what a story says, its headline, its items'
+  titles, authors and sources, and its draft, `Row.Find`, made by the
+  Go side so the window keeps no second copy of the items.
+- What would show it wrong: a list that has to know about a fourth
+  place a story can be, or a part of the email that is not a setting.
+
 ## Later: links open in one browser profile
 
 Every link the app opens, a source's page, an item, a link in the

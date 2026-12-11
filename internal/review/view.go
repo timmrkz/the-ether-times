@@ -31,6 +31,8 @@ func group(s store.Story) string {
 	switch {
 	case stories.InBrief(s):
 		return GroupBrief
+	case s.State == store.StateUndecided:
+		return GroupUndecided
 	case s.State == store.StateReject, s.State == "" && s.Default == store.DefaultLeftOut,
 		s.State == "" && s.Covered && !s.Update && s.Judged != "":
 		return GroupLeftOut
@@ -38,8 +40,7 @@ func group(s store.Story) string {
 	return GroupUndecided
 }
 
-// InOrder is the stories of the brief in the order it runs them: its
-// sections in order, and within each the brief's order.
+// InOrder is the stories of the brief in the order it runs them.
 func InOrder(b *store.Brief) []string { return thebrief.InOrder(b) }
 
 // Today is the brief as Today shows it.
@@ -95,8 +96,12 @@ type Row struct {
 	Rejected bool `json:"rejected"`
 	// Seconds is how long its wording takes to read, 0 before it is
 	// drafted, and Drafted says it has a wording.
-	Seconds int  `json:"seconds"`
-	Drafted bool `json:"drafted"`
+	Seconds int `json:"seconds"`
+	// Find is what Today's search looks in: its headlines, its blurb,
+	// the titles of its items, who wrote them and the sources they came
+	// from.
+	Find    string `json:"find"`
+	Drafted bool   `json:"drafted"`
 }
 
 // Today says how Today shows brief, or an empty Today for "".
@@ -130,12 +135,13 @@ func (r *Review) Today(brief string) (Today, error) {
 		return Today{}, err
 	}
 	sims := simulations(&b)
+	names := r.sourceNames()
 	byID := map[string]store.Story{}
 	for _, s := range b.Stories {
 		byID[s.ID] = s
 	}
 	for n, id := range InOrder(&b) {
-		row := rowOf(&b, byID[id], sims)
+		row := rowOf(&b, byID[id], sims, names)
 		row.Number = n + 1
 		t.Seconds += row.Seconds
 		t.InBrief = append(t.InBrief, row)
@@ -166,10 +172,10 @@ func (r *Review) Today(brief string) (Today, error) {
 			cmp.Compare(boolInt(a.Covered && !a.Update), boolInt(b.Covered && !b.Update)), cmp.Compare(b.Score, a.Score))
 	})
 	for _, s := range undecided {
-		t.Undecided = append(t.Undecided, rowOf(&b, s, sims))
+		t.Undecided = append(t.Undecided, rowOf(&b, s, sims, names))
 	}
 	for _, s := range left {
-		t.LeftOut = append(t.LeftOut, rowOf(&b, s, sims))
+		t.LeftOut = append(t.LeftOut, rowOf(&b, s, sims, names))
 	}
 	return t, nil
 }
@@ -181,11 +187,13 @@ func boolInt(b bool) int {
 	return 0
 }
 
-func rowOf(b *store.Brief, s store.Story, sims int) Row {
+func rowOf(b *store.Brief, s store.Story, sims int, names map[int64]string) Row {
 	from := map[int64]bool{}
+	find := []string{s.Headline}
 	for _, it := range b.Items {
 		if slices.Contains(s.Items, it.ID) {
 			from[it.Source] = true
+			find = append(find, it.Title, it.Author, names[it.Source], siteOf(it.URL))
 		}
 	}
 	row := Row{ID: s.ID, Headline: s.Headline, Section: stories.SectionName(s.Section), Sources: len(from), Group: group(s),
@@ -193,16 +201,34 @@ func rowOf(b *store.Brief, s store.Story, sims int) Row {
 		Accepted: s.State == store.StateAccept, Rejected: s.State == store.StateReject}
 	if d, ok := s.Chosen(); ok {
 		row.Headline, row.Seconds, row.Drafted = d.Headline, thebrief.Seconds(d), true
+		find = append(find, d.Headline, d.Blurb)
 	}
+	row.Find = strings.Join(slices.DeleteFunc(find, func(w string) bool { return w == "" }), " · ")
 	return row
+}
+
+// siteOf is the site of a link, without www., "" for none.
+func siteOf(link string) string {
+	if u, err := url.Parse(link); err == nil {
+		return strings.TrimPrefix(u.Host, "www.")
+	}
+	return ""
+}
+
+// sourceNames is the name of every source by its ID.
+func (r *Review) sourceNames() map[int64]string {
+	names := map[int64]string{}
+	r.Store.Read(func(d *store.Data) {
+		for _, src := range d.Sources {
+			names[src.ID] = src.Name
+		}
+	})
+	return names
 }
 
 // status is the line a story's pane opens with.
 func status(s store.Story, sims int) string {
 	var parts []string
-	if name := stories.SectionName(s.Section); name != "" {
-		parts = append(parts, name)
-	}
 	switch {
 	case s.Judged == "":
 		parts = append(parts, "Not judged yet")
@@ -250,6 +276,9 @@ type Earlier struct {
 
 // Item is one item of a story, as the pane lists it under Sources.
 type Item struct {
+	// ID names it, for SetMain, and Main says the headline links to it.
+	ID   string `json:"id"`
+	Main bool   `json:"main"`
 	// Source is the name of the source it came from, or the site.
 	Source string    `json:"source"`
 	Kind   string    `json:"kind"`
@@ -270,13 +299,8 @@ func (r *Review) Story(brief, id string) (Story, error) {
 	if err != nil {
 		return Story{}, err
 	}
-	names := map[int64]string{}
-	r.Store.Read(func(d *store.Data) {
-		for _, src := range d.Sources {
-			names[src.ID] = src.Name
-		}
-	})
-	out := Story{Row: rowOf(&b, *s, simulations(&b)), Why: s.Why, Note: s.Note, Items: []Item{}, Cards: Cards(s), Checks: []thebrief.Finding{}}
+	names := r.sourceNames()
+	out := Story{Row: rowOf(&b, *s, simulations(&b), names), Why: s.Why, Note: s.Note, Items: []Item{}, Cards: Cards(s), Checks: []thebrief.Finding{}}
 	if out.Earlier, err = r.earlier(brief, *s); err != nil {
 		return Story{}, err
 	}
@@ -292,13 +316,18 @@ func (r *Review) Story(brief, id string) (Story, error) {
 			}
 		}
 	}
-	// In the story's own order, the first first, as the email links
-	// them: the headline links to the first.
+	// The main item first, the one the headline links to, see
+	// brief.Main, then the rest in the story's own order.
 	byID := map[string]store.Item{}
 	for _, it := range b.Items {
 		byID[it.ID] = it
 	}
-	for _, itemID := range s.Items {
+	ids := s.Items
+	main := thebrief.Main(s, byID)
+	if main != "" {
+		ids = append([]string{main}, slices.DeleteFunc(slices.Clone(s.Items), func(i string) bool { return i == main })...)
+	}
+	for _, itemID := range ids {
 		it, ok := byID[itemID]
 		if !ok {
 			continue
@@ -307,7 +336,7 @@ func (r *Review) Story(brief, id string) (Story, error) {
 		if u, err := url.Parse(it.URL); err == nil && from == "" {
 			from = strings.TrimPrefix(u.Host, "www.")
 		}
-		out.Items = append(out.Items, Item{Source: from, Kind: it.Kind, Author: it.Author, At: it.At, URL: it.URL, Title: it.Title, Text: it.Text})
+		out.Items = append(out.Items, Item{ID: it.ID, Main: it.ID == main, Source: from, Kind: it.Kind, Author: it.Author, At: it.At, URL: it.URL, Title: it.Title, Text: it.Text})
 	}
 	return out, nil
 }

@@ -120,6 +120,21 @@ func (s *EtherTimes) Reject(id string) (review.Today, error) {
 	return s.acted(s.review.Reject(s.current(), id))
 }
 
+// Undecide puts a story in Undecided, as a drag onto its tab does.
+func (s *EtherTimes) Undecide(id string) (review.Today, error) {
+	return s.acted(s.review.Undecide(s.current(), id))
+}
+
+// Reopen takes back a Done or a Reject, so the votes place the story.
+func (s *EtherTimes) Reopen(id string) (review.Today, error) {
+	return s.acted(s.review.Reopen(s.current(), id))
+}
+
+// SetMain chooses the item a story's headline links to.
+func (s *EtherTimes) SetMain(id, item string) (review.Today, error) {
+	return s.acted(s.review.SetMain(s.current(), id, item))
+}
+
 // Move moves a story of the brief up, -1, or down, 1, in its section.
 func (s *EtherTimes) Move(id string, by int) (review.Today, error) {
 	return s.acted(s.review.Move(s.current(), id, by))

@@ -38,28 +38,29 @@ func fixture() store.Brief {
 
 func issue() Issue {
 	return Issue{Number: 12, Day: day, Footer: "Send a tip to [tips](mailto:tips@example.org).", Cap: 90,
+		Subject: store.DefaultSubject, Masthead: store.DefaultMasthead, Dateline: store.DefaultDateline,
 		Sources: map[int64]store.Source{2: {Name: "Example blog"}, 3: {Name: "Example forum"}}}
 }
 
-// The brief runs its sections in order, each story with the wording
-// picked or typed, its links credited, and the title names the top
-// story.
+// The brief runs its stories in the order they were put, whatever their
+// sections, each with the wording picked or typed, its links credited,
+// the original first, and the title names the top story.
 func TestTheBriefAsItGoesOut(t *testing.T) {
 	t.Parallel()
 	b := fixture()
 	out := Of(&b, issue())
 	all := out.Stories()
-	if len(all) != 2 || all[0].Story != "fork" || all[1].Headline != "Rollup fees fall" {
+	if len(all) != 2 || all[0].Story != "l2" || all[0].Headline != "Rollup fees fall" || all[1].Story != "fork" {
 		t.Fatalf("stories %+v", all)
 	}
-	if out.Sections[0].Name != "Protocol" || out.Sections[1].Name != "Layer 2" {
-		t.Errorf("sections %+v", out.Sections)
+	if len(out.Sections) != 1 || out.Sections[0].Name != "" {
+		t.Errorf("sections %+v, want one with no name", out.Sections)
 	}
-	if got := all[0].Links; len(got) != 2 || got[0].Name != "@client" || got[1].Name != "Example blog" {
-		t.Errorf("links %+v, want the first source first, credited", got)
+	if got := all[1].Links; len(got) != 2 || got[0].Name != "Example blog" || got[1].Name != "@client" {
+		t.Errorf("links %+v, want the article before the post about it, credited", got)
 	}
-	if out.Title != "The Ether Times #12 · 11 December: Clients ship fork releases" {
-		t.Errorf("title %q", out.Title)
+	if out.Title != "The Ether Times #12 · 11 December: Rollup fees fall" || out.Masthead != "The Ether Times" || out.Dateline != "No. 12 · 11 December 2026" {
+		t.Errorf("title %q, masthead %q, dateline %q", out.Title, out.Masthead, out.Dateline)
 	}
 	b.Title = "My own title"
 	if Of(&b, issue()).Title != "My own title" {
@@ -82,7 +83,7 @@ func TestThePreviewEqualsTheMarkdown(t *testing.T) {
 	for _, want := range []string{
 		"<h1", ">The Ether Times</h1>",
 		// The headline is the link to the first source.
-		`<a href="https://x.com/client/status/1" style="color:#111214;text-decoration:none">Clients ship fork releases</a></h3>`,
+		`<a href="https://blog.example.org/fork" style="color:#111214;text-decoration:none">Clients ship fork releases</a></h3>`,
 		"Uses *stars*, [brackets](javascript:alert(1)) and &lt;script&gt;x&lt;/script&gt; as text.",
 		`<a href="mailto:tips@example.org" style="color:#111214">tips</a>`,
 		">No. 12 · 11 December 2026</p>",
@@ -98,7 +99,7 @@ func TestThePreviewEqualsTheMarkdown(t *testing.T) {
 	}
 	// No section names and no row of other sources: the headline is a
 	// story's one link.
-	for _, not := range []string{"<h2", "Layer 2", "Also:", "blog.example.org"} {
+	for _, not := range []string{"<h2", "Layer 2", "Also:", "x.com/client"} {
 		if strings.Contains(page, not) {
 			t.Errorf("the email has %q:\n%s", not, page)
 		}
@@ -260,5 +261,32 @@ func TestTheNumberAndTheDay(t *testing.T) {
 	thursday := store.Brief{Window: store.Window{To: time.Date(2026, 12, 10, 9, 0, 0, 0, store.Berlin)}}
 	if got := SendDay(st, &thursday); got.Day() != 10 || got.Hour() != 13 {
 		t.Errorf("a window ending Thursday 9:00 goes out %v", got)
+	}
+}
+
+// The main source chosen by hand is what the headline links to, while
+// the story has it, and the subject, the masthead and the line under it
+// are the settings filled in.
+func TestTheMainSourceAndTheEmailsParts(t *testing.T) {
+	t.Parallel()
+	b := fixture()
+	b.Stories[0].Main = "a"
+	is := issue()
+	is.Subject, is.Masthead, is.Dateline = "Ether #{number}: {headline} {x}", "Ether Daily", ""
+	out := Of(&b, is)
+	if got := out.Stories()[1].Links; got[0].Name != "@client" {
+		t.Errorf("links %+v, want the post chosen as main first", got)
+	}
+	if out.Title != "Ether #12: Rollup fees fall {x}" || out.Masthead != "Ether Daily" || out.Dateline != "" {
+		t.Errorf("title %q, masthead %q, dateline %q", out.Title, out.Masthead, out.Dateline)
+	}
+	md := Markdown(out)
+	if !strings.HasPrefix(md, "# Ether Daily\n\n**[") {
+		t.Errorf("the email starts %q, want the masthead and no line under it", md[:40])
+	}
+	b.Stories[0].Main = "gone"
+	again := Of(&b, issue())
+	if got := again.Stories()[1].Links; got[0].Name != "Example blog" {
+		t.Errorf("links %+v, want the original when the main item is gone", got)
 	}
 }
