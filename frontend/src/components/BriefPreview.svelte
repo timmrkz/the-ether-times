@@ -12,8 +12,9 @@
   // once emptied. Tim found a blank field to retype the whole subject in
   // no use, 11 December 2026. The checks
   // are in each story's pane and in the box Publish asks in, so the email
-  // has the pane, as Tim asked on 11 December 2026. Its head holds Send a
-  // test, which sends it to the test tag in Kit only, see Settings.
+  // has the pane, as Tim asked on 11 December 2026. A test is sent from
+  // the button by Preview, with Test picked beside it, see Publish.svelte,
+  // and the head says when the last went.
   //
   // Everything here is what the brief says, so the pane is data-private.
   import { onMount } from "svelte";
@@ -24,7 +25,6 @@
   import { today } from "../lib/today.svelte";
   import { toasts } from "../lib/toast.svelte";
   import Icon from "./Icon.svelte";
-  import Rule from "./Rule.svelte";
 
   // Whether the app wears its dark theme, from Settings or the system,
   // see lib/theme.ts, followed as it changes.
@@ -135,13 +135,6 @@
 
 <div class="head">
   <span class="status">{today.sent ? "The email that went out" : "Preview of the email"}{p?.step ? ` · ${stepWords(p.step)}` : ""}{tested ? ` · ${tested}` : ""}</span>
-  <button
-    disabled={preview.testing || !p}
-    title={today.sent
-      ? "Send the email as it went out to the test tag in Kit only, again, not to the subscribers. The tag is in Settings"
-      : "Send the brief as it is now to the test tag in Kit only, not to the subscribers. The tag is in Settings"}
-    onclick={() => preview.test()}>{preview.testing ? "Sending a test" : "Send a test"}<Rule on={preview.testing} /></button
-  >
   <button class="quiet close" aria-label="Close" title="Close the preview. P or Escape does the same" onclick={() => today.preview(false)}>
     <Icon name="close" />
   </button>

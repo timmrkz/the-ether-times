@@ -8,6 +8,13 @@
   // back, wears the colour of a warning. A brief on its way is never
   // offered again: the button then says how far it went, see
   // internal/publish, which sends nothing twice.
+  //
+  // Beside it, a kept choice of who the button sends to, as Tim asked on
+  // 11 December 2026: Test sends the brief to the test tag in Kit only,
+  // at once and as often as he likes, a sent brief as it went, and
+  // Everyone is Publish. The choice stays between runs, see
+  // lib/preview.svelte.ts.
+  import Pick from "./Pick.svelte";
   import Confirm from "./Confirm.svelte";
   import Rule from "./Rule.svelte";
   import { api, errorText } from "../lib/api";
@@ -46,15 +53,46 @@
   }
 
   const now = () => new Date();
+  const testing = $derived(preview.to === "test");
+  const tested = $derived(
+    preview.tested ? `Test sent at ${preview.tested.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "",
+  );
+  const aims = [
+    { value: "test", label: "Test", detail: "the test tag" },
+    { value: "all", label: "Everyone", detail: "asks first" },
+  ];
   const checks = $derived(failing(asking));
 </script>
 
-{#if gone && t?.brief}
+{#if testing}
+  {#if tested}<span class="went">{tested}</span>{/if}
+{:else if gone && t?.brief}
   <!-- Sent, the brief stays on Today, read only, and Publish gives way
        to how it went out, Sent and its time, as Tim picked on 11
        December 2026, and its page on Kit once Kit gives it, as Briefs
        links it, see review.Today's Went. -->
   <span class="went">{wentWords(step, t.sent_at, now())}</span>
+{/if}
+<Pick
+  value={preview.to}
+  options={aims}
+  onpick={(v) => preview.aim(v === "all" ? "all" : "test")}
+  label="Send to"
+  align="right"
+  fit
+  disabled={!t?.brief}
+  title="Who the button beside sends the brief to: Test, the test tag in Kit only, as often as you like, or Everyone, every subscriber, which asks first. The choice is kept"
+/>
+{#if testing}
+  <button
+    class="primary"
+    disabled={preview.testing || !t?.brief}
+    title={gone
+      ? "Send the email as it went out to the test tag in Kit only, again, not to the subscribers. The tag is in Settings"
+      : "Send the brief as it is now to the test tag in Kit only, not to the subscribers. The tag is in Settings"}
+    onclick={() => preview.test()}>{preview.testing ? "Sending a test" : "Send a test"}<Rule on={preview.testing} /></button
+  >
+{:else if gone && t?.brief}
   {#if link}
     <button
       title="Open the brief on Kit's page of past briefs, in the browser"

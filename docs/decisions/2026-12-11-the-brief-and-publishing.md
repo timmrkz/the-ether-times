@@ -354,3 +354,22 @@ Preview and Escape. Publish gives way to Sent and its time, as the user
 picked, and On the web once Kit gives its page. The preview shows the
 email as it went out, `Brief.Sent`, written with the send, not one made
 again from today's Settings.
+
+## Later: who the button sends to is a kept choice
+
+Testing the brief, the user had no way to send it again once it went
+out. They asked for a choice beside Publish of what kind of send the
+button makes, kept until they change it. It is `Pick.svelte` beside the
+button, Test or Everyone, kept in the webview as the sidebar's state is,
+and Test at first, so nothing reaches a subscriber until Everyone is
+picked, and that still asks first. With Test the button is Send a test:
+it sends the brief to the test tag in Kit at once, with no box, since
+only the user gets it, and the bar says when the last test went. A
+brief that went out is tested as it went, `Brief.Sent`, as often as the
+user likes, and is still never sent to the subscribers twice. The
+preview's own Send a test is gone, one control for one act.
+
+The app also no longer collects as it opens. The user wants every
+collection in the log to be one they started with Collect, so a log
+they send matches a run they saw. The hour between collections at start
+and its setting went with it.

@@ -1,8 +1,9 @@
 // The walk of the brief against the real Go side, through the bridge in
 // cmd/ethertimes-app/bridge_test.go, with Kit stood in for: a collection
 // drafts the brief, P shows the email with its checks, the title is typed
-// into, Send a test sends to the test tag only, and Publish asks first,
-// sends once and is never offered again. Briefs then lists the brief with
+// into, with Test picked by Preview its button sends to the test tag
+// only, and with Everyone picked Publish asks first, sends once and is
+// never offered again. Briefs then lists the brief with
 // its link and takes a note on it. See The walks in docs/TESTING.md.
 //
 //   node preview/walks/brief.mjs http://127.0.0.1:PORT
@@ -114,9 +115,25 @@ try {
   await until(() => window.__calls.filter((c) => c.name === "Retitle").at(-1)?.args?.[0] === "A title of my own");
   await settled();
 
-  say("Send a test sends the brief to the test tag only, and the pane says so");
-  await page.locator(".pane button", { hasText: "Send a test" }).click();
+  say("Test is picked at first: its button sends the brief to the test tag only, at once, and the bar and the pane say so");
+  expect(
+    await page.evaluate(() => document.querySelector('.today .bar [aria-label="Send to"]')?.textContent.trim() === "Test"),
+    "the send is not to the test tag at first",
+  );
+  await page.locator(".today .bar button", { hasText: "Send a test" }).click();
   await until(() => document.querySelector(".pane .status")?.textContent.includes("Test sent at"));
+  await until(() => /^Test sent at \d\d:\d\d$/.test(document.querySelector(".today .bar .went")?.textContent.trim() ?? ""));
+  expect(!(await page.evaluate(() => !!document.querySelector("dialog"))), "a test asked first");
+  expect(!(await page.evaluate(() => window.__calls.some((c) => c.name === "Publish"))), "a test published");
+
+  say("Everyone is picked, and kept: the app opened again still sends to everyone");
+  await page.locator('.today .bar [aria-label="Send to"]').click();
+  await page.locator('[role="option"]', { hasText: "Everyone" }).click();
+  await until(() => [...document.querySelectorAll(".today .bar button")].some((b) => b.textContent.trim() === "Publish"));
+  expect(
+    await page.evaluate(() => localStorage.getItem("send-to") === "all"),
+    "the choice of Everyone is not kept",
+  );
 
   say("Publish asks first, Cancel sends nothing, and Send now sends it once");
   await page.locator(".today .bar button", { hasText: "Publish" }).click();
@@ -205,12 +222,16 @@ try {
   const after = await page.evaluate((n) => window.__calls.slice(n).map((c) => c.name), acts);
   expect(!after.some((n) => /^(Accept|Reject|Reopen|TakeIn|UndoAct)$/.test(n)), `keys acted on a sent brief: ${after.join(", ")}`);
 
-  say("The email that went out can be sent to the test tag again");
+  say("With Test picked again, the email that went out is sent to the test tag, again and again");
   await press("p");
   await until(() => document.querySelector(".pane .status")?.textContent.startsWith("The email that went out"));
+  await page.locator('.today .bar [aria-label="Send to"]').click();
+  await page.locator('[role="option"]', { hasText: "Test" }).click();
   const tests = await page.evaluate(() => window.__calls.filter((c) => c.name === "TestEmail" && !c.failed).length);
-  await page.locator(".pane button", { hasText: "Send a test" }).click();
-  await until((n) => window.__calls.filter((c) => c.name === "TestEmail" && !c.failed).length === n + 1, tests);
+  for (const n of [1, 2]) {
+    await page.locator(".today .bar button", { hasText: "Send a test" }).click();
+    await until((n) => window.__calls.filter((c) => c.name === "TestEmail" && !c.failed).length === n, tests + n);
+  }
   expect(
     await page.evaluate(() => window.__calls.filter((c) => c.name === "Publish" && !c.failed).length === 1),
     "a test of the sent brief published it",

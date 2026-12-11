@@ -8,6 +8,20 @@ import { api, errorText, onPreview, onToday, type Preview } from "./api";
 import { today } from "./today.svelte";
 import { toasts } from "./toast.svelte";
 
+export type SendTo = "test" | "all";
+
+const TO_KEY = "send-to";
+
+// A choice never made is a test: nothing reaches a subscriber until
+// Everyone is picked, and that still asks first.
+function readTo(): SendTo {
+  try {
+    return localStorage.getItem(TO_KEY) === "all" ? "all" : "test";
+  } catch {
+    return "test";
+  }
+}
+
 class PreviewState {
   now = $state<Preview | null>(null);
   // The test email and Publish while they reach Kit, and when the last
@@ -15,6 +29,21 @@ class PreviewState {
   testing = $state(false);
   publishing = $state(false);
   tested = $state<Date | null>(null);
+  // Who the button by Preview sends to, kept between runs of the app:
+  // test, the test tag in Kit only, as often as Tim likes, or all, every
+  // subscriber, which asks first. Tim asked for a kept choice so he can
+  // test the brief again and again, 11 December 2026. It is a view
+  // preference, so it lives in the webview, as the sidebar's does.
+  to = $state<SendTo>(readTo());
+
+  aim(to: SendTo) {
+    this.to = to;
+    try {
+      localStorage.setItem(TO_KEY, to);
+    } catch {
+      // A webview without storage simply forgets the choice.
+    }
+  }
 
   // A ticket on every read, so an answer older than one shown is
   // dropped, see the interface skill.
