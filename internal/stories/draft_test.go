@@ -118,6 +118,45 @@ func TestAHandEditSurvivesARedraft(t *testing.T) {
 	}
 }
 
+// A round has as many drafts as Settings asks: the drafts the rules left
+// out are asked for again, and a repeat of one the round has is not
+// taken. Draft once gave two cards of four, report of 11 December 2026.
+func TestARoundHasAsManyDraftsAsAsked(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	st := openStore(t, now)
+	id := withItems(t, st, now, item("a", "https://a.example/1", "Picked", ""))
+	blurb := "Client teams agreed on the date of the fork in today's call."
+	calls := 0
+	m := &model{
+		judge: func(string) string { return judgement("protocol", 4, false) },
+		picks: func(string, []string) []string { return []string{"Picked"} },
+		drafts: func(Ask) string {
+			calls++
+			if calls == 1 {
+				return `{"drafts":[{"headline":"Fork date set","blurb":"` + blurb + `"},{"headline":"Major fork news","blurb":"` + blurb + `"},` +
+					`{"headline":"Fork day","blurb":"` + blurb + `"},{"headline":"A huge day","blurb":"` + blurb + `"}]}`
+			}
+			if calls == 2 {
+				return `{"drafts":[{"headline":"Fork date set","blurb":"` + blurb + `"},{"headline":"Clients agree","blurb":"` + blurb + `"}]}`
+			}
+			return `{"drafts":[{"headline":"Date agreed","blurb":"` + blurb + `"}]}`
+		},
+	}
+	e := &Editor{Store: st, Model: m.ask}
+	if _, err := e.Run(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := st.Brief(id)
+	var got []string
+	for _, d := range b.Stories[0].Drafts {
+		got = append(got, d.Headline)
+	}
+	if strings.Join(got, "|") != "Fork date set|Fork day|Clients agree|Date agreed" || calls != 3 {
+		t.Fatalf("drafts %v after %d asks", got, calls)
+	}
+}
+
 // A draft that breaks Tim's rules is left out, and an answer with none
 // left does not fit.
 func TestParseDraftsKeepsTheRules(t *testing.T) {

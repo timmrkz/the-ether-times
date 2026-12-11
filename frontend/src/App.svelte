@@ -289,7 +289,7 @@
 <svelte:window onpointermove={pointerMoved} onkeydowncapture={escape} onblur={away} />
 
 <div class="shell" style={titleBar.style}>
-  <Bar {title}><ReadingTime /></Bar>
+  <Bar {title} rail><ReadingTime /></Bar>
 
   <div class="body">
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->

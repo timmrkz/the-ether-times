@@ -58,6 +58,13 @@
     font-weight: 500;
   }
 
+  /* A tab under the pointer darkens its words and takes half the face of
+     the chosen one, so it shows it can be chosen, as Tim asked. */
+  .switch button:hover:not(.on, :disabled) {
+    color: var(--text);
+    background: color-mix(in srgb, var(--ink-2) 55%, transparent);
+  }
+
   .switch button.on {
     background: var(--ink-2);
     color: var(--text);

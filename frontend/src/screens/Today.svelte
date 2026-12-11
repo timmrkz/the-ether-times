@@ -24,7 +24,7 @@
   import Story from "../components/Story.svelte";
   import Tabs from "../components/Tabs.svelte";
   import { collecting } from "../lib/collecting.svelte";
-  import { workspaceKey } from "../lib/keys";
+  import { findKey, workspaceKey } from "../lib/keys";
   import { counts, dragged, drafting, dropAct, dropBefore, LEAST, meta, MOST, rowOf, snapShare, STEP, stepTo, TABS, todayKey, walked, type Group } from "../lib/today";
   import { today } from "../lib/today.svelte";
   import type { StoryRow } from "../lib/api";
@@ -79,7 +79,7 @@
       return;
     }
     // Cmd+F puts the keyboard in the search, as it does in every app on
-    // the Mac.
+    // the Mac, and so does the slash, below.
     if (e.key === "f" && e.metaKey && !e.shiftKey && !e.altKey && !e.ctrlKey && t?.brief) {
       e.preventDefault();
       search?.focus();
@@ -91,6 +91,13 @@
     const on = e.target as HTMLElement | null;
     if (on?.tagName === "TEXTAREA" || on?.tagName === "INPUT" || on?.isContentEditable) return;
     if (!workspaceKey(e, page, true)) return;
+    // The slash puts the keyboard in the search, see findKey.
+    if (findKey(e) && t?.brief) {
+      e.preventDefault();
+      search?.focus();
+      search?.select();
+      return;
+    }
     if (isTalkKey(e) && !e.shiftKey && today.open && !today.previewing) {
       e.preventDefault();
       talking = true;
@@ -454,13 +461,12 @@
     background: var(--ink-0);
   }
 
-  /* The head of the list, 44 px and a line at its foot, level with the
-     story's head beside it. Not --bar-h, which is the title bar's and is
-     what macOS gives it, 28 on Tim's Mac: the two heads stood apart. */
+  /* The head of the list, --head-h with no line at its foot, level with
+     the story's head beside it. Not --bar-h, which is the title bar's and
+     is what macOS gives it, 28 on Tim's Mac: the two heads stood apart. */
   .bar {
     flex: none;
-    height: 44px;
-    box-shadow: inset 0 -1px var(--line);
+    height: var(--head-h);
   }
 
   .bar .lane {
@@ -488,7 +494,7 @@
   /* The tabs, as wide as the column, each an even share of it. */
   .tabs {
     flex: none;
-    padding-top: var(--gap);
+    padding-top: var(--under-head);
   }
 
   .tabs .lane {

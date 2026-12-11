@@ -8,7 +8,11 @@
   // children, and holds no controls, see the spec's Today. The report
   // window says what it is, the same way.
   import type { Snippet } from "svelte";
-  let { title, children }: { title: string; children?: Snippet } = $props();
+  // rail centres the title over the room right of the sidebar's rail,
+  // where the work is, not over the whole window: Tim saw the date and
+  // the reading time stand left of the middle of the screen under them,
+  // 11 December 2026.
+  let { title, children, rail = false }: { title: string; children?: Snippet; rail?: boolean } = $props();
 </script>
 
 <!-- The bar across the top: the close, minimise and zoom buttons, and
@@ -32,7 +36,7 @@
      bar there is nothing to agree with and the stylesheet keeps its
      own numbers. -->
 <header class="bar">
-  <span class="name"><span class="what num">{title}</span>{@render children?.()}</span>
+  <span class="name" class:rail><span class="what num">{title}</span>{@render children?.()}</span>
 </header>
 
 <style>
@@ -73,6 +77,10 @@
     justify-content: center;
     gap: var(--gap);
     overflow: hidden;
+  }
+
+  .bar .name.rail {
+    padding-left: var(--rail);
   }
 
   /* The name itself. Two things have to be true of it at once and they

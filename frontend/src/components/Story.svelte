@@ -176,18 +176,19 @@
 </div>
 
 <style>
-  /* Level with the bar over the list, 44 px and a line at its foot, as
-     the mockup draws it: the status in one line on the left, the controls
-     on the right, the cross last. */
+  /* Level with the bar over the list, --head-h with no line at its foot:
+     the status in one line on the left, the controls on the right, the
+     cross last, its stroke over the right edge of the cards under it.
+     What is under the head starts level with the list's tabs, and the
+     cards level with the list's first row. */
   .head {
     position: relative;
     flex: none;
-    height: 44px;
+    height: var(--head-h);
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 0 12px 0 var(--edge);
-    box-shadow: inset 0 -1px var(--line);
+    padding: 0 var(--close-in) 0 var(--edge);
   }
 
   .status {
@@ -232,8 +233,8 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: 20px var(--edge);
+    gap: var(--gap);
+    padding: var(--under-head) var(--edge) var(--edge);
   }
 
   /* The headline in the face of the headlines, see the spec's Type. */
@@ -256,6 +257,7 @@
      story in the email. */
   .sources {
     margin: 0;
+    min-height: var(--control-h);
     display: flex;
     flex-wrap: wrap;
     align-items: center;

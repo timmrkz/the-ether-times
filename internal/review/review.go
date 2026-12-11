@@ -273,9 +273,22 @@ func (r *Review) Undecide(brief, id string) error {
 }
 
 // Reopen takes back what was decided of the story, a Done or a Reject
-// pressed again: it goes where the votes put it.
+// pressed again: it goes where the votes put it. Done pressed again
+// leaves the story in the brief, not done: the votes keep it there, or
+// else it stays there by hand. Done had sent it to Undecided or Rejected
+// when the user had taken it in from there, so the space bar seemed to
+// throw stories out of the brief, report of 11 December 2026, 17:14.
 func (r *Review) Reopen(brief, id string) error {
-	return r.settle(brief, id, store.ActReopen, "")
+	act := store.ActReopen
+	return r.act(brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
+		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
+		s.State = ""
+		if before.State != nil && (*before.State == store.StateAccept || *before.State == store.StateBrief) && !stories.InBrief(*s) {
+			s.State = store.StateBrief
+		}
+		stories.Order(b)
+		return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil
+	})
 }
 
 // settle gives the story the state, logged as act.

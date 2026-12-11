@@ -156,15 +156,15 @@
 </div>
 
 <style>
-  /* Level with the bar over the list, as the story's head is. */
+  /* Level with the bar over the list, as the story's head is, and the
+     subject level with the list's tabs, the email with its first row. */
   .head {
     flex: none;
-    height: 44px;
+    height: var(--head-h);
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 0 12px 0 var(--edge);
-    box-shadow: inset 0 -1px var(--line);
+    padding: 0 var(--close-in) 0 var(--edge);
   }
 
   .status {
@@ -191,8 +191,8 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: 20px var(--edge);
+    gap: var(--gap);
+    padding: var(--under-head) var(--edge) var(--edge);
   }
 
   /* The subject, one line as a mail app shows it over an email: the word
@@ -205,6 +205,17 @@
     gap: 10px;
     height: var(--control-h);
     box-shadow: inset 0 -1px var(--line);
+  }
+
+  /* The keyboard in the subject lights its line, no ring round it, the
+     way a field on one line of a mail app shows it, as Tim asked. */
+  .subject:focus-within {
+    box-shadow: inset 0 -2px var(--text);
+  }
+
+  .subject input:focus-visible {
+    outline: none;
+    box-shadow: none;
   }
 
   .what {

@@ -28,7 +28,7 @@ func DefaultOf(support float64) string {
 // InBrief says a story is in the brief: Tim accepted it, or the votes
 // picked it and he has not decided.
 func InBrief(s store.Story) bool {
-	return s.State == store.StateAccept || (s.State == "" && s.Default == store.DefaultPicked)
+	return s.State == store.StateAccept || s.State == store.StateBrief || (s.State == "" && s.Default == store.DefaultPicked)
 }
 
 // Vote counts the simulations of b that picked from the pool fp: each

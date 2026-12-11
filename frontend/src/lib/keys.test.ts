@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { pressedAlone } from "./keys";
+import { findKey, pressedAlone } from "./keys";
 
 describe("pressedAlone", () => {
   const key = { metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, repeat: false };
@@ -17,5 +17,20 @@ describe("pressedAlone", () => {
     ["held down with shift, where shift is let through", { ...key, shiftKey: true, repeat: true }, true, false],
   ])("%s", (_, event, withShift, alone) => {
     expect(pressedAlone(event, withShift)).toBe(alone);
+  });
+});
+
+describe("findKey", () => {
+  const key = { key: "/", metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, repeat: false };
+
+  test.each([
+    ["the slash", key, true],
+    // A German keyboard gives the slash with shift and 7.
+    ["the slash with shift", { ...key, shiftKey: true }, true],
+    ["with Cmd", { ...key, metaKey: true }, false],
+    ["held down", { ...key, repeat: true }, false],
+    ["another key", { ...key, key: "7" }, false],
+  ])("%s", (_, event, finds) => {
+    expect(findKey(event)).toBe(finds);
   });
 });

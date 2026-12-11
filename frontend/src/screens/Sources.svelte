@@ -21,6 +21,7 @@
   import SearchField from "../components/SearchField.svelte";
   import { api, errorText, type SourceRow, type SourcesPage } from "../lib/api";
   import { collecting } from "../lib/collecting.svelte";
+  import { findKey, workspaceKey } from "../lib/keys";
   import { newsShows } from "../lib/removed";
   import { counts, dollars, lastCollected, shown, stats, type Tab } from "../lib/sources";
   import { sourcesShow } from "../lib/sources.svelte";
@@ -32,6 +33,16 @@
   let typed = $state("");
   let adding = $state(false);
   let problem = $state("");
+  let here = $state<HTMLElement>();
+  let search = $state<HTMLInputElement>();
+
+  // The slash puts the keyboard in the search, as on Today, see findKey.
+  function key(e: KeyboardEvent) {
+    if (!findKey(e) || !workspaceKey(e, here, true)) return;
+    e.preventDefault();
+    search?.focus();
+    search?.select();
+  }
   // Sources removed and still offering themselves back, each where it was.
   let gone = $state<{ row: SourceRow; at: number }[]>([]);
 
@@ -135,7 +146,9 @@
   const tone = { good: "", warn: "warn", bad: "err", new: "off", wait: "warn" } as const;
 </script>
 
-<section class="page" aria-label="Sources">
+<svelte:window onkeydown={key} />
+
+<section class="page" aria-label="Sources" bind:this={here}>
   <div class="bar">
     <span class="tabs">
       <Tabs tabs={names.map(([value, label]) => ({ value, label, count: tabs[value] }))} value={sourcesShow.tab} onpick={(t) => (sourcesShow.tab = t)} />
@@ -145,6 +158,7 @@
       <SearchField
         framed
         bind:value={typed}
+        bind:field={search}
         aria-label="Search sources"
         placeholder="Search or paste a link to add"
         title="Narrows the list. Enter adds an @account, a /channel, a link, or search: and words, which Exa searches at a cost"
@@ -261,19 +275,19 @@
     min-height: 0;
   }
 
-  /* The bar over the page, as the mockup draws it: 44 px, a line at its
-     foot, the switch on the left and the field and Collect on the right.
-     The same bar as Today's, --edge from the app's edge on both sides, so
-     the switch lines up with the cards' left edge and Collect with their
+  /* The bar over the page, as the mockup draws it, the switch on the
+     left and the field and Collect on the right. --head-h, with no line
+     at its foot since 11 December 2026: Tim found it one too many. The
+     same bar as Today's, --edge from the app's edge on both sides, so the
+     switch lines up with the cards' left edge and Collect with their
      right. */
   .bar {
     flex: none;
-    height: 44px;
+    height: var(--head-h);
     display: flex;
     align-items: center;
     gap: var(--gap);
     padding: 0 var(--edge);
-    box-shadow: inset 0 -1px var(--line);
   }
 
   .grow {
@@ -318,7 +332,7 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
-    padding: 20px var(--edge);
+    padding: var(--under-head) var(--edge) var(--edge);
   }
 
   .stats {

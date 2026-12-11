@@ -92,3 +92,10 @@ export function escapeEmpties(e: KeyboardEvent) {
 export function keyFocus(to: HTMLElement) {
   to.focus({ focusVisible: true });
 }
+
+// The slash puts the keyboard in the page's search, as it does in Mail's
+// and GitHub's, Tim asked for it on Today and Sources, 11 December 2026.
+// Shift is let through, since a German keyboard gives the slash with it.
+export function findKey(event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey" | "repeat">): boolean {
+  return event.key === "/" && pressedAlone(event, true);
+}

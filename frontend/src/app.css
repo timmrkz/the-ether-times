@@ -200,6 +200,17 @@
      video preview shows. The workspace's right side is a gap, the same
      as the gap after the rail on its left. */
   --edge: 24px;
+  /* The head of a page or a pane, its controls on its middle, with no
+     line at its foot: Tim found the line one too many, 11 December 2026.
+     What stands under it starts --gap under its controls, so the room
+     over the controls and the room under them read as one padding, and
+     the rows under two heads side by side start level. */
+  --head-h: 44px;
+  --under-head: calc(var(--gap) - (var(--head-h) - var(--control-h)) / 2);
+  /* The room right of a pane's cross, so its stroke ends over the right
+     edge of what is under it, --edge in: the cross is drawn 4 px either
+     side of the middle of a control as wide as it is tall. */
+  --close-in: calc(var(--edge) - var(--control-h) / 2 + 4px);
   /* The reflection of the video preview at the foot of the workspace, as
      Tim set it in the mockups: a band as tall as this along the
      bottom edge of the app, four fifths of its width and under the middle

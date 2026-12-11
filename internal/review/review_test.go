@@ -562,6 +562,57 @@ func TestDecidedAndUndecidedByHand(t *testing.T) {
 	}
 }
 
+// Done pressed again keeps a story in the brief, also one the votes did
+// not put there: it is not done any more, and stays where it stands.
+// Reject pressed again still leaves the story to the votes.
+func TestDoneAgainKeepsTheStoryInTheBrief(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, picked("a", "protocol"),
+		store.Story{ID: "open", Section: "protocol", Default: store.DefaultOpen, Votes: 3},
+		store.Story{ID: "out", Section: "protocol", Default: store.DefaultLeftOut})
+	for _, id := range []string{"open", "out"} {
+		if err := r.Accept(brief, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := ids(today(t, r, brief).InBrief)
+	for _, id := range []string{"open", "out"} {
+		if err := r.Reopen(brief, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	td := today(t, r, brief)
+	if got := ids(td.InBrief); !slices.Equal(got, before) {
+		t.Fatalf("after Done again the brief is %v, was %v", got, before)
+	}
+	for _, row := range td.InBrief {
+		if row.Accepted {
+			t.Errorf("%s is still done", row.ID)
+		}
+	}
+	if err := r.Accept(brief, "open"); err != nil {
+		t.Fatal(err)
+	}
+	if td := today(t, r, brief); !slices.Equal(ids(td.InBrief), before) || !td.InBrief[1].Accepted {
+		t.Fatalf("Done a third time: %+v", td.InBrief)
+	}
+	if err := r.Reject(brief, "out"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Reopen(brief, "out"); err != nil {
+		t.Fatal(err)
+	}
+	if td := today(t, r, brief); slices.Contains(ids(td.InBrief), "out") || !slices.Contains(ids(td.LeftOut), "out") {
+		t.Fatalf("Reject again put out in %v / %v", ids(td.InBrief), ids(td.LeftOut))
+	}
+	if ok, err := r.Undo(brief); !ok || err != nil {
+		t.Fatalf("undo %v %v", ok, err)
+	}
+	if got := ids(today(t, r, brief).LeftOut); !slices.Equal(got, []string{"out"}) {
+		t.Errorf("Z after Reject again: left out %v", got)
+	}
+}
+
 // The main source is one of the story's own items, and Z takes it back.
 func TestTheMainSourceIsChosenFromTheStorysItems(t *testing.T) {
 	t.Parallel()

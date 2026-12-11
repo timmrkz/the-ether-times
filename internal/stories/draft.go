@@ -231,7 +231,9 @@ func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, 
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			drafts, err := askFor(ctx, e.Model, DraftAsk(s, set.brief, set.style, in.blurbs, set.variants, set.words, in.today, in.items, in.names, ""), set.parseDrafts, tries)
+			drafts, err := e.round(ctx, set, func(n int) Ask {
+				return DraftAsk(s, set.brief, set.style, in.blurbs, n, set.words, in.today, in.items, in.names, "")
+			})
 			switch {
 			case errors.Is(err, ErrNoFit):
 				r.Unfit++
@@ -336,9 +338,42 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, err
 	if strings.TrimSpace(asked) == "" {
 		asked = "other words"
 	}
-	drafts, err := askFor(ctx, e.Model, DraftAsk(*s, set.brief, set.style, in.blurbs, set.variants, set.words, in.today, in.items, in.names, asked), set.parseDrafts, tries)
+	drafts, err := e.round(ctx, set, func(n int) Ask {
+		return DraftAsk(*s, set.brief, set.style, in.blurbs, n, set.words, in.today, in.items, in.names, asked)
+	})
 	if err != nil {
 		return 0, err
 	}
 	return e.addRound(id, story, drafts, oneLine(asked), false)
+}
+
+// round asks the model for as many drafts as Settings asks, and asks
+// again for those the rules left out, a headline too long or a word of
+// hype, so a round has as many cards as Settings says. Draft once gave
+// two cards of four, report of 11 December 2026, 17:14. It asks again
+// at most tries times, and a round still short is kept as it is. A
+// draft that repeats one the round has is left out.
+func (e *Editor) round(ctx context.Context, set settings, ask func(n int) Ask) ([]store.Draft, error) {
+	drafts, err := askFor(ctx, e.Model, ask(set.variants), set.parseDrafts, tries)
+	if err != nil {
+		return nil, err
+	}
+	for range tries {
+		if len(drafts) >= set.variants {
+			break
+		}
+		more, err := askFor(ctx, e.Model, ask(set.variants-len(drafts)), set.parseDrafts, 1)
+		if errors.Is(err, ErrNoFit) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range more {
+			if !slices.Contains(drafts, d) {
+				drafts = append(drafts, d)
+			}
+		}
+	}
+	return drafts[:min(len(drafts), set.variants)], nil
 }

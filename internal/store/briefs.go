@@ -112,6 +112,11 @@ const (
 	// StateUndecided is a story put in Undecided by hand, by a drag onto
 	// its tab, whatever the votes say of it.
 	StateUndecided = "undecided"
+	// StateBrief is a story in the brief by hand and not done: Done
+	// pressed again on a story the votes would not keep in the brief.
+	// It stays where it was, as the user expects of a toggle, report of
+	// 11 December 2026, 17:14.
+	StateBrief = "brief"
 )
 
 // Pick is one story a simulated editor picked, with its section and why.

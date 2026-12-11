@@ -289,3 +289,20 @@ every field asks with a name of its own, `report#…` or `note#…`, and
 where dictation is on. The space bar on Today marks the story done,
 and M held dictates, so the key the user reaches for most no longer
 starts the microphone.
+
+## Later: Done pressed again leaves a story in the brief
+
+A report of 11 December, 17:14, found the space bar throwing stories
+out of the brief. Done pressed again was Reopen, which leaves a story
+to the votes, and a story the user had taken in from Undecided or
+Rejected went back there. A toggle that moves the thing it toggles is
+no toggle. So `store.StateBrief` is a story in the brief by hand and
+not done, and Reopen gives it to a story that was done and that the
+votes would not keep in the brief. Reject pressed again still leaves
+the story to the votes. It is a state of the story like the others,
+logged by the same act, and Z takes it back like any act.
+
+The same report had Draft give two cards where Settings asks for four:
+the rules left two out. A round now asks the model again for the
+drafts it is short of, at most twice, and keeps a round still short
+as it is.

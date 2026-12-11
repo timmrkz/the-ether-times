@@ -356,7 +356,7 @@ function stubRestore(snap: string) {
   stubOrder = v.order;
 }
 const stubGroup = (s: StubStory) =>
-  s.state === "accept" || (s.state === "" && s.votes / SIMS >= 0.7)
+  s.state === "accept" || s.state === "brief" || (s.state === "" && s.votes / SIMS >= 0.7)
     ? "brief"
     : s.state === "reject" || (s.state === "" && s.votes / SIMS < 0.3)
       ? "left out"
@@ -769,8 +769,12 @@ const Answers = {
       case "Reopen":
         return stubAct(() => {
           const st = stubById(String(args[0]));
+          // Done pressed again keeps the story in the brief, as
+          // review.Reopen does.
+          const wasIn = st.state === "accept" || st.state === "brief";
           st.state = "";
-          const inBrief = st.votes / SIMS >= 0.7;
+          if (wasIn && st.votes / SIMS < 0.7) st.state = "brief";
+          const inBrief = st.state === "brief" || st.votes / SIMS >= 0.7;
           if (inBrief && !stubOrder.includes(st.id)) stubOrder.push(st.id);
           if (!inBrief) stubOrder = stubOrder.filter((o) => o !== st.id);
         });

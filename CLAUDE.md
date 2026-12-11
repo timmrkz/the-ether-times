@@ -610,16 +610,21 @@ messages, pull request text, code comments and chat replies.
   for everything else, tabular figures for numbers. Colours and sizes
   come from the tokens in `app.css`, in a light and a dark theme.
 - The title bar is the thin macOS bar of 28 px. It holds the window
-  buttons and, centred, only the date the brief goes out and beside it
-  how long the brief takes to read. No controls in it.
+  buttons and, centred over the room right of the sidebar's rail, only
+  the date the brief goes out and beside it how long the brief takes to
+  read. No controls in it.
 - Today is where the daily work happens, in two columns: the list of
   stories, Brief, Undecided and Rejected, and the story chosen on
   the right, whose left edge is dragged to change its width. The list
   is laid out as People in Speaker Trail: the search, Preview and
   Publish in a head level with the story's, the tabs in a row under
-  it, and the rows on the app's one card. The space bar marks the
-  story open done, and M held dictates into its note. Done and its
-  check are green, the one colour of what is settled.
+  it, and the rows on the app's one card. No line under a head: what
+  stands under it starts `--under-head` below, so the tabs and what
+  heads the story pane start level, and so do the first row and the
+  cards. The space bar marks the story open done, and pressed again
+  leaves it in the brief, not done. M held dictates into its note, and
+  the slash puts the keyboard in the search, on Sources too. Done and
+  its check are green, the one colour of what is settled.
 - The sidebar is a rail until the pointer reaches it: Today, Briefs and
   Sources at the top, Settings, Bugs and Updates at the foot. Open, it
   lies over the screen rather than pushing it about. It stays open when
