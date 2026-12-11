@@ -75,6 +75,9 @@ export const FIXED: { name: string; does: string; keys: string[] }[] = [
   { name: "Between answers", does: "In the box that asks first", keys: ["←", "→", "Tab"] },
 ];
 
+// Keys that are no shortcut on their own.
+const ALONE = new Set(["Shift", "Meta", "Alt", "Control", "CapsLock", "Fn", "Dead", "Unidentified"]);
+
 type Pressed = Pick<KeyboardEvent, "key" | "metaKey" | "shiftKey" | "altKey" | "ctrlKey">;
 
 const isLetter = (c: string) => c.toLowerCase() !== c.toUpperCase();
@@ -88,7 +91,7 @@ const isLetter = (c: string) => c.toLowerCase() !== c.toUpperCase();
 export function written(e: Pressed): string | null {
   if (e.altKey || e.ctrlKey) return null;
   let key = e.key === " " ? "space" : e.key;
-  if (["Shift", "Meta", "Alt", "Control", "CapsLock", "Fn", "Dead", "Unidentified"].includes(key)) return null;
+  if (ALONE.has(key)) return null;
   if (key.length > 1 && key !== "space") return key;
   key = key.toLowerCase();
   const shift = e.shiftKey && (key === "space" || isLetter(key));
@@ -143,12 +146,28 @@ export function current(chosen: Record<string, string>): Record<Act, string> {
   return out;
 }
 
+// No key chosen in Settings: every act has the key it came with.
+export const NONE_CHOSEN: Record<string, string> = Object.freeze({});
+
+// The acts by the key each has now, worked out once for each set of keys
+// chosen rather than at every key pressed on Today. The keys chosen are
+// never changed in place: Settings keeps a new set, see given.
+const byKey = new WeakMap<Record<string, string>, Map<string, Act>>();
+
+function actsByKey(chosen: Record<string, string>): Map<string, Act> {
+  let acts = byKey.get(chosen);
+  if (!acts) {
+    const now = current(chosen);
+    acts = new Map(SHORTCUTS.filter((s) => now[s.act]).map((s) => [now[s.act], s.act]));
+    byKey.set(chosen, acts);
+  }
+  return acts;
+}
+
 // The act a key pressed does now, or null.
 export function actOf(e: Pressed, chosen: Record<string, string>): Act | null {
   const key = written(e);
-  if (!key) return null;
-  const now = current(chosen);
-  return SHORTCUTS.find((s) => now[s.act] === key)?.act ?? null;
+  return key ? (actsByKey(chosen).get(key) ?? null) : null;
 }
 
 // The keys chosen once act has key: the act that had it before is left

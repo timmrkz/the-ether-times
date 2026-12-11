@@ -1,5 +1,5 @@
 import { said } from "./said";
-import { actOf } from "./shortcuts";
+import { actOf, NONE_CHOSEN } from "./shortcuts";
 
 // Who a key belongs to. The workspace takes keys of its own, the space
 // bar, I and O, the arrows, Undo from the menu, but only when nothing
@@ -100,7 +100,7 @@ export function keyFocus(to: HTMLElement) {
 // is let through, since a German keyboard gives the slash with it.
 export function findKey(
   event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey" | "repeat">,
-  chosen: Record<string, string> = {},
+  chosen: Record<string, string> = NONE_CHOSEN,
 ): boolean {
   return !event.repeat && actOf(event, chosen) === "search";
 }

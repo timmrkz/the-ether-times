@@ -2,7 +2,7 @@
 // side tells it, see internal/review/view.go, as plain values with no
 // page in them, so each is tested on its own. Today.svelte draws it.
 
-import { actOf, type Act } from "./shortcuts";
+import { actOf, NONE_CHOSEN, type Act } from "./shortcuts";
 import type { StoryItem, StoryRow, Today } from "./api";
 import { matches } from "./match";
 
@@ -76,7 +76,7 @@ export function stepTo(rows: StoryRow[], id: string | null, by: 1 | -1): string 
 // Today.svelte does itself.
 export type TodayKey = Act | "close";
 
-export function todayKey(e: Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey">, chosen: Record<string, string> = {}): TodayKey | null {
+export function todayKey(e: Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey">, chosen: Record<string, string> = NONE_CHOSEN): TodayKey | null {
   if (e.key === "Escape") return e.metaKey || e.ctrlKey || e.altKey || e.shiftKey ? null : "close";
   return actOf(e, chosen);
 }
