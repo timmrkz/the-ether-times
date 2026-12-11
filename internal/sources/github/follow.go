@@ -122,10 +122,48 @@ func (r Reader) Follows(link string) bool {
 	return ok
 }
 
+// repo is the API's address of t's repository.
+func (t target) repo(api string) string {
+	return api + "/repos/" + url.PathEscape(t.owner) + "/" + url.PathEscape(t.name)
+}
+
+// page is the API's address of what t leads to: the repository itself,
+// or the issue, release, commit or file under it.
+func (t target) page(api string) string {
+	repo := t.repo(api)
+	switch t.what {
+	case followIssue:
+		return repo + "/issues/" + t.ref
+	case followRelease:
+		return repo + "/releases/tags/" + url.PathEscape(t.ref)
+	case followCommit:
+		return repo + "/commits/" + t.ref
+	case followFile:
+		address := repo + "/contents/" + escapePath(t.ref)
+		if t.at != "" {
+			address += "?" + url.Values{"ref": {t.at}}.Encode()
+		}
+		return address
+	}
+	return repo
+}
+
+// erc is where an ERC that a link names as an EIP lives since the ERCs
+// moved to a repository of their own, ok false for anything else.
+func (t target) erc() (target, bool) {
+	n, ok := strings.CutPrefix(t.ref, "EIPS/eip-")
+	if !t.eip || t.name != "EIPs" || !ok {
+		return target{}, false
+	}
+	t.name, t.ref = "ERCs", "ERCS/erc-"+n
+	return t, true
+}
+
 // Follow reads what link leads to through GitHub's API: a repository's
 // description and README, a pull request's or an issue's title and
 // text, a release's name and notes, a commit's message, or a Markdown
-// file, an EIP or an ERC among them.
+// file, an EIP or an ERC among them. The API's limit spent for the hour
+// is sources.ErrLimited.
 func (r Reader) Follow(ctx context.Context, link, key string) (store.Linked, error) {
 	t, ok := parseTarget(link)
 	if !ok {
@@ -135,7 +173,6 @@ func (r Reader) Follow(ctx context.Context, link, key string) (store.Linked, err
 	if api == "" {
 		api = API
 	}
-	repo := api + "/repos/" + url.PathEscape(t.owner) + "/" + url.PathEscape(t.name)
 	get := func(address string, raw bool) ([]byte, error) {
 		h := http.Header{"Accept": {"application/vnd.github+json"}, "X-Github-Api-Version": {"2022-11-28"}}
 		if raw {
@@ -147,26 +184,24 @@ func (r Reader) Follow(ctx context.Context, link, key string) (store.Linked, err
 		ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: address, Header: h})
 		return ans.Body, err
 	}
-	full := t.owner + "/" + t.name
 	out := store.Linked{URL: link}
 	switch t.what {
 	case followFile:
-		address := repo + "/contents/" + escapePath(t.ref)
-		if t.at != "" {
-			address += "?" + url.Values{"ref": {t.at}}.Encode()
+		doc, err := get(t.page(api), true)
+		if erc, ok := t.erc(); ok && errors.Is(err, sources.ErrMissing) {
+			doc, err = get(erc.page(api), true)
 		}
-		doc, err := get(address, true)
 		if err != nil {
 			return store.Linked{}, err
 		}
 		if t.eip {
 			out.Title, out.Text = ParseEIP(doc)
 		} else {
-			out.Title = sources.Plain(full+": "+t.ref, sources.MaxTitle)
+			out.Title = sources.Plain(t.owner+"/"+t.name+": "+t.ref, sources.MaxTitle)
 			out.Text = sources.PlainMarkdown(string(doc), sources.MaxLinked)
 		}
 	case followRepo:
-		doc, err := get(repo, false)
+		doc, err := get(t.page(api), false)
 		if err != nil {
 			return store.Linked{}, err
 		}
@@ -174,27 +209,22 @@ func (r Reader) Follow(ctx context.Context, link, key string) (store.Linked, err
 			return store.Linked{}, err
 		}
 		// A repository without a README is still its description.
-		if readme, err := get(repo+"/readme", true); err == nil {
+		readme, err := get(t.repo(api)+"/readme", true)
+		switch {
+		case err == nil:
 			out.Text = sources.PlainMarkdown(string(readme), sources.MaxLinked)
-		} else if ctx.Err() != nil {
+		case !errors.Is(err, sources.ErrMissing):
 			return store.Linked{}, err
 		}
 	default:
-		address := repo + "/issues/" + t.ref
-		switch t.what {
-		case followRelease:
-			address = repo + "/releases/tags/" + url.PathEscape(t.ref)
-		case followCommit:
-			address = repo + "/commits/" + t.ref
-		}
-		doc, err := get(address, false)
+		doc, err := get(t.page(api), false)
 		if err != nil {
 			return store.Linked{}, err
 		}
 		if out.Title, out.Text, err = ParseFollowed(t.what, doc); err != nil {
 			return store.Linked{}, err
 		}
-		out.Title = sources.Plain(full+" "+out.Title, sources.MaxTitle)
+		out.Title = sources.Plain(t.owner+"/"+t.name+" "+out.Title, sources.MaxTitle)
 	}
 	if out.Title == "" && out.Text == "" {
 		return store.Linked{}, ErrNotFollowable

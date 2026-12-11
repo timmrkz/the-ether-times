@@ -19,13 +19,28 @@ import (
 )
 
 // pages follows every link on github.com, counts what it was asked, and
-// fails or panics for the links it is told to.
+// fails, panics or answers that GitHub's limit is spent for the links it
+// is told to. With hold set, a read says it started on started and
+// waits until hold is closed.
 type pages struct {
-	mu    sync.Mutex
-	asked map[string]int
-	keys  []string
-	fail  map[string]bool
-	panic map[string]bool
+	mu      sync.Mutex
+	asked   map[string]int
+	keys    []string
+	fail    map[string]bool
+	panic   map[string]bool
+	limited map[string]bool
+	hold    chan struct{}
+	started chan struct{}
+}
+
+// startedChan is where a held read says it started.
+func (p *pages) startedChan() chan struct{} {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.started == nil {
+		p.started = make(chan struct{}, 1)
+	}
+	return p.started
 }
 
 func (p *pages) Follows(link string) bool { return strings.HasPrefix(link, "https://github.com/") }
@@ -37,8 +52,15 @@ func (p *pages) Follow(_ context.Context, link, key string) (store.Linked, error
 	}
 	p.asked[link]++
 	p.keys = append(p.keys, key)
+	hold := p.hold
 	p.mu.Unlock()
+	if hold != nil {
+		p.startedChan() <- struct{}{}
+		<-hold
+	}
 	switch {
+	case p.limited[link]:
+		return store.Linked{}, fmt.Errorf("api.github.com: %w", sources.ErrLimited)
 	case p.panic[link]:
 		panic("a follower's fault")
 	case p.fail[link]:
@@ -101,8 +123,8 @@ func TestANewItemsLinkIsReadInPlaceOfWhatItsSourceSaid(t *testing.T) {
 	if len(other.Linked) != 1 || other.Linked[0].Followed || other.Linked[0].Title != "the card of https://example.org/post" {
 		t.Errorf("a link no kind follows keeps its card: %+v", other.Linked)
 	}
-	if res.Followed != 1 || p.keys[0] != "gh-token" {
-		t.Errorf("%+v with keys %v: want one link read with the GitHub key", res, p.keys)
+	if res.Followed != (Following{Read: 1, Unknown: 1}) || p.keys[0] != "gh-token" {
+		t.Errorf("%+v with keys %v: want one link read with the GitHub key, and one no kind follows", res, p.keys)
 	}
 }
 
@@ -129,8 +151,8 @@ func TestALinkIsReadOncePerBrief(t *testing.T) {
 			t.Errorf("item %s has %+v", it.ID, it.Linked)
 		}
 	}
-	if res.Followed != 11 {
-		t.Errorf("followed %d, want the shared link and the ten others", res.Followed)
+	if res.Followed.Read != 11 {
+		t.Errorf("followed %+v, want the shared link and the ten others read", res.Followed)
 	}
 
 	// A new post of the same day with the shared link takes what the
@@ -146,24 +168,127 @@ func TestALinkIsReadOncePerBrief(t *testing.T) {
 }
 
 func TestACollectionReadsAtMostFollowMostLinks(t *testing.T) {
-	st, _ := open(t)
-	var links []string
-	for i := range FollowMost + 10 {
-		links = append(links, fmt.Sprintf("https://github.com/a/r%d", i))
+	for _, c := range []struct {
+		name string
+		keys keyring
+		most int
+	}{
+		{"with the GitHub key", keyring{keys.GitHub: "gh-token"}, FollowMost},
+		{"without it", keyring{}, FollowWithoutKey},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			st, _ := open(t)
+			var links []string
+			for i := range c.most + 10 {
+				links = append(links, fmt.Sprintf("https://github.com/a/r%d", i))
+			}
+			add(t, st, store.KindX, strings.Join(links, ","))
+			p := &pages{}
+			col := following(st, p, 1)
+			col.Keys = c.keys
+			res, err := col.Collect(context.Background(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			asked := 0
+			for _, l := range links {
+				asked += p.times(l)
+			}
+			if asked != c.most || res.Followed != (Following{Read: c.most, Left: 10}) || res.Found != len(links) {
+				t.Errorf("asked %d, %+v: want %d links read, 10 left, and every post kept", asked, res, c.most)
+			}
+		})
 	}
-	add(t, st, store.KindX, strings.Join(links, ","))
-	p := &pages{}
+}
+
+// GitHub's limit spent for the hour: the links not yet asked are left,
+// since GitHub would refuse each of them too.
+func TestTheAPIsLimitSpentLeavesTheRest(t *testing.T) {
+	st, _ := open(t)
+	add(t, st, store.KindX, "https://github.com/a/1,https://github.com/a/limited,https://github.com/a/3,https://github.com/a/4")
+	p := &pages{limited: map[string]bool{"https://github.com/a/limited": true}}
 	res, err := following(st, p, 1).Collect(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	asked := 0
-	for _, l := range links {
-		asked += p.times(l)
+	if res.Followed != (Following{Read: 1, Unread: 1, Left: 2}) || p.times("https://github.com/a/3") != 0 {
+		t.Errorf("%+v, asked %v", res.Followed, p.asked)
 	}
-	if asked != FollowMost || res.Followed != FollowMost || res.Found != len(links) {
-		t.Errorf("asked %d, %+v: want %d links read and every post kept", asked, res, FollowMost)
+}
+
+// Two sources read side by side link to the same page. The second to
+// reach it waits for the first one's read, and both items get the page,
+// read once. Then a stop while one waits leaves its item as it was.
+func TestASecondAskerWaitsForTheFirstRead(t *testing.T) {
+	st, _ := open(t)
+	b, err := st.OpenBrief(start)
+	if err != nil {
+		t.Fatal(err)
 	}
+	release := make(chan struct{})
+	p := &pages{hold: release}
+	col := following(st, p, 2)
+	f := newFollower(col, b)
+	waits := make(chan string, 1)
+	f.waiting = func(link string) { waits <- link }
+	never := func(string) bool { return false }
+
+	link := "https://github.com/a/shared"
+	first := []store.Item{post("1", link)}
+	second := []store.Item{post("2", link)}
+	firstDone := make(chan struct{})
+	go func() {
+		f.follow(context.Background(), first, never)
+		close(firstDone)
+	}()
+	<-p.startedChan()
+	secondDone := make(chan struct{})
+	go func() {
+		f.follow(context.Background(), second, never)
+		close(secondDone)
+	}()
+	if got := <-waits; got != link {
+		t.Fatalf("waited for %s", got)
+	}
+	close(release)
+	<-firstDone
+	<-secondDone
+	for _, it := range [][]store.Item{first, second} {
+		if len(it[0].Linked) != 1 || !it[0].Linked[0].Followed {
+			t.Errorf("item %s has %+v, want the page", it[0].ID, it[0].Linked)
+		}
+	}
+	if p.times(link) != 1 {
+		t.Errorf("read %d times, want once", p.times(link))
+	}
+
+	// A stop while waiting.
+	held := make(chan struct{})
+	p.mu.Lock()
+	p.hold = held
+	p.mu.Unlock()
+	other := "https://github.com/a/other"
+	thirdDone := make(chan struct{})
+	go func() {
+		f.follow(context.Background(), []store.Item{post("3", other)}, never)
+		close(thirdDone)
+	}()
+	<-p.startedChan()
+	ctx, stop := context.WithCancel(context.Background())
+	stopped := []store.Item{post("4", other)}
+	done := make(chan struct{})
+	go func() {
+		f.follow(ctx, stopped, never)
+		close(done)
+	}()
+	<-waits
+	stop()
+	<-done
+	if len(stopped[0].Linked) != 1 || stopped[0].Linked[0].Followed {
+		t.Errorf("an item whose wait was stopped has %+v, want only its card", stopped[0].Linked)
+	}
+	close(held)
+	<-thirdDone
 }
 
 func TestAnItemReadsAtMostThreeOfItsLinks(t *testing.T) {
@@ -195,7 +320,7 @@ func TestALinkThatCannotBeReadIsNoFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Found != 3 || res.Failed != 0 || res.Followed != 1 {
+	if res.Found != 3 || res.Failed != 0 || res.Followed != (Following{Read: 1, Unread: 2}) {
 		t.Errorf("%+v: want all three posts, no failure, one link read", res)
 	}
 	if h := source(st, ids[0]).Health; len(h) != 1 || h[0].Error != "" {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -29,6 +30,7 @@ func serveFollowed(t *testing.T) *followed {
 		"/repos/example/client/releases/tags/v2.4.0":         "follow/release.json",
 		"/repos/example/client/commits/a1b2c3d4e5f6":         "follow/commit.json",
 		"/repos/ethereum/EIPs/contents/EIPS/eip-7702.md":     "follow/eip-7702.md",
+		"/repos/ethereum/ERCs/contents/ERCS/erc-4337.md":     "follow/erc-4337.md",
 		"/repos/example/specs/contents/specs/fork/beacon.md": "follow/readme.md",
 		"/repos/example/no-readme":                           "follow/repo.json",
 	}
@@ -37,6 +39,11 @@ func serveFollowed(t *testing.T) *followed {
 		f.raw = append(f.raw, r.Header.Get("Accept") == "application/vnd.github.raw+json")
 		if r.Header.Get("Authorization") != "Bearer secret-token" {
 			http.Error(w, `{"message":"Bad credentials"}`, http.StatusUnauthorized)
+			return
+		}
+		if r.URL.Path == "/repos/example/limited" {
+			w.Header().Set("X-Ratelimit-Remaining", "0")
+			http.Error(w, `{"message":"API rate limit exceeded"}`, http.StatusForbidden)
 			return
 		}
 		name, ok := files[r.URL.Path]
@@ -170,9 +177,73 @@ func TestALinkCannotLeaveTheAPI(t *testing.T) {
 
 func TestAMissingPageIsAnError(t *testing.T) {
 	f := serveFollowed(t)
-	if _, err := f.follow(t, "https://github.com/example/gone"); err == nil {
-		t.Error("a repository GitHub does not have gave no error")
+	if _, err := f.follow(t, "https://github.com/example/gone"); !errors.Is(err, sources.ErrMissing) {
+		t.Errorf("a repository GitHub does not have gave %v", err)
 	}
+	if _, err := f.follow(t, "https://github.com/example/limited"); !errors.Is(err, sources.ErrLimited) {
+		t.Errorf("GitHub's limit spent gave %v, want ErrLimited, which stops the collection's following", err)
+	}
+}
+
+// An ERC linked by its old address on eips.ethereum.org is read where it
+// lives now, in ethereum/ERCs.
+func TestAnERCLinkedAsAnEIPIsReadFromTheERCs(t *testing.T) {
+	f := serveFollowed(t)
+	got, err := f.follow(t, "https://eips.ethereum.org/EIPS/eip-4337")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Title != "ERC-4337: Account Abstraction Using Alt Mempool" {
+		t.Errorf("linked %+v", got)
+	}
+	want := []string{"/repos/ethereum/EIPs/contents/EIPS/eip-4337.md", "/repos/ethereum/ERCs/contents/ERCS/erc-4337.md"}
+	if len(f.asked) != 2 || f.asked[0] != want[0] || f.asked[1] != want[1] {
+		t.Errorf("asked %v, want %v", f.asked, want)
+	}
+}
+
+// Whatever link a stranger wrote, what the API is asked for is a page of
+// one repository whose two names GitHub allows, with no part that leads
+// up, and no question but the branch of a file.
+func FuzzTarget(f *testing.F) {
+	for _, link := range []string{
+		"https://github.com/example/zk-wallet", "https://github.com/a/b/pull/1", "https://github.com/a/b/releases/tag/v1.0",
+		"https://github.com/a/b/commit/abcdef1", "https://github.com/a/b/blob/main/docs/x.md", "https://eips.ethereum.org/EIPS/eip-7702",
+		"https://github.com/a/b/blob/..%2F..%2Fx/y.md", "https://github.com/a/b/releases/tag/%2e%2e",
+	} {
+		f.Add(link)
+	}
+	const api = "https://api.github.com"
+	f.Fuzz(func(t *testing.T, link string) {
+		tg, ok := parseTarget(link)
+		if !ok {
+			return
+		}
+		targets := []target{tg}
+		if erc, ok := tg.erc(); ok {
+			targets = append(targets, erc)
+		}
+		for _, tg := range targets {
+			for _, address := range []string{tg.page(api), tg.repo(api) + "/readme"} {
+				u, err := url.Parse(address)
+				if err != nil || u.Scheme != "https" || u.Host != "api.github.com" || u.User != nil || u.Fragment != "" {
+					t.Fatalf("%s asks %s", link, address)
+				}
+				parts := strings.Split(u.EscapedPath(), "/")
+				if len(parts) < 4 || parts[1] != "repos" || !part(parts[2]) || !part(parts[3]) {
+					t.Fatalf("%s asks %s, outside one repository", link, address)
+				}
+				for _, p := range strings.Split(u.Path, "/") {
+					if p == ".." || p == "." {
+						t.Fatalf("%s asks %s, which leads up", link, address)
+					}
+				}
+				if q := u.Query(); len(q) > 1 || (len(q) == 1 && q.Get("ref") == "") {
+					t.Fatalf("%s asks %s with a question", link, address)
+				}
+			}
+		}
+	})
 }
 
 func FuzzParseFollowed(f *testing.F) {

@@ -241,11 +241,12 @@ type Source struct {
 }
 
 // storyText is a story as the model reads it: its items, oldest first,
-// each with where it came from, and below them what the user noted on
-// those sources.
+// each with where it came from and what its links lead to, and below
+// them what the user noted on those sources.
 func storyText(s store.Story, items map[string]store.Item, names map[int64]Source) string {
 	var b strings.Builder
 	var noted []int64
+	told := map[string]bool{}
 	for i, id := range s.Items {
 		if i == judgeItems {
 			fmt.Fprintf(&b, "and %d more items\n", len(s.Items)-judgeItems)
@@ -275,14 +276,17 @@ func storyText(s store.Story, items map[string]store.Item, names map[int64]Sourc
 			b.WriteString(" " + cut(it.Text, judgeItemWords))
 		}
 		for i, l := range pagesOf(it) {
-			if i == 0 {
+			// A page several items of the story link to is read once,
+			// with the first of them.
+			if i == 0 && !told[l.URL] {
 				b.WriteString(" The page it links to: " + cut(l.Title, 200))
 				if l.Text != "" {
 					b.WriteString(". " + cut(l.Text, linkedWords))
 				}
 			} else {
-				b.WriteString(" It also links to: " + cut(l.Title, 200))
+				b.WriteString(" It links to: " + cut(l.Title, 200))
 			}
+			told[l.URL] = true
 		}
 		b.WriteString("\n")
 	}

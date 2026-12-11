@@ -23,12 +23,23 @@ func TestTheModelReadsWhatAnItemsLinksLeadTo(t *testing.T) {
 	s := store.Story{ID: "s", Headline: "wow", Items: []string{"p"}}
 	text := storyText(s, items, nil)
 	want := "1. x.com, a post by @a: wow https://t.co/x The page it links to: a/b: a wallet. readme readme"
-	if !strings.HasPrefix(text, want) || !strings.HasSuffix(text, "… It also links to: A card\n") {
+	if !strings.HasPrefix(text, want) || !strings.HasSuffix(text, "… It links to: A card\n") {
 		t.Errorf("the judge reads\n%q\nwant the followed page first, its text cut, then the card's title", text)
 	}
 	if strings.Contains(text, "the card's words") || strings.Contains(text, "words without a title") {
 		t.Errorf("the judge reads a second page's text, or a page without a title:\n%s", text)
 	}
+
+	// A second item of the story with the same link names the page and
+	// does not read it again.
+	again := it
+	again.ID, again.Text = "q", "same here"
+	items["q"] = again
+	s.Items = []string{"p", "q"}
+	if text := storyText(s, items, nil); strings.Count(text, "The page it links to") != 1 || !strings.Contains(text, "same here It links to: a/b: a wallet It links to: A card\n") {
+		t.Errorf("a page two items link to is read\n%s", text)
+	}
+	s.Items = []string{"p"}
 
 	ask := SimulationAsk([]store.Story{s}, Lens{Name: TimLens}, "brief", "", 1, 3, time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC), items, 1, 0.7)
 	if !strings.Contains(ask.User, "1. wow [, 0] wow https://t.co/x (links to: a/b: a wallet)\n") {

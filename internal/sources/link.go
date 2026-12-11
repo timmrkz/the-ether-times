@@ -132,9 +132,10 @@ func Author(s string) string {
 	return s
 }
 
-// MaxLinked is the most of a linked page's text that is kept, in runes,
-// as of an item's own text.
-const MaxLinked = MaxText
+// MaxLinked is the most of a linked page's text that is kept, in runes:
+// a little more than the 500 the judge reads of it, since it is other
+// people's words, kept in every item that links to the page.
+const MaxLinked = 600
 
 // Said is what a source said a link leads to, the page's title and
 // description, made plain, and whether it said anything. X and Neynar

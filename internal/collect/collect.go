@@ -107,9 +107,9 @@ type Result struct {
 	Found   int    `json:"found"`
 	// Failed is how many sources failed, each said in its health.
 	Failed int `json:"failed"`
-	// Followed is how many links of the new items were read, see
+	// Followed is what became of the links of the new items, see
 	// follow.go.
-	Followed int `json:"followed"`
+	Followed Following `json:"followed"`
 	// Stopped says the collection was stopped before it read every
 	// source. What it read is kept.
 	Stopped bool `json:"stopped"`
@@ -186,7 +186,7 @@ feed:
 	close(work)
 	wg.Wait()
 	w.result.Stopped = ctx.Err() != nil && w.done < len(due)
-	w.result.Followed = fl.count()
+	w.result.Followed = fl.following()
 	if w.err == nil {
 		end := &store.CollectionEnd{At: c.Store.Now(), Sources: w.result.Sources, Found: w.result.Found,
 			Failed: w.result.Failed, Stopped: w.result.Stopped}

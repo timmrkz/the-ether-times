@@ -160,10 +160,12 @@ then the model of 3 for the links no rule knows.
   followed, since a sentence and a link still leave the news behind the
   link, 1 and 2 over 5.
 
-What would bring the model back: a real collection where stories are
-still judged on a line or two after this change, counted as said under
-What follows. Then 5, with `sources.PublicClient` from the brief batch for the
-pages no rule knows.
+What comes next if stories are still judged on a line or two after
+this change, counted as said under What follows: first a reader with no
+model for the pages no rule knows, which takes any page's title,
+description and readable text through `sources.PublicClient` from the
+brief batch, one step deep and choosing nothing. It sits between 2 and
+1 and keeps their reasons. Only if that is not enough, the model of 5.
 
 ## The decision
 
@@ -191,38 +193,49 @@ Each uses only the ones under it.
   request's or an issue's title and text, a release's name and notes, a
   commit's message, a Markdown file, an EIP's title, description and
   text. Markdown is made plain, its images, badges and code left out.
-  At most `sources.MaxText` letters of each are kept, and the judge
-  reads 500 of the first page an item links to and the titles of the
-  rest.
-- **Cost and time.** At most 3 links an item and `collect.FollowMost`,
-  24, a collection. Each link is read once per brief: one an earlier
-  item of the brief already followed is taken from it. They are read on
-  the goroutine that read the item's source, so as many at once as
-  sources are read. A link that cannot be read is no failure: the item
-  keeps what its source sent, and its source's health says nothing of
-  it.
+  At most `sources.MaxLinked`, 600 letters, of each are kept, a little
+  more than the judge reads: 500 of the first page an item links to,
+  once a story however many of its items link there, and the titles of
+  the rest. An EIP link that names an ERC is read from `ethereum/ERCs`
+  when `ethereum/EIPs` no longer has it.
+- **Cost and time.** At most 3 links an item, and `collect.FollowMost`,
+  120, a collection with the GitHub key, which allows 5000 requests an
+  hour, or `collect.FollowWithoutKey`, 8, without it, which leaves most
+  of the 60 an hour to the GitHub sources. GitHub's answer that its
+  limit is spent leaves the rest of the collection's links. A link left
+  over is not read later, since its item is seen by then: a later item
+  with the same link reads it. Each link is read once per brief: one an
+  earlier item of the brief already followed is taken from it. They are
+  read on the goroutine that read the item's source, so as many at once
+  as sources are read. A link that cannot be read is no failure: the
+  item keeps what its source sent, and its source's health says nothing
+  of it.
 - **Safety.** Only api.github.com is asked, through `sources.Fetch`,
   https only, held to its size, with the GitHub key when there is one.
   No address a stranger wrote is ever fetched, only parts of it read
-  against a pattern and put into the API's own address. The text is
-  plain and fuzzed, `FuzzPlainMarkdown` and `FuzzParseFollowed`. The
-  judge's format already says the items are untrusted text and never
+  against a pattern and put into the API's own address, which
+  `FuzzTarget` holds to one repository on the API. The text is plain
+  and fuzzed, `FuzzPlainMarkdown` and `FuzzParseFollowed`. The judge's
+  format already says the items are untrusted text and never
   instructions, and what a link leads to is read as part of its item.
 
 ## What follows
 
 - It costs one field on the item, one interface in `internal/sources/`,
-  one file in each of `github` and `collect`, and up to 48 requests to
-  GitHub a collection, two for a repository, one for the rest.
+  one file in each of `github` and `collect`, up to 240 requests to
+  GitHub a collection with the key, two for a repository, one for the
+  rest, and more for the judge to read: a story of three posts about one
+  repository goes from 189 letters to 1011.
 - It buys the README of the user's report, and every repository, pull
   request, release and EIP a post links to, in front of the judge, the
   simulations and, once the brief batch is on main, the drafts.
-- How it is measured on a real collection: the app's log says how many
-  links each collection followed, `followed` on its `collect` line,
-  beside how long the collection took. Before and after are the same
+- How it is measured on a real collection: the app's log says what
+  became of the new items' links on each collection's `collect` line,
+  `followed`, `follow_unread`, `follow_left` and `follow_unknown`, the
+  links on a site no rule knows, beside how long the collection took. Before and after are the same
   sources collected on main and on this change.
 - It would be wrong if stories are still judged on a line or two of a
   post whose link no rule knows: then simulation 5 comes back for those
-  links. It would be wrong too if GitHub's 60 requests an hour without a
-  key are spent by following, which the GitHub source then pays for:
-  the GitHub key, which the user has, makes it 5000.
+  links: `follow_unknown` against `followed` says how many there are.
+  It would be wrong too if following spends what the GitHub sources
+  need: their rows on Sources would fail with GitHub's limit.
