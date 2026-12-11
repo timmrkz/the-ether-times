@@ -221,9 +221,10 @@ func (s *EtherTimes) sent(id, what string, fn func(ctx context.Context) error) (
 	return s.review.Preview(id)
 }
 
-// TestEmail sends the brief as it is now to the test tag in Kit only.
+// TestEmail sends the brief as it is now to the test tag in Kit only,
+// and a brief that went out as it went, as often as Tim likes.
 func (s *EtherTimes) TestEmail() (review.Preview, error) {
-	id := s.current()
+	id := s.shown()
 	if id == "" {
 		return review.Preview{}, errors.New("there is no brief yet")
 	}

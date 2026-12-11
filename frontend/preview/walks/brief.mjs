@@ -205,6 +205,18 @@ try {
   const after = await page.evaluate((n) => window.__calls.slice(n).map((c) => c.name), acts);
   expect(!after.some((n) => /^(Accept|Reject|Reopen|TakeIn|UndoAct)$/.test(n)), `keys acted on a sent brief: ${after.join(", ")}`);
 
+  say("The email that went out can be sent to the test tag again");
+  await press("p");
+  await until(() => document.querySelector(".pane .status")?.textContent.startsWith("The email that went out"));
+  const tests = await page.evaluate(() => window.__calls.filter((c) => c.name === "TestEmail" && !c.failed).length);
+  await page.locator(".pane button", { hasText: "Send a test" }).click();
+  await until((n) => window.__calls.filter((c) => c.name === "TestEmail" && !c.failed).length === n + 1, tests);
+  expect(
+    await page.evaluate(() => window.__calls.filter((c) => c.name === "Publish" && !c.failed).length === 1),
+    "a test of the sent brief published it",
+  );
+  await press("p");
+
   say("Briefs lists the brief with its link and its stories, and keeps a note on it");
   await page.mouse.move(4, 120);
   await page.getByRole("button", { name: "Briefs" }).click();

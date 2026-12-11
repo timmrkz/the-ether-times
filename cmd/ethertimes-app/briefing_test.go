@@ -196,6 +196,16 @@ func TestABriefIsPublishedOnce(t *testing.T) {
 	if err := s.Note(one, "after the send"); !errors.Is(err, publish.ErrOut) {
 		t.Errorf("a note on a sent story answered %v", err)
 	}
+	// A test of the sent brief goes to the test tag as it went, as often
+	// as Tim likes, and to no subscriber.
+	for range 2 {
+		if _, err := s.TestEmail(); err != nil {
+			t.Fatalf("a test of the sent brief answered %v", err)
+		}
+	}
+	if len(kit.tests) != 3 || kit.tests[2] != "Test: "+p.Title || kit.sends != 1 {
+		t.Errorf("tests %q and %d sends, want two more tests of %q and one send", kit.tests, kit.sends, p.Title)
+	}
 	// The app opened again: a new publisher reads what the brief says.
 	s.publishOnce, s.publishing = sync.Once{}, nil
 	if _, err := s.Publish("", seen(t, s)); !errors.Is(err, publish.ErrOut) {

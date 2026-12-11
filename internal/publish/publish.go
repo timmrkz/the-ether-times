@@ -347,6 +347,12 @@ func (p *Publisher) Test(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
+	if b.Out() && b.Sent != nil {
+		// A brief that went out is tested as it went, so Tim can see
+		// again what his readers got, as often as he likes, and they
+		// never get it twice, as he picked on 11 December 2026.
+		post.Subject, post.HTML = b.Sent.Subject, b.Sent.HTML
+	}
 	post.Subject = "Test: " + post.Subject
 	post.Marker = "Test of " + post.Marker
 	if err := p.Service.Test(ctx, post); err != nil {
