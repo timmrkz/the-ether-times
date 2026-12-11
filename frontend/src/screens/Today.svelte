@@ -20,12 +20,10 @@
   import BriefPreview from "../components/BriefPreview.svelte";
   import Empty from "../components/Empty.svelte";
   import Publish from "../components/Publish.svelte";
-  import Removed from "../components/Removed.svelte";
   import Story from "../components/Story.svelte";
   import { meter } from "../lib/brief";
-  import { newsShows } from "../lib/removed";
   import { workspaceKey } from "../lib/keys";
-  import { dragged, dropBefore, LEAST, meta, MOST, rowOf, shown, snapShare, STEP, stepTo, todayKey, walked, wentTo, type Group } from "../lib/today";
+  import { dragged, dropBefore, LEAST, meta, MOST, rowOf, snapShare, STEP, stepTo, todayKey, walked, type Group } from "../lib/today";
   import { today } from "../lib/today.svelte";
   import type { StoryRow } from "../lib/api";
 
@@ -34,7 +32,7 @@
 
   const t = $derived(today.now);
   const reading = $derived(meter(t?.seconds ?? 0, t?.cap ?? 0));
-  const empty = $derived(!!t && t.in_brief.length + t.undecided.length + t.left_out.length === 0 && today.gone.length === 0);
+  const empty = $derived(!!t && t.in_brief.length + t.undecided.length + t.left_out.length === 0);
 
   // The rows of the brief, in the order a drag shows them while it lasts.
   let drag = $state<{ id: string; y: number; to: number; moved: boolean; row: HTMLElement } | null>(null);
@@ -215,7 +213,7 @@
   const percent = $derived(Math.round(share * 100));
 
   const heads: [Group, string][] = [
-    ["brief", "In the brief"],
+    ["brief", "Brief"],
     ["undecided", "Undecided"],
   ];
   const rowsOf = (g: Group) => (g === "brief" ? brief : g === "undecided" ? (t?.undecided ?? []) : (t?.left_out ?? []));
@@ -247,7 +245,7 @@
         line="It is on the Briefs page with its link. The stories of the next brief will be here after the next collection."
       />
     {:else if empty || !t?.brief}
-      <Empty head="No stories yet" line="The stories of the day will be here, collected from the sources, judged and ready to accept or leave out." />
+      <Empty head="No stories yet" line="The stories of the day will be here, collected from the sources, judged and ready to add or reject." />
     {:else}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="rows" data-private onpointermove={dragMove} onpointerup={letGo} onpointercancel={() => (drag = null)}>
@@ -270,21 +268,8 @@
           </button>
         {/snippet}
         {#snippet rows(group: Group)}
-          {#each shown(rowsOf(group), group, today.gone) as s (s.kind === "row" ? s.row.id : `gone-${s.gone.act}-${s.gone.row.id}`)}
-            {#if s.kind === "row"}
-              {@render line(s.row, group)}
-            {:else}
-              <div class="gone">
-                <Removed
-                  plain
-                  what={wentTo(s.gone.went)}
-                  back={s.gone.act === today.acts}
-                  drain={newsShows}
-                  onputback={() => today.step("undo")}
-                  onend={() => today.forget(s.gone)}
-                />
-              </div>
-            {/if}
+          {#each rowsOf(group) as row (row.id)}
+            {@render line(row, group)}
           {/each}
         {/snippet}
         {#each heads as [group, name] (group)}
@@ -293,15 +278,15 @@
             {@render rows(group)}
           </div>
         {/each}
-        <!-- Left out, folded to one row, see the spec's Today. -->
+        <!-- Rejected, folded to one row, see the spec's Today. -->
         <div class="group left">
           <button
             class="item fold"
             aria-expanded={today.leftOpen}
-            title={today.leftOpen ? "Fold the stories left out" : "Show the stories left out, by the judge's score"}
+            title={today.leftOpen ? "Fold the stories rejected" : "Show the stories rejected, the latest you rejected first, then by the judge's score"}
             onclick={() => (today.leftOpen = !today.leftOpen)}
           >
-            <span>Left out <span class="count num">{t.left_out.length}</span></span>
+            <span>Rejected <span class="count num">{t.left_out.length}</span></span>
             <span class="chev" aria-hidden="true">›</span>
           </button>
           {#if today.leftOpen}{@render rows("left out")}{/if}
@@ -522,19 +507,7 @@
     background: var(--err);
   }
 
-  /* A row gone from its group stands where it was, as tall as a row with
-     one line of headline, and says where it went. */
-  .gone {
-    --card-h: 61px;
-    box-shadow: inset 0 var(--line-w) var(--line);
-    padding-top: var(--line-w);
-  }
-
-  .gone :global(.gone) {
-    padding: 0 var(--edge);
-  }
-
-  /* Left out, folded to one row with a line over and under it. */
+  /* Rejected, folded to one row with a line over and under it. */
   .fold {
     display: flex;
     justify-content: space-between;

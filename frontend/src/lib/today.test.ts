@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { StoryRow, Today } from "./api";
-import { actWords, after, day, dragged, dropBefore, gone, meta, moved, shown, snapShare, sourceNames, stepTo, still, todayKey, walked } from "./today";
+import { actWords, after, day, dragged, dropBefore, groupOf, meta, snapShare, sourceNames, stepTo, todayKey, walked } from "./today";
 
 const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryRow => ({
   id,
@@ -38,21 +38,6 @@ const today = (brief: string[], undecided: string[], left: string[]): Today => (
 const ids = (rows: StoryRow[]) => rows.map((r) => r.id);
 
 describe("Today", () => {
-  // A new vote that moves a story the user did not touch shows it going
-  // from where it stood, with no Undo, and an act, which keeps the vote,
-  // shows none of that.
-  test("a new vote shows the rows it moved going", () => {
-    const before = today(["a", "b"], ["c"], []);
-    const after = { ...today(["a", "c"], [], ["b"]), voted: "v2" };
-    expect(moved(before, after)).toEqual([
-      { row: before.in_brief[1], group: "brief", at: 1, went: "left out", act: -1 },
-      { row: before.undecided[0], group: "undecided", at: 0, went: "brief", act: -1 },
-    ]);
-    expect(moved(before, { ...after, voted: "v1" })).toEqual([]);
-    expect(moved(null, after)).toEqual([]);
-    expect(moved({ ...before, voted: "" }, after)).toEqual([]);
-  });
-
   // J and K walk the list as it shows: the brief, the undecided, and the
   // left out only while that group is unfolded, stopping at either end.
   test("J and K walk the rows shown", () => {
@@ -94,25 +79,16 @@ describe("Today", () => {
     expect(key("q")).toBeNull();
   });
 
-  // A story accepted out of Undecided keeps its place there for a moment,
-  // saying it went into the brief, and the list goes on to the one that
-  // took its place. Undo brings it back, and its place is its own again.
-  test("a row that leaves its group keeps its place for a moment", () => {
+  // A story that leaves its group goes at once, with no card in its
+  // place, and the pane goes on to the one that took its place.
+  test("the pane goes on to the story that took the place of one that left", () => {
     const before = today(["a"], ["c", "e", "f"], []);
     const now = today(["a", "e"], ["c", "f"], []);
-    const g = gone(before, now, "e", 1)!;
-    expect(g).toMatchObject({ group: "undecided", at: 1, went: "brief" });
-    expect(shown(now.undecided, "undecided", [g]).map((s) => (s.kind === "row" ? s.row.id : `gone ${s.gone.row.id}`))).toEqual([
-      "c",
-      "gone e",
-      "f",
-    ]);
+    expect(groupOf(before, "e")).toBe("undecided");
+    expect(groupOf(now, "e")).toBe("brief");
     expect(after(before, now, "e")).toBe("f");
     expect(after(today([], ["c", "e"], []), today(["e"], ["c"], []), "e")).toBe("c");
     expect(after(today([], ["e"], []), today(["e"], [], []), "e")).toBe("e");
-    expect(still(now, [g])).toEqual([g]);
-    expect(still(before, [g])).toEqual([]);
-    expect(gone(before, today(["a"], ["e", "c", "f"], []), "e", 2)).toBeNull();
   });
 
   // A story dragged in the brief moves within its own section, which the
@@ -148,8 +124,8 @@ describe("Looking back", () => {
   test("names every act a story can have had in plain words", () => {
     expect(["accept", "reject", "pull_in", "move", "note", "hand_edit"].map(actWords)).toEqual([
       "Taken in",
-      "Left out",
-      "Pulled in from Left out",
+      "Rejected",
+      "Pulled in from Rejected",
       "Moved",
       "Note",
       "Hand edit",

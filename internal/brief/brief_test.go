@@ -81,13 +81,11 @@ func TestThePreviewEqualsTheMarkdown(t *testing.T) {
 	page := HTML(md)
 	for _, want := range []string{
 		"<h1", ">The Ether Times</h1>",
-		// The headline is the link to the first source, the other source
-		// after the blurb.
+		// The headline is the link to the first source.
 		`<a href="https://x.com/client/status/1" style="color:#111214;text-decoration:none">Clients ship fork releases</a></h3>`,
 		"Uses *stars*, [brackets](javascript:alert(1)) and &lt;script&gt;x&lt;/script&gt; as text.",
-		`Also: <a href="https://blog.example.org/fork" style="color:#111214">Example blog</a>`,
 		`<a href="mailto:tips@example.org" style="color:#111214">tips</a>`,
-		">Layer 2</h2>", ">No. 12 · 11 December 2026</p>",
+		">No. 12 · 11 December 2026</p>",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the preview lacks %q:\n%s", want, page)
@@ -97,6 +95,13 @@ func TestThePreviewEqualsTheMarkdown(t *testing.T) {
 	// on 11 December 2026.
 	if strings.Contains(page, "seconds to read") {
 		t.Errorf("the email says its reading time:\n%s", page)
+	}
+	// No section names and no row of other sources: the headline is a
+	// story's one link.
+	for _, not := range []string{"<h2", "Layer 2", "Also:", "blog.example.org"} {
+		if strings.Contains(page, not) {
+			t.Errorf("the email has %q:\n%s", not, page)
+		}
 	}
 	if strings.Contains(page, "<script") || strings.Contains(page, "javascript:") && strings.Contains(page, `href="javascript`) {
 		t.Errorf("text from outside became HTML:\n%s", page)

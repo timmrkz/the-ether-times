@@ -1,10 +1,9 @@
 // Today as the window holds it: the stories as the Go side last told
 // them, on the today event and in the answer to every act, the story
-// open in the pane, and the rows an act took out of their group while
-// they still show where they were, see lib/today.ts.
+// open in the pane, see lib/today.ts.
 
 import { api, errorText, onPreview, onToday, type StoryView, type Today } from "./api";
-import { after, gone, moved, rowOf, still, type Gone } from "./today";
+import { after, groupOf, rowOf } from "./today";
 import { toasts } from "./toast.svelte";
 
 export type Act = "accept" | "reject" | "up" | "down";
@@ -14,11 +13,8 @@ class TodayState {
   // The story open in the pane, and what the pane shows of it.
   open = $state<string | null>(null);
   story = $state<StoryView | null>(null);
-  // Whether Left out is unfolded.
+  // Whether Rejected is unfolded.
   leftOpen = $state(false);
-  gone = $state<Gone[]>([]);
-  // How many acts were made, so only the last one's row offers Undo.
-  acts = $state(0);
   // Whether the pane shows the preview of the email in place of a story,
   // see Preview.svelte.
   previewing = $state(false);
@@ -60,9 +56,7 @@ class TodayState {
   take(t: Today) {
     this.asked++;
     const changed = this.now?.brief !== t.brief;
-    const voted = moved(this.now, t);
     this.now = t;
-    this.gone = changed ? [] : [...still(t, this.gone), ...voted];
     if (changed) this.close();
     else if (this.open) this.read(this.open);
   }
@@ -98,21 +92,17 @@ class TodayState {
   }
 
   // act does an act on a story and shows Today as it is after it. A
-  // story that left its group keeps its place there for a moment, and
-  // the pane goes on to the story that took its place, as the list does,
-  // so the next is a key away.
+  // story that left its group goes at once, a rejected one to the top of
+  // Rejected, with no card left in its place: Z brings it back. The pane
+  // goes on to the story that took its place, so the next is a key away.
   async act(what: Act, id: string) {
     const before = this.now;
     if (!before || !rowOf(before, id)) return;
-    const n = ++this.acts;
     try {
       await this.notes;
       const t = await (what === "accept" ? api.accept(id) : what === "reject" ? api.reject(id) : api.move(id, what === "up" ? -1 : 1));
-      const g = gone(before, t, id, n);
-      if (g) {
-        this.gone = [...still(t, this.gone), g];
-        if (this.open === id) this.show(after(before, t, id));
-      }
+      const from = groupOf(before, id);
+      if (from && from !== groupOf(t, id) && this.open === id) this.show(after(before, t, id));
       this.take(t);
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
@@ -122,7 +112,6 @@ class TodayState {
   // place puts a story of the brief before another, or last for "",
   // where a drag let go of it.
   async place(id: string, before: string) {
-    this.acts++;
     try {
       await this.notes;
       this.take(await api.place(id, before));
@@ -135,7 +124,6 @@ class TodayState {
   // again.
   async step(how: "undo" | "redo") {
     if (!this.now?.[how]) return;
-    this.acts++;
     try {
       await this.notes;
       this.take(await (how === "undo" ? api.undoAct() : api.redoAct()));
@@ -147,7 +135,6 @@ class TodayState {
   // pick puts a draft of a story into the brief, -1 for Tim's own
   // wording, and next the next draft, as V does.
   async pick(id: string, n: number | "next") {
-    this.acts++;
     try {
       await this.notes;
       this.take(await (n === "next" ? api.nextDraft(id) : api.pickDraft(id, n)));
@@ -161,7 +148,6 @@ class TodayState {
   async redraft(id: string, asked: string) {
     if (this.redrafting.includes(id)) return;
     this.redrafting = [...this.redrafting, id];
-    this.acts++;
     try {
       await this.notes;
       this.take(await api.redraft(id, asked));
@@ -170,11 +156,6 @@ class TodayState {
     } finally {
       this.redrafting = this.redrafting.filter((r) => r !== id);
     }
-  }
-
-  // forget lets go of a row gone once its moment is over.
-  forget(g: Gone) {
-    this.gone = this.gone.filter((x) => x !== g);
   }
 }
 

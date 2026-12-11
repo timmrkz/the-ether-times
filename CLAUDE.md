@@ -460,6 +460,8 @@ messages, pull request text, code comments and chat replies.
   place for a moment, says what became of it and offers itself back, and
   only then does the list close over it. Nothing vanishes under the
   pointer. Something undoable never asks first, it shows what it did.
+  Today is the one exception, as the user asked: a story rejected goes
+  at once to the top of Rejected, and Z brings it back.
 - **An outcome stays where its work was.** How a piece of work ended is
   said where it was started and where its result would have appeared, and
   it stays there until it is acted on, after a restart too. A collection
@@ -608,7 +610,7 @@ messages, pull request text, code comments and chat replies.
   buttons and, centred, only the date the brief goes out. No controls in
   it.
 - Today is where the daily work happens, in two columns: the list of
-  stories, In the brief, Undecided and Left out, and the story chosen on
+  stories, Brief, Undecided and Rejected, and the story chosen on
   the right, whose left edge is dragged to change its width.
 - The sidebar is a rail until the pointer reaches it: Today, Briefs and
   Sources at the top, Settings, Bugs and Updates at the foot. Open, it

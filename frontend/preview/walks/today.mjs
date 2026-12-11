@@ -29,7 +29,7 @@ const say = (what) => {
   console.log(`walk: ${what}`);
 };
 
-// What Today shows: the headlines of a group, without the rows gone, the
+// What Today shows: the headlines of a group, the
 // story open in the pane, and how far the calls are answered.
 const group = (name) =>
   page.evaluate((name) => [...document.querySelectorAll(`.today .group.${name} .row .headline`)].map((h) => h.textContent), name);
@@ -114,7 +114,7 @@ try {
 
   say("Collect, on Sources, reads the source, and the stories are grouped, judged and simulated");
   await collect();
-  await countIs("in the brief", 3);
+  await countIs("brief", 3);
   await countIs("undecided", 2);
   await leftOutIs(1);
   // The stories in the brief are drafted after the simulations, and each
@@ -155,20 +155,23 @@ try {
   await menu("undo");
   await briefIs(first);
 
-  say("X leaves the story out: its row says so in its place, and Z brings it back");
+  say("X rejects the story: it goes at once to the top of Rejected, no card in its place, and Z brings it back");
   await press("k");
   await openIs(first[0]);
   await press("x");
-  await countIs("in the brief", 2);
+  await countIs("brief", 2);
   await leftOutIs(2);
-  await until(() => document.querySelector(".today .group.brief .gone")?.textContent.includes("Left out"));
+  expect(await page.evaluate(() => !document.querySelector(".today .gone")), "a card stands where the rejected story was");
   await openIs(first[1]);
+  await page.locator(".today .fold").click();
+  await until((h) => document.querySelector(".today .group.left .row .headline")?.textContent === h, first[0]);
+  await page.locator(".today .fold").click();
+  await until(() => document.querySelector(".today .fold")?.getAttribute("aria-expanded") === "false");
   await press("z");
-  await countIs("in the brief", 3);
+  await countIs("brief", 3);
   await leftOutIs(1);
-  await until(() => !document.querySelector(".today .group.brief .gone"));
   await press("Shift+Z");
-  await countIs("in the brief", 2);
+  await countIs("brief", 2);
   await press("z");
   await briefIs(first);
 
@@ -178,32 +181,31 @@ try {
   await page.locator(".today .row", { hasText: close[0] }).click();
   await openIs(close[0]);
   await press("a");
-  await countIs("in the brief", 4);
+  await countIs("brief", 4);
   await countIs("undecided", 1);
-  await until(() => [...document.querySelectorAll(".today .gone")].some((g) => g.textContent.includes("In the brief")));
   await press("z");
-  await countIs("in the brief", 3);
+  await countIs("brief", 3);
   await countIs("undecided", 2);
 
-  say("Left out unfolds, and A pulls its story in, which Z takes back");
+  say("Rejected unfolds, and A pulls its story in, which Z takes back");
   await page.locator(".today .fold").click();
   await until(() => document.querySelector(".today .fold")?.getAttribute("aria-expanded") === "true");
   await page.locator(".today .row", { hasText: "Validator" }).click();
   await openIs("Validator count passes a new high");
   await press("a");
-  await countIs("in the brief", 4);
+  await countIs("brief", 4);
   await leftOutIs(0);
   await press("z");
   await leftOutIs(1);
-  await countIs("in the brief", 3);
+  await countIs("brief", 3);
 
-  say("Remove and Add in the pane do what X and A do");
+  say("Reject and Add in the pane do what X and A do");
   await page.locator(".today .row", { hasText: first[2] }).click();
   await openIs(first[2]);
-  await page.locator(".pane button", { hasText: "Remove" }).click();
-  await countIs("in the brief", 2);
+  await page.locator(".pane button", { hasText: "Reject" }).click();
+  await countIs("brief", 2);
   await press("z");
-  await countIs("in the brief", 3);
+  await countIs("brief", 3);
 
   say("A story of the brief is dragged above another of its section, and Z puts it back");
   const rows = page.locator(".today .group.brief .row");
@@ -260,9 +262,9 @@ try {
   await page.keyboard.press("Escape");
   await page.keyboard.press("x");
   await settled();
-  await countIs("in the brief", 2);
+  await countIs("brief", 2);
   await press("z");
-  await countIs("in the brief", 3);
+  await countIs("brief", 3);
   await page.locator(".today .row", { hasText: first[0] }).click();
   await openIs(first[0]);
   await until((kept) => document.querySelector(".pane textarea")?.value === kept + " Short.", kept);

@@ -7,7 +7,7 @@ import type { StoryItem, StoryRow, Today } from "./api";
 export type Group = StoryRow["group"];
 
 // The rows the keys walk, in the order the list shows them: the brief,
-// then the undecided, then the left out while that group is unfolded.
+// then the undecided, then the rejected while that group is unfolded.
 export function walked(t: Today | null, leftOpen: boolean): StoryRow[] {
   if (!t) return [];
   return [...t.in_brief, ...t.undecided, ...(leftOpen ? t.left_out : [])];
@@ -57,12 +57,6 @@ export function todayKey(e: Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey" |
   return keys[k] ?? null;
 }
 
-// A row that left its group by an act, kept in the place it had for a
-// moment and saying where it went, see CLAUDE.md's What is taken away is
-// seen going. act counts the acts, so only the last can be taken back
-// from its row.
-export type Gone = { row: StoryRow; group: Group; at: number; went: Group; act: number };
-
 const groups = (t: Today): [Group, StoryRow[]][] => [
   ["brief", t.in_brief],
   ["undecided", t.undecided],
@@ -73,53 +67,6 @@ const groups = (t: Today): [Group, StoryRow[]][] => [
 export function groupOf(t: Today, id: string): Group | null {
   for (const [g, rows] of groups(t)) if (rows.some((r) => r.id === id)) return g;
   return null;
-}
-
-// gone is the row an act on id took out of its group, where it stood,
-// or null when the act kept it in its group, as a move does.
-export function gone(before: Today, after: Today, id: string, act: number): Gone | null {
-  const from = groupOf(before, id);
-  const to = groupOf(after, id);
-  if (!from || !to || from === to) return null;
-  const rows = groups(before).find(([g]) => g === from)![1];
-  const at = rows.findIndex((r) => r.id === id);
-  return { row: rows[at], group: from, at, went: to, act };
-}
-
-// moved is every row a new vote took out of its group, where it stood,
-// so a story the user did not touch is seen going too. Not one an act
-// moved: an act keeps the vote as it was. act is never the number of an
-// act, so the row offers no Undo.
-export function moved(before: Today | null, after: Today): Gone[] {
-  if (!before || before.brief !== after.brief || before.voted === after.voted || !before.voted) return [];
-  const out: Gone[] = [];
-  for (const [g, rows] of groups(before)) {
-    rows.forEach((row, at) => {
-      const to = groupOf(after, row.id);
-      if (to && to !== g) out.push({ row, group: g, at, went: to, act: -1 });
-    });
-  }
-  return out;
-}
-
-// still keeps the rows gone whose story is still out of the group it
-// left: Undo, or an act on it, brings it back, and then its place is its
-// own again.
-export function still(t: Today, gone: Gone[]): Gone[] {
-  return gone.filter((g) => groupOf(t, g.row.id) !== g.group);
-}
-
-// A row of a group as the list draws it: a story, or one gone.
-export type Shown = { kind: "row"; row: StoryRow } | { kind: "gone"; gone: Gone };
-
-// shown is a group's rows with those gone back in the places they had,
-// the oldest first.
-export function shown(rows: StoryRow[], group: Group, gone: Gone[]): Shown[] {
-  const out: Shown[] = rows.map((row) => ({ kind: "row", row }));
-  for (const g of gone.filter((g) => g.group === group).sort((a, b) => a.act - b.act)) {
-    out.splice(Math.min(g.at, out.length), 0, { kind: "gone", gone: g });
-  }
-  return out;
 }
 
 // after is the story the list goes on to once id left its group: the one
@@ -184,20 +131,15 @@ export function meta(r: StoryRow): string {
   return parts.join(" · ");
 }
 
-// What a row says where it went.
-export function wentTo(g: Group): string {
-  return g === "brief" ? "In the brief" : g === "undecided" ? "Undecided" : "Left out";
-}
-
 // What an act in a brief before is called in the story's Looking back.
 export function actWords(act: string): string {
   switch (act) {
     case "accept":
       return "Taken in";
     case "reject":
-      return "Left out";
+      return "Rejected";
     case "pull_in":
-      return "Pulled in from Left out";
+      return "Pulled in from Rejected";
     case "move":
       return "Moved";
     case "note":

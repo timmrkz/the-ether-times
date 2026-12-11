@@ -498,3 +498,26 @@ func TestAStoryLooksBack(t *testing.T) {
 		t.Errorf("b looks back on %+v, the acts of today", s.Earlier)
 	}
 }
+
+// A story rejected goes to the top of Rejected, the latest first, over
+// the stories the votes left out, and Z puts it back where it was.
+func TestARejectedStoryGoesToTheTopOfRejected(t *testing.T) {
+	t.Parallel()
+	left := store.Story{ID: "z", Section: "protocol", Default: store.DefaultLeftOut}
+	r, brief := briefOf(t, picked("a", "protocol"), picked("b", "protocol"), left)
+	for _, id := range []string{"a", "b"} {
+		if err := r.Reject(brief, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := ids(today(t, r, brief).LeftOut); !slices.Equal(got, []string{"b", "a", "z"}) {
+		t.Fatalf("Rejected lists %v, want the latest rejected first", got)
+	}
+	if ok, err := r.Undo(brief); !ok || err != nil {
+		t.Fatalf("undo: %v %v", ok, err)
+	}
+	td := today(t, r, brief)
+	if got := ids(td.LeftOut); !slices.Equal(got, []string{"a", "z"}) || !slices.Contains(ids(td.InBrief), "b") {
+		t.Fatalf("after Z, Rejected lists %v and the brief %v", got, ids(td.InBrief))
+	}
+}

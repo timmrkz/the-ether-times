@@ -81,8 +81,8 @@
   {#if row}
     <button
       onclick={() => today.act(inBrief ? "reject" : "accept", id)}
-      title={inBrief ? "Leave this story out of the brief. X does the same, and Z undoes it" : "Take this story into the brief. A does the same, and Z undoes it"}
-      >{inBrief ? "Remove" : "Add"}</button
+      title={inBrief ? "Reject this story: it goes to the top of Rejected. X does the same, and Z undoes it" : "Add this story to the brief. A does the same, and Z undoes it"}
+      >{inBrief ? "Reject" : "Add"}</button
     >
   {/if}
   {#if row}

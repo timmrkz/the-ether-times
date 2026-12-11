@@ -154,9 +154,16 @@ func (r *Review) Today(brief string) (Today, error) {
 	slices.SortStableFunc(undecided, func(a, b store.Story) int {
 		return cmp.Or(cmp.Compare(b.Votes, a.Votes), cmp.Compare(b.Score, a.Score))
 	})
-	// Left out by the judge's score, see the spec's The vote.
+	// Rejected: what was rejected by hand on top, the latest first, so a
+	// story rejected is seen arriving there, then the rest by the judge's
+	// score, see the spec's The vote.
+	when, err := r.rejected(brief)
+	if err != nil {
+		return Today{}, err
+	}
 	slices.SortStableFunc(left, func(a, b store.Story) int {
-		return cmp.Or(cmp.Compare(boolInt(a.Covered && !a.Update), boolInt(b.Covered && !b.Update)), cmp.Compare(b.Score, a.Score))
+		return cmp.Or(cmp.Compare(when[b.ID], when[a.ID]),
+			cmp.Compare(boolInt(a.Covered && !a.Update), boolInt(b.Covered && !b.Update)), cmp.Compare(b.Score, a.Score))
 	})
 	for _, s := range undecided {
 		t.Undecided = append(t.Undecided, rowOf(&b, s, sims))

@@ -482,6 +482,24 @@ func (r *Review) Steps(brief string) (undo, redo bool, err error) {
 	return len(bk.done) > 0, len(bk.undone) > 0, nil
 }
 
+// rejected is when each story of brief was last left out by hand, by the
+// number of its line, for Rejected to list the latest first.
+func (r *Review) rejected(brief string) (map[string]int64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	bk, err := r.bookOf(brief)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]int64{}
+	for _, d := range bk.done {
+		if d.Act == store.ActReject && d.Story != "" {
+			out[d.Story] = d.Seq
+		}
+	}
+	return out, nil
+}
+
 // history is the acts done in every brief but one, by story, read from
 // the log once for that brief, see earlier. Acts land on the brief of
 // the day only, so what the briefs before hold no longer changes.

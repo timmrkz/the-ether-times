@@ -356,6 +356,9 @@ function stubRestore(snap: string) {
 }
 const stubGroup = (s: StubStory) =>
   s.state === "accept" || (s.state === "" && s.votes / SIMS >= 0.7) ? "brief" : s.state === "reject" || s.votes / SIMS < 0.3 ? "left out" : "undecided";
+// When each story was rejected by hand, in acts, for the order of Rejected.
+const stubRejectedAt = new Map<string, number>();
+let stubRejects = 0;
 const stubInOrder = () => [...stubOrder].sort((a, b) => SECTIONS.indexOf(stubById(a).section) - SECTIONS.indexOf(stubById(b).section));
 const stubById = (id: string) => {
   const s = stubStories.find((o) => o.id === id);
@@ -441,7 +444,8 @@ function todayNow() {
     date: "10 December 2026",
     in_brief: stubInOrder().map((id) => stubRow(stubById(id))),
     undecided: rows.filter((r) => r.group === "undecided").sort((a, b) => stubById(b.id).votes - stubById(a.id).votes),
-    left_out: rows.filter((r) => r.group === "left out"),
+    // Rejected by hand on top, the latest first, as review.Today lists them.
+    left_out: rows.filter((r) => r.group === "left out").sort((a, b) => (stubRejectedAt.get(b.id) ?? 0) - (stubRejectedAt.get(a.id) ?? 0)),
     undo: stubDone.length > 0,
     redo: stubUndone.length > 0,
     voted: "stub",
@@ -739,6 +743,7 @@ const Answers = {
         return stubAct(() => {
           const st = stubById(String(args[0]));
           st.state = "reject";
+          stubRejectedAt.set(st.id, ++stubRejects);
           stubOrder = stubOrder.filter((o) => o !== st.id);
         });
       case "Move":

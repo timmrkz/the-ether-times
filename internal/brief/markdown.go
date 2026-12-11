@@ -11,9 +11,11 @@ import (
 )
 
 // Markdown is the brief as Markdown: the masthead and the line under it
-// with its number and date, each section with its stories, a bold
-// headline that links to the story's first source, the blurb and any
-// other source, and the footer. Every word that came from a
+// with its number and date, its stories, each a bold headline that links
+// to the story's first source and its blurb, and the footer. No section
+// names and no row of other sources: tried in the app, the names read
+// as labels that grouped nothing useful, and the headline is the one
+// link a story needs. Every word that came from a
 // model, a source or a field is escaped, so it reads as text and never
 // as Markdown. The footer is Tim's own Markdown, links and all.
 func Markdown(b Brief) string {
@@ -21,11 +23,7 @@ func Markdown(b Brief) string {
 	fmt.Fprintf(&m, "# %s\n\n", Name)
 	fmt.Fprintf(&m, "No. %d · %s\n\n", b.Number, escape(b.Date))
 	for _, s := range b.Sections {
-		fmt.Fprintf(&m, "## %s\n\n", escape(s.Name))
 		for _, e := range s.Entries {
-			// The headline is the link to the story's first source, and
-			// any other source follows the blurb, as Tim asked on 11
-			// December 2026.
 			if len(e.Links) > 0 {
 				fmt.Fprintf(&m, "**[%s](%s)**\n\n", escape(e.Headline), escapeURL(e.Links[0].URL))
 			} else {
@@ -33,13 +31,6 @@ func Markdown(b Brief) string {
 			}
 			if e.Blurb != "" {
 				m.WriteString(escape(e.Blurb) + "\n\n")
-			}
-			if len(e.Links) > 1 {
-				parts := make([]string, len(e.Links)-1)
-				for i, l := range e.Links[1:] {
-					parts[i] = fmt.Sprintf("[%s](%s)", escape(l.Name), escapeURL(l.URL))
-				}
-				m.WriteString("Also: " + strings.Join(parts, " · ") + "\n\n")
 			}
 		}
 	}
