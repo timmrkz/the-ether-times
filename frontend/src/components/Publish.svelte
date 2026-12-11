@@ -63,10 +63,10 @@
     </p>
     {#if checks.failed.length > 0}
       {@const stories = failedStories(checks.failed)}
-      <p>{stories.length === 1 ? "A story has checks that fail:" : `${stories.length} stories have checks that fail:`}</p>
+      <p>{checks.failed.length === 1 ? "A check fails:" : "Checks that fail:"}</p>
       <ul class="failed" data-private>
         {#each stories as s, i (i)}
-          <li title={s.all}><span class="headline">{s.headline}</span> · {s.wrong}</li>
+          <li title={s.all}><span class="headline">{s.headline}</span><span class="wrong">&nbsp;· {s.wrong}</span></li>
         {/each}
       </ul>
     {:else if checks.waiting.length > 0}
@@ -83,23 +83,31 @@
 {/if}
 
 <style>
-  /* One line for each story, cut short with an ellipsis where it is
-     longer than the box: the whole of it is the line's title, and in the
-     story's pane. */
+  /* One line for each story. A long headline is cut short with an
+     ellipsis, what is wrong never is: the whole of it is the line's
+     title, and in the story's pane. The space over the list is the
+     box's, see Confirm.svelte. */
   .failed {
-    margin: 0;
+    margin-bottom: 0;
     padding: 0;
     list-style: none;
     color: var(--err);
   }
 
   .failed li {
+    display: flex;
     overflow: hidden;
     white-space: nowrap;
-    text-overflow: ellipsis;
   }
 
   .headline {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     color: var(--text);
+  }
+
+  .wrong {
+    flex: none;
   }
 </style>

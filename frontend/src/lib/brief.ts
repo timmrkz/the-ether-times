@@ -103,20 +103,26 @@ export function findingWords(f: Finding): string {
 // The checks that failed, one line for each story, as the box Publish
 // asks in lists them: the story's headline and what is wrong with it,
 // in a few words, and the whole of what each check found, for the
-// line's title. What a check found in full, a link and its answer, is
-// in the story's pane. Listed in full in the box, it ran to a wall of
-// red that pushed the box's buttons out of the window.
+// line's title. A check of the whole brief, its length, has a line of
+// its own named The brief, as internal/brief's Says names it, with what
+// it found, since that is short and is the point. What a check of a
+// story found in full, a link and its answer, is in the story's pane.
+// Listed in full in the box, every check ran to a wall of red.
 export function failedStories(failed: Finding[]): { headline: string; wrong: string; all: string }[] {
+  const lines: { headline: string; wrong: string; all: string }[] = [];
   const by = new Map<string, Finding[]>();
   for (const f of failed) {
-    const key = f.story ?? "";
-    by.set(key, [...(by.get(key) ?? []), f]);
+    if (!f.story) {
+      lines.push({ headline: "The brief", wrong: f.says || kindWords(f.kind), all: findingWords(f) });
+      continue;
+    }
+    by.set(f.story, [...(by.get(f.story) ?? []), f]);
   }
-  return [...by.values()].map((fs) => {
+  for (const fs of by.values()) {
     const wrong = [...new Set(fs.map((f) => kindWords(f.kind)))].join(", ");
-    const headline = fs[0].headline ?? "";
-    return { headline, wrong, all: fs.map(findingWords).join("\n") };
-  });
+    lines.push({ headline: fs[0].headline ?? "", wrong, all: fs.map(findingWords).join("\n") });
+  }
+  return lines;
 }
 
 // The checks that failed, and those still running, of a preview.

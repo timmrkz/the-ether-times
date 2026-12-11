@@ -72,18 +72,22 @@ describe("the brief", () => {
     expect(failing(null)).toEqual({ failed: [], waiting: [] });
   });
 
-  test("lists the checks that failed one line for each story", () => {
+  test("lists the checks that failed one line for each story, the brief's own first", () => {
     const failed = [
-      { kind: "links", story: "a", headline: "Fork date set", says: "https://a.example/x answers 404" },
+      { kind: "links", story: "a", headline: "Fork date set", says: "@client: it answers 404 Not Found" },
       { kind: "length", story: "a", headline: "Fork date set", says: "52 words" },
       { kind: "links", story: "a", headline: "Fork date set", says: "https://a.example/y answers 500" },
       { kind: "drafts", story: "b", headline: "Rollups cut fees", says: "" },
+      { kind: "length", says: "9 stories, Settings asks for 4 to 8" },
+      { kind: "length", says: "130 seconds to read, Settings allows 90" },
     ] as Finding[];
     expect(failedStories(failed)).toEqual([
+      { headline: "The brief", wrong: "9 stories, Settings asks for 4 to 8", all: "Length: 9 stories, Settings asks for 4 to 8" },
+      { headline: "The brief", wrong: "130 seconds to read, Settings allows 90", all: "Length: 130 seconds to read, Settings allows 90" },
       {
         headline: "Fork date set",
         wrong: "A link does not work, Length",
-        all: "A link does not work: https://a.example/x answers 404\nLength: 52 words\nA link does not work: https://a.example/y answers 500",
+        all: "A link does not work: @client: it answers 404 Not Found\nLength: 52 words\nA link does not work: https://a.example/y answers 500",
       },
       { headline: "Rollups cut fees", wrong: "No wording yet", all: "No wording yet" },
     ]);

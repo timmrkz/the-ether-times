@@ -103,7 +103,8 @@
     margin-bottom: 16px;
   }
 
-  /* One space between the paragraphs and lists of what it says. */
+  /* One space between the paragraphs and lists of what it says, the
+     space under the title too. */
   .body > :global(* + *) {
     margin-top: 8px;
   }

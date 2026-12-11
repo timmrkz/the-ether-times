@@ -126,18 +126,20 @@ try {
     "the box does not start on Cancel",
   );
   expect(
-    await page.evaluate(() => /A story has checks that fail:|\d+ stories have checks that fail:/.test(document.querySelector("dialog")?.textContent ?? "")),
-    "the box does not name the stories whose checks fail",
+    await page.evaluate(() => /A check fails:|Checks that fail:/.test(document.querySelector("dialog")?.textContent ?? "")),
+    "the box does not name the checks that fail",
   );
   say("The box fits a short window, what it says scrolls and its buttons stay in sight");
-  await page.setViewportSize({ width: 1000, height: 300 });
+  await page.setViewportSize({ width: 1000, height: 200 });
   expect(
     await page.evaluate(() => {
-      const last = [...document.querySelectorAll("dialog button")].at(-1)?.getBoundingClientRect();
-      const box = document.querySelector("dialog")?.getBoundingClientRect();
-      return !!last && !!box && box.top >= 0 && box.bottom <= innerHeight && last.bottom <= innerHeight;
+      const dialog = document.querySelector("dialog");
+      const last = [...(dialog?.querySelectorAll("button") ?? [])].at(-1)?.getBoundingClientRect();
+      const box = dialog?.getBoundingClientRect();
+      const body = dialog?.querySelector(".body");
+      return !!last && !!box && !!body && box.top >= 0 && box.bottom <= innerHeight && last.bottom <= box.bottom && body.scrollHeight > body.clientHeight;
     }),
-    "the box or its buttons run out of a short window",
+    "the box or its buttons run out of a short window, or what it says does not scroll",
   );
   await page.setViewportSize({ width: 1280, height: 800 });
   await press("Enter");

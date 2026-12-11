@@ -455,10 +455,21 @@ function stubPreview() {
     seconds: t.seconds,
     cap: t.cap,
     findings: location.search.includes("manyfailing")
-      ? rows.flatMap((r) => [
-          { kind: "links", story: r.id, headline: r.headline, says: `https://forum.example.org/t/a-very-long-topic-name-about-${r.id}-that-goes-on-and-on-without-a-space/123456?u=someone answers 404 Not Found` },
-          { kind: "length", story: r.id, headline: r.headline, says: "the blurb has 52 words, more than 40" },
-        ])
+      ? [
+          // Shaped as internal/brief's Findings makes them: the brief's
+          // own length first, with no story, then each story's.
+          { kind: "length", says: "9 stories, Settings asks for 4 to 8" },
+          { kind: "length", says: "130 seconds to read, Settings allows 90" },
+          ...rows.flatMap((r, i) => [
+            {
+              kind: "links",
+              story: r.id,
+              headline: i === 0 ? "Execution clients ship the fork's date after weeks of calls between every team" : r.headline,
+              says: "@ethereum: it answers 404 Not Found. ethresear.ch: it answers 500 Internal Server Error",
+            },
+            ...(i % 2 ? [{ kind: "drafts", story: r.id, headline: r.headline, says: "" }] : []),
+          ]),
+        ]
       : location.search.includes("failing")
         ? [{ kind: "links", story: rows[0]?.id, headline: rows[0]?.headline, says: "https://example.org/gone answers 404 Not Found" }]
         : [],
