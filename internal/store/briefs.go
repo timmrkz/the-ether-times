@@ -47,6 +47,10 @@ type Linked struct {
 	URL   string `json:"url"`
 	Title string `json:"title,omitempty"`
 	Text  string `json:"text,omitempty"`
+	// Followed says the kind that knows the link's site read it, rather
+	// than the item's source saying it beside the link, so a later item
+	// with the same link takes it and the link is not read again.
+	Followed bool `json:"followed,omitempty"`
 }
 
 // LinkedTo is what the item's link leads to, and whether it has it.

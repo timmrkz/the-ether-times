@@ -1,7 +1,7 @@
 // Package sources is the one interface every kind of source is read
 // through, and what the kinds share: one call to a source, Fetch, that
-// costs nothing when nothing changed, the budget of a paid API, and text
-// made plain. Each kind is a package of its
+// costs nothing when nothing changed, the budget of a paid API, text
+// made plain, and Follower, which reads what a link leads to. Each kind is a package of its
 // own under it, feed, forum, github, x, farcaster and exa, see the
 // decision record 2026-12-09-sources-read-through-one-interface.md.
 //

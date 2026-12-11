@@ -29,7 +29,7 @@ func Readers(client *http.Client) Kinds {
 		store.KindFeed:  {Name: "Feed", Reader: feed.Reader{Client: client}, Probe: feed.Probe, Title: feed.Title},
 		store.KindForum: {Name: "Forum", Reader: forum.Reader{Client: client}, Probe: forum.Probe, Title: forum.Title},
 		store.KindGitHub: {Name: "GitHub", Reader: github.Reader{Client: client}, Key: keys.GitHub,
-			Recognise: github.Recognise, Title: github.Title},
+			Recognise: github.Recognise, Title: github.Title, Follow: github.Reader{Client: client}},
 		store.KindX: {Name: "X", Reader: x.Reader{Client: client}, Key: keys.X, Paid: store.PaidX, Recognise: x.Recognise, Replies: true},
 		store.KindFarcaster: {Name: "Farcaster", Reader: farcaster.Reader{Client: client}, Key: keys.Neynar,
 			Recognise: farcaster.Recognise, Title: farcaster.Title},

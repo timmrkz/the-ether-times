@@ -209,6 +209,30 @@ const (
 	judgeItemWords = 600
 )
 
+// linkedWords is the most letters of the first page an item links to
+// that the judge reads, and linkedPages how many pages of one item it
+// reads at all, the rest only by their titles.
+const (
+	linkedWords = 500
+	linkedPages = 3
+)
+
+// pagesOf is what an item's links lead to, as the model reads it: those
+// a kind read behind the link first, since they say the most, then what
+// the item's source said beside a link, at most linkedPages, and none
+// without a title. See docs/decisions/2026-12-11-what-a-link-leads-to.md.
+func pagesOf(it store.Item) []store.Linked {
+	var out []store.Linked
+	for _, followed := range []bool{true, false} {
+		for _, l := range it.Linked {
+			if l.Followed == followed && oneLine(l.Title) != "" && len(out) < linkedPages {
+				out = append(out, l)
+			}
+		}
+	}
+	return out
+}
+
 // Source is a source as the judge names it: its name, and the user's
 // note on it, which says what it is worth to the brief.
 type Source struct {
@@ -249,6 +273,16 @@ func storyText(s store.Story, items map[string]store.Item, names map[int64]Sourc
 		}
 		if it.Text != "" {
 			b.WriteString(" " + cut(it.Text, judgeItemWords))
+		}
+		for i, l := range pagesOf(it) {
+			if i == 0 {
+				b.WriteString(" The page it links to: " + cut(l.Title, 200))
+				if l.Text != "" {
+					b.WriteString(". " + cut(l.Text, linkedWords))
+				}
+			} else {
+				b.WriteString(" It also links to: " + cut(l.Title, 200))
+			}
 		}
 		b.WriteString("\n")
 	}

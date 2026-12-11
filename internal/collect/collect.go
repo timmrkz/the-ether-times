@@ -56,6 +56,9 @@ type Kind struct {
 	// Replies says a source of this kind can let its replies in, see
 	// store.Source.Replies.
 	Replies bool
+	// Follow reads what a link on a site the kind knows leads to, with
+	// the kind's Key, nil for a kind that follows none.
+	Follow sources.Follower
 }
 
 // Keys gives an API key, keys.Keys in the app.
@@ -104,6 +107,9 @@ type Result struct {
 	Found   int    `json:"found"`
 	// Failed is how many sources failed, each said in its health.
 	Failed int `json:"failed"`
+	// Followed is how many links of the new items were read, see
+	// follow.go.
+	Followed int `json:"followed"`
 	// Stopped says the collection was stopped before it read every
 	// source. What it read is kept.
 	Stopped bool `json:"stopped"`
@@ -140,6 +146,7 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 		}
 	})
 	w := &writer{c: c, brief: brief.ID, seen: seen, told: told, total: len(due)}
+	fl := newFollower(c, brief)
 	w.result.Brief, w.result.Sources = brief.ID, len(due)
 	budgets := map[string]*budget{}
 	for _, k := range c.Kinds {
@@ -157,7 +164,11 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	for range min(parallel, max(len(due), 1)) {
 		wg.Go(func() {
 			for src := range work {
-				w.write(ctx, src, c.read(ctx, src, brief.Window.From, budgets))
+				r := c.read(ctx, src, brief.Window.From, budgets)
+				if r.err == nil && r.skipped == "" {
+					fl.follow(ctx, r.res.Items, w.isSeen)
+				}
+				w.write(ctx, src, r)
 			}
 		})
 	}
@@ -175,6 +186,7 @@ feed:
 	close(work)
 	wg.Wait()
 	w.result.Stopped = ctx.Err() != nil && w.done < len(due)
+	w.result.Followed = fl.count()
 	if w.err == nil {
 		end := &store.CollectionEnd{At: c.Store.Now(), Sources: w.result.Sources, Found: w.result.Found,
 			Failed: w.result.Failed, Stopped: w.result.Stopped}
@@ -347,9 +359,18 @@ func (w *writer) fresh(src store.Source, r read) []store.Item {
 			it.At = r.at
 		}
 		it.Links = slices.Clone(it.Links)
+		it.Linked = slices.Clone(it.Linked)
 		out = append(out, it)
 	}
 	return out
+}
+
+// isSeen says whether the item id was written before, in this
+// collection or an earlier one.
+func (w *writer) isSeen(id string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.seen[id]
 }
 
 func (w *writer) failed(err error) {

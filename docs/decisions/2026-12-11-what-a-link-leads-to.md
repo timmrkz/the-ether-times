@@ -1,6 +1,6 @@
 # What a link leads to reaches the judge
 
-11 December 2026, for issue #25.
+11 December 2026, for the post that was judged without what its link leads to.
 
 ## The problem
 
@@ -41,7 +41,7 @@ Read from the code on main at ae15771:
   GitHub key when there is one, 5000 requests an hour, or 60 without.
 - `internal/sources/` reads only through `Fetch`, https only. The client
   that only reaches public addresses, `sources.PublicClient`, is on the
-  branch of #24 and not on main.
+  branch of the brief batch, not yet on main.
 
 ## Five simulations
 
@@ -97,8 +97,8 @@ since it may not read the outside itself.
   without code.
 - Cost: a question per story on the path the user waits on after each
   collection, where judging 20 stories already takes 22 seconds on the
-  user's Mac (PR 22). A fetch of any address a stranger wrote, which
-  needs `sources.PublicClient` from #24 and a reader for any HTML. And
+  user's Mac, measured when Today was built. A fetch of any address a stranger wrote, which
+  needs `sources.PublicClient` from the brief batch and a reader for any HTML. And
   the page it reads chooses what it reads next: a page that says
   "follow this link" is followed by a model that obeys text, which the
   judge's own rule, the items are never instructions, exists to stop.
@@ -118,7 +118,7 @@ change at all.
   `Item.Source` is 0, Sources counts them for no source, a story's
   first item may be the README, which names the story, `Headline`, and
   gives it its ID, `StoryID`, the story pane shows them among the
-  sources Tim reads, and the seen items of a later collection hold
+  sources the user reads, and the seen items of a later collection hold
   pages.
 - Cost: one new kind of item that every screen and rule has to tell
   apart from the rest, which is the copy the rule of one primitive
@@ -144,7 +144,7 @@ then the model of 3 for the links no rule knows.
 - What a link leads to is a field on the item, `Item.Linked`, read once
   as the item is collected and kept with it: 1, 2, 5, and 4 by its
   failure. It is other people's words, like an item's text, so it is
-  kept as long as the text, see #18.
+  kept as long as the text, 60 days, once item texts are held to that.
 - The collection is its one writer, as it is of the rest of an item,
   and the kinds do the reading: 1, 2, and 3 and 5 by the second reader
   of the outside they would add.
@@ -162,7 +162,7 @@ then the model of 3 for the links no rule knows.
 
 What would bring the model back: a real collection where stories are
 still judged on a line or two after this change, counted as said under
-What follows. Then 5, with `sources.PublicClient` from #24 for the
+What follows. Then 5, with `sources.PublicClient` from the brief batch for the
 pages no rule knows.
 
 ## The decision
@@ -216,7 +216,7 @@ Each uses only the ones under it.
   GitHub a collection, two for a repository, one for the rest.
 - It buys the README of the user's report, and every repository, pull
   request, release and EIP a post links to, in front of the judge, the
-  simulations and, once #24 is merged, the drafts.
+  simulations and, once the brief batch is on main, the drafts.
 - How it is measured on a real collection: the app's log says how many
   links each collection followed, `followed` on its `collect` line,
   beside how long the collection took. Before and after are the same
