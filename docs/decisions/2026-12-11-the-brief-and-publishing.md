@@ -186,6 +186,14 @@ engine                        Ask, the model on this Mac
   So the vote now fills the brief up from the close calls, the most
   votes first, to that number, `fill` in `internal/stories/vote.go`.
   A story the votes left out never fills it.
+- Words typed into a draft take that draft's card, `Story.EditOf`,
+  rather than a card of their own beside it, and the card switches
+  between them and the model's original. Two cards saying nearly the
+  same read as a variation nobody asked for.
+- The preview's frame runs no script but shares the app's origin, so a
+  click on a link of the email is heard and opened in the browser,
+  only when the email has that link, `review.EmailLink`. Followed
+  inside the frame, a link left the preview blank.
 - Work after a collection can change the brief while the confirm box is
   open. Publish carries the version of the brief the box showed,
   `brief.Version`, and a brief that changed since is refused, so what

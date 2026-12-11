@@ -133,6 +133,7 @@ func (o *outside) answer(name string, args []json.RawMessage) (any, bool) {
 		"SettleListening": func() any { return nil },
 		"BreakListening":  func() any { return nil },
 		"OpenItem":        func() any { return nil },
+		"OpenLink":        func() any { return nil },
 		"OpenReport":      func() any { return nil },
 		"OpenCommit":      func() any { return nil },
 		"CheckForUpdates": func() any { return nil },

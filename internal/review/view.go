@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"html"
 	"net/url"
 	"slices"
 	"strings"
@@ -345,6 +346,25 @@ type Preview struct {
 	SendAt time.Time `json:"send_at"`
 	Step   string    `json:"step"`
 	Link   string    `json:"link"`
+}
+
+// EmailLink gives link back when it is a link of the brief's email as
+// the preview shows it, on the web, so a click in the preview opens only
+// what the email itself links to, in the browser, and nothing a page
+// could name.
+func (r *Review) EmailLink(brief, link string) (string, error) {
+	u, err := url.Parse(link)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return "", fmt.Errorf("%q is no link on the web", link)
+	}
+	p, err := r.Preview(brief)
+	if err != nil {
+		return "", err
+	}
+	if !strings.Contains(p.HTML, `href="`+html.EscapeString(link)+`"`) {
+		return "", errors.New("the email has no such link")
+	}
+	return link, nil
 }
 
 // Preview says how Preview shows brief.

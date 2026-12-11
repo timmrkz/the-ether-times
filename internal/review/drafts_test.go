@@ -155,3 +155,79 @@ func TestANoteOnTheBrief(t *testing.T) {
 		t.Errorf("note %q, logged %+v", b.Note, all[len(all)-1])
 	}
 }
+
+// Tim's words typed into a draft take that draft's card, and no card is
+// added: the card switches between his words and the model's, and only
+// what it shows goes in. Z takes his words and where they stood back.
+func TestYourWordsTakeTheCardTheyWereTypedInto(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, drafted("a"))
+	if err := r.Pick(brief, "a", 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Edit(brief, "a", "Mine", "As I typed it."); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.EditDone(brief, "a"); err != nil {
+		t.Fatal(err)
+	}
+	cards := func() []Card {
+		t.Helper()
+		st, err := r.Story(brief, "a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st.Cards
+	}
+	c := cards()
+	if len(c) != 2 || c[0].N != 0 || c[0].Edited || c[1].N != -1 || c[1].At != 1 || !c[1].Edited || !c[1].Picked || c[1].Headline != "Mine" {
+		t.Fatalf("cards %+v, want the first draft, then yours in the second's place, picked", c)
+	}
+	// The switch to the model's words puts them in, on the same card.
+	if err := r.Pick(brief, "a", 1); err != nil {
+		t.Fatal(err)
+	}
+	c = cards()
+	if len(c) != 2 || c[1].N != 1 || c[1].At != 1 || !c[1].Edited || !c[1].Picked || c[1].Headline != "Two" || chosen(t, r, brief, "a") != "Two" {
+		t.Errorf("switched to the original, cards %+v", c)
+	}
+	// Another draft picked, the card shows his words again, not picked.
+	if err := r.Pick(brief, "a", 0); err != nil {
+		t.Fatal(err)
+	}
+	if c = cards(); c[1].N != -1 || c[1].Picked || !c[0].Picked {
+		t.Errorf("another draft picked, cards %+v", c)
+	}
+	for range 3 {
+		if ok, err := r.Undo(brief); !ok || err != nil {
+			t.Fatalf("undo %v %v", ok, err)
+		}
+	}
+	if c = cards(); len(c) != 2 || c[1].N != 1 || c[1].Edited || !c[1].Picked {
+		t.Errorf("undone, cards %+v, want the two drafts and no words of his", c)
+	}
+}
+
+// A click in the preview opens only a link the email has, on the web.
+func TestOnlyTheEmailsOwnLinksOpen(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, drafted("a"))
+	p, err := r.Preview(brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := strings.Index(p.HTML, `href="`)
+	if at < 0 {
+		t.Fatalf("the email has no link: %s", p.HTML)
+	}
+	link := p.HTML[at+len(`href="`):]
+	link = link[:strings.IndexByte(link, '"')]
+	if got, err := r.EmailLink(brief, link); err != nil || got != link {
+		t.Errorf("the email's own link %q gave %q, %v", link, got, err)
+	}
+	for _, other := range []string{"https://elsewhere.example/", "file:///etc/passwd", "javascript:alert(1)", ""} {
+		if _, err := r.EmailLink(brief, other); err == nil {
+			t.Errorf("%q would open", other)
+		}
+	}
+}

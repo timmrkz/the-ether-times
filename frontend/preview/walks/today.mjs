@@ -293,6 +293,22 @@ try {
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
   await until((h) => document.querySelector(".pane .card.on .headline")?.textContent === h, `${second} today`);
   await until((h) => [...document.querySelectorAll(".today .group.brief .row .headline")].some((r) => r.textContent === h), `${second} today`);
+
+  say("Your words take the place of the draft they were typed into, no card is added, and its switch puts the original back and yours again");
+  expect(
+    await page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => c.getAttribute("aria-label")).join() === "Yours,Draft 2"),
+    `the cards are ${await page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => c.getAttribute("aria-label")).join())}`,
+  );
+  await page.locator(".pane .card.on .swap", { hasText: "Original" }).click();
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Original");
+  await until((h) => document.querySelector(".pane .card.on .headline")?.textContent === h, second);
+  await page.locator(".pane .card.on .swap", { hasText: "Yours" }).click();
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
+  await until((h) => document.querySelector(".pane .card.on .headline")?.textContent === h, `${second} today`);
+  await press("z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Original");
+  await press("z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
   await press("z");
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
   await briefIs(first);

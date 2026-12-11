@@ -11,8 +11,10 @@
   // the brief, and the card picked is edited in place, its headline and
   // its blurb typed into where they stand. What is typed is Tim's own
   // wording, kept as typed and never overwritten by a redraft, see
-  // internal/review's Edit. V picks the next card, E puts the keyboard in
-  // the picked one, see Today.
+  // internal/review's Edit. It stays on the card it was typed into, as
+  // Yours, and the card's switch puts the model's Original back and his
+  // words again, see review.Cards. V picks the next card, E puts the
+  // keyboard in the picked one, see Today.
   //
   // Every card shows what a story says, so the pane around it is
   // data-private.
@@ -107,14 +109,21 @@
   // A card not picked is picked by a click or by Enter and the space bar
   // on it.
   function pick(c: DraftCard) {
-    if (c.n === typed) return;
+    if (c.at === typed) return;
     void today.pick(id, c.n);
+  }
+
+  // The switch on a card Tim typed into: his words or the model's, and
+  // what it shows goes in.
+  function swap(e: MouseEvent, c: DraftCard) {
+    e.stopPropagation();
+    void today.pick(id, c.n === -1 ? c.at : -1);
   }
 </script>
 
 <div class="cards" role="radiogroup" aria-label="Drafts">
-  {#each cards as c, i (c.n)}
-    {@const on = c.n === typed}
+  {#each cards as c, i (c.at)}
+    {@const on = c.at === typed}
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <div
       class="card"
@@ -130,7 +139,16 @@
     >
       <span class="top">
         <span class="name"><span class="dot" aria-hidden="true"></span>{names[i]}</span>
-        <span class="num">{c.seconds} s</span>
+        <span class="end">
+          {#if c.edited}
+            <button
+              class="swap"
+              title={c.n === -1 ? "Put the model's draft back in the brief. Your words are kept" : "Put your words back in the brief"}
+              onclick={(e) => swap(e, c)}>{c.n === -1 ? "Original" : "Yours"}</button
+            >
+          {/if}
+          <span class="num">{c.seconds} s</span>
+        </span>
       </span>
       {#if on}
         <span
@@ -211,10 +229,30 @@
     color: var(--faint);
   }
 
-  .name {
+  .name,
+  .end {
     display: flex;
     align-items: center;
     gap: 8px;
+  }
+
+  /* The switch between Tim's words and the model's: a word in the
+     card's head, quiet until the pointer is on it, as a link in a pane
+     is. */
+  .swap {
+    height: auto;
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    color: var(--muted);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+  }
+
+  .swap:hover {
+    color: var(--text);
   }
 
   /* The dot of a radio button, filled on the card in the brief. */

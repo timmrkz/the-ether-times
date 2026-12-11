@@ -78,6 +78,16 @@ try {
   for (const h of headlines) expect(html.includes(`text-decoration:none">${h}</a></h3>`), `the headline ${h} is no link`);
   expect(await page.evaluate(() => !document.querySelector(".pane .checks") && !document.querySelector(".pane textarea")), "the preview shows more than the subject and the email");
 
+  say("A link in the email opens in the browser, and the preview stays");
+  const frame = page.frameLocator(".pane iframe.email");
+  const href = await frame.locator("h3 a").first().getAttribute("href");
+  await frame.locator("h3 a").first().click();
+  await until((h) => window.__calls.some((c) => c.name === "OpenLink" && c.args?.[0] === h), href);
+  expect(
+    await page.evaluate(() => document.querySelector(".pane iframe.email")?.contentDocument?.body?.textContent.includes("The Ether Times")),
+    "the email left the preview after a click on its link",
+  );
+
   say("The subject is typed into, and the email takes it");
   await page.getByLabel("Subject").fill("A title of my own");
   await page.getByLabel("Subject").press("Enter");

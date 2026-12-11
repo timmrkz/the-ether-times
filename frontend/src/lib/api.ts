@@ -344,6 +344,7 @@ export const api = {
   place: (id: string, before: string) => call<Today>("Place", id, before),
   note: (id: string, text: string) => call<void>("Note", id, text),
   openItem: (id: string, n: number) => call<void>("OpenItem", id, n),
+  openLink: (link: string) => call<void>("OpenLink", link),
   noteDone: (id: string) => call<void>("NoteDone", id),
   // How long the last simulations took and how often the default agreed
   // with what went out, for Settings, see today.go.
@@ -808,8 +809,14 @@ export interface StoryView extends StoryRow {
 
 // One draft of a story, as a card in its pane.
 export interface DraftCard {
-  // Its place among the story's drafts, -1 for Tim's own wording.
+  // What picking it puts in: its place among the story's drafts, -1
+  // for Tim's own wording.
   n: number;
+  // The draft the card stands for, which stays while it switches
+  // between Tim's words and the model's, -1 for his words on a card of
+  // their own. Edited says the card holds both and offers the switch.
+  at: number;
+  edited: boolean;
   headline: string;
   blurb: string;
   seconds: number;

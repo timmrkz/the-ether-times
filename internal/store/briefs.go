@@ -84,8 +84,10 @@ type Story struct {
 	Picked int  `json:"picked,omitempty"`
 	Mine   bool `json:"mine,omitempty"`
 	// HandEdit is the draft as Tim typed it, which the model never
-	// overwrites.
+	// overwrites, and EditOf the draft of Drafts it started from, whose
+	// card it takes the place of, nil when it stands on its own.
 	HandEdit *Draft `json:"hand_edit,omitempty"`
+	EditOf   *int   `json:"edit_of,omitempty"`
 	Note     string `json:"note,omitempty"`
 	// Covered is a story of a recent brief, Update one that came back
 	// with something new. Covers names the story it covers, as the

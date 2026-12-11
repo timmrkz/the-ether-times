@@ -88,9 +88,11 @@ type mark struct {
 	Title *string `json:"title,omitempty"`
 }
 
-// editMark is Tim's own wording of a story, D, nil for none.
+// editMark is Tim's own wording of a story, D, nil for none, and the
+// draft it started from, Of.
 type editMark struct {
-	D *store.Draft `json:"d"`
+	D  *store.Draft `json:"d"`
+	Of *int         `json:"of,omitempty"`
 }
 
 // proposed is what the app proposed of a story at the moment of an act:
@@ -147,7 +149,7 @@ func apply(b *store.Brief, id string, m mark) error {
 		s.Mine = *m.Mine
 	}
 	if m.Edit != nil {
-		s.HandEdit = m.Edit.D
+		s.HandEdit, s.EditOf = m.Edit.D, m.Edit.Of
 	}
 	if m.State != nil {
 		s.State = *m.State

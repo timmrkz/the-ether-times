@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import type { DraftCard, PastBrief, Preview } from "./api";
 import { agreeWords, cardNames, failing, later, live, meter, out, publishWords, sendWords, stepWords } from "./brief";
 
-const card = (n: number, picked = false): DraftCard => ({ n, headline: `h${n}`, blurb: "b", seconds: 5, picked, asked: "" });
+const card = (n: number, picked = false, at = n, edited = false): DraftCard => ({ n, at, edited, headline: `h${n}`, blurb: "b", seconds: 5, picked, asked: "" });
 
 describe("the brief", () => {
   // The bar over the list says the reading time against the cap, and
@@ -14,19 +14,24 @@ describe("the brief", () => {
     expect(meter(0, 0).fill).toBe(0);
   });
 
-  // Tim's own wording is Yours, and the model's drafts count from 1
-  // after it, whatever their place among every draft of the story.
+  // Tim's own wording is Yours, and the model's drafts count from 1,
+  // whatever their place among every draft of the story. His words in
+  // a draft's card keep its number for the drafts after it, and that
+  // card switched back to the model's words is the Original.
   test("names the cards", () => {
     expect(cardNames([card(-1, true), card(4), card(5)])).toEqual(["Yours", "Draft 1", "Draft 2"]);
     expect(cardNames([card(0), card(1, true)])).toEqual(["Draft 1", "Draft 2"]);
+    expect(cardNames([card(-1, true, 0, true), card(1)])).toEqual(["Yours", "Draft 2"]);
+    expect(cardNames([card(0, true, 0, true), card(1)])).toEqual(["Original", "Draft 2"]);
   });
 
-  // The card typed into stays the one being edited while Go already
-  // says Tim's own wording is picked, so the field keeps its place.
+  // The card typed into stays the one being edited, by the draft it
+  // stands for, while Go turns it into Tim's own wording.
   test("keeps typing in the card it started in", () => {
-    const cards = [card(-1, true), card(0), card(1)];
+    const cards = [card(-1, true, -1), card(0), card(1)];
     expect(live(cards, 1)).toBe(1);
     expect(live(cards, null)).toBe(-1);
+    expect(live([card(0), card(-1, true, 1, true)], 1)).toBe(1);
     expect(live([card(0), card(1)], 7)).toBeNull();
   });
 

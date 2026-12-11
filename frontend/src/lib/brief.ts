@@ -17,14 +17,18 @@ export function meter(seconds: number, cap: number): { words: string; fill: numb
 // drafts numbered from 1 in the order they are shown.
 export function cardNames(cards: DraftCard[]): string[] {
   let n = 0;
-  return cards.map((c) => (c.n === -1 ? "Yours" : `Draft ${++n}`));
+  return cards.map((c) => {
+    if (c.at >= 0) n++;
+    if (c.n === -1) return "Yours";
+    return c.edited ? "Original" : `Draft ${n}`;
+  });
 }
 
-// live is the card that is typed into: the one being edited while that
-// lasts, the card it started from, and the picked one otherwise.
+// live is the card that is typed into, by the draft it stands for: the
+// one being edited while that lasts, and the picked one otherwise.
 export function live(cards: DraftCard[], editing: number | null): number | null {
-  if (editing !== null && cards.some((c) => c.n === editing)) return editing;
-  return cards.find((c) => c.picked)?.n ?? null;
+  if (editing !== null && cards.some((c) => c.at === editing)) return editing;
+  return cards.find((c) => c.picked)?.at ?? null;
 }
 
 // What a step of publishing is called, on Publish and on the Briefs page.

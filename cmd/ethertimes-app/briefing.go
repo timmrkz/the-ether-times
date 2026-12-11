@@ -114,6 +114,20 @@ func (s *EtherTimes) Preview() (review.Preview, error) {
 	return p, nil
 }
 
+// OpenLink opens a link Tim clicked in the preview's email in the
+// browser, the preview staying as it is, when the email links to it,
+// see review.EmailLink.
+func (s *EtherTimes) OpenLink(link string) error {
+	u, err := s.review.EmailLink(s.current(), link)
+	if err != nil {
+		return err
+	}
+	if s.app == nil {
+		return errors.New("there is no app to open it from")
+	}
+	return s.app.Browser.OpenURL(u)
+}
+
 // checking runs the checks of one brief at a time, behind a recover.
 type checking struct {
 	mu      sync.Mutex

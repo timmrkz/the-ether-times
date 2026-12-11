@@ -280,6 +280,7 @@ type StubStory = {
   drafts: StubDraft[];
   picked: number;
   own: StubDraft | null;
+  ownOf?: number;
   mine: boolean;
 };
 const SECTIONS = ["Protocol", "Layer 2", "DeFi and apps", "Security", "Governance and ecosystem", "Dates"];
@@ -362,10 +363,19 @@ function stubRow(s: StubStory) {
     drafted: !!chosen,
   };
 }
+// As review.Cards: Tim's words stand on the card of the draft they were
+// typed into.
 function stubCards(s: StubStory) {
   const cards = [];
-  if (s.own) cards.push({ n: -1, ...s.own, seconds: stubWords(s.own), picked: s.mine });
-  s.drafts.forEach((d, n) => cards.push({ n, ...d, seconds: stubWords(d), picked: !s.mine && s.picked === n }));
+  const at = s.own && s.ownOf !== undefined && s.ownOf < s.drafts.length ? s.ownOf : -1;
+  if (s.own && at < 0) cards.push({ n: -1, at: -1, edited: false, ...s.own, seconds: stubWords(s.own), picked: s.mine });
+  s.drafts.forEach((d, n) => {
+    if (s.own && n === at && (s.mine || s.picked !== n)) {
+      cards.push({ n: -1, at: n, edited: true, ...s.own, asked: d.asked, seconds: stubWords(s.own), picked: s.mine });
+    } else {
+      cards.push({ n, at: n, edited: n === at, ...d, seconds: stubWords(d), picked: !s.mine && s.picked === n });
+    }
+  });
   return cards;
 }
 // The brief's subject as Tim typed it, its note, and how far publishing
@@ -620,7 +630,10 @@ const Answers = {
         });
       case "EditDraft": {
         const st = stubById(String(args[0]));
-        if (!(window as any).__editing) stubDone.push(stubSnap());
+        if (!(window as any).__editing) {
+          stubDone.push(stubSnap());
+          if (!st.mine) st.ownOf = st.picked;
+        }
         (window as any).__editing = true;
         st.own = { headline: String(args[1]), blurb: String(args[2]), asked: "" };
         st.mine = true;
@@ -739,6 +752,9 @@ const Answers = {
         return stubStep(stubUndone, stubDone);
       case "OpenItem":
         (window as any).__openedItem = [args[0], args[1]];
+        return null;
+      case "OpenLink":
+        (window as any).__openedLink = args[0];
         return null;
       case "Sources":
         return sourcesNow();

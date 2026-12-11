@@ -3,6 +3,7 @@ package review
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	thebrief "ethertimes/internal/brief"
@@ -93,8 +94,11 @@ func (r *Review) Redrafted(brief, id string, round int, asked string) error {
 }
 
 // Edit keeps Tim's own wording of a story as he types it, at once, and
-// puts it into the brief. It is logged once he is done, see EditDone,
-// not once a letter, with the wording the story had before he started.
+// puts it into the brief. Typed into a draft of the model's, it takes
+// that draft's place, EditOf, so his card is the card he typed into and
+// the model's words stay one switch away, see Cards. It is logged once
+// he is done, see EditDone, not once a letter, with the wording the
+// story had before he started.
 func (r *Review) Edit(brief, id, headline, blurb string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -108,7 +112,10 @@ func (r *Review) Edit(brief, id, headline, blurb string) error {
 			if r.typing == nil {
 				r.typing = map[string]mark{}
 			}
-			r.typing[key] = mark{Edit: &editMark{D: s.HandEdit}, Mine: ptr(s.Mine)}
+			r.typing[key] = mark{Edit: &editMark{D: s.HandEdit, Of: s.EditOf}, Mine: ptr(s.Mine)}
+			if !s.Mine && s.Picked >= 0 && s.Picked < len(s.Drafts) {
+				s.EditOf = ptr(s.Picked)
+			}
 		}
 		s.HandEdit = &store.Draft{Headline: oneLine(headline), Blurb: oneLine(blurb)}
 		s.Mine = true
@@ -149,7 +156,7 @@ func (r *Review) typed(brief, id string, prop proposed) error {
 		if err != nil {
 			return err
 		}
-		after = mark{Edit: &editMark{D: s.HandEdit}, Mine: ptr(s.Mine)}
+		after = mark{Edit: &editMark{D: s.HandEdit, Of: s.EditOf}, Mine: ptr(s.Mine)}
 		if same(before.Edit.D, s.HandEdit) && *before.Mine == s.Mine {
 			return nil
 		}
@@ -190,9 +197,14 @@ func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // Card is one draft of a story as its pane shows it.
 type Card struct {
-	// N is the draft's place among the story's drafts, -1 for Tim's own
-	// wording.
+	// N is what picking the card puts in the brief: the draft's place
+	// among the story's drafts, -1 for Tim's own wording. At is the
+	// draft the card stands for, which stays while it switches between
+	// his words and the model's, -1 for his own wording on a card of its
+	// own. Edited says the card holds both, and offers the switch.
 	N        int    `json:"n"`
+	At       int    `json:"at"`
+	Edited   bool   `json:"edited"`
 	Headline string `json:"headline"`
 	Blurb    string `json:"blurb"`
 	Seconds  int    `json:"seconds"`
@@ -201,16 +213,26 @@ type Card struct {
 	Asked string `json:"asked"`
 }
 
-// Cards is the drafts the story's pane shows: Tim's own wording first,
-// when he has one, then the drafts of the round shown.
+// Cards is the drafts the story's pane shows, the round shown. Tim's own
+// wording stands on the card of the draft he typed into, in its place,
+// as he asked on 11 December 2026, and that card switches back to the
+// model's words while they are picked. His wording from a draft no
+// longer shown, or from before it was kept where it started, stands
+// first on a card of its own.
 func Cards(s *store.Story) []Card {
 	out := []Card{}
-	if s.HandEdit != nil {
-		out = append(out, Card{N: -1, Headline: s.HandEdit.Headline, Blurb: s.HandEdit.Blurb, Seconds: thebrief.Seconds(*s.HandEdit), Picked: s.Mine})
+	shown := s.Shown()
+	in := s.HandEdit != nil && s.EditOf != nil && slices.Contains(shown, *s.EditOf)
+	if s.HandEdit != nil && !in {
+		out = append(out, Card{N: -1, At: -1, Headline: s.HandEdit.Headline, Blurb: s.HandEdit.Blurb, Seconds: thebrief.Seconds(*s.HandEdit), Picked: s.Mine})
 	}
-	for _, i := range s.Shown() {
+	for _, i := range shown {
 		d := s.Drafts[i]
-		out = append(out, Card{N: i, Headline: d.Headline, Blurb: d.Blurb, Seconds: thebrief.Seconds(d), Picked: !s.Mine && s.Picked == i, Asked: d.Asked})
+		if in && i == *s.EditOf && (s.Mine || s.Picked != i) {
+			out = append(out, Card{N: -1, At: i, Edited: true, Headline: s.HandEdit.Headline, Blurb: s.HandEdit.Blurb, Seconds: thebrief.Seconds(*s.HandEdit), Picked: s.Mine, Asked: d.Asked})
+			continue
+		}
+		out = append(out, Card{N: i, At: i, Edited: in && i == *s.EditOf, Headline: d.Headline, Blurb: d.Blurb, Seconds: thebrief.Seconds(d), Picked: !s.Mine && s.Picked == i, Asked: d.Asked})
 	}
 	return out
 }

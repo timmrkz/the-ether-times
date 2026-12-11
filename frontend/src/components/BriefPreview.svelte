@@ -75,8 +75,20 @@
   }
 
   // The email on a page of its own, with the room round it a mail app
-  // gives it. The frame is sandboxed with nothing allowed: no script, no
-  // form, no link that leaves it.
+  // gives it. The frame runs no script and sends no form. It shares this
+  // page's origin, so a click on a link is heard here and the link opens
+  // in the browser, the preview staying: a link followed inside the
+  // frame left it blank, found by Tim on 11 December 2026. Go opens only
+  // a link the email has, see review.EmailLink.
+  function links(e: Event) {
+    const doc = (e.currentTarget as HTMLIFrameElement).contentDocument;
+    doc?.addEventListener("click", (c) => {
+      const a = (c.target as Element | null)?.closest?.("a[href]");
+      if (!a) return;
+      c.preventDefault();
+      api.openLink(a.getAttribute("href") ?? "").catch((err) => toasts.say("today", errorText(err), { report: true }));
+    });
+  }
   const page = (html: string) =>
     `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:22px 28px;background:#ffffff">${html}</body></html>`;
 
@@ -111,7 +123,7 @@
     />
   </label>
   {#if p}
-    <iframe class="email" title="The email" sandbox="" srcdoc={page(p.html)}></iframe>
+    <iframe class="email" title="The email" sandbox="allow-same-origin" srcdoc={page(p.html)} onload={links}></iframe>
   {/if}
 </div>
 
