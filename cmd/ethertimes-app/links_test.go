@@ -1,10 +1,8 @@
 package main
 
 import (
-	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -65,9 +63,8 @@ func TestTheOnlyProfileIsUsedWithoutChoosing(t *testing.T) {
 }
 
 // Every link the app opens goes through openWeb, so each one opens in the
-// profile chosen in Settings: no other Go code hands a link to the Mac,
-// and the interface neither links out by itself nor opens a window, but
-// asks the Go side, OpenSource, OpenItem or OpenLink.
+// profile chosen in Settings: no other Go code hands a link to the Mac.
+// links.test.ts holds the same for the interface.
 //
 // On the real disk: what this reads is the app's own source.
 func TestEveryLinkOpensThroughTheProfileChosen(t *testing.T) {
@@ -86,23 +83,6 @@ func TestEveryLinkOpensThroughTheProfileChosen(t *testing.T) {
 		if strings.Contains(string(body), "Browser.OpenURL(") {
 			t.Errorf("%s opens a link itself, not through openWeb", path)
 		}
-	}
-	anchor := regexp.MustCompile(`<a\s[^>]*href`)
-	err = filepath.WalkDir("../../frontend/src", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || strings.Contains(path, ".test.") || !(strings.HasSuffix(path, ".svelte") || strings.HasSuffix(path, ".ts")) {
-			return err
-		}
-		body, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		if anchor.Match(body) || strings.Contains(string(body), "window.open(") || strings.Contains(string(body), "Browser.OpenURL") {
-			t.Errorf("%s opens a link by itself, not through the Go side", path)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 }
 
