@@ -1,4 +1,5 @@
 import { said } from "./said";
+import { actOf } from "./shortcuts";
 
 // Who a key belongs to. The workspace takes keys of its own, the space
 // bar, I and O, the arrows, Undo from the menu, but only when nothing
@@ -94,8 +95,12 @@ export function keyFocus(to: HTMLElement) {
 }
 
 // The slash puts the keyboard in the page's search, as it does in Mail's
-// and GitHub's, Tim asked for it on Today and Sources, 11 December 2026.
-// Shift is let through, since a German keyboard gives the slash with it.
-export function findKey(event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey" | "repeat">): boolean {
-  return event.key === "/" && pressedAlone(event, true);
+// and GitHub's, Tim asked for it on Today and Sources, 11 December 2026,
+// or the key chosen for Search in Settings, see lib/shortcuts.ts. Shift
+// is let through, since a German keyboard gives the slash with it.
+export function findKey(
+  event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey" | "repeat">,
+  chosen: Record<string, string> = {},
+): boolean {
+  return !event.repeat && actOf(event, chosen) === "search";
 }

@@ -1,0 +1,178 @@
+// The shortcuts of Today: every act a key does, the key it came with, and
+// the key Tim chose for it in Settings, as Tim asked on 11 December 2026,
+// so every shortcut can be seen and changed in one place. The Go side
+// keeps only the keys chosen, act to key, see store.SetShortcuts, and
+// holds them to the shape written here: one character or space, with
+// cmd+ and then shift+ before it when they are held, and "" for none.
+//
+// A key the Mac keeps the same way in every app, Escape, Return, Tab, the
+// arrows, Cmd+Z, is listed beside them in Settings and never changes.
+
+export type Act =
+  | "next"
+  | "previous"
+  | "search"
+  | "preview"
+  | "done"
+  | "takeIn"
+  | "reject"
+  | "draft"
+  | "variant"
+  | "edit"
+  | "note"
+  | "dictate"
+  | "up"
+  | "down"
+  | "undo"
+  | "redo";
+
+export type Area = "The list" | "The story open" | "Undo";
+
+export type Shortcut = {
+  act: Act;
+  area: Area;
+  // What Settings calls it, on its tile.
+  name: string;
+  // What it does, in the tile's tooltip.
+  does: string;
+  // The key it came with.
+  key: string;
+  // The keys every Mac gives it too, which never change, shown beside it.
+  also?: string[];
+};
+
+export const SHORTCUTS: Shortcut[] = [
+  { act: "next", area: "The list", name: "Next story", does: "Opens the story under the one open", key: "j" },
+  { act: "previous", area: "The list", name: "Story above", does: "Opens the story over the one open", key: "k" },
+  { act: "search", area: "The list", name: "Search", does: "Puts the keyboard in the search over the list", key: "/", also: ["⌘ F"] },
+  { act: "preview", area: "The list", name: "Show the email", does: "The brief as it goes out, and back to the list", key: "p" },
+  { act: "done", area: "The story open", name: "Done", does: "Into the brief by your hand, or Done taken back", key: "space" },
+  { act: "takeIn", area: "The story open", name: "Into the brief", does: "Takes the story in, not done yet", key: "a" },
+  { act: "reject", area: "The story open", name: "Reject", does: "To the top of Rejected", key: "x" },
+  { act: "draft", area: "The story open", name: "Draft", does: "New drafts, doing what the note says", key: "r" },
+  { act: "variant", area: "The story open", name: "Next draft", does: "Puts the next draft in the brief", key: "v" },
+  { act: "edit", area: "The story open", name: "Change the words", does: "Of the draft in the brief", key: "e" },
+  { act: "note", area: "The story open", name: "Note", does: "Puts the keyboard in the note", key: "n" },
+  { act: "dictate", area: "The story open", name: "Dictate into the note", does: "Held down while you speak", key: "m" },
+  { act: "up", area: "The story open", name: "Up in the brief", does: "One place higher", key: "u" },
+  { act: "down", area: "The story open", name: "Down in the brief", does: "One place lower", key: "d" },
+  { act: "undo", area: "Undo", name: "Undo", does: "The last act on Today", key: "z", also: ["⌘ Z"] },
+  { act: "redo", area: "Undo", name: "Redo", does: "What Undo took back", key: "shift+z", also: ["⌘ Y"] },
+];
+
+export const AREAS: Area[] = ["The list", "The story open", "Undo"];
+
+// The keys every Mac uses the same way, in Settings beside the shortcuts.
+// They never change, so a person who knows a Mac finds them where they are.
+export const FIXED: { name: string; does: string; keys: string[] }[] = [
+  { name: "Leave a field", does: "What is typed stays", keys: ["Esc"] },
+  { name: "Empty the search", does: "The next Esc leaves it", keys: ["Esc"] },
+  { name: "Close story or email", does: "One at a time", keys: ["Esc"] },
+  { name: "Close the sidebar", does: "When the pointer opened it", keys: ["Esc"] },
+  { name: "Keep the dictation", does: "And stop listening", keys: ["Return", "Esc"] },
+  { name: "On to the blurb", does: "From a draft's headline", keys: ["Return"] },
+  { name: "Story wider, narrower", does: "With its edge chosen. Home and End go to the ends", keys: ["←", "→"] },
+  { name: "Between answers", does: "In the box that asks first", keys: ["←", "→", "Tab"] },
+];
+
+type Pressed = Pick<KeyboardEvent, "key" | "metaKey" | "shiftKey" | "altKey" | "ctrlKey">;
+
+const isLetter = (c: string) => c.toLowerCase() !== c.toUpperCase();
+
+// The key pressed, written the way a shortcut is, or null for a key
+// that is no shortcut: a modifier alone, or a key with Option or Control,
+// which turn a letter into another character on a Mac. Shift is part of
+// a letter's or the space bar's shortcut, and not of any other
+// character's, since the character already says it: a German keyboard
+// gives the slash with shift and 7.
+export function written(e: Pressed): string | null {
+  if (e.altKey || e.ctrlKey) return null;
+  let key = e.key === " " ? "space" : e.key;
+  if (["Shift", "Meta", "Alt", "Control", "CapsLock", "Fn", "Dead", "Unidentified"].includes(key)) return null;
+  if (key.length > 1 && key !== "space") return key;
+  key = key.toLowerCase();
+  const shift = e.shiftKey && (key === "space" || isLetter(key));
+  return (e.metaKey ? "cmd+" : "") + (shift ? "shift+" : "") + key;
+}
+
+// How a key is shown, on its tile and in a tooltip: ⌘ ⇧ K, Space bar.
+export function label(key: string): string {
+  if (!key) return "None";
+  const parts: string[] = [];
+  let rest = key;
+  if (rest.startsWith("cmd+")) (parts.push("⌘"), (rest = rest.slice(4)));
+  if (rest.startsWith("shift+")) (parts.push("⇧"), (rest = rest.slice(6)));
+  parts.push(rest === "space" ? "Space bar" : rest.toUpperCase());
+  return parts.join(" ");
+}
+
+// The keys the Mac keeps, which no shortcut takes, with why, said at the
+// tile. A named key is the Mac's own, Escape, Return and the rest.
+const MAC_KEEPS: Record<string, string> = {
+  "cmd+q": "quits the app",
+  "cmd+w": "closes the window",
+  "cmd+h": "hides the app",
+  "cmd+m": "puts the window in the Dock",
+  "cmd+c": "copies",
+  "cmd+v": "pastes",
+  "cmd+x": "cuts",
+  "cmd+a": "selects everything",
+  "cmd+z": "undoes",
+  "cmd+shift+z": "redoes",
+  "cmd+y": "redoes",
+  "cmd+f": "searches",
+  "cmd+,": "opens the settings",
+  "cmd+space": "opens Spotlight",
+  "cmd+`": "goes to the next window",
+  "cmd+tab": "goes to the next app",
+};
+
+// Why key cannot be a shortcut, or "" when it can.
+export function refused(key: string): string {
+  if (MAC_KEEPS[key]) return `${label(key)} ${MAC_KEEPS[key]} on every Mac. Pick another`;
+  if (key.replace(/^cmd\+/, "").replace(/^shift\+/, "").length > 1 && !key.endsWith("space")) {
+    return `${key === "Escape" ? "Esc" : key} works the same on every Mac. Pick another`;
+  }
+  return "";
+}
+
+// The key every act has now: the one chosen, or the one it came with.
+export function current(chosen: Record<string, string>): Record<Act, string> {
+  const out = {} as Record<Act, string>;
+  for (const s of SHORTCUTS) out[s.act] = s.act in chosen ? chosen[s.act] : s.key;
+  return out;
+}
+
+// The act a key pressed does now, or null.
+export function actOf(e: Pressed, chosen: Record<string, string>): Act | null {
+  const key = written(e);
+  if (!key) return null;
+  const now = current(chosen);
+  return SHORTCUTS.find((s) => now[s.act] === key)?.act ?? null;
+}
+
+// The keys chosen once act has key: the act that had it before is left
+// with none, and an act back on its own key is no longer chosen. It also
+// says which act lost the key, so Settings can say where it went.
+export function given(chosen: Record<string, string>, act: Act, key: string): { chosen: Record<string, string>; took: Act | null } {
+  const now = current(chosen);
+  const took = SHORTCUTS.find((s) => s.act !== act && key !== "" && now[s.act] === key)?.act ?? null;
+  const next: Record<string, string> = { ...chosen };
+  const keep = (a: Act, k: string) => {
+    if (SHORTCUTS.find((s) => s.act === a)?.key === k) delete next[a];
+    else next[a] = k;
+  };
+  if (took) keep(took, "");
+  keep(act, key);
+  return { chosen: next, took };
+}
+
+export const shortcutOf = (act: Act): Shortcut => SHORTCUTS.find((s) => s.act === act)!;
+
+// The key as the event names it, without Shift or Cmd, which may be let
+// go of before it: what Today hears come up when a held key, Dictate's,
+// is let go of.
+export function heldKey(key: string): string {
+  const rest = key.replace(/^cmd\+/, "").replace(/^shift\+/, "");
+  return rest === "space" ? " " : rest;
+}
