@@ -56,11 +56,23 @@
 
 {#if asking}
   {@const at = asking.send_at}
+  {@const scheduled = later(at, now())}
+  {@const size = `${asking.stories === 1 ? "1 story" : `${asking.stories} stories`} and ${asking.seconds} seconds to read`}
   <Confirm title="Send the brief to every subscriber?" oncancel={() => (asking = null)}>
-    <p data-private>
-      “{asking.title}”, {asking.stories === 1 ? "1 story" : `${asking.stories} stories`} and {asking.seconds} seconds to read, goes out
-      through Kit to every subscriber and onto its page of past briefs. It cannot be taken back.
-    </p>
+    <!-- Each button sends an email of its own: by Settings it is dated
+         the send day, sent now it is dated today, so the box names the
+         subject of each, see review.Preview's TitleNow. -->
+    {#if !scheduled || asking.title === asking.title_now}
+      <p data-private>
+        “{scheduled ? asking.title : asking.title_now}”, {size}, goes out through Kit to every subscriber and onto its page of past
+        briefs. It cannot be taken back.
+      </p>
+    {:else}
+      <p>The brief, {size}, goes out through Kit to every subscriber and onto its page of past briefs. It cannot be taken back.</p>
+      <p data-private>
+        Sent {sendWords(at, now())}, its subject is “{asking.title}”. Sent now, it is “{asking.title_now}”.
+      </p>
+    {/if}
     {#if checks.failed.length > 0}
       {@const stories = failedStories(checks.failed)}
       <p>{checks.failed.length === 1 ? "A check fails:" : "Checks that fail:"}</p>
@@ -74,8 +86,8 @@
     {/if}
     {#snippet actions()}
       <button onclick={() => (asking = null)}>Cancel</button>
-      {#if later(at, now())}
-        <button class="danger" onclick={() => send(at)}>Send {sendWords(at, now())}</button>
+      {#if scheduled}
+        <button class="danger" onclick={() => send(at)}>Send {sendWords(at, now(), true)}</button>
       {/if}
       <button class="danger" onclick={() => send("")}>Send now</button>
     {/snippet}

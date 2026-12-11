@@ -109,7 +109,11 @@
     margin-top: 8px;
   }
 
+  /* A row of buttons longer than the box wraps, the last button stays
+     at the right edge, and no button ever runs past the box. */
   .buttons {
+    flex-wrap: wrap;
+    justify-content: flex-end;
     gap: 8px;
   }
 

@@ -62,7 +62,10 @@ export function publishWords(step: Step, link: string, busy: boolean): string {
 
 // When the brief goes out, in words, in the Mac's own time: today or
 // tomorrow at a time, or the day and date, see the spec's send time.
-export function sendWords(at: string, now: Date): string {
+// Short, for a button, a day within the week is only its name, Monday
+// at 13:00, since the whole date made the box's buttons wider than the
+// box, Tim saw on 11 December 2026. What the box says has the date.
+export function sendWords(at: string, now: Date, short = false): string {
   const when = new Date(at);
   if (Number.isNaN(when.getTime()) || when.getFullYear() < 2000) return "";
   const time = when.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -70,6 +73,7 @@ export function sendWords(at: string, now: Date): string {
   const days = Math.round((day(when) - day(now)) / 86_400_000);
   if (days === 0) return `today at ${time}`;
   if (days === 1) return `tomorrow at ${time}`;
+  if (short && days > 0 && days < 7) return `${when.toLocaleDateString("en-GB", { weekday: "long" })} at ${time}`;
   return `${when.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} at ${time}`;
 }
 

@@ -451,6 +451,7 @@ function stubPreview() {
     version: `${title.length}.${html.length}.${[...title, ...html].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 0)}`,
     // The same email dated today, as the app gives it for Send now.
     version_now: `now.${title.length}.${html.length}`,
+    title_now: stubBrief.title || own.replace("10 December", "11 December"),
     stories: rows.length,
     seconds: t.seconds,
     cap: t.cap,
@@ -473,7 +474,9 @@ function stubPreview() {
       : location.search.includes("failing")
         ? [{ kind: "links", story: rows[0]?.id, headline: rows[0]?.headline, says: "https://example.org/gone answers 404 Not Found" }]
         : [],
-    send_at: new Date(Date.now() + 3 * 3600_000).toISOString(),
+    // ?monday sends three days on, as a brief made after Friday's send
+    // time does.
+    send_at: new Date(Date.now() + (location.search.includes("monday") ? 72 : 3) * 3600_000).toISOString(),
     step: stubBrief.step,
     link: stubBrief.link,
   };

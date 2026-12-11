@@ -20,6 +20,12 @@ var now = time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
 // of its own, and the order the votes give them.
 func briefOf(t *testing.T, ss ...store.Story) (*Review, string) {
 	t.Helper()
+	return briefAt(t, now, ss...)
+}
+
+// briefAt is briefOf on a clock that stands at now.
+func briefAt(t *testing.T, now time.Time, ss ...store.Story) (*Review, string) {
+	t.Helper()
 	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
 	if err != nil {
 		t.Fatal(err)

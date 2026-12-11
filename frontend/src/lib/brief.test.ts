@@ -54,6 +54,9 @@ describe("the brief", () => {
     expect(sendWords(new Date(2026, 11, 11, 13, 0).toISOString(), now)).toBe("today at 13:00");
     expect(sendWords(new Date(2026, 11, 12, 13, 0).toISOString(), now)).toBe("tomorrow at 13:00");
     expect(sendWords(new Date(2026, 11, 14, 13, 0).toISOString(), now)).toBe("Monday 14 December at 13:00");
+    expect(sendWords(new Date(2026, 11, 14, 13, 0).toISOString(), now, true)).toBe("Monday at 13:00");
+    expect(sendWords(new Date(2026, 11, 21, 13, 0).toISOString(), now, true)).toBe("Monday 21 December at 13:00");
+    expect(sendWords(new Date(2026, 11, 12, 13, 0).toISOString(), now, true)).toBe("tomorrow at 13:00");
     expect(sendWords("0001-01-01T00:00:00Z", now)).toBe("");
     expect(later(new Date(2026, 11, 11, 13, 0).toISOString(), now)).toBe(true);
     expect(later(new Date(2026, 11, 11, 9, 0).toISOString(), now)).toBe(false);

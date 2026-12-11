@@ -865,8 +865,10 @@ export interface Preview {
   findings: Finding[];
   // Names what the preview shows: Publish sends only that.
   version: string;
-  // The same email sent now, dated today: Send now sends only that.
+  // The same email sent now, dated today: Send now sends only that,
+  // under the subject title_now.
   version_now: string;
+  title_now: string;
   // When it goes out by Settings, or when it was sent or scheduled.
   send_at: string;
   step: Step;

@@ -129,6 +129,17 @@ try {
     await page.evaluate(() => /A check fails:|Checks that fail:/.test(document.querySelector("dialog")?.textContent ?? "")),
     "the box does not name the checks that fail",
   );
+  say("Every button of the box stands inside it, clear of its edge");
+  expect(
+    await page.evaluate(() => {
+      const dialog = document.querySelector("dialog");
+      const box = dialog?.getBoundingClientRect();
+      const pad = dialog ? parseFloat(getComputedStyle(dialog).paddingRight) : 0;
+      const buttons = [...(dialog?.querySelectorAll("button") ?? [])].map((b) => b.getBoundingClientRect());
+      return !!box && buttons.length > 1 && buttons.every((b) => b.left >= box.left + pad - 0.5 && b.right <= box.right - pad + 0.5);
+    }),
+    "a button of the box runs into or past its edge",
+  );
   say("The box fits a short window, what it says scrolls and its buttons stay in sight");
   await page.setViewportSize({ width: 1000, height: 200 });
   expect(
