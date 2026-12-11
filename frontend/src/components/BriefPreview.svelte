@@ -134,12 +134,14 @@
 <svelte:window onmessage={heard} />
 
 <div class="head">
-  <span class="status">Preview of the email{p?.step ? ` · ${stepWords(p.step)}` : ""}{tested ? ` · ${tested}` : ""}</span>
-  <button
-    disabled={preview.testing || !p}
-    title="Send the brief as it is now to the test tag in Kit only, not to the subscribers. The tag is in Settings"
-    onclick={() => preview.test()}>{preview.testing ? "Sending a test" : "Send a test"}<Rule on={preview.testing} /></button
-  >
+  <span class="status">{today.sent ? "The email that went out" : "Preview of the email"}{p?.step ? ` · ${stepWords(p.step)}` : ""}{tested ? ` · ${tested}` : ""}</span>
+  {#if !today.sent}
+    <button
+      disabled={preview.testing || !p}
+      title="Send the brief as it is now to the test tag in Kit only, not to the subscribers. The tag is in Settings"
+      onclick={() => preview.test()}>{preview.testing ? "Sending a test" : "Send a test"}<Rule on={preview.testing} /></button
+    >
+  {/if}
   <button class="quiet close" aria-label="Close" title="Close the preview. P or Escape does the same" onclick={() => today.preview(false)}>
     <Icon name="close" />
   </button>
@@ -150,7 +152,10 @@
     <input
       bind:this={title}
       aria-label="Subject"
-      title="The subject of this newsletter, what readers see in their inbox. Change it here for this one. Emptied, it goes back to the Subject in Settings"
+      readonly={today.sent}
+      title={today.sent
+        ? "The subject the newsletter went out with"
+        : "The subject of this newsletter, what readers see in their inbox. Change it here for this one. Emptied, it goes back to the Subject in Settings"}
       spellcheck="true"
       oninput={changed}
       onblur={left}

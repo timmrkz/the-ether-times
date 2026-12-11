@@ -117,6 +117,18 @@ func (e *Editor) settings() settings {
 	return s
 }
 
+// Shown is the ID of the brief Today shows: the newest, also once it
+// went out, so the brief that was sent stays on Today, read only, until
+// the next collection opens the next one, as Tim chose on 11 December
+// 2026. "" when there is none yet.
+func Shown(st *store.Store) (string, error) {
+	ids, err := st.Briefs()
+	if err != nil || len(ids) == 0 {
+		return "", err
+	}
+	return ids[len(ids)-1], nil
+}
+
 // Current is the ID of the brief the work is on: the newest that has not
 // started going out, "" when there is none.
 func Current(st *store.Store) (string, error) {

@@ -180,11 +180,26 @@ try {
   await page.locator(".today .bar button", { hasText: "Publish" }).click();
   await until(() => document.querySelector("dialog")?.open);
   await page.locator("dialog button", { hasText: "Send now" }).click();
-  await until(() => document.querySelector(".today")?.textContent.includes("The brief went out"));
-  await until(() => document.querySelector(".today .bar button.primary")?.textContent.trim() === "Sent");
-  expect(await page.evaluate(() => document.querySelector(".today .bar button.primary")?.disabled), "Publish is offered again");
   const published = await page.evaluate(() => window.__calls.filter((c) => c.name === "Publish" && !c.failed).length);
   expect(published === 1, `Publish went through ${published} times`);
+
+  say("Sent, the brief stays on Today, read only: its stories, its wording and On the web, and no act");
+  await until(() => [...document.querySelectorAll(".today .bar button")].some((b) => b.textContent.trim() === "On the web"));
+  expect(!(await page.evaluate(() => !!document.querySelector(".today .bar button.primary"))), "Publish is offered again");
+  await until(() => document.querySelectorAll(".rows .row").length > 0);
+  await page.locator(".rows .row").first().click();
+  await until(() => !!document.querySelector(".pane .headline"));
+  expect(
+    await page.evaluate(() => ![...document.querySelectorAll(".pane .head button")].some((b) => /Reject|Draft|Done/.test(b.textContent ?? ""))),
+    "the pane of a sent story offers an act",
+  );
+  expect(!(await page.evaluate(() => !!document.querySelector(".pane textarea"))), "the pane of a sent story takes a note");
+  const acts = await page.evaluate(() => window.__calls.length);
+  await press(" ");
+  await press("x");
+  await press("z");
+  const after = await page.evaluate((n) => window.__calls.slice(n).map((c) => c.name), acts);
+  expect(!after.some((n) => /^(Accept|Reject|Reopen|TakeIn|UndoAct)$/.test(n)), `keys acted on a sent brief: ${after.join(", ")}`);
 
   say("Briefs lists the brief with its link and its stories, and keeps a note on it");
   await page.mouse.move(4, 120);

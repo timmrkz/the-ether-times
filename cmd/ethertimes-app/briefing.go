@@ -101,7 +101,7 @@ func (s *EtherTimes) afterAct(t review.Today) {
 // Preview is the brief as Preview shows it, the email itself, and starts
 // the checks that ask the web on what changed since they last ran. Each finding tells the window the preview again.
 func (s *EtherTimes) Preview() (review.Preview, error) {
-	id := s.current()
+	id := s.shown()
 	if id == "" {
 		return review.Preview{}, errors.New("there is no brief yet")
 	}
@@ -109,7 +109,10 @@ func (s *EtherTimes) Preview() (review.Preview, error) {
 	if err != nil {
 		return p, err
 	}
-	s.checking.run(s, id)
+	// A brief that went out is checked no more.
+	if id == s.current() {
+		s.checking.run(s, id)
+	}
 	return p, nil
 }
 
@@ -117,7 +120,7 @@ func (s *EtherTimes) Preview() (review.Preview, error) {
 // browser, the preview staying as it is, when the email links to it,
 // see review.EmailLink.
 func (s *EtherTimes) OpenLink(link string) error {
-	u, err := s.review.EmailLink(s.current(), link)
+	u, err := s.review.EmailLink(s.shown(), link)
 	if err != nil {
 		return err
 	}
@@ -240,7 +243,8 @@ func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 	}
 	id := s.current()
 	if id == "" {
-		if t, err := s.review.Today(""); err == nil && t.Went != "" {
+		// A brief shown and none to work on: the one shown went out.
+		if s.shown() != "" {
 			return review.Preview{}, publish.ErrOut
 		}
 		return review.Preview{}, errors.New("there is no brief yet")

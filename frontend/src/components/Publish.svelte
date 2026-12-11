@@ -10,7 +10,9 @@
   // internal/publish, which sends nothing twice.
   import Confirm from "./Confirm.svelte";
   import Rule from "./Rule.svelte";
-  import { failedStories, failing, later, out, publishWords, sendWords } from "../lib/brief";
+  import { api, errorText } from "../lib/api";
+  import { failedStories, failing, later, out, publishWords, sendWords, stepWords } from "../lib/brief";
+  import { toasts } from "../lib/toast.svelte";
   import { preview } from "../lib/preview.svelte";
   import { today } from "../lib/today.svelte";
   import type { Preview } from "../lib/api";
@@ -47,12 +49,21 @@
   const checks = $derived(failing(asking));
 </script>
 
-<button
-  class="primary"
-  disabled={busy || gone || !t?.brief || (t?.in_brief.length ?? 0) === 0}
-  title={gone ? "The brief went out, see Briefs" : "Send the brief to every subscriber through Kit, now or at the send time. It asks first"}
-  onclick={ask}>{publishWords(step, link, busy)}<Rule on={busy} /></button
->
+{#if gone && link && t?.brief}
+  <!-- Sent, the brief stays on Today, read only, and Publish gives way
+       to its page on Kit, as Briefs links it, see review.Today's Went. -->
+  <button
+    title={`${stepWords(step === "" ? "sent" : step)}. Open the brief on Kit's page of past briefs, in the browser`}
+    onclick={() => api.openBriefLink(t.brief).catch((e) => toasts.say("today", errorText(e), { report: true }))}>On the web</button
+  >
+{:else}
+  <button
+    class="primary"
+    disabled={busy || gone || !t?.brief || (t?.in_brief.length ?? 0) === 0}
+    title={gone ? "The brief went out, see Briefs" : "Send the brief to every subscriber through Kit, now or at the send time. It asks first"}
+    onclick={ask}>{publishWords(step, link, busy)}<Rule on={busy} /></button
+  >
+{/if}
 
 {#if asking}
   {@const at = asking.send_at}

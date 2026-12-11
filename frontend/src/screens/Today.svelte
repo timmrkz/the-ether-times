@@ -98,7 +98,7 @@
       search?.select();
       return;
     }
-    if (isTalkKey(e) && !e.shiftKey && today.open && !today.previewing) {
+    if (isTalkKey(e) && !e.shiftKey && today.open && !today.previewing && !today.sent) {
       e.preventDefault();
       talking = true;
       pane?.talk(true);
@@ -106,6 +106,9 @@
     }
     const k = todayKey(e);
     if (!k) return;
+    // A brief that went out is only read: moving through it, its
+    // preview and closing are all its keys do.
+    if (today.sent && !["next", "previous", "preview", "close"].includes(k)) return;
     const id = today.open;
     switch (k) {
       case "next":
@@ -184,7 +187,7 @@
   // rejects it. A press that does not move is a click.
   let justDragged = false;
   function grab(e: PointerEvent, row: StoryRow) {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || today.sent) return;
     drag = {
       id: row.id,
       from: today.tab,
@@ -333,12 +336,7 @@
         </div>
       </div>
     {/if}
-    {#if t?.went && !t.brief}
-      <Empty
-        head={t.step === "scheduled" ? "The brief is scheduled" : "The brief went out"}
-        line="It is on the Briefs page with its link. The stories of the next brief will be here after the next collection."
-      />
-    {:else if empty || !t?.brief}
+    {#if empty || !t?.brief}
       <Empty head="No stories yet" line="The stories of the day will be here, collected from the sources, judged and ready to add or reject." />
     {:else if shown.length === 0}
       {#if today.query}
@@ -365,7 +363,7 @@
                 onclick={() => choose(row)}
                 onpointerdown={(e) => grab(e, row)}
               >
-                <span class="handle" aria-hidden="true">
+                <span class="handle" class:still={today.sent} aria-hidden="true">
                   <svg width="10" height="16" viewBox="0 0 10 16"
                     ><circle cx="3" cy="4" r="1.2" /><circle cx="7" cy="4" r="1.2" /><circle cx="3" cy="8" r="1.2" /><circle cx="7" cy="8" r="1.2" /><circle
                       cx="3"
@@ -562,6 +560,13 @@
     justify-content: center;
     fill: var(--faint);
     cursor: grab;
+  }
+
+  /* A brief that went out is not moved: its rows keep their place and
+     show no grip. */
+  .handle.still {
+    visibility: hidden;
+    cursor: default;
   }
 
   .words {

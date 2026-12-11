@@ -781,8 +781,8 @@ export interface Today {
   // How far publishing got, see Step, and the brief on the web once out.
   step: Step;
   link: string;
-  // The brief that went out last, while there is no brief to work on
-  // yet, with its step and link above.
+  // The brief shown when it went out, or is on its way: Today shows it
+  // read only until the next collection opens the next brief.
   went: string;
 }
 

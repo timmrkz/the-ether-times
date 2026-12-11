@@ -425,7 +425,13 @@ function stubCards(s: StubStory) {
 }
 // The brief's subject as Tim typed it, its note, and how far publishing
 // got.
-const stubBrief = { title: "", note: "", step: "", link: "", tests: 0 };
+const stubBrief = {
+  title: "",
+  note: "",
+  step: location.search.includes("sent") ? "sent" : "",
+  link: location.search.includes("sent") ? "https://example.kit.com/posts/the-ether-times-12" : "",
+  tests: 0,
+};
 const previewListeners = new Set<(ev: unknown) => void>();
 function stubPreview() {
   const t = todayNow();
@@ -493,14 +499,16 @@ function todayNow() {
     undecided: rows.filter((r) => r.group === "undecided").sort((a, b) => stubById(b.id).votes - stubById(a.id).votes),
     // Rejected by hand on top, the latest first, as review.Today lists them.
     left_out: rows.filter((r) => r.group === "left out").sort((a, b) => (stubRejectedAt.get(b.id) ?? 0) - (stubRejectedAt.get(a.id) ?? 0)),
-    undo: stubDone.length > 0,
-    redo: stubUndone.length > 0,
     voted: "stub",
     seconds: stubInOrder().reduce((n, id) => n + stubRow(stubById(id)).seconds, 0),
     cap: 90,
     step: stubBrief.step,
     link: stubBrief.link,
-    went: "",
+    // Sent, or on its way, the brief stays on Today, read only, as
+    // review.Today says it. ?sent opens on a brief that went out.
+    went: stubBrief.step === "sending" || stubBrief.step === "scheduled" || stubBrief.step === "sent" ? "2026-12-10" : "",
+    undo: stubDone.length > 0 && !stubBrief.step.match(/^(sending|scheduled|sent)$/),
+    redo: stubUndone.length > 0 && !stubBrief.step.match(/^(sending|scheduled|sent)$/),
   };
 }
 function stubAct(change: () => void) {

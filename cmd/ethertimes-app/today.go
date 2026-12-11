@@ -73,21 +73,33 @@ func (s *EtherTimes) current() string {
 	return id
 }
 
+// shown is the brief Today shows, the one that went out too, see
+// stories.Shown. It is only read: every act goes to current, which
+// has no brief once it went out, so nothing changes a brief that was
+// sent.
+func (s *EtherTimes) shown() string {
+	id, err := stories.Shown(s.store.data)
+	if err != nil {
+		theLog.line(zerolog.ErrorLevel, "today").Err(err).Msg("the briefs could not be read")
+	}
+	return id
+}
+
 // Today is the brief as Today shows it: the stories in the brief, the
 // undecided ones and those left out, and whether there is an act to undo.
 func (s *EtherTimes) Today() (review.Today, error) {
-	return s.review.Today(s.current())
+	return s.review.Today(s.shown())
 }
 
 // Story is one story as its pane shows it, with the items it was built
 // from.
 func (s *EtherTimes) Story(id string) (review.Story, error) {
-	brief := s.current()
+	brief := s.shown()
 	if brief == "" {
 		return review.Story{}, errors.New("there is no brief yet")
 	}
 	st, err := s.review.Story(brief, id)
-	if err == nil && st.Group == review.GroupBrief {
+	if err == nil && st.Group == review.GroupBrief && brief == s.current() {
 		// Its checks show in its pane: those that ask the model and the
 		// web run on what changed, and tell the window as they land.
 		s.checking.run(s, brief)
@@ -195,7 +207,7 @@ func (s *EtherTimes) storiesChanged() {
 // Sources, in the browser. The address is read from the brief, never
 // taken from the window, see review.ItemLink.
 func (s *EtherTimes) OpenItem(id string, n int) error {
-	u, err := s.review.ItemLink(s.current(), id, n)
+	u, err := s.review.ItemLink(s.shown(), id, n)
 	if err != nil {
 		return err
 	}

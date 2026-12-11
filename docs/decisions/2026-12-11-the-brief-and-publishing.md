@@ -328,3 +328,23 @@ Send now went out with tomorrow's date. The email is now dated the day
 it goes out, `publish.PostAt`. The preview carries a version for each
 answer of the confirm box, the send time's and now's, `VersionNow`,
 and Publish holds to the one pressed.
+
+## Later: the confirm box names each subject, and the sent brief stays
+
+The user's first send showed the confirm box with Send now running
+past its edge, and the subject dated Monday over a Send now that dates
+the email today. A button for a day within the week now says only the
+day's name, the row of buttons wraps before it runs past the box, and
+the box names the subject each button sends, `Preview.TitleNow` beside
+`VersionNow`.
+
+After the send, Today emptied to a page saying the brief went out, with
+Preview and a greyed Sent still in its bar. The user chose to keep the
+brief on Today, read only, until the next collection opens the next
+one. `stories.Shown` is the brief Today shows, the newest, sent or not,
+and the app reads Today, a story, the preview and its links from it.
+Every act still goes to `stories.Current`, which names no brief once it
+went out, so nothing changes a brief that was sent. The window offers
+no act on it either: no Reject, Draft or Done, no other draft, no note,
+no drag and no keys but moving, Preview and Escape. Publish gives way
+to On the web, its page on Kit.
