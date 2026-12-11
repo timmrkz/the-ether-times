@@ -10,7 +10,7 @@
   // internal/publish, which sends nothing twice.
   import Confirm from "./Confirm.svelte";
   import Rule from "./Rule.svelte";
-  import { failing, findingWords, later, out, publishWords, sendWords } from "../lib/brief";
+  import { failedStories, failing, later, out, publishWords, sendWords } from "../lib/brief";
   import { preview } from "../lib/preview.svelte";
   import { today } from "../lib/today.svelte";
   import type { Preview } from "../lib/api";
@@ -62,10 +62,11 @@
       through Kit to every subscriber and onto its page of past briefs. It cannot be taken back.
     </p>
     {#if checks.failed.length > 0}
-      <p>{checks.failed.length === 1 ? "A check fails:" : `${checks.failed.length} checks fail:`}</p>
+      {@const stories = failedStories(checks.failed)}
+      <p>{stories.length === 1 ? "A story has checks that fail:" : `${stories.length} stories have checks that fail:`}</p>
       <ul class="failed" data-private>
-        {#each checks.failed as f, i (i)}
-          <li>{f.headline ? `${f.headline}. ` : ""}{findingWords(f)}</li>
+        {#each stories as s, i (i)}
+          <li title={s.all}><span class="headline">{s.headline}</span> · {s.wrong}</li>
         {/each}
       </ul>
     {:else if checks.waiting.length > 0}
@@ -82,9 +83,23 @@
 {/if}
 
 <style>
+  /* One line for each story, cut short with an ellipsis where it is
+     longer than the box: the whole of it is the line's title, and in the
+     story's pane. */
   .failed {
     margin: 0;
-    padding-left: 18px;
+    padding: 0;
+    list-style: none;
     color: var(--err);
+  }
+
+  .failed li {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .headline {
+    color: var(--text);
   }
 </style>

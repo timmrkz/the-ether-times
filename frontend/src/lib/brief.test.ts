@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-import type { DraftCard, PastBrief, Preview } from "./api";
-import { agreeWords, cardNames, failing, later, live, meter, out, publishWords, sendWords, stepWords } from "./brief";
+import type { DraftCard, Finding, PastBrief, Preview } from "./api";
+import { agreeWords, cardNames, failedStories, failing, later, live, meter, out, publishWords, sendWords, stepWords } from "./brief";
 
 const card = (n: number, picked = false, at = n, edited = false): DraftCard => ({ n, at, edited, headline: `h${n}`, blurb: "b", seconds: 5, picked, asked: "" });
 
@@ -70,6 +70,24 @@ describe("the brief", () => {
     expect(f.failed.map((x) => x.says)).toEqual(["a link answers 404"]);
     expect(f.waiting.map((x) => x.kind)).toEqual(["links"]);
     expect(failing(null)).toEqual({ failed: [], waiting: [] });
+  });
+
+  test("lists the checks that failed one line for each story", () => {
+    const failed = [
+      { kind: "links", story: "a", headline: "Fork date set", says: "https://a.example/x answers 404" },
+      { kind: "length", story: "a", headline: "Fork date set", says: "52 words" },
+      { kind: "links", story: "a", headline: "Fork date set", says: "https://a.example/y answers 500" },
+      { kind: "drafts", story: "b", headline: "Rollups cut fees", says: "" },
+    ] as Finding[];
+    expect(failedStories(failed)).toEqual([
+      {
+        headline: "Fork date set",
+        wrong: "A link does not work, Length",
+        all: "A link does not work: https://a.example/x answers 404\nLength: 52 words\nA link does not work: https://a.example/y answers 500",
+      },
+      { headline: "Rollups cut fees", wrong: "No wording yet", all: "No wording yet" },
+    ]);
+    expect(failedStories([])).toEqual([]);
   });
 
   test("says the agreement of a brief that went out only", () => {

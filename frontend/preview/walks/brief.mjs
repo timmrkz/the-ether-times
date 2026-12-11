@@ -126,9 +126,20 @@ try {
     "the box does not start on Cancel",
   );
   expect(
-    await page.evaluate(() => document.querySelector("dialog")?.textContent.includes("A check fails:")),
-    "the box does not name the check that fails",
+    await page.evaluate(() => /A story has checks that fail:|\d+ stories have checks that fail:/.test(document.querySelector("dialog")?.textContent ?? "")),
+    "the box does not name the stories whose checks fail",
   );
+  say("The box fits a short window, what it says scrolls and its buttons stay in sight");
+  await page.setViewportSize({ width: 1000, height: 300 });
+  expect(
+    await page.evaluate(() => {
+      const last = [...document.querySelectorAll("dialog button")].at(-1)?.getBoundingClientRect();
+      const box = document.querySelector("dialog")?.getBoundingClientRect();
+      return !!last && !!box && box.top >= 0 && box.bottom <= innerHeight && last.bottom <= innerHeight;
+    }),
+    "the box or its buttons run out of a short window",
+  );
+  await page.setViewportSize({ width: 1280, height: 800 });
   await press("Enter");
   await until(() => !document.querySelector("dialog"));
   expect(!(await page.evaluate(() => window.__calls.some((c) => c.name === "Publish"))), "Cancel published");

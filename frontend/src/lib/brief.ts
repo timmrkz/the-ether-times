@@ -100,6 +100,25 @@ export function findingWords(f: Finding): string {
   return f.waiting ? `${kindWords(f.kind)}: checking` : f.says ? `${kindWords(f.kind)}: ${f.says}` : kindWords(f.kind);
 }
 
+// The checks that failed, one line for each story, as the box Publish
+// asks in lists them: the story's headline and what is wrong with it,
+// in a few words, and the whole of what each check found, for the
+// line's title. What a check found in full, a link and its answer, is
+// in the story's pane. Listed in full in the box, it ran to a wall of
+// red that pushed the box's buttons out of the window.
+export function failedStories(failed: Finding[]): { headline: string; wrong: string; all: string }[] {
+  const by = new Map<string, Finding[]>();
+  for (const f of failed) {
+    const key = f.story ?? "";
+    by.set(key, [...(by.get(key) ?? []), f]);
+  }
+  return [...by.values()].map((fs) => {
+    const wrong = [...new Set(fs.map((f) => kindWords(f.kind)))].join(", ");
+    const headline = fs[0].headline ?? "";
+    return { headline, wrong, all: fs.map(findingWords).join("\n") };
+  });
+}
+
 // The checks that failed, and those still running, of a preview.
 export function failing(p: Preview | null): { failed: Finding[]; waiting: Finding[] } {
   const all = p?.findings ?? [];

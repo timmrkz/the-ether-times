@@ -454,7 +454,14 @@ function stubPreview() {
     stories: rows.length,
     seconds: t.seconds,
     cap: t.cap,
-    findings: location.search.includes("failing") ? [{ kind: "links", story: rows[0]?.id, headline: rows[0]?.headline, says: "https://example.org/gone answers 404 Not Found" }] : [],
+    findings: location.search.includes("manyfailing")
+      ? rows.flatMap((r) => [
+          { kind: "links", story: r.id, headline: r.headline, says: `https://forum.example.org/t/a-very-long-topic-name-about-${r.id}-that-goes-on-and-on-without-a-space/123456?u=someone answers 404 Not Found` },
+          { kind: "length", story: r.id, headline: r.headline, says: "the blurb has 52 words, more than 40" },
+        ])
+      : location.search.includes("failing")
+        ? [{ kind: "links", story: rows[0]?.id, headline: rows[0]?.headline, says: "https://example.org/gone answers 404 Not Found" }]
+        : [],
     send_at: new Date(Date.now() + 3 * 3600_000).toISOString(),
     step: stubBrief.step,
     link: stubBrief.link,
