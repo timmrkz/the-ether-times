@@ -56,17 +56,17 @@ export function stats(p: SourcesPage): { label: string; value: string; sub: stri
   ];
 }
 
-// What a row's Health says: its health while it is read, with its days
-// of probation left beside it, and where it is in its life when it is
-// not read, suggested, retired or paused, in the muted colour of a
-// source not collected. A paid source the app suggests removing says why
-// in the colour of a warning.
-export function standing(r: SourceRow): { tone: "" | "warn" | "err" | "off"; words: string } {
+// standing is what a source's Health says: its health alone, as for every
+// source, and Paused or Retired for one the app does not read. Where it
+// is in its life, and why the app suggested it, are in title, asked for
+// by hovering, not in the column, so the column stays as narrow as its
+// words.
+export function standing(r: SourceRow): { tone: "" | "warn" | "err" | "off"; words: string; title: string } {
   const tone = { good: "", warn: "warn", bad: "err", new: "off", wait: "warn" } as const;
-  if (r.costly) return { tone: "warn", words: r.life };
-  if (r.state === "suggested" || r.state === "retired" || r.state === "paused") return { tone: "off", words: r.life || r.state };
-  if (r.state === "probation" && r.life) return { tone: tone[r.health], words: `${r.says} · ${r.life}` };
-  return { tone: tone[r.health], words: r.says };
+  const why = r.why || "";
+  if (r.state === "paused") return { tone: "off", words: "Paused", title: "" };
+  if (r.state === "retired") return { tone: "off", words: "Retired", title: r.life };
+  return { tone: tone[r.health], words: r.says, title: [r.life, why].filter(Boolean).join(". ") };
 }
 
 // The act a row offers on the source's life, in the words of its button:

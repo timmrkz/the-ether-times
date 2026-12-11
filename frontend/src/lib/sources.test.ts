@@ -88,21 +88,23 @@ describe("Sources", () => {
     expect(shown(rows, "all", "").map((r) => r.id)).toEqual([1, 2, 3]);
   });
 
-  // A source read says its health, on probation with its briefs left
-  // beside it. One not read says where it is in its life, muted, and a
-  // costly one why it might go, as a warning.
+  // Health says a source's health alone, and Paused or Retired for one
+  // the app does not read. Where it is in its life, why it was
+  // suggested and why it might go are only in the title.
   test("says where a source stands", () => {
-    expect(standing(row({ health: "bad", says: "Failed 1 of last 4" }))).toEqual({ tone: "err", words: "Failed 1 of last 4" });
-    expect(standing(row({ state: "probation", says: "OK", life: "On probation, 12 briefs left" }))).toEqual({ tone: "", words: "OK · On probation, 12 briefs left" });
-    expect(standing(row({ state: "suggested", health: "new", says: "Not collected yet", life: "Linked from 2 stories in briefs" }))).toEqual({
+    expect(standing(row({ health: "bad", says: "Failed 1 of last 4" }))).toEqual({ tone: "err", words: "Failed 1 of last 4", title: "" });
+    expect(standing(row({ state: "probation", says: "OK", life: "On probation, 12 briefs left" }))).toEqual({ tone: "", words: "OK", title: "On probation, 12 briefs left" });
+    expect(standing(row({ state: "suggested", health: "new", says: "Not collected yet", why: "", life: "Linked from 2 stories in briefs" }))).toEqual({
       tone: "off",
-      words: "Linked from 2 stories in briefs",
+      words: "Not collected yet",
+      title: "Linked from 2 stories in briefs",
     });
-    expect(standing(row({ state: "retired", life: "Retired. In no brief in its 30 days on probation" })).words).toBe("Retired. In no brief in its 30 days on probation");
-    expect(standing(row({ state: "paused", life: "Paused", health: "bad", says: "Failed 3 of last 10" }))).toEqual({ tone: "off", words: "Paused" });
-    expect(standing(row({ costly: true, life: "Costs $3.20 this month, in no brief in 30 days" }))).toEqual({
-      tone: "warn",
-      words: "Costs $3.20 this month, in no brief in 30 days",
+    expect(standing(row({ state: "retired", life: "Retired. In none of its 20 briefs on probation" })).words).toBe("Retired");
+    expect(standing(row({ state: "paused", life: "Paused", health: "bad", says: "Failed 3 of last 10" }))).toEqual({ tone: "off", words: "Paused", title: "" });
+    expect(standing(row({ costly: true, says: "OK", life: "Costs $3.20 this month, in no brief in 30 days" }))).toEqual({
+      tone: "",
+      words: "OK",
+      title: "Costs $3.20 this month, in no brief in 30 days",
     });
   });
 

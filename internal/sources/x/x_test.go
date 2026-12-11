@@ -226,7 +226,9 @@ func TestHandle(t *testing.T) {
 			t.Errorf("%s gave %q, %v", in, got, err)
 		}
 	}
-	for _, bad := range []string{"@", "@a-b", "@sixteen_letters_", "https://evil.example/x", "http://x.com/a", "../a"} {
+	// X's own pages, like a post linked as x.com/i/web/status/1, name no
+	// account.
+	for _, bad := range []string{"@", "@a-b", "@sixteen_letters_", "https://evil.example/x", "http://x.com/a", "../a", "https://x.com/i/web/status/1", "https://x.com/search?q=eth", "https://x.com/I/article/2"} {
 		if _, err := Handle(bad); err == nil {
 			t.Errorf("%q was taken", bad)
 		}

@@ -273,8 +273,8 @@
                       >{:else}<span class="selectable">{r.name}</span>{/if}
                   </td>
                   <td class="muted">{r.kind}</td>
-                  <td class="health {stands.tone}" title={r.why || (stands.words !== r.says ? stands.words : undefined)}
-                    ><span class="dot {stands.tone || 'ok'}"></span><span class="words">{stands.words}</span></td
+                  <td class="health {stands.tone}" title={stands.title || undefined}
+                    ><span class="dot {stands.tone || 'ok'}"></span>{stands.words}</td
                   >
                   <td class="muted num">{lastCollected(r.checked, now)}</td>
                   <td class="n num">{r.items}</td>
@@ -482,17 +482,6 @@
     max-width: 320px;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-
-  /* Why the app suggested a source can run long, so it ends in an
-     ellipsis rather than push the row's buttons out of the table, and
-     its title says all of it. */
-  .health .words {
-    display: inline-block;
-    max-width: 300px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    vertical-align: top;
   }
 
   .health .dot {
