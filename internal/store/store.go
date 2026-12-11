@@ -70,6 +70,10 @@ type Data struct {
 	// Settings, see internal/browser. Empty, a link opens where the Mac
 	// opens links.
 	LinksOpen Where `json:"links_open,omitzero"`
+	// Looked is when the app last asked each site whether it is a
+	// source, by its one name, see internal/discover, so a site is asked
+	// once a month however often stories link to it.
+	Looked map[string]time.Time `json:"looked,omitempty"`
 }
 
 // Where is one profile of one browser: the browser's app, and the folder

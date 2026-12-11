@@ -558,8 +558,9 @@ type SourceCount struct {
 	// Items is how many items it gave.
 	Items int `json:"items"`
 	// InBriefs is how many stories of briefs that went out had an item
-	// of it.
-	InBriefs int `json:"in_briefs"`
+	// of it, and Last when the newest of those items was posted.
+	InBriefs int       `json:"in_briefs"`
+	Last     time.Time `json:"-"`
 }
 
 // SourceCounts counts, for every source, the items of the briefs from the
@@ -567,12 +568,12 @@ type SourceCount struct {
 func (s *Store) SourceCounts(since time.Time) (map[int64]SourceCount, error) {
 	counts := map[int64]SourceCount{}
 	err := s.briefsSince(since, func(x *briefIndex) {
-		from := make(map[string]int64, len(x.items))
+		from := make(map[string]itemRef, len(x.items))
 		for _, it := range x.items {
 			if it.at.Before(since) {
 				continue
 			}
-			from[it.id] = it.source
+			from[it.id] = it
 			c := counts[it.source]
 			c.Items++
 			counts[it.source] = c
@@ -581,12 +582,19 @@ func (s *Store) SourceCounts(since time.Time) (map[int64]SourceCount, error) {
 			// A story with two items of one source counts once for it.
 			once := map[int64]bool{}
 			for _, id := range story {
-				if src, ok := from[id]; ok && !once[src] {
-					once[src] = true
-					c := counts[src]
-					c.InBriefs++
-					counts[src] = c
+				it, ok := from[id]
+				if !ok {
+					continue
 				}
+				c := counts[it.source]
+				if it.at.After(c.Last) {
+					c.Last = it.at
+				}
+				if !once[it.source] {
+					once[it.source] = true
+					c.InBriefs++
+				}
+				counts[it.source] = c
 			}
 		}
 	})

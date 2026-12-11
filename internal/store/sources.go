@@ -67,6 +67,14 @@ type Source struct {
 	// Replies lets an X account's replies in, for an account that
 	// answers with substance. Reposts stay out.
 	Replies bool `json:"replies,omitempty"`
+	// Since is when it came into its state, the start of its probation
+	// or of its time as active, zero for a source from before 11
+	// December 2026, whose Added stands in.
+	Since time.Time `json:"since,omitzero"`
+	// Why is why the app suggested it, or moved it on, in words, see
+	// internal/discover and Data.Age. Empty for a source added or moved
+	// by hand.
+	Why string `json:"why,omitempty"`
 }
 
 // KeptCollections is how many collections of a source its health keeps,
@@ -173,6 +181,14 @@ func (s Source) HealthAt(now time.Time) (state, words, why string) {
 		return HealthEmpty, fmt.Sprintf("Empty for %d days", int(quiet/(24*time.Hour))), ""
 	}
 	return HealthGood, "OK", ""
+}
+
+// since is when s came into its state.
+func (s Source) since() time.Time {
+	if s.Since.IsZero() {
+		return s.Added
+	}
+	return s.Since
 }
 
 // Due says whether a collection reads the source: one that is active or

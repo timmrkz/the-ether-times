@@ -271,3 +271,22 @@ func FuzzParseUser(f *testing.F) {
 		}
 	})
 }
+
+// A post names the accounts written with an @ at the start of a word,
+// each once whatever its case, and an email address names nobody.
+func TestMentions(t *testing.T) {
+	for _, c := range []struct {
+		text string
+		want []string
+	}{
+		{"Great thread by @Talked, and @twice agrees with @talked", []string{"@Talked", "@twice"}},
+		{"(@a_b) said:@c.", []string{"@a_b", "@c"}},
+		{"mail me@example.org or @@double", nil},
+		{"@sixteen_letters_ is too long", nil},
+		{"", nil},
+	} {
+		if got := Mentions(c.text); !slices.Equal(got, c.want) {
+			t.Errorf("Mentions(%q) = %v, want %v", c.text, got, c.want)
+		}
+	}
+}

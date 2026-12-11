@@ -217,3 +217,23 @@ func FuzzParse(f *testing.F) {
 		}
 	})
 }
+
+// A link anywhere in a repository points at its releases, and a page of
+// GitHub's own, or a link elsewhere, at none.
+func TestCandidate(t *testing.T) {
+	for link, want := range map[string]string{
+		"https://github.com/newclient/node/pull/7":          "https://github.com/newclient/node",
+		"https://www.github.com/newclient/node.git":         "https://github.com/newclient/node",
+		"https://github.com/ethereum/EIPs/blob/master/a.md": "https://github.com/ethereum/EIPs",
+		"https://github.com/newclient":                      "",
+		"https://github.com/orgs/newclient/repositories":    "",
+		"https://github.com/sponsors/someone":               "",
+		"https://gitlab.com/newclient/node":                 "",
+		"https://github.com/newclient/..":                   "",
+		"not a link":                                        "",
+	} {
+		if got := Candidate(link); got != want {
+			t.Errorf("Candidate(%q) = %q, want %q", link, got, want)
+		}
+	}
+}
