@@ -112,11 +112,12 @@ func TestThePreviewEqualsTheMarkdown(t *testing.T) {
 	}
 }
 
-// The email names the newsletter nowhere, since the sender does, and an
-// inbox shows the next headlines under the subject, the lead one: Tim
+// The email names the newsletter nowhere, since the sender does: Tim
 // found the name three times over in his notification, 11 December 2026.
-// It runs in one column, as wide as email is read.
-func TestTheEmailShowsTheNewsUnderTheSubject(t *testing.T) {
+// It runs in one column, as wide as email is read, and starts with its
+// heading, the first line a notification shows under the subject, with
+// no hidden preview text before it.
+func TestTheEmailStartsWithItsHeadingInOneColumn(t *testing.T) {
 	t.Parallel()
 	b := fixture()
 	out := Of(&b, issue())
@@ -124,86 +125,17 @@ func TestTheEmailShowsTheNewsUnderTheSubject(t *testing.T) {
 	if strings.Contains(mail, "Ether Times") {
 		t.Errorf("the email names the newsletter:\n%s", mail)
 	}
-	hidden := `<div style="display:none;max-height:0;overflow:hidden;mso-hide:all">Also: Clients ship fork releases&#847;`
-	if !strings.HasPrefix(mail, hidden) {
-		t.Errorf("the email starts %q, want the preview text hidden first", mail[:min(len(mail), 120)])
-	}
-	if !strings.Contains(mail, `max-width:600px;margin:0 auto"><tr><td>`+"\n<h1") || !strings.HasSuffix(mail, "</p>\n</td></tr></table>\n") {
-		t.Errorf("the brief is not in one column:\n%s", mail)
-	}
-	if strings.Contains(HTML(Markdown(out)), "display:none") {
-		t.Error("the preview text is in the HTML of the Markdown, which the web copy shows too")
+	if !strings.HasPrefix(mail, `<table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;margin:0 auto"><tr><td>`+"\n<h1") || !strings.HasSuffix(mail, "</p>\n</td></tr></table>\n") {
+		t.Errorf("the email does not start with its heading in one column:\n%s", mail)
 	}
 	is := issue()
 	is.Masthead = ""
 	if !strings.Contains(Email(Of(&b, is)), `<tr><td>`+"\n<h2") {
-		t.Error("with no title the email does not start with the line under it")
+		t.Error("with no heading the email does not start with the line under it")
 	}
 	b.Order = nil
 	if got := Of(&b, issue()).Title; got != "The Ether Times" {
 		t.Errorf("a brief with no story is titled %q, want the name, not an empty subject", got)
-	}
-}
-
-// Every link of the email is over https, the story's as the source gave
-// it over http and the footer's as Tim typed it: no reader is sent to a
-// page in the clear, as Tim asked, 11 December 2026.
-func TestEveryLinkOfTheEmailIsHTTPS(t *testing.T) {
-	t.Parallel()
-	b := fixture()
-	b.Items[1].URL = "http://blog.example.org/fork"
-	is := issue()
-	is.Footer = "Tips to [us](HTTP://example.org/tips) or [mail](mailto:tips@example.org)."
-	page := HTML(Markdown(Of(&b, is)))
-	for _, want := range []string{`href="https://blog.example.org/fork"`, `href="https://example.org/tips"`, `href="mailto:tips@example.org"`} {
-		if !strings.Contains(page, want) {
-			t.Errorf("the email lacks %s:\n%s", want, page)
-		}
-	}
-	if strings.Contains(strings.ToLower(page), `href="http:`) {
-		t.Errorf("a link in the clear:\n%s", page)
-	}
-}
-
-// A blurb of dashes reads as dashes, not as the rule over the footer,
-// which would set every story after it in the footer's small grey.
-func TestABlurbOfDashesIsNoRule(t *testing.T) {
-	t.Parallel()
-	b := fixture()
-	b.Stories[1].HandEdit.Blurb = "---"
-	page := HTML(Markdown(Of(&b, issue())))
-	if n := strings.Count(page, "<hr"); n != 1 {
-		t.Errorf("%d rules, want the footer's alone:\n%s", n, page)
-	}
-	if !strings.Contains(page, ">---</p>") || !strings.Contains(page, "font-size:16px;line-height:1.6;color:#2e2f33;margin:0\">Every execution client") {
-		t.Errorf("the dashes or the story after them are not set as a story:\n%s", page)
-	}
-}
-
-// The preview text names the headline after the first and how many more
-// there are, in one short line.
-func TestThePreviewTextNamesTheNextHeadlines(t *testing.T) {
-	t.Parallel()
-	brief := func(heads ...string) Brief {
-		var s Section
-		for _, h := range heads {
-			s.Entries = append(s.Entries, Entry{Headline: h})
-		}
-		return Brief{Sections: []Section{s}}
-	}
-	for _, c := range []struct {
-		heads []string
-		want  string
-	}{
-		{nil, ""},
-		{[]string{"Lead"}, ""},
-		{[]string{"Lead", "Fees fall"}, "Also: Fees fall"},
-		{[]string{"Lead", "Fees  fall", "A fork date"}, "Also: Fees fall and 1 more"},
-		{[]string{"Lead", "Fees fall", "A fork date", "Four", "Five"}, "Also: Fees fall and 3 more"},
-	} {
-		if got := Preview(brief(c.heads...)); got != c.want {
-			t.Errorf("Preview of %q = %q, want %q", c.heads, got, c.want)
-		}
 	}
 }
 

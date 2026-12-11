@@ -45,51 +45,21 @@ func Markdown(b Brief) string {
 	return strings.TrimRight(m.String(), "\n") + "\n"
 }
 
-// Email is the brief as the email that goes out: its preview text first,
-// hidden, for the line an inbox and a notification show under the
-// subject, then the brief's HTML in one centred column, Column wide,
-// whatever template the newsletter service wraps it in. Tim found the
-// name three times over in his notification, and the text running the
-// whole width of Gmail on a desktop, 11 December 2026.
+// Email is the brief as the email that goes out: the brief's HTML in one
+// centred column, 600 CSS pixels at most, whatever template the
+// newsletter service wraps it in. Tim found the text running the whole
+// width of Gmail on a desktop, 11 December 2026. It carries no hidden
+// preview text: Gmail's notification showed it under the subject and then
+// ran on into the email anyway, so the email's own first line, its
+// heading, is what shows there, as Tim asked the same night.
 func Email(b Brief) string {
-	var out strings.Builder
-	if p := Preview(b); p != "" {
-		out.WriteString(`<div style="display:none;max-height:0;overflow:hidden;mso-hide:all">` + html.EscapeString(p) + previewPad + "</div>\n")
-	}
 	// A table of one cell, as Outlook on Windows knows no max-width.
-	out.WriteString(column)
-	out.WriteString(HTML(Markdown(b)))
-	out.WriteString("</td></tr></table>\n")
-	return out.String()
+	return column + HTML(Markdown(b)) + "</td></tr></table>\n"
 }
 
 // column opens the one column the email runs in, 600 CSS pixels at
 // most, the width email is read at everywhere, and centred.
 const column = `<table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;margin:0 auto"><tr><td>` + "\n"
-
-// previewPad follows the preview text: characters a reader cannot see,
-// enough of them to fill what an inbox or a notification shows, so it
-// shows the preview text alone and not the email's first lines after it.
-// Tim's notification ran on into the heading, the date and the lead
-// story again, 11 December 2026. Each kind is one some mail app keeps
-// where it drops another.
-var previewPad = strings.Repeat("&#847;&zwnj;&nbsp;&#8199;&shy;", 150)
-
-// Preview is the email's preview text: the second headline and how many
-// more stories there are, so what shows under the subject, the first
-// headline, is news and not the name again, in one short line. Tim found
-// two headlines and a count too busy in his notification, 11 December
-// 2026. Empty for a brief of one story.
-func Preview(b Brief) string {
-	all := b.Stories()
-	switch {
-	case len(all) < 2:
-		return ""
-	case len(all) == 2:
-		return "Also: " + oneLine(all[1].Headline)
-	}
-	return fmt.Sprintf("Also: %s and %d more", oneLine(all[1].Headline), len(all)-2)
-}
 
 // escape is text written so Markdown reads it as text: every character
 // Markdown gives a meaning to behind a backslash, on one line, and a dash

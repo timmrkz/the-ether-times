@@ -76,10 +76,8 @@ try {
   const html = await email();
   for (const h of headlines) expect(html.includes(h), `the email has no ${h}`);
   expect(!html.includes("seconds to read"), "the email says its reading time");
-  // The sender names the newsletter, so the email does not again, and
-  // under the subject an inbox shows the next headlines.
+  // The sender names the newsletter, so the email does not again.
   expect(!html.includes("The Ether Times"), "the email names the newsletter again");
-  expect(headlines.some((h) => html.includes(`Also: ${h}`)), "the email's preview text names no next headline");
   for (const h of headlines) expect(html.includes(`text-decoration:none">${h}</a></h3>`), `the headline ${h} is no link`);
   expect(await page.evaluate(() => !document.querySelector(".pane .checks") && !document.querySelector(".pane textarea")), "the preview shows more than the subject and the email");
 
