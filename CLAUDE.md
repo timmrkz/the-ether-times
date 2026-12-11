@@ -624,7 +624,9 @@ messages, pull request text, code comments and chat replies.
   cards. The space bar marks the story open done, and pressed again
   leaves it in the brief, not done. A story dropped on Brief's tab, or
   taken in with A, is in the brief and not done. M held dictates into its note, and
-  the slash puts the keyboard in the search, on Sources too. Done and
+  the slash puts the keyboard in the search, on Sources too. Those are
+  the keys they came with: Settings lists every shortcut on a tile of
+  its own, and each one there takes the key the user gives it. Done and
   its check are green, the one colour of what is settled.
 - The sidebar is a rail until the pointer reaches it: Today, Briefs and
   Sources at the top, Settings, Bugs and Updates at the foot. Open, it

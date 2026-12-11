@@ -24,7 +24,9 @@
   import Story from "../components/Story.svelte";
   import Tabs from "../components/Tabs.svelte";
   import { collecting } from "../lib/collecting.svelte";
-  import { findKey, workspaceKey } from "../lib/keys";
+  import { asleep, keysElsewhere } from "../lib/keys";
+  import { keymap, saysKey } from "../lib/keymap.svelte";
+  import { isHeld } from "../lib/shortcuts";
   import { counts, dragged, drafting, dropAct, dropBefore, LEAST, meta, MOST, rowOf, snapShare, STEP, stepTo, TABS, todayKey, walked, type Group } from "../lib/today";
   import { today } from "../lib/today.svelte";
   import type { StoryRow } from "../lib/api";
@@ -69,12 +71,15 @@
   }
 
   // The keys of Today, when the keyboard is the workspace's, see
-  // lib/keys.ts. M held dictates into the story's note, and the space bar
-  // marks it done.
+  // lib/keys.ts, on the keys each act has now, see lib/shortcuts.ts. M
+  // held dictates into the story's note, and the space bar marks it done,
+  // until Settings gives them other keys.
   let talking = false;
-  const isTalkKey = (e: KeyboardEvent) => e.key.toLowerCase() === "m" && !e.metaKey && !e.ctrlKey && !e.altKey;
+  // The key held down to dictate, the way the event names it as it comes
+  // up, when Shift or Cmd may be let go of first.
+  const isHeldKey = (e: KeyboardEvent) => isHeld(e, keymap.now.dictate);
   function key(e: KeyboardEvent) {
-    if (talking && isTalkKey(e)) {
+    if (talking && isHeldKey(e)) {
       e.preventDefault();
       return;
     }
@@ -90,21 +95,10 @@
     // and does not put the story away, see escapeLetsGo.
     const on = e.target as HTMLElement | null;
     if (on?.tagName === "TEXTAREA" || on?.tagName === "INPUT" || on?.isContentEditable) return;
-    if (!workspaceKey(e, page, true)) return;
-    // The slash puts the keyboard in the search, see findKey.
-    if (findKey(e) && t?.brief) {
-      e.preventDefault();
-      search?.focus();
-      search?.select();
-      return;
-    }
-    if (isTalkKey(e) && !e.shiftKey && today.open && !today.previewing) {
-      e.preventDefault();
-      talking = true;
-      pane?.talk(true);
-      return;
-    }
-    const k = todayKey(e);
+    // A key held down repeating does nothing more, and a key with Cmd is
+    // Today's only when Settings gave it to an act.
+    if (e.repeat || e.defaultPrevented || keysElsewhere() || asleep(page)) return;
+    const k = todayKey(e, keymap.chosen);
     if (!k) return;
     const id = today.open;
     switch (k) {
@@ -123,9 +117,20 @@
         void today.act(row.accepted ? "reopen" : "accept", id);
         break;
       }
-      case "accept":
+      case "takeIn":
         // A takes the story into the brief, not done: Done is the space bar's.
         if (id) void today.act("takeIn", id);
+        break;
+      case "search":
+        // The slash puts the keyboard in the search, see findKey.
+        if (!t?.brief) return;
+        search?.focus();
+        search?.select();
+        break;
+      case "dictate":
+        if (!id || today.previewing) return;
+        talking = true;
+        pane?.talk(true);
         break;
       case "reject":
       case "up":
@@ -140,7 +145,7 @@
         if (!id || today.previewing) return;
         pane?.edit();
         break;
-      case "redraft":
+      case "draft":
         if (!id || today.previewing) return;
         pane?.redraft();
         break;
@@ -165,7 +170,7 @@
     e.preventDefault();
   }
   function keyUp(e: KeyboardEvent) {
-    if (!isTalkKey(e) || !talking) return;
+    if (!isHeldKey(e) || !talking) return;
     talking = false;
     e.preventDefault();
     pane?.talk(false);
@@ -311,7 +316,7 @@
             bind:field={search}
             aria-label="Search the stories"
             placeholder="Search the stories, their drafts and sources"
-            title="Narrows the list to the stories that say it, in their headlines, drafts, sources or authors. Each tab counts what it holds of it. Cmd+F does the same"
+            title={`Narrows the list to the stories that say it, in their headlines, drafts, sources or authors. Each tab counts what it holds of it. Cmd+F does the same.${saysKey("search", "does it too")}`}
           />
         {:else}
           <span class="grow"></span>
@@ -320,7 +325,7 @@
           class:on={today.previewing}
           aria-pressed={today.previewing}
           disabled={!t?.brief}
-          title={today.previewing ? "Close the preview of the email. P does the same" : "Show the email as it goes out, with its checks. P does the same"}
+          title={today.previewing ? `Close the preview of the email.${saysKey("preview")}` : `Show the email as it goes out, with its checks.${saysKey("preview")}`}
           onclick={() => today.preview(!today.previewing)}>Preview</button
         >
         <Publish />

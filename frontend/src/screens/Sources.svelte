@@ -28,7 +28,8 @@
   import SearchField from "../components/SearchField.svelte";
   import { api, errorText, type SourceRow, type SourcesPage } from "../lib/api";
   import { collecting } from "../lib/collecting.svelte";
-  import { findKey, workspaceKey } from "../lib/keys";
+  import { asleep, findKey, keysElsewhere } from "../lib/keys";
+  import { keymap } from "../lib/keymap.svelte";
   import { newsShows } from "../lib/removed";
   import { actSaid, counts, dollars, lastCollected, lifeAct, shown, standing, stats, type LifeAct, type Tab } from "../lib/sources";
   import { sourcesShow } from "../lib/sources.svelte";
@@ -43,9 +44,10 @@
   let here = $state<HTMLElement>();
   let search = $state<HTMLInputElement>();
 
-  // The slash puts the keyboard in the search, as on Today, see findKey.
+  // The slash puts the keyboard in the search, as on Today, or the key
+  // Settings gave Search, see findKey.
   function key(e: KeyboardEvent) {
-    if (!findKey(e) || !workspaceKey(e, here, true)) return;
+    if (!findKey(e, keymap.chosen) || e.defaultPrevented || keysElsewhere() || asleep(here)) return;
     e.preventDefault();
     search?.focus();
     search?.select();
@@ -56,11 +58,12 @@
   let gone = $state<{ row: SourceRow; at: number; act?: LifeAct }[]>([]);
 
   // A ticket on every read, so an answer older than one already shown is
-  // dropped, see the interface skill.
+  // dropped, see the interface skill. It gives the read, so Undo can wait
+  // for the page that holds the row before the row stops showing Removed.
   let asked = 0;
-  function load() {
+  function load(): Promise<void> {
     const ticket = ++asked;
-    api
+    return api
       .sources()
       .then((p) => {
         if (ticket !== asked) return;
@@ -105,9 +108,13 @@
       .finally(() => (adding = false));
   }
 
+  // The page is read again once Go has answered, so the row is gone from
+  // it by the time the row stops offering itself back. It was not, and
+  // the row came back from the page read before, to be removed a second
+  // time, which Go refused, as Tim found on 11 December 2026.
   function remove(row: SourceRow) {
     gone = [...gone, { row, at: rows.indexOf(row) }];
-    api.removeSource(row.id).catch((e) => {
+    api.removeSource(row.id).finally(load).catch((e) => {
       gone = gone.filter((g) => g.row.id !== row.id);
       problem = errorText(e);
     });

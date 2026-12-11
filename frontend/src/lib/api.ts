@@ -365,6 +365,12 @@ export const api = {
   // are read from the browsers each time, so one made since shows up.
   linksOpen: () => call<LinksWhere>("LinksOpen"),
   setLinksOpen: (app: string, folder: string) => call<LinksWhere>("SetLinksOpen", app, folder),
+  // The keys chosen in Settings in place of the ones Today's acts came
+  // with, act to key, see lib/shortcuts.ts and shortcuts.go. All of them
+  // go at once, so a key that moved from one act to another moves in one
+  // write, and an empty map gives every act its own key back.
+  shortcuts: () => call<Record<string, string> | null>("Shortcuts"),
+  setShortcuts: (keys: Record<string, string>) => call<Record<string, string> | null>("SetShortcuts", keys),
   noteDone: (id: string) => call<void>("NoteDone", id),
   // How long the last simulations took and how often the default agreed
   // with what went out, for Settings, see today.go.

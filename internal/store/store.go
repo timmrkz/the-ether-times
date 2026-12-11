@@ -2,8 +2,8 @@
 // app's folder, ~/Library/Application Support/The Ether Times on a Mac.
 // There is no database.
 //
-//   - ethertimes.json holds the settings, the sources and what each paid
-//     API spent this month. It is small and written whole on every change.
+//   - ethertimes.json holds the settings, the shortcuts, the sources and
+//     what each paid API spent this month. It is small and written whole on every change.
 //   - briefs/<id>/brief.json holds one brief with its items, stories and
 //     simulations, see briefs.go. A few hundred posts a day would make
 //     every save of one file slow, so each brief has a file of its own.
@@ -74,6 +74,10 @@ type Data struct {
 	// source, by its one name, see internal/discover, so a site is asked
 	// once a month however often stories link to it.
 	Looked map[string]time.Time `json:"looked,omitempty"`
+	// Shortcuts are the keys Tim gave the acts of Today in place of the
+	// ones they came with, act to key, see shortcuts.go. Empty, every act
+	// has its own.
+	Shortcuts map[string]string `json:"shortcuts,omitempty"`
 }
 
 // Where is one profile of one browser: the browser's app, and the folder
@@ -151,6 +155,7 @@ func Open(files afero.Fs, dir string, now func() time.Time) (*Store, error) {
 // [] rather than null, and code never meets a nil map.
 func (d *Data) fill() {
 	d.Version = Version
+	d.keepShortcuts()
 	if d.Settings == nil {
 		d.Settings = map[string]SettingValue{}
 	}
