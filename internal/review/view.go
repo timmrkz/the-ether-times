@@ -73,6 +73,13 @@ type Today struct {
 	Went string `json:"went"`
 	// SentAt is when it went out, or goes out when it is scheduled.
 	SentAt time.Time `json:"sent_at,omitzero"`
+	// Prev and Next are the briefs before and after this one, "" at
+	// either end, which the arrows beside the date in the title bar go
+	// to. Earlier says this is not the newest brief: Today shows it read
+	// only, like one that went out, and acts on none of it.
+	Prev    string `json:"prev"`
+	Next    string `json:"next"`
+	Earlier bool   `json:"earlier"`
 }
 
 // Row is one story in Today's list.
@@ -121,13 +128,17 @@ func (r *Review) Today(brief string) (Today, error) {
 	if b.Out() {
 		t.Went, t.SentAt = brief, b.SendAt
 	}
+	if t.Prev, t.Next, t.Earlier, err = r.neighbours(brief); err != nil {
+		return Today{}, err
+	}
 	r.Store.Read(func(d *store.Data) { t.Cap = d.Int(thebrief.SecondsSetting) })
 	t.Undo, t.Redo, err = r.Steps(brief)
 	if err != nil {
 		return Today{}, err
 	}
-	if t.Went != "" {
-		// Nothing of a brief that was sent is taken back.
+	if t.Went != "" || t.Earlier {
+		// Nothing of a brief that was sent, or of an earlier one, is
+		// taken back.
 		t.Undo, t.Redo = false, false
 	}
 	sims := simulations(&b)

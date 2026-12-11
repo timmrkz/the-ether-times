@@ -3,8 +3,9 @@
 // drafts the brief, P shows the email with its checks, the title is typed
 // into, with Test picked by Preview its button sends to the test tag
 // only, and with Everyone picked Publish asks first, sends once and is
-// never offered again. Briefs then lists the brief with
-// its link and takes a note on it. See The walks in docs/TESTING.md.
+// never offered again. The next collection opens the next brief, and
+// the arrows beside the date go back to the one that went out, read
+// only, and forward again. See The walks in docs/TESTING.md.
 //
 //   node preview/walks/brief.mjs http://127.0.0.1:PORT
 //
@@ -238,16 +239,47 @@ try {
   );
   await press("p");
 
-  say("Briefs lists the brief with its link and its stories, and keeps a note on it");
-  await page.mouse.move(4, 120);
-  await page.getByRole("button", { name: "Briefs" }).click();
-  await until(() => document.querySelector(".brief .link")?.textContent === "On the web");
+  say("The next collection opens the next brief, and the arrow left of the date goes back to the one that went out, read only");
+  const sentDate = await page.evaluate(() => document.querySelector("header.bar .what")?.textContent);
+  expect(
+    await page.evaluate(() => document.querySelector('[aria-label="The brief before"]')?.disabled === true),
+    "the first brief has a brief before it",
+  );
+  await collect();
+  await until(() => document.querySelector('[aria-label="The brief before"]')?.disabled === false);
+  expect(
+    await page.evaluate(() => document.querySelector('[aria-label="The brief after"]')?.disabled === true),
+    "the newest brief has a brief after it",
+  );
+  await page.getByRole("button", { name: "The brief before" }).click();
+  await until((d) => document.querySelector("header.bar .what")?.textContent === d, sentDate);
   for (const h of headlines) {
-    await until((h) => [...document.querySelectorAll(".brief .stories li")].some((li) => li.textContent === h), h);
+    await until((h) => [...document.querySelectorAll(".today .rows .row .headline")].some((r) => r.textContent === h), h);
   }
-  await page.getByLabel("Note on the brief").fill("A good one.");
-  await page.getByLabel("Note on the brief").press("Tab");
-  await until(() => window.__calls.some((c) => c.name === "BriefNoteDone"));
+  const seen = await page.evaluate(() => window.__calls.length);
+  await page.locator(".today .rows .row").first().click();
+  await press(" ");
+  await press("x");
+  expect(
+    await page.evaluate(
+      (n) => !window.__calls.slice(n).some((c) => ["Accept", "Reject", "TakeIn", "Reopen", "UndoAct"].includes(c.name)),
+      seen,
+    ),
+    "a key acted on the earlier brief",
+  );
+  await press("Escape");
+
+  say("The calendar beside the date marks the days that have a brief, and the arrow right of the date comes back to the newest");
+  await page.getByRole("button", { name: "Go to a day" }).click();
+  await until(() => document.querySelectorAll(".days [data-bits-day]:not([data-disabled])").length >= 1);
+  await page.keyboard.press("Escape");
+  await until(() => !document.querySelector(".days"));
+  await page.getByRole("button", { name: "The brief after" }).click();
+  await until(() => document.querySelector('[aria-label="The brief after"]')?.disabled === true);
+  expect(
+    await page.evaluate(() => window.__calls.filter((c) => c.name === "ShowBrief" && !c.failed).length === 2),
+    "the arrows did not show the briefs",
+  );
 
   // The one Publish refused on purpose, for the brief that changed, is
   // the walk's own doing.

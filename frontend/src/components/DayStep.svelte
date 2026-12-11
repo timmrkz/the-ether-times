@@ -1,0 +1,247 @@
+<script lang="ts">
+  // The arrows beside the date in the title bar, and the calendar: the
+  // way back to an earlier brief, as Tim asked on 11 December 2026 in
+  // place of the Briefs page. The date is the day the brief on Today goes
+  // out, or went out, so the arrows step from brief to brief, the left
+  // one to the brief before and the right one to the brief after, and
+  // the calendar goes to the brief of any day there was one. An earlier
+  // brief shows on Today read only, see review.Today's Earlier.
+  //
+  // The bar is the title bar, so what stands in it is as small as the
+  // title bar's own glyphs and is never dragged by: it takes the click.
+  // The calendar is bits-ui's, which brings the grid, the roles and the
+  // arrow keys, the way the date picker of the Mac moves, and no look.
+  // Everything seen here is this file and the tokens in app.css, the
+  // panel the lists wear, see Pick.svelte.
+  //
+  // before is the arrow left of the date, the rest stands right of it.
+  import { Calendar, Popover } from "bits-ui";
+  import { parseDate, type DateValue } from "@internationalized/date";
+  import Icon from "./Icon.svelte";
+  import { api, errorText, type Day } from "../lib/api";
+  import { dayOf } from "../lib/day";
+  import { toasts } from "../lib/toast.svelte";
+  import { today } from "../lib/today.svelte";
+
+  let { part }: { part: "before" | "after" } = $props();
+
+  const t = $derived(today.now);
+
+  // The briefs there are, read when the calendar opens, the oldest first.
+  let days = $state<Day[]>([]);
+  let open = $state(false);
+  function opens(next: boolean) {
+    open = next;
+    if (!next) return;
+    api
+      .days()
+      .then((d) => (days = d))
+      .catch((e) => toasts.say("today", errorText(e), { report: true }));
+  }
+
+  // The brief of each day, the newest of a day that had two.
+  const byDate = $derived(new Map(days.map((d) => [d.date, d.id])));
+  const shown = $derived(days.find((d) => d.id === t?.brief));
+  const value = $derived(shown ? parseDate(shown.date) : undefined);
+
+  function pick(d: DateValue | undefined) {
+    if (!d) return;
+    const id = byDate.get(d.toString());
+    open = false;
+    if (id && id !== t?.brief) today.go(id);
+  }
+</script>
+
+{#if part === "before"}
+  <button
+    class="quiet step"
+    aria-label="The brief before"
+    title="Show the brief before this one"
+    disabled={!t?.prev}
+    onclick={() => t?.prev && today.go(t.prev)}><Icon name="back-day" size={14} /></button
+  >
+{:else}
+  <button
+    class="quiet step"
+    aria-label="The brief after"
+    title={t?.next && t.next === days.at(-1)?.id ? "Show the brief after this one, the newest" : "Show the brief after this one"}
+    disabled={!t?.next}
+    onclick={() => t?.next && today.go(t.next)}><Icon name="next-day" size={14} /></button
+  >
+  <Popover.Root bind:open={() => open, opens}>
+    <Popover.Trigger disabled={!t?.brief}>
+      {#snippet child({ props })}
+        <button {...props} class="quiet step" aria-label="Go to a day" title="Go to the brief of a day"
+          ><Icon name="calendar" size={14} /></button
+        >
+      {/snippet}
+    </Popover.Trigger>
+    <Popover.Portal>
+      <Popover.Content sideOffset={6} align="center">
+        {#snippet child({ props, wrapperProps, open: shownNow })}
+          {#if shownNow}
+            <div {...wrapperProps}>
+              <div {...props} class="panel days">
+                <Calendar.Root
+                  type="single"
+                  {value}
+                  onValueChange={pick}
+                  placeholder={value}
+                  locale="en-GB"
+                  weekStartsOn={1}
+                  weekdayFormat="short"
+                  calendarLabel="The briefs by day"
+                  isDateDisabled={(d) => !byDate.has(d.toString())}
+                >
+                  {#snippet children({ months, weekdays })}
+                    <Calendar.Header>
+                      {#snippet child({ props: head })}
+                        <div {...head} class="head">
+                          <Calendar.PrevButton>
+                            {#snippet child({ props: b })}
+                              <button {...b} class="quiet step" aria-label="The month before"><Icon name="back-day" size={14} /></button>
+                            {/snippet}
+                          </Calendar.PrevButton>
+                          <Calendar.Heading>
+                            {#snippet child({ props: h, headingValue })}<span {...h} class="month">{headingValue}</span>{/snippet}
+                          </Calendar.Heading>
+                          <Calendar.NextButton>
+                            {#snippet child({ props: b })}
+                              <button {...b} class="quiet step" aria-label="The month after"><Icon name="next-day" size={14} /></button>
+                            {/snippet}
+                          </Calendar.NextButton>
+                        </div>
+                      {/snippet}
+                    </Calendar.Header>
+                    {#each months as month (month.value.toString())}
+                      <Calendar.Grid>
+                        {#snippet child({ props: grid })}
+                          <table {...grid} class="grid">
+                            <Calendar.GridHead>
+                              <Calendar.GridRow>
+                                {#each weekdays as w (w)}
+                                  <Calendar.HeadCell>
+                                    {#snippet child({ props: hc })}<th {...hc} class="weekday">{w.slice(0, 2)}</th>{/snippet}
+                                  </Calendar.HeadCell>
+                                {/each}
+                              </Calendar.GridRow>
+                            </Calendar.GridHead>
+                            <Calendar.GridBody>
+                              {#each month.weeks as week, i (i)}
+                                <Calendar.GridRow>
+                                  {#each week as date (date.toString())}
+                                    <Calendar.Cell {date} month={month.value}>
+                                      <Calendar.Day>
+                                        {#snippet child({ props: d })}
+                                          <span {...d} class="day num" title={byDate.has(date.toString()) ? `The brief of ${dayOf(date.toString())}` : undefined}
+                                            >{date.day}</span
+                                          >
+                                        {/snippet}
+                                      </Calendar.Day>
+                                    </Calendar.Cell>
+                                  {/each}
+                                </Calendar.GridRow>
+                              {/each}
+                            </Calendar.GridBody>
+                          </table>
+                        {/snippet}
+                      </Calendar.Grid>
+                    {/each}
+                  {/snippet}
+                </Calendar.Root>
+              </div>
+            </div>
+          {/if}
+        {/snippet}
+      </Popover.Content>
+    </Popover.Portal>
+  </Popover.Root>
+{/if}
+
+<style>
+  /* As small as the glyphs of a title bar, a whole number of pixels, and
+     never what the window is dragged by. */
+  .step {
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    border-radius: var(--radius-s);
+    color: var(--muted);
+    --wails-draggable: no-drag;
+  }
+
+  .days {
+    padding: var(--gap);
+  }
+
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 8px;
+  }
+
+  .month {
+    font-weight: 600;
+  }
+
+  .grid {
+    border-collapse: collapse;
+  }
+
+  .weekday {
+    width: 28px;
+    height: 20px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--faint);
+    text-align: center;
+  }
+
+  .day {
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-s);
+    font-size: var(--size-s);
+    font-weight: 600;
+    color: var(--text);
+    cursor: default;
+  }
+
+  .day:hover:not([data-disabled]) {
+    background: var(--lift);
+  }
+
+  /* A day with no brief is only the number, in ink 3, the way a button
+     that cannot be pressed says so. */
+  .day[data-disabled] {
+    font-weight: 400;
+    color: var(--faint);
+  }
+
+  .day[data-outside-month] {
+    visibility: hidden;
+  }
+
+  /* The day of the brief on Today, chosen the way a row is. */
+  .day[data-selected] {
+    background: var(--ink-3);
+  }
+
+  .day[data-today] {
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+
+  .day:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+</style>

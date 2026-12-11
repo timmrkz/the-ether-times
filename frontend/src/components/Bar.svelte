@@ -3,16 +3,25 @@
   // markup. The app's window and the report window both wear it, inside a
   // .shell that carries titleBar.style, see lib/chrome.svelte.ts.
   //
-  // The app's window says the date the brief goes out, centred, with the
-  // reading time of the brief beside it, ReadingTime.svelte given as
-  // children, and holds no controls, see the spec's Today. The report
-  // window says what it is, the same way.
+  // The app's window says the date the brief on Today goes out, centred,
+  // between the arrows to the brief before and after, with the calendar
+  // and the reading time of the brief beside it, DayStep.svelte and
+  // ReadingTime.svelte, see the spec's Today. Tim asked for the arrows
+  // and the calendar in place of the Briefs page, 11 December 2026. The
+  // report window says what it is, the same way.
   import type { Snippet } from "svelte";
   // rail centres the title over the room right of the sidebar's rail,
   // where the work is, not over the whole window: Tim saw the date and
   // the reading time stand left of the middle of the screen under them,
   // 11 December 2026.
-  let { title, children, rail = false }: { title: string; children?: Snippet; rail?: boolean } = $props();
+  // before stands left of the title, and children right of it: the
+  // arrows to the brief before and after stand either side of the date.
+  let {
+    title,
+    before,
+    children,
+    rail = false,
+  }: { title: string; before?: Snippet; children?: Snippet; rail?: boolean } = $props();
 </script>
 
 <!-- The bar across the top: the close, minimise and zoom buttons, and
@@ -36,7 +45,7 @@
      bar there is nothing to agree with and the stylesheet keeps its
      own numbers. -->
 <header class="bar">
-  <span class="name" class:rail><span class="what num">{title}</span>{@render children?.()}</span>
+  <span class="name" class:rail>{@render before?.()}<span class="what num">{title}</span>{@render children?.()}</span>
 </header>
 
 <style>

@@ -489,9 +489,48 @@ function stubPreview() {
   };
 }
 const todayListeners = new Set<(ev: unknown) => void>();
+// The briefs there are, the oldest first, for the arrows and the
+// calendar in the title bar: two that went out before the one of the
+// day. ?nobriefs has only the one of the day.
+const stubDays = () =>
+  location.search.includes("nobriefs")
+    ? [{ id: "2026-12-10", date: "2026-12-10", step: stubBrief.step }]
+    : [
+        { id: "2026-12-08", date: "2026-12-08", step: "sent" },
+        { id: "2026-12-09", date: "2026-12-09", step: "sent" },
+        { id: "2026-12-10", date: "2026-12-10", step: stubBrief.step },
+      ];
+// The earlier brief shown, "" for the newest, as ShowBrief sets it.
+let stubViewing = "";
 function todayNow() {
   if (stubStories.length === 0)
-    return { brief: "", date: "", in_brief: [], undecided: [], left_out: [], undo: false, redo: false, voted: "", seconds: 0, cap: 90, step: "", link: "", went: "" };
+    return { brief: "", date: "", in_brief: [], undecided: [], left_out: [], undo: false, redo: false, voted: "", seconds: 0, cap: 90, step: "", link: "", went: "", prev: "", next: "", earlier: false };
+  const days = stubDays();
+  const at = stubViewing ? days.findIndex((d) => d.id === stubViewing) : days.length - 1;
+  const neighbours = { prev: days[at - 1]?.id ?? "", next: days[at + 1]?.id ?? "", earlier: at < days.length - 1 };
+  if (neighbours.earlier) {
+    // An earlier brief, sent, read only: three of the stories, as it went.
+    const day = days[at];
+    return {
+      brief: day.id,
+      date: `${Number(day.date.slice(8))} December 2026`,
+      in_brief: stubInOrder()
+        .slice(0, 3)
+        .map((id, n) => ({ ...stubRow(stubById(id)), number: n + 1 })),
+      undecided: [],
+      left_out: [],
+      voted: "stub",
+      seconds: 48,
+      cap: 90,
+      step: "sent",
+      link: `https://example.kit.com/posts/the-ether-times-${day.date.slice(8)}`,
+      went: day.id,
+      sent_at: `${day.date}T12:00:00Z`,
+      undo: false,
+      redo: false,
+      ...neighbours,
+    };
+  }
   const rows = stubStories.map(stubRow);
   return {
     brief: "2026-12-10",
@@ -511,6 +550,7 @@ function todayNow() {
     sent_at: stubBrief.sentAt,
     undo: stubDone.length > 0 && !stubBrief.step.match(/^(sending|scheduled|sent)$/),
     redo: stubUndone.length > 0 && !stubBrief.step.match(/^(sending|scheduled|sent)$/),
+    ...neighbours,
   };
 }
 function stubAct(change: () => void) {
@@ -740,43 +780,15 @@ const Answers = {
         stubBrief.sentAt = args[0] || new Date().toISOString();
         stubBrief.link = "https://example.kit.com/posts/the-ether-times-12";
         return stubPreview();
-      case "Briefs":
-        return location.search.includes("nobriefs")
-          ? []
-          : [
-              {
-                id: "2026-12-09",
-                title: "The Ether Times #11 · 9 December: Devnet date set",
-                day: "2026-12-09T12:00:00Z",
-                step: "sent",
-                link: "https://example.kit.com/posts/the-ether-times-11",
-                headlines: ["Devnet date set", "Rollup fees fall", "Oracle pause"],
-                had: 0.8,
-                kept: 0.67,
-                note: stubBrief.note,
-                acts: [
-                  { at: "2026-12-09T09:12:00Z", act: "accept", headline: "Devnet date set", note: "" },
-                  { at: "2026-12-09T09:14:00Z", act: "redraft", headline: "Rollup fees fall", note: "shorter" },
-                ],
-              },
-              {
-                id: "2026-12-08",
-                title: "The Ether Times #10 · 8 December: Clients ready",
-                day: "2026-12-08T12:00:00Z",
-                step: "sent",
-                link: "https://example.kit.com/posts/the-ether-times-10",
-                headlines: ["Clients ready", "Treasury vote"],
-                had: 1,
-                kept: 0.5,
-                note: "",
-                acts: [],
-              },
-            ];
-      case "BriefNote":
-        stubBrief.note = String(args[1]);
-        return null;
-      case "BriefNoteDone":
-        return null;
+      case "Days":
+        return stubDays();
+      case "ShowBrief": {
+        const id = String(args[0]);
+        if (id !== "" && !stubDays().some((d) => d.id === id)) throw new Error(`there is no brief of "${id}"`);
+        stubViewing = id === stubDays().at(-1)?.id ? "" : id;
+        (window as any).__shown = stubViewing;
+        return todayNow();
+      }
       case "OpenBriefLink":
         (window as any).__openedBrief = args[0];
         return null;

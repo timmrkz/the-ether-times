@@ -98,7 +98,7 @@
       search?.select();
       return;
     }
-    if (isTalkKey(e) && !e.shiftKey && today.open && !today.previewing && !today.sent) {
+    if (isTalkKey(e) && !e.shiftKey && today.open && !today.previewing && !today.readOnly) {
       e.preventDefault();
       talking = true;
       pane?.talk(true);
@@ -108,7 +108,7 @@
     if (!k) return;
     // A brief that went out is only read: moving through it, its
     // preview and closing are all its keys do.
-    if (today.sent && !["next", "previous", "preview", "close"].includes(k)) return;
+    if (today.readOnly && !["next", "previous", "preview", "close"].includes(k)) return;
     const id = today.open;
     switch (k) {
       case "next":
@@ -187,7 +187,7 @@
   // rejects it. A press that does not move is a click.
   let justDragged = false;
   function grab(e: PointerEvent, row: StoryRow) {
-    if (e.button !== 0 || today.sent) return;
+    if (e.button !== 0 || today.readOnly) return;
     drag = {
       id: row.id,
       from: today.tab,
@@ -363,7 +363,7 @@
                 onclick={() => choose(row)}
                 onpointerdown={(e) => grab(e, row)}
               >
-                <span class="handle" class:still={today.sent} aria-hidden="true">
+                <span class="handle" class:still={today.readOnly} aria-hidden="true">
                   <svg width="10" height="16" viewBox="0 0 10 16"
                     ><circle cx="3" cy="4" r="1.2" /><circle cx="7" cy="4" r="1.2" /><circle cx="3" cy="8" r="1.2" /><circle cx="7" cy="8" r="1.2" /><circle
                       cx="3"

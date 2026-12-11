@@ -2,11 +2,14 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
@@ -279,4 +282,105 @@ func TestAModelThatArrivesJudgesWhatWaitedForOne(t *testing.T) {
 	if s.Collection().Running {
 		t.Error("a second load started the work again")
 	}
+}
+
+// The arrows and the calendar in the title bar show an earlier brief on
+// Today, read only: every act on it is refused and leaves no line in the
+// log, Publish too, and a newer brief opened since ends the choice.
+func TestAnEarlierBriefIsShownAndTakesNoAct(t *testing.T) {
+	s, _ := publishingWith(t)
+	first := s.newest()
+	before, err := s.store.data.Brief(first)
+	if err != nil || len(before.Stories) == 0 {
+		t.Fatalf("the first brief %+v, err %v", before, err)
+	}
+	story := before.Stories[0].ID
+	second, err := s.store.data.NewBrief(time.Now().Add(48*time.Hour), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if now, err := s.Today(); err != nil || now.Brief != second.ID || now.Prev != first || now.Next != "" || now.Earlier {
+		t.Fatalf("Today before a choice %+v, err %v", now, err)
+	}
+
+	shown, err := s.ShowBrief(first)
+	if err != nil || shown.Brief != first || !shown.Earlier || shown.Next != second.ID || shown.Prev != "" || shown.Undo {
+		t.Fatalf("ShowBrief %+v, err %v", shown, err)
+	}
+	if again, _ := s.Today(); again.Brief != first {
+		t.Errorf("Today went back to %q by itself", again.Brief)
+	}
+	if _, err := s.Story(story); err != nil {
+		t.Errorf("a story of the earlier brief could not be read: %v", err)
+	}
+	logged, _ := s.store.data.Decisions().All()
+	for name, act := range map[string]func() error{
+		"Reject":    func() error { _, err := s.Reject(story); return err },
+		"Accept":    func() error { _, err := s.Accept(story); return err },
+		"Note":      func() error { return s.Note(story, "keep") },
+		"PickDraft": func() error { _, err := s.PickDraft(story, 0); return err },
+		"Retitle":   func() error { return s.Retitle("A title") },
+		"UndoAct":   func() error { _, err := s.UndoAct(); return err },
+		"Redraft":   func() error { _, err := s.Redraft(story, ""); return err },
+		"Publish":   func() error { _, err := s.Publish("", "v"); return err },
+	} {
+		if err := act(); !errors.Is(err, errEarlier) {
+			t.Errorf("%s on an earlier brief answered %v", name, err)
+		}
+	}
+	after, _ := s.store.data.Brief(first)
+	if !reflect.DeepEqual(after.Stories, before.Stories) || after.Title != before.Title {
+		t.Error("an act changed the earlier brief")
+	}
+	if now, _ := s.store.data.Decisions().All(); len(now) != len(logged) {
+		t.Errorf("the log gained %d lines", len(now)-len(logged))
+	}
+
+	if _, err := s.ShowBrief("2001-01-01"); err == nil {
+		t.Error("a brief that is not there was shown")
+	}
+	third, err := s.store.data.NewBrief(time.Now().Add(96*time.Hour), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if now, _ := s.Today(); now.Brief != third.ID || now.Earlier {
+		t.Errorf("a new brief left Today on %q", now.Brief)
+	}
+	if _, err := s.ShowBrief(first); err != nil {
+		t.Fatal(err)
+	}
+	if now, err := s.ShowBrief(""); err != nil || now.Brief != third.ID {
+		t.Errorf("ShowBrief of the newest %q, err %v", now.Brief, err)
+	}
+	if _, err := s.Reject(story); errors.Is(err, errEarlier) {
+		t.Error("the newest brief took no act")
+	}
+}
+
+// ShowBrief and the acts run from many goroutines at once, as the window
+// and the work after a collection may.
+func TestShowingABriefFromManyGoroutines(t *testing.T) {
+	s, _ := publishingWith(t)
+	first := s.newest()
+	if _, err := s.store.data.NewBrief(time.Now().Add(48*time.Hour), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Go(func() {
+			for range 20 {
+				switch i % 4 {
+				case 0:
+					_, _ = s.ShowBrief(first)
+				case 1:
+					_, _ = s.ShowBrief("")
+				case 2:
+					_, _ = s.Today()
+				default:
+					_, _ = s.Days()
+				}
+			}
+		})
+	}
+	wg.Wait()
 }

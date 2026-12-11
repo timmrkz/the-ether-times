@@ -134,7 +134,7 @@
 <svelte:window onmessage={heard} />
 
 <div class="head">
-  <span class="status">{today.sent ? "The email that went out" : "Preview of the email"}{p?.step ? ` · ${stepWords(p.step)}` : ""}{tested ? ` · ${tested}` : ""}</span>
+  <span class="status">{today.now?.went ? "The email that went out" : "Preview of the email"}{p?.step ? ` · ${stepWords(p.step)}` : ""}{tested ? ` · ${tested}` : ""}</span>
   <button class="quiet close" aria-label="Close" title="Close the preview. P or Escape does the same" onclick={() => today.preview(false)}>
     <Icon name="close" />
   </button>
@@ -145,9 +145,9 @@
     <input
       bind:this={title}
       aria-label="Subject"
-      readonly={today.sent}
-      title={today.sent
-        ? "The subject the newsletter went out with"
+      readonly={today.readOnly}
+      title={today.readOnly
+        ? "The subject of this newsletter"
         : "The subject of this newsletter, what readers see in their inbox. Change it here for this one. Emptied, it goes back to the Subject in Settings"}
       spellcheck="true"
       oninput={changed}

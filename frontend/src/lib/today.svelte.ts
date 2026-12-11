@@ -45,12 +45,23 @@ class TodayState {
     this.load();
   }
 
-  // sent says Today shows a brief that went out, or is on its way: it
-  // is only read, and every act below does nothing, see review.Today's
-  // Went. The Go side refuses them too, since it acts on no brief that
-  // went out.
-  get sent(): boolean {
-    return !!this.now?.went;
+  // readOnly says Today shows a brief that went out, or is on its way,
+  // or an earlier brief chosen in the title bar: it is only read, and
+  // every act below does nothing, see review.Today's Went and Earlier.
+  // The Go side refuses them too, since it acts on neither.
+  get readOnly(): boolean {
+    return !!this.now?.went || !!this.now?.earlier;
+  }
+
+  // go shows the brief id on Today, "" for the newest, as the arrows and
+  // the calendar in the title bar ask. Its answer is Today, taken as any
+  // other, which closes the pane on a brief of its own.
+  go(id: string) {
+    const ticket = ++this.asked;
+    api
+      .showBrief(id)
+      .then((t) => ticket === this.asked && this.take(t))
+      .catch((e) => toasts.say("today", errorText(e), { report: true }));
   }
 
   load() {
@@ -107,7 +118,7 @@ class TodayState {
   // goes on to the story that took its place, so the next is a key away.
   async act(what: Act, id: string) {
     const before = this.now;
-    if (!before || !rowOf(before, id) || this.sent) return;
+    if (!before || !rowOf(before, id) || this.readOnly) return;
     try {
       await this.notes;
       const t = await (what === "up" || what === "down" ? api.move(id, what === "up" ? -1 : 1) : api[what](id));
@@ -121,7 +132,7 @@ class TodayState {
 
   // setMain chooses the item a story's headline links to.
   async setMain(id: string, item: string) {
-    if (this.sent) return;
+    if (this.readOnly) return;
     try {
       await this.notes;
       this.take(await api.setMain(id, item));
@@ -133,7 +144,7 @@ class TodayState {
   // place puts a story of the brief before another, or last for "",
   // where a drag let go of it.
   async place(id: string, before: string) {
-    if (this.sent) return;
+    if (this.readOnly) return;
     try {
       await this.notes;
       this.take(await api.place(id, before));
@@ -145,7 +156,7 @@ class TodayState {
   // undo takes back the last act, and redo does the last one undone
   // again.
   async step(how: "undo" | "redo") {
-    if (!this.now?.[how] || this.sent) return;
+    if (!this.now?.[how] || this.readOnly) return;
     try {
       await this.notes;
       this.take(await (how === "undo" ? api.undoAct() : api.redoAct()));
@@ -157,7 +168,7 @@ class TodayState {
   // pick puts a draft of a story into the brief, -1 for Tim's own
   // wording, and next the next draft, as V does.
   async pick(id: string, n: number | "next") {
-    if (this.sent) return;
+    if (this.readOnly) return;
     try {
       await this.notes;
       this.take(await (n === "next" ? api.nextDraft(id) : api.pickDraft(id, n)));
@@ -169,7 +180,7 @@ class TodayState {
   // redraft asks the model for new drafts of a story, as asked, which
   // takes the model's time. Its Redraft says so meanwhile.
   async redraft(id: string, asked: string) {
-    if (this.redrafting.includes(id) || this.sent) return;
+    if (this.redrafting.includes(id) || this.readOnly) return;
     this.redrafting = [...this.redrafting, id];
     try {
       await this.notes;

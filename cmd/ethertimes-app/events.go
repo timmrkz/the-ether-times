@@ -65,7 +65,6 @@ const (
 	collectingEvent       event[Collecting]     = "collecting"
 	todayEvent            event[review.Today]   = "today"
 	previewEvent          event[review.Preview] = "preview"
-	briefsEvent           event[[]review.Past]  = "briefs"
 )
 
 // tellWindow hands every part of the Go side that tells the window by

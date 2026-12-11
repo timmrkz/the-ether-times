@@ -21,7 +21,7 @@ import (
 )
 
 // The brief: the drafts of each story and Tim's acts on them, the
-// preview with its checks, publishing through Kit and the Briefs page,
+// preview with its checks, publishing through Kit and the briefs before,
 // see internal/stories, internal/review, internal/brief and
 // internal/publish. Each binding asks the package and passes its answer
 // on, as today.go does.
@@ -29,24 +29,24 @@ import (
 // PickDraft puts the draft n of a story into the brief, -1 for Tim's own
 // wording.
 func (s *EtherTimes) PickDraft(id string, n int) (review.Today, error) {
-	return s.acted(s.review.Pick(s.shown(), id, n))
+	return s.acted(s.on(func(b string) error { return s.review.Pick(b, id, n) }))
 }
 
 // NextDraft puts the next draft of a story into the brief, as V does.
 func (s *EtherTimes) NextDraft(id string) (review.Today, error) {
-	return s.acted(s.review.Next(s.shown(), id))
+	return s.acted(s.on(func(b string) error { return s.review.Next(b, id) }))
 }
 
 // EditDraft keeps Tim's own wording of a story as it is typed.
 func (s *EtherTimes) EditDraft(id, headline, blurb string) error {
-	return s.review.Edit(s.shown(), id, headline, blurb)
+	return s.on(func(b string) error { return s.review.Edit(b, id, headline, blurb) })
 }
 
 // EditDone logs what was typed into a story, or into the brief's title
 // and opening line for "", once the field is left, and tells the window
 // Today, which has an act more to undo.
 func (s *EtherTimes) EditDone(id string) error {
-	if err := s.review.EditDone(s.shown(), id); err != nil {
+	if err := s.on(func(b string) error { return s.review.EditDone(b, id) }); err != nil {
 		return err
 	}
 	s.storiesChanged()
@@ -57,7 +57,10 @@ func (s *EtherTimes) EditDone(id string) error {
 // asked with asked, and shows it, his act, which Z takes back. It takes
 // the model's time, and the button says so meanwhile.
 func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
-	brief := s.shown()
+	brief, err := s.open()
+	if err != nil {
+		return review.Today{}, err
+	}
 	if brief == "" {
 		return review.Today{}, errors.New("there is no brief yet")
 	}
@@ -76,7 +79,7 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 // Retitle keeps the brief's title, the email's subject, as Tim types
 // it, "" for the brief's own.
 func (s *EtherTimes) Retitle(title string) error {
-	return s.review.Retitle(s.shown(), title)
+	return s.on(func(b string) error { return s.review.Retitle(b, title) })
 }
 
 // afterAct drafts what an act took into the brief, by running the work
@@ -240,6 +243,10 @@ func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 	if version == "" {
 		return review.Preview{}, errors.New("publish names no brief that was looked at")
 	}
+	if _, err := s.open(); err != nil {
+		// Publish sends the newest brief, never one Today does not show.
+		return review.Preview{}, err
+	}
 	id := s.current()
 	if id == "" {
 		// A brief shown and none to work on: the one shown went out.
@@ -262,29 +269,43 @@ func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 	})
 }
 
-// Briefs is every brief there is, the newest first, as the Briefs page
-// lists them, at once. A brief still on its way is read from Kit after,
-// and the page is told the list again when one of them changed, so the
-// page never waits on Kit.
-func (s *EtherTimes) Briefs() ([]review.Past, error) {
-	past, err := s.review.Past()
+// Days is every brief there is, the oldest first, as the calendar in
+// the title bar offers them, at once. A brief still on its way is read
+// from Kit after, and Today is told again when one of them changed, so
+// the calendar never waits on Kit.
+func (s *EtherTimes) Days() ([]review.Day, error) {
+	days, err := s.review.Days()
 	if err != nil {
 		return nil, err
 	}
 	var ways []string
-	for _, p := range past {
-		if p.Step == istore.StepSending || p.Step == istore.StepScheduled {
-			ways = append(ways, p.ID)
+	for _, d := range days {
+		if d.Step == istore.StepSending || d.Step == istore.StepScheduled {
+			ways = append(ways, d.ID)
 		}
 	}
-	if len(ways) > 0 && s.store.keys.Has(keys.Kit) {
-		go s.settle(ways)
+	s.settleSoon(ways)
+	return days, nil
+}
+
+// settleShown reads from Kit how the brief Today shows stands, when it
+// is still on its way.
+func (s *EtherTimes) settleShown(t review.Today) {
+	if t.Step == istore.StepSending || t.Step == istore.StepScheduled {
+		s.settleSoon([]string{t.Brief})
 	}
-	return past, nil
+}
+
+// settleSoon reads how the briefs ids stand in Kit, after, when there is
+// a key for Kit.
+func (s *EtherTimes) settleSoon(ids []string) {
+	if len(ids) > 0 && s.store.keys.Has(keys.Kit) {
+		go s.settle(ids)
+	}
 }
 
 // settle reads how the briefs ids stand in Kit, behind a recover, and
-// tells the Briefs page and Today when one changed.
+// tells Today when one changed.
 func (s *EtherTimes) settle(ids []string) {
 	defer func() {
 		if v := recover(); v != nil {
@@ -301,20 +322,10 @@ func (s *EtherTimes) settle(ids []string) {
 		}
 		changed = changed || now.Step != was.Step || now.Link != was.Link
 	}
-	if !changed {
-		return
-	}
-	s.storiesChanged()
-	if past, err := s.review.Past(); err == nil {
-		briefsEvent.to(s.tell, past)
+	if changed {
+		s.storiesChanged()
 	}
 }
-
-// BriefNote keeps the note on a brief as a whole as it is typed.
-func (s *EtherTimes) BriefNote(id, text string) error { return s.review.Note(id, "", text) }
-
-// BriefNoteDone logs the note on a brief once the field is left.
-func (s *EtherTimes) BriefNoteDone(id string) error { return s.review.NoteDone(id, "") }
 
 // OpenBriefLink opens a brief that went out on the web, read from the
 // brief, never taken from the window.

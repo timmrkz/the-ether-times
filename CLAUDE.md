@@ -613,8 +613,11 @@ messages, pull request text, code comments and chat replies.
   come from the tokens in `app.css`, in a light and a dark theme.
 - The title bar is the thin macOS bar of 28 px. It holds the window
   buttons and, centred over the room right of the sidebar's rail, only
-  the date the brief goes out and beside it how long the brief takes to
-  read. No controls in it.
+  the date the brief on Today goes out, between the arrows to the brief
+  before and after, the calendar that goes to the brief of a day, and
+  beside them how long the brief takes to read. Those three are its only
+  controls, as the user asked in place of a page of past briefs. An
+  earlier brief shows on Today read only.
 - Today is where the daily work happens, in two columns: the list of
   stories, Brief, Undecided and Rejected, and the story chosen on
   the right, whose left edge is dragged to change its width. The list
@@ -629,7 +632,7 @@ messages, pull request text, code comments and chat replies.
   taken in with A, is in the brief and not done. M held dictates into its note, and
   the slash puts the keyboard in the search, on Sources too. Done and
   its check are green, the one colour of what is settled.
-- The sidebar is a rail until the pointer reaches it: Today, Briefs and
+- The sidebar is a rail until the pointer reaches it: Today and
   Sources at the top, Settings, Bugs and Updates at the foot. Open, it
   lies over the screen rather than pushing it about. It stays open when
   it is pinned.

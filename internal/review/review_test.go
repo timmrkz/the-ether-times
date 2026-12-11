@@ -512,9 +512,9 @@ func BenchmarkPreviewAndBriefs(b *testing.B) {
 			}
 		}
 	})
-	b.Run("Briefs", func(b *testing.B) {
+	b.Run("Days", func(b *testing.B) {
 		for b.Loop() {
-			if _, err := r.Past(); err != nil {
+			if _, err := r.Days(); err != nil {
 				b.Fatal(err)
 			}
 		}

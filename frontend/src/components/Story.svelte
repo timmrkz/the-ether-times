@@ -42,9 +42,10 @@
   const cards = $derived(story?.cards ?? []);
   const redrafting = $derived(today.redrafting.includes(id));
   // A brief that went out stays on Today, read only, as Tim chose on 11
-  // December 2026: the pane shows the wording that went out, and offers
-  // no act, no other draft and no note to write.
-  const sent = $derived(today.sent);
+  // December 2026, and so does an earlier one chosen in the title bar:
+  // the pane shows the wording in the brief, the one that went out, and
+  // offers no act, no other draft and no note to write.
+  const readOnly = $derived(today.readOnly);
   const went = $derived(cards.find((c) => c.picked) ?? null);
 
   // The posts and pages the story was built from, each named by its
@@ -89,7 +90,7 @@
 
 <div class="head">
   <span class="status">{story?.status ?? row?.status ?? ""}</span>
-  {#if row && !sent}
+  {#if row && !readOnly}
     <button
       class:on={row.rejected}
       aria-pressed={row.rejected}
@@ -123,7 +124,7 @@
 <div class="body">
   {#if items.length > 0}
     <p class="sources" bind:this={line}>
-      {#if items.length > 1 && !sent}
+      {#if items.length > 1 && !readOnly}
         <span class="main">
           <Pick
             label="The source the headline links to"
@@ -137,19 +138,19 @@
           />
         </span>
       {/if}
-      {#each items.length > 1 && !sent ? items.slice(1) : items as it (it.n)}<button
+      {#each items.length > 1 && !readOnly ? items.slice(1) : items as it (it.n)}<button
           class="link"
           title={`${it.title}. Opens in the browser`}
           onclick={() => openItem(it.n)}>{it.name}</button
         >{/each}
     </p>
   {/if}
-  {#if sent && went}
+  {#if readOnly && went}
     <h2 class="headline">
       <button class="link" title="Open its source in the browser" onclick={() => openItem(0)}>{went.headline}</button>
     </h2>
     <p class="blurb">{went.blurb}</p>
-  {:else if story && cards.length > 0 && !sent}
+  {:else if story && cards.length > 0 && !readOnly}
     <Drafts bind:this={drafts} {id} {cards} />
   {:else if items.length > 0}
     <h2 class="headline">
@@ -158,7 +159,7 @@
   {:else}
     <h2 class="headline">{story?.headline ?? row?.headline ?? ""}</h2>
   {/if}
-  {#if story && story.checks.length > 0 && !sent}
+  {#if story && story.checks.length > 0 && !readOnly}
     <!-- The checks of a story in the brief, where the story is: what is
          wrong in red, a check still running in the muted ink. -->
     <ul class="checks" aria-label="Checks">
@@ -167,7 +168,7 @@
       {/each}
     </ul>
   {/if}
-  {#if sent}
+  {#if readOnly}
     {#if story?.note}
       <p class="note">{story.note}</p>
     {/if}

@@ -11,6 +11,8 @@
   import X from "@lucide/svelte/icons/x";
   import ChevronsUpDown from "@lucide/svelte/icons/chevrons-up-down";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import ChevronLeft from "@lucide/svelte/icons/chevron-left";
+  import CalendarDays from "@lucide/svelte/icons/calendar-days";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import Check from "@lucide/svelte/icons/check";
   import Copy from "@lucide/svelte/icons/copy";
@@ -23,7 +25,6 @@
   import Search from "@lucide/svelte/icons/search";
   import Undo2 from "@lucide/svelte/icons/undo-2";
   import Newspaper from "@lucide/svelte/icons/newspaper";
-  import Archive from "@lucide/svelte/icons/archive";
   import Rss from "@lucide/svelte/icons/rss";
   import type { Component } from "svelte";
 
@@ -33,11 +34,16 @@
     // looks the same as one kept open, so one icon could not say which.
     "sidebar-keep": PanelLeftOpen,
     "sidebar-close": PanelLeftClose,
-    // The three pages at the top of the sidebar: the day's brief, the
-    // archive of the briefs sent, and where the news is read from.
+    // The two pages at the top of the sidebar: the day's brief, and
+    // where the news is read from.
     today: Newspaper,
-    briefs: Archive,
     sources: Rss,
+    // The brief before and after, beside the date in the title bar, and
+    // the calendar that goes to the brief of a day, the chevrons and the
+    // calendar of Calendar's own toolbar on the Mac.
+    "back-day": ChevronLeft,
+    "next-day": ChevronRight,
+    calendar: CalendarDays,
     folder: Folder,
     trash: Trash2,
     info: Info,

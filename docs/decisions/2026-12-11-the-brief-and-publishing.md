@@ -373,3 +373,61 @@ The app also no longer collects as it opens. The user wants every
 collection in the log to be one they started with Collect, so a log
 they send matches a run they saw. The hour between collections at start
 and its setting went with it.
+
+## Later: the arrows and the calendar in the title bar
+
+The Briefs page listed every brief that went out as a card, with its
+stories, the agreement of the default with the user's picks, a note on
+the brief as a whole and its acts. The user found it ugly and its
+numbers of no use yet. They asked for arrows beside the date in the
+title bar, to the brief before and after, and a calendar to go to the
+brief of a day, in place of the page: Today already shows a brief that
+went out, read only, so it can show any earlier one the same way.
+
+Five ways to hold which brief Today shows were worked through.
+
+1. **The window holds it** and passes the brief's ID to every call.
+   Every binding that reads or acts on Today would take an ID, and the
+   window would decide what a call goes to. Background work, which
+   tells the window Today by itself after a collection or a check,
+   would not know which brief to tell, and would pull Today back to the
+   newest under the user's eyes.
+2. **The store keeps it**, as a field of `ethertimes.json`. It would
+   outlive a restart, so the app could open on a brief from last week,
+   and every restart would have to be told to come back. A choice of
+   what is on screen is no setting.
+3. **The app's Go side holds it in memory**, one field beside the
+   others the window shares, read by `shown` where Today is read and
+   refused by `open` where an act is made. Background work tells the
+   window the brief it shows. A restart opens on the newest.
+4. **Today takes a day for every read and holds none**, the way a web
+   page holds its address. It is option 1 with the date as the ID, and
+   the same trouble with what tells the window by itself.
+5. **A second screen for an earlier brief**, a copy of Today that only
+   reads. It is the page the user asked to remove, in Today's clothes,
+   and a copy that drifts from Today the day either changes.
+
+They converge on 3. The choice is in `viewing` in
+`cmd/ethertimes-app/today.go`. `ShowBrief` checks the ID against the
+briefs there are, never taking it from the window as it is. A newer
+brief opened since, by a collection, ends the choice, so Today goes on
+to the new work by itself. Every act, and Publish, goes through `open`,
+which refuses an earlier brief with `errEarlier`, so no key and no
+call of the window changes it or adds a line to the log. A brief that
+went out was refused already by `Store.UpdateOpen`. An earlier brief
+that never went out is refused here.
+
+`review.Today` gives the briefs before and after the one it shows,
+`Prev` and `Next`, and `Earlier` when it is not the newest, so the
+arrows need no call of their own. `review.Days` lists every brief with
+its day for the calendar, which is bits-ui's, the grid, the roles and
+the arrow keys the Mac's date picker has, and the tokens of the app for
+its look. The arrows step from brief to brief, not from calendar day to
+calendar day, so a weekend with no brief is passed over. The title bar
+says the date of the brief shown, and today's date only before the
+first brief.
+
+`review.Past`, the `briefs` event and the bindings for the note on the
+brief as a whole went with the page. The note itself stays in the brief
+and the log for the briefs that have one.
+

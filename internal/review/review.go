@@ -399,8 +399,9 @@ func (r *Review) Note(brief, id, text string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if id == "" {
-		// The note on the brief as a whole looks back on it, on Briefs,
-		// so a brief that went out takes it too.
+		// The note on the brief as a whole looks back on it, so a brief
+		// that went out takes it too. The window offers no field for it
+		// since the Briefs page gave way to the arrows in the title bar.
 		return r.Store.UpdateBrief(brief, func(b *store.Brief) error {
 			b.Note = text
 			return nil

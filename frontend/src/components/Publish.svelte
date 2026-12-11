@@ -69,9 +69,13 @@
 {:else if gone && t?.brief}
   <!-- Sent, the brief stays on Today, read only, and Publish gives way
        to how it went out, Sent and its time, as Tim picked on 11
-       December 2026, and its page on Kit once Kit gives it, as Briefs
-       links it, see review.Today's Went. -->
+       December 2026, and its page on Kit once Kit gives it, see
+       review.Today's Went. -->
   <span class="went">{wentWords(step, t.sent_at, now())}</span>
+{:else if t?.earlier}
+  <!-- An earlier brief that never went out, chosen in the title bar:
+       only the newest is published, so it says so where Publish stood. -->
+  <span class="went">Not sent</span>
 {/if}
 <Pick
   value={preview.to}
@@ -99,11 +103,11 @@
       onclick={() => api.openBriefLink(t.brief).catch((e) => toasts.say("today", errorText(e), { report: true }))}>On the web</button
     >
   {/if}
-{:else}
+{:else if !t?.earlier}
   <button
     class="primary"
     disabled={busy || gone || !t?.brief || (t?.in_brief.length ?? 0) === 0}
-    title={gone ? "The brief went out, see Briefs" : "Send the brief to every subscriber through Kit, now or at the send time. It asks first"}
+    title={gone ? "The brief went out" : "Send the brief to every subscriber through Kit, now or at the send time. It asks first"}
     onclick={ask}>{publishWords(step, link, busy)}<Rule on={busy} /></button
   >
 {/if}

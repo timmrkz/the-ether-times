@@ -379,10 +379,10 @@ export const api = {
   // Sends the brief to every subscriber at a time in RFC 3339, or now
   // for "". It cannot be taken back, so the window asks first.
   publish: (at: string, version: string) => call<Preview>("Publish", at, version),
-  // The briefs that went out, for the Briefs page, the newest first.
-  briefs: () => call<PastBrief[]>("Briefs"),
-  briefNote: (id: string, text: string) => call<void>("BriefNote", id, text),
-  briefNoteDone: (id: string) => call<void>("BriefNoteDone", id),
+  // Every brief, the oldest first, for the calendar in the title bar,
+  // and the one to show on Today, "" for the newest.
+  days: () => call<Day[]>("Days"),
+  showBrief: (id: string) => call<Today>("ShowBrief", id),
   openBriefLink: (id: string) => call<void>("OpenBriefLink", id),
   undoAct: () => call<Today>("UndoAct"),
   redoAct: () => call<Today>("RedoAct"),
@@ -786,6 +786,12 @@ export interface Today {
   went: string;
   // When it went out, or goes out when it is scheduled.
   sent_at?: string;
+  // The briefs before and after it, "" at either end, which the arrows
+  // in the title bar go to. earlier says it is not the newest: Today
+  // shows it read only.
+  prev: string;
+  next: string;
+  earlier: boolean;
 }
 
 // How far publishing a brief got: nothing yet, a draft being made in
@@ -886,32 +892,12 @@ export interface Finding {
   waiting?: boolean;
 }
 
-// One brief as the Briefs page lists it, see review.Past.
-export interface PastBrief {
+// One brief as the calendar in the title bar offers it, see review.Day.
+export interface Day {
   id: string;
-  title: string;
-  day: string;
+  // The day it goes out, or went out, 2006-01-02.
+  date: string;
   step: Step;
-  link: string;
-  headlines: string[];
-  // Shares from 0 to 1: of Tim's picks the default had, and of the
-  // default he kept.
-  had: number;
-  kept: number;
-  note: string;
-  acts: PastAct[];
-}
-
-export interface PastAct {
-  at: string;
-  act: string;
-  headline: string;
-  note: string;
-}
-
-// The Briefs page's list again, once a brief on its way was read from Kit.
-export function onBriefs(fn: (b: PastBrief[]) => void): () => void {
-  return Events.On("briefs", (ev) => fn(ev.data as PastBrief[]));
 }
 
 export function onPreview(fn: (p: Preview) => void): () => void {
