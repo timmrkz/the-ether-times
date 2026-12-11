@@ -42,8 +42,20 @@
   import ModelCard from "../components/ModelCard.svelte";
   import Pick from "../components/Pick.svelte";
   import Shortcuts from "../components/Shortcuts.svelte";
+  import { keymap } from "../lib/keymap.svelte";
 
   let problem = $state("");
+
+  // Every shortcut back to the key it came with, once the box has asked.
+  let restoring = $state(false);
+  async function restore() {
+    restoring = false;
+    try {
+      await keymap.set({});
+    } catch (err) {
+      problem = errorText(err);
+    }
+  }
 
   // The five keys, never read back: the Go side only says whether each is
   // there. What is typed for each, until Save.
@@ -630,7 +642,27 @@
       </div>
     </div>
 
-    <Shortcuts />
+    <div class="group asks">
+      <div class="headrow">
+        <h2>Shortcuts</h2>
+        <span class="ends">
+          {#if Object.keys(keymap.chosen).length > 0}
+            <button
+              title="Every shortcut back to the one it came with. Asks first"
+              aria-haspopup="dialog"
+              onclick={() => (restoring = true)}>Restore defaults</button
+            >
+          {/if}
+          <span class="ask">
+            <Info label="About the shortcuts" side="left">
+              Click a key, then press the new one. Esc keeps the key it had. A key another shortcut
+              had leaves that one with none. What each one does shows when the pointer rests on it.
+            </Info>
+          </span>
+        </span>
+      </div>
+      <Shortcuts />
+    </div>
 
     <div class="group">
       <h2>Links</h2>
@@ -731,6 +763,16 @@
     </Confirm>
   {/if}
 
+  {#if restoring}
+    <Confirm title="Every shortcut back to the one it came with?" oncancel={() => (restoring = false)}>
+      <p>The keys you chose are forgotten, and each shortcut has its own key again.</p>
+      {#snippet actions()}
+        <button onclick={() => (restoring = false)}>Cancel</button>
+        <button class="danger" onclick={restore}>Restore defaults</button>
+      {/snippet}
+    </Confirm>
+  {/if}
+
   {#if removingLog}
     <Confirm title="Remove the app's log?" oncancel={() => (removingLog = false)}>
       <p>
@@ -778,6 +820,13 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+  }
+
+  /* What stands at the right end of a head: a button before the mark. */
+  .headrow .ends {
+    display: flex;
+    align-items: center;
+    gap: var(--gap);
   }
 
   .headrow .ask {

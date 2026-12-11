@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { SHORTCUTS, actOf, current, given, label, recorded, refused, tookSays, waitSays, written } from "./shortcuts";
+import { SHORTCUTS, actOf, current, given, isHeld, label, recorded, refused, tookSays, waitSays, written } from "./shortcuts";
 
 const press = (key: string, mods: Partial<Record<"metaKey" | "shiftKey" | "altKey" | "ctrlKey", boolean>> = {}) => ({
   key,
@@ -50,7 +50,7 @@ describe("refused", () => {
   });
   test("a named key is the Mac's own", () => {
     expect(refused("Escape")).toBe("Esc works the same on every Mac. Pick another");
-    expect(refused("Enter")).toBe("Enter works the same on every Mac. Pick another");
+    expect(refused("Enter")).toBe("Return works the same on every Mac. Pick another");
     expect(refused("ArrowLeft")).not.toBe("");
   });
   test.each(["j", "space", "shift+z", "cmd+k", "/", "ö"])("%s can be a shortcut", (key) => {
@@ -153,5 +153,32 @@ describe("what Settings says", () => {
   test("while a tile waits for its key", () => {
     expect(waitSays("draft", "r")).toBe("Draft waits for its new key. Esc keeps R.");
     expect(waitSays("next", "")).toBe("Next story waits for its new key. Esc leaves it with none.");
+  });
+});
+
+describe("what the review found", () => {
+  const press = (key: string, more: Partial<KeyboardEvent> = {}) => ({ key, metaKey: false, shiftKey: false, altKey: false, ctrlKey: false, ...more });
+
+  test("a key kept for an act this build does not have is dropped, so it holds no key", () => {
+    expect(given({ gone: "o", reject: "j", next: "" }, "draft", "o")).toEqual({ chosen: { reject: "j", next: "", draft: "o" }, took: null });
+  });
+
+  test("Dictate takes no key with ⌘, since a Mac says nothing when it is let go", () => {
+    expect(recorded(press("o", { metaKey: true }), "dictate", {}).kind).toBe("refused");
+    expect(recorded(press("o", { metaKey: true }), "note", {}).kind).toBe("set");
+    expect(recorded(press("o", { shiftKey: true }), "dictate", {}).kind).toBe("set");
+  });
+
+  test("a refused key is named the Mac's way", () => {
+    expect(refused("ArrowLeft")).toBe("← works the same on every Mac. Pick another");
+    expect(refused("Enter")).toBe("Return works the same on every Mac. Pick another");
+  });
+
+  test("the key held for Dictate is heard coming up in either case", () => {
+    expect(isHeld({ key: "m" }, "m")).toBe(true);
+    expect(isHeld({ key: "O" }, "shift+o")).toBe(true);
+    expect(isHeld({ key: " " }, "space")).toBe(true);
+    expect(isHeld({ key: "m" }, "")).toBe(false);
+    expect(isHeld({ key: "m" }, "o")).toBe(false);
   });
 });

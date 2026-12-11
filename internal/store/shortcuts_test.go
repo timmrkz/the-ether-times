@@ -3,6 +3,8 @@ package store
 import (
 	"maps"
 	"testing"
+
+	"github.com/spf13/afero"
 )
 
 func TestShortcutsAreKeptInTheShapeTheWindowWrites(t *testing.T) {
@@ -69,5 +71,21 @@ func TestShortcutsAreReadAgainAsTheyWereWritten(t *testing.T) {
 	again.Read(func(d *Data) { got = d.ShortcutsChosen() })
 	if want := map[string]string{"next": "n", "reject": ""}; !maps.Equal(got, want) {
 		t.Fatalf("after opening the folder again the shortcuts are %v, want %v", got, want)
+	}
+}
+
+// A file changed by hand, or by another build, gives no act anything but
+// a key and no key to two acts once it is read.
+func TestShortcutsReadFromAFileChangedByHand(t *testing.T) {
+	_, files, c := open(t)
+	file := `{"version": 1, "shortcuts": {"next": "j", "reject": "j", "Bad": "o", "draft": "Return", "edit": "", "note": "cmd+o"}}`
+	if err := afero.WriteFile(files, "/app/ethertimes.json", []byte(file), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := reopened(t, files, c)
+	var got map[string]string
+	s.Read(func(d *Data) { got = d.ShortcutsChosen() })
+	if want := map[string]string{"next": "j", "edit": "", "note": "cmd+o"}; !maps.Equal(got, want) {
+		t.Fatalf("the shortcuts read are %v, want %v", got, want)
 	}
 }

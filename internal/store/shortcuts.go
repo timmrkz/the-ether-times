@@ -2,6 +2,7 @@ package store
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -58,6 +59,37 @@ func (d *Data) SetShortcuts(keys map[string]string) error {
 		d.Shortcuts[act] = key
 	}
 	return nil
+}
+
+// keepShortcuts drops from the keys read from the file what SetShortcuts
+// would refuse, so a file changed by hand or by another build gives no act
+// anything but a key, and no key to two acts. Acts are kept in the order
+// of their names, the first of two with one key keeps it, and past
+// MaxShortcuts the rest go.
+func (d *Data) keepShortcuts() {
+	if len(d.Shortcuts) == 0 {
+		d.Shortcuts = nil
+		return
+	}
+	acts := make([]string, 0, len(d.Shortcuts))
+	for act := range d.Shortcuts {
+		acts = append(acts, act)
+	}
+	slices.Sort(acts)
+	kept := map[string]string{}
+	taken := map[string]bool{}
+	for _, act := range acts {
+		key := d.Shortcuts[act]
+		if len(kept) == MaxShortcuts || !anAct(act) || !aKey(key) || (key != "" && taken[key]) {
+			continue
+		}
+		kept[act] = key
+		taken[key] = key != ""
+	}
+	d.Shortcuts = nil
+	if len(kept) > 0 {
+		d.Shortcuts = kept
+	}
 }
 
 // ShortcutsChosen are the keys chosen in place of the acts' own, a copy.

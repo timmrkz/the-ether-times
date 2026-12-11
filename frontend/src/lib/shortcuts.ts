@@ -130,12 +130,25 @@ const MAC_KEEPS: Record<string, string> = {
   "cmd+tab": "goes to the next app",
 };
 
+// The Mac's names of the keys the browser names otherwise.
+const MAC_NAMES: Record<string, string> = {
+  Escape: "Esc",
+  Enter: "Return",
+  Backspace: "Delete",
+  Delete: "Forward Delete",
+  ArrowLeft: "←",
+  ArrowRight: "→",
+  ArrowUp: "↑",
+  ArrowDown: "↓",
+  PageUp: "Page Up",
+  PageDown: "Page Down",
+};
+
 // Why key cannot be a shortcut, or "" when it can.
 export function refused(key: string): string {
   if (MAC_KEEPS[key]) return `${label(key)} ${MAC_KEEPS[key]} on every Mac. Pick another`;
-  if (key.replace(/^cmd\+/, "").replace(/^shift\+/, "").length > 1 && !key.endsWith("space")) {
-    return `${key === "Escape" ? "Esc" : key} works the same on every Mac. Pick another`;
-  }
+  const rest = key.replace(/^cmd\+/, "").replace(/^shift\+/, "");
+  if (rest.length > 1 && rest !== "space") return `${MAC_NAMES[rest] ?? rest} works the same on every Mac. Pick another`;
   return "";
 }
 
@@ -176,7 +189,10 @@ export function actOf(e: Pressed, chosen: Record<string, string>): Act | null {
 export function given(chosen: Record<string, string>, act: Act, key: string): { chosen: Record<string, string>; took: Act | null } {
   const now = current(chosen);
   const took = SHORTCUTS.find((s) => s.act !== act && key !== "" && now[s.act] === key)?.act ?? null;
-  const next: Record<string, string> = { ...chosen };
+  // Only the acts there are: a key kept for an act this build does not
+  // have would hold that key from every act that is.
+  const next: Record<string, string> = {};
+  for (const sh of SHORTCUTS) if (sh.act in chosen) next[sh.act] = chosen[sh.act];
   const keep = (a: Act, k: string) => {
     if (SHORTCUTS.find((s) => s.act === a)?.key === k) delete next[a];
     else next[a] = k;
@@ -197,10 +213,11 @@ export function heldKey(key: string): string {
 }
 
 // What a key pressed does to the tile waiting for its new key in
-// Settings: nothing yet, a modifier alone, or a key held down; cancel,
-// with Escape, Tab or a click elsewhere, which keeps the key it had;
-// refused, with why, said under the tiles; or the keys chosen from then
-// on, with the act that lost the key, see given.
+// Settings. It waits on a modifier alone or a key held down. Escape, Tab
+// or a click elsewhere cancel, and the key it had stays. A key that
+// cannot be a shortcut is refused, with why, said under the tiles.
+// Anything else is set: the keys chosen from then on, with the act that
+// lost the key, see given.
 export type Recorded =
   | { kind: "wait" }
   | { kind: "cancel" }
@@ -218,6 +235,11 @@ export function recorded(e: Pressed & { repeat?: boolean }, act: Act, chosen: Re
   if (!key) return { kind: "wait" };
   const no = refused(key);
   if (no) return { kind: "refused", says: `${no} for ${name}.` };
+  // A Mac sends no key up for a letter let go of while ⌘ is held, so a
+  // key held down, Dictate's, would go on listening.
+  if (act === "dictate" && key.startsWith("cmd+")) {
+    return { kind: "refused", says: `${name} is held down while you speak, and a Mac does not say when a key with ⌘ is let go. Pick one without ⌘.` };
+  }
   return { kind: "set", key, ...given(chosen, act, key) };
 }
 
@@ -230,4 +252,11 @@ export function tookSays(act: Act, key: string, took: Act): string {
 export function waitSays(act: Act, now: string): string {
   const keeps = now ? `Esc keeps ${label(now)}` : "Esc leaves it with none";
   return `${shortcutOf(act).name} waits for its new key. ${keeps}.`;
+}
+
+// Whether e is the key act's key is on, for a key held down and let go:
+// Dictate's, on Today. Its letter in either case, since Shift may be let
+// go of first.
+export function isHeld(e: Pick<KeyboardEvent, "key">, key: string): boolean {
+  return !!key && e.key.toLowerCase() === heldKey(key);
 }

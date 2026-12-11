@@ -26,7 +26,7 @@
   import { collecting } from "../lib/collecting.svelte";
   import { asleep, keysElsewhere } from "../lib/keys";
   import { keymap, saysKey } from "../lib/keymap.svelte";
-  import { heldKey } from "../lib/shortcuts";
+  import { isHeld } from "../lib/shortcuts";
   import { counts, dragged, drafting, dropAct, dropBefore, LEAST, meta, MOST, rowOf, snapShare, STEP, stepTo, TABS, todayKey, walked, type Group } from "../lib/today";
   import { today } from "../lib/today.svelte";
   import type { StoryRow } from "../lib/api";
@@ -77,7 +77,7 @@
   let talking = false;
   // The key held down to dictate, the way the event names it as it comes
   // up, when Shift or Cmd may be let go of first.
-  const isHeldKey = (e: KeyboardEvent) => !!keymap.now.dictate && e.key.toLowerCase() === heldKey(keymap.now.dictate);
+  const isHeldKey = (e: KeyboardEvent) => isHeld(e, keymap.now.dictate);
   function key(e: KeyboardEvent) {
     if (talking && isHeldKey(e)) {
       e.preventDefault();

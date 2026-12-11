@@ -151,6 +151,7 @@ func Open(files afero.Fs, dir string, now func() time.Time) (*Store, error) {
 // [] rather than null, and code never meets a nil map.
 func (d *Data) fill() {
 	d.Version = Version
+	d.keepShortcuts()
 	if d.Settings == nil {
 		d.Settings = map[string]SettingValue{}
 	}
