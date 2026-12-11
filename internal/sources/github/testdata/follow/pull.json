@@ -1,0 +1,1 @@
+{"number":1234,"title":"Raise the gas limit to 60M","state":"open","body":"This sets the default gas limit to **60M**, as agreed on ACDE #220.\r\n\r\n- [x] tests","user":{"login":"dev"},"pull_request":{"url":"x"}}
