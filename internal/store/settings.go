@@ -86,7 +86,7 @@ const DefaultFooter = `Reply to this email with a tip or a correction.`
 // banner over it is an image in Kit's template, which no notification
 // shows, as Tim chose the same night.
 const (
-	DefaultSubject  = "{weekday}'s brief · {day}"
+	DefaultSubject  = "{weekday}'s brief · No. {number} · {day}"
 	DefaultMasthead = ""
 	DefaultDateline = ""
 )

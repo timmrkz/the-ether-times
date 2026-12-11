@@ -161,7 +161,7 @@ func InOrder(b *store.Brief) []string { return slices.Clone(b.Order) }
 
 // Title is the brief's title, the email's subject: the one typed on
 // Preview for this brief, or else the subject of Settings filled in,
-// the day's brief by default, Friday's brief · 11 December.
+// the day's brief by default, Friday's brief · No. 12 · 11 December.
 func Title(b *store.Brief, out Brief, subject string) string {
 	if t := strings.TrimSpace(b.Title); t != "" {
 		return t

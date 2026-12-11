@@ -239,7 +239,7 @@ Brief, Undecided and Rejected, as Sources already shows its lists.
   `{weekday}`, `{minutes}` and `{headline}` filled in, `brief.Title`.
   The heading and the line under it may be empty, the subject may not.
   Since 11 December 2026 the subject is the day's brief by default,
-  Friday's brief · 11 December, with no heading and no line under it,
+  Friday's brief · No. 12 · 11 December, with no heading and no line under it,
   since the sender already names the newsletter and the banner is an
   image in Kit's template, see `brief.Email`.
 - The search looks in what a story says, its headline, its items'

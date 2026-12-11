@@ -59,7 +59,7 @@ func TestTheBriefAsItGoesOut(t *testing.T) {
 	if got := all[1].Links; len(got) != 2 || got[0].Name != "Example blog" || got[1].Name != "@client" {
 		t.Errorf("links %+v, want the article before the post about it, credited", got)
 	}
-	if out.Title != "Friday's brief · 11 December" || out.Masthead != "" || out.Dateline != "" {
+	if out.Title != "Friday's brief · No. 12 · 11 December" || out.Masthead != "" || out.Dateline != "" {
 		t.Errorf("title %q, masthead %q, dateline %q", out.Title, out.Masthead, out.Dateline)
 	}
 	b.Title = "My own title"
@@ -140,7 +140,7 @@ func TestTheEmailStartsWithItsHeadingInOneColumn(t *testing.T) {
 		t.Error("with a heading the email does not start with it")
 	}
 	b.Order = nil
-	if got := Of(&b, issue()).Title; got != "Friday's brief · 11 December" {
+	if got := Of(&b, issue()).Title; got != "Friday's brief · No. 12 · 11 December" {
 		t.Errorf("a brief with no story is titled %q, want the day's brief", got)
 	}
 	is.Subject = "{headline}"

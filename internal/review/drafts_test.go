@@ -121,7 +121,7 @@ func TestTheTitleAsTyped(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The subject is the day's brief, by Settings.
-	if p.Title != "Thursday's brief · 10 December" {
+	if p.Title != "Thursday's brief · No. 1 · 10 December" {
 		t.Errorf("title %q", p.Title)
 	}
 	if err := r.Retitle(brief, "My title"); err != nil {

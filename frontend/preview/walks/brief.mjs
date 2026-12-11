@@ -100,7 +100,7 @@ try {
 
   say("The subject is the text itself, typed into where it stands, and the email takes it");
   const subject = await page.getByLabel("Subject").inputValue();
-  expect(/^\w+day's brief · \d+ \w+$/.test(subject), `the subject reads ${JSON.stringify(subject)}, not the day's brief`);
+  expect(/^\w+day's brief · No\. \d+ · \d+ \w+$/.test(subject), `the subject reads ${JSON.stringify(subject)}, not the day's brief`);
   await page.getByLabel("Subject").fill("A title of my own");
   await page.getByLabel("Subject").press("Enter");
   await until(() => window.__calls.some((c) => c.name === "EditDone" && c.args?.[0] === ""));
