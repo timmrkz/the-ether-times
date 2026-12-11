@@ -15,6 +15,8 @@ const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryR
   status: "",
   accepted: false,
   rejected: false,
+  seconds: 0,
+  drafted: false,
 });
 
 const today = (brief: string[], undecided: string[], left: string[]): Today => ({
@@ -26,6 +28,10 @@ const today = (brief: string[], undecided: string[], left: string[]): Today => (
   undo: false,
   redo: false,
   voted: "v1",
+  seconds: 0,
+  cap: 90,
+  step: "",
+  link: "",
 });
 
 const ids = (rows: StoryRow[]) => rows.map((r) => r.id);

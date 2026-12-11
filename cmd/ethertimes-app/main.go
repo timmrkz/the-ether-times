@@ -25,6 +25,7 @@ import (
 	"ethertimes/engine"
 	"ethertimes/engine/runlog"
 	"ethertimes/internal/collect"
+	"ethertimes/internal/publish"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/stories"
@@ -296,6 +297,15 @@ type EtherTimes struct {
 	// askModel stands in for the local model when a test sets it, so the
 	// stories are judged without one, see editor.
 	askModel stories.Model
+	// checking runs the checks of the brief, see briefing.go, and getLink
+	// stands in for the web when a test sets it.
+	checking checking
+	getLink  func(ctx context.Context, link string) error
+	// service is the newsletter service, Kit unless a test hands in its
+	// own, and publishing the publisher made from it once.
+	publishOnce sync.Once
+	service     publish.Service
+	publishing  *publish.Publisher
 }
 
 // idle says whether the app may quit into a new build now, and what to

@@ -89,7 +89,8 @@ func (s *EtherTimes) Story(id string) (review.Story, error) {
 	return s.review.Story(brief, id)
 }
 
-// acted is Today after an act, or the act's error.
+// acted is Today after an act, or the act's error. A story the act took
+// into the brief gets its drafts, see afterAct.
 func (s *EtherTimes) acted(err error) (review.Today, error) {
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "today").Err(err).Msg("an act on a story could not be kept")
@@ -99,6 +100,7 @@ func (s *EtherTimes) acted(err error) (review.Today, error) {
 	if err == nil {
 		todayEvent.to(s.tell, t)
 	}
+	s.afterAct()
 	return t, err
 }
 

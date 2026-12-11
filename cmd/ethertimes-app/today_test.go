@@ -37,6 +37,10 @@ func standInModel(_ context.Context, a stories.Ask) (string, error) {
 		return `{"picks":[]}`, nil
 	case strings.Contains(a.Schema, `"same"`):
 		return `{"same":false}`, nil
+	case strings.Contains(a.Schema, `"drafts"`):
+		return `{"drafts":[{"headline":"Devnet date set","blurb":"The core developers set the date of the first devnet of the next fork, where clients test the upgrade together before any testnet."}]}`, nil
+	case strings.Contains(a.Schema, `"opening"`):
+		return `{"opening":"The next fork gets its first devnet."}`, nil
 	}
 	return `{"section":"protocol","score":4,"update":false,"why":"It matters to builders today."}`, nil
 }
@@ -89,7 +93,7 @@ func TestAfterACollectionTodayShowsTheStoriesDecided(t *testing.T) {
 		t.Fatalf("ended %+v", end.Last)
 	}
 	mu.Lock()
-	if !slices.Equal(stages, []string{stories.StageGroup, stories.StageJudge, stories.StageSimulate}) {
+	if !slices.Equal(stages, []string{stories.StageGroup, stories.StageJudge, stories.StageSimulate, stories.StageDraft}) {
 		t.Errorf("Collect said the stages %v", stages)
 	}
 	mu.Unlock()
@@ -97,7 +101,7 @@ func TestAfterACollectionTodayShowsTheStoriesDecided(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(today.InBrief) != 1 || today.InBrief[0].Headline != "Devnet goes live" || len(today.LeftOut) != 1 {
+	if len(today.InBrief) != 1 || today.InBrief[0].Headline != "Devnet date set" || !today.InBrief[0].Drafted || len(today.LeftOut) != 1 {
 		t.Errorf("Today %+v", today)
 	}
 	if len(told()) == 0 {

@@ -348,6 +348,30 @@ export const api = {
   // How long the last simulations took and how often the default agreed
   // with what went out, for Settings, see today.go.
   simulations: () => call<SimulationsSay>("Simulations"),
+  // The drafts of a story and Tim's own wording, see briefing.go. n is a
+  // draft's place among the story's drafts, -1 for Tim's own.
+  pickDraft: (id: string, n: number) => call<Today>("PickDraft", id, n),
+  nextDraft: (id: string) => call<Today>("NextDraft", id),
+  editDraft: (id: string, headline: string, blurb: string) =>
+    call<void>("EditDraft", id, headline, blurb),
+  // Logs what was typed into a story, or into the brief's title and
+  // opening line for "", once the field is left.
+  editDone: (id: string) => call<void>("EditDone", id),
+  redraft: (id: string, asked: string) => call<Today>("Redraft", id, asked),
+  retitle: (title: string, opening: string) =>
+    call<void>("Retitle", title, opening),
+  // The email as it goes out, and its checks, which then run again on
+  // what changed and tell the window with onPreview.
+  preview: () => call<Preview>("Preview"),
+  testEmail: () => call<Preview>("TestEmail"),
+  // Sends the brief to every subscriber at a time in RFC 3339, or now
+  // for "". It cannot be taken back, so the window asks first.
+  publish: (at: string) => call<Preview>("Publish", at),
+  // The briefs that went out, for the Briefs page, the newest first.
+  briefs: () => call<PastBrief[]>("Briefs"),
+  briefNote: (id: string, text: string) => call<void>("BriefNote", id, text),
+  briefNoteDone: (id: string) => call<void>("BriefNoteDone", id),
+  openBriefLink: (id: string) => call<void>("OpenBriefLink", id),
   undoAct: () => call<Today>("UndoAct"),
   redoAct: () => call<Today>("RedoAct"),
   // The question Cmd+Q asked, taken away, see quit.go.
@@ -727,7 +751,24 @@ export interface Today {
   redo: boolean;
   // The vote the groups come from, which a new vote changes.
   voted: string;
+  // How long the brief takes to read, and the longest Settings allows,
+  // in seconds.
+  seconds: number;
+  cap: number;
+  // How far publishing got, see Step, and the brief on the web once out.
+  step: Step;
+  link: string;
 }
+
+// How far publishing a brief got: nothing yet, a draft being made in
+// Kit, a draft there, being sent, scheduled, or sent.
+export type Step =
+  | ""
+  | "creating"
+  | "draft"
+  | "sending"
+  | "scheduled"
+  | "sent";
 
 export interface StoryRow {
   id: string;
@@ -744,6 +785,9 @@ export interface StoryRow {
   status: string;
   accepted: boolean;
   rejected: boolean;
+  // Its reading time in seconds, and whether it has a draft yet.
+  seconds: number;
+  drafted: boolean;
 }
 
 // One story as its pane shows it.
@@ -754,6 +798,78 @@ export interface StoryView extends StoryRow {
   // Every act on the story in the briefs before, see the spec's Looking
   // back.
   earlier: Earlier[];
+  // Its drafts as cards, Tim's own wording first, and what he asked of
+  // the round shown, empty for the first.
+  cards: DraftCard[];
+  asked: string;
+}
+
+// One draft of a story, as a card in its pane.
+export interface DraftCard {
+  // Its place among the story's drafts, -1 for Tim's own wording.
+  n: number;
+  headline: string;
+  blurb: string;
+  seconds: number;
+  picked: boolean;
+  asked: string;
+}
+
+// The brief as Preview shows it, see review.Preview.
+export interface Preview {
+  brief: string;
+  // What goes out, and what Tim typed in its place, empty for the
+  // brief's own.
+  title: string;
+  opening: string;
+  title_typed: string;
+  opening_typed: string;
+  // The email itself, the HTML Kit sends.
+  html: string;
+  stories: number;
+  seconds: number;
+  cap: number;
+  findings: Finding[];
+  // When it goes out by Settings, or when it was sent or scheduled.
+  send_at: string;
+  step: Step;
+  link: string;
+}
+
+// A check that failed, or has not run on the brief as it is yet.
+export interface Finding {
+  kind: "drafts" | "backed" | "links" | "repeat" | "length" | "credits";
+  story?: string;
+  headline?: string;
+  says: string;
+  waiting?: boolean;
+}
+
+// One brief as the Briefs page lists it, see review.Past.
+export interface PastBrief {
+  id: string;
+  title: string;
+  day: string;
+  step: Step;
+  link: string;
+  headlines: string[];
+  // Shares from 0 to 1: of Tim's picks the default had, and of the
+  // default he kept.
+  had: number;
+  kept: number;
+  note: string;
+  acts: PastAct[];
+}
+
+export interface PastAct {
+  at: string;
+  act: string;
+  headline: string;
+  note: string;
+}
+
+export function onPreview(fn: (p: Preview) => void): () => void {
+  return Events.On("preview", (ev) => fn(ev.data as Preview));
 }
 
 // One act on the story, or on the story it updates, in a brief before.

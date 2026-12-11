@@ -73,6 +73,27 @@ type collecting struct {
 	editor func() *stories.Editor
 	// changed is told when that work changed the stories.
 	changed func()
+	// again asks for the work after a collection once more when the
+	// running one ends, see redo.
+	again bool
+}
+
+// redo runs the work after a collection again, without the collection,
+// so a story an act took into the brief gets its drafts. While a run is
+// on, it is run once more when that one ends, since the running one may
+// have passed the story already.
+func (c *collecting) redo() {
+	if c.editor == nil {
+		return
+	}
+	c.mu.Lock()
+	if c.state.Running {
+		c.again = true
+		c.mu.Unlock()
+		return
+	}
+	c.mu.Unlock()
+	c.begin(false)
 }
 
 // start begins a collection unless one runs, and says the state at once,
@@ -141,8 +162,13 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 		c.state = Collecting{Last: &end}
 		st := c.state
 		c.cancel = nil
+		again := c.again && !end.Stopped
+		c.again = false
 		c.mu.Unlock()
 		c.tell(st)
+		if again {
+			c.begin(false)
+		}
 	}()
 	if collecting {
 		end = c.collect(ctx)

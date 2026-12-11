@@ -42,7 +42,7 @@ func TestEveryActOnTheDraftsIsUndone(t *testing.T) {
 	r, brief := briefOf(t, drafted("a"))
 	steps := []struct {
 		name, act, want string
-		do             func() error
+		do              func() error
 	}{
 		{"pick", store.ActVariant, "Two", func() error { return r.Pick(brief, "a", 1) }},
 		{"next", store.ActVariant, "One", func() error { return r.Next(brief, "a") }},
