@@ -142,7 +142,7 @@
     lenses: "Editors",
     draft_variants: "Drafts of each story",
     reading_seconds: "Reading time, at most",
-    blurb_words: "Blurb words, at most",
+    blurb_words: "Blurb words",
     kit_test_tag: "Test tag in Kit",
     subject: "Subject",
     masthead: "Name at the top",

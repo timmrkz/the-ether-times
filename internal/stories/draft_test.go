@@ -12,6 +12,20 @@ import (
 	"ethertimes/internal/store"
 )
 
+// aBlurb is a blurb of 40 words, the words Settings asks for when Tim
+// has not changed them.
+const aBlurb = "The core developers set the date of the first devnet of the next fork, where every client team runs the upgrade together " +
+	"on a short-lived network to find bugs in how they agree before any public testnet sees the change."
+
+// blurbOf is a blurb of n words.
+func blurbOf(n int) string {
+	var w []string
+	for len(w) < n {
+		w = append(w, strings.Fields(aBlurb)...)
+	}
+	return strings.Join(w[:n], " ")
+}
+
 // draftsOf is a drafting's answer of n drafts, numbered.
 func draftsOf(n int, headline, blurb string) string {
 	var ds []map[string]string
@@ -83,7 +97,7 @@ func TestAHandEditSurvivesARedraft(t *testing.T) {
 		picks: func(string, []string) []string { return []string{"Picked"} },
 		drafts: func(a Ask) string {
 			asked = a.User
-			return draftsOf(4, "Fork date set", "Client teams agreed on the date of the fork in today's call.")
+			return draftsOf(4, "Fork date set", aBlurb)
 		},
 	}
 	e := &Editor{Store: st, Model: m.ask}
@@ -127,7 +141,7 @@ func TestARoundHasAsManyDraftsAsAsked(t *testing.T) {
 	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
 	st := openStore(t, now)
 	id := withItems(t, st, now, item("a", "https://a.example/1", "Picked", ""))
-	blurb := "Client teams agreed on the date of the fork in today's call."
+	blurb := aBlurb
 	calls := 0
 	m := &model{
 		judge: func(string) string { return judgement("protocol", 4, false) },
@@ -162,30 +176,114 @@ func TestARoundHasAsManyDraftsAsAsked(t *testing.T) {
 }
 
 // A draft that breaks Tim's rules is left out, and an answer with none
-// left does not fit.
+// left does not fit. A blurb lands within a tenth of Settings' words, 36
+// to 44 of 40: half of them is as wrong as too many, as Tim found on 11
+// December 2026, when blurbs of 50 words at most came back with 25.
 func TestParseDraftsKeepsTheRules(t *testing.T) {
 	t.Parallel()
-	long := strings.Repeat("word ", 31)
 	for _, c := range []struct {
 		name, answer string
 		want         int
+		off          []int
 	}{
-		{"fits", draftsOf(4, "Fork date set", "Client teams agreed on the date of the fork in today's call."), 4},
-		{"a long blurb is left out", `{"drafts":[{"headline":"Fork date","blurb":"` + long + `"},{"headline":"Fork date","blurb":"The teams set the date of the fork today."}]}`, 1},
-		{"a long headline is left out", `{"drafts":[{"headline":"one two three four five six seven","blurb":"The teams set the date of the fork today."}]}`, 0},
-		{"hype is left out", `{"drafts":[{"headline":"Major upgrade","blurb":"A major upgrade significantly impacting consensus security."},{"headline":"Fork date","blurb":"The teams set the date of the fork, Game-Changing."},{"headline":"Fork date","blurb":"The teams set the date of the fork today."}]}`, 1},
-		{"none", `{"drafts":[]}`, 0},
-		{"more after it", draftsOf(1, "A", "The teams set the date of the fork today.") + "{}", 0},
-		{"another field", `{"drafts":[{"headline":"Fork","blurb":"The teams set the date of the fork today.","x":1}]}`, 0},
+		{"fits", draftsOf(4, "Fork date set", aBlurb), 4, nil},
+		{"the edges of the band are kept", `{"drafts":[{"headline":"Fork date","blurb":"` + blurbOf(36) + `"},{"headline":"Fork date","blurb":"` + blurbOf(44) + `"}]}`, 2, nil},
+		{"half the words is left out", `{"drafts":[{"headline":"Fork date","blurb":"` + blurbOf(20) + `"},{"headline":"Fork date","blurb":"` + aBlurb + `"}]}`, 1, []int{20}},
+		{"just short is left out", `{"drafts":[{"headline":"Fork date","blurb":"` + blurbOf(35) + `"}]}`, 0, []int{35}},
+		{"just long is left out", `{"drafts":[{"headline":"Fork date","blurb":"` + blurbOf(45) + `"},{"headline":"Fork date","blurb":"` + blurbOf(60) + `"}]}`, 0, []int{45, 60}},
+		{"a long headline is left out", `{"drafts":[{"headline":"one two three four five six seven","blurb":"` + aBlurb + `"}]}`, 0, nil},
+		{"hype is left out", `{"drafts":[{"headline":"Major upgrade","blurb":"` + aBlurb + `"},{"headline":"Fork date","blurb":"` + blurbOf(39) + ` Game-Changing."},{"headline":"Fork date","blurb":"` + aBlurb + `"}]}`, 1, nil},
+		{"none", `{"drafts":[]}`, 0, nil},
+		{"more after it", draftsOf(1, "A", aBlurb) + "{}", 0, nil},
+		{"another field", `{"drafts":[{"headline":"Fork","blurb":"` + aBlurb + `","x":1}]}`, 0, nil},
 	} {
-		got, err := ParseDrafts(c.answer, 30)
-		if len(got) != c.want || (c.want == 0) != (err != nil) {
-			t.Errorf("%s: %d drafts, err %v, want %d", c.name, len(got), err, c.want)
+		got, off, err := ParseDrafts(c.answer, 40)
+		if len(got) != c.want || (c.want == 0) != (err != nil) || fmt.Sprint(off) != fmt.Sprint(c.off) {
+			t.Errorf("%s: %d drafts, off %v, err %v, want %d, off %v", c.name, len(got), off, err, c.want, c.off)
 		}
 	}
-	d, _ := ParseDrafts(`{"drafts":[{"headline":"  Fork\n date set. ","blurb":"The teams\tset the date of the fork today."}]}`, 30)
-	if d[0].Headline != "Fork date set" || d[0].Blurb != "The teams set the date of the fork today." {
+	d, _, _ := ParseDrafts(`{"drafts":[{"headline":"  Fork\n date set. ","blurb":"The teams\tset `+blurbOf(38)+`"}]}`, 40)
+	if len(d) != 1 || d[0].Headline != "Fork date set" || d[0].Blurb != "The teams set "+blurbOf(38) {
 		t.Errorf("not on one line: %+v", d)
+	}
+}
+
+// The band is a tenth either side of the words, rounded, and never
+// narrower than a word: Tim's 50 is 45 to 55.
+func TestTheBandIsATenthEitherSide(t *testing.T) {
+	t.Parallel()
+	for words, want := range map[int][2]int{10: {9, 11}, 30: {27, 33}, 40: {36, 44}, 45: {40, 50}, 50: {45, 55}, 80: {72, 88}} {
+		if least, most := Band(words); least != want[0] || most != want[1] {
+			t.Errorf("%d words: %d to %d, want %d to %d", words, least, most, want[0], want[1])
+		}
+	}
+}
+
+// The drafting asks for the words as a target with its band and a
+// number of sentences to plan by, never as a most: "50 words or fewer"
+// in one or two sentences gave blurbs of half of it. It has room for the
+// longest blurb the band lets through.
+func TestTheDraftingAsksForTheWords(t *testing.T) {
+	t.Parallel()
+	a := DraftAsk(store.Story{}, "Brief.", "Style.", "", 4, 50, time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC), nil, nil, "")
+	if want := "blurb: 50 words, never fewer than 45 and never more than 55, in about 3 sentences."; !strings.Contains(a.System, want) {
+		t.Errorf("the system turn does not ask for %q:\n%s", want, a.System)
+	}
+	if strings.Contains(a.System, "or fewer") || strings.Contains(a.System, "one or two sentences") {
+		t.Errorf("the words are still a most:\n%s", a.System)
+	}
+	if a.MaxTokens < 4*2*55 {
+		t.Errorf("%d tokens for four blurbs of up to 55 words", a.MaxTokens)
+	}
+}
+
+// A round whose blurbs miss the words asks again with how many words
+// they had and how many a blurb has, and keeps only blurbs in the band.
+// A model that never lands in it is asked draftAsks times, and the story
+// is left undrafted rather than given a blurb of half the words.
+func TestARoundAsksAgainWithTheWordsItMissed(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	st := openStore(t, now)
+	id := withItems(t, st, now, item("a", "https://a.example/1", "Picked", ""))
+	var asks []string
+	m := &model{
+		judge: func(string) string { return judgement("protocol", 4, false) },
+		picks: func(string, []string) []string { return []string{"Picked"} },
+		drafts: func(a Ask) string {
+			asks = append(asks, a.User)
+			if len(asks) == 1 {
+				return `{"drafts":[{"headline":"Fork date","blurb":"` + blurbOf(20) + `"},{"headline":"Fork day","blurb":"` + blurbOf(22) + `"},` +
+					`{"headline":"Devnet set","blurb":"` + aBlurb + `"},{"headline":"Devnet day","blurb":"` + blurbOf(43) + `"}]}`
+			}
+			return `{"drafts":[{"headline":"Date agreed","blurb":"` + blurbOf(37) + `"},{"headline":"Clients agree","blurb":"` + blurbOf(41) + `"}]}`
+		},
+	}
+	e := &Editor{Store: st, Model: m.ask}
+	r, err := e.Run(context.Background(), nil)
+	if err != nil || r.Drafts != 4 || r.DraftAsks != 2 || r.OffWords != 2 {
+		t.Fatalf("result %+v, err %v", r, err)
+	}
+	if len(asks) != 2 || !strings.Contains(asks[1], "Blurbs of 20, 22 words were left out. A blurb has 40 words, never fewer than 36 and never more than 44.") {
+		t.Fatalf("%d asks, the second does not say what it missed:\n%s", len(asks), asks[len(asks)-1])
+	}
+	b, _ := st.Brief(id)
+	for _, d := range b.Stories[0].Drafts {
+		if n := wordsIn(d.Blurb); n < 36 || n > 44 {
+			t.Errorf("a blurb of %d words was kept: %+v", n, d)
+		}
+	}
+
+	never := &model{
+		judge:  m.judge,
+		picks:  m.picks,
+		drafts: func(Ask) string { return draftsOf(4, "Fork date", blurbOf(20)) },
+	}
+	st = openStore(t, now)
+	withItems(t, st, now, item("a", "https://a.example/1", "Picked", ""))
+	r, err = (&Editor{Store: st, Model: never.ask}).Run(context.Background(), nil)
+	if err != nil || r.Drafted != 0 || r.Unfit != 1 || never.asked["draft"] != draftAsks {
+		t.Errorf("result %+v, %d asks, err %v", r, never.asked["draft"], err)
 	}
 }
 
@@ -268,16 +366,21 @@ func TestARedraftAfterTheSendWritesNothing(t *testing.T) {
 }
 
 func FuzzParseDrafts(f *testing.F) {
-	f.Add(draftsOf(4, "Fork date set", "Client teams agreed on the date of the fork in today's call."))
+	f.Add(draftsOf(4, "Fork date set", aBlurb))
 	f.Add(`{"drafts":[{"headline":"\u202eA","blurb":"` + strings.Repeat("x", 300) + `"}]}`)
 	f.Add(`{"drafts":null}`)
 	f.Fuzz(func(t *testing.T, answer string) {
-		ds, err := ParseDrafts(answer, 40)
+		ds, off, err := ParseDrafts(answer, 40)
+		for _, n := range off {
+			if n >= 36 && n <= 44 {
+				t.Errorf("a blurb of %d words was left out for its length", n)
+			}
+		}
 		if err != nil {
 			return
 		}
 		for _, d := range ds {
-			if d.Headline == "" || strings.ContainsAny(d.Headline+d.Blurb, "\n\r\t") || words(d.Blurb) > 40 || words(d.Headline) > draftHeadlineWords {
+			if d.Headline == "" || strings.ContainsAny(d.Headline+d.Blurb, "\n\r\t") || wordsIn(d.Blurb) < 36 || wordsIn(d.Blurb) > 44 || wordsIn(d.Headline) > draftHeadlineWords {
 				t.Errorf("a draft that breaks the rules: %+v", d)
 			}
 		}

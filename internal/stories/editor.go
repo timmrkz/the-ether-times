@@ -51,7 +51,13 @@ type Result struct {
 	// with more drafts than Settings asks shows there.
 	Drafted int `json:"drafted"`
 	Drafts  int `json:"drafts"`
-	Unfit   int `json:"unfit"`
+	// DraftAsks is how often the model was asked for those drafts, and
+	// OffWords how many of the blurbs it wrote were left out for their
+	// words, so the log shows what holding blurbs to Settings' words
+	// costs.
+	DraftAsks int `json:"draft_asks"`
+	OffWords  int `json:"off_words"`
+	Unfit     int `json:"unfit"`
 	// NoModel says no language model is there to ask: the items were
 	// grouped by what they share, and nothing was judged.
 	NoModel bool `json:"no_model"`
@@ -96,12 +102,6 @@ type settings struct {
 	temperature float64
 	least, most int
 	lenses      []Lens
-}
-
-// parseDrafts reads a drafting's answer with the blurb's words of
-// Settings.
-func (s settings) parseDrafts(answer string) ([]store.Draft, error) {
-	return ParseDrafts(answer, s.words)
 }
 
 func (e *Editor) settings() settings {
