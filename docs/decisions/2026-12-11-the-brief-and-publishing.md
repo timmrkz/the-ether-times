@@ -74,59 +74,79 @@ renders it again for the email.
   Markdown" can no longer be proved by one test. Dropped. The preview
   shows the very HTML Go sends, in a sandboxed frame.
 
-### 3. Where state lives: one writer per field of the brief
+### 3. Fewest parts: publishing in the app's Go side, no package
 
-The model's fields, the drafts and the opening line, are written by
-`internal/stories`. The user's, the round shown, the draft picked, the
-hand edit, the title and opening as typed and the brief's note, by
-`internal/review`. The checks by `internal/brief`, and the post, its step,
-its link and its send time by `internal/publish`.
+The bindings in `cmd/ethertimes-app` call Kit themselves and write the
+step into the brief before each call, as the collection's binding once
+did its own work.
 
-- Next changes: a redraft is two writes, each in its own package. The
-  stories add a round of drafts, only ever adding. The review makes it
-  the round shown, as the user's act that Z takes back. Neither changes
-  what the other writes, which is the test the record of batch 2 set.
-- Cost: one more field on the story, the round shown, and one on the
-  brief, the step, written before each call.
+- Layers: one fewer, the app's Go side straight over the store.
+- Names that cross: none new.
+- Next changes: a second service is an edit of the bindings, and every
+  step that makes a send happen once is tested only through the
+  bindings, with the whole app built around it.
+- Cost: the one rule that must never break, nothing sent twice, is the
+  hardest to test. Dropped.
 
-### 4. What runs together: drafting as a stage of the chain after a collection
+### 4. Where state lives: Kit's progress in the decision log
 
-The first drafts of each story in the brief, and the opening line, are
-a stage of `stories.Editor`, after the vote. The chain runs again, with
-no collection, after an act that takes a story into the brief, so a
-story pulled in gets its drafts the way a collected one does. A redraft
-is the user's and runs on its own, on the button it was pressed on.
-Publishing runs on its own goroutine behind a recover, one step at a
-time, and says each step as the collection does.
+Each step of publishing is a line of `decisions.jsonl`, appended before
+the call, and how far a brief got is read back from the log, as Undo
+reads the user's acts.
 
-- Next changes: the checks that ask the model run with the drafts, and
-  those that ask the network when the preview opens.
-- Cost: none new, the chain and its recover are there.
+- Next changes: the log is only appended to already, so a step is never
+  lost.
+- Cost: the log is the user's acts, which the selection is measured and
+  later trained on, and a step the app takes on its own is not one.
+  Reading how a brief stands becomes a scan of the log, and two writers,
+  publishing and the review, would append to one file for two
+  purposes. Dropped: the step is a field of the brief, `Brief.Step`,
+  written before each call, and only the publish itself is a line of
+  the log, with the Markdown that went out.
 
-### 5. What a test has to build: pure functions, a fake service
+### 5. What changes together: the brief rendered inside the review
 
-Everything about the brief as it goes out is a function of a brief and
-the settings, tested with a brief written in a line. The check that a
-blurb is backed by its items asks through `stories.Model`, and the check
-that a link works through a function, each a line in a test. Publishing
-is tested against a fake Kit, an `httptest.Server` that counts the
-emails it would send.
+`internal/review` already gives the brief as Today shows it, so it makes
+the Markdown, the HTML and the checks too, and publishing sends what the
+review made.
 
-- Next changes: a fixture made to fail each check is a brief in a
-  table.
-- Cost: none beyond 1.
+- Layers: publishing over the review.
+- Names that cross: the review's, about 10 more.
+- Next changes: a change to how the brief reads and a change to a key
+  on Today land in one package, and publishing depends on every act
+  the user can take.
+- Cost: the review grows by the brief's whole rendering, and the checks,
+  which are about the brief and not about the user's acts, sit among
+  the acts. Dropped: the brief is a package of its own under the review
+  and publishing, and both read it.
 
 ## What converges
 
-- `internal/brief` from 1, 2 and 5: one renderer of Markdown and HTML,
-  so the preview and the email are one function, and the test of "the
-  preview equals the Markdown" is that the preview is `HTML(Markdown(b))`.
-- One writer per field from 3, which keeps the line of batch 2 where it
-  was drawn: a redraft adds in stories and shows in review.
-- No new queue, from 4.
-- `internal/publish` with a `Service` from 1, the user's switch from
-  Paragraph to Kit being the reason: the steps that make it never send
-  twice are the same for any service, and only the calls differ.
+- `internal/brief` from 1, against 2 and 5: one renderer of Markdown and
+  HTML, so the preview and the email are one function, and the test of
+  "the preview equals the Markdown" is that the preview is
+  `HTML(Markdown(b))`. It sits under the review and publishing, so
+  neither depends on the other.
+- `internal/publish` with a `Service` from 1, against 3, the user's
+  switch from Paragraph to Kit being the reason: the steps that make it
+  never send twice are the same for any service, are tested against a
+  fake Kit, an `httptest.Server` that counts the emails it would send,
+  and only the calls differ.
+- One writer per field, against 4. The model's fields, the drafts and
+  the opening line, are written by `internal/stories`. The user's, the
+  round shown, the draft picked, the hand edit, the title and opening
+  as typed and the brief's note, by `internal/review`. The checks by
+  `internal/brief`, and the post, its step, its link and its send time
+  by `internal/publish`. A redraft is two writes: the stories add a
+  round of drafts, only ever adding, and the review makes it the round
+  shown, as the user's act that Z takes back. Neither changes what the
+  other writes, which is the test the record of batch 2 set.
+- No new queue. The first drafts of each story in the brief, and the
+  opening line, are a stage of `stories.Editor`, after the vote. The
+  chain runs again, with no collection, after an act that takes a story
+  into the brief, once for each story, so a story pulled in gets its
+  drafts the way a collected one does. A redraft is the user's and runs
+  on the button it was pressed on.
 
 ## The decision
 
@@ -152,6 +172,13 @@ engine                        Ask, the model on this Mac
 - Kit has no call for a test email. The app sends the test as a
   broadcast of its own to the subscribers with a tag the user names in
   Settings, and the user tags their own address in Kit once. Kit lists it
-  beside the briefs, marked as a test in its description.
+  beside the briefs, marked as a test in its description. The test is
+  made as a draft for the tag first and read back, and sent only when
+  Kit holds that tag alone, so a filter Kit read another way never
+  sends the test to everyone.
+- Work after a collection can change the brief while the confirm box is
+  open. Publish carries the version of the brief the box showed,
+  `brief.Version`, and a brief that changed since is refused, so what
+  goes out is only ever what the user saw.
 - What would show it wrong: a check or a preview that has to render the
   brief its own way, or a second service that needs more than its file.

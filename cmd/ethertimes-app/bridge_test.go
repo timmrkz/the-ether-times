@@ -232,9 +232,9 @@ func callHandler(s *EtherTimes, o *outside) http.HandlerFunc {
 type walkItems struct{}
 
 var walkTitles = []string{
-	"Devnet for the next fork goes live",
+	"Devnet for the next fork live",
 	"Execution clients ship fork-ready releases",
-	"Rollup cuts fees after the blob change",
+	"Rollup cuts fees after blob change",
 	"Close call: DAO votes on its treasury",
 	"Close call: wallet adds passkeys",
 	"Validator count passes a new high",

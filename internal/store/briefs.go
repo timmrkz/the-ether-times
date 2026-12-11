@@ -318,7 +318,7 @@ func (s *Store) NewBrief(at, from time.Time) (Brief, error) {
 
 // newBrief is NewBrief with the lock held and the briefs there are.
 func (s *Store) newBrief(ids []string, at, from time.Time) (Brief, error) {
-	day := at.In(berlin).Format("2006-01-02")
+	day := at.In(Berlin).Format("2006-01-02")
 	id := day
 	for n := 2; slices.Contains(ids, id); n++ {
 		if n > 999 {
@@ -372,6 +372,8 @@ func (s *Store) writeBrief(b Brief) error {
 // when, and the items of each story it sent. It is a few bytes an item,
 // where the brief holds every text.
 type briefIndex struct {
+	// out says the brief went out, see Brief.Out.
+	out   bool
 	items []itemRef
 	// sent are the items of each story in a brief that went out.
 	sent [][]string
@@ -385,7 +387,7 @@ type itemRef struct {
 
 // keepIndex keeps b's index, with the briefs lock held.
 func (s *Store) keepIndex(b *Brief) {
-	x := &briefIndex{items: make([]itemRef, 0, len(b.Items))}
+	x := &briefIndex{out: b.Out(), items: make([]itemRef, 0, len(b.Items))}
 	for _, it := range b.Items {
 		x.items = append(x.items, itemRef{it.ID, it.Source, it.At})
 	}
@@ -456,7 +458,7 @@ func (s *Store) briefsSince(since time.Time, fn func(x *briefIndex)) error {
 	if err != nil {
 		return err
 	}
-	day := since.In(berlin).Format("2006-01-02")
+	day := since.In(Berlin).Format("2006-01-02")
 	for _, id := range ids {
 		if id[:10] < day {
 			continue
@@ -471,6 +473,35 @@ func (s *Store) briefsSince(since time.Time, fn func(x *briefIndex)) error {
 		fn(x)
 	}
 	return nil
+}
+
+// OutBefore counts the briefs before the brief id that went out, from
+// their index, so a brief's number costs one read of each brief the
+// first time and none after.
+func (s *Store) OutBefore(id string) (int, error) {
+	s.briefs.Lock()
+	defer s.briefs.Unlock()
+	ids, err := s.briefIDs()
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, other := range ids {
+		if other >= id {
+			break
+		}
+		x, ok := s.index[other]
+		if !ok {
+			if _, err := s.readBrief(other); err != nil {
+				return 0, err
+			}
+			x = s.index[other]
+		}
+		if x.out {
+			n++
+		}
+	}
+	return n, nil
 }
 
 // ItemIDs is the ID of every item of the briefs from the day of since on,

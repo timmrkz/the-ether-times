@@ -216,23 +216,11 @@ func web(link string) bool {
 // number, one more than the briefs before it that went out, the day it
 // goes out, the footer and the cap from Settings, and the sources.
 func IssueOf(st *store.Store, b *store.Brief) (Issue, error) {
-	ids, err := st.Briefs()
+	before, err := st.OutBefore(b.ID)
 	if err != nil {
 		return Issue{}, err
 	}
-	is := Issue{Number: 1, Day: SendDay(st, b), Sources: map[int64]store.Source{}}
-	for _, id := range ids {
-		if id >= b.ID {
-			break
-		}
-		other, err := st.Brief(id)
-		if err != nil {
-			return Issue{}, err
-		}
-		if other.Out() {
-			is.Number++
-		}
-	}
+	is := Issue{Number: before + 1, Day: SendDay(st, b), Sources: map[int64]store.Source{}}
 	st.Read(func(d *store.Data) {
 		is.Footer, is.Cap = d.Text(FooterSetting), d.Int(SecondsSetting)
 		for _, s := range d.Sources {
@@ -244,12 +232,10 @@ func IssueOf(st *store.Store, b *store.Brief) (Issue, error) {
 
 // SendDay is when the brief b goes out, in Berlin: when it was sent or
 // scheduled, else at the send time of the day its window ends, or of the
-// next day when that time was past.
+// next day when that time was past, and a brief goes out on weekdays, so
+// a Saturday or a Sunday is the Monday after.
 func SendDay(st *store.Store, b *store.Brief) time.Time {
-	berlin, err := time.LoadLocation("Europe/Berlin")
-	if err != nil {
-		berlin = time.UTC
-	}
+	berlin := store.Berlin
 	if !b.SendAt.IsZero() {
 		return b.SendAt.In(berlin)
 	}
@@ -262,6 +248,12 @@ func SendDay(st *store.Store, b *store.Brief) time.Time {
 	}
 	day := time.Date(end.Year(), end.Month(), end.Day(), send.Hour(), send.Minute(), 0, 0, berlin)
 	if end.After(day) {
+		day = day.AddDate(0, 0, 1)
+	}
+	switch day.Weekday() {
+	case time.Saturday:
+		day = day.AddDate(0, 0, 2)
+	case time.Sunday:
 		day = day.AddDate(0, 0, 1)
 	}
 	return day

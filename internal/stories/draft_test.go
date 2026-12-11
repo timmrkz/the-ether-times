@@ -129,7 +129,8 @@ func TestParseDraftsKeepsTheRules(t *testing.T) {
 	}{
 		{"fits", draftsOf(4, "Fork date set", "Client teams agreed on the date of the fork in today's call."), 4},
 		{"a long blurb is left out", `{"drafts":[{"headline":"Fork date","blurb":"` + long + `"},{"headline":"Fork date","blurb":"The teams set the date of the fork today."}]}`, 1},
-		{"a long headline is left out", `{"drafts":[{"headline":"one two three four five six seven eight nine","blurb":"The teams set the date of the fork today."}]}`, 0},
+		{"a long headline is left out", `{"drafts":[{"headline":"one two three four five six seven","blurb":"The teams set the date of the fork today."}]}`, 0},
+		{"hype is left out", `{"drafts":[{"headline":"Major upgrade","blurb":"A major upgrade significantly impacting consensus security."},{"headline":"Fork date","blurb":"The teams set the date of the fork, Game-Changing."},{"headline":"Fork date","blurb":"The teams set the date of the fork today."}]}`, 1},
 		{"none", `{"drafts":[]}`, 0},
 		{"more after it", draftsOf(1, "A", "The teams set the date of the fork today.") + "{}", 0},
 		{"another field", `{"drafts":[{"headline":"Fork","blurb":"The teams set the date of the fork today.","x":1}]}`, 0},

@@ -35,9 +35,10 @@ const Micros = 1_000_000
 // collection leaves that API out until the next month.
 var ErrOverBudget = errors.New("the monthly budget is spent")
 
-// berlin is where a month starts and ends, since Tim lives there. A
-// machine without the time zone database counts in UTC.
-var berlin = func() *time.Location {
+// Berlin is where a month and a day start and end, and where the time
+// the brief goes out is read, since Tim lives there. A machine without
+// the time zone database counts in UTC.
+var Berlin = func() *time.Location {
 	if loc, err := time.LoadLocation("Europe/Berlin"); err == nil {
 		return loc
 	}
@@ -45,14 +46,14 @@ var berlin = func() *time.Location {
 }()
 
 // monthOf names the month at, in Berlin.
-func monthOf(at time.Time) string { return at.In(berlin).Format("2006-01") }
+func monthOf(at time.Time) string { return at.In(Berlin).Format("2006-01") }
 
 // OnCourse is what spent by at comes to by the end of its month in
 // Berlin, at the rate of the days gone. The first hour says only what
 // was spent, since a rate from minutes means nothing.
 func OnCourse(spent int64, at time.Time) int64 {
-	in := at.In(berlin)
-	first := time.Date(in.Year(), in.Month(), 1, 0, 0, 0, 0, berlin)
+	in := at.In(Berlin)
+	first := time.Date(in.Year(), in.Month(), 1, 0, 0, 0, 0, Berlin)
 	gone := in.Sub(first)
 	if gone < time.Hour {
 		return spent

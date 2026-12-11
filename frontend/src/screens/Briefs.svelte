@@ -11,15 +11,27 @@
   // here by their labels alone, see docs/LOGGING.md.
   import Empty from "../components/Empty.svelte";
   import Note from "../components/Note.svelte";
-  import { api, errorText, type PastBrief } from "../lib/api";
+  import { onMount } from "svelte";
+  import { api, errorText, onBriefs, type PastBrief } from "../lib/api";
   import { agreeWords, stepWords } from "../lib/brief";
   import { actWords, day } from "../lib/today";
   import { toasts } from "../lib/toast.svelte";
 
+  // The list at once, and again when a brief on its way was read from
+  // Kit, see Briefs in cmd/ethertimes-app/briefing.go.
   let briefs = $state<PastBrief[] | null>(null);
+  let told = false;
+  onMount(() =>
+    onBriefs((b) => {
+      told = true;
+      briefs = b;
+    }),
+  );
   api
     .briefs()
-    .then((b) => (briefs = b))
+    .then((b) => {
+      if (!told) briefs = b;
+    })
     .catch((e) => {
       briefs = [];
       toasts.say("briefs", errorText(e), { report: true });

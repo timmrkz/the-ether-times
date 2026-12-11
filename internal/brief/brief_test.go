@@ -269,3 +269,53 @@ func FuzzParseBacked(f *testing.F) {
 		}
 	})
 }
+
+// A brief's number is one more than the briefs before it that went out,
+// and a brief goes out on a weekday: one whose window ends on a Friday
+// afternoon goes out on Monday at the send time.
+func TestTheNumberAndTheDay(t *testing.T) {
+	at := time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC) // a Monday
+	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return at })
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for n := range 3 {
+		b, err := st.OpenBrief(at.AddDate(0, 0, n))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, b.ID)
+		if n == 2 {
+			continue // the third is today's, not out yet
+		}
+		if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
+			b.Step, b.Link = store.StepSent, "https://example.org/"+b.ID
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, want := range []int{1, 2, 3} {
+		b, err := st.Brief(ids[i])
+		if err != nil {
+			t.Fatal(err)
+		}
+		is, err := IssueOf(st, &b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if is.Number != want {
+			t.Errorf("brief %s is No. %d, want %d", b.ID, is.Number, want)
+		}
+	}
+
+	friday := store.Brief{Window: store.Window{To: time.Date(2026, 12, 11, 15, 0, 0, 0, store.Berlin)}}
+	if got := SendDay(st, &friday); got.Weekday() != time.Monday || got.Day() != 14 || got.Hour() != 13 {
+		t.Errorf("a window ending Friday 15:00 goes out %v", got)
+	}
+	thursday := store.Brief{Window: store.Window{To: time.Date(2026, 12, 10, 9, 0, 0, 0, store.Berlin)}}
+	if got := SendDay(st, &thursday); got.Day() != 10 || got.Hour() != 13 {
+		t.Errorf("a window ending Thursday 9:00 goes out %v", got)
+	}
+}

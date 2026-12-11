@@ -147,6 +147,52 @@ func TestAnActOnTodayIsShownAndUndone(t *testing.T) {
 	}
 }
 
+// A story an act took into the brief is drafted once: when the model
+// cannot word it, the next act does not ask again, and Collect does not
+// run after every key.
+func TestAStoryTheModelCannotDraftIsAskedOnce(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	var mu sync.Mutex
+	asked := 0
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		if strings.Contains(a.Schema, `"drafts"`) && strings.Contains(a.User, "Rollup") {
+			mu.Lock()
+			asked++
+			mu.Unlock()
+			return "no words fit", nil
+		}
+		return standInModel(ctx, a)
+	}
+	s.Collect()
+	ended(t, s, idle)
+	before, _ := s.Today()
+	out := before.LeftOut[0].ID
+	if _, err := s.Accept(out); err != nil {
+		t.Fatal(err)
+	}
+	ended(t, s, idle)
+	mu.Lock()
+	first := asked
+	mu.Unlock()
+	if first == 0 {
+		t.Fatal("the story the act took in was never drafted")
+	}
+	if _, err := s.UndoAct(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RedoAct(); err != nil {
+		t.Fatal(err)
+	}
+	if s.Collection().Running {
+		t.Error("an act ran the work again for a story already asked for")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if asked != first {
+		t.Errorf("the model was asked %d times, then %d", first, asked)
+	}
+}
+
 // Started within the hour, the app does not collect, and carries on the
 // work on the stories the last run left.
 func TestAtStartTheStoriesWorkCarriesOn(t *testing.T) {

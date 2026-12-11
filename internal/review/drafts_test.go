@@ -55,7 +55,9 @@ func TestEveryActOnTheDraftsIsUndone(t *testing.T) {
 			}
 			return r.EditDone(brief, "a")
 		}},
-		{"redraft", store.ActRedraft, "Three", func() error { return r.Redrafted(brief, "a", 1, "shorter") }},
+		// Tim's own wording stays in through a redraft, see Redrafted.
+		{"redraft", store.ActRedraft, "Mine", func() error { return r.Redrafted(brief, "a", 1, "shorter") }},
+		{"pick from the redraft", store.ActVariant, "Three", func() error { return r.Pick(brief, "a", 2) }},
 	}
 	for _, s := range steps {
 		was := chosen(t, r, brief, "a")
@@ -87,6 +89,12 @@ func TestEveryActOnTheDraftsIsUndone(t *testing.T) {
 	for _, d := range all {
 		if d.Act == store.ActRedraft {
 			redraft = d
+		}
+	}
+	// The hand edit's line keeps the model's draft it took the place of.
+	for _, d := range all {
+		if d.Act == store.ActHandEdit && d.Story == "a" && !strings.Contains(string(d.Proposed), `"draft":{"headline":"One"`) {
+			t.Errorf("the hand edit does not say what it replaced: %s", d.Proposed)
 		}
 	}
 	if redraft.Note != "shorter" {

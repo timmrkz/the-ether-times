@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"ethertimes/internal/keys"
 	"ethertimes/internal/publish"
 	"ethertimes/internal/review"
 	istore "ethertimes/internal/store"
@@ -22,6 +23,9 @@ type fakeKit struct {
 	tests []string
 	// refuse, when set, is what the next Send answers.
 	refuse error
+	// going keeps a send on its way: Read says it is scheduled for now
+	// until going is false.
+	going bool
 }
 
 type fakePost struct {
@@ -70,7 +74,7 @@ func (k *fakeKit) Read(_ context.Context, id string) (publish.State, error) {
 	if !ok {
 		return publish.State{}, errors.New("no such post")
 	}
-	if p.status == publish.StatusScheduled && !p.at.After(time.Now().Add(time.Minute)) {
+	if p.status == publish.StatusScheduled && !k.going && !p.at.After(time.Now().Add(time.Minute)) {
 		p.status = publish.StatusCompleted
 	}
 	st := publish.State{Status: p.status, SendAt: p.at}
@@ -193,6 +197,44 @@ func TestABriefIsPublishedOnce(t *testing.T) {
 	}
 	if len(past) != 1 || past[0].Link == "" || len(past[0].Headlines) == 0 {
 		t.Errorf("Briefs lists %+v", past)
+	}
+}
+
+// The Briefs page lists the briefs at once, and a brief on its way is read
+// from Kit after: the page is told the list again once it went out.
+func TestBriefsAreReadFromKitAfter(t *testing.T) {
+	s, kit := publishingWith(t)
+	// Two reads of Kit may both find the change: room for both.
+	told := make(chan []review.Past, 2)
+	s.tell = emitterFunc(func(name string, data ...any) bool {
+		if name == string(briefsEvent) {
+			told <- data[0].([]review.Past)
+		}
+		return true
+	})
+	if err := s.store.keys.Set(keys.Kit, "kit-key"); err != nil {
+		t.Fatal(err)
+	}
+	kit.going = true
+	if p, err := s.Publish("", seen(t, s)); err != nil || p.Step != istore.StepSending {
+		t.Fatalf("published %q, err %v", p.Step, err)
+	}
+	past, err := s.Briefs()
+	if err != nil || len(past) != 1 || past[0].Step != istore.StepSending {
+		t.Fatalf("Briefs %+v, err %v", past, err)
+	}
+	// Kit sent it: the next look tells the page.
+	kit.mu.Lock()
+	kit.going = false
+	kit.mu.Unlock()
+	if _, err := s.Briefs(); err != nil {
+		t.Fatal(err)
+	}
+	if now := <-told; len(now) != 1 || now[0].Step != istore.StepSent || now[0].Link == "" {
+		t.Errorf("the page was told %+v", now)
+	}
+	if kit.sends != 1 {
+		t.Errorf("Kit sent %d times", kit.sends)
 	}
 }
 

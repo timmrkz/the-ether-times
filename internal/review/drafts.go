@@ -68,8 +68,10 @@ func (r *Review) Next(brief, id string) error {
 }
 
 // Redrafted shows the round of drafts a Redraft wrote, as Tim asked with
-// asked, and puts its first draft in: his act, which Z takes back to
-// the round and the draft before. His own wording is kept.
+// asked, and picks its first draft: his act, which Z takes back to the
+// round and the draft before. It goes in unless his own wording is in:
+// that stays in the brief until he picks a draft, so a redraft never
+// puts the model's words in place of his.
 func (r *Review) Redrafted(brief, id string, round int, asked string) error {
 	// The line says what Tim asked, so the log keeps the instruction with
 	// the redraft, see the spec's Redraft.
@@ -85,7 +87,7 @@ func (r *Review) Redrafted(brief, id string, round int, asked string) error {
 			return mark{}, mark{}, fmt.Errorf("the story has no round %d of drafts", round)
 		}
 		before := mark{Round: ptr(s.Round), Picked: ptr(s.Picked), Mine: ptr(s.Mine)}
-		s.Round, s.Picked, s.Mine = round, first, false
+		s.Round, s.Picked = round, first
 		return before, mark{Round: ptr(s.Round), Picked: ptr(s.Picked), Mine: ptr(s.Mine)}, nil
 	}, strings.TrimSpace(asked))
 }
@@ -153,6 +155,9 @@ func (r *Review) typed(brief, id string, prop proposed) error {
 		}
 		if prop == (proposed{}) {
 			prop = proposed{Default: s.Default, Votes: s.Votes, Simulations: simulations(&b), Score: s.Score}
+		}
+		if s.Picked >= 0 && s.Picked < len(s.Drafts) {
+			prop.Draft = &s.Drafts[s.Picked]
 		}
 	}
 	return r.log(d, prop, before, after)

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"runtime/debug"
 	"sync"
 	"time"
@@ -85,13 +84,17 @@ func (s *EtherTimes) Retitle(title, opening string) error {
 // judged and simulated already asks nothing, and a story with no drafts
 // gets them. Only a brief with a story still to draft does, read from
 // Today as the act left it, so an act that drafts nothing reads nothing
-// more and does not show the work running on Collect.
+// more and does not show the work running on Collect, and each story is
+// asked for once, see collecting.draftsFor.
 func (s *EtherTimes) afterAct(t review.Today) {
+	var todo []string
 	for _, row := range t.InBrief {
 		if !row.Drafted {
-			s.collecting.redo()
-			return
+			todo = append(todo, row.ID)
 		}
+	}
+	if len(todo) > 0 {
+		s.collecting.draftsFor(t.Brief, todo)
 	}
 }
 
@@ -155,7 +158,10 @@ func (s *EtherTimes) check(id string) {
 	if err != nil {
 		return
 	}
-	c := &brief.Checker{Store: s.store.data, Model: s.editor().Model, Get: s.linkWorks}
+	c := &brief.Checker{Store: s.store.data, Model: s.editor().Model, Get: brief.LinkWorks}
+	if s.getLink != nil {
+		c.Get = s.getLink
+	}
 	err = c.Run(context.Background(), id, is, func() { s.previewChanged(id) })
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "brief").Err(err).Msg("the checks could not run")
@@ -168,38 +174,6 @@ func (s *EtherTimes) previewChanged(id string) {
 		previewEvent.to(s.tell, p)
 	}
 }
-
-// linkWorks asks for one link of the brief and says whether a page
-// answered, after its redirects, as a reader's browser would. Only the
-// start of the page is read.
-func (s *EtherTimes) linkWorks(ctx context.Context, link string) error {
-	if s.getLink != nil {
-		return s.getLink(ctx, link)
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15")
-	resp, err := linkClient.Do(req)
-	if errors.Is(err, sources.ErrNotPublic) {
-		return sources.ErrNotPublic
-	}
-	if err != nil {
-		return fmt.Errorf("no answer")
-	}
-	resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("it answers %s", resp.Status)
-	}
-	return nil
-}
-
-// linkClient asks for the brief's links, with a limit on each, and only
-// on the internet: a link is written by whoever posted the item, and
-// never leads the app into this Mac or its network, see
-// sources.PublicClient.
-var linkClient = sources.PublicClient(20 * time.Second)
 
 // publisher is the publisher of the app, through Kit with its key.
 func (s *EtherTimes) publisher() *publish.Publisher {
@@ -276,20 +250,51 @@ func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 }
 
 // Briefs is every brief there is, the newest first, as the Briefs page
-// lists them, those that went out reading how they stand in Kit first.
+// lists them, at once. A brief still on its way is read from Kit after,
+// and the page is told the list again when one of them changed, so the
+// page never waits on Kit.
 func (s *EtherTimes) Briefs() ([]review.Past, error) {
-	ids, err := s.store.data.Briefs()
+	past, err := s.review.Past()
 	if err != nil {
 		return nil, err
 	}
-	for _, id := range ids {
-		if b, err := s.store.data.Brief(id); err == nil && (b.Step == istore.StepSending || b.Step == istore.StepScheduled) && s.store.keys.Has(keys.Kit) {
-			if _, err := s.publisher().Settle(context.Background(), id); err != nil {
-				theLog.line(zerolog.WarnLevel, "brief").Err(err).Msg("how a brief stands in Kit could not be read")
-			}
+	var ways []string
+	for _, p := range past {
+		if p.Step == istore.StepSending || p.Step == istore.StepScheduled {
+			ways = append(ways, p.ID)
 		}
 	}
-	return s.review.Past()
+	if len(ways) > 0 && s.store.keys.Has(keys.Kit) {
+		go s.settle(ways)
+	}
+	return past, nil
+}
+
+// settle reads how the briefs ids stand in Kit, behind a recover, and
+// tells the Briefs page and Today when one changed.
+func (s *EtherTimes) settle(ids []string) {
+	defer func() {
+		if v := recover(); v != nil {
+			theLog.line(zerolog.ErrorLevel, "brief").Str("stack", string(debug.Stack())).Msgf("reading Kit stopped unexpectedly: %v", v)
+		}
+	}()
+	changed := false
+	for _, id := range ids {
+		was, _ := s.store.data.Brief(id)
+		now, err := s.publisher().Settle(context.Background(), id)
+		if err != nil {
+			theLog.line(zerolog.WarnLevel, "brief").Err(err).Msg("how a brief stands in Kit could not be read")
+			continue
+		}
+		changed = changed || now.Step != was.Step || now.Link != was.Link
+	}
+	if !changed {
+		return
+	}
+	s.storiesChanged()
+	if past, err := s.review.Past(); err == nil {
+		briefsEvent.to(s.tell, past)
+	}
 }
 
 // BriefNote keeps the note on a brief as a whole as it is typed.

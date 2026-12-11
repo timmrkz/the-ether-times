@@ -500,7 +500,7 @@ func TestASourcesHealth(t *testing.T) {
 // gone in Berlin say: half the month gone is twice as much. In its
 // first hour the month is on course for only what it spent.
 func TestTheMonthIsOnCourseForItsRate(t *testing.T) {
-	berlinAt := func(day, hour int) time.Time { return time.Date(2026, 12, day, hour, 0, 0, 0, berlin) }
+	berlinAt := func(day, hour int) time.Time { return time.Date(2026, 12, day, hour, 0, 0, 0, Berlin) }
 	cases := []struct {
 		at          time.Time
 		spent, want int64

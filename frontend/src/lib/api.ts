@@ -873,6 +873,11 @@ export interface PastAct {
   note: string;
 }
 
+// The Briefs page's list again, once a brief on its way was read from Kit.
+export function onBriefs(fn: (b: PastBrief[]) => void): () => void {
+  return Events.On("briefs", (ev) => fn(ev.data as PastBrief[]));
+}
+
 export function onPreview(fn: (p: Preview) => void): () => void {
   return Events.On("preview", (ev) => fn(ev.data as Preview));
 }

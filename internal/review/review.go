@@ -103,6 +103,9 @@ type proposed struct {
 	Votes       int    `json:"votes"`
 	Simulations int    `json:"simulations"`
 	Score       int    `json:"score,omitempty"`
+	// Draft is the model's draft that was picked when Tim worded a story
+	// by hand, what his own wording took the place of.
+	Draft *store.Draft `json:"draft,omitempty"`
 }
 
 func ptr[T any](v T) *T { return &v }
