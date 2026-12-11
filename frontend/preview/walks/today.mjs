@@ -76,6 +76,16 @@ try {
   await page.goto(url);
   await page.evaluate(() => window.__listening);
 
+  say("The sidebar opens with the button that keeps it open alone at its head, and the app's name left to the Mac's menu bar");
+  await page.mouse.move(4, 120);
+  await until(() => document.querySelector("aside")?.classList.contains("open"));
+  const head = await page.evaluate(() => {
+    const head = document.querySelector("aside .head");
+    return { children: head.children.length, words: head.textContent.trim(), headings: document.querySelectorAll("aside h1, aside h2, aside h3").length };
+  });
+  expect(head.children === 1 && head.words === "" && head.headings === 0, `the sidebar's head holds ${JSON.stringify(head)}`);
+  await page.mouse.move(700, 300);
+
   say("The search on Sources shows the keyboard in it with one frame, the field's own, and no ring inside");
   await page.mouse.move(4, 120);
   await page.getByRole("button", { name: "Sources", exact: true }).click();

@@ -159,8 +159,7 @@
   /* The sidebar when it is closed, which is the column the workspace keeps
      clear for it. */
   --rail: 44px;
-  /* The sidebar open, wide enough for the masthead and the build on
-     Updates. */
+  /* The sidebar open, wide enough for Updates and the build beside it. */
   --sidebar-w: 232px;
   /* The settings column at its smallest, where its names and its fields
      still fit whole. */
