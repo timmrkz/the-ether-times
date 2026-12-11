@@ -336,14 +336,23 @@ func (p *Publisher) Settle(ctx context.Context, id string) (store.Brief, error) 
 	return p.settled(id, state)
 }
 
-// Test sends the brief id as it is now to the test address only, as a
-// post of its own, so the draft stays as it is.
+// Test sends the brief id to the test address only, as a post of its
+// own, so the draft stays as it is. It is the very email Send now would
+// send, dated today, and a brief that went out is the email as it went:
+// only where it goes differs, as Tim asked on 11 December 2026, when a
+// test dated by the send day read 14 December on the 11th.
 func (p *Publisher) Test(ctx context.Context, id string) error {
 	b, err := p.Store.Brief(id)
 	if err != nil {
 		return err
 	}
-	post, _, err := PostOf(p.Store, &b)
+	day := p.Store.Now()
+	if b.Out() {
+		// Not out without a day it went: a brief sent before the email
+		// was kept is made again for that day.
+		day = b.SendAt
+	}
+	post, _, err := PostAt(p.Store, &b, day)
 	if err != nil {
 		return err
 	}
