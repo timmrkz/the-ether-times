@@ -108,7 +108,7 @@ describe("Today", () => {
   test("knows its keys", () => {
     const key = (k: string, more: Partial<KeyboardEvent> = {}) =>
       todayKey({ key: k, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, ...more });
-    expect(["j", "k", "a", " ", "x", "u", "d", "n", "e", "r", "v", "p", "z", "m", "/", "Escape"].map((k) => key(k))).toEqual([
+    expect(["j", "k", "a", " ", "x", "K", "J", "n", "e", "r", "v", "p", "z", "m", "/", "Escape"].map((k) => key(k, { shiftKey: k === "K" || k === "J" }))).toEqual([
       "next",
       "previous",
       "takeIn",

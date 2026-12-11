@@ -42,20 +42,20 @@ export type Shortcut = {
 };
 
 export const SHORTCUTS: Shortcut[] = [
-  { act: "next", area: "The list", name: "Next story", does: "Opens the story under the one open", key: "j" },
-  { act: "previous", area: "The list", name: "Story above", does: "Opens the story over the one open", key: "k" },
+  { act: "next", area: "The list", name: "Next story", does: "Opens the story below the one open", key: "j" },
+  { act: "previous", area: "The list", name: "Previous story", does: "Opens the story above the one open", key: "k" },
   { act: "search", area: "The list", name: "Search", does: "Puts the keyboard in the search over the list", key: "/", also: ["⌘ F"] },
-  { act: "preview", area: "The list", name: "Show the email", does: "The brief as it goes out, and back to the list", key: "p" },
+  { act: "preview", area: "The list", name: "Preview the email", does: "The brief as it goes out, and back to the list", key: "p" },
   { act: "done", area: "The story open", name: "Done", does: "Into the brief by your hand, or Done taken back", key: "space" },
   { act: "takeIn", area: "The story open", name: "Into the brief", does: "Takes the story in, not done yet", key: "a" },
   { act: "reject", area: "The story open", name: "Reject", does: "To the top of Rejected", key: "x" },
   { act: "draft", area: "The story open", name: "Draft", does: "New drafts, doing what the note says", key: "r" },
   { act: "variant", area: "The story open", name: "Next draft", does: "Puts the next draft in the brief", key: "v" },
-  { act: "edit", area: "The story open", name: "Change the words", does: "Of the draft in the brief", key: "e" },
+  { act: "edit", area: "The story open", name: "Edit the draft", does: "Puts the keyboard in the words of the draft in the brief", key: "e" },
   { act: "note", area: "The story open", name: "Note", does: "Puts the keyboard in the note", key: "n" },
   { act: "dictate", area: "The story open", name: "Dictate into the note", does: "Held down while you speak", key: "m" },
-  { act: "up", area: "The story open", name: "Up in the brief", does: "One place higher", key: "u" },
-  { act: "down", area: "The story open", name: "Down in the brief", does: "One place lower", key: "d" },
+  { act: "up", area: "The story open", name: "Move story up", does: "One place higher in the brief. K with Shift held, as K goes up the list", key: "shift+k" },
+  { act: "down", area: "The story open", name: "Move story down", does: "One place lower in the brief. J with Shift held, as J goes down the list", key: "shift+j" },
   { act: "undo", area: "Undo", name: "Undo", does: "The last act on Today", key: "z", also: ["⌘ Z"] },
   { act: "redo", area: "Undo", name: "Redo", does: "What Undo took back", key: "shift+z", also: ["⌘ Y"] },
 ];

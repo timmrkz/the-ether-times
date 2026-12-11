@@ -7,8 +7,8 @@
   // until the next change. A key another act had leaves that act with
   // none, its tile in the colour of a warning, so nothing is taken
   // without being seen. The arrow beside a key gives back the one it came
-  // with. The head of the group, with Restore defaults, is Settings', as
-  // every group's is.
+  // with, which is how every change is undone, as Tim asked: no Restore
+  // defaults. The head of the group is Settings', as every group's is.
   import { errorText } from "../lib/api";
   import { keymap } from "../lib/keymap.svelte";
   import {

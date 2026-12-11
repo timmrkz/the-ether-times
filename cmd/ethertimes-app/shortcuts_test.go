@@ -25,6 +25,6 @@ func TestShortcutsChosenInSettingsAreKeptAndGivenBack(t *testing.T) {
 		t.Fatalf("a refused change left the shortcuts as %v, want %v", s.Shortcuts(), want)
 	}
 	if got, err := s.SetShortcuts(map[string]string{}); err != nil || len(got) != 0 {
-		t.Fatalf("Restore defaults left %v, %v", got, err)
+		t.Fatalf("no keys chosen left %v, %v", got, err)
 	}
 }
