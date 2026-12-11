@@ -24,6 +24,7 @@
     type SimulationsSay,
     type KeyState,
     type LogStatus,
+    type LinksWhere,
   } from "../lib/api";
   import { Install } from "../lib/install.svelte";
   import { languageOptions, languageStanding, speechOptions, speechStanding } from "../lib/standing";
@@ -33,6 +34,7 @@
   import { afterRest } from "../lib/rest";
   import { agreementSays, timingSays } from "../lib/simulations";
   import { readTheme, setTheme, type Theme } from "../lib/theme";
+  import { linksChosen, linksOptions, linksSay, profileCount, whereOf } from "../lib/links";
   import Confirm from "../components/Confirm.svelte";
   import Icon from "../components/Icon.svelte";
   import Rule from "../components/Rule.svelte";
@@ -133,14 +135,24 @@
     story_count_min: "Stories, at least",
     story_count_max: "Stories, at most",
     editorial_brief: "Editorial brief",
-    house_style: "House style",
+    house_style: "Writing style",
     simulations: "Simulations",
     simulation_temperature: "Temperature",
     lenses: "Editors",
     draft_variants: "Drafts of each story",
+    reading_seconds: "Reading time, at most",
+    blurb_words: "Blurb words, at most",
+    kit_test_tag: "Test tag in Kit",
+    subject: "Subject",
+    masthead: "Name at the top",
+    dateline: "Line under the name",
+    footer: "Footer",
   };
   const nameOf = (s: EditorSetting) => names[s.key] ?? s.key;
-  const long = (s: EditorSetting) => s.key === "editorial_brief" || s.key === "house_style" || s.key === "lenses";
+  const long = (s: EditorSetting) => s.key === "editorial_brief" || s.key === "house_style" || s.key === "lenses" || s.key === "footer";
+  // The parts of the newsletter that are one line, read whole under their
+  // names like the long ones, as the mockup's The email draws them.
+  const line = (s: EditorSetting) => s.key === "subject" || s.key === "masthead" || s.key === "dateline";
   const dollars = (micros: number) => `$${(micros / 1_000_000).toFixed(2)}`;
   const budgetSetting = (b: Budget) => settingOf(`${b.api}_monthly_budget_usd`);
 
@@ -297,7 +309,36 @@
     }
   }
 
+  // The browser profile every link opens in, a source, an item, a link
+  // in the email, ported from Speaker Trail's LinkedinRow. The profiles
+  // are read from the browsers each time Settings opens, so one made
+  // since shows up. A pick saves at once, and picking again changes it.
+  let links = $state<LinksWhere | null>(null);
+  let linksError = $state("");
+  const profiles = $derived(profileCount(links));
+
+  async function readLinks() {
+    try {
+      links = await api.linksOpen();
+    } catch (err) {
+      linksError = errorText(err);
+    }
+  }
+
+  async function chooseLinks(v: string) {
+    const at = whereOf(v);
+    if (!at) return;
+    const [app, folder] = at;
+    linksError = "";
+    try {
+      links = await api.setLinksOpen(app, folder);
+    } catch (err) {
+      linksError = errorText(err);
+    }
+  }
+
   onMount(() => {
+    readLinks();
     readKeys();
     readEditor();
     modelsChanged();
@@ -413,7 +454,7 @@
           <h2>{g.head}</h2>
           <div class="card">
             {#each rows as s (s.key)}
-              <div class="item" class:tall={long(s)}>
+              <div class="item" class:tall={long(s) || line(s)}>
                 <div class="words">
                   <span class="head" title={s.description}>{nameOf(s)}</span>
                   {#if fieldError[s.key]}
@@ -421,7 +462,15 @@
                   {:else if s.key === "simulations" && sims && timingSays(sims.timing)}
                     <span class="small muted num">{timingSays(sims.timing)}</span>
                   {/if}
-                  {#if long(s)}
+                  {#if line(s)}
+                    <input
+                      class="line"
+                      type="text"
+                      value={s.value as string}
+                      aria-label={nameOf(s)}
+                      oninput={(e) => change(s, e.currentTarget.value)}
+                    />
+                  {:else if long(s)}
                     <textarea
                       rows="5"
                       value={s.value as string}
@@ -430,7 +479,7 @@
                     ></textarea>
                   {/if}
                 </div>
-                {#if !long(s)}
+                {#if !long(s) && !line(s)}
                   <input
                     class="num"
                     type={s.kind === "number" ? "number" : "text"}
@@ -575,6 +624,35 @@
               theme = v as Theme;
               setTheme(theme);
             }}
+          />
+        </div>
+      </div>
+    </div>
+
+    <div class="group">
+      <h2>Links</h2>
+      <div class="card">
+        <div class="item">
+          <div class="words">
+            <span class="head">Links open in</span>
+            {#if linksError}
+              <span class="small error">{linksError}</span>
+            {:else if links}
+              <span class="small muted">{linksSay(links)}</span>
+            {/if}
+          </div>
+          <Pick
+            id="links-open"
+            value={linksChosen(links)}
+            options={linksOptions(links)}
+            label="Links open in"
+            title="The browser profile every link opens in, a source, an item, a link in the email"
+            placeholder={profiles ? "Choose a profile" : "No browser profiles"}
+            disabled={!profiles}
+            tone={links && !links.known && links.folder ? "warn" : undefined}
+            align="right"
+            fit
+            onpick={(v) => chooseLinks(v)}
           />
         </div>
       </div>
@@ -754,6 +832,11 @@
      names, as wide as the card. */
   .item.tall .words {
     flex: 1;
+  }
+
+  .item input.line {
+    width: 100%;
+    margin-top: 6px;
   }
 
   textarea {

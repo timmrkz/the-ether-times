@@ -86,10 +86,17 @@ func (s *EtherTimes) Story(id string) (review.Story, error) {
 	if brief == "" {
 		return review.Story{}, errors.New("there is no brief yet")
 	}
-	return s.review.Story(brief, id)
+	st, err := s.review.Story(brief, id)
+	if err == nil && st.Group == review.GroupBrief {
+		// Its checks show in its pane: those that ask the model and the
+		// web run on what changed, and tell the window as they land.
+		s.checking.run(s, brief)
+	}
+	return st, err
 }
 
-// acted is Today after an act, or the act's error.
+// acted is Today after an act, or the act's error. A story the act took
+// into the brief gets its drafts, see afterAct.
 func (s *EtherTimes) acted(err error) (review.Today, error) {
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "today").Err(err).Msg("an act on a story could not be kept")
@@ -98,6 +105,7 @@ func (s *EtherTimes) acted(err error) (review.Today, error) {
 	t, err := s.Today()
 	if err == nil {
 		todayEvent.to(s.tell, t)
+		s.afterAct(t)
 	}
 	return t, err
 }
@@ -107,12 +115,33 @@ func (s *EtherTimes) Accept(id string) (review.Today, error) {
 	return s.acted(s.review.Accept(s.current(), id))
 }
 
+// TakeIn takes a story into the brief, not done, as a drop on Brief's
+// tab and A do.
+func (s *EtherTimes) TakeIn(id string) (review.Today, error) {
+	return s.acted(s.review.TakeIn(s.current(), id))
+}
+
 // Reject leaves a story out of the brief.
 func (s *EtherTimes) Reject(id string) (review.Today, error) {
 	return s.acted(s.review.Reject(s.current(), id))
 }
 
-// Move moves a story of the brief up, -1, or down, 1, in its section.
+// Undecide puts a story in Undecided, as a drag onto its tab does.
+func (s *EtherTimes) Undecide(id string) (review.Today, error) {
+	return s.acted(s.review.Undecide(s.current(), id))
+}
+
+// Reopen takes back a Done or a Reject, so the votes place the story.
+func (s *EtherTimes) Reopen(id string) (review.Today, error) {
+	return s.acted(s.review.Reopen(s.current(), id))
+}
+
+// SetMain chooses the item a story's headline links to.
+func (s *EtherTimes) SetMain(id, item string) (review.Today, error) {
+	return s.acted(s.review.SetMain(s.current(), id, item))
+}
+
+// Move moves a story of the brief up, -1, or down, 1, in its order.
 func (s *EtherTimes) Move(id string, by int) (review.Today, error) {
 	return s.acted(s.review.Move(s.current(), id, by))
 }
@@ -170,10 +199,7 @@ func (s *EtherTimes) OpenItem(id string, n int) error {
 	if err != nil {
 		return err
 	}
-	if s.app == nil {
-		return errors.New("there is no app to open it from")
-	}
-	return s.app.Browser.OpenURL(u)
+	return s.openWeb(u)
 }
 
 // SimulationsSay is what Settings says under Simulations: how long the

@@ -60,7 +60,9 @@ The query of the page tells the fake Go side what to pretend,
 | `?listfails` | the list of builds cannot be read |
 | `?updatesoff` | updating turned off |
 | `?nosources` | no sources added yet. Otherwise Sources lists the mockup's eleven, and Collect reads one every quarter of a second, then judges four stories and runs eight simulations |
-| `?nostories` | no brief yet on Today. Otherwise Today has eleven stories: six in the brief, two undecided and three left out, and every act undoes from a stack |
+| `?nostories` | no brief yet on Today. Otherwise Today has eleven stories: six in the brief, each with four drafts, two undecided and three left out, and every act undoes from a stack |
+| `?failing` | a link of the brief's first story answers 404, so Preview and Publish name a failing check |
+| `?nobriefs` | the Briefs page has no brief that went out yet. Otherwise it lists two |
 
 A new argument of a Go call goes in `api.ts`, in whatever passes it down,
 and in `wails-stub.ts`, or the harness cannot reach it.
@@ -148,7 +150,8 @@ are not.
   in: the pulse for work running, `.dot.busy` in `app.css`, the accent
   for something ready, red for a failure. Updates has `railDot`, Settings
   has `settingsDot`, which pulses while a model downloads and shows
-  nothing else, so work on a page is seen from any page. A
+  nothing else, and Sources pulses while a collection and the work
+  after it run, since Collect is on Sources alone, so work on a page is seen from any page. A
   failed download is said on the Settings page alone, which clears it
   when another model is chosen.
 

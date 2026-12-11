@@ -114,6 +114,30 @@ func TestTitle(t *testing.T) {
 	}
 }
 
+// Each source's name in Sources opens its page on the web: the account,
+// the repository or what is read of it, the channel, the site of a feed,
+// the forum, and nothing for a search.
+func TestEachSourceHasItsPageOnTheWeb(t *testing.T) {
+	for _, c := range []struct {
+		src  store.Source
+		want string
+	}{
+		{store.Source{Kind: store.KindX, Address: "@example_client"}, "https://x.com/example_client"},
+		{store.Source{Kind: store.KindGitHub, Address: "https://github.com/ethereum/go-ethereum"}, "https://github.com/ethereum/go-ethereum"},
+		{store.Source{Kind: store.KindGitHub, Address: "https://github.com/ethereum/pm/issues"}, "https://github.com/ethereum/pm/issues"},
+		{store.Source{Kind: store.KindFarcaster, Address: "/ethereum"}, "https://farcaster.xyz/~/channel/ethereum"},
+		{store.Source{Kind: store.KindFarcaster, Address: "@vitalik.eth"}, "https://farcaster.xyz/vitalik.eth"},
+		{store.Source{Kind: store.KindFeed, Address: "https://blog.ethereum.org/en/feed.xml"}, "https://blog.ethereum.org/en"},
+		{store.Source{Kind: store.KindForum, Address: "https://ethresear.ch"}, "https://ethresear.ch"},
+		{store.Source{Kind: store.KindExa, Address: "search: blob fees"}, ""},
+		{store.Source{Kind: store.KindFeed, Address: "javascript:alert(1)"}, ""},
+	} {
+		if got := kinds.Page(c.src); got != c.want {
+			t.Errorf("%+v opens %q, want %q", c.src, got, c.want)
+		}
+	}
+}
+
 // The starting sources are added once, each as Sources would add it when
 // typed, and one removed does not come back.
 func TestTheStartingSourcesAreAddedOnce(t *testing.T) {

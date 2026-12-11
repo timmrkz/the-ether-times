@@ -508,7 +508,9 @@ func splitTop(s string) []string {
 // answer through encoding/json/v2, which can write a nil list as [], was
 // measured, and it marshalled each answer about 50 % slower.
 var filledWhereBuilt = map[string]bool{
+	"browser.Browser.profiles":   true,
 	"main.Dictation.said":        true,
+	"main.LinksWhere.browsers":   true,
 	"main.ModelsState.downloads": true,
 	"main.ModelsState.language":  true,
 	"main.ModelsState.speech":    true,
@@ -520,6 +522,11 @@ var filledWhereBuilt = map[string]bool{
 	"review.Today.left_out":      true,
 	"review.Story.items":         true,
 	"review.Story.earlier":       true,
+	"review.Story.cards":         true,
+	"review.Story.checks":        true,
+	"review.Preview.findings":    true,
+	"review.Past.headlines":      true,
+	"review.Past.acts":           true,
 	"stories.Agreement.lenses":   true,
 }
 

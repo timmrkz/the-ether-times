@@ -55,12 +55,17 @@ Building the interface needs Node.js, `brew install node` on a Mac and
 
 ## 5. The keys
 
-The app reads X, Exa, Farcaster through Neynar, GitHub and Paragraph with
-a key each. They go into Settings, which keeps each in a file of its own
+The app reads X, Exa, Farcaster through Neynar and GitHub, and publishes
+through Kit, with a key each. They go into Settings, which keeps each in a file of its own
 in the app's folder, readable only by you. A variable of the environment
 stands in for a key while none is saved, `ETHERTIMES_GITHUB_TOKEN` for
 GitHub, and the other names are in `internal/keys/keys.go`. Settings says
 where each key is made.
+
+Kit takes a V4 API key, made in Kit under Settings, Developer. The test
+email goes to the subscribers with the tag Settings names, Test unless
+it is changed, so tag your own address with it in Kit once, and only
+that address. Kit has no test email of its own to send.
 
 ## 6. Before the first build
 

@@ -35,6 +35,10 @@ type Review struct {
 	books map[string]*book
 	// past is the acts of the briefs before the one Today shows.
 	past *history
+	// typing is what a story, or the brief for "", was before the
+	// wording now being typed into it, by brief/story, logged with the
+	// wording once it is done, see Edit.
+	typing map[string]mark
 }
 
 // book is the acts of one brief done, oldest first, and undone, the
@@ -73,6 +77,25 @@ type mark struct {
 	State *string `json:"state,omitempty"`
 	At    *int    `json:"at,omitempty"`
 	Note  *string `json:"note,omitempty"`
+	// The drafts: the round shown, the draft picked, whether Tim's own
+	// wording goes in instead, and his wording.
+	Round  *int      `json:"round,omitempty"`
+	Picked *int      `json:"picked,omitempty"`
+	Mine   *bool     `json:"mine,omitempty"`
+	Edit   *editMark `json:"edit,omitempty"`
+	// The brief's own title and opening line as Tim typed them, for an
+	// act on the brief as a whole.
+	Title *string `json:"title,omitempty"`
+	// Main is the item the headline links to, chosen by hand, "" for
+	// the one brief.Main picks.
+	Main *string `json:"main,omitempty"`
+}
+
+// editMark is Tim's own wording of a story, D, nil for none, and the
+// draft it started from, Of.
+type editMark struct {
+	D  *store.Draft `json:"d"`
+	Of *int         `json:"of,omitempty"`
 }
 
 // proposed is what the app proposed of a story at the moment of an act:
@@ -84,6 +107,9 @@ type proposed struct {
 	Votes       int    `json:"votes"`
 	Simulations int    `json:"simulations"`
 	Score       int    `json:"score,omitempty"`
+	// Draft is the model's draft that was picked when Tim worded a story
+	// by hand, what his own wording took the place of.
+	Draft *store.Draft `json:"draft,omitempty"`
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -101,17 +127,41 @@ func story(b *store.Brief, id string) (*store.Story, error) {
 	return nil, fmt.Errorf("%s: %w", id, ErrNoStory)
 }
 
-// apply puts m on the story id of b.
+// apply puts m on the story id of b, or on the brief itself for "".
 func apply(b *store.Brief, id string, m mark) error {
+	if id == "" {
+		if m.Note != nil {
+			b.Note = *m.Note
+		}
+		if m.Title != nil {
+			b.Title = *m.Title
+		}
+		return nil
+	}
 	s, err := story(b, id)
 	if err != nil {
 		return err
+	}
+	if m.Round != nil {
+		s.Round = *m.Round
+	}
+	if m.Picked != nil {
+		s.Picked = *m.Picked
+	}
+	if m.Mine != nil {
+		s.Mine = *m.Mine
+	}
+	if m.Edit != nil {
+		s.HandEdit, s.EditOf = m.Edit.D, m.Edit.Of
 	}
 	if m.State != nil {
 		s.State = *m.State
 	}
 	if m.Note != nil {
 		s.Note = *m.Note
+	}
+	if m.Main != nil {
+		s.Main = *m.Main
 	}
 	if m.At != nil {
 		b.Order = slices.DeleteFunc(b.Order, func(o string) bool { return o == id })
@@ -127,7 +177,7 @@ func apply(b *store.Brief, id string, m mark) error {
 // changed, before and after, and logs it as act, which change may name
 // otherwise. A change that changes
 // nothing is not logged.
-func (r *Review) act(brief, id string, act *string, change func(b *store.Brief, s *store.Story) (before, after mark, err error)) error {
+func (r *Review) act(brief, id string, act *string, change func(b *store.Brief, s *store.Story) (before, after mark, err error), asked ...string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var before, after mark
@@ -153,12 +203,16 @@ func (r *Review) act(brief, id string, act *string, change func(b *store.Brief, 
 	if err != nil || !changed {
 		return err
 	}
-	// A note kept and not logged yet goes into the log before the act, so
-	// the act is the last line and Undo takes back the act, not the note.
+	// A note or a wording kept and not logged yet goes into the log
+	// before the act, so the act is the last line and Undo takes back the
+	// act, not the note.
 	if err := r.noteDone(brief, id, note, prop); err != nil {
 		return err
 	}
-	return r.log(store.Decision{Act: *act, Brief: brief, Story: id}, prop, before, after)
+	if err := r.typed(brief, id, prop); err != nil {
+		return err
+	}
+	return r.log(store.Decision{Act: *act, Brief: brief, Story: id, Note: strings.Join(asked, " ")}, prop, before, after)
 }
 
 func (r *Review) log(d store.Decision, prop proposed, before, after mark) error {
@@ -196,7 +250,7 @@ func simulations(b *store.Brief) int {
 	return n
 }
 
-// Accept takes the story into the brief, at the end of its section. A
+// Accept marks the story done, in the brief, where its rank puts it. A
 // story pulled in from Left out is logged as a pull in, since the source
 // behind a missed story counts double.
 func (r *Review) Accept(brief, id string) error {
@@ -212,6 +266,76 @@ func (r *Review) Accept(brief, id string) error {
 	})
 }
 
+// TakeIn takes the story into the brief, not done, as a drop on Brief's
+// tab and A do. Done stays Tim's own mark that the work on a story is
+// done, so a story just taken in is not done until he says so. A story
+// in the brief already stays as it is, and one taken in from Rejected or
+// Left out is logged as a pull in, since the source behind a missed
+// story counts double.
+func (r *Review) TakeIn(brief, id string) error {
+	act := store.ActTakeIn
+	return r.act(brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
+		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
+		if stories.InBrief(*s) {
+			return before, before, nil
+		}
+		if group(*s) == GroupLeftOut {
+			act = store.ActPullIn
+		}
+		s.State = store.StateBrief
+		stories.Order(b)
+		return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil
+	})
+}
+
+// Undecide puts the story in Undecided, out of the brief, as a drag onto
+// Undecided's tab does, whatever the votes say of it.
+func (r *Review) Undecide(brief, id string) error {
+	return r.settle(brief, id, store.ActUndecide, store.StateUndecided)
+}
+
+// Reopen takes back what was decided of the story, a Done or a Reject
+// pressed again: it goes where the votes put it. Done pressed again
+// leaves the story in the brief, not done: the votes keep it there, or
+// else it stays there by hand. Done had sent it to Undecided or Rejected
+// when the user had taken it in from there, so the space bar seemed to
+// throw stories out of the brief, report of 11 December 2026, 17:14.
+func (r *Review) Reopen(brief, id string) error {
+	act := store.ActReopen
+	return r.act(brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
+		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
+		s.State = ""
+		if before.State != nil && (*before.State == store.StateAccept || *before.State == store.StateBrief) && !stories.InBrief(*s) {
+			s.State = store.StateBrief
+		}
+		stories.Order(b)
+		return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil
+	})
+}
+
+// settle gives the story the state, logged as act.
+func (r *Review) settle(brief, id, act, state string) error {
+	return r.act(brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
+		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
+		s.State = state
+		stories.Order(b)
+		return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil
+	})
+}
+
+// SetMain chooses the item the story's headline links to, one of its
+// own items on the web.
+func (r *Review) SetMain(brief, id, item string) error {
+	return r.act(brief, id, ptr(store.ActMain), func(b *store.Brief, s *store.Story) (mark, mark, error) {
+		if !slices.Contains(s.Items, item) {
+			return mark{}, mark{}, fmt.Errorf("%s is not an item of this story", item)
+		}
+		before := mark{Main: ptr(s.Main)}
+		s.Main = item
+		return before, mark{Main: ptr(s.Main)}, nil
+	})
+}
+
 // Reject leaves the story out of the brief.
 func (r *Review) Reject(brief, id string) error {
 	return r.act(brief, id, ptr(store.ActReject), func(b *store.Brief, s *store.Story) (mark, mark, error) {
@@ -222,9 +346,8 @@ func (r *Review) Reject(brief, id string) error {
 	})
 }
 
-// Move moves a story of the brief up, by -1, or down, by 1, past the next
-// story of its own section, since the brief runs its sections in order.
-// A story at the edge of its section stays.
+// Move moves a story of the brief up, by -1, or down, by 1, past the
+// next story. A story at the edge of the brief stays.
 func (r *Review) Move(brief, id string, by int) error {
 	if by != -1 && by != 1 {
 		return fmt.Errorf("a story moves by one, not %d", by)
@@ -240,10 +363,6 @@ func (r *Review) Move(brief, id string, by int) error {
 		at := slices.Index(shown, id)
 		next := at + by
 		if next < 0 || next >= len(shown) {
-			return mark{At: ptr(from)}, mark{At: ptr(from)}, nil
-		}
-		other, _ := story(b, shown[next])
-		if other.Section != s.Section {
 			return mark{At: ptr(from)}, mark{At: ptr(from)}, nil
 		}
 		to := place(b, shown[next])
@@ -280,6 +399,10 @@ func (r *Review) Note(brief, id, text string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+		if id == "" {
+			b.Note = text
+			return nil
+		}
 		s, err := story(b, id)
 		if err != nil {
 			return err
@@ -298,6 +421,9 @@ func (r *Review) NoteDone(brief, id string) error {
 	b, err := r.Store.Brief(brief)
 	if err != nil {
 		return err
+	}
+	if id == "" {
+		return r.noteDone(brief, "", b.Note, proposed{})
 	}
 	s, err := story(&b, id)
 	if err != nil {
@@ -336,7 +462,8 @@ func noteLogged(done []store.Decision, id string) string {
 // isAct says the line is an act of the review, which Undo takes back.
 func isAct(act string) bool {
 	switch act {
-	case store.ActAccept, store.ActReject, store.ActPullIn, store.ActMove, store.ActNote:
+	case store.ActAccept, store.ActReject, store.ActPullIn, store.ActTakeIn, store.ActUndecide, store.ActReopen, store.ActMain,
+		store.ActMove, store.ActNote, store.ActVariant, store.ActHandEdit, store.ActRedraft:
 		return true
 	}
 	return false
@@ -425,6 +552,24 @@ func (r *Review) Steps(brief string) (undo, redo bool, err error) {
 		return false, false, err
 	}
 	return len(bk.done) > 0, len(bk.undone) > 0, nil
+}
+
+// rejected is when each story of brief was last left out by hand, by the
+// number of its line, for Rejected to list the latest first.
+func (r *Review) rejected(brief string) (map[string]int64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	bk, err := r.bookOf(brief)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]int64{}
+	for _, d := range bk.done {
+		if d.Act == store.ActReject && d.Story != "" {
+			out[d.Story] = d.Seq
+		}
+	}
+	return out, nil
 }
 
 // history is the acts done in every brief but one, by story, read from

@@ -68,6 +68,20 @@ export function escapeLetsGo(e: KeyboardEvent) {
   said(`keys: Escape let go of ${field.getAttribute("aria-label") || field.id || field.tagName.toLowerCase()}`);
 }
 
+// Escape in a search field with words in it empties it and keeps the
+// keyboard there, and the next Escape, on an empty field, lets go of it
+// through escapeLetsGo, the way a search field on the Mac does, as Tim
+// asked on 11 December 2026. The field hears it as typed, so what reads
+// it, a list it narrows, follows.
+export function escapeEmpties(e: KeyboardEvent) {
+  const field = e.currentTarget as HTMLInputElement | null;
+  if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || !field?.value) return;
+  e.preventDefault();
+  field.value = "";
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  said(`keys: Escape emptied ${field.getAttribute("aria-label") || field.id || "a search"}`);
+}
+
 // A key that moves the focus shows where it went. Where macOS would not
 // move it, Tab to a button or an arrow along a row of them, the page moves
 // it itself, and WebKit draws no ring on a focus a script moved when the
@@ -77,4 +91,11 @@ export function escapeLetsGo(e: KeyboardEvent) {
 // the move asks for the ring and does not leave it to the engine's guess.
 export function keyFocus(to: HTMLElement) {
   to.focus({ focusVisible: true });
+}
+
+// The slash puts the keyboard in the page's search, as it does in Mail's
+// and GitHub's, Tim asked for it on Today and Sources, 11 December 2026.
+// Shift is let through, since a German keyboard gives the slash with it.
+export function findKey(event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey" | "repeat">): boolean {
+  return event.key === "/" && pressedAlone(event, true);
 }

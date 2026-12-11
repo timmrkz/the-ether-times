@@ -1,6 +1,7 @@
 // The walk of Today against the real Go side, through the bridge in
 // cmd/ethertimes-app/bridge_test.go: a collection, then every key of the
-// spec's Keys on Today and every act taken back and done again, with Z,
+// spec's Keys on Today, the drafts' V, E and R among them, and every act
+// taken back and done again, with Z,
 // Shift Z and Undo and Redo in the Edit menu, checked by what the page
 // shows after each. See The walks in docs/TESTING.md.
 //
@@ -28,28 +29,26 @@ const say = (what) => {
   console.log(`walk: ${what}`);
 };
 
-// What Today shows: the headlines of a group, without the rows gone, the
-// story open in the pane, and how far the calls are answered.
-const group = (name) =>
-  page.evaluate((name) => [...document.querySelectorAll(`.today .group.${name} .row .headline`)].map((h) => h.textContent), name);
+// What Today shows: the headlines of the list under the tab chosen, the
+// story open in the pane, how many each tab counts, and how far the calls
+// are answered.
+const shownRows = () => page.evaluate(() => [...document.querySelectorAll(".today .rows .row .headline")].map((h) => h.textContent));
 const until = (fn, arg) => page.waitForFunction(fn, arg);
 const settled = () => page.evaluate(() => window.__settled());
 const open = () => page.evaluate(() => document.querySelector(".pane .headline")?.textContent ?? null);
 const openIs = (headline) => until((h) => document.querySelector(".pane .headline")?.textContent === h, headline);
-const briefIs = (order) =>
-  until(
-    (order) => [...document.querySelectorAll(".today .group.brief .row .headline")].map((h) => h.textContent).join("|") === order.join("|"),
-    order,
-  );
-const countIs = (name, n) =>
-  until(
-    ([name, n]) => {
-      const head = [...document.querySelectorAll(".today h3.head")].find((h) => h.textContent.trim().toLowerCase().startsWith(name));
-      return Number(head?.querySelector(".count")?.textContent) === n;
-    },
-    [name, n],
-  );
-const leftOutIs = (n) => until((n) => Number(document.querySelector(".today .fold .count")?.textContent) === n, n);
+const onTab = (name) => until((name) => document.querySelector(`.today .tabs [data-tab="${name}"]`)?.getAttribute("aria-pressed") === "true", name);
+async function tab(name) {
+  await page.locator(`.today .tabs [data-tab="${name}"]`).click();
+  await onTab(name);
+}
+const listIs = (order) =>
+  until((order) => [...document.querySelectorAll(".today .rows .row .headline")].map((h) => h.textContent).join("|") === order.join("|"), order);
+async function briefIs(order) {
+  await onTab("brief");
+  await listIs(order);
+}
+const countIs = (name, n) => until(([name, n]) => Number(document.querySelector(`.today .tabs [data-tab="${name}"] .count`)?.textContent) === n, [name, n]);
 async function press(key) {
   await page.keyboard.press(key);
   await settled();
@@ -57,6 +56,17 @@ async function press(key) {
 const menu = async (what) => {
   await page.evaluate((what) => fetch(`/menu/${what}`, { method: "POST" }), what);
 };
+// Collect is on Sources alone: the walk goes there through the sidebar,
+// presses it, and comes back to Today.
+async function collect() {
+  await page.mouse.move(4, 120);
+  await page.getByRole("button", { name: "Sources", exact: true }).click();
+  await page.getByRole("button", { name: "Collect", exact: true }).click();
+  await page.mouse.move(4, 120);
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await page.mouse.move(700, 300);
+}
+
 function expect(ok, what) {
   if (!ok) throw new Error(what);
 }
@@ -66,31 +76,89 @@ try {
   await page.goto(url);
   await page.evaluate(() => window.__listening);
 
-  say("Collect reads the source, and the stories are grouped, judged and simulated");
-  await page.getByRole("button", { name: "Collect" }).click();
-  await countIs("in the brief", 3);
+  say("The search on Sources shows the keyboard in it with one frame, the field's own, and no ring inside");
+  await page.mouse.move(4, 120);
+  await page.getByRole("button", { name: "Sources", exact: true }).click();
+  await page.mouse.move(700, 300);
+  await page.getByLabel("Search sources").focus();
+  const rings = await page.evaluate(() => {
+    const input = document.querySelector('[aria-label="Search sources"]');
+    return { input: getComputedStyle(input).boxShadow, outline: getComputedStyle(input).outlineStyle, frame: getComputedStyle(input.closest("label")).boxShadow };
+  });
+  expect(rings.input === "none" && rings.outline === "none" && rings.frame !== "none", `the search shows ${JSON.stringify(rings)}`);
+
+  say("The slash puts the keyboard in the search on Sources, Escape empties it, and the next Escape lets go of it");
+  const search = page.getByLabel("Search sources");
+  await page.keyboard.press("Escape");
+  await until(() => document.activeElement?.getAttribute("aria-label") !== "Search sources");
+  await page.keyboard.press("/");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Search sources");
+  await search.fill("feed");
+  await search.selectText();
+  expect(
+    await page.evaluate(() => getComputedStyle(document.querySelector('[aria-label="Search sources"]')).boxShadow === "none"),
+    "the search shows a ring inside while its words are selected",
+  );
+  await page.keyboard.press("Escape");
+  expect(
+    await page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "Search sources" && document.activeElement.value === ""),
+    "the first Escape did not empty the search and keep the keyboard in it",
+  );
+  await page.keyboard.press("Escape");
+  expect(
+    await page.evaluate(() => document.activeElement?.getAttribute("aria-label") !== "Search sources"),
+    "the second Escape did not let go of the search",
+  );
+
+  say("A source's name on Sources is a link that opens its page in the browser");
+  await page.locator(".name .link", { hasText: "example.org" }).first().click();
+  await until(() => window.__calls.some((c) => c.name === "OpenSource"));
+
+  say("Collect, on Sources, reads the source, and the stories are grouped, judged and simulated");
+  await collect();
+  await countIs("brief", 3);
   await countIs("undecided", 2);
-  await leftOutIs(1);
-  const first = await group("brief");
+  await countIs("left out", 1);
+  await onTab("brief");
+  // The stories in the brief are drafted after the simulations. Their
+  // rows show no number, no section and no reading time, and a dashed
+  // ring until they are done.
+  await until(() => document.querySelectorAll('.today .rows .row[data-drafted="true"]').length === 3);
+  const first = await shownRows();
   expect(first.length === 3, `the brief has ${first}`);
+  expect(
+    await page.evaluate(() => document.querySelectorAll(".today .rows .row .mark .ring").length === 3 && !document.querySelector(".today .rows .num, .today .rows .secs")),
+    "the rows of the brief show more than a dashed ring each",
+  );
+
+  say("With no story open the list stands in the middle, and fills its side when one opens, its head level with the story's");
+  const lane = () => page.evaluate(() => {
+    const r = document.querySelector(".today .rows .lane").getBoundingClientRect();
+    const l = document.querySelector(".today .list").getBoundingClientRect();
+    return { left: Math.round(r.left - l.left), right: Math.round(l.right - r.right), width: Math.round(r.width) };
+  });
+  const middle = await lane();
+  expect(Math.abs(middle.left - middle.right) <= 1 && middle.left > 0, `the list stands at ${JSON.stringify(middle)}`);
 
   say("J opens the first story, J the next, K the one before");
   await press("j");
   await openIs(first[0]);
+  const side = await lane();
+  expect(side.left === 0 && side.right === 0, `beside the story the list stands at ${JSON.stringify(side)}`);
+  const heads = await page.evaluate(() => [".today .list .bar", ".pane .head"].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().bottom)));
+  expect(heads[0] === heads[1], `the head of the list ends at ${heads[0]} px and the story's at ${heads[1]} px`);
   await press("j");
   await openIs(first[1]);
   await press("k");
   await openIs(first[0]);
 
-  say("D moves the story down in its section, Z takes it back, Shift Z does it again");
-  const protocol = first.filter((h) => !h.startsWith("Rollup"));
-  expect(protocol.length === 2 && protocol[0] === first[0], `the protocol stories run ${first}`);
+  say("D moves the story down, Z takes it back, Shift Z does it again");
   await press("d");
-  await briefIs([protocol[1], protocol[0], ...first.slice(2)]);
+  await briefIs([first[1], first[0], first[2]]);
   await press("z");
   await briefIs(first);
   await press("Shift+Z");
-  await briefIs([protocol[1], protocol[0], ...first.slice(2)]);
+  await briefIs([first[1], first[0], first[2]]);
   await press("z");
   await briefIs(first);
 
@@ -98,76 +166,184 @@ try {
   await press("j");
   await openIs(first[1]);
   await press("u");
-  await briefIs([first[1], first[0], ...first.slice(2)]);
+  await briefIs([first[1], first[0], first[2]]);
   await menu("undo");
   await briefIs(first);
   await menu("redo");
-  await briefIs([first[1], first[0], ...first.slice(2)]);
+  await briefIs([first[1], first[0], first[2]]);
   await menu("undo");
   await briefIs(first);
 
-  say("X leaves the story out: its row says so in its place, and Z brings it back");
+  say("X rejects the story: it goes at once to the top of Rejected, no card in its place, and Z brings it back");
   await press("k");
   await openIs(first[0]);
   await press("x");
-  await countIs("in the brief", 2);
-  await leftOutIs(2);
-  await until(() => document.querySelector(".today .group.brief .gone")?.textContent.includes("Left out"));
+  await countIs("brief", 2);
+  await countIs("left out", 2);
+  expect(await page.evaluate(() => !document.querySelector(".today .gone")), "a card stands where the rejected story was");
   await openIs(first[1]);
+  await tab("left out");
+  await until((h) => document.querySelector(".today .rows .row .headline")?.textContent === h, first[0]);
+  await until(() => document.querySelector(".today .rows .row .meta")?.textContent === "Rejected by you");
+  await tab("brief");
   await press("z");
-  await countIs("in the brief", 3);
-  await leftOutIs(1);
-  await until(() => !document.querySelector(".today .group.brief .gone"));
+  await countIs("brief", 3);
+  await countIs("left out", 1);
   await press("Shift+Z");
-  await countIs("in the brief", 2);
+  await countIs("brief", 2);
   await press("z");
   await briefIs(first);
 
-  say("A takes a close call into the brief, and Z takes it back to Undecided");
-  const close = await group("undecided");
+  say("Done takes a close call into the brief, with its check, and Z takes it back to Undecided");
+  await tab("undecided");
+  const close = await shownRows();
   expect(close.length === 2, `the close calls are ${close}`);
   await page.locator(".today .row", { hasText: close[0] }).click();
   await openIs(close[0]);
-  await press("a");
-  await countIs("in the brief", 4);
+  await page.locator(".pane .head button", { hasText: "Done" }).click();
+  await countIs("brief", 4);
   await countIs("undecided", 1);
-  await until(() => [...document.querySelectorAll(".today .gone")].some((g) => g.textContent.includes("In the brief")));
+  await tab("brief");
+  // Its row shows its draft's headline, so the check is found by itself:
+  // the one story done.
+  await until(() => document.querySelectorAll(".today .rows .row .mark.done").length === 1);
+
+  say("The space bar on it takes its Done back, and it stays in the brief, not done");
+  await page.locator(".today .rows .row:has(.mark.done)").click();
+  await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "true");
+  await press(" ");
+  await until(() => document.querySelectorAll(".today .rows .row .mark.done").length === 0);
+  await countIs("brief", 4);
+  await countIs("undecided", 1);
   await press("z");
-  await countIs("in the brief", 3);
+  await until(() => document.querySelectorAll(".today .rows .row .mark.done").length === 1);
+  await press("z");
+  await countIs("brief", 3);
   await countIs("undecided", 2);
 
-  say("Left out unfolds, and A pulls its story in, which Z takes back");
-  await page.locator(".today .fold").click();
-  await until(() => document.querySelector(".today .fold")?.getAttribute("aria-expanded") === "true");
+  say("A pulls a rejected story in, not done, which Z takes back");
+  await tab("left out");
   await page.locator(".today .row", { hasText: "Validator" }).click();
   await openIs("Validator count passes a new high");
   await press("a");
-  await countIs("in the brief", 4);
-  await leftOutIs(0);
+  await countIs("brief", 4);
+  await countIs("left out", 0);
+  await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "false");
   await press("z");
-  await leftOutIs(1);
-  await countIs("in the brief", 3);
+  await countIs("left out", 1);
+  await countIs("brief", 3);
 
-  say("Remove and Add in the pane do what X and A do");
+  say("The pane's head reads Reject, Draft, Done, and Reject and Done stay pressed and are pressed again to take them back");
+  await tab("brief");
   await page.locator(".today .row", { hasText: first[2] }).click();
   await openIs(first[2]);
-  await page.locator(".pane button", { hasText: "Remove" }).click();
-  await countIs("in the brief", 2);
-  await press("z");
-  await countIs("in the brief", 3);
+  const named = await page.evaluate(() => [...document.querySelectorAll(".pane .head button:not(.close)")].map((b) => b.textContent.trim()));
+  expect(named.join() === "Reject,Draft,Done", `the pane's head reads ${named}`);
+  await page.locator(".pane .head button", { hasText: "Done" }).click();
+  await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "true");
+  await page.locator(".pane .head button", { hasText: "Done" }).click();
+  await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "false");
 
-  say("A story of the brief is dragged above another of its section, and Z puts it back");
-  const rows = page.locator(".today .group.brief .row");
-  const from = await rows.nth(1).boundingBox();
+  say("The space bar toggles Done as the button does, also with the keyboard still on the button");
+  await press(" ");
+  await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "true");
+  await until((h) => [...document.querySelectorAll(".today .rows .row")].some((r) => r.textContent.includes(h) && r.querySelector(".mark.done")), first[2]);
+  await press(" ");
+  await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "false");
+  await page.locator(".pane .head button", { hasText: "Reject" }).click();
+  await countIs("brief", 2);
+  await press("z");
+  await countIs("brief", 3);
+  await press("z");
+  await press("z");
+  await briefIs(first);
+
+  say("A story of the brief is dragged above another, and Z puts it back");
+  const rows = page.locator(".today .rows .row");
+  const from = await rows.nth(2).boundingBox();
   const to = await rows.nth(0).boundingBox();
   await page.mouse.move(from.x + 200, from.y + from.height / 2);
   await page.mouse.down();
   for (let y = from.y + from.height / 2; y > to.y + 4; y -= 8) await page.mouse.move(from.x + 200, y);
   await page.mouse.up();
   await settled();
-  await briefIs([first[1], first[0], ...first.slice(2)]);
+  await briefIs([first[2], first[0], first[1]]);
   await press("z");
   await briefIs(first);
+
+  say("A story dragged onto a tab moves to that list: Undecided, then Rejected, then back to Brief");
+  async function dropOn(headline, name) {
+    const box = await page.locator(".today .rows .row", { hasText: headline }).boundingBox();
+    const target = await page.locator(`.today .tabs [data-tab="${name}"]`).boundingBox();
+    await page.mouse.move(box.x + 200, box.y + box.height / 2);
+    await page.mouse.down();
+    const steps = 12;
+    for (let i = 1; i <= steps; i++) {
+      const x = box.x + 200 + ((target.x + target.width / 2 - box.x - 200) * i) / steps;
+      const y = box.y + box.height / 2 + ((target.y + target.height / 2 - box.y - box.height / 2) * i) / steps;
+      await page.mouse.move(x, y);
+    }
+    await until((name) => document.querySelector(`.today .tabs [data-tab="${name}"]`)?.classList.contains("over"), name);
+    expect(await page.evaluate(() => !!document.querySelector(".today .ghost")), "no story follows the pointer to the tab");
+    await page.mouse.up();
+    await settled();
+  }
+  await dropOn(first[1], "undecided");
+  await countIs("brief", 2);
+  await countIs("undecided", 3);
+  await tab("undecided");
+  await dropOn(first[1], "left out");
+  await countIs("undecided", 2);
+  await countIs("left out", 2);
+  await tab("left out");
+  await dropOn(first[1], "brief");
+  await countIs("brief", 3);
+  await countIs("left out", 1);
+  await tab("brief");
+  expect(
+    await page.evaluate(() => document.querySelectorAll(".today .rows .row .mark.done").length === 0),
+    "a story dropped on Brief is done, want it in the brief and not done",
+  );
+  await tab("left out");
+  await press("z");
+  await press("z");
+  await press("z");
+  await countIs("undecided", 2);
+  await tab("brief");
+  await briefIs(first);
+
+  say("The slash puts the keyboard in the search, which narrows the list, every tab counts what it holds of it, and Escape empties it");
+  const word = first[0].split(" ")[0];
+  await page.locator(".today .list .bar").click({ position: { x: 4, y: 4 } });
+  await press("/");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Search the stories");
+  await page.keyboard.type(word.toLowerCase());
+  await until((h) => [...document.querySelectorAll(".today .rows .row .headline")].every((r) => r.textContent.includes(h)), word);
+  const narrowed = await page.evaluate(() => Number(document.querySelector('.today .tabs [data-tab="brief"] .count').textContent));
+  expect(narrowed >= 1 && narrowed < 3, `the brief counts ${narrowed} of "${word}"`);
+  await page.keyboard.press("Escape");
+  await countIs("brief", 3);
+  await page.keyboard.press("Escape");
+  await until(() => document.activeElement?.getAttribute("aria-label") !== "Search the stories");
+  await briefIs(first);
+
+  say("The main source is picked from the story's sources, and Z takes it back");
+  await page.locator(".today .row", { hasText: first[0] }).click();
+  await openIs(first[0]);
+  const mains = await page.evaluate(() => document.querySelectorAll(".pane .sources .main").length);
+  if (mains === 1) {
+    const was = await page.evaluate(() => document.querySelector(".pane .sources .main button")?.textContent.trim());
+    await page.locator(".pane .sources .main button").click();
+    const other = page.locator('[role="option"]').nth(1);
+    const name = (await other.textContent()).trim();
+    await other.click();
+    await settled();
+    await until(() => window.__calls.some((c) => c.name === "SetMain"));
+    await until((was) => document.querySelector(".pane .sources .main button")?.textContent.trim() !== was, was);
+    await press("z");
+    await until((was) => document.querySelector(".pane .sources .main button")?.textContent.trim() === was, was);
+    expect(!!name, "the list of sources had no second row");
+  }
 
   say("N puts the keyboard in the note, what is typed is kept, and Z takes the note back");
   await page.locator(".today .row", { hasText: first[0] }).click();
@@ -185,10 +361,10 @@ try {
   await press("Shift+Z");
   await until(() => document.querySelector(".pane textarea")?.value === "Leads the brief.");
 
-  say("The space bar held dictates into the note, and letting go keeps what was said");
-  await page.keyboard.down(" ");
+  say("M held dictates into the note, and letting go keeps what was said");
+  await page.keyboard.down("m");
   await until(() => document.querySelector(".pane .dictate")?.getAttribute("aria-label") === "Stop");
-  await page.keyboard.up(" ");
+  await page.keyboard.up("m");
   await until(() => document.querySelector(".pane textarea")?.value.includes("Every operator has to act on it."));
   const asked = await page.evaluate(() => fetch("/outside").then((r) => r.json()));
   expect(asked.some((a) => a.startsWith("Listen")) && asked.some((a) => a.startsWith("StopListening")), `the microphone was asked ${asked}`);
@@ -211,12 +387,88 @@ try {
   await page.keyboard.press("Escape");
   await page.keyboard.press("x");
   await settled();
-  await countIs("in the brief", 2);
+  await countIs("brief", 2);
   await press("z");
-  await countIs("in the brief", 3);
+  await countIs("brief", 3);
   await page.locator(".today .row", { hasText: first[0] }).click();
   await openIs(first[0]);
   await until((kept) => document.querySelector(".pane textarea")?.value === kept + " Short.", kept);
+
+  say("V puts the next draft of a story in the brief, and Z takes it back");
+  const second = first[1];
+  await page.locator(".today .row", { hasText: second }).click();
+  await until(() => document.querySelectorAll(".pane .card").length === 2);
+  const picked = () => page.evaluate(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") ?? null);
+  expect((await picked()) === "Draft 1", `the story opens on ${await picked()}`);
+  await press("v");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 2");
+  await until(() => [...document.querySelectorAll(".today .rows .row .headline")].some((h) => h.textContent.startsWith("Also: ")));
+  await press("z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
+  await briefIs(first);
+
+  say("A click on a card picks it, and the picked card is typed into: E puts the keyboard there, and Z takes the words back");
+  await page.locator(".pane .card", { hasText: "Draft 2" }).click();
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 2");
+  await press("z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
+  await press("e");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Headline");
+  await page.keyboard.press("End");
+  await page.keyboard.type(" today");
+  await page.keyboard.press("Enter");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
+  await page.keyboard.press("Escape");
+  await until(() => window.__calls.some((c) => c.name === "EditDone"));
+  await settled();
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
+  await until((h) => document.querySelector(".pane .card.on .headline")?.textContent === h, `${second} today`);
+  await until((h) => [...document.querySelectorAll(".today .rows .row .headline")].some((r) => r.textContent === h), `${second} today`);
+
+  say("Your words take the place of the draft they were typed into, no card is added, and its switch puts the original back and yours again");
+  expect(
+    await page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => c.getAttribute("aria-label")).join() === "Yours,Draft 2"),
+    `the cards are ${await page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => c.getAttribute("aria-label")).join())}`,
+  );
+  await page.locator(".pane .card.on .swap", { hasText: "Original" }).click();
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Original");
+  await until((h) => document.querySelector(".pane .card.on .headline")?.textContent === h, second);
+  await page.locator(".pane .card.on .swap", { hasText: "Yours" }).click();
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
+  await until((h) => document.querySelector(".pane .card.on .headline")?.textContent === h, `${second} today`);
+  await press("z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Original");
+  await press("z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
+  await press("z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
+  await briefIs(first);
+  await press("Shift+Z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
+  await press("z");
+  await briefIs(first);
+
+  say("R redrafts with the note as what to change, and Z takes the redraft back");
+  await press("n");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
+  await page.keyboard.type("shorter");
+  await page.keyboard.press("Escape");
+  await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
+  await press("r");
+  await until(() => document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Shorter: "));
+  expect(await page.evaluate(() => window.__calls.some((c) => c.name === "Redraft" && c.args?.[1] === "shorter")), "Redraft was not asked with the note");
+  await press("z");
+  await until(() => !document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Shorter: "));
+  await briefIs(first);
+
+  say("A story not in the brief is drafted with R too, and its sources are links over its cards");
+  await tab("undecided");
+  await page.locator(".today .row", { hasText: "Close call: wallet" }).click();
+  await until(() => document.querySelector(".pane .sources .link")?.textContent === "example.org");
+  expect(await page.evaluate(() => !!document.querySelector(".pane h2.headline .link")), "the headline of a story with no drafts is no link");
+  await press("r");
+  await until(() => document.querySelectorAll(".pane .card").length === 2);
+  expect(await page.evaluate(() => !document.querySelector(".pane .asked")), "the redraft says what was asked over the cards");
 
   say("Escape puts the story away");
   await page.locator(".today .list").click({ position: { x: 10, y: 60 } });
@@ -233,7 +485,7 @@ try {
   // What the page showed then, so a failure in CI reads without a screen.
   const shown = await page
     .evaluate(() => ({
-      heads: [...document.querySelectorAll(".today h3.head, .today .fold")].map((h) => h.textContent.replace(/\s+/g, " ").trim()),
+      tabs: [...document.querySelectorAll(".today .tabs [data-tab]")].map((h) => `${h.textContent.replace(/\s+/g, " ").trim()}${h.getAttribute("aria-pressed") === "true" ? " (chosen)" : ""}`),
       rows: [...document.querySelectorAll(".today .row .headline, .today .gone")].map((h) => h.textContent.replace(/\s+/g, " ").trim()),
       open: document.querySelector(".pane .headline")?.textContent ?? null,
       calls: window.__calls.filter((c) => c.failed).map((c) => `${c.name}: ${c.failed}`),

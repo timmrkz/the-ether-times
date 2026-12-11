@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { StoryRow, Today } from "./api";
-import { actWords, after, day, dragged, dropBefore, gone, meta, moved, shown, snapShare, stepTo, still, todayKey, walked } from "./today";
+import { actWords, after, counts, day, dragged, drafting, dropAct, dropBefore, found, groupOf, meta, snapShare, sourceNames, stepTo, todayKey, walked } from "./today";
 
 const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryRow => ({
   id,
@@ -15,6 +15,9 @@ const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryR
   status: "",
   accepted: false,
   rejected: false,
+  seconds: 0,
+  drafted: false,
+  find: id,
 });
 
 const today = (brief: string[], undecided: string[], left: string[]): Today => ({
@@ -26,39 +29,78 @@ const today = (brief: string[], undecided: string[], left: string[]): Today => (
   undo: false,
   redo: false,
   voted: "v1",
+  seconds: 0,
+  cap: 90,
+  step: "",
+  link: "",
+  went: "",
 });
 
 const ids = (rows: StoryRow[]) => rows.map((r) => r.id);
 
 describe("Today", () => {
-  // A new vote that moves a story the user did not touch shows it going
-  // from where it stood, with no Undo, and an act, which keeps the vote,
-  // shows none of that.
-  test("a new vote shows the rows it moved going", () => {
-    const before = today(["a", "b"], ["c"], []);
-    const after = { ...today(["a", "c"], [], ["b"]), voted: "v2" };
-    expect(moved(before, after)).toEqual([
-      { row: before.in_brief[1], group: "brief", at: 1, went: "left out", act: -1 },
-      { row: before.undecided[0], group: "undecided", at: 0, went: "brief", act: -1 },
-    ]);
-    expect(moved(before, { ...after, voted: "v1" })).toEqual([]);
-    expect(moved(null, after)).toEqual([]);
-    expect(moved({ ...before, voted: "" }, after)).toEqual([]);
-  });
-
-  // J and K walk the list as it shows: the brief, the undecided, and the
-  // left out only while that group is unfolded, stopping at either end.
+  // J and K walk the list as it shows: the tab chosen, narrowed by the
+  // search, stopping at either end.
   test("J and K walk the rows shown", () => {
     const t = today(["a", "b"], ["c"], ["d"]);
-    expect(ids(walked(t, false))).toEqual(["a", "b", "c"]);
-    expect(ids(walked(t, true))).toEqual(["a", "b", "c", "d"]);
-    const rows = walked(t, false);
+    expect(ids(walked(t, "brief"))).toEqual(["a", "b"]);
+    expect(ids(walked(t, "undecided"))).toEqual(["c"]);
+    expect(ids(walked(t, "left out"))).toEqual(["d"]);
+    expect(ids(walked(t, "brief", "b"))).toEqual(["b"]);
+    const rows = walked(t, "brief");
     expect(stepTo(rows, null, 1)).toBe("a");
-    expect(stepTo(rows, null, -1)).toBe("c");
-    expect(stepTo(rows, "b", 1)).toBe("c");
-    expect(stepTo(rows, "c", 1)).toBe("c");
+    expect(stepTo(rows, null, -1)).toBe("b");
+    expect(stepTo(rows, "a", 1)).toBe("b");
+    expect(stepTo(rows, "b", 1)).toBe("b");
     expect(stepTo(rows, "a", -1)).toBe("a");
+    expect(stepTo(rows, "c", 1)).toBe("a");
     expect(stepTo([], null, 1)).toBeNull();
+  });
+
+  // The search looks in everything a story says, a word typed at a time
+  // by its letters in order, and each tab counts what it holds of it.
+  test("the search finds a story by any word it says, and the tabs count where", () => {
+    const saying = (id: string, group: StoryRow["group"], find: string) => ({ ...row(id, group), find });
+    const lido = saying("l", "undecided", "Lido v3 vaults open on mainnet · forum.lido.fi · @hasufl");
+    expect(found(lido, "")).toBe(true);
+    expect(found(lido, "lido")).toBe(true);
+    expect(found(lido, "LIDO V3")).toBe(true);
+    expect(found(lido, "valts")).toBe(true);
+    expect(found(lido, "hasu vaults")).toBe(true);
+    expect(found(lido, "rollup")).toBe(false);
+    // Letters picked from words all over the story find nothing: v from
+    // vaults, a from open, m from mainnet.
+    expect(found(lido, "vam")).toBe(false);
+    const t = today(["a"], [], ["d"]);
+    t.undecided = [lido];
+    t.left_out.push(saying("e", "left out", "Lido DAO grants round"));
+    expect(counts(t, "lido")).toEqual({ brief: 0, undecided: 1, "left out": 1 });
+    expect(counts(t, "")).toEqual({ brief: 1, undecided: 1, "left out": 2 });
+  });
+
+  // A row says the model drafts its story: one Tim asked to draft,
+  // anywhere, and one in the brief with no drafts while the work after a
+  // collection runs, never one already drafted or out of the brief then.
+  test("a row says while its story is drafted", () => {
+    const brief = row("b", "brief");
+    const done = { ...row("d", "brief"), drafted: true };
+    const close = row("c", "undecided");
+    expect(drafting(close, ["c"], false)).toBe(true);
+    expect(drafting(brief, [], true)).toBe(true);
+    expect(drafting(brief, [], false)).toBe(false);
+    expect(drafting(done, [], true)).toBe(false);
+    expect(drafting(close, [], true)).toBe(false);
+  });
+
+  // A story dropped on a tab goes to that list: Brief takes it in, not
+  // done, Undecided leaves it to be decided, Rejected rejects it, and its own
+  // tab does nothing.
+  test("a drop on a tab moves the story to that list", () => {
+    expect(dropAct("undecided", "brief")).toBe("takeIn");
+    expect(dropAct("brief", "undecided")).toBe("undecide");
+    expect(dropAct("brief", "left out")).toBe("reject");
+    expect(dropAct("left out", "brief")).toBe("takeIn");
+    expect(dropAct("brief", "brief")).toBeNull();
   });
 
   // The keys of the spec's Keys on Today, pressed alone, and Z with Shift
@@ -66,14 +108,19 @@ describe("Today", () => {
   test("knows its keys", () => {
     const key = (k: string, more: Partial<KeyboardEvent> = {}) =>
       todayKey({ key: k, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, ...more });
-    expect(["j", "k", "a", "x", "u", "d", "n", "z", "Escape"].map((k) => key(k))).toEqual([
+    expect(["j", "k", "a", " ", "x", "u", "d", "n", "e", "r", "v", "p", "z", "Escape"].map((k) => key(k))).toEqual([
       "next",
       "previous",
       "accept",
+      "done",
       "reject",
       "up",
       "down",
       "note",
+      "edit",
+      "redraft",
+      "variant",
+      "preview",
       "undo",
       "close",
     ]);
@@ -83,38 +130,28 @@ describe("Today", () => {
     expect(key("q")).toBeNull();
   });
 
-  // A story accepted out of Undecided keeps its place there for a moment,
-  // saying it went into the brief, and the list goes on to the one that
-  // took its place. Undo brings it back, and its place is its own again.
-  test("a row that leaves its group keeps its place for a moment", () => {
+  // A story that leaves its group goes at once, with no card in its
+  // place, and the pane goes on to the one that took its place.
+  test("the pane goes on to the story that took the place of one that left", () => {
     const before = today(["a"], ["c", "e", "f"], []);
     const now = today(["a", "e"], ["c", "f"], []);
-    const g = gone(before, now, "e", 1)!;
-    expect(g).toMatchObject({ group: "undecided", at: 1, went: "brief" });
-    expect(shown(now.undecided, "undecided", [g]).map((s) => (s.kind === "row" ? s.row.id : `gone ${s.gone.row.id}`))).toEqual([
-      "c",
-      "gone e",
-      "f",
-    ]);
+    expect(groupOf(before, "e")).toBe("undecided");
+    expect(groupOf(now, "e")).toBe("brief");
     expect(after(before, now, "e")).toBe("f");
     expect(after(today([], ["c", "e"], []), today(["e"], ["c"], []), "e")).toBe("c");
     expect(after(today([], ["e"], []), today(["e"], [], []), "e")).toBe("e");
-    expect(still(now, [g])).toEqual([g]);
-    expect(still(before, [g])).toEqual([]);
-    expect(gone(before, today(["a"], ["e", "c", "f"], []), "e", 2)).toBeNull();
   });
 
-  // A story dragged in the brief moves within its own section, which the
-  // brief runs in their order, and is let go of before the next of its
-  // section, or last.
-  test("a drag stays in its section", () => {
+  // A story dragged in the brief goes anywhere in it, sections or not,
+  // and is let go of before the next story, or last.
+  test("a drag moves a story anywhere in the brief", () => {
     const rows = [row("a", "brief"), row("b", "brief"), row("c", "brief"), row("s", "brief", "Security")];
     expect(ids(dragged(rows, "a", 2))).toEqual(["b", "c", "a", "s"]);
-    expect(ids(dragged(rows, "a", 3))).toEqual(["b", "c", "a", "s"]);
-    expect(ids(dragged(rows, "s", 0))).toEqual(["a", "b", "c", "s"]);
-    expect(ids(dragged(rows, "c", 0))).toEqual(["c", "a", "b", "s"]);
-    expect(dropBefore(dragged(rows, "c", 0), "c")).toBe("a");
-    expect(dropBefore(dragged(rows, "a", 2), "a")).toBe("");
+    expect(ids(dragged(rows, "a", 3))).toEqual(["b", "c", "s", "a"]);
+    expect(ids(dragged(rows, "s", 0))).toEqual(["s", "a", "b", "c"]);
+    expect(ids(dragged(rows, "c", 9))).toEqual(["a", "b", "s", "c"]);
+    expect(dropBefore(dragged(rows, "s", 0), "s")).toBe("a");
+    expect(dropBefore(dragged(rows, "a", 3), "a")).toBe("");
   });
 
   // The pane's width snaps to steps of 5 % between 30 and 50 % of the
@@ -126,27 +163,41 @@ describe("Today", () => {
     expect(snapShare(0.1)).toBe(0.3);
   });
 
-  test("says a row's section and Update, and never how many sources told it", () => {
-    expect(meta(row("a", "brief"))).toBe("Protocol");
-    expect(meta({ ...row("a", "brief", ""), sources: 1, update: true })).toBe("Update");
-    expect(meta({ ...row("a", "brief", ""), sources: 3 })).toBe("");
+  test("says Update and Rejected by you under a headline, and never the section or the sources", () => {
+    expect(meta(row("a", "brief"))).toBe("");
+    expect(meta({ ...row("a", "brief"), sources: 1, update: true })).toBe("Update");
+    expect(meta({ ...row("a", "left out"), rejected: true, update: true })).toBe("Update · Rejected by you");
   });
 });
 
 describe("Looking back", () => {
   test("names every act a story can have had in plain words", () => {
-    expect(["accept", "reject", "pull_in", "move", "note", "hand_edit"].map(actWords)).toEqual([
-      "Taken in",
-      "Left out",
-      "Pulled in from Left out",
+    expect(["accept", "take_in", "reject", "pull_in", "undecide", "reopen", "main", "move", "note", "hand_edit", "redraft"].map(actWords)).toEqual([
+      "Done",
+      "Put in the brief",
+      "Rejected",
+      "Pulled in from Rejected",
+      "Put in Undecided",
+      "Taken back",
+      "Chose the main source",
       "Moved",
       "Note",
       "Hand edit",
+      "Drafted",
     ]);
   });
 
   test("says the day of an act, and nothing for a time it cannot read", () => {
     expect(day("2026-12-09T12:00:00Z")).toBe("9 Dec");
     expect(day("not a time")).toBe("");
+  });
+});
+
+describe("sourceNames", () => {
+  const item = (source: string, author: string, url: string) => ({ id: url, main: false, source, author, url, kind: "post", at: "", title: "", text: "" });
+  test("names each source, an author where one source gave two, and a host where there is no name", () => {
+    expect(
+      sourceNames([item("ethresear.ch", "a", "https://ethresear.ch/t/1"), item("ethresear.ch", "b", "https://ethresear.ch/t/2"), item("", "", "https://www.example.org/x")]).map((s) => s.name),
+    ).toEqual(["ethresear.ch", "ethresear.ch, b", "example.org"]);
   });
 });

@@ -55,6 +55,9 @@ type Budget interface {
 	// Spend counts what the call cost, once it answered or failed, and
 	// gives back the rest of what was held. spent is never more than held.
 	Spend(held, spent int64)
+	// Once is Spend for a cost paid once and not again, like looking an
+	// account up, so the month's end is not reckoned from it.
+	Once(held, spent int64)
 }
 
 // Result is what a source gave.

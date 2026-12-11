@@ -1,38 +1,67 @@
 <script lang="ts">
-  // Today, where the daily work happens: the stories of the day in the
-  // brief, undecided and left out, and the one chosen beside them, see
-  // the spec's Today and the mockup's Today, which this draws as it is.
-  // The bar over the list holds Collect. The reading time, Preview and
-  // Publish come with the drafts and the brief.
+  // Today, where the daily work happens: the stories of the day, one list
+  // at a time under its tab, Brief, Undecided and Rejected, and the story
+  // chosen beside them. Tim chose this layout, A on the mockup, on 11
+  // December 2026: the tabs and the search in the bar with Preview and
+  // Publish, only the list of the tab chosen shown, and while a search
+  // runs each tab counts what it holds of it. With no story open the list
+  // stands in the middle of the window, as wide as it is beside a story,
+  // and moves to the side when one opens. Collect is on Sources only: the
+  // app collects as it starts, and Tim took it off Today.
   //
   // The list shows Today as the Go side tells it, see
-  // internal/review/view.go and lib/today.svelte.ts. Every act is a key
-  // or a click, saves at once and is undone with Z or Cmd+Z, see the
-  // spec's Keys on Today. A story that leaves its group by an act keeps
-  // its place there for a moment and says where it went. A story in the
-  // brief is dragged to change the order, within its section.
+  // internal/review/view.go and lib/today.svelte.ts. Every act is a key,
+  // a click or a drag, saves at once and is undone with Z or Cmd+Z, see
+  // the spec's Keys on Today. A story in the brief is dragged to change
+  // the order, and any story is dragged onto a tab to move it there.
   //
   // What a story says is data-private, so the log names a row by its
   // kind alone, see docs/LOGGING.md.
-  import Collect from "../components/Collect.svelte";
+  import BriefPreview from "../components/BriefPreview.svelte";
   import Empty from "../components/Empty.svelte";
-  import Removed from "../components/Removed.svelte";
+  import Publish from "../components/Publish.svelte";
+  import SearchField from "../components/SearchField.svelte";
   import Story from "../components/Story.svelte";
-  import { newsShows } from "../lib/removed";
-  import { workspaceKey } from "../lib/keys";
-  import { dragged, dropBefore, LEAST, meta, MOST, shown, snapShare, STEP, stepTo, todayKey, walked, wentTo, type Group } from "../lib/today";
+  import Tabs from "../components/Tabs.svelte";
+  import { collecting } from "../lib/collecting.svelte";
+  import { findKey, workspaceKey } from "../lib/keys";
+  import { counts, dragged, drafting, dropAct, dropBefore, LEAST, meta, MOST, rowOf, snapShare, STEP, stepTo, TABS, todayKey, walked, type Group } from "../lib/today";
   import { today } from "../lib/today.svelte";
   import type { StoryRow } from "../lib/api";
 
   let page = $state<HTMLElement>();
   let pane = $state<ReturnType<typeof Story>>();
+  let search = $state<HTMLInputElement>();
 
   const t = $derived(today.now);
-  const empty = $derived(!!t && t.in_brief.length + t.undecided.length + t.left_out.length === 0 && today.gone.length === 0);
+  const empty = $derived(!!t && t.in_brief.length + t.undecided.length + t.left_out.length === 0);
+  const held = $derived(counts(t, today.query));
+  const tabs = $derived(
+    TABS.map(([value, label]) => ({
+      value,
+      label,
+      count: held[value],
+      title: today.query ? `${held[value]} of what you searched for is under ${label}` : undefined,
+    })),
+  );
 
-  // The rows of the brief, in the order a drag shows them while it lasts.
-  let drag = $state<{ id: string; y: number; to: number; moved: boolean; row: HTMLElement } | null>(null);
-  const brief = $derived(drag?.moved && t ? dragged(t.in_brief, drag.id, drag.to) : (t?.in_brief ?? []));
+  // A story dragged: from its tab, where the pointer went, and the tab it
+  // is over, if any. In the brief, with no search, the rows make room for
+  // it as the pointer passes them.
+  type Drag = { id: string; from: Group; x: number; y: number; to: number; moved: boolean; row: HTMLElement; over: Group | null };
+  let drag = $state<Drag | null>(null);
+  const sorting = $derived(!!drag?.moved && drag.from === "brief" && !drag.over && !today.query);
+  // The rows of the tab chosen that answer the search, in the order a
+  // drag shows them while it lasts.
+  const shown = $derived.by(() => {
+    const rows = walked(t, today.tab, today.query);
+    return sorting && drag ? dragged(rows, drag.id, drag.to) : rows;
+  });
+  const dragging = $derived(drag?.moved ? rowOf(t, drag.id) : undefined);
+
+  // A story the language model drafts now, whose row's mark says so,
+  // see lib/today.ts.
+  const working = (row: StoryRow) => drafting(row, today.redrafting, !!collecting.now?.running);
 
   function choose(row: StoryRow) {
     if (justDragged) return;
@@ -40,19 +69,36 @@
   }
 
   // The keys of Today, when the keyboard is the workspace's, see
-  // lib/keys.ts. The space bar held dictates into the story's note.
+  // lib/keys.ts. M held dictates into the story's note, and the space bar
+  // marks it done.
   let talking = false;
+  const isTalkKey = (e: KeyboardEvent) => e.key.toLowerCase() === "m" && !e.metaKey && !e.ctrlKey && !e.altKey;
   function key(e: KeyboardEvent) {
-    if (talking && e.key === " ") {
+    if (talking && isTalkKey(e)) {
       e.preventDefault();
+      return;
+    }
+    // Cmd+F puts the keyboard in the search, as it does in every app on
+    // the Mac, and so does the slash, below.
+    if (e.key === "f" && e.metaKey && !e.shiftKey && !e.altKey && !e.ctrlKey && t?.brief) {
+      e.preventDefault();
+      search?.focus();
+      search?.select();
       return;
     }
     // A key in a field is the field's, Escape too, which lets go of it
     // and does not put the story away, see escapeLetsGo.
     const on = e.target as HTMLElement | null;
-    if (on?.tagName === "TEXTAREA" || on?.tagName === "INPUT") return;
+    if (on?.tagName === "TEXTAREA" || on?.tagName === "INPUT" || on?.isContentEditable) return;
     if (!workspaceKey(e, page, true)) return;
-    if (e.key === " " && today.open && !e.shiftKey) {
+    // The slash puts the keyboard in the search, see findKey.
+    if (findKey(e) && t?.brief) {
+      e.preventDefault();
+      search?.focus();
+      search?.select();
+      return;
+    }
+    if (isTalkKey(e) && !e.shiftKey && today.open && !today.previewing) {
       e.preventDefault();
       talking = true;
       pane?.talk(true);
@@ -64,33 +110,62 @@
     switch (k) {
       case "next":
       case "previous": {
-        const to = stepTo(walked(t, today.leftOpen), id, k === "next" ? 1 : -1);
+        const to = stepTo(shown, id, k === "next" ? 1 : -1);
         if (to) show(to);
         break;
       }
+      case "done": {
+        const row = rowOf(t, id);
+        if (!id || !row || today.previewing) return;
+        // A button with the keyboard on it would take the space bar too,
+        // as a click as it comes up, and press itself after Done.
+        if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
+        void today.act(row.accepted ? "reopen" : "accept", id);
+        break;
+      }
       case "accept":
+        // A takes the story into the brief, not done: Done is the space bar's.
+        if (id) void today.act("takeIn", id);
+        break;
       case "reject":
       case "up":
       case "down":
         if (id) void today.act(k, id);
         break;
       case "note":
-        if (!id) return;
+        if (!id || today.previewing) return;
         pane?.focusNote();
+        break;
+      case "edit":
+        if (!id || today.previewing) return;
+        pane?.edit();
+        break;
+      case "redraft":
+        if (!id || today.previewing) return;
+        pane?.redraft();
+        break;
+      case "variant":
+        if (!id || today.previewing || !rowOf(t, id)?.drafted) return;
+        void today.pick(id, "next");
+        break;
+      case "preview":
+        if (!t?.brief) return;
+        today.preview(!today.previewing);
         break;
       case "undo":
       case "redo":
         void today.step(k);
         break;
       case "close":
-        if (!id) return;
-        today.close();
+        if (today.previewing) today.preview(false);
+        else if (id) today.close();
+        else return;
         break;
     }
     e.preventDefault();
   }
   function keyUp(e: KeyboardEvent) {
-    if (e.key !== " " || !talking) return;
+    if (!isTalkKey(e) || !talking) return;
     talking = false;
     e.preventDefault();
     pane?.talk(false);
@@ -102,30 +177,47 @@
     requestAnimationFrame(() => document.getElementById(`story-${id}`)?.scrollIntoView({ block: "nearest" }));
   }
 
-  // A story of the brief dragged up or down: the rows make room for it as
-  // the pointer passes them, and it is placed where it is let go of. A
-  // press that does not move is a click.
+  // A story dragged: in the brief the rows make room for it as the
+  // pointer passes them, and it is placed where it is let go of. Over a
+  // tab it goes to that list once let go of, as Tim asked, 11 December
+  // 2026: Brief takes it in, Undecided leaves it to be decided, Rejected
+  // rejects it. A press that does not move is a click.
   let justDragged = false;
   function grab(e: PointerEvent, row: StoryRow) {
     if (e.button !== 0) return;
-    drag = { id: row.id, y: e.clientY, to: brief.findIndex((r) => r.id === row.id), moved: false, row: e.currentTarget as HTMLElement };
+    drag = {
+      id: row.id,
+      from: today.tab,
+      x: e.clientX,
+      y: e.clientY,
+      to: shown.findIndex((r) => r.id === row.id),
+      moved: false,
+      row: e.currentTarget as HTMLElement,
+      over: null,
+    };
   }
   function dragMove(e: PointerEvent) {
     if (!drag) return;
-    if (!drag.moved && Math.abs(e.clientY - drag.y) < 4) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) return;
     // The row held takes the pointer, so it keeps the drag wherever the
     // pointer goes.
     if (!drag.moved) drag.row.setPointerCapture?.(e.pointerId);
     drag.moved = true;
-    // Which row the pointer is over, read from where the rows are now.
-    // Only read, never turned into a size, see CLAUDE.md.
-    const rows = [...(page?.querySelectorAll<HTMLElement>(".group.brief .row") ?? [])];
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+    // Which tab and which row the pointer is over, read from where they
+    // are now. Only read, never turned into a size, see CLAUDE.md.
+    const under = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-tab]");
+    const tab = (under?.dataset.tab as Group | undefined) ?? null;
+    drag.over = tab && dropAct(drag.from, tab) ? tab : null;
+    if (drag.from !== "brief" || drag.over || today.query) return;
+    const rows = [...(page?.querySelectorAll<HTMLElement>(".rows .row") ?? [])];
     let to = 0;
     for (const [i, r] of rows.entries()) {
       const box = r.getBoundingClientRect();
       if (e.clientY > box.top + box.height / 2) to = i + (r.dataset.id === drag.id ? 0 : 1);
     }
-    const from = brief.findIndex((r) => r.id === drag!.id);
+    const from = shown.findIndex((r) => r.id === drag!.id);
     drag.to = to > from ? to - 1 : to;
   }
   function letGo() {
@@ -134,6 +226,12 @@
     if (!d?.moved || !t) return;
     justDragged = true;
     requestAnimationFrame(() => (justDragged = false));
+    if (d.over) {
+      const act = dropAct(d.from, d.over);
+      if (act) void today.act(act, d.id);
+      return;
+    }
+    if (d.from !== "brief" || today.query) return;
     const order = dragged(t.in_brief, d.id, d.to);
     if (order.map((r) => r.id).join() === t.in_brief.map((r) => r.id).join()) return;
     void today.place(d.id, dropBefore(order, d.id));
@@ -191,86 +289,132 @@
   }
   const percent = $derived(Math.round(share * 100));
 
-  const heads: [Group, string][] = [
-    ["brief", "In the brief"],
-    ["undecided", "Undecided"],
-  ];
-  const rowsOf = (g: Group) => (g === "brief" ? brief : g === "undecided" ? (t?.undecided ?? []) : (t?.left_out ?? []));
 </script>
 
-<svelte:window onkeydown={key} onkeyup={keyUp} />
+<!-- A drag is followed on the window: the row held moves in the list as
+     the others make room, which lets go of the pointer it captured, and
+     it is let go of over a tab, outside the list. -->
+<svelte:window onkeydown={key} onkeyup={keyUp} onpointermove={dragMove} onpointerup={letGo} onpointercancel={() => (drag = null)} />
 
-<div class="today" class:sizing class:open={!!today.open} style:--share={share} bind:this={page}>
+<div class="today" class:sizing class:open={!!today.open || today.previewing} style:--share={share} bind:this={page}>
   <section class="list" aria-label="Stories">
+    <!-- The head of the list, level with the story's head beside it: the
+         search, and Preview and Publish. The tabs stand under it, as
+         Speaker Trail's People has them, Tim's example, 11 December
+         2026. -->
     <div class="bar">
-      <span class="grow"></span>
-      <Collect />
+      <div class="lane">
+        {#if t?.brief}
+          <SearchField
+            framed
+            bind:value={today.query}
+            bind:field={search}
+            aria-label="Search the stories"
+            placeholder="Search the stories, their drafts and sources"
+            title="Narrows the list to the stories that say it, in their headlines, drafts, sources or authors. Each tab counts what it holds of it. Cmd+F does the same"
+          />
+        {:else}
+          <span class="grow"></span>
+        {/if}
+        <button
+          class:on={today.previewing}
+          aria-pressed={today.previewing}
+          disabled={!t?.brief}
+          title={today.previewing ? "Close the preview of the email. P does the same" : "Show the email as it goes out, with its checks. P does the same"}
+          onclick={() => today.preview(!today.previewing)}>Preview</button
+        >
+        <Publish />
+      </div>
     </div>
-    {#if empty || !t?.brief}
-      <Empty head="No stories yet" line="The stories of the day will be here, collected from the sources, judged and ready to accept or leave out." />
+    {#if t?.brief}
+      <div class="tabs">
+        <div class="lane">
+          <Tabs {tabs} value={today.tab} onpick={(v) => (today.tab = v)} over={drag?.over ?? null} />
+        </div>
+      </div>
+    {/if}
+    {#if t?.went && !t.brief}
+      <Empty
+        head={t.step === "scheduled" ? "The brief is scheduled" : "The brief went out"}
+        line="It is on the Briefs page with its link. The stories of the next brief will be here after the next collection."
+      />
+    {:else if empty || !t?.brief}
+      <Empty head="No stories yet" line="The stories of the day will be here, collected from the sources, judged and ready to add or reject." />
+    {:else if shown.length === 0}
+      {#if today.query}
+        <Empty head="Nothing here says that" line="The tabs say how many stories under each of them do." />
+      {:else}
+        <Empty
+          head={today.tab === "brief" ? "No story in the brief yet" : today.tab === "undecided" ? "Nothing undecided" : "Nothing rejected"}
+          line={today.tab === "brief" ? "Drag a story onto Brief, or press Done on it." : "Drag a story onto this tab to move it here."}
+        />
+      {/if}
     {:else}
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="rows" data-private onpointermove={dragMove} onpointerup={letGo} onpointercancel={() => (drag = null)}>
-        {#snippet line(row: StoryRow, group: Group)}
-          <button
-            id="story-{row.id}"
-            class="item row"
-            class:on={today.open === row.id}
-            class:held={drag?.moved && drag.id === row.id}
-            data-id={row.id}
-            onclick={() => choose(row)}
-            onpointerdown={group === "brief" ? (e) => grab(e, row) : undefined}
-          >
-            <span class="num">{group === "brief" ? row.number || "" : ""}</span>
-            <span class="words">
-              <span class="headline">{row.headline}</span>
-              {#if meta(row)}<span class="meta">{meta(row)}</span>{/if}
-            </span>
-          </button>
-        {/snippet}
-        {#snippet rows(group: Group)}
-          {#each shown(rowsOf(group), group, today.gone) as s (s.kind === "row" ? s.row.id : `gone-${s.gone.act}-${s.gone.row.id}`)}
-            {#if s.kind === "row"}
-              {@render line(s.row, group)}
-            {:else}
-              <div class="gone">
-                <Removed
-                  plain
-                  what={wentTo(s.gone.went)}
-                  back={s.gone.act === today.acts}
-                  drain={newsShows}
-                  onputback={() => today.step("undo")}
-                  onend={() => today.forget(s.gone)}
-                />
-              </div>
-            {/if}
-          {/each}
-        {/snippet}
-        {#each heads as [group, name] (group)}
-          <div class="group {group}">
-            <h3 class="head">{name} <span class="count num">{rowsOf(group).length}</span></h3>
-            {@render rows(group)}
+      <div class="rows" data-private>
+        <div class="lane">
+          <div class="card">
+            {#each shown as row (row.id)}
+              {@const busy = working(row)}
+              <button
+                id="story-{row.id}"
+                class="item row"
+                class:on={today.open === row.id}
+                class:held={drag?.moved && drag.id === row.id}
+                data-id={row.id}
+                data-drafted={row.drafted}
+                onclick={() => choose(row)}
+                onpointerdown={(e) => grab(e, row)}
+              >
+                <span class="handle" aria-hidden="true">
+                  <svg width="10" height="16" viewBox="0 0 10 16"
+                    ><circle cx="3" cy="4" r="1.2" /><circle cx="7" cy="4" r="1.2" /><circle cx="3" cy="8" r="1.2" /><circle cx="7" cy="8" r="1.2" /><circle
+                      cx="3"
+                      cy="12"
+                      r="1.2"
+                    /><circle cx="7" cy="12" r="1.2" /></svg
+                  >
+                </span>
+                <span class="words">
+                  <span class="headline">{row.headline}</span>
+                  {#if meta(row)}<span class="meta">{meta(row)}</span>{/if}
+                </span>
+                {#if busy || today.tab === "brief"}
+                  <!-- Done, a green disc with a tick: Tim decided it. A
+                       dashed ring: the editors put it in and Tim has not
+                       decided yet. Its dashes running round: the language
+                       model drafts it now. -->
+                  <span
+                    class="mark"
+                    class:done={row.accepted && !busy}
+                    class:working={busy}
+                    title={busy ? "Drafting" : row.accepted ? "Done" : "In the brief, not done yet"}
+                  >
+                    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+                      {#if busy}
+                        <circle cx="9" cy="9" r="7.5" class="ring going" />
+                      {:else if row.accepted}
+                        <circle cx="9" cy="9" r="8" class="disc" /><path d="M5.2 9.3l2.4 2.4 5-5.2" class="tick" />
+                      {:else}
+                        <circle cx="9" cy="9" r="7.5" class="ring" />
+                      {/if}
+                    </svg>
+                  </span>
+                {/if}
+              </button>
+            {/each}
           </div>
-        {/each}
-        <!-- Left out, folded to one row, see the spec's Today. -->
-        <div class="group left">
-          <button
-            class="item fold"
-            aria-expanded={today.leftOpen}
-            title={today.leftOpen ? "Fold the stories left out" : "Show the stories left out, by the judge's score"}
-            onclick={() => (today.leftOpen = !today.leftOpen)}
-          >
-            <span>Left out <span class="count num">{t.left_out.length}</span></span>
-            <span class="chev" aria-hidden="true">›</span>
-          </button>
-          {#if today.leftOpen}{@render rows("left out")}{/if}
         </div>
       </div>
     {/if}
   </section>
+  {#if dragging && (drag?.from !== "brief" || drag?.over || today.query)}
+    <!-- The story dragged, raised off the list under the pointer, on its
+         way to a tab. -->
+    <div class="ghost" data-private style:translate="{Math.round(drag?.x ?? 0)}px {Math.round(drag?.y ?? 0)}px" aria-hidden="true">{dragging.headline}</div>
+  {/if}
 
-  {#if today.open}
-    <section class="pane" aria-label="Story" data-private>
+  {#if today.open || today.previewing}
+    <section class="pane" aria-label={today.previewing ? "Preview" : "Story"} data-private>
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
       <div
         class="edge"
@@ -290,9 +434,13 @@
         <span class="grip"></span>
         {#if sizing}<span class="share num">{percent} %</span>{/if}
       </div>
-      {#key today.open}
-        <Story id={today.open} bind:this={pane} />
-      {/key}
+      {#if today.previewing}
+        <BriefPreview />
+      {:else if today.open}
+        {#key today.open}
+          <Story id={today.open} bind:this={pane} />
+        {/key}
+      {/if}
     </section>
   {/if}
 </div>
@@ -313,20 +461,47 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    background: var(--ink-2);
+    background: var(--ink-0);
   }
 
-  /* The bar over the list, as the mockup draws it: 44 px, a line at its
-     foot, its controls on the right. Its controls keep --edge from the
-     app's edge on both sides, so they line up with what is under them. */
+  /* The head of the list, --head-h with no line at its foot, level with
+     the story's head beside it. Not --bar-h, which is the title bar's and
+     is what macOS gives it, 28 on Tim's Mac: the two heads stood apart. */
   .bar {
     flex: none;
-    height: 44px;
+    height: var(--head-h);
+  }
+
+  .bar .lane {
+    height: 100%;
     display: flex;
     align-items: center;
     gap: var(--gap);
+  }
+
+  /* The list, with its head and its tabs, stands in a column of its own,
+     the way Speaker Trail's People does. With no story open the column
+     is as wide as a list reads well, 1040 px, in the middle of the
+     window. Beside a story it is the whole of the room left. */
+  .lane {
+    box-sizing: border-box;
+    width: 100%;
     padding: 0 var(--edge);
-    box-shadow: inset 0 -1px var(--line);
+    margin-inline: auto;
+  }
+
+  .today:not(.open) .lane {
+    max-width: calc(1040px + 2 * var(--edge));
+  }
+
+  /* The tabs, as wide as the column, each an even share of it. */
+  .tabs {
+    flex: none;
+    padding-top: var(--under-head);
+  }
+
+  .tabs .lane {
+    display: flex;
   }
 
   .grow {
@@ -338,47 +513,30 @@
     min-height: 0;
     overflow-x: hidden;
     overflow-y: auto;
-    padding-bottom: var(--edge);
+    padding: var(--gap) 0 var(--edge);
   }
 
-  /* The head of a group, as the mockup draws it: small capitals in grey,
-     and the count beside them. */
-  .head,
-  .fold {
-    margin: 0;
-    font-size: 11px;
-    line-height: 16px;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--faint);
-  }
-
-  .head {
-    padding: 14px var(--edge) 6px;
-  }
-
-  .count {
-    font-weight: 500;
-  }
-
-  /* A story: its number in the brief, the headline in the face of the
-     headlines, and under it its section and Update, a line over each.
-     How many sources told it is in the pane, not here, as the user
-     asked, 10 December 2026. */
+  /* A story: a grip to drag it by, the headline in the face of the
+     headlines, and under it Update or Rejected by you, and whether it is
+     done or being drafted. No number and no section, as Tim asked, 11
+     December 2026. */
+  /* The stories stand on the app's one card, .card and .item in app.css,
+     the rows of Settings and Report a Problem, as Speaker Trail draws a
+     list: its height, its padding and the line between two rows. */
   .row {
-    display: flex;
-    gap: 14px;
     width: 100%;
     height: auto;
-    padding: 11px var(--edge);
-    border: 0;
+    border-inline: 0;
+    border-bottom: 0;
     border-radius: 0;
-    box-shadow: inset 0 var(--line-w) var(--line);
     background: transparent;
     text-align: left;
     color: var(--text);
     touch-action: none;
+  }
+
+  .row:first-child {
+    border-top: 0;
   }
 
   .row:hover {
@@ -392,23 +550,22 @@
   /* The story being dragged, lifted off the list while it moves. */
   .row.held {
     background: var(--ink-3);
-    box-shadow:
-      inset 0 var(--line-w) var(--line),
-      0 4px 16px var(--shade);
+    box-shadow: 0 4px 16px var(--shade);
     position: relative;
     z-index: 1;
   }
 
-  .row .num {
+  .handle {
     flex: none;
-    width: 16px;
-    padding-top: 2px;
-    color: var(--faint);
-    font-weight: 500;
-    line-height: 19px;
+    display: flex;
+    width: 12px;
+    justify-content: center;
+    fill: var(--faint);
+    cursor: grab;
   }
 
   .words {
+    flex: 1;
     display: flex;
     flex-direction: column;
     gap: 3px;
@@ -432,46 +589,76 @@
     color: var(--faint);
   }
 
-  /* A row gone from its group stands where it was, as tall as a row with
-     one line of headline, and says where it went. */
-  .gone {
-    --card-h: 61px;
-    box-shadow: inset 0 var(--line-w) var(--line);
-    padding-top: var(--line-w);
+  /* Done or not, on the right of a row of the brief, as the mockup draws
+     it: a solid disc with a tick, or a dashed ring. */
+
+  /* Done is the one colour on the row, the green of what is settled. */
+  .disc {
+    fill: var(--ok);
   }
 
-  .gone :global(.gone) {
-    padding: 0 var(--edge);
+  .tick {
+    fill: none;
+    stroke: var(--on-ink);
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 
-  /* Left out, folded to one row with a line over and under it. */
-  .fold {
-    display: flex;
-    justify-content: space-between;
-    width: 100%;
-    height: auto;
-    padding: 12px var(--edge);
-    border: 0;
-    border-radius: 0;
-    box-shadow:
-      inset 0 var(--line-w) var(--line),
-      inset 0 calc(-1 * var(--line-w)) var(--line);
-    background: transparent;
+  .ring {
+    fill: none;
+    stroke: var(--faint);
+    stroke-width: 1.3;
+    stroke-dasharray: 2.4 2;
   }
 
-  .chev {
-    display: inline-block;
-    transition: transform 120ms ease-out;
+  /* The language model drafts the story: the ring's dashes run round it,
+     forward only and evenly, as the strokes of the rule run along a
+     button, see Rule.svelte. Tim asked for it here, where the row says
+     how the story stands, 11 December 2026. The one other motion in the
+     list. */
+  .ring.going {
+    stroke: var(--text);
+    stroke-width: 1.6;
+    stroke-dasharray: 3.5 2.4;
+    transform-origin: 9px 9px;
+    animation: round 1.6s linear infinite;
   }
 
-  .fold[aria-expanded="true"] .chev {
-    transform: rotate(90deg);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .chev {
-      transition: none;
+  @keyframes round {
+    to {
+      transform: rotate(360deg);
     }
+  }
+
+  /* Under Reduce Motion the dashes stand still, darker than a ring at
+     rest, and the title says Drafting. */
+  @media (prefers-reduced-motion: reduce) {
+    .ring.going {
+      animation: none;
+    }
+  }
+
+  /* The story on its way to a tab: its headline on a raised layer under
+     the pointer, which it lets through. */
+  .ghost {
+    position: fixed;
+    z-index: 10;
+    left: 12px;
+    top: 12px;
+    max-width: 320px;
+    padding: 8px 12px;
+    border-radius: var(--radius-m);
+    background: var(--raised);
+    box-shadow: var(--float);
+    font-family: var(--serif);
+    font-size: var(--size-m);
+    font-weight: 700;
+    line-height: 18px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
   }
 
   /* The story beside the list takes its share of the room beside the
@@ -500,6 +687,7 @@
     .edge {
       display: none;
     }
+
   }
 
   /* The edge to drag, as the mockup draws it: a grip in the middle of the

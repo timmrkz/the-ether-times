@@ -20,7 +20,8 @@ into one story, judge every story with the local language model,
 simulate the editor several times with different lenses so the votes
 give a default selection and mark the close calls, draft a headline and
 a short blurb for every story picked, let the user review, and publish
-the brief on Paragraph, which emails every subscriber.
+the brief through Kit, which emails every subscriber and keeps it on its
+page of past briefs.
 
 What the product has to be:
 
@@ -459,6 +460,8 @@ messages, pull request text, code comments and chat replies.
   place for a moment, says what became of it and offers itself back, and
   only then does the list close over it. Nothing vanishes under the
   pointer. Something undoable never asks first, it shows what it did.
+  Today is the one exception, as the user asked: a story rejected goes
+  at once to the top of Rejected, and Z brings it back.
 - **An outcome stays where its work was.** How a piece of work ended is
   said where it was started and where its result would have appeared, and
   it stays there until it is acted on, after a restart too. A collection
@@ -550,9 +553,12 @@ messages, pull request text, code comments and chat replies.
   waiting they run off before what is done slides in. Everything on the
   rule only ever moves forward, never past where the work stands and
   back. Nothing pulses, shimmers or bounces, but for one mark: the dot
-  in the sidebar on a page with work running out of sight, Updates or
-  Settings, `.dot.busy` in `app.css`, whose ring widens and fades. The
-  user asked for it.
+  in the sidebar on a page with work running out of sight, Updates,
+  Settings or Sources, `.dot.busy` in `app.css`, whose ring widens and fades. The
+  user asked for it. The mark of a story on Today is the one other
+  motion they asked for: while the language model drafts the story, the
+  dashes of its ring run round, forward only, so drafts asked for on
+  several stories show where they still run.
   Work that is paused keeps what is done and
   stops moving, it does not disappear. **An animation used in two places is one component, used, never
   copied**: a copy made to look alike drifts the day either is changed,
@@ -604,11 +610,22 @@ messages, pull request text, code comments and chat replies.
   for everything else, tabular figures for numbers. Colours and sizes
   come from the tokens in `app.css`, in a light and a dark theme.
 - The title bar is the thin macOS bar of 28 px. It holds the window
-  buttons and, centred, only the date the brief goes out. No controls in
-  it.
+  buttons and, centred over the room right of the sidebar's rail, only
+  the date the brief goes out and beside it how long the brief takes to
+  read. No controls in it.
 - Today is where the daily work happens, in two columns: the list of
-  stories, In the brief, Undecided and Left out, and the story chosen on
-  the right, whose left edge is dragged to change its width.
+  stories, Brief, Undecided and Rejected, and the story chosen on
+  the right, whose left edge is dragged to change its width. The list
+  is laid out as People in Speaker Trail: the search, Preview and
+  Publish in a head level with the story's, the tabs in a row under
+  it, and the rows on the app's one card. No line under a head: what
+  stands under it starts `--under-head` below, so the tabs and what
+  heads the story pane start level, and so do the first row and the
+  cards. The space bar marks the story open done, and pressed again
+  leaves it in the brief, not done. A story dropped on Brief's tab, or
+  taken in with A, is in the brief and not done. M held dictates into its note, and
+  the slash puts the keyboard in the search, on Sources too. Done and
+  its check are green, the one colour of what is settled.
 - The sidebar is a rail until the pointer reaches it: Today, Briefs and
   Sources at the top, Settings, Bugs and Updates at the foot. Open, it
   lies over the screen rather than pushing it about. It stays open when

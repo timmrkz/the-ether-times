@@ -119,7 +119,7 @@ export interface Budget {
 }
 
 // The five keys, see internal/keys.
-export type KeyKind = "x" | "exa" | "neynar" | "github" | "paragraph";
+export type KeyKind = "x" | "exa" | "neynar" | "github" | "kit";
 
 // One of the five keys, never with the key itself: only whether it is
 // there, in its file or the environment, see internal/keys.
@@ -286,7 +286,7 @@ export const api = {
   putBackPicture: (id: string) => call<ReportDraft>("PutBackPicture", id),
   clearReport: () => call<ReportDraft>("ClearReport"),
   // Dictate, see listen.go.
-  listen: () => call<number>("Listen"),
+  listen: (who: string) => call<number>("Listen", who),
   stopListening: () => call<Dictation>("StopListening"),
   cancelListening: () => call<void>("CancelListening"),
   settleListening: (recording: number, pieces: number, text: string) => call<void>("SettleListening", recording, pieces, text),
@@ -339,15 +339,51 @@ export const api = {
   today: () => call<Today>("Today"),
   story: (id: string) => call<StoryView>("Story", id),
   accept: (id: string) => call<Today>("Accept", id),
+  takeIn: (id: string) => call<Today>("TakeIn", id),
   reject: (id: string) => call<Today>("Reject", id),
+  // A story put in Undecided by hand, as a drop on its tab does, and a
+  // Done or a Reject taken back, so the votes place it again.
+  undecide: (id: string) => call<Today>("Undecide", id),
+  reopen: (id: string) => call<Today>("Reopen", id),
+  // The item a story's headline links to, in the pane and in the email.
+  setMain: (id: string, item: string) => call<Today>("SetMain", id, item),
   move: (id: string, by: number) => call<Today>("Move", id, by),
   place: (id: string, before: string) => call<Today>("Place", id, before),
   note: (id: string, text: string) => call<void>("Note", id, text),
   openItem: (id: string, n: number) => call<void>("OpenItem", id, n),
+  openLink: (link: string) => call<void>("OpenLink", link),
+  openSource: (id: number) => call<void>("OpenSource", id),
+  // The browser profile every link opens in, see links.go. The profiles
+  // are read from the browsers each time, so one made since shows up.
+  linksOpen: () => call<LinksWhere>("LinksOpen"),
+  setLinksOpen: (app: string, folder: string) => call<LinksWhere>("SetLinksOpen", app, folder),
   noteDone: (id: string) => call<void>("NoteDone", id),
   // How long the last simulations took and how often the default agreed
   // with what went out, for Settings, see today.go.
   simulations: () => call<SimulationsSay>("Simulations"),
+  // The drafts of a story and Tim's own wording, see briefing.go. n is a
+  // draft's place among the story's drafts, -1 for Tim's own.
+  pickDraft: (id: string, n: number) => call<Today>("PickDraft", id, n),
+  nextDraft: (id: string) => call<Today>("NextDraft", id),
+  editDraft: (id: string, headline: string, blurb: string) =>
+    call<void>("EditDraft", id, headline, blurb),
+  // Logs what was typed into a story, or into the brief's subject for "",
+  // once the field is left.
+  editDone: (id: string) => call<void>("EditDone", id),
+  redraft: (id: string, asked: string) => call<Today>("Redraft", id, asked),
+  retitle: (title: string) => call<void>("Retitle", title),
+  // The email as it goes out, and its checks, which then run again on
+  // what changed and tell the window with onPreview.
+  preview: () => call<Preview>("Preview"),
+  testEmail: () => call<Preview>("TestEmail"),
+  // Sends the brief to every subscriber at a time in RFC 3339, or now
+  // for "". It cannot be taken back, so the window asks first.
+  publish: (at: string, version: string) => call<Preview>("Publish", at, version),
+  // The briefs that went out, for the Briefs page, the newest first.
+  briefs: () => call<PastBrief[]>("Briefs"),
+  briefNote: (id: string, text: string) => call<void>("BriefNote", id, text),
+  briefNoteDone: (id: string) => call<void>("BriefNoteDone", id),
+  openBriefLink: (id: string) => call<void>("OpenBriefLink", id),
   undoAct: () => call<Today>("UndoAct"),
   redoAct: () => call<Today>("RedoAct"),
   // The question Cmd+Q asked, taken away, see quit.go.
@@ -679,6 +715,15 @@ export interface SourcesPage {
   sources: SourceRow[];
 }
 
+// Where links open: a profile of a browser on this Mac, whether it is
+// still there, and every browser with its profiles to choose from.
+export interface LinksWhere {
+  app: string;
+  folder: string;
+  known: boolean;
+  browsers: { app: string; profiles: { folder: string; name: string }[] }[];
+}
+
 export interface SourceRow {
   id: number;
   name: string;
@@ -699,7 +744,9 @@ export interface SourceRow {
   in_briefs: number;
   // Whether its replies are let in, null for a kind that has none.
   replies: boolean | null;
-  // What this month is on course to cost, -1 for a source that costs
+  // Where its name opens it on the web, "" for none.
+  page: string;
+  // What it cost this month so far, -1 for a source that costs
   // nothing.
   cost: number;
   // The user's note on it.
@@ -727,7 +774,27 @@ export interface Today {
   redo: boolean;
   // The vote the groups come from, which a new vote changes.
   voted: string;
+  // How long the brief takes to read, and the longest Settings allows,
+  // in seconds.
+  seconds: number;
+  cap: number;
+  // How far publishing got, see Step, and the brief on the web once out.
+  step: Step;
+  link: string;
+  // The brief that went out last, while there is no brief to work on
+  // yet, with its step and link above.
+  went: string;
 }
+
+// How far publishing a brief got: nothing yet, a draft being made in
+// Kit, a draft there, being sent, scheduled, or sent.
+export type Step =
+  | ""
+  | "creating"
+  | "draft"
+  | "sending"
+  | "scheduled"
+  | "sent";
 
 export interface StoryRow {
   id: string;
@@ -744,6 +811,12 @@ export interface StoryRow {
   status: string;
   accepted: boolean;
   rejected: boolean;
+  // Its reading time in seconds, and whether it has a draft yet.
+  seconds: number;
+  drafted: boolean;
+  // What the search over the list looks in: the headline, the titles,
+  // authors and sources of its items, and its draft.
+  find: string;
 }
 
 // One story as its pane shows it.
@@ -754,6 +827,91 @@ export interface StoryView extends StoryRow {
   // Every act on the story in the briefs before, see the spec's Looking
   // back.
   earlier: Earlier[];
+  // Its drafts as cards, Tim's own wording first.
+  cards: DraftCard[];
+  // The checks of a story in the brief that failed or have not run yet.
+  checks: Finding[];
+}
+
+// One draft of a story, as a card in its pane.
+export interface DraftCard {
+  // What picking it puts in: its place among the story's drafts, -1
+  // for Tim's own wording.
+  n: number;
+  // The draft the card stands for, which stays while it switches
+  // between Tim's words and the model's, -1 for his words on a card of
+  // their own. Edited says the card holds both and offers the switch.
+  at: number;
+  edited: boolean;
+  headline: string;
+  blurb: string;
+  seconds: number;
+  picked: boolean;
+  asked: string;
+}
+
+// The brief as Preview shows it, see review.Preview.
+export interface Preview {
+  brief: string;
+  // The subject that goes out, and what Tim typed in its place, empty
+  // for the brief's own.
+  title: string;
+  title_typed: string;
+  // The email itself, the HTML Kit sends.
+  html: string;
+  stories: number;
+  seconds: number;
+  cap: number;
+  findings: Finding[];
+  // Names what the preview shows: Publish sends only that.
+  version: string;
+  // The same email sent now, dated today: Send now sends only that.
+  version_now: string;
+  // When it goes out by Settings, or when it was sent or scheduled.
+  send_at: string;
+  step: Step;
+  link: string;
+}
+
+// A check that failed, or has not run on the brief as it is yet.
+export interface Finding {
+  kind: "drafts" | "links" | "repeat" | "length" | "credits";
+  story?: string;
+  headline?: string;
+  says: string;
+  waiting?: boolean;
+}
+
+// One brief as the Briefs page lists it, see review.Past.
+export interface PastBrief {
+  id: string;
+  title: string;
+  day: string;
+  step: Step;
+  link: string;
+  headlines: string[];
+  // Shares from 0 to 1: of Tim's picks the default had, and of the
+  // default he kept.
+  had: number;
+  kept: number;
+  note: string;
+  acts: PastAct[];
+}
+
+export interface PastAct {
+  at: string;
+  act: string;
+  headline: string;
+  note: string;
+}
+
+// The Briefs page's list again, once a brief on its way was read from Kit.
+export function onBriefs(fn: (b: PastBrief[]) => void): () => void {
+  return Events.On("briefs", (ev) => fn(ev.data as PastBrief[]));
+}
+
+export function onPreview(fn: (p: Preview) => void): () => void {
+  return Events.On("preview", (ev) => fn(ev.data as Preview));
 }
 
 // One act on the story, or on the story it updates, in a brief before.
@@ -766,6 +924,10 @@ export interface Earlier {
 
 // One item a story was built from.
 export interface StoryItem {
+  // Names it for setMain, and main says the headline links to it. The
+  // main item comes first.
+  id: string;
+  main: boolean;
   source: string;
   kind: string;
   author: string;

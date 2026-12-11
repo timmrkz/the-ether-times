@@ -49,21 +49,23 @@ func (s cue) to(w emitter) {
 
 // Every event, in the order lib/api.ts hears them.
 const (
-	chromeAppEvent        event[Chrome]       = "chrome"
-	chromeReportEvent     event[Chrome]       = "chrome-report"
-	undoEvent             event[string]       = "undo"
-	quitEvent             event[string]       = "quit"
-	acknowledgementsEvent cue                 = "acknowledgements"
-	loudnessEvent         event[Loudness]     = "loudness"
-	dictationEvent        event[Dictation]    = "dictation"
-	appLogEvent           event[LogStatus]    = "applog"
-	reportWindowEvent     event[bool]         = "report-window"
-	reportDraftEvent      event[ReportDraft]  = "report-draft"
-	modelsEvent           event[ModelsState]  = "models"
-	updatesEvent          event[UpdateState]  = "updates"
-	showUpdatesEvent      cue                 = "show-updates"
-	collectingEvent       event[Collecting]   = "collecting"
-	todayEvent            event[review.Today] = "today"
+	chromeAppEvent        event[Chrome]         = "chrome"
+	chromeReportEvent     event[Chrome]         = "chrome-report"
+	undoEvent             event[string]         = "undo"
+	quitEvent             event[string]         = "quit"
+	acknowledgementsEvent cue                   = "acknowledgements"
+	loudnessEvent         event[Loudness]       = "loudness"
+	dictationEvent        event[Dictation]      = "dictation"
+	appLogEvent           event[LogStatus]      = "applog"
+	reportWindowEvent     event[bool]           = "report-window"
+	reportDraftEvent      event[ReportDraft]    = "report-draft"
+	modelsEvent           event[ModelsState]    = "models"
+	updatesEvent          event[UpdateState]    = "updates"
+	showUpdatesEvent      cue                   = "show-updates"
+	collectingEvent       event[Collecting]     = "collecting"
+	todayEvent            event[review.Today]   = "today"
+	previewEvent          event[review.Preview] = "preview"
+	briefsEvent           event[[]review.Past]  = "briefs"
 )
 
 // tellWindow hands every part of the Go side that tells the window by

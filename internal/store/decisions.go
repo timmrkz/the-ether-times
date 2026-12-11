@@ -38,6 +38,14 @@ const (
 	ActRedo      = "redo"
 	ActDismissed = "dismissed"
 	ActPaused    = "paused"
+	// ActUndecide puts a story in Undecided, ActReopen takes back what
+	// was decided of it, a Done or a Reject pressed again, ActMain
+	// chooses the item its headline links to, and ActTakeIn takes a
+	// story into the brief, not done, as a drop on Brief's tab and A do.
+	ActTakeIn   = "take_in"
+	ActUndecide = "undecide"
+	ActReopen   = "reopen"
+	ActMain     = "main"
 )
 
 // Decision is one line of the log: one act of Tim's, with their note and

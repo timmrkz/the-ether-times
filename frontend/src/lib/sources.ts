@@ -48,7 +48,7 @@ export function stats(p: SourcesPage): { label: string; value: string; sub: stri
     {
       label: "Cost this month",
       value: dollars(p.spent),
-      sub: `of ${whole(p.budget)} · on course for ${whole(p.on_course)}`,
+      sub: `of ${whole(p.budget)} · about ${whole(p.on_course)} by month's end`,
     },
     { label: "Healthy", value: `${p.healthy} of ${p.read}`, sub: `${p.failing} failing · ${p.empty} empty` },
     { label: "Suggested", value: String(p.suggested), sub: "to accept or dismiss" },

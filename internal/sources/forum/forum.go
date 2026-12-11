@@ -229,6 +229,15 @@ func ParseTopic(doc []byte) (First, error) {
 	return First{}, errors.New("the topic has no first post")
 }
 
+// Page is the forum's page of latest topics, the one a person reads.
+func Page(address string) string {
+	u, err := url.Parse(address)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host + strings.TrimSuffix(strings.TrimSuffix(u.Path, ".json"), "/")
+}
+
 // Title is how Sources names a forum: its host, and the path of a
 // category.
 func Title(address string) string {

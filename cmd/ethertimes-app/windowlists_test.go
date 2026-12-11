@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/afero"
+
 	"ethertimes/internal/review"
 	istore "ethertimes/internal/store"
 )
@@ -55,7 +57,31 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sent = append(sent, empty, story, say)
+	preview, err := s.review.Preview(b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent = append(sent, empty, story, say, preview)
+	// Where links open, with no browser and with one.
+	s.browsers = &browserFiles{fs: afero.NewMemMapFs(), support: "/support"}
+	sent = append(sent, s.LinksOpen())
+	s.browsers = chromeWith(t, `"Default":{"name":"Personal"}`)
+	sent = append(sent, s.LinksOpen())
+	// The Briefs page lists a brief once it went out.
+	if err := s.store.data.UpdateBrief(b.ID, func(b *istore.Brief) error {
+		b.Step = istore.StepSent
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	past, err := s.Briefs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(past) != 1 {
+		t.Fatalf("Briefs listed %d briefs, not the one that went out", len(past))
+	}
+	sent = append(sent, past)
 
 	seen, null := map[string]bool{}, map[string]bool{}
 	for _, v := range sent {

@@ -53,6 +53,9 @@ type Kind struct {
 	Probe func(ctx context.Context, client *http.Client, link string) (string, error)
 	// Title names a source of this kind in Sources, its address when nil.
 	Title func(address string) string
+	// Page is where a person looks at a source of this kind on the web,
+	// which its name in Sources opens, see Kinds.Page.
+	Page func(address string) string
 	// Replies says a source of this kind can let its replies in, see
 	// store.Source.Replies.
 	Replies bool
@@ -222,6 +225,7 @@ type read struct {
 	skipped string
 	took    time.Duration
 	cost    int64
+	once    int64
 	at      time.Time
 }
 
@@ -258,7 +262,7 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 	}
 	res, err := kind.Reader.Read(ctx, req)
 	if spent != nil {
-		r.cost = spent.total()
+		r.cost, r.once = spent.total()
 	}
 	r.res = res
 	if errors.Is(err, store.ErrOverBudget) {
@@ -312,7 +316,7 @@ func (w *writer) write(ctx context.Context, src store.Source, r read) {
 			w.seen[it.ID] = true
 		}
 	}
-	health := store.Collection{At: r.at, Found: len(fresh), Took: r.took, Cost: r.cost, Skipped: r.skipped}
+	health := store.Collection{At: r.at, Found: len(fresh), Took: r.took, Cost: r.cost, Once: r.once, Skipped: r.skipped}
 	if r.err != nil {
 		health.Error = r.err.Error()
 	}

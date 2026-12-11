@@ -4,11 +4,13 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"html"
 	"net/url"
 	"slices"
 	"strings"
 	"time"
 
+	thebrief "ethertimes/internal/brief"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -29,6 +31,8 @@ func group(s store.Story) string {
 	switch {
 	case stories.InBrief(s):
 		return GroupBrief
+	case s.State == store.StateUndecided:
+		return GroupUndecided
 	case s.State == store.StateReject, s.State == "" && s.Default == store.DefaultLeftOut,
 		s.State == "" && s.Covered && !s.Update && s.Judged != "":
 		return GroupLeftOut
@@ -36,19 +40,8 @@ func group(s store.Story) string {
 	return GroupUndecided
 }
 
-// InOrder is the stories of the brief in the order it runs them: its
-// sections in order, and within each the brief's order.
-func InOrder(b *store.Brief) []string {
-	section := map[string]string{}
-	for _, s := range b.Stories {
-		section[s.ID] = s.Section
-	}
-	out := slices.Clone(b.Order)
-	slices.SortStableFunc(out, func(x, y string) int {
-		return cmp.Compare(stories.SectionAt(section[x]), stories.SectionAt(section[y]))
-	})
-	return out
-}
+// InOrder is the stories of the brief in the order it runs them.
+func InOrder(b *store.Brief) []string { return thebrief.InOrder(b) }
 
 // Today is the brief as Today shows it.
 type Today struct {
@@ -66,6 +59,17 @@ type Today struct {
 	// Voted names the vote the groups come from, so the window can tell
 	// a story a new vote moved from one an act moved.
 	Voted string `json:"voted"`
+	// Seconds is how long the brief takes to read, and Cap the longest
+	// Settings allows, as the bar over the list says it.
+	Seconds int `json:"seconds"`
+	Cap     int `json:"cap"`
+	// Step is how far publishing got, see store.Brief.Step, and Link the
+	// brief on the web once it is out.
+	Step string `json:"step"`
+	Link string `json:"link"`
+	// Went is the brief that went out last, while there is no brief to
+	// work on yet, with its Step and Link.
+	Went string `json:"went"`
 }
 
 // Row is one story in Today's list.
@@ -90,30 +94,56 @@ type Row struct {
 	// with it.
 	Accepted bool `json:"accepted"`
 	Rejected bool `json:"rejected"`
+	// Seconds is how long its wording takes to read, 0 before it is
+	// drafted, and Drafted says it has a wording.
+	Seconds int `json:"seconds"`
+	// Find is what Today's search looks in: its headlines, its blurb,
+	// the titles of its items, who wrote them and the sources they came
+	// from.
+	Find    string `json:"find"`
+	Drafted bool   `json:"drafted"`
 }
 
 // Today says how Today shows brief, or an empty Today for "".
 func (r *Review) Today(brief string) (Today, error) {
 	if brief == "" {
-		return Today{InBrief: []Row{}, Undecided: []Row{}, LeftOut: []Row{}}, nil
+		t := Today{InBrief: []Row{}, Undecided: []Row{}, LeftOut: []Row{}}
+		// The brief that went out last, so Today says it went until the
+		// next collection opens the next one.
+		ids, err := r.Store.Briefs()
+		if err != nil || len(ids) == 0 {
+			return t, err
+		}
+		b, err := r.Store.Brief(ids[len(ids)-1])
+		if err != nil {
+			return t, err
+		}
+		if b.Out() {
+			t.Went, t.Step, t.Link = b.ID, b.Step, b.Link
+		}
+		return t, nil
 	}
 	b, err := r.Store.Brief(brief)
 	if err != nil {
 		return Today{}, err
 	}
-	t := Today{Brief: brief, Date: sendDay(r.Store, b), Voted: b.Voted, InBrief: []Row{}, Undecided: []Row{}, LeftOut: []Row{}}
+	t := Today{Brief: brief, Date: thebrief.SendDay(r.Store, &b).Format("2 January 2006"), Voted: b.Voted, Step: b.Step, Link: b.Link,
+		InBrief: []Row{}, Undecided: []Row{}, LeftOut: []Row{}}
+	r.Store.Read(func(d *store.Data) { t.Cap = d.Int(thebrief.SecondsSetting) })
 	t.Undo, t.Redo, err = r.Steps(brief)
 	if err != nil {
 		return Today{}, err
 	}
 	sims := simulations(&b)
+	names := r.sourceNames()
 	byID := map[string]store.Story{}
 	for _, s := range b.Stories {
 		byID[s.ID] = s
 	}
 	for n, id := range InOrder(&b) {
-		row := rowOf(&b, byID[id], sims)
+		row := rowOf(&b, byID[id], sims, names)
 		row.Number = n + 1
+		t.Seconds += row.Seconds
 		t.InBrief = append(t.InBrief, row)
 	}
 	var undecided, left []store.Story
@@ -130,15 +160,22 @@ func (r *Review) Today(brief string) (Today, error) {
 	slices.SortStableFunc(undecided, func(a, b store.Story) int {
 		return cmp.Or(cmp.Compare(b.Votes, a.Votes), cmp.Compare(b.Score, a.Score))
 	})
-	// Left out by the judge's score, see the spec's The vote.
+	// Rejected: what was rejected by hand on top, the latest first, so a
+	// story rejected is seen arriving there, then the rest by the judge's
+	// score, see the spec's The vote.
+	when, err := r.rejected(brief)
+	if err != nil {
+		return Today{}, err
+	}
 	slices.SortStableFunc(left, func(a, b store.Story) int {
-		return cmp.Or(cmp.Compare(boolInt(a.Covered && !a.Update), boolInt(b.Covered && !b.Update)), cmp.Compare(b.Score, a.Score))
+		return cmp.Or(cmp.Compare(when[b.ID], when[a.ID]),
+			cmp.Compare(boolInt(a.Covered && !a.Update), boolInt(b.Covered && !b.Update)), cmp.Compare(b.Score, a.Score))
 	})
 	for _, s := range undecided {
-		t.Undecided = append(t.Undecided, rowOf(&b, s, sims))
+		t.Undecided = append(t.Undecided, rowOf(&b, s, sims, names))
 	}
 	for _, s := range left {
-		t.LeftOut = append(t.LeftOut, rowOf(&b, s, sims))
+		t.LeftOut = append(t.LeftOut, rowOf(&b, s, sims, names))
 	}
 	return t, nil
 }
@@ -150,48 +187,48 @@ func boolInt(b bool) int {
 	return 0
 }
 
-// sendDay is the day brief goes out, in Berlin, as the title bar says it:
-// the day of its window's end, or the next when the send time of that
-// day was past.
-func sendDay(st *store.Store, b store.Brief) string {
-	berlin, err := time.LoadLocation("Europe/Berlin")
-	if err != nil {
-		berlin = time.UTC
-	}
-	if !b.SendAt.IsZero() {
-		return b.SendAt.In(berlin).Format("2 January 2006")
-	}
-	var at string
-	st.Read(func(d *store.Data) { at = d.Text(store.SendTime) })
-	end := b.Window.To.In(berlin)
-	send, err := time.ParseInLocation("15:04", at, berlin)
-	if err == nil {
-		day := time.Date(end.Year(), end.Month(), end.Day(), send.Hour(), send.Minute(), 0, 0, berlin)
-		if end.After(day) {
-			end = day.AddDate(0, 0, 1)
-		}
-	}
-	return end.Format("2 January 2006")
-}
-
-func rowOf(b *store.Brief, s store.Story, sims int) Row {
+func rowOf(b *store.Brief, s store.Story, sims int, names map[int64]string) Row {
 	from := map[int64]bool{}
+	find := []string{s.Headline}
 	for _, it := range b.Items {
 		if slices.Contains(s.Items, it.ID) {
 			from[it.Source] = true
+			find = append(find, it.Title, it.Author, names[it.Source], siteOf(it.URL))
 		}
 	}
-	return Row{ID: s.ID, Headline: s.Headline, Section: stories.SectionName(s.Section), Sources: len(from), Group: group(s),
+	row := Row{ID: s.ID, Headline: s.Headline, Section: stories.SectionName(s.Section), Sources: len(from), Group: group(s),
 		Update: s.Update, Covered: s.Covered && !s.Update, Status: status(s, sims),
 		Accepted: s.State == store.StateAccept, Rejected: s.State == store.StateReject}
+	if d, ok := s.Chosen(); ok {
+		row.Headline, row.Seconds, row.Drafted = d.Headline, thebrief.Seconds(d), true
+		find = append(find, d.Headline, d.Blurb)
+	}
+	row.Find = strings.Join(slices.DeleteFunc(find, func(w string) bool { return w == "" }), " · ")
+	return row
+}
+
+// siteOf is the site of a link, without www., "" for none.
+func siteOf(link string) string {
+	if u, err := url.Parse(link); err == nil {
+		return strings.TrimPrefix(u.Host, "www.")
+	}
+	return ""
+}
+
+// sourceNames is the name of every source by its ID.
+func (r *Review) sourceNames() map[int64]string {
+	names := map[int64]string{}
+	r.Store.Read(func(d *store.Data) {
+		for _, src := range d.Sources {
+			names[src.ID] = src.Name
+		}
+	})
+	return names
 }
 
 // status is the line a story's pane opens with.
 func status(s store.Story, sims int) string {
 	var parts []string
-	if name := stories.SectionName(s.Section); name != "" {
-		parts = append(parts, name)
-	}
 	switch {
 	case s.Judged == "":
 		parts = append(parts, "Not judged yet")
@@ -219,6 +256,12 @@ type Story struct {
 	// Earlier is every act on this story in the briefs before, and on
 	// the story it updates, the oldest first, see the spec's Looking back.
 	Earlier []Earlier `json:"earlier"`
+	// Cards are its drafts as the pane shows them, see Cards.
+	Cards []Card `json:"cards"`
+	// Checks are the checks of a story in the brief that failed or have
+	// not run yet, shown in its pane, where the story is, rather than
+	// over the email, see the spec's Checks before publishing.
+	Checks []thebrief.Finding `json:"checks"`
 }
 
 // Earlier is one act on a story in a brief before, as Looking back
@@ -233,6 +276,9 @@ type Earlier struct {
 
 // Item is one item of a story, as the pane lists it under Sources.
 type Item struct {
+	// ID names it, for SetMain, and Main says the headline links to it.
+	ID   string `json:"id"`
+	Main bool   `json:"main"`
 	// Source is the name of the source it came from, or the site.
 	Source string    `json:"source"`
 	Kind   string    `json:"kind"`
@@ -253,30 +299,45 @@ func (r *Review) Story(brief, id string) (Story, error) {
 	if err != nil {
 		return Story{}, err
 	}
-	names := map[int64]string{}
-	r.Store.Read(func(d *store.Data) {
-		for _, src := range d.Sources {
-			names[src.ID] = src.Name
-		}
-	})
-	out := Story{Row: rowOf(&b, *s, simulations(&b)), Why: s.Why, Note: s.Note, Items: []Item{}}
+	names := r.sourceNames()
+	out := Story{Row: rowOf(&b, *s, simulations(&b), names), Why: s.Why, Note: s.Note, Items: []Item{}, Cards: Cards(s), Checks: []thebrief.Finding{}}
 	if out.Earlier, err = r.earlier(brief, *s); err != nil {
 		return Story{}, err
 	}
 	if out.Group == GroupBrief {
 		out.Number = slices.Index(InOrder(&b), id) + 1
+		_, _, found, err := r.checked(&b)
+		if err != nil {
+			return Story{}, err
+		}
+		for _, f := range found {
+			if f.Story == id {
+				out.Checks = append(out.Checks, f)
+			}
+		}
 	}
+	// The main item first, the one the headline links to, see
+	// brief.Main, then the rest in the story's own order.
+	byID := map[string]store.Item{}
 	for _, it := range b.Items {
-		if !slices.Contains(s.Items, it.ID) {
+		byID[it.ID] = it
+	}
+	ids := s.Items
+	main := thebrief.Main(s, byID)
+	if main != "" {
+		ids = append([]string{main}, slices.DeleteFunc(slices.Clone(s.Items), func(i string) bool { return i == main })...)
+	}
+	for _, itemID := range ids {
+		it, ok := byID[itemID]
+		if !ok {
 			continue
 		}
 		from := names[it.Source]
 		if u, err := url.Parse(it.URL); err == nil && from == "" {
 			from = strings.TrimPrefix(u.Host, "www.")
 		}
-		out.Items = append(out.Items, Item{Source: from, Kind: it.Kind, Author: it.Author, At: it.At, URL: it.URL, Title: it.Title, Text: it.Text})
+		out.Items = append(out.Items, Item{ID: it.ID, Main: it.ID == main, Source: from, Kind: it.Kind, Author: it.Author, At: it.At, URL: it.URL, Title: it.Title, Text: it.Text})
 	}
-	slices.SortStableFunc(out.Items, func(a, b Item) int { return a.At.Compare(b.At) })
 	return out, nil
 }
 
@@ -297,4 +358,93 @@ func (r *Review) ItemLink(brief, id string, n int) (string, error) {
 		return "", errors.New("the item has no web page to open")
 	}
 	return u.String(), nil
+}
+
+// Preview is the brief as Preview shows it, the email itself, with its
+// checks and how far publishing got.
+type Preview struct {
+	Brief string `json:"brief"`
+	// Title is the email's subject as it goes out, TitleTyped what Tim
+	// typed in its place, empty for the brief's own.
+	Title      string `json:"title"`
+	TitleTyped string `json:"title_typed"`
+	// HTML is the email, the very HTML the newsletter service sends.
+	HTML     string             `json:"html"`
+	Stories  int                `json:"stories"`
+	Seconds  int                `json:"seconds"`
+	Cap      int                `json:"cap"`
+	Findings []thebrief.Finding `json:"findings"`
+	// Version names what the preview shows, so Publish sends only that,
+	// see internal/publish.
+	Version string `json:"version"`
+	// VersionNow names the same email sent now, dated today.
+	VersionNow string `json:"version_now"`
+	// SendAt is when it goes out by Settings, or when it was sent or
+	// scheduled, and Step and Link how far publishing got.
+	SendAt time.Time `json:"send_at"`
+	Step   string    `json:"step"`
+	Link   string    `json:"link"`
+}
+
+// EmailLink gives link back when it is a link of the brief's email as
+// the preview shows it, on the web, so a click in the preview opens only
+// what the email itself links to, in the browser, and nothing a page
+// could name.
+func (r *Review) EmailLink(brief, link string) (string, error) {
+	u, err := url.Parse(link)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return "", fmt.Errorf("%q is no link on the web", link)
+	}
+	p, err := r.Preview(brief)
+	if err != nil {
+		return "", err
+	}
+	if !strings.Contains(p.HTML, `href="`+html.EscapeString(link)+`"`) {
+		return "", errors.New("the email has no such link")
+	}
+	return link, nil
+}
+
+// Preview says how Preview shows brief.
+func (r *Review) Preview(brief string) (Preview, error) {
+	b, err := r.Store.Brief(brief)
+	if err != nil {
+		return Preview{}, err
+	}
+	out, is, found, err := r.checked(&b)
+	if err != nil {
+		return Preview{}, err
+	}
+	html := thebrief.HTML(thebrief.Markdown(out))
+	// Sent now, the email carries today's date, which is not the send
+	// day's after a collection past the send time: Send now holds to
+	// that email's version, see internal/publish.
+	// The email is made a second time only when the days differ.
+	version := thebrief.Version(out.Title, html)
+	versionNow := version
+	if today := r.Store.Now().In(store.Berlin); today.Format(time.DateOnly) != is.Day.Format(time.DateOnly) {
+		dated := is
+		dated.Day = today
+		nowOut := thebrief.Of(&b, dated)
+		versionNow = thebrief.Version(nowOut.Title, thebrief.HTML(thebrief.Markdown(nowOut)))
+	}
+	return Preview{Brief: brief, Title: out.Title, TitleTyped: b.Title,
+		HTML: html, Version: version, VersionNow: versionNow,
+		Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
+		Findings: found, SendAt: is.Day, Step: b.Step, Link: b.Link}, nil
+}
+
+// checked is the brief b as it goes out, what it knows of itself, and
+// every check of it that failed or has not run yet.
+func (r *Review) checked(b *store.Brief) (thebrief.Brief, thebrief.Issue, []thebrief.Finding, error) {
+	is, err := thebrief.IssueOf(r.Store, b)
+	if err != nil {
+		return thebrief.Brief{}, is, nil, err
+	}
+	out := thebrief.Of(b, is)
+	var bounds thebrief.Bounds
+	r.Store.Read(func(d *store.Data) {
+		bounds = thebrief.Bounds{Least: d.Int(stories.StoryCountMin), Most: d.Int(stories.StoryCountMax)}
+	})
+	return out, is, thebrief.Findings(b, out, bounds), nil
 }

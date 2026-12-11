@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -17,7 +18,8 @@ import (
 type SourcesPage struct {
 	// Spent is what the paid APIs cost this month together, Budget what
 	// they may, and OnCourse what they will have cost by the month's end
-	// at the rate so far, all in millionths of a dollar.
+	// at the rate so far, what was paid once counted once, all in
+	// millionths of a dollar.
 	Spent    int64 `json:"spent"`
 	Budget   int64 `json:"budget"`
 	OnCourse int64 `json:"on_course"`
@@ -56,8 +58,11 @@ type SourceRow struct {
 	// Replies says whether its replies are let in, null for a kind that
 	// has none, see the spec's X accounts.
 	Replies *bool `json:"replies"`
-	// Cost is what it is on course to cost this month, in millionths of
-	// a dollar, at the rate so far, -1 for a source that costs nothing.
+	// Page is where its name opens it on the web, "" for none, see
+	// collect.Kinds.Page.
+	Page string `json:"page"`
+	// Cost is what it cost this month so far, in millionths of a dollar,
+	// as the app counted its calls, -1 for a source that costs nothing.
 	Cost int64 `json:"cost"`
 	// Note is the user's note on the source.
 	Note string `json:"note"`
@@ -75,23 +80,25 @@ func (s *EtherTimes) Sources() (SourcesPage, error) {
 	}
 	page := SourcesPage{Sources: []SourceRow{}}
 	s.store.data.Read(func(d *istore.Data) {
+		var once int64
 		for _, b := range d.Budgets(now) {
 			page.Spent += b.Spent
 			page.Budget += b.Budget
+			once += d.OnceIn(b.API, now)
 		}
+		page.OnCourse = istore.OnCourse(page.Spent, once, now)
 		for _, src := range d.Listed() {
 			page.Sources = append(page.Sources, s.row(*src, counts[src.ID], now))
 		}
 		t := d.Tally(now)
 		page.Read, page.Healthy, page.Failing, page.Empty, page.Look, page.Suggested = t.Read, t.Healthy, t.Failing, t.Empty, t.Look, t.Suggested
 	})
-	page.OnCourse = istore.OnCourse(page.Spent, now)
 	return page, nil
 }
 
 func (s *EtherTimes) row(src istore.Source, c istore.SourceCount, now time.Time) SourceRow {
 	r := SourceRow{ID: src.ID, Name: s.kinds.Title(src), Kind: s.kinds[src.Kind].Name, Address: src.Address,
-		State: string(src.State), Items: c.Items, InBriefs: c.InBriefs, Cost: -1, Note: src.Note}
+		State: string(src.State), Items: c.Items, InBriefs: c.InBriefs, Cost: -1, Note: src.Note, Page: s.kinds.Page(src)}
 	r.Health, r.Says, r.Why = src.HealthAt(now)
 	r.Look = src.NeedsLook(now)
 	if !src.Checked.IsZero() {
@@ -103,9 +110,26 @@ func (s *EtherTimes) row(src istore.Source, c istore.SourceCount, now time.Time)
 		r.Replies = &on
 	}
 	if s.kinds.Paid(src.Kind) {
-		r.Cost = istore.OnCourse(src.SpentIn(now), now)
+		r.Cost = src.SpentIn(now)
 	}
 	return r
+}
+
+// OpenSource opens the source id's page on the web in the browser, as
+// a click on its name in Sources does.
+func (s *EtherTimes) OpenSource(id int64) error {
+	page := ""
+	s.store.data.Read(func(d *istore.Data) {
+		for _, src := range d.Sources {
+			if src.ID == id {
+				page = s.kinds.Page(*src)
+			}
+		}
+	})
+	if page == "" {
+		return errors.New("the source has no page on the web")
+	}
+	return s.openWeb(page)
 }
 
 // AddSource adds what Tim typed or pasted in Sources, see

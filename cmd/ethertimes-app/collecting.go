@@ -73,6 +73,54 @@ type collecting struct {
 	editor func() *stories.Editor
 	// changed is told when that work changed the stories.
 	changed func()
+	// again asks for the work after a collection once more when the
+	// running one ends, see redo.
+	again bool
+	// asked is every story, by brief and ID, an act asked drafts for,
+	// see draftsFor.
+	asked map[string]bool
+	// runs counts the runs going and the one a run starts again as it
+	// ends, so a test hears when the work after every act is done.
+	runs sync.WaitGroup
+}
+
+// draftsFor runs the work after a collection again for the stories of
+// brief that an act took into the brief undrafted, once for each: a story
+// the model could not draft, or with no model there, is not asked for
+// again at every key. The next collection, or Draft on the story, does.
+func (c *collecting) draftsFor(brief string, ids []string) {
+	c.mu.Lock()
+	fresh := false
+	for _, id := range ids {
+		if key := brief + "/" + id; !c.asked[key] {
+			if c.asked == nil {
+				c.asked = map[string]bool{}
+			}
+			c.asked[key], fresh = true, true
+		}
+	}
+	c.mu.Unlock()
+	if fresh {
+		c.redo()
+	}
+}
+
+// redo runs the work after a collection again, without the collection,
+// so a story an act took into the brief gets its drafts. While a run is
+// on, it is run once more when that one ends, since the running one may
+// have passed the story already.
+func (c *collecting) redo() {
+	if c.editor == nil {
+		return
+	}
+	c.mu.Lock()
+	if c.state.Running {
+		c.again = true
+		c.mu.Unlock()
+		return
+	}
+	c.mu.Unlock()
+	c.begin(false)
 }
 
 // start begins a collection unless one runs, and says the state at once,
@@ -116,6 +164,7 @@ func (c *collecting) begin(collect bool) Collecting {
 		c.state.Stage = stories.StageGroup
 	}
 	st := c.state
+	c.runs.Add(1)
 	c.mu.Unlock()
 	c.tell(st)
 	go c.run(ctx, cancel, collect)
@@ -126,6 +175,8 @@ func (c *collecting) begin(collect bool) Collecting {
 // with its reason, and the app carries on.
 func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collecting bool) {
 	var end CollectionEnd
+	// Done last, after the run it may start again as it ends.
+	defer c.runs.Done()
 	defer func() {
 		if v := recover(); v != nil {
 			theLog.line(zerolog.ErrorLevel, "collect").Str("stack", string(debug.Stack())).Msgf("the collection stopped unexpectedly: %v", v)
@@ -141,8 +192,13 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 		c.state = Collecting{Last: &end}
 		st := c.state
 		c.cancel = nil
+		again := c.again && !end.Stopped
+		c.again = false
 		c.mu.Unlock()
 		c.tell(st)
+		if again {
+			c.begin(false)
+		}
 	}()
 	if collecting {
 		end = c.collect(ctx)

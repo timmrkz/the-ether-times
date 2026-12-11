@@ -50,7 +50,9 @@ type model struct {
 	mu    sync.Mutex
 	judge func(user string) string
 	picks func(lens string, stories []string) []string
-	asked map[string]int
+	// drafts answers a drafting, n drafts of one wording when nil.
+	drafts func(a Ask) string
+	asked  map[string]int
 }
 
 var numbered = regexp.MustCompile(`(?m)^(\d+)\. (.*?) \[`)
@@ -68,6 +70,15 @@ func (m *model) ask(ctx context.Context, a Ask) (string, error) {
 	case strings.Contains(a.Schema, `"same"`):
 		m.asked["same"]++
 		return `{"same": false}`, nil
+	case strings.Contains(a.Schema, `"drafts"`):
+		m.asked["draft"]++
+		if m.drafts != nil {
+			return m.drafts(a), nil
+		}
+		return draftsOf(4, "Clients ship", "Every client has a release for the fork, out today."), nil
+	case strings.Contains(a.Schema, `"opening"`):
+		m.asked["opening"]++
+		return `{}`, nil
 	case strings.Contains(a.Schema, `"picks"`):
 		m.asked["simulate"]++
 		lens := strings.TrimSuffix(strings.SplitN(strings.SplitN(a.System, "You pick as ", 2)[1], " would pick.", 2)[0], "")
@@ -98,11 +109,17 @@ func judgement(section string, score int, update bool) string {
 // Votes from fixed answers give the expected groups, see the spec's
 // Build batches: a story eight of eight editors pick is picked, one four
 // of eight pick is open, one picked by two is left out, and one judged
-// below 2 is read by no editor.
+// below 2 is read by no editor. The brief aims for one story here, so
+// nothing fills it up, see TestTheOpenStoriesFillTheBriefUpByVotes.
 func TestVotesFromFixedAnswersGiveTheExpectedGroups(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
 	st := openStore(t, now)
+	if err := st.Update(func(d *store.Data) error {
+		return d.SetSetting(StoryCountMin, json.RawMessage("1"), now)
+	}); err != nil {
+		t.Fatal(err)
+	}
 	id := withItems(t, st, now,
 		item("a", "https://a.example/1", "Always", ""),
 		item("b", "https://b.example/2", "Half", ""),
@@ -170,6 +187,60 @@ func TestVotesFromFixedAnswersGiveTheExpectedGroups(t *testing.T) {
 	if after := m.asked["judge"] + m.asked["simulate"]; after != before {
 		t.Errorf("a run with nothing new asked the model %d more times", after-before)
 	}
+
+	// A brief that aims for more takes the open story on the next run,
+	// with no question to the model, but never one the votes left out.
+	if err := st.Update(func(d *store.Data) error {
+		return d.SetSetting(StoryCountMin, json.RawMessage("8"), now)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Run(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if after := m.asked["judge"] + m.asked["simulate"]; after != before {
+		t.Errorf("counting the votes again asked the model %d times", after-before)
+	}
+	b, _ = st.Brief(id)
+	want["Half"] = store.DefaultPicked
+	for _, s := range b.Stories {
+		if s.Default != want[s.Headline] {
+			t.Errorf("filled up, %s: default %q, want %q", s.Headline, s.Default, want[s.Headline])
+		}
+	}
+	if len(b.Order) != 2 || b.Order[0] != b.Stories[0].ID || b.Order[1] != b.Stories[1].ID {
+		t.Errorf("filled up, order %v, want the story every editor picked, then the open one", b.Order)
+	}
+}
+
+// The open stories fill the brief up by votes: the most votes first,
+// one Tim decided never, and only up to the fewest the brief aims for.
+func TestTheOpenStoriesFillTheBriefUpByVotes(t *testing.T) {
+	t.Parallel()
+	b := store.Brief{Stories: []store.Story{
+		{ID: "picked", Default: store.DefaultPicked},
+		{ID: "five", Default: store.DefaultOpen, Votes: 5, Rank: 3},
+		{ID: "four-early", Default: store.DefaultOpen, Votes: 4, Rank: 1},
+		{ID: "four-late", Default: store.DefaultOpen, Votes: 4, Rank: 2},
+		{ID: "rejected", Default: store.DefaultOpen, Votes: 7, State: store.StateReject},
+		{ID: "left", Default: store.DefaultLeftOut, Votes: 2},
+	}}
+	fill(&b, 3)
+	got := map[string]string{}
+	for _, s := range b.Stories {
+		got[s.ID] = s.Default
+	}
+	want := map[string]string{"picked": store.DefaultPicked, "five": store.DefaultPicked, "four-early": store.DefaultPicked,
+		"four-late": store.DefaultOpen, "rejected": store.DefaultOpen, "left": store.DefaultLeftOut}
+	for id, d := range want {
+		if got[id] != d {
+			t.Errorf("%s: default %q, want %q", id, got[id], d)
+		}
+	}
+	fill(&b, 1)
+	if b.Stories[3].Default != store.DefaultOpen {
+		t.Error("a brief already full took another story")
+	}
 }
 
 // Yesterday's story comes back only as an update, see the spec's Build
@@ -190,7 +261,7 @@ func TestYesterdaysStoryComesBackOnlyAsAnUpdate(t *testing.T) {
 		*b = sentBrief(b.ID, first)
 		b.Window = store.Window{From: yesterday.Add(-24 * time.Hour), To: yesterday}
 		b.Stories[0].Headline = "Devnet goes live"
-		b.Step = "published"
+		b.Step = store.StepSent
 		return nil
 	}); err != nil {
 		t.Fatal(err)

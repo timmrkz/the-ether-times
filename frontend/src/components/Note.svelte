@@ -81,6 +81,7 @@
   }
 
   const d = new Dictate({
+    place: "note",
     field: () => field!,
     changed,
     ended: () => save(),
@@ -105,9 +106,14 @@
   }
 
   // focus puts the keyboard in the note, and talk dictates into it while
-  // the space bar is held, see the spec's Keys on Today.
+  // M is held on Today, see the spec's Keys on Today.
   export function focus() {
     field?.focus();
+  }
+  // words is the note as it stands in the field, for Redraft to take as
+  // what to change.
+  export function words(): string {
+    return field?.value ?? "";
   }
   export function talk(down: boolean) {
     if (down && !d.listening) {
@@ -152,10 +158,18 @@
     display: flex;
   }
 
+  /* Three lines to start with, and it grows with what is said or typed,
+     up to six, twice that, then scrolls. Tim found three and a half
+     lines too few for a dictated note, 11 December 2026. The browser
+     sizes it, nothing measures it, see CLAUDE.md's The layout is the
+     stylesheet's work. */
   textarea {
     flex: 1;
     box-sizing: border-box;
     resize: none;
+    field-sizing: content;
+    min-height: calc(3 * 19px + 20px + 2 * var(--line-w));
+    max-height: calc(6 * 19px + 20px + 2 * var(--line-w));
     border: var(--line-w) solid var(--line);
     border-radius: var(--radius-m);
     background: var(--ink-2);

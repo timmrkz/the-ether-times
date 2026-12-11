@@ -1,0 +1,80 @@
+import { describe, expect, test } from "vitest";
+
+import type { DraftCard, PastBrief, Preview } from "./api";
+import { agreeWords, cardNames, failing, later, live, meter, out, publishWords, sendWords, stepWords } from "./brief";
+
+const card = (n: number, picked = false, at = n, edited = false): DraftCard => ({ n, at, edited, headline: `h${n}`, blurb: "b", seconds: 5, picked, asked: "" });
+
+describe("the brief", () => {
+  // The bar over the list says the reading time against the cap, and
+  // the bar under it fills no further than the cap.
+  test("says its reading time against the cap", () => {
+    expect(meter(31, 90)).toEqual({ words: "31 s of 90 s", fill: 31 / 90, over: false });
+    expect(meter(120, 90)).toEqual({ words: "120 s of 90 s", fill: 1, over: true });
+    expect(meter(0, 0).fill).toBe(0);
+  });
+
+  // Tim's own wording is Yours, and the model's drafts count from 1,
+  // whatever their place among every draft of the story. His words in
+  // a draft's card keep its number for the drafts after it, and that
+  // card switched back to the model's words is the Original.
+  test("names the cards", () => {
+    expect(cardNames([card(-1, true), card(4), card(5)])).toEqual(["Yours", "Draft 1", "Draft 2"]);
+    expect(cardNames([card(0), card(1, true)])).toEqual(["Draft 1", "Draft 2"]);
+    expect(cardNames([card(-1, true, 0, true), card(1)])).toEqual(["Yours", "Draft 2"]);
+    expect(cardNames([card(0, true, 0, true), card(1)])).toEqual(["Original", "Draft 2"]);
+  });
+
+  // The card typed into stays the one being edited, by the draft it
+  // stands for, while Go turns it into Tim's own wording.
+  test("keeps typing in the card it started in", () => {
+    const cards = [card(-1, true, -1), card(0), card(1)];
+    expect(live(cards, 1)).toBe(1);
+    expect(live(cards, null)).toBe(-1);
+    expect(live([card(0), card(-1, true, 1, true)], 1)).toBe(1);
+    expect(live([card(0), card(1)], 7)).toBeNull();
+  });
+
+  // Publish says how far the brief went, and a brief on its way is
+  // never offered again.
+  test("says how far publishing went", () => {
+    expect(publishWords("", "", false)).toBe("Publish");
+    expect(publishWords("draft", "", false)).toBe("Publish");
+    expect(publishWords("draft", "", true)).toBe("Publishing");
+    expect(publishWords("scheduled", "", false)).toBe("Scheduled");
+    expect(publishWords("sent", "https://x", false)).toBe("Sent");
+    expect(out("draft", "")).toBe(false);
+    expect(out("", "https://x")).toBe(true);
+    expect(stepWords("")).toBe("Not sent");
+  });
+
+  // The send time in the Mac's own time, as a person says it.
+  test("says when it goes out", () => {
+    const now = new Date(2026, 11, 11, 10, 0);
+    expect(sendWords(new Date(2026, 11, 11, 13, 0).toISOString(), now)).toBe("today at 13:00");
+    expect(sendWords(new Date(2026, 11, 12, 13, 0).toISOString(), now)).toBe("tomorrow at 13:00");
+    expect(sendWords(new Date(2026, 11, 14, 13, 0).toISOString(), now)).toBe("Monday 14 December at 13:00");
+    expect(sendWords("0001-01-01T00:00:00Z", now)).toBe("");
+    expect(later(new Date(2026, 11, 11, 13, 0).toISOString(), now)).toBe(true);
+    expect(later(new Date(2026, 11, 11, 9, 0).toISOString(), now)).toBe(false);
+  });
+
+  test("tells the checks that failed from those still running", () => {
+    const p = {
+      findings: [
+        { kind: "links", says: "a link answers 404" },
+        { kind: "links", says: "", waiting: true },
+      ],
+    } as Preview;
+    const f = failing(p);
+    expect(f.failed.map((x) => x.says)).toEqual(["a link answers 404"]);
+    expect(f.waiting.map((x) => x.kind)).toEqual(["links"]);
+    expect(failing(null)).toEqual({ failed: [], waiting: [] });
+  });
+
+  test("says the agreement of a brief that went out only", () => {
+    const b = { step: "sent", had: 0.75, kept: 0.6 } as PastBrief;
+    expect(agreeWords(b)).toBe("The default had 75 % of the picks, and 60 % of it was kept");
+    expect(agreeWords({ ...b, step: "draft" })).toBe("");
+  });
+});

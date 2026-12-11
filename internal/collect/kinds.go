@@ -26,13 +26,13 @@ import (
 // under internal/sources and a line here.
 func Readers(client *http.Client) Kinds {
 	return Kinds{
-		store.KindFeed:  {Name: "Feed", Reader: feed.Reader{Client: client}, Probe: feed.Probe, Title: feed.Title},
-		store.KindForum: {Name: "Forum", Reader: forum.Reader{Client: client}, Probe: forum.Probe, Title: forum.Title},
+		store.KindFeed:  {Name: "Feed", Reader: feed.Reader{Client: client}, Probe: feed.Probe, Title: feed.Title, Page: feed.Page},
+		store.KindForum: {Name: "Forum", Reader: forum.Reader{Client: client}, Probe: forum.Probe, Title: forum.Title, Page: forum.Page},
 		store.KindGitHub: {Name: "GitHub", Reader: github.Reader{Client: client}, Key: keys.GitHub,
-			Recognise: github.Recognise, Title: github.Title, Follow: github.Reader{Client: client}},
-		store.KindX: {Name: "X", Reader: x.Reader{Client: client}, Key: keys.X, Paid: store.PaidX, Recognise: x.Recognise, Replies: true},
+			Recognise: github.Recognise, Title: github.Title, Page: github.Page, Follow: github.Reader{Client: client}},
+		store.KindX: {Name: "X", Reader: x.Reader{Client: client}, Key: keys.X, Paid: store.PaidX, Recognise: x.Recognise, Replies: true, Page: x.Page},
 		store.KindFarcaster: {Name: "Farcaster", Reader: farcaster.Reader{Client: client}, Key: keys.Neynar,
-			Recognise: farcaster.Recognise, Title: farcaster.Title},
+			Recognise: farcaster.Recognise, Title: farcaster.Title, Page: farcaster.Page},
 		store.KindExa: {Name: "Search", Reader: exa.Reader{Client: client}, Key: keys.Exa, Paid: store.PaidExa, Recognise: exa.Recognise},
 	}
 }
@@ -98,6 +98,21 @@ func (k Kinds) Title(s store.Source) string {
 		return title(s.Address)
 	}
 	return s.Address
+}
+
+// Page is where a person looks at s on the web, as its name in Sources
+// opens it: its kind's page, "" for a kind with none, like a search,
+// and only ever a page on the web.
+func (k Kinds) Page(s store.Source) string {
+	page := ""
+	if fn := k[s.Kind].Page; fn != nil {
+		page = fn(s.Address)
+	}
+	u, err := url.Parse(page)
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return ""
+	}
+	return page
 }
 
 // Paid says whether a source of kind costs money to read.

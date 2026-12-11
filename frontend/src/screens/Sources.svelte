@@ -21,15 +21,28 @@
   import SearchField from "../components/SearchField.svelte";
   import { api, errorText, type SourceRow, type SourcesPage } from "../lib/api";
   import { collecting } from "../lib/collecting.svelte";
+  import { findKey, workspaceKey } from "../lib/keys";
   import { newsShows } from "../lib/removed";
   import { counts, dollars, lastCollected, shown, stats, type Tab } from "../lib/sources";
   import { sourcesShow } from "../lib/sources.svelte";
+  import Tabs from "../components/Tabs.svelte";
+  import { toasts } from "../lib/toast.svelte";
 
   let page = $state<SourcesPage | null>(null);
   let now = $state(new Date());
   let typed = $state("");
   let adding = $state(false);
   let problem = $state("");
+  let here = $state<HTMLElement>();
+  let search = $state<HTMLInputElement>();
+
+  // The slash puts the keyboard in the search, as on Today, see findKey.
+  function key(e: KeyboardEvent) {
+    if (!findKey(e) || !workspaceKey(e, here, true)) return;
+    e.preventDefault();
+    search?.focus();
+    search?.select();
+  }
   // Sources removed and still offering themselves back, each where it was.
   let gone = $state<{ row: SourceRow; at: number }[]>([]);
 
@@ -99,6 +112,13 @@
       .finally(() => (gone = gone.filter((g) => g.row.id !== id)));
   }
 
+  // A source's name opens its page on the web in the browser: the
+  // account, the repository, the channel, the site, as Tim asked on 11
+  // December 2026. What went wrong has no place of its own, so a toast.
+  function openSource(r: SourceRow) {
+    api.openSource(r.id).catch((e) => toasts.say("sources", errorText(e), { report: true }));
+  }
+
   // An X account's replies let in or left out again, shown at once.
   function toggleReplies(r: SourceRow) {
     const on = !r.replies;
@@ -126,22 +146,19 @@
   const tone = { good: "", warn: "warn", bad: "err", new: "off", wait: "warn" } as const;
 </script>
 
-<section class="page" aria-label="Sources">
+<svelte:window onkeydown={key} />
+
+<section class="page" aria-label="Sources" bind:this={here}>
   <div class="bar">
-    <div class="switch" role="group" aria-label="Show">
-      {#each names as [tab, name] (tab)}
-        <button
-          class:on={sourcesShow.tab === tab}
-          aria-pressed={sourcesShow.tab === tab}
-          onclick={() => (sourcesShow.tab = tab)}>{name} <span class="count num">{tabs[tab]}</span></button
-        >
-      {/each}
-    </div>
+    <span class="tabs">
+      <Tabs tabs={names.map(([value, label]) => ({ value, label, count: tabs[value] }))} value={sourcesShow.tab} onpick={(t) => (sourcesShow.tab = t)} />
+    </span>
     <span class="grow"></span>
     <span class="field" class:wrong={!!problem}>
       <SearchField
         framed
         bind:value={typed}
+        bind:field={search}
         aria-label="Search sources"
         placeholder="Search or paste a link to add"
         title="Narrows the list. Enter adds an @account, a /channel, a link, or search: and words, which Exa searches at a cost"
@@ -178,7 +195,7 @@
               <th>Last collected</th>
               <th class="n">Items, 30 days</th>
               <th class="n">In briefs, 30 days</th>
-              <th class="n">Cost a month</th>
+              <th class="n" title="What its calls cost this month so far, counted at the API's price list">Cost this month</th>
               <th class="act"><span class="hidden">Remove</span></th>
             </tr>
           </thead>
@@ -192,7 +209,10 @@
                 </tr>
               {:else}
                 <tr>
-                  <td class="name" title={r.address}>{r.name}</td>
+                  <td class="name" title={r.page ? undefined : r.address}>
+                    {#if r.page}<button class="link" title={`${r.page}. Opens in the browser`} onclick={() => openSource(r)}>{r.name}</button
+                      >{:else}<span class="selectable">{r.name}</span>{/if}
+                  </td>
                   <td class="muted">{r.kind}</td>
                   <td class="health {tone[r.health]}" title={r.why || undefined}><span class="dot {tone[r.health] || 'ok'}"></span>{r.says}</td>
                   <td class="muted num">{lastCollected(r.checked, now)}</td>
@@ -255,19 +275,19 @@
     min-height: 0;
   }
 
-  /* The bar over the page, as the mockup draws it: 44 px, a line at its
-     foot, the switch on the left and the field and Collect on the right.
-     The same bar as Today's, --edge from the app's edge on both sides, so
-     the switch lines up with the cards' left edge and Collect with their
+  /* The bar over the page, as the mockup draws it, the switch on the
+     left and the field and Collect on the right. --head-h, with no line
+     at its foot since 11 December 2026: Tim found it one too many. The
+     same bar as Today's, --edge from the app's edge on both sides, so the
+     switch lines up with the cards' left edge and Collect with their
      right. */
   .bar {
     flex: none;
-    height: 44px;
+    height: var(--head-h);
     display: flex;
     align-items: center;
     gap: var(--gap);
     padding: 0 var(--edge);
-    box-shadow: inset 0 -1px var(--line);
   }
 
   .grow {
@@ -276,38 +296,10 @@
 
   /* All, Suggested and Failing, one of them on: the mockup's switch, its
      three parts sharing a well as tall as a control. */
-  .switch {
+  .tabs {
     flex: none;
     display: flex;
-    gap: 2px;
-    padding: 3px;
     width: 340px;
-    box-sizing: border-box;
-    border-radius: var(--radius-m);
-    background: var(--ink-1);
-  }
-
-  .switch button {
-    flex: 1;
-    height: calc(var(--control-h) - 6px);
-    border: 0;
-    border-radius: 5px;
-    background: transparent;
-    color: var(--muted);
-    font-size: var(--size-s);
-    font-weight: 500;
-  }
-
-  .switch button.on {
-    background: var(--ink-2);
-    color: var(--text);
-    font-weight: 600;
-    box-shadow: 0 0 0 var(--line-w) var(--line);
-  }
-
-  .count {
-    color: var(--faint);
-    font-weight: 500;
   }
 
   .field {
@@ -340,7 +332,7 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
-    padding: 20px var(--edge);
+    padding: var(--under-head) var(--edge) var(--edge);
   }
 
   .stats {

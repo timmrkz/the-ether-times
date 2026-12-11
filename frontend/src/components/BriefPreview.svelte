@@ -1,0 +1,261 @@
+<script lang="ts">
+  // The preview of the email, in the pane in place of a story, as the
+  // mockup's Today with the preview draws it, see the spec's Today:
+  // Preview shows the email in the same place. What it shows is the very
+  // HTML Kit sends, made from the brief's Markdown, see internal/brief,
+  // so the preview equals what goes out. It is drawn as a mail app draws
+  // an email, on a page of its own in the app's theme, dark in the dark
+  // one as Mail shows an email, which Tim asked for, 11 December 2026.
+  //
+  // Over it only the subject, one line as a mail app shows it, the text
+  // itself, edited where it stands, and back to the Subject in Settings
+  // once emptied. Tim found a blank field to retype the whole subject in
+  // no use, 11 December 2026. The checks
+  // are in each story's pane and in the box Publish asks in, so the email
+  // has the pane, as Tim asked on 11 December 2026. Its head holds Send a
+  // test, which sends it to the test tag in Kit only, see Settings.
+  //
+  // Everything here is what the brief says, so the pane is data-private.
+  import { onMount } from "svelte";
+  import { api, errorText } from "../lib/api";
+  import { stepWords } from "../lib/brief";
+  import { preview } from "../lib/preview.svelte";
+  import { afterRest } from "../lib/rest";
+  import { today } from "../lib/today.svelte";
+  import { toasts } from "../lib/toast.svelte";
+  import Icon from "./Icon.svelte";
+  import Rule from "./Rule.svelte";
+
+  // Whether the app wears its dark theme, from Settings or the system,
+  // see lib/theme.ts, followed as it changes.
+  let dark = $state(false);
+  onMount(() => {
+    void preview.load();
+    const system = matchMedia("(prefers-color-scheme: dark)");
+    const read = () => {
+      const theme = document.documentElement.dataset.theme;
+      dark = theme ? theme === "dark" : system.matches;
+    };
+    read();
+    system.addEventListener("change", read);
+    const watch = new MutationObserver(read);
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => {
+      system.removeEventListener("change", read);
+      watch.disconnect();
+    };
+  });
+
+  const p = $derived(preview.now);
+
+  // The subject as Tim types it, kept a moment after the last key and
+  // logged once the field is left, the way a note is.
+  let title = $state<HTMLInputElement>();
+  let typing = false;
+  let saving: number | null = null;
+  let saved: Promise<unknown> = Promise.resolve();
+  $effect(() => {
+    if (!p || typing) return;
+    if (title && title.value !== p.title) title.value = p.title;
+  });
+  function changed() {
+    typing = true;
+    if (saving) clearTimeout(saving);
+    saving = afterRest(save, 300);
+  }
+  function save() {
+    if (saving) clearTimeout(saving);
+    saving = null;
+    const t = title?.value.trim() ?? "";
+    saved = saved
+      .then(() => api.retitle(t))
+      .then(() => preview.load())
+      .catch((e) => toasts.say("today", errorText(e), { report: true }));
+    today.notes = saved;
+  }
+  function left() {
+    if (!typing) return;
+    save();
+    saved = saved
+      .then(() => api.editDone(""))
+      .catch(() => {})
+      .finally(() => (typing = false));
+    today.notes = saved;
+  }
+  function key(e: KeyboardEvent) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      (e.currentTarget as HTMLElement).blur();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      (e.currentTarget as HTMLElement).blur();
+    }
+  }
+
+  // The email on a page of its own, with the room round it a mail app
+  // gives it. A link followed inside the frame left it blank. Listening
+  // for clicks from here, into a frame that runs no script, worked in
+  // Chromium but not on the Mac: WebKit calls no listener at all in a
+  // document whose scripts are off, whoever added it. So the frame runs
+  // one script of ours and nothing else: a click on a link is stopped
+  // there and its link sent here. The frame has an origin of its own,
+  // so the script reaches nothing of the app, and the email itself is
+  // made by Go with every text escaped. Go opens only a link the email
+  // has, see review.EmailLink. A content security policy holds the frame
+  // to that one script, by a nonce made here that the email cannot know,
+  // and to no network but its pictures, so a slip in how Go escapes the
+  // email would still run nothing.
+  let frame = $state<HTMLIFrameElement>();
+  const OPEN = "ethertimes-open";
+  function heard(e: MessageEvent) {
+    if (!frame || e.source !== frame.contentWindow) return;
+    const d = e.data as { kind?: unknown; link?: unknown } | null;
+    if (d?.kind !== OPEN || typeof d.link !== "string") return;
+    api.openLink(d.link).catch((err) => toasts.say("today", errorText(err), { report: true }));
+  }
+  // getRandomValues, not randomUUID, which a page that is not a secure
+  // context lacks.
+  const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+  const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src https: data:; base-uri 'none'; form-action 'none'">`;
+  const catcher = `<script nonce="${nonce}">document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(!a)return;e.preventDefault();parent.postMessage({kind:"${OPEN}",link:a.getAttribute("href")},"*")})<\/script>`;
+  // In the dark theme the email's own colours give way to the app's dark
+  // ones, the words light on the dark page, as Mail shows an email in
+  // dark mode. What goes out keeps its own.
+  const darkStyle = `<style>html,body{background:#17181b!important}body *{color:#e6e6e3!important;background-color:transparent!important;border-color:#34353a!important}</style>`;
+  const page = (html: string, dark: boolean) =>
+    `<!doctype html><html><head><meta charset="utf-8">${policy}${catcher}<style>body{margin:0;padding:22px 28px;background:#ffffff}</style>${dark ? darkStyle : ""}</head><body>${html}</body></html>`;
+
+  const tested = $derived(
+    preview.tested ? `Test sent at ${preview.tested.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "",
+  );
+</script>
+
+<svelte:window onmessage={heard} />
+
+<div class="head">
+  <span class="status">Preview of the email{p?.step ? ` · ${stepWords(p.step)}` : ""}{tested ? ` · ${tested}` : ""}</span>
+  <button
+    disabled={preview.testing || !p}
+    title="Send the brief as it is now to the test tag in Kit only, not to the subscribers. The tag is in Settings"
+    onclick={() => preview.test()}>{preview.testing ? "Sending a test" : "Send a test"}<Rule on={preview.testing} /></button
+  >
+  <button class="quiet close" aria-label="Close" title="Close the preview. P or Escape does the same" onclick={() => today.preview(false)}>
+    <Icon name="close" />
+  </button>
+</div>
+<div class="body">
+  <label class="subject">
+    <span class="what">Subject</span>
+    <input
+      bind:this={title}
+      aria-label="Subject"
+      title="The subject of this newsletter, what readers see in their inbox. Change it here for this one. Emptied, it goes back to the Subject in Settings"
+      spellcheck="true"
+      oninput={changed}
+      onblur={left}
+      onkeydown={key}
+    />
+  </label>
+  {#if p}
+    <iframe bind:this={frame} class="email" title="The email" sandbox="allow-scripts" class:dark srcdoc={page(p.html, dark)}></iframe>
+  {/if}
+</div>
+
+<style>
+  /* Level with the bar over the list, as the story's head is, and the
+     subject level with the list's tabs, the email with its first row. */
+  .head {
+    flex: none;
+    height: var(--head-h);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 var(--close-in) 0 var(--edge);
+  }
+
+  .status {
+    flex: 1;
+    min-width: 0;
+    font-size: var(--size-s);
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .close {
+    width: var(--control-h);
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+  }
+
+  .body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap);
+    padding: var(--under-head) var(--edge) var(--edge);
+  }
+
+  /* The subject, one line as a mail app shows it over an email: the word
+     Subject in the muted ink, then the subject itself, and a line under
+     it. */
+  .subject {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: var(--control-h);
+    box-shadow: inset 0 -1px var(--line);
+  }
+
+  /* The keyboard in the subject lights its line, no ring round it, the
+     way a field on one line of a mail app shows it, as Tim asked. */
+  .subject:focus-within {
+    box-shadow: inset 0 -2px var(--text);
+  }
+
+  .subject input:focus-visible {
+    outline: none;
+    box-shadow: none;
+  }
+
+  .what {
+    flex: none;
+    font-size: var(--size-s);
+    color: var(--muted);
+  }
+
+  .subject input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+  }
+
+  /* The email on a page of its own, as a mail app shows it, white, or
+     dark in the dark theme. It takes the rest of the pane and scrolls by
+     itself. */
+  .email {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    border: var(--line-w) solid var(--line);
+    border-radius: var(--radius-m);
+    background: #ffffff;
+  }
+
+  .email.dark {
+    background: #17181b;
+  }
+</style>

@@ -2,15 +2,54 @@
 // side tells it, see internal/review/view.go, as plain values with no
 // page in them, so each is tested on its own. Today.svelte draws it.
 
-import type { StoryRow, Today } from "./api";
+import type { StoryItem, StoryRow, Today } from "./api";
+import { matches } from "./match";
 
 export type Group = StoryRow["group"];
 
-// The rows the keys walk, in the order the list shows them: the brief,
-// then the undecided, then the left out while that group is unfolded.
-export function walked(t: Today | null, leftOpen: boolean): StoryRow[] {
+// The lists of Today, one shown at a time under its tab, the way People
+// in Speaker Trail shows one list: the brief, the undecided and the
+// rejected. Tim chose the tabs on the mockup, 11 December 2026.
+export const TABS: [Group, string][] = [
+  ["brief", "Brief"],
+  ["undecided", "Undecided"],
+  ["left out", "Rejected"],
+];
+
+// The rows of one list, all of them.
+export function rowsIn(t: Today | null, tab: Group): StoryRow[] {
   if (!t) return [];
-  return [...t.in_brief, ...t.undecided, ...(leftOpen ? t.left_out : [])];
+  return tab === "brief" ? t.in_brief : tab === "undecided" ? t.undecided : t.left_out;
+}
+
+// Whether a story answers what was typed in the search: the whole of it
+// in what the story says, or else every word typed in one word of it, by
+// its letters in order, so rolup finds Rollup and lido v3 finds Lido v3
+// vaults. A word at a time, since a story says many words, and letters
+// picked out of a whole paragraph would find almost anything.
+export function found(r: StoryRow, typed: string): boolean {
+  const want = typed.trim().toLowerCase();
+  if (!want) return true;
+  const have = (r.find || r.headline).toLowerCase();
+  if (have.includes(want)) return true;
+  const words = have.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  return want.split(/\s+/).every((w) => words.some((h) => matches(h, w)));
+}
+
+// The rows the list shows and the keys walk: those of the tab chosen
+// that answer the search.
+export function walked(t: Today | null, tab: Group, typed = ""): StoryRow[] {
+  return rowsIn(t, tab).filter((r) => found(r, typed));
+}
+
+// How many stories each tab holds, or holds of what was searched for, so
+// the tabs say where the rest of what was found is.
+export function counts(t: Today | null, typed = ""): Record<Group, number> {
+  return {
+    brief: walked(t, "brief", typed).length,
+    undecided: walked(t, "undecided", typed).length,
+    "left out": walked(t, "left out", typed).length,
+  };
 }
 
 // The row of a story, wherever it is in Today.
@@ -29,26 +68,38 @@ export function stepTo(rows: StoryRow[], id: string | null, by: 1 | -1): string 
   return rows[Math.max(0, Math.min(rows.length - 1, at + by))].id;
 }
 
-// The keys of Today, see the spec's Keys on Today. Edit, Redraft, the
-// next variant and the preview come with the drafts. Shift is only for
-// Z, which redoes.
-export type TodayKey = "next" | "previous" | "accept" | "reject" | "up" | "down" | "note" | "undo" | "redo" | "close";
+// The keys of Today, see the spec's Keys on Today. Shift is only for Z,
+// which redoes. M held dictates into the note, which Today.svelte hears
+// itself, since it is held rather than pressed.
+export type TodayKey =
+  | "next"
+  | "previous"
+  | "accept"
+  | "done"
+  | "reject"
+  | "up"
+  | "down"
+  | "note"
+  | "edit"
+  | "redraft"
+  | "variant"
+  | "preview"
+  | "undo"
+  | "redo"
+  | "close";
 
 export function todayKey(e: Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey">): TodayKey | null {
   if (e.metaKey || e.ctrlKey || e.altKey) return null;
   if (e.key === "Escape") return "close";
+  // The space bar marks the story open done, or takes Done back, as Tim
+  // asked, 11 December 2026. Dictation into the note is M held.
+  if (e.key === " " && !e.shiftKey) return "done";
   const k = e.key.toLowerCase();
   if (k === "z") return e.shiftKey ? "redo" : "undo";
   if (e.shiftKey) return null;
-  const keys: Record<string, TodayKey> = { j: "next", k: "previous", a: "accept", x: "reject", u: "up", d: "down", n: "note" };
+  const keys: Record<string, TodayKey> = { j: "next", k: "previous", a: "accept", x: "reject", u: "up", d: "down", n: "note", e: "edit", r: "redraft", v: "variant", p: "preview" };
   return keys[k] ?? null;
 }
-
-// A row that left its group by an act, kept in the place it had for a
-// moment and saying where it went, see CLAUDE.md's What is taken away is
-// seen going. act counts the acts, so only the last can be taken back
-// from its row.
-export type Gone = { row: StoryRow; group: Group; at: number; went: Group; act: number };
 
 const groups = (t: Today): [Group, StoryRow[]][] => [
   ["brief", t.in_brief],
@@ -60,53 +111,6 @@ const groups = (t: Today): [Group, StoryRow[]][] => [
 export function groupOf(t: Today, id: string): Group | null {
   for (const [g, rows] of groups(t)) if (rows.some((r) => r.id === id)) return g;
   return null;
-}
-
-// gone is the row an act on id took out of its group, where it stood,
-// or null when the act kept it in its group, as a move does.
-export function gone(before: Today, after: Today, id: string, act: number): Gone | null {
-  const from = groupOf(before, id);
-  const to = groupOf(after, id);
-  if (!from || !to || from === to) return null;
-  const rows = groups(before).find(([g]) => g === from)![1];
-  const at = rows.findIndex((r) => r.id === id);
-  return { row: rows[at], group: from, at, went: to, act };
-}
-
-// moved is every row a new vote took out of its group, where it stood,
-// so a story the user did not touch is seen going too. Not one an act
-// moved: an act keeps the vote as it was. act is never the number of an
-// act, so the row offers no Undo.
-export function moved(before: Today | null, after: Today): Gone[] {
-  if (!before || before.brief !== after.brief || before.voted === after.voted || !before.voted) return [];
-  const out: Gone[] = [];
-  for (const [g, rows] of groups(before)) {
-    rows.forEach((row, at) => {
-      const to = groupOf(after, row.id);
-      if (to && to !== g) out.push({ row, group: g, at, went: to, act: -1 });
-    });
-  }
-  return out;
-}
-
-// still keeps the rows gone whose story is still out of the group it
-// left: Undo, or an act on it, brings it back, and then its place is its
-// own again.
-export function still(t: Today, gone: Gone[]): Gone[] {
-  return gone.filter((g) => groupOf(t, g.row.id) !== g.group);
-}
-
-// A row of a group as the list draws it: a story, or one gone.
-export type Shown = { kind: "row"; row: StoryRow } | { kind: "gone"; gone: Gone };
-
-// shown is a group's rows with those gone back in the places they had,
-// the oldest first.
-export function shown(rows: StoryRow[], group: Group, gone: Gone[]): Shown[] {
-  const out: Shown[] = rows.map((row) => ({ kind: "row", row }));
-  for (const g of gone.filter((g) => g.group === group).sort((a, b) => a.act - b.act)) {
-    out.splice(Math.min(g.at, out.length), 0, { kind: "gone", gone: g });
-  }
-  return out;
 }
 
 // after is the story the list goes on to once id left its group: the one
@@ -124,29 +128,38 @@ export function after(before: Today, now: Today, id: string): string {
 }
 
 // dragged is the brief's rows while id is dragged to place to, in the
-// order they show meanwhile. A story stays in its own section, since the
-// brief runs its sections in their order, so it goes no further than the
-// first and the last row of it.
+// order they show meanwhile. The brief has no sections any more, so a
+// story goes anywhere in it.
 export function dragged(rows: StoryRow[], id: string, to: number): StoryRow[] {
   const from = rows.findIndex((r) => r.id === id);
   if (from < 0) return rows;
-  const section = rows[from].section;
-  const first = rows.findIndex((r) => r.section === section);
-  const last = rows.findLastIndex((r) => r.section === section);
-  const at = Math.max(first, Math.min(last, to));
   const out = rows.filter((r) => r.id !== id);
-  out.splice(at, 0, rows[from]);
+  out.splice(Math.max(0, Math.min(out.length, to)), 0, rows[from]);
   return out;
 }
 
 // dropBefore is the story id is placed before once let go of in order,
-// the next of its own section, or "" for the last of it: the brief keeps
-// its order whatever the sections, and sorts them in at the end, so the
-// last of a section is the last of the brief's order.
+// or "" for the last.
 export function dropBefore(order: StoryRow[], id: string): string {
   const at = order.findIndex((r) => r.id === id);
-  const next = order[at + 1];
-  return next && next.section === order[at].section ? next.id : "";
+  return order[at + 1]?.id ?? "";
+}
+
+// Whether the language model drafts a story now: one Tim asked to draft,
+// or one in the brief with no drafts yet while the work after a
+// collection runs, which drafts it. Its row's mark says so while it
+// lasts, so Tim can move on and see where work goes on, as he asked, 11
+// December 2026.
+export function drafting(r: StoryRow, asked: string[], running: boolean): boolean {
+  return asked.includes(r.id) || (running && r.group === "brief" && !r.drafted);
+}
+
+// What a drop on a tab does to a story from another: Brief takes it in,
+// not done, since Done is Tim's own mark, Undecided leaves it to be
+// decided, Rejected rejects it. A drop on its own tab does nothing.
+export function dropAct(from: Group, on: Group): "takeIn" | "undecide" | "reject" | null {
+  if (from === on) return null;
+  return on === "brief" ? "takeIn" : on === "undecided" ? "undecide" : "reject";
 }
 
 // The story pane takes a share of the window that Tim sets by dragging its
@@ -161,34 +174,43 @@ export function snapShare(v: number): number {
   return Math.round(Math.max(LEAST, Math.min(MOST, stepped)) * 100) / 100;
 }
 
-// The line under a row's headline: its section, and Update when it came
-// back with something new. Empty for a story not judged yet, which then
-// has no line.
+// The line under a row's headline: Update when the story came back with
+// something new, and Rejected by you for one rejected by hand rather than
+// by the votes. No section, which Tim did not want, 11 December 2026.
 export function meta(r: StoryRow): string {
   const parts = [];
-  if (r.section) parts.push(r.section);
   if (r.update) parts.push("Update");
+  if (r.rejected) parts.push("Rejected by you");
   return parts.join(" · ");
-}
-
-// What a row says where it went.
-export function wentTo(g: Group): string {
-  return g === "brief" ? "In the brief" : g === "undecided" ? "Undecided" : "Left out";
 }
 
 // What an act in a brief before is called in the story's Looking back.
 export function actWords(act: string): string {
   switch (act) {
     case "accept":
-      return "Taken in";
+      return "Done";
     case "reject":
-      return "Left out";
+      return "Rejected";
+    case "take_in":
+      return "Put in the brief";
     case "pull_in":
-      return "Pulled in from Left out";
+      return "Pulled in from Rejected";
+    case "undecide":
+      return "Put in Undecided";
+    case "reopen":
+      return "Taken back";
+    case "main":
+      return "Chose the main source";
     case "move":
       return "Moved";
     case "note":
       return "Note";
+    case "variant":
+      return "Picked a draft";
+    case "redraft":
+      return "Drafted";
+    case "publish":
+      return "Published";
     default:
       return act.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase());
   }
@@ -198,4 +220,26 @@ export function actWords(act: string): string {
 export function day(at: string): string {
   const d = new Date(at);
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+
+// A story's sources as its pane links them: each item by the name of its
+// source, or the host of its page, and by its author too where the name
+// came before, so two posts of one source are told apart. n is the
+// item's place in the story, which OpenItem takes.
+export function sourceNames(items: StoryItem[]): { n: number; name: string; title: string }[] {
+  const seen = new Set<string>();
+  return items.map((it, n) => {
+    let name = it.source || hostOf(it.url);
+    if (seen.has(name)) name = `${name}, ${it.author || n + 1}`;
+    seen.add(name);
+    return { n, name, title: it.title || it.text.slice(0, 80) || it.url };
+  });
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
 }

@@ -4,16 +4,19 @@
   the transcript has it in the head of the clip column, so a change to how
   a search field looks is made here once and is true in both.
 
-  `framed` gives it an edge of its own all round, lit in the accent while
-  it has the keyboard, for a field that stands in a head among buttons.
-  Without it the field is the top of a list and only a line parts it from
-  the rows. What comes after the text, the count and the cross, are the
-  children.
+  `framed` gives it an edge of its own all round, which shows the
+  keyboard is in it as every text field does, for a field that stands in
+  a head among buttons. Without it the field is the top of a list and
+  only a line parts it from the rows. What comes after the text, the
+  count and the cross, are the children. Escape in a framed field empties
+  it first, and the next Escape lets go of it, as a search field on the
+  Mac does.
 -->
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type { HTMLInputAttributes } from "svelte/elements";
   import Icon from "./Icon.svelte";
+  import { escapeEmpties } from "../lib/keys";
 
   let {
     value = $bindable(""),
@@ -31,7 +34,15 @@
 
 <label class="search" class:framed>
   <Icon name="search" size={12} />
-  <input {...rest} bind:this={field} bind:value />
+  <input
+    {...rest}
+    bind:this={field}
+    bind:value
+    onkeydown={(e) => {
+      rest.onkeydown?.(e as Parameters<NonNullable<typeof rest.onkeydown>>[0]);
+      if (framed) escapeEmpties(e);
+    }}
+  />
   {@render children?.()}
 </label>
 
@@ -59,8 +70,17 @@
     background: var(--ink-1);
   }
 
+  /* With the keyboard in it, the frame looks as every text field does,
+     its edge darker and the soft wash round it, see app.css. The input
+     inside shows nothing of its own: its wash stood inside the frame as
+     a second, rounded ring, found by Tim on 11 December 2026. */
   .framed:focus-within {
-    border-color: var(--accent);
+    border-color: var(--muted);
+    box-shadow: 0 0 0 3px var(--accent-wash);
+  }
+
+  .search input:focus-visible {
+    box-shadow: none;
   }
 
   /* A button inside sits within the edge, not over it. */

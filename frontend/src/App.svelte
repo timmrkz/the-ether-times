@@ -6,6 +6,7 @@
   import { models, settingsDot } from "./lib/downloads.svelte";
   import Icon from "./components/Icon.svelte";
   import Bar from "./components/Bar.svelte";
+  import ReadingTime from "./components/ReadingTime.svelte";
   import { titleBar } from "./lib/chrome.svelte";
   import Toasts from "./components/Toasts.svelte";
   import { reporting } from "./lib/reporting.svelte";
@@ -19,6 +20,7 @@
   import { briefDate } from "./lib/day";
   import { followTheme } from "./lib/theme";
   import { today } from "./lib/today.svelte";
+  import { collecting } from "./lib/collecting.svelte";
 
   // The sidebar is a rail until the pointer reaches it, and stays open when
   // it is pinned. Open, it lies over the workspace rather than pushing it,
@@ -161,8 +163,9 @@
     if (!keep) near = false;
   }
 
-  // The title bar says only the date the brief goes out, see the spec's
-  // Today, read again each minute so it turns over at midnight.
+  // The title bar says the date the brief goes out, see the spec's
+  // Today, read again each minute so it turns over at midnight, and
+  // beside it the brief's reading time.
   let now = $state(new Date());
   const title = $derived(briefDate(now));
 
@@ -179,6 +182,10 @@
   const update = $derived(updates.shown);
   const updateDot = $derived(railDot(update));
   const settingsMark = $derived(settingsDot(models.state));
+  // A collection and the work after it run out of sight once Collect is
+  // only on Sources, so Sources wears the pulse meanwhile, as Settings
+  // does while a model downloads.
+  const sourcesMark = $derived(collecting.now?.running ? "busy" : "");
 
   const updateStanding = $derived(standing(update));
   const updateReady = $derived(update?.phase === "ready");
@@ -282,7 +289,7 @@
 <svelte:window onpointermove={pointerMoved} onkeydowncapture={escape} onblur={away} />
 
 <div class="shell" style={titleBar.style}>
-  <Bar {title} />
+  <Bar {title} rail><ReadingTime /></Bar>
 
   <div class="body">
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -311,9 +318,12 @@
           class="quiet nav"
           class:current={nav.view.name === page.name}
           onclick={() => nav.go({ name: page.name })}
-          title={page.title}
+          title={page.name === "sources" && sourcesMark ? `${page.title}. A collection runs` : page.title}
         >
-          <Icon name={page.name} />
+          <span class="mark">
+            <Icon name={page.name} />
+            {#if page.name === "sources" && sourcesMark}<span class="dot {sourcesMark}"></span>{/if}
+          </span>
           <span class="label">{page.label}</span>
         </button>
       {/each}
@@ -552,9 +562,10 @@
     min-height: 0;
   }
 
-  /* The page on screen, lit the way a chosen row is everywhere. */
+  /* The page on screen, lit a step darker than a chosen row, as the
+     rail is a step darker than the paper, see --rail-on. */
   .nav.current {
-    background: var(--ink-3);
+    background: var(--rail-on);
   }
 
   .small {

@@ -1,0 +1,202 @@
+// The walk of the brief against the real Go side, through the bridge in
+// cmd/ethertimes-app/bridge_test.go, with Kit stood in for: a collection
+// drafts the brief, P shows the email with its checks, the title is typed
+// into, Send a test sends to the test tag only, and Publish asks first,
+// sends once and is never offered again. Briefs then lists the brief with
+// its link and takes a note on it. See The walks in docs/TESTING.md.
+//
+//   node preview/walks/brief.mjs http://127.0.0.1:PORT
+//
+// It waits only on what the page shows, never on the clock.
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chromium, webkit } from "playwright";
+
+const url = process.argv[2];
+if (!url) throw new Error("the walk needs the bridge's address");
+const browser = await (process.env.WALKBROWSER === "webkit" ? webkit : chromium).launch({
+  executablePath: process.env.WALKEXECUTABLE || undefined,
+});
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+const errors = [];
+page.on("pageerror", (e) => errors.push(String(e)));
+let step = "opening";
+const say = (what) => {
+  step = what;
+  console.log(`walk: ${what}`);
+};
+const until = (fn, arg) => page.waitForFunction(fn, arg);
+const settled = () => page.evaluate(() => window.__settled());
+async function press(key) {
+  await page.keyboard.press(key);
+  await settled();
+}
+// Collect is on Sources alone: the walk goes there through the sidebar,
+// presses it, and comes back to Today.
+async function collect() {
+  await page.mouse.move(4, 120);
+  await page.getByRole("button", { name: "Sources", exact: true }).click();
+  await page.getByRole("button", { name: "Collect", exact: true }).click();
+  await page.mouse.move(4, 120);
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await page.mouse.move(700, 300);
+}
+
+function expect(ok, what) {
+  if (!ok) throw new Error(what);
+}
+const email = () => page.evaluate(() => document.querySelector(".pane iframe.email")?.srcdoc ?? "");
+
+try {
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem("sidebar", "closed");
+    } catch {
+      // The email's frame has no storage.
+    }
+  });
+  await page.goto(url);
+  await page.evaluate(() => window.__listening);
+
+  say("Collect, on Sources, fills the brief up from the close calls by their votes, drafts its stories, and the title bar says how long the brief takes to read");
+  await collect();
+  await until(() => document.querySelectorAll(".today .rows .row[data-drafted=\"true\"]").length === 5);
+  expect(
+    await page.evaluate(() => [...document.querySelectorAll(".today .rows .row")].some((r) => r.textContent.includes("Close call"))),
+    "no close call filled the brief up",
+  );
+  await until(() => /^\d+ s of 90 s$/.test(document.querySelector(".bar .meter")?.textContent.trim() ?? ""));
+
+  say("P shows the email in the pane, with the stories as they go out, the headlines linked, and nothing over it but the subject");
+  await page.locator(".today .list .bar").click({ position: { x: 4, y: 4 } });
+  await press("p");
+  await until(() => document.querySelector(".pane iframe.email")?.srcdoc.includes("The Ether Times"));
+  const headlines = await page.evaluate(() => [...document.querySelectorAll(".today .rows .row .headline")].map((h) => h.textContent));
+  const html = await email();
+  for (const h of headlines) expect(html.includes(h), `the email has no ${h}`);
+  expect(!html.includes("seconds to read"), "the email says its reading time");
+  for (const h of headlines) expect(html.includes(`text-decoration:none">${h}</a></h3>`), `the headline ${h} is no link`);
+  expect(await page.evaluate(() => !document.querySelector(".pane .checks") && !document.querySelector(".pane textarea")), "the preview shows more than the subject and the email");
+
+  say("A link in the email opens in the browser, and the preview stays");
+  expect(
+    /Content-Security-Policy" content="default-src 'none'; script-src 'nonce-[0-9a-f]{32}'/.test(await email()),
+    "the email's frame runs scripts with no policy to hold it to ours",
+  );
+  const frame = page.frameLocator(".pane iframe.email");
+  const href = await frame.locator("h3 a").first().getAttribute("href");
+  await frame.locator("h3 a").first().click();
+  await until((h) => window.__calls.some((c) => c.name === "OpenLink" && c.args?.[0] === h), href);
+  expect((await frame.locator("body").textContent()).includes("The Ether Times"), "the email left the preview after a click on its link");
+
+  say("In the dark theme the email is drawn dark, as Mail draws one, and light again in the light theme");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await until(() => document.querySelector(".pane iframe.email")?.srcdoc.includes("background:#17181b"));
+  await page.emulateMedia({ colorScheme: "light" });
+  await until(() => !document.querySelector(".pane iframe.email")?.srcdoc.includes("background:#17181b"));
+
+  say("The subject is the text itself, typed into where it stands, and the email takes it");
+  const subject = await page.getByLabel("Subject").inputValue();
+  expect(subject.startsWith("The Ether Times"), `the subject reads ${JSON.stringify(subject)}`);
+  await page.getByLabel("Subject").fill("A title of my own");
+  await page.getByLabel("Subject").press("Enter");
+  await until(() => window.__calls.some((c) => c.name === "EditDone" && c.args?.[0] === ""));
+  await settled();
+  const preview = await page.evaluate(() => window.__calls.filter((c) => c.name === "Retitle").at(-1)?.args);
+  expect(preview?.[0] === "A title of my own", `Retitle was asked ${JSON.stringify(preview)}`);
+
+  say("Emptied, the subject goes back to the one Settings makes");
+  await page.getByLabel("Subject").fill("");
+  await page.getByLabel("Subject").press("Enter");
+  await until((s) => document.querySelector(".pane .subject input")?.value === s, subject);
+  await page.getByLabel("Subject").fill("A title of my own");
+  await page.getByLabel("Subject").press("Enter");
+  await until(() => window.__calls.filter((c) => c.name === "Retitle").at(-1)?.args?.[0] === "A title of my own");
+  await settled();
+
+  say("Send a test sends the brief to the test tag only, and the pane says so");
+  await page.locator(".pane button", { hasText: "Send a test" }).click();
+  await until(() => document.querySelector(".pane .status")?.textContent.includes("Test sent at"));
+
+  say("Publish asks first, Cancel sends nothing, and Send now sends it once");
+  await page.locator(".today .bar button", { hasText: "Publish" }).click();
+  await until(() => document.querySelector("dialog")?.open);
+  expect(
+    await page.evaluate(() => document.activeElement?.textContent === "Cancel"),
+    "the box does not start on Cancel",
+  );
+  expect(
+    await page.evaluate(() => document.querySelector("dialog")?.textContent.includes("A check fails:")),
+    "the box does not name the check that fails",
+  );
+  await press("Enter");
+  await until(() => !document.querySelector("dialog"));
+  expect(!(await page.evaluate(() => window.__calls.some((c) => c.name === "Publish"))), "Cancel published");
+
+  say("A brief that changes while the box is open is not sent: the toast says why, and the preview shows the brief as it is now");
+  await page.locator(".today .bar button", { hasText: "Publish" }).click();
+  await until(() => document.querySelector("dialog")?.open);
+  // Work in the background changes the brief, as drafting after a
+  // collection would: straight to the Go side, past the interface.
+  await page.evaluate(() =>
+    fetch("/call", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "main.EtherTimes.Retitle", args: ["A title changed meanwhile"] }),
+    }),
+  );
+  await page.locator("dialog button", { hasText: "Send now" }).click();
+  await until(() => document.querySelector(".toast")?.textContent.includes("changed since you looked at it"));
+  await until(() => document.querySelector(".pane .subject input")?.value === "A title changed meanwhile");
+  expect(
+    await page.evaluate(() => window.__calls.filter((c) => c.name === "Publish").every((c) => c.failed)),
+    "a changed brief was published",
+  );
+
+  await page.locator(".today .bar button", { hasText: "Publish" }).click();
+  await until(() => document.querySelector("dialog")?.open);
+  await page.locator("dialog button", { hasText: "Send now" }).click();
+  await until(() => document.querySelector(".today")?.textContent.includes("The brief went out"));
+  await until(() => document.querySelector(".today .bar button.primary")?.textContent.trim() === "Sent");
+  expect(await page.evaluate(() => document.querySelector(".today .bar button.primary")?.disabled), "Publish is offered again");
+  const published = await page.evaluate(() => window.__calls.filter((c) => c.name === "Publish" && !c.failed).length);
+  expect(published === 1, `Publish went through ${published} times`);
+
+  say("Briefs lists the brief with its link and its stories, and keeps a note on it");
+  await page.mouse.move(4, 120);
+  await page.getByRole("button", { name: "Briefs" }).click();
+  await until(() => document.querySelector(".brief .link")?.textContent === "On the web");
+  for (const h of headlines) {
+    await until((h) => [...document.querySelectorAll(".brief .stories li")].some((li) => li.textContent === h), h);
+  }
+  await page.getByLabel("Note on the brief").fill("A good one.");
+  await page.getByLabel("Note on the brief").press("Tab");
+  await until(() => window.__calls.some((c) => c.name === "BriefNoteDone"));
+
+  // The one Publish refused on purpose, for the brief that changed, is
+  // the walk's own doing.
+  const failed = await page.evaluate(() =>
+    window.__calls
+      .filter((c) => c.failed && !["Updates", "Chrome"].includes(c.name) && !(c.name === "Publish" && c.failed.includes("changed since you looked")))
+      .map((c) => `${c.name}: ${c.failed}`),
+  );
+  expect(failed.length === 0, `calls failed: ${failed.join("; ")}`);
+  expect(errors.length === 0, `the page threw: ${errors.join("; ")}`);
+  console.log("walk: done");
+} catch (e) {
+  console.error(`walk: failed at "${step}": ${e.message}`);
+  const shown = await page
+    .evaluate(() => ({
+      bar: document.querySelector(".today .bar")?.textContent.replace(/\s+/g, " ").trim() ?? null,
+      pane: document.querySelector(".pane")?.textContent.replace(/\s+/g, " ").trim().slice(0, 400) ?? null,
+      calls: window.__calls.filter((c) => c.failed).map((c) => `${c.name}: ${c.failed}`),
+    }))
+    .catch((e) => String(e));
+  console.error(`walk: the page showed ${JSON.stringify(shown)}`);
+  if (errors.length > 0) console.error(`walk: the page threw: ${errors.join("; ")}`);
+  const shot = join(tmpdir(), "brief-walk-failed.png");
+  await page.screenshot({ path: shot }).then(() => console.error(`walk: the page is in ${shot}`), () => {});
+  await browser.close();
+  process.exit(1);
+}
+await browser.close();

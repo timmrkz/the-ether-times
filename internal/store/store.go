@@ -66,6 +66,17 @@ type Data struct {
 	// so the app knows after a restart when it last collected and says
 	// how that went, see collect.DueAtStart.
 	Collected *CollectionEnd `json:"collected,omitempty"`
+	// LinksOpen is the browser profile every link opens in, chosen in
+	// Settings, see internal/browser. Empty, a link opens where the Mac
+	// opens links.
+	LinksOpen Where `json:"links_open,omitzero"`
+}
+
+// Where is one profile of one browser: the browser's app, and the folder
+// it keeps the profile in, which a rename never changes.
+type Where struct {
+	App    string `json:"app"`
+	Folder string `json:"folder"`
 }
 
 // CollectionEnd is how one collection of every source ended.
