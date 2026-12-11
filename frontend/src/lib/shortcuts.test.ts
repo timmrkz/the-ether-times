@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { SHORTCUTS, actOf, current, given, label, refused, written } from "./shortcuts";
+import { SHORTCUTS, actOf, current, given, label, recorded, refused, tookSays, waitSays, written } from "./shortcuts";
 
 const press = (key: string, mods: Partial<Record<"metaKey" | "shiftKey" | "altKey" | "ctrlKey", boolean>> = {}) => ({
   key,
@@ -110,5 +110,48 @@ describe("given", () => {
   });
   test("the same key again changes nothing", () => {
     expect(given({ next: "o" }, "next", "o")).toEqual({ chosen: { next: "o" }, took: null });
+  });
+});
+
+describe("recorded", () => {
+  const press = (key: string, more: Partial<KeyboardEvent> = {}) => ({ key, metaKey: false, shiftKey: false, altKey: false, ctrlKey: false, ...more });
+
+  test("Escape and Tab keep the key the act had", () => {
+    expect(recorded(press("Escape"), "draft", {})).toEqual({ kind: "cancel" });
+    expect(recorded(press("Tab"), "draft", {})).toEqual({ kind: "cancel" });
+  });
+
+  test("a modifier alone, or a key held down, waits for the key", () => {
+    expect(recorded(press("Shift", { shiftKey: true }), "draft", {})).toEqual({ kind: "wait" });
+    expect(recorded(press("Meta", { metaKey: true }), "draft", {})).toEqual({ kind: "wait" });
+    expect(recorded(press("o", { repeat: true }), "draft", {})).toEqual({ kind: "wait" });
+  });
+
+  test("a key the Mac keeps is refused, naming the act", () => {
+    expect(recorded(press("q", { metaKey: true }), "search", {})).toEqual({
+      kind: "refused",
+      says: "⌘ Q quits the app on every Mac. Pick another for Search.",
+    });
+    expect(recorded(press("Enter"), "draft", {}).kind).toBe("refused");
+    expect(recorded(press("o", { altKey: true }), "draft", {}).kind).toBe("refused");
+  });
+
+  test("a free key is the act's from then on", () => {
+    expect(recorded(press("o"), "draft", {})).toEqual({ kind: "set", key: "o", chosen: { draft: "o" }, took: null });
+  });
+
+  test("a key another act has leaves that act with none", () => {
+    expect(recorded(press("j"), "reject", {})).toEqual({ kind: "set", key: "j", chosen: { reject: "j", next: "" }, took: "next" });
+  });
+});
+
+describe("what Settings says", () => {
+  test("where a key went", () => {
+    expect(tookSays("reject", "j", "next")).toBe("Next story has no shortcut now. J went to Reject.");
+  });
+
+  test("while a tile waits for its key", () => {
+    expect(waitSays("draft", "r")).toBe("Draft waits for its new key. Esc keeps R.");
+    expect(waitSays("next", "")).toBe("Next story waits for its new key. Esc leaves it with none.");
   });
 });

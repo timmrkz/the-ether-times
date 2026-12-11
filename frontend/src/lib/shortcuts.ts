@@ -176,3 +176,39 @@ export function heldKey(key: string): string {
   const rest = key.replace(/^cmd\+/, "").replace(/^shift\+/, "");
   return rest === "space" ? " " : rest;
 }
+
+// What a key pressed does to the tile waiting for its new key in
+// Settings: nothing yet, a modifier alone, or a key held down; cancel,
+// with Escape, Tab or a click elsewhere, which keeps the key it had;
+// refused, with why, said under the tiles; or the keys chosen from then
+// on, with the act that lost the key, see given.
+export type Recorded =
+  | { kind: "wait" }
+  | { kind: "cancel" }
+  | { kind: "refused"; says: string }
+  | { kind: "set"; key: string; chosen: Record<string, string>; took: Act | null };
+
+export function recorded(e: Pressed & { repeat?: boolean }, act: Act, chosen: Record<string, string>): Recorded {
+  if (e.repeat) return { kind: "wait" };
+  if (e.key === "Escape" || e.key === "Tab") return { kind: "cancel" };
+  const name = shortcutOf(act).name;
+  if ((e.altKey || e.ctrlKey) && !["Alt", "Control", "Shift", "Meta"].includes(e.key)) {
+    return { kind: "refused", says: `Option and Control change what a key types on a Mac. Pick another for ${name}.` };
+  }
+  const key = written(e);
+  if (!key) return { kind: "wait" };
+  const no = refused(key);
+  if (no) return { kind: "refused", says: `${no} for ${name}.` };
+  return { kind: "set", key, ...given(chosen, act, key) };
+}
+
+// What Settings says once act has key and took lost it.
+export function tookSays(act: Act, key: string, took: Act): string {
+  return `${shortcutOf(took).name} has no shortcut now. ${label(key)} went to ${shortcutOf(act).name}.`;
+}
+
+// What Settings says while act waits for its new key.
+export function waitSays(act: Act, now: string): string {
+  const keeps = now ? `Esc keeps ${label(now)}` : "Esc leaves it with none";
+  return `${shortcutOf(act).name} waits for its new key. ${keeps}.`;
+}

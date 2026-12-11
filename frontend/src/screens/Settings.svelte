@@ -3,8 +3,8 @@
   // cards, each card one subject, each row what it is in a few words and
   // the one thing to do about it, see the spec's Settings. The keys and
   // the budgets first, since nothing is collected without them, then the
-  // brief, the editor and the simulations, the models, the look and the
-  // log.
+  // brief, the editor and the simulations, the models, the look, the
+  // shortcuts and the log.
   //
   // Everything saves as it is changed, the way System Settings does on the
   // Mac. There is no Save button, so there is nothing to forget to press.
@@ -41,6 +41,7 @@
   import Info from "../components/Info.svelte";
   import ModelCard from "../components/ModelCard.svelte";
   import Pick from "../components/Pick.svelte";
+  import Shortcuts from "../components/Shortcuts.svelte";
 
   let problem = $state("");
 
@@ -628,6 +629,8 @@
         </div>
       </div>
     </div>
+
+    <Shortcuts />
 
     <div class="group">
       <h2>Links</h2>
