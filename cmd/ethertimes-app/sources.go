@@ -129,10 +129,7 @@ func (s *EtherTimes) OpenSource(id int64) error {
 	if page == "" {
 		return errors.New("the source has no page on the web")
 	}
-	if s.app == nil {
-		return errors.New("there is no app to open it from")
-	}
-	return s.app.Browser.OpenURL(page)
+	return s.openWeb(page)
 }
 
 // AddSource adds what Tim typed or pasted in Sources, see

@@ -122,10 +122,7 @@ func (s *EtherTimes) OpenLink(link string) error {
 	if err != nil {
 		return err
 	}
-	if s.app == nil {
-		return errors.New("there is no app to open it from")
-	}
-	return s.app.Browser.OpenURL(u)
+	return s.openWeb(u)
 }
 
 // checking runs the checks of one brief at a time, behind a recover.
@@ -327,8 +324,5 @@ func (s *EtherTimes) OpenBriefLink(id string) error {
 	if b.Link == "" {
 		return errors.New("the brief is not on the web yet")
 	}
-	if s.app == nil {
-		return errors.New("there is no app to open it from")
-	}
-	return s.app.Browser.OpenURL(b.Link)
+	return s.openWeb(b.Link)
 }

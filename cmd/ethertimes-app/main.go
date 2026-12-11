@@ -19,11 +19,13 @@ import (
 	"time"
 
 	"github.com/rs/zerolog"
+	"github.com/spf13/afero"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"ethertimes/engine"
 	"ethertimes/engine/runlog"
+	"ethertimes/internal/browser"
 	"ethertimes/internal/collect"
 	"ethertimes/internal/publish"
 	"ethertimes/internal/review"
@@ -105,6 +107,7 @@ func main() {
 	// The kinds of source, and the collection that reads them with the
 	// keys of the app, made once, see collecting.go.
 	svc.kinds = collect.Readers(sources.Client())
+	svc.browsers = &browserFiles{fs: afero.NewOsFs(), support: browser.Support()}
 	svc.collecting.collector = &collect.Collector{Store: st.data, Keys: st.keys, Kinds: svc.kinds}
 	// The stories after each collection, and Tim's acts on them, see
 	// today.go.
@@ -292,6 +295,11 @@ type EtherTimes struct {
 	collecting collecting
 	// kinds is the table of the kinds of source, see collect.Readers.
 	kinds collect.Kinds
+	// browsers is where the browsers keep their Local State, the disk
+	// and ~/Library/Application Support in the app, so a link opens in
+	// the profile chosen in Settings, see links.go. Nil, no browser is
+	// found and a link opens where the Mac opens links.
+	browsers *browserFiles
 	// review takes Tim's acts on the stories, see today.go.
 	review *review.Review
 	// askModel stands in for the local model when a test sets it, so the
@@ -338,10 +346,7 @@ func (s *EtherTimes) OpenCommit() error {
 	if u == "" {
 		return errors.New("this build was made on this Mac and has no commit")
 	}
-	if s.app == nil {
-		return errors.New("there is no app to open it from")
-	}
-	return s.app.Browser.OpenURL(u)
+	return s.openWeb(u)
 }
 
 // StayOpen is the question Cmd+Q asked taken away, with Escape or a click,

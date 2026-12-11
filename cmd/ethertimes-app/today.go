@@ -178,10 +178,7 @@ func (s *EtherTimes) OpenItem(id string, n int) error {
 	if err != nil {
 		return err
 	}
-	if s.app == nil {
-		return errors.New("there is no app to open it from")
-	}
-	return s.app.Browser.OpenURL(u)
+	return s.openWeb(u)
 }
 
 // SimulationsSay is what Settings says under Simulations: how long the

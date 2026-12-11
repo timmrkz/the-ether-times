@@ -205,6 +205,23 @@ const srcRow = (id: number, name: string, kind: string, health: string, says: st
   note: "",
   page: kind === "Search" ? "" : kind === "X" ? `https://x.com/${name.slice(1)}` : `https://${name.includes(".") ? name : `github.com/${name}`}`,
 });
+// Where links open: two Chrome profiles, none chosen yet, the way a Mac
+// with more than one profile starts.
+let linksWhere = {
+  app: "",
+  folder: "",
+  known: false,
+  browsers: [
+    {
+      app: "Google Chrome",
+      profiles: [
+        { folder: "Default", name: "Personal" },
+        { folder: "Profile 1", name: "Work" },
+      ],
+    },
+  ],
+};
+
 const srcRows = location.search.includes("nosources")
   ? []
   : [
@@ -760,6 +777,14 @@ const Answers = {
       case "OpenSource":
         (window as any).__openedSource = args[0];
         return null;
+      case "LinksOpen":
+        return { ...linksWhere };
+      case "SetLinksOpen": {
+        const b = linksWhere.browsers.find((x) => x.app === args[0]);
+        if (!b?.profiles.some((p) => p.folder === args[1])) throw new Error(`there is no such profile in ${args[0]}`);
+        linksWhere = { ...linksWhere, app: String(args[0]), folder: String(args[1]), known: true };
+        return { ...linksWhere };
+      }
       case "Sources":
         return sourcesNow();
       case "AddSource": {

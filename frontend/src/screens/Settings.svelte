@@ -24,6 +24,7 @@
     type SimulationsSay,
     type KeyState,
     type LogStatus,
+    type LinksWhere,
   } from "../lib/api";
   import { Install } from "../lib/install.svelte";
   import { languageOptions, languageStanding, speechOptions, speechStanding } from "../lib/standing";
@@ -33,6 +34,7 @@
   import { afterRest } from "../lib/rest";
   import { agreementSays, timingSays } from "../lib/simulations";
   import { readTheme, setTheme, type Theme } from "../lib/theme";
+  import { linksChosen, linksOptions, linksSay, profileCount, whereOf } from "../lib/links";
   import Confirm from "../components/Confirm.svelte";
   import Icon from "../components/Icon.svelte";
   import Rule from "../components/Rule.svelte";
@@ -301,7 +303,36 @@
     }
   }
 
+  // The browser profile every link opens in, a source, an item, a link
+  // in the email, ported from Speaker Trail's LinkedinRow. The profiles
+  // are read from the browsers each time Settings opens, so one made
+  // since shows up. A pick saves at once, and picking again changes it.
+  let links = $state<LinksWhere | null>(null);
+  let linksError = $state("");
+  const profiles = $derived(profileCount(links));
+
+  async function readLinks() {
+    try {
+      links = await api.linksOpen();
+    } catch (err) {
+      linksError = errorText(err);
+    }
+  }
+
+  async function chooseLinks(v: string) {
+    const at = whereOf(v);
+    if (!at) return;
+    const [app, folder] = at;
+    linksError = "";
+    try {
+      links = await api.setLinksOpen(app, folder);
+    } catch (err) {
+      linksError = errorText(err);
+    }
+  }
+
   onMount(() => {
+    readLinks();
     readKeys();
     readEditor();
     modelsChanged();
@@ -579,6 +610,35 @@
               theme = v as Theme;
               setTheme(theme);
             }}
+          />
+        </div>
+      </div>
+    </div>
+
+    <div class="group">
+      <h2>Links</h2>
+      <div class="card">
+        <div class="item">
+          <div class="words">
+            <span class="head">Links open in</span>
+            {#if linksError}
+              <span class="small error">{linksError}</span>
+            {:else if links}
+              <span class="small muted">{linksSay(links)}</span>
+            {/if}
+          </div>
+          <Pick
+            id="links-open"
+            value={linksChosen(links)}
+            options={linksOptions(links)}
+            label="Links open in"
+            title="The browser profile every link opens in, a source, an item, a link in the email"
+            placeholder={profiles ? "Choose a profile" : "No browser profiles"}
+            disabled={!profiles}
+            tone={links && !links.known && links.folder ? "warn" : undefined}
+            align="right"
+            fit
+            onpick={(v) => chooseLinks(v)}
           />
         </div>
       </div>

@@ -206,3 +206,43 @@ engine                        Ask, the model on this Mac
   goes out is only ever what the user saw.
 - What would show it wrong: a check or a preview that has to render the
   brief its own way, or a second service that needs more than its file.
+
+## Later: links open in one browser profile
+
+Every link the app opens, a source's page, an item, a link in the
+email, a brief that went out, landed in whichever profile of the
+browser was used last. The user keeps several Chrome profiles, and a
+source like an X account only reads right where they are logged in.
+Speaker Trail already solved this for LinkedIn, tested on a Mac, see
+its `docs/open-in-profile.md`: name the profile, not the window, with
+`open -n -a "Google Chrome" --args --profile-directory=<folder> <link>`,
+and only ever a folder read from the browser's `Local State`, because
+an unknown folder makes Chrome create a new, logged out profile.
+
+Five ways to place it, each from a principle of its own:
+
+1. Fewest parts: the command in the app's Go side, next to the
+   bindings. It reads a file outside the app's folder and starts a
+   program, which is a boundary of its own, so it would hide in a file
+   about the window.
+2. Ported as it is: Speaker Trail's `internal/browser`, the profiles
+   read and the command made, as a small library of its own, with the
+   one Mac-only step, starting `open`, in `open_darwin.go`.
+3. What changes together: in `internal/sources`, beside each source's
+   page. But items and the email's links open the same way, and none
+   of them is a source.
+4. Where state lives: the profile chosen kept by the browser, asked
+   for each time. Chrome keeps no such choice for another app.
+5. The interface decides: the window picks the profile and hands Go
+   the command. The window never says what runs on the Mac.
+
+Two and the bindings converge: `internal/browser` is Speaker Trail's
+package with the browsers' files read through an `afero.Fs`, so the
+tests stay off the disk, and starting the browser in a file only a Mac
+builds. The profile chosen is `ethertimes.json`'s `links_open`, chosen
+in Settings, and every binding that opens a link goes through one
+`openWeb` in `cmd/ethertimes-app/links.go`. With one browser of one
+profile it is used without asking. An https link opens in the profile,
+anything else, or no profile chosen, opens where the Mac opens links,
+as before. It is the one read outside the app's folder, and it reads
+only the names of the profiles.

@@ -346,6 +346,10 @@ export const api = {
   openItem: (id: string, n: number) => call<void>("OpenItem", id, n),
   openLink: (link: string) => call<void>("OpenLink", link),
   openSource: (id: number) => call<void>("OpenSource", id),
+  // The browser profile every link opens in, see links.go. The profiles
+  // are read from the browsers each time, so one made since shows up.
+  linksOpen: () => call<LinksWhere>("LinksOpen"),
+  setLinksOpen: (app: string, folder: string) => call<LinksWhere>("SetLinksOpen", app, folder),
   noteDone: (id: string) => call<void>("NoteDone", id),
   // How long the last simulations took and how often the default agreed
   // with what went out, for Settings, see today.go.
@@ -702,6 +706,15 @@ export interface SourcesPage {
   look: number;
   suggested: number;
   sources: SourceRow[];
+}
+
+// Where links open: a profile of a browser on this Mac, whether it is
+// still there, and every browser with its profiles to choose from.
+export interface LinksWhere {
+  app: string;
+  folder: string;
+  known: boolean;
+  browsers: { app: string; profiles: { folder: string; name: string }[] }[];
 }
 
 export interface SourceRow {
