@@ -354,7 +354,15 @@ func (e *Editor) simulate(ctx context.Context, id string, set settings, r *Resul
 	}
 	pool, fp := Pool(&b)
 	if b.Voted == fp {
-		return nil
+		// The votes are in: they are counted again, which asks no model,
+		// so the brief follows a change of the fewest stories it aims
+		// for, and a brief voted before the vote filled it up is filled.
+		return e.Store.UpdateBrief(id, func(b *store.Brief) error {
+			if _, now := Pool(b); now == fp {
+				Vote(b, fp, set.least)
+			}
+			return nil
+		})
 	}
 	have := 0
 	for _, sim := range b.Simulations {

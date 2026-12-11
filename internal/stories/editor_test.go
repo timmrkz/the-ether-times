@@ -188,10 +188,18 @@ func TestVotesFromFixedAnswersGiveTheExpectedGroups(t *testing.T) {
 		t.Errorf("a run with nothing new asked the model %d more times", after-before)
 	}
 
-	// A brief that aims for more takes the open story, but never one
-	// the votes left out.
-	if err := st.UpdateBrief(id, func(b *store.Brief) error { Vote(b, b.Voted, 8); return nil }); err != nil {
+	// A brief that aims for more takes the open story on the next run,
+	// with no question to the model, but never one the votes left out.
+	if err := st.Update(func(d *store.Data) error {
+		return d.SetSetting(StoryCountMin, json.RawMessage("8"), now)
+	}); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := e.Run(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if after := m.asked["judge"] + m.asked["simulate"]; after != before {
+		t.Errorf("counting the votes again asked the model %d times", after-before)
 	}
 	b, _ = st.Brief(id)
 	want["Half"] = store.DefaultPicked
