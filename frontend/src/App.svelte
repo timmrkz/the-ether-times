@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { keymap } from "./lib/keymap.svelte";
   import { api, onAcknowledgements, onUndo, onShowUpdates, onQuit } from "./lib/api";
   import { nav, shell } from "./lib/state.svelte";
   import { railDot, standing, updates } from "./lib/updates.svelte";
@@ -244,6 +245,8 @@
       if (typing()) document.execCommand(what);
       else if (nav.view.name === "today" && !shell.asking) void today.step(what);
     });
+    // The keys Today's acts have, chosen in Settings, see lib/shortcuts.ts.
+    void keymap.load();
     // Bugs is lit while the report window is open, see bugs.go.
     const noReport = reporting.listen();
     // Where updates stand, heard from the start for the dot on Updates and

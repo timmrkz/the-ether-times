@@ -111,26 +111,41 @@ describe("Today", () => {
   test("knows its keys", () => {
     const key = (k: string, more: Partial<KeyboardEvent> = {}) =>
       todayKey({ key: k, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, ...more });
-    expect(["j", "k", "a", " ", "x", "u", "d", "n", "e", "r", "v", "p", "z", "Escape"].map((k) => key(k))).toEqual([
+    expect(["j", "k", "a", " ", "x", "K", "J", "n", "e", "r", "v", "p", "z", "m", "/", "Escape"].map((k) => key(k, { shiftKey: k === "K" || k === "J" }))).toEqual([
       "next",
       "previous",
-      "accept",
+      "takeIn",
       "done",
       "reject",
       "up",
       "down",
       "note",
       "edit",
-      "redraft",
+      "draft",
       "variant",
       "preview",
       "undo",
+      "dictate",
+      "search",
       "close",
     ]);
     expect(key("Z", { shiftKey: true })).toBe("redo");
     expect(key("A", { shiftKey: true })).toBeNull();
     expect(key("z", { metaKey: true })).toBeNull();
     expect(key("q")).toBeNull();
+    expect(key("Escape", { shiftKey: true })).toBeNull();
+  });
+
+  // A key chosen in Settings does its act, and the key the act came with
+  // does nothing any more, see lib/shortcuts.ts.
+  test("follows the keys chosen in Settings", () => {
+    const key = (k: string, more: Partial<KeyboardEvent> = {}) =>
+      todayKey({ key: k, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, ...more }, { reject: "j", next: "", note: "cmd+k" });
+    expect(key("j")).toBe("reject");
+    expect(key("x")).toBeNull();
+    expect(key("k", { metaKey: true })).toBe("note");
+    expect(key("n")).toBeNull();
+    expect(key("Escape")).toBe("close");
   });
 
   // A story that leaves its group goes at once, with no card in its

@@ -355,7 +355,7 @@ func (r *Review) Move(brief, id string, by int) error {
 	return r.act(brief, id, ptr(store.ActMove), func(b *store.Brief, s *store.Story) (mark, mark, error) {
 		from := place(b, id)
 		if from < 0 {
-			// U and D on a story outside the brief change nothing, as at
+			// Move story up and down on a story outside the brief change nothing, as at
 			// the edge of a section.
 			return mark{}, mark{}, nil
 		}
