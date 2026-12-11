@@ -73,6 +73,10 @@ const Lenses = "lenses"
 // the spec of 9 December 2026.
 const DefaultHouseStyle = `English. Own words. Short sentences. No semicolons. No hype words. Numbers and dates only as the items state them. No quote longer than 15 words. Every claim linked.`
 
+// DefaultFooter is the line at the foot of every brief until Tim writes
+// his own.
+const DefaultFooter = `Reply to this email with a tip or a correction.`
+
 // Defaults are every setting there is, in the order Settings shows them.
 var Defaults = []Default{
 	{XBudget, "40", "Dollars X may cost a month. Collections stop asking X once it is spent", GroupBudgets},
@@ -80,12 +84,15 @@ var Defaults = []Default{
 	{SendTime, `"13:00"`, "When the brief goes out, Berlin time, like 13:00", GroupBrief},
 	{"story_count_min", "8", "The fewest stories a brief aims for", GroupBrief},
 	{"story_count_max", "12", "The most stories a brief aims for", GroupBrief},
+	{"reading_seconds", "90", "The longest the brief may take to read, in seconds", GroupBrief},
+	{"kit_test_tag", `"Test"`, "The tag in Kit that a test email goes to. Give your own address that tag in Kit", GroupBrief},
 	{"simulations", "8", "How many simulated editors pick the brief, from 1 to 32", GroupSimulations},
 	{Temperature, "0.8", "How freely the simulated editors pick, from 0 for always the same to 2", GroupSimulations},
 	{Lenses, mustJSON(DefaultLenses), "The simulated editors, one a line: a name, a colon and what they care about. They pick in turn", GroupSimulations},
 	{"draft_variants", "4", "How many drafts the language model writes for each picked story", GroupSimulations},
 	{EditorialBrief, mustJSON(DefaultEditorialBrief), "What the newsletter covers and for whom. The language model reads it when it judges a story", GroupEditor},
 	{HouseStyle, mustJSON(DefaultHouseStyle), "How a blurb is written. The language model reads it with the last blurbs you published", GroupEditor},
+	{"footer", mustJSON(DefaultFooter), "The line at the foot of every brief. Markdown links work, like [Kit](https://kit.com)", GroupEditor},
 }
 
 func mustJSON(v any) string {

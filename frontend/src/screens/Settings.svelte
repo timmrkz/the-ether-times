@@ -138,6 +138,9 @@
     simulation_temperature: "Temperature",
     lenses: "Editors",
     draft_variants: "Drafts of each story",
+    reading_seconds: "Reading time, at most",
+    kit_test_tag: "Test tag in Kit",
+    footer: "Footer",
   };
   const nameOf = (s: EditorSetting) => names[s.key] ?? s.key;
   const long = (s: EditorSetting) => s.key === "editorial_brief" || s.key === "house_style" || s.key === "lenses";

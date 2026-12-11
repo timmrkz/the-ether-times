@@ -1,0 +1,284 @@
+// Package publish sends the brief out through the newsletter service,
+// see the spec's Publishing: a draft in the service kept equal to the
+// brief, a test email, and the send, now or at a set time, which cannot
+// be taken back, so it is never made twice. Before each call the step it
+// makes is written into the brief, Brief.Step, and after a failure the
+// service is asked how the brief stands before anything is tried again.
+// It is the one writer of a brief's post, step, link and send time.
+//
+// The service is behind Service, so a switch of service is one package
+// beside the one there is, Kit in internal/publish/kit.
+package publish
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"ethertimes/internal/brief"
+	"ethertimes/internal/store"
+)
+
+// Post is the brief as the service takes it.
+type Post struct {
+	Subject string
+	HTML    string
+	// Preview is the line a mail app shows beside the subject.
+	Preview string
+	// Marker names the brief in the service, so a draft whose making
+	// was cut off is found again rather than made twice.
+	Marker string
+}
+
+// The states of a post in the service, as State.Status says them.
+const (
+	StatusDraft     = "draft"
+	StatusScheduled = "scheduled"
+	StatusSending   = "sending"
+	StatusCompleted = "completed"
+	StatusAborted   = "aborted"
+)
+
+// State is how a post stands in the service.
+type State struct {
+	Status string
+	// Link is the post on the web, empty while it is not public.
+	Link   string
+	SendAt time.Time
+}
+
+// Service is the newsletter service the brief goes out through.
+type Service interface {
+	// Create makes a draft of p and gives its ID.
+	Create(ctx context.Context, p Post) (string, error)
+	// Update makes the draft id equal to p.
+	Update(ctx context.Context, id string, p Post) error
+	// Find gives the ID of the draft marked marker, "" for none.
+	Find(ctx context.Context, marker string) (string, error)
+	// Read says how the post id stands.
+	Read(ctx context.Context, id string) (State, error)
+	// Send sends the post id to every subscriber at at, public on the
+	// web from then on. It cannot be taken back.
+	Send(ctx context.Context, id string, p Post, at time.Time) error
+	// Test sends p to the test address only.
+	Test(ctx context.Context, p Post) error
+}
+
+// ErrOut is a brief that is out already, or on its way.
+var ErrOut = errors.New("this brief is out already")
+
+// ErrAborted is a post the service stopped.
+var ErrAborted = errors.New("the newsletter service stopped sending this brief. Look at it there before you send it again")
+
+// Publisher sends briefs through Service, one call at a time, so two
+// presses of Publish at once still send once.
+type Publisher struct {
+	Store   *store.Store
+	Service Service
+	mu      sync.Mutex
+}
+
+// PostOf is the brief id as the service takes it: its title as the
+// subject, its email and its opening line, and its marker.
+func PostOf(st *store.Store, b *store.Brief) (Post, string, error) {
+	is, err := brief.IssueOf(st, b)
+	if err != nil {
+		return Post{}, "", err
+	}
+	out := brief.Of(b, is)
+	md := brief.Markdown(out)
+	return Post{Subject: out.Title, HTML: brief.HTML(md), Preview: out.Opening, Marker: Marker(b.ID)}, md, nil
+}
+
+// Marker names the brief id in the service.
+func Marker(id string) string { return brief.Name + " brief " + id }
+
+// step writes how far publishing got, before the call it names.
+func (p *Publisher) step(id string, fn func(b *store.Brief)) error {
+	return p.Store.UpdateBrief(id, func(b *store.Brief) error { fn(b); return nil })
+}
+
+// Draft makes the service's draft of the brief id equal to the brief,
+// making it the first time, and gives the brief as it is then. A draft
+// whose making was cut off is looked for before one is made again.
+func (p *Publisher) Draft(ctx context.Context, id string) (store.Brief, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.draft(ctx, id)
+}
+
+func (p *Publisher) draft(ctx context.Context, id string) (store.Brief, error) {
+	b, err := p.Store.Brief(id)
+	if err != nil {
+		return b, err
+	}
+	if b.Out() {
+		return b, ErrOut
+	}
+	post, _, err := PostOf(p.Store, &b)
+	if err != nil {
+		return b, err
+	}
+	if b.Step == store.StepCreating {
+		found, err := p.Service.Find(ctx, post.Marker)
+		if err != nil {
+			return b, err
+		}
+		if found != "" {
+			if err := p.step(id, func(b *store.Brief) { b.Post, b.Step = found, store.StepDraft }); err != nil {
+				return b, err
+			}
+			b.Post, b.Step = found, store.StepDraft
+		}
+	}
+	if b.Post == "" {
+		if err := p.step(id, func(b *store.Brief) { b.Step = store.StepCreating }); err != nil {
+			return b, err
+		}
+		made, err := p.Service.Create(ctx, post)
+		if err != nil {
+			return b, err
+		}
+		if err := p.step(id, func(b *store.Brief) { b.Post, b.Step = made, store.StepDraft }); err != nil {
+			return b, err
+		}
+		b.Post, b.Step = made, store.StepDraft
+		return b, nil
+	}
+	return b, p.Service.Update(ctx, b.Post, post)
+}
+
+// Send sends the brief id to every subscriber at at, now when at is zero
+// or past, after it made its draft equal to the brief. Before the call
+// the brief says it is sending, and a brief that says so is first read
+// from the service, so a send that went through and whose answer was
+// lost is never made again. The act is a line of the decision log, with
+// the Markdown that went out.
+func (p *Publisher) Send(ctx context.Context, id string, at time.Time) (store.Brief, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	b, err := p.Store.Brief(id)
+	if err != nil {
+		return b, err
+	}
+	switch b.Step {
+	case store.StepScheduled, store.StepSent:
+		return b, ErrOut
+	case store.StepSending:
+		// A send asked for before: how it stands decides.
+		state, err := p.Service.Read(ctx, b.Post)
+		if err != nil {
+			return b, err
+		}
+		if state.Status != StatusDraft {
+			return p.settled(id, state)
+		}
+		// The service has it as a draft still: the send never arrived,
+		// and is asked for once more below.
+	default:
+		if b, err = p.draft(ctx, id); err != nil {
+			return b, err
+		}
+	}
+	now := p.Store.Now()
+	if at.Before(now) {
+		at = now
+	}
+	post, md, err := PostOf(p.Store, &b)
+	if err != nil {
+		return b, err
+	}
+	if err := p.step(id, func(b *store.Brief) { b.Step, b.SendAt = store.StepSending, at }); err != nil {
+		return b, err
+	}
+	if err := p.Service.Send(ctx, b.Post, post, at); err != nil {
+		// Whether the send arrived is not known. When the service says
+		// it has a draft still, it did not, and the brief is open again.
+		if state, rerr := p.Service.Read(ctx, b.Post); rerr == nil && state.Status == StatusDraft {
+			_ = p.step(id, func(b *store.Brief) { b.Step, b.SendAt = store.StepDraft, time.Time{} })
+		}
+		return b, err
+	}
+	after, err := json.Marshal(md)
+	if err != nil {
+		return b, err
+	}
+	if _, err := p.Store.Decisions().Append(store.Decision{Act: store.ActPublish, Brief: id, After: after}); err != nil {
+		return b, err
+	}
+	state, err := p.Service.Read(ctx, b.Post)
+	if err != nil {
+		// Sent, and only how it stands is not known: the next look
+		// says, see Settle.
+		return p.Store.Brief(id)
+	}
+	return p.settled(id, state)
+}
+
+// settled writes how the post stands in the service into the brief.
+func (p *Publisher) settled(id string, state State) (store.Brief, error) {
+	if state.Status == StatusAborted {
+		return store.Brief{}, ErrAborted
+	}
+	err := p.step(id, func(b *store.Brief) {
+		switch state.Status {
+		case StatusScheduled:
+			b.Step = store.StepScheduled
+		case StatusSending, StatusCompleted:
+			b.Step = store.StepSent
+		}
+		if !state.SendAt.IsZero() {
+			b.SendAt = state.SendAt
+		}
+		if state.Link != "" {
+			b.Link = state.Link
+		}
+	})
+	if err != nil {
+		return store.Brief{}, err
+	}
+	return p.Store.Brief(id)
+}
+
+// Settle reads how a brief that is sending or scheduled stands, and
+// writes it, once it went out its link.
+func (p *Publisher) Settle(ctx context.Context, id string) (store.Brief, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	b, err := p.Store.Brief(id)
+	if err != nil || b.Post == "" || (b.Step != store.StepSending && b.Step != store.StepScheduled && b.Link == "") {
+		return b, err
+	}
+	state, err := p.Service.Read(ctx, b.Post)
+	if err != nil {
+		return b, err
+	}
+	if state.Status == StatusDraft {
+		// Sending was asked for, and the service has it as a draft: the
+		// ask never arrived. Send asks again.
+		return b, nil
+	}
+	return p.settled(id, state)
+}
+
+// Test sends the brief id as it is now to the test address only, as a
+// post of its own, so the draft stays as it is.
+func (p *Publisher) Test(ctx context.Context, id string) error {
+	b, err := p.Store.Brief(id)
+	if err != nil {
+		return err
+	}
+	post, _, err := PostOf(p.Store, &b)
+	if err != nil {
+		return err
+	}
+	post.Subject = "Test: " + post.Subject
+	post.Marker = "Test of " + post.Marker
+	if err := p.Service.Test(ctx, post); err != nil {
+		return fmt.Errorf("the test email could not be sent: %w", err)
+	}
+	return nil
+}

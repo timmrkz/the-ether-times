@@ -143,6 +143,8 @@ const editorSettings = [
   { key: "send_time", value: "13:00", description: "When the brief goes out, Berlin time, like 13:00", kind: "text", group: "brief" },
   { key: "story_count_min", value: 8, description: "The fewest stories a brief aims for", kind: "number", group: "brief", min: 1 },
   { key: "story_count_max", value: 12, description: "The most stories a brief aims for", kind: "number", group: "brief", min: 1 },
+  { key: "reading_seconds", value: 90, description: "The longest the brief may take to read, in seconds", kind: "number", group: "brief", min: 0 },
+  { key: "kit_test_tag", value: "Test", description: "The tag in Kit that a test email goes to. Give your own address that tag in Kit", kind: "text", group: "brief" },
   { key: "simulations", value: 8, description: "How many simulated editors pick the brief, from 1 to 32", kind: "number", group: "simulations", min: 1 },
   { key: "simulation_temperature", value: 0.8, description: "How freely the simulated editors pick, from 0 for always the same to 2", kind: "number", group: "simulations", min: 0 },
   {
@@ -168,6 +170,7 @@ const editorSettings = [
     kind: "text",
     group: "editor",
   },
+  { key: "footer", value: "Reply to this email with a tip or a correction.", description: "The line at the foot of every brief. Markdown links work, like [Kit](https://kit.com)", kind: "text", group: "editor" },
 ];
 const settings = { llmModel: "", asrModel: "" };
 
