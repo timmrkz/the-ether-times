@@ -22,9 +22,9 @@
   import Paperclip from "@lucide/svelte/icons/paperclip";
   import Search from "@lucide/svelte/icons/search";
   import Undo2 from "@lucide/svelte/icons/undo-2";
-  import Sun from "@lucide/svelte/icons/sun";
   import Send from "@lucide/svelte/icons/send";
-  import SatelliteDish from "@lucide/svelte/icons/satellite-dish";
+  import Archive from "@lucide/svelte/icons/archive";
+  import Globe from "@lucide/svelte/icons/globe";
   import type { Component } from "svelte";
 
   const glyphs: Record<string, Component<any>> = {
@@ -33,13 +33,14 @@
     // looks the same as one kept open, so one icon could not say which.
     "sidebar-keep": PanelLeftOpen,
     "sidebar-close": PanelLeftClose,
-    // The three pages at the top of the sidebar, each the plainest mark
-    // of what it is: the sun that stands for Today in the day planners,
-    // the paper plane of Mail's Sent for the briefs that went out, and a
-    // dish that takes the news in.
-    today: Sun,
-    briefs: Send,
-    sources: SatelliteDish,
+    // The pages at the top of the sidebar, Tim's pick of 11 December
+    // 2026: the paper plane of sending an email for Today, where the
+    // brief is made and sent, and the globe for Sources, the world the
+    // news is read from. Briefs keeps its archive box until the page
+    // goes.
+    today: Send,
+    briefs: Archive,
+    sources: Globe,
     folder: Folder,
     trash: Trash2,
     info: Info,
