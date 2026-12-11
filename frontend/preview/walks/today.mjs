@@ -476,6 +476,22 @@ try {
   await until(() => !document.querySelector(".pane"));
   expect((await open()) === null, "the pane is still open");
 
+  say("A source removed on Sources leaves the page Go gives at once, so it cannot come back to be removed twice, and Undo puts it back");
+  await page.mouse.move(4, 120);
+  await page.getByRole("button", { name: "Sources", exact: true }).click();
+  await page.mouse.move(700, 300);
+  const all = (n) => until((n) => Number(document.querySelector('[aria-label="Sources"] .tabs [data-tab="all"] .count')?.textContent) === n, n);
+  await all(1);
+  // Its trash can shows while the pointer is on the row, as a person's
+  // hand brings it.
+  await page.locator('[aria-label="Sources"] tbody tr').first().hover();
+  await page.locator('[aria-label="Sources"] .bin').first().click();
+  await until(() => !!document.querySelector('[aria-label="Sources"] td.gone'));
+  await all(0);
+  await page.locator('[aria-label="Sources"] td.gone .back').click();
+  await all(1);
+  await until(() => !document.querySelector('[aria-label="Sources"] td.gone') && !!document.querySelector('[aria-label="Sources"] .bin'));
+
   const failed = await page.evaluate(() => window.__calls.filter((c) => c.failed && !["Updates", "Chrome"].includes(c.name)).map((c) => `${c.name}: ${c.failed}`));
   expect(failed.length === 0, `calls failed: ${failed.join("; ")}`);
   expect(errors.length === 0, `the page threw: ${errors.join("; ")}`);

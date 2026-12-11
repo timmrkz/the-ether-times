@@ -96,9 +96,13 @@
       .finally(() => (adding = false));
   }
 
+  // The page is read again once Go has answered, so the row is gone from
+  // it by the time the row stops offering itself back. It was not, and
+  // the row came back from the page read before, to be removed a second
+  // time, which Go refused, as Tim found on 11 December 2026.
   function remove(row: SourceRow) {
     gone = [...gone, { row, at: rows.indexOf(row) }];
-    api.removeSource(row.id).catch((e) => {
+    api.removeSource(row.id).finally(load).catch((e) => {
       gone = gone.filter((g) => g.row.id !== row.id);
       problem = errorText(e);
     });
