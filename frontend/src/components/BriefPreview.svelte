@@ -75,27 +75,33 @@
   }
 
   // The email on a page of its own, with the room round it a mail app
-  // gives it. The frame runs no script and sends no form. It shares this
-  // page's origin, so a click on a link is heard here and the link opens
-  // in the browser, the preview staying: a link followed inside the
-  // frame left it blank, found by Tim on 11 December 2026. Go opens only
-  // a link the email has, see review.EmailLink.
-  function links(e: Event) {
-    const doc = (e.currentTarget as HTMLIFrameElement).contentDocument;
-    doc?.addEventListener("click", (c) => {
-      const a = (c.target as Element | null)?.closest?.("a[href]");
-      if (!a) return;
-      c.preventDefault();
-      api.openLink(a.getAttribute("href") ?? "").catch((err) => toasts.say("today", errorText(err), { report: true }));
-    });
+  // gives it. A link followed inside the frame left it blank. Listening
+  // for clicks from here, into a frame that runs no script, worked in
+  // Chromium but not on the Mac: WebKit calls no listener at all in a
+  // document whose scripts are off, whoever added it. So the frame runs
+  // one script of ours and nothing else: a click on a link is stopped
+  // there and its link sent here. The frame has an origin of its own,
+  // so the script reaches nothing of the app, and the email itself is
+  // made by Go with every text escaped. Go opens only a link the email
+  // has, see review.EmailLink.
+  let frame = $state<HTMLIFrameElement>();
+  const OPEN = "ethertimes-open";
+  function heard(e: MessageEvent) {
+    if (!frame || e.source !== frame.contentWindow) return;
+    const d = e.data as { kind?: unknown; link?: unknown } | null;
+    if (d?.kind !== OPEN || typeof d.link !== "string") return;
+    api.openLink(d.link).catch((err) => toasts.say("today", errorText(err), { report: true }));
   }
+  const catcher = `<script>document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(!a)return;e.preventDefault();parent.postMessage({kind:"${OPEN}",link:a.getAttribute("href")},"*")})<\/script>`;
   const page = (html: string) =>
-    `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:22px 28px;background:#ffffff">${html}</body></html>`;
+    `<!doctype html><html><head><meta charset="utf-8">${catcher}</head><body style="margin:0;padding:22px 28px;background:#ffffff">${html}</body></html>`;
 
   const tested = $derived(
     preview.tested ? `Test sent at ${preview.tested.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "",
   );
 </script>
+
+<svelte:window onmessage={heard} />
 
 <div class="head">
   <span class="status">Preview of the email{p?.step ? ` · ${stepWords(p.step)}` : ""}{tested ? ` · ${tested}` : ""}</span>
@@ -123,7 +129,7 @@
     />
   </label>
   {#if p}
-    <iframe class="email" title="The email" sandbox="allow-same-origin" srcdoc={page(p.html)} onload={links}></iframe>
+    <iframe bind:this={frame} class="email" title="The email" sandbox="allow-scripts" srcdoc={page(p.html)}></iframe>
   {/if}
 </div>
 

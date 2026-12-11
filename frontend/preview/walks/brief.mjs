@@ -83,10 +83,7 @@ try {
   const href = await frame.locator("h3 a").first().getAttribute("href");
   await frame.locator("h3 a").first().click();
   await until((h) => window.__calls.some((c) => c.name === "OpenLink" && c.args?.[0] === h), href);
-  expect(
-    await page.evaluate(() => document.querySelector(".pane iframe.email")?.contentDocument?.body?.textContent.includes("The Ether Times")),
-    "the email left the preview after a click on its link",
-  );
+  expect((await frame.locator("body").textContent()).includes("The Ether Times"), "the email left the preview after a click on its link");
 
   say("The subject is typed into, and the email takes it");
   await page.getByLabel("Subject").fill("A title of my own");
