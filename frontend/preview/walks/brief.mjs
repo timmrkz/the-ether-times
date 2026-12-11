@@ -1,0 +1,133 @@
+// The walk of the brief against the real Go side, through the bridge in
+// cmd/ethertimes-app/bridge_test.go, with Kit stood in for: a collection
+// drafts the brief, P shows the email with its checks, the title is typed
+// into, Send a test sends to the test tag only, and Publish asks first,
+// sends once and is never offered again. Briefs then lists the brief with
+// its link and takes a note on it. See The walks in docs/TESTING.md.
+//
+//   node preview/walks/brief.mjs http://127.0.0.1:PORT
+//
+// It waits only on what the page shows, never on the clock.
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chromium, webkit } from "playwright";
+
+const url = process.argv[2];
+if (!url) throw new Error("the walk needs the bridge's address");
+const browser = await (process.env.WALKBROWSER === "webkit" ? webkit : chromium).launch({
+  executablePath: process.env.WALKEXECUTABLE || undefined,
+});
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+const errors = [];
+page.on("pageerror", (e) => errors.push(String(e)));
+let step = "opening";
+const say = (what) => {
+  step = what;
+  console.log(`walk: ${what}`);
+};
+const until = (fn, arg) => page.waitForFunction(fn, arg);
+const settled = () => page.evaluate(() => window.__settled());
+async function press(key) {
+  await page.keyboard.press(key);
+  await settled();
+}
+function expect(ok, what) {
+  if (!ok) throw new Error(what);
+}
+const email = () => page.evaluate(() => document.querySelector(".pane iframe.email")?.srcdoc ?? "");
+
+try {
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem("sidebar", "closed");
+    } catch {
+      // The email's frame has no storage.
+    }
+  });
+  await page.goto(url);
+  await page.evaluate(() => window.__listening);
+
+  say("Collect drafts the stories in the brief, and the bar says how long the brief takes to read");
+  await page.getByRole("button", { name: "Collect" }).click();
+  await until(() => document.querySelectorAll(".today .group.brief .row .secs").length === 3);
+  await until(() => /^\d+ s of 90 s$/.test(document.querySelector(".today .meter")?.textContent.trim() ?? ""));
+
+  say("P shows the email in the pane, with the stories as they go out, and the checks run: only Length fails, three stories of eight");
+  await page.locator(".today .list .bar").click({ position: { x: 4, y: 4 } });
+  await press("p");
+  await until(() => document.querySelector(".pane iframe.email")?.srcdoc.includes("The Ether Times"));
+  const headlines = await page.evaluate(() => [...document.querySelectorAll(".today .group.brief .row .headline")].map((h) => h.textContent));
+  const html = await email();
+  for (const h of headlines) expect(html.includes(h), `the email has no ${h}`);
+  await until(() => {
+    const checks = [...document.querySelectorAll(".pane .checks li")];
+    return checks.length === 1 && checks[0].classList.contains("failed") && checks[0].textContent.startsWith("Length");
+  });
+
+  say("The title is typed into, and the email takes it");
+  await page.getByLabel("Title").fill("A title of my own");
+  await page.getByLabel("Title").press("Enter");
+  await until(() => window.__calls.some((c) => c.name === "EditDone" && c.args?.[0] === ""));
+  await settled();
+  const preview = await page.evaluate(() => window.__calls.filter((c) => c.name === "Retitle").at(-1)?.args);
+  expect(preview?.[0] === "A title of my own", `Retitle was asked ${JSON.stringify(preview)}`);
+
+  say("Send a test sends the brief to the test tag only, and the pane says so");
+  await page.locator(".pane button", { hasText: "Send a test" }).click();
+  await until(() => document.querySelector(".pane .status")?.textContent.includes("Test sent at"));
+
+  say("Publish asks first, Cancel sends nothing, and Send now sends it once");
+  await page.locator(".today .bar button", { hasText: "Publish" }).click();
+  await until(() => document.querySelector("dialog")?.open);
+  expect(
+    await page.evaluate(() => document.activeElement?.textContent === "Cancel"),
+    "the box does not start on Cancel",
+  );
+  expect(
+    await page.evaluate(() => document.querySelector("dialog")?.textContent.includes("A check fails:")),
+    "the box does not name the check that fails",
+  );
+  await press("Enter");
+  await until(() => !document.querySelector("dialog"));
+  expect(!(await page.evaluate(() => window.__calls.some((c) => c.name === "Publish"))), "Cancel published");
+  await page.locator(".today .bar button", { hasText: "Publish" }).click();
+  await until(() => document.querySelector("dialog")?.open);
+  await page.locator("dialog button", { hasText: "Send now" }).click();
+  await until(() => document.querySelector(".today")?.textContent.includes("The brief went out"));
+  await until(() => document.querySelector(".today .bar button.primary")?.textContent.trim() === "Sent");
+  expect(await page.evaluate(() => document.querySelector(".today .bar button.primary")?.disabled), "Publish is offered again");
+  const published = await page.evaluate(() => window.__calls.filter((c) => c.name === "Publish").length);
+  expect(published === 1, `Publish was called ${published} times`);
+
+  say("Briefs lists the brief with its link and its stories, and keeps a note on it");
+  await page.mouse.move(4, 120);
+  await page.getByRole("button", { name: "Briefs" }).click();
+  await until(() => document.querySelector(".brief .link")?.textContent === "On the web");
+  for (const h of headlines) {
+    await until((h) => [...document.querySelectorAll(".brief .stories li")].some((li) => li.textContent === h), h);
+  }
+  await page.getByLabel("Note on the brief").fill("A good one.");
+  await page.getByLabel("Note on the brief").press("Tab");
+  await until(() => window.__calls.some((c) => c.name === "BriefNoteDone"));
+
+  const failed = await page.evaluate(() => window.__calls.filter((c) => c.failed && !["Updates", "Chrome"].includes(c.name)).map((c) => `${c.name}: ${c.failed}`));
+  expect(failed.length === 0, `calls failed: ${failed.join("; ")}`);
+  expect(errors.length === 0, `the page threw: ${errors.join("; ")}`);
+  console.log("walk: done");
+} catch (e) {
+  console.error(`walk: failed at "${step}": ${e.message}`);
+  const shown = await page
+    .evaluate(() => ({
+      bar: document.querySelector(".today .bar")?.textContent.replace(/\s+/g, " ").trim() ?? null,
+      pane: document.querySelector(".pane")?.textContent.replace(/\s+/g, " ").trim().slice(0, 400) ?? null,
+      calls: window.__calls.filter((c) => c.failed).map((c) => `${c.name}: ${c.failed}`),
+    }))
+    .catch((e) => String(e));
+  console.error(`walk: the page showed ${JSON.stringify(shown)}`);
+  if (errors.length > 0) console.error(`walk: the page threw: ${errors.join("; ")}`);
+  const shot = join(tmpdir(), "brief-walk-failed.png");
+  await page.screenshot({ path: shot }).then(() => console.error(`walk: the page is in ${shot}`), () => {});
+  await browser.close();
+  process.exit(1);
+}
+await browser.close();

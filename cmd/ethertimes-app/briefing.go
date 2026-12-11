@@ -249,6 +249,9 @@ func (s *EtherTimes) TestEmail() (review.Preview, error) {
 func (s *EtherTimes) Publish(at string) (review.Preview, error) {
 	id := s.current()
 	if id == "" {
+		if t, err := s.review.Today(""); err == nil && t.Went != "" {
+			return review.Preview{}, publish.ErrOut
+		}
 		return review.Preview{}, errors.New("there is no brief yet")
 	}
 	var when time.Time

@@ -65,6 +65,9 @@ type Today struct {
 	// brief on the web once it is out.
 	Step string `json:"step"`
 	Link string `json:"link"`
+	// Went is the brief that went out last, while there is no brief to
+	// work on yet, with its Step and Link.
+	Went string `json:"went"`
 }
 
 // Row is one story in Today's list.
@@ -98,7 +101,21 @@ type Row struct {
 // Today says how Today shows brief, or an empty Today for "".
 func (r *Review) Today(brief string) (Today, error) {
 	if brief == "" {
-		return Today{InBrief: []Row{}, Undecided: []Row{}, LeftOut: []Row{}}, nil
+		t := Today{InBrief: []Row{}, Undecided: []Row{}, LeftOut: []Row{}}
+		// The brief that went out last, so Today says it went until the
+		// next collection opens the next one.
+		ids, err := r.Store.Briefs()
+		if err != nil || len(ids) == 0 {
+			return t, err
+		}
+		b, err := r.Store.Brief(ids[len(ids)-1])
+		if err != nil {
+			return t, err
+		}
+		if b.Out() {
+			t.Went, t.Step, t.Link = b.ID, b.Step, b.Link
+		}
+		return t, nil
 	}
 	b, err := r.Store.Brief(brief)
 	if err != nil {

@@ -1,0 +1,86 @@
+<script lang="ts">
+  // Publish, in the bar over the list: it sends the brief through Kit to
+  // every subscriber, and onto Kit's page of past briefs. It cannot be
+  // taken back, so it asks first, in the one box there is, naming when
+  // the brief goes out and every check that fails, see the spec's Checks
+  // before publishing and CLAUDE.md's What cannot be taken back asks
+  // first. The box opens on Cancel, and Send now, which cannot be taken
+  // back, wears the colour of a warning. A brief on its way is never
+  // offered again: the button then says how far it went, see
+  // internal/publish, which sends nothing twice.
+  import Confirm from "./Confirm.svelte";
+  import Rule from "./Rule.svelte";
+  import { failing, kindWords, later, out, publishWords, sendWords } from "../lib/brief";
+  import { preview } from "../lib/preview.svelte";
+  import { today } from "../lib/today.svelte";
+  import type { Preview } from "../lib/api";
+
+  let asking = $state<Preview | null>(null);
+  let reading = $state(false);
+
+  const t = $derived(today.now);
+  const step = $derived(preview.now?.brief === t?.brief && preview.now ? preview.now.step : (t?.step ?? ""));
+  const link = $derived(preview.now?.brief === t?.brief && preview.now ? preview.now.link : (t?.link ?? ""));
+  const gone = $derived(out(step, link));
+  const busy = $derived(preview.publishing || reading);
+
+  // The box shows the brief as it is now, its checks with it, so it is
+  // read before the box opens.
+  async function ask() {
+    if (busy || gone || !t?.brief) return;
+    reading = true;
+    const p = await preview.load();
+    reading = false;
+    if (p) asking = p;
+  }
+
+  function send(at: string) {
+    asking = null;
+    void preview.publish(at);
+  }
+
+  const now = () => new Date();
+  const checks = $derived(failing(asking));
+</script>
+
+<button
+  class="primary"
+  disabled={busy || gone || !t?.brief || (t?.in_brief.length ?? 0) === 0}
+  title={gone ? "The brief went out, see Briefs" : "Send the brief to every subscriber through Kit, now or at the send time. It asks first"}
+  onclick={ask}>{publishWords(step, link, busy)}<Rule on={busy} /></button
+>
+
+{#if asking}
+  {@const at = asking.send_at}
+  <Confirm title="Send the brief to every subscriber?" oncancel={() => (asking = null)}>
+    <p data-private>
+      “{asking.title}”, {asking.stories === 1 ? "1 story" : `${asking.stories} stories`} and {asking.seconds} seconds to read, goes out
+      through Kit to every subscriber and onto its page of past briefs. It cannot be taken back.
+    </p>
+    {#if checks.failed.length > 0}
+      <p>{checks.failed.length === 1 ? "A check fails:" : `${checks.failed.length} checks fail:`}</p>
+      <ul class="failed" data-private>
+        {#each checks.failed as f, i (i)}
+          <li>{kindWords(f.kind)}{f.headline ? `, ${f.headline}` : ""}: {f.says}</li>
+        {/each}
+      </ul>
+    {:else if checks.waiting.length > 0}
+      <p>Some checks are still running.</p>
+    {/if}
+    {#snippet actions()}
+      <button onclick={() => (asking = null)}>Cancel</button>
+      {#if later(at, now())}
+        <button class="danger" onclick={() => send(at)}>Send {sendWords(at, now())}</button>
+      {/if}
+      <button class="danger" onclick={() => send("")}>Send now</button>
+    {/snippet}
+  </Confirm>
+{/if}
+
+<style>
+  .failed {
+    margin: 0;
+    padding-left: 18px;
+    color: var(--err);
+  }
+</style>

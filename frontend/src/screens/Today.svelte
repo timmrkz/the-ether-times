@@ -2,8 +2,9 @@
   // Today, where the daily work happens: the stories of the day in the
   // brief, undecided and left out, and the one chosen beside them, see
   // the spec's Today and the mockup's Today, which this draws as it is.
-  // The bar over the list holds Collect. The reading time, Preview and
-  // Publish come with the drafts and the brief.
+  // The bar over the list holds the reading time of the brief against
+  // its cap, then Collect, Preview and Publish, all the same size. Preview
+  // shows the email in the pane in place of a story.
   //
   // The list shows Today as the Go side tells it, see
   // internal/review/view.go and lib/today.svelte.ts. Every act is a key
@@ -14,13 +15,16 @@
   //
   // What a story says is data-private, so the log names a row by its
   // kind alone, see docs/LOGGING.md.
+  import BriefPreview from "../components/BriefPreview.svelte";
   import Collect from "../components/Collect.svelte";
   import Empty from "../components/Empty.svelte";
+  import Publish from "../components/Publish.svelte";
   import Removed from "../components/Removed.svelte";
   import Story from "../components/Story.svelte";
+  import { meter } from "../lib/brief";
   import { newsShows } from "../lib/removed";
   import { workspaceKey } from "../lib/keys";
-  import { dragged, dropBefore, LEAST, meta, MOST, shown, snapShare, STEP, stepTo, todayKey, walked, wentTo, type Group } from "../lib/today";
+  import { dragged, dropBefore, LEAST, meta, MOST, rowOf, shown, snapShare, STEP, stepTo, todayKey, walked, wentTo, type Group } from "../lib/today";
   import { today } from "../lib/today.svelte";
   import type { StoryRow } from "../lib/api";
 
@@ -28,6 +32,7 @@
   let pane = $state<ReturnType<typeof Story>>();
 
   const t = $derived(today.now);
+  const reading = $derived(meter(t?.seconds ?? 0, t?.cap ?? 0));
   const empty = $derived(!!t && t.in_brief.length + t.undecided.length + t.left_out.length === 0 && today.gone.length === 0);
 
   // The rows of the brief, in the order a drag shows them while it lasts.
@@ -50,9 +55,9 @@
     // A key in a field is the field's, Escape too, which lets go of it
     // and does not put the story away, see escapeLetsGo.
     const on = e.target as HTMLElement | null;
-    if (on?.tagName === "TEXTAREA" || on?.tagName === "INPUT") return;
+    if (on?.tagName === "TEXTAREA" || on?.tagName === "INPUT" || on?.isContentEditable) return;
     if (!workspaceKey(e, page, true)) return;
-    if (e.key === " " && today.open && !e.shiftKey) {
+    if (e.key === " " && today.open && !today.previewing && !e.shiftKey) {
       e.preventDefault();
       talking = true;
       pane?.talk(true);
@@ -75,16 +80,33 @@
         if (id) void today.act(k, id);
         break;
       case "note":
-        if (!id) return;
+        if (!id || today.previewing) return;
         pane?.focusNote();
+        break;
+      case "edit":
+        if (!id || today.previewing) return;
+        pane?.edit();
+        break;
+      case "redraft":
+        if (!id || today.previewing) return;
+        pane?.redraft();
+        break;
+      case "variant":
+        if (!id || today.previewing || !rowOf(t, id)?.drafted) return;
+        void today.pick(id, "next");
+        break;
+      case "preview":
+        if (!t?.brief) return;
+        today.preview(!today.previewing);
         break;
       case "undo":
       case "redo":
         void today.step(k);
         break;
       case "close":
-        if (!id) return;
-        today.close();
+        if (today.previewing) today.preview(false);
+        else if (id) today.close();
+        else return;
         break;
     }
     e.preventDefault();
@@ -200,13 +222,31 @@
 
 <svelte:window onkeydown={key} onkeyup={keyUp} />
 
-<div class="today" class:sizing class:open={!!today.open} style:--share={share} bind:this={page}>
+<div class="today" class:sizing class:open={!!today.open || today.previewing} style:--share={share} bind:this={page}>
   <section class="list" aria-label="Stories">
     <div class="bar">
+      {#if t?.brief}
+        <span class="meter num" class:over={reading.over} title="The reading time of the brief. The most it may take is in Settings"
+          >{reading.words}<span class="track" aria-hidden="true"><span class="fill" style:--fill={reading.fill}></span></span></span
+        >
+      {/if}
       <span class="grow"></span>
       <Collect />
+      <button
+        class:on={today.previewing}
+        aria-pressed={today.previewing}
+        disabled={!t?.brief}
+        title={today.previewing ? "Close the preview of the email. P does the same" : "Show the email as it goes out, with its checks. P does the same"}
+        onclick={() => today.preview(!today.previewing)}>Preview</button
+      >
+      <Publish />
     </div>
-    {#if empty || !t?.brief}
+    {#if t?.went && !t.brief}
+      <Empty
+        head={t.step === "scheduled" ? "The brief is scheduled" : "The brief went out"}
+        line="It is on the Briefs page with its link. The stories of the next brief will be here after the next collection."
+      />
+    {:else if empty || !t?.brief}
       <Empty head="No stories yet" line="The stories of the day will be here, collected from the sources, judged and ready to accept or leave out." />
     {:else}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -226,6 +266,7 @@
               <span class="headline">{row.headline}</span>
               {#if meta(row)}<span class="meta">{meta(row)}</span>{/if}
             </span>
+            {#if group === "brief" && row.drafted}<span class="secs num" title="Its reading time">{row.seconds} s</span>{/if}
           </button>
         {/snippet}
         {#snippet rows(group: Group)}
@@ -269,8 +310,8 @@
     {/if}
   </section>
 
-  {#if today.open}
-    <section class="pane" aria-label="Story" data-private>
+  {#if today.open || today.previewing}
+    <section class="pane" aria-label={today.previewing ? "Preview" : "Story"} data-private>
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
       <div
         class="edge"
@@ -290,9 +331,13 @@
         <span class="grip"></span>
         {#if sizing}<span class="share num">{percent} %</span>{/if}
       </div>
-      {#key today.open}
-        <Story id={today.open} bind:this={pane} />
-      {/key}
+      {#if today.previewing}
+        <BriefPreview />
+      {:else if today.open}
+        {#key today.open}
+          <Story id={today.open} bind:this={pane} />
+        {/key}
+      {/if}
     </section>
   {/if}
 </div>
@@ -409,6 +454,7 @@
   }
 
   .words {
+    flex: 1;
     display: flex;
     flex-direction: column;
     gap: 3px;
@@ -430,6 +476,50 @@
     font-size: var(--size-s);
     line-height: 16px;
     color: var(--faint);
+  }
+
+  /* A story's reading time, on the right of its row, as the mockup draws
+     it. */
+  .secs {
+    flex: none;
+    padding-top: 3px;
+    font-size: var(--size-s);
+    font-weight: 500;
+    line-height: 16px;
+    color: var(--faint);
+  }
+
+  /* The reading time of the brief against its cap, and under it a short
+     bar that fills to it, as the mockup's meter draws it. Past the cap
+     its words turn to the colour of a warning. */
+  .meter {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--size-s);
+    font-weight: 500;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .meter.over {
+    color: var(--err);
+  }
+
+  .track {
+    display: flex;
+    width: 56px;
+    height: 2px;
+    background: var(--line);
+  }
+
+  .fill {
+    width: round(calc(var(--fill) * 56px), 1px);
+    background: var(--text);
+  }
+
+  .over .fill {
+    background: var(--err);
   }
 
   /* A row gone from its group stands where it was, as tall as a row with

@@ -1,6 +1,7 @@
 // The walk of Today against the real Go side, through the bridge in
 // cmd/ethertimes-app/bridge_test.go: a collection, then every key of the
-// spec's Keys on Today and every act taken back and done again, with Z,
+// spec's Keys on Today, the drafts' V, E and R among them, and every act
+// taken back and done again, with Z,
 // Shift Z and Undo and Redo in the Edit menu, checked by what the page
 // shows after each. See The walks in docs/TESTING.md.
 //
@@ -71,6 +72,9 @@ try {
   await countIs("in the brief", 3);
   await countIs("undecided", 2);
   await leftOutIs(1);
+  // The stories in the brief are drafted after the simulations, and each
+  // then shows its reading time.
+  await until(() => document.querySelectorAll(".today .group.brief .row .secs").length === 3);
   const first = await group("brief");
   expect(first.length === 3, `the brief has ${first}`);
 
@@ -217,6 +221,57 @@ try {
   await page.locator(".today .row", { hasText: first[0] }).click();
   await openIs(first[0]);
   await until((kept) => document.querySelector(".pane textarea")?.value === kept + " Short.", kept);
+
+  say("V puts the next draft of a story in the brief, and Z takes it back");
+  const second = first[1];
+  await page.locator(".today .row", { hasText: second }).click();
+  await until(() => document.querySelectorAll(".pane .card").length === 2);
+  const picked = () => page.evaluate(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") ?? null);
+  expect((await picked()) === "Draft 1", `the story opens on ${await picked()}`);
+  await press("v");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 2");
+  await until(() => [...document.querySelectorAll(".today .group.brief .row .headline")].some((h) => h.textContent.startsWith("Also: ")));
+  await press("z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
+  await briefIs(first);
+
+  say("A click on a card picks it, and the picked card is typed into: E puts the keyboard there, and Z takes the words back");
+  await page.locator(".pane .card", { hasText: "Draft 2" }).click();
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 2");
+  await press("z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
+  await press("e");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Headline");
+  await page.keyboard.press("End");
+  await page.keyboard.type(" today");
+  await page.keyboard.press("Enter");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Blurb");
+  await page.keyboard.press("Escape");
+  await until(() => window.__calls.some((c) => c.name === "EditDone"));
+  await settled();
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
+  await until((h) => document.querySelector(".pane .card.on .headline")?.textContent === h, `${second} today`);
+  await until((h) => [...document.querySelectorAll(".today .group.brief .row .headline")].some((r) => r.textContent === h), `${second} today`);
+  await press("z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
+  await briefIs(first);
+  await press("Shift+Z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
+  await press("z");
+  await briefIs(first);
+
+  say("R redrafts with the note as what to change, and Z takes the redraft back");
+  await press("n");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
+  await page.keyboard.type("shorter");
+  await page.keyboard.press("Escape");
+  await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
+  await press("r");
+  await until(() => document.querySelector(".pane .asked")?.textContent === "Redrafted: shorter");
+  await until(() => document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Shorter: "));
+  await press("z");
+  await until(() => !document.querySelector(".pane .asked"));
+  await briefIs(first);
 
   say("Escape puts the story away");
   await page.locator(".today .list").click({ position: { x: 10, y: 60 } });

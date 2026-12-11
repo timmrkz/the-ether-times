@@ -29,10 +29,23 @@ export function stepTo(rows: StoryRow[], id: string | null, by: 1 | -1): string 
   return rows[Math.max(0, Math.min(rows.length - 1, at + by))].id;
 }
 
-// The keys of Today, see the spec's Keys on Today. Edit, Redraft, the
-// next variant and the preview come with the drafts. Shift is only for
-// Z, which redoes.
-export type TodayKey = "next" | "previous" | "accept" | "reject" | "up" | "down" | "note" | "undo" | "redo" | "close";
+// The keys of Today, see the spec's Keys on Today. Shift is only for Z,
+// which redoes.
+export type TodayKey =
+  | "next"
+  | "previous"
+  | "accept"
+  | "reject"
+  | "up"
+  | "down"
+  | "note"
+  | "edit"
+  | "redraft"
+  | "variant"
+  | "preview"
+  | "undo"
+  | "redo"
+  | "close";
 
 export function todayKey(e: Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey">): TodayKey | null {
   if (e.metaKey || e.ctrlKey || e.altKey) return null;
@@ -40,7 +53,7 @@ export function todayKey(e: Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey" |
   const k = e.key.toLowerCase();
   if (k === "z") return e.shiftKey ? "redo" : "undo";
   if (e.shiftKey) return null;
-  const keys: Record<string, TodayKey> = { j: "next", k: "previous", a: "accept", x: "reject", u: "up", d: "down", n: "note" };
+  const keys: Record<string, TodayKey> = { j: "next", k: "previous", a: "accept", x: "reject", u: "up", d: "down", n: "note", e: "edit", r: "redraft", v: "variant", p: "preview" };
   return keys[k] ?? null;
 }
 
@@ -189,6 +202,12 @@ export function actWords(act: string): string {
       return "Moved";
     case "note":
       return "Note";
+    case "variant":
+      return "Picked a draft";
+    case "redraft":
+      return "Redrafted";
+    case "publish":
+      return "Published";
     default:
       return act.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase());
   }

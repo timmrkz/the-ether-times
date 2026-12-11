@@ -231,17 +231,18 @@ func callHandler(s *EtherTimes, o *outside) http.HandlerFunc {
 // what to make of them.
 type walkItems struct{}
 
+var walkTitles = []string{
+	"Devnet for the next fork goes live",
+	"Execution clients ship fork-ready releases",
+	"Rollup cuts fees after the blob change",
+	"Close call: DAO votes on its treasury",
+	"Close call: wallet adds passkeys",
+	"Validator count passes a new high",
+}
+
 func (walkItems) Read(_ context.Context, req sources.Request) (sources.Result, error) {
-	titles := []string{
-		"Devnet for the next fork goes live",
-		"Execution clients ship fork-ready releases",
-		"Rollup cuts fees after the blob change",
-		"Close call: DAO votes on its treasury",
-		"Close call: wallet adds passkeys",
-		"Validator count passes a new high",
-	}
 	var out []istore.Item
-	for i, title := range titles {
+	for i, title := range walkTitles {
 		out = append(out, istore.Item{ID: fmt.Sprintf("walk:%d", i), Title: title, URL: fmt.Sprintf("https://example.org/%d", i), At: req.Since, Kind: "article"})
 	}
 	return sources.Result{Items: out}, nil
@@ -273,12 +274,37 @@ func walkModel(_ context.Context, a stories.Ask) (string, error) {
 		return `{"picks":[` + strings.Join(picks, ",") + `]}`, nil
 	case strings.Contains(a.Schema, `"same"`):
 		return `{"same":false}`, nil
+	case strings.Contains(a.Schema, `"drafts"`):
+		return walkDrafts(a), nil
+	case strings.Contains(a.Schema, `"unbacked"`):
+		return `{"unbacked":[]}`, nil
+	case strings.Contains(a.Schema, `"opening"`):
+		return `{"opening":"The next fork comes closer, and the clients are ready for it."}`, nil
 	}
 	section := "protocol"
 	if strings.Contains(a.User, "Rollup") {
 		section = "layer2"
 	}
 	return fmt.Sprintf(`{"section":%q,"score":4,"update":false,"why":"It matters to builders today."}`, section), nil
+}
+
+// walkDrafts are the drafts of the story asked about: the first keeps
+// its item's title as the headline, so the list reads the same before and
+// after drafting, and a redraft starts each headline with what was asked.
+func walkDrafts(a stories.Ask) string {
+	title := "A story"
+	for _, t := range walkTitles {
+		if strings.Contains(a.User, t) {
+			title = t
+		}
+	}
+	first := title
+	if _, asked, ok := strings.Cut(a.User, "Tim asks for new drafts: "); ok {
+		first = strings.ToUpper(asked[:1]) + strings.TrimSpace(asked[1:]) + ": " + strings.Join(strings.Fields(title)[:2], " ")
+	}
+	blurb := "The teams behind it say what changes for those who run nodes, and the date it takes effect."
+	return fmt.Sprintf(`{"drafts":[{"headline":%q,"blurb":%q},{"headline":%q,"blurb":%q}]}`,
+		first, blurb, "Also: "+strings.Join(strings.Fields(title)[:3], " "), "What it is, in two short sentences. How it works is in the post linked below it.")
 }
 
 // bridgeService is the app as the walks have it: a store in memory, one
@@ -288,6 +314,10 @@ func bridgeService(t *testing.T) *EtherTimes {
 	s, _, _, _ := collectingWith(t, walkItems{})
 	s.review = &review.Review{Store: s.store.data}
 	s.askModel = walkModel
+	// Kit and the web stood in for: a walk publishes into memory, and
+	// every link of the brief answers.
+	s.service = &fakeKit{}
+	s.getLink = func(context.Context, string) error { return nil }
 	s.collecting.editor = s.editor
 	s.collecting.changed = s.storiesChanged
 	s.newReport()

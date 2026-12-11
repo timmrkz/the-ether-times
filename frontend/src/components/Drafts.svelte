@@ -1,0 +1,293 @@
+<script lang="ts">
+  import { untrack } from "svelte";
+  import { api, errorText, type DraftCard } from "../lib/api";
+  import { cardNames, live } from "../lib/brief";
+  import { afterRest } from "../lib/rest";
+  import { today } from "../lib/today.svelte";
+  import { toasts } from "../lib/toast.svelte";
+
+  // The drafts of a story as cards, two side by side, as the spec's Story
+  // and the mockup's story pane draw them: a click on a card puts it in
+  // the brief, and the card picked is edited in place, its headline and
+  // its blurb typed into where they stand. What is typed is Tim's own
+  // wording, kept as typed and never overwritten by a redraft, see
+  // internal/review's Edit. V picks the next card, E puts the keyboard in
+  // the picked one, see Today.
+  //
+  // Every card shows what a story says, so the pane around it is
+  // data-private.
+  let { id: given, cards, asked }: { id: string; cards: DraftCard[]; asked: string } = $props();
+  const id = untrack(() => given);
+
+  const names = $derived(cardNames(cards));
+  // The card typed into: the one being edited while that lasts, even
+  // once Go says Tim's own wording is picked, so the field keeps its
+  // place under the hand, and the picked one otherwise.
+  let editing = $state<number | null>(null);
+  const typed = $derived(live(cards, editing));
+
+  let headline = $state<HTMLElement>();
+  let blurb = $state<HTMLElement>();
+
+  // The words of the live card are put in its fields while nobody types
+  // there: once as it is made, and when Undo or a pick changed them.
+  function text(el: HTMLElement, words: string) {
+    el.textContent = words;
+    return {
+      update(next: string) {
+        if (editing === null && el.textContent !== next) el.textContent = next;
+      },
+    };
+  }
+
+  // What is typed is kept a moment after the last key, one save after
+  // the other, and logged once the card is left. Every act waits for it,
+  // see today.notes.
+  let saving: number | null = null;
+  let saved: Promise<unknown> = Promise.resolve();
+  function changed() {
+    if (editing === null) editing = typed;
+    if (saving) clearTimeout(saving);
+    saving = afterRest(save, 300);
+  }
+  function save() {
+    if (saving) clearTimeout(saving);
+    saving = null;
+    if (editing === null) return;
+    const h = oneLine(headline?.textContent ?? "");
+    const b = oneLine(blurb?.textContent ?? "");
+    saved = saved.then(() => api.editDraft(id, h, b)).catch((e) => toasts.say("today", errorText(e), { report: true }));
+    today.notes = saved;
+  }
+  function left(e: FocusEvent) {
+    const to = e.relatedTarget as Node | null;
+    if (to && (e.currentTarget as HTMLElement).contains(to)) return;
+    if (editing === null) return;
+    save();
+    saved = saved
+      .then(() => api.editDone(id))
+      .catch((err) => toasts.say("today", errorText(err), { report: true }))
+      .finally(() => (editing = null));
+    today.notes = saved;
+  }
+  const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
+
+  // Enter in the headline goes on to the blurb, and in the blurb, or
+  // Escape anywhere, lets go of the card: a headline and a blurb are one
+  // line each.
+  function key(e: KeyboardEvent, where: "headline" | "blurb") {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      if (where === "headline") caretAtEnd(blurb);
+      else (e.currentTarget as HTMLElement).blur();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      (e.currentTarget as HTMLElement).blur();
+    }
+  }
+
+  function caretAtEnd(el: HTMLElement | undefined) {
+    if (!el) return;
+    el.focus();
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    range.collapse(false);
+    const sel = getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+  }
+
+  // edit puts the keyboard at the end of the picked card's headline, as
+  // E does.
+  export function edit() {
+    caretAtEnd(headline);
+  }
+
+  // A card not picked is picked by a click or by Enter and the space bar
+  // on it.
+  function pick(c: DraftCard) {
+    if (c.n === typed) return;
+    void today.pick(id, c.n);
+  }
+</script>
+
+{#if asked}
+  <p class="asked">Redrafted: {asked}</p>
+{/if}
+<div class="cards" role="radiogroup" aria-label="Drafts">
+  {#each cards as c, i (c.n)}
+    {@const on = c.n === typed}
+    <!-- svelte-ignore a11y_click_events_have_key_events -->
+    <div
+      class="card"
+      class:on
+      role="radio"
+      aria-checked={on}
+      aria-label={names[i]}
+      tabindex={on ? -1 : 0}
+      title={on ? "In the brief. Click the headline or the blurb to change the words, E does the same" : "Put this draft in the brief. V goes to the next"}
+      onclick={() => pick(c)}
+      onkeydown={(e) => !on && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), pick(c))}
+      onfocusout={on ? left : undefined}
+    >
+      <span class="top">
+        <span class="name"><span class="dot" aria-hidden="true"></span>{names[i]}</span>
+        <span class="num">{c.seconds} s</span>
+      </span>
+      {#if on}
+        <span
+          class="headline field"
+          role="textbox"
+          tabindex="0"
+          aria-label="Headline"
+          contenteditable="plaintext-only"
+          spellcheck="true"
+          bind:this={headline}
+          use:text={c.headline}
+          oninput={changed}
+          onkeydown={(e) => key(e, "headline")}
+        ></span>
+        <span
+          class="blurb field"
+          role="textbox"
+          tabindex="0"
+          aria-label="Blurb"
+          aria-multiline="true"
+          contenteditable="plaintext-only"
+          spellcheck="true"
+          bind:this={blurb}
+          use:text={c.blurb}
+          oninput={changed}
+          onkeydown={(e) => key(e, "blurb")}
+        ></span>
+      {:else}
+        <span class="headline">{c.headline}</span>
+        <span class="blurb">{c.blurb}</span>
+      {/if}
+    </div>
+  {/each}
+</div>
+
+<style>
+  .asked {
+    margin: 0;
+    font-size: var(--size-s);
+    color: var(--muted);
+  }
+
+  /* Two cards side by side, so four fit at half the window without
+     scrolling, as the mockup draws them. */
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  /* A card as the mockup draws it: its name and reading time on top, the
+     headline in the face of the headlines, the blurb under it. The one
+     in the brief has an edge of ink, 1.5 px, the others a line. */
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: var(--line-w) solid var(--line);
+    background: var(--ink-2);
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .card.on {
+    border-color: var(--text);
+    box-shadow: 0 0 0 0.5px var(--text);
+    cursor: default;
+  }
+
+  .card:not(.on):hover {
+    background: var(--ink-1);
+  }
+
+  .top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 14px;
+    color: var(--faint);
+  }
+
+  .name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* The dot of a radio button, filled on the card in the brief. */
+  .dot {
+    box-sizing: border-box;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 1.5px solid var(--btn-line);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .on .dot {
+    border-color: var(--text);
+  }
+
+  .on .dot::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text);
+  }
+
+  .headline {
+    font-family: var(--serif);
+    font-size: var(--size-l);
+    font-weight: 700;
+    line-height: 21px;
+    overflow-wrap: anywhere;
+  }
+
+  .blurb {
+    font-size: var(--size-m);
+    line-height: 19px;
+    overflow-wrap: anywhere;
+  }
+
+  /* The words of the card in the brief are typed into where they stand,
+     with a caret and nothing else, until the pointer is on them. */
+  .field {
+    display: block;
+    margin: -2px -4px;
+    padding: 2px 4px;
+    border-radius: var(--radius-s);
+    outline: none;
+    cursor: text;
+    white-space: pre-wrap;
+  }
+
+  .field:hover {
+    background: var(--ink-1);
+  }
+
+  /* A field the keyboard is in, as every field to type in shows it, see
+     app.css. */
+  .field:focus-visible,
+  .field:focus {
+    outline: none;
+    background: var(--ink-2);
+    box-shadow:
+      0 0 0 var(--line-w) var(--muted),
+      0 0 0 3px var(--accent-wash);
+  }
+</style>

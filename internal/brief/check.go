@@ -166,7 +166,9 @@ func (c *Checker) Run(ctx context.Context, id string, is Issue, told func()) err
 		case CheckBacked:
 			says, err = c.backed(ctx, e, s, items)
 			if errors.Is(err, stories.ErrNoFit) {
-				continue
+				// Said as a failure, not left running for good: Publish
+				// then asks with it named.
+				says, err = NotChecked, nil
 			}
 			if err != nil {
 				return err
@@ -189,6 +191,10 @@ func (c *Checker) Run(ctx context.Context, id string, is Issue, told func()) err
 	}
 	return nil
 }
+
+// NotChecked is what the backed check says of a story when the language
+// model's answer did not fit twice.
+const NotChecked = "The language model's answer did not fit twice, so it was not checked. Read it against its sources"
 
 // links asks for every link of e, and says which did not answer.
 func (c *Checker) links(ctx context.Context, e Entry) string {

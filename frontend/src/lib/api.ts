@@ -758,6 +758,9 @@ export interface Today {
   // How far publishing got, see Step, and the brief on the web once out.
   step: Step;
   link: string;
+  // The brief that went out last, while there is no brief to work on
+  // yet, with its step and link above.
+  went: string;
 }
 
 // How far publishing a brief got: nothing yet, a draft being made in

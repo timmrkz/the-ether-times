@@ -210,6 +210,47 @@ func TestTheChecksThatAskFailAndAreKept(t *testing.T) {
 	}
 }
 
+// A model whose answers never fit leaves no check running for good: the
+// story is said not checked, and Publish asks with it named.
+func TestACheckTheModelCannotAnswerFails(t *testing.T) {
+	t.Parallel()
+	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return day })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.NewBrief(day, day.Add(-24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateBrief("2026-12-11", func(b *store.Brief) error {
+		f := fixture()
+		f.ID = b.ID
+		*b = f
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c := &Checker{Store: st,
+		Model: func(context.Context, stories.Ask) (string, error) { return `{"section":"protocol"}`, nil },
+		Get:   func(context.Context, string) error { return nil },
+	}
+	if err := c.Run(context.Background(), "2026-12-11", issue(), nil); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := st.Brief("2026-12-11")
+	backed := 0
+	for _, f := range Findings(&b, Of(&b, issue()), Bounds{Least: 1, Most: 12}) {
+		if f.Kind == CheckBacked {
+			backed++
+		}
+		if f.Waiting || (f.Kind == CheckBacked && f.Says != NotChecked) {
+			t.Errorf("a finding %+v", f)
+		}
+	}
+	if backed == 0 {
+		t.Error("no story was said not checked")
+	}
+}
+
 func FuzzParseBacked(f *testing.F) {
 	f.Add(`{"unbacked": ["a claim"]}`)
 	f.Add(`{"unbacked": null}`)

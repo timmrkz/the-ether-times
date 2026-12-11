@@ -19,6 +19,12 @@ class TodayState {
   gone = $state<Gone[]>([]);
   // How many acts were made, so only the last one's row offers Undo.
   acts = $state(0);
+  // Whether the pane shows the preview of the email in place of a story,
+  // see Preview.svelte.
+  previewing = $state(false);
+  // The stories a Redraft runs for, which their Redraft says while the
+  // model drafts, wherever the pane went meanwhile.
+  redrafting = $state<string[]>([]);
 
   // The note of the pane as it is saved and logged, which every act
   // waits for, so the log has the note before the act and Z takes back
@@ -58,6 +64,7 @@ class TodayState {
 
   // show opens a story in the pane, or the next one there.
   show(id: string) {
+    this.previewing = false;
     if (id === this.open) return;
     this.open = id;
     this.story = null;
@@ -67,6 +74,12 @@ class TodayState {
   close() {
     this.open = null;
     this.story = null;
+    this.previewing = false;
+  }
+
+  // preview shows the email in the pane, or the story again.
+  preview(on: boolean) {
+    this.previewing = on;
   }
 
   private read(id: string) {
@@ -123,6 +136,34 @@ class TodayState {
       this.take(await (how === "undo" ? api.undoAct() : api.redoAct()));
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
+    }
+  }
+
+  // pick puts a draft of a story into the brief, -1 for Tim's own
+  // wording, and next the next draft, as V does.
+  async pick(id: string, n: number | "next") {
+    this.acts++;
+    try {
+      await this.notes;
+      this.take(await (n === "next" ? api.nextDraft(id) : api.pickDraft(id, n)));
+    } catch (e) {
+      toasts.say("today", errorText(e), { report: true });
+    }
+  }
+
+  // redraft asks the model for new drafts of a story, as asked, which
+  // takes the model's time. Its Redraft says so meanwhile.
+  async redraft(id: string, asked: string) {
+    if (this.redrafting.includes(id)) return;
+    this.redrafting = [...this.redrafting, id];
+    this.acts++;
+    try {
+      await this.notes;
+      this.take(await api.redraft(id, asked));
+    } catch (e) {
+      toasts.say("today", errorText(e), { report: true });
+    } finally {
+      this.redrafting = this.redrafting.filter((r) => r !== id);
     }
   }
 

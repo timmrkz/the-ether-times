@@ -181,13 +181,16 @@ func TestARetrySendsNothingTwice(t *testing.T) {
 		t.Errorf("after the lost answer the brief says %q", b.Step)
 	}
 	b, err = p.Send(ctx, id, time.Time{})
-	if err != nil || b.Step != store.StepScheduled || b.Link != "https://ethertimes.kit.com/posts/101" {
+	// Kit has a send for now as scheduled for now until it goes: on its
+	// way.
+	if err != nil || b.Step != store.StepSending || b.Link != "https://ethertimes.kit.com/posts/101" {
 		t.Fatalf("brief %q %q, err %v", b.Step, b.Link, err)
 	}
 	if f.sends != 1 {
 		t.Errorf("Kit was asked to send %d times", f.sends)
 	}
-	if _, err := p.Send(ctx, id, time.Time{}); err != publish.ErrOut || f.sends != 1 {
+	// A third press finds it on its way, and sends nothing.
+	if b, err := p.Send(ctx, id, time.Time{}); err != nil || !b.Out() || f.sends != 1 {
 		t.Errorf("a third press: %v, %d sends", err, f.sends)
 	}
 	if _, err := p.Draft(ctx, id); err != publish.ErrOut {

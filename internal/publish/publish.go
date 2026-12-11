@@ -226,7 +226,12 @@ func (p *Publisher) settled(id string, state State) (store.Brief, error) {
 	err := p.step(id, func(b *store.Brief) {
 		switch state.Status {
 		case StatusScheduled:
+			// A send for now is scheduled for now in the service until
+			// it goes: it is on its way, not waiting for a time.
 			b.Step = store.StepScheduled
+			if !state.SendAt.After(p.Store.Now().Add(time.Minute)) {
+				b.Step = store.StepSending
+			}
 		case StatusSending, StatusCompleted:
 			b.Step = store.StepSent
 		}

@@ -32,6 +32,7 @@ const today = (brief: string[], undecided: string[], left: string[]): Today => (
   cap: 90,
   step: "",
   link: "",
+  went: "",
 });
 
 const ids = (rows: StoryRow[]) => rows.map((r) => r.id);
@@ -72,7 +73,7 @@ describe("Today", () => {
   test("knows its keys", () => {
     const key = (k: string, more: Partial<KeyboardEvent> = {}) =>
       todayKey({ key: k, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, ...more });
-    expect(["j", "k", "a", "x", "u", "d", "n", "z", "Escape"].map((k) => key(k))).toEqual([
+    expect(["j", "k", "a", "x", "u", "d", "n", "e", "r", "v", "p", "z", "Escape"].map((k) => key(k))).toEqual([
       "next",
       "previous",
       "accept",
@@ -80,6 +81,10 @@ describe("Today", () => {
       "up",
       "down",
       "note",
+      "edit",
+      "redraft",
+      "variant",
+      "preview",
       "undo",
       "close",
     ]);

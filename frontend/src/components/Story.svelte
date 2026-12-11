@@ -4,18 +4,21 @@
   import { today } from "../lib/today.svelte";
   import { actWords, day, rowOf } from "../lib/today";
   import { toasts } from "../lib/toast.svelte";
+  import Drafts from "./Drafts.svelte";
   import Icon from "./Icon.svelte";
   import Note from "./Note.svelte";
   import Pick from "./Pick.svelte";
+  import Rule from "./Rule.svelte";
 
   // The story chosen on Today, in the pane beside the list, see the
   // spec's Story and the mockup's story pane. Its head is level with the
   // bar over the list and works the same way: the status on the left,
-  // and Sources, Remove or Add and the cross on the right. Under it the
-  // headline, the note with Dictate in its corner, and what was done with
-  // the story before. The drafts come with the spec's batch 3. What the
-  // judge said of a story is not shown: it is the model's reason for a
-  // score, and the user read it as a blurb, 10 December 2026.
+  // and Sources, Remove or Add, Redraft and the cross on the right. Under
+  // it the drafts as cards, or the headline of a story with none, the
+  // note with Dictate in its corner, which Redraft takes as what to
+  // change, and what was done with the story before. What the judge said
+  // of a story is not shown: it is the model's reason for a score, and
+  // the user read it as a blurb, 10 December 2026.
   //
   // Everything here shows what a story, an item or a note says, so the
   // pane is data-private and the log names its controls by their labels
@@ -30,6 +33,8 @@
   const row = $derived(rowOf(today.now, id));
   const story = $derived(today.story?.id === id ? today.story : null);
   const inBrief = $derived(row?.group === "brief");
+  const cards = $derived(story?.cards ?? []);
+  const redrafting = $derived(today.redrafting.includes(id));
 
   // The posts and pages the story was built from, in the one list there
   // is to pick from. A pick opens it in the browser, read by the Go side
@@ -61,6 +66,18 @@
   export function talk(down: boolean) {
     note?.talk(down);
   }
+
+  // Redraft asks the model for new drafts, with the note as what to
+  // change, as R does, see the spec's Redraft.
+  let drafts = $state<Drafts>();
+  export function redraft() {
+    if (!inBrief || redrafting) return;
+    void today.redraft(id, note?.words() ?? "");
+  }
+  // edit puts the keyboard in the picked draft, as E does.
+  export function edit() {
+    drafts?.edit();
+  }
 </script>
 
 <div class="head">
@@ -82,17 +99,31 @@
       >{inBrief ? "Remove" : "Add"}</button
     >
   {/if}
+  {#if inBrief}
+    <button
+      disabled={redrafting}
+      onclick={redraft}
+      title={cards.length > 0
+        ? "Ask the language model for new drafts, doing what the note says. R does the same, and Z undoes it"
+        : "Ask the language model to draft this story, doing what the note says. R does the same"}
+      >{redrafting ? (cards.length > 0 ? "Redrafting" : "Drafting") : cards.length > 0 ? "Redraft" : "Draft"}<Rule on={redrafting} /></button
+    >
+  {/if}
   <button class="quiet close" aria-label="Close" title="Close the story. Escape does the same" onclick={() => today.close()}>
     <Icon name="close" />
   </button>
   <span class="under" bind:this={under} aria-hidden="true"></span>
 </div>
 <div class="body">
-  <h2 class="headline">{story?.headline ?? row?.headline ?? ""}</h2>
+  {#if story && cards.length > 0}
+    <Drafts bind:this={drafts} {id} {cards} asked={story.asked} />
+  {:else}
+    <h2 class="headline">{story?.headline ?? row?.headline ?? ""}</h2>
+  {/if}
   <Note
     bind:this={note}
     value={story ? story.note : null}
-    placeholder="Note. Say or type why, and the judge learns from it"
+    placeholder={inBrief ? "Note. Say or type what to change, Redraft uses it." : "Note. Say or type why, and the judge learns from it"}
     save={(text) => api.note(id, text)}
     done={() => api.noteDone(id)}
     {track}

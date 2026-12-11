@@ -1,0 +1,109 @@
+// What the drafts, the preview, Publish and the Briefs page say, worked
+// out from what the Go side tells, see internal/review and
+// internal/brief, as plain values with no page in them, so each is
+// tested on its own.
+
+import type { DraftCard, Finding, PastBrief, Preview, Step } from "./api";
+
+// The reading time of the brief against its cap, as the bar over the
+// list says it, see the spec's Today: the words, and how much of the
+// cap the brief fills, from 0 to 1.
+export function meter(seconds: number, cap: number): { words: string; fill: number; over: boolean } {
+  const fill = cap > 0 ? Math.min(1, seconds / cap) : 0;
+  return { words: `${seconds} s of ${cap} s`, fill, over: cap > 0 && seconds > cap };
+}
+
+// What a card says it is: Yours for Tim's own wording, and the model's
+// drafts numbered from 1 in the order they are shown.
+export function cardNames(cards: DraftCard[]): string[] {
+  let n = 0;
+  return cards.map((c) => (c.n === -1 ? "Yours" : `Draft ${++n}`));
+}
+
+// live is the card that is typed into: the one being edited while that
+// lasts, the card it started from, and the picked one otherwise.
+export function live(cards: DraftCard[], editing: number | null): number | null {
+  if (editing !== null && cards.some((c) => c.n === editing)) return editing;
+  return cards.find((c) => c.picked)?.n ?? null;
+}
+
+// What a step of publishing is called, on Publish and on the Briefs page.
+export function stepWords(step: Step): string {
+  switch (step) {
+    case "creating":
+    case "draft":
+      return "Draft in Kit";
+    case "sending":
+      return "Sending";
+    case "scheduled":
+      return "Scheduled";
+    case "sent":
+      return "Sent";
+  }
+  return "Not sent";
+}
+
+// out says the brief went out or is on its way, so it is never sent
+// again, see store.Brief.Out.
+export function out(step: Step, link: string): boolean {
+  return step === "sending" || step === "scheduled" || step === "sent" || link !== "";
+}
+
+// What Publish says: Publish while the brief can go out, then how far it
+// went.
+export function publishWords(step: Step, link: string, busy: boolean): string {
+  if (busy) return "Publishing";
+  return out(step, link) ? stepWords(step === "" ? "sent" : step) : "Publish";
+}
+
+// When the brief goes out, in words, in the Mac's own time: today or
+// tomorrow at a time, or the day and date, see the spec's send time.
+export function sendWords(at: string, now: Date): string {
+  const when = new Date(at);
+  if (Number.isNaN(when.getTime()) || when.getFullYear() < 2000) return "";
+  const time = when.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((day(when) - day(now)) / 86_400_000);
+  if (days === 0) return `today at ${time}`;
+  if (days === 1) return `tomorrow at ${time}`;
+  return `${when.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} at ${time}`;
+}
+
+// later says the time to send at is still ahead, so Publish can offer to
+// schedule it.
+export function later(at: string, now: Date): boolean {
+  const when = new Date(at).getTime();
+  return !Number.isNaN(when) && when > now.getTime() + 60_000;
+}
+
+// What each kind of check is called.
+const kinds: Record<Finding["kind"], string> = {
+  drafts: "Drafts",
+  backed: "Backed by its items",
+  links: "Links work",
+  repeat: "Not a repeat",
+  length: "Length",
+  credits: "Credits",
+};
+
+export function kindWords(k: Finding["kind"]): string {
+  return kinds[k] ?? k;
+}
+
+// The checks that failed, and those still running, of a preview.
+export function failing(p: Preview | null): { failed: Finding[]; waiting: Finding[] } {
+  const all = p?.findings ?? [];
+  return { failed: all.filter((f) => !f.waiting), waiting: all.filter((f) => f.waiting) };
+}
+
+// A share from 0 to 1 as a whole percent.
+export function percent(x: number): string {
+  return `${Math.round(x * 100)} %`;
+}
+
+// What the Briefs page says of how the default selection agreed with
+// what Tim published in a brief.
+export function agreeWords(b: PastBrief): string {
+  if (b.step !== "sent" && b.step !== "sending" && b.step !== "scheduled") return "";
+  return `The default had ${percent(b.had)} of the picks, and ${percent(b.kept)} of it was kept`;
+}

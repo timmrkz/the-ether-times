@@ -109,6 +109,11 @@
   export function focus() {
     field?.focus();
   }
+  // words is the note as it stands in the field, for Redraft to take as
+  // what to change.
+  export function words(): string {
+    return field?.value ?? "";
+  }
   export function talk(down: boolean) {
     if (down && !d.listening) {
       field?.focus({ preventScroll: true });

@@ -264,7 +264,23 @@ function colStart() {
 // Today, the way internal/review tells it: stories in the brief, undecided
 // and left out, and every act undone and done again from a stack of what
 // was before it. The headlines are made up.
-type StubStory = { id: string; headline: string; section: string; sources: number; votes: number; state: string; update?: boolean; note: string; why: string };
+type StubDraft = { headline: string; blurb: string; asked: string };
+type StubStory = {
+  id: string;
+  headline: string;
+  section: string;
+  sources: number;
+  votes: number;
+  state: string;
+  update?: boolean;
+  note: string;
+  why: string;
+  // The drafts of the round shown, the one picked, and Tim's own wording.
+  drafts: StubDraft[];
+  picked: number;
+  own: StubDraft | null;
+  mine: boolean;
+};
 const SECTIONS = ["Protocol", "Layer 2", "DeFi and apps", "Security", "Governance and ecosystem", "Dates"];
 const SIMS = 8;
 const stubStories: StubStory[] = location.search.includes("nostories")
@@ -291,7 +307,24 @@ const stubStories: StubStory[] = location.search.includes("nostories")
       update: i === 3,
       note: "",
       why: "Every node operator has to act before the fork, so it leads.",
+      drafts: (votes as number) / SIMS >= 0.7 ? stubDraftsOf(headline as string) : [],
+      picked: 0,
+      own: null,
+      mine: false,
     }));
+// Four drafts of a story, as the model words them: a headline of a few
+// words and a blurb of 30 words or fewer.
+function stubDraftsOf(headline: string, asked = ""): StubDraft[] {
+  const words = headline.split(" ");
+  return [
+    { headline: words.slice(0, 3).join(" "), blurb: `${headline}. Node operators should read the release notes before the date set for mainnet, since the change needs every client upgraded.`, asked },
+    { headline: words.slice(-3).join(" "), blurb: `${headline}, and the teams behind it say what changes for those who run nodes and what stays as it is.`, asked },
+    { headline: words.slice(1, 4).join(" "), blurb: `What it is: ${headline.toLowerCase()}. How it works is in the post, with the dates for the testnets.`, asked },
+    { headline: words.slice(0, 2).join(" "), blurb: `${headline}. Short, and with the one date that matters.`, asked },
+  ];
+}
+const stubWords = (d: StubDraft) => Math.round(((d.headline + " " + d.blurb).split(/\s+/).filter(Boolean).length / 230) * 60);
+const stubChosen = (s: StubStory) => (s.mine && s.own ? s.own : s.drafts[s.picked]);
 let stubOrder = stubStories.filter((s) => s.votes / SIMS >= 0.7).map((s) => s.id);
 const stubDone: string[] = [];
 const stubUndone: string[] = [];
@@ -311,9 +344,10 @@ const stubById = (id: string) => {
 };
 function stubRow(s: StubStory) {
   const number = stubInOrder().indexOf(s.id) + 1;
+  const chosen = stubChosen(s);
   return {
     id: s.id,
-    headline: s.headline,
+    headline: chosen?.headline ?? s.headline,
     section: s.section,
     sources: s.sources,
     group: stubGroup(s),
@@ -323,11 +357,57 @@ function stubRow(s: StubStory) {
     status: `${s.section} · Picked by ${s.votes} of ${SIMS} editors${s.update ? " · Update" : ""}`,
     accepted: s.state === "accept",
     rejected: s.state === "reject",
+    seconds: chosen ? stubWords(chosen) : 0,
+    drafted: !!chosen,
+  };
+}
+function stubCards(s: StubStory) {
+  const cards = [];
+  if (s.own) cards.push({ n: -1, ...s.own, seconds: stubWords(s.own), picked: s.mine });
+  s.drafts.forEach((d, n) => cards.push({ n, ...d, seconds: stubWords(d), picked: !s.mine && s.picked === n }));
+  return cards;
+}
+// The brief's title and opening line as Tim typed them, its note, and
+// how far publishing got.
+const stubBrief = { title: "", opening: "", note: "", step: "", link: "", tests: 0 };
+const previewListeners = new Set<(ev: unknown) => void>();
+function stubPreview() {
+  const t = todayNow();
+  const rows = t.in_brief;
+  const own = `The Ether Times #12 · 10 December: ${rows[0]?.headline ?? ""}`;
+  const title = stubBrief.title || own;
+  const opening = stubBrief.opening || "A fork gets closer, and the clients are ready for it.";
+  const esc = (x: string) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const html =
+    `<h1 style="font-family:Georgia,serif;font-size:32px;margin:0 0 8px">The Ether Times</h1>` +
+    `<p style="font-family:sans-serif;font-size:12px;color:#66676d">No. 12 · 10 December 2026 · ${t.seconds} seconds to read</p>` +
+    `<p style="font-family:sans-serif;font-size:15px">${esc(opening)}</p>` +
+    rows
+      .map((r) => {
+        const d = stubChosen(stubById(r.id));
+        return `<h3 style="font-family:Georgia,serif;font-size:17px;margin:16px 0 4px">${esc(d?.headline ?? r.headline)}</h3><p style="font-family:sans-serif;font-size:15px;line-height:1.55;margin:0 0 6px">${esc(d?.blurb ?? "")}</p><p style="font-family:sans-serif;font-size:12px"><a href="https://example.org">ethresear.ch</a></p>`;
+      })
+      .join("");
+  return {
+    brief: t.brief,
+    title,
+    opening,
+    title_typed: stubBrief.title,
+    opening_typed: stubBrief.opening,
+    html,
+    stories: rows.length,
+    seconds: t.seconds,
+    cap: t.cap,
+    findings: location.search.includes("failing") ? [{ kind: "links", story: rows[0]?.id, headline: rows[0]?.headline, says: "https://example.org/gone answers 404 Not Found" }] : [],
+    send_at: new Date(Date.now() + 3 * 3600_000).toISOString(),
+    step: stubBrief.step,
+    link: stubBrief.link,
   };
 }
 const todayListeners = new Set<(ev: unknown) => void>();
 function todayNow() {
-  if (stubStories.length === 0) return { brief: "", date: "", in_brief: [], undecided: [], left_out: [], undo: false, redo: false, voted: "" };
+  if (stubStories.length === 0)
+    return { brief: "", date: "", in_brief: [], undecided: [], left_out: [], undo: false, redo: false, voted: "", seconds: 0, cap: 90, step: "", link: "", went: "" };
   const rows = stubStories.map(stubRow);
   return {
     brief: "2026-12-10",
@@ -338,6 +418,11 @@ function todayNow() {
     undo: stubDone.length > 0,
     redo: stubUndone.length > 0,
     voted: "stub",
+    seconds: stubInOrder().reduce((n, id) => n + stubRow(stubById(id)).seconds, 0),
+    cap: 90,
+    step: stubBrief.step,
+    link: stubBrief.link,
+    went: "",
   };
 }
 function stubAct(change: () => void) {
@@ -500,6 +585,8 @@ const Answers = {
         const st = stubById(String(args[0]));
         return {
           ...stubRow(st),
+          cards: stubCards(st),
+          asked: st.drafts[0]?.asked ?? "",
           why: st.why,
           note: st.note,
           earlier: st.update ? [{ at: "2026-12-09T13:00:00Z", act: "accept", note: "", updated: true }] : [],
@@ -514,10 +601,105 @@ const Answers = {
           })),
         };
       }
+      case "PickDraft":
+        return stubAct(() => {
+          const st = stubById(String(args[0]));
+          const n = Number(args[1]);
+          if (n === -1) st.mine = true;
+          else Object.assign(st, { picked: n, mine: false });
+        });
+      case "NextDraft":
+        return stubAct(() => {
+          const st = stubById(String(args[0]));
+          if (st.mine) Object.assign(st, { mine: false, picked: 0 });
+          else if (st.picked + 1 < st.drafts.length) st.picked++;
+          else if (st.own) st.mine = true;
+          else st.picked = 0;
+        });
+      case "EditDraft": {
+        const st = stubById(String(args[0]));
+        if (!(window as any).__editing) stubDone.push(stubSnap());
+        (window as any).__editing = true;
+        st.own = { headline: String(args[1]), blurb: String(args[2]), asked: "" };
+        st.mine = true;
+        return null;
+      }
+      case "EditDone":
+        (window as any).__editing = false;
+        (window as any).__edited = ((window as any).__edited ?? 0) + 1;
+        todayListeners.forEach((fn) => fn({ data: todayNow() }));
+        return null;
+      case "Redraft":
+        return stubAct(() => {
+          const st = stubById(String(args[0]));
+          (window as any).__redrafted = [args[0], args[1]];
+          st.drafts = stubDraftsOf(st.headline, String(args[1]) || "other words");
+          if (!st.mine) st.picked = 0;
+        });
+      case "Retitle":
+        stubBrief.title = String(args[0]);
+        stubBrief.opening = String(args[1]);
+        return null;
+      case "Preview": {
+        const p = stubPreview();
+        return p;
+      }
+      case "TestEmail":
+        stubBrief.tests++;
+        (window as any).__tests = stubBrief.tests;
+        if (stubBrief.step === "") stubBrief.step = "draft";
+        return stubPreview();
+      case "Publish":
+        if (stubBrief.step === "sending" || stubBrief.step === "scheduled" || stubBrief.step === "sent") throw new Error("the brief went out already");
+        (window as any).__published = args[0];
+        stubBrief.step = args[0] ? "scheduled" : "sent";
+        stubBrief.link = "https://example.kit.com/posts/the-ether-times-12";
+        return stubPreview();
+      case "Briefs":
+        return location.search.includes("nobriefs")
+          ? []
+          : [
+              {
+                id: "2026-12-09",
+                title: "The Ether Times #11 · 9 December: Devnet date set",
+                day: "2026-12-09T12:00:00Z",
+                step: "sent",
+                link: "https://example.kit.com/posts/the-ether-times-11",
+                headlines: ["Devnet date set", "Rollup fees fall", "Oracle pause"],
+                had: 0.8,
+                kept: 0.67,
+                note: stubBrief.note,
+                acts: [
+                  { at: "2026-12-09T09:12:00Z", act: "accept", headline: "Devnet date set", note: "" },
+                  { at: "2026-12-09T09:14:00Z", act: "redraft", headline: "Rollup fees fall", note: "shorter" },
+                ],
+              },
+              {
+                id: "2026-12-08",
+                title: "The Ether Times #10 · 8 December: Clients ready",
+                day: "2026-12-08T12:00:00Z",
+                step: "sent",
+                link: "https://example.kit.com/posts/the-ether-times-10",
+                headlines: ["Clients ready", "Treasury vote"],
+                had: 1,
+                kept: 0.5,
+                note: "",
+                acts: [],
+              },
+            ];
+      case "BriefNote":
+        stubBrief.note = String(args[1]);
+        return null;
+      case "BriefNoteDone":
+        return null;
+      case "OpenBriefLink":
+        (window as any).__openedBrief = args[0];
+        return null;
       case "Accept":
         return stubAct(() => {
           const st = stubById(String(args[0]));
           st.state = "accept";
+          if (st.drafts.length === 0) st.drafts = stubDraftsOf(st.headline);
           if (!stubOrder.includes(st.id)) stubOrder.push(st.id);
         });
       case "Reject":
@@ -936,6 +1118,10 @@ export const Events = {
     if (name === "today") {
       todayListeners.add(fn);
       return () => todayListeners.delete(fn);
+    }
+    if (name === "preview") {
+      previewListeners.add(fn);
+      return () => previewListeners.delete(fn);
     }
     if (name === "updates") {
       updListeners.add(fn);
