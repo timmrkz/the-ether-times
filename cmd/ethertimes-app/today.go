@@ -115,6 +115,12 @@ func (s *EtherTimes) Accept(id string) (review.Today, error) {
 	return s.acted(s.review.Accept(s.current(), id))
 }
 
+// TakeIn takes a story into the brief, not done, as a drop on Brief's
+// tab and A do.
+func (s *EtherTimes) TakeIn(id string) (review.Today, error) {
+	return s.acted(s.review.TakeIn(s.current(), id))
+}
+
 // Reject leaves a story out of the brief.
 func (s *EtherTimes) Reject(id string) (review.Today, error) {
 	return s.acted(s.review.Reject(s.current(), id))
@@ -135,7 +141,7 @@ func (s *EtherTimes) SetMain(id, item string) (review.Today, error) {
 	return s.acted(s.review.SetMain(s.current(), id, item))
 }
 
-// Move moves a story of the brief up, -1, or down, 1, in its section.
+// Move moves a story of the brief up, -1, or down, 1, in its order.
 func (s *EtherTimes) Move(id string, by int) (review.Today, error) {
 	return s.acted(s.review.Move(s.current(), id, by))
 }

@@ -79,6 +79,9 @@ type collecting struct {
 	// asked is every story, by brief and ID, an act asked drafts for,
 	// see draftsFor.
 	asked map[string]bool
+	// runs counts the runs going and the one a run starts again as it
+	// ends, so a test hears when the work after every act is done.
+	runs sync.WaitGroup
 }
 
 // draftsFor runs the work after a collection again for the stories of
@@ -161,6 +164,7 @@ func (c *collecting) begin(collect bool) Collecting {
 		c.state.Stage = stories.StageGroup
 	}
 	st := c.state
+	c.runs.Add(1)
 	c.mu.Unlock()
 	c.tell(st)
 	go c.run(ctx, cancel, collect)
@@ -171,6 +175,8 @@ func (c *collecting) begin(collect bool) Collecting {
 // with its reason, and the app carries on.
 func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collecting bool) {
 	var end CollectionEnd
+	// Done last, after the run it may start again as it ends.
+	defer c.runs.Done()
 	defer func() {
 		if v := recover(); v != nil {
 			theLog.line(zerolog.ErrorLevel, "collect").Str("stack", string(debug.Stack())).Msgf("the collection stopped unexpectedly: %v", v)

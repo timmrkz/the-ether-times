@@ -41,14 +41,10 @@ func (s *EtherTimes) found() []browser.Browser {
 	return browser.Found(s.browsers.fs, s.browsers.support)
 }
 
-// opensIn is where links open: the profile chosen, or else the only
-// profile of the only browser on this Mac. Empty when it is neither,
-// and a link then opens where the Mac opens links.
+// opensIn is where links open, see browser.Where.
 func opensIn(chosen istore.Where, found []browser.Browser) istore.Where {
-	if chosen.Folder == "" && len(found) == 1 && len(found[0].Profiles) == 1 {
-		return istore.Where{App: found[0].App, Folder: found[0].Profiles[0].Folder}
-	}
-	return chosen
+	app, folder := browser.Where(chosen.App, chosen.Folder, found)
+	return istore.Where{App: app, Folder: folder}
 }
 
 func (s *EtherTimes) chosenWhere() istore.Where {

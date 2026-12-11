@@ -124,6 +124,9 @@
         break;
       }
       case "accept":
+        // A takes the story into the brief, not done: Done is the space bar's.
+        if (id) void today.act("takeIn", id);
+        break;
       case "reject":
       case "up":
       case "down":
@@ -384,7 +387,7 @@
                     class="mark"
                     class:done={row.accepted && !busy}
                     class:working={busy}
-                    title={busy ? "Drafting" : row.accepted ? "Done" : "In by the editors' votes, not done yet"}
+                    title={busy ? "Drafting" : row.accepted ? "Done" : "In the brief, not done yet"}
                   >
                     <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
                       {#if busy}

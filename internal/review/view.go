@@ -377,6 +377,8 @@ type Preview struct {
 	// Version names what the preview shows, so Publish sends only that,
 	// see internal/publish.
 	Version string `json:"version"`
+	// VersionNow names the same email sent now, dated today.
+	VersionNow string `json:"version_now"`
 	// SendAt is when it goes out by Settings, or when it was sent or
 	// scheduled, and Step and Link how far publishing got.
 	SendAt time.Time `json:"send_at"`
@@ -414,8 +416,21 @@ func (r *Review) Preview(brief string) (Preview, error) {
 		return Preview{}, err
 	}
 	html := thebrief.HTML(thebrief.Markdown(out))
+	// Sent now, the email carries today's date, which is not the send
+	// day's after a collection past the send time: Send now holds to
+	// that email's version, see internal/publish.
+	// The email is made a second time only when the days differ.
+	version := thebrief.Version(out.Title, html)
+	versionNow := version
+	if today := r.Store.Now().In(store.Berlin); today.Format(time.DateOnly) != is.Day.Format(time.DateOnly) {
+		dated := is
+		dated.Day = today
+		nowOut := thebrief.Of(&b, dated)
+		versionNow = thebrief.Version(nowOut.Title, thebrief.HTML(thebrief.Markdown(nowOut)))
+	}
 	return Preview{Brief: brief, Title: out.Title, TitleTyped: b.Title,
-		HTML: html, Version: thebrief.Version(out.Title, html), Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
+		HTML: html, Version: version, VersionNow: versionNow,
+		Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
 		Findings: found, SendAt: is.Day, Step: b.Step, Link: b.Link}, nil
 }
 

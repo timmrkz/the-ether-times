@@ -102,7 +102,9 @@ and the app's `PanicHandler` logs them. The engine starts llama-server
 for the local model and keeps it loaded. The speech model is no program
 of its own: it is loaded into the app and kept loaded the same way,
 `engine/speechhost.go`. The app's Go side starts a few programs of its
-own, for a recording, a report and showing a file in Finder.
+own, for a recording, a report, showing a file in Finder and opening a
+link in the chosen browser profile, `/usr/bin/open` in
+`internal/browser`.
 
 ## Where does it go?
 

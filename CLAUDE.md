@@ -622,7 +622,8 @@ messages, pull request text, code comments and chat replies.
   stands under it starts `--under-head` below, so the tabs and what
   heads the story pane start level, and so do the first row and the
   cards. The space bar marks the story open done, and pressed again
-  leaves it in the brief, not done. M held dictates into its note, and
+  leaves it in the brief, not done. A story dropped on Brief's tab, or
+  taken in with A, is in the brief and not done. M held dictates into its note, and
   the slash puts the keyboard in the search, on Sources too. Done and
   its check are green, the one colour of what is settled.
 - The sidebar is a rail until the pointer reaches it: Today, Briefs and

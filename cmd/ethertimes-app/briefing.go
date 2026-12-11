@@ -99,8 +99,7 @@ func (s *EtherTimes) afterAct(t review.Today) {
 }
 
 // Preview is the brief as Preview shows it, the email itself, and starts
-// the checks that ask the model and the web on what changed since they
-// last ran. Each finding tells the window the preview again.
+// the checks that ask the web on what changed since they last ran. Each finding tells the window the preview again.
 func (s *EtherTimes) Preview() (review.Preview, error) {
 	id := s.current()
 	if id == "" {

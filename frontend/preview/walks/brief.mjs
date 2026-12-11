@@ -79,6 +79,10 @@ try {
   expect(await page.evaluate(() => !document.querySelector(".pane .checks") && !document.querySelector(".pane textarea")), "the preview shows more than the subject and the email");
 
   say("A link in the email opens in the browser, and the preview stays");
+  expect(
+    /Content-Security-Policy" content="default-src 'none'; script-src 'nonce-[0-9a-f]{32}'/.test(await email()),
+    "the email's frame runs scripts with no policy to hold it to ours",
+  );
   const frame = page.frameLocator(".pane iframe.email");
   const href = await frame.locator("h3 a").first().getAttribute("href");
   await frame.locator("h3 a").first().click();

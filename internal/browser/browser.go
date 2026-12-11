@@ -145,6 +145,17 @@ func Found(fsys afero.Fs, support string) []Browser {
 	return found
 }
 
+// Where is where links open: the profile folder of app chosen, or else,
+// with none chosen, the only profile of the only browser found. Both are
+// empty when it is neither, and a link then opens where the Mac opens
+// links.
+func Where(app, folder string, found []Browser) (string, string) {
+	if folder == "" && len(found) == 1 && len(found[0].Profiles) == 1 {
+		return found[0].App, found[0].Profiles[0].Folder
+	}
+	return app, folder
+}
+
 // Has says whether found holds the profile folder of app.
 func Has(found []Browser, app, folder string) bool {
 	for _, b := range found {

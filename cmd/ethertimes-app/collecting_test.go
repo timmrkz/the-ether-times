@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -157,6 +158,37 @@ func TestCollectingFromSeveralAtOnce(t *testing.T) {
 	ended(t, s, idle)
 	if got := s.Collection(); got.Running || got.Stopping || got.Last == nil {
 		t.Fatalf("after it all it says %+v", got)
+	}
+}
+
+// The work after a collection, run again for stories an act took in, is
+// asked for while collections start and stop from several goroutines at
+// once, and it all ends idle, once every run and every run it started
+// again has ended.
+func TestDraftsAskedForWhileCollectingFromSeveralAtOnce(t *testing.T) {
+	s, _, _ := todayWith(t)
+	var wg sync.WaitGroup
+	for n := range 8 {
+		wg.Go(func() {
+			s.Collect()
+			s.collecting.draftsFor("brief", []string{"story " + strconv.Itoa(n)})
+			s.collecting.redo()
+			s.StopCollecting()
+			s.collecting.modelHere()
+			s.Collect()
+			s.collecting.redo()
+		})
+	}
+	wg.Wait()
+	s.collecting.runs.Wait()
+	if got := s.Collection(); got.Running || got.Stopping || got.Last == nil {
+		t.Fatalf("after it all it says %+v", got)
+	}
+	s.collecting.mu.Lock()
+	again := s.collecting.again
+	s.collecting.mu.Unlock()
+	if again {
+		t.Error("a run is still asked for once every run ended")
 	}
 }
 

@@ -110,13 +110,15 @@
 <text class="c" x="320" y="757">the language model host</text>
 <rect class="box" x="64" y="798" width="672" height="90" rx="8"/>
 <text class="n" x="76" y="820">small libraries</text>
-<text class="p" x="76" y="838">engine/fileio/, engine/runlog/, engine/tool/, internal/wake/</text>
+<text class="p" x="76" y="838">engine/fileio/, engine/runlog/, engine/tool/, internal/browser/, internal/wake/</text>
 <rect class="chip" x="76" y="848" width="188" height="22" rx="6"/>
 <text class="c" x="84" y="863">writes that survive a crash</text>
 <rect class="chip" x="270" y="848" width="118" height="22" rx="6"/>
 <text class="c" x="278" y="863">the log of a run</text>
 <rect class="chip" x="394" y="848" width="131" height="22" rx="6"/>
 <text class="c" x="402" y="863">programs it starts</text>
+<rect class="chip" x="531" y="848" width="178" height="22" rx="6"/>
+<text class="c" x="539" y="863">links in a browser profile</text>
 <rect class="dash" x="64" y="904" width="672" height="86" rx="8"/>
 <text class="n" x="76" y="926">at the edge</text>
 <text class="q" x="76" y="944">programs and files the Go code starts and reads</text>

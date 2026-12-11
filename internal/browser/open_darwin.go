@@ -27,8 +27,9 @@ func Open(ctx context.Context, fsys afero.Fs, support, app, folder, link string)
 	if !known {
 		return fmt.Errorf("%s has no profile %q any more. Choose another in Settings", app, folder)
 	}
-	// Never through a shell: every argument goes to open as it is.
-	if out, err := exec.CommandContext(ctx, "open", Command(app, folder, link, false)...).CombinedOutput(); err != nil {
+	// Never through a shell, and open by its full path, not whatever
+	// PATH finds first: every argument goes to open as it is.
+	if out, err := exec.CommandContext(ctx, "/usr/bin/open", Command(app, folder, link, false)...).CombinedOutput(); err != nil {
 		return fmt.Errorf("%s did not open: %s", app, strings.TrimSpace(string(out)))
 	}
 	return nil

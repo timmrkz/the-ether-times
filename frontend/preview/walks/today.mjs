@@ -221,13 +221,14 @@ try {
   await countIs("brief", 3);
   await countIs("undecided", 2);
 
-  say("A pulls a rejected story in, which Z takes back");
+  say("A pulls a rejected story in, not done, which Z takes back");
   await tab("left out");
   await page.locator(".today .row", { hasText: "Validator" }).click();
   await openIs("Validator count passes a new high");
   await press("a");
   await countIs("brief", 4);
   await countIs("left out", 0);
+  await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "false");
   await press("z");
   await countIs("left out", 1);
   await countIs("brief", 3);
@@ -298,6 +299,12 @@ try {
   await dropOn(first[1], "brief");
   await countIs("brief", 3);
   await countIs("left out", 1);
+  await tab("brief");
+  expect(
+    await page.evaluate(() => document.querySelectorAll(".today .rows .row .mark.done").length === 0),
+    "a story dropped on Brief is done, want it in the brief and not done",
+  );
+  await tab("left out");
   await press("z");
   await press("z");
   await press("z");

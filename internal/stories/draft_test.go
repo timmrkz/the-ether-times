@@ -131,8 +131,11 @@ func TestARoundHasAsManyDraftsAsAsked(t *testing.T) {
 	m := &model{
 		judge: func(string) string { return judgement("protocol", 4, false) },
 		picks: func(string, []string) []string { return []string{"Picked"} },
-		drafts: func(Ask) string {
+		drafts: func(a Ask) string {
 			calls++
+			if (calls > 1 && !strings.Contains(a.User, "written already")) || (calls == 3 && !strings.Contains(a.User, "- Clients agree: ")) {
+				t.Errorf("ask %d does not name the drafts the round has: %q", calls, a.User)
+			}
 			if calls == 1 {
 				return `{"drafts":[{"headline":"Fork date set","blurb":"` + blurb + `"},{"headline":"Major fork news","blurb":"` + blurb + `"},` +
 					`{"headline":"Fork day","blurb":"` + blurb + `"},{"headline":"A huge day","blurb":"` + blurb + `"}]}`

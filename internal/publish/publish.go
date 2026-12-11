@@ -80,9 +80,15 @@ type Publisher struct {
 }
 
 // PostOf is the brief id as the service takes it: its title as the
-// subject, its email and its opening line, and its marker.
+// subject, its email and its opening line, and its marker, dated the day
+// it goes out by Settings, or when it was sent or scheduled.
 func PostOf(st *store.Store, b *store.Brief) (Post, string, error) {
-	is, err := brief.IssueOf(st, b)
+	return PostAt(st, b, time.Time{})
+}
+
+// PostAt is PostOf for the brief sent at at, dated that day.
+func PostAt(st *store.Store, b *store.Brief, at time.Time) (Post, string, error) {
+	is, err := brief.IssueAt(st, b, at)
 	if err != nil {
 		return Post{}, "", err
 	}
@@ -178,7 +184,18 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want stri
 	if err != nil {
 		return b, err
 	}
-	post, md, err := PostOf(p.Store, &b)
+	// The email is dated the day it goes out: a brief sent now after a
+	// collection past the send time carries today, not the next day.
+	now := p.Store.Now()
+	if at.Before(now) {
+		at = now
+	}
+	day := at
+	if b.Step == store.StepSending {
+		// A send asked for before carries the day it was asked for.
+		day = b.SendAt
+	}
+	post, md, err := PostAt(p.Store, &b, day)
 	if err != nil {
 		return b, err
 	}
@@ -209,10 +226,6 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want stri
 		if b, err = p.draft(ctx, id, post); err != nil {
 			return b, err
 		}
-	}
-	now := p.Store.Now()
-	if at.Before(now) {
-		at = now
 	}
 	if err := p.step(id, func(b *store.Brief) { b.Step, b.SendAt = store.StepSending, at }); err != nil {
 		return b, err

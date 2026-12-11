@@ -6,7 +6,7 @@ import { api, errorText, onPreview, onToday, type StoryView, type Today } from "
 import { after, groupOf, rowOf, type Group } from "./today";
 import { toasts } from "./toast.svelte";
 
-export type Act = "accept" | "reject" | "undecide" | "reopen" | "up" | "down";
+export type Act = "accept" | "takeIn" | "reject" | "undecide" | "reopen" | "up" | "down";
 
 class TodayState {
   now = $state<Today | null>(null);

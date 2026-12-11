@@ -339,6 +339,7 @@ export const api = {
   today: () => call<Today>("Today"),
   story: (id: string) => call<StoryView>("Story", id),
   accept: (id: string) => call<Today>("Accept", id),
+  takeIn: (id: string) => call<Today>("TakeIn", id),
   reject: (id: string) => call<Today>("Reject", id),
   // A story put in Undecided by hand, as a drop on its tab does, and a
   // Done or a Reject taken back, so the votes place it again.
@@ -864,6 +865,8 @@ export interface Preview {
   findings: Finding[];
   // Names what the preview shows: Publish sends only that.
   version: string;
+  // The same email sent now, dated today: Send now sends only that.
+  version_now: string;
   // When it goes out by Settings, or when it was sent or scheduled.
   send_at: string;
   step: Step;

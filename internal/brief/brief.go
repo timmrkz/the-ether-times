@@ -269,13 +269,25 @@ func web(link string) bool {
 
 // IssueOf is what the brief b knows of itself, read from the store: its
 // number, one more than the briefs before it that went out, the day it
-// goes out, the footer and the cap from Settings, and the sources.
+// goes out by Settings, see SendDay, the footer and the cap from
+// Settings, and the sources.
 func IssueOf(st *store.Store, b *store.Brief) (Issue, error) {
+	return IssueAt(st, b, time.Time{})
+}
+
+// IssueAt is IssueOf for a brief that goes out at at instead, so a brief
+// sent now carries today's date, whatever day the send time would have
+// given. A zero at is the day by Settings.
+func IssueAt(st *store.Store, b *store.Brief, at time.Time) (Issue, error) {
 	before, err := st.OutBefore(b.ID)
 	if err != nil {
 		return Issue{}, err
 	}
-	is := Issue{Number: before + 1, Day: SendDay(st, b), Sources: map[int64]store.Source{}}
+	day := at.In(store.Berlin)
+	if at.IsZero() {
+		day = SendDay(st, b)
+	}
+	is := Issue{Number: before + 1, Day: day, Sources: map[int64]store.Source{}}
 	st.Read(func(d *store.Data) {
 		is.Footer, is.Cap = d.Text(FooterSetting), d.Int(SecondsSetting)
 		is.Subject, is.Masthead, is.Dateline = d.Text(SubjectSetting), d.Text(MastheadSetting), d.Text(DatelineSetting)

@@ -456,6 +456,63 @@ func BenchmarkAnActWithALongLog(b *testing.B) {
 	}
 }
 
+// The Preview of the open brief and the Briefs page's list, with 60
+// briefs of 150 stories, 10 of them drafted, 59 sent: what Preview and
+// Briefs wait on once the briefs pile up, see the pull request of batch
+// 3 for the numbers.
+func BenchmarkPreviewAndBriefs(b *testing.B) {
+	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
+	if err != nil {
+		b.Fatal(err)
+	}
+	var last string
+	for d := range 60 {
+		br, err := st.OpenBrief(now.AddDate(0, 0, d-59))
+		if err != nil {
+			b.Fatal(err)
+		}
+		last = br.ID
+		err = st.UpdateBrief(br.ID, func(br *store.Brief) error {
+			for i := range 150 {
+				id := fmt.Sprintf("s%d", i)
+				it := store.Item{ID: "i" + id, URL: "https://a.example/" + id, Title: "Story " + id, Text: "What the item says, in a sentence or two of plain text.", At: now}
+				br.Items = append(br.Items, it)
+				s := store.Story{ID: id, Items: []string{it.ID}, Headline: it.Title, Section: "protocol", Default: store.DefaultLeftOut, Judged: "j", Score: 3}
+				if i < 10 {
+					s.Default, s.Votes = store.DefaultPicked, 1
+					s.Drafts = []store.Draft{{Headline: "Fork date set", Blurb: "Client teams agreed on the date of the fork in today's call."}}
+				}
+				br.Stories = append(br.Stories, s)
+			}
+			br.Simulations = []store.Simulation{{Lens: "Tim", Pool: "p"}}
+			br.Voted = "p"
+			if d < 59 {
+				br.Step, br.Link = store.StepSent, "https://example.org/"+br.ID
+			}
+			stories.Order(br)
+			return nil
+		})
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+	r := &Review{Store: st}
+	b.Run("Preview", func(b *testing.B) {
+		for b.Loop() {
+			if _, err := r.Preview(last); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("Briefs", func(b *testing.B) {
+		for b.Loop() {
+			if _, err := r.Past(); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+}
+
 // A story shows every act on it in the briefs before, and on the story it
 // updates, the oldest first, and none of the brief of the day.
 func TestAStoryLooksBack(t *testing.T) {
@@ -610,6 +667,60 @@ func TestDoneAgainKeepsTheStoryInTheBrief(t *testing.T) {
 	}
 	if got := ids(today(t, r, brief).LeftOut); !slices.Equal(got, []string{"out"}) {
 		t.Errorf("Z after Reject again: left out %v", got)
+	}
+}
+
+// A story dropped on Brief's tab, or taken in with A, is in the brief and
+// not done, since Done is Tim's own mark. One done already stays done,
+// one from Left out is a pull in, and Z takes each back.
+func TestATakenInStoryIsNotDone(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, picked("a", "protocol"),
+		store.Story{ID: "open", Section: "protocol", Default: store.DefaultOpen, Votes: 3},
+		store.Story{ID: "out", Section: "protocol", Default: store.DefaultLeftOut})
+	for _, id := range []string{"open", "out"} {
+		if err := r.TakeIn(brief, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	td := today(t, r, brief)
+	if got := ids(td.InBrief); !slices.Contains(got, "open") || !slices.Contains(got, "out") {
+		t.Fatalf("after TakeIn the brief is %v", got)
+	}
+	for _, row := range td.InBrief {
+		if row.Accepted {
+			t.Errorf("%s is done after it was only taken in", row.ID)
+		}
+	}
+	if err := r.Accept(brief, "open"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.TakeIn(brief, "open"); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range today(t, r, brief).InBrief {
+		if row.ID == "open" && !row.Accepted {
+			t.Error("A on a story done took its Done away")
+		}
+	}
+	all, err := r.Store.Decisions().All()
+	if err != nil {
+		t.Fatal(err)
+	}
+	acts := map[string]string{}
+	for _, d := range all {
+		acts[d.Story] = d.Act
+	}
+	if acts["out"] != store.ActPullIn {
+		t.Errorf("out was logged as %q, want a pull in", acts["out"])
+	}
+	for range 3 {
+		if ok, err := r.Undo(brief); !ok || err != nil {
+			t.Fatalf("undo %v %v", ok, err)
+		}
+	}
+	if got := ids(today(t, r, brief).InBrief); !slices.Equal(got, []string{"a"}) {
+		t.Errorf("after Z three times the brief is %v", got)
 	}
 }
 

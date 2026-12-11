@@ -124,16 +124,16 @@ func publishingWith(t *testing.T) (*EtherTimes, *fakeKit) {
 	return s, kit
 }
 
-// seen is the version of the brief as Preview shows it now, what the
-// window passes to Publish once its box was confirmed, or a version of
-// nothing when there is no brief.
+// seen is the version of the brief as Preview shows it now, sent now,
+// what the window passes to Publish once Send now in its box was
+// pressed, or a version of nothing when there is no brief.
 func seen(t *testing.T, s *EtherTimes) string {
 	t.Helper()
 	p, err := s.Preview()
 	if err != nil {
 		return "none"
 	}
-	return p.Version
+	return p.VersionNow
 }
 
 // A brief that changed after its box was confirmed is not sent: what goes

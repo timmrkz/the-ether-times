@@ -141,8 +141,8 @@ review made.
   round of drafts, only ever adding, and the review makes it the round
   shown, as the user's act that Z takes back. Neither changes what the
   other writes, which is the test the record of batch 2 set.
-- No new queue. The first drafts of each story in the brief, and the
-  are a stage of `stories.Editor`, after the vote. The
+- No new queue. The first drafts of each story in the brief are a
+  stage of `stories.Editor`, after the vote. The
   chain runs again, with no collection, after an act that takes a story
   into the brief, once for each story, so a story pulled in gets its
   drafts the way a collected one does. A redraft is the user's and runs
@@ -196,10 +196,15 @@ engine                        Ask, the model on this Mac
   never read. The user reads the sources themself. The checks left read
   the brief and ask the web: wording, repeats, length, a source to
   link, and links that answer.
-- The preview's frame runs no script but shares the app's origin, so a
-  click on a link of the email is heard and opened in the browser,
-  only when the email has that link, `review.EmailLink`. Followed
-  inside the frame, a link left the preview blank.
+- The preview's frame has an origin of its own and runs one script of
+  ours, which sends a click on a link of the email out of the frame, to
+  be opened in the browser only when the email has that link,
+  `review.EmailLink`. Followed inside the frame, a link left the
+  preview blank. A frame that runs no script hears no click on the
+  Mac, since WebKit calls no listener in it. A content security policy
+  with a nonce holds the frame to that one script and to no network
+  but its pictures, so a slip in Go's escaping would still run
+  nothing.
 - Work after a collection can change the brief while the confirm box is
   open. Publish carries the version of the brief the box showed,
   `brief.Version`, and a brief that changed since is refused, so what
@@ -220,9 +225,10 @@ Brief, Undecided and Rejected, as Sources already shows its lists.
   rank, `stories.Order`. Sections stay on a story, since the judge
   still names one, but nothing on screen or in the email shows them.
 - Moving between lists is a drop on a tab, and each is an act of the
-  log like a key: Brief is `accept`, Rejected `reject`, Undecided the
-  new `undecide`, and a Done or a Reject pressed again is `reopen`,
-  which leaves the story to the votes. Each is undone with Z.
+  log like a key: Brief is `take_in`, in the brief and not done, a
+  pull in from Rejected, Rejected `reject`, Undecided the new
+  `undecide`, and a Done or a Reject pressed again is `reopen`. Each
+  is undone with Z.
 - A story's main source is what its headline links to, in the pane
   and in the email: one the user picked, `Story.Main` set by the act
   `main`, or else the original over what was said of it, a release or
@@ -306,3 +312,19 @@ The same report had Draft give two cards where Settings asks for four:
 the rules left two out. A round now asks the model again for the
 drafts it is short of, at most twice, and keeps a round still short
 as it is.
+
+## Later: a story taken in is not done, and an email sent now says today
+
+The second review of the pull request found two things the user would
+meet. A story dropped on Brief's tab, or taken in with A, was marked
+done, though Done is the user's own mark that the work on a story is
+done. A drop on Brief and A now take a story in as `StateBrief`, the
+act `take_in`, and only Done, its button or the space bar, marks it
+done.
+
+The date of the email came from the end of the last collection, so a
+collection after the send time dated the brief the next weekday, and
+Send now went out with tomorrow's date. The email is now dated the day
+it goes out, `publish.PostAt`. The preview carries a version for each
+answer of the confirm box, the send time's and now's, `VersionNow`,
+and Publish holds to the one pressed.

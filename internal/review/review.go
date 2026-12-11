@@ -250,7 +250,7 @@ func simulations(b *store.Brief) int {
 	return n
 }
 
-// Accept takes the story into the brief, at the end of its section. A
+// Accept marks the story done, in the brief, where its rank puts it. A
 // story pulled in from Left out is logged as a pull in, since the source
 // behind a missed story counts double.
 func (r *Review) Accept(brief, id string) error {
@@ -261,6 +261,28 @@ func (r *Review) Accept(brief, id string) error {
 		}
 		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
 		s.State = store.StateAccept
+		stories.Order(b)
+		return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil
+	})
+}
+
+// TakeIn takes the story into the brief, not done, as a drop on Brief's
+// tab and A do. Done stays Tim's own mark that the work on a story is
+// done, so a story just taken in is not done until he says so. A story
+// in the brief already stays as it is, and one taken in from Rejected or
+// Left out is logged as a pull in, since the source behind a missed
+// story counts double.
+func (r *Review) TakeIn(brief, id string) error {
+	act := store.ActTakeIn
+	return r.act(brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
+		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
+		if stories.InBrief(*s) {
+			return before, before, nil
+		}
+		if group(*s) == GroupLeftOut {
+			act = store.ActPullIn
+		}
+		s.State = store.StateBrief
 		stories.Order(b)
 		return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil
 	})
@@ -440,7 +462,7 @@ func noteLogged(done []store.Decision, id string) string {
 // isAct says the line is an act of the review, which Undo takes back.
 func isAct(act string) bool {
 	switch act {
-	case store.ActAccept, store.ActReject, store.ActPullIn, store.ActUndecide, store.ActReopen, store.ActMain,
+	case store.ActAccept, store.ActReject, store.ActPullIn, store.ActTakeIn, store.ActUndecide, store.ActReopen, store.ActMain,
 		store.ActMove, store.ActNote, store.ActVariant, store.ActHandEdit, store.ActRedraft:
 		return true
 	}

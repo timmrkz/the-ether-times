@@ -165,8 +165,9 @@ func DraftAsk(s store.Story, brief, style, blurbs string, n, words int, today ti
 func words(s string) int { return len(strings.Fields(s)) }
 
 // ParseDrafts reads a drafting's answer. A draft that breaks the rules,
-// a headline of more than a few words or a blurb of more than 30, is left
-// out, and an answer with none left does not fit. Headlines and blurbs
+// a headline of more than a few words or a blurb of more than most
+// words, Settings' Blurb words, at most, is left out, and an answer with
+// none left does not fit. Headlines and blurbs
 // come back on one line. They are untrusted text and stay text.
 func ParseDrafts(answer string, most int) ([]store.Draft, error) {
 	var raw struct {
@@ -347,12 +348,25 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, err
 	return e.addRound(id, story, drafts, oneLine(asked), false)
 }
 
+// kept is what an ask again adds to its question: the drafts the round
+// has, for the model to write others.
+func kept(drafts []store.Draft) string {
+	var b strings.Builder
+	b.WriteString("\n\nThese drafts are written already. Write others, in other words:")
+	for _, d := range drafts {
+		fmt.Fprintf(&b, "\n- %s: %s", d.Headline, d.Blurb)
+	}
+	return b.String()
+}
+
 // round asks the model for as many drafts as Settings asks, and asks
 // again for those the rules left out, a headline too long or a word of
 // hype, so a round has as many cards as Settings says. Draft once gave
 // two cards of four, report of 11 December 2026, 17:14. It asks again
-// at most tries times, and a round still short is kept as it is. A
-// draft that repeats one the round has is left out.
+// at most tries times, and a round still short is kept as it is, so a
+// round takes at most two more calls than it did. Each ask again names
+// the drafts the round has, so the model writes others. A draft that
+// repeats one the round has is left out.
 func (e *Editor) round(ctx context.Context, set settings, ask func(n int) Ask) ([]store.Draft, error) {
 	drafts, err := askFor(ctx, e.Model, ask(set.variants), set.parseDrafts, tries)
 	if err != nil {
@@ -362,7 +376,9 @@ func (e *Editor) round(ctx context.Context, set settings, ask func(n int) Ask) (
 		if len(drafts) >= set.variants {
 			break
 		}
-		more, err := askFor(ctx, e.Model, ask(set.variants-len(drafts)), set.parseDrafts, 1)
+		again := ask(set.variants - len(drafts))
+		again.User += kept(drafts)
+		more, err := askFor(ctx, e.Model, again, set.parseDrafts, 1)
 		if errors.Is(err, ErrNoFit) {
 			continue
 		}

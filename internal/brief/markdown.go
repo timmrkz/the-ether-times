@@ -13,7 +13,7 @@ import (
 
 // Markdown is the brief as Markdown: the masthead and the line under it
 // with its number and date, its stories, each a bold headline that links
-// to the story's first source and its blurb, and the footer. No section
+// to the story's main source, see Main, and its blurb, and the footer. No section
 // names and no row of other sources: tried in the app, the names read
 // as labels that grouped nothing useful, and the headline is the one
 // link a story needs. Every word that came from a

@@ -35,9 +35,10 @@
   }
 
   // The brief the box showed is the one sent: one that changed since is
-  // refused, see internal/publish.
+  // refused, see internal/publish. Sent now, it is dated today, which
+  // has a version of its own.
   function send(at: string) {
-    const version = asking?.version ?? "";
+    const version = (at === "" ? asking?.version_now : asking?.version) ?? "";
     asking = null;
     void preview.publish(at, version);
   }

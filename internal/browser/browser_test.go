@@ -129,3 +129,25 @@ func FuzzLocalState(f *testing.F) {
 		}
 	})
 }
+
+// Links open in the profile chosen, and with none chosen in the only
+// profile of the only browser there is, and otherwise where the Mac
+// opens links.
+func TestWhereLinksOpen(t *testing.T) {
+	one := []Browser{{App: "Google Chrome", Profiles: []Profile{{Folder: "Default"}}}}
+	two := []Browser{{App: "Google Chrome", Profiles: []Profile{{Folder: "Default"}, {Folder: "Profile 1"}}}}
+	for _, c := range []struct {
+		name, app, folder string
+		found             []Browser
+		wantApp, want     string
+	}{
+		{"chosen", "Google Chrome", "Profile 1", two, "Google Chrome", "Profile 1"},
+		{"the only one", "", "", one, "Google Chrome", "Default"},
+		{"none chosen of two", "", "", two, "", ""},
+		{"no browser", "", "", nil, "", ""},
+	} {
+		if app, folder := Where(c.app, c.folder, c.found); app != c.wantApp || folder != c.want {
+			t.Errorf("%s: %q %q, want %q %q", c.name, app, folder, c.wantApp, c.want)
+		}
+	}
+}

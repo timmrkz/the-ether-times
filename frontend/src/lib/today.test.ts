@@ -92,14 +92,14 @@ describe("Today", () => {
     expect(drafting(close, [], true)).toBe(false);
   });
 
-  // A story dropped on a tab goes to that list: Brief takes it in,
-  // Undecided leaves it to be decided, Rejected rejects it, and its own
+  // A story dropped on a tab goes to that list: Brief takes it in, not
+  // done, Undecided leaves it to be decided, Rejected rejects it, and its own
   // tab does nothing.
   test("a drop on a tab moves the story to that list", () => {
-    expect(dropAct("undecided", "brief")).toBe("accept");
+    expect(dropAct("undecided", "brief")).toBe("takeIn");
     expect(dropAct("brief", "undecided")).toBe("undecide");
     expect(dropAct("brief", "left out")).toBe("reject");
-    expect(dropAct("left out", "brief")).toBe("accept");
+    expect(dropAct("left out", "brief")).toBe("takeIn");
     expect(dropAct("brief", "brief")).toBeNull();
   });
 
@@ -172,16 +172,18 @@ describe("Today", () => {
 
 describe("Looking back", () => {
   test("names every act a story can have had in plain words", () => {
-    expect(["accept", "reject", "pull_in", "undecide", "reopen", "main", "move", "note", "hand_edit"].map(actWords)).toEqual([
+    expect(["accept", "take_in", "reject", "pull_in", "undecide", "reopen", "main", "move", "note", "hand_edit", "redraft"].map(actWords)).toEqual([
       "Done",
+      "Put in the brief",
       "Rejected",
       "Pulled in from Rejected",
       "Put in Undecided",
-      "Left to the editors",
+      "Taken back",
       "Chose the main source",
       "Moved",
       "Note",
       "Hand edit",
+      "Drafted",
     ]);
   });
 

@@ -155,11 +155,11 @@ export function drafting(r: StoryRow, asked: string[], running: boolean): boolea
 }
 
 // What a drop on a tab does to a story from another: Brief takes it in,
-// Undecided leaves it to be decided, Rejected rejects it. A drop on its
-// own tab does nothing.
-export function dropAct(from: Group, on: Group): "accept" | "undecide" | "reject" | null {
+// not done, since Done is Tim's own mark, Undecided leaves it to be
+// decided, Rejected rejects it. A drop on its own tab does nothing.
+export function dropAct(from: Group, on: Group): "takeIn" | "undecide" | "reject" | null {
   if (from === on) return null;
-  return on === "brief" ? "accept" : on === "undecided" ? "undecide" : "reject";
+  return on === "brief" ? "takeIn" : on === "undecided" ? "undecide" : "reject";
 }
 
 // The story pane takes a share of the window that Tim sets by dragging its
@@ -191,12 +191,14 @@ export function actWords(act: string): string {
       return "Done";
     case "reject":
       return "Rejected";
+    case "take_in":
+      return "Put in the brief";
     case "pull_in":
       return "Pulled in from Rejected";
     case "undecide":
       return "Put in Undecided";
     case "reopen":
-      return "Left to the editors";
+      return "Taken back";
     case "main":
       return "Chose the main source";
     case "move":
@@ -206,7 +208,7 @@ export function actWords(act: string): string {
     case "variant":
       return "Picked a draft";
     case "redraft":
-      return "Redrafted";
+      return "Drafted";
     case "publish":
       return "Published";
     default:
