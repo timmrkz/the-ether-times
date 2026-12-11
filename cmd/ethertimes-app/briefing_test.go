@@ -275,10 +275,18 @@ func TestAPublishKitRefusedCanBeDoneAgain(t *testing.T) {
 }
 
 // A brief scheduled for later says so, and goes nowhere twice either.
+// It is scheduled as the box does it, at the send time the preview
+// gives with the version of that email: three hours from the clock
+// crossed midnight after 21:00 and dated the email a day the preview
+// never showed.
 func TestABriefIsScheduled(t *testing.T) {
 	s, kit := publishingWith(t)
-	at := time.Now().Add(3 * time.Hour).UTC().Format(time.RFC3339)
-	p, err := s.Publish(at, seen(t, s))
+	looked, err := s.Preview()
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := looked.SendAt.UTC().Format(time.RFC3339)
+	p, err := s.Publish(at, looked.Version)
 	if err != nil {
 		t.Fatal(err)
 	}
