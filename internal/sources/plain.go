@@ -2,6 +2,7 @@ package sources
 
 import (
 	"html"
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -129,4 +130,54 @@ func (w *words) text() string {
 	}
 	runes := []rune(s)
 	return strings.TrimRightFunc(string(runes[:w.most-1]), unicode.IsSpace) + "…"
+}
+
+// What Markdown marks, as PlainMarkdown leaves it out.
+var (
+	mdImage = regexp.MustCompile(`!\[[^\]]*\]\([^)]*\)`)
+	mdLink  = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
+	mdRef   = regexp.MustCompile(`^\[[^\]]+\]:\s`)
+	mdLead  = regexp.MustCompile(`^(?:#{1,6}\s+|>\s*|[-*+]\s+(?:\[[ xX]\]\s+)?|[0-9]{1,3}[.)]\s+)+`)
+	mdMarks = strings.NewReplacer("**", "", "__", "", "`", "", "|", " ")
+)
+
+// PlainMarkdown is the text of a piece of Markdown, a README or an EIP,
+// as Plain gives it: its words without the marks around them. Images
+// and the badges made of them, code blocks, link definitions and rules
+// are left out, a link keeps its words, and the HTML a README often
+// starts with is read as PlainHTML reads it. It stops reading once it
+// has far more than most runes.
+//
+// What it gives is text, not markup, see Plain.
+func PlainMarkdown(s string, most int) string {
+	var b strings.Builder
+	fence := ""
+	for line := range strings.Lines(s) {
+		if b.Len() > most*16 {
+			break
+		}
+		t := strings.TrimSpace(line)
+		if fence != "" {
+			if strings.HasPrefix(t, fence) {
+				fence = ""
+			}
+			continue
+		}
+		if strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~") {
+			fence = t[:3]
+			continue
+		}
+		if mdRef.MatchString(t) {
+			continue
+		}
+		t = mdImage.ReplaceAllString(t, "")
+		t = mdLink.ReplaceAllString(t, "$1")
+		t = mdMarks.Replace(mdLead.ReplaceAllString(t, ""))
+		if strings.Trim(t, "-=*_: ") == "" {
+			continue
+		}
+		b.WriteString(t)
+		b.WriteByte('\n')
+	}
+	return PlainHTML(b.String(), most)
 }

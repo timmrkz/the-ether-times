@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+
+	"ethertimes/internal/store"
 )
 
 // MaxLink is the longest link an item keeps, in bytes. A real one is a
@@ -128,4 +130,17 @@ func Author(s string) string {
 		return ""
 	}
 	return s
+}
+
+// MaxLinked is the most of a linked page's text that is kept, in runes:
+// a little more than the 500 the judge reads of it, since it is other
+// people's words, kept in every item that links to the page.
+const MaxLinked = 600
+
+// Said is what a source said a link leads to, the page's title and
+// description, made plain, and whether it said anything. X and Neynar
+// send them beside a link, read from the page's own head.
+func Said(link, title, description string) (store.Linked, bool) {
+	l := store.Linked{URL: link, Title: Plain(title, MaxTitle), Text: Plain(description, MaxLinked)}
+	return l, l.Title != "" || l.Text != ""
 }

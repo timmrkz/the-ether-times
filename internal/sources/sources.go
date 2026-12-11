@@ -1,7 +1,7 @@
 // Package sources is the one interface every kind of source is read
 // through, and what the kinds share: one call to a source, Fetch, that
-// costs nothing when nothing changed, the budget of a paid API, and text
-// made plain. Each kind is a package of its
+// costs nothing when nothing changed, the budget of a paid API, text
+// made plain, and Follower, which reads what a link leads to. Each kind is a package of its
 // own under it, feed, forum, github, x, farcaster and exa, see the
 // decision record 2026-12-09-sources-read-through-one-interface.md.
 //
@@ -14,6 +14,7 @@ package sources
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"ethertimes/internal/store"
@@ -70,3 +71,19 @@ type Result struct {
 	// cursor, a 304, which costs nothing.
 	Unchanged bool
 }
+
+// Follower reads what a link leads to, for the links on a site its kind
+// knows, one step deep and never a link on what it read, see the
+// decision record 2026-12-11-what-a-link-leads-to.md. It reads through
+// Fetch, from its kind's own API, never from an address a stranger
+// wrote.
+type Follower interface {
+	// Follows says whether it reads what link leads to, asking nothing.
+	Follows(link string) bool
+	// Follow reads what link leads to, with the kind's key, empty for
+	// none. A link it does not follow gives ErrNotFollowed.
+	Follow(ctx context.Context, link, key string) (store.Linked, error)
+}
+
+// ErrNotFollowed is a link a Follower does not read.
+var ErrNotFollowed = errors.New("the app does not read what this link leads to")

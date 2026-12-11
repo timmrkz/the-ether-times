@@ -32,8 +32,35 @@ type Item struct {
 	Title  string    `json:"title,omitempty"`
 	Text   string    `json:"text,omitempty"`
 	Links  []string  `json:"links,omitempty"`
+	// Linked is what some of Links lead to, as far as the collection
+	// read it: what the source sent beside a link, or what the kind that
+	// knows its site read behind it. Other people's words, kept as long
+	// as Text, see docs/decisions/2026-12-11-what-a-link-leads-to.md.
+	Linked []Linked `json:"linked,omitempty"`
 	// Kind is post, cast, topic, release, issue or article.
 	Kind string `json:"kind"`
+}
+
+// Linked is what one link of an item leads to: the link, as it stands in
+// Item.Links, the page's title, and the text that says what it is.
+type Linked struct {
+	URL   string `json:"url"`
+	Title string `json:"title,omitempty"`
+	Text  string `json:"text,omitempty"`
+	// Followed says the kind that knows the link's site read it, rather
+	// than the item's source saying it beside the link, so a later item
+	// with the same link takes it and the link is not read again.
+	Followed bool `json:"followed,omitempty"`
+}
+
+// LinkedTo is what the item's link leads to, and whether it has it.
+func (it Item) LinkedTo(link string) (Linked, bool) {
+	for _, l := range it.Linked {
+		if l.URL == link {
+			return l, true
+		}
+	}
+	return Linked{}, false
 }
 
 // Draft is one variant of a story's headline and blurb.
