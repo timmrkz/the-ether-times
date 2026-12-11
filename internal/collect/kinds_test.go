@@ -214,6 +214,31 @@ func TestASourceRemovedAndAddedAgainComesBack(t *testing.T) {
 	})
 }
 
+// A source the app suggested, typed in by hand, is taken in as active,
+// and so is one it suggested that was removed since, rather than refused
+// or brought back as a suggestion.
+func TestASuggestedSourceTypedInIsTakenIn(t *testing.T) {
+	st, _ := open(t)
+	_ = st.Update(func(d *store.Data) error {
+		d.Sources = append(d.Sources,
+			&store.Source{ID: d.NewID(), Kind: store.KindX, Address: "@Talked", State: store.Suggested, Why: "Named 3 times this week by accounts you follow"},
+			&store.Source{ID: d.NewID(), Kind: store.KindX, Address: "@gone", State: store.Removed, Was: store.Suggested, Why: "Posted in a story of the brief of 9 December"})
+		return nil
+	})
+	later := start.Add(time.Hour)
+	for _, typed := range []string{"@talked", "@gone"} {
+		src, err := kinds.Add(context.Background(), nil, st, typed, later)
+		if err != nil || src.State != store.Active || !src.Since.Equal(later) || src.Why != "" {
+			t.Errorf("%s typed in: %+v, %v", typed, src, err)
+		}
+	}
+	st.Read(func(d *store.Data) {
+		if len(d.Sources) != 2 || d.Sources[0].State != store.Active || d.Sources[1].State != store.Active {
+			t.Errorf("the sources are %+v", d.Sources)
+		}
+	})
+}
+
 // Replies are let in on an X account and on nothing without replies.
 func TestRepliesAreLetInOnlyWhereThereAreSome(t *testing.T) {
 	st, _ := open(t)
