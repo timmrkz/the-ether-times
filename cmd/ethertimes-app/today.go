@@ -64,9 +64,24 @@ func (s *EtherTimes) hasModel(opts engine.Options) bool {
 	return s.store.machine.HasLlamaServer()
 }
 
-// current is the brief Today shows, "" while there is none.
+// current is the brief the work is on, the one not sent yet, "" while
+// there is none: the one a test email and Publish send, and whose checks
+// run.
 func (s *EtherTimes) current() string {
 	id, err := stories.Current(s.store.data)
+	if err != nil {
+		theLog.line(zerolog.ErrorLevel, "today").Err(err).Msg("the briefs could not be read")
+	}
+	return id
+}
+
+// shown is the brief Today shows, the one that went out too, see
+// stories.Shown, and the one every act goes to. A brief that went out
+// takes none: the store refuses every change to it but publishing's,
+// see store.UpdateOpen, so work still running at the send writes
+// nothing into it either.
+func (s *EtherTimes) shown() string {
+	id, err := stories.Shown(s.store.data)
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "today").Err(err).Msg("the briefs could not be read")
 	}
@@ -76,13 +91,13 @@ func (s *EtherTimes) current() string {
 // Today is the brief as Today shows it: the stories in the brief, the
 // undecided ones and those left out, and whether there is an act to undo.
 func (s *EtherTimes) Today() (review.Today, error) {
-	return s.review.Today(s.current())
+	return s.review.Today(s.shown())
 }
 
 // Story is one story as its pane shows it, with the items it was built
 // from.
 func (s *EtherTimes) Story(id string) (review.Story, error) {
-	brief := s.current()
+	brief := s.shown()
 	if brief == "" {
 		return review.Story{}, errors.New("there is no brief yet")
 	}
@@ -112,55 +127,55 @@ func (s *EtherTimes) acted(err error) (review.Today, error) {
 
 // Accept takes a story into the brief.
 func (s *EtherTimes) Accept(id string) (review.Today, error) {
-	return s.acted(s.review.Accept(s.current(), id))
+	return s.acted(s.review.Accept(s.shown(), id))
 }
 
 // TakeIn takes a story into the brief, not done, as a drop on Brief's
 // tab and A do.
 func (s *EtherTimes) TakeIn(id string) (review.Today, error) {
-	return s.acted(s.review.TakeIn(s.current(), id))
+	return s.acted(s.review.TakeIn(s.shown(), id))
 }
 
 // Reject leaves a story out of the brief.
 func (s *EtherTimes) Reject(id string) (review.Today, error) {
-	return s.acted(s.review.Reject(s.current(), id))
+	return s.acted(s.review.Reject(s.shown(), id))
 }
 
 // Undecide puts a story in Undecided, as a drag onto its tab does.
 func (s *EtherTimes) Undecide(id string) (review.Today, error) {
-	return s.acted(s.review.Undecide(s.current(), id))
+	return s.acted(s.review.Undecide(s.shown(), id))
 }
 
 // Reopen takes back a Done or a Reject, so the votes place the story.
 func (s *EtherTimes) Reopen(id string) (review.Today, error) {
-	return s.acted(s.review.Reopen(s.current(), id))
+	return s.acted(s.review.Reopen(s.shown(), id))
 }
 
 // SetMain chooses the item a story's headline links to.
 func (s *EtherTimes) SetMain(id, item string) (review.Today, error) {
-	return s.acted(s.review.SetMain(s.current(), id, item))
+	return s.acted(s.review.SetMain(s.shown(), id, item))
 }
 
 // Move moves a story of the brief up, -1, or down, 1, in its order.
 func (s *EtherTimes) Move(id string, by int) (review.Today, error) {
-	return s.acted(s.review.Move(s.current(), id, by))
+	return s.acted(s.review.Move(s.shown(), id, by))
 }
 
 // Place puts a story of the brief before another, or last for "", where a
 // drag let go of it.
 func (s *EtherTimes) Place(id, before string) (review.Today, error) {
-	return s.acted(s.review.Place(s.current(), id, before))
+	return s.acted(s.review.Place(s.shown(), id, before))
 }
 
 // Note keeps the note on a story as it is typed or dictated.
 func (s *EtherTimes) Note(id, text string) error {
-	return s.review.Note(s.current(), id, text)
+	return s.review.Note(s.shown(), id, text)
 }
 
 // NoteDone logs the note on a story once the field is left, and tells
 // the window Today, which has an act more to undo.
 func (s *EtherTimes) NoteDone(id string) error {
-	if err := s.review.NoteDone(s.current(), id); err != nil {
+	if err := s.review.NoteDone(s.shown(), id); err != nil {
 		return err
 	}
 	s.storiesChanged()
@@ -170,13 +185,13 @@ func (s *EtherTimes) NoteDone(id string) error {
 // UndoAct takes back the last act on the brief, and RedoAct does the last
 // act undone again.
 func (s *EtherTimes) UndoAct() (review.Today, error) {
-	_, err := s.review.Undo(s.current())
+	_, err := s.review.Undo(s.shown())
 	return s.acted(err)
 }
 
 // RedoAct does the last act undone again.
 func (s *EtherTimes) RedoAct() (review.Today, error) {
-	_, err := s.review.Redo(s.current())
+	_, err := s.review.Redo(s.shown())
 	return s.acted(err)
 }
 
@@ -195,7 +210,7 @@ func (s *EtherTimes) storiesChanged() {
 // Sources, in the browser. The address is read from the brief, never
 // taken from the window, see review.ItemLink.
 func (s *EtherTimes) OpenItem(id string, n int) error {
-	u, err := s.review.ItemLink(s.current(), id, n)
+	u, err := s.review.ItemLink(s.shown(), id, n)
 	if err != nil {
 		return err
 	}

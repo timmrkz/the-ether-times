@@ -55,8 +55,8 @@ describe("Collect", () => {
     expect(collectView(idle(end({ error: "disk full", failed: 2 })), today)).toMatchObject({ status: "Failed at 13:02", failed: 0 });
   });
 
-  // The last collection is kept over a restart, and the app does not
-  // collect again within the hour, so one from yesterday says its day.
+  // The last collection is kept over a restart, and the app collects
+  // only when Collect is pressed, so one from yesterday says its day.
   test("names the day of a collection from another day", () => {
     const tomorrow = new Date(2026, 11, 11, 9, 0);
     expect(collectView(idle(end({ found: 12 })), tomorrow).status).toBe("12 new items on 10 Dec");

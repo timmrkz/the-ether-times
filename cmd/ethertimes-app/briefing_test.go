@@ -136,26 +136,6 @@ func seen(t *testing.T, s *EtherTimes) string {
 	return p.VersionNow
 }
 
-// seenAt is the version of the brief as it goes out at, dated the day
-// at falls on in Berlin, which three hours from late in the evening is
-// tomorrow, not the day Preview's VersionNow is dated.
-func seenAt(t *testing.T, s *EtherTimes, at time.Time) string {
-	t.Helper()
-	p, err := s.Preview()
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, err := s.store.data.Brief(p.Brief)
-	if err != nil {
-		t.Fatal(err)
-	}
-	post, _, err := publish.PostAt(s.store.data, &b, at)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return publish.Version(post)
-}
-
 // A brief that changed after its box was confirmed is not sent: what goes
 // out is only ever what the user saw.
 func TestABriefThatChangedIsNotSent(t *testing.T) {
@@ -202,6 +182,29 @@ func TestABriefIsPublishedOnce(t *testing.T) {
 	}
 	if _, err := s.Publish("", seen(t, s)); !errors.Is(err, publish.ErrOut) {
 		t.Errorf("a second Publish answered %v", err)
+	}
+	// Sent, Today still shows it, and no act or word of the window
+	// changes it.
+	today, err := s.Today()
+	if err != nil || today.Went == "" || len(today.InBrief) == 0 {
+		t.Fatalf("Today after the send: went %q, %d in the brief, err %v", today.Went, len(today.InBrief), err)
+	}
+	one := today.InBrief[0].ID
+	if _, err := s.Reject(one); !errors.Is(err, publish.ErrOut) {
+		t.Errorf("Reject of a sent story answered %v", err)
+	}
+	if err := s.Note(one, "after the send"); !errors.Is(err, publish.ErrOut) {
+		t.Errorf("a note on a sent story answered %v", err)
+	}
+	// A test of the sent brief goes to the test tag as it went, as often
+	// as Tim likes, and to no subscriber.
+	for range 2 {
+		if _, err := s.TestEmail(); err != nil {
+			t.Fatalf("a test of the sent brief answered %v", err)
+		}
+	}
+	if len(kit.tests) != 3 || kit.tests[2] != "Test: "+p.Title || kit.sends != 1 {
+		t.Errorf("tests %q and %d sends, want two more tests of %q and one send", kit.tests, kit.sends, p.Title)
 	}
 	// The app opened again: a new publisher reads what the brief says.
 	s.publishOnce, s.publishing = sync.Once{}, nil
@@ -282,11 +285,18 @@ func TestAPublishKitRefusedCanBeDoneAgain(t *testing.T) {
 }
 
 // A brief scheduled for later says so, and goes nowhere twice either.
+// It is scheduled as the box does it, at the send time the preview
+// gives with the version of that email: three hours from the clock
+// crossed midnight after 21:00 and dated the email a day the preview
+// never showed.
 func TestABriefIsScheduled(t *testing.T) {
 	s, kit := publishingWith(t)
-	when := time.Now().Add(3 * time.Hour)
-	at := when.UTC().Format(time.RFC3339)
-	p, err := s.Publish(at, seenAt(t, s, when))
+	looked, err := s.Preview()
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := looked.SendAt.UTC().Format(time.RFC3339)
+	p, err := s.Publish(at, looked.Version)
 	if err != nil {
 		t.Fatal(err)
 	}

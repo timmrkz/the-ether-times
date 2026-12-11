@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-import type { DraftCard, PastBrief, Preview } from "./api";
-import { agreeWords, cardNames, failing, later, live, meter, out, publishWords, sendWords, stepWords } from "./brief";
+import type { DraftCard, Finding, PastBrief, Preview } from "./api";
+import { agreeWords, cardNames, failedStories, failing, later, live, meter, out, publishWords, sendWords, stepWords, wentWords } from "./brief";
 
 const card = (n: number, picked = false, at = n, edited = false): DraftCard => ({ n, at, edited, headline: `h${n}`, blurb: "b", seconds: 5, picked, asked: "" });
 
@@ -54,7 +54,13 @@ describe("the brief", () => {
     expect(sendWords(new Date(2026, 11, 11, 13, 0).toISOString(), now)).toBe("today at 13:00");
     expect(sendWords(new Date(2026, 11, 12, 13, 0).toISOString(), now)).toBe("tomorrow at 13:00");
     expect(sendWords(new Date(2026, 11, 14, 13, 0).toISOString(), now)).toBe("Monday 14 December at 13:00");
+    expect(sendWords(new Date(2026, 11, 14, 13, 0).toISOString(), now, true)).toBe("Monday at 13:00");
+    expect(sendWords(new Date(2026, 11, 21, 13, 0).toISOString(), now, true)).toBe("Monday 21 December at 13:00");
+    expect(sendWords(new Date(2026, 11, 12, 13, 0).toISOString(), now, true)).toBe("tomorrow at 13:00");
     expect(sendWords("0001-01-01T00:00:00Z", now)).toBe("");
+    expect(wentWords("sent", new Date(2026, 11, 11, 9, 48).toISOString(), now)).toBe("Sent today at 09:48");
+    expect(wentWords("scheduled", new Date(2026, 11, 14, 13, 0).toISOString(), now)).toBe("Scheduled Monday at 13:00");
+    expect(wentWords("sent", undefined, now)).toBe("Sent");
     expect(later(new Date(2026, 11, 11, 13, 0).toISOString(), now)).toBe(true);
     expect(later(new Date(2026, 11, 11, 9, 0).toISOString(), now)).toBe(false);
   });
@@ -70,6 +76,28 @@ describe("the brief", () => {
     expect(f.failed.map((x) => x.says)).toEqual(["a link answers 404"]);
     expect(f.waiting.map((x) => x.kind)).toEqual(["links"]);
     expect(failing(null)).toEqual({ failed: [], waiting: [] });
+  });
+
+  test("lists the checks that failed one line for each story, the brief's own first", () => {
+    const failed = [
+      { kind: "links", story: "a", headline: "Fork date set", says: "@client: it answers 404 Not Found" },
+      { kind: "length", story: "a", headline: "Fork date set", says: "52 words" },
+      { kind: "links", story: "a", headline: "Fork date set", says: "https://a.example/y answers 500" },
+      { kind: "drafts", story: "b", headline: "Rollups cut fees", says: "" },
+      { kind: "length", says: "9 stories, Settings asks for 4 to 8" },
+      { kind: "length", says: "130 seconds to read, Settings allows 90" },
+    ] as Finding[];
+    expect(failedStories(failed)).toEqual([
+      { headline: "The brief", wrong: "9 stories, Settings asks for 4 to 8", all: "Length: 9 stories, Settings asks for 4 to 8" },
+      { headline: "The brief", wrong: "130 seconds to read, Settings allows 90", all: "Length: 130 seconds to read, Settings allows 90" },
+      {
+        headline: "Fork date set",
+        wrong: "A link does not work, Length",
+        all: "A link does not work: @client: it answers 404 Not Found\nLength: 52 words\nA link does not work: https://a.example/y answers 500",
+      },
+      { headline: "Rollups cut fees", wrong: "No wording yet", all: "No wording yet" },
+    ]);
+    expect(failedStories([])).toEqual([]);
   });
 
   test("says the agreement of a brief that went out only", () => {

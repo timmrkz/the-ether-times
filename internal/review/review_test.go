@@ -2,7 +2,9 @@ package review
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"sync"
 	"testing"
@@ -19,6 +21,12 @@ var now = time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
 // briefOf is a store with a brief of the stories given, each with an item
 // of its own, and the order the votes give them.
 func briefOf(t *testing.T, ss ...store.Story) (*Review, string) {
+	t.Helper()
+	return briefAt(t, now, ss...)
+}
+
+// briefAt is briefOf on a clock that stands at now.
+func briefAt(t *testing.T, now time.Time, ss ...store.Story) (*Review, string) {
 	t.Helper()
 	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
 	if err != nil {
@@ -744,5 +752,54 @@ func TestTheMainSourceIsChosenFromTheStorysItems(t *testing.T) {
 	b, _ = r.Store.Brief(brief)
 	if s, _ := story(&b, "a"); s.Main != "" {
 		t.Fatalf("after Z main %q", s.Main)
+	}
+}
+
+// A brief that went out takes no act and no word: an act, a note, a
+// wording, its subject and an undo are refused with store.ErrOut, the
+// brief stays as it went out and the decision log gains no line. So a
+// redraft still running when Tim pressed Send now writes nothing either,
+// as the review of 11 December 2026 found it could.
+func TestASentBriefTakesNoChange(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, drafted("a"), picked("b", "protocol"))
+	if err := r.Reject(brief, "b"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+		b.Step, b.Link = store.StepSent, "https://example.kit.com/posts/1"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	was, _ := r.Store.Brief(brief)
+	lines, _ := r.Store.Decisions().All()
+	for name, change := range map[string]func() error{
+		"Accept":  func() error { return r.Accept(brief, "a") },
+		"Reject":  func() error { return r.Reject(brief, "a") },
+		"TakeIn":  func() error { return r.TakeIn(brief, "b") },
+		"Pick":    func() error { return r.Pick(brief, "a", 1) },
+		"Note":    func() error { return r.Note(brief, "a", "later") },
+		"Edit":    func() error { return r.Edit(brief, "a", "Mine", "My words.") },
+		"Retitle": func() error { return r.Retitle(brief, "Another") },
+		"Undo":    func() error { _, err := r.Undo(brief); return err },
+	} {
+		if err := change(); !errors.Is(err, store.ErrOut) {
+			t.Errorf("%s on a sent brief answered %v, want store.ErrOut", name, err)
+		}
+	}
+	now, _ := r.Store.Brief(brief)
+	if !reflect.DeepEqual(was, now) {
+		t.Error("the sent brief changed")
+	}
+	if after, _ := r.Store.Decisions().All(); len(after) != len(lines) {
+		t.Errorf("the log went from %d lines to %d", len(lines), len(after))
+	}
+	// The note on the brief as a whole looks back on it, on Briefs.
+	if err := r.Note(brief, "", "A good one."); err != nil {
+		t.Errorf("the note on the sent brief answered %v", err)
+	}
+	if today, err := r.Today(brief); err != nil || today.Went != brief || today.Undo {
+		t.Errorf("Today of the sent brief: went %q, undo %v, err %v", today.Went, today.Undo, err)
 	}
 }

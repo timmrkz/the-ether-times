@@ -191,28 +191,6 @@ func TestAStoryTheModelCannotDraftIsAskedOnce(t *testing.T) {
 	}
 }
 
-// Started within the hour, the app does not collect, and carries on the
-// work on the stories the last run left.
-func TestAtStartTheStoriesWorkCarriesOn(t *testing.T) {
-	s, idle, _ := todayWith(t)
-	s.askModel = nil
-	s.Collect()
-	end := ended(t, s, idle)
-	if !end.Last.NoModel {
-		t.Fatalf("without a model, ended %+v", end.Last)
-	}
-	s.askModel = standInModel
-	s.collecting.atStart(s.store.data)
-	end = ended(t, s, idle)
-	if end.Last == nil || end.Last.NoModel || end.Last.Found != 2 {
-		t.Errorf("the work at start ended %+v, want the collection it came after", end.Last)
-	}
-	today, _ := s.Today()
-	if len(today.InBrief) != 1 {
-		t.Errorf("Today %+v", today)
-	}
-}
-
 // countedReads is the two posts, counting how often the source is read.
 type countedReads struct{ reads *int }
 

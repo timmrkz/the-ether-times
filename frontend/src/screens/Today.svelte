@@ -6,8 +6,8 @@
   // Publish, only the list of the tab chosen shown, and while a search
   // runs each tab counts what it holds of it. With no story open the list
   // stands in the middle of the window, as wide as it is beside a story,
-  // and moves to the side when one opens. Collect is on Sources only: the
-  // app collects as it starts, and Tim took it off Today.
+  // and moves to the side when one opens. Collect is on Sources only, as
+  // Tim asked, and the app collects only when it is pressed.
   //
   // The list shows Today as the Go side tells it, see
   // internal/review/view.go and lib/today.svelte.ts. Every act is a key,
@@ -100,6 +100,9 @@
     if (e.repeat || e.defaultPrevented || keysElsewhere() || asleep(page)) return;
     const k = todayKey(e, keymap.chosen);
     if (!k) return;
+    // A brief that went out is only read: moving through it, its
+    // search, preview and closing are all its keys do.
+    if (today.sent && !["next", "previous", "search", "preview", "close"].includes(k)) return;
     const id = today.open;
     switch (k) {
       case "next":
@@ -189,7 +192,7 @@
   // rejects it. A press that does not move is a click.
   let justDragged = false;
   function grab(e: PointerEvent, row: StoryRow) {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || today.sent) return;
     drag = {
       id: row.id,
       from: today.tab,
@@ -338,12 +341,7 @@
         </div>
       </div>
     {/if}
-    {#if t?.went && !t.brief}
-      <Empty
-        head={t.step === "scheduled" ? "The brief is scheduled" : "The brief went out"}
-        line="It is on the Briefs page with its link. The stories of the next brief will be here after the next collection."
-      />
-    {:else if empty || !t?.brief}
+    {#if empty || !t?.brief}
       <Empty head="No stories yet" line="The stories of the day will be here, collected from the sources, judged and ready to add or reject." />
     {:else if shown.length === 0}
       {#if today.query}
@@ -370,7 +368,7 @@
                 onclick={() => choose(row)}
                 onpointerdown={(e) => grab(e, row)}
               >
-                <span class="handle" aria-hidden="true">
+                <span class="handle" class:still={today.sent} aria-hidden="true">
                   <svg width="10" height="16" viewBox="0 0 10 16"
                     ><circle cx="3" cy="4" r="1.2" /><circle cx="7" cy="4" r="1.2" /><circle cx="3" cy="8" r="1.2" /><circle cx="7" cy="8" r="1.2" /><circle
                       cx="3"
@@ -567,6 +565,13 @@
     justify-content: center;
     fill: var(--faint);
     cursor: grab;
+  }
+
+  /* A brief that went out is not moved: its rows keep their place and
+     show no grip. */
+  .handle.still {
+    visibility: hidden;
+    cursor: default;
   }
 
   .words {

@@ -62,6 +62,9 @@ The query of the page tells the fake Go side what to pretend,
 | `?nosources` | no sources added yet. Otherwise Sources lists the mockup's eleven, the costliest X account suggested for removal, two suggested sources, one on probation, one retired and one paused, and Collect reads one every quarter of a second, then judges four stories and runs eight simulations |
 | `?nostories` | no brief yet on Today. Otherwise Today has eleven stories: six in the brief, each with four drafts, two undecided and three left out, and every act undoes from a stack |
 | `?failing` | a link of the brief's first story answers 404, so Preview and Publish name a failing check |
+| `?manyfailing` | the brief is too long, in stories and in seconds, every story has links that do not answer and every other one no wording, the first with a long headline, as the Go side words them, so the box Publish asks in has to keep its lines short and its buttons in the window |
+| `?sent` | Today shows a brief that went out, read only, with On the web in place of Publish |
+| `?monday` | the send time is three days on, so the confirm box offers to send on that day and names both subjects |
 | `?nobriefs` | the Briefs page has no brief that went out yet. Otherwise it lists two |
 
 A new argument of a Go call goes in `api.ts`, in whatever passes it down,

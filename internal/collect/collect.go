@@ -214,23 +214,6 @@ feed:
 	return w.result, w.err
 }
 
-// StartGap is how long after a collection the app, started again, does
-// not collect by itself. A restart a minute after the last collection
-// costs nothing and changes nothing, and Collect is there for more.
-const StartGap = time.Hour
-
-// DueAtStart says whether the app collects as it starts at now: before
-// its first collection, and once the last is StartGap old.
-func DueAtStart(st *store.Store, now time.Time) bool {
-	due := true
-	st.Read(func(d *store.Data) {
-		if d.Collected != nil {
-			due = now.Sub(d.Collected.At) >= StartGap
-		}
-	})
-	return due
-}
-
 // read is what one source gave, or why it gave nothing.
 type read struct {
 	res     sources.Result

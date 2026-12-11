@@ -328,3 +328,62 @@ Send now went out with tomorrow's date. The email is now dated the day
 it goes out, `publish.PostAt`. The preview carries a version for each
 answer of the confirm box, the send time's and now's, `VersionNow`,
 and Publish holds to the one pressed.
+
+## Later: the confirm box names each subject, and the sent brief stays
+
+The user's first send showed the confirm box with Send now running
+past its edge, and the subject dated Monday over a Send now that dates
+the email today. A button for a day within the week now says only the
+day's name, the row of buttons wraps before it runs past the box, and
+the box names the subject each button sends, `Preview.TitleNow` beside
+`VersionNow`.
+
+After the send, Today emptied to a page saying the brief went out, with
+Preview and a greyed Sent still in its bar. The user chose to keep the
+brief on Today, read only, until the next collection opens the next
+one. `stories.Shown` is the brief Today shows, the newest, sent or not,
+and the app reads and acts on it alone. The store holds the rule:
+`Store.UpdateOpen`, which every change of the work on a brief goes
+through, the model's, the checks' and the user's, refuses a brief that
+went out with `store.ErrOut`. A redraft or a drafting still running
+when the user presses Send now then writes nothing into what went out,
+and no act on it reaches the decision log. Only publishing writes a
+brief that is out. The window offers no act on it either: no Reject,
+Draft or Done, no other draft, no note, no drag and no keys but moving,
+Preview and Escape. Publish gives way to Sent and its time, as the user
+picked, and On the web once Kit gives its page. The preview shows the
+email as it went out, `Brief.Sent`, written with the send, not one made
+again from today's Settings.
+
+## Later: who the button sends to is a kept choice
+
+Testing the brief, the user had no way to send it again once it went
+out. They asked for a choice beside Publish of what kind of send the
+button makes, kept until they change it. It is `Pick.svelte` beside the
+button, Test or Everyone, kept in the webview as the sidebar's state is,
+and Test at first, so nothing reaches a subscriber until Everyone is
+picked, and that still asks first. With Test the button is Send a test:
+it sends the brief to the test tag in Kit at once, with no box, since
+only the user gets it, and the bar says when the last test went. A
+brief that went out is tested as it went, `Brief.Sent`, as often as the
+user likes, and is still never sent to the subscribers twice. The
+preview's own Send a test is gone, one control for one act.
+
+The app also no longer collects as it opens. The user wants every
+collection in the log to be one they started with Collect, so a log
+they send matches a run they saw. The hour between collections at start
+and its setting went with it.
+
+Seen in the app, the choice beside the button was two controls for one.
+The user asked for one button that can be switched, the way GitHub's
+merge button is: Publish is a split button, its arrow half is
+`Pick.svelte` with `split`, and the pick, Send a test or Publish, is
+what the main half does. A brief that went out shows Sent and its time
+on the main half, and the arrow still switches to Send a test.
+
+A test the user sent read 14 December on the 11th, because a test was
+dated by the send day in Settings, while the brief they had published
+was dated the day it went. A test is now the very email Send now sends,
+dated today, and for a brief that went out, the email as it went, dated
+the day it went where the app sent it before it kept the email. Only
+the subject's Test and where it goes differ.
