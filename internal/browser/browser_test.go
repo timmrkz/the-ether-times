@@ -67,10 +67,7 @@ func TestCheckLink(t *testing.T) {
 		{"https://github.com/ethereum/pm/issues?q=x", true},
 		{"--remote-debugging-port=1", false},
 		{"-n", false},
-		// A site that has no https, like an old feed's page, opens in the
-		// profile too.
-		{"http://x.com/example", true},
-		{"ftp://x.com/example", false},
+		{"http://x.com/example", false},
 		{"javascript:alert(1)", false},
 		{"file:///etc/passwd", false},
 		{"https://x.com/a b", false},

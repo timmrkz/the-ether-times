@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/url"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -80,17 +81,20 @@ func (s *EtherTimes) SetLinksOpen(app, folder string) (LinksWhere, error) {
 	return s.LinksOpen(), nil
 }
 
-// openWeb opens link on the web: in the profile links open in, when
-// there is one and the link is on the web, and where the Mac opens links
-// otherwise. The app's log says which way each link went, and why, by
+// openWeb opens link on the web, always over https, and nothing else:
+// in the profile links open in, when there is one, and where the Mac
+// opens links otherwise. The app's log says which way each link went, and why, by
 // its site alone, so a link that missed the profile can be told apart.
 func (s *EtherTimes) openWeb(link string) error {
+	link = secure(link)
+	if err := browser.CheckLink(link); err != nil {
+		theLog.line(zerolog.WarnLevel, "links").Str("site", siteOfLink(link)).Msg("a link that is not https was not opened")
+		return err
+	}
 	why := "no browser with profiles on this Mac"
 	if s.browsers != nil {
 		at := opensIn(s.chosenWhere(), s.found())
 		switch {
-		case browser.CheckLink(link) != nil:
-			why = "not a link on the web"
 		case at.Folder == "":
 			why = "no profile chosen in Settings"
 		default:
@@ -110,6 +114,19 @@ func (s *EtherTimes) openWeb(link string) error {
 		return errors.New("there is no app to open it from")
 	}
 	return s.app.Browser.OpenURL(link)
+}
+
+// secure is link over https: a link on http is asked for on https, and
+// the site takes it from there. Nothing the app opens goes over http.
+func secure(link string) string {
+	if rest, ok := strings.CutPrefix(link, "http://"); ok {
+		return "https://" + rest
+	}
+	if u, err := url.Parse(link); err == nil && strings.EqualFold(u.Scheme, "http") {
+		u.Scheme = "https"
+		return u.String()
+	}
+	return link
 }
 
 // siteOfLink is the host of link, all the log keeps of it.

@@ -86,11 +86,32 @@ func TestEveryLinkOpensThroughTheProfileChosen(t *testing.T) {
 	}
 }
 
-// A link that is no https one, like an old feed's page on http, opens in
-// the profile too, and the log says which way each link went.
-func TestAnHTTPLinkOpensInTheProfileToo(t *testing.T) {
-	if err := browser.CheckLink("http://old.example/blog"); err != nil {
-		t.Errorf("an http link does not go to the profile: %v", err)
+// Nothing the app opens goes over http: a link on http is opened on
+// https, in the profile, and the log keeps only its site.
+func TestEveryLinkOpensOverHTTPS(t *testing.T) {
+	for in, want := range map[string]string{
+		"http://old.example/blog":      "https://old.example/blog",
+		"HTTP://Old.example/a?b=c":     "https://Old.example/a?b=c",
+		"https://x.com/VitalikButerin": "https://x.com/VitalikButerin",
+		"ftp://old.example/file":       "ftp://old.example/file",
+	} {
+		if got := secure(in); got != want {
+			t.Errorf("secure(%q) = %q, want %q", in, got, want)
+		}
+		if strings.HasPrefix(want, "https://") {
+			if err := browser.CheckLink(secure(in)); err != nil {
+				t.Errorf("%s does not reach the profile: %v", in, err)
+			}
+		}
+	}
+	if err := browser.CheckLink("http://old.example/blog"); err == nil {
+		t.Error("an http link reaches the browser as it is")
+	}
+	s := &EtherTimes{store: memoryStore()}
+	for _, bad := range []string{"ftp://old.example/file", "mailto:me@example.org", "file:///etc/passwd"} {
+		if err := s.openWeb(bad); err == nil || !strings.Contains(err.Error(), "https") {
+			t.Errorf("%s was opened: %v", bad, err)
+		}
 	}
 	if got := siteOfLink("https://x.com/VitalikButerin/status/1"); got != "x.com" {
 		t.Errorf("the log keeps %q of a link, want its site alone", got)
