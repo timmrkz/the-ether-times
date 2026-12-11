@@ -152,65 +152,28 @@ func life(src istore.Source, now time.Time) string {
 	return ""
 }
 
-// The user's acts on a source's life on Sources, see store.Data.Move:
-// Add takes a suggested source in, on probation, Pause and Resume stop
-// and start one, and Bring back puts a retired one on probation.
+// The user's acts on a source's life on Sources, see store.Data.Live,
+// which says which act a source in each state takes.
 
 // AcceptSource adds a suggested source, on probation from now. The next
 // collection reads it.
-func (s *EtherTimes) AcceptSource(id int64) error {
-	return s.moveSource(id, func(src istore.Source) (istore.SourceState, error) {
-		if src.State != istore.Suggested {
-			return "", fmt.Errorf("the source %d is not suggested", id)
-		}
-		return istore.Probation, nil
-	})
-}
+func (s *EtherTimes) AcceptSource(id int64) error { return s.live(id, istore.LifeAdd) }
 
 // PauseSource stops reading a source until it is resumed.
-func (s *EtherTimes) PauseSource(id int64) error {
-	return s.moveSource(id, func(src istore.Source) (istore.SourceState, error) {
-		if !src.Due() {
-			return "", fmt.Errorf("the source %d is not read", id)
-		}
-		return istore.Paused, nil
-	})
-}
+func (s *EtherTimes) PauseSource(id int64) error { return s.live(id, istore.LifePause) }
 
 // ResumeSource reads a paused source again, in the state it had.
-func (s *EtherTimes) ResumeSource(id int64) error {
-	return s.moveSource(id, func(src istore.Source) (istore.SourceState, error) {
-		if src.State != istore.Paused {
-			return "", fmt.Errorf("the source %d is not paused", id)
-		}
-		return src.Resumed(), nil
-	})
-}
+func (s *EtherTimes) ResumeSource(id int64) error { return s.live(id, istore.LifeResume) }
 
 // BringBackSource puts a retired source on probation from now.
-func (s *EtherTimes) BringBackSource(id int64) error {
-	return s.moveSource(id, func(src istore.Source) (istore.SourceState, error) {
-		if src.State != istore.Retired {
-			return "", fmt.Errorf("the source %d is not retired", id)
-		}
-		return istore.Probation, nil
-	})
-}
+func (s *EtherTimes) BringBackSource(id int64) error { return s.live(id, istore.LifeBringBack) }
 
-// moveSource moves the source id to the state to says, and logs it.
-func (s *EtherTimes) moveSource(id int64, to func(istore.Source) (istore.SourceState, error)) error {
+// live does the act on the source id's life, and logs it.
+func (s *EtherTimes) live(id int64, act istore.LifeAct) error {
 	var before, after istore.Source
 	now := s.store.data.Now()
-	err := s.store.data.Update(func(d *istore.Data) error {
-		src := d.Source(id)
-		if src == nil || src.State == istore.Removed {
-			return fmt.Errorf("there is no source %d", id)
-		}
-		state, err := to(*src)
-		if err != nil {
-			return err
-		}
-		before, after, err = d.Move(id, state, now)
+	err := s.store.data.Update(func(d *istore.Data) (err error) {
+		before, after, err = d.Live(id, act, now)
 		return err
 	})
 	if err != nil {
@@ -220,51 +183,9 @@ func (s *EtherTimes) moveSource(id int64, to func(istore.Source) (istore.SourceS
 	return nil
 }
 
-// UndoSource takes back the last act on the source id's life, Add,
-// Pause, Resume or Bring back, while the source is still as that act left
-// it, and logs the undo as a line of its own. A removal is taken back by
-// PutBackSource.
-func (s *EtherTimes) UndoSource(id int64) error {
-	all, err := s.store.data.Decisions().All()
-	if err != nil {
-		return err
-	}
-	undone := map[int64]bool{}
-	for _, d := range all {
-		if d.Act == istore.ActUndo {
-			undone[d.Undoes] = true
-		}
-	}
-	var last istore.Decision
-	for i := len(all) - 1; i >= 0; i-- {
-		if d := all[i]; d.Act == istore.ActSource && d.Source == id && d.Before != nil && d.After != nil && !undone[d.Seq] {
-			last = d
-			break
-		}
-	}
-	var was, is struct {
-		State istore.SourceState `json:"state"`
-	}
-	if last.Seq == 0 || json.Unmarshal(last.Before, &was) != nil || json.Unmarshal(last.After, &is) != nil || was.State == is.State {
-		return errors.New("there is nothing to undo on this source")
-	}
-	now := s.store.data.Now()
-	err = s.store.data.Update(func(d *istore.Data) error {
-		src := d.Source(id)
-		if src == nil || src.State != is.State {
-			return errors.New("the source has changed since, so there is nothing to undo")
-		}
-		_, _, err := d.Move(id, was.State, now)
-		return err
-	})
-	if err != nil {
-		return err
-	}
-	if _, err := s.store.data.Decisions().Undo(last.Seq, ""); err != nil {
-		theLog.line(zerolog.ErrorLevel, "sources").Err(err).Msg("an undo on a source could not be logged")
-	}
-	return nil
-}
+// UndoSource takes back the last act on the source id's life, see
+// store.Store.UndoLife.
+func (s *EtherTimes) UndoSource(id int64) error { return s.store.data.UndoLife(id) }
 
 // OpenSource opens the source id's page on the web in the browser, as
 // a click on its name in Sources does.
@@ -287,11 +208,11 @@ func (s *EtherTimes) OpenSource(id int64) error {
 // collect.Kinds.Add, and logs it.
 func (s *EtherTimes) AddSource(text string) (SourceRow, error) {
 	now := s.store.data.Now()
-	src, err := s.kinds.Add(context.Background(), sources.Client(), s.store.data, text, now)
+	src, suggested, err := s.kinds.Add(context.Background(), sources.Client(), s.store.data, text, now)
 	if err != nil {
 		return SourceRow{}, err
 	}
-	s.logSource(src.ID, nil, &src)
+	s.logSource(src.ID, suggested, &src)
 	return s.row(src, istore.SourceCount{}, now), nil
 }
 
@@ -355,20 +276,14 @@ func (s *EtherTimes) SetReplies(id int64, on bool) error {
 }
 
 // logSource writes an act on a source in the decision log, what it was
-// before and after, without its health, and gives the line's number, 0
+// before and after, see store.Source.Logged, and gives the line's number, 0
 // when it could not be written.
 func (s *EtherTimes) logSource(id int64, before, after *istore.Source) int64 {
 	plain := func(src *istore.Source) json.RawMessage {
 		if src == nil {
 			return nil
 		}
-		b, _ := json.Marshal(struct {
-			Kind    istore.SourceKind  `json:"kind"`
-			Address string             `json:"address"`
-			State   istore.SourceState `json:"state"`
-			Replies bool               `json:"replies,omitempty"`
-		}{src.Kind, src.Address, src.State, src.Replies})
-		return b
+		return src.Logged()
 	}
 	// What the app proposed: why it suggested the source, which the
 	// user then added or removed.

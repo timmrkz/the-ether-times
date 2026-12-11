@@ -89,12 +89,40 @@ func lookedKey(kind store.SourceKind, site string) string {
 	return string(kind) + " " + site
 }
 
-// siteOf is the one name of the host of a link on the web, "" for an
-// address that is none.
+// siteOf is the one name of the site of a link on the web, "" for an
+// address that is none: its host, and on a host where many authors each
+// have a site of their own under a path, see shared, the author's path
+// too, so one author's feed is not taken for all of them.
 func siteOf(address string) string {
 	u, err := url.Parse(address)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 		return ""
 	}
-	return sources.Site(u.Host)
+	host := sources.Site(u.Host)
+	if !shared[host] {
+		return host
+	}
+	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	// Medium names a feed /feed/@author, and the author's posts
+	// /@author/a-post.
+	if len(parts) > 1 && parts[0] == "feed" {
+		parts = parts[1:]
+	}
+	if parts[0] == "" {
+		return host
+	}
+	return host + "/" + strings.ToLower(parts[0])
+}
+
+// shared are the hosts where each author's site is a path of its own,
+// mirror.xyz/author or medium.com/@author, rather than a host of its own.
+var shared = map[string]bool{
+	"mirror.xyz":    true,
+	"paragraph.com": true,
+	"paragraph.xyz": true,
+	"medium.com":    true,
+	"hackmd.io":     true,
+	"substack.com":  true,
+	"dev.to":        true,
+	"hashnode.com":  true,
 }

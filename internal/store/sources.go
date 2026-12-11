@@ -75,6 +75,11 @@ type Source struct {
 	// internal/discover and Data.Age. Empty for a source added or moved
 	// by hand.
 	Why string `json:"why,omitempty"`
+	// Resumes is the state a paused source had, which Resume gives it
+	// again, and Paused when it was paused, so its time on probation or
+	// as active does not run while it is.
+	Resumes SourceState `json:"resumes,omitempty"`
+	Paused  time.Time   `json:"paused,omitzero"`
 }
 
 // KeptCollections is how many collections of a source its health keeps,

@@ -318,6 +318,81 @@ func TestASiteThatCannotBeReadIsNotAskedAtEveryCollection(t *testing.T) {
 	}
 }
 
+// A run stopped while it asks a site leaves the site not asked, so the
+// next run asks it, rather than every kind skipping it for a month.
+func TestASiteAskedWhenTheRunStopsIsAskedNextTime(t *testing.T) {
+	t.Parallel()
+	stopped, stop := context.WithCancel(context.Background())
+	var asked atomic.Int32
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if asked.Add(1) == 1 {
+			// The stop comes while the first probe waits for its answer.
+			stop()
+			<-r.Context().Done()
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	st, _ := fixture(t, srv.URL)
+	f := &Finder{Store: st, Kinds: collect.Readers(srv.Client()), Client: srv.Client()}
+	res, err := f.Find(stopped, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Asked != 0 {
+		t.Errorf("a stopped run counts %d sites asked, want none", res.Asked)
+	}
+	st.Read(func(d *store.Data) {
+		if len(d.Looked) != 0 {
+			t.Errorf("the sites asked are %v, want none after a stop", d.Looked)
+		}
+	})
+	n := asked.Load()
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if asked.Load() == n {
+		t.Error("the next run did not ask the site the stopped one left")
+	}
+}
+
+// A story the user pulled in from Left out was missed, so what it links
+// to counts twice: one link from it is as much as two from stories the
+// simulations picked, and a site's feed is asked on it alone.
+func TestAMissedStoryCountsDouble(t *testing.T) {
+	t.Parallel()
+	day := now.Add(-24 * time.Hour)
+	b := store.Brief{
+		ID: day.In(store.Berlin).Format("2006-01-02"), Window: store.Window{From: day.Add(-24 * time.Hour), To: day},
+		Items: []store.Item{
+			{ID: "1", URL: "https://ethresear.ch/t/missed/1", At: day, Links: []string{"https://missed.example/posts/a", "https://github.com/missed/repo"}},
+			{ID: "2", URL: "https://ethresear.ch/t/picked/2", At: day, Links: []string{"https://picked.example/posts/b", "https://github.com/picked/repo"}},
+		},
+		Stories: []store.Story{
+			{ID: "missed", Items: []string{"1"}, Default: store.DefaultLeftOut},
+			{ID: "picked", Items: []string{"2"}, Default: store.DefaultPicked},
+		},
+		Order: []string{"missed", "picked"},
+		Step:  store.StepSent,
+		Link:  "https://kit.example/brief/1",
+	}
+	have := []store.Source{{ID: 1, Kind: store.KindForum, Address: "https://ethresear.ch", State: store.Active}}
+	found := Candidates(collect.Readers(nil), have, []store.Brief{b}, now)
+	weights := map[string]int{}
+	for _, site := range found.Sites {
+		weights[site.Site] = site.Weight
+	}
+	for _, c := range found.Sources {
+		weights[c.Source.Address] = c.Weight
+	}
+	for name, want := range map[string]int{"missed.example": 2, "picked.example": 1, "https://github.com/missed/repo": 2, "https://github.com/picked/repo": 1} {
+		if weights[name] != want {
+			t.Errorf("%s weighs %d, want %d, all %v", name, weights[name], want, weights)
+		}
+	}
+}
+
 func keys(m map[string]store.Source) []string {
 	var out []string
 	for k := range m {

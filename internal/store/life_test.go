@@ -66,33 +66,56 @@ func TestASourceLivesByItsYield(t *testing.T) {
 
 func TestTheUserMovesASource(t *testing.T) {
 	now := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
+	began := now.Add(-5 * 24 * time.Hour)
 	d := &Data{Sources: []*Source{
 		{ID: 1, State: Suggested, Why: "Linked from 2 stories in briefs"},
-		{ID: 2, State: Probation, Since: now.Add(-5 * 24 * time.Hour)},
+		{ID: 2, State: Probation, Since: began},
 		{ID: 3, State: Removed},
+		{ID: 4, State: Retired, Why: "In no brief in its 30 days on probation"},
 	}}
-	before, after, err := d.Move(1, Probation, now)
+	before, after, err := d.Live(1, LifeAdd, now)
 	if err != nil || before.State != Suggested || after.State != Probation || !after.Since.Equal(now) || after.Why != "" {
 		t.Fatalf("add: %+v %+v %v", before, after, err)
 	}
-	if _, _, err := d.Move(2, Paused, now); err != nil {
+	if err := d.TakeBack(1, before, after.State); err != nil {
+		t.Fatal(err)
+	}
+	if src := d.Source(1); src.State != Suggested || src.Why != before.Why {
+		t.Errorf("undoing an add gave %s %q, want the suggestion with its reason", src.State, src.Why)
+	}
+	if _, _, err := d.Live(2, LifePause, now); err != nil {
 		t.Fatal(err)
 	}
 	src := d.Source(2)
 	if src.State != Paused || src.Resumed() != Probation {
 		t.Errorf("paused %s, resumes to %s, want back on probation", src.State, src.Resumed())
 	}
-	if _, _, err := d.Move(2, src.Resumed(), now); err != nil || src.State != Probation || src.Was != "" {
-		t.Errorf("resumed %s, was %q, %v", src.State, src.Was, err)
+	// Ten days paused do not count on probation: it has the 25 days it
+	// had left when it was paused.
+	later := now.Add(10 * 24 * time.Hour)
+	if _, _, err := d.Live(2, LifeResume, later); err != nil || src.State != Probation || src.Resumes != "" {
+		t.Errorf("resumed %s, resumes %q, %v", src.State, src.Resumes, err)
 	}
-	if _, _, err := d.Move(2, Probation, now); err == nil {
-		t.Error("a move to the state it has was taken")
+	if left := src.ProbationLeft(later); left != 25 {
+		t.Errorf("%d days left on probation after a pause, want 25", left)
 	}
-	if _, _, err := d.Move(3, Active, now); err == nil {
-		t.Error("a removed source was moved")
+	if _, _, err := d.Live(2, LifeAdd, later); err == nil {
+		t.Error("a source on probation was added")
 	}
-	if _, _, err := d.Move(1, Removed, now); err == nil {
-		t.Error("a move to removed was taken, which is RemoveSource's")
+	if _, _, err := d.Live(2, LifeResume, later); err == nil {
+		t.Error("a source that is not paused was resumed")
+	}
+	if _, _, err := d.Live(3, LifePause, now); err == nil {
+		t.Error("a removed source was paused")
+	}
+	if _, _, err := d.Live(1, LifePause, now); err == nil {
+		t.Error("a suggested source was paused, which is not read")
+	}
+	if b, a, err := d.Live(4, LifeBringBack, now); err != nil || a.State != Probation || a.Why != "" || !a.Since.Equal(now) {
+		t.Errorf("bring back: %+v %+v %v", b, a, err)
+	}
+	if err := d.TakeBack(4, Source{State: Retired}, Active); err == nil {
+		t.Error("an act was taken back on a source that has moved since")
 	}
 	if (Source{State: Paused}).Resumed() != Active {
 		t.Error("a paused source whose state before is not known resumes as active")
@@ -141,5 +164,41 @@ func TestACostlySourceThatYieldsNothingIsSuggestedForRemoval(t *testing.T) {
 	d.Sources[0].Spent.Month = monthOf(now.AddDate(0, -1, 0))
 	if got := d.Costly(now, nil); got[1] {
 		t.Errorf("costly %v counted last month's spending", got)
+	}
+}
+
+func TestAnUndoGivesASourceItsLifeBackAndIsALineOfItsOwn(t *testing.T) {
+	s, _, c := open(t)
+	if err := s.Update(func(d *Data) error {
+		d.Sources = append(d.Sources, &Source{ID: d.NewID(), Kind: KindFeed, Address: "https://a.example/feed", State: Suggested, Why: "Linked from 2 stories in briefs"})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var before, after Source
+	if err := s.Update(func(d *Data) (err error) {
+		before, after, err = d.Live(1, LifeAdd, c.now())
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	add, err := s.Decisions().Append(Decision{Act: ActSource, Source: 1, Before: before.Logged(), After: after.Logged()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UndoLife(1); err != nil {
+		t.Fatal(err)
+	}
+	s.Read(func(d *Data) {
+		if src := d.Source(1); src.State != Suggested || src.Why != before.Why {
+			t.Errorf("after the undo %s %q, want suggested with its reason", src.State, src.Why)
+		}
+	})
+	all, _ := s.Decisions().All()
+	if last := all[len(all)-1]; last.Act != ActUndo || last.Undoes != add.Seq {
+		t.Errorf("the last line is %+v, want the undo of %d", last, add.Seq)
+	}
+	if err := s.UndoLife(1); err == nil {
+		t.Error("an act was taken back twice")
 	}
 }

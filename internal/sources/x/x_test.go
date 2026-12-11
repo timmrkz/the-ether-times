@@ -5,6 +5,7 @@ import (
 	"embed"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -289,4 +290,22 @@ func TestMentions(t *testing.T) {
 			t.Errorf("Mentions(%q) = %v, want %v", c.text, got, c.want)
 		}
 	}
+}
+
+// Untrusted text: whatever a post says, its mentions are X handles, each
+// once in any letters.
+func FuzzMentions(f *testing.F) {
+	for _, seed := range []string{"Great thread by @Talked, and @twice agrees", "me@example.org", "@a@b @c_d1 @@e", "@ünïcode @x​@y", ""} {
+		f.Add(seed)
+	}
+	handle := regexp.MustCompile(`^@[A-Za-z0-9_]{1,15}$`)
+	f.Fuzz(func(t *testing.T, text string) {
+		seen := map[string]bool{}
+		for _, m := range Mentions(text) {
+			if !handle.MatchString(m) || seen[strings.ToLower(m)] {
+				t.Fatalf("Mentions(%q) gave %q", text, m)
+			}
+			seen[strings.ToLower(m)] = true
+		}
+	})
 }

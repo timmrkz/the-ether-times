@@ -237,3 +237,25 @@ func TestCandidate(t *testing.T) {
 		}
 	}
 }
+
+// Untrusted text: whatever link an item carries, Candidate gives nothing
+// or the address of one repository on github.com, which Recognise takes.
+func FuzzCandidate(f *testing.F) {
+	for _, seed := range []string{"https://github.com/newclient/node/pull/7", "https://www.github.com/a/b.git", "https://github.com/orgs/a/b", "https://github.com/a/..", "github.com/a/b", ""} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, link string) {
+		got := Candidate(link)
+		if got == "" {
+			return
+		}
+		repo, ok := strings.CutPrefix(got, "https://github.com/")
+		parts := strings.Split(repo, "/")
+		if !ok || len(parts) != 2 || parts[0] == "" || parts[1] == "" || parts[1] == "." || parts[1] == ".." || !utf8.ValidString(got) {
+			t.Fatalf("Candidate(%q) = %q, not one repository", link, got)
+		}
+		if again := Candidate(got); again != got {
+			t.Fatalf("Candidate(%q) = %q, but of that %q", link, got, again)
+		}
+	})
+}

@@ -73,8 +73,14 @@ type collecting struct {
 	// asks the model the settings name then. Nil does none.
 	editor func() *stories.Editor
 	// finder finds new sources after each collection, and moves the
-	// sources on by their yield, see internal/discover. Nil finds none.
-	finder *discover.Finder
+	// sources on by their yield, see discover.Finder. Nil finds none.
+	finder interface {
+		Find(context.Context, func(discover.Progress)) (discover.Result, error)
+	}
+	// finding stops the sites finder still asks, so drafts asked for
+	// while it runs wait for none of them, see redo. Nil while it does
+	// not run.
+	finding context.CancelFunc
 	// changed is told when that work changed the stories.
 	changed func()
 	// again asks for the work after a collection once more when the
@@ -120,6 +126,9 @@ func (c *collecting) redo() {
 	c.mu.Lock()
 	if c.state.Running {
 		c.again = true
+		if c.finding != nil {
+			c.finding()
+		}
 		c.mu.Unlock()
 		return
 	}
@@ -227,12 +236,26 @@ const StageFind = "find"
 // find finds new sources and moves the sources on by their yield, after
 // the stories, since the judge needs none of it. What it did goes in the
 // app's log, and on Sources. A stop ends the sites it asks, and what it
-// found is kept.
+// found is kept. So do drafts asked for on Today meanwhile, which then
+// wait for no site: the next collection asks the sites left.
 func (c *collecting) find(ctx context.Context) {
 	if c.finder == nil {
 		return
 	}
 	started := time.Now()
+	ctx, cut := context.WithCancel(ctx)
+	c.mu.Lock()
+	c.finding = cut
+	if c.again {
+		cut()
+	}
+	c.mu.Unlock()
+	defer func() {
+		c.mu.Lock()
+		c.finding = nil
+		c.mu.Unlock()
+		cut()
+	}()
 	c.stage(StageFind, 0, 0)
 	res, err := c.finder.Find(ctx, func(p discover.Progress) { c.stage(StageFind, p.Done, p.Total) })
 	for _, m := range res.Moved {

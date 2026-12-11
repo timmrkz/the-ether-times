@@ -1,6 +1,8 @@
 package store
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -56,44 +58,67 @@ func (d *Data) Age(now time.Time, counts map[int64]SourceCount) []Moved {
 	return out
 }
 
-// Move puts the listed source id in the state to, as the user's act on
-// Sources does: Add on a suggested source puts it on probation, Pause and
-// Resume stop and start it, Bring back puts a retired one on probation,
-// and Undo takes one of them back. A source paused keeps the state it
-// had, which Resume gives it again. A source moved to probation or active
-// starts its time there at now. It gives the source before and after.
-func (d *Data) Move(id int64, to SourceState, now time.Time) (before, after Source, err error) {
+// LifeAct is an act of the user on a source's life on Sources.
+type LifeAct string
+
+// The acts on a source's life: Add takes a suggested source in, on
+// probation, Pause and Resume stop and start one, and Bring back puts a
+// retired one on probation.
+const (
+	LifeAdd       LifeAct = "add"
+	LifePause     LifeAct = "pause"
+	LifeResume    LifeAct = "resume"
+	LifeBringBack LifeAct = "bring_back"
+)
+
+// Live does the user's act on the life of the listed source id at now,
+// and gives the source before and after. Each act has the one state it
+// starts from, see LifeAct. A source paused keeps the state it had, and
+// its time there stands still until it is resumed.
+func (d *Data) Live(id int64, act LifeAct, now time.Time) (before, after Source, err error) {
 	src := d.Source(id)
 	if src == nil || src.State == Removed {
 		return Source{}, Source{}, fmt.Errorf("there is no source %d", id)
 	}
-	switch to {
-	case Suggested, Probation, Active, Retired, Paused:
-	default:
-		return Source{}, Source{}, fmt.Errorf("a source cannot be moved to %q", to)
-	}
-	if src.State == to {
-		return Source{}, Source{}, fmt.Errorf("the source is %s already", to)
-	}
 	before = *src
-	if to == Paused {
-		src.Was = src.State
-	} else {
-		src.Was = ""
-	}
-	src.State, src.Why = to, ""
-	if to == Probation || to == Active {
-		src.Since = now
+	switch {
+	case act == LifeAdd && src.State == Suggested, act == LifeBringBack && src.State == Retired:
+		src.State, src.Since, src.Why = Probation, now, ""
+	case act == LifePause && src.Due():
+		src.Resumes, src.Paused, src.State = src.State, now, Paused
+	case act == LifeResume && src.State == Paused:
+		src.State = src.Resumed()
+		if !src.Paused.IsZero() && !src.Since.IsZero() {
+			src.Since = src.Since.Add(now.Sub(src.Paused))
+		} else {
+			src.Since = now
+		}
+		src.Resumes, src.Paused = "", time.Time{}
+	default:
+		return Source{}, Source{}, fmt.Errorf("a %s source cannot take %s", src.State, act)
 	}
 	return before, *src, nil
+}
+
+// TakeBack undoes an act on the life of the listed source id: is is the
+// state the act left it in, and was the source before it. The source
+// takes its life back as it was, its state, why, and time there, while it
+// is still as the act left it.
+func (d *Data) TakeBack(id int64, was Source, is SourceState) error {
+	src := d.Source(id)
+	if src == nil || src.State != is {
+		return errors.New("the source has changed since, so there is nothing to undo")
+	}
+	src.State, src.Since, src.Why, src.Resumes, src.Paused = was.State, was.Since, was.Why, was.Resumes, was.Paused
+	return nil
 }
 
 // Resumed is the state a paused source takes when the user resumes it:
 // the one it had, active when that is not known.
 func (s Source) Resumed() SourceState {
-	switch s.Was {
+	switch s.Resumes {
 	case Probation, Active:
-		return s.Was
+		return s.Resumes
 	}
 	return Active
 }
@@ -147,4 +172,68 @@ func (d *Data) Costly(now time.Time, counts map[int64]SourceCount) map[int64]boo
 		}
 	}
 	return out
+}
+
+// Logged is the source as the decision log keeps it for an act on it:
+// what it is and its life, never its health, cost or note.
+func (s Source) Logged() json.RawMessage {
+	b, _ := json.Marshal(logged{s.Kind, s.Address, s.State, s.Replies, s.Since, s.Why, s.Resumes, s.Paused})
+	return b
+}
+
+type logged struct {
+	Kind    SourceKind  `json:"kind"`
+	Address string      `json:"address"`
+	State   SourceState `json:"state"`
+	Replies bool        `json:"replies,omitempty"`
+	Since   time.Time   `json:"since,omitzero"`
+	Why     string      `json:"why,omitempty"`
+	Resumes SourceState `json:"resumes,omitempty"`
+	Paused  time.Time   `json:"paused,omitzero"`
+}
+
+func unlogged(raw json.RawMessage) (Source, error) {
+	var l logged
+	if err := json.Unmarshal(raw, &l); err != nil {
+		return Source{}, err
+	}
+	return Source{Kind: l.Kind, Address: l.Address, State: l.State, Replies: l.Replies, Since: l.Since, Why: l.Why, Resumes: l.Resumes, Paused: l.Paused}, nil
+}
+
+// UndoLife takes back the last act on the life of source id that is not
+// taken back yet, Add, Pause, Resume or Bring back, while the source is
+// still as that act left it, see Data.TakeBack, and logs the undo as a
+// line of its own. A removal is put back by PutBackSource.
+func (s *Store) UndoLife(id int64) error {
+	all, err := s.log.All()
+	if err != nil {
+		return err
+	}
+	undone := map[int64]bool{}
+	for _, d := range all {
+		if d.Act == ActUndo {
+			undone[d.Undoes] = true
+		}
+	}
+	var last Decision
+	for i := len(all) - 1; i >= 0; i-- {
+		if d := all[i]; d.Act == ActSource && d.Source == id && d.Before != nil && d.After != nil && !undone[d.Seq] {
+			last = d
+			break
+		}
+	}
+	nothing := errors.New("there is nothing to undo on this source")
+	if last.Seq == 0 {
+		return nothing
+	}
+	was, err1 := unlogged(last.Before)
+	is, err2 := unlogged(last.After)
+	if err1 != nil || err2 != nil || was.State == is.State {
+		return nothing
+	}
+	if err := s.Update(func(d *Data) error { return d.TakeBack(id, was, is.State) }); err != nil {
+		return err
+	}
+	_, err = s.log.Undo(last.Seq, "")
+	return err
 }

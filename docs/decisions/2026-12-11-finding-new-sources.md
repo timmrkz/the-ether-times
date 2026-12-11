@@ -108,33 +108,41 @@ stories.
   its own" is what it never holds, and its runs are redone after acts
   on Today, which would probe sites at every key.
 
-### 5. What a test has to build: rules over plain data, probes behind the table
+### 5. When the evidence is new: finding sources when a brief goes out
 
-The candidates are worked out by a pure function from briefs and
-sources, `discover.Candidates`, tested with literal briefs and no
-network. Probing is a second step, through the probes the table of
-kinds already has, tested against a fake server. The life of a source
-is a pure function of the data and the yields, `Data.Age`, tested with
-a clock the test sets.
+What points at a source is a story in a brief that went out. So the app
+looks for new sources when Publish sends a brief, the one moment the
+evidence changes, and never after a collection.
 
-- Layers: as in 1.
-- Names that cross: as in 1, with `Candidates` exported for its test.
-- Next changes: a rule is tested by a brief written by hand.
-- Cost: two steps where one would do, which is what lets the rules be
-  tested without a server.
+- Layers: `internal/publish` would import discover, or the app's
+  binding of Publish would run it, beside the call to Kit.
+- Names that cross: the finder into publishing.
+- Next changes: a change to sending, or to finding, touches the step
+  that writes to the internet in the user's name.
+- Cost: the week's mentions by followed accounts are new at every
+  collection, not at every brief, so they wait up to a day. Probing
+  sites while the brief goes out puts network calls to strangers'
+  sites in the step that must never send twice, and a brief sent from
+  Kit's own page, or one that failed, finds nothing. A source on
+  probation would only age on days a brief goes out, which is the one
+  thing this gets right.
 
 ## What converges
 
 Four of five keep discovery out of the collection's package and out of
-the stories (1, 3, 5 and in effect 2's own weakness). All five keep the
+the stories, and out of publishing (1, 3, 5 and in effect 2's own
+weakness). All five keep the
 suggested source a `store.Source` in the one sources list, with the
 states the store already names, except 3, whose second file is a second
 copy. The rules of a source's life go on `store.Data` in 1, 2 and 5, as
 `HealthAt` and `Due` are. Probes reach only the internet, since the
-links come from other people's posts: `sources.PublicClient`. From 5:
-candidates worked out by a pure function first, probed second.
+links come from other people's posts: `sources.PublicClient`. From 1:
+candidates worked out by a pure function first, `discover.Candidates`,
+tested with briefs written by hand and no network, probed second. From
+5: what ages a source is the briefs that went out, so it is read from
+them, not from the run that finds sources.
 
-Dropped: 3's file, 4's stage in the editor.
+Dropped: 3's file, 4's stage in the editor, 5's step in publishing.
 
 ## The decision
 
@@ -147,7 +155,7 @@ internal/collect (Kinds)       Recognise, Candidate, Probe, Suggest, Mentions pe
         |
 internal/sources/*             x.Mentions, github.Candidate
         |
-internal/store                 Source.Since, Source.Why, Data.Move, Data.Age, Data.Costly, Data.Looked
+internal/store                 Source.Since, Source.Why, Data.Live, Data.TakeBack, Store.UndoLife, Data.Age, Data.Costly, Data.Looked
 ```
 
 - A suggested source is a `store.Source` in state Suggested, with
@@ -155,14 +163,20 @@ internal/store                 Source.Since, Source.Why, Data.Move, Data.Age, Da
   source stays in the list, so the same address is never suggested
   again, and Put it back brings it back as suggested.
 - The user's acts on Sources, Add (suggested to probation), Pause,
-  Resume and Bring back (retired to probation), are `Data.Move`, logged
-  as acts on a source with their state before and after, and undone
-  by `Undo`, a line of its own.
+  Resume and Bring back (retired to probation), are `Data.Live`, which
+  holds which act each state takes. Each is logged as an act on a
+  source with the source's life before and after, `Source.Logged`, and
+  undone by `Store.UndoLife`, which gives the source its life back as
+  it was, its reason too, and logs a line of its own. A pause stops the
+  source's time on probation, and Resume carries it on.
 - After each collection, and only then, the app runs `discover.Finder`:
   first `Data.Age` moves sources by their yield, then the candidates are
   found and the sites among them probed, at most a few a run, each site
   once a month, `Data.Looked`. Its stage shows on Collect as Finding
-  sources.
+  sources. Drafts asked for on Today meanwhile stop the probing, so
+  they wait for no site, and the sites left are asked next time. A site
+  is a host, or on a host of many authors, like mirror.xyz, the
+  author's path on it.
 - A paid source read for 30 days, in no brief in 30 days, and costing
   more this month than the average source of its kind, is suggested
   for removal, `Data.Costly`, worked out when Sources asks, never

@@ -109,6 +109,11 @@ func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) 
 			told(Progress{Done: i, Total: len(sites)})
 		}
 		src, kinds, err := f.ask(ctx, site)
+		if ctx.Err() != nil {
+			// Stopped while it asked: the site counts as not asked, so
+			// the next run asks it again rather than a month later.
+			break
+		}
 		res.Asked++
 		if err != nil {
 			res.Unread++
