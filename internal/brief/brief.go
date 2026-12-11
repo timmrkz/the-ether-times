@@ -211,3 +211,58 @@ func web(link string) bool {
 	u, err := url.Parse(link)
 	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" && u.User == nil
 }
+
+// IssueOf is what the brief b knows of itself, read from the store: its
+// number, one more than the briefs before it that went out, the day it
+// goes out, the footer and the cap from Settings, and the sources.
+func IssueOf(st *store.Store, b *store.Brief) (Issue, error) {
+	ids, err := st.Briefs()
+	if err != nil {
+		return Issue{}, err
+	}
+	is := Issue{Number: 1, Day: SendDay(st, b), Sources: map[int64]store.Source{}}
+	for _, id := range ids {
+		if id >= b.ID {
+			break
+		}
+		other, err := st.Brief(id)
+		if err != nil {
+			return Issue{}, err
+		}
+		if other.Out() {
+			is.Number++
+		}
+	}
+	st.Read(func(d *store.Data) {
+		is.Footer, is.Cap = d.Text(FooterSetting), d.Int(SecondsSetting)
+		for _, s := range d.Sources {
+			is.Sources[s.ID] = *s
+		}
+	})
+	return is, nil
+}
+
+// SendDay is when the brief b goes out, in Berlin: when it was sent or
+// scheduled, else at the send time of the day its window ends, or of the
+// next day when that time was past.
+func SendDay(st *store.Store, b *store.Brief) time.Time {
+	berlin, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		berlin = time.UTC
+	}
+	if !b.SendAt.IsZero() {
+		return b.SendAt.In(berlin)
+	}
+	var at string
+	st.Read(func(d *store.Data) { at = d.Text(store.SendTime) })
+	end := b.Window.To.In(berlin)
+	send, err := time.ParseInLocation("15:04", at, berlin)
+	if err != nil {
+		return end
+	}
+	day := time.Date(end.Year(), end.Month(), end.Day(), send.Hour(), send.Minute(), 0, 0, berlin)
+	if end.After(day) {
+		day = day.AddDate(0, 0, 1)
+	}
+	return day
+}

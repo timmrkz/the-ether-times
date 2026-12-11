@@ -160,12 +160,12 @@ type Brief struct {
 	Voted string `json:"voted,omitempty"`
 	// Post is the ID of the brief's broadcast in the newsletter service,
 	// and Step how far publishing got, one of the Step constants,
-	// written before each call so a retry never sends twice. Link is the
-	// brief on the web once it is out, and Sent when it went or goes out.
-	Post string    `json:"post,omitempty"`
-	Step string    `json:"step,omitempty"`
-	Link string    `json:"link,omitempty"`
-	Sent time.Time `json:"sent,omitzero"`
+	// written before each call so a retry never sends twice, with
+	// SendAt, when it goes or went out. Link is the brief on the web
+	// once it is out.
+	Post string `json:"post,omitempty"`
+	Step string `json:"step,omitempty"`
+	Link string `json:"link,omitempty"`
 	// Checks is what the checks before publishing found, see brief.Check.
 	Checks []Check `json:"checks,omitempty"`
 	Note   string  `json:"note,omitempty"`
@@ -183,7 +183,7 @@ const (
 	// StepSending is a send or a schedule asked for, not known to be
 	// taken.
 	StepSending = "sending"
-	// StepScheduled is a brief that goes out at Sent, and StepSent one
+	// StepScheduled is a brief that goes out at SendAt, and StepSent one
 	// that went out.
 	StepScheduled = "scheduled"
 	StepSent      = "sent"

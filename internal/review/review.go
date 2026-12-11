@@ -35,6 +35,10 @@ type Review struct {
 	books map[string]*book
 	// past is the acts of the briefs before the one Today shows.
 	past *history
+	// typing is what a story, or the brief for "", was before the
+	// wording now being typed into it, by brief/story, logged with the
+	// wording once it is done, see Edit.
+	typing map[string]mark
 }
 
 // book is the acts of one brief done, oldest first, and undone, the
@@ -73,6 +77,21 @@ type mark struct {
 	State *string `json:"state,omitempty"`
 	At    *int    `json:"at,omitempty"`
 	Note  *string `json:"note,omitempty"`
+	// The drafts: the round shown, the draft picked, whether Tim's own
+	// wording goes in instead, and his wording.
+	Round  *int      `json:"round,omitempty"`
+	Picked *int      `json:"picked,omitempty"`
+	Mine   *bool     `json:"mine,omitempty"`
+	Edit   *editMark `json:"edit,omitempty"`
+	// The brief's own title and opening line as Tim typed them, for an
+	// act on the brief as a whole.
+	Title   *string `json:"title,omitempty"`
+	Opening *string `json:"opening,omitempty"`
+}
+
+// editMark is Tim's own wording of a story, D, nil for none.
+type editMark struct {
+	D *store.Draft `json:"d"`
 }
 
 // proposed is what the app proposed of a story at the moment of an act:
@@ -101,11 +120,35 @@ func story(b *store.Brief, id string) (*store.Story, error) {
 	return nil, fmt.Errorf("%s: %w", id, ErrNoStory)
 }
 
-// apply puts m on the story id of b.
+// apply puts m on the story id of b, or on the brief itself for "".
 func apply(b *store.Brief, id string, m mark) error {
+	if id == "" {
+		if m.Note != nil {
+			b.Note = *m.Note
+		}
+		if m.Title != nil {
+			b.Title = *m.Title
+		}
+		if m.Opening != nil {
+			b.OpeningEdit = *m.Opening
+		}
+		return nil
+	}
 	s, err := story(b, id)
 	if err != nil {
 		return err
+	}
+	if m.Round != nil {
+		s.Round = *m.Round
+	}
+	if m.Picked != nil {
+		s.Picked = *m.Picked
+	}
+	if m.Mine != nil {
+		s.Mine = *m.Mine
+	}
+	if m.Edit != nil {
+		s.HandEdit = m.Edit.D
 	}
 	if m.State != nil {
 		s.State = *m.State
@@ -127,7 +170,7 @@ func apply(b *store.Brief, id string, m mark) error {
 // changed, before and after, and logs it as act, which change may name
 // otherwise. A change that changes
 // nothing is not logged.
-func (r *Review) act(brief, id string, act *string, change func(b *store.Brief, s *store.Story) (before, after mark, err error)) error {
+func (r *Review) act(brief, id string, act *string, change func(b *store.Brief, s *store.Story) (before, after mark, err error), asked ...string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var before, after mark
@@ -153,12 +196,16 @@ func (r *Review) act(brief, id string, act *string, change func(b *store.Brief, 
 	if err != nil || !changed {
 		return err
 	}
-	// A note kept and not logged yet goes into the log before the act, so
-	// the act is the last line and Undo takes back the act, not the note.
+	// A note or a wording kept and not logged yet goes into the log
+	// before the act, so the act is the last line and Undo takes back the
+	// act, not the note.
 	if err := r.noteDone(brief, id, note, prop); err != nil {
 		return err
 	}
-	return r.log(store.Decision{Act: *act, Brief: brief, Story: id}, prop, before, after)
+	if err := r.typed(brief, id, prop); err != nil {
+		return err
+	}
+	return r.log(store.Decision{Act: *act, Brief: brief, Story: id, Note: strings.Join(asked, " ")}, prop, before, after)
 }
 
 func (r *Review) log(d store.Decision, prop proposed, before, after mark) error {
@@ -280,6 +327,10 @@ func (r *Review) Note(brief, id, text string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+		if id == "" {
+			b.Note = text
+			return nil
+		}
 		s, err := story(b, id)
 		if err != nil {
 			return err
@@ -298,6 +349,9 @@ func (r *Review) NoteDone(brief, id string) error {
 	b, err := r.Store.Brief(brief)
 	if err != nil {
 		return err
+	}
+	if id == "" {
+		return r.noteDone(brief, "", b.Note, proposed{})
 	}
 	s, err := story(&b, id)
 	if err != nil {
@@ -336,7 +390,7 @@ func noteLogged(done []store.Decision, id string) string {
 // isAct says the line is an act of the review, which Undo takes back.
 func isAct(act string) bool {
 	switch act {
-	case store.ActAccept, store.ActReject, store.ActPullIn, store.ActMove, store.ActNote:
+	case store.ActAccept, store.ActReject, store.ActPullIn, store.ActMove, store.ActNote, store.ActVariant, store.ActHandEdit, store.ActRedraft:
 		return true
 	}
 	return false

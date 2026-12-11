@@ -329,15 +329,25 @@ func TestActsFromSeveralGoroutines(t *testing.T) {
 	t.Parallel()
 	var ss []store.Story
 	for i := range 12 {
-		ss = append(ss, picked(fmt.Sprintf("s%d", i), "protocol"))
+		ss = append(ss, drafted(fmt.Sprintf("s%d", i)))
 	}
 	r, brief := briefOf(t, ss...)
 	var wg sync.WaitGroup
 	for g := range 4 {
 		wg.Go(func() {
-			for i := range 12 {
+			for i := range 18 {
 				id := fmt.Sprintf("s%d", (g*3+i)%12)
-				switch i % 5 {
+				switch i % 9 {
+				case 5:
+					_ = r.Next(brief, id)
+				case 6:
+					_ = r.Edit(brief, id, "Mine", "As typed.")
+					_ = r.EditDone(brief, id)
+				case 7:
+					_ = r.Redrafted(brief, id, 1, "shorter")
+				case 8:
+					_, _ = r.Story(brief, id)
+					_, _ = r.Preview(brief)
 				case 0:
 					_ = r.Reject(brief, id)
 				case 1:
