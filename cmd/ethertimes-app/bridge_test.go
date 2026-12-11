@@ -278,8 +278,6 @@ func walkModel(_ context.Context, a stories.Ask) (string, error) {
 		return `{"same":false}`, nil
 	case strings.Contains(a.Schema, `"drafts"`):
 		return walkDrafts(a), nil
-	case strings.Contains(a.Schema, `"unbacked"`):
-		return `{"unbacked":[]}`, nil
 	}
 	section := "protocol"
 	if strings.Contains(a.User, "Rollup") {

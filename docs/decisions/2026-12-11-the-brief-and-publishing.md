@@ -190,6 +190,12 @@ engine                        Ask, the model on this Mac
   rather than a card of their own beside it, and the card switches
   between them and the model's original. Two cards saying nearly the
   same read as a variation nobody asked for.
+- The language model's check that a blurb says only what its sources
+  say was taken out. It read the user's own words as unbacked, quoted
+  whole blurbs back in red, and judged a post that links an article it
+  never read. The user reads the sources themself. The checks left read
+  the brief and ask the web: wording, repeats, length, a source to
+  link, and links that answer.
 - The preview's frame runs no script but shares the app's origin, so a
   click on a link of the email is heard and opened in the browser,
   only when the email has that link, `review.EmailLink`. Followed

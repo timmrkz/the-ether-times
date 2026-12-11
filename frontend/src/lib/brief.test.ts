@@ -63,12 +63,12 @@ describe("the brief", () => {
     const p = {
       findings: [
         { kind: "links", says: "a link answers 404" },
-        { kind: "backed", says: "", waiting: true },
+        { kind: "links", says: "", waiting: true },
       ],
     } as Preview;
     const f = failing(p);
-    expect(f.failed.map((x) => x.kind)).toEqual(["links"]);
-    expect(f.waiting.map((x) => x.kind)).toEqual(["backed"]);
+    expect(f.failed.map((x) => x.says)).toEqual(["a link answers 404"]);
+    expect(f.waiting.map((x) => x.kind)).toEqual(["links"]);
     expect(failing(null)).toEqual({ failed: [], waiting: [] });
   });
 

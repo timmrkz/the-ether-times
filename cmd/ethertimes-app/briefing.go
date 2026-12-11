@@ -172,7 +172,7 @@ func (s *EtherTimes) check(id string) {
 	if err != nil {
 		return
 	}
-	c := &brief.Checker{Store: s.store.data, Model: s.editor().Model, Get: brief.LinkWorks}
+	c := &brief.Checker{Store: s.store.data, Get: brief.LinkWorks}
 	if s.getLink != nil {
 		c.Get = s.getLink
 	}

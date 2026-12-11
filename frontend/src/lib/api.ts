@@ -847,7 +847,7 @@ export interface Preview {
 
 // A check that failed, or has not run on the brief as it is yet.
 export interface Finding {
-  kind: "drafts" | "backed" | "links" | "repeat" | "length" | "credits";
+  kind: "drafts" | "links" | "repeat" | "length" | "credits";
   story?: string;
   headline?: string;
   says: string;

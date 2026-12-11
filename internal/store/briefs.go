@@ -188,7 +188,8 @@ const (
 // Check is one check before publishing and what it found, see the spec's
 // Checks before publishing.
 type Check struct {
-	// Kind is backed, links, repeat, length or credits.
+	// Kind is links, the one check kept, see brief.Checker. A brief
+	// from before 11 December 2026 may hold backed, which nothing reads.
 	Kind string `json:"kind"`
 	// Story is the story it is about, empty for the whole brief.
 	Story string `json:"story,omitempty"`

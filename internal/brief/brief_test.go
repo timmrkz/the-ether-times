@@ -11,7 +11,6 @@ import (
 	"github.com/spf13/afero"
 
 	"ethertimes/internal/store"
-	"ethertimes/internal/stories"
 )
 
 var day = time.Date(2026, 12, 11, 13, 0, 0, 0, time.UTC)
@@ -160,9 +159,8 @@ func TestEachCheckFailsOnAFixtureMadeToFailIt(t *testing.T) {
 	}
 }
 
-// The checks that ask the model and the web fail on fixtures made to
-// fail them, keep what they found in the brief, and check again only
-// what changed.
+// The check that asks the web fails on a fixture made to fail it, keeps
+// what it found in the brief, and checks again only what changed.
 func TestTheChecksThatAskFailAndAreKept(t *testing.T) {
 	t.Parallel()
 	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return day })
@@ -182,14 +180,8 @@ func TestTheChecksThatAskFailAndAreKept(t *testing.T) {
 	}
 	asked := 0
 	c := &Checker{Store: st,
-		Model: func(_ context.Context, a stories.Ask) (string, error) {
-			asked++
-			if strings.Contains(a.User, "Operators upgrade") {
-				return `{"unbacked": ["operators must upgrade before the date"]}`, nil
-			}
-			return `{"unbacked": []}`, nil
-		},
 		Get: func(_ context.Context, link string) error {
+			asked++
 			if strings.Contains(link, "forum.example.org") {
 				return errors.New("404 Not Found")
 			}
@@ -204,7 +196,7 @@ func TestTheChecksThatAskFailAndAreKept(t *testing.T) {
 	for _, f := range Findings(&b, Of(&b, issue()), Bounds{Least: 1, Most: 12}) {
 		got[f.Kind+" "+f.Story] = f.Says
 	}
-	if !strings.Contains(got["backed fork"], "operators must upgrade") || !strings.Contains(got["links l2"], "404") || len(got) != 2 {
+	if !strings.Contains(got["links l2"], "404") || len(got) != 1 {
 		t.Errorf("findings %v", got)
 	}
 	before := asked
@@ -214,66 +206,6 @@ func TestTheChecksThatAskFailAndAreKept(t *testing.T) {
 	if asked != before {
 		t.Error("a check of what did not change ran again")
 	}
-}
-
-// A model whose answers never fit leaves no check running for good: the
-// story is said not checked, and Publish asks with it named.
-func TestACheckTheModelCannotAnswerFails(t *testing.T) {
-	t.Parallel()
-	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return day })
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := st.NewBrief(day, day.Add(-24*time.Hour)); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.UpdateBrief("2026-12-11", func(b *store.Brief) error {
-		f := fixture()
-		f.ID = b.ID
-		*b = f
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	c := &Checker{Store: st,
-		Model: func(context.Context, stories.Ask) (string, error) { return `{"section":"protocol"}`, nil },
-		Get:   func(context.Context, string) error { return nil },
-	}
-	if err := c.Run(context.Background(), "2026-12-11", issue(), nil); err != nil {
-		t.Fatal(err)
-	}
-	b, _ := st.Brief("2026-12-11")
-	backed := 0
-	for _, f := range Findings(&b, Of(&b, issue()), Bounds{Least: 1, Most: 12}) {
-		if f.Kind == CheckBacked {
-			backed++
-		}
-		if f.Waiting || (f.Kind == CheckBacked && f.Says != NotChecked) {
-			t.Errorf("a finding %+v", f)
-		}
-	}
-	if backed == 0 {
-		t.Error("no story was said not checked")
-	}
-}
-
-func FuzzParseBacked(f *testing.F) {
-	f.Add(`{"unbacked": ["a claim"]}`)
-	f.Add(`{"unbacked": null}`)
-	f.Fuzz(func(t *testing.T, answer string) {
-		said, err := ParseBacked(answer)
-		if err != nil {
-			return
-		}
-		for _, s := range said {
-			if s == "" || strings.ContainsAny(s, "\n\r") {
-				t.Errorf("a claim %q", s)
-			}
-		}
-		if len(said) > 5 {
-			t.Errorf("%d claims", len(said))
-		}
-	})
 }
 
 // A brief's number is one more than the briefs before it that went out,

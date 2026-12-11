@@ -80,13 +80,10 @@ export function later(at: string, now: Date): boolean {
   return !Number.isNaN(when) && when > now.getTime() + 60_000;
 }
 
-// What each kind of check is called.
 // What a check that failed found, said as what is wrong, since a name of
-// the check, like Backed by its items, read as a mystery in red, Tim
-// said on 11 December 2026.
+// the check read as a mystery in red, Tim said on 11 December 2026.
 const kinds: Record<Finding["kind"], string> = {
   drafts: "No wording yet",
-  backed: "Says what its sources do not",
   links: "A link does not work",
   repeat: "A repeat",
   length: "Length",

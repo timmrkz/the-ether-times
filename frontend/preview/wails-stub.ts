@@ -597,7 +597,7 @@ const Answers = {
           cards: stubCards(st),
           checks:
             location.search.includes("failing") && stubRow(st).group === "brief"
-              ? [{ kind: "backed", story: st.id, headline: st.headline, says: "Vitalik Buterin confirms" }]
+              ? [{ kind: "links", story: st.id, headline: st.headline, says: "example.org: 404 Not Found" }]
               : [],
           why: st.why,
           note: st.note,
