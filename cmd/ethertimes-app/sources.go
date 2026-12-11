@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -57,6 +58,9 @@ type SourceRow struct {
 	// Replies says whether its replies are let in, null for a kind that
 	// has none, see the spec's X accounts.
 	Replies *bool `json:"replies"`
+	// Page is where its name opens it on the web, "" for none, see
+	// collect.Kinds.Page.
+	Page string `json:"page"`
 	// Cost is what it cost this month so far, in millionths of a dollar,
 	// as the app counted its calls, -1 for a source that costs nothing.
 	Cost int64 `json:"cost"`
@@ -94,7 +98,7 @@ func (s *EtherTimes) Sources() (SourcesPage, error) {
 
 func (s *EtherTimes) row(src istore.Source, c istore.SourceCount, now time.Time) SourceRow {
 	r := SourceRow{ID: src.ID, Name: s.kinds.Title(src), Kind: s.kinds[src.Kind].Name, Address: src.Address,
-		State: string(src.State), Items: c.Items, InBriefs: c.InBriefs, Cost: -1, Note: src.Note}
+		State: string(src.State), Items: c.Items, InBriefs: c.InBriefs, Cost: -1, Note: src.Note, Page: s.kinds.Page(src)}
 	r.Health, r.Says, r.Why = src.HealthAt(now)
 	r.Look = src.NeedsLook(now)
 	if !src.Checked.IsZero() {
@@ -109,6 +113,26 @@ func (s *EtherTimes) row(src istore.Source, c istore.SourceCount, now time.Time)
 		r.Cost = src.SpentIn(now)
 	}
 	return r
+}
+
+// OpenSource opens the source id's page on the web in the browser, as
+// a click on its name in Sources does.
+func (s *EtherTimes) OpenSource(id int64) error {
+	page := ""
+	s.store.data.Read(func(d *istore.Data) {
+		for _, src := range d.Sources {
+			if src.ID == id {
+				page = s.kinds.Page(*src)
+			}
+		}
+	})
+	if page == "" {
+		return errors.New("the source has no page on the web")
+	}
+	if s.app == nil {
+		return errors.New("there is no app to open it from")
+	}
+	return s.app.Browser.OpenURL(page)
 }
 
 // AddSource adds what Tim typed or pasted in Sources, see

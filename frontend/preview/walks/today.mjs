@@ -108,6 +108,10 @@ try {
     "the second Escape did not let go of the search",
   );
 
+  say("A source's name on Sources is a link that opens its page in the browser");
+  await page.locator(".name .link", { hasText: "example.org" }).first().click();
+  await until(() => window.__calls.some((c) => c.name === "OpenSource"));
+
   say("Collect, on Sources, reads the source, and the stories are grouped, judged and simulated");
   await collect();
   await countIs("in the brief", 3);

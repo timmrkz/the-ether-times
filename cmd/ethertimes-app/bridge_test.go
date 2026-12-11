@@ -33,6 +33,7 @@ import (
 	"testing"
 	"time"
 
+	"ethertimes/internal/collect"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
 	istore "ethertimes/internal/store"
@@ -134,6 +135,7 @@ func (o *outside) answer(name string, args []json.RawMessage) (any, bool) {
 		"BreakListening":  func() any { return nil },
 		"OpenItem":        func() any { return nil },
 		"OpenLink":        func() any { return nil },
+		"OpenSource":      func() any { return nil },
 		"OpenReport":      func() any { return nil },
 		"OpenCommit":      func() any { return nil },
 		"CheckForUpdates": func() any { return nil },
@@ -312,6 +314,9 @@ func bridgeService(t *testing.T) *EtherTimes {
 	s, _, _, _ := collectingWith(t, walkItems{})
 	s.review = &review.Review{Store: s.store.data}
 	s.askModel = walkModel
+	// The kinds name each source and give its page, as in the app. The
+	// walk adds no source, so nothing asks the internet.
+	s.kinds = collect.Readers(http.DefaultClient)
 	// Kit and the web stood in for: a walk publishes into memory, and
 	// every link of the brief answers.
 	s.service = &fakeKit{}

@@ -203,6 +203,7 @@ const srcRow = (id: number, name: string, kind: string, health: string, says: st
   replies: kind === "X" ? false : (null as boolean | null),
   cost,
   note: "",
+  page: kind === "Search" ? "" : kind === "X" ? `https://x.com/${name.slice(1)}` : `https://${name.includes(".") ? name : `github.com/${name}`}`,
 });
 const srcRows = location.search.includes("nosources")
   ? []
@@ -755,6 +756,9 @@ const Answers = {
         return null;
       case "OpenLink":
         (window as any).__openedLink = args[0];
+        return null;
+      case "OpenSource":
+        (window as any).__openedSource = args[0];
         return null;
       case "Sources":
         return sourcesNow();

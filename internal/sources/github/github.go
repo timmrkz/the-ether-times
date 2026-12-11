@@ -88,6 +88,23 @@ func Title(address string) string {
 	return r.Owner + "/" + r.Name
 }
 
+// Page is the repository's page on github.com, or the page of what is
+// read of it: its issues, or its merged pull requests.
+func Page(address string) string {
+	r, err := ParseAddress(address)
+	if err != nil {
+		return ""
+	}
+	page := "https://github.com/" + url.PathEscape(r.Owner) + "/" + url.PathEscape(r.Name)
+	switch r.What {
+	case Issues:
+		page += "/issues"
+	case Merged:
+		page += "/pulls?q=is%3Apr+is%3Amerged"
+	}
+	return page
+}
+
 // ParseAddress reads a source's address, a page of a repository on
 // github.com or owner/name, as what to read: the releases of a
 // repository by default, or its issues or its pull requests.

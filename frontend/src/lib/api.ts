@@ -345,6 +345,7 @@ export const api = {
   note: (id: string, text: string) => call<void>("Note", id, text),
   openItem: (id: string, n: number) => call<void>("OpenItem", id, n),
   openLink: (link: string) => call<void>("OpenLink", link),
+  openSource: (id: number) => call<void>("OpenSource", id),
   noteDone: (id: string) => call<void>("NoteDone", id),
   // How long the last simulations took and how often the default agreed
   // with what went out, for Settings, see today.go.
@@ -723,6 +724,8 @@ export interface SourceRow {
   in_briefs: number;
   // Whether its replies are let in, null for a kind that has none.
   replies: boolean | null;
+  // Where its name opens it on the web, "" for none.
+  page: string;
   // What it cost this month so far, -1 for a source that costs
   // nothing.
   cost: number;

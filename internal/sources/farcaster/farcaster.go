@@ -78,6 +78,18 @@ func Title(address string) string {
 	return address
 }
 
+// Page is the channel's or the account's page on farcaster.xyz.
+func Page(address string) string {
+	f, err := ParseAddress(address)
+	switch {
+	case err != nil:
+		return ""
+	case f.Channel != "":
+		return "https://farcaster.xyz/~/channel/" + f.Channel
+	}
+	return "https://farcaster.xyz/" + f.User
+}
+
 // ParseAddress reads a source's address as Tim gives it: @name or a
 // link to the account, /ethereum or a link to the channel.
 func ParseAddress(address string) (Feed, error) {

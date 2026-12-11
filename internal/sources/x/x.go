@@ -68,6 +68,15 @@ func Handle(address string) (string, error) {
 	return a, nil
 }
 
+// Page is the account's page on x.com.
+func Page(address string) string {
+	h, err := Handle(address)
+	if err != nil {
+		return ""
+	}
+	return "https://x.com/" + h
+}
+
 // Recognise reads what Tim typed to add a source as an X account, @name
 // or a link on x.com or twitter.com, and gives its address, @name. Text
 // that is not about X gives "", and an account written wrong an error.

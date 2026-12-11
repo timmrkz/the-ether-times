@@ -24,6 +24,7 @@
   import { newsShows } from "../lib/removed";
   import { counts, dollars, lastCollected, shown, stats, type Tab } from "../lib/sources";
   import { sourcesShow } from "../lib/sources.svelte";
+  import { toasts } from "../lib/toast.svelte";
 
   let page = $state<SourcesPage | null>(null);
   let now = $state(new Date());
@@ -97,6 +98,13 @@
       .then(load)
       .catch((e) => (problem = errorText(e)))
       .finally(() => (gone = gone.filter((g) => g.row.id !== id)));
+  }
+
+  // A source's name opens its page on the web in the browser: the
+  // account, the repository, the channel, the site, as Tim asked on 11
+  // December 2026. What went wrong has no place of its own, so a toast.
+  function openSource(r: SourceRow) {
+    api.openSource(r.id).catch((e) => toasts.say("sources", errorText(e), { report: true }));
   }
 
   // An X account's replies let in or left out again, shown at once.
@@ -192,7 +200,10 @@
                 </tr>
               {:else}
                 <tr>
-                  <td class="name" title={r.address}>{r.name}</td>
+                  <td class="name" title={r.page ? undefined : r.address}>
+                    {#if r.page}<button class="link" title={`${r.page}. Opens in the browser`} onclick={() => openSource(r)}>{r.name}</button
+                      >{:else}<span class="selectable">{r.name}</span>{/if}
+                  </td>
                   <td class="muted">{r.kind}</td>
                   <td class="health {tone[r.health]}" title={r.why || undefined}><span class="dot {tone[r.health] || 'ok'}"></span>{r.says}</td>
                   <td class="muted num">{lastCollected(r.checked, now)}</td>
