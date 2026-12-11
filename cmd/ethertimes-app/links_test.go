@@ -1,9 +1,16 @@
 package main
 
 import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/spf13/afero"
+
+	"ethertimes/internal/browser"
 )
 
 // chromeWith is ~/Library/Application Support in memory with Chrome's
@@ -54,5 +61,58 @@ func TestTheOnlyProfileIsUsedWithoutChoosing(t *testing.T) {
 	s.browsers = &browserFiles{fs: afero.NewMemMapFs(), support: "/support"}
 	if w := s.LinksOpen(); w.Folder != "" || w.Known || len(w.Browsers) != 0 {
 		t.Fatalf("with no browser, links open in %+v", w)
+	}
+}
+
+// Every link the app opens goes through openWeb, so each one opens in the
+// profile chosen in Settings: no other Go code hands a link to the Mac,
+// and the interface neither links out by itself nor opens a window, but
+// asks the Go side, OpenSource, OpenItem or OpenLink.
+//
+// On the real disk: what this reads is the app's own source.
+func TestEveryLinkOpensThroughTheProfileChosen(t *testing.T) {
+	gos, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range gos {
+		if path == "links.go" || strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		body, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(body), "Browser.OpenURL(") {
+			t.Errorf("%s opens a link itself, not through openWeb", path)
+		}
+	}
+	anchor := regexp.MustCompile(`<a\s[^>]*href`)
+	err = filepath.WalkDir("../../frontend/src", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || strings.Contains(path, ".test.") || !(strings.HasSuffix(path, ".svelte") || strings.HasSuffix(path, ".ts")) {
+			return err
+		}
+		body, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if anchor.Match(body) || strings.Contains(string(body), "window.open(") || strings.Contains(string(body), "Browser.OpenURL") {
+			t.Errorf("%s opens a link by itself, not through the Go side", path)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A link that is no https one, like an old feed's page on http, opens in
+// the profile too, and the log says which way each link went.
+func TestAnHTTPLinkOpensInTheProfileToo(t *testing.T) {
+	if err := browser.CheckLink("http://old.example/blog"); err != nil {
+		t.Errorf("an http link does not go to the profile: %v", err)
+	}
+	if got := siteOfLink("https://x.com/VitalikButerin/status/1"); got != "x.com" {
+		t.Errorf("the log keeps %q of a link, want its site alone", got)
 	}
 }

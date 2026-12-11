@@ -168,16 +168,18 @@ func Has(found []Browser, app, folder string) bool {
 	return false
 }
 
-// CheckLink passes only an https link without spaces. A link is
-// untrusted, it came from a source, and one that started with -- would
-// reach the browser as a switch on its command line.
+// CheckLink passes only a link on the web, https or http, without
+// spaces. A link is untrusted, it came from a source, and one that
+// started with -- would reach the browser as a switch on its command
+// line. http passes because the link opens in the browser either way,
+// and in the profile chosen it is no less safe than in another.
 func CheckLink(link string) error {
 	if link == "" || strings.ContainsAny(link, " \t\r\n") || strings.HasPrefix(link, "-") {
 		return errors.New("the link is not one the app opens")
 	}
 	u, err := url.Parse(link)
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
-		return errors.New("the app only opens https links in a browser profile")
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil {
+		return errors.New("the app only opens links on the web in a browser profile")
 	}
 	return nil
 }

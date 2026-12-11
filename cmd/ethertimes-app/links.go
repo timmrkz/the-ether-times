@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"errors"
+	"net/url"
 	"slices"
 	"time"
 
+	"github.com/rs/zerolog"
 	"github.com/spf13/afero"
 
 	"ethertimes/internal/browser"
@@ -79,18 +81,42 @@ func (s *EtherTimes) SetLinksOpen(app, folder string) (LinksWhere, error) {
 }
 
 // openWeb opens link on the web: in the profile links open in, when
-// there is one and the link is https, and where the Mac opens links
-// otherwise.
+// there is one and the link is on the web, and where the Mac opens links
+// otherwise. The app's log says which way each link went, and why, by
+// its site alone, so a link that missed the profile can be told apart.
 func (s *EtherTimes) openWeb(link string) error {
-	if s.browsers != nil && browser.CheckLink(link) == nil {
-		if at := opensIn(s.chosenWhere(), s.found()); at.Folder != "" {
+	why := "no browser with profiles on this Mac"
+	if s.browsers != nil {
+		at := opensIn(s.chosenWhere(), s.found())
+		switch {
+		case browser.CheckLink(link) != nil:
+			why = "not a link on the web"
+		case at.Folder == "":
+			why = "no profile chosen in Settings"
+		default:
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			return browser.Open(ctx, s.browsers.fs, s.browsers.support, at.App, at.Folder, link)
+			err := browser.Open(ctx, s.browsers.fs, s.browsers.support, at.App, at.Folder, link)
+			ev := theLog.line(zerolog.InfoLevel, "links").Str("site", siteOfLink(link)).Str("app", at.App).Str("profile", at.Folder)
+			if err != nil {
+				ev = ev.Err(err)
+			}
+			ev.Msg("a link opened in the profile chosen")
+			return err
 		}
 	}
+	theLog.line(zerolog.InfoLevel, "links").Str("site", siteOfLink(link)).Str("why", why).Msg("a link opened where the Mac opens links")
 	if s.app == nil {
 		return errors.New("there is no app to open it from")
 	}
 	return s.app.Browser.OpenURL(link)
+}
+
+// siteOfLink is the host of link, all the log keeps of it.
+func siteOfLink(link string) string {
+	u, err := url.Parse(link)
+	if err != nil {
+		return ""
+	}
+	return u.Host
 }
