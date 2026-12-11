@@ -47,11 +47,12 @@
   let gone = $state<{ row: SourceRow; at: number }[]>([]);
 
   // A ticket on every read, so an answer older than one already shown is
-  // dropped, see the interface skill.
+  // dropped, see the interface skill. It gives the read, so Undo can wait
+  // for the page that holds the row before the row stops showing Removed.
   let asked = 0;
-  function load() {
+  function load(): Promise<void> {
     const ticket = ++asked;
-    api
+    return api
       .sources()
       .then((p) => {
         if (ticket !== asked) return;

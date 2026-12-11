@@ -488,9 +488,21 @@ try {
   await page.locator('[aria-label="Sources"] .bin').first().click();
   await until(() => !!document.querySelector('[aria-label="Sources"] td.gone'));
   await all(0);
+  // The row stays on the page through Undo: it says Removed until the
+  // page read again holds it, never an empty list in between.
+  await page.evaluate(() => {
+    window.__emptied = false;
+    const look = () => {
+      if (!document.querySelector('[aria-label="Sources"] tbody tr')) window.__emptied = true;
+    };
+    window.__watching = new MutationObserver(look);
+    window.__watching.observe(document.querySelector('[aria-label="Sources"]'), { childList: true, subtree: true });
+  });
   await page.locator('[aria-label="Sources"] td.gone .back').click();
   await all(1);
   await until(() => !document.querySelector('[aria-label="Sources"] td.gone') && !!document.querySelector('[aria-label="Sources"] .bin'));
+  await settled();
+  expect(!(await page.evaluate(() => (window.__watching.disconnect(), window.__emptied))), "the list went empty for a moment after Undo");
 
   const failed = await page.evaluate(() => window.__calls.filter((c) => c.failed && !["Updates", "Chrome"].includes(c.name)).map((c) => `${c.name}: ${c.failed}`));
   expect(failed.length === 0, `calls failed: ${failed.join("; ")}`);
