@@ -395,6 +395,8 @@ function stubPreview() {
     title_typed: stubBrief.title,
     opening_typed: stubBrief.opening,
     html,
+    // Not the app's hash, only something that changes with the words.
+    version: `${title.length}.${opening.length}.${html.length}.${[...title, ...opening, ...html].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 0)}`,
     stories: rows.length,
     seconds: t.seconds,
     cap: t.cap,
@@ -651,6 +653,7 @@ const Answers = {
         return stubPreview();
       case "Publish":
         if (stubBrief.step === "sending" || stubBrief.step === "scheduled" || stubBrief.step === "sent") throw new Error("the brief went out already");
+        if (args[1] !== stubPreview().version) throw new Error("the brief changed since you looked at it, as the work after a collection went on. Look at it again in Preview, then publish");
         (window as any).__published = args[0];
         stubBrief.step = args[0] ? "scheduled" : "sent";
         stubBrief.link = "https://example.kit.com/posts/the-ether-times-12";

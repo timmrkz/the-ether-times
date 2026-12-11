@@ -90,14 +90,35 @@ try {
   await press("Enter");
   await until(() => !document.querySelector("dialog"));
   expect(!(await page.evaluate(() => window.__calls.some((c) => c.name === "Publish"))), "Cancel published");
+
+  say("A brief that changes while the box is open is not sent: the toast says why, and the preview shows the brief as it is now");
+  await page.locator(".today .bar button", { hasText: "Publish" }).click();
+  await until(() => document.querySelector("dialog")?.open);
+  // Work in the background changes the brief, as drafting after a
+  // collection would: straight to the Go side, past the interface.
+  await page.evaluate(() =>
+    fetch("/call", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "main.EtherTimes.Retitle", args: ["A title changed meanwhile", ""] }),
+    }),
+  );
+  await page.locator("dialog button", { hasText: "Send now" }).click();
+  await until(() => document.querySelector(".toast")?.textContent.includes("changed since you looked at it"));
+  await until(() => document.querySelector(".pane input")?.value === "A title changed meanwhile");
+  expect(
+    await page.evaluate(() => window.__calls.filter((c) => c.name === "Publish").every((c) => c.failed)),
+    "a changed brief was published",
+  );
+
   await page.locator(".today .bar button", { hasText: "Publish" }).click();
   await until(() => document.querySelector("dialog")?.open);
   await page.locator("dialog button", { hasText: "Send now" }).click();
   await until(() => document.querySelector(".today")?.textContent.includes("The brief went out"));
   await until(() => document.querySelector(".today .bar button.primary")?.textContent.trim() === "Sent");
   expect(await page.evaluate(() => document.querySelector(".today .bar button.primary")?.disabled), "Publish is offered again");
-  const published = await page.evaluate(() => window.__calls.filter((c) => c.name === "Publish").length);
-  expect(published === 1, `Publish was called ${published} times`);
+  const published = await page.evaluate(() => window.__calls.filter((c) => c.name === "Publish" && !c.failed).length);
+  expect(published === 1, `Publish went through ${published} times`);
 
   say("Briefs lists the brief with its link and its stories, and keeps a note on it");
   await page.mouse.move(4, 120);
@@ -110,7 +131,13 @@ try {
   await page.getByLabel("Note on the brief").press("Tab");
   await until(() => window.__calls.some((c) => c.name === "BriefNoteDone"));
 
-  const failed = await page.evaluate(() => window.__calls.filter((c) => c.failed && !["Updates", "Chrome"].includes(c.name)).map((c) => `${c.name}: ${c.failed}`));
+  // The one Publish refused on purpose, for the brief that changed, is
+  // the walk's own doing.
+  const failed = await page.evaluate(() =>
+    window.__calls
+      .filter((c) => c.failed && !["Updates", "Chrome"].includes(c.name) && !(c.name === "Publish" && c.failed.includes("changed since you looked")))
+      .map((c) => `${c.name}: ${c.failed}`),
+  );
   expect(failed.length === 0, `calls failed: ${failed.join("; ")}`);
   expect(errors.length === 0, `the page threw: ${errors.join("; ")}`);
   console.log("walk: done");

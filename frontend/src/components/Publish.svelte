@@ -34,9 +34,12 @@
     if (p) asking = p;
   }
 
+  // The brief the box showed is the one sent: one that changed since is
+  // refused, see internal/publish.
   function send(at: string) {
+    const version = asking?.version ?? "";
     asking = null;
-    void preview.publish(at);
+    void preview.publish(at, version);
   }
 
   const now = () => new Date();

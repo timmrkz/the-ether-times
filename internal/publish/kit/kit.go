@@ -49,11 +49,12 @@ var _ publish.Service = (*Kit)(nil)
 
 // broadcast is a broadcast as Kit writes it, what of it the app reads.
 type broadcast struct {
-	ID          int64   `json:"id"`
-	Description *string `json:"description"`
-	Status      string  `json:"status"`
-	PublicURL   *string `json:"public_url"`
-	SendAt      *string `json:"send_at"`
+	ID          int64    `json:"id"`
+	Description *string  `json:"description"`
+	Status      string   `json:"status"`
+	PublicURL   *string  `json:"public_url"`
+	SendAt      *string  `json:"send_at"`
+	Filter      []filter `json:"subscriber_filter"`
 }
 
 // body is a broadcast as the app writes it.
@@ -68,10 +69,10 @@ type body struct {
 	Filter      []filter `json:"subscriber_filter,omitempty"`
 }
 
+// filter is who a broadcast goes to. Kit takes one kind of group per
+// filter from the API, so a test names all, alone.
 type filter struct {
-	All  []group `json:"all"`
-	Any  []group `json:"any"`
-	None []group `json:"none"`
+	All []group `json:"all"`
 }
 
 type group struct {
@@ -151,19 +152,25 @@ func (k *Kit) Read(ctx context.Context, id string) (publish.State, error) {
 	if answer.Broadcast == nil {
 		return publish.State{}, errors.New("Kit's answer has no broadcast in it")
 	}
-	return stateOf(*answer.Broadcast), nil
+	return stateOf(*answer.Broadcast, k.now()), nil
 }
 
-// stateOf is how a broadcast stands. A link is only one to a web page.
-func stateOf(b broadcast) publish.State {
+// stateOf is how a broadcast stands at now. A link is only one to a web
+// page.
+func stateOf(b broadcast, now time.Time) publish.State {
 	s := publish.State{Status: b.Status}
 	switch b.Status {
 	case publish.StatusDraft, publish.StatusScheduled, publish.StatusSending, publish.StatusCompleted, publish.StatusAborted:
 	default:
-		// An older answer with no status: a send time says scheduled.
+		// An answer with no status that the app knows: a send time
+		// ahead says scheduled, one past says sent, none a draft, so a
+		// brief never waits on a word Kit does not write.
 		s.Status = publish.StatusDraft
 		if b.SendAt != nil {
-			s.Status = publish.StatusScheduled
+			s.Status = publish.StatusCompleted
+			if t, err := time.Parse(time.RFC3339, *b.SendAt); err == nil && t.After(now) {
+				s.Status = publish.StatusScheduled
+			}
 		}
 	}
 	if b.PublicURL != nil {
@@ -188,8 +195,15 @@ func (k *Kit) Send(ctx context.Context, id string, p publish.Post, at time.Time)
 	return k.call(ctx, http.MethodPut, path, bodyOf(p, true, at, &at), nil)
 }
 
+// ErrTestAudience is a test Kit did not take as going to the test tag
+// alone. Kit sends a broadcast with no filter to every subscriber, so
+// such a test is not sent.
+var ErrTestAudience = errors.New("Kit did not keep the test tag as the only audience of the test, so no test was sent. The test waits in Kit as a draft")
+
 // Test sends p now, as a broadcast of its own that is not public, to the
-// subscribers with the test tag.
+// subscribers with the test tag. It is made as a draft first and read
+// back, and only sent once Kit says it goes to that tag alone: a filter
+// Kit dropped would send the test to every subscriber.
 func (k *Kit) Test(ctx context.Context, p publish.Post) error {
 	name := "Test"
 	if k.TestTag != nil {
@@ -214,9 +228,41 @@ func (k *Kit) Test(ctx context.Context, p publish.Post) error {
 		return fmt.Errorf("Kit has no tag named %q. In Kit, give your own address that tag, or name another tag in Settings", name)
 	}
 	now := k.now()
-	b := bodyOf(p, false, now, &now)
-	b.Filter = []filter{{All: []group{{Type: "tag", IDs: []int64{tag}}}}}
-	return k.call(ctx, http.MethodPost, "/v4/broadcasts", b, nil)
+	only := []filter{{All: []group{{Type: "tag", IDs: []int64{tag}}}}}
+	draft := bodyOf(p, false, now, nil)
+	draft.Filter = only
+	var made struct {
+		Broadcast *broadcast `json:"broadcast"`
+	}
+	if err := k.call(ctx, http.MethodPost, "/v4/broadcasts", draft, &made); err != nil {
+		return err
+	}
+	if made.Broadcast == nil || made.Broadcast.ID <= 0 {
+		return errors.New("Kit made the test and named no ID for it, so it was not sent")
+	}
+	path, err := broadcastPath(strconv.FormatInt(made.Broadcast.ID, 10))
+	if err != nil {
+		return err
+	}
+	var read struct {
+		Broadcast *broadcast `json:"broadcast"`
+	}
+	if err := k.call(ctx, http.MethodGet, path, nil, &read); err != nil {
+		return err
+	}
+	if read.Broadcast == nil || !tagAlone(read.Broadcast.Filter, tag) {
+		return ErrTestAudience
+	}
+	send := bodyOf(p, false, now, &now)
+	send.Filter = only
+	return k.call(ctx, http.MethodPut, path, send, nil)
+}
+
+// tagAlone says whether filters send to the subscribers with tag and
+// nobody else.
+func tagAlone(filters []filter, tag int64) bool {
+	return len(filters) == 1 && len(filters[0].All) == 1 && filters[0].All[0].Type == "tag" &&
+		len(filters[0].All[0].IDs) == 1 && filters[0].All[0].IDs[0] == tag
 }
 
 // broadcastPath is the address of the broadcast id, which is a number.

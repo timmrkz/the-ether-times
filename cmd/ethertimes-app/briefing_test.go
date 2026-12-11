@@ -120,6 +120,44 @@ func publishingWith(t *testing.T) (*EtherTimes, *fakeKit) {
 	return s, kit
 }
 
+// seen is the version of the brief as Preview shows it now, what the
+// window passes to Publish once its box was confirmed, or a version of
+// nothing when there is no brief.
+func seen(t *testing.T, s *EtherTimes) string {
+	t.Helper()
+	p, err := s.Preview()
+	if err != nil {
+		return "none"
+	}
+	return p.Version
+}
+
+// A brief that changed after its box was confirmed is not sent: what goes
+// out is only ever what the user saw.
+func TestABriefThatChangedIsNotSent(t *testing.T) {
+	s, kit := publishingWith(t)
+	saw := seen(t, s)
+	if err := s.Retitle("Another title", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Publish("", saw); !errors.Is(err, publish.ErrChanged) {
+		t.Fatalf("a changed brief answered %v", err)
+	}
+	if kit.sends != 0 {
+		t.Fatalf("Kit was asked to send %d times", kit.sends)
+	}
+	if _, err := s.Publish("", ""); err == nil {
+		t.Fatal("a publish naming no version was taken")
+	}
+	p, err := s.Publish("", seen(t, s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kit.sends != 1 || p.Title != "Another title" {
+		t.Errorf("sent %d times, as %q", kit.sends, p.Title)
+	}
+}
+
 // The test email goes to the test tag alone, and Publish sends the brief
 // once: a second press, and a press after the app was opened again, are
 // refused and send nothing. The Briefs page then lists it with its link.
@@ -131,19 +169,19 @@ func TestABriefIsPublishedOnce(t *testing.T) {
 	if len(kit.tests) != 1 || kit.sends != 0 {
 		t.Fatalf("the test email made %d tests and %d sends", len(kit.tests), kit.sends)
 	}
-	p, err := s.Publish("")
+	p, err := s.Publish("", seen(t, s))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if p.Step != istore.StepSent || p.Link == "" {
 		t.Errorf("after Publish the preview says %q at %q", p.Step, p.Link)
 	}
-	if _, err := s.Publish(""); !errors.Is(err, publish.ErrOut) {
+	if _, err := s.Publish("", seen(t, s)); !errors.Is(err, publish.ErrOut) {
 		t.Errorf("a second Publish answered %v", err)
 	}
 	// The app opened again: a new publisher reads what the brief says.
 	s.publishOnce, s.publishing = sync.Once{}, nil
-	if _, err := s.Publish(""); !errors.Is(err, publish.ErrOut) {
+	if _, err := s.Publish("", seen(t, s)); !errors.Is(err, publish.ErrOut) {
 		t.Errorf("Publish after a restart answered %v", err)
 	}
 	if kit.sends != 1 {
@@ -163,7 +201,7 @@ func TestABriefIsPublishedOnce(t *testing.T) {
 func TestAPublishKitRefusedCanBeDoneAgain(t *testing.T) {
 	s, kit := publishingWith(t)
 	kit.refuse = errors.New("Kit is down")
-	if _, err := s.Publish(""); err == nil {
+	if _, err := s.Publish("", seen(t, s)); err == nil {
 		t.Fatal("a refused send said nothing")
 	}
 	today, err := s.Today()
@@ -173,7 +211,7 @@ func TestAPublishKitRefusedCanBeDoneAgain(t *testing.T) {
 	if today.Step == istore.StepSent || today.Link != "" {
 		t.Errorf("after a refused send Today says %q at %q", today.Step, today.Link)
 	}
-	if _, err := s.Publish(""); err != nil {
+	if _, err := s.Publish("", seen(t, s)); err != nil {
 		t.Fatal(err)
 	}
 	if kit.sends != 1 {
@@ -185,17 +223,17 @@ func TestAPublishKitRefusedCanBeDoneAgain(t *testing.T) {
 func TestABriefIsScheduled(t *testing.T) {
 	s, kit := publishingWith(t)
 	at := time.Now().Add(3 * time.Hour).UTC().Format(time.RFC3339)
-	p, err := s.Publish(at)
+	p, err := s.Publish(at, seen(t, s))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if p.Step != istore.StepScheduled {
 		t.Errorf("a scheduled brief says %q", p.Step)
 	}
-	if _, err := s.Publish(""); !errors.Is(err, publish.ErrOut) {
+	if _, err := s.Publish("", seen(t, s)); !errors.Is(err, publish.ErrOut) {
 		t.Errorf("Publish of a scheduled brief answered %v", err)
 	}
-	if _, err := s.Publish("tomorrow"); err == nil {
+	if _, err := s.Publish("tomorrow", seen(t, s)); err == nil {
 		t.Error("a time that is no time was taken")
 	}
 	if kit.sends != 1 {

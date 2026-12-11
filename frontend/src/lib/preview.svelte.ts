@@ -61,15 +61,18 @@ class PreviewState {
   }
 
   // publish sends the brief to every subscriber, at a time in RFC 3339
-  // or now for "". Asked first, see Publish.svelte.
-  async publish(at: string) {
+  // or now for "", the brief whose version the box showed and nothing
+  // else. Asked first, see Publish.svelte. A brief that changed since is
+  // refused and read again, so the preview shows what would go now.
+  async publish(at: string, version: string) {
     if (this.publishing) return;
     this.publishing = true;
     try {
-      this.now = await api.publish(at);
+      this.now = await api.publish(at, version);
       today.load();
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
+      void this.load();
     } finally {
       this.publishing = false;
     }

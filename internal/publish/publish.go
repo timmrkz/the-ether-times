@@ -107,20 +107,25 @@ func (p *Publisher) step(id string, fn func(b *store.Brief)) error {
 func (p *Publisher) Draft(ctx context.Context, id string) (store.Brief, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.draft(ctx, id)
+	b, err := p.Store.Brief(id)
+	if err != nil {
+		return b, err
+	}
+	post, _, err := PostOf(p.Store, &b)
+	if err != nil {
+		return b, err
+	}
+	return p.draft(ctx, id, post)
 }
 
-func (p *Publisher) draft(ctx context.Context, id string) (store.Brief, error) {
+// draft makes the service's draft of the brief id equal to post.
+func (p *Publisher) draft(ctx context.Context, id string, post Post) (store.Brief, error) {
 	b, err := p.Store.Brief(id)
 	if err != nil {
 		return b, err
 	}
 	if b.Out() {
 		return b, ErrOut
-	}
-	post, _, err := PostOf(p.Store, &b)
-	if err != nil {
-		return b, err
 	}
 	if b.Step == store.StepCreating {
 		found, err := p.Service.Find(ctx, post.Marker)
@@ -151,16 +156,31 @@ func (p *Publisher) draft(ctx context.Context, id string) (store.Brief, error) {
 	return b, p.Service.Update(ctx, b.Post, post)
 }
 
+// ErrChanged is a brief that changed since the user last looked at it,
+// so what would go out is not what they agreed to send.
+var ErrChanged = errors.New("the brief changed since you looked at it, as the work after a collection went on. Look at it again in Preview, then publish")
+
+// Version names what a post says, so a send can hold to the brief the
+// user saw: the same subject, opening line and email give the same
+// version.
+func Version(p Post) string { return brief.Version(p.Subject, p.Preview, p.HTML) }
+
 // Send sends the brief id to every subscriber at at, now when at is zero
-// or past, after it made its draft equal to the brief. Before the call
-// the brief says it is sending, and a brief that says so is first read
-// from the service, so a send that went through and whose answer was
-// lost is never made again. The act is a line of the decision log, with
-// the Markdown that went out.
-func (p *Publisher) Send(ctx context.Context, id string, at time.Time) (store.Brief, error) {
+// or past, after it made its draft equal to the brief. want is the
+// Version of the brief the user agreed to send, "" for any: a brief that
+// changed since is not sent, and the draft and the send carry the very
+// post that was checked. Before the call the brief says it is sending,
+// and a brief that says so is first read from the service, so a send
+// that went through and whose answer was lost is never made again. The
+// act is a line of the decision log, with the Markdown that went out.
+func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want string) (store.Brief, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	b, err := p.Store.Brief(id)
+	if err != nil {
+		return b, err
+	}
+	post, md, err := PostOf(p.Store, &b)
 	if err != nil {
 		return b, err
 	}
@@ -174,22 +194,27 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time) (store.Br
 			return b, err
 		}
 		if state.Status != StatusDraft {
+			if err := p.logged(id, md); err != nil {
+				return b, err
+			}
 			return p.settled(id, state)
 		}
 		// The service has it as a draft still: the send never arrived,
 		// and is asked for once more below.
+		if want != "" && Version(post) != want {
+			return b, ErrChanged
+		}
 	default:
-		if b, err = p.draft(ctx, id); err != nil {
+		if want != "" && Version(post) != want {
+			return b, ErrChanged
+		}
+		if b, err = p.draft(ctx, id, post); err != nil {
 			return b, err
 		}
 	}
 	now := p.Store.Now()
 	if at.Before(now) {
 		at = now
-	}
-	post, md, err := PostOf(p.Store, &b)
-	if err != nil {
-		return b, err
 	}
 	if err := p.step(id, func(b *store.Brief) { b.Step, b.SendAt = store.StepSending, at }); err != nil {
 		return b, err
@@ -202,11 +227,7 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time) (store.Br
 		}
 		return b, err
 	}
-	after, err := json.Marshal(md)
-	if err != nil {
-		return b, err
-	}
-	if _, err := p.Store.Decisions().Append(store.Decision{Act: store.ActPublish, Brief: id, After: after}); err != nil {
+	if err := p.logged(id, md); err != nil {
 		return b, err
 	}
 	state, err := p.Service.Read(ctx, b.Post)
@@ -216,6 +237,27 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time) (store.Br
 		return p.Store.Brief(id)
 	}
 	return p.settled(id, state)
+}
+
+// logged writes the publish act of the brief id with the Markdown that
+// went out, once: a send whose answer was lost and that is found sent
+// later is logged then.
+func (p *Publisher) logged(id, md string) error {
+	all, err := p.Store.Decisions().All()
+	if err != nil {
+		return err
+	}
+	for _, d := range all {
+		if d.Act == store.ActPublish && d.Brief == id {
+			return nil
+		}
+	}
+	after, err := json.Marshal(md)
+	if err != nil {
+		return err
+	}
+	_, err = p.Store.Decisions().Append(store.Decision{Act: store.ActPublish, Brief: id, After: after})
+	return err
 }
 
 // settled writes how the post stands in the service into the brief.
@@ -265,6 +307,17 @@ func (p *Publisher) Settle(ctx context.Context, id string) (store.Brief, error) 
 		// Sending was asked for, and the service has it as a draft: the
 		// ask never arrived. Send asks again.
 		return b, nil
+	}
+	if b.Step == store.StepSending {
+		// A send whose answer was lost is found sent here: its act is
+		// written now, once.
+		_, md, err := PostOf(p.Store, &b)
+		if err != nil {
+			return b, err
+		}
+		if err := p.logged(id, md); err != nil {
+			return b, err
+		}
 	}
 	return p.settled(id, state)
 }

@@ -247,8 +247,13 @@ func (s *EtherTimes) TestEmail() (review.Preview, error) {
 
 // Publish sends the brief to every subscriber at at, a time in RFC 3339,
 // or now for "". It cannot be taken back, so the window asks first, and
-// it is never sent twice, see internal/publish.
-func (s *EtherTimes) Publish(at string) (review.Preview, error) {
+// sends only the brief its box showed, version, the preview's Version:
+// one that changed since is refused. It is never sent twice, see
+// internal/publish.
+func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
+	if version == "" {
+		return review.Preview{}, errors.New("publish names no brief that was looked at")
+	}
 	id := s.current()
 	if id == "" {
 		if t, err := s.review.Today(""); err == nil && t.Went != "" {
@@ -265,7 +270,7 @@ func (s *EtherTimes) Publish(at string) (review.Preview, error) {
 		when = t
 	}
 	return s.sent(id, "publish", func(ctx context.Context) error {
-		_, err := s.publisher().Send(ctx, id, when)
+		_, err := s.publisher().Send(ctx, id, when, version)
 		return err
 	})
 }

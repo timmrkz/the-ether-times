@@ -327,6 +327,9 @@ type Preview struct {
 	Seconds  int                `json:"seconds"`
 	Cap      int                `json:"cap"`
 	Findings []thebrief.Finding `json:"findings"`
+	// Version names what the preview shows, so Publish sends only that,
+	// see internal/publish.
+	Version string `json:"version"`
 	// SendAt is when it goes out by Settings, or when it was sent or
 	// scheduled, and Step and Link how far publishing got.
 	SendAt time.Time `json:"send_at"`
@@ -349,7 +352,8 @@ func (r *Review) Preview(brief string) (Preview, error) {
 	r.Store.Read(func(d *store.Data) {
 		bounds = thebrief.Bounds{Least: d.Int(stories.StoryCountMin), Most: d.Int(stories.StoryCountMax)}
 	})
+	html := thebrief.HTML(thebrief.Markdown(out))
 	return Preview{Brief: brief, Title: out.Title, Opening: out.Opening, TitleTyped: b.Title, OpeningTyped: b.OpeningEdit,
-		HTML: thebrief.HTML(thebrief.Markdown(out)), Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
+		HTML: html, Version: thebrief.Version(out.Title, out.Opening, html), Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
 		Findings: thebrief.Findings(&b, out, bounds), SendAt: is.Day, Step: b.Step, Link: b.Link}, nil
 }

@@ -366,7 +366,7 @@ export const api = {
   testEmail: () => call<Preview>("TestEmail"),
   // Sends the brief to every subscriber at a time in RFC 3339, or now
   // for "". It cannot be taken back, so the window asks first.
-  publish: (at: string) => call<Preview>("Publish", at),
+  publish: (at: string, version: string) => call<Preview>("Publish", at, version),
   // The briefs that went out, for the Briefs page, the newest first.
   briefs: () => call<PastBrief[]>("Briefs"),
   briefNote: (id: string, text: string) => call<void>("BriefNote", id, text),
@@ -833,6 +833,8 @@ export interface Preview {
   seconds: number;
   cap: number;
   findings: Finding[];
+  // Names what the preview shows: Publish sends only that.
+  version: string;
   // When it goes out by Settings, or when it was sent or scheduled.
   send_at: string;
   step: Step;

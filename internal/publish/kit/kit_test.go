@@ -3,6 +3,7 @@ package kit
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -33,6 +34,9 @@ type fake struct {
 	lose       map[string]bool
 	refuse     map[string]bool
 	keys       []string
+	// dropFilter is a Kit that takes a broadcast's filter and keeps
+	// none, so it would go to every subscriber.
+	dropFilter bool
 }
 
 func newFake() *fake {
@@ -72,13 +76,11 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimPrefix(r.URL.Path, "/v4/")
 	switch {
 	case r.Method == http.MethodPost && path == "broadcasts":
-		if in["subscriber_filter"] != nil {
-			f.tests = append(f.tests, in["subscriber_filter"])
-			answer(map[string]any{"broadcast": map[string]any{"id": 1}})
-			return
-		}
 		f.next++
 		in["id"], in["status"] = f.next, "draft"
+		if in["subscriber_filter"] == nil || f.dropFilter {
+			in["subscriber_filter"] = []any{map[string]any{"all": []any{map[string]any{"type": "all_subscribers"}}}}
+		}
 		f.broadcasts[f.next] = in
 		answer(map[string]any{"broadcast": in})
 	case r.Method == http.MethodGet && path == "broadcasts":
@@ -105,7 +107,12 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			for k, v := range in {
 				b[k] = v
 			}
-			if in["send_at"] != nil {
+			if f.dropFilter {
+				b["subscriber_filter"] = []any{map[string]any{"all": []any{map[string]any{"type": "all_subscribers"}}}}
+			}
+			if in["send_at"] != nil && isTest(b) {
+				f.tests = append(f.tests, b["subscriber_filter"])
+			} else if in["send_at"] != nil {
 				f.sends++
 				b["status"] = "scheduled"
 				b["public_url"] = "https://ethertimes.kit.com/posts/" + strconv.FormatInt(id, 10)
@@ -119,10 +126,23 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// isTest says a broadcast goes to a tag, as a test does.
+func isTest(b map[string]any) bool {
+	raw, _ := json.Marshal(b["subscriber_filter"])
+	return strings.Contains(string(raw), `"tag"`)
+}
+
+// drafts counts the broadcasts of the brief, not its tests.
 func drafts(f *fake) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return len(f.broadcasts)
+	n := 0
+	for _, b := range f.broadcasts {
+		if !isTest(b) {
+			n++
+		}
+	}
+	return n
 }
 
 // publisher is a store with a brief of one drafted story, and a
@@ -175,13 +195,13 @@ func TestARetrySendsNothingTwice(t *testing.T) {
 	}
 
 	f.lose["send"] = true
-	if _, err := p.Send(ctx, id, time.Time{}); err == nil {
+	if _, err := p.Send(ctx, id, time.Time{}, ""); err == nil {
 		t.Fatal("a send whose answer was lost said it went")
 	}
 	if b, _ := p.Store.Brief(id); b.Step != store.StepSending || !b.Out() {
 		t.Errorf("after the lost answer the brief says %q", b.Step)
 	}
-	b, err = p.Send(ctx, id, time.Time{})
+	b, err = p.Send(ctx, id, time.Time{}, "")
 	// Kit has a send for now as scheduled for now until it goes: on its
 	// way.
 	if err != nil || b.Step != store.StepSending || b.Link != "https://ethertimes.kit.com/posts/101" {
@@ -191,11 +211,53 @@ func TestARetrySendsNothingTwice(t *testing.T) {
 		t.Errorf("Kit was asked to send %d times", f.sends)
 	}
 	// A third press finds it on its way, and sends nothing.
-	if b, err := p.Send(ctx, id, time.Time{}); err != nil || !b.Out() || f.sends != 1 {
+	if b, err := p.Send(ctx, id, time.Time{}, ""); err != nil || !b.Out() || f.sends != 1 {
 		t.Errorf("a third press: %v, %d sends", err, f.sends)
 	}
 	if _, err := p.Draft(ctx, id); err != publish.ErrOut {
 		t.Errorf("a brief that is out was drafted again: %v", err)
+	}
+}
+
+// A send whose answer was lost and that Settle finds sent is in the log
+// once, with the Markdown that went out, and a press after it logs
+// nothing more.
+func TestALostSendIsLoggedOnceFound(t *testing.T) {
+	t.Parallel()
+	f := newFake()
+	p, id := publisher(t, f)
+	ctx := context.Background()
+	f.lose["send"] = true
+	if _, err := p.Send(ctx, id, time.Time{}, ""); err == nil {
+		t.Fatal("a send whose answer was lost said it went")
+	}
+	if all, _ := p.Store.Decisions().All(); len(all) != 0 {
+		t.Fatalf("a send not known to have gone is in the log: %+v", all)
+	}
+	if b, err := p.Settle(ctx, id); err != nil || !b.Out() {
+		t.Fatalf("settled %q, err %v", b.Step, err)
+	}
+	_, _ = p.Send(ctx, id, time.Time{}, "")
+	all, _ := p.Store.Decisions().All()
+	if len(all) != 1 || all[0].Act != store.ActPublish || !strings.Contains(string(all[0].After), "Fork date set") {
+		t.Errorf("the log %+v, want one publish with the Markdown", all)
+	}
+	if f.sends != 1 {
+		t.Errorf("Kit was asked to send %d times", f.sends)
+	}
+}
+
+// A send to a version of the brief that is not the one there is now
+// sends nothing and makes no draft.
+func TestAChangedBriefIsNotSent(t *testing.T) {
+	t.Parallel()
+	f := newFake()
+	p, id := publisher(t, f)
+	if _, err := p.Send(context.Background(), id, time.Time{}, "0123456789abcdef"); err != publish.ErrChanged {
+		t.Fatalf("a changed brief answered %v", err)
+	}
+	if f.sends != 0 || drafts(f) != 0 {
+		t.Errorf("%d sends and %d drafts", f.sends, drafts(f))
 	}
 }
 
@@ -207,13 +269,13 @@ func TestASendKitNeverTookIsSentOnce(t *testing.T) {
 	p, id := publisher(t, f)
 	ctx := context.Background()
 	f.refuse["send"] = true
-	if _, err := p.Send(ctx, id, now.Add(time.Hour)); err == nil {
+	if _, err := p.Send(ctx, id, now.Add(time.Hour), ""); err == nil {
 		t.Fatal("a refused send said it went")
 	}
 	if b, _ := p.Store.Brief(id); b.Step != store.StepDraft || b.Out() {
 		t.Errorf("after a refused send the brief says %q", b.Step)
 	}
-	b, err := p.Send(ctx, id, now.Add(time.Hour))
+	b, err := p.Send(ctx, id, now.Add(time.Hour), "")
 	if err != nil || b.Step != store.StepScheduled || f.sends != 1 || !b.SendAt.Equal(now.Add(time.Hour)) {
 		t.Errorf("brief %q at %v, err %v, %d sends", b.Step, b.SendAt, err, f.sends)
 	}
@@ -233,8 +295,23 @@ func TestATestGoesToTheTag(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, _ := json.Marshal(f.tests)
-	if len(f.tests) != 1 || string(raw) != `[[{"all":[{"ids":[7],"type":"tag"}],"any":null,"none":null}]]` || drafts(f) != 0 || f.sends != 0 {
+	if len(f.tests) != 1 || string(raw) != `[[{"all":[{"ids":[7],"type":"tag"}]}]]` || drafts(f) != 0 || f.sends != 0 {
 		t.Errorf("tests %s, %d drafts, %d sends", raw, drafts(f), f.sends)
+	}
+	// A Kit that drops the filter would send the test to everyone: the
+	// test is read back first and not sent.
+	f.mu.Lock()
+	f.dropFilter = true
+	f.mu.Unlock()
+	if err := p.Test(context.Background(), id); !errors.Is(err, ErrTestAudience) {
+		t.Errorf("a test whose filter Kit dropped answered %v", err)
+	}
+	f.mu.Lock()
+	tests, sends := len(f.tests), f.sends
+	f.dropFilter = false
+	f.mu.Unlock()
+	if tests != 1 || sends != 0 {
+		t.Errorf("after a dropped filter Kit sent %d tests and %d briefs", tests, sends)
 	}
 	p.Service.(*Kit).TestTag = func() string { return "Myself" }
 	if err := p.Test(context.Background(), id); err == nil || !strings.Contains(err.Error(), `no tag named "Myself"`) {
@@ -294,7 +371,7 @@ func FuzzParse(f *testing.F) {
 		if answer.Broadcast == nil {
 			return
 		}
-		s := stateOf(*answer.Broadcast)
+		s := stateOf(*answer.Broadcast, now)
 		if s.Link != "" && !strings.HasPrefix(s.Link, "https://") {
 			t.Errorf("a link that is no web page: %q", s.Link)
 		}
@@ -312,7 +389,7 @@ func TestPublishFromSeveralGoroutines(t *testing.T) {
 		wg.Go(func() {
 			switch g % 3 {
 			case 0:
-				_, _ = p.Send(context.Background(), id, time.Time{})
+				_, _ = p.Send(context.Background(), id, time.Time{}, "")
 			case 1:
 				_, _ = p.Draft(context.Background(), id)
 			case 2:

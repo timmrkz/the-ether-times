@@ -1,6 +1,8 @@
 package brief
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"html"
 	"net/url"
@@ -174,4 +176,16 @@ func linkAt(s string) (label, link string, n int) {
 		return "", "", 0
 	}
 	return s[1:end], link, end + 3 + close
+}
+
+// Version names what an email says, its subject, the line a mail app
+// shows beside it and its HTML: the same words give the same version.
+// Publish holds a send to the version the user saw.
+func Version(subject, opening, html string) string {
+	h := sha256.New()
+	for _, part := range []string{subject, opening, html} {
+		h.Write([]byte(part))
+		h.Write([]byte{0})
+	}
+	return hex.EncodeToString(h.Sum(nil))[:16]
 }
