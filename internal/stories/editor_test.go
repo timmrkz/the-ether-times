@@ -50,7 +50,9 @@ type model struct {
 	mu    sync.Mutex
 	judge func(user string) string
 	picks func(lens string, stories []string) []string
-	asked map[string]int
+	// drafts answers a drafting, n drafts of one wording when nil.
+	drafts func(a Ask) string
+	asked  map[string]int
 }
 
 var numbered = regexp.MustCompile(`(?m)^(\d+)\. (.*?) \[`)
@@ -68,6 +70,15 @@ func (m *model) ask(ctx context.Context, a Ask) (string, error) {
 	case strings.Contains(a.Schema, `"same"`):
 		m.asked["same"]++
 		return `{"same": false}`, nil
+	case strings.Contains(a.Schema, `"drafts"`):
+		m.asked["draft"]++
+		if m.drafts != nil {
+			return m.drafts(a), nil
+		}
+		return draftsOf(4, "Clients ship", "Every client has a release for the fork, out today."), nil
+	case strings.Contains(a.Schema, `"opening"`):
+		m.asked["opening"]++
+		return `{"opening": "A day of releases for the fork."}`, nil
 	case strings.Contains(a.Schema, `"picks"`):
 		m.asked["simulate"]++
 		lens := strings.TrimSuffix(strings.SplitN(strings.SplitN(a.System, "You pick as ", 2)[1], " would pick.", 2)[0], "")
@@ -190,7 +201,7 @@ func TestYesterdaysStoryComesBackOnlyAsAnUpdate(t *testing.T) {
 		*b = sentBrief(b.ID, first)
 		b.Window = store.Window{From: yesterday.Add(-24 * time.Hour), To: yesterday}
 		b.Stories[0].Headline = "Devnet goes live"
-		b.Step = "published"
+		b.Step = store.StepSent
 		return nil
 	}); err != nil {
 		t.Fatal(err)

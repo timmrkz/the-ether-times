@@ -1,6 +1,6 @@
 // Package keys keeps the five API keys of the app, each in a file of its
 // own in the app's folder that only Tim's account can read: X, Exa,
-// Neynar, GitHub and Paragraph. Ported from Speaker Trail's
+// Neynar, GitHub and Kit. Ported from Speaker Trail's
 // internal/keys, which keeps its one Exa key this way. Not in the
 // keychain: every build macOS did not know yet asked for the keychain
 // password to read it (Tim, 26 November 2026). The new app has no keys in
@@ -35,7 +35,7 @@ const (
 	Exa       Kind = "exa"
 	Neynar    Kind = "neynar"
 	GitHub    Kind = "github"
-	Paragraph Kind = "paragraph"
+	Kit       Kind = "kit"
 )
 
 // About is what the app knows of one key: its file, the variable that
@@ -57,7 +57,7 @@ var All = []About{
 	{Exa, "Exa API key", "exa-key", "EXA_API_KEY", "dashboard.exa.ai, under API keys"},
 	{Neynar, "Neynar API key", "neynar-key", "NEYNAR_API_KEY", "dev.neynar.com, under your app"},
 	{GitHub, "GitHub token", "github-key", "ETHERTIMES_GITHUB_TOKEN", "github.com, Settings, Developer settings, a fine-grained token with read access to public repositories only"},
-	{Paragraph, "Paragraph API key", "paragraph-key", "PARAGRAPH_API_KEY", "paragraph.com, your publication's Settings, under API keys"},
+	{Kit, "Kit API key", "kit-key", "KIT_API_KEY", "app.kit.com, Settings, Developer, a V4 API key"},
 }
 
 // about finds a key by its kind.

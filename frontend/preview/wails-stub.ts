@@ -130,7 +130,7 @@ const keyList = [
     title: "GitHub token",
     where: "github.com, Settings, Developer settings, a fine-grained token with read access to public repositories only",
   },
-  { kind: "paragraph", title: "Paragraph API key", where: "paragraph.com, your publication's Settings, under API keys" },
+  { kind: "kit", title: "Kit API key", where: "app.kit.com, Settings, Developer, a V4 API key" },
 ];
 const keysSaved = new Set<string>(location.search.includes("keys") ? keyList.map((k) => k.kind) : []);
 const keysNow = () => keyList.map((k) => ({ ...k, saved: keysSaved.has(k.kind) }));

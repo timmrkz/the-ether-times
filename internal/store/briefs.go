@@ -36,10 +36,15 @@ type Item struct {
 	Kind string `json:"kind"`
 }
 
-// Draft is one variant of a story's headline and blurb.
+// Draft is one wording of a story's headline and blurb.
 type Draft struct {
 	Headline string `json:"headline"`
 	Blurb    string `json:"blurb"`
+	// Round is the drafting it came from, from 0, one more for each
+	// Redraft, and Asked what Tim asked of that round, empty for the
+	// first.
+	Round int    `json:"round,omitempty"`
+	Asked string `json:"asked,omitempty"`
 }
 
 // Story is the items about the same news, with what the model and Tim
@@ -67,10 +72,17 @@ type Story struct {
 	Rank float64 `json:"rank,omitempty"`
 	// Default is what the votes decided, picked, open or left out, and
 	// State what Tim decided, accept or reject, empty while he has not.
-	Default string  `json:"default,omitempty"`
-	State   string  `json:"state,omitempty"`
-	Drafts  []Draft `json:"drafts,omitempty"`
-	Picked  int     `json:"picked,omitempty"`
+	Default string `json:"default,omitempty"`
+	State   string `json:"state,omitempty"`
+	// Drafts is every draft the model wrote of the story, round after
+	// round, only ever added to, see stories.Draft.
+	Drafts []Draft `json:"drafts,omitempty"`
+	// Round is the round of drafts the story shows, Picked the draft of
+	// Drafts that goes into the brief, and Mine says Tim's own wording,
+	// HandEdit, goes in instead. All three are Tim's, see review.
+	Round  int  `json:"round,omitempty"`
+	Picked int  `json:"picked,omitempty"`
+	Mine   bool `json:"mine,omitempty"`
 	// HandEdit is the draft as Tim typed it, which the model never
 	// overwrites.
 	HandEdit *Draft `json:"hand_edit,omitempty"`
@@ -129,8 +141,15 @@ type Brief struct {
 	ID      string    `json:"id"`
 	Window  Window    `json:"window"`
 	SendAt  time.Time `json:"send_at,omitzero"`
-	Title   string    `json:"title,omitempty"`
-	Opening string    `json:"opening,omitempty"`
+	// Title is the title as Tim typed it, empty for the one the brief
+	// gives itself, see brief.Title.
+	Title string `json:"title,omitempty"`
+	// Opening is the line on the day the model drafted, Opened what it
+	// was drafted from, see stories.Opened, and OpeningEdit the line as
+	// Tim typed it, which goes in instead.
+	Opening     string `json:"opening,omitempty"`
+	Opened      string `json:"opened,omitempty"`
+	OpeningEdit string `json:"opening_edit,omitempty"`
 	// Order is the stories in the brief, in order, by ID.
 	Order       []string     `json:"order"`
 	Items       []Item       `json:"items"`
@@ -139,13 +158,49 @@ type Brief struct {
 	// Voted is the pool the stories' votes were counted from, empty
 	// before the first vote, see stories.Pool.
 	Voted string `json:"voted,omitempty"`
-	// Post is Paragraph's ID of the post, and Step how far publishing got,
+	// Post is the ID of the brief's broadcast in the newsletter service,
+	// and Step how far publishing got, one of the Step constants,
 	// written before each call so a retry never sends twice. Link is the
-	// post once it is out.
-	Post string `json:"post,omitempty"`
-	Step string `json:"step,omitempty"`
-	Link string `json:"link,omitempty"`
-	Note string `json:"note,omitempty"`
+	// brief on the web once it is out, and Sent when it went or goes out.
+	Post string    `json:"post,omitempty"`
+	Step string    `json:"step,omitempty"`
+	Link string    `json:"link,omitempty"`
+	Sent time.Time `json:"sent,omitzero"`
+	// Checks is what the checks before publishing found, see brief.Check.
+	Checks []Check `json:"checks,omitempty"`
+	Note   string  `json:"note,omitempty"`
+}
+
+// How far publishing a brief got, Brief.Step. Each is written before the
+// call it names, so after a failure the app knows what it may have
+// done and asks the service before it tries again, see internal/publish.
+const (
+	// StepCreating is a draft being made in the service, whose ID may
+	// not have come back.
+	StepCreating = "creating"
+	// StepDraft is a draft in the service, Post, kept equal to the brief.
+	StepDraft = "draft"
+	// StepSending is a send or a schedule asked for, not known to be
+	// taken.
+	StepSending = "sending"
+	// StepScheduled is a brief that goes out at Sent, and StepSent one
+	// that went out.
+	StepScheduled = "scheduled"
+	StepSent      = "sent"
+)
+
+// Check is one check before publishing and what it found, see the spec's
+// Checks before publishing.
+type Check struct {
+	// Kind is backed, links, repeat, length or credits.
+	Kind string `json:"kind"`
+	// Story is the story it is about, empty for the whole brief.
+	Story string `json:"story,omitempty"`
+	// Says is what failed, in words, empty when it passed.
+	Says string `json:"says,omitempty"`
+	// Of is what it checked, so a check of something that changed since
+	// is made again.
+	Of string `json:"of"`
 }
 
 // fill gives every list a value, so the file says [] rather than null.
@@ -334,7 +389,7 @@ func (s *Store) keepIndex(b *Brief) {
 	for _, it := range b.Items {
 		x.items = append(x.items, itemRef{it.ID, it.Source, it.At})
 	}
-	if b.Link != "" {
+	if b.Out() {
 		inBrief := make(map[string]bool, len(b.Order))
 		for _, id := range b.Order {
 			inBrief[id] = true
@@ -351,9 +406,16 @@ func (s *Store) keepIndex(b *Brief) {
 	s.index[b.ID] = x
 }
 
-// Sent says the brief has started going out, or is out: from then on it
-// takes no more items.
-func (b *Brief) Sent() bool { return b.Step != "" || b.Post != "" || b.Link != "" }
+// Out says the brief has started going out, or is out: from then on it
+// takes no more items, and the next collection starts the next brief. A
+// draft in the service is not out.
+func (b *Brief) Out() bool {
+	switch b.Step {
+	case StepSending, StepScheduled, StepSent:
+		return true
+	}
+	return b.Link != ""
+}
 
 // FirstWindow is how far back the first brief there is reaches.
 const FirstWindow = 24 * time.Hour
@@ -374,7 +436,7 @@ func (s *Store) OpenBrief(now time.Time) (Brief, error) {
 		if err != nil {
 			return Brief{}, err
 		}
-		if !last.Sent() {
+		if !last.Out() {
 			return last, nil
 		}
 		if last.Window.To.Before(now) {
@@ -462,4 +524,28 @@ func (s *Store) SourceCounts(since time.Time) (map[int64]SourceCount, error) {
 		}
 	})
 	return counts, err
+}
+
+// Chosen is the wording of s that goes into the brief: Tim's own when he
+// chose it, else the draft picked, and false before the first draft.
+func (s *Story) Chosen() (Draft, bool) {
+	if s.Mine && s.HandEdit != nil {
+		return *s.HandEdit, true
+	}
+	if s.Picked >= 0 && s.Picked < len(s.Drafts) {
+		return s.Drafts[s.Picked], true
+	}
+	return Draft{}, false
+}
+
+// Shown is the drafts of s its pane shows as cards: those of Round, by
+// their place in Drafts.
+func (s *Story) Shown() []int {
+	var out []int
+	for i, d := range s.Drafts {
+		if d.Round == s.Round {
+			out = append(out, i)
+		}
+	}
+	return out
 }

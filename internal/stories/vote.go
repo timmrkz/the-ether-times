@@ -172,7 +172,7 @@ func Agree(briefs []store.Brief) Agreement {
 	var names []string
 	for i := len(briefs) - 1; i >= 0 && a.Briefs < AgreementBriefs; i-- {
 		b := briefs[i]
-		if b.Link == "" {
+		if !b.Out() {
 			continue
 		}
 		a.Briefs++

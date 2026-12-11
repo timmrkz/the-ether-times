@@ -26,6 +26,7 @@ const (
 	StageGroup    = "group"
 	StageJudge    = "judge"
 	StageSimulate = "simulate"
+	StageDraft    = "draft"
 )
 
 // Progress is how far the work after a collection has come: the stage,
@@ -45,6 +46,8 @@ type Result struct {
 	// made, and Unfit how many answers did not fit, twice.
 	Judged    int `json:"judged"`
 	Simulated int `json:"simulated"`
+	// Drafted is how many stories got their first drafts.
+	Drafted int `json:"drafted"`
 	Unfit     int `json:"unfit"`
 	// NoModel says no language model is there to ask: the items were
 	// grouped by what they share, and nothing was judged.
@@ -62,7 +65,7 @@ const Recent = 7
 const decisionBriefs = 14
 
 // Editor is the work after a collection on the open brief: group, judge,
-// simulate and vote, each step written before the next starts, so a quit
+// simulate and vote, and draft what the brief holds, each step written before the next starts, so a quit
 // or a crash loses nothing and a step can run again.
 type Editor struct {
 	Store *store.Store
@@ -83,6 +86,8 @@ func (e *Editor) seed() int64 {
 // settings are what the editor reads of Settings for one run.
 type settings struct {
 	brief       string
+	style       string
+	variants    int
 	sims        int
 	temperature float64
 	least, most int
@@ -92,10 +97,11 @@ type settings struct {
 func (e *Editor) settings() settings {
 	var s settings
 	e.Store.Read(func(d *store.Data) {
-		s = settings{brief: d.Text(store.EditorialBrief), sims: d.Int(SimulationsSetting), temperature: d.Float(store.Temperature),
+		s = settings{brief: d.Text(store.EditorialBrief), style: d.Text(store.HouseStyle), variants: d.Int(VariantsSetting), sims: d.Int(SimulationsSetting), temperature: d.Float(store.Temperature),
 			least: d.Int(StoryCountMin), most: d.Int(StoryCountMax), lenses: Lenses(d.Text(store.Lenses))}
 	})
 	s.sims = min(max(s.sims, 1), 32)
+	s.variants = DraftsWanted(s.variants)
 	s.most = max(s.most, 1)
 	s.least = min(max(s.least, 1), s.most)
 	if len(s.lenses) == 0 {
@@ -116,7 +122,7 @@ func Current(st *store.Store) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if !b.Sent() {
+		if !b.Out() {
 			return b.ID, nil
 		}
 		break
@@ -140,7 +146,7 @@ func briefsBefore(st *store.Store, id string, n int, sent bool) ([]store.Brief, 
 		if err != nil {
 			return nil, err
 		}
-		if !sent || b.Sent() {
+		if !sent || b.Out() {
 			out = append(out, b)
 		}
 	}
@@ -179,6 +185,9 @@ func (e *Editor) Run(ctx context.Context, told func(Progress)) (Result, error) {
 		return e.ended(ctx, r, err)
 	}
 	if err := e.simulate(ctx, id, set, &r, tell); err != nil {
+		return e.ended(ctx, r, err)
+	}
+	if err := e.draft(ctx, id, set, &r, tell); err != nil {
 		return e.ended(ctx, r, err)
 	}
 	return r, nil

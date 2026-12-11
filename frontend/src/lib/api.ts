@@ -119,7 +119,7 @@ export interface Budget {
 }
 
 // The five keys, see internal/keys.
-export type KeyKind = "x" | "exa" | "neynar" | "github" | "paragraph";
+export type KeyKind = "x" | "exa" | "neynar" | "github" | "kit";
 
 // One of the five keys, never with the key itself: only whether it is
 // there, in its file or the environment, see internal/keys.

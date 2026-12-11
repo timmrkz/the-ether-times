@@ -47,7 +47,7 @@ func TestTheSavedKeyComesBeforeTheEnvironment(t *testing.T) {
 	if bytes.Contains(log.Bytes(), []byte("saved-key")) || bytes.Contains(log.Bytes(), []byte("from-env")) {
 		t.Errorf("the log names a key:\n%s", log.String())
 	}
-	if _, err := k.Get(Paragraph); !errors.Is(err, ErrNoKey) {
+	if _, err := k.Get(Kit); !errors.Is(err, ErrNoKey) {
 		t.Errorf("a key never saved gave %v", err)
 	}
 }
