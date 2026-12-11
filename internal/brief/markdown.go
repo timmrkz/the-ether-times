@@ -109,7 +109,11 @@ func HTML(md string) string {
 		case strings.HasPrefix(block, "## "):
 			out.WriteString(`<h2 style="` + smallStyle + `font-weight:400;margin:0;padding-bottom:14px;border-bottom:1px solid #e3e3df">` + inline(oneBlock(block[3:])) + "</h2>\n")
 		case strings.HasPrefix(block, "**") && strings.HasSuffix(block, "**") && !strings.HasSuffix(block, `\**`) && len(block) > 4 && !strings.Contains(block[2:len(block)-2], "**"):
-			out.WriteString(`<h3 style="` + headStyle + `font-size:20px;line-height:1.3;margin:26px 0 6px">` + inlineLinked(oneBlock(block[2:len(block)-2]), headLink) + "</h3>\n")
+			over := "26px" // apart from the story before, and from the heading
+			if out.Len() == 0 {
+				over = "0" // the email starts here, with no room over it
+			}
+			out.WriteString(`<h3 style="` + headStyle + `font-size:20px;line-height:1.3;margin:` + over + ` 0 6px">` + inlineLinked(oneBlock(block[2:len(block)-2]), headLink) + "</h3>\n")
 		case foot:
 			out.WriteString(`<p style="` + smallStyle + `margin:0">` + inlineLinked(oneBlock(block), footLink) + "</p>\n")
 		default:

@@ -134,10 +134,18 @@ func TestTheEmailStartsWithItsHeadingInOneColumn(t *testing.T) {
 	if !strings.HasPrefix(mail, `<table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;margin:0 auto"><tr><td>`+"\n<h3") || !strings.HasSuffix(mail, "</p>\n</td></tr></table>\n") {
 		t.Errorf("the email does not start with the lead story in one column:\n%s", mail)
 	}
+	// Nothing stands over the lead story then, so no room either, as Tim
+	// saw in the preview: the stories after it keep theirs.
+	if !strings.Contains(mail, "<tr><td>\n<h3 style=\""+headStyle+"font-size:20px;line-height:1.3;margin:0 0 6px\">") || strings.Count(mail, "margin:26px 0 6px") != strings.Count(mail, "<h3")-1 {
+		t.Errorf("the lead story has room over it, or the later stories none:\n%s", mail)
+	}
 	is := issue()
 	is.Masthead = "{weekday}'s brief"
 	if !strings.Contains(Email(Of(&b, is)), `<tr><td>`+"\n<h1") {
 		t.Error("with a heading the email does not start with it")
+	}
+	if headed := Email(Of(&b, is)); strings.Count(headed, "margin:26px 0 6px") != strings.Count(headed, "<h3") {
+		t.Errorf("under a heading the lead story has no room over it:\n%s", headed)
 	}
 	b.Order = nil
 	if got := Of(&b, issue()).Title; got != "Friday's brief · No. 12 · 11 December" {
