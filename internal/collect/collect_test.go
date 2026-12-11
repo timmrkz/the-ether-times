@@ -618,15 +618,11 @@ func TestNoTokenIsWrittenAnywhere(t *testing.T) {
 	}
 }
 
-// The app collects as it starts only when the last collection is an hour
-// old, so a restart a minute later costs nothing. How the last one ended
-// is kept, stopped or not, for after the restart.
-func TestTheAppCollectsAtStartOnlyAnHourAfterTheLast(t *testing.T) {
-	st, c := open(t)
+// How the last collection ended is kept, for Collect to say after the
+// app starts again.
+func TestTheLastCollectionIsKept(t *testing.T) {
+	st, _ := open(t)
 	add(t, st, store.KindFeed, "blog")
-	if !DueAtStart(st, c.now()) {
-		t.Fatal("before the first collection, starting does not collect")
-	}
 	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: &twoPosts{}}}}
 	if _, err := col.Collect(context.Background(), nil); err != nil {
 		t.Fatal(err)
@@ -635,13 +631,5 @@ func TestTheAppCollectsAtStartOnlyAnHourAfterTheLast(t *testing.T) {
 	st.Read(func(d *store.Data) { last = d.Collected })
 	if last == nil || !last.At.Equal(start) || last.Sources != 1 || last.Found != 2 || last.Stopped {
 		t.Fatalf("the last collection is kept as %+v", last)
-	}
-	for _, step := range []struct {
-		after time.Duration
-		due   bool
-	}{{time.Minute, false}, {StartGap - time.Second, false}, {StartGap, true}, {26 * time.Hour, true}} {
-		if got := DueAtStart(st, start.Add(step.after)); got != step.due {
-			t.Errorf("%s after the last collection, starting collects %v, want %v", step.after, got, step.due)
-		}
 	}
 }

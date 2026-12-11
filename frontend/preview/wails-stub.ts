@@ -428,7 +428,14 @@ function stubCards(s: StubStory) {
 }
 // The brief's subject as Tim typed it, its note, and how far publishing
 // got.
-const stubBrief = { title: "", note: "", step: "", link: "", tests: 0 };
+const stubBrief = {
+  title: "",
+  note: "",
+  step: location.search.includes("sent") ? "sent" : "",
+  link: location.search.includes("sent") ? "https://example.kit.com/posts/the-ether-times-12" : "",
+  tests: 0,
+  sentAt: location.search.includes("sent") ? new Date(Date.now() - 3600_000).toISOString() : "",
+};
 const previewListeners = new Set<(ev: unknown) => void>();
 function stubPreview() {
   const t = todayNow();
@@ -454,11 +461,32 @@ function stubPreview() {
     version: `${title.length}.${html.length}.${[...title, ...html].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 0)}`,
     // The same email dated today, as the app gives it for Send now.
     version_now: `now.${title.length}.${html.length}`,
+    title_now: stubBrief.title || own.replace("10 December", "11 December"),
     stories: rows.length,
     seconds: t.seconds,
     cap: t.cap,
-    findings: location.search.includes("failing") ? [{ kind: "links", story: rows[0]?.id, headline: rows[0]?.headline, says: "https://example.org/gone answers 404 Not Found" }] : [],
-    send_at: new Date(Date.now() + 3 * 3600_000).toISOString(),
+    findings: location.search.includes("manyfailing")
+      ? [
+          // Shaped as internal/brief's Findings makes them: the brief's
+          // own length first, with no story, then each story's.
+          { kind: "length", says: "9 stories, Settings asks for 4 to 8" },
+          { kind: "length", says: "130 seconds to read, Settings allows 90" },
+          ...rows.flatMap((r, i) => [
+            {
+              kind: "links",
+              story: r.id,
+              headline: i === 0 ? "Execution clients ship the fork's date after weeks of calls between every team" : r.headline,
+              says: "@ethereum: it answers 404 Not Found. ethresear.ch: it answers 500 Internal Server Error",
+            },
+            ...(i % 2 ? [{ kind: "drafts", story: r.id, headline: r.headline, says: "" }] : []),
+          ]),
+        ]
+      : location.search.includes("failing")
+        ? [{ kind: "links", story: rows[0]?.id, headline: rows[0]?.headline, says: "https://example.org/gone answers 404 Not Found" }]
+        : [],
+    // ?monday sends three days on, as a brief made after Friday's send
+    // time does.
+    send_at: new Date(Date.now() + (location.search.includes("monday") ? 72 : 3) * 3600_000).toISOString(),
     step: stubBrief.step,
     link: stubBrief.link,
   };
@@ -475,14 +503,17 @@ function todayNow() {
     undecided: rows.filter((r) => r.group === "undecided").sort((a, b) => stubById(b.id).votes - stubById(a.id).votes),
     // Rejected by hand on top, the latest first, as review.Today lists them.
     left_out: rows.filter((r) => r.group === "left out").sort((a, b) => (stubRejectedAt.get(b.id) ?? 0) - (stubRejectedAt.get(a.id) ?? 0)),
-    undo: stubDone.length > 0,
-    redo: stubUndone.length > 0,
     voted: "stub",
     seconds: stubInOrder().reduce((n, id) => n + stubRow(stubById(id)).seconds, 0),
     cap: 90,
     step: stubBrief.step,
     link: stubBrief.link,
-    went: "",
+    // Sent, or on its way, the brief stays on Today, read only, as
+    // review.Today says it. ?sent opens on a brief that went out.
+    went: stubBrief.step === "sending" || stubBrief.step === "scheduled" || stubBrief.step === "sent" ? "2026-12-10" : "",
+    sent_at: stubBrief.sentAt,
+    undo: stubDone.length > 0 && !stubBrief.step.match(/^(sending|scheduled|sent)$/),
+    redo: stubUndone.length > 0 && !stubBrief.step.match(/^(sending|scheduled|sent)$/),
   };
 }
 function stubAct(change: () => void) {
@@ -709,6 +740,7 @@ const Answers = {
         if (args[1] !== (args[0] ? stubPreview().version : stubPreview().version_now)) throw new Error("the brief changed since you looked at it, as the work after a collection went on. Look at it again in Preview, then publish");
         (window as any).__published = args[0];
         stubBrief.step = args[0] ? "scheduled" : "sent";
+        stubBrief.sentAt = args[0] || new Date().toISOString();
         stubBrief.link = "https://example.kit.com/posts/the-ether-times-12";
         return stubPreview();
       case "Briefs":

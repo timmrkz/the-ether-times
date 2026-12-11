@@ -1,8 +1,9 @@
 // The walk of the brief against the real Go side, through the bridge in
 // cmd/ethertimes-app/bridge_test.go, with Kit stood in for: a collection
 // drafts the brief, P shows the email with its checks, the title is typed
-// into, Send a test sends to the test tag only, and Publish asks first,
-// sends once and is never offered again. Briefs then lists the brief with
+// into, the split button sends a test to the test tag only, and with
+// Publish picked on its arrow it asks first, sends once and is never
+// offered again. Briefs then lists the brief with
 // its link and takes a note on it. See The walks in docs/TESTING.md.
 //
 //   node preview/walks/brief.mjs http://127.0.0.1:PORT
@@ -118,9 +119,31 @@ try {
   await until(() => window.__calls.filter((c) => c.name === "Retitle").at(-1)?.args?.[0] === "A title of my own");
   await settled();
 
-  say("Send a test sends the brief to the test tag only, and the pane says so");
-  await page.locator(".pane button", { hasText: "Send a test" }).click();
+  say("Publish is one split button, Send a test at first: it sends to the test tag only, at once, and the bar and the pane say so");
+  expect(
+    await page.evaluate(() => {
+      const split = document.querySelector(".today .bar .split");
+      const [main, arrow] = split ? [...split.children] : [];
+      const a = main?.getBoundingClientRect();
+      const b = arrow?.getBoundingClientRect();
+      return main?.textContent.trim() === "Send a test" && arrow?.getAttribute("aria-label") === "What the button does" && !!a && !!b && Math.abs(a.right - b.left) <= 1 && a.height === b.height;
+    }),
+    "Publish is not one split button saying Send a test at first",
+  );
+  await page.locator(".today .bar button", { hasText: "Send a test" }).click();
   await until(() => document.querySelector(".pane .status")?.textContent.includes("Test sent at"));
+  await until(() => /^Test sent at \d\d:\d\d$/.test(document.querySelector(".today .bar .went")?.textContent.trim() ?? ""));
+  expect(!(await page.evaluate(() => !!document.querySelector("dialog"))), "a test asked first");
+  expect(!(await page.evaluate(() => window.__calls.some((c) => c.name === "Publish"))), "a test published");
+
+  say("Publish is picked on the arrow, and kept: the app opened again still publishes");
+  await page.locator('.today .bar [aria-label="What the button does"]').click();
+  await page.locator('[role="option"]', { hasText: "Publish" }).click();
+  await until(() => [...document.querySelectorAll(".today .bar button")].some((b) => b.textContent.trim() === "Publish"));
+  expect(
+    await page.evaluate(() => localStorage.getItem("send-to") === "all"),
+    "the pick of Publish is not kept",
+  );
 
   say("Publish asks first, Cancel sends nothing, and Send now sends it once");
   await page.locator(".today .bar button", { hasText: "Publish" }).click();
@@ -130,9 +153,33 @@ try {
     "the box does not start on Cancel",
   );
   expect(
-    await page.evaluate(() => document.querySelector("dialog")?.textContent.includes("A check fails:")),
-    "the box does not name the check that fails",
+    await page.evaluate(() => /A check fails:|Checks that fail:/.test(document.querySelector("dialog")?.textContent ?? "")),
+    "the box does not name the checks that fail",
   );
+  say("Every button of the box stands inside it, clear of its edge");
+  expect(
+    await page.evaluate(() => {
+      const dialog = document.querySelector("dialog");
+      const box = dialog?.getBoundingClientRect();
+      const pad = dialog ? parseFloat(getComputedStyle(dialog).paddingRight) : 0;
+      const buttons = [...(dialog?.querySelectorAll("button") ?? [])].map((b) => b.getBoundingClientRect());
+      return !!box && buttons.length > 1 && buttons.every((b) => b.left >= box.left + pad - 0.5 && b.right <= box.right - pad + 0.5);
+    }),
+    "a button of the box runs into or past its edge",
+  );
+  say("The box fits a short window, what it says scrolls and its buttons stay in sight");
+  await page.setViewportSize({ width: 1000, height: 200 });
+  expect(
+    await page.evaluate(() => {
+      const dialog = document.querySelector("dialog");
+      const last = [...(dialog?.querySelectorAll("button") ?? [])].at(-1)?.getBoundingClientRect();
+      const box = dialog?.getBoundingClientRect();
+      const body = dialog?.querySelector(".body");
+      return !!last && !!box && !!body && box.top >= 0 && box.bottom <= innerHeight && last.bottom <= box.bottom && body.scrollHeight > body.clientHeight;
+    }),
+    "the box or its buttons run out of a short window, or what it says does not scroll",
+  );
+  await page.setViewportSize({ width: 1280, height: 800 });
   await press("Enter");
   await until(() => !document.querySelector("dialog"));
   expect(!(await page.evaluate(() => window.__calls.some((c) => c.name === "Publish"))), "Cancel published");
@@ -160,11 +207,49 @@ try {
   await page.locator(".today .bar button", { hasText: "Publish" }).click();
   await until(() => document.querySelector("dialog")?.open);
   await page.locator("dialog button", { hasText: "Send now" }).click();
-  await until(() => document.querySelector(".today")?.textContent.includes("The brief went out"));
-  await until(() => document.querySelector(".today .bar button.primary")?.textContent.trim() === "Sent");
-  expect(await page.evaluate(() => document.querySelector(".today .bar button.primary")?.disabled), "Publish is offered again");
   const published = await page.evaluate(() => window.__calls.filter((c) => c.name === "Publish" && !c.failed).length);
   expect(published === 1, `Publish went through ${published} times`);
+
+  say("Sent, the brief stays on Today, read only: its stories, its wording and On the web, and no act");
+  await until(() => [...document.querySelectorAll(".today .bar button")].some((b) => b.textContent.trim() === "On the web"));
+  expect(
+    !(await page.evaluate(() => [...document.querySelectorAll(".today .bar button")].some((b) => b.textContent.trim() === "Publish" && !b.disabled))),
+    "Publish is offered again",
+  );
+  expect(
+    await page.evaluate(() => /^Sent today at \d\d:\d\d$/.test(document.querySelector(".today .bar .split > button")?.textContent?.trim() ?? "")),
+    "the bar does not say Sent and its time",
+  );
+  await until(() => document.querySelectorAll(".rows .row").length > 0);
+  await page.locator(".rows .row").first().click();
+  await until(() => !!document.querySelector(".pane .headline"));
+  expect(
+    await page.evaluate(() => ![...document.querySelectorAll(".pane .head button")].some((b) => /Reject|Draft|Done/.test(b.textContent ?? ""))),
+    "the pane of a sent story offers an act",
+  );
+  expect(!(await page.evaluate(() => !!document.querySelector(".pane textarea"))), "the pane of a sent story takes a note");
+  const acts = await page.evaluate(() => window.__calls.length);
+  await press(" ");
+  await press("x");
+  await press("z");
+  const after = await page.evaluate((n) => window.__calls.slice(n).map((c) => c.name), acts);
+  expect(!after.some((n) => /^(Accept|Reject|Reopen|TakeIn|UndoAct)$/.test(n)), `keys acted on a sent brief: ${after.join(", ")}`);
+
+  say("With Send a test picked again, the email that went out is sent to the test tag, again and again");
+  await press("p");
+  await until(() => document.querySelector(".pane .status")?.textContent.startsWith("The email that went out"));
+  await page.locator('.today .bar [aria-label="What the button does"]').click();
+  await page.locator('[role="option"]', { hasText: "Send a test" }).click();
+  const tests = await page.evaluate(() => window.__calls.filter((c) => c.name === "TestEmail" && !c.failed).length);
+  for (const n of [1, 2]) {
+    await page.locator(".today .bar button", { hasText: "Send a test" }).click();
+    await until((n) => window.__calls.filter((c) => c.name === "TestEmail" && !c.failed).length === n, tests + n);
+  }
+  expect(
+    await page.evaluate(() => window.__calls.filter((c) => c.name === "Publish" && !c.failed).length === 1),
+    "a test of the sent brief published it",
+  );
+  await press("p");
 
   say("Briefs lists the brief with its link and its stories, and keeps a note on it");
   await page.mouse.move(4, 120);

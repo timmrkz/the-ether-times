@@ -268,7 +268,7 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd) {
 		end.Error = "The stories could not be judged. " + err.Error()
 	}
 	theLog.line(zerolog.InfoLevel, "stories").Int("stories", res.Stories).Int("judged", res.Judged).
-		Int("simulated", res.Simulated).Int("unfit", res.Unfit).Bool("no_model", res.NoModel).Bool("stopped", res.Stopped).
+		Int("simulated", res.Simulated).Int("drafted", res.Drafted).Int("drafts", res.Drafts).Int("unfit", res.Unfit).Bool("no_model", res.NoModel).Bool("stopped", res.Stopped).
 		Int64("ms", time.Since(started).Milliseconds()).Msg("the work on the stories ended")
 }
 
@@ -296,28 +296,21 @@ func logRead(o collect.Outcome) {
 }
 
 // atStart is the collection as the app starts: how the last one ended,
-// kept from before the restart, and a new one only when the last is an
-// hour old, so starting the app again and again costs nothing.
+// kept from before the restart, and nothing more. The app collects,
+// groups, judges, simulates and drafts only when Collect is pressed, or
+// for a story an act took in, never by itself as it starts: Tim wants
+// to know what runs and what it costs, and to send the log of a
+// collection he started, 11 December 2026. A collection stopped
+// halfway says Continue on Collect, see start.
 func (c *collecting) atStart(st *istore.Store) {
-	now := st.Now()
 	var last *istore.CollectionEnd
 	st.Read(func(d *istore.Data) { last = d.Collected })
-	if last != nil {
-		c.mu.Lock()
-		c.state.Last = &CollectionEnd{At: last.At, Sources: last.Sources, Found: last.Found, Failed: last.Failed, Stopped: last.Stopped}
-		c.mu.Unlock()
-	}
-	if !collect.DueAtStart(st, now) {
-		theLog.line(zerolog.InfoLevel, "collect").Time("last", last.At).
-			Msg("no collection at start, the last one was less than an hour ago")
-		// What the last run left undone, judging or the simulations, is
-		// carried on.
-		if c.editor != nil {
-			c.begin(false)
-		}
+	if last == nil {
 		return
 	}
-	c.start()
+	c.mu.Lock()
+	c.state.Last = &CollectionEnd{At: last.At, Sources: last.Sources, Found: last.Found, Failed: last.Failed, Stopped: last.Stopped}
+	c.mu.Unlock()
 }
 
 // stop asks the running collection to stop: what is being read is

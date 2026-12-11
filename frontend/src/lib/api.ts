@@ -787,9 +787,11 @@ export interface Today {
   // How far publishing got, see Step, and the brief on the web once out.
   step: Step;
   link: string;
-  // The brief that went out last, while there is no brief to work on
-  // yet, with its step and link above.
+  // The brief shown when it went out, or is on its way: Today shows it
+  // read only until the next collection opens the next brief.
   went: string;
+  // When it went out, or goes out when it is scheduled.
+  sent_at?: string;
 }
 
 // How far publishing a brief got: nothing yet, a draft being made in
@@ -871,8 +873,10 @@ export interface Preview {
   findings: Finding[];
   // Names what the preview shows: Publish sends only that.
   version: string;
-  // The same email sent now, dated today: Send now sends only that.
+  // The same email sent now, dated today: Send now sends only that,
+  // under the subject title_now.
   version_now: string;
+  title_now: string;
   // When it goes out by Settings, or when it was sent or scheduled.
   send_at: string;
   step: Step;

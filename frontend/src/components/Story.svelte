@@ -42,6 +42,11 @@
   const inBrief = $derived(row?.group === "brief");
   const cards = $derived(story?.cards ?? []);
   const redrafting = $derived(today.redrafting.includes(id));
+  // A brief that went out stays on Today, read only, as Tim chose on 11
+  // December 2026: the pane shows the wording that went out, and offers
+  // no act, no other draft and no note to write.
+  const sent = $derived(today.sent);
+  const went = $derived(cards.find((c) => c.picked) ?? null);
 
   // The posts and pages the story was built from, each named by its
   // source, and by its author too where one source gave two. The first
@@ -85,7 +90,7 @@
 
 <div class="head">
   <span class="status">{story?.status ?? row?.status ?? ""}</span>
-  {#if row}
+  {#if row && !sent}
     <button
       class:on={row.rejected}
       aria-pressed={row.rejected}
@@ -119,7 +124,7 @@
 <div class="body">
   {#if items.length > 0}
     <p class="sources" bind:this={line}>
-      {#if items.length > 1}
+      {#if items.length > 1 && !sent}
         <span class="main">
           <Pick
             label="The source the headline links to"
@@ -133,14 +138,19 @@
           />
         </span>
       {/if}
-      {#each items.length > 1 ? items.slice(1) : items as it (it.n)}<button
+      {#each items.length > 1 && !sent ? items.slice(1) : items as it (it.n)}<button
           class="link"
           title={`${it.title}. Opens in the browser`}
           onclick={() => openItem(it.n)}>{it.name}</button
         >{/each}
     </p>
   {/if}
-  {#if story && cards.length > 0}
+  {#if sent && went}
+    <h2 class="headline">
+      <button class="link" title="Open its source in the browser" onclick={() => openItem(0)}>{went.headline}</button>
+    </h2>
+    <p class="blurb">{went.blurb}</p>
+  {:else if story && cards.length > 0 && !sent}
     <Drafts bind:this={drafts} {id} {cards} />
   {:else if items.length > 0}
     <h2 class="headline">
@@ -149,7 +159,7 @@
   {:else}
     <h2 class="headline">{story?.headline ?? row?.headline ?? ""}</h2>
   {/if}
-  {#if story && story.checks.length > 0}
+  {#if story && story.checks.length > 0 && !sent}
     <!-- The checks of a story in the brief, where the story is: what is
          wrong in red, a check still running in the muted ink. -->
     <ul class="checks" aria-label="Checks">
@@ -158,14 +168,20 @@
       {/each}
     </ul>
   {/if}
-  <Note
-    bind:this={note}
-    value={story ? story.note : null}
-    placeholder="Note. Say or type why, or what to change: Draft uses it, and the judge learns from it"
-    save={(text) => api.note(id, text)}
-    done={() => api.noteDone(id)}
-    {track}
-  />
+  {#if sent}
+    {#if story?.note}
+      <p class="note">{story.note}</p>
+    {/if}
+  {:else}
+    <Note
+      bind:this={note}
+      value={story ? story.note : null}
+      placeholder="Note. Say or type why, or what to change: Draft uses it, and the judge learns from it"
+      save={(text) => api.note(id, text)}
+      done={() => api.noteDone(id)}
+      {track}
+    />
+  {/if}
   {#if story && story.earlier.length > 0}
     <section class="earlier" aria-label="Looking back">
       <h3 class="area">Looking back</h3>
@@ -256,6 +272,21 @@
 
   /* The sources in one line, a dot between two, like the links under a
      story in the email. */
+  /* The blurb that went out, under its headline, and the note on the
+     story as it was left, both only read. */
+  .blurb,
+  .note {
+    margin: 0;
+    font-size: var(--size-m);
+    line-height: 19px;
+    overflow-wrap: anywhere;
+  }
+
+  .note {
+    color: var(--muted);
+    white-space: pre-wrap;
+  }
+
   .sources {
     margin: 0;
     min-height: var(--control-h);

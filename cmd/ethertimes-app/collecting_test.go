@@ -253,37 +253,31 @@ func TestTheLogSaysHowEachSourceWent(t *testing.T) {
 	}
 }
 
-// Started again within the hour, the app does not collect, and Collect
-// still says how the last collection ended. Started an hour after it,
-// the app collects. The source is held until the test has seen the
-// collection running: let go at once, the collection could end before
-// the test asked, which failed in CI on 11 December 2026.
-func TestTheAppCollectsAtStartOnlyAnHourAfterTheLast(t *testing.T) {
+// The app starts without collecting and without any work on the
+// stories, however old the last collection, and Collect says how that
+// one ended. A collection, and what it costs, comes only from Collect,
+// as Tim asked on 11 December 2026.
+func TestTheAppStartsWithoutCollecting(t *testing.T) {
 	h := held{asked: make(chan struct{}, 1), let: make(chan struct{})}
-	s, _, _, idle := collectingWith(t, h)
-	recently := func(ago time.Duration) {
-		t.Helper()
-		err := s.store.data.Update(func(d *istore.Data) error {
+	s, _, _, _ := collectingWith(t, h)
+	s.askModel = standInModel
+	s.collecting.editor = s.editor
+	for _, ago := range []time.Duration{time.Minute, 48 * time.Hour} {
+		if err := s.store.data.Update(func(d *istore.Data) error {
 			d.Collected = &istore.CollectionEnd{At: s.store.data.Now().Add(-ago), Sources: 1, Found: 5, Failed: 1}
 			return nil
-		})
-		if err != nil {
+		}); err != nil {
 			t.Fatal(err)
 		}
+		s.collecting.atStart(s.store.data)
+		if got := s.Collection(); got.Running || got.Last == nil || got.Last.Found != 5 || got.Last.Failed != 1 {
+			t.Fatalf("started %v after a collection, it says %+v, last %+v", ago, got, got.Last)
+		}
 	}
-	recently(time.Minute)
-	s.collecting.atStart(s.store.data)
-	if got := s.Collection(); got.Running || got.Last == nil || got.Last.Found != 5 || got.Last.Failed != 1 {
-		t.Fatalf("started a minute after a collection, it says %+v, last %+v", got, got.Last)
-	}
-	recently(2 * time.Hour)
-	s.collecting.atStart(s.store.data)
-	if got := s.Collection(); !got.Running {
-		t.Fatalf("started two hours after a collection, it says %+v", got)
+	select {
+	case <-h.asked:
+		t.Fatal("a source was read as the app started")
+	default:
 	}
 	close(h.let)
-	ended(t, s, idle)
-	if got := s.Collection(); got.Last == nil || got.Last.Found != 1 {
-		t.Fatalf("the collection at start ended as %+v", got.Last)
-	}
 }

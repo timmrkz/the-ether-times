@@ -29,24 +29,24 @@ import (
 // PickDraft puts the draft n of a story into the brief, -1 for Tim's own
 // wording.
 func (s *EtherTimes) PickDraft(id string, n int) (review.Today, error) {
-	return s.acted(s.review.Pick(s.current(), id, n))
+	return s.acted(s.review.Pick(s.shown(), id, n))
 }
 
 // NextDraft puts the next draft of a story into the brief, as V does.
 func (s *EtherTimes) NextDraft(id string) (review.Today, error) {
-	return s.acted(s.review.Next(s.current(), id))
+	return s.acted(s.review.Next(s.shown(), id))
 }
 
 // EditDraft keeps Tim's own wording of a story as it is typed.
 func (s *EtherTimes) EditDraft(id, headline, blurb string) error {
-	return s.review.Edit(s.current(), id, headline, blurb)
+	return s.review.Edit(s.shown(), id, headline, blurb)
 }
 
 // EditDone logs what was typed into a story, or into the brief's title
 // and opening line for "", once the field is left, and tells the window
 // Today, which has an act more to undo.
 func (s *EtherTimes) EditDone(id string) error {
-	if err := s.review.EditDone(s.current(), id); err != nil {
+	if err := s.review.EditDone(s.shown(), id); err != nil {
 		return err
 	}
 	s.storiesChanged()
@@ -57,7 +57,7 @@ func (s *EtherTimes) EditDone(id string) error {
 // asked with asked, and shows it, his act, which Z takes back. It takes
 // the model's time, and the button says so meanwhile.
 func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
-	brief := s.current()
+	brief := s.shown()
 	if brief == "" {
 		return review.Today{}, errors.New("there is no brief yet")
 	}
@@ -76,7 +76,7 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 // Retitle keeps the brief's title, the email's subject, as Tim types
 // it, "" for the brief's own.
 func (s *EtherTimes) Retitle(title string) error {
-	return s.review.Retitle(s.current(), title)
+	return s.review.Retitle(s.shown(), title)
 }
 
 // afterAct drafts what an act took into the brief, by running the work
@@ -101,7 +101,7 @@ func (s *EtherTimes) afterAct(t review.Today) {
 // Preview is the brief as Preview shows it, the email itself, and starts
 // the checks that ask the web on what changed since they last ran. Each finding tells the window the preview again.
 func (s *EtherTimes) Preview() (review.Preview, error) {
-	id := s.current()
+	id := s.shown()
 	if id == "" {
 		return review.Preview{}, errors.New("there is no brief yet")
 	}
@@ -117,7 +117,7 @@ func (s *EtherTimes) Preview() (review.Preview, error) {
 // browser, the preview staying as it is, when the email links to it,
 // see review.EmailLink.
 func (s *EtherTimes) OpenLink(link string) error {
-	u, err := s.review.EmailLink(s.current(), link)
+	u, err := s.review.EmailLink(s.shown(), link)
 	if err != nil {
 		return err
 	}
@@ -161,7 +161,8 @@ func (c *checking) run(s *EtherTimes, id string) {
 // check runs the checks of the brief id that ask the model and the web.
 func (s *EtherTimes) check(id string) {
 	b, err := s.store.data.Brief(id)
-	if err != nil {
+	// A brief that went out is checked no more.
+	if err != nil || b.Out() {
 		return
 	}
 	is, err := brief.IssueOf(s.store.data, &b)
@@ -220,9 +221,10 @@ func (s *EtherTimes) sent(id, what string, fn func(ctx context.Context) error) (
 	return s.review.Preview(id)
 }
 
-// TestEmail sends the brief as it is now to the test tag in Kit only.
+// TestEmail sends the brief as it is now to the test tag in Kit only,
+// and a brief that went out as it went, as often as Tim likes.
 func (s *EtherTimes) TestEmail() (review.Preview, error) {
-	id := s.current()
+	id := s.shown()
 	if id == "" {
 		return review.Preview{}, errors.New("there is no brief yet")
 	}
@@ -240,7 +242,8 @@ func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 	}
 	id := s.current()
 	if id == "" {
-		if t, err := s.review.Today(""); err == nil && t.Went != "" {
+		// A brief shown and none to work on: the one shown went out.
+		if s.shown() != "" {
 			return review.Preview{}, publish.ErrOut
 		}
 		return review.Preview{}, errors.New("there is no brief yet")

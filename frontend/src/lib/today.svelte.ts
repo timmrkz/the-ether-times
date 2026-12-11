@@ -45,6 +45,14 @@ class TodayState {
     this.load();
   }
 
+  // sent says Today shows a brief that went out, or is on its way: it
+  // is only read, and every act below does nothing, see review.Today's
+  // Went. The Go side refuses them too, since it acts on no brief that
+  // went out.
+  get sent(): boolean {
+    return !!this.now?.went;
+  }
+
   load() {
     const ticket = ++this.asked;
     api
@@ -99,7 +107,7 @@ class TodayState {
   // goes on to the story that took its place, so the next is a key away.
   async act(what: Act, id: string) {
     const before = this.now;
-    if (!before || !rowOf(before, id)) return;
+    if (!before || !rowOf(before, id) || this.sent) return;
     try {
       await this.notes;
       const t = await (what === "up" || what === "down" ? api.move(id, what === "up" ? -1 : 1) : api[what](id));
@@ -113,6 +121,7 @@ class TodayState {
 
   // setMain chooses the item a story's headline links to.
   async setMain(id: string, item: string) {
+    if (this.sent) return;
     try {
       await this.notes;
       this.take(await api.setMain(id, item));
@@ -124,6 +133,7 @@ class TodayState {
   // place puts a story of the brief before another, or last for "",
   // where a drag let go of it.
   async place(id: string, before: string) {
+    if (this.sent) return;
     try {
       await this.notes;
       this.take(await api.place(id, before));
@@ -135,7 +145,7 @@ class TodayState {
   // undo takes back the last act, and redo does the last one undone
   // again.
   async step(how: "undo" | "redo") {
-    if (!this.now?.[how]) return;
+    if (!this.now?.[how] || this.sent) return;
     try {
       await this.notes;
       this.take(await (how === "undo" ? api.undoAct() : api.redoAct()));
@@ -147,6 +157,7 @@ class TodayState {
   // pick puts a draft of a story into the brief, -1 for Tim's own
   // wording, and next the next draft, as V does.
   async pick(id: string, n: number | "next") {
+    if (this.sent) return;
     try {
       await this.notes;
       this.take(await (n === "next" ? api.nextDraft(id) : api.pickDraft(id, n)));
@@ -158,7 +169,7 @@ class TodayState {
   // redraft asks the model for new drafts of a story, as asked, which
   // takes the model's time. Its Redraft says so meanwhile.
   async redraft(id: string, asked: string) {
-    if (this.redrafting.includes(id)) return;
+    if (this.redrafting.includes(id) || this.sent) return;
     this.redrafting = [...this.redrafting, id];
     try {
       await this.notes;

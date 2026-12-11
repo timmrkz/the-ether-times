@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -142,11 +143,14 @@ func (c *Checker) Run(ctx context.Context, id string, is Issue, told func()) err
 			return ctx.Err()
 		}
 		check := store.Check{Kind: f.Kind, Story: f.Story, Says: says, Of: of(f.Kind, e)}
-		if err := c.Store.UpdateBrief(id, func(b *store.Brief) error {
+		if err := c.Store.UpdateOpen(id, func(b *store.Brief) error {
 			b.Checks = slices.DeleteFunc(b.Checks, func(k store.Check) bool { return k.Kind == check.Kind && k.Story == check.Story })
 			b.Checks = append(b.Checks, check)
 			return nil
-		}); err != nil {
+		}); errors.Is(err, store.ErrOut) {
+			// Sent meanwhile: what went out is checked no more.
+			return nil
+		} else if err != nil {
 			return err
 		}
 		if told != nil {

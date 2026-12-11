@@ -476,11 +476,13 @@ messages, pull request text, code comments and chat replies.
   with the toast's words in it. A field that was typed wrong is still
   said at the field. Work called off by hand says Stopped with Continue,
   because what it did stays and can be carried on.
-- **What the app can do by itself, it does.** Opening the app is enough:
-  it collects as it starts, unless it collected within the hour, so a
-  restart costs nothing, and groups, judges and simulates in
-  the background after each collection. Nothing runs on a timer, on
-  wake or at login. A state every day passes through, like no brief
+- **What the app can do by itself, it does, once asked.** Collect on
+  Sources starts the chain: the collection, then grouping, judging,
+  simulating and drafting in the background. Opening the app starts
+  nothing, so a restart or an update costs nothing and runs nothing the
+  user did not ask for, and every collection in the log is one they
+  started, as they asked on 11 December 2026. Nothing runs on a timer,
+  on wake or at login. A state every day passes through, like no brief
   yet, is never reported as a failure.
 - **One space between two things.** Every gap on a screen is `--gap`
   from `frontend/src/app.css`: between the columns, between one row and
@@ -617,7 +619,8 @@ messages, pull request text, code comments and chat replies.
   stories, Brief, Undecided and Rejected, and the story chosen on
   the right, whose left edge is dragged to change its width. The list
   is laid out as People in Speaker Trail: the search, Preview and
-  Publish in a head level with the story's, the tabs in a row under
+  Publish, one split button whose arrow picks Send a test or Publish,
+  kept, in a head level with the story's, the tabs in a row under
   it, and the rows on the app's one card. No line under a head: what
   stands under it starts `--under-head` below, so the tabs and what
   heads the story pane start level, and so do the first row and the

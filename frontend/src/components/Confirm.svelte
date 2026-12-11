@@ -68,8 +68,16 @@
 </dialog>
 
 <style>
+  /* Never taller than the window: what it says scrolls, and the buttons
+     stay in sight under it. */
+  dialog[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
   dialog {
     width: min(440px, calc(100vw - 48px));
+    max-height: calc(100dvh - 2 * var(--edge));
     padding: 18px 20px 16px;
     border: 1px solid var(--btn-line);
     border-radius: var(--radius-m);
@@ -89,11 +97,23 @@
   }
 
   .body {
+    min-height: 0;
+    overflow-y: auto;
     color: var(--muted);
     margin-bottom: 16px;
   }
 
+  /* One space between the paragraphs and lists of what it says, the
+     space under the title too. */
+  .body > :global(* + *) {
+    margin-top: 8px;
+  }
+
+  /* A row of buttons longer than the box wraps, the last button stays
+     at the right edge, and no button ever runs past the box. */
   .buttons {
+    flex-wrap: wrap;
+    justify-content: flex-end;
     gap: 8px;
   }
 

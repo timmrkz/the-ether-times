@@ -3,6 +3,7 @@ package stories
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -223,6 +224,46 @@ func TestARedraftNeedsAModel(t *testing.T) {
 	st := openStore(t, time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC))
 	if _, err := (&Editor{Store: st}).Redraft(context.Background(), "2026-12-10", "x", ""); err != ErrNoModel {
 		t.Errorf("err %v", err)
+	}
+}
+
+// A redraft that comes back after the brief went out writes nothing into
+// it: the model is held while the brief is sent, and its round is
+// refused with store.ErrOut, as the review of 11 December 2026 found a
+// drafting running at the send could write into what went out.
+func TestARedraftAfterTheSendWritesNothing(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	st := openStore(t, now)
+	id := withItems(t, st, now, item("a", "https://a.example/1", "Picked", ""))
+	m := &model{
+		judge: func(string) string { return judgement("protocol", 4, false) },
+		picks: func(string, []string) []string { return []string{"Picked"} },
+	}
+	if _, err := (&Editor{Store: st, Model: m.ask}).Run(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := st.Brief(id)
+	story, drafts := b.Stories[0].ID, len(b.Stories[0].Drafts)
+	ask, asked, release := held(m, "draft")
+	done := make(chan error, 1)
+	go func() {
+		_, err := (&Editor{Store: st, Model: ask}).Redraft(context.Background(), id, story, "")
+		done <- err
+	}()
+	<-asked
+	if err := st.UpdateBrief(id, func(b *store.Brief) error {
+		b.Step = store.StepSent
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	if err := <-done; !errors.Is(err, store.ErrOut) {
+		t.Errorf("the redraft after the send answered %v, want store.ErrOut", err)
+	}
+	if b, _ = st.Brief(id); len(b.Stories[0].Drafts) != drafts {
+		t.Errorf("the sent story went from %d drafts to %d", drafts, len(b.Stories[0].Drafts))
 	}
 }
 

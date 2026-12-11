@@ -1,8 +1,10 @@
 package review
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"ethertimes/internal/store"
 )
@@ -230,5 +232,61 @@ func TestOnlyTheEmailsOwnLinksOpen(t *testing.T) {
 		if _, err := r.EmailLink(brief, other); err == nil {
 			t.Errorf("%q would open", other)
 		}
+	}
+}
+
+// After the send time, a brief by Settings goes out on the next weekday
+// and says that day, and sent now it says today: the box that asks first
+// names the subject of each, as Tim saw 14 December over a Send now on
+// 11 December.
+func TestThePreviewNamesTheSubjectSentNow(t *testing.T) {
+	t.Parallel()
+	friday := time.Date(2026, 12, 11, 19, 48, 0, 0, store.Berlin)
+	r, brief := briefAt(t, friday, drafted("a"))
+	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+		b.Window.To = friday.Add(-5 * time.Minute)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// A subject with the day in it, as Tim's was, since the lead
+	// headline alone reads the same on either day.
+	if err := r.Store.Update(func(d *store.Data) error {
+		return d.SetSetting("subject", json.RawMessage(`"The Ether Times · {day}"`), friday)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := r.Preview(brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(p.Title, "14 December") || !strings.Contains(p.TitleNow, "11 December") {
+		t.Errorf("subjects %q by Settings and %q now, want 14 and 11 December", p.Title, p.TitleNow)
+	}
+	if p.Version == p.VersionNow {
+		t.Error("the email sent now has the version of the one on Monday")
+	}
+}
+
+// A brief that went out shows the email as it went, whatever Settings
+// says since, as the review of 11 December 2026 found it drew the email
+// again from today's Settings.
+func TestASentBriefShowsTheEmailAsItWent(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, drafted("a"))
+	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+		b.Step, b.Sent = store.StepSent, &store.Email{Subject: "As it went", HTML: "<p>As it went</p>"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Store.Update(func(d *store.Data) error {
+		return d.SetSetting("masthead", json.RawMessage(`"Another name"`), now)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := r.Preview(brief)
+	if err != nil || p.Title != "As it went" || p.HTML != "<p>As it went</p>" || len(p.Findings) != 0 {
+		t.Errorf("the sent brief's preview %q, %q, %d findings, err %v", p.Title, p.HTML, len(p.Findings), err)
 	}
 }

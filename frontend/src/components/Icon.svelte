@@ -11,6 +11,7 @@
   import X from "@lucide/svelte/icons/x";
   import ChevronsUpDown from "@lucide/svelte/icons/chevrons-up-down";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import Check from "@lucide/svelte/icons/check";
   import Copy from "@lucide/svelte/icons/copy";
@@ -22,9 +23,9 @@
   import Paperclip from "@lucide/svelte/icons/paperclip";
   import Search from "@lucide/svelte/icons/search";
   import Undo2 from "@lucide/svelte/icons/undo-2";
-  import Newspaper from "@lucide/svelte/icons/newspaper";
+  import Send from "@lucide/svelte/icons/send";
   import Archive from "@lucide/svelte/icons/archive";
-  import Rss from "@lucide/svelte/icons/rss";
+  import Globe from "@lucide/svelte/icons/globe";
   import type { Component } from "svelte";
 
   const glyphs: Record<string, Component<any>> = {
@@ -33,11 +34,14 @@
     // looks the same as one kept open, so one icon could not say which.
     "sidebar-keep": PanelLeftOpen,
     "sidebar-close": PanelLeftClose,
-    // The three pages at the top of the sidebar: the day's brief, the
-    // archive of the briefs sent, and where the news is read from.
-    today: Newspaper,
+    // The pages at the top of the sidebar, Tim's pick of 11 December
+    // 2026: the paper plane of sending an email for Today, where the
+    // brief is made and sent, and the globe for Sources, the world the
+    // news is read from. Briefs keeps its archive box until the page
+    // goes.
+    today: Send,
     briefs: Archive,
-    sources: Rss,
+    sources: Globe,
     folder: Folder,
     trash: Trash2,
     info: Info,
@@ -45,6 +49,9 @@
     back: Undo2,
     pick: ChevronsUpDown,
     chevron: ChevronRight,
+    // The other half of a split button, which opens what the button may
+    // do instead, as GitHub's merge button does.
+    more: ChevronDown,
     warn: TriangleAlert,
     check: Check,
     copy: Copy,
