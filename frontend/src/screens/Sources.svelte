@@ -21,7 +21,8 @@
   import SearchField from "../components/SearchField.svelte";
   import { api, errorText, type SourceRow, type SourcesPage } from "../lib/api";
   import { collecting } from "../lib/collecting.svelte";
-  import { findKey, workspaceKey } from "../lib/keys";
+  import { asleep, findKey, keysElsewhere } from "../lib/keys";
+  import { keymap } from "../lib/keymap.svelte";
   import { newsShows } from "../lib/removed";
   import { counts, dollars, lastCollected, shown, stats, type Tab } from "../lib/sources";
   import { sourcesShow } from "../lib/sources.svelte";
@@ -36,9 +37,10 @@
   let here = $state<HTMLElement>();
   let search = $state<HTMLInputElement>();
 
-  // The slash puts the keyboard in the search, as on Today, see findKey.
+  // The slash puts the keyboard in the search, as on Today, or the key
+  // Settings gave Search, see findKey.
   function key(e: KeyboardEvent) {
-    if (!findKey(e) || !workspaceKey(e, here, true)) return;
+    if (!findKey(e, keymap.chosen) || e.defaultPrevented || keysElsewhere() || asleep(here)) return;
     e.preventDefault();
     search?.focus();
     search?.select();

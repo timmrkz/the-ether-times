@@ -136,6 +136,26 @@ func seen(t *testing.T, s *EtherTimes) string {
 	return p.VersionNow
 }
 
+// seenAt is the version of the brief as it goes out at, dated the day
+// at falls on in Berlin, which three hours from late in the evening is
+// tomorrow, not the day Preview's VersionNow is dated.
+func seenAt(t *testing.T, s *EtherTimes, at time.Time) string {
+	t.Helper()
+	p, err := s.Preview()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := s.store.data.Brief(p.Brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	post, _, err := publish.PostAt(s.store.data, &b, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return publish.Version(post)
+}
+
 // A brief that changed after its box was confirmed is not sent: what goes
 // out is only ever what the user saw.
 func TestABriefThatChangedIsNotSent(t *testing.T) {
@@ -264,8 +284,9 @@ func TestAPublishKitRefusedCanBeDoneAgain(t *testing.T) {
 // A brief scheduled for later says so, and goes nowhere twice either.
 func TestABriefIsScheduled(t *testing.T) {
 	s, kit := publishingWith(t)
-	at := time.Now().Add(3 * time.Hour).UTC().Format(time.RFC3339)
-	p, err := s.Publish(at, seen(t, s))
+	when := time.Now().Add(3 * time.Hour)
+	at := when.UTC().Format(time.RFC3339)
+	p, err := s.Publish(at, seenAt(t, s, when))
 	if err != nil {
 		t.Fatal(err)
 	}

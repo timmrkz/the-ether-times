@@ -3,8 +3,8 @@
   // cards, each card one subject, each row what it is in a few words and
   // the one thing to do about it, see the spec's Settings. The keys and
   // the budgets first, since nothing is collected without them, then the
-  // brief, the editor and the simulations, the models, the look and the
-  // log.
+  // brief, the editor and the simulations, the models, the look, the
+  // shortcuts and the log.
   //
   // Everything saves as it is changed, the way System Settings does on the
   // Mac. There is no Save button, so there is nothing to forget to press.
@@ -41,6 +41,7 @@
   import Info from "../components/Info.svelte";
   import ModelCard from "../components/ModelCard.svelte";
   import Pick from "../components/Pick.svelte";
+  import Shortcuts from "../components/Shortcuts.svelte";
 
   let problem = $state("");
 
@@ -627,6 +628,20 @@
           />
         </div>
       </div>
+    </div>
+
+    <div class="group asks">
+      <div class="headrow">
+        <h2>Shortcuts</h2>
+        <span class="ask">
+          <Info label="About the shortcuts" side="left">
+            Click a key, then press the new one. Esc keeps the key it had. A key another shortcut had
+            leaves that one with none. The arrow beside a key gives back the one it came with. What
+            each one does shows when the pointer rests on it.
+          </Info>
+        </span>
+      </div>
+      <Shortcuts />
     </div>
 
     <div class="group">
