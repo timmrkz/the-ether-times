@@ -8,9 +8,9 @@ headline and a blurb for each story picked, and publishes the brief
 through Kit, which emails every subscriber and keeps it on its page of
 past briefs, once its editor has reviewed it. No paid language model.
 
-Batches 0 to 3 of the spec are in: the scaffold, collecting, Today with
-the judge and the simulations, and the brief with its drafts, preview,
-checks and publishing. How it began, and what came from the earlier apps
+Batches 0 to 4 of the spec are in: the scaffold, collecting, Today with
+the judge and the simulations, the brief with its drafts, preview,
+checks and publishing, and the new sources the app finds by itself. How it began, and what came from the earlier apps
 it is built like, is in
 [the decision record](docs/decisions/2026-12-09-the-scaffold-ported.md).
 
@@ -20,6 +20,7 @@ it is built like, is in
 | --- | --- | --- | --- |
 | `ethertimes-app` | `cmd/ethertimes-app/`, `frontend/` | the desktop app, Go side and interface | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | collecting | `internal/collect/`, `internal/sources/` | reading every source into the brief of the day | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| finding sources | `internal/discover/` | new sources suggested from what went out in briefs, and sources that live by their yield | [the decision record](docs/decisions/2026-12-11-finding-new-sources.md) |
 | stories, the brief and the review | `internal/stories/`, `internal/brief/`, `internal/review/` | grouping, judging, simulations, drafts, the email and its checks, and the editor's acts | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | publishing | `internal/publish/` | sending the brief through Kit, never twice | [the decision record](docs/decisions/2026-12-11-the-brief-and-publishing.md) |
 | store | `internal/store/`, `internal/keys/` | the app's files: settings, sources, briefs, the decision log, the keys | the package comments |

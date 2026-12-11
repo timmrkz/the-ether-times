@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -324,4 +325,55 @@ func keys(m map[string]store.Source) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// BenchmarkCandidates is the work a run does after each collection
+// besides asking sites: the briefs of the last month read, 22 of them
+// that went out with 600 items and 10 stories each, and what they point
+// at worked out.
+func BenchmarkCandidates(b *testing.B) {
+	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
+	if err != nil {
+		b.Fatal(err)
+	}
+	text := strings.Repeat("A post about blobs, @someone and @other said so. ", 20)
+	for day := range 22 {
+		at := now.Add(-time.Duration(day+1) * 24 * time.Hour)
+		br, err := st.NewBrief(at, at.Add(-24*time.Hour))
+		if err != nil {
+			b.Fatal(err)
+		}
+		err = st.UpdateBrief(br.ID, func(br *store.Brief) error {
+			for i := range 600 {
+				id := br.ID + "-" + strconv.Itoa(i)
+				br.Items = append(br.Items, store.Item{ID: id, Source: int64(i%40 + 1), URL: "https://x.com/acct" + strconv.Itoa(i%300) + "/status/" + strconv.Itoa(i),
+					At: at, Text: text, Kind: "post", Links: []string{"https://blog" + strconv.Itoa(i%50) + ".example.org/p/" + strconv.Itoa(i), "https://github.com/o/r" + strconv.Itoa(i%30)}})
+			}
+			for i := range 10 {
+				st := store.Story{ID: br.ID + "-s" + strconv.Itoa(i), Items: []string{br.ID + "-" + strconv.Itoa(i*3), br.ID + "-" + strconv.Itoa(i*3+1)}}
+				br.Stories = append(br.Stories, st)
+				br.Order = append(br.Order, st.ID)
+			}
+			br.Link, br.Step = "https://kit.example/b", store.StepSent
+			return nil
+		})
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+	var have []store.Source
+	for i := range 40 {
+		have = append(have, store.Source{ID: int64(i + 1), Kind: store.KindX, Address: "@acct" + strconv.Itoa(i), State: store.Active})
+	}
+	f := &Finder{Store: st, Kinds: collect.Readers(http.DefaultClient)}
+	b.ResetTimer()
+	for b.Loop() {
+		briefs, err := f.briefs(now)
+		if err != nil || len(briefs) != 22 {
+			b.Fatalf("%d briefs, %v", len(briefs), err)
+		}
+		if found := Candidates(f.Kinds, have, briefs, now); len(found.Sources) == 0 {
+			b.Fatal("found nothing")
+		}
+	}
 }

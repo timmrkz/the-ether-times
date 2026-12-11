@@ -59,7 +59,7 @@ The query of the page tells the fake Go side what to pretend,
 | `?unbuilt` | a build to update to that is still being made |
 | `?listfails` | the list of builds cannot be read |
 | `?updatesoff` | updating turned off |
-| `?nosources` | no sources added yet. Otherwise Sources lists the mockup's eleven, and Collect reads one every quarter of a second, then judges four stories and runs eight simulations |
+| `?nosources` | no sources added yet. Otherwise Sources lists the mockup's eleven, the costliest X account suggested for removal, two suggested sources, one on probation, one retired and one paused, and Collect reads one every quarter of a second, then judges four stories and runs eight simulations |
 | `?nostories` | no brief yet on Today. Otherwise Today has eleven stories: six in the brief, each with four drafts, two undecided and three left out, and every act undoes from a stack |
 | `?failing` | a link of the brief's first story answers 404, so Preview and Publish name a failing check |
 | `?nobriefs` | the Briefs page has no brief that went out yet. Otherwise it lists two |
