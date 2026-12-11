@@ -147,7 +147,8 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 			req.Budget.Spend(held, 0)
 			return sources.Result{}, err
 		}
-		req.Budget.Spend(held, LookupCost)
+		// Paid once: the user ID is kept in the cursor.
+		req.Budget.Once(held, LookupCost)
 		id, err := ParseUser(ans.Body)
 		if err != nil {
 			return sources.Result{}, err

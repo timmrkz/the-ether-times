@@ -34,9 +34,9 @@ var since = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 
 // budget is a month with room left, counting what was held and spent.
 type budget struct {
-	mu          sync.Mutex
-	room, spent int64
-	holds       int
+	mu                sync.Mutex
+	room, spent, once int64
+	holds             int
 }
 
 func (b *budget) Hold(most int64) int64 {
@@ -56,6 +56,13 @@ func (b *budget) Spend(held, spent int64) {
 	}
 	b.room += held - spent
 	b.spent += spent
+}
+
+func (b *budget) Once(held, spent int64) {
+	b.Spend(held, spent)
+	b.mu.Lock()
+	b.once += spent
+	b.mu.Unlock()
 }
 
 // api is X's API: the account, and its posts, none after the newest.
@@ -120,8 +127,8 @@ func TestTheFirstReadLooksTheAccountUpOnceAndReadsItsPosts(t *testing.T) {
 	if len(out.Links) != 1 || out.Links[0] != "https://github.com/example/client/releases/tag/v2.4.0" {
 		t.Errorf("links %v: want the t.co link as X expanded it", out.Links)
 	}
-	if b.spent != LookupCost+3*PostCost {
-		t.Errorf("spent %d, want a lookup and the three posts X returned", b.spent)
+	if b.spent != LookupCost+3*PostCost || b.once != LookupCost {
+		t.Errorf("spent %d, %d of it once, want a lookup paid once and the three posts X returned", b.spent, b.once)
 	}
 	q := a.asked[1].URL.Query()
 	if q.Get("exclude") != "replies,retweets" || q.Get("max_results") != "100" || q.Get("start_time") != "2026-12-01T00:00:00Z" || q.Get("since_id") != "" {

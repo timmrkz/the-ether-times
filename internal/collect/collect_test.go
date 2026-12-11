@@ -426,6 +426,29 @@ func TestAPaidAPIReadFromSeveralAtOnceKeepsItsBudget(t *testing.T) {
 	}
 }
 
+// What a source paid once, an account looked up, is kept apart in the
+// month and in the source, so Sources does not reckon the month's end
+// from it.
+func TestWhatASourcePaidOnceIsKeptApart(t *testing.T) {
+	col, st, c, ids := paid(t, 1, 1)
+	col.Kinds = Kinds{store.KindX: {Key: keys.X, Paid: store.PaidX, Reader: reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+		req.Budget.Once(req.Budget.Hold(10_000), 10_000)
+		req.Budget.Spend(req.Budget.Hold(5_000), 5_000)
+		return sources.Result{}, nil
+	})}}
+	if _, err := col.Collect(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	var spent, once int64
+	st.Read(func(d *store.Data) { spent, once = d.SpentIn(store.PaidX, c.now()), d.OnceIn(store.PaidX, c.now()) })
+	if spent != 15_000 || once != 10_000 {
+		t.Errorf("the month spent %d, %d once, want 15000 and 10000", spent, once)
+	}
+	if s := source(st, ids[0]); s.Spent.Micros != 15_000 || s.Spent.Once != 10_000 {
+		t.Errorf("the source spent %+v, want 15000 and 10000 once", s.Spent)
+	}
+}
+
 // Stopping keeps what was read, and asks a source the stop cut short
 // again next time from the same cursor.
 func TestAStoppedCollectionKeepsWhatItRead(t *testing.T) {

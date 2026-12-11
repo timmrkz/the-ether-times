@@ -722,7 +722,7 @@ export interface SourceRow {
   in_briefs: number;
   // Whether its replies are let in, null for a kind that has none.
   replies: boolean | null;
-  // What this month is on course to cost, -1 for a source that costs
+  // What it cost this month so far, -1 for a source that costs
   // nothing.
   cost: number;
   // The user's note on it.

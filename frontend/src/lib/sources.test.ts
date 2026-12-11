@@ -71,7 +71,7 @@ describe("Sources", () => {
       sources: [row({}), row({ health: "bad" }), row({ state: "suggested" })],
     };
     expect(stats(page)).toEqual([
-      { label: "Cost this month", value: "$13.40", sub: "of $50 · on course for $46" },
+      { label: "Cost this month", value: "$13.40", sub: "of $50 · about $46 by month's end" },
       { label: "Healthy", value: "1 of 2", sub: "1 failing · 0 empty" },
       { label: "Suggested", value: "0", sub: "to accept or dismiss" },
     ]);

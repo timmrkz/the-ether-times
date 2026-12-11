@@ -178,7 +178,7 @@
               <th>Last collected</th>
               <th class="n">Items, 30 days</th>
               <th class="n">In briefs, 30 days</th>
-              <th class="n">Cost a month</th>
+              <th class="n" title="What its calls cost this month so far, counted at the API's price list">Cost this month</th>
               <th class="act"><span class="hidden">Remove</span></th>
             </tr>
           </thead>

@@ -81,8 +81,10 @@ type Collection struct {
 	// Error is why it failed, empty when it did not.
 	Error string        `json:"error,omitempty"`
 	Took  time.Duration `json:"took"`
-	// Cost is what it cost, in millionths of a dollar.
+	// Cost is what it cost, in millionths of a dollar, and Once the part
+	// of it paid once, see Spend.Once.
 	Cost int64 `json:"cost,omitempty"`
+	Once int64 `json:"once,omitempty"`
 	// Skipped is why it was not read, when that was no fault of its own:
 	// no key saved, or the month's budget spent.
 	Skipped string `json:"skipped,omitempty"`
@@ -106,11 +108,12 @@ func (s *Source) Collected(c Collection) {
 		s.Found = c.At
 	}
 	if c.Cost > 0 {
-		spent := c.Cost
+		spent, once := c.Cost, min(c.Once, c.Cost)
 		if s.Spent.Month == monthOf(c.At) {
 			spent += s.Spent.Micros
+			once += s.Spent.Once
 		}
-		s.Spent = Spend{Month: monthOf(c.At), Micros: spent}
+		s.Spent = Spend{Month: monthOf(c.At), Micros: spent, Once: once}
 	}
 }
 

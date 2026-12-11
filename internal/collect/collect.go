@@ -210,6 +210,7 @@ type read struct {
 	skipped string
 	took    time.Duration
 	cost    int64
+	once    int64
 	at      time.Time
 }
 
@@ -246,7 +247,7 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 	}
 	res, err := kind.Reader.Read(ctx, req)
 	if spent != nil {
-		r.cost = spent.total()
+		r.cost, r.once = spent.total()
 	}
 	r.res = res
 	if errors.Is(err, store.ErrOverBudget) {
@@ -300,7 +301,7 @@ func (w *writer) write(ctx context.Context, src store.Source, r read) {
 			w.seen[it.ID] = true
 		}
 	}
-	health := store.Collection{At: r.at, Found: len(fresh), Took: r.took, Cost: r.cost, Skipped: r.skipped}
+	health := store.Collection{At: r.at, Found: len(fresh), Took: r.took, Cost: r.cost, Once: r.once, Skipped: r.skipped}
 	if r.err != nil {
 		health.Error = r.err.Error()
 	}

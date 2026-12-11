@@ -54,6 +54,8 @@ func (b *budget) Spend(held, spent int64) {
 	b.spent += spent
 }
 
+func (b *budget) Once(held, spent int64) { b.Spend(held, spent) }
+
 type api struct {
 	*httptest.Server
 	bodies []request
