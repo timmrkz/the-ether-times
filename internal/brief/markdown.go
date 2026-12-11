@@ -10,9 +10,9 @@ import (
 	"unicode/utf8"
 )
 
-// Markdown is the brief as Markdown: the masthead, when Settings has
-// one, and the line under it with its day, number and reading time as a
-// small heading, its stories, each a bold headline that links to the
+// Markdown is the brief as Markdown: its title, Friday's brief, when
+// Settings has one, and the line under it with its date, number and
+// reading time as a small heading, its stories, each a bold headline that links to the
 // story's main source, see Main, and its blurb, and the footer. No section
 // names and no row of other sources: tried in the app, the names read
 // as labels that grouped nothing useful, and the headline is the one
@@ -131,7 +131,7 @@ func HTML(md string) string {
 			out.WriteString(`<hr style="border:0;border-top:1px solid #e3e3df;margin:32px 0 18px">` + "\n")
 			foot = true
 		case strings.HasPrefix(block, "# "):
-			out.WriteString(`<h1 style="` + headStyle + `font-size:28px;line-height:1.15;margin:0 0 10px">` + inline(oneBlock(block[2:])) + "</h1>\n")
+			out.WriteString(`<h1 style="` + headStyle + `font-size:32px;line-height:1.15;margin:0 0 10px">` + inline(oneBlock(block[2:])) + "</h1>\n")
 		case strings.HasPrefix(block, "## "):
 			out.WriteString(`<h2 style="` + smallStyle + `font-weight:400;margin:0;padding-bottom:14px;border-bottom:1px solid #e3e3df">` + inline(oneBlock(block[3:])) + "</h2>\n")
 		case strings.HasPrefix(block, "**") && strings.HasSuffix(block, "**") && !strings.HasSuffix(block, `\**`) && len(block) > 4 && !strings.Contains(block[2:len(block)-2], "**"):

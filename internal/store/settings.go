@@ -77,14 +77,15 @@ const DefaultHouseStyle = `English. Own words. Short sentences. No semicolons. N
 // his own.
 const DefaultFooter = `Reply to this email with a tip or a correction.`
 
-// The newsletter's subject, name and the line under it until Tim writes
-// his own. The sender is the newsletter's name, so the subject is the
-// lead story alone and the email names itself nowhere else, as Tim found
-// the name three times over in his inbox, 11 December 2026.
+// The newsletter's subject, title and the line under it until Tim
+// writes his own. The sender is the newsletter's name, so the subject is
+// the lead story alone and the email names itself nowhere else, as Tim
+// found the name three times over in his inbox, 11 December 2026. The
+// title says it is the day's brief, as he asked the same evening.
 const (
 	DefaultSubject  = "{headline}"
-	DefaultMasthead = ""
-	DefaultDateline = "{weekday}, {date} · No. {number} · {minutes} min read"
+	DefaultMasthead = "{weekday}'s brief"
+	DefaultDateline = "{date} · No. {number} · {minutes} min read"
 )
 
 // Defaults are every setting there is, in the order Settings shows them.
@@ -104,8 +105,8 @@ var Defaults = []Default{
 	{EditorialBrief, mustJSON(DefaultEditorialBrief), "What the newsletter covers and for whom. The language model reads it when it judges a story", GroupEditor},
 	{HouseStyle, mustJSON(DefaultHouseStyle), "How a blurb is written: its tone and its rules, not its length, which is Blurb words. The language model reads it with the last blurbs you published", GroupEditor},
 	{"subject", mustJSON(DefaultSubject), "The subject line of the newsletter, what a reader sees in the inbox. {number} is the brief's number, {day} its day, {headline} the first story's headline. The subject field on Preview changes it for one brief", GroupBrief},
-	{"masthead", mustJSON(DefaultMasthead), "A name at the top of the newsletter. Empty for none, since the sender already names it", GroupBrief},
-	{"dateline", mustJSON(DefaultDateline), "The small line over the stories. {weekday} and {date} are the day it goes out, {number} the brief's number and {minutes} its reading time. Empty for none", GroupBrief},
+	{"masthead", mustJSON(DefaultMasthead), "The title at the top of the newsletter. {weekday} is the day it goes out. The sender already names the newsletter. Empty for none", GroupBrief},
+	{"dateline", mustJSON(DefaultDateline), "The small line under the title. {weekday} and {date} are the day it goes out, {number} the brief's number and {minutes} its reading time. Empty for none", GroupBrief},
 	{"footer", mustJSON(DefaultFooter), "The text at the foot of the newsletter, under a line. Markdown links work, like [Kit](https://kit.com)", GroupBrief},
 }
 

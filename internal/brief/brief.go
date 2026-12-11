@@ -24,8 +24,9 @@ import (
 )
 
 // Name is the newsletter's name, as Kit's broadcasts are marked with it.
-// The masthead the email shows is a setting, MastheadSetting, and none
-// by default: the sender already says it, see Email.
+// The title the email shows is a setting, MastheadSetting, the day's
+// brief by default and never the name: the sender already says it, see
+// Email.
 const Name = "The Ether Times"
 
 // The settings the brief reads.

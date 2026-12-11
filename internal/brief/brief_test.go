@@ -59,7 +59,7 @@ func TestTheBriefAsItGoesOut(t *testing.T) {
 	if got := all[1].Links; len(got) != 2 || got[0].Name != "Example blog" || got[1].Name != "@client" {
 		t.Errorf("links %+v, want the article before the post about it, credited", got)
 	}
-	if out.Title != "Rollup fees fall" || out.Masthead != "" || out.Dateline != "Friday, 11 December 2026 · No. 12 · 1 min read" {
+	if out.Title != "Rollup fees fall" || out.Masthead != "Friday's brief" || out.Dateline != "11 December 2026 · No. 12 · 1 min read" {
 		t.Errorf("title %q, masthead %q, dateline %q", out.Title, out.Masthead, out.Dateline)
 	}
 	b.Title = "My own title"
@@ -81,11 +81,12 @@ func TestThePreviewEqualsTheMarkdown(t *testing.T) {
 	md := Markdown(Of(&b, issue()))
 	page := HTML(md)
 	for _, want := range []string{
+		">Friday&#39;s brief</h1>",
 		// The headline is the link to the first source.
 		`<a href="https://blog.example.org/fork" style="color:#111214;text-decoration:none">Clients ship fork releases</a></h3>`,
 		"Uses *stars*, [brackets](javascript:alert(1)) and &lt;script&gt;x&lt;/script&gt; as text.",
 		`<a href="mailto:tips@example.org" style="color:#6b6c70">tips</a>`,
-		">Friday, 11 December 2026 · No. 12 · 1 min read</h2>",
+		">11 December 2026 · No. 12 · 1 min read</h2>",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the preview lacks %q:\n%s", want, page)
@@ -98,7 +99,7 @@ func TestThePreviewEqualsTheMarkdown(t *testing.T) {
 	}
 	// No section names and no row of other sources: the headline is a
 	// story's one link.
-	for _, not := range []string{"<h1", "Layer 2", "Also:", "x.com/client"} {
+	for _, not := range []string{"Layer 2", "Also:", "x.com/client"} {
 		if strings.Contains(page, not) {
 			t.Errorf("the email has %q:\n%s", not, page)
 		}
@@ -127,11 +128,16 @@ func TestTheEmailShowsTheNewsUnderTheSubject(t *testing.T) {
 	if !strings.HasPrefix(mail, hidden) {
 		t.Errorf("the email starts %q, want the preview text hidden first", mail[:min(len(mail), 120)])
 	}
-	if !strings.Contains(mail, `<div style="max-width:600px;margin:0 auto">`+"\n<h2") || !strings.HasSuffix(mail, "</p>\n</div>\n") {
+	if !strings.Contains(mail, `<div style="max-width:600px;margin:0 auto">`+"\n<h1") || !strings.HasSuffix(mail, "</p>\n</div>\n") {
 		t.Errorf("the brief is not in one column:\n%s", mail)
 	}
 	if strings.Contains(HTML(Markdown(out)), "display:none") {
 		t.Error("the preview text is in the HTML of the Markdown, which the web copy shows too")
+	}
+	is := issue()
+	is.Masthead = ""
+	if !strings.Contains(Email(Of(&b, is)), `margin:0 auto">`+"\n<h2") {
+		t.Error("with no title the email does not start with the line under it")
 	}
 	b.Order = nil
 	if got := Of(&b, issue()).Title; got != "The Ether Times" {
