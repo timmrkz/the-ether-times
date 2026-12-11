@@ -99,8 +99,8 @@ func (s *EtherTimes) acted(err error) (review.Today, error) {
 	t, err := s.Today()
 	if err == nil {
 		todayEvent.to(s.tell, t)
+		s.afterAct(t)
 	}
-	s.afterAct()
 	return t, err
 }
 

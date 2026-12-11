@@ -83,16 +83,12 @@ func (s *EtherTimes) Retitle(title, opening string) error {
 // afterAct drafts what an act took into the brief, by running the work
 // after a collection again without the collection: what is grouped,
 // judged and simulated already asks nothing, and a story with no drafts
-// gets them.
-// Only a brief with a story still to draft does, so an act that drafts
-// nothing does not show the work running on Collect.
-func (s *EtherTimes) afterAct() {
-	b, err := s.store.data.Brief(s.current())
-	if err != nil {
-		return
-	}
-	for _, st := range b.Stories {
-		if stories.InBrief(st) && len(st.Drafts) == 0 {
+// gets them. Only a brief with a story still to draft does, read from
+// Today as the act left it, so an act that drafts nothing reads nothing
+// more and does not show the work running on Collect.
+func (s *EtherTimes) afterAct(t review.Today) {
+	for _, row := range t.InBrief {
+		if !row.Drafted {
 			s.collecting.redo()
 			return
 		}
