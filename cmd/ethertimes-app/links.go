@@ -3,9 +3,12 @@ package main
 import (
 	"context"
 	"errors"
+	"net/url"
 	"slices"
+	"strings"
 	"time"
 
+	"github.com/rs/zerolog"
 	"github.com/spf13/afero"
 
 	"ethertimes/internal/browser"
@@ -78,19 +81,59 @@ func (s *EtherTimes) SetLinksOpen(app, folder string) (LinksWhere, error) {
 	return s.LinksOpen(), nil
 }
 
-// openWeb opens link on the web: in the profile links open in, when
-// there is one and the link is https, and where the Mac opens links
-// otherwise.
+// openWeb opens link on the web, always over https, and nothing else:
+// in the profile links open in, when there is one, and where the Mac
+// opens links otherwise. The app's log says which way each link went, and why, by
+// its site alone, so a link that missed the profile can be told apart.
 func (s *EtherTimes) openWeb(link string) error {
-	if s.browsers != nil && browser.CheckLink(link) == nil {
-		if at := opensIn(s.chosenWhere(), s.found()); at.Folder != "" {
+	link = secure(link)
+	if err := browser.CheckLink(link); err != nil {
+		theLog.line(zerolog.WarnLevel, "links").Str("site", siteOfLink(link)).Msg("a link that is not https was not opened")
+		return err
+	}
+	why := "no browser with profiles on this Mac"
+	if s.browsers != nil {
+		at := opensIn(s.chosenWhere(), s.found())
+		switch {
+		case at.Folder == "":
+			why = "no profile chosen in Settings"
+		default:
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			return browser.Open(ctx, s.browsers.fs, s.browsers.support, at.App, at.Folder, link)
+			err := browser.Open(ctx, s.browsers.fs, s.browsers.support, at.App, at.Folder, link)
+			ev := theLog.line(zerolog.InfoLevel, "links").Str("site", siteOfLink(link)).Str("app", at.App).Str("profile", at.Folder)
+			if err != nil {
+				ev = ev.Err(err)
+			}
+			ev.Msg("a link opened in the profile chosen")
+			return err
 		}
 	}
+	theLog.line(zerolog.InfoLevel, "links").Str("site", siteOfLink(link)).Str("why", why).Msg("a link opened where the Mac opens links")
 	if s.app == nil {
 		return errors.New("there is no app to open it from")
 	}
 	return s.app.Browser.OpenURL(link)
+}
+
+// secure is link over https: a link on http is asked for on https, and
+// the site takes it from there. Nothing the app opens goes over http.
+func secure(link string) string {
+	if rest, ok := strings.CutPrefix(link, "http://"); ok {
+		return "https://" + rest
+	}
+	if u, err := url.Parse(link); err == nil && strings.EqualFold(u.Scheme, "http") {
+		u.Scheme = "https"
+		return u.String()
+	}
+	return link
+}
+
+// siteOfLink is the host of link, all the log keeps of it.
+func siteOfLink(link string) string {
+	u, err := url.Parse(link)
+	if err != nil {
+		return ""
+	}
+	return u.Host
 }

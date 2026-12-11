@@ -14,6 +14,7 @@
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import CalendarDays from "@lucide/svelte/icons/calendar-days";
+  import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import Check from "@lucide/svelte/icons/check";
   import Copy from "@lucide/svelte/icons/copy";
@@ -57,6 +58,10 @@
     // The other half of a split button, which opens what the button may
     // do instead, as GitHub's merge button does.
     more: ChevronDown,
+    // Which way a sorted column runs, beside its head, as in Finder's
+    // list view: up from A or the least, down from the most.
+    ascending: ChevronUp,
+    descending: ChevronDown,
     warn: TriangleAlert,
     check: Check,
     copy: Copy,

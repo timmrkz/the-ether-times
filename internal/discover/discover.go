@@ -1,0 +1,488 @@
+// Package discover finds new sources by itself, after each collection,
+// and moves the sources on by their yield, see the spec's Finding new
+// sources and docs/decisions/2026-12-11-finding-new-sources.md.
+//
+// What the user accepted points at what to read next: the links in the
+// stories of briefs that went out, the posts in them of accounts nobody
+// follows yet, and the accounts the followed ones keep naming. Each is
+// read through the table of kinds, collect.Kinds, so this package names
+// no kind of source: a kind's Recognise or Candidate says what a link
+// is, its Mentions what a post names, and its Probe asks a site the
+// kinds cannot tell from the link alone. What is pointed at enough, by
+// the kind's Suggest, is written as a suggested source, with why, for
+// the user to add on Sources or remove for good.
+package discover
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"ethertimes/internal/collect"
+	"ethertimes/internal/store"
+)
+
+// Accepted is how far back the stories of briefs that went out point at
+// new sources, and Week how far back the mentions count.
+const (
+	Accepted = 30 * 24 * time.Hour
+	Week     = 7 * 24 * time.Hour
+)
+
+// MaxProbes is how many sites one run asks at most, the most pointed at
+// first, so a run after a collection takes seconds, and MaxNew how many
+// sources one run suggests at most, so Sources never fills at once.
+const (
+	MaxProbes = 8
+	MaxNew    = 10
+)
+
+// probeTime bounds how long one site is asked.
+const probeTime = 10 * time.Second
+
+// Finder finds new sources in a store.
+type Finder struct {
+	Store *store.Store
+	Kinds collect.Kinds
+	// Client asks the sites, and reaches only the internet, since the
+	// links come from other people's posts, sources.PublicClient.
+	Client *http.Client
+}
+
+// Progress is how far a run has come: the sites asked of those it asks.
+type Progress struct {
+	Done, Total int
+}
+
+// Result is what a run did.
+type Result struct {
+	// Moved are the sources the run moved on by their yield.
+	Moved []store.Moved
+	// Suggested are the sources it suggested, Asked how many sites it
+	// asked, and Unread how many of those could not be read.
+	Suggested []store.Source
+	Asked     int
+	Unread    int
+}
+
+// Find moves every source on by its yield, see store.Data.Age, then finds
+// the sources the briefs point at, asks the sites among them what they
+// are, and writes what it found as suggested. told hears how far it came.
+func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) {
+	var res Result
+	now := f.Store.Now()
+	sent, err := f.Store.Sent()
+	if err != nil {
+		return res, err
+	}
+	counts, err := f.Store.SourceCounts(store.Quiet(sent))
+	if err != nil {
+		return res, err
+	}
+	err = f.Store.Update(func(d *store.Data) error {
+		res.Moved = d.Age(now, counts, sent)
+		return nil
+	})
+	if err != nil {
+		return res, err
+	}
+	briefs, err := f.briefs(now)
+	if err != nil {
+		return res, err
+	}
+	var have []store.Source
+	var looked map[string]time.Time
+	f.Store.Read(func(d *store.Data) {
+		for _, s := range d.Sources {
+			have = append(have, *s)
+		}
+		looked = d.Looked
+	})
+	found := Candidates(f.Kinds, have, briefs, now)
+	sites := kinds{f.Kinds}.due(found.Sites, looked, now)
+	probed := map[string]time.Time{}
+	for i, site := range sites {
+		if ctx.Err() != nil {
+			break
+		}
+		if told != nil {
+			told(Progress{Done: i, Total: len(sites)})
+		}
+		src, kinds, err := f.ask(ctx, site)
+		if ctx.Err() != nil {
+			// Stopped while it asked: the site counts as not asked, so
+			// the next run asks it again rather than a month later.
+			break
+		}
+		res.Asked++
+		if err != nil {
+			res.Unread++
+		}
+		for _, k := range kinds {
+			probed[lookedKey(k, site.Site)] = now
+		}
+		if src != nil {
+			found.Sources = append(found.Sources, Candidate{Source: *src, Weight: site.Weight})
+		}
+	}
+	if told != nil && len(sites) > 0 {
+		told(Progress{Done: res.Asked, Total: len(sites)})
+	}
+	err = f.Store.Update(func(d *store.Data) error {
+		if len(probed) > 0 && d.Looked == nil {
+			d.Looked = map[string]time.Time{}
+		}
+		for k, at := range probed {
+			d.Looked[k] = at
+		}
+		var all []store.Source
+		for _, s := range d.Sources {
+			all = append(all, *s)
+		}
+		known := kinds{f.Kinds}.known(all)
+		for _, src := range Ranked(found.Sources) {
+			if len(res.Suggested) == MaxNew {
+				break
+			}
+			key := keyOf(src.Kind, src.Address)
+			if known[key] {
+				continue
+			}
+			known[key] = true
+			src.ID, src.State, src.Added, src.Since = d.NewID(), store.Suggested, now, now
+			d.Sources = append(d.Sources, &src)
+			res.Suggested = append(res.Suggested, src)
+		}
+		return nil
+	})
+	return res, err
+}
+
+// briefs are the briefs a run reads: those of the last Accepted, by
+// their day in Berlin.
+func (f *Finder) briefs(now time.Time) ([]store.Brief, error) {
+	ids, err := f.Store.Briefs()
+	if err != nil {
+		return nil, err
+	}
+	from := now.Add(-Accepted).In(store.Berlin).Format("2006-01-02")
+	var out []store.Brief
+	for _, id := range ids {
+		if id[:10] < from {
+			continue
+		}
+		b, err := f.Store.Brief(id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, b)
+	}
+	return out, nil
+}
+
+// ask asks a site what it is, through each kind that probes and that is
+// pointed at enough there, the one needing least first, and gives the
+// source it is, nil when it is none or one the app has, and the kinds
+// asked. An error is a site that could not be read.
+func (f *Finder) ask(ctx context.Context, site Site) (*store.Source, []store.SourceKind, error) {
+	var asked []store.SourceKind
+	var failed error
+	for _, kind := range (kinds{f.Kinds}).probing() {
+		k := f.Kinds[kind]
+		if k.Suggest > site.Weight {
+			continue
+		}
+		asked = append(asked, kind)
+		pctx, cancel := context.WithTimeout(ctx, probeTime)
+		address, err := k.Probe(pctx, f.Client, site.Link)
+		cancel()
+		if err != nil && failed == nil && !errors.Is(err, context.Canceled) {
+			failed = err
+		}
+		if address != "" {
+			return &store.Source{Kind: kind, Address: address, Why: site.why()}, asked, nil
+		}
+	}
+	return nil, asked, failed
+}
+
+// Found is what the briefs point at: sources pointed at enough by links,
+// posts and mentions, and the sites only a probe can tell.
+type Found struct {
+	Sources []Candidate
+	Sites   []Site
+}
+
+// Candidate is a source the briefs point at enough to suggest, and how
+// much they point at it.
+type Candidate struct {
+	Source store.Source
+	Weight int
+}
+
+// Site is a site the stories of briefs link to, that no kind can tell
+// from the link alone: its one name, the link to ask it with, the newest,
+// how much it is pointed at, and from how many stories.
+type Site struct {
+	Site    string
+	Link    string
+	Weight  int
+	Stories int
+	at      time.Time
+}
+
+func (s Site) why() string { return linkedFrom(s.Stories) }
+
+// tally is how much one source is pointed at, and how.
+type tally struct {
+	kind     store.SourceKind
+	address  string
+	weight   int
+	stories  int
+	mentions int
+	posted   string
+}
+
+// Candidates is what the briefs point at by now, worked out without the
+// network. have is every source the app has, in any state: a source it
+// has, removed by hand too, is never suggested again. A story of a brief
+// that went out in the last Accepted points at the sources its items
+// link to, 2 for a story pulled in from Left out, and at the author of
+// each item, as much as its kind needs. A post of a followed account in
+// the last Week points at every source of its kind it names or quotes.
+func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, now time.Time) Found {
+	k := kinds{table}
+	known := k.known(have)
+	read := map[int64]store.Source{}
+	followed := map[string]bool{}
+	for _, s := range have {
+		if s.Due() {
+			read[s.ID] = s
+		}
+		if site := siteOf(s.Address); site != "" && table[s.Kind].Probe != nil {
+			followed[site] = true
+		}
+	}
+	tallies := map[string]*tally{}
+	sites := map[string]*Site{}
+	point := func(kind store.SourceKind, address string, weight int) *tally {
+		key := keyOf(kind, address)
+		if known[key] {
+			return nil
+		}
+		t := tallies[key]
+		if t == nil {
+			t = &tally{kind: kind, address: address}
+			tallies[key] = t
+		}
+		t.weight += weight
+		return t
+	}
+	for _, b := range briefs {
+		items := make(map[string]store.Item, len(b.Items))
+		for _, it := range b.Items {
+			items[it.ID] = it
+		}
+		if b.Out() && !b.Window.To.Before(now.Add(-Accepted)) {
+			inBrief := map[string]bool{}
+			for _, id := range b.Order {
+				inBrief[id] = true
+			}
+			for _, st := range b.Stories {
+				if !inBrief[st.ID] {
+					continue
+				}
+				w := 1
+				if st.Default == store.DefaultLeftOut {
+					w = 2
+				}
+				once := map[string]bool{}
+				for _, id := range st.Items {
+					it, ok := items[id]
+					if !ok {
+						continue
+					}
+					// The item's own page names who posted it, which
+					// points at its source as much as its kind needs.
+					kind, address, mine := k.candidate(it.URL)
+					switch {
+					case kind != "":
+						if t := point(kind, address, table[kind].Suggest); t != nil && t.posted == "" {
+							t.posted = b.ID
+						}
+					case !mine:
+						if site := siteOf(it.URL); site != "" && !followed[site] {
+							pointSite(sites, site, it.URL, it.At, w, once)
+						}
+					}
+					for _, link := range it.Links {
+						kind, address, mine := k.candidate(link)
+						switch {
+						case kind != "":
+							if key := keyOf(kind, address); !once[key] {
+								once[key] = true
+								if t := point(kind, address, w); t != nil {
+									t.stories++
+								}
+							}
+						case !mine:
+							if site := siteOf(link); site != "" && !followed[site] {
+								pointSite(sites, site, link, it.At, w, once)
+							}
+						}
+					}
+				}
+			}
+		}
+		// The week's posts of followed accounts, in any brief, sent or not.
+		for _, it := range b.Items {
+			src, ok := read[it.Source]
+			if !ok || it.At.Before(now.Add(-Week)) || table[src.Kind].Mentions == nil {
+				continue
+			}
+			named := table[src.Kind].Mentions(it.Text)
+			for _, link := range it.Links {
+				if kind, address, _ := k.candidate(link); kind == src.Kind {
+					named = append(named, address)
+				}
+			}
+			once := map[string]bool{keyOf(src.Kind, src.Address): true}
+			for _, address := range named {
+				key := keyOf(src.Kind, address)
+				if once[key] {
+					continue
+				}
+				once[key] = true
+				if t := point(src.Kind, address, 1); t != nil {
+					t.mentions++
+				}
+			}
+		}
+	}
+	var out Found
+	for _, t := range tallies {
+		need := table[t.kind].Suggest
+		if need == 0 || t.weight < need {
+			continue
+		}
+		out.Sources = append(out.Sources, Candidate{Source: store.Source{Kind: t.kind, Address: t.address, Why: t.why()}, Weight: t.weight})
+	}
+	least := 0
+	if p := k.probing(); len(p) > 0 {
+		least = table[p[0]].Suggest
+	}
+	for _, s := range sites {
+		if least > 0 && s.Weight >= least {
+			out.Sites = append(out.Sites, *s)
+		}
+	}
+	slices.SortFunc(out.Sites, func(a, b Site) int {
+		if a.Weight != b.Weight {
+			return b.Weight - a.Weight
+		}
+		return strings.Compare(a.Site, b.Site)
+	})
+	return out
+}
+
+// Ranked is the sources found, the most pointed at first, then by kind
+// and address, so a run always suggests the same ones first.
+func Ranked(found []Candidate) []store.Source {
+	c := slices.Clone(found)
+	slices.SortStableFunc(c, func(a, b Candidate) int {
+		if a.Weight != b.Weight {
+			return b.Weight - a.Weight
+		}
+		if d := strings.Compare(string(a.Source.Kind), string(b.Source.Kind)); d != 0 {
+			return d
+		}
+		return strings.Compare(a.Source.Address, b.Source.Address)
+	})
+	out := make([]store.Source, len(c))
+	for i := range c {
+		out[i] = c[i].Source
+	}
+	return out
+}
+
+// Asked is how often a site is asked by one kind: once in this long,
+// however often the stories link to it.
+const Asked = 30 * 24 * time.Hour
+
+// due is the sites a run asks, at most MaxProbes, the most pointed at
+// first: those that a kind they are pointed at enough for has not asked
+// in the last Asked, see Data.Looked.
+func (k kinds) due(sites []Site, looked map[string]time.Time, now time.Time) []Site {
+	var out []Site
+	for _, s := range sites {
+		if len(out) == MaxProbes {
+			break
+		}
+		for _, kind := range k.probing() {
+			if k.Kinds[kind].Suggest > s.Weight {
+				continue
+			}
+			if at, ok := looked[lookedKey(kind, s.Site)]; !ok || now.Sub(at) >= Asked {
+				out = append(out, s)
+				break
+			}
+		}
+	}
+	return out
+}
+
+func pointSite(sites map[string]*Site, site, link string, at time.Time, w int, once map[string]bool) {
+	key := "site\x00" + site
+	if once[key] {
+		return
+	}
+	once[key] = true
+	s := sites[site]
+	if s == nil {
+		s = &Site{Site: site}
+		sites[site] = s
+	}
+	s.Weight += w
+	s.Stories++
+	if s.Link == "" || at.After(s.at) {
+		s.Link, s.at = link, at
+	}
+}
+
+func (t *tally) why() string {
+	var parts []string
+	if t.posted != "" {
+		parts = append(parts, "Posted in a story of the brief of "+dayOf(t.posted))
+	}
+	if t.stories > 0 {
+		parts = append(parts, linkedFrom(t.stories))
+	}
+	if t.mentions > 0 {
+		times := "once"
+		if t.mentions > 1 {
+			times = fmt.Sprintf("%d times", t.mentions)
+		}
+		parts = append(parts, "Named "+times+" this week by accounts you follow")
+	}
+	return strings.Join(parts, ". ")
+}
+
+func linkedFrom(n int) string {
+	if n == 1 {
+		return "Linked from a story in a brief"
+	}
+	return fmt.Sprintf("Linked from %d stories in briefs", n)
+}
+
+// dayOf is a brief's day as a person says it, 9 December, from its ID.
+func dayOf(brief string) string {
+	at, err := time.Parse("2006-01-02", brief[:min(10, len(brief))])
+	if err != nil {
+		return brief
+	}
+	return at.Format("2 January")
+}

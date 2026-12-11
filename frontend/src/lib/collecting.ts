@@ -30,6 +30,7 @@ function stage(c: Collecting): string {
   if (c.stage === "group") return "Grouping the stories";
   if (c.stage === "judge") return `Judging${of} stories`;
   if (c.stage === "simulate") return `Simulation${of}`;
+  if (c.stage === "find") return c.stage_total > 0 ? `Finding sources,${of} sites asked` : "Finding sources";
   return "";
 }
 

@@ -17,16 +17,18 @@ var ErrThere = errors.New("this source is there already")
 // Add adds what Tim typed or pasted in Sources as an active source, added
 // at now: Recognise, or for a link no kind knows, Probe through client.
 // A source the app lists already, of the same kind at the same address,
-// is refused, and one removed is brought back as it was. The next
-// collection reads it for the brief's whole window.
-func (k Kinds) Add(ctx context.Context, client *http.Client, st *store.Store, text string, now time.Time) (store.Source, error) {
-	src, err := k.Recognise(text)
+// is refused, one removed is brought back as it was, and one the app
+// suggested is taken in, active, and given as it was in suggested too,
+// for the decision log, nil for any other. The next collection reads it
+// for the brief's whole window.
+func (k Kinds) Add(ctx context.Context, client *http.Client, st *store.Store, text string, now time.Time) (src store.Source, suggested *store.Source, err error) {
+	src, err = k.Recognise(text)
 	if err != nil {
-		return store.Source{}, err
+		return store.Source{}, nil, err
 	}
 	if src.Kind == "" {
 		if src, err = k.Probe(ctx, client, src.Address); err != nil {
-			return store.Source{}, err
+			return store.Source{}, nil, err
 		}
 	}
 	src.State, src.Added = store.Active, now
@@ -35,10 +37,25 @@ func (k Kinds) Add(ctx context.Context, client *http.Client, st *store.Store, te
 			if have.Kind != src.Kind || !strings.EqualFold(have.Address, src.Address) {
 				continue
 			}
+			// One the app suggested is the user's now, typed in as
+			// one added by hand is.
+			if have.State == store.Suggested {
+				was := *have
+				suggested = &was
+				have.State, have.Since, have.Why = store.Active, now, ""
+				src = *have
+				return nil
+			}
 			if have.State != store.Removed {
 				return fmt.Errorf("%s: %w", k.Title(*have), ErrThere)
 			}
 			back, err := d.PutBackSource(have.ID)
+			if err == nil && back.State == store.Suggested {
+				was := back
+				suggested = &was
+				have.State, have.Since, have.Why = store.Active, now, ""
+				back = *have
+			}
 			src = back
 			return err
 		}
@@ -47,9 +64,9 @@ func (k Kinds) Add(ctx context.Context, client *http.Client, st *store.Store, te
 		return nil
 	})
 	if err != nil {
-		return store.Source{}, err
+		return store.Source{}, nil, err
 	}
-	return src, nil
+	return src, suggested, nil
 }
 
 // SetReplies lets the replies of source id in, or leaves them out again,

@@ -1,0 +1,265 @@
+package store
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+)
+
+// The life of a source, see the spec's Finding new sources and
+// docs/decisions/2026-12-11-finding-new-sources.md. A source the app
+// finds is suggested, and one the user adds from there is on probation:
+// read every collection for ProbationBriefs briefs that went out, active
+// once a story of it is in one of them, else retired. An active source in
+// none of QuietBriefs briefs in a row goes back on probation. A source
+// added by hand, or one the app started with, is active from the start.
+// The life counts briefs, not days, so days with no brief, a holiday,
+// age nothing. With a brief every weekday they are the spec's 30 and 60
+// days, about.
+const (
+	ProbationBriefs = 20
+	QuietBriefs     = 40
+)
+
+// Proving is how long a paid source is read before Costly judges it.
+const Proving = 30 * 24 * time.Hour
+
+// Moved is a source the app moved on by itself, as it was and as it is.
+type Moved struct {
+	Before, After Source
+}
+
+// Age moves every source on by its yield: sent is when each brief that
+// went out ended its window, the oldest first, see Store.Sent, and counts
+// is what each source gave in the last QuietBriefs of them, see
+// Store.SourceCounts and Quiet. A source on probation that was in a brief
+// since its probation began is active, and one that was not after
+// ProbationBriefs briefs is retired. An active source in none of the last
+// QuietBriefs briefs goes back on probation. It gives what it moved, for
+// the app's log.
+func (d *Data) Age(now time.Time, counts map[int64]SourceCount, sent []time.Time) []Moved {
+	var out []Moved
+	for _, src := range d.Sources {
+		before := *src
+		since, last := src.since(), counts[src.ID].Last
+		switch src.State {
+		case Probation:
+			switch {
+			case !last.IsZero() && !last.Before(since):
+				src.State, src.Since, src.Why = Active, now, ""
+			case after(sent, since) >= ProbationBriefs:
+				src.State, src.Since, src.Why = Retired, now, fmt.Sprintf("In none of its %d briefs on probation", ProbationBriefs)
+			}
+		case Active:
+			if last.After(since) {
+				since = last
+			}
+			if after(sent, since) >= QuietBriefs {
+				src.State, src.Since, src.Why = Probation, now, fmt.Sprintf("In none of the last %d briefs", QuietBriefs)
+			}
+		}
+		if src.State != before.State {
+			out = append(out, Moved{Before: before, After: *src})
+		}
+	}
+	return out
+}
+
+// Quiet is where the counts Age needs begin: the end of the window of the
+// brief before the last QuietBriefs that went out, zero while there are
+// not that many.
+func Quiet(sent []time.Time) time.Time {
+	if len(sent) <= QuietBriefs {
+		return time.Time{}
+	}
+	return sent[len(sent)-QuietBriefs-1]
+}
+
+// after counts the briefs of sent that ended their window after t.
+func after(sent []time.Time, t time.Time) int {
+	i, _ := slices.BinarySearchFunc(sent, t, func(a, b time.Time) int {
+		if a.After(b) {
+			return 1
+		}
+		return -1
+	})
+	return len(sent) - i
+}
+
+// LifeAct is an act of the user on a source's life on Sources.
+type LifeAct string
+
+// The acts on a source's life: Add takes a suggested source in, on
+// probation, Pause and Resume stop and start one, and Bring back puts a
+// retired one on probation.
+const (
+	LifeAdd       LifeAct = "add"
+	LifePause     LifeAct = "pause"
+	LifeResume    LifeAct = "resume"
+	LifeBringBack LifeAct = "bring_back"
+)
+
+// Live does the user's act on the life of the listed source id at now,
+// and gives the source before and after. Each act has the one state it
+// starts from, see LifeAct. A source paused keeps the state it had, and
+// its time there stands still until it is resumed.
+func (d *Data) Live(id int64, act LifeAct, now time.Time) (before, after Source, err error) {
+	src := d.Source(id)
+	if src == nil || src.State == Removed {
+		return Source{}, Source{}, fmt.Errorf("there is no source %d", id)
+	}
+	before = *src
+	switch {
+	case act == LifeAdd && src.State == Suggested, act == LifeBringBack && src.State == Retired:
+		src.State, src.Since, src.Why = Probation, now, ""
+	case act == LifePause && src.Due():
+		src.Resumes, src.Paused, src.State = src.State, now, Paused
+	case act == LifeResume && src.State == Paused:
+		src.State = src.Resumed()
+		if !src.Paused.IsZero() && !src.Since.IsZero() {
+			src.Since = src.Since.Add(now.Sub(src.Paused))
+		} else {
+			src.Since = now
+		}
+		src.Resumes, src.Paused = "", time.Time{}
+	default:
+		return Source{}, Source{}, fmt.Errorf("a %s source cannot take %s", src.State, act)
+	}
+	return before, *src, nil
+}
+
+// TakeBack undoes an act on the life of the listed source id: is is the
+// state the act left it in, and was the source before it. The source
+// takes its life back as it was, its state, why, and time there, while it
+// is still as the act left it.
+func (d *Data) TakeBack(id int64, was Source, is SourceState) error {
+	src := d.Source(id)
+	if src == nil || src.State != is {
+		return errors.New("the source has changed since, so there is nothing to undo")
+	}
+	src.State, src.Since, src.Why, src.Resumes, src.Paused = was.State, was.Since, was.Why, was.Resumes, was.Paused
+	return nil
+}
+
+// Resumed is the state a paused source takes when the user resumes it:
+// the one it had, active when that is not known.
+func (s Source) Resumed() SourceState {
+	switch s.Resumes {
+	case Probation, Active:
+		return s.Resumes
+	}
+	return Active
+}
+
+// ProbationLeft is how many briefs the source has left on probation,
+// of sent, see Age, 0 for one that is not on probation.
+func (s Source) ProbationLeft(sent []time.Time) int {
+	if s.State != Probation {
+		return 0
+	}
+	return max(0, ProbationBriefs-after(sent, s.since()))
+}
+
+// Costly says which sources the user might remove at now: a source read
+// for Proving or more, in no brief that went out in counts, which is
+// the last Proving, and costing more this month than the average read
+// source of its kind that costs anything. See the spec's Cost per
+// account: "An account that costs a lot and yields nothing is suggested
+// for removal."
+func (d *Data) Costly(now time.Time, counts map[int64]SourceCount) map[int64]bool {
+	type sum struct {
+		micros int64
+		n      int64
+	}
+	kinds := map[SourceKind]*sum{}
+	for _, src := range d.Sources {
+		if spent := src.SpentIn(now); spent > 0 && src.Due() {
+			k := kinds[src.Kind]
+			if k == nil {
+				k = &sum{}
+				kinds[src.Kind] = k
+			}
+			k.micros += spent
+			k.n++
+		}
+	}
+	out := map[int64]bool{}
+	for _, src := range d.Sources {
+		k := kinds[src.Kind]
+		spent := src.SpentIn(now)
+		if k == nil || spent == 0 || !src.Due() || now.Sub(src.Added) < Proving || counts[src.ID].InBriefs > 0 {
+			continue
+		}
+		// More than the average, spent > micros / n, without dividing.
+		if spent*k.n > k.micros {
+			out[src.ID] = true
+		}
+	}
+	return out
+}
+
+// Logged is the source as the decision log keeps it for an act on it:
+// what it is and its life, never its health, cost or note.
+func (s Source) Logged() json.RawMessage {
+	b, _ := json.Marshal(logged{s.Kind, s.Address, s.State, s.Replies, s.Since, s.Why, s.Resumes, s.Paused})
+	return b
+}
+
+type logged struct {
+	Kind    SourceKind  `json:"kind"`
+	Address string      `json:"address"`
+	State   SourceState `json:"state"`
+	Replies bool        `json:"replies,omitempty"`
+	Since   time.Time   `json:"since,omitzero"`
+	Why     string      `json:"why,omitempty"`
+	Resumes SourceState `json:"resumes,omitempty"`
+	Paused  time.Time   `json:"paused,omitzero"`
+}
+
+func unlogged(raw json.RawMessage) (Source, error) {
+	var l logged
+	if err := json.Unmarshal(raw, &l); err != nil {
+		return Source{}, err
+	}
+	return Source{Kind: l.Kind, Address: l.Address, State: l.State, Replies: l.Replies, Since: l.Since, Why: l.Why, Resumes: l.Resumes, Paused: l.Paused}, nil
+}
+
+// UndoLife takes back the last act on the life of source id that is not
+// taken back yet, Add, Pause, Resume or Bring back, while the source is
+// still as that act left it, see Data.TakeBack, and logs the undo as a
+// line of its own. A removal is put back by PutBackSource.
+func (s *Store) UndoLife(id int64) error {
+	all, err := s.log.All()
+	if err != nil {
+		return err
+	}
+	undone := map[int64]bool{}
+	for _, d := range all {
+		if d.Act == ActUndo {
+			undone[d.Undoes] = true
+		}
+	}
+	var last Decision
+	for i := len(all) - 1; i >= 0; i-- {
+		if d := all[i]; d.Act == ActSource && d.Source == id && d.Before != nil && d.After != nil && !undone[d.Seq] {
+			last = d
+			break
+		}
+	}
+	nothing := errors.New("there is nothing to undo on this source")
+	if last.Seq == 0 {
+		return nothing
+	}
+	was, err1 := unlogged(last.Before)
+	is, err2 := unlogged(last.After)
+	if err1 != nil || err2 != nil || was.State == is.State {
+		return nothing
+	}
+	if err := s.Update(func(d *Data) error { return d.TakeBack(id, was, is.State) }); err != nil {
+		return err
+	}
+	_, err = s.log.Undo(last.Seq, "")
+	return err
+}

@@ -26,13 +26,14 @@ const whole = (micros: number) => `$${Math.round(micros / 1_000_000)}`;
 export type Tab = "all" | "suggested" | "failing";
 
 // The rows of a tab whose name, kind or address holds what was typed.
-// Which source is under Failing or Suggested is Go's to say, look and
-// state, so this only filters.
+// Which source is under Failing or Suggested is Go's to say, look, state
+// and costly, so this only filters. Suggested holds what the app found,
+// to add or remove, and the paid sources it suggests removing.
 export function shown(rows: SourceRow[], tab: Tab, typed: string): SourceRow[] {
   const q = typed.trim().toLowerCase();
   return rows.filter(
     (r) =>
-      (tab === "all" || (tab === "suggested" ? r.state === "suggested" : r.look)) &&
+      (tab === "all" || (tab === "suggested" ? r.state === "suggested" || r.costly : r.look)) &&
       (!q || r.name.toLowerCase().includes(q) || r.kind.toLowerCase().includes(q) || r.address.toLowerCase().includes(q)),
   );
 }
@@ -51,6 +52,105 @@ export function stats(p: SourcesPage): { label: string; value: string; sub: stri
       sub: `of ${whole(p.budget)} · about ${whole(p.on_course)} by month's end`,
     },
     { label: "Healthy", value: `${p.healthy} of ${p.read}`, sub: `${p.failing} failing · ${p.empty} empty` },
-    { label: "Suggested", value: String(p.suggested), sub: "to accept or dismiss" },
+    { label: "Suggested", value: String(p.suggested), sub: "to add or remove" },
   ];
+}
+
+// standing is what a source's Health says: its health alone, as for every
+// source, and Paused or Retired for one the app does not read. Where it
+// is in its life, and why the app suggested it, are in title, asked for
+// by hovering, not in the column, so the column stays as narrow as its
+// words.
+export function standing(r: SourceRow): { tone: "" | "warn" | "err" | "off"; words: string; title: string } {
+  const tone = { good: "", warn: "warn", bad: "err", new: "off", wait: "warn" } as const;
+  const why = r.why || "";
+  if (r.state === "paused") return { tone: "off", words: "Paused", title: "" };
+  if (r.state === "retired") return { tone: "off", words: "Retired", title: r.life };
+  return { tone: tone[r.health], words: r.says, title: [r.life, why].filter(Boolean).join(". ") };
+}
+
+// The act a row offers on the source's life, in the words of its button:
+// Add takes a suggested source in, Pause and Resume stop and start one,
+// Bring back puts a retired one on probation.
+export type LifeAct = "accept" | "pause" | "resume" | "bring back";
+export function lifeAct(r: SourceRow): { act: LifeAct; label: string; title: string } | null {
+  switch (r.state) {
+    case "suggested":
+      return { act: "accept", label: "Add", title: "Read it from the next collection, on probation for 20 briefs" };
+    case "paused":
+      return { act: "resume", label: "Resume", title: "Read it again from the next collection" };
+    case "retired":
+      return { act: "bring back", label: "Bring back", title: "Read it again, on probation for 20 briefs" };
+    case "active":
+    case "probation":
+      return { act: "pause", label: "Pause", title: "Leave it out of collections until you resume it" };
+  }
+  return null;
+}
+
+// What a row that left its tab by an act says in its place, the way a
+// removed row says Removed, with Undo.
+export function actSaid(act: LifeAct): string {
+  return { accept: "Added, on probation for 20 briefs", pause: "Paused", resume: "Resumed", "bring back": "Brought back, on probation for 20 briefs" }[act];
+}
+
+// The columns Sources sorts by, as a column head clicked sorts in Finder:
+// once sorts, again turns it round. Words start from A, and numbers and
+// times from the most, newest first, as Finder's Size and Date Modified
+// do. Rows the same in the column keep the order of their names, A first,
+// and then of when they were added, so the order never jumps about.
+export type SortKey = "name" | "kind" | "health" | "checked" | "items" | "in_briefs" | "cost";
+export type Sort = { key: SortKey; down: boolean };
+
+export const startSort: Sort = { key: "name", down: false };
+
+// What a click on a column head makes of the sort there is.
+export function nextSort(now: Sort, key: SortKey): Sort {
+  if (now.key === key) return { key, down: !now.down };
+  return { key, down: key !== "name" && key !== "kind" };
+}
+
+// The sort read back as it was kept, the one to start with for anything
+// that is no sort.
+export function keptSort(text: string | null): Sort {
+  try {
+    const s = JSON.parse(text ?? "") as Sort;
+    if (["name", "kind", "health", "checked", "items", "in_briefs", "cost"].includes(s.key) && typeof s.down === "boolean") return s;
+  } catch {
+    // Nothing kept, or something else: the sort to start with.
+  }
+  return startSort;
+}
+
+// How bad a source's health is, the worst the most, so Health sorted
+// from the most puts what needs a look on top.
+const badness: Record<SourceRow["health"], number> = { bad: 4, warn: 3, wait: 2, new: 1, good: 0 };
+
+const names = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+
+function compare(a: SourceRow, b: SourceRow, key: SortKey): number {
+  switch (key) {
+    case "name":
+      return names.compare(a.name.replace(/^@/, ""), b.name.replace(/^@/, ""));
+    case "kind":
+      return names.compare(a.kind, b.kind);
+    case "health":
+      return badness[a.health] - badness[b.health];
+    case "checked":
+      return (a.checked ? Date.parse(a.checked) : 0) - (b.checked ? Date.parse(b.checked) : 0);
+    case "items":
+      return a.items - b.items;
+    case "in_briefs":
+      return a.in_briefs - b.in_briefs;
+    case "cost":
+      return a.cost - b.cost;
+  }
+}
+
+// rows sorted by s, a new list.
+export function sorted(rows: SourceRow[], s: Sort): SourceRow[] {
+  return [...rows].sort((a, b) => {
+    const by = compare(a, b, s.key) * (s.down ? -1 : 1);
+    return by || compare(a, b, "name") || a.id - b.id;
+  });
 }

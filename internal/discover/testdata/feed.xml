@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Newclient blog</title>
+    <link>https://blog.newclient.dev</link>
+    <description>Recorded as the feed a client's blog names.</description>
+    <item>
+      <title>Our node ships blob streaming</title>
+      <link>https://blog.newclient.dev/posts/blob-streaming</link>
+      <guid>https://blog.newclient.dev/posts/blob-streaming</guid>
+      <pubDate>Wed, 09 Dec 2026 10:00:00 GMT</pubDate>
+      <description>Blob streaming is in the node.</description>
+    </item>
+  </channel>
+</rss>

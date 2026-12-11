@@ -465,8 +465,10 @@ func (s *Store) writeBrief(b Brief) error {
 // when, and the items of each story it sent. It is a few bytes an item,
 // where the brief holds every text.
 type briefIndex struct {
-	// out says the brief went out, see Brief.Out.
+	// out says the brief went out, see Brief.Out, and to is the end of
+	// its window.
 	out   bool
+	to    time.Time
 	items []itemRef
 	// sent are the items of each story in a brief that went out.
 	sent [][]string
@@ -480,7 +482,7 @@ type itemRef struct {
 
 // keepIndex keeps b's index, with the briefs lock held.
 func (s *Store) keepIndex(b *Brief) {
-	x := &briefIndex{out: b.Out(), items: make([]itemRef, 0, len(b.Items))}
+	x := &briefIndex{out: b.Out(), to: b.Window.To, items: make([]itemRef, 0, len(b.Items))}
 	for _, it := range b.Items {
 		x.items = append(x.items, itemRef{it.ID, it.Source, it.At})
 	}
@@ -597,6 +599,20 @@ func (s *Store) OutBefore(id string) (int, error) {
 	return n, nil
 }
 
+// Sent is when each brief that went out ended its window, the oldest
+// first, from their index, so it costs one read of each brief the first
+// time and none after. A source's life is counted in them, see Data.Age.
+func (s *Store) Sent() ([]time.Time, error) {
+	var out []time.Time
+	err := s.briefsSince(time.Time{}, func(x *briefIndex) {
+		if x.out {
+			out = append(out, x.to)
+		}
+	})
+	slices.SortFunc(out, func(a, b time.Time) int { return a.Compare(b) })
+	return out, err
+}
+
 // ItemIDs is the ID of every item of the briefs from the day of since on,
 // so a collection drops what it saw before.
 func (s *Store) ItemIDs(since time.Time) (map[string]bool, error) {
@@ -615,8 +631,10 @@ type SourceCount struct {
 	// Items is how many items it gave.
 	Items int `json:"items"`
 	// InBriefs is how many stories of briefs that went out had an item
-	// of it.
-	InBriefs int `json:"in_briefs"`
+	// of it, and Last the end of the window of the newest of those
+	// briefs.
+	InBriefs int       `json:"in_briefs"`
+	Last     time.Time `json:"-"`
 }
 
 // SourceCounts counts, for every source, the items of the briefs from the
@@ -624,12 +642,12 @@ type SourceCount struct {
 func (s *Store) SourceCounts(since time.Time) (map[int64]SourceCount, error) {
 	counts := map[int64]SourceCount{}
 	err := s.briefsSince(since, func(x *briefIndex) {
-		from := make(map[string]int64, len(x.items))
+		from := make(map[string]itemRef, len(x.items))
 		for _, it := range x.items {
 			if it.at.Before(since) {
 				continue
 			}
-			from[it.id] = it.source
+			from[it.id] = it
 			c := counts[it.source]
 			c.Items++
 			counts[it.source] = c
@@ -638,12 +656,19 @@ func (s *Store) SourceCounts(since time.Time) (map[int64]SourceCount, error) {
 			// A story with two items of one source counts once for it.
 			once := map[int64]bool{}
 			for _, id := range story {
-				if src, ok := from[id]; ok && !once[src] {
-					once[src] = true
-					c := counts[src]
-					c.InBriefs++
-					counts[src] = c
+				it, ok := from[id]
+				if !ok {
+					continue
 				}
+				c := counts[it.source]
+				if x.to.After(c.Last) {
+					c.Last = x.to
+				}
+				if !once[it.source] {
+					once[it.source] = true
+					c.InBriefs++
+				}
+				counts[it.source] = c
 			}
 		}
 	})

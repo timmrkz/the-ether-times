@@ -13,6 +13,13 @@
   // and the row says so in its place with Put it back. A row's Note opens
   // the note on the source under it, with Dictate in its corner, see the
   // spec's Notes everywhere.
+  //
+  // A source lives by its yield, see the spec's Finding new sources: the
+  // app suggests sources it found, listed under Suggested with why, and a
+  // row's Add takes one in, on probation, while its trash can removes it
+  // for good. Pause and Resume stop and start a source, and Bring back
+  // reads a retired one again. Add and Bring back move a row out of where
+  // it was, so it says so in its place with Undo, as a removed row does.
   import Collect from "../components/Collect.svelte";
   import Empty from "../components/Empty.svelte";
   import Icon from "../components/Icon.svelte";
@@ -24,7 +31,7 @@
   import { asleep, findKey, keysElsewhere } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { newsShows } from "../lib/removed";
-  import { counts, dollars, lastCollected, shown, stats, type Tab } from "../lib/sources";
+  import { actSaid, counts, dollars, keptSort, lastCollected, lifeAct, nextSort, shown, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
   import { sourcesShow } from "../lib/sources.svelte";
   import Tabs from "../components/Tabs.svelte";
   import { toasts } from "../lib/toast.svelte";
@@ -45,8 +52,10 @@
     search?.focus();
     search?.select();
   }
-  // Sources removed and still offering themselves back, each where it was.
-  let gone = $state<{ row: SourceRow; at: number }[]>([]);
+  // Sources removed, added or brought back, still offering themselves
+  // back, each where it was. act is the act on its life, none for a
+  // removal.
+  let gone = $state<{ row: SourceRow; at: number; act?: LifeAct }[]>([]);
 
   // A ticket on every read, so an answer older than one already shown is
   // dropped, see the interface skill. It gives the read, so Undo can wait
@@ -72,11 +81,28 @@
     load();
   });
 
-  // The rows on screen, the removed ones back in the places they had.
+  // The column the rows are sorted by, kept on this Mac as the sidebar's
+  // state is, so Sources opens as it was left.
+  let sort = $state<Sort>(keptSort(localStorage.getItem("sources-sort")));
+  function sortBy(key: SortKey) {
+    sort = nextSort(sort, key);
+    localStorage.setItem("sources-sort", JSON.stringify(sort));
+  }
+  const columns: { key: SortKey; label: string; n?: boolean; title?: string }[] = [
+    { key: "name", label: "Source" },
+    { key: "kind", label: "Kind" },
+    { key: "health", label: "Health" },
+    { key: "checked", label: "Last collected" },
+    { key: "items", label: "Items, 30 days", n: true },
+    { key: "in_briefs", label: "In briefs, 30 days", n: true },
+    { key: "cost", label: "Cost this month", n: true, title: "What its calls cost this month so far, counted at the API's price list" },
+  ];
+
+  // The rows on screen, sorted, the removed ones among them: a removed
+  // row keeps what it had, so it sorts into the place it had.
   const rows = $derived.by(() => {
     const list = [...(page?.sources ?? [])].filter((r) => !gone.some((g) => g.row.id === r.id));
-    for (const g of [...gone].sort((a, b) => a.at - b.at)) list.splice(Math.min(g.at, list.length), 0, g.row);
-    return list;
+    return sorted([...list, ...gone.map((g) => g.row)], sort);
   });
   const tabs = $derived(page ? counts(page) : { all: 0, suggested: 0, failing: 0 });
   const isGone = (id: number) => gone.some((g) => g.row.id === id);
@@ -109,6 +135,37 @@
       gone = gone.filter((g) => g.row.id !== row.id);
       problem = errorText(e);
     });
+  }
+
+  // An act on a source's life. Add and Bring back leave the row saying so
+  // in its place with Undo. Pause and Resume, each the other's undo, turn
+  // the row's button over in the frame of the click.
+  function live(r: SourceRow, act: LifeAct) {
+    problem = "";
+    if (act === "accept" || act === "bring back") {
+      gone = [...gone, { row: r, at: rows.indexOf(r), act }];
+      (act === "accept" ? api.acceptSource(r.id) : api.bringBackSource(r.id)).then(load).catch((e) => {
+        gone = gone.filter((g) => g.row.id !== r.id);
+        problem = errorText(e);
+      });
+      return;
+    }
+    const was = { state: r.state, life: r.life };
+    r.state = act === "pause" ? "paused" : "active";
+    r.life = act === "pause" ? "Paused" : "";
+    (act === "pause" ? api.pauseSource(r.id) : api.resumeSource(r.id)).then(load).catch((e) => {
+      r.state = was.state;
+      r.life = was.life;
+      problem = errorText(e);
+    });
+  }
+
+  function undoLife(id: number) {
+    api
+      .undoSource(id)
+      .then(load)
+      .catch((e) => (problem = errorText(e)))
+      .finally(() => (gone = gone.filter((g) => g.row.id !== id)));
   }
 
   function putBack(id: number) {
@@ -150,7 +207,6 @@
     ["suggested", "Suggested"],
     ["failing", "Failing"],
   ];
-  const tone = { good: "", warn: "warn", bad: "err", new: "off", wait: "warn" } as const;
 </script>
 
 <svelte:window onkeydown={key} />
@@ -196,32 +252,47 @@
         <table>
           <thead>
             <tr>
-              <th>Source</th>
-              <th>Kind</th>
-              <th>Health</th>
-              <th>Last collected</th>
-              <th class="n">Items, 30 days</th>
-              <th class="n">In briefs, 30 days</th>
-              <th class="n" title="What its calls cost this month so far, counted at the API's price list">Cost this month</th>
+              {#each columns as c (c.key)}
+                <th class:n={c.n} aria-sort={sort.key === c.key ? (sort.down ? "descending" : "ascending") : undefined}
+                  ><button class="sort" class:on={sort.key === c.key} title={c.title ?? `Sort by ${c.label.split(",")[0].toLowerCase()}`} onclick={() => sortBy(c.key)}
+                    >{c.label}<span class="way"><Icon name={sort.key === c.key && sort.down ? "descending" : "ascending"} size={12} /></span></button
+                  ></th
+                >
+              {/each}
               <th class="act"><span class="hidden">Remove</span></th>
             </tr>
           </thead>
           <tbody>
             {#each visible as r (r.id)}
-              {#if isGone(r.id)}
+              {@const left = gone.find((g) => g.row.id === r.id)}
+              {#if left}
                 <tr>
                   <td class="gone" colspan="8">
-                    <Removed drain={newsShows} onputback={() => putBack(r.id)} onend={() => (gone = gone.filter((g) => g.row.id !== r.id))} />
+                    {#if left.act}
+                      <Removed
+                        plain
+                        what={actSaid(left.act)}
+                        drain={newsShows}
+                        onputback={() => undoLife(r.id)}
+                        onend={() => (gone = gone.filter((g) => g.row.id !== r.id))}
+                      />
+                    {:else}
+                      <Removed drain={newsShows} onputback={() => putBack(r.id)} onend={() => (gone = gone.filter((g) => g.row.id !== r.id))} />
+                    {/if}
                   </td>
                 </tr>
               {:else}
+                {@const stands = standing(r)}
+                {@const life = lifeAct(r)}
                 <tr>
                   <td class="name" title={r.page ? undefined : r.address}>
                     {#if r.page}<button class="link" title={`${r.page}. Opens in the browser`} onclick={() => openSource(r)}>{r.name}</button
                       >{:else}<span class="selectable">{r.name}</span>{/if}
                   </td>
                   <td class="muted">{r.kind}</td>
-                  <td class="health {tone[r.health]}" title={r.why || undefined}><span class="dot {tone[r.health] || 'ok'}"></span>{r.says}</td>
+                  <td class="health {stands.tone}" title={stands.title || undefined}
+                    ><span class="dot {stands.tone || 'ok'}"></span>{stands.words}</td
+                  >
                   <td class="muted num">{lastCollected(r.checked, now)}</td>
                   <td class="n num">{r.items}</td>
                   <td class="n num">{r.in_briefs}</td>
@@ -246,7 +317,22 @@
                       title={r.note ? "Your note on this source. A click opens it" : "Write or say a note on this source"}
                       onclick={() => (noted = noted === r.id ? null : r.id)}>Note</button
                     >
-                    <button class="quiet danger bin" title="Remove the source. Collections leave it out" aria-label="Remove {r.name}" onclick={() => remove(r)}>
+                    {#if life}
+                      <button
+                        class="replies"
+                        class:shown={life.act !== "pause"}
+                        title={life.title}
+                        aria-label="{life.label} {r.name}"
+                        onclick={() => live(r, life.act)}>{life.label}</button
+                      >
+                    {/if}
+                    <button
+                      class="quiet danger bin"
+                      class:shown={r.state === "suggested" || r.costly}
+                      title={r.state === "suggested" ? "Remove the suggestion. It is not suggested again" : "Remove the source. Collections leave it out"}
+                      aria-label="Remove {r.name}"
+                      onclick={() => remove(r)}
+                    >
                       <Icon name="trash" />
                     </button>
                     </div>
@@ -378,6 +464,34 @@
   table {
     width: 100%;
     border-collapse: collapse;
+  }
+
+  /* A column head is a button that sorts by it, plain as the head was,
+     its words brighter while the rows are sorted by it, and the chevron
+     of which way beside them, as in Finder's list view. The chevron
+     stands in the head's padding, beside the words, so it takes no room
+     from the columns and a click moves no words. */
+  .sort {
+    all: unset;
+    position: relative;
+    display: inline-block;
+    cursor: default;
+    color: inherit;
+  }
+
+  .sort.on {
+    color: var(--text);
+  }
+
+  .sort .way {
+    display: none;
+    position: absolute;
+    top: 2px;
+    left: calc(100% + 2px);
+  }
+
+  .sort.on .way {
+    display: block;
   }
 
   th {
