@@ -177,3 +177,77 @@ func TestANoteOnASourceIsKeptAndLoggedOnce(t *testing.T) {
 		t.Fatal("a note was logged on a source there is not")
 	}
 }
+
+// A suggested source is listed under Suggested with why. Add puts it on
+// probation, logged with why the app suggested it, and Undo takes it
+// back to suggested with a line of its own. Pause and Resume stop and
+// start a source, and a retired one is brought back on probation.
+func TestASuggestedSourceIsAddedAndTakenBack(t *testing.T) {
+	s := sourcesApp()
+	err := s.store.data.Update(func(d *istore.Data) error {
+		d.Sources = append(d.Sources,
+			&istore.Source{ID: d.NewID(), Kind: istore.KindX, Address: "@talked", State: istore.Suggested, Why: "Named 3 times this week by accounts you follow"},
+			&istore.Source{ID: d.NewID(), Kind: istore.KindFeed, Address: "https://blog.example.org/feed.xml", State: istore.Retired, Why: "In no brief in its 30 days on probation"})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, _ := s.Sources()
+	if page.Suggested != 1 || page.Read != 0 || page.Sources[0].Life != "Named 3 times this week by accounts you follow" ||
+		page.Sources[1].Life != "Retired. In no brief in its 30 days on probation" {
+		t.Fatalf("Sources shows %+v", page)
+	}
+	if err := s.AcceptSource(1); err != nil {
+		t.Fatal(err)
+	}
+	page, _ = s.Sources()
+	if page.Suggested != 0 || page.Read != 1 || page.Sources[0].State != string(istore.Probation) || page.Sources[0].Life != "On probation, 20 briefs left" {
+		t.Fatalf("after Add %+v", page)
+	}
+	if err := s.AcceptSource(1); err == nil {
+		t.Error("a source added twice")
+	}
+	log, _ := s.store.data.Decisions().All()
+	if len(log) != 1 || log[0].Act != istore.ActSource || string(log[0].Proposed) != `{"why":"Named 3 times this week by accounts you follow"}` {
+		t.Fatalf("the log says %+v", log)
+	}
+	if err := s.UndoSource(1); err != nil {
+		t.Fatal(err)
+	}
+	page, _ = s.Sources()
+	if page.Suggested != 1 || page.Sources[0].State != string(istore.Suggested) {
+		t.Fatalf("after Undo %+v", page.Sources[0])
+	}
+	if err := s.UndoSource(1); err == nil {
+		t.Error("an act was undone twice")
+	}
+	log, _ = s.store.data.Decisions().All()
+	if len(log) != 2 || log[1].Act != istore.ActUndo || log[1].Undoes != log[0].Seq || log[1].Source != 1 {
+		t.Fatalf("the log says %+v", log)
+	}
+
+	if err := s.BringBackSource(2); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PauseSource(2); err != nil {
+		t.Fatal(err)
+	}
+	page, _ = s.Sources()
+	if page.Sources[1].State != string(istore.Paused) || page.Sources[1].Life != "Paused" || page.Read != 0 {
+		t.Fatalf("paused %+v", page.Sources[1])
+	}
+	if err := s.ResumeSource(2); err != nil {
+		t.Fatal(err)
+	}
+	page, _ = s.Sources()
+	if page.Sources[1].State != string(istore.Probation) {
+		t.Fatalf("resumed as %s, want back on probation", page.Sources[1].State)
+	}
+	// An undo while the source is no longer as the act left it changes
+	// nothing.
+	_ = s.store.data.Update(func(d *istore.Data) error { d.Sources[1].State = istore.Active; return nil })
+	if err := s.UndoSource(2); err == nil {
+		t.Error("an act was undone on a source that changed since")
+	}
+}

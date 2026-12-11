@@ -70,6 +70,10 @@ type Data struct {
 	// Settings, see internal/browser. Empty, a link opens where the Mac
 	// opens links.
 	LinksOpen Where `json:"links_open,omitzero"`
+	// Looked is when the app last asked each site whether it is a
+	// source, by its one name, see internal/discover, so a site is asked
+	// once a month however often stories link to it.
+	Looked map[string]time.Time `json:"looked,omitempty"`
 	// Shortcuts are the keys Tim gave the acts of Today in place of the
 	// ones they came with, act to key, see shortcuts.go. Empty, every act
 	// has its own.

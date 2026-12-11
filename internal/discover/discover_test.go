@@ -1,0 +1,466 @@
+package discover
+
+import (
+	"context"
+	"embed"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/spf13/afero"
+
+	"ethertimes/internal/collect"
+	"ethertimes/internal/store"
+)
+
+//go:embed testdata
+var testdata embed.FS
+
+var now = time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+
+// site is a client's blog that names its feed in its head, and is no
+// forum, recorded in testdata, with how often it was asked.
+func site(t *testing.T) (*httptest.Server, *atomic.Int32) {
+	t.Helper()
+	page, err := testdata.ReadFile("testdata/post.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	feed, err := testdata.ReadFile("testdata/feed.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var asked atomic.Int32
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/posts/"):
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = w.Write(page)
+		case r.URL.Path == "/feed.xml":
+			w.Header().Set("Content-Type", "application/rss+xml")
+			_, _ = w.Write(feed)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &asked
+}
+
+type sourcesHad struct {
+	followed, forum, dismissed, quiet int64
+}
+
+// fixture is a store with the sources the app reads, a brief that went
+// out yesterday with two stories, one of them pulled in from Left out,
+// and today's brief with the posts of a followed account.
+func fixture(t *testing.T, blog string) (*store.Store, sourcesHad) {
+	t.Helper()
+	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	var had sourcesHad
+	err = st.Update(func(d *store.Data) error {
+		add := func(kind store.SourceKind, address string, state store.SourceState, since time.Time) int64 {
+			s := &store.Source{ID: d.NewID(), Kind: kind, Address: address, State: state, Added: since, Since: since}
+			d.Sources = append(d.Sources, s)
+			return s.ID
+		}
+		had.followed = add(store.KindX, "@followed", store.Active, now.Add(-10*24*time.Hour))
+		had.forum = add(store.KindForum, "https://ethresear.ch", store.Active, now.Add(-90*24*time.Hour))
+		add(store.KindExa, "tweets: blob streaming", store.Active, now.Add(-90*24*time.Hour))
+		add(store.KindGitHub, "https://github.com/ethereum/EIPs/pulls", store.Active, now.Add(-90*24*time.Hour))
+		had.dismissed = add(store.KindGitHub, "https://github.com/dismissed/repo", store.Removed, now.Add(-20*24*time.Hour))
+		had.quiet = add(store.KindFeed, "https://quiet.example.org/feed.xml", store.Probation, now.Add(-31*24*time.Hour))
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	yesterday := now.Add(-24 * time.Hour)
+	sent, err := st.NewBrief(yesterday, yesterday.Add(-24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	exa := int64(3)
+	err = st.UpdateBrief(sent.ID, func(b *store.Brief) error {
+		b.Items = []store.Item{
+			// A post Exa's tweet search found, by an account nobody follows.
+			{ID: "x1", Source: exa, URL: "https://x.com/NewVoice/status/1866", At: yesterday, Kind: "post",
+				Links: []string{blog + "/posts/blob-streaming", "https://github.com/dismissed/repo/pull/3"}},
+			// A forum topic that links the same blog, and a repository.
+			{ID: "f1", Source: had.forum, URL: "https://ethresear.ch/t/blob-streaming/1", At: yesterday, Kind: "topic",
+				Links: []string{blog + "/posts/why-streaming", "https://github.com/newclient/node/pull/7", "https://ethresear.ch/t/other/2"}},
+			// A story the brief left out, whose links point at nothing.
+			{ID: "f2", Source: had.forum, URL: "https://ethresear.ch/t/unpicked/3", At: yesterday, Kind: "topic",
+				Links: []string{"https://github.com/unpicked/repo"}},
+			// The merged EIPs are read already, so their repository is
+			// not suggested again for its releases.
+			{ID: "e1", Source: 4, URL: "https://github.com/ethereum/EIPs/pull/9000", At: yesterday, Kind: "issue",
+				Links: []string{"https://github.com/ethereum/EIPs/blob/master/EIPS/eip-9000.md"}},
+		}
+		b.Stories = []store.Story{
+			{ID: "s1", Items: []string{"x1"}, Default: store.DefaultPicked},
+			{ID: "s2", Items: []string{"f1", "e1"}, Default: store.DefaultLeftOut},
+			{ID: "s3", Items: []string{"f2"}, Default: store.DefaultPicked},
+		}
+		b.Order = []string{"s1", "s2"}
+		b.Link = "https://kit.example/brief/1"
+		b.Step = store.StepSent
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	today, err := st.OpenBrief(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = st.UpdateBrief(today.ID, func(b *store.Brief) error {
+		post := func(id, text string, links ...string) store.Item {
+			return store.Item{ID: id, Source: had.followed, URL: "https://x.com/followed/status/" + id, At: now.Add(-time.Hour), Text: text, Links: links, Kind: "post"}
+		}
+		b.Items = []store.Item{
+			post("1", "Great thread by @Talked on blobs, and @twice agrees. Mail me at me@example.org"),
+			post("2", "@talked again, with @Twice"),
+			// A quote is a link to the post quoted.
+			post("3", "This.", "https://x.com/talked/status/99"),
+			post("4", "I said this myself, @followed"),
+			// A mention a fortnight old is no longer this week's.
+			{ID: "5", Source: had.followed, URL: "https://x.com/followed/status/5", At: now.Add(-8 * 24 * time.Hour), Text: "@twice", Kind: "post"},
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st, had
+}
+
+func suggested(st *store.Store) map[string]store.Source {
+	out := map[string]store.Source{}
+	st.Read(func(d *store.Data) {
+		for _, s := range d.Sources {
+			if s.State == store.Suggested {
+				out[string(s.Kind)+" "+strings.ToLower(s.Address)] = *s
+			}
+		}
+	})
+	return out
+}
+
+// The spec's Done when of batch 4: "Accepted stories from fixtures
+// suggest the expected feed and account." Two stories of a brief that
+// went out link to a client's blog, one of them pulled in from Left out,
+// so its feed is found in the page's head. A post Exa found in one of
+// them suggests its author, a repository linked from one suggests its
+// releases, and an account a followed one named three times this week
+// is suggested. What was only named twice, linked from a story left out
+// of the brief, removed by hand, or read already, is not.
+func TestAcceptedStoriesSuggestTheExpectedFeedAndAccount(t *testing.T) {
+	t.Parallel()
+	srv, _ := site(t)
+	st, _ := fixture(t, srv.URL)
+	f := &Finder{Store: st, Kinds: collect.Readers(srv.Client()), Client: srv.Client()}
+	var told []Progress
+	res, err := f.Find(context.Background(), func(p Progress) { told = append(told, p) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := suggested(st)
+	want := map[string]string{
+		"feed " + strings.ToLower(srv.URL) + "/feed.xml": "Linked from 2 stories in briefs",
+		"x @newvoice": "Posted in a story of the brief of 9 December",
+		"github https://github.com/newclient/node": "Linked from a story in a brief",
+		"x @talked": "Named 3 times this week by accounts you follow",
+	}
+	if len(got) != len(want) {
+		t.Errorf("suggested %d sources, want %d: %v", len(got), len(want), keys(got))
+	}
+	for key, why := range want {
+		s, ok := got[key]
+		if !ok {
+			t.Errorf("%s was not suggested, got %v", key, keys(got))
+			continue
+		}
+		if s.Why != why {
+			t.Errorf("%s: why %q, want %q", key, s.Why, why)
+		}
+		if !s.Added.Equal(now) || !s.Since.Equal(now) || s.ID == 0 || s.Due() {
+			t.Errorf("%s: %+v, want suggested now, with an ID, and not read", key, s)
+		}
+	}
+	if res.Asked != 1 || res.Unread != 0 || len(res.Suggested) != 4 {
+		t.Errorf("result %+v, want one site asked and four suggested", res)
+	}
+	if len(told) == 0 || told[len(told)-1] != (Progress{Done: 1, Total: 1}) {
+		t.Errorf("told %v, want the one site asked", told)
+	}
+}
+
+// A second run suggests nothing again, and asks no site it asked within
+// the month, however often the stories still link to it.
+func TestASecondRunSuggestsNothingTwiceAndAsksNoSiteAgain(t *testing.T) {
+	t.Parallel()
+	srv, asked := site(t)
+	st, _ := fixture(t, srv.URL)
+	f := &Finder{Store: st, Kinds: collect.Readers(srv.Client()), Client: srv.Client()}
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	first := asked.Load()
+	if first == 0 {
+		t.Fatal("the first run asked the site nothing")
+	}
+	res, err := f.Find(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Suggested) != 0 || res.Asked != 0 || asked.Load() != first {
+		t.Errorf("second run %+v asked the site %d more times, want nothing", res, asked.Load()-first)
+	}
+}
+
+// A suggested source removed by hand is never suggested again, since the
+// removed source stays in the list.
+func TestARemovedSuggestionIsNotSuggestedAgain(t *testing.T) {
+	t.Parallel()
+	srv, _ := site(t)
+	st, _ := fixture(t, srv.URL)
+	f := &Finder{Store: st, Kinds: collect.Readers(srv.Client()), Client: srv.Client()}
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	err := st.Update(func(d *store.Data) error {
+		for _, s := range d.Sources {
+			if s.State == store.Suggested && strings.EqualFold(s.Address, "@talked") {
+				_, err := d.RemoveSource(s.ID)
+				return err
+			}
+		}
+		t.Fatal("@talked was not suggested")
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Looked forgotten, so the run does everything again.
+	_ = st.Update(func(d *store.Data) error { d.Looked = nil; return nil })
+	res, err := f.Find(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Suggested) != 0 {
+		t.Errorf("suggested %v again", res.Suggested)
+	}
+}
+
+// The run moves the sources on by their yield first: the feed on
+// probation for 31 days, in no brief, is retired.
+func TestARunRetiresWhatReachedNoBrief(t *testing.T) {
+	t.Parallel()
+	srv, _ := site(t)
+	st, had := fixture(t, srv.URL)
+	f := &Finder{Store: st, Kinds: collect.Readers(srv.Client()), Client: srv.Client()}
+	// Nineteen briefs and the fixture's one went out since the quiet feed
+	// went on probation, a month ago, and none had a story of it.
+	for n := 2; n <= 20; n++ {
+		to := now.Add(-time.Duration(n) * 24 * time.Hour)
+		b, err := st.NewBrief(to, to.Add(-24*time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.UpdateBrief(b.ID, func(b *store.Brief) error { b.Step = store.StepSent; return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err := f.Find(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Moved) != 1 || res.Moved[0].After.ID != had.quiet || res.Moved[0].After.State != store.Retired {
+		t.Errorf("moved %+v, want the quiet feed retired", res.Moved)
+	}
+}
+
+// A site the app could not read is asked again only next month, and a
+// stopped run asks no site.
+func TestASiteThatCannotBeReadIsNotAskedAtEveryCollection(t *testing.T) {
+	t.Parallel()
+	var asked atomic.Int32
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		http.Error(w, "down", http.StatusBadGateway)
+	}))
+	t.Cleanup(srv.Close)
+	st, _ := fixture(t, srv.URL)
+	f := &Finder{Store: st, Kinds: collect.Readers(srv.Client()), Client: srv.Client()}
+	res, err := f.Find(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Asked != 1 || res.Unread != 1 {
+		t.Errorf("result %+v, want one site asked that could not be read", res)
+	}
+	if _, ok := suggested(st)["feed "+srv.URL+"/feed.xml"]; ok {
+		t.Error("a site that could not be read was suggested")
+	}
+	n := asked.Load()
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if asked.Load() != n {
+		t.Errorf("asked %d more times the same month", asked.Load()-n)
+	}
+
+	stopped, cancel := context.WithCancel(context.Background())
+	cancel()
+	st2, _ := fixture(t, srv.URL)
+	f2 := &Finder{Store: st2, Kinds: collect.Readers(srv.Client()), Client: srv.Client()}
+	n = asked.Load()
+	if res, err := f2.Find(stopped, nil); err != nil || res.Asked != 0 || asked.Load() != n {
+		t.Errorf("a stopped run %+v, %v asked %d times", res, err, asked.Load()-n)
+	}
+}
+
+// A run stopped while it asks a site leaves the site not asked, so the
+// next run asks it, rather than every kind skipping it for a month.
+func TestASiteAskedWhenTheRunStopsIsAskedNextTime(t *testing.T) {
+	t.Parallel()
+	stopped, stop := context.WithCancel(context.Background())
+	var asked atomic.Int32
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if asked.Add(1) == 1 {
+			// The stop comes while the first probe waits for its answer.
+			stop()
+			<-r.Context().Done()
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	st, _ := fixture(t, srv.URL)
+	f := &Finder{Store: st, Kinds: collect.Readers(srv.Client()), Client: srv.Client()}
+	res, err := f.Find(stopped, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Asked != 0 {
+		t.Errorf("a stopped run counts %d sites asked, want none", res.Asked)
+	}
+	st.Read(func(d *store.Data) {
+		if len(d.Looked) != 0 {
+			t.Errorf("the sites asked are %v, want none after a stop", d.Looked)
+		}
+	})
+	n := asked.Load()
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if asked.Load() == n {
+		t.Error("the next run did not ask the site the stopped one left")
+	}
+}
+
+// A story the user pulled in from Left out was missed, so what it links
+// to counts twice: one link from it is as much as two from stories the
+// simulations picked, and a site's feed is asked on it alone.
+func TestAMissedStoryCountsDouble(t *testing.T) {
+	t.Parallel()
+	day := now.Add(-24 * time.Hour)
+	b := store.Brief{
+		ID: day.In(store.Berlin).Format("2006-01-02"), Window: store.Window{From: day.Add(-24 * time.Hour), To: day},
+		Items: []store.Item{
+			{ID: "1", URL: "https://ethresear.ch/t/missed/1", At: day, Links: []string{"https://missed.example/posts/a", "https://github.com/missed/repo"}},
+			{ID: "2", URL: "https://ethresear.ch/t/picked/2", At: day, Links: []string{"https://picked.example/posts/b", "https://github.com/picked/repo"}},
+		},
+		Stories: []store.Story{
+			{ID: "missed", Items: []string{"1"}, Default: store.DefaultLeftOut},
+			{ID: "picked", Items: []string{"2"}, Default: store.DefaultPicked},
+		},
+		Order: []string{"missed", "picked"},
+		Step:  store.StepSent,
+		Link:  "https://kit.example/brief/1",
+	}
+	have := []store.Source{{ID: 1, Kind: store.KindForum, Address: "https://ethresear.ch", State: store.Active}}
+	found := Candidates(collect.Readers(nil), have, []store.Brief{b}, now)
+	weights := map[string]int{}
+	for _, site := range found.Sites {
+		weights[site.Site] = site.Weight
+	}
+	for _, c := range found.Sources {
+		weights[c.Source.Address] = c.Weight
+	}
+	for name, want := range map[string]int{"missed.example": 2, "picked.example": 1, "https://github.com/missed/repo": 2, "https://github.com/picked/repo": 1} {
+		if weights[name] != want {
+			t.Errorf("%s weighs %d, want %d, all %v", name, weights[name], want, weights)
+		}
+	}
+}
+
+func keys(m map[string]store.Source) []string {
+	var out []string
+	for k := range m {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// BenchmarkCandidates is the work a run does after each collection
+// besides asking sites: the briefs of the last month read, 22 of them
+// that went out with 600 items and 10 stories each, and what they point
+// at worked out.
+func BenchmarkCandidates(b *testing.B) {
+	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
+	if err != nil {
+		b.Fatal(err)
+	}
+	text := strings.Repeat("A post about blobs, @someone and @other said so. ", 20)
+	for day := range 22 {
+		at := now.Add(-time.Duration(day+1) * 24 * time.Hour)
+		br, err := st.NewBrief(at, at.Add(-24*time.Hour))
+		if err != nil {
+			b.Fatal(err)
+		}
+		err = st.UpdateBrief(br.ID, func(br *store.Brief) error {
+			for i := range 600 {
+				id := br.ID + "-" + strconv.Itoa(i)
+				br.Items = append(br.Items, store.Item{ID: id, Source: int64(i%40 + 1), URL: "https://x.com/acct" + strconv.Itoa(i%300) + "/status/" + strconv.Itoa(i),
+					At: at, Text: text, Kind: "post", Links: []string{"https://blog" + strconv.Itoa(i%50) + ".example.org/p/" + strconv.Itoa(i), "https://github.com/o/r" + strconv.Itoa(i%30)}})
+			}
+			for i := range 10 {
+				st := store.Story{ID: br.ID + "-s" + strconv.Itoa(i), Items: []string{br.ID + "-" + strconv.Itoa(i*3), br.ID + "-" + strconv.Itoa(i*3+1)}}
+				br.Stories = append(br.Stories, st)
+				br.Order = append(br.Order, st.ID)
+			}
+			br.Link, br.Step = "https://kit.example/b", store.StepSent
+			return nil
+		})
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+	var have []store.Source
+	for i := range 40 {
+		have = append(have, store.Source{ID: int64(i + 1), Kind: store.KindX, Address: "@acct" + strconv.Itoa(i), State: store.Active})
+	}
+	f := &Finder{Store: st, Kinds: collect.Readers(http.DefaultClient)}
+	b.ResetTimer()
+	for b.Loop() {
+		briefs, err := f.briefs(now)
+		if err != nil || len(briefs) != 22 {
+			b.Fatalf("%d briefs, %v", len(briefs), err)
+		}
+		if found := Candidates(f.Kinds, have, briefs, now); len(found.Sources) == 0 {
+			b.Fatal("found nothing")
+		}
+	}
+}

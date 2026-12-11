@@ -27,6 +27,7 @@ import (
 	"ethertimes/engine/runlog"
 	"ethertimes/internal/browser"
 	"ethertimes/internal/collect"
+	"ethertimes/internal/discover"
 	"ethertimes/internal/publish"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
@@ -109,6 +110,9 @@ func main() {
 	svc.kinds = collect.Readers(sources.Client())
 	svc.browsers = &browserFiles{fs: afero.NewOsFs(), support: browser.Support()}
 	svc.collecting.collector = &collect.Collector{Store: st.data, Keys: st.keys, Kinds: svc.kinds}
+	// New sources are found after each collection, asking only sites on
+	// the internet, since the links come from other people's posts.
+	svc.collecting.finder = &discover.Finder{Store: st.data, Kinds: svc.kinds, Client: sources.PublicClient(20 * time.Second)}
 	// The stories after each collection, and Tim's acts on them, see
 	// today.go.
 	svc.review = &review.Review{Store: st.data}

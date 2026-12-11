@@ -47,6 +47,15 @@ type Reader struct {
 
 var handle = regexp.MustCompile(`^[A-Za-z0-9_]{1,15}$`)
 
+// reserved are the first parts of the paths of X's own pages on x.com,
+// which name no account.
+var reserved = map[string]bool{
+	"i": true, "home": true, "explore": true, "search": true, "hashtag": true, "intent": true,
+	"share": true, "settings": true, "notifications": true, "messages": true, "compose": true,
+	"login": true, "logout": true, "signup": true, "tos": true, "privacy": true, "about": true,
+	"jobs": true, "download": true, "communities": true, "lists": true, "status": true,
+}
+
 // Handle reads an account as Tim gives it, @name, name or a link to its
 // page on x.com or twitter.com, and gives its name without the @.
 func Handle(address string) (string, error) {
@@ -60,6 +69,11 @@ func Handle(address string) (string, error) {
 			return "", fmt.Errorf("%q is not an X account", address)
 		}
 		a = strings.Split(strings.Trim(u.Path, "/"), "/")[0]
+		// x.com/i/web/status/1 and the like are X's own pages, no
+		// account's.
+		if reserved[strings.ToLower(a)] {
+			return "", fmt.Errorf("%q is not an X account", address)
+		}
 	}
 	a = strings.TrimPrefix(a, "@")
 	if !handle.MatchString(a) {
@@ -89,6 +103,24 @@ func Recognise(text string) (string, error) {
 		return "", err
 	}
 	return "@" + h, nil
+}
+
+// mention is an account named in a post, @name, where the @ starts a
+// word, so an email address names nobody.
+var mention = regexp.MustCompile(`(?:^|[^A-Za-z0-9_@])@([A-Za-z0-9_]{1,15})\b`)
+
+// Mentions is every account a post's text names, @name, each once, in
+// the order it names them, see the spec's Accounts the others talk
+// about. A quoted post is a link, which Recognise reads.
+func Mentions(text string) []string {
+	var out []string
+	for _, m := range mention.FindAllStringSubmatch(text, -1) {
+		a := "@" + m[1]
+		if !slices.ContainsFunc(out, func(o string) bool { return strings.EqualFold(o, a) }) {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 func onX(text string) bool {

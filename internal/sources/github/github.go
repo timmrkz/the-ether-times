@@ -73,6 +73,36 @@ func Recognise(text string) (string, error) {
 	return address, nil
 }
 
+// notRepos are the first parts of a path on github.com that name no
+// owner of repositories, but a page of GitHub's own.
+var notRepos = map[string]bool{
+	"orgs": true, "settings": true, "features": true, "topics": true, "marketplace": true, "about": true,
+	"pricing": true, "collections": true, "search": true, "login": true, "apps": true, "sponsors": true,
+	"enterprise": true, "explore": true, "notifications": true, "security": true, "site": true, "trending": true,
+	"users": true, "advisories": true, "readme": true, "events": true, "customer-stories": true, "team": true,
+}
+
+// Candidate is the repository a link on github.com points into, as the
+// source that reads its releases, the address the app suggests for it,
+// see the spec's Discourse and GitHub links. A link to a pull request,
+// an issue, a file or a commit names its repository too. A link that
+// names no repository gives "".
+func Candidate(link string) string {
+	u, err := url.Parse(link)
+	if err != nil || u.Host == "" || sources.Site(u.Host) != "github.com" {
+		return ""
+	}
+	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	if len(parts) < 2 || notRepos[strings.ToLower(parts[0])] {
+		return ""
+	}
+	owner, repo := parts[0], strings.TrimSuffix(parts[1], ".git")
+	if !name.MatchString(owner) || !name.MatchString(repo) || repo == "." || repo == ".." {
+		return ""
+	}
+	return "https://github.com/" + owner + "/" + repo
+}
+
 // Title is how Sources names a repository: owner/name, with what is read
 // of it when that is not its releases.
 func Title(address string) string {

@@ -217,3 +217,45 @@ func FuzzParse(f *testing.F) {
 		}
 	})
 }
+
+// A link anywhere in a repository points at its releases, and a page of
+// GitHub's own, or a link elsewhere, at none.
+func TestCandidate(t *testing.T) {
+	for link, want := range map[string]string{
+		"https://github.com/newclient/node/pull/7":          "https://github.com/newclient/node",
+		"https://www.github.com/newclient/node.git":         "https://github.com/newclient/node",
+		"https://github.com/ethereum/EIPs/blob/master/a.md": "https://github.com/ethereum/EIPs",
+		"https://github.com/newclient":                      "",
+		"https://github.com/orgs/newclient/repositories":    "",
+		"https://github.com/sponsors/someone":               "",
+		"https://gitlab.com/newclient/node":                 "",
+		"https://github.com/newclient/..":                   "",
+		"not a link":                                        "",
+	} {
+		if got := Candidate(link); got != want {
+			t.Errorf("Candidate(%q) = %q, want %q", link, got, want)
+		}
+	}
+}
+
+// Untrusted text: whatever link an item carries, Candidate gives nothing
+// or the address of one repository on github.com, which Recognise takes.
+func FuzzCandidate(f *testing.F) {
+	for _, seed := range []string{"https://github.com/newclient/node/pull/7", "https://www.github.com/a/b.git", "https://github.com/orgs/a/b", "https://github.com/a/..", "github.com/a/b", ""} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, link string) {
+		got := Candidate(link)
+		if got == "" {
+			return
+		}
+		repo, ok := strings.CutPrefix(got, "https://github.com/")
+		parts := strings.Split(repo, "/")
+		if !ok || len(parts) != 2 || parts[0] == "" || parts[1] == "" || parts[1] == "." || parts[1] == ".." || !utf8.ValidString(got) {
+			t.Fatalf("Candidate(%q) = %q, not one repository", link, got)
+		}
+		if again := Candidate(got); again != got {
+			t.Fatalf("Candidate(%q) = %q, but of that %q", link, got, again)
+		}
+	})
+}

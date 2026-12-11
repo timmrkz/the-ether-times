@@ -66,6 +66,13 @@ type SourceRow struct {
 	Cost int64 `json:"cost"`
 	// Note is the user's note on the source.
 	Note string `json:"note"`
+	// Life is where the source is in its life, in words, empty for an
+	// active one: why the app suggested it, how long its probation has
+	// left, why it retired, or that it is paused, see store.Data.Age.
+	Life string `json:"life"`
+	// Costly is a paid source the app suggests removing, see
+	// store.Data.Costly, which Sources lists under Suggested.
+	Costly bool `json:"costly"`
 }
 
 // counted is how far back Sources counts items and stories.
@@ -78,8 +85,13 @@ func (s *EtherTimes) Sources() (SourcesPage, error) {
 	if err != nil {
 		return SourcesPage{}, err
 	}
+	sent, err := s.store.data.Sent()
+	if err != nil {
+		return SourcesPage{}, err
+	}
 	page := SourcesPage{Sources: []SourceRow{}}
 	s.store.data.Read(func(d *istore.Data) {
+		costly := d.Costly(now, counts)
 		var once int64
 		for _, b := range d.Budgets(now) {
 			page.Spent += b.Spent
@@ -88,10 +100,16 @@ func (s *EtherTimes) Sources() (SourcesPage, error) {
 		}
 		page.OnCourse = istore.OnCourse(page.Spent, once, now)
 		for _, src := range d.Listed() {
-			page.Sources = append(page.Sources, s.row(*src, counts[src.ID], now))
+			r := s.row(*src, counts[src.ID], now)
+			r.Life = life(*src, sent)
+			if costly[src.ID] {
+				r.Costly = true
+				r.Life = fmt.Sprintf("Costs $%.2f this month, in no brief in %d days", float64(r.Cost)/1e6, counted/(24*time.Hour))
+			}
+			page.Sources = append(page.Sources, r)
 		}
 		t := d.Tally(now)
-		page.Read, page.Healthy, page.Failing, page.Empty, page.Look, page.Suggested = t.Read, t.Healthy, t.Failing, t.Empty, t.Look, t.Suggested
+		page.Read, page.Healthy, page.Failing, page.Empty, page.Look, page.Suggested = t.Read, t.Healthy, t.Failing, t.Empty, t.Look, t.Suggested+len(costly)
 	})
 	return page, nil
 }
@@ -115,6 +133,65 @@ func (s *EtherTimes) row(src istore.Source, c istore.SourceCount, now time.Time)
 	return r
 }
 
+// life is where src is in its life, of the briefs sent, see
+// store.Data.Age, in the words its row says.
+func life(src istore.Source, sent []time.Time) string {
+	switch src.State {
+	case istore.Suggested:
+		return src.Why
+	case istore.Probation:
+		if left := src.ProbationLeft(sent); left == 1 {
+			return "On probation, 1 brief left"
+		} else if left > 1 {
+			return fmt.Sprintf("On probation, %d briefs left", left)
+		}
+		return "On probation"
+	case istore.Retired:
+		if src.Why != "" {
+			return "Retired. " + src.Why
+		}
+		return "Retired"
+	case istore.Paused:
+		return "Paused"
+	}
+	return ""
+}
+
+// The user's acts on a source's life on Sources, see store.Data.Live,
+// which says which act a source in each state takes.
+
+// AcceptSource adds a suggested source, on probation from now. The next
+// collection reads it.
+func (s *EtherTimes) AcceptSource(id int64) error { return s.live(id, istore.LifeAdd) }
+
+// PauseSource stops reading a source until it is resumed.
+func (s *EtherTimes) PauseSource(id int64) error { return s.live(id, istore.LifePause) }
+
+// ResumeSource reads a paused source again, in the state it had.
+func (s *EtherTimes) ResumeSource(id int64) error { return s.live(id, istore.LifeResume) }
+
+// BringBackSource puts a retired source on probation from now.
+func (s *EtherTimes) BringBackSource(id int64) error { return s.live(id, istore.LifeBringBack) }
+
+// live does the act on the source id's life, and logs it.
+func (s *EtherTimes) live(id int64, act istore.LifeAct) error {
+	var before, after istore.Source
+	now := s.store.data.Now()
+	err := s.store.data.Update(func(d *istore.Data) (err error) {
+		before, after, err = d.Live(id, act, now)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	s.logSource(id, &before, &after)
+	return nil
+}
+
+// UndoSource takes back the last act on the source id's life, see
+// store.Store.UndoLife.
+func (s *EtherTimes) UndoSource(id int64) error { return s.store.data.UndoLife(id) }
+
 // OpenSource opens the source id's page on the web in the browser, as
 // a click on its name in Sources does.
 func (s *EtherTimes) OpenSource(id int64) error {
@@ -136,11 +213,11 @@ func (s *EtherTimes) OpenSource(id int64) error {
 // collect.Kinds.Add, and logs it.
 func (s *EtherTimes) AddSource(text string) (SourceRow, error) {
 	now := s.store.data.Now()
-	src, err := s.kinds.Add(context.Background(), sources.Client(), s.store.data, text, now)
+	src, suggested, err := s.kinds.Add(context.Background(), sources.Client(), s.store.data, text, now)
 	if err != nil {
 		return SourceRow{}, err
 	}
-	s.logSource(src.ID, nil, &src)
+	s.logSource(src.ID, suggested, &src)
 	return s.row(src, istore.SourceCount{}, now), nil
 }
 
@@ -204,22 +281,24 @@ func (s *EtherTimes) SetReplies(id int64, on bool) error {
 }
 
 // logSource writes an act on a source in the decision log, what it was
-// before and after, without its health, and gives the line's number, 0
+// before and after, see store.Source.Logged, and gives the line's number, 0
 // when it could not be written.
 func (s *EtherTimes) logSource(id int64, before, after *istore.Source) int64 {
 	plain := func(src *istore.Source) json.RawMessage {
 		if src == nil {
 			return nil
 		}
-		b, _ := json.Marshal(struct {
-			Kind    istore.SourceKind  `json:"kind"`
-			Address string             `json:"address"`
-			State   istore.SourceState `json:"state"`
-			Replies bool               `json:"replies,omitempty"`
-		}{src.Kind, src.Address, src.State, src.Replies})
-		return b
+		return src.Logged()
 	}
-	d, err := s.store.data.Decisions().Append(istore.Decision{Act: istore.ActSource, Source: id, Before: plain(before), After: plain(after)})
+	// What the app proposed: why it suggested the source, which the
+	// user then added or removed.
+	var proposed json.RawMessage
+	if before != nil && before.State == istore.Suggested && before.Why != "" {
+		proposed, _ = json.Marshal(struct {
+			Why string `json:"why"`
+		}{before.Why})
+	}
+	d, err := s.store.data.Decisions().Append(istore.Decision{Act: istore.ActSource, Source: id, Proposed: proposed, Before: plain(before), After: plain(after)})
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "sources").Err(err).Msg("an act on a source could not be logged")
 		return 0

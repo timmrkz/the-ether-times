@@ -177,7 +177,7 @@ func CheckLink(link string) error {
 	}
 	u, err := url.Parse(link)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
-		return errors.New("the app only opens https links in a browser profile")
+		return errors.New("the app only opens https links")
 	}
 	return nil
 }

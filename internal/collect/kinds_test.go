@@ -178,14 +178,14 @@ func TestTheStartingSourcesAreAddedOnce(t *testing.T) {
 // other letters too, is refused and names the one there.
 func TestASourceIsAddedOnce(t *testing.T) {
 	st, _ := open(t)
-	src, err := kinds.Add(context.Background(), nil, st, "@Example_Client", start)
+	src, _, err := kinds.Add(context.Background(), nil, st, "@Example_Client", start)
 	if err != nil || src.ID == 0 || src.State != store.Active || !src.Added.Equal(start) {
 		t.Fatalf("added %+v, %v", src, err)
 	}
-	if _, err := kinds.Add(context.Background(), nil, st, "https://x.com/example_client", start); !errors.Is(err, ErrThere) || !strings.Contains(err.Error(), "@Example_Client") {
+	if _, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/example_client", start); !errors.Is(err, ErrThere) || !strings.Contains(err.Error(), "@Example_Client") {
 		t.Fatalf("added twice: %v", err)
 	}
-	if _, err := kinds.Add(context.Background(), nil, st, "geth", start); !errors.Is(err, ErrNotASource) {
+	if _, _, err := kinds.Add(context.Background(), nil, st, "geth", start); !errors.Is(err, ErrNotASource) {
 		t.Fatalf("words alone: %v", err)
 	}
 }
@@ -194,7 +194,7 @@ func TestASourceIsAddedOnce(t *testing.T) {
 // cursor, rather than a second time.
 func TestASourceRemovedAndAddedAgainComesBack(t *testing.T) {
 	st, _ := open(t)
-	src, err := kinds.Add(context.Background(), nil, st, "@a", start)
+	src, _, err := kinds.Add(context.Background(), nil, st, "@a", start)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +203,7 @@ func TestASourceRemovedAndAddedAgainComesBack(t *testing.T) {
 		_, err := d.RemoveSource(src.ID)
 		return err
 	})
-	back, err := kinds.Add(context.Background(), nil, st, "@a", start.Add(time.Hour))
+	back, _, err := kinds.Add(context.Background(), nil, st, "@a", start.Add(time.Hour))
 	if err != nil || back.ID != src.ID || back.State != store.Active || back.Cursor != `{"user":"1"}` || !back.Added.Equal(start) {
 		t.Fatalf("added again: %+v, %v", back, err)
 	}
@@ -214,11 +214,40 @@ func TestASourceRemovedAndAddedAgainComesBack(t *testing.T) {
 	})
 }
 
+// A source the app suggested, typed in by hand, is taken in as active,
+// and so is one it suggested that was removed since, rather than refused
+// or brought back as a suggestion.
+func TestASuggestedSourceTypedInIsTakenIn(t *testing.T) {
+	st, _ := open(t)
+	_ = st.Update(func(d *store.Data) error {
+		d.Sources = append(d.Sources,
+			&store.Source{ID: d.NewID(), Kind: store.KindX, Address: "@Talked", State: store.Suggested, Why: "Named 3 times this week by accounts you follow"},
+			&store.Source{ID: d.NewID(), Kind: store.KindX, Address: "@gone", State: store.Removed, Was: store.Suggested, Why: "Posted in a story of the brief of 9 December"})
+		return nil
+	})
+	later := start.Add(time.Hour)
+	for _, typed := range []string{"@talked", "@gone"} {
+		src, was, err := kinds.Add(context.Background(), nil, st, typed, later)
+		if err != nil || src.State != store.Active || !src.Since.Equal(later) || src.Why != "" {
+			t.Errorf("%s typed in: %+v, %v", typed, src, err)
+		}
+		// The decision log hears what the app proposed, and why.
+		if was == nil || was.State != store.Suggested || was.Why == "" {
+			t.Errorf("%s typed in was %+v, want the suggestion with its reason", typed, was)
+		}
+	}
+	st.Read(func(d *store.Data) {
+		if len(d.Sources) != 2 || d.Sources[0].State != store.Active || d.Sources[1].State != store.Active {
+			t.Errorf("the sources are %+v", d.Sources)
+		}
+	})
+}
+
 // Replies are let in on an X account and on nothing without replies.
 func TestRepliesAreLetInOnlyWhereThereAreSome(t *testing.T) {
 	st, _ := open(t)
-	acct, _ := kinds.Add(context.Background(), nil, st, "@a", start)
-	repo, _ := kinds.Add(context.Background(), nil, st, "github.com/ethereum/pm", start)
+	acct, _, _ := kinds.Add(context.Background(), nil, st, "@a", start)
+	repo, _, _ := kinds.Add(context.Background(), nil, st, "github.com/ethereum/pm", start)
 	before, after, err := kinds.SetReplies(st, acct.ID, true)
 	if err != nil || before.Replies || !after.Replies || !source(st, acct.ID).Replies {
 		t.Fatalf("replies on the account: %v, %v, %v", before.Replies, after.Replies, err)

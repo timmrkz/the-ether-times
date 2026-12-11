@@ -330,6 +330,14 @@ export const api = {
   removeSource: (id: number) => call<void>("RemoveSource", id),
   putBackSource: (id: number) => call<void>("PutBackSource", id),
   setReplies: (id: number, on: boolean) => call<void>("SetReplies", id, on),
+  // A source's life, see sources.go: a suggested source added, one read
+  // paused or resumed, a retired one brought back, and the last of these
+  // taken back.
+  acceptSource: (id: number) => call<void>("AcceptSource", id),
+  pauseSource: (id: number) => call<void>("PauseSource", id),
+  resumeSource: (id: number) => call<void>("ResumeSource", id),
+  bringBackSource: (id: number) => call<void>("BringBackSource", id),
+  undoSource: (id: number) => call<void>("UndoSource", id),
   // The note on a source, kept as it is typed and logged once its field
   // is left, see sources.go.
   sourceNote: (id: number, text: string) => call<void>("SourceNote", id, text),
@@ -675,7 +683,7 @@ export interface Collecting {
   found: number;
   // The work after the collection, empty while it collects, with how far
   // it came in it.
-  stage: "" | "group" | "judge" | "simulate";
+  stage: "" | "group" | "judge" | "simulate" | "find";
   stage_done: number;
   stage_total: number;
   last: CollectionEnd | null;
@@ -710,7 +718,7 @@ export interface SourcesPage {
   spent: number;
   budget: number;
   on_course: number;
-  // How the sources stand, counted by Go: read is all but the suggested,
+  // How the sources stand, counted by Go: read is the sources collections read,
   // look the ones under Failing.
   read: number;
   healthy: number;
@@ -757,6 +765,12 @@ export interface SourceRow {
   cost: number;
   // The user's note on it.
   note: string;
+  // Where it is in its life, in words, "" for an active source: why the
+  // app suggested it, its days of probation left, why it retired, or
+  // that it is paused.
+  life: string;
+  // A paid source the app suggests removing, listed under Suggested.
+  costly: boolean;
 }
 
 // Check for Updates in the app menu, which opens the settings where the

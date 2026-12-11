@@ -71,13 +71,13 @@
 <text class="c" x="526" y="439">acts and their undo</text>
 <rect class="box" x="64" y="480" width="672" height="90" rx="8"/>
 <text class="n" x="76" y="502">the collection and the sources</text>
-<text class="p" x="76" y="520">internal/collect/, internal/sources/</text>
+<text class="p" x="76" y="520">internal/collect/, internal/discover/, internal/sources/</text>
 <rect class="chip" x="76" y="530" width="174" height="22" rx="6"/>
 <text class="c" x="84" y="545">one package for each kind</text>
 <rect class="chip" x="256" y="530" width="183" height="22" rx="6"/>
 <text class="c" x="264" y="545">a GET that costs nothing</text>
 <rect class="chip" x="445" y="530" width="117" height="22" rx="6"/>
-<text class="c" x="453" y="545">text made plain</text>
+<text class="c" x="453" y="545">sources it finds</text>
 <rect class="chip" x="568" y="530" width="140" height="22" rx="6"/>
 <text class="c" x="576" y="545">the one collection</text>
 <rect class="box" x="64" y="586" width="453" height="90" rx="8"/>

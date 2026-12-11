@@ -10,8 +10,10 @@ import (
 	"time"
 
 	"ethertimes/internal/collect"
+	"ethertimes/internal/discover"
 	"ethertimes/internal/sources"
 	istore "ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // held is a source that reads only once let: it says when it is asked,
@@ -280,4 +282,117 @@ func TestTheAppStartsWithoutCollecting(t *testing.T) {
 	default:
 	}
 	close(h.let)
+}
+
+// After a collection the app looks for new sources and moves the sources
+// on by their yield, and Collect says so while it does: a forum on
+// probation for a month that reached no brief is retired. The work an act
+// on Today asks for again finds nothing, so a key on Today never asks a
+// site anything.
+func TestACollectionEndsByFindingSources(t *testing.T) {
+	h := held{asked: make(chan struct{}, 1), let: make(chan struct{})}
+	close(h.let)
+	s, heard, mu, idle := collectingWith(t, h)
+	month := 31 * 24 * time.Hour
+	err := s.store.data.Update(func(d *istore.Data) error {
+		// A forum, which the collection here has no reader for.
+		d.Sources = append(d.Sources, &istore.Source{ID: d.NewID(), Kind: istore.KindForum, Address: "https://quiet.example.org",
+			State: istore.Probation, Added: s.store.data.Now().Add(-month), Since: s.store.data.Now().Add(-month)})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Twenty briefs went out in that month, with no story of it.
+	for n := 2; n <= 21; n++ {
+		to := s.store.data.Now().Add(-time.Duration(n) * 24 * time.Hour)
+		b, err := s.store.data.NewBrief(to, to.Add(-24*time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.store.data.UpdateBrief(b.ID, func(b *istore.Brief) error { b.Step = istore.StepSent; return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.collecting.finder = &discover.Finder{Store: s.store.data, Kinds: s.collecting.collector.Kinds}
+	s.Collect()
+	ended(t, s, idle)
+	state := func() istore.SourceState {
+		var st istore.SourceState
+		s.store.data.Read(func(d *istore.Data) { st = d.Sources[1].State })
+		return st
+	}
+	if got := state(); got != istore.Retired {
+		t.Fatalf("the quiet forum is %s, want retired", got)
+	}
+	mu.Lock()
+	found := slices.ContainsFunc(*heard, func(c Collecting) bool { return c.Running && c.Stage == StageFind })
+	mu.Unlock()
+	if !found {
+		t.Error("Collect never said it was finding sources")
+	}
+
+	// Brought back by hand, the work after an act leaves it as it is.
+	_ = s.store.data.Update(func(d *istore.Data) error {
+		d.Sources[1].State, d.Sources[1].Since = istore.Probation, s.store.data.Now().Add(-month)
+		return nil
+	})
+	s.collecting.editor = func() *stories.Editor { return &stories.Editor{Store: s.store.data} }
+	s.collecting.redo()
+	ended(t, s, idle)
+	if got := state(); got != istore.Probation {
+		t.Errorf("the work after an act moved the forum to %s", got)
+	}
+}
+
+// asking is a finder that asks a site that never answers, until the run
+// stops it, and says when it began and what it was told.
+type asking struct {
+	began chan struct{}
+	cut   chan error
+}
+
+func (a asking) Find(ctx context.Context, _ func(discover.Progress)) (discover.Result, error) {
+	a.began <- struct{}{}
+	<-ctx.Done()
+	a.cut <- ctx.Err()
+	return discover.Result{}, nil
+}
+
+// Drafts asked for on Today while new sources are found wait for no site
+// still asked: the sites are left for the next collection, and the drafts
+// run at once.
+func TestDraftsAskedForWhileFindingSourcesWaitForNoSite(t *testing.T) {
+	h := held{asked: make(chan struct{}, 1), let: make(chan struct{})}
+	close(h.let)
+	s, heard, mu, idle := collectingWith(t, h)
+	a := asking{began: make(chan struct{}, 1), cut: make(chan error, 1)}
+	s.collecting.finder = a
+	s.collecting.editor = func() *stories.Editor { return &stories.Editor{Store: s.store.data} }
+	s.Collect()
+	<-a.began
+	s.collecting.draftsFor("brief", []string{"story"})
+	if err := <-a.cut; err == nil {
+		t.Fatal("finding sources was not stopped")
+	}
+	if end := ended(t, s, idle); end.Last == nil || end.Last.Stopped {
+		t.Errorf("the collection says it was stopped: %+v", end)
+	}
+	s.collecting.runs.Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	last := (*heard)[len(*heard)-1]
+	if last.Running || last.Last == nil || last.Last.Stopped {
+		t.Errorf("after the drafts it says %+v", last)
+	}
+	// Two runs ended: the collection, and the drafts' own run after it.
+	runs := 0
+	for _, c := range *heard {
+		if !c.Running {
+			runs++
+		}
+	}
+	if runs != 2 {
+		t.Errorf("%d runs ended, want the collection and the drafts' run", runs)
+	}
 }

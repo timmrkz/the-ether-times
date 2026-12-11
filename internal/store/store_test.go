@@ -471,8 +471,9 @@ func TestSourceCounts(t *testing.T) {
 	}
 	_ = s.UpdateBrief(b.ID, func(b *Brief) error { b.Link = "https://paragraph.com/@x/1"; return nil })
 	counts, _ = s.SourceCounts(at.Add(-time.Hour))
-	if counts[1] != (SourceCount{Items: 2, InBriefs: 1}) || counts[2] != (SourceCount{Items: 1, InBriefs: 1}) || counts[3].InBriefs != 0 {
-		t.Errorf("after %+v: want one story for 1 and 2, none for 3, which was left out", counts)
+	if counts[1] != (SourceCount{Items: 2, InBriefs: 1, Last: at}) || counts[2] != (SourceCount{Items: 1, InBriefs: 1, Last: at}) ||
+		counts[3] != (SourceCount{Items: 1}) {
+		t.Errorf("after %+v: want one story for 1 and 2, when it was posted, none for 3, which was left out", counts)
 	}
 	ids, _ := s.ItemIDs(at.Add(-time.Hour))
 	if len(ids) != 4 || !ids["d"] {

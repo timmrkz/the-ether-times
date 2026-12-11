@@ -62,6 +62,19 @@ type Kind struct {
 	// Follow reads what a link on a site the kind knows leads to, with
 	// the kind's Key, nil for a kind that follows none.
 	Follow sources.Follower
+	// Suggest is how much a source of this kind must be pointed at
+	// before the app suggests it, see internal/discover: a link from a
+	// story in a brief counts 1, 2 for a story pulled in from Left out,
+	// a mention in the week 1, and a post of its own in a story in a
+	// brief all of it. 0 for a kind the app never suggests, a search.
+	Suggest int
+	// Candidate is the source of this kind a link points into, the one
+	// the app suggests for it, "" for none. Nil for a kind whose
+	// Recognise says it.
+	Candidate func(link string) string
+	// Mentions is every source of this kind a post's text names, nil for
+	// a kind whose posts name none.
+	Mentions func(text string) []string
 }
 
 // Keys gives an API key, keys.Keys in the app.

@@ -67,6 +67,19 @@ type Source struct {
 	// Replies lets an X account's replies in, for an account that
 	// answers with substance. Reposts stay out.
 	Replies bool `json:"replies,omitempty"`
+	// Since is when it came into its state, the start of its probation
+	// or of its time as active, zero for a source from before 11
+	// December 2026, whose Added stands in.
+	Since time.Time `json:"since,omitzero"`
+	// Why is why the app suggested it, or moved it on, in words, see
+	// internal/discover and Data.Age. Empty for a source added or moved
+	// by hand.
+	Why string `json:"why,omitempty"`
+	// Resumes is the state a paused source had, which Resume gives it
+	// again, and Paused when it was paused, so its time on probation or
+	// as active does not run while it is.
+	Resumes SourceState `json:"resumes,omitempty"`
+	Paused  time.Time   `json:"paused,omitzero"`
 }
 
 // KeptCollections is how many collections of a source its health keeps,
@@ -175,6 +188,14 @@ func (s Source) HealthAt(now time.Time) (state, words, why string) {
 	return HealthGood, "OK", ""
 }
 
+// since is when s came into its state.
+func (s Source) since() time.Time {
+	if s.Since.IsZero() {
+		return s.Added
+	}
+	return s.Since
+}
+
 // Due says whether a collection reads the source: one that is active or
 // on probation. A suggested one waits for Tim, and a retired or paused
 // one is not read.
@@ -182,11 +203,11 @@ func (s Source) Due() bool {
 	return s.State == Active || s.State == Probation
 }
 
-// NeedsLook says Tim should look at the source at now: it failed, it is
-// empty, or it waits for a key or a budget. Sources lists it under
+// NeedsLook says Tim should look at the source at now: one collections
+// read failed, is empty, or waits for a key or a budget. Sources lists it under
 // Failing, and the source Today says failed is one of them.
 func (s Source) NeedsLook(now time.Time) bool {
-	if s.State == Suggested || s.State == Removed {
+	if !s.Due() {
 		return false
 	}
 	switch state, _, _ := s.HealthAt(now); state {
@@ -200,7 +221,7 @@ func (s Source) NeedsLook(now time.Time) bool {
 // top of Sources and the counts of its tabs.
 type Tally struct {
 	// Listed is every source Sources lists, Read the ones collections
-	// read or will read, that is all but the suggested ones.
+	// read, active or on probation, see Source.Due.
 	Listed, Read int
 	// Healthy, Failing, Empty and Waiting count the read sources by their
 	// health, Look the ones that need a look, see NeedsLook.
@@ -227,6 +248,8 @@ func (d *Data) Tally(now time.Time) Tally {
 		t.Listed++
 		if src.State == Suggested {
 			t.Suggested++
+		}
+		if !src.Due() {
 			continue
 		}
 		t.Read++
