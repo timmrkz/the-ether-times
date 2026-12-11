@@ -159,8 +159,7 @@
   /* The sidebar when it is closed, which is the column the workspace keeps
      clear for it. */
   --rail: 44px;
-  /* The sidebar open, wide enough for the masthead and the build on
-     Updates. */
+  /* The sidebar open, wide enough for Updates and the build beside it. */
   --sidebar-w: 232px;
   /* The settings column at its smallest, where its names and its fields
      still fit whole. */
@@ -220,8 +219,8 @@
   --reflection-h: 100px;
   --reflection-w: 80dvw;
 
-  /* Inter for everything, and Libre Caslon Text, bold, for headlines and
-     the masthead, both carried in the app, see fonts.css. */
+  /* Inter for everything, and Libre Caslon Text, bold, for headlines, both
+     carried in the app, see fonts.css. */
   --font: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --serif: "Libre Caslon Text", Georgia, "Times New Roman", serif;
   --size-s: 12px;

@@ -374,6 +374,20 @@ collection in the log to be one they started with Collect, so a log
 they send matches a run they saw. The hour between collections at start
 and its setting went with it.
 
+Seen in the app, the choice beside the button was two controls for one.
+The user asked for one button that can be switched, the way GitHub's
+merge button is: Publish is a split button, its arrow half is
+`Pick.svelte` with `split`, and the pick, Send a test or Publish, is
+what the main half does. A brief that went out shows Sent and its time
+on the main half, and the arrow still switches to Send a test.
+
+A test the user sent read 14 December on the 11th, because a test was
+dated by the send day in Settings, while the brief they had published
+was dated the day it went. A test is now the very email Send now sends,
+dated today, and for a brief that went out, the email as it went, dated
+the day it went where the app sent it before it kept the email. Only
+the subject's Test and where it goes differ.
+
 ## Later: the arrows and the calendar in the title bar
 
 The Briefs page listed every brief that went out as a card, with its

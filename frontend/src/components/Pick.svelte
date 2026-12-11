@@ -96,6 +96,14 @@
     // trigger, like the sources of a story, lines up with the pane's text
     // on both sides rather than hanging from the trigger into the air.
     under = undefined,
+    // The other half of a split button, the button before it in the row:
+    // what the button does is picked here and kept, as the merge button
+    // on GitHub picks how it merges, which Tim asked for on 11 December
+    // 2026. It wears the button's ink, its face is the arrow down, and the
+    // two halves meet with no corners between them. Ink is the button's
+    // ink, plain the face of a plain button, for a button that has nothing
+    // to do now, a brief that went out.
+    split = undefined,
   }: {
     // What is picked. It goes one way only, and nothing here ever writes
     // it back: what the trigger says is what the caller says is true, and
@@ -151,6 +159,7 @@
     hang?: "left" | "right";
     private?: boolean;
     under?: HTMLElement;
+    split?: "ink" | "plain";
   } = $props();
 
   const edge = $derived((hang ?? align) === "right" ? "end" : "start");
@@ -307,7 +316,9 @@
     bind:this={button}
     class="pick"
     class:face={face === "icon"}
-    class:quiet={face === "icon"}
+    class:quiet={face === "icon" && !split}
+    class:split={!!split}
+    class:plain={split === "plain"}
     class:right={align === "right"}
     class:fit
     class:warn={tone === "warn"}
@@ -562,6 +573,47 @@
   .pick.face:hover:not(:disabled),
   .pick.face[aria-expanded="true"] {
     color: var(--text);
+  }
+
+  /* The arrow half of a split button, in the ink of the button it
+     belongs to, with a hairline of paper between the two. */
+  .pick.face.split {
+    width: auto;
+    margin-left: calc(-1 * var(--line-w));
+    padding: 0 6px;
+    background: var(--accent);
+    border-color: var(--accent);
+    border-left-color: color-mix(in srgb, var(--on-ink) 35%, var(--accent));
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+    color: var(--on-ink);
+  }
+
+  .pick.face.split:hover:not(:disabled),
+  .pick.face.split[aria-expanded="true"] {
+    background: var(--accent-hi);
+    border-color: var(--accent-hi);
+    border-left-color: color-mix(in srgb, var(--on-ink) 35%, var(--accent-hi));
+    color: var(--on-ink);
+  }
+
+  .pick.face.split.plain {
+    background: var(--btn);
+    border-color: var(--btn-line);
+    color: var(--text);
+  }
+
+  .pick.face.split.plain:hover:not(:disabled),
+  .pick.face.split.plain[aria-expanded="true"] {
+    background: var(--ink-3);
+    border-color: var(--btn-line);
+    color: var(--text);
+  }
+
+  .pick.face.split:disabled {
+    background: var(--btn);
+    border-color: var(--btn-line);
+    color: var(--faint);
   }
 
   .pick.warn {
