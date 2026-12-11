@@ -159,7 +159,7 @@ func Blurbs(briefs []store.Brief) string {
 	if n == 0 {
 		return ""
 	}
-	return "Headlines and blurbs as Tim published or wrote them himself. They show his style, write like them:\n" + b.String()
+	return "Headlines and blurbs as Tim published or wrote them himself. They show his style. Write like them in style, not in length, which the format says:\n" + b.String()
 }
 
 // DraftAsk is the question that drafts s: the editorial brief, the house
@@ -457,7 +457,11 @@ func (e *Editor) round(ctx context.Context, set settings, r *Result, ask func(n 
 			return nil, err
 		}
 		more, short, err := ParseDrafts(text, set.words)
-		off = short
+		if short != nil || err == nil {
+			// An answer that could not be read says nothing of the
+			// words, and the next ask still names what the last missed.
+			off = short
+		}
 		r.DraftAsks++
 		r.OffWords += len(short)
 		if err != nil {

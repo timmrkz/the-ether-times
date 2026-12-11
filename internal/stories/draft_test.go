@@ -232,8 +232,10 @@ func TestTheDraftingAsksForTheWords(t *testing.T) {
 	if strings.Contains(a.System, "or fewer") || strings.Contains(a.System, "one or two sentences") {
 		t.Errorf("the words are still a most:\n%s", a.System)
 	}
-	if a.MaxTokens < 4*2*55 {
-		t.Errorf("%d tokens for four blurbs of up to 55 words", a.MaxTokens)
+	// Four blurbs of up to 88 words of 80, two tokens a word, more than
+	// the 120 tokens a draft it had when blurbs were 40 words at most.
+	if a := DraftAsk(store.Story{}, "Brief.", "Style.", "", 4, 80, time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC), nil, nil, ""); a.MaxTokens < 4*2*88 {
+		t.Errorf("%d tokens for four blurbs of up to 88 words", a.MaxTokens)
 	}
 }
 
@@ -272,6 +274,32 @@ func TestARoundAsksAgainWithTheWordsItMissed(t *testing.T) {
 		if n := wordsIn(d.Blurb); n < 36 || n > 44 {
 			t.Errorf("a blurb of %d words was kept: %+v", n, d)
 		}
+	}
+
+	// An answer that cannot be read between them does not make the next
+	// ask forget what the one before it missed.
+	st = openStore(t, now)
+	withItems(t, st, now, item("a", "https://a.example/1", "Picked", ""))
+	asks = nil
+	broken := &model{
+		judge: m.judge,
+		picks: m.picks,
+		drafts: func(a Ask) string {
+			asks = append(asks, a.User)
+			switch len(asks) {
+			case 1:
+				return draftsOf(4, "Fork date", blurbOf(20))
+			case 2:
+				return "not JSON"
+			}
+			return draftsOf(4, "Fork date", aBlurb)
+		},
+	}
+	if r, err := (&Editor{Store: st, Model: broken.ask}).Run(context.Background(), nil); err != nil || r.Drafted != 1 {
+		t.Fatalf("result %+v, err %v", r, err)
+	}
+	if len(asks) != 3 || !strings.Contains(asks[2], "Blurbs of 20, 20, 20, 20 words were left out.") {
+		t.Errorf("%d asks, the third forgot what the first missed:\n%s", len(asks), asks[len(asks)-1])
 	}
 
 	never := &model{
