@@ -112,77 +112,103 @@
 
 <svelte:window onkeydowncapture={press} onkeyupcapture={letGo} onpointerdown={away} onblur={() => waiting && stop()} />
 
-{#each AREAS as area (area)}
-  <div class="area">
-    <h3>{area}</h3>
+<!-- Each area's messages stand beside its name, on the line it has
+     anyway, so a message that comes or goes moves nothing. -->
+<div class="areas">
+  {#each AREAS as area (area)}
+    {@const says = shown.filter((x) => x.area === area)}
+    <section class="area">
+      <div class="head">
+        <h3>{area}</h3>
+        {#if says.length > 0}
+          <p class="says" title={says.map((x) => x.text).join(" ")}>
+            {#each says as x, i (i)}<span class={x.tone} role={x.tone === "muted" ? undefined : "status"}>{x.text}</span>{/each}
+          </p>
+        {/if}
+      </div>
+      <div class="tiles">
+        {#each SHORTCUTS.filter((s) => s.area === area) as s (s.act)}
+          {@const key = keymap.now[s.act]}
+          <!-- A shortcut left with no key, which another took, stays in the
+               colour of a warning until it has one again, after a restart too. -->
+          <div class="tile" class:warn={!key} class:err={wrong === s.act} title={s.does}>
+            {#if !key}<span class="mark" aria-hidden="true"><Icon name="warn" /></span>{/if}
+            <span class="name">{s.name}</span>
+            {#if key !== s.key}
+              <button
+                class="quiet undo-mark"
+                title="Back to {label(s.key)}, the one it came with"
+                aria-label="{s.name} back to {label(s.key)}"
+                onclick={() => back(s.act)}><Icon name="back" /></button
+              >
+            {/if}
+            <span class="caps">
+              <button
+                class="cap"
+                class:waiting={waiting === s.act}
+                class:none={!key && waiting !== s.act}
+                title={waiting === s.act ? "Press the new key. Esc keeps this one" : "Click, then press the new key"}
+                aria-label="{s.name}: {waiting === s.act ? 'press the new key' : label(key)}"
+                aria-pressed={waiting === s.act}
+                onclick={() => wait(s.act)}>{waiting === s.act ? "Press the new key" : label(key)}</button
+              >
+              {#each s.also ?? [] as k (k)}
+                <span class="cap fixed" title="The same on every Mac, and it does not change">{k}</span>
+              {/each}
+            </span>
+          </div>
+        {/each}
+      </div>
+    </section>
+  {/each}
+
+  <section class="area">
+    <div class="head"><h3>Mac defaults</h3></div>
     <div class="tiles">
-      {#each SHORTCUTS.filter((s) => s.area === area) as s (s.act)}
-        {@const key = keymap.now[s.act]}
-        <!-- A shortcut left with no key, which another took, stays in the
-             colour of a warning until it has one again, after a restart too. -->
-        <div class="tile" class:warn={!key} class:err={wrong === s.act} title={s.does}>
-          {#if !key}<span class="mark" aria-hidden="true"><Icon name="warn" /></span>{/if}
-          <span class="name">{s.name}</span>
-          {#if key !== s.key}
-            <button
-              class="quiet undo-mark"
-              title="Back to {label(s.key)}, the one it came with"
-              aria-label="{s.name} back to {label(s.key)}"
-              onclick={() => back(s.act)}><Icon name="back" /></button
-            >
-          {/if}
+      {#each FIXED as f (f.name)}
+        <div class="tile fixed" title={f.does}>
+          <span class="name">{f.name}</span>
           <span class="caps">
-            <button
-              class="cap"
-              class:waiting={waiting === s.act}
-              class:none={!key && waiting !== s.act}
-              title={waiting === s.act ? "Press the new key. Esc keeps this one" : "Click, then press the new key"}
-              aria-label="{s.name}: {waiting === s.act ? 'press the new key' : label(key)}"
-              aria-pressed={waiting === s.act}
-              onclick={() => wait(s.act)}>{waiting === s.act ? "Press the new key" : label(key)}</button
-            >
-            {#each s.also ?? [] as k (k)}
-              <span class="cap fixed" title="The same on every Mac, and it does not change">{k}</span>
-            {/each}
+            {#each f.keys as k (k)}<span class="cap fixed">{k}</span>{/each}
           </span>
         </div>
       {/each}
     </div>
-    {#each shown.filter((x) => x.area === area) as x, i (i)}
-      <p class="says {x.tone}" role={x.tone === "muted" ? undefined : "status"}>{x.text}</p>
-    {/each}
-  </div>
-{/each}
-
-<div class="area">
-  <h3>As on every Mac</h3>
-  <div class="tiles">
-    {#each FIXED as f (f.name)}
-      <div class="tile fixed" title={f.does}>
-        <span class="name">{f.name}</span>
-        <span class="caps">
-          {#each f.keys as k (k)}<span class="cap fixed">{k}</span>{/each}
-        </span>
-      </div>
-    {/each}
-  </div>
+  </section>
 </div>
 
 <style>
+  /* Between two areas the room between two groups of Settings, so each
+     reads as a group of its own and not as more rows of the one above. */
+  .areas {
+    display: flex;
+    flex-direction: column;
+    gap: var(--edge);
+  }
+
   .area {
     display: flex;
     flex-direction: column;
     gap: var(--gap);
   }
 
-  /* The name of an area, nearer its tiles than the gap, so it reads as
-     theirs. */
+  /* The name of an area and what its last change did, on one line of a
+     height of its own, the words cut short with the whole in the title. */
+  .head {
+    display: flex;
+    align-items: baseline;
+    gap: var(--gap);
+    height: 18px;
+    min-width: 0;
+    padding: 0 2px;
+  }
+
   h3 {
-    font-size: var(--size-s);
-    line-height: 16px;
+    flex: none;
+    font-size: var(--size-m);
+    line-height: 18px;
     font-weight: 600;
     color: var(--muted);
-    margin: 0 0 calc(-1 * var(--gap) / 2) 2px;
   }
 
   .tiles {
@@ -281,18 +307,26 @@
   }
 
   .says {
+    flex: 1;
+    min-width: 0;
     font-size: var(--size-s);
-    line-height: 16px;
-    padding: 0 2px;
+    line-height: 18px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
-  .says.warn {
+  .says span + span {
+    margin-left: var(--gap);
+  }
+
+  .says .warn {
     color: var(--warn);
   }
-  .says.err {
+  .says .err {
     color: var(--err);
   }
-  .says.muted {
+  .says .muted {
     color: var(--muted);
   }
 </style>

@@ -476,7 +476,7 @@ try {
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.mouse.move(700, 300);
   await page.getByRole("button", { name: "Note: N" }).click();
-  await until(() => document.querySelector(".says.muted")?.textContent === "Note waits for its new key. Esc keeps N.");
+  await until(() => document.querySelector(".says .muted")?.textContent === "Note waits for its new key. Esc keeps N.");
   await press("o");
   await page.getByRole("button", { name: "Note: O" }).waitFor();
   await page.mouse.move(4, 120);
