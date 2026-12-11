@@ -64,14 +64,22 @@ jobs:
     defaults:
       run:
         shell: bash -e {0}
+    # The Go above and no other, as make has it: a go.mod that asks for a
+    # newer one fails here rather than download it and judge that.
+    env:
+      GOTOOLCHAIN: local
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The Go the CI image pins, the one the app is built with. setup-go
-      # took any 1.27 the runner's tool cache had, so govulncheck judged
-      # an older Go than the one that ships.
+      # The Go the CI image pins, the one the app is built with, and the
+      # build cache main's build job saved, so the app's packages are not
+      # compiled again. setup-go took any 1.27 the runner's tool cache
+      # had, so raising the image's Go never reached govulncheck.
       - uses: ./.github/actions/prepare
+        with:
+          key: go-v2-build-${{ runner.os }}-${{ github.sha }}
+          restore-keys: go-v2-build-${{ runner.os }}-
       # The interface is embedded in the app, and Go wants the folder.
       - name: An interface to embed
         run: mkdir -p cmd/ethertimes-app/dist/app && touch cmd/ethertimes-app/dist/app/index.html
