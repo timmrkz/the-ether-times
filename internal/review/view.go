@@ -415,7 +415,7 @@ func (r *Review) Preview(brief string) (Preview, error) {
 	if err != nil {
 		return Preview{}, err
 	}
-	html := thebrief.HTML(thebrief.Markdown(out))
+	html := thebrief.Email(out)
 	// Sent now, the email carries today's date, which is not the send
 	// day's after a collection past the send time: Send now holds to
 	// that email's version, see internal/publish.
@@ -426,7 +426,7 @@ func (r *Review) Preview(brief string) (Preview, error) {
 		dated := is
 		dated.Day = today
 		nowOut := thebrief.Of(&b, dated)
-		versionNow = thebrief.Version(nowOut.Title, thebrief.HTML(thebrief.Markdown(nowOut)))
+		versionNow = thebrief.Version(nowOut.Title, thebrief.Email(nowOut))
 	}
 	return Preview{Brief: brief, Title: out.Title, TitleTyped: b.Title,
 		HTML: html, Version: version, VersionNow: versionNow,

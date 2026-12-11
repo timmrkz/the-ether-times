@@ -118,7 +118,8 @@ func TestTheTitleAsTyped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(p.Title, "The Ether Times #1 · ") || !strings.HasSuffix(p.Title, ": One") {
+	// The subject is the lead headline, by Settings.
+	if p.Title != "One" {
 		t.Errorf("title %q", p.Title)
 	}
 	if err := r.Retitle(brief, "My title"); err != nil {

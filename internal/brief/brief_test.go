@@ -59,7 +59,7 @@ func TestTheBriefAsItGoesOut(t *testing.T) {
 	if got := all[1].Links; len(got) != 2 || got[0].Name != "Example blog" || got[1].Name != "@client" {
 		t.Errorf("links %+v, want the article before the post about it, credited", got)
 	}
-	if out.Title != "The Ether Times #12 · 11 December: Rollup fees fall" || out.Masthead != "The Ether Times" || out.Dateline != "No. 12 · 11 December 2026" {
+	if out.Title != "Rollup fees fall" || out.Masthead != "" || out.Dateline != "Friday, 11 December 2026 · No. 12 · 1 min read" {
 		t.Errorf("title %q, masthead %q, dateline %q", out.Title, out.Masthead, out.Dateline)
 	}
 	b.Title = "My own title"
@@ -81,12 +81,11 @@ func TestThePreviewEqualsTheMarkdown(t *testing.T) {
 	md := Markdown(Of(&b, issue()))
 	page := HTML(md)
 	for _, want := range []string{
-		"<h1", ">The Ether Times</h1>",
 		// The headline is the link to the first source.
 		`<a href="https://blog.example.org/fork" style="color:#111214;text-decoration:none">Clients ship fork releases</a></h3>`,
 		"Uses *stars*, [brackets](javascript:alert(1)) and &lt;script&gt;x&lt;/script&gt; as text.",
-		`<a href="mailto:tips@example.org" style="color:#111214">tips</a>`,
-		">No. 12 · 11 December 2026</p>",
+		`<a href="mailto:tips@example.org" style="color:#6b6c70">tips</a>`,
+		">Friday, 11 December 2026 · No. 12 · 1 min read</h2>",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the preview lacks %q:\n%s", want, page)
@@ -99,7 +98,7 @@ func TestThePreviewEqualsTheMarkdown(t *testing.T) {
 	}
 	// No section names and no row of other sources: the headline is a
 	// story's one link.
-	for _, not := range []string{"<h2", "Layer 2", "Also:", "x.com/client"} {
+	for _, not := range []string{"<h1", "Layer 2", "Also:", "x.com/client"} {
 		if strings.Contains(page, not) {
 			t.Errorf("the email has %q:\n%s", not, page)
 		}
@@ -109,6 +108,71 @@ func TestThePreviewEqualsTheMarkdown(t *testing.T) {
 	}
 	if HTML(md) != page {
 		t.Error("the same Markdown gave two pages")
+	}
+}
+
+// The email names the newsletter nowhere, since the sender does, and an
+// inbox shows the next headlines under the subject, the lead one: Tim
+// found the name three times over in his notification, 11 December 2026.
+// It runs in one column, as wide as email is read.
+func TestTheEmailShowsTheNewsUnderTheSubject(t *testing.T) {
+	t.Parallel()
+	b := fixture()
+	out := Of(&b, issue())
+	mail := Email(out)
+	if strings.Contains(mail, "Ether Times") {
+		t.Errorf("the email names the newsletter:\n%s", mail)
+	}
+	hidden := `<div style="display:none;max-height:0;overflow:hidden;mso-hide:all">Also: Clients ship fork releases&#847;`
+	if !strings.HasPrefix(mail, hidden) {
+		t.Errorf("the email starts %q, want the preview text hidden first", mail[:min(len(mail), 120)])
+	}
+	if !strings.Contains(mail, `<div style="max-width:600px;margin:0 auto">`+"\n<h2") || !strings.HasSuffix(mail, "</p>\n</div>\n") {
+		t.Errorf("the brief is not in one column:\n%s", mail)
+	}
+	if strings.Contains(HTML(Markdown(out)), "display:none") {
+		t.Error("the preview text is in the HTML of the Markdown, which the web copy shows too")
+	}
+	b.Order = nil
+	if got := Of(&b, issue()).Title; got != "The Ether Times" {
+		t.Errorf("a brief with no story is titled %q, want the name, not an empty subject", got)
+	}
+}
+
+// The preview text names the two headlines after the first and how
+// many more there are.
+func TestThePreviewTextNamesTheNextHeadlines(t *testing.T) {
+	t.Parallel()
+	brief := func(heads ...string) Brief {
+		var s Section
+		for _, h := range heads {
+			s.Entries = append(s.Entries, Entry{Headline: h})
+		}
+		return Brief{Sections: []Section{s}}
+	}
+	for _, c := range []struct {
+		heads []string
+		want  string
+	}{
+		{nil, ""},
+		{[]string{"Lead"}, ""},
+		{[]string{"Lead", "Fees fall"}, "Also: Fees fall"},
+		{[]string{"Lead", "Fees fall", "A fork date"}, "Also: Fees fall and A fork date"},
+		{[]string{"Lead", "Fees fall", "A fork  date", "Four", "Five"}, "Also: Fees fall, A fork date, and 2 more"},
+	} {
+		if got := Preview(brief(c.heads...)); got != c.want {
+			t.Errorf("Preview of %q = %q, want %q", c.heads, got, c.want)
+		}
+	}
+}
+
+// A reading time is told in whole minutes, never as none.
+func TestMinutes(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ seconds, want int }{{0, 1}, {29, 1}, {89, 1}, {90, 2}, {150, 3}} {
+		if got := Minutes(c.seconds); got != c.want {
+			t.Errorf("Minutes(%d) = %d, want %d", c.seconds, got, c.want)
+		}
 	}
 }
 

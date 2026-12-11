@@ -24,7 +24,8 @@ import (
 )
 
 // Name is the newsletter's name, as Kit's broadcasts are marked with it.
-// The masthead the email shows is a setting, MastheadSetting.
+// The masthead the email shows is a setting, MastheadSetting, and none
+// by default: the sender already says it, see Email.
 const Name = "The Ether Times"
 
 // The settings the brief reads.
@@ -118,8 +119,6 @@ type Issue struct {
 // order the brief runs them, each with its wording and links.
 func Of(b *store.Brief, is Issue) Brief {
 	out := Brief{Number: is.Number, Date: is.Day.Format("2 January 2006"), Footer: strings.TrimSpace(is.Footer), Cap: is.Cap, Sections: []Section{}}
-	out.Masthead = cmp.Or(oneLine(fill(is.Masthead, out, "")), Name)
-	out.Dateline = oneLine(fill(is.Dateline, out, ""))
 	items := map[string]store.Item{}
 	for _, it := range b.Items {
 		items[it.ID] = it
@@ -147,6 +146,10 @@ func Of(b *store.Brief, is Issue) Brief {
 		}
 		out.Sections[0].Entries = append(out.Sections[0].Entries, e)
 	}
+	// The masthead and the line under it are filled once the reading
+	// time is known, which the line may name.
+	out.Masthead = oneLine(fill(is.Masthead, out, ""))
+	out.Dateline = oneLine(fill(is.Dateline, out, ""))
 	out.Title = Title(b, out, is.Subject)
 	return out
 }
@@ -169,19 +172,30 @@ func Title(b *store.Brief, out Brief, subject string) string {
 	}
 	t := oneLine(fill(cmp.Or(subject, store.DefaultSubject), out, first))
 	// A subject whose headline was the last word ends in a colon on a
-	// brief with no story yet.
-	return strings.TrimRight(t, ": ")
+	// brief with no story yet, and one that was the headline alone is
+	// empty, which no email goes out with.
+	return cmp.Or(strings.TrimRight(t, ": "), Name)
 }
 
-// fill is a setting's words with {number}, {date}, {day} and
-// {headline} filled in from the brief. Any other braces stay as typed.
+// fill is a setting's words with {number}, {date}, {day}, {weekday},
+// {minutes} and {headline} filled in from the brief. Any other braces
+// stay as typed.
 func fill(text string, out Brief, headline string) string {
 	day := out.Date
 	if i := strings.LastIndexByte(day, ' '); i > 0 {
 		day = day[:i]
 	}
-	return strings.NewReplacer("{number}", fmt.Sprint(out.Number), "{date}", out.Date, "{day}", day, "{headline}", headline).Replace(text)
+	weekday := ""
+	if d, err := time.Parse("2 January 2006", out.Date); err == nil {
+		weekday = d.Weekday().String()
+	}
+	return strings.NewReplacer("{number}", fmt.Sprint(out.Number), "{date}", out.Date, "{day}", day,
+		"{weekday}", weekday, "{minutes}", fmt.Sprint(Minutes(out.Seconds)), "{headline}", headline).Replace(text)
 }
+
+// Minutes is a reading time in whole minutes, as a reader is told it:
+// rounded, and never less than one.
+func Minutes(seconds int) int { return max(1, (seconds+30)/60) }
 
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
