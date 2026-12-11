@@ -1,6 +1,7 @@
 package review
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -256,5 +257,28 @@ func TestThePreviewNamesTheSubjectSentNow(t *testing.T) {
 	}
 	if p.Version == p.VersionNow {
 		t.Error("the email sent now has the version of the one on Monday")
+	}
+}
+
+// A brief that went out shows the email as it went, whatever Settings
+// says since, as the review of 11 December 2026 found it drew the email
+// again from today's Settings.
+func TestASentBriefShowsTheEmailAsItWent(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, drafted("a"))
+	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+		b.Step, b.Sent = store.StepSent, &store.Email{Subject: "As it went", HTML: "<p>As it went</p>"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Store.Update(func(d *store.Data) error {
+		return d.SetSetting("masthead", json.RawMessage(`"Another name"`), now)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := r.Preview(brief)
+	if err != nil || p.Title != "As it went" || p.HTML != "<p>As it went</p>" || len(p.Findings) != 0 {
+		t.Errorf("the sent brief's preview %q, %q, %d findings, err %v", p.Title, p.HTML, len(p.Findings), err)
 	}
 }

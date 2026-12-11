@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { DraftCard, Finding, PastBrief, Preview } from "./api";
-import { agreeWords, cardNames, failedStories, failing, later, live, meter, out, publishWords, sendWords, stepWords } from "./brief";
+import { agreeWords, cardNames, failedStories, failing, later, live, meter, out, publishWords, sendWords, stepWords, wentWords } from "./brief";
 
 const card = (n: number, picked = false, at = n, edited = false): DraftCard => ({ n, at, edited, headline: `h${n}`, blurb: "b", seconds: 5, picked, asked: "" });
 
@@ -58,6 +58,9 @@ describe("the brief", () => {
     expect(sendWords(new Date(2026, 11, 21, 13, 0).toISOString(), now, true)).toBe("Monday 21 December at 13:00");
     expect(sendWords(new Date(2026, 11, 12, 13, 0).toISOString(), now, true)).toBe("tomorrow at 13:00");
     expect(sendWords("0001-01-01T00:00:00Z", now)).toBe("");
+    expect(wentWords("sent", new Date(2026, 11, 11, 9, 48).toISOString(), now)).toBe("Sent today at 09:48");
+    expect(wentWords("scheduled", new Date(2026, 11, 14, 13, 0).toISOString(), now)).toBe("Scheduled Monday at 13:00");
+    expect(wentWords("sent", undefined, now)).toBe("Sent");
     expect(later(new Date(2026, 11, 11, 13, 0).toISOString(), now)).toBe(true);
     expect(later(new Date(2026, 11, 11, 9, 0).toISOString(), now)).toBe(false);
   });

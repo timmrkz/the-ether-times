@@ -431,6 +431,7 @@ const stubBrief = {
   step: location.search.includes("sent") ? "sent" : "",
   link: location.search.includes("sent") ? "https://example.kit.com/posts/the-ether-times-12" : "",
   tests: 0,
+  sentAt: location.search.includes("sent") ? new Date(Date.now() - 3600_000).toISOString() : "",
 };
 const previewListeners = new Set<(ev: unknown) => void>();
 function stubPreview() {
@@ -507,6 +508,7 @@ function todayNow() {
     // Sent, or on its way, the brief stays on Today, read only, as
     // review.Today says it. ?sent opens on a brief that went out.
     went: stubBrief.step === "sending" || stubBrief.step === "scheduled" || stubBrief.step === "sent" ? "2026-12-10" : "",
+    sent_at: stubBrief.sentAt,
     undo: stubDone.length > 0 && !stubBrief.step.match(/^(sending|scheduled|sent)$/),
     redo: stubUndone.length > 0 && !stubBrief.step.match(/^(sending|scheduled|sent)$/),
   };
@@ -735,6 +737,7 @@ const Answers = {
         if (args[1] !== (args[0] ? stubPreview().version : stubPreview().version_now)) throw new Error("the brief changed since you looked at it, as the work after a collection went on. Look at it again in Preview, then publish");
         (window as any).__published = args[0];
         stubBrief.step = args[0] ? "scheduled" : "sent";
+        stubBrief.sentAt = args[0] || new Date().toISOString();
         stubBrief.link = "https://example.kit.com/posts/the-ether-times-12";
         return stubPreview();
       case "Briefs":

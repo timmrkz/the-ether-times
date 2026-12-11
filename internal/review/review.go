@@ -184,7 +184,7 @@ func (r *Review) act(brief, id string, act *string, change func(b *store.Brief, 
 	var prop proposed
 	var note string
 	changed := false
-	err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+	err := r.Store.UpdateOpen(brief, func(b *store.Brief) error {
 		s, err := story(b, id)
 		if err != nil {
 			return err
@@ -398,11 +398,15 @@ func (r *Review) Place(brief, id, before string) error {
 func (r *Review) Note(brief, id, text string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.Store.UpdateBrief(brief, func(b *store.Brief) error {
-		if id == "" {
+	if id == "" {
+		// The note on the brief as a whole looks back on it, on Briefs,
+		// so a brief that went out takes it too.
+		return r.Store.UpdateBrief(brief, func(b *store.Brief) error {
 			b.Note = text
 			return nil
-		}
+		})
+	}
+	return r.Store.UpdateOpen(brief, func(b *store.Brief) error {
 		s, err := story(b, id)
 		if err != nil {
 			return err
@@ -527,7 +531,7 @@ func (r *Review) step(brief string, undo bool) (bool, error) {
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return false, fmt.Errorf("line %d of the log cannot be undone: %w", d.Seq, err)
 	}
-	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error { return apply(b, d.Story, m) }); err != nil {
+	if err := r.Store.UpdateOpen(brief, func(b *store.Brief) error { return apply(b, d.Story, m) }); err != nil {
 		return false, err
 	}
 	if undo {

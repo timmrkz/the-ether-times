@@ -219,6 +219,11 @@ func (e *Editor) ended(ctx context.Context, r Result, err error) (Result, error)
 		r.Stopped = true
 		return r, nil
 	}
+	// The brief went out while the work ran: what went out stays as it
+	// was, and the next collection opens the next brief.
+	if errors.Is(err, store.ErrOut) {
+		return r, nil
+	}
 	return r, err
 }
 
@@ -259,7 +264,7 @@ func (e *Editor) group(ctx context.Context, id string) error {
 			return err
 		}
 	}
-	return e.Store.UpdateBrief(id, func(b *store.Brief) error {
+	return e.Store.UpdateOpen(id, func(b *store.Brief) error {
 		Apply(b, plan)
 		MarkCovered(b, covers)
 		return nil
@@ -307,7 +312,7 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 			return err
 		default:
 			fp := Judged(s, set.brief)
-			err := e.Store.UpdateBrief(id, func(b *store.Brief) error {
+			err := e.Store.UpdateOpen(id, func(b *store.Brief) error {
 				for k := range b.Stories {
 					if st := &b.Stories[k]; st.ID == s.ID && Judged(*st, set.brief) == fp {
 						st.Section, st.Score, st.Why, st.Judged = j.Section, j.Score, j.Why, fp
@@ -369,7 +374,7 @@ func (e *Editor) simulate(ctx context.Context, id string, set settings, r *Resul
 		// The votes are in: they are counted again, which asks no model,
 		// so the brief follows a change of the fewest stories it aims
 		// for, and a brief voted before the vote filled it up is filled.
-		return e.Store.UpdateBrief(id, func(b *store.Brief) error {
+		return e.Store.UpdateOpen(id, func(b *store.Brief) error {
 			if _, now := Pool(b); now == fp {
 				Vote(b, fp, set.least)
 			}
@@ -421,7 +426,7 @@ func (e *Editor) simulate(ctx context.Context, id string, set settings, r *Resul
 			default:
 				sim := store.Simulation{Lens: lens.Name, Seed: seed, Temperature: set.temperature,
 					Duration: e.Store.Now().Sub(started), Picks: picks, Pool: fp}
-				err := e.Store.UpdateBrief(id, func(b *store.Brief) error {
+				err := e.Store.UpdateOpen(id, func(b *store.Brief) error {
 					b.Simulations = slices.DeleteFunc(b.Simulations, func(s store.Simulation) bool { return s.Pool != fp })
 					b.Simulations = append(b.Simulations, sim)
 					return nil
@@ -434,7 +439,7 @@ func (e *Editor) simulate(ctx context.Context, id string, set settings, r *Resul
 			tell(Progress{Stage: StageSimulate, Done: k + 1, Total: set.sims})
 		}
 	}
-	return e.Store.UpdateBrief(id, func(b *store.Brief) error {
+	return e.Store.UpdateOpen(id, func(b *store.Brief) error {
 		if _, now := Pool(b); now != fp {
 			// Judged again meanwhile: the next run votes on what is
 			// there then.

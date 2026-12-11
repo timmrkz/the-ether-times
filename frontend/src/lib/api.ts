@@ -784,6 +784,8 @@ export interface Today {
   // The brief shown when it went out, or is on its way: Today shows it
   // read only until the next collection opens the next brief.
   went: string;
+  // When it went out, or goes out when it is scheduled.
+  sent_at?: string;
 }
 
 // How far publishing a brief got: nothing yet, a draft being made in

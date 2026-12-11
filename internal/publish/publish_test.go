@@ -89,4 +89,8 @@ func TestABriefSentNowIsDatedToday(t *testing.T) {
 	if strings.Contains(kit.sent.HTML, "10 December") || !kit.at.Equal(now) {
 		t.Errorf("sent at %v with %q", kit.at, kit.sent.HTML)
 	}
+	// The brief keeps the email as it went, so Today shows it as sent.
+	if b, _ = st.Brief(b.ID); b.Sent == nil || b.Sent.Subject != kit.sent.Subject || b.Sent.HTML != kit.sent.HTML {
+		t.Errorf("the brief kept %+v of what went out", b.Sent)
+	}
 }

@@ -186,6 +186,10 @@ try {
   say("Sent, the brief stays on Today, read only: its stories, its wording and On the web, and no act");
   await until(() => [...document.querySelectorAll(".today .bar button")].some((b) => b.textContent.trim() === "On the web"));
   expect(!(await page.evaluate(() => !!document.querySelector(".today .bar button.primary"))), "Publish is offered again");
+  expect(
+    await page.evaluate(() => /^Sent today at \d\d:\d\d$/.test(document.querySelector(".today .bar .went")?.textContent?.trim() ?? "")),
+    "the bar does not say Sent and its time",
+  );
   await until(() => document.querySelectorAll(".rows .row").length > 0);
   await page.locator(".rows .row").first().click();
   await until(() => !!document.querySelector(".pane .headline"));

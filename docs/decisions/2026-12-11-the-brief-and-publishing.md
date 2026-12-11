@@ -342,9 +342,15 @@ After the send, Today emptied to a page saying the brief went out, with
 Preview and a greyed Sent still in its bar. The user chose to keep the
 brief on Today, read only, until the next collection opens the next
 one. `stories.Shown` is the brief Today shows, the newest, sent or not,
-and the app reads Today, a story, the preview and its links from it.
-Every act still goes to `stories.Current`, which names no brief once it
-went out, so nothing changes a brief that was sent. The window offers
-no act on it either: no Reject, Draft or Done, no other draft, no note,
-no drag and no keys but moving, Preview and Escape. Publish gives way
-to On the web, its page on Kit.
+and the app reads and acts on it alone. The store holds the rule:
+`Store.UpdateOpen`, which every change of the work on a brief goes
+through, the model's, the checks' and the user's, refuses a brief that
+went out with `store.ErrOut`. A redraft or a drafting still running
+when the user presses Send now then writes nothing into what went out,
+and no act on it reaches the decision log. Only publishing writes a
+brief that is out. The window offers no act on it either: no Reject,
+Draft or Done, no other draft, no note, no drag and no keys but moving,
+Preview and Escape. Publish gives way to Sent and its time, as the user
+picked, and On the web once Kit gives its page. The preview shows the
+email as it went out, `Brief.Sent`, written with the send, not one made
+again from today's Settings.

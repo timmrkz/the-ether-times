@@ -183,6 +183,19 @@ func TestABriefIsPublishedOnce(t *testing.T) {
 	if _, err := s.Publish("", seen(t, s)); !errors.Is(err, publish.ErrOut) {
 		t.Errorf("a second Publish answered %v", err)
 	}
+	// Sent, Today still shows it, and no act or word of the window
+	// changes it.
+	today, err := s.Today()
+	if err != nil || today.Went == "" || len(today.InBrief) == 0 {
+		t.Fatalf("Today after the send: went %q, %d in the brief, err %v", today.Went, len(today.InBrief), err)
+	}
+	one := today.InBrief[0].ID
+	if _, err := s.Reject(one); !errors.Is(err, publish.ErrOut) {
+		t.Errorf("Reject of a sent story answered %v", err)
+	}
+	if err := s.Note(one, "after the send"); !errors.Is(err, publish.ErrOut) {
+		t.Errorf("a note on a sent story answered %v", err)
+	}
 	// The app opened again: a new publisher reads what the brief says.
 	s.publishOnce, s.publishing = sync.Once{}, nil
 	if _, err := s.Publish("", seen(t, s)); !errors.Is(err, publish.ErrOut) {

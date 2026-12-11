@@ -11,7 +11,7 @@
   import Confirm from "./Confirm.svelte";
   import Rule from "./Rule.svelte";
   import { api, errorText } from "../lib/api";
-  import { failedStories, failing, later, out, publishWords, sendWords, stepWords } from "../lib/brief";
+  import { failedStories, failing, later, out, publishWords, sendWords, wentWords } from "../lib/brief";
   import { toasts } from "../lib/toast.svelte";
   import { preview } from "../lib/preview.svelte";
   import { today } from "../lib/today.svelte";
@@ -49,13 +49,18 @@
   const checks = $derived(failing(asking));
 </script>
 
-{#if gone && link && t?.brief}
+{#if gone && t?.brief}
   <!-- Sent, the brief stays on Today, read only, and Publish gives way
-       to its page on Kit, as Briefs links it, see review.Today's Went. -->
-  <button
-    title={`${stepWords(step === "" ? "sent" : step)}. Open the brief on Kit's page of past briefs, in the browser`}
-    onclick={() => api.openBriefLink(t.brief).catch((e) => toasts.say("today", errorText(e), { report: true }))}>On the web</button
-  >
+       to how it went out, Sent and its time, as Tim picked on 11
+       December 2026, and its page on Kit once Kit gives it, as Briefs
+       links it, see review.Today's Went. -->
+  <span class="went">{wentWords(step, t.sent_at, now())}</span>
+  {#if link}
+    <button
+      title="Open the brief on Kit's page of past briefs, in the browser"
+      onclick={() => api.openBriefLink(t.brief).catch((e) => toasts.say("today", errorText(e), { report: true }))}>On the web</button
+    >
+  {/if}
 {:else}
   <button
     class="primary"
@@ -106,6 +111,14 @@
 {/if}
 
 <style>
+  /* How the brief went out, in the muted ink of a status, where Publish
+     stood. */
+  .went {
+    font-size: var(--size-s);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
   /* One line for each story. A long headline is cut short with an
      ellipsis, what is wrong never is: the whole of it is the line's
      title, and in the story's pane. The space over the list is the

@@ -77,6 +77,20 @@ export function sendWords(at: string, now: Date, short = false): string {
   return `${when.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} at ${time}`;
 }
 
+// wentWords says where Publish stood how the brief went out: Sent at a
+// time, Sending, or Scheduled for when it goes, see sendWords. Tim
+// picked "Sent and its time in place of Publish", 11 December 2026.
+export function wentWords(step: Step, at: string | undefined, now: Date): string {
+  const when = at ? sendWords(at, now, true) : "";
+  switch (step) {
+    case "scheduled":
+      return when ? `Scheduled ${when}` : "Scheduled";
+    case "sending":
+      return "Sending";
+  }
+  return when ? `Sent ${when}` : "Sent";
+}
+
 // later says the time to send at is still ahead, so Publish can offer to
 // schedule it.
 export function later(at: string, now: Date): boolean {

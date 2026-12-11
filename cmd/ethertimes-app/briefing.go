@@ -29,24 +29,24 @@ import (
 // PickDraft puts the draft n of a story into the brief, -1 for Tim's own
 // wording.
 func (s *EtherTimes) PickDraft(id string, n int) (review.Today, error) {
-	return s.acted(s.review.Pick(s.current(), id, n))
+	return s.acted(s.review.Pick(s.shown(), id, n))
 }
 
 // NextDraft puts the next draft of a story into the brief, as V does.
 func (s *EtherTimes) NextDraft(id string) (review.Today, error) {
-	return s.acted(s.review.Next(s.current(), id))
+	return s.acted(s.review.Next(s.shown(), id))
 }
 
 // EditDraft keeps Tim's own wording of a story as it is typed.
 func (s *EtherTimes) EditDraft(id, headline, blurb string) error {
-	return s.review.Edit(s.current(), id, headline, blurb)
+	return s.review.Edit(s.shown(), id, headline, blurb)
 }
 
 // EditDone logs what was typed into a story, or into the brief's title
 // and opening line for "", once the field is left, and tells the window
 // Today, which has an act more to undo.
 func (s *EtherTimes) EditDone(id string) error {
-	if err := s.review.EditDone(s.current(), id); err != nil {
+	if err := s.review.EditDone(s.shown(), id); err != nil {
 		return err
 	}
 	s.storiesChanged()
@@ -57,7 +57,7 @@ func (s *EtherTimes) EditDone(id string) error {
 // asked with asked, and shows it, his act, which Z takes back. It takes
 // the model's time, and the button says so meanwhile.
 func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
-	brief := s.current()
+	brief := s.shown()
 	if brief == "" {
 		return review.Today{}, errors.New("there is no brief yet")
 	}
@@ -76,7 +76,7 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 // Retitle keeps the brief's title, the email's subject, as Tim types
 // it, "" for the brief's own.
 func (s *EtherTimes) Retitle(title string) error {
-	return s.review.Retitle(s.current(), title)
+	return s.review.Retitle(s.shown(), title)
 }
 
 // afterAct drafts what an act took into the brief, by running the work
@@ -109,10 +109,7 @@ func (s *EtherTimes) Preview() (review.Preview, error) {
 	if err != nil {
 		return p, err
 	}
-	// A brief that went out is checked no more.
-	if id == s.current() {
-		s.checking.run(s, id)
-	}
+	s.checking.run(s, id)
 	return p, nil
 }
 
@@ -164,7 +161,8 @@ func (c *checking) run(s *EtherTimes, id string) {
 // check runs the checks of the brief id that ask the model and the web.
 func (s *EtherTimes) check(id string) {
 	b, err := s.store.data.Brief(id)
-	if err != nil {
+	// A brief that went out is checked no more.
+	if err != nil || b.Out() {
 		return
 	}
 	is, err := brief.IssueOf(s.store.data, &b)

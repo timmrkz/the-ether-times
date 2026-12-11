@@ -71,6 +71,8 @@ type Today struct {
 	// it read only, with its Step and Link, until the next collection
 	// opens the next brief.
 	Went string `json:"went"`
+	// SentAt is when it went out, or goes out when it is scheduled.
+	SentAt time.Time `json:"sent_at,omitzero"`
 }
 
 // Row is one story in Today's list.
@@ -117,7 +119,7 @@ func (r *Review) Today(brief string) (Today, error) {
 	t := Today{Brief: brief, Date: thebrief.SendDay(r.Store, &b).Format("2 January 2006"), Voted: b.Voted, Step: b.Step, Link: b.Link,
 		InBrief: []Row{}, Undecided: []Row{}, LeftOut: []Row{}}
 	if b.Out() {
-		t.Went = brief
+		t.Went, t.SentAt = brief, b.SendAt
 	}
 	r.Store.Read(func(d *store.Data) { t.Cap = d.Int(thebrief.SecondsSetting) })
 	t.Undo, t.Redo, err = r.Steps(brief)
@@ -411,6 +413,14 @@ func (r *Review) Preview(brief string) (Preview, error) {
 	out, is, found, err := r.checked(&b)
 	if err != nil {
 		return Preview{}, err
+	}
+	if b.Out() && b.Sent != nil {
+		// What went out, as it went: no checks, and no other version.
+		v := thebrief.Version(b.Sent.Subject, b.Sent.HTML)
+		return Preview{Brief: brief, Title: b.Sent.Subject, TitleTyped: b.Title, HTML: b.Sent.HTML,
+			Version: v, VersionNow: v, TitleNow: b.Sent.Subject,
+			Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
+			Findings: []thebrief.Finding{}, SendAt: is.Day, Step: b.Step, Link: b.Link}, nil
 	}
 	html := thebrief.HTML(thebrief.Markdown(out))
 	// Sent now, the email carries today's date, which is not the send

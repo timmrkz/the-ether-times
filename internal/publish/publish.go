@@ -66,7 +66,7 @@ type Service interface {
 }
 
 // ErrOut is a brief that is out already, or on its way.
-var ErrOut = errors.New("this brief is out already")
+var ErrOut = store.ErrOut
 
 // ErrAborted is a post the service stopped.
 var ErrAborted = errors.New("the newsletter service stopped sending this brief. Look at it there before you send it again")
@@ -227,14 +227,17 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want stri
 			return b, err
 		}
 	}
-	if err := p.step(id, func(b *store.Brief) { b.Step, b.SendAt = store.StepSending, at }); err != nil {
+	// The email as it goes, kept with the brief, so Today shows what went
+	// out and not what today's Settings would make of it.
+	sent := &store.Email{Subject: post.Subject, HTML: post.HTML}
+	if err := p.step(id, func(b *store.Brief) { b.Step, b.SendAt, b.Sent = store.StepSending, at, sent }); err != nil {
 		return b, err
 	}
 	if err := p.Service.Send(ctx, b.Post, post, at); err != nil {
 		// Whether the send arrived is not known. When the service says
 		// it has a draft still, it did not, and the brief is open again.
 		if state, rerr := p.Service.Read(ctx, b.Post); rerr == nil && state.Status == StatusDraft {
-			_ = p.step(id, func(b *store.Brief) { b.Step, b.SendAt = store.StepDraft, time.Time{} })
+			_ = p.step(id, func(b *store.Brief) { b.Step, b.SendAt, b.Sent = store.StepDraft, time.Time{}, nil })
 		}
 		return b, err
 	}
