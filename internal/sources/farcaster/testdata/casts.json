@@ -1,6 +1,6 @@
 {"casts":[
 {"object":"cast","hash":"0x9f3a6b1c2d4e5f60718293a4b5c6d7e8f9012345","author":{"object":"user","fid":5650,"username":"vitalik.eth","display_name":"Vitalik Buterin"},"text":"New post on lowering the cost of running a node.","timestamp":"2026-12-09T12:00:00.000Z","embeds":[{"url":"https://vitalik.eth.limo/general/2026/12/09/nodes.html","metadata":{}}],"channel":{"id":"ethereum"}},
-{"object":"cast","hash":"0x1a2b3c4d5e6f708192a3b4c5d6e7f80912345678","author":{"object":"user","fid":99,"username":"jessepollak","display_name":"Jesse"},"text":"","timestamp":"2026-12-08T09:00:00.000Z","embeds":[{"url":"https://base.org/blog/fault-proofs"}]},
+{"object":"cast","hash":"0x1a2b3c4d5e6f708192a3b4c5d6e7f80912345678","author":{"object":"user","fid":99,"username":"jessepollak","display_name":"Jesse"},"text":"","timestamp":"2026-12-08T09:00:00.000Z","embeds":[{"url":"https://base.org/blog/fault-proofs","metadata":{"_status":"RESOLVED","content_type":"text/html","html":{"ogTitle":"Fault proofs are live on Base","ogDescription":"Withdrawals no longer wait on a single proposer."}}}]},
 {"object":"cast","hash":"0xdeadbeef00","author":{"object":"user","fid":1,"username":"someone","display_name":"S"},"text":"   ","timestamp":"2026-12-08T08:00:00.000Z","embeds":[]},
 {"object":"cast","hash":"0x0000000000000000000000000000000000000001","author":{"object":"user","fid":1,"username":"old","display_name":"Old"},"text":"From November.","timestamp":"2026-11-20T08:00:00.000Z","embeds":[]}
 ],"next":{"cursor":"eyJwYWdlIjoyfQ"}}

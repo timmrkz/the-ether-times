@@ -5,6 +5,7 @@ import (
 	"embed"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -118,7 +119,14 @@ func TestTheFirstReadLooksTheAccountUpOnceAndReadsItsPosts(t *testing.T) {
 		t.Errorf("item %+v", out)
 	}
 	if len(out.Links) != 1 || out.Links[0] != "https://github.com/example/client/releases/tag/v2.4.0" {
-		t.Errorf("links %v: want the t.co link as X expanded it", out.Links)
+		t.Errorf("links %v: want the t.co link where X unwound it, without its tracking", out.Links)
+	}
+	want := []store.Linked{{URL: out.Links[0], Title: "Release v2.4.0 · example/client", Text: "Fork-ready release & mainnet date."}}
+	if !slices.Equal(out.Linked, want) {
+		t.Errorf("linked %+v: want the title and description X sent beside the link", out.Linked)
+	}
+	if len(long.Linked) != 0 {
+		t.Errorf("a post without links has linked %+v", long.Linked)
 	}
 	if b.spent != LookupCost+3*PostCost {
 		t.Errorf("spent %d, want a lookup and the three posts X returned", b.spent)
