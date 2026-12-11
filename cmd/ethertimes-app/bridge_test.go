@@ -33,6 +33,7 @@ import (
 	"testing"
 	"time"
 
+	thebrief "ethertimes/internal/brief"
 	"ethertimes/internal/collect"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
@@ -371,6 +372,41 @@ func TestWalks(t *testing.T) {
 			// What the menu bar sends, which a browser has no menu bar for.
 			mux.HandleFunc("POST /menu/{what}", func(w http.ResponseWriter, r *http.Request) {
 				b.Emit("undo", r.PathValue("what"))
+			})
+			// A brief opened after the newest, the day after it goes
+			// out, so the one that was newest is an earlier brief that
+			// never went out, as a build before the briefs of every day
+			// could leave. A collection opens none while one is open.
+			mux.HandleFunc("POST /brief/new", func(w http.ResponseWriter, r *http.Request) {
+				last, err := s.store.data.Brief(s.newest())
+				if err != nil {
+					http.Error(w, err.Error(), http.StatusInternalServerError)
+					return
+				}
+				// It takes the stories of the brief before it, so the walk
+				// has rows to press keys on whatever the collection found,
+				// and whatever its work after was meanwhile: from now on
+				// the store refuses that work on an earlier brief.
+				ids, err := s.store.data.Briefs()
+				if err == nil && len(ids) > 1 {
+					var before istore.Brief
+					if before, err = s.store.data.Brief(ids[len(ids)-2]); err == nil {
+						err = s.store.data.UpdateBrief(last.ID, func(b *istore.Brief) error {
+							b.Stories = before.Stories
+							return nil
+						})
+					}
+				}
+				if err != nil {
+					http.Error(w, err.Error(), http.StatusInternalServerError)
+					return
+				}
+				at := thebrief.SendDay(s.store.data, &last).AddDate(0, 0, 1)
+				if _, err := s.store.data.NewBrief(at, last.Window.To); err != nil {
+					http.Error(w, err.Error(), http.StatusInternalServerError)
+					return
+				}
+				s.storiesChanged()
 			})
 			mux.HandleFunc("GET /outside", func(w http.ResponseWriter, r *http.Request) {
 				o.mu.Lock()

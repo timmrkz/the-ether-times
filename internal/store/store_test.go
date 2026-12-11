@@ -312,6 +312,38 @@ func TestTheLogIsReadableByItsOwnerOnly(t *testing.T) {
 	}
 }
 
+// Only the newest brief takes work: an earlier one is only read, and
+// every change to it through UpdateOpen is refused, as Newest refuses it.
+func TestOnlyTheNewestBriefTakesWork(t *testing.T) {
+	s, _, c := open(t)
+	if err := s.UpdateOpen("2026-12-09", func(*Brief) error { return nil }); !errors.Is(err, ErrNoBrief) {
+		t.Errorf("a brief that is not there answered %v", err)
+	}
+	first, err := s.NewBrief(c.now(), c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateOpen(first.ID, func(b *Brief) error { b.Title = "First"; return nil }); err != nil {
+		t.Fatalf("the newest brief took no work: %v", err)
+	}
+	second, err := s.NewBrief(c.now(), c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateOpen(first.ID, func(b *Brief) error { b.Title = "Changed"; return nil }); !errors.Is(err, ErrEarlier) {
+		t.Errorf("a change to the earlier brief answered %v", err)
+	}
+	if err := s.Newest(first.ID); !errors.Is(err, ErrEarlier) {
+		t.Errorf("Newest of the earlier brief answered %v", err)
+	}
+	if b, _ := s.Brief(first.ID); b.Title != "First" {
+		t.Errorf("the earlier brief's title is %q", b.Title)
+	}
+	if err := s.Newest(second.ID); err != nil {
+		t.Errorf("Newest of the newest brief answered %v", err)
+	}
+}
+
 func TestASecondBriefOfADayIsNumbered(t *testing.T) {
 	s, _, c := open(t)
 	for _, want := range []string{"2026-12-09", "2026-12-09-2", "2026-12-09-3"} {

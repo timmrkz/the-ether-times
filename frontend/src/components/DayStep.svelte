@@ -81,7 +81,10 @@
         {#snippet child({ props, wrapperProps, open: shownNow })}
           {#if shownNow}
             <div {...wrapperProps}>
-              <div {...props} class="panel days">
+              <!-- Keys pressed in the calendar are the calendar's: none
+                   reaches Today behind it, where X would reject the story
+                   open. Escape and Tab go on, to close it and leave it. -->
+              <div {...props} class="panel days" onkeydown={(e) => e.key !== "Escape" && e.key !== "Tab" && e.stopPropagation()}>
                 <Calendar.Root
                   type="single"
                   {value}

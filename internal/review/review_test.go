@@ -464,10 +464,10 @@ func BenchmarkAnActWithALongLog(b *testing.B) {
 	}
 }
 
-// The Preview of the open brief and the Briefs page's list, with 60
-// briefs of 150 stories, 10 of them drafted, 59 sent: what Preview and
-// Briefs wait on once the briefs pile up, see the pull request of batch
-// 3 for the numbers.
+// The Preview of the open brief and the calendar's list of days, with
+// 60 briefs of 150 stories, 10 of them drafted, 59 sent: what Preview
+// and the calendar in the title bar wait on once the briefs pile up, see
+// the pull request of batch 3 for the numbers.
 func BenchmarkPreviewAndBriefs(b *testing.B) {
 	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
 	if err != nil {
@@ -794,10 +794,6 @@ func TestASentBriefTakesNoChange(t *testing.T) {
 	}
 	if after, _ := r.Store.Decisions().All(); len(after) != len(lines) {
 		t.Errorf("the log went from %d lines to %d", len(lines), len(after))
-	}
-	// The note on the brief as a whole looks back on it, on Briefs.
-	if err := r.Note(brief, "", "A good one."); err != nil {
-		t.Errorf("the note on the sent brief answered %v", err)
 	}
 	if today, err := r.Today(brief); err != nil || today.Went != brief || today.Undo {
 		t.Errorf("Today of the sent brief: went %q, undo %v, err %v", today.Went, today.Undo, err)

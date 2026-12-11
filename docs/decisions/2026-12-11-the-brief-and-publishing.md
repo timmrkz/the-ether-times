@@ -421,15 +421,36 @@ Five ways to hold which brief Today shows were worked through.
    reads. It is the page the user asked to remove, in Today's clothes,
    and a copy that drifts from Today the day either changes.
 
-They converge on 3. The choice is in `viewing` in
-`cmd/ethertimes-app/today.go`. `ShowBrief` checks the ID against the
-briefs there are, never taking it from the window as it is. A newer
-brief opened since, by a collection, ends the choice, so Today goes on
-to the new work by itself. Every act, and Publish, goes through `open`,
-which refuses an earlier brief with `errEarlier`, so no key and no
-call of the window changes it or adds a line to the log. A brief that
-went out was refused already by `Store.UpdateOpen`. An earlier brief
-that never went out is refused here.
+The review of the pull request found two of these weaker than they
+look. 4 is 1 with a date, and 5 is the page the user asked to remove.
+And it named the candidate the list missed, which is about a second
+question, not what is shown but what takes work:
+
+6. **The store closes every brief but the newest**, as it closes a
+   brief that went out. One rule, where the data is, for every writer:
+   an act, a note, a check, a drafting, a retitle.
+
+The first round put that rule in the app's Go side, in a wrapper round
+every act, and two reads went round it: opening a story or the email of
+an earlier brief ran the checks into it. So the two questions are
+answered apart, each where it belongs. What Today shows is 3, the
+choice in `viewing` in `cmd/ethertimes-app/today.go`. `ShowBrief`
+checks the ID against the briefs there are, never taking it from the
+window as it is. A newer brief opened since, by a collection, ends the
+choice, so Today goes on to the new work by itself. What takes work is
+6: `Store.UpdateOpen` refuses a brief that is not the newest with
+`ErrEarlier`, beside `ErrOut`, under the lock it holds, and
+`Store.Newest` refuses it for what only logs, a note done or a hand
+edit done. Story IDs come from an item's address, so the same story can
+stand in two briefs, and an act is never sent to the newest brief in
+place of the one shown. Redraft and Publish ask first, before the slow
+work they start, and the checks run only for the newest brief, so its
+links are never fetched for one that is only read.
+
+Today carries `View`, a count of the choices made, so the window drops
+a Today told before the latest choice, which would show the newest
+brief while the app shows an earlier one. A click on an arrow saves the
+note being typed first, as every act does.
 
 `review.Today` gives the briefs before and after the one it shows,
 `Prev` and `Next`, and `Earlier` when it is not the newest, so the
@@ -441,7 +462,7 @@ calendar day, so a weekend with no brief is passed over. The title bar
 says the date of the brief shown, and today's date only before the
 first brief.
 
-`review.Past`, the `briefs` event and the bindings for the note on the
-brief as a whole went with the page. The note itself stays in the brief
-and the log for the briefs that have one.
+`review.Past`, the `briefs` event and the bindings and branches for the
+note on the brief as a whole went with the page. A note already kept
+stays in the brief and the log for the briefs that have one.
 

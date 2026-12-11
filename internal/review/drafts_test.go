@@ -141,23 +141,6 @@ func TestTheTitleAsTyped(t *testing.T) {
 	}
 }
 
-// The note on the brief as a whole is kept and logged like a story's.
-func TestANoteOnTheBrief(t *testing.T) {
-	t.Parallel()
-	r, brief := briefOf(t, drafted("a"))
-	if err := r.Note(brief, "", "A slow day."); err != nil {
-		t.Fatal(err)
-	}
-	if err := r.NoteDone(brief, ""); err != nil {
-		t.Fatal(err)
-	}
-	b, _ := r.Store.Brief(brief)
-	all := acts(t, r)
-	if b.Note != "A slow day." || all[len(all)-1].Act != store.ActNote || all[len(all)-1].Story != "" {
-		t.Errorf("note %q, logged %+v", b.Note, all[len(all)-1])
-	}
-}
-
 // Tim's words typed into a draft take that draft's card, and no card is
 // added: the card switches between his words and the model's, and only
 // what it shows goes in. Z takes his words and where they stood back.

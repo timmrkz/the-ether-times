@@ -384,18 +384,47 @@ func (s *Store) newBrief(ids []string, at, from time.Time) (Brief, error) {
 // was sent stays as it was sent.
 var ErrOut = errors.New("this brief went out already, and stays as it went out")
 
+// ErrEarlier is a change to a brief that is not the newest: an earlier
+// brief is only read, as Today shows it when it is chosen in the title
+// bar.
+var ErrEarlier = errors.New("an earlier brief is only read, only the newest takes changes")
+
 // UpdateOpen is UpdateBrief for the work on a brief, the model's and
-// Tim's, refused with ErrOut once the brief went out. Work still running
-// when the brief is sent, a drafting or a redraft, then writes nothing
-// into it, and no act on it reaches the decision log. Only publishing
-// writes a brief that is out, through UpdateBrief.
+// Tim's, refused with ErrOut once the brief went out, and with
+// ErrEarlier when it is not the newest. Work still running when the
+// brief is sent, a drafting or a redraft, then writes nothing into it,
+// and no act on it reaches the decision log. Only publishing writes a
+// brief that is out, through UpdateBrief.
 func (s *Store) UpdateOpen(id string, fn func(b *Brief) error) error {
 	return s.UpdateBrief(id, func(b *Brief) error {
 		if b.Out() {
 			return ErrOut
 		}
+		if err := s.newest(id); err != nil {
+			return err
+		}
 		return fn(b)
 	})
+}
+
+// Newest refuses with ErrEarlier a brief that is not the newest, for
+// what logs an act without changing the brief, like a note done.
+func (s *Store) Newest(id string) error {
+	s.briefs.Lock()
+	defer s.briefs.Unlock()
+	return s.newest(id)
+}
+
+// newest is Newest with the lock held.
+func (s *Store) newest(id string) error {
+	ids, err := s.briefIDs()
+	if err != nil {
+		return err
+	}
+	if len(ids) == 0 || ids[len(ids)-1] != id {
+		return ErrEarlier
+	}
+	return nil
 }
 
 // UpdateBrief reads the brief id, hands it to fn and writes it whole when

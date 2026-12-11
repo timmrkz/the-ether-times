@@ -260,34 +260,97 @@ try {
     await page.evaluate(() => document.querySelector('[aria-label="The brief after"]')?.disabled === true),
     "the newest brief has a brief after it",
   );
+  const title = () => page.evaluate(() => document.querySelector("header.bar .what")?.textContent);
+  const acted = (n) =>
+    page.evaluate(
+      (n) =>
+        window.__calls
+          .slice(n)
+          .filter((c) => ["Accept", "Reject", "TakeIn", "Reopen", "Undecide", "UndoAct", "Note", "NoteDone", "PickDraft", "NextDraft", "Redraft"].includes(c.name))
+          .map((c) => c.name),
+      n,
+    );
+
+  say("A brief opened after it leaves it an earlier brief that never went out: the arrow left of the date shows it read only, Not sent");
+  const unsentDate = await title();
+  await page.evaluate(() => fetch("/brief/new", { method: "POST" }));
+  await until((d) => document.querySelector("header.bar .what")?.textContent !== d, unsentDate);
+  const newestDate = await title();
+  await page.getByRole("button", { name: "The brief before" }).click();
+  await until((d) => document.querySelector("header.bar .what")?.textContent === d, unsentDate);
+  await until(() => [...document.querySelectorAll(".today .bar button")].some((b) => b.textContent.trim() === "Not sent" && b.disabled));
+  expect(
+    await page.evaluate(() => ![...document.querySelectorAll(".today .bar button")].some((b) => /^(Publish|Send a test)/.test(b.textContent.trim()))),
+    "an earlier brief that never went out offers to be sent",
+  );
+  let seen = await page.evaluate(() => window.__calls.length);
+  // The collection found one story, which the votes left out: its tab
+  // is the one with a story in it.
+  await page.evaluate(() => [...document.querySelectorAll(".today .switch button")].find((t) => / [1-9]\d*$/.test(t.textContent.trim()))?.click());
+  await until(() => document.querySelectorAll(".today .rows .row").length > 0);
+  await page.locator(".today .rows .row").first().click();
+  await until(() => !!document.querySelector(".pane .headline"));
+  expect(!(await page.evaluate(() => !!document.querySelector(".pane textarea"))), "the pane of an earlier story takes a note");
+  for (const k of [" ", "x", "a", "v", "z"]) await press(k);
+  let keys = await acted(seen);
+  expect(keys.length === 0, `keys acted on an earlier brief: ${keys.join(", ")}`);
+  await press("Escape");
+
+  say("The arrow left again goes back to the brief that went out, read only");
   await page.getByRole("button", { name: "The brief before" }).click();
   await until((d) => document.querySelector("header.bar .what")?.textContent === d, sentDate);
+  await page.locator(".today .switch button").first().click();
   for (const h of headlines) {
     await until((h) => [...document.querySelectorAll(".today .rows .row .headline")].some((r) => r.textContent === h), h);
   }
-  const seen = await page.evaluate(() => window.__calls.length);
+  seen = await page.evaluate(() => window.__calls.length);
   await page.locator(".today .rows .row").first().click();
   await press(" ");
   await press("x");
-  expect(
-    await page.evaluate(
-      (n) => !window.__calls.slice(n).some((c) => ["Accept", "Reject", "TakeIn", "Reopen", "UndoAct"].includes(c.name)),
-      seen,
-    ),
-    "a key acted on the earlier brief",
-  );
+  keys = await acted(seen);
+  expect(keys.length === 0, `keys acted on the brief that went out: ${keys.join(", ")}`);
   await press("Escape");
 
-  say("The calendar beside the date marks the days that have a brief, and the arrow right of the date comes back to the newest");
+  say("The calendar beside the date offers exactly the days that have a brief, takes the keys pressed in it, and goes to the brief of the day picked");
+  const days = await page.evaluate(() =>
+    fetch("/call", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "main.EtherTimes.Days", args: [] }) }).then((r) => r.json()),
+  );
+  expect(days.length === 3, `the calendar has ${days.length} briefs, not 3`);
   await page.getByRole("button", { name: "Go to a day" }).click();
-  await until(() => document.querySelectorAll(".days [data-bits-day]:not([data-disabled])").length >= 1);
+  await until(() => document.querySelectorAll(".days [data-bits-day]").length > 0);
+  const offered = await page.evaluate(() =>
+    [...document.querySelectorAll(".days [data-bits-day]:not([data-disabled]):not([data-outside-month])")].map((d) => d.getAttribute("data-value")),
+  );
+  const month = offered[0]?.slice(0, 7);
+  const want = [...new Set(days.map((d) => d.date))].filter((d) => d.startsWith(month));
+  expect(
+    offered.length > 0 && offered.length === want.length && offered.every((d) => want.includes(d)),
+    `the calendar offers ${offered.join(" ")}, not ${want.join(" ")}`,
+  );
+  // A key pressed on a day stays in the calendar, so X never rejects the
+  // story open behind it, and Escape still closes it.
+  await page.evaluate(() => {
+    window.__heard = [];
+    window.addEventListener("keydown", (e) => window.__heard.push(e.key));
+  });
+  await page.locator(".days [data-bits-day]:not([data-disabled])").first().focus();
+  await page.keyboard.press("x");
+  expect(await page.evaluate(() => window.__heard.length === 0), "a key pressed in the calendar reached Today behind it");
   await page.keyboard.press("Escape");
   await until(() => !document.querySelector(".days"));
-  await page.getByRole("button", { name: "The brief after" }).click();
+  await page.getByRole("button", { name: "Go to a day" }).click();
+  await until(() => document.querySelectorAll(".days [data-bits-day]").length > 0);
+  const last = days.at(-1).date;
+  if (!(await page.locator(`.days [data-bits-day][data-value="${last}"]:not([data-outside-month])`).count())) {
+    await page.getByRole("button", { name: "The month after" }).click();
+  }
+  await page.locator(`.days [data-bits-day][data-value="${last}"]:not([data-outside-month])`).click();
+  await until(() => !document.querySelector(".days"));
+  await until((d) => document.querySelector("header.bar .what")?.textContent === d, newestDate);
   await until(() => document.querySelector('[aria-label="The brief after"]')?.disabled === true);
   expect(
-    await page.evaluate(() => window.__calls.filter((c) => c.name === "ShowBrief" && !c.failed).length === 2),
-    "the arrows did not show the briefs",
+    await page.evaluate(() => window.__calls.filter((c) => c.name === "ShowBrief" && !c.failed).length === 3),
+    "the arrows and the calendar did not show the briefs",
   );
 
   // The one Publish refused on purpose, for the brief that changed, is

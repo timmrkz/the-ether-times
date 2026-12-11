@@ -798,6 +798,9 @@ export interface Today {
   prev: string;
   next: string;
   earlier: boolean;
+  // view counts the briefs chosen in the title bar, so a Today told
+  // before the latest choice is dropped, see TodayState.take.
+  view: number;
 }
 
 // How far publishing a brief got: nothing yet, a draft being made in

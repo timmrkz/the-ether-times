@@ -29,24 +29,24 @@ import (
 // PickDraft puts the draft n of a story into the brief, -1 for Tim's own
 // wording.
 func (s *EtherTimes) PickDraft(id string, n int) (review.Today, error) {
-	return s.acted(s.on(func(b string) error { return s.review.Pick(b, id, n) }))
+	return s.acted(s.review.Pick(s.shown(), id, n))
 }
 
 // NextDraft puts the next draft of a story into the brief, as V does.
 func (s *EtherTimes) NextDraft(id string) (review.Today, error) {
-	return s.acted(s.on(func(b string) error { return s.review.Next(b, id) }))
+	return s.acted(s.review.Next(s.shown(), id))
 }
 
 // EditDraft keeps Tim's own wording of a story as it is typed.
 func (s *EtherTimes) EditDraft(id, headline, blurb string) error {
-	return s.on(func(b string) error { return s.review.Edit(b, id, headline, blurb) })
+	return s.review.Edit(s.shown(), id, headline, blurb)
 }
 
 // EditDone logs what was typed into a story, or into the brief's title
 // and opening line for "", once the field is left, and tells the window
 // Today, which has an act more to undo.
 func (s *EtherTimes) EditDone(id string) error {
-	if err := s.on(func(b string) error { return s.review.EditDone(b, id) }); err != nil {
+	if err := s.review.EditDone(s.shown(), id); err != nil {
 		return err
 	}
 	s.storiesChanged()
@@ -79,7 +79,7 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 // Retitle keeps the brief's title, the email's subject, as Tim types
 // it, "" for the brief's own.
 func (s *EtherTimes) Retitle(title string) error {
-	return s.on(func(b string) error { return s.review.Retitle(b, title) })
+	return s.review.Retitle(s.shown(), title)
 }
 
 // afterAct drafts what an act took into the brief, by running the work
@@ -127,34 +127,41 @@ func (s *EtherTimes) OpenLink(link string) error {
 	return s.openWeb(u)
 }
 
-// checking runs the checks of one brief at a time, behind a recover.
+// checking runs the checks of one brief at a time, behind a recover. A
+// run asked for meanwhile runs after, for the brief it last asked for.
 type checking struct {
 	mu      sync.Mutex
 	running bool
 	again   bool
+	next    string
+	// runs counts the runs going, for a test to wait on.
+	runs sync.WaitGroup
 }
 
 func (c *checking) run(s *EtherTimes, id string) {
 	c.mu.Lock()
 	if c.running {
 		c.again = true
+		c.next = id
 		c.mu.Unlock()
 		return
 	}
 	c.running = true
+	c.runs.Add(1)
 	c.mu.Unlock()
 	go func() {
+		defer c.runs.Done()
 		defer func() {
 			if v := recover(); v != nil {
 				theLog.line(zerolog.ErrorLevel, "brief").Str("stack", string(debug.Stack())).Msgf("the checks stopped unexpectedly: %v", v)
 			}
 			c.mu.Lock()
 			c.running = false
-			again := c.again
-			c.again = false
+			again, next := c.again, c.next
+			c.again, c.next = false, ""
 			c.mu.Unlock()
 			if again {
-				c.run(s, id)
+				c.run(s, next)
 			}
 		}()
 		s.check(id)
@@ -164,8 +171,9 @@ func (c *checking) run(s *EtherTimes, id string) {
 // check runs the checks of the brief id that ask the model and the web.
 func (s *EtherTimes) check(id string) {
 	b, err := s.store.data.Brief(id)
-	// A brief that went out is checked no more.
-	if err != nil || b.Out() {
+	// A brief that went out is checked no more, and an earlier one,
+	// which is only read, not at all: its links are not asked for.
+	if err != nil || b.Out() || id != s.newest() {
 		return
 	}
 	is, err := brief.IssueOf(s.store.data, &b)

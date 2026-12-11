@@ -398,15 +398,6 @@ func (r *Review) Place(brief, id, before string) error {
 func (r *Review) Note(brief, id, text string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if id == "" {
-		// The note on the brief as a whole looks back on it, so a brief
-		// that went out takes it too. The window offers no field for it
-		// since the Briefs page gave way to the arrows in the title bar.
-		return r.Store.UpdateBrief(brief, func(b *store.Brief) error {
-			b.Note = text
-			return nil
-		})
-	}
 	return r.Store.UpdateOpen(brief, func(b *store.Brief) error {
 		s, err := story(b, id)
 		if err != nil {
@@ -427,9 +418,6 @@ func (r *Review) NoteDone(brief, id string) error {
 	if err != nil {
 		return err
 	}
-	if id == "" {
-		return r.noteDone(brief, "", b.Note, proposed{})
-	}
 	s, err := story(&b, id)
 	if err != nil {
 		return err
@@ -440,6 +428,11 @@ func (r *Review) NoteDone(brief, id string) error {
 // noteDone logs note as the note on the story id, unless the log has it
 // already. Called with r.mu held.
 func (r *Review) noteDone(brief, id, note string, prop proposed) error {
+	// An earlier brief takes no act, see store.UpdateOpen, and a note done
+	// is one though it changes nothing in the brief.
+	if err := r.Store.Newest(brief); err != nil {
+		return err
+	}
 	bk, err := r.bookOf(brief)
 	if err != nil {
 		return err

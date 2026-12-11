@@ -505,12 +505,13 @@ const stubDays = () =>
       ];
 // The earlier brief shown, "" for the newest, as ShowBrief sets it.
 let stubViewing = "";
+let stubView = 0;
 function todayNow() {
   if (stubStories.length === 0)
-    return { brief: "", date: "", in_brief: [], undecided: [], left_out: [], undo: false, redo: false, voted: "", seconds: 0, cap: 90, step: "", link: "", went: "", prev: "", next: "", earlier: false };
+    return { brief: "", date: "", in_brief: [], undecided: [], left_out: [], undo: false, redo: false, voted: "", seconds: 0, cap: 90, step: "", link: "", went: "", prev: "", next: "", earlier: false, view: stubView };
   const days = stubDays();
   const at = stubViewing ? days.findIndex((d) => d.id === stubViewing) : days.length - 1;
-  const neighbours = { prev: days[at - 1]?.id ?? "", next: days[at + 1]?.id ?? "", earlier: at < days.length - 1 };
+  const neighbours = { prev: days[at - 1]?.id ?? "", next: days[at + 1]?.id ?? "", earlier: at < days.length - 1, view: stubView };
   if (neighbours.earlier) {
     // An earlier brief, sent, read only: three of the stories, as it went.
     const day = days[at];
@@ -789,6 +790,7 @@ const Answers = {
         const id = String(args[0]);
         if (id !== "" && !stubDays().some((d) => d.id === id)) throw new Error(`there is no brief of "${id}"`);
         stubViewing = id === stubDays().at(-1)?.id ? "" : id;
+        stubView++;
         (window as any).__shown = stubViewing;
         return todayNow();
       }

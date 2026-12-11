@@ -37,6 +37,7 @@ const today = (brief: string[], undecided: string[], left: string[]): Today => (
   prev: "",
   next: "",
   earlier: false,
+  view: 0,
 });
 
 const ids = (rows: StoryRow[]) => rows.map((r) => r.id);

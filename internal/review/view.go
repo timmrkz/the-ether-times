@@ -80,6 +80,9 @@ type Today struct {
 	Prev    string `json:"prev"`
 	Next    string `json:"next"`
 	Earlier bool   `json:"earlier"`
+	// View counts the briefs chosen in the title bar, so the window
+	// drops a Today told before the latest choice. The app sets it.
+	View int `json:"view"`
 }
 
 // Row is one story in Today's list.

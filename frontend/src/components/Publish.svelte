@@ -65,7 +65,9 @@
   const checks = $derived(failing(asking));
 </script>
 
-{#if testing && tested}
+<!-- The test sent last is the newest brief's, so an earlier brief does
+     not say it. -->
+{#if testing && tested && !t?.earlier}
   <span class="went">{tested}</span>
 {/if}
 <span class="split">

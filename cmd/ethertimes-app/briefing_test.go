@@ -164,7 +164,7 @@ func TestABriefThatChangedIsNotSent(t *testing.T) {
 
 // The test email goes to the test tag alone, and Publish sends the brief
 // once: a second press, and a press after the app was opened again, are
-// refused and send nothing. The Briefs page then lists it with its link.
+// refused and send nothing. Today then shows it with its link.
 func TestABriefIsPublishedOnce(t *testing.T) {
 	s, kit := publishingWith(t)
 	if _, err := s.TestEmail(); err != nil {

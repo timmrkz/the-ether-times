@@ -54,15 +54,23 @@ class TodayState {
   }
 
   // go shows the brief id on Today, "" for the newest, as the arrows and
-  // the calendar in the title bar ask. Its answer is Today, taken as any
-  // other, which closes the pane on a brief of its own.
-  go(id: string) {
-    const ticket = ++this.asked;
-    api
-      .showBrief(id)
-      .then((t) => ticket === this.asked && this.take(t))
-      .catch((e) => toasts.say("today", errorText(e), { report: true }));
+  // the calendar in the title bar ask. The field being typed in is let
+  // go of first, and its note or wording saved, as before every act, so
+  // what was typed lands in the brief it was typed into. The answer is
+  // Today under the new choice, which a Today told before it no longer
+  // pushes aside, see take, and closes the pane on a brief of its own.
+  async go(id: string) {
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    try {
+      await this.notes;
+      this.take(await api.showBrief(id));
+    } catch (e) {
+      toasts.say("today", errorText(e), { report: true });
+    }
   }
+
+  // The latest choice of a brief in the title bar Today was told under.
+  private view = 0;
 
   load() {
     const ticket = ++this.asked;
@@ -75,6 +83,10 @@ class TodayState {
   // take shows Today as the Go side says it is, and the open story with
   // it, since the votes or an act may have changed what its pane says.
   take(t: Today) {
+    // A Today told before the latest choice in the title bar shows the
+    // brief chosen before it, and is dropped.
+    if ((t.view ?? 0) < this.view) return;
+    this.view = t.view ?? 0;
     this.asked++;
     const changed = this.now?.brief !== t.brief;
     this.now = t;
