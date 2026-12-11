@@ -82,9 +82,9 @@ const DefaultFooter = `Reply to this email with a tip or a correction.`
 // itself nowhere else, as Tim found the name three times over in his
 // inbox, 11 December 2026. The subject says it is the day's brief, and
 // the email starts with the lead story, so a phone's notification reads
-// the sender, the day's brief and the news, with nothing twice. The
-// banner over it is an image in Kit's template, which no notification
-// shows, as Tim chose the same night.
+// the sender, the day's brief and the news, with nothing twice. No
+// banner stands over it, since Gmail cannot swap a picture between a
+// light and a dark theme, as Tim chose the same night.
 const (
 	DefaultSubject  = "{weekday}'s brief · No. {number} · {day}"
 	DefaultMasthead = ""

@@ -240,8 +240,9 @@ Brief, Undecided and Rejected, as Sources already shows its lists.
   The heading and the line under it may be empty, the subject may not.
   Since 11 December 2026 the subject is the day's brief by default,
   Friday's brief · No. 12 · 11 December, with no heading and no line under it,
-  since the sender already names the newsletter and the banner is an
-  image in Kit's template, see `brief.Email`.
+  since the sender already names the newsletter, see `brief.Email`. No
+  banner either: Gmail cannot swap a picture between a light and a dark
+  theme, so one would look wrong for some readers.
 - The search looks in what a story says, its headline, its items'
   titles, authors and sources, and its draft, `Row.Find`, made by the
   Go side so the window keeps no second copy of the items.
