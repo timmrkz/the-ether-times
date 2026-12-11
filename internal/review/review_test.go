@@ -357,7 +357,7 @@ func TestActsFromSeveralGoroutines(t *testing.T) {
 				case 3:
 					_, _ = r.Undo(brief)
 				case 4:
-					_ = r.Store.UpdateBrief(brief, func(b *store.Brief) error { stories.Vote(b, "p"); return nil })
+					_ = r.Store.UpdateBrief(brief, func(b *store.Brief) error { stories.Vote(b, "p", 8); return nil })
 				}
 				_, _ = r.Today(brief)
 			}

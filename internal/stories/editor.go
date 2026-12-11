@@ -420,7 +420,7 @@ func (e *Editor) simulate(ctx context.Context, id string, set settings, r *Resul
 			// there then.
 			return nil
 		}
-		Vote(b, fp)
+		Vote(b, fp, set.least)
 		return nil
 	})
 }

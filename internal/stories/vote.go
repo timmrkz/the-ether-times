@@ -36,8 +36,11 @@ func InBrief(s store.Story) bool {
 // the most picks and its default, and puts what the votes newly picked
 // at the end of the brief's order, by section and rank. What is in the
 // order stays where Tim put it, and what is in it no more goes. A story
-// out of the pool is left out.
-func Vote(b *store.Brief, fp string) {
+// out of the pool is left out. When fewer than least stories are in the
+// brief, the open ones fill it up to least, the most votes first, then
+// the best rank and the judge's score, as Tim chose on 11 December 2026:
+// a brief is full more often than a majority of editors agrees.
+func Vote(b *store.Brief, fp string, least int) {
 	var sims []store.Simulation
 	lensRuns := map[string]int{}
 	for _, sim := range b.Simulations {
@@ -93,8 +96,35 @@ func Vote(b *store.Brief, fp string) {
 			}
 		}
 	}
+	fill(b, least)
 	b.Voted = fp
 	Order(b)
+}
+
+// fill picks open stories Tim has not decided until least are in the
+// brief, the most votes first.
+func fill(b *store.Brief, least int) {
+	in := 0
+	var open []*store.Story
+	for i := range b.Stories {
+		s := &b.Stories[i]
+		switch {
+		case InBrief(*s):
+			in++
+		case s.State == "" && s.Default == store.DefaultOpen:
+			open = append(open, s)
+		}
+	}
+	slices.SortStableFunc(open, func(a, b *store.Story) int {
+		return cmp.Or(cmp.Compare(b.Votes, a.Votes), cmp.Compare(a.Rank, b.Rank), cmp.Compare(b.Score, a.Score))
+	})
+	for _, s := range open {
+		if in >= least {
+			return
+		}
+		s.Default = store.DefaultPicked
+		in++
+	}
 }
 
 // Order keeps the brief's order to the stories in the brief: what is in

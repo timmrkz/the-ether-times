@@ -58,9 +58,13 @@ try {
   await page.goto(url);
   await page.evaluate(() => window.__listening);
 
-  say("Collect, on Sources, drafts the stories in the brief, and the bar says how long the brief takes to read");
+  say("Collect, on Sources, fills the brief up from the close calls by their votes, drafts its stories, and the bar says how long the brief takes to read");
   await collect();
-  await until(() => document.querySelectorAll(".today .group.brief .row .secs").length === 3);
+  await until(() => document.querySelectorAll(".today .group.brief .row .secs").length === 5);
+  expect(
+    await page.evaluate(() => [...document.querySelectorAll(".today .group.brief .row")].some((r) => r.textContent.includes("Close call"))),
+    "no close call filled the brief up",
+  );
   await until(() => /^\d+ s of 90 s$/.test(document.querySelector(".today .meter")?.textContent.trim() ?? ""));
 
   say("P shows the email in the pane, with the stories as they go out, the headlines linked, and nothing over it but the subject");

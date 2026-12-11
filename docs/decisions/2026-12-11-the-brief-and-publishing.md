@@ -181,6 +181,11 @@ engine                        Ask, the model on this Mac
   its story's first source. The checks moved from over the email to
   each story's pane, and the preview shows the email and its subject
   alone.
+- A brief of only the stories most editors pick came out shorter than
+  the fewest Settings asks for, with the rest waiting as close calls.
+  So the vote now fills the brief up from the close calls, the most
+  votes first, to that number, `fill` in `internal/stories/vote.go`.
+  A story the votes left out never fills it.
 - Work after a collection can change the brief while the confirm box is
   open. Publish carries the version of the brief the box showed,
   `brief.Version`, and a brief that changed since is refused, so what

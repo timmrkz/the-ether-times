@@ -31,6 +31,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
@@ -343,8 +344,20 @@ func TestWalks(t *testing.T) {
 		t.Fatalf("no walks in %s: %v", frontend, err)
 	}
 	for _, walk := range walks {
-		t.Run(strings.TrimSuffix(filepath.Base(walk), ".mjs"), func(t *testing.T) {
+		name := strings.TrimSuffix(filepath.Base(walk), ".mjs")
+		t.Run(name, func(t *testing.T) {
 			s := bridgeService(t)
+			if name == "today" {
+				// Today's brief aims for the three stories most editors
+				// pick, so its close calls stay undecided for the walk to
+				// decide by hand. The brief walk keeps the default, and the
+				// close calls fill its brief up.
+				if err := s.store.data.Update(func(d *istore.Data) error {
+					return d.SetSetting(stories.StoryCountMin, json.RawMessage("3"), time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC))
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
 			b := newBus()
 			s.tellWindow(b)
 			o := &outside{}
