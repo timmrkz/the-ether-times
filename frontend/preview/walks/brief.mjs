@@ -71,7 +71,7 @@ try {
   say("P shows the email in the pane, with the stories as they go out, the headlines linked, and nothing over it but the subject");
   await page.locator(".today .list .bar").click({ position: { x: 4, y: 4 } });
   await press("p");
-  await until(() => document.querySelector(".pane iframe.email")?.srcdoc.includes("min read"));
+  await until(() => document.querySelector(".pane iframe.email")?.srcdoc.includes("</h3>"));
   const headlines = await page.evaluate(() => [...document.querySelectorAll(".today .rows .row .headline")].map((h) => h.textContent));
   const html = await email();
   for (const h of headlines) expect(html.includes(h), `the email has no ${h}`);
@@ -90,7 +90,7 @@ try {
   const href = await frame.locator("h3 a").first().getAttribute("href");
   await frame.locator("h3 a").first().click();
   await until((h) => window.__calls.some((c) => c.name === "OpenLink" && c.args?.[0] === h), href);
-  expect((await frame.locator("body").textContent()).includes("min read"), "the email left the preview after a click on its link");
+  expect((await frame.locator("body").textContent()).includes(headlines[0]), "the email left the preview after a click on its link");
 
   say("In the dark theme the email is drawn dark, as Mail draws one, and light again in the light theme");
   await page.emulateMedia({ colorScheme: "dark" });
@@ -100,7 +100,7 @@ try {
 
   say("The subject is the text itself, typed into where it stands, and the email takes it");
   const subject = await page.getByLabel("Subject").inputValue();
-  expect(headlines.includes(subject), `the subject reads ${JSON.stringify(subject)}, not a headline`);
+  expect(/^\w+day's brief · \d+ \w+$/.test(subject), `the subject reads ${JSON.stringify(subject)}, not the day's brief`);
   await page.getByLabel("Subject").fill("A title of my own");
   await page.getByLabel("Subject").press("Enter");
   await until(() => window.__calls.some((c) => c.name === "EditDone" && c.args?.[0] === ""));

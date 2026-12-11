@@ -238,9 +238,10 @@ Brief, Undecided and Rejected, as Sources already shows its lists.
   settings, beside the footer, with `{number}`, `{date}`, `{day}`,
   `{weekday}`, `{minutes}` and `{headline}` filled in, `brief.Title`.
   The heading and the line under it may be empty, the subject may not.
-  Since 11 December 2026 the subject is the lead headline and the
-  heading Friday's brief by default, since the sender already names the
-  newsletter, see `brief.Email`.
+  Since 11 December 2026 the subject is the day's brief by default,
+  Friday's brief · 11 December, with no heading and no line under it,
+  since the sender already names the newsletter and the banner is an
+  image in Kit's template, see `brief.Email`.
 - The search looks in what a story says, its headline, its items'
   titles, authors and sources, and its draft, `Row.Find`, made by the
   Go side so the window keeps no second copy of the items.

@@ -59,7 +59,7 @@ func TestTheBriefAsItGoesOut(t *testing.T) {
 	if got := all[1].Links; len(got) != 2 || got[0].Name != "Example blog" || got[1].Name != "@client" {
 		t.Errorf("links %+v, want the article before the post about it, credited", got)
 	}
-	if out.Title != "Rollup fees fall" || out.Masthead != "Friday's brief" || out.Dateline != "11 December 2026 · No. 12 · 1 min read" {
+	if out.Title != "Friday's brief · 11 December" || out.Masthead != "" || out.Dateline != "" {
 		t.Errorf("title %q, masthead %q, dateline %q", out.Title, out.Masthead, out.Dateline)
 	}
 	b.Title = "My own title"
@@ -78,7 +78,11 @@ func TestThePreviewEqualsTheMarkdown(t *testing.T) {
 	t.Parallel()
 	b := fixture()
 	b.Stories[0].Drafts[0].Blurb = "Uses *stars*, [brackets](javascript:alert(1)) and <script>x</script> as text."
-	md := Markdown(Of(&b, issue()))
+	// A heading and a line under it as Settings can have them, none by
+	// default.
+	is := issue()
+	is.Masthead, is.Dateline = "{weekday}'s brief", "{date} · No. {number} · {minutes} min read"
+	md := Markdown(Of(&b, is))
 	page := HTML(md)
 	for _, want := range []string{
 		">Friday&#39;s brief</h1>",
@@ -114,9 +118,8 @@ func TestThePreviewEqualsTheMarkdown(t *testing.T) {
 
 // The email names the newsletter nowhere, since the sender does: Tim
 // found the name three times over in his notification, 11 December 2026.
-// It runs in one column, as wide as email is read, and starts with its
-// heading, the first line a notification shows under the subject, with
-// no hidden preview text before it.
+// It runs in one column, as wide as email is read, with no hidden preview
+// text before it.
 func TestTheEmailStartsWithItsHeadingInOneColumn(t *testing.T) {
 	t.Parallel()
 	b := fixture()
@@ -125,17 +128,24 @@ func TestTheEmailStartsWithItsHeadingInOneColumn(t *testing.T) {
 	if strings.Contains(mail, "Ether Times") {
 		t.Errorf("the email names the newsletter:\n%s", mail)
 	}
-	if !strings.HasPrefix(mail, `<table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;margin:0 auto"><tr><td>`+"\n<h1") || !strings.HasSuffix(mail, "</p>\n</td></tr></table>\n") {
-		t.Errorf("the email does not start with its heading in one column:\n%s", mail)
+	// By default no heading and no line under it: the email starts with
+	// the lead story, the first text a notification shows under the
+	// subject, the day's brief.
+	if !strings.HasPrefix(mail, `<table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;margin:0 auto"><tr><td>`+"\n<h3") || !strings.HasSuffix(mail, "</p>\n</td></tr></table>\n") {
+		t.Errorf("the email does not start with the lead story in one column:\n%s", mail)
 	}
 	is := issue()
-	is.Masthead = ""
-	if !strings.Contains(Email(Of(&b, is)), `<tr><td>`+"\n<h2") {
-		t.Error("with no heading the email does not start with the line under it")
+	is.Masthead = "{weekday}'s brief"
+	if !strings.Contains(Email(Of(&b, is)), `<tr><td>`+"\n<h1") {
+		t.Error("with a heading the email does not start with it")
 	}
 	b.Order = nil
-	if got := Of(&b, issue()).Title; got != "The Ether Times" {
-		t.Errorf("a brief with no story is titled %q, want the name, not an empty subject", got)
+	if got := Of(&b, issue()).Title; got != "Friday's brief · 11 December" {
+		t.Errorf("a brief with no story is titled %q, want the day's brief", got)
+	}
+	is.Subject = "{headline}"
+	if got := Of(&b, is).Title; got != "The Ether Times" {
+		t.Errorf("a brief with no story and a headline for subject is titled %q, want the name, not an empty subject", got)
 	}
 }
 

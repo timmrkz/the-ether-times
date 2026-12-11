@@ -24,9 +24,9 @@ import (
 )
 
 // Name is the newsletter's name, as Kit's broadcasts are marked with it.
-// The heading the email shows is a setting, MastheadSetting, the day's
-// brief by default and never the name: the sender already says it, see
-// Email.
+// The heading the email shows is a setting, MastheadSetting, none by
+// default: the sender already names the newsletter and the subject says
+// it is the day's brief, see Email.
 const Name = "The Ether Times"
 
 // The settings the brief reads.
@@ -161,7 +161,7 @@ func InOrder(b *store.Brief) []string { return slices.Clone(b.Order) }
 
 // Title is the brief's title, the email's subject: the one typed on
 // Preview for this brief, or else the subject of Settings filled in,
-// the lead headline by default, Glamsterdam gets a devnet date.
+// the day's brief by default, Friday's brief · 11 December.
 func Title(b *store.Brief, out Brief, subject string) string {
 	if t := strings.TrimSpace(b.Title); t != "" {
 		return t

@@ -78,14 +78,17 @@ const DefaultHouseStyle = `English. Own words. Short sentences. No semicolons. N
 const DefaultFooter = `Reply to this email with a tip or a correction.`
 
 // The newsletter's subject, heading and the line under it until Tim
-// writes his own. The sender is the newsletter's name, so the subject is
-// the lead story alone and the email names itself nowhere else, as Tim
-// found the name three times over in his inbox, 11 December 2026. The
-// heading says it is the day's brief, as he asked the same evening.
+// writes his own. The sender is the newsletter's name, so the email names
+// itself nowhere else, as Tim found the name three times over in his
+// inbox, 11 December 2026. The subject says it is the day's brief, and
+// the email starts with the lead story, so a phone's notification reads
+// the sender, the day's brief and the news, with nothing twice. The
+// banner over it is an image in Kit's template, which no notification
+// shows, as Tim chose the same night.
 const (
-	DefaultSubject  = "{headline}"
-	DefaultMasthead = "{weekday}'s brief"
-	DefaultDateline = "{date} · No. {number} · {minutes} min read"
+	DefaultSubject  = "{weekday}'s brief · {day}"
+	DefaultMasthead = ""
+	DefaultDateline = ""
 )
 
 // Defaults are every setting there is, in the order Settings shows them.

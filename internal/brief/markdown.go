@@ -10,8 +10,7 @@ import (
 	"unicode/utf8"
 )
 
-// Markdown is the brief as Markdown: its heading, Friday's brief, when
-// Settings has one, and the line under it with its date, number and
+// Markdown is the brief as Markdown: its heading, when Settings has one, and the line under it with its date, number and
 // reading time as a small heading, its stories, each a bold headline that links to the
 // story's main source, see Main, and its blurb, and the footer. No section
 // names and no row of other sources: tried in the app, the names read
@@ -50,8 +49,8 @@ func Markdown(b Brief) string {
 // newsletter service wraps it in. Tim found the text running the whole
 // width of Gmail on a desktop, 11 December 2026. It carries no hidden
 // preview text: Gmail's notification showed it under the subject and then
-// ran on into the email anyway, so the email's own first line, its
-// heading, is what shows there, as Tim asked the same night.
+// ran on into the email anyway, so the email's own first line, the lead
+// story by default, is what shows there.
 func Email(b Brief) string {
 	// A table of one cell, as Outlook on Windows knows no max-width.
 	return column + HTML(Markdown(b)) + "</td></tr></table>\n"
