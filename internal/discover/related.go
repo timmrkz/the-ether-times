@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"ethertimes/internal/collect"
 	ikeys "ethertimes/internal/keys"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
@@ -98,7 +99,11 @@ const Read = 90 * 24 * time.Hour
 // item, or it cannot be read here, a kind without its key, which the
 // person adding it then gives.
 func (f *Finder) newest(ctx context.Context, src store.Source) (*store.Newest, bool) {
-	k := f.Kinds[src.Kind]
+	table := f.Reading
+	if table == nil {
+		table = collect.Readers(f.Client)
+	}
+	k := table[src.Kind]
 	if k.Reader == nil || k.Paid != "" {
 		return nil, k.Paid == ""
 	}

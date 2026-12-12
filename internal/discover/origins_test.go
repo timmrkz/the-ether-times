@@ -3,6 +3,7 @@ package discover
 import (
 	"context"
 	"errors"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -256,7 +257,7 @@ func related(t *testing.T, r *items, owners map[string][]string) (*Finder, *stor
 		return owners[address], nil
 	}
 	table[store.KindGitHub] = gh
-	return &Finder{Store: st, Kinds: table, Client: srv.Client(), Keys: keyring{ikeys.GitHub: "gh-secret"}, Budgets: &collect.Budgets{Store: st}}, st
+	return &Finder{Store: st, Kinds: table, Reading: table, Client: srv.Client(), Keys: keyring{ikeys.GitHub: "gh-secret"}, Budgets: &collect.Budgets{Store: st}}, st
 }
 
 // The same owner's repositories, pushed in the last month, are found by
@@ -344,5 +345,39 @@ func TestAStopWhileReadingFindsTheRestNextTime(t *testing.T) {
 	st.Read(func(d *store.Data) { end = d.Found })
 	if end == nil || end.Stopped {
 		t.Errorf("the run ended %+v, want it ended whole", end)
+	}
+}
+
+// seen is a client's way out that keeps every host asked and reaches
+// nothing.
+type seen struct {
+	mu    sync.Mutex
+	hosts []string
+}
+
+func (s *seen) RoundTrip(r *http.Request) (*http.Response, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.hosts = append(s.hosts, r.URL.Host)
+	return nil, errors.New("reaches nothing")
+}
+
+// A source found is read before the user adds it, from an address in
+// other people's posts, so it is read through the finder's own client,
+// which reaches only the internet, never through the app's readers.
+func TestWhatIsFoundIsReadThroughTheFindersClient(t *testing.T) {
+	t.Parallel()
+	srv, _ := site(t)
+	st, _ := fixture(t, srv.URL)
+	out := &seen{}
+	f := &Finder{Store: st, Kinds: collect.Readers(srv.Client()), Client: &http.Client{Transport: out}, Keys: keyring{ikeys.GitHub: "gh-secret"}}
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(out.hosts, "api.github.com") {
+		t.Errorf("the finder's client asked %v, want the found repository read through it", out.hosts)
+	}
+	if got := suggested(st); len(got) != 0 {
+		t.Errorf("suggested %v, want nothing, since nothing could be read", keys(got))
 	}
 }

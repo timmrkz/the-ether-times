@@ -55,6 +55,11 @@ type Finder struct {
 	// Client asks the sites, and reaches only the internet, since the
 	// links come from other people's posts, sources.PublicClient.
 	Client *http.Client
+	// Reading is the table of kinds whose readers read a source found
+	// once before it is suggested, collect.Readers(Client) when nil: an
+	// address found in other people's posts is read before the user
+	// adds it, so only through Client, never through the app's own.
+	Reading collect.Kinds
 	// Keys and Budgets are the app's, for the searches of where a story
 	// started, see Kinds.Origins. Without them a run asks no search.
 	Keys    collect.Keys
