@@ -760,6 +760,10 @@ export interface SourceFindingEnd {
   // Nothing new to ask: every story asked, every site and team asked
   // this month. The next collection brings stories to ask.
   nothing?: boolean;
+  // Of the stories you kept, how many their own links tell where they
+  // started, and how many of those started at a source the app reads.
+  traced?: number;
+  yours?: number;
   // Why it failed, empty when nothing went wrong.
   error: string;
 }
