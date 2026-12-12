@@ -15,11 +15,12 @@ import (
 // items by ID and its first item, the earliest.
 type keptStory struct {
 	brief string
-	// out is a story of a brief that went out, not one still on Today.
-	out   bool
-	story *store.Story
-	items map[string]store.Item
-	first store.Item
+	// out is a story of a brief that went out, not one still on Today,
+	// and chosen one the user put in a brief, not one still Undecided.
+	out, chosen bool
+	story       *store.Story
+	items       map[string]store.Item
+	first       store.Item
 }
 
 // kept is the stories of the briefs of the last Accepted the user kept,
@@ -56,7 +57,7 @@ func kept(briefs []store.Brief, now time.Time) []keptStory {
 			if st == nil || (!sent && review.Group(*st) == review.GroupLeftOut) {
 				continue
 			}
-			k := keptStory{brief: b.ID, out: sent, story: st, items: items}
+			k := keptStory{brief: b.ID, out: sent, chosen: slices.Contains(b.Order, id), story: st, items: items}
 			for _, iid := range st.Items {
 				if it, ok := items[iid]; ok && (k.first.ID == "" || it.At.Before(k.first.At)) {
 					k.first = it
@@ -70,7 +71,7 @@ func kept(briefs []store.Brief, now time.Time) []keptStory {
 
 // origin is where a story started as its own items show it, with no
 // search: a page, the earliest time an item was it or linked to it, how
-// many of its items did, and whether it is an item the app read.
+// many of its items did, and whether it is an item the app read itself.
 type origin struct {
 	link  string
 	at    time.Time
@@ -78,14 +79,22 @@ type origin struct {
 	own   bool
 }
 
+// sure says the start is known well enough not to ask Exa: the app read
+// it itself, or more than one post of the story points at it. One link
+// of one post may be anything, a transaction or a gist.
+func (o origin) sure() bool { return o.own || o.cites > 1 }
+
 // originOf is where the story started by its own items: the page most of
 // them are or link to, since posts about one piece of news point at
 // where it came from. Of pages as many point at, an item the app read
-// itself comes first, then the earliest. A page of a site that retells
-// news, sources.Retold, X and Farcaster too, is never where a story
-// started, so a story of posts there with no other link has no origin
-// its items show, and Exa is asked instead.
-func originOf(k keptStory) (origin, bool) {
+// itself comes first, then the earliest. An item is the app's own only
+// when read, says which of its sources read it first-hand: a free
+// source it reads, not a search whose results are anybody's pages. A
+// page of a site that retells news, sources.Retold, X and Farcaster too,
+// is never where a story started, so a story of posts there with no
+// other link has no start its items show. Only posts of X and Farcaster
+// carry links. An item of any other kind shows its start by being it.
+func originOf(k keptStory, read func(source int64) bool) (origin, bool) {
 	pages := map[string]*origin{}
 	note := func(link string, it store.Item, own bool) {
 		if link == "" || sources.Retold(link) {
@@ -107,7 +116,7 @@ func originOf(k keptStory) (origin, bool) {
 		if !ok {
 			continue
 		}
-		note(it.URL, it, true)
+		note(it.URL, it, read(it.Source))
 		for _, link := range slices.Compact(slices.Sorted(slices.Values(it.Links))) {
 			if link != it.URL {
 				note(link, it, false)
@@ -141,65 +150,142 @@ func better(a, b origin) bool {
 }
 
 // Traced is what the kept stories' own links tell of where they started,
-// see originOf: how many stories they tell it for, how many of those
-// started at a source the app reads, and the pages of those that did
-// not, with the story each started, to ask whether they are a source.
+// see originOf. Stories is how many stories the user chose, in a brief
+// that went out or in Today's, their posts point at a start for, sure,
+// and Yours how many of those the app read the start of itself: the
+// share of news it reads first-hand. A source added later does not
+// change what it read then, so the share rises only as the sources read
+// bring the news first. Sources and Sites are the starts the app does
+// not read, to suggest or to ask whether they are a source.
 type Traced struct {
 	Stories, Yours int
-	Elsewhere      []Site
 	Sources        []Candidate
-	// ids are the stories whose start is known, which Exa is not asked.
+	Sites          []Site
+	// ids are the stories whose start is sure, which Exa is not asked.
 	ids map[string]bool
 }
 
-// trace finds where each kept story started by its own links, and
-// whether that is a source the app reads: an item it read, a page of a
-// site it reads a feed or forum of, or a source of a kind it reads, by
-// the kind's Candidate or Recognise. A page it does not read is pointed
-// at enough to be asked once, like one Exa found, why says the story.
+// trace finds where each kept story started by its own links. A start
+// the app did not read is pointed at by its citations, like a link of a
+// brief, see Candidates, and asked once, why says the story. A story
+// whose start is not sure is left to Exa.
 func (k kinds) trace(stories []keptStory, have []store.Source) Traced {
-	var reading []store.Source
+	read := map[int64]bool{}
 	for _, s := range have {
-		if s.Due() {
-			reading = append(reading, s)
+		if s.Due() && k.Kinds[s.Kind].Paid == "" {
+			read[s.ID] = true
 		}
 	}
-	reads, followed, known := k.known(reading), k.followed(reading), k.known(have)
-	knownSite := k.followed(have)
-	enough := 0
-	for _, kd := range k.Kinds {
-		enough = max(enough, kd.Suggest)
-	}
+	known, knownSite := k.known(have), k.followed(have)
 	out := Traced{ids: map[string]bool{}}
-	seen := map[string]bool{}
+	seen := map[string]int{}
 	for _, s := range stories {
-		o, ok := originOf(s)
-		if !ok {
+		o, ok := originOf(s, func(id int64) bool { return read[id] })
+		if !ok || !o.sure() {
 			continue
 		}
-		out.Stories++
 		out.ids[s.story.ID] = true
-		kind, address, mine := k.candidate(o.link)
-		site := siteOf(o.link)
-		switch {
-		case o.own, kind != "" && reads[keyOf(kind, address)], site != "" && followed[site]:
-			out.Yours++
+		if s.out || s.chosen {
+			out.Stories++
+			if o.own {
+				out.Yours++
+			}
+		}
+		if o.own {
 			continue
 		}
 		why := startedAt(s.brief, headlineOf(s.story, s.first), s.out) + cited(o.cites)
+		start, ok := k.start(o.link, why, ByBriefs, o.at, o.cites)
 		switch {
-		case kind != "":
-			need := k.Kinds[kind].Suggest
-			if key := keyOf(kind, address); need > 0 && k.Kinds[kind].Paid == "" && !known[key] && !seen[key] {
-				seen[key] = true
-				out.Sources = append(out.Sources, Candidate{Source: store.Source{Kind: kind, Address: address, Why: why, By: ByBriefs}, Weight: need})
+		case !ok:
+		case start.source != nil:
+			key := keyOf(start.source.Source.Kind, start.source.Source.Address)
+			if known[key] {
+				continue
 			}
-		case !mine && site != "" && !knownSite[site] && !seen[site]:
-			seen[site] = true
-			out.Elsewhere = append(out.Elsewhere, Site{Site: site, Link: o.link, Weight: enough, Stories: 1, By: ByBriefs, Why: why, at: o.at})
+			if i, ok := seen[key]; ok {
+				out.Sources[i].Weight += o.cites
+				continue
+			}
+			seen[key] = len(out.Sources)
+			out.Sources = append(out.Sources, *start.source)
+		case !knownSite[start.site.Site]:
+			key := "site\x00" + start.site.Site
+			if i, ok := seen[key]; ok {
+				out.Sites[i].Weight += o.cites
+				out.Sites[i].Stories++
+				continue
+			}
+			seen[key] = len(out.Sites)
+			out.Sites = append(out.Sites, *start.site)
 		}
 	}
 	return out
+}
+
+// merge adds the sites the stories started at to those the briefs'
+// links point at, by weight, the most pointed at first. A site both
+// count weighs both, and says the story it started, which tells more
+// than how often it is linked.
+func (t Traced) merge(sites []Site) []Site {
+	out := slices.Clone(sites)
+	for _, s := range t.Sites {
+		i := slices.IndexFunc(out, func(o Site) bool { return o.Site == s.Site })
+		if i < 0 {
+			out = append(out, s)
+			continue
+		}
+		out[i].Weight += s.Weight
+		out[i].Why, out[i].Link, out[i].at = s.Why, s.Link, s.at
+	}
+	slices.SortStableFunc(out, func(a, b Site) int {
+		if a.Weight != b.Weight {
+			return b.Weight - a.Weight
+		}
+		return cmp.Compare(a.Site, b.Site)
+	})
+	return out
+}
+
+// pointed is what a page where a story started points at: a source its
+// kind knows from the link, or a site to ask what it is.
+type pointed struct {
+	source *Candidate
+	site   *Site
+}
+
+// start is what the page link, where a story started, points at, with
+// why, how it was found and how much it weighs: a source of a free kind
+// that suggests, by its Candidate or Recognise, or a site no kind knows,
+// to ask. ok is false for a page of a kind that is not suggested, like
+// an account on X, or of a site a kind knows without naming a source.
+// Exa's searches and the trace both make their finds through it.
+func (k kinds) start(link, why, by string, at time.Time, weight int) (pointed, bool) {
+	kind, address, mine := k.candidate(link)
+	switch {
+	case kind != "":
+		if k.Kinds[kind].Suggest == 0 || k.Kinds[kind].Paid != "" {
+			return pointed{}, false
+		}
+		return pointed{source: &Candidate{Source: store.Source{Kind: kind, Address: address, Why: why, By: by}, Weight: weight}}, true
+	case !mine:
+		site := siteOf(link)
+		if site == "" {
+			return pointed{}, false
+		}
+		return pointed{site: &Site{Site: site, Link: link, Weight: weight, Stories: 1, By: by, Why: why, at: at}}, true
+	}
+	return pointed{}, false
+}
+
+// enough is the weight that has the pickiest kind suggest a source or
+// ask a site at once, for a start Exa found, which was paid for.
+func (k kinds) enough() int {
+	n := 0
+	for _, kd := range k.Kinds {
+		n = max(n, kd.Suggest)
+	}
+	return n
 }
 
 // cited says how many posts of a story pointed at where it started, when

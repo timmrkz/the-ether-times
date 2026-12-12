@@ -1,14 +1,18 @@
 // Package discover finds new sources when the user presses Find sources,
 // and moves the sources on by their yield after each collection, see the
-// spec's Finding new sources, docs/decisions/2026-12-11-finding-new-sources.md
-// and docs/decisions/2026-12-12-finding-sources-on-demand.md.
+// spec's Finding new sources, docs/decisions/2026-12-11-finding-new-sources.md,
+// docs/decisions/2026-12-12-finding-sources-on-demand.md and
+// docs/decisions/2026-12-12-an-engine-for-primary-sources.md.
 //
 // What the user accepted points at what to read next, in three ways,
 // each named on the source it finds, store.Source.By: where the stories
-// of briefs that went out started, the earliest page Exa knows about
-// each, see origins.go, the other repositories of the teams behind
-// those the app reads, see related.go, and the links in those stories
-// and the posts in them of sources nobody follows yet. Each is read
+// the user kept started, first by the page most of their posts are or
+// link to, see cited.go, then for the stories left the earliest page
+// Exa knows about each, see origins.go, the other repositories of the
+// teams behind those the app reads, see related.go, and the links in
+// those stories and the posts in them of sources nobody follows yet.
+// How many of the stories started at a source the app read is kept
+// with how the run ended. Each is read
 // through the table of kinds,
 // collect.Kinds, so this package names no kind of source: a kind's
 // Recognise or Candidate says what a link is, and its Probe asks a site
@@ -198,11 +202,7 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 	started := f.origins(ctx, ask, have, probed, &res, told)
 	found.Sources = append(found.Sources, traced.Sources...)
 	found.Sources = append(found.Sources, started.Sources...)
-	for _, s := range traced.Elsewhere {
-		if !slices.ContainsFunc(started.Sites, func(o Site) bool { return o.Site == s.Site }) {
-			started.Sites = append(started.Sites, s)
-		}
-	}
+	found.Sites = traced.merge(found.Sites)
 	found.Sources = append(found.Sources, f.related(ctx, have, looked, probed, &res, told)...)
 	// Where a story started is asked first: it is the site the news
 	// started at, and a link in a story mostly a page that retold it.

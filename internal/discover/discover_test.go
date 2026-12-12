@@ -177,9 +177,9 @@ func TestAcceptedStoriesSuggestTheExpectedFeedAndRepository(t *testing.T) {
 	}
 	got := suggested(st)
 	want := map[string]string{
-		// The story the brief ran links to its post, so the blog is
-		// where it started, which says more than how often it is linked.
-		"feed " + strings.ToLower(srv.URL) + "/feed.xml": "“Streaming blobs” started here, in the brief of 9 December",
+		// One post of one story links to the blog, which is not sure
+		// enough to say the story started there.
+		"feed " + strings.ToLower(srv.URL) + "/feed.xml": "Linked from 2 stories in briefs",
 		"github https://github.com/newclient/node":       "Linked from a story in a brief",
 	}
 	if len(got) != len(want) {

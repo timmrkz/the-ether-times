@@ -104,6 +104,9 @@ func started(t *testing.T, e *exaStandIn, budget string) (*Finder, *store.Store,
 		for _, a := range f.likeAsk(have, nil, now, len(have)) {
 			d.Looked[originKey(a.story)] = now
 		}
+		// The fixture's first story, one post with one link, was asked
+		// before, so these tests see the two added.
+		d.Looked[originKey("s1")] = now
 		return nil
 	})
 	if err != nil {
@@ -221,9 +224,9 @@ func TestWhereAStoryStartedIsSuggested(t *testing.T) {
 	if end == nil || end.Spent != 14_000 || spent != 14_000 {
 		t.Errorf("the run ended %+v with the month at %d, want 14000 kept in both", end, spent)
 	}
-	// The fixture's own stories tell where they started by their links,
-	// one at the forum the app reads, and that is kept with the end.
-	if res.Traced < 2 || res.Yours < 1 || end.Traced != res.Traced || end.Yours != res.Yours {
+	// The fixture's forum topic is where its story started, read by the
+	// app itself, and that is kept with the end.
+	if res.Traced < 1 || res.Yours < 1 || end.Traced != res.Traced || end.Yours != res.Yours {
 		t.Errorf("traced %d, %d at sources read, kept as %d and %d", res.Traced, res.Yours, end.Traced, end.Yours)
 	}
 	// Each step it went through is timed and kept, for the next run's
@@ -269,7 +272,7 @@ func TestNoRoomOrNoKeyAsksNoSearch(t *testing.T) {
 		var looked int
 		st.Read(func(d *store.Data) {
 			for k := range d.Looked {
-				if strings.HasPrefix(k, "origin ") && !strings.HasPrefix(k, originKey("like ")) {
+				if strings.HasPrefix(k, "origin ") && !strings.HasPrefix(k, originKey("like ")) && k != originKey("s1") {
 					looked++
 				}
 			}

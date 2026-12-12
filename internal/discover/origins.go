@@ -117,10 +117,7 @@ func (f *Finder) origins(ctx context.Context, ask []asking, have []store.Source,
 	}
 	k := kinds{f.Kinds}
 	followed := k.followed(have)
-	enough := 0
-	for _, kd := range f.Kinds {
-		enough = max(enough, kd.Suggest)
-	}
+	enough := k.enough()
 	for i, a := range ask {
 		if ctx.Err() != nil {
 			break
@@ -154,18 +151,18 @@ func (f *Finder) origins(ctx context.Context, ask []asking, have []store.Source,
 			why = likeWhy(a.like)
 		}
 		for _, page := range pages(got, a.many, func(o sources.Origin) string { return siteOf(o.Link) }) {
-			kind, address, mine := k.candidate(page.Link)
+			// Exa was paid for the page, so what it points at is asked
+			// at once, at the weight the pickiest kind needs.
+			start, ok := k.start(page.Link, why, ByExa, page.At, enough)
 			switch {
-			case kind != "":
-				if need := f.Kinds[kind].Suggest; need > 0 && f.Kinds[kind].Paid == "" {
-					out.Sources = append(out.Sources, Candidate{Source: store.Source{Kind: kind, Address: address, Why: why, By: ByExa}, Weight: need, noted: []string{originKey(a.story)}})
-				}
-			case !mine:
-				site := siteOf(page.Link)
-				if site == "" || followed[site] || slices.ContainsFunc(out.Sites, func(s Site) bool { return s.Site == site }) {
-					continue
-				}
-				out.Sites = append(out.Sites, Site{Site: site, Link: page.Link, Weight: enough, Stories: 1, By: ByExa, Why: why, at: page.At, noted: []string{originKey(a.story)}})
+			case !ok:
+			case start.source != nil:
+				start.source.Weight = f.Kinds[start.source.Source.Kind].Suggest
+				start.source.noted = []string{originKey(a.story)}
+				out.Sources = append(out.Sources, *start.source)
+			case !followed[start.site.Site] && !slices.ContainsFunc(out.Sites, func(s Site) bool { return s.Site == start.site.Site }):
+				start.site.noted = []string{originKey(a.story)}
+				out.Sites = append(out.Sites, *start.site)
 			}
 		}
 	}

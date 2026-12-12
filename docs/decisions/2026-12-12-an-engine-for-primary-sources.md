@@ -30,6 +30,9 @@ Read from the code on main at 56a1fb9:
   links is where it started.
 - Nothing says how much of the news the app already reads first-hand,
   so no change to the search can show it helped.
+- Only posts of X and Farcaster carry links, `Item.Links`, set in
+  `internal/sources/x` and `internal/sources/farcaster`. An item of a
+  feed, a forum or GitHub shows a story's start by being it.
 
 ## Five simulations
 
@@ -44,12 +47,30 @@ those, since Exa matches pages by meaning and a summary finds
 summaries. One change, the same cost. It still trusts whatever Exa
 returns.
 
+In the code: a prompt and a schema in `internal/stories`, which owns
+every question to the model, called by discover through a function the
+app hands it, so discover names no model. What crosses is the story's
+items in and two sentences out. The next change, a better prompt,
+touches one file. Cost: a model call a story, minutes on the Mac.
+
 ### 2. Follow the citations
 
 Posts about one piece of news point at where it came from. A story's
 start is the page most of its items are or link to, with no search. It
 is free and carries its evidence. It finds only what someone the app
-reads already linked to.
+reads already linked to, and in practice what posts on X and
+Farcaster link to, else the item itself.
+
+In the code: `discover`, beside `Candidates`, reading the briefs it
+already reads. Nothing crosses a package line but `sources.Retold`, the
+list Exa leaves out, moved from `exa` to `sources` so both use one,
+since `exa` cannot import `discover`. A count on `store.FindEnd`,
+written only by discover. Cost: a pass over the items in memory.
+
+A variant counts starts by site across stories, as `Candidates` counts
+links, so a site that started three stories outweighs a one-off link.
+It is taken in part: a start's weight is how many posts point at it,
+and starts join the briefs' sites by weight.
 
 ### 3. Follow the actors
 
@@ -57,17 +78,34 @@ The model names who made each story, and the app finds the blog, feed,
 forum and GitHub of anyone in two or more stories. It finds a source
 before its next news, and needs each actor's homepage first.
 
+In the code: the actor is the model's answer, from `internal/stories`,
+and the homepage is read through `sources.PublicClient` by `discover`,
+whose probes already find a feed or a forum on a site. What crosses is
+a name and a link. Cost: a model call a story and a page a new actor.
+
 ### 4. Search wide, judge hard
 
 Exa returns more, and the model reads each page and keeps only those
 written by whoever made the news. Few wrong suggestions, at the cost of
 model time on the user's Mac.
 
+In the code: the page's text comes with Exa's answer, `exa.ParseOrigins`
+gains it, and the judgement is a prompt in `internal/stories` with a
+schema and a fuzz target, like the judge of stories. What crosses is a
+page in and a verdict with its sentence out. Cost: up to 10 model calls
+a search.
+
 ### 5. Searches as sources
 
 Every search is a row with its record, ported from Speaker Trail's
 Searches screen, and runs take first the searches that led to sources
 the user added. It learns, and the user sees it, after weeks of acts.
+
+In the code: a search is kept in `ethertimes.json` through
+`internal/store`, written by `discover` as it asks and by the bindings
+for the user's acts, and shown by a tab of `Sources.svelte`. What
+crosses is the search's row. Cost: a new kind of thing kept, and a
+screen.
 
 ## What converges
 
@@ -94,14 +132,20 @@ Built in four pull requests, this record in the first:
 1. The trace and the count. `discover.kept` is the stories the user
    kept, which the trace and Exa share. `discover.originOf` is where a
    story started by its items: the page most of them are or link to, an
-   item the app read first of as many, then the earliest, and never a
-   page of a site that retells news, `sources.Retold`, the list Exa
-   leaves out moved there so both use one. A start the app reads, an
-   item it read, a page of a site whose feed or forum it reads, a
-   repository it reads, counts in `FindEnd.Yours`, of `FindEnd.Traced`
-   stories whose start is known, said beside Find sources. A start it
-   does not read is asked once like a site Exa found. Exa is asked only
-   about the stories left.
+   item the app read itself first of as many, then the earliest, and
+   never a page of a site that retells news, `sources.Retold`. An item
+   is the app's own only when a free source it reads gave it, not a
+   paid search, whose results are anybody's pages. A start is sure when
+   the app read it itself or more than one post points at it. One link
+   of one post may be a transaction or a gist, so that story is left to
+   Exa. Of the sure starts of the stories the user chose, in a brief
+   that went out or in Today's, `FindEnd.Traced`, those the app read
+   itself are `FindEnd.Yours`, said beside Find sources. A source added
+   later does not change what the app read then, so the share is not
+   raised by the act of adding. A start it does not read weighs as many
+   as the posts pointing at it, and joins the briefs' sites by weight.
+   `kinds.start` turns a start into a source or a site, for Exa's finds
+   and the trace alike.
 2. The Searches tab, ported from Speaker Trail, showing every search
    and what it found.
 3. The model writes the searches and judges pages and sites, shipped
@@ -110,10 +154,13 @@ Built in four pull requests, this record in the first:
 
 ## What follows
 
-- It costs a pass over the kept stories' items each run, in memory,
-  and fewer Exa searches, since a story its links explain is not asked.
-- It buys a measure: if the share read first-hand does not rise as
-  sources are added, the engine is finding the wrong ones.
+- It costs a pass over the kept stories' items each run, in memory. The
+  Exa searches a story its links explain does not take go to the wider
+  search in the room left, so a run makes as many searches as before
+  while those are due, and fewer once they are asked for the month.
+- It buys a measure: if the share the app read first-hand does not rise
+  in the weeks after sources are added, the engine is finding the wrong
+  ones.
 - It would be wrong if a story's most cited link is mostly a page that
   retells it on a site not in the list. The model's judgement of a page,
   the third step, is where that is caught.
