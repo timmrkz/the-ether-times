@@ -178,10 +178,10 @@ describe("Today", () => {
     expect(snapShare(0.1)).toBe(0.3);
   });
 
-  test("says Update and Rejected by you under a headline, and never the section or the sources", () => {
+  test("says Rejected by you under a headline, and never Update, the section or the sources", () => {
     expect(meta(row("a", "brief"))).toBe("");
-    expect(meta({ ...row("a", "brief"), sources: 1, update: true })).toBe("Update");
-    expect(meta({ ...row("a", "left out"), rejected: true, update: true })).toBe("Update · Rejected by you");
+    expect(meta({ ...row("a", "brief"), sources: 1, update: true, section: "Protocol" })).toBe("");
+    expect(meta({ ...row("a", "left out"), rejected: true, update: true })).toBe("Rejected by you");
   });
 });
 
