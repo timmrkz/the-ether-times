@@ -13,6 +13,7 @@ import (
 
 	"ethertimes/internal/hangdump"
 	"ethertimes/internal/keys"
+	"ethertimes/internal/review"
 	istore "ethertimes/internal/store"
 )
 
@@ -102,6 +103,7 @@ func TestSettingsSavesAndRemovesTheFiveKeys(t *testing.T) {
 // several changes at once all land.
 func TestEditorSettingsAndBudgetsFromSeveralGoroutines(t *testing.T) {
 	s := &EtherTimes{store: memoryStore()}
+	s.review = &review.Review{Store: s.store.data}
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Go(func() {

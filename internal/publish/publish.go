@@ -228,8 +228,10 @@ func (p *Publisher) Send(ctx context.Context, id string, at time.Time, want stri
 		}
 	}
 	// The email as it goes, kept with the brief, so Today shows what went
-	// out and not what today's Settings would make of it.
+	// out and not what today's Settings would make of it, the cap of its
+	// reading time too.
 	sent := &store.Email{Subject: post.Subject, HTML: post.HTML}
+	p.Store.Read(func(d *store.Data) { sent.Cap = brief.CapOf(d, &b) })
 	if err := p.step(id, func(b *store.Brief) { b.Step, b.SendAt, b.Sent = store.StepSending, at, sent }); err != nil {
 		return b, err
 	}
