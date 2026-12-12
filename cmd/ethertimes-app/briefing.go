@@ -54,8 +54,9 @@ func (s *EtherTimes) EditDone(id string) error {
 }
 
 // Redraft asks the model for a new round of drafts of a story, as Tim
-// asked with asked, and shows it, his act, which Z takes back. It takes
-// the model's time, and the button says so meanwhile.
+// asked with asked, and shows it, his act, which Z takes back. The pages
+// the links in asked lead to are read for the model first. It takes the
+// model's time, and the button says so meanwhile.
 func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 	brief, err := s.open()
 	if err != nil {
@@ -65,7 +66,13 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 		return review.Today{}, errors.New("there is no brief yet")
 	}
 	theLog.line(zerolog.InfoLevel, "today").Msg("a redraft starts")
-	round, err := s.editor().Redraft(context.Background(), brief, id, asked)
+	round, unread, err := s.editor().Redraft(context.Background(), brief, id, asked)
+	if len(unread) > 0 {
+		// How many, never which: a link is what the note says, which the
+		// log never holds. The story's pane says which, see
+		// review.Story.Unread.
+		theLog.line(zerolog.InfoLevel, "today").Int("unread", len(unread)).Msg("links of the note were not read")
+	}
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "today").Err(err).Msg("the redraft failed")
 		if errors.Is(err, stories.ErrNoFit) {

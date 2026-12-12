@@ -271,6 +271,9 @@ type Story struct {
 	// not run yet, shown in its pane, where the story is, rather than
 	// over the email, see the spec's Checks before publishing.
 	Checks []thebrief.Finding `json:"checks"`
+	// Unread are the links of Tim's note that could not be read for the
+	// drafts shown, each with why, see store.Draft.Unread.
+	Unread []string `json:"unread"`
 }
 
 // Item is one item of a story, as the pane lists it under Sources.
@@ -299,7 +302,10 @@ func (r *Review) Story(brief, id string) (Story, error) {
 		return Story{}, err
 	}
 	names := r.sourceNames()
-	out := Story{Row: rowOf(&b, *s, simulations(&b), names), Why: s.Why, Note: s.Note, Items: []Item{}, Cards: Cards(s), Checks: []thebrief.Finding{}}
+	out := Story{Row: rowOf(&b, *s, simulations(&b), names), Why: s.Why, Note: s.Note, Items: []Item{}, Cards: Cards(s), Checks: []thebrief.Finding{}, Unread: []string{}}
+	if shown := s.Shown(); len(shown) > 0 && s.Drafts[shown[0]].Unread != "" {
+		out.Unread = strings.Split(s.Drafts[shown[0]].Unread, "\n")
+	}
 	if s.Covered {
 		out.Status += r.ranAs(s.Covers)
 	}
