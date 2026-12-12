@@ -62,6 +62,13 @@ type Progress struct {
 // Step is what a run is doing, as Find sources says it.
 type Step string
 
+// The ways a run finds a source, as Sources names them, store.Source.By.
+const (
+	// ByBriefs is what the stories of briefs that went out link to and
+	// were posted by.
+	ByBriefs = "Briefs"
+)
+
 // StepSites is a run asking the sites the briefs link to whether they
 // are a source.
 const StepSites Step = "sites"
@@ -166,7 +173,7 @@ func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) 
 				continue
 			}
 			known[key] = true
-			src.ID, src.State, src.Added, src.Since = d.NewID(), store.Suggested, now, now
+			src.ID, src.State, src.Added, src.Since, src.By = d.NewID(), store.Suggested, now, now, ByBriefs
 			d.Sources = append(d.Sources, &src)
 			res.Suggested = append(res.Suggested, src)
 		}

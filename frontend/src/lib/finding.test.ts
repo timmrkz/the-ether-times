@@ -1,0 +1,54 @@
+import { describe, expect, test } from "vitest";
+
+import type { SourceFinding, SourceFindingEnd } from "./api";
+import { ended, findView, pressed } from "./finding";
+
+const now = new Date(2026, 11, 12, 15, 0);
+const end = (e: Partial<SourceFindingEnd>): SourceFindingEnd => ({
+  at: new Date(2026, 11, 12, 14, 2).toISOString(),
+  suggested: 0,
+  error: "",
+  ...e,
+});
+const idle = (last: SourceFindingEnd | null): SourceFinding => ({ running: false, stopping: false, step: "", done: 0, total: 0, last });
+
+describe("Find sources", () => {
+  // Find sources pressed says Stop in the same frame, as Collect does,
+  // pressed again says Stopping, and a run told as stopped offers
+  // Continue, as CLAUDE.md's A click shows at once has it.
+  test("shows each press at once, and Continue after a stop", () => {
+    let f: SourceFinding | null = null;
+    expect(findView(f, now)).toMatchObject({ button: "Find sources", press: "find", busy: false, status: "" });
+    f = pressed(f, findView(f, now).press);
+    expect(findView(f, now)).toMatchObject({ button: "Stop", press: "stop", busy: true, fraction: -1, status: "Reading the briefs" });
+    f = { ...f!, step: "sites", done: 2, total: 8 };
+    expect(findView(f, now)).toMatchObject({ button: "Stop", fraction: 0.25, status: "Asking 2 of 8 sites" });
+    f = pressed(f, findView(f, now).press);
+    expect(findView(f, now)).toMatchObject({ button: "Stopping", press: "", busy: true, fraction: 0.25 });
+    expect(pressed(f, findView(f, now).press)).toBe(f);
+    f = idle(end({ stopped: true, suggested: 3 }));
+    expect(findView(f, now)).toMatchObject({ button: "Continue", press: "find", busy: false, status: "Stopped, 3 found" });
+  });
+
+  // How the last run ended stays beside the button, after a restart
+  // too: what it found and when, what Exa cost by the app's count, and
+  // a run from another day says its day.
+  test("says how the last run ended, and what it cost only when it cost something", () => {
+    expect(findView(idle(end({ suggested: 6, spent: 60000 })), now).status).toBe("6 found at 14:02, Exa $0.06");
+    expect(findView(idle(end({ suggested: 0 })), now).status).toMatch(/^None found at /);
+    expect(findView(idle(end({ suggested: 1, at: new Date(2026, 11, 9, 9, 0).toISOString() })), now).status).toBe("1 found on 9 Dec");
+    const failed = findView(idle(end({ error: "Exa answered 401" })), now);
+    expect(failed).toMatchObject({ button: "Find sources", press: "find", status: expect.stringMatching(/^Failed at /) });
+    expect(failed.title).toMatch(/^Exa answered 401\. /);
+  });
+
+  // A run that fails says why once, as it ends, in a toast with Report,
+  // and nothing for a run that ended well or one that was not running.
+  test("says a failure once, as the run ends", () => {
+    const running: SourceFinding = { ...idle(null), running: true };
+    expect(ended(running, idle(end({ error: "Exa answered 401" })))).toBe("Exa answered 401");
+    expect(ended(running, idle(end({ suggested: 2 })))).toBe("");
+    expect(ended(idle(end({ error: "Exa answered 401" })), idle(end({ error: "Exa answered 401" })))).toBe("");
+    expect(ended(null, idle(end({ error: "x" })))).toBe("");
+  });
+});

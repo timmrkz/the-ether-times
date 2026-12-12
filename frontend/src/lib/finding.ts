@@ -1,0 +1,70 @@
+// How Find sources says itself on Suggested: its button, the line beside
+// it and its title, from the one state the Go side tells, see finding.go.
+// It runs only when pressed, as Tim asked on 12 December 2026.
+
+import type { SourceFinding } from "./api";
+import { clock } from "./collecting";
+import { dollars } from "./sources";
+
+export type FindView = {
+  button: string;
+  press: "find" | "stop" | "";
+  busy: boolean;
+  // How far the run came, -1 while that is not known yet.
+  fraction: number;
+  status: string;
+  title: string;
+};
+
+const findTitle = "Look for new sources where the stories of your briefs started. It runs only when pressed";
+
+// What a run is doing, in words, as it goes.
+function doing(f: SourceFinding): string {
+  if (f.step === "sites") return f.total > 0 ? `Asking ${f.done} of ${f.total} ${f.total === 1 ? "site" : "sites"}` : "Asking the sites";
+  return "Reading the briefs";
+}
+
+// sources in words, 1 source, 6 sources, none.
+const found = (n: number) => (n === 0 ? "None found" : `${n} found`);
+
+export function findView(f: SourceFinding | null, now: Date = new Date()): FindView {
+  if (f?.running && f.stopping) {
+    return { button: "Stopping", press: "", busy: true, fraction: fraction(f), status: "Stopping", title: "Stopping. What was found is kept" };
+  }
+  if (f?.running) {
+    return { button: "Stop", press: "stop", busy: true, fraction: fraction(f), status: doing(f), title: "Stop. What was found is kept" };
+  }
+  const last = f?.last;
+  if (!last) return { button: "Find sources", press: "find", busy: false, fraction: -1, status: "", title: findTitle };
+  // The last run is kept over a restart, so one from another day says
+  // its day rather than a time that reads as today.
+  const at = new Date(last.at);
+  const when = at.toDateString() === now.toDateString() ? `at ${clock(at)}` : `on ${at.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
+  // What it cost is the app's count against the price list, said only
+  // when it cost something.
+  const cost = last.spent ? `, Exa ${dollars(last.spent)}` : "";
+  if (last.error) return { button: "Find sources", press: "find", busy: false, fraction: -1, status: `Failed ${when}`, title: `${last.error}. ${findTitle}` };
+  if (last.stopped) {
+    return { button: "Continue", press: "find", busy: false, fraction: -1, status: `Stopped, ${found(last.suggested).toLowerCase()}${cost}`, title: "Carry on looking. What was asked already is not asked again" };
+  }
+  return { button: "Find sources", press: "find", busy: false, fraction: -1, status: `${found(last.suggested)} ${when}${cost}`, title: findTitle };
+}
+
+function fraction(f: SourceFinding): number {
+  return f.total > 0 ? f.done / f.total : -1;
+}
+
+// What the window shows the moment Find sources or Stop is pressed,
+// before the Go side answers, so the press shows in the frame it lands in.
+export function pressed(f: SourceFinding | null, press: FindView["press"]): SourceFinding | null {
+  if (press === "stop" && f?.running) return { ...f, stopping: true };
+  if (press === "find" && !f?.running) return { running: true, stopping: false, step: "", done: 0, total: 0, last: f?.last ?? null };
+  return f;
+}
+
+// The words of a run that ended with an error, said once as it ends, or
+// "" when nothing went wrong.
+export function ended(before: SourceFinding | null, after: SourceFinding): string {
+  if (!before?.running || after.running || !after.last?.error) return "";
+  return after.last.error;
+}

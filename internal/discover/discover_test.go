@@ -192,6 +192,9 @@ func TestAcceptedStoriesSuggestTheExpectedFeedAndRepository(t *testing.T) {
 		if s.Why != why {
 			t.Errorf("%s: why %q, want %q", key, s.Why, why)
 		}
+		if s.By != ByBriefs {
+			t.Errorf("%s: found by %q, want %q", key, s.By, ByBriefs)
+		}
 		if !s.Added.Equal(now) || !s.Since.Equal(now) || s.ID == 0 || s.Due() {
 			t.Errorf("%s: %+v, want suggested now, with an ID, and not read", key, s)
 		}

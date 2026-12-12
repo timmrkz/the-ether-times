@@ -73,6 +73,11 @@ type SourceRow struct {
 	// Costly is a paid source the app suggests removing, see
 	// store.Data.Costly, which Sources lists under Suggested.
 	Costly bool `json:"costly"`
+	// By is the way Find sources found it, Briefs, Exa or GitHub, empty
+	// for one added by hand, and Newest its newest item when it was
+	// found, null when it was not read then, see store.Source.
+	By     string         `json:"by"`
+	Newest *istore.Newest `json:"newest"`
 }
 
 // counted is how far back Sources counts items and stories.
@@ -116,7 +121,8 @@ func (s *EtherTimes) Sources() (SourcesPage, error) {
 
 func (s *EtherTimes) row(src istore.Source, c istore.SourceCount, now time.Time) SourceRow {
 	r := SourceRow{ID: src.ID, Name: s.kinds.Title(src), Kind: s.kinds[src.Kind].Name, Address: src.Address,
-		State: string(src.State), Items: c.Items, InBriefs: c.InBriefs, Cost: -1, Note: src.Note, Page: s.kinds.Page(src)}
+		State: string(src.State), Items: c.Items, InBriefs: c.InBriefs, Cost: -1, Note: src.Note, Page: s.kinds.Page(src),
+		By: src.By, Newest: src.Newest}
 	r.Health, r.Says, r.Why = src.HealthAt(now)
 	r.Look = src.NeedsLook(now)
 	if !src.Checked.IsZero() {

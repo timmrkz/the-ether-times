@@ -34,6 +34,7 @@ import (
 	"time"
 
 	"ethertimes/internal/collect"
+	"ethertimes/internal/discover"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
 	istore "ethertimes/internal/store"
@@ -328,8 +329,20 @@ func bridgeService(t *testing.T) *EtherTimes {
 	s.getLink = func(context.Context, string) error { return nil }
 	s.collecting.editor = s.editor
 	s.collecting.changed = s.storiesChanged
+	// Find sources as in the app, with a client that reaches nothing: a
+	// walk asks the internet nothing, so a site it would ask fails.
+	finder := &discover.Finder{Store: s.store.data, Kinds: s.kinds, Client: &http.Client{Transport: nowhere{}}}
+	s.finding.finder = finder
+	s.collecting.ager = finder
 	s.newReport()
 	return s
+}
+
+// nowhere is the internet as a walk has it: every request fails.
+type nowhere struct{}
+
+func (nowhere) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New("a walk asks the internet nothing")
 }
 
 // The walks, see frontend/preview/walks: each walk is a script Node runs

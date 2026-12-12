@@ -809,6 +809,11 @@ export interface SourceRow {
   life: string;
   // A paid source the app suggests removing, listed under Suggested.
   costly: boolean;
+  // The way Find sources found it, Briefs, Exa or GitHub, "" for one
+  // added by hand, and its newest item when it was found, null when it
+  // was not read then.
+  by: string;
+  newest: { title: string; at: string } | null;
 }
 
 // Check for Updates in the app menu, which opens the settings where the

@@ -22,16 +22,18 @@
   // it was, so it says so in its place with Undo, as a removed row does.
   import Collect from "../components/Collect.svelte";
   import Empty from "../components/Empty.svelte";
+  import Find from "../components/Find.svelte";
   import Icon from "../components/Icon.svelte";
   import Note from "../components/Note.svelte";
   import Removed from "../components/Removed.svelte";
   import SearchField from "../components/SearchField.svelte";
   import { api, errorText, type SourceRow, type SourcesPage } from "../lib/api";
   import { collecting } from "../lib/collecting.svelte";
+  import { finding } from "../lib/finding.svelte";
   import { asleep, findKey, keysElsewhere } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { newsShows } from "../lib/removed";
-  import { actSaid, counts, dollars, keptSort, lastCollected, lifeAct, nextSort, shown, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
+  import { actSaid, columnsOf, costSaid, counts, dollars, keptSort, lastCollected, lifeAct, newestSaid, nextSort, shown, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
   import { sourcesShow } from "../lib/sources.svelte";
   import Tabs from "../components/Tabs.svelte";
   import { toasts } from "../lib/toast.svelte";
@@ -73,11 +75,14 @@
       .catch(() => {});
   }
 
-  // Read again as a collection reads each source and as it ends, so the
-  // rows say what happened while it happens.
+  // Read again as a collection reads each source and as it ends, and as
+  // Find sources asks each site and ends, so the rows say what happened
+  // while it happens.
   $effect(() => {
     void collecting.now?.done;
     void collecting.now?.running;
+    void finding.now?.done;
+    void finding.now?.running;
     load();
   });
 
@@ -88,15 +93,10 @@
     sort = nextSort(sort, key);
     localStorage.setItem("sources-sort", JSON.stringify(sort));
   }
-  const columns: { key: SortKey; label: string; n?: boolean; title?: string }[] = [
-    { key: "name", label: "Source" },
-    { key: "kind", label: "Kind" },
-    { key: "health", label: "Health" },
-    { key: "checked", label: "Last collected" },
-    { key: "items", label: "Items, 30 days", n: true },
-    { key: "in_briefs", label: "In briefs, 30 days", n: true },
-    { key: "cost", label: "Cost this month", n: true, title: "What its calls cost this month so far, counted at the API's price list" },
-  ];
+  // Suggested shows who found a suggestion, why, and what it said last,
+  // the other tabs how each source is read, see columnsOf.
+  const columns = $derived(columnsOf(sourcesShow.tab));
+  const suggesting = $derived(sourcesShow.tab === "suggested");
 
   // The rows on screen, sorted, the removed ones among them: a removed
   // row keeps what it had, so it sorts into the place it had.
@@ -232,7 +232,9 @@
         {#if adding}<span class="muted">Adding</span>{:else if problem}<span class="problem" title={problem}>{problem}</span>{/if}
       </SearchField>
     </span>
-    <Collect />
+    <!-- Find sources stands in Collect's place on Suggested, where what
+         it finds lands, as Tim picked on 12 December 2026. -->
+    {#if suggesting}<Find />{:else}<Collect />{/if}
   </div>
 
   {#if page && page.sources.length === 0 && gone.length === 0}
@@ -267,7 +269,7 @@
               {@const left = gone.find((g) => g.row.id === r.id)}
               {#if left}
                 <tr>
-                  <td class="gone" colspan="8">
+                  <td class="gone" colspan={columns.length + 1}>
                     {#if left.act}
                       <Removed
                         plain
@@ -290,13 +292,20 @@
                       >{:else}<span class="selectable">{r.name}</span>{/if}
                   </td>
                   <td class="muted">{r.kind}</td>
-                  <td class="health {stands.tone}" title={stands.title || undefined}
-                    ><span class="dot {stands.tone || 'ok'}"></span>{stands.words}</td
-                  >
-                  <td class="muted num">{lastCollected(r.checked, now)}</td>
-                  <td class="n num">{r.items}</td>
-                  <td class="n num">{r.in_briefs}</td>
-                  <td class="n num" class:faint={r.cost < 0}>{dollars(r.cost)}</td>
+                  {#if suggesting}
+                    <td class="muted">{r.by || "—"}</td>
+                    <td class="muted why" title={r.life || undefined}>{r.life}</td>
+                    <td class="muted newest num" title={r.newest?.title}>{newestSaid(r.newest, now)}</td>
+                    <td class="n num" class:faint={r.cost < 0}>{costSaid(r)}</td>
+                  {:else}
+                    <td class="health {stands.tone}" title={stands.title || undefined}
+                      ><span class="dot {stands.tone || 'ok'}"></span>{stands.words}</td
+                    >
+                    <td class="muted num">{lastCollected(r.checked, now)}</td>
+                    <td class="n num">{r.items}</td>
+                    <td class="n num">{r.in_briefs}</td>
+                    <td class="n num" class:faint={r.cost < 0}>{dollars(r.cost)}</td>
+                  {/if}
                   <td class="act">
                     <div class="acts">
                     {#if r.replies !== null}
@@ -340,7 +349,7 @@
                 </tr>
                 {#if noted === r.id}
                   <tr class="noted" data-private>
-                    <td colspan="8">
+                    <td colspan={columns.length + 1}>
                       <Note
                         value={r.note}
                         label="Note on {r.name}"
@@ -524,6 +533,15 @@
 
   .name {
     font-weight: 500;
+    max-width: 320px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Why and Newest are sentences, so they are cut where the room ends
+     and said whole in their title. */
+  .why,
+  .newest {
     max-width: 320px;
     overflow: hidden;
     text-overflow: ellipsis;

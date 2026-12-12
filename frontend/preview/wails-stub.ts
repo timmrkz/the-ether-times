@@ -206,10 +206,19 @@ const srcRow = (id: number, name: string, kind: string, health: string, says: st
   page: kind === "Search" ? "" : kind === "X" ? `https://x.com/${name.slice(1)}` : `https://${name.includes(".") ? name : `github.com/${name}`}`,
   life: "",
   costly: false,
+  by: "",
+  newest: null as { title: string; at: string } | null,
 });
 // A source in another state of its life, see the spec's Finding new
 // sources: suggested with why, on probation, retired or paused.
 const srcLife = (r: ReturnType<typeof srcRow>, state: string, life: string) => ({ ...r, state, life });
+// A source Find sources found, the way it found it and its newest item,
+// days ago.
+const srcFound = (r: ReturnType<typeof srcRow>, by: string, newest: string, days: number) => ({
+  ...r,
+  by,
+  newest: { title: newest, at: new Date(Date.now() - days * 24 * 3600 * 1000).toISOString() },
+});
 // Where links open: two Chrome profiles, none chosen yet, the way a Mac
 // with more than one profile starts.
 let linksWhere = {
@@ -241,8 +250,8 @@ const srcRows = location.search.includes("nosources")
       srcRow(9, "Farcaster ethereum channel", "Farcaster", "good", "OK", 480, 1, -1),
       srcRow(10, "@example_defi", "X", "good", "OK", 345, 0, 1_730_000),
       srcRow(11, "example-client.dev/blog", "Feed", "warn", "Empty for 14 days", 0, 0, -1),
-      srcLife(srcRow(12, "blog.example-client.dev", "Feed", "new", "Not collected yet", 0, 0, -1), "suggested", "Linked from 2 stories in briefs"),
-      srcLife(srcRow(13, "@example_researcher", "X", "new", "Not collected yet", 0, 0, 0), "suggested", "Named 4 times this week by accounts you follow"),
+      srcFound(srcLife(srcRow(12, "blog.example-client.dev", "Feed", "new", "Not collected yet", 0, 0, -1), "suggested", "Linked from 2 stories in briefs"), "Briefs", "Example Client v2.3, the release notes", 2),
+      srcFound(srcLife(srcRow(13, "example-labs/relay", "GitHub", "new", "Not collected yet", 0, 0, -1), "suggested", "Same owner as example/node, which you read"), "GitHub", "v0.4.0", 0),
       srcLife(srcRow(14, "example/node", "GitHub", "good", "OK", 6, 1, -1), "probation", "On probation, 12 briefs left"),
       srcLife(srcRow(15, "forum.example-dao.org", "Forum", "good", "OK", 0, 0, -1), "retired", "Retired. In no brief in its 30 days on probation"),
       srcLife(srcRow(16, "@example_paused", "X", "good", "OK", 12, 0, 40_000), "paused", "Paused"),
