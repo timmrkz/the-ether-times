@@ -328,6 +328,13 @@ func bridgeService(t *testing.T) *EtherTimes {
 	s.getLink = func(context.Context, string) error { return nil }
 	s.collecting.editor = s.editor
 	s.collecting.changed = s.storiesChanged
+	// Two drafts a story, as many as the stand-in model writes, so a
+	// round asks once and a redraft beside Tim's card writes one.
+	if err := s.store.data.Update(func(d *istore.Data) error {
+		return d.SetSetting(stories.VariantsSetting, json.RawMessage("2"), time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC))
+	}); err != nil {
+		t.Fatal(err)
+	}
 	s.newReport()
 	return s
 }

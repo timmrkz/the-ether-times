@@ -362,10 +362,12 @@ var ErrNoModel = errors.New("there is no language model to draft with. Choose on
 // Redraft writes a new round of drafts of the story id of the brief, as
 // Tim asked with asked, and gives the round. It shows nothing by itself:
 // review.Redrafted makes the round the one shown, as Tim's act, which Z
-// takes back. A story with Tim's own wording keeps its card through the
-// redraft, see store.Story.Shown, so the round has one draft fewer and
-// the story as many cards as Settings asks, as he asked on 12 December
-// 2026, when a redraft after his edit gave five cards of four.
+// takes back. The card Tim typed his own wording into is not written
+// again: the round carries the model's draft under it, at its place,
+// and the model writes the others, so the round has as many drafts as
+// Settings asks and his card moves onto it, see review.Redrafted, as he
+// asked on 12 December 2026, when a redraft after his edit gave five
+// cards of four.
 func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, error) {
 	if e.Model == nil {
 		return 0, ErrNoModel
@@ -391,15 +393,26 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, err
 	if strings.TrimSpace(asked) == "" {
 		asked = "other words"
 	}
-	want := set.variants
-	if s.HandEdit != nil && want > 1 {
-		want--
+	want, at := set.variants, -1
+	var under store.Draft
+	if s.HandEdit != nil && s.EditOf != nil && *s.EditOf >= 0 && *s.EditOf < len(s.Drafts) {
+		under = s.Drafts[*s.EditOf]
+		at = 0
+		for _, d := range s.Drafts[:*s.EditOf] {
+			if d.Round == under.Round {
+				at++
+			}
+		}
+		want = max(want-1, 1)
 	}
 	drafts, err := e.round(ctx, set, want, &Result{}, func(n int) Ask {
 		return DraftAsk(*s, set.brief, set.style, in.blurbs, n, set.words, in.today, in.items, in.names, asked)
 	})
 	if err != nil {
 		return 0, err
+	}
+	if at >= 0 {
+		drafts = slices.Insert(drafts, min(at, len(drafts)), store.Draft{Headline: under.Headline, Blurb: under.Blurb, Kept: true})
 	}
 	return e.addRound(id, story, drafts, oneLine(asked), false)
 }
@@ -466,8 +479,10 @@ func abs(n int) int { return max(n, -n) }
 // of the blurbs it left out, so the model writes to the length it
 // missed. It asks at most draftAsks times, and a round still short then
 // takes the blurbs closest to the words in the places left, none more
-// than nearBand off, as Tim asked on 12 December 2026: a story always
-// has the drafts Settings asks for, never two or three of four. A draft
+// than nearBand off, as Tim chose on 12 December 2026, when stories
+// showed two or three cards of four. Only a model whose blurbs all miss
+// by more than that, or break another rule, still leaves a place
+// empty. A draft
 // that repeats one the round has is left out. A round with no draft at
 // all does not fit, and the story is drafted at the next run or Draft.
 // r counts the asks and the blurbs left out for their words.

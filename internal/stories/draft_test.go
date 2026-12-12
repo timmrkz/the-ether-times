@@ -98,6 +98,9 @@ func TestAHandEditSurvivesARedraft(t *testing.T) {
 		drafts: func(a Ask) string {
 			asked = a.User
 			wanted = a.Schema
+			if strings.Contains(a.User, "Tim asks for new drafts") {
+				return draftsOf(3, "Fork day", aBlurb)
+			}
 			return draftsOf(4, "Fork date set", aBlurb)
 		},
 	}
@@ -109,7 +112,8 @@ func TestAHandEditSurvivesARedraft(t *testing.T) {
 	b, _ := st.Brief(id)
 	story := b.Stories[0].ID
 	if err := st.UpdateBrief(id, func(b *store.Brief) error {
-		b.Stories[0].HandEdit, b.Stories[0].Mine, b.Stories[0].Picked = &mine, true, 2
+		two := 2
+		b.Stories[0].HandEdit, b.Stories[0].EditOf, b.Stories[0].Mine, b.Stories[0].Picked = &mine, &two, true, 2
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -123,16 +127,27 @@ func TestAHandEditSurvivesARedraft(t *testing.T) {
 	}
 	b, _ = st.Brief(id)
 	s := b.Stories[0]
-	// Tim's card stays, so the round has one draft fewer than Settings'
-	// four, and the story four cards, not five, report of 12 December
-	// 2026.
+	// The card Tim typed into is not written again: the model writes
+	// three, and the round carries the draft under his card at its
+	// place, the third, so it has Settings' four, not five, report of
+	// 12 December 2026.
 	if !strings.Contains(wanted, `"minItems":3,"maxItems":3`) {
 		t.Errorf("the redraft beside Tim's own card did not ask for three drafts: %s", wanted)
 	}
-	if len(s.Drafts) != 7 || s.Drafts[4].Round != 1 || s.Drafts[6].Round != 1 || s.Drafts[4].Asked != "shorter" {
-		t.Errorf("drafts %+v", s.Drafts)
+	var round1 []string
+	for _, d := range s.Drafts {
+		if d.Round == 1 {
+			w := d.Headline
+			if d.Kept {
+				w += " kept"
+			}
+			round1 = append(round1, w)
+		}
 	}
-	if s.HandEdit == nil || *s.HandEdit != mine || !s.Mine || s.Picked != 2 || s.Round != 0 {
+	if got := strings.Join(round1, "|"); got != "Fork day 1|Fork day 2|Fork date set 3 kept|Fork day 3" || s.Drafts[4].Asked != "shorter" {
+		t.Errorf("the redraft's round is %s, want three new drafts and the one under Tim's card third", got)
+	}
+	if s.HandEdit == nil || *s.HandEdit != mine || !s.Mine || s.Picked != 2 || s.Round != 0 || *s.EditOf != 2 {
 		t.Errorf("Tim's own changed: %+v, mine %v, picked %d, round %d", s.HandEdit, s.Mine, s.Picked, s.Round)
 	}
 	if d, _ := s.Chosen(); d != mine {
@@ -186,7 +201,8 @@ func TestARoundHasAsManyDraftsAsAsked(t *testing.T) {
 // as Settings asks: after draftAsks asks the places left take the blurbs
 // closest to the words, the nearest first, as Tim chose on 12 December
 // 2026, when stories showed two or three cards of four. A blurb more
-// than a fifth off never stands in, so half the words never shows.
+// than a fifth off never stands in, so half the words never shows, nor
+// does a hyped one, and a place nothing else can fill stays empty.
 func TestARoundIsFilledWithTheClosestBlurbs(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
@@ -200,14 +216,15 @@ func TestARoundIsFilledWithTheClosestBlurbs(t *testing.T) {
 			calls++
 			if calls == 1 {
 				return `{"drafts":[{"headline":"In band","blurb":"` + aBlurb + `"},{"headline":"Far short","blurb":"` + blurbOf(31) + `"},` +
-					`{"headline":"Half","blurb":"` + blurbOf(20) + `"},{"headline":"Near short","blurb":"` + blurbOf(34) + `"}]}`
+					`{"headline":"Half","blurb":"` + blurbOf(20) + `"},{"headline":"A huge fork","blurb":"` + blurbOf(41) + `"},` +
+					`{"headline":"Near short","blurb":"` + blurbOf(34) + `"},{"headline":"Fork","blurb":"Huge news. ` + blurbOf(43) + `"}]}`
 			}
-			return fmt.Sprintf(`{"drafts":[{"headline":"Long %d","blurb":"%s"}]}`, calls, blurbOf(47))
+			return `{"drafts":[{"headline":"Long","blurb":"` + blurbOf(47) + `"}]}`
 		},
 	}
 	e := &Editor{Store: st, Model: m.ask}
 	r, err := e.Run(context.Background(), nil)
-	if err != nil || r.Drafted != 1 || r.Drafts != 4 {
+	if err != nil || r.Drafted != 1 || r.Drafts != 3 {
 		t.Fatalf("result %+v, err %v", r, err)
 	}
 	b, _ := st.Brief(id)
@@ -215,8 +232,8 @@ func TestARoundIsFilledWithTheClosestBlurbs(t *testing.T) {
 	for _, d := range b.Stories[0].Drafts {
 		got = append(got, d.Headline)
 	}
-	if strings.Join(got, "|") != "In band|Near short|Long 2|Long 3" || calls != draftAsks {
-		t.Errorf("drafts %v after %d asks, want the one in the band, then 34, 47 and 47 words of 40", got, calls)
+	if strings.Join(got, "|") != "In band|Near short|Long" || calls != draftAsks {
+		t.Errorf("drafts %v after %d asks, want the one in the band, then 34 and 47 words of 40, and no blurb a fifth off or hyped", got, calls)
 	}
 }
 
