@@ -751,10 +751,13 @@ func TestABuildRunAgainIsAnnouncedWhenItStarts(t *testing.T) {
 	if !ok {
 		t.Fatal("publish.yml has no job called announce")
 	}
-	for _, want := range []string{"github.event.action == 'in_progress'", "github.event.workflow_run.run_attempt > 1"} {
-		if !strings.Contains(announce.If, want) {
-			t.Errorf("announce runs without %s, so the start of a build run again does not write the list", want)
-		}
+	// Whole, so the check of the repository holds for both events: a
+	// parenthesis lost around the two would leave it on one of them.
+	want := "(github.event.action == 'requested' || " +
+		"(github.event.action == 'in_progress' && github.event.workflow_run.run_attempt > 1)) && " +
+		"github.event.workflow_run.head_repository.full_name == github.repository"
+	if got := strings.Join(strings.Fields(announce.If), " "); got != want {
+		t.Errorf("announce runs on %q, want %q, so the start of a build run again writes the list, and only for a run of this repository", got, want)
 	}
 	for name, j := range wf.Jobs {
 		if name != "announce" && !strings.Contains(j.If, "github.event.action == 'completed'") {
