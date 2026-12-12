@@ -286,7 +286,7 @@ func (b Build) Behind() string { return b.another(b.Newest) }
 // one, by the same rules as Behind, and empty while a newer commit is
 // still being built, which is the newer news.
 func (b Build) FailedCommit() string {
-	if b.Behind() != "" {
+	if b.Failed == "" || b.Behind() != "" {
 		return ""
 	}
 	return b.another(b.Failed)
@@ -294,7 +294,7 @@ func (b Build) FailedCommit() string {
 
 // another is n when it is a commit and not the build's own.
 func (b Build) another(n string) string {
-	if !commitPattern.MatchString(n) || strings.HasPrefix(n, b.Commit) || strings.HasPrefix(b.Commit, n) {
+	if n == "" || !commitPattern.MatchString(n) || strings.HasPrefix(n, b.Commit) || strings.HasPrefix(b.Commit, n) {
 		return ""
 	}
 	return n
