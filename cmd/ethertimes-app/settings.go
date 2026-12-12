@@ -174,15 +174,24 @@ func (s *EtherTimes) EditorSettings() []istore.Setting {
 
 // SetEditorSetting changes one of them to text as it was typed, read by
 // the kind of its default and checked against its range. It saves at
-// once. A number field left empty is refused, never read as 0.
+// once. A number field left empty is refused, never read as 0. Today
+// and the preview of the email show what the brief reads from Settings,
+// the reading time cap, the subject and the footer, so the window is
+// told Today again once a change is saved, and it shows the change
+// without waiting for the next act on a story.
 func (s *EtherTimes) SetEditorSetting(key, text string) error {
 	value, err := istore.SettingText(key, text)
 	if err != nil {
 		return err
 	}
-	return s.store.data.Update(func(d *istore.Data) error {
+	err = s.store.data.Update(func(d *istore.Data) error {
 		return d.SetSetting(key, value, s.store.data.Now())
 	})
+	if err != nil {
+		return err
+	}
+	s.storiesChanged()
+	return nil
 }
 
 // Budgets are what each paid API spent this month and may spend.

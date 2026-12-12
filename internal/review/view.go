@@ -60,7 +60,7 @@ type Today struct {
 	// a story a new vote moved from one an act moved.
 	Voted string `json:"voted"`
 	// Seconds is how long the brief takes to read, and Cap the longest
-	// Settings allows, as the bar over the list says it.
+	// Settings allows, as the head of the preview of the email says it.
 	Seconds int `json:"seconds"`
 	Cap     int `json:"cap"`
 	// Step is how far publishing got, see store.Brief.Step, and Link the

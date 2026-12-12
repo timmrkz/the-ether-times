@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"ethertimes/internal/brief"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
 	istore "ethertimes/internal/store"
@@ -145,6 +146,34 @@ func TestAnActOnTodayIsShownAndUndone(t *testing.T) {
 	story, err := s.Story(out)
 	if err != nil || len(story.Items) != 1 || story.Items[0].Title != "Rollup cuts fees" {
 		t.Errorf("story %+v, err %v", story, err)
+	}
+}
+
+// A setting the brief reads, changed in Settings, reaches Today at once:
+// the window is told Today again with the new reading time cap, so the
+// head of the preview says it without an act on a story first. Tim
+// changed the cap on 12 December 2026 and Today kept saying 90 s.
+func TestASettingChangedTellsTheWindowToday(t *testing.T) {
+	s, idle, told := todayWith(t)
+	s.Collect()
+	ended(t, s, idle)
+	before := len(told())
+	if err := s.SetEditorSetting(brief.SecondsSetting, "240"); err != nil {
+		t.Fatal(err)
+	}
+	all := told()
+	if len(all) != before+1 {
+		t.Fatalf("the window was told Today %d times for the setting, want once", len(all)-before)
+	}
+	if got := all[len(all)-1]; got.Cap != 240 || got.Brief == "" {
+		t.Errorf("the window was told the cap %d for the brief %q, want 240", got.Cap, got.Brief)
+	}
+	// A setting refused tells the window nothing.
+	if err := s.SetEditorSetting(brief.SecondsSetting, " "); err == nil {
+		t.Fatal("an empty reading time was saved")
+	}
+	if len(told()) != before+1 {
+		t.Error("a refused setting told the window Today")
 	}
 }
 

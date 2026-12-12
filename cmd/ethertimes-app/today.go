@@ -274,7 +274,8 @@ func (s *EtherTimes) RedoAct() (review.Today, error) {
 }
 
 // storiesChanged tells the window Today as it is, once the work after a
-// collection changed the stories.
+// collection changed the stories, or a setting the brief reads changed,
+// see SetEditorSetting.
 func (s *EtherTimes) storiesChanged() {
 	t, err := s.Today()
 	if err != nil {
