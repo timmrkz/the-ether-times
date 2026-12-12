@@ -155,6 +155,26 @@ func TestAHandEditSurvivesARedraft(t *testing.T) {
 	}
 }
 
+// Tim's note reaches a redraft whole, a page pasted in among it, and the
+// system turn says it comes first. Cut to 400 letters, a note of pasted
+// pages reached the model as its first lines, report of 12 December
+// 2026, 19:34. A Draft with no note says nothing of one.
+func TestARedraftReadsTheWholeNote(t *testing.T) {
+	t.Parallel()
+	page := strings.Repeat("The page says the fork moves to March because a client found a bug. ", 40)
+	note := "Explain why the date moved. " + page + "End of the page."
+	a := DraftAsk(store.Story{}, "Brief.", "Style.", "", 4, 50, time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC), nil, nil, note)
+	if !strings.Contains(a.User, "Tim asks for new drafts: Explain why the date moved.") || !strings.Contains(a.User, "End of the page.") {
+		t.Errorf("the note did not reach the model whole, %d letters of %d:\n%s", len(a.User), len(note), a.User)
+	}
+	if !strings.Contains(a.System, "His note, after \"Tim asks for new drafts\", comes first") {
+		t.Errorf("the system turn does not put the note first:\n%s", a.System)
+	}
+	if a := DraftAsk(store.Story{}, "Brief.", "Style.", "", 4, 50, time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC), nil, nil, ""); strings.Contains(a.System, "His note") {
+		t.Errorf("a drafting with no note speaks of one:\n%s", a.System)
+	}
+}
+
 // A round has as many drafts as Settings asks: the drafts the rules left
 // out are asked for again, and a repeat of one the round has is not
 // taken. Draft once gave two cards of four, report of 11 December 2026.

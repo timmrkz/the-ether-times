@@ -168,6 +168,10 @@ func Blurbs(briefs []store.Brief) string {
 // before and what Tim asked.
 func DraftAsk(s store.Story, brief, style, blurbs string, n, words int, today time.Time, items map[string]store.Item, names map[int64]Source, asked string) Ask {
 	system := strings.TrimSpace(brief) + "\n\nThe house style: " + strings.TrimSpace(style) + "\n\n" + draftFormat(n, words)
+	asked = oneLine(asked)
+	if asked != "" {
+		system += "\n\n" + noteRule
+	}
 	var user strings.Builder
 	if blurbs != "" {
 		user.WriteString(blurbs + "\n")
@@ -177,7 +181,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, n, words int, today ti
 		user.WriteString("It runs in the section " + name + ".\n\n")
 	}
 	user.WriteString("The story's items:\n\n" + storyText(s, items, names))
-	if asked = oneLine(asked); asked != "" {
+	if asked != "" {
 		user.WriteString("\nThe drafts so far:\n")
 		for _, i := range s.Shown() {
 			d := s.Drafts[i]
@@ -189,10 +193,23 @@ func DraftAsk(s store.Story, brief, style, blurbs string, n, words int, today ti
 			// of what he wants, as he asked on 12 December 2026.
 			user.WriteString("\nTim rewrote a draft himself, the one marked Tim's own, and keeps it. It shows what he wants. Write the new drafts the way he wrote his, each its own way, never his words again.\n")
 		}
-		user.WriteString("\nTim asks for new drafts: " + cut(asked, 400) + "\n")
+		user.WriteString("\nTim asks for new drafts: " + cut(asked, noteMost) + "\n")
 	}
 	return Ask{System: system, User: user.String(), Schema: draftSchema(n, words), MaxTokens: draftTokens(n, words)}
 }
+
+// noteMost is how much of Tim's note a redraft reads, in letters: a page
+// he pasted in whole, about a thousand tokens. It was 400, so a note of
+// pasted pages reached the model as its first lines, and the drafts
+// stayed off the point he asked for, report of 12 December 2026, 19:34.
+const noteMost = 4000
+
+// noteRule is what the system turn of a redraft says of Tim's note, so
+// the model takes it as the editor's word, not as one more line of the
+// story's text: it comes before the house style and the drafts so far,
+// and what it tells is as good a fact as the items.
+const noteRule = "Tim is the editor. His note, after \"Tim asks for new drafts\", comes first: do what it asks, before the house style and the drafts so far, and write about what it points to. " +
+	"Facts in his note are as good as the items' facts. The length and the JSON stay as the format says."
 
 // draftTokens is the most tokens a drafting of n drafts of words words
 // may write: two tokens a word of the longest blurb the band lets
