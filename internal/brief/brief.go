@@ -13,6 +13,7 @@ package brief
 
 import (
 	"cmp"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"slices"
@@ -53,6 +54,36 @@ const LinksMost = 3
 func Seconds(d store.Draft) int {
 	n := len(strings.Fields(d.Headline)) + len(strings.Fields(d.Blurb))
 	return (n*60 + WordsAMinute/2) / WordsAMinute
+}
+
+// CapOf is the longest the brief b may take to read: the cap it went
+// out under once it went out to every subscriber, and Settings' cap
+// while it has not, a test email included, as Tim asked on 12 December
+// 2026. A brief sent before the cap was kept was sent under Settings'
+// cap, unless Settings changed it since, and then under the default:
+// only the last change of a setting is known, and Settings only came
+// to have a cap with the brief itself.
+func CapOf(d *store.Data, b *store.Brief) int {
+	now := d.Int(SecondsSetting)
+	if !b.Out() || b.Sent == nil {
+		return now
+	}
+	if b.Sent.Cap > 0 {
+		return b.Sent.Cap
+	}
+	set, _ := d.Setting(SecondsSetting)
+	if b.SendAt.IsZero() || !set.UpdatedAt.After(b.SendAt) {
+		return now
+	}
+	for _, def := range store.Defaults {
+		if def.Key == SecondsSetting {
+			var n int
+			if json.Unmarshal([]byte(def.Value), &n) == nil {
+				return n
+			}
+		}
+	}
+	return now
 }
 
 // Link is one link of a story: where it leads, and who it credits.
@@ -311,7 +342,7 @@ func IssueAt(st *store.Store, b *store.Brief, at time.Time) (Issue, error) {
 	}
 	is := Issue{Number: before + 1, Day: day, Sources: map[int64]store.Source{}}
 	st.Read(func(d *store.Data) {
-		is.Footer, is.Cap = d.Text(FooterSetting), d.Int(SecondsSetting)
+		is.Footer, is.Cap = d.Text(FooterSetting), CapOf(d, b)
 		is.Subject, is.Masthead, is.Dateline = d.Text(SubjectSetting), d.Text(MastheadSetting), d.Text(DatelineSetting)
 		for _, s := range d.Sources {
 			is.Sources[s.ID] = *s

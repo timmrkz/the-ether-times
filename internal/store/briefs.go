@@ -210,10 +210,14 @@ type Brief struct {
 	Note   string  `json:"note,omitempty"`
 }
 
-// Email is an email as it went out: its subject and its HTML.
+// Email is an email as it went out: its subject and its HTML, and Cap,
+// the longest Settings let it take to read then, so Today says the
+// reading time against the cap it was sent under, whatever Settings say
+// later. 0 for a brief sent before the cap was kept, see brief.CapOf.
 type Email struct {
 	Subject string `json:"subject"`
 	HTML    string `json:"html"`
+	Cap     int    `json:"cap,omitempty"`
 }
 
 // How far publishing a brief got, Brief.Step. Each is written before the

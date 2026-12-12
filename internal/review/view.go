@@ -134,7 +134,7 @@ func (r *Review) Today(brief string) (Today, error) {
 	if t.Prev, t.Next, t.Earlier, err = r.neighbours(brief); err != nil {
 		return Today{}, err
 	}
-	r.Store.Read(func(d *store.Data) { t.Cap = d.Int(thebrief.SecondsSetting) })
+	r.Store.Read(func(d *store.Data) { t.Cap = thebrief.CapOf(d, &b) })
 	t.Undo, t.Redo, err = r.Steps(brief)
 	if err != nil {
 		return Today{}, err
