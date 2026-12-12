@@ -74,8 +74,12 @@ func TestTheChannelListIsWrittenFromWhatGitHubSays(t *testing.T) {
 		if b, _ := l.Find("pr-7"); b.Newest != head7[:12] || !b.Conflict {
 			t.Errorf("%s says pr-7 has %q coming and conflicts %v, want %s and true", name, b.Newest, b.Conflict, head7[:12])
 		}
-		if b, _ := l.Find("main"); b.Newest != "" {
-			t.Errorf("%s says main has %s coming, whose build failed", name, b.Newest)
+		// The page says the newest commit's build failed, not Up to date.
+		if b, _ := l.Find("main"); b.Newest != "" || b.Failed != mainHead[:12] {
+			t.Errorf("%s says main has %q coming and %q failed, want nothing coming and %s failed", name, b.Newest, b.Failed, mainHead[:12])
+		}
+		if b, _ := l.Find("pr-7"); b.Failed != "" {
+			t.Errorf("%s says pr-7's %s failed, whose build is running", name, b.Failed)
 		}
 		if l.Ended("pr-9") != "merged" || l.Ended("pr-6") != "closed" {
 			t.Errorf("%s says pr-9 %q and pr-6 %q, want merged and closed", name, l.Ended("pr-9"), l.Ended("pr-6"))
