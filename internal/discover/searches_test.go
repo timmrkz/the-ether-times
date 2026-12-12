@@ -3,11 +3,16 @@ package discover
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/spf13/afero"
+
+	"ethertimes/internal/collect"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
@@ -171,5 +176,56 @@ func TestSearchesGoWithWhatLookedForgets(t *testing.T) {
 	}
 	if len(left) != 4 || left[0] != "s1" || left[1] != "s3" || left[2] != "s4" || !strings.HasPrefix(left[3], "yours ") {
 		t.Errorf("kept %q, want the asked, the paused, the one failed this month and the user's", left)
+	}
+}
+
+// What Searches costs to open: Next reads the briefs of the last month,
+// 30 of 20 stories each with 5 posts, traces them and plans the run.
+// The store is in memory, so the disk is not timed.
+func BenchmarkNext(b *testing.B) {
+	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
+	if err != nil {
+		b.Fatal(err)
+	}
+	if err := st.Update(func(d *store.Data) error {
+		for i := range 60 {
+			d.Sources = append(d.Sources, &store.Source{ID: d.NewID(), Kind: store.KindFeed, Address: fmt.Sprintf("https://blog%d.org/feed.xml", i), State: store.Active})
+		}
+		return nil
+	}); err != nil {
+		b.Fatal(err)
+	}
+	for day := range 30 {
+		at := now.Add(-time.Duration(day+1) * 24 * time.Hour)
+		brief, err := st.NewBrief(at, at.Add(-24*time.Hour))
+		if err != nil {
+			b.Fatal(err)
+		}
+		err = st.UpdateBrief(brief.ID, func(br *store.Brief) error {
+			for s := range 20 {
+				id := fmt.Sprintf("%d-%d", day, s)
+				var ids []string
+				for p := range 5 {
+					it := store.Item{ID: fmt.Sprintf("%s-%d", id, p), URL: fmt.Sprintf("https://x.com/a/status/%s%d", id, p), At: at, Kind: "post",
+						Links: []string{fmt.Sprintf("https://blog%d.org/p/%s", s%90, id), fmt.Sprintf("https://github.com/o%d/r/pull/%d", p, s), "https://www.coindesk.com/a"}}
+					br.Items = append(br.Items, it)
+					ids = append(ids, it.ID)
+				}
+				br.Stories = append(br.Stories, store.Story{ID: "s" + id, Items: ids, Headline: "Story " + id})
+				br.Order = append(br.Order, "s"+id)
+			}
+			br.Step = store.StepSent
+			return nil
+		})
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+	f := &Finder{Store: st, Kinds: collect.Readers(http.DefaultClient)}
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := f.Next(); err != nil {
+			b.Fatal(err)
+		}
 	}
 }

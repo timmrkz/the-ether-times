@@ -1,7 +1,8 @@
 <script lang="ts">
   // Sources, where the news is read from, see the spec's Sources and the
   // mockup's sources page, which this draws as it is: a bar with All,
-  // Suggested and Failing, the field that searches or adds, and Collect,
+  // Suggested and Failing, and Searches since 12 December 2026, the field
+  // that searches or adds, and Collect,
   // then the cost and the health on top and a row for every source. The
   // mockup's Sync is Collect, the one collection there is.
   //

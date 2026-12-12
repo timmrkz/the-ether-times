@@ -164,3 +164,32 @@ Built in four pull requests, this record in the first:
 - It would be wrong if a story's most cited link is mostly a page that
   retells it on a site not in the list. The model's judgement of a page,
   the third step, is where that is caught.
+
+## Later: the Searches tab
+
+The second step, ported from Speaker Trail's Searches screen as the
+user asks of a screen that is already there. A search is kept in
+`ethertimes.json`, `store.Search`, keyed as `Data.Looked` names it
+after `origin `, so when it was last asked has one home, Looked, and
+the list is a month of searches, as Looked is. A row the runs made
+goes when Looked forgets it, but a paused one, a failed one for a
+month, and the user's own stay. A source a search found names it,
+`store.Source.Search`, so what each search found and how many of
+those the user added are counted from the sources, never kept twice.
+
+What the next run asks is worked out by the same plan the run uses,
+`Finder.Next`, so the tab's order cannot drift from the run's. The
+user's own searches take the room after the stories and before the
+sites like those read: what they asked for comes before what the app
+guessed. Each is asked again a month later, like a wider search.
+
+Only the user's own searches are removed. The runs made the others,
+and Pause is what leaves one out, a story the next run would ask
+included, which is then kept so the pause holds.
+
+The sites left out became the user's list, `store.Data.Excluded`, null
+until they first change it, when it is `sources.Retellers`, and an
+empty list once they took every site out. Exa is told to leave them
+out, so what it left out is never seen. What a site left out is
+counted where the app sees it, in the links of the kept stories, and
+kept with how the run ended, `FindEnd.Left`.
