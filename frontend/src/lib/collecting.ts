@@ -24,14 +24,20 @@ export type CollectView = {
 
 // The work after the collection, in the words Collect says it in while
 // it runs, see stories.Editor in the Go side: what it is doing, and of
-// what it counts.
+// what it counts. Every stage has its words, or the build fails, so no
+// stretch of a run is shown with none: drafting once was, for minutes.
+const stages: Record<Exclude<Collecting["stage"], "">, (of: string, counted: boolean) => string> = {
+  group: () => "Grouping the stories",
+  judge: (of) => `Judging${of} stories`,
+  simulate: (of) => `Simulation${of}`,
+  draft: (of) => `Drafting${of} stories`,
+  find: (of, counted) => (counted ? `Finding sources,${of} sites asked` : "Finding sources"),
+};
+
 function stage(c: Collecting): string {
-  const of = c.stage_total > 0 ? ` ${c.stage_done} of ${c.stage_total}` : "";
-  if (c.stage === "group") return "Grouping the stories";
-  if (c.stage === "judge") return `Judging${of} stories`;
-  if (c.stage === "simulate") return `Simulation${of}`;
-  if (c.stage === "find") return c.stage_total > 0 ? `Finding sources,${of} sites asked` : "Finding sources";
-  return "";
+  if (!c.stage) return "";
+  const counted = c.stage_total > 0;
+  return stages[c.stage](counted ? ` ${c.stage_done} of ${c.stage_total}` : "", counted);
 }
 
 const items = (n: number) => (n === 0 ? "No new items" : n === 1 ? "1 new item" : `${n} new items`);
@@ -64,7 +70,7 @@ export function collectView(c: Collecting | null, now: Date = new Date()): Colle
       fraction: fraction(c),
       status: c.stage ? stage(c) : c.total === 0 ? "Collecting" : `${c.done} of ${c.total} sources, ${items(c.found).toLowerCase()}`,
       title: c.stage
-        ? "Stop. What was judged and simulated is kept, and Continue carries on"
+        ? "Stop. What was judged, simulated and drafted is kept, and Continue carries on"
         : "Stop collecting. What was read is kept, and Continue reads the rest",
       failed: 0,
       noModel: false,

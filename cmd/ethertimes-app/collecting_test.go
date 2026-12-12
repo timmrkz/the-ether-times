@@ -3,8 +3,15 @@ package main
 import (
 	"context"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -395,4 +402,100 @@ func TestDraftsAskedForWhileFindingSourcesWaitForNoSite(t *testing.T) {
 	if runs != 2 {
 		t.Errorf("%d runs ended, want the collection and the drafts' run", runs)
 	}
+}
+
+// Collect says in words every stage of the work after a collection, and
+// the stages are names both sides write: Go in the Stage constants it
+// tells the window, the interface in Collecting's stage in api.ts, whose
+// words collecting.ts must have for each, or the interface does not
+// build. Nothing else checks that the two agree. Drafting was named in
+// Go and not in api.ts, so Collect showed its rule with no words for
+// minutes on every run.
+//
+// On the real disk: what is read is the app's own source and the
+// interface's.
+func TestEveryStageCollectTellsIsOneTheInterfaceNames(t *testing.T) {
+	told := stageConstants(t, ".", "../../internal/stories")
+	named := apiStages(t)
+	for constant, stage := range told {
+		if !slices.Contains(named, stage) {
+			t.Errorf("Go tells the window the stage %q, %s, which Collecting's stage in api.ts does not name", stage, constant)
+		}
+	}
+	for _, stage := range named {
+		if !slices.Contains(slices.Collect(maps.Values(told)), stage) {
+			t.Errorf("Collecting's stage in api.ts names %q, which Go never tells the window", stage)
+		}
+	}
+}
+
+// stageConstants is every string constant named Stage something in the
+// Go files of dirs that are not tests, by its name.
+func stageConstants(t *testing.T, dirs ...string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	for _, dir := range dirs {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatalf("reading %s: %v", dir, err)
+		}
+		for _, e := range entries {
+			if !strings.HasSuffix(e.Name(), ".go") || strings.HasSuffix(e.Name(), "_test.go") {
+				continue
+			}
+			file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(dir, e.Name()), nil, parser.SkipObjectResolution)
+			if err != nil {
+				t.Fatalf("reading %s: %v", e.Name(), err)
+			}
+			for _, decl := range file.Decls {
+				gen, ok := decl.(*ast.GenDecl)
+				if !ok || gen.Tok != token.CONST {
+					continue
+				}
+				for _, spec := range gen.Specs {
+					v := spec.(*ast.ValueSpec)
+					for i, n := range v.Names {
+						if !strings.HasPrefix(n.Name, "Stage") || i >= len(v.Values) {
+							continue
+						}
+						if lit, ok := v.Values[i].(*ast.BasicLit); ok && lit.Kind == token.STRING {
+							out[n.Name], _ = strconv.Unquote(lit.Value)
+						}
+					}
+				}
+			}
+		}
+	}
+	if len(out) < 5 {
+		t.Fatalf("found only %d stages in Go, the parsing is wrong: %v", len(out), out)
+	}
+	return out
+}
+
+// apiStages is every stage Collecting's stage in api.ts names, but the
+// empty one, which is the sources being read.
+func apiStages(t *testing.T) []string {
+	t.Helper()
+	text := apiText(t)
+	at := strings.Index(text, "export interface Collecting {")
+	if at < 0 {
+		t.Fatal("api.ts has no interface Collecting")
+	}
+	i := strings.Index(text[at:], "\n  stage: ")
+	if i < 0 {
+		t.Fatal("Collecting in api.ts has no stage")
+	}
+	line := text[at+i+len("\n  stage: "):]
+	line = line[:strings.Index(line, ";")]
+	var out []string
+	for _, part := range strings.Split(line, "|") {
+		stage, err := strconv.Unquote(strings.TrimSpace(part))
+		if err != nil {
+			t.Fatalf("Collecting's stage in api.ts is %q, not a union of names written out", line)
+		}
+		if stage != "" {
+			out = append(out, stage)
+		}
+	}
+	return out
 }

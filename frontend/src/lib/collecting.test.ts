@@ -72,15 +72,18 @@ describe("Collect", () => {
     expect(ended(running, idle(end({})))).toBe("");
   });
 
-  // After the sources come the stories: grouped, judged and simulated, each
-  // said on Collect with how far it came, the rule filling from the start
-  // again for each, see stories.Editor.
+  // After the sources come the stories: grouped, judged, simulated and
+  // drafted, each said on Collect with how far it came, the rule filling
+  // from the start again for each, see stories.Editor.
   test("says the work on the stories while it runs", () => {
     const run = (stage: Collecting["stage"], done: number, total: number): Collecting => ({ ...idle(null), running: true, stage, stage_done: done, stage_total: total });
     expect(collectView(run("group", 0, 0))).toMatchObject({ button: "Stop", status: "Grouping the stories", fraction: -1 });
     expect(collectView(run("judge", 3, 12))).toMatchObject({ status: "Judging 3 of 12 stories", fraction: 0.25 });
     expect(collectView(run("simulate", 2, 8))).toMatchObject({ status: "Simulation 2 of 8", fraction: 0.25 });
     expect(collectView({ ...run("simulate", 2, 8), stopping: true })).toMatchObject({ button: "Stopping", status: "Stopping", fraction: 0.25 });
+    // Drafting ran for minutes with no words beside Stop, only the rule.
+    expect(collectView(run("draft", 0, 6))).toMatchObject({ button: "Stop", status: "Drafting 0 of 6 stories", fraction: 0 });
+    expect(collectView(run("draft", 3, 6))).toMatchObject({ status: "Drafting 3 of 6 stories", fraction: 0.5 });
     // Last, new sources are found, the sites asked counted once known.
     expect(collectView(run("find", 0, 0))).toMatchObject({ status: "Finding sources", fraction: -1 });
     expect(collectView(run("find", 1, 4))).toMatchObject({ status: "Finding sources, 1 of 4 sites asked", fraction: 0.25 });
