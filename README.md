@@ -10,7 +10,7 @@ past briefs, once its editor has reviewed it. No paid language model.
 
 Batches 0 to 4 of the spec are in: the scaffold, collecting, Today with
 the judge and the simulations, the brief with its drafts, preview,
-checks and publishing, and the new sources the app finds by itself. How it began, and what came from the earlier apps
+checks and publishing, and the new sources the app finds when asked. How it began, and what came from the earlier apps
 it is built like, is in
 [the decision record](docs/decisions/2026-12-09-the-scaffold-ported.md).
 

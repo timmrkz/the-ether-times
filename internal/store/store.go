@@ -66,13 +66,19 @@ type Data struct {
 	// so the app knows after a restart when it last collected and says
 	// how that went, see collect.DueAtStart.
 	Collected *CollectionEnd `json:"collected,omitempty"`
+	// Found is how the last run of Find sources ended, nil before the
+	// first, so Suggested says it after a restart, see internal/discover.
+	Found *FindEnd `json:"found,omitempty"`
 	// LinksOpen is the browser profile every link opens in, chosen in
 	// Settings, see internal/browser. Empty, a link opens where the Mac
 	// opens links.
 	LinksOpen Where `json:"links_open,omitzero"`
-	// Looked is when the app last asked each site whether it is a
-	// source, by its one name, see internal/discover, so a site is asked
-	// once a month however often stories link to it.
+	// Looked is when Find sources last asked something, see
+	// internal/discover: each site whether it is a source, by kind and its
+	// one name, so a site is asked once a month however often stories
+	// link to it, each source for the others of the people behind it,
+	// "related ", once a month too, and each story of a brief where it
+	// started, "origin ", once. Those two go once they no longer count.
 	Looked map[string]time.Time `json:"looked,omitempty"`
 	// Shortcuts are the keys Tim gave the acts of Today in place of the
 	// ones they came with, act to key, see shortcuts.go. Empty, every act
@@ -95,7 +101,42 @@ type CollectionEnd struct {
 	Failed  int       `json:"failed"`
 	// Stopped is a collection stopped by hand, which kept what it read.
 	Stopped bool `json:"stopped,omitempty"`
+	// Took is how long its reading and each stage after it took, the
+	// reading as "read", see Took.
+	Took Took `json:"took,omitempty"`
 }
+
+// FindEnd is how one run of Find sources ended, see internal/discover.
+type FindEnd struct {
+	At time.Time `json:"at"`
+	// Suggested is how many sources it suggested.
+	Suggested int `json:"suggested"`
+	// Spent is what it cost, in millionths of a dollar, the app's count
+	// against the paid APIs' price lists.
+	Spent int64 `json:"spent,omitempty"`
+	// Stopped is a run stopped by hand, which kept what it found.
+	Stopped bool `json:"stopped,omitempty"`
+	// Unasked is why stories that wanted asking where they started were
+	// not, NoSearchKey or SearchSpent, empty when they were or none did.
+	Unasked string `json:"unasked,omitempty"`
+	// Failed are the ways in whose asking failed, Exa or GitHub, and Why
+	// the first reason, so the line beside the button says it, after a
+	// restart too. What failed is asked again by the next run.
+	Failed []string `json:"failed,omitempty"`
+	Why    string   `json:"why,omitempty"`
+	// Took is how long each step of it took, see Took.
+	Took Took `json:"took,omitempty"`
+	// Nothing is a run that had nothing new to ask: every story asked,
+	// every site and team asked this month. The next collection brings
+	// stories to ask.
+	Nothing bool `json:"nothing,omitempty"`
+}
+
+// Why a run of Find sources asked no search, FindEnd.Unasked.
+const (
+	NoSearchKey = "no key"
+	SearchSpent = "spent"
+)
 
 // SettingValue is a setting Tim changed, and when.
 type SettingValue struct {

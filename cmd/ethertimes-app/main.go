@@ -109,10 +109,19 @@ func main() {
 	// keys of the app, made once, see collecting.go.
 	svc.kinds = collect.Readers(sources.Client())
 	svc.browsers = &browserFiles{fs: afero.NewOsFs(), support: browser.Support()}
-	svc.collecting.collector = &collect.Collector{Store: st.data, Keys: st.keys, Kinds: svc.kinds}
-	// New sources are found after each collection, asking only sites on
-	// the internet, since the links come from other people's posts.
-	svc.collecting.finder = &discover.Finder{Store: st.data, Kinds: svc.kinds, Client: sources.PublicClient(20 * time.Second)}
+	// The months of the paid APIs are held once for the app, so a
+	// collection and Find sources running at once never both spend the
+	// last of one, see collect.Budgets.
+	budgets := &collect.Budgets{Store: st.data}
+	svc.collecting.collector = &collect.Collector{Store: st.data, Keys: st.keys, Kinds: svc.kinds, Budgets: budgets}
+	// New sources are found when Find sources is pressed, asking Exa
+	// where the stories of the briefs started, and only sites on the
+	// internet, since the links come from other people's posts, see
+	// finding.go. The collection moves the sources on by their yield
+	// through the same finder.
+	finder := &discover.Finder{Store: st.data, Kinds: svc.kinds, Client: sources.PublicClient(20 * time.Second), Keys: st.keys, Budgets: budgets}
+	svc.finding.finder = finder
+	svc.collecting.ager = finder
 	// The stories after each collection, and Tim's acts on them, see
 	// today.go.
 	svc.review = &review.Review{Store: st.data}
@@ -233,6 +242,7 @@ func main() {
 		theLog.line(zerolog.ErrorLevel, "collect").Err(err).Msg("the starting sources could not be added")
 	}
 	svc.collecting.atStart(st.data)
+	svc.finding.atStart(st.data)
 	err = app.Run()
 	quit()
 	if err != nil {
@@ -297,6 +307,8 @@ type EtherTimes struct {
 	clipboard func(string) bool
 	// collecting runs the collections, see collecting.go.
 	collecting collecting
+	// finding runs Find sources, see finding.go.
+	finding finding
 	// viewing is the earlier brief chosen by the arrows or the calendar, see
 	// ShowBrief.
 	viewing viewing

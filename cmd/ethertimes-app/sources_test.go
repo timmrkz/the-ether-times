@@ -3,7 +3,9 @@ package main
 import (
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
+	"time"
 
 	"ethertimes/internal/collect"
 	istore "ethertimes/internal/store"
@@ -186,7 +188,7 @@ func TestASuggestedSourceIsAddedAndTakenBack(t *testing.T) {
 	s := sourcesApp()
 	err := s.store.data.Update(func(d *istore.Data) error {
 		d.Sources = append(d.Sources,
-			&istore.Source{ID: d.NewID(), Kind: istore.KindX, Address: "@talked", State: istore.Suggested, Why: "Named 3 times this week by accounts you follow"},
+			&istore.Source{ID: d.NewID(), Kind: istore.KindFeed, Address: "https://started.example/feed.xml", State: istore.Suggested, Why: "Where a story of the brief of 9 December started", By: "Exa"},
 			&istore.Source{ID: d.NewID(), Kind: istore.KindFeed, Address: "https://blog.example.org/feed.xml", State: istore.Retired, Why: "In no brief in its 30 days on probation"})
 		return nil
 	})
@@ -194,7 +196,7 @@ func TestASuggestedSourceIsAddedAndTakenBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	page, _ := s.Sources()
-	if page.Suggested != 1 || page.Read != 0 || page.Sources[0].Life != "Named 3 times this week by accounts you follow" ||
+	if page.Suggested != 1 || page.Read != 0 || page.Sources[0].Life != "Where a story of the brief of 9 December started" ||
 		page.Sources[1].Life != "Retired. In no brief in its 30 days on probation" {
 		t.Fatalf("Sources shows %+v", page)
 	}
@@ -209,7 +211,7 @@ func TestASuggestedSourceIsAddedAndTakenBack(t *testing.T) {
 		t.Error("a source added twice")
 	}
 	log, _ := s.store.data.Decisions().All()
-	if len(log) != 1 || log[0].Act != istore.ActSource || string(log[0].Proposed) != `{"why":"Named 3 times this week by accounts you follow"}` {
+	if len(log) != 1 || log[0].Act != istore.ActSource || string(log[0].Proposed) != `{"why":"Where a story of the brief of 9 December started","by":"Exa"}` {
 		t.Fatalf("the log says %+v", log)
 	}
 	if err := s.UndoSource(1); err != nil {
@@ -249,5 +251,81 @@ func TestASuggestedSourceIsAddedAndTakenBack(t *testing.T) {
 	_ = s.store.data.Update(func(d *istore.Data) error { d.Sources[1].State = istore.Active; return nil })
 	if err := s.UndoSource(2); err == nil {
 		t.Error("an act was undone on a source that changed since")
+	}
+}
+
+// A suggestion's newest post opens through openWeb, so only over https,
+// and a source with none says so rather than opening anything.
+func TestASuggestionsNewestPostOpensOnlyOverHTTPS(t *testing.T) {
+	s := sourcesApp()
+	err := s.store.data.Update(func(d *istore.Data) error {
+		d.Sources = append(d.Sources,
+			&istore.Source{ID: d.NewID(), Kind: istore.KindFeed, Address: "https://a.example/feed.xml", State: istore.Suggested},
+			&istore.Source{ID: d.NewID(), Kind: istore.KindFeed, Address: "https://b.example/feed.xml", State: istore.Suggested,
+				Newest: &istore.Newest{Title: "A post", URL: "javascript:alert(1)"}})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.OpenNewest(1); err == nil || !strings.Contains(err.Error(), "no newest post") {
+		t.Errorf("a source with no newest post: %v", err)
+	}
+	if err := s.OpenNewest(2); err == nil || strings.Contains(err.Error(), "no app") {
+		t.Errorf("a link that is not https got as far as the app: %v", err)
+	}
+}
+
+// An X account is judged for its cost only once it was read for a
+// probation of briefs. Keep, the trash can on one suggested for removal, takes it
+// off Suggested, logs the act as an answer to the suggestion, and Undo
+// puts the suggestion back.
+func TestKeepTakesACostlyAccountOffSuggestedUntilUndone(t *testing.T) {
+	s := sourcesApp()
+	now := s.store.data.Now()
+	month := now.In(istore.Berlin).Format("2006-01")
+	err := s.store.data.Update(func(d *istore.Data) error {
+		for _, micros := range []int64{3_000_000, 500_000} {
+			d.Sources = append(d.Sources, &istore.Source{ID: d.NewID(), Kind: istore.KindX, Address: "acc", State: istore.Active,
+				Added: now.Add(-40 * 24 * time.Hour), Spent: istore.Spend{Month: month, Micros: micros}})
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if costly := func() bool { page, _ := s.Sources(); return page.Suggested == 1 }; costly() {
+		t.Fatal("an account is judged for its cost before a probation of briefs went out")
+	}
+	// A probation of briefs went out since the accounts were added.
+	for n := 1; n <= istore.ProbationBriefs; n++ {
+		to := now.Add(-time.Duration(n) * 24 * time.Hour)
+		b, err := s.store.data.NewBrief(to, to.Add(-24*time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.store.data.UpdateBrief(b.ID, func(b *istore.Brief) error { b.Step = istore.StepSent; return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	costly := func() bool { page, _ := s.Sources(); return page.Suggested == 1 && page.Sources[0].Costly }
+	if !costly() {
+		t.Fatal("the costlier account is not suggested for removal")
+	}
+	if err := s.KeepSource(1); err != nil {
+		t.Fatal(err)
+	}
+	if costly() {
+		t.Error("a kept account is still suggested for removal")
+	}
+	// The log tells the act answered the app's suggestion, not one by hand.
+	if log, _ := s.store.data.Decisions().All(); len(log) != 1 || log[0].Act != istore.ActSource || !strings.Contains(string(log[0].Proposed), `"by":"Cost"`) {
+		t.Fatalf("the log says %+v", log)
+	}
+	if err := s.UndoSource(1); err != nil {
+		t.Fatal(err)
+	}
+	if !costly() {
+		t.Error("Undo did not bring the suggestion back")
 	}
 }

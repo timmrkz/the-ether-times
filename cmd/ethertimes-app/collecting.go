@@ -4,13 +4,11 @@ import (
 	"context"
 	"fmt"
 	"runtime/debug"
-	"sync"
 	"time"
 
 	"github.com/rs/zerolog"
 
 	"ethertimes/internal/collect"
-	"ethertimes/internal/discover"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -29,8 +27,8 @@ type Collecting struct {
 	Done     int  `json:"done"`
 	Total    int  `json:"total"`
 	Found    int  `json:"found"`
-	// Stage is the work after the collection, group, judge, simulate,
-	// draft or find, empty while it collects, with StageDone of StageTotal
+	// Stage is the work after the collection, group, judge, simulate or
+	// draft, empty while it collects, with StageDone of StageTotal
 	// done in it. Collecting's stage in api.ts names each of them.
 	Stage      string `json:"stage"`
 	StageDone  int    `json:"stage_done"`
@@ -59,29 +57,27 @@ type CollectionEnd struct {
 	NoModel bool `json:"no_model"`
 	// Unfit is how many answers of the model did not fit, twice.
 	Unfit int `json:"unfit"`
+	// Took is how long the reading, "read", and each stage after it
+	// took, kept for the next run's rule, see store.Took.
+	Took istore.Took `json:"took,omitempty"`
 }
 
 // collecting runs one collection at a time and says how it goes.
+// runs counts the runs going and the one a run starts again as it ends,
+// so a test hears when the work after every act is done.
 type collecting struct {
-	mu     sync.Mutex
-	state  Collecting
-	cancel context.CancelFunc
-	// told is told the state each time it changes.
-	told func(Collecting)
+	runner[Collecting]
 	// collector is the collection of the app, made once in main.
 	collector *collect.Collector
 	// editor is the work after a collection, made for each run, so it
 	// asks the model the settings name then. Nil does none.
 	editor func() *stories.Editor
-	// finder finds new sources after each collection, and moves the
-	// sources on by their yield, see discover.Finder. Nil finds none.
-	finder interface {
-		Find(context.Context, func(discover.Progress)) (discover.Result, error)
+	// ager moves the sources on by their yield after each collection,
+	// see discover.Finder.Age. Nil moves none. New sources are found only
+	// when Find sources is pressed, see finding.go.
+	ager interface {
+		Age() ([]istore.Moved, error)
 	}
-	// finding stops the sites finder still asks, so drafts asked for
-	// while it runs wait for none of them, see redo. Nil while it does
-	// not run.
-	finding context.CancelFunc
 	// changed is told when that work changed the stories.
 	changed func()
 	// again asks for the work after a collection once more when the
@@ -90,9 +86,13 @@ type collecting struct {
 	// asked is every story, by brief and ID, an act asked drafts for,
 	// see draftsFor.
 	asked map[string]bool
-	// runs counts the runs going and the one a run starts again as it
-	// ends, so a test hears when the work after every act is done.
-	runs sync.WaitGroup
+}
+
+func (c Collecting) running() bool { return c.Running }
+
+func (c Collecting) stopping() Collecting {
+	c.Stopping = true
+	return c
 }
 
 // draftsFor runs the work after a collection again for the stories of
@@ -127,9 +127,6 @@ func (c *collecting) redo() {
 	c.mu.Lock()
 	if c.state.Running {
 		c.again = true
-		if c.finding != nil {
-			c.finding()
-		}
 		c.mu.Unlock()
 		return
 	}
@@ -171,18 +168,11 @@ func (c *collecting) begin(collect bool) Collecting {
 		c.mu.Unlock()
 		return st
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	c.cancel = cancel
-	c.state = Collecting{Running: true, Last: c.state.Last}
+	st := Collecting{Running: true, Last: c.state.Last}
 	if !collect {
-		c.state.Stage = stories.StageGroup
+		st.Stage = stories.StageGroup
 	}
-	st := c.state
-	c.runs.Add(1)
-	c.mu.Unlock()
-	c.tell(st)
-	go c.run(ctx, cancel, collect)
-	return st
+	return c.launch(st, func(ctx context.Context, cancel context.CancelFunc) { c.run(ctx, cancel, collect) })
 }
 
 // run is one collection, behind a recover: a collection that panics ends
@@ -204,17 +194,20 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 			end.At = time.Now()
 		}
 		c.state = Collecting{Last: &end}
-		st := c.state
 		c.cancel = nil
 		again := c.again && !end.Stopped
 		c.again = false
-		c.mu.Unlock()
-		c.tell(st)
+		c.unlockTell()
 		if again {
 			c.begin(false)
 		}
 	}()
+	// Each step is timed as it is told, and kept with how the run ended,
+	// so the next run's rule fills by the share each step takes.
+	var laps istore.Laps
+	defer func() { c.keepTook(&end, laps.End(time.Now())) }()
 	if collecting {
+		laps.At(stepRead, time.Now())
 		end = c.collect(ctx)
 		if end.Stopped || end.Error != "" {
 			return
@@ -222,65 +215,62 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 	} else if last := c.now().Last; last != nil {
 		end = *last
 	}
-	c.edit(ctx, &end)
-	// New sources are looked for after a collection, not after the work
-	// an act on Today asks for again, and not when that work was stopped.
-	if collecting && !end.Stopped {
-		c.find(ctx)
+	// The sources move on by their yield after a collection, not after
+	// the work an act on Today asks for again. It reads only the briefs.
+	if collecting {
+		c.age()
+	}
+	c.edit(ctx, &end, &laps)
+}
+
+// stepRead is how Took names the reading of the sources, the step before
+// the stages of the stories.
+const stepRead = "read"
+
+// keepTook puts the times of the steps a run went through over those
+// end had, and keeps them with how the last collection ended, so they
+// are there after a restart. A run of the work after an act times only
+// its stages, and the reading keeps the time of the collection before.
+func (c *collecting) keepTook(end *CollectionEnd, took istore.Took) {
+	if len(took) == 0 {
+		return
+	}
+	merged := istore.Took{}
+	for k, ms := range end.Took {
+		merged[k] = ms
+	}
+	for k, ms := range took {
+		merged[k] = ms
+	}
+	end.Took = merged
+	if c.collector == nil || c.collector.Store == nil {
+		return
+	}
+	err := c.collector.Store.Update(func(d *istore.Data) error {
+		if d.Collected != nil {
+			d.Collected.Took = merged
+		}
+		return nil
+	})
+	if err != nil {
+		theLog.line(zerolog.ErrorLevel, "collect").Err(err).Msg("how long the steps took could not be kept")
 	}
 }
 
-// StageFind is the work after a collection that finds new sources, see
-// internal/discover, as Collect says it.
-const StageFind = "find"
-
-// find finds new sources and moves the sources on by their yield, after
-// the stories, since the judge needs none of it. What it did goes in the
-// app's log, and on Sources. A stop ends the sites it asks, and what it
-// found is kept. So do drafts asked for on Today meanwhile, which then
-// wait for no site: the next collection asks the sites left.
-func (c *collecting) find(ctx context.Context) {
-	if c.finder == nil {
+// age moves the sources on by their yield, see discover.Finder.Age, and
+// says each move in the app's log.
+func (c *collecting) age() {
+	if c.ager == nil {
 		return
 	}
-	started := time.Now()
-	ctx, cut := context.WithCancel(ctx)
-	c.mu.Lock()
-	c.finding = cut
-	if c.again {
-		cut()
-	}
-	c.mu.Unlock()
-	defer func() {
-		c.mu.Lock()
-		c.finding = nil
-		c.mu.Unlock()
-		cut()
-	}()
-	c.stage(StageFind, 0, 0)
-	res, err := c.finder.Find(ctx, func(p discover.Progress) { c.stage(StageFind, p.Done, p.Total) })
-	for _, m := range res.Moved {
+	moved, err := c.ager.Age()
+	for _, m := range moved {
 		theLog.line(zerolog.InfoLevel, "sources").Int64("source", m.After.ID).Str("kind", string(m.After.Kind)).Str("address", m.After.Address).
 			Str("from", string(m.Before.State)).Str("to", string(m.After.State)).Str("why", m.After.Why).Msg("a source moved on by its yield")
 	}
-	for _, src := range res.Suggested {
-		theLog.line(zerolog.InfoLevel, "sources").Int64("source", src.ID).Str("kind", string(src.Kind)).Str("address", src.Address).
-			Str("why", src.Why).Msg("a source was suggested")
-	}
 	if err != nil {
-		theLog.line(zerolog.ErrorLevel, "sources").Err(err).Msg("new sources could not be found")
+		theLog.line(zerolog.ErrorLevel, "sources").Err(err).Msg("the sources could not be moved on by their yield")
 	}
-	theLog.line(zerolog.InfoLevel, "sources").Int("suggested", len(res.Suggested)).Int("moved", len(res.Moved)).Int("asked", res.Asked).
-		Int("unread", res.Unread).Int64("ms", time.Since(started).Milliseconds()).Msg("finding new sources ended")
-}
-
-// stage says the work after a collection is at stage, done of total.
-func (c *collecting) stage(stage string, done, total int) {
-	c.mu.Lock()
-	c.state.Stage, c.state.StageDone, c.state.StageTotal = stage, done, total
-	st := c.state
-	c.mu.Unlock()
-	c.tell(st)
 }
 
 // collect is one collection, and how it ended.
@@ -291,9 +281,7 @@ func (c *collecting) collect(ctx context.Context) CollectionEnd {
 		logRead(p.Last)
 		c.mu.Lock()
 		c.state.Done, c.state.Total, c.state.Found = p.Done, p.Total, p.Found
-		st := c.state
-		c.mu.Unlock()
-		c.tell(st)
+		c.unlockTell()
 	})
 	end := CollectionEnd{Sources: res.Sources, Found: res.Found, Failed: res.Failed, Stopped: res.Stopped}
 	if err != nil {
@@ -309,7 +297,7 @@ func (c *collecting) collect(ctx context.Context) CollectionEnd {
 
 // edit is the work after a collection: the stories grouped, judged and
 // simulated, see stories.Editor, said in end.
-func (c *collecting) edit(ctx context.Context, end *CollectionEnd) {
+func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.Laps) {
 	if c.editor == nil {
 		return
 	}
@@ -318,9 +306,8 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd) {
 	res, err := ed.Run(ctx, func(p stories.Progress) {
 		c.mu.Lock()
 		c.state.Stage, c.state.StageDone, c.state.StageTotal = p.Stage, p.Done, p.Total
-		st := c.state
-		c.mu.Unlock()
-		c.tell(st)
+		laps.At(string(p.Stage), time.Now())
+		c.unlockTell()
 		if c.changed != nil {
 			c.changed()
 		}
@@ -381,36 +368,12 @@ func (c *collecting) atStart(st *istore.Store) {
 		return
 	}
 	c.mu.Lock()
-	c.state.Last = &CollectionEnd{At: last.At, Sources: last.Sources, Found: last.Found, Failed: last.Failed, Stopped: last.Stopped}
+	c.state.Last = &CollectionEnd{At: last.At, Sources: last.Sources, Found: last.Found, Failed: last.Failed, Stopped: last.Stopped, Took: last.Took}
 	c.mu.Unlock()
 }
 
 // stop asks the running collection to stop: what is being read is
 // dropped and asked again next time, what was read is kept.
-func (c *collecting) stop() Collecting {
-	c.mu.Lock()
-	if c.state.Running && c.cancel != nil {
-		c.state.Stopping = true
-		c.cancel()
-	}
-	st := c.state
-	c.mu.Unlock()
-	c.tell(st)
-	return st
-}
-
-func (c *collecting) now() Collecting {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.state
-}
-
-func (c *collecting) tell(st Collecting) {
-	if c.told != nil {
-		c.told(st)
-	}
-}
-
 // Collect starts a collection, unless one runs, and says how it stands.
 func (s *EtherTimes) Collect() Collecting { return s.collecting.start() }
 

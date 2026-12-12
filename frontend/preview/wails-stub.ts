@@ -206,10 +206,19 @@ const srcRow = (id: number, name: string, kind: string, health: string, says: st
   page: kind === "Search" ? "" : kind === "X" ? `https://x.com/${name.slice(1)}` : `https://${name.includes(".") ? name : `github.com/${name}`}`,
   life: "",
   costly: false,
+  by: "",
+  newest: null as { title: string; at: string; url?: string } | null,
 });
 // A source in another state of its life, see the spec's Finding new
 // sources: suggested with why, on probation, retired or paused.
 const srcLife = (r: ReturnType<typeof srcRow>, state: string, life: string) => ({ ...r, state, life });
+// A source Find sources found, the way it found it and its newest item,
+// days ago.
+const srcFound = (r: ReturnType<typeof srcRow>, by: string, newest: string, days: number) => ({
+  ...r,
+  by,
+  newest: { title: newest, at: new Date(Date.now() - days * 24 * 3600 * 1000).toISOString(), url: `${r.page}/latest` },
+});
 // Where links open: two Chrome profiles, none chosen yet, the way a Mac
 // with more than one profile starts.
 let linksWhere = {
@@ -241,18 +250,18 @@ const srcRows = location.search.includes("nosources")
       srcRow(9, "Farcaster ethereum channel", "Farcaster", "good", "OK", 480, 1, -1),
       srcRow(10, "@example_defi", "X", "good", "OK", 345, 0, 1_730_000),
       srcRow(11, "example-client.dev/blog", "Feed", "warn", "Empty for 14 days", 0, 0, -1),
-      srcLife(srcRow(12, "blog.example-client.dev", "Feed", "new", "Not collected yet", 0, 0, -1), "suggested", "Linked from 2 stories in briefs"),
-      srcLife(srcRow(13, "@example_researcher", "X", "new", "Not collected yet", 0, 0, 0), "suggested", "Named 4 times this week by accounts you follow"),
+      srcFound(srcLife(srcRow(12, "blog.example-client.dev", "Feed", "new", "Not collected yet", 0, 0, -1), "suggested", "Linked from 2 stories in briefs"), "Briefs", "Example Client v2.3, the release notes", 2),
+      srcFound(srcLife(srcRow(13, "example-labs/relay", "GitHub", "new", "Not collected yet", 0, 0, -1), "suggested", "Same team as example/node, which you read"), "GitHub", "v0.4.0", 0),
       srcLife(srcRow(14, "example/node", "GitHub", "good", "OK", 6, 1, -1), "probation", "On probation, 12 briefs left"),
       srcLife(srcRow(15, "forum.example-dao.org", "Forum", "good", "OK", 0, 0, -1), "retired", "Retired. In no brief in its 30 days on probation"),
       srcLife(srcRow(16, "@example_paused", "X", "good", "OK", 12, 0, 40_000), "paused", "Paused"),
     ];
 // The account that costs the most and was in no brief is suggested for
 // removal.
-if (srcRows[9]) Object.assign(srcRows[9], { costly: true, life: "Costs $1.73 this month, in no brief in 30 days" });
+if (srcRows[9]) Object.assign(srcRows[9], { costly: true, life: "Costs $1.73 this month, in none of the last 20 briefs" });
 // The last act on each source's life, for Undo, as Go reads it from the
 // log.
-const srcActs = new Map<number, { state: string; life: string }>();
+const srcActs = new Map<number, { state: string; life: string; costly?: boolean }>();
 const srcRemoved = new Map<number, { row: (typeof srcRows)[number]; at: number }>();
 const sourcesNow = () => ({
   spent: 13_400_000,
@@ -265,6 +274,7 @@ const sourcesNow = () => ({
   look: srcRows.filter((r) => r.look).length,
   suggested: srcRows.filter((r) => r.state === "suggested" || r.costly).length,
   sources: srcRows.map((r) => ({ ...r })),
+  probation: 20,
 });
 const colListeners = new Set<(ev: unknown) => void>();
 let col: any = { running: false, stopping: false, done: 0, total: 0, found: 0, stage: "", stage_done: 0, stage_total: 0, last: srcRows.length ? { at: at630(), sources: srcRows.length, found: 12, failed: 1, stopped: false, stopped_in: "", error: "", no_model: false, unfit: 0 } : null };
@@ -294,6 +304,32 @@ function colStart() {
     colSend();
   }, 250);
   return { ...col };
+}
+
+// Find sources, the way finding.go tells it: Exa asked where six stories
+// started, GitHub for three owners' repositories, the sites found asked
+// and what was found read, one after another, a quarter of a second
+// each, then how it ended, with what Exa cost.
+const findListeners = new Set<(ev: unknown) => void>();
+let found: any = { running: false, stopping: false, step: "", done: 0, total: 0, last: null };
+const findSend = () => findListeners.forEach((fn) => fn({ data: { ...found } }));
+let findTimer: ReturnType<typeof setInterval> | undefined;
+function findStart() {
+  if (found.running) return { ...found };
+  found = { running: true, stopping: false, step: "", done: 0, total: 0, last: found.last };
+  findSend();
+  findTimer = setInterval(() => {
+    if (found.stopping || (found.step === "read" && found.done === found.total)) {
+      clearInterval(findTimer);
+      found = { running: false, stopping: false, step: "", done: 0, total: 0, last: { at: new Date().toISOString(), suggested: found.stopping ? 1 : 2, spent: 42000, stopped: found.stopping, error: "" } };
+    } else if (found.step === "") found = { ...found, step: "exa", done: 0, total: 6 };
+    else if (found.step === "exa" && found.done === found.total) found = { ...found, step: "github", done: 0, total: 3 };
+    else if (found.step === "github" && found.done === found.total) found = { ...found, step: "sites", done: 0, total: 4 };
+    else if (found.step === "sites" && found.done === found.total) found = { ...found, step: "read", done: 0, total: 5 };
+    else found = { ...found, done: found.done + 1 };
+    findSend();
+  }, 250);
+  return { ...found };
 }
 
 // Today, the way internal/review tells it: stories in the brief, undecided
@@ -714,6 +750,14 @@ const Answers = {
         return { ...col };
       case "Collection":
         return { ...col };
+      case "FindSources":
+        return findStart();
+      case "StopFinding":
+        if (found.running) found = { ...found, stopping: true };
+        findSend();
+        return { ...found };
+      case "SourceFinding":
+        return { ...found };
       case "Today":
         return todayNow();
       // Eight simulations measured, and twelve briefs compared.
@@ -895,6 +939,9 @@ const Answers = {
       case "OpenSource":
         (window as any).__openedSource = args[0];
         return null;
+      case "OpenNewest":
+        (window as any).__openedNewest = args[0];
+        return null;
       case "Shortcuts":
         return { ...stubShortcuts };
       case "SetShortcuts": {
@@ -957,6 +1004,14 @@ const Answers = {
         srcActs.set(r.id, { state: r.state, life: r.life });
         r.state = to[1];
         r.life = to[1] === "probation" ? "On probation, 20 briefs left" : to[1] === "paused" ? "Paused" : "";
+        return null;
+      }
+      case "KeepSource": {
+        const r = srcRows.find((o) => o.id === args[0]);
+        if (!r || !r.costly) throw new Error(`the source ${args[0]} is not suggested for removal`);
+        srcActs.set(r.id, { state: r.state, life: r.life, costly: true });
+        r.costly = false;
+        r.life = "";
         return null;
       }
       case "UndoSource": {
@@ -1315,6 +1370,10 @@ export const Events = {
     if (name === "collecting") {
       colListeners.add(fn);
       return () => colListeners.delete(fn);
+    }
+    if (name === "finding") {
+      findListeners.add(fn);
+      return () => findListeners.delete(fn);
     }
     if (name === "today") {
       todayListeners.add(fn);

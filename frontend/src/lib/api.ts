@@ -325,6 +325,9 @@ export const api = {
   collect: () => call<Collecting>("Collect"),
   stopCollecting: () => call<Collecting>("StopCollecting"),
   collection: () => call<Collecting>("Collection"),
+  findSources: () => call<SourceFinding>("FindSources"),
+  stopFinding: () => call<SourceFinding>("StopFinding"),
+  sourceFinding: () => call<SourceFinding>("SourceFinding"),
   sources: () => call<SourcesPage>("Sources"),
   addSource: (text: string) => call<SourceRow>("AddSource", text),
   removeSource: (id: number) => call<void>("RemoveSource", id),
@@ -337,6 +340,7 @@ export const api = {
   pauseSource: (id: number) => call<void>("PauseSource", id),
   resumeSource: (id: number) => call<void>("ResumeSource", id),
   bringBackSource: (id: number) => call<void>("BringBackSource", id),
+  keepSource: (id: number) => call<void>("KeepSource", id),
   undoSource: (id: number) => call<void>("UndoSource", id),
   // The note on a source, kept as it is typed and logged once its field
   // is left, see sources.go.
@@ -361,6 +365,7 @@ export const api = {
   openItem: (id: string, n: number) => call<void>("OpenItem", id, n),
   openLink: (link: string) => call<void>("OpenLink", link),
   openSource: (id: number) => call<void>("OpenSource", id),
+  openNewest: (id: number) => call<void>("OpenNewest", id),
   // The browser profile every link opens in, see links.go. The profiles
   // are read from the browsers each time, so one made since shows up.
   linksOpen: () => call<LinksWhere>("LinksOpen"),
@@ -686,7 +691,7 @@ export interface Collecting {
   found: number;
   // The work after the collection, empty while it collects, with how far
   // it came in it.
-  stage: "" | "group" | "judge" | "simulate" | "draft" | "find";
+  stage: "" | "group" | "judge" | "simulate" | "draft";
   stage_done: number;
   stage_total: number;
   last: CollectionEnd | null;
@@ -709,10 +714,58 @@ export interface CollectionEnd {
   no_model: boolean;
   // Answers of the model that did not fit, twice.
   unfit: number;
+  // How long the reading, "read", and each stage after it took, in
+  // milliseconds, for the next run's rule.
+  took?: Record<string, number>;
 }
 
 export function onCollecting(fn: (c: Collecting) => void): () => void {
   return Events.On("collecting", (ev) => fn(ev.data as Collecting));
+}
+
+// Find sources as Suggested shows it: whether a run goes, what it is
+// doing and how far, and how the last one ended. It runs only when
+// pressed, see finding.go.
+export interface SourceFinding {
+  running: boolean;
+  // Asked to stop and not stopped yet.
+  stopping: boolean;
+  // What the run is doing, with done of total done in it, 0 of 0 while
+  // that is not known yet.
+  step: "" | "exa" | "github" | "sites" | "read";
+  done: number;
+  total: number;
+  last: SourceFindingEnd | null;
+}
+
+export interface SourceFindingEnd {
+  at: string;
+  // How many sources it suggested.
+  suggested: number;
+  // What it cost, in millionths of a dollar, the app's count against the
+  // price lists. Absent when it cost nothing.
+  spent?: number;
+  // Stopped by hand. What it found is kept.
+  stopped?: boolean;
+  // Why Exa was not asked where the stories started, absent when it was
+  // or there was nothing to ask.
+  unasked?: "no key" | "spent";
+  // The ways in whose asking failed, Exa or GitHub, and the first
+  // reason. What failed is asked again by the next run.
+  failed?: string[];
+  why?: string;
+  // How long each step took, in milliseconds, by step, for the next
+  // run's rule.
+  took?: Record<string, number>;
+  // Nothing new to ask: every story asked, every site and team asked
+  // this month. The next collection brings stories to ask.
+  nothing?: boolean;
+  // Why it failed, empty when nothing went wrong.
+  error: string;
+}
+
+export function onFinding(fn: (f: SourceFinding) => void): () => void {
+  return Events.On("finding", (ev) => fn(ev.data as SourceFinding));
 }
 
 // Sources: the money and the health on top, and a row for every source.
@@ -730,6 +783,8 @@ export interface SourcesPage {
   look: number;
   suggested: number;
   sources: SourceRow[];
+  // How many briefs a probation lasts, which Sources says in its words.
+  probation: number;
 }
 
 // Where links open: a profile of a browser on this Mac, whether it is
@@ -774,6 +829,11 @@ export interface SourceRow {
   life: string;
   // A paid source the app suggests removing, listed under Suggested.
   costly: boolean;
+  // The way Find sources found it, Briefs, Exa or GitHub, "" for one
+  // added by hand, and its newest item when it was found, null when it
+  // was not read then.
+  by: string;
+  newest: { title: string; at: string; url?: string } | null;
 }
 
 // Check for Updates in the app menu, which opens the settings where the

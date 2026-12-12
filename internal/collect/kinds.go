@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"ethertimes/internal/keys"
+	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/exa"
 	"ethertimes/internal/sources/farcaster"
 	"ethertimes/internal/sources/feed"
@@ -30,12 +31,12 @@ func Readers(client *http.Client) Kinds {
 		store.KindForum: {Name: "Forum", Reader: forum.Reader{Client: client}, Probe: forum.Probe, Title: forum.Title, Page: forum.Page, Suggest: 1},
 		store.KindGitHub: {Name: "GitHub", Reader: github.Reader{Client: client}, Key: keys.GitHub,
 			Recognise: github.Recognise, Title: github.Title, Page: github.Page, Follow: github.Reader{Client: client},
-			Suggest: 1, Candidate: github.Candidate},
-		store.KindX: {Name: "X", Reader: x.Reader{Client: client}, Key: keys.X, Paid: store.PaidX, Recognise: x.Recognise, Replies: true, Page: x.Page,
-			Suggest: 3, Mentions: x.Mentions},
+			Suggest: 1, Candidate: github.Candidate, Related: github.Reader{Client: client}.Related},
+		store.KindX: {Name: "X", Reader: x.Reader{Client: client}, Key: keys.X, Paid: store.PaidX, Recognise: x.Recognise, Replies: true, Page: x.Page},
 		store.KindFarcaster: {Name: "Farcaster", Reader: farcaster.Reader{Client: client}, Key: keys.Neynar,
-			Recognise: farcaster.Recognise, Title: farcaster.Title, Page: farcaster.Page, Suggest: 1},
-		store.KindExa: {Name: "Search", Reader: exa.Reader{Client: client}, Key: keys.Exa, Paid: store.PaidExa, Recognise: exa.Recognise},
+			Recognise: farcaster.Recognise, Title: farcaster.Title, Page: farcaster.Page},
+		store.KindExa: {Name: "Search", Reader: exa.Reader{Client: client}, Key: keys.Exa, Paid: store.PaidExa, Recognise: exa.Recognise,
+			Origins: exa.Reader{Client: client}.Origins},
 	}
 }
 
@@ -115,6 +116,69 @@ func (k Kinds) Page(s store.Source) string {
 		return ""
 	}
 	return page
+}
+
+// ErrNoOrigins is a table where no kind can tell where a story started,
+// or none whose key is saved.
+var ErrNoOrigins = errors.New("no kind with its key can tell where a story started")
+
+// Origins asks the first kind that can, by its Origins, where words were
+// first published between from and to, with its key from keys and
+// spending from its month in budgets. It gives the pages, earliest
+// first, and what the search cost. store.ErrOverBudget is a month with
+// no room left, and ErrNoOrigins a kind without its key.
+func (k Kinds) Origins(ctx context.Context, keyring Keys, budgets *Budgets, words string, from, to time.Time) ([]sources.Origin, int64, error) {
+	for _, kind := range k.sorted() {
+		t := k[kind]
+		if t.Origins == nil {
+			continue
+		}
+		key := ""
+		if t.Key != "" {
+			got, err := keyring.Get(t.Key)
+			if errors.Is(err, keys.ErrNoKey) {
+				continue
+			}
+			if err != nil {
+				return nil, 0, err
+			}
+			key = got
+		}
+		var spent *spending
+		var b sources.Budget
+		if t.Paid != "" {
+			spent = &spending{budget: budgets.of(t.Paid)}
+			b = spent
+			defer spent.release()
+		}
+		got, err := t.Origins(ctx, key, b, words, from, to)
+		var cost int64
+		if spent != nil {
+			cost, _ = spent.total()
+		}
+		return got, cost, err
+	}
+	return nil, 0, ErrNoOrigins
+}
+
+// Related asks the kind of src, by its Related, for the other sources of
+// the people behind it, of the same kind, active since since, with its
+// key from keys. A kind that cannot tell gives none, and one without its
+// key keys.ErrNoKey.
+func (k Kinds) Related(ctx context.Context, keyring Keys, src store.Source, since time.Time) ([]string, error) {
+	t := k[src.Kind]
+	if t.Related == nil {
+		return nil, nil
+	}
+	key := ""
+	if t.Key != "" {
+		got, err := keyring.Get(t.Key)
+		if err != nil {
+			return nil, err
+		}
+		key = got
+	}
+	return t.Related(ctx, key, src.Address, since)
 }
 
 // Paid says whether a source of kind costs money to read.

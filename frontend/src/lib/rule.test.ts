@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { follow, gone, leaving, moving, reach } from "./rule";
+import { follow, gone, leaving, moving, reach, stepOf, wholeRun } from "./rule";
 
 const ruleSource = Object.values(
   import.meta.glob("../components/Rule.svelte", { query: "?raw", import: "default", eager: true }),
@@ -105,5 +105,32 @@ describe("the rule of work in hand", () => {
     for (const [, y1, , y2] of curves) {
       expect([y1, y2].every((y) => y >= 0 && y <= 1)).toBe(true);
     }
+  });
+});
+
+// The rule fills once over a whole run of several steps, each an equal
+// part, so it never starts over at the next step, and a step skipped is
+// passed over.
+describe("a whole run on the rule", () => {
+  const steps = ["a", "b", "c", "d"];
+  test("fills once from the first step to the last", () => {
+    expect(wholeRun(steps, "a", 0, 0)).toBe(0);
+    expect(wholeRun(steps, "a", 1, 2)).toBe(0.125);
+    expect(wholeRun(steps, "b", 0, 0)).toBe(0.25);
+    expect(wholeRun(steps, "d", 3, 3)).toBe(1);
+    expect(wholeRun(steps, "c", 5, 4)).toBe(0.75);
+    expect(stepOf(steps, "c")).toBe("3 of 4");
+  });
+
+  // Each step takes the share of the time it took the last run, so a
+  // step of seconds before one of minutes passes in a sliver, and a step
+  // the last run did not time still takes a twentieth.
+  test("gives each step the share of the time it took the last run", () => {
+    const took = { a: 1_000, b: 9_000, c: 0, d: 10_000 };
+    expect(wholeRun(steps, "b", 0, 0, took)).toBeCloseTo(1_000 / 21_000);
+    expect(wholeRun(steps, "b", 1, 2, took)).toBeCloseTo(5_500 / 21_000);
+    expect(wholeRun(steps, "d", 0, 0, took)).toBeCloseTo(11_000 / 21_000);
+    expect(wholeRun(steps, "d", 1, 1, took)).toBeCloseTo(1);
+    expect(wholeRun(steps, "b", 0, 0, {})).toBe(0.25);
   });
 });

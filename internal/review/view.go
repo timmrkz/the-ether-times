@@ -22,12 +22,12 @@ const (
 	GroupLeftOut   = "left out"
 )
 
-// group is the group of Today's list a story is in: the brief, when Tim
+// Group is the group of Today's list a story is in: the brief, when Tim
 // accepted it or the votes picked it and he has not decided, left out,
 // when he rejected it, the votes left it out or it is covered with
 // nothing new, and undecided for the rest, the close calls and whatever
 // the votes have not counted yet.
-func group(s store.Story) string {
+func Group(s store.Story) string {
 	switch {
 	case stories.InBrief(s):
 		return GroupBrief
@@ -158,7 +158,7 @@ func (r *Review) Today(brief string) (Today, error) {
 	}
 	var undecided, left []store.Story
 	for _, s := range b.Stories {
-		switch group(s) {
+		switch Group(s) {
 		case GroupUndecided:
 			undecided = append(undecided, s)
 		case GroupLeftOut:
@@ -206,7 +206,7 @@ func rowOf(b *store.Brief, s store.Story, sims int, names map[int64]string) Row 
 			find = append(find, it.Title, it.Author, names[it.Source], siteOf(it.URL))
 		}
 	}
-	row := Row{ID: s.ID, Headline: s.Headline, Section: stories.SectionName(s.Section), Sources: len(from), Group: group(s),
+	row := Row{ID: s.ID, Headline: s.Headline, Section: stories.SectionName(s.Section), Sources: len(from), Group: Group(s),
 		Update: s.Update, Covered: s.Covered && !s.Update, Status: status(s, sims),
 		Accepted: s.State == store.StateAccept, Rejected: s.State == store.StateReject}
 	if d, ok := s.Wording(); ok {

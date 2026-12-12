@@ -1,0 +1,70 @@
+package discover
+
+import (
+	"slices"
+	"strings"
+	"time"
+
+	"ethertimes/internal/store"
+)
+
+// MaxLike is how many sites one search for sites like a source suggests
+// at most. A search for where a story started takes only its earliest
+// page.
+const MaxLike = 3
+
+// likeAsk is the wider search, as the user chose on 12 December 2026:
+// the room a run has left of MaxOrigins after the stories goes to asking
+// Exa for sites like the free sources the app reads, one search each, those
+// not asked in the last Accepted first, in the order they were added. A
+// source asked is noted like a story, so it takes its turn again a month
+// later, see forget. Each asks for the pages of the last Pushed, so what
+// it finds is still being written.
+func (f *Finder) likeAsk(have []store.Source, looked map[string]time.Time, now time.Time, room int) []asking {
+	var out []asking
+	for _, s := range have {
+		if len(out) >= room {
+			break
+		}
+		// A paid source, an X account or an Exa search, is where news is
+		// retold, so sites like it are not what the wider search is for.
+		if (s.State != store.Active && s.State != store.Probation) || f.Kinds[s.Kind].Paid != "" {
+			continue
+		}
+		page, _, _ := strings.Cut(f.Kinds.Page(s), "?")
+		if page == "" {
+			continue
+		}
+		key := "like " + keyOf(s.Kind, s.Address)
+		if _, ok := looked[originKey(key)]; ok {
+			continue
+		}
+		out = append(out, asking{story: key, words: "Ethereum sources that publish first-hand news, like " + page, like: f.Kinds.Title(s),
+			from: now.Add(-Pushed), to: now, many: MaxLike})
+	}
+	return out
+}
+
+// likeWhy is why a site found like a source the app reads is suggested.
+func likeWhy(title string) string {
+	return "Like " + title + ", which you read"
+}
+
+// pages is the pages of an answer a search takes: the first many, each
+// of a site of its own, at least one.
+func pages[T any](got []T, many int, site func(T) string) []T {
+	var out []T
+	var seen []string
+	for _, g := range got {
+		if len(out) == max(many, 1) {
+			break
+		}
+		s := site(g)
+		if slices.Contains(seen, s) {
+			continue
+		}
+		seen = append(seen, s)
+		out = append(out, g)
+	}
+	return out
+}

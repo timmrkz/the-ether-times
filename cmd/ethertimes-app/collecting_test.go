@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -97,6 +98,15 @@ func TestCollectSaysAtOnceThatItRunsAndHowItEnded(t *testing.T) {
 	got := s.Collection()
 	if got.Running || got.Last == nil || got.Last.Found != 1 || got.Last.Sources != 1 || got.Last.Stopped || got.Last.Error != "" {
 		t.Fatalf("after the collection it says %+v, last %+v", got, got.Last)
+	}
+	// How long the reading took is said and kept, for the next run's rule.
+	var kept istore.Took
+	s.store.data.Read(func(d *istore.Data) { kept = d.Collected.Took })
+	if _, ok := got.Last.Took[stepRead]; !ok {
+		t.Errorf("the collection ended with the times %v, want the reading among them", got.Last.Took)
+	}
+	if _, ok := kept[stepRead]; !ok {
+		t.Errorf("the times kept are %v, want the reading among them", kept)
 	}
 	mu.Lock()
 	defer mu.Unlock()
@@ -291,15 +301,15 @@ func TestTheAppStartsWithoutCollecting(t *testing.T) {
 	close(h.let)
 }
 
-// After a collection the app looks for new sources and moves the sources
-// on by their yield, and Collect says so while it does: a forum on
-// probation for a month that reached no brief is retired. The work an act
-// on Today asks for again finds nothing, so a key on Today never asks a
-// site anything.
-func TestACollectionEndsByFindingSources(t *testing.T) {
+// After a collection the sources move on by their yield, and nothing
+// looks for new sources: a forum on probation for a month that reached
+// no brief is retired, and the finder is never asked. The work an act on
+// Today asks for again moves nothing, so a key on Today changes no
+// source's life.
+func TestACollectionMovesSourcesOnAndFindsNone(t *testing.T) {
 	h := held{asked: make(chan struct{}, 1), let: make(chan struct{})}
 	close(h.let)
-	s, heard, mu, idle := collectingWith(t, h)
+	s, _, _, idle := collectingWith(t, h)
 	month := 31 * 24 * time.Hour
 	err := s.store.data.Update(func(d *istore.Data) error {
 		// A forum, which the collection here has no reader for.
@@ -321,7 +331,9 @@ func TestACollectionEndsByFindingSources(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s.collecting.finder = &discover.Finder{Store: s.store.data, Kinds: s.collecting.collector.Kinds}
+	finder := &countingFinder{Finder: discover.Finder{Store: s.store.data, Kinds: s.collecting.collector.Kinds}}
+	s.collecting.ager = finder
+	s.finding.finder = finder
 	s.Collect()
 	ended(t, s, idle)
 	state := func() istore.SourceState {
@@ -332,11 +344,8 @@ func TestACollectionEndsByFindingSources(t *testing.T) {
 	if got := state(); got != istore.Retired {
 		t.Fatalf("the quiet forum is %s, want retired", got)
 	}
-	mu.Lock()
-	found := slices.ContainsFunc(*heard, func(c Collecting) bool { return c.Running && c.Stage == StageFind })
-	mu.Unlock()
-	if !found {
-		t.Error("Collect never said it was finding sources")
+	if n := finder.finds.Load(); n != 0 {
+		t.Errorf("Collect looked for sources %d times, want none", n)
 	}
 
 	// Brought back by hand, the work after an act leaves it as it is.
@@ -352,56 +361,16 @@ func TestACollectionEndsByFindingSources(t *testing.T) {
 	}
 }
 
-// asking is a finder that asks a site that never answers, until the run
-// stops it, and says when it began and what it was told.
-type asking struct {
-	began chan struct{}
-	cut   chan error
+// countingFinder is the app's finder, counting the times it was asked to
+// find.
+type countingFinder struct {
+	discover.Finder
+	finds atomic.Int32
 }
 
-func (a asking) Find(ctx context.Context, _ func(discover.Progress)) (discover.Result, error) {
-	a.began <- struct{}{}
-	<-ctx.Done()
-	a.cut <- ctx.Err()
-	return discover.Result{}, nil
-}
-
-// Drafts asked for on Today while new sources are found wait for no site
-// still asked: the sites are left for the next collection, and the drafts
-// run at once.
-func TestDraftsAskedForWhileFindingSourcesWaitForNoSite(t *testing.T) {
-	h := held{asked: make(chan struct{}, 1), let: make(chan struct{})}
-	close(h.let)
-	s, heard, mu, idle := collectingWith(t, h)
-	a := asking{began: make(chan struct{}, 1), cut: make(chan error, 1)}
-	s.collecting.finder = a
-	s.collecting.editor = func() *stories.Editor { return &stories.Editor{Store: s.store.data} }
-	s.Collect()
-	<-a.began
-	s.collecting.draftsFor("brief", []string{"story"})
-	if err := <-a.cut; err == nil {
-		t.Fatal("finding sources was not stopped")
-	}
-	if end := ended(t, s, idle); end.Last == nil || end.Last.Stopped {
-		t.Errorf("the collection says it was stopped: %+v", end)
-	}
-	s.collecting.runs.Wait()
-	mu.Lock()
-	defer mu.Unlock()
-	last := (*heard)[len(*heard)-1]
-	if last.Running || last.Last == nil || last.Last.Stopped {
-		t.Errorf("after the drafts it says %+v", last)
-	}
-	// Two runs ended: the collection, and the drafts' own run after it.
-	runs := 0
-	for _, c := range *heard {
-		if !c.Running {
-			runs++
-		}
-	}
-	if runs != 2 {
-		t.Errorf("%d runs ended, want the collection and the drafts' run", runs)
-	}
+func (c *countingFinder) Find(ctx context.Context, told func(discover.Progress)) (discover.Result, error) {
+	c.finds.Add(1)
+	return c.Finder.Find(ctx, told)
 }
 
 // Collect says in words every stage of the work after a collection, and
@@ -468,7 +437,7 @@ func stageConstants(t *testing.T, dirs ...string) map[string]string {
 			}
 		}
 	}
-	if len(out) < 5 {
+	if len(out) < 4 {
 		t.Fatalf("found only %d stages in Go, the parsing is wrong: %v", len(out), out)
 	}
 	return out

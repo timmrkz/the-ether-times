@@ -58,3 +58,30 @@ export function reach(share: number): string {
   const s = Math.min(Math.max(share, 0), 1);
   return `calc(var(--rule-head) + (100% - var(--rule-head)) * ${s})`;
 }
+
+// How far a whole run of several steps came, as one share of the rule,
+// so the rule fills once from the first step to the last and never
+// starts over at each, as Tim asked on 12 December 2026. Each step of
+// steps, in the order they run, takes the share of the run it took the
+// last time, took in milliseconds by step, as Tim chose that day, so the
+// rule says how long the whole run takes: reading the sources takes
+// seconds, and judging minutes. A step the last run did not time still
+// takes a twentieth, so it is seen, and with no times at all each step
+// takes an equal part. step is the one at work, done of total in it, 0
+// of 0 while that is not known yet. A step the run skips is passed over,
+// so the rule only moves forward.
+export function wholeRun(steps: readonly string[], step: string, done: number, total: number, took?: Record<string, number>): number {
+  const at = Math.max(steps.indexOf(step), 0);
+  const inStep = total > 0 ? Math.min(done / total, 1) : 0;
+  const times = steps.map((s) => Math.max(took?.[s] ?? 0, 0));
+  const sum = times.reduce((a, b) => a + b, 0);
+  const parts = sum > 0 ? times.map((t) => Math.max(t, sum / 20)) : steps.map(() => 1);
+  const whole = parts.reduce((a, b) => a + b, 0);
+  return (parts.slice(0, at).reduce((a, b) => a + b, 0) + parts[at] * inStep) / whole;
+}
+
+// Where a step stands among the steps of a run, as its line says it:
+// 2 of 4.
+export function stepOf(steps: readonly string[], step: string): string {
+  return `${Math.max(steps.indexOf(step), 0) + 1} of ${steps.length}`;
+}

@@ -19,6 +19,7 @@
   import { followTheme } from "./lib/theme";
   import { today } from "./lib/today.svelte";
   import { collecting } from "./lib/collecting.svelte";
+  import { finding } from "./lib/finding.svelte";
 
   // The sidebar is a rail until the pointer reaches it, and stays open when
   // it is pinned. Open, it lies over the workspace rather than pushing it,
@@ -176,7 +177,7 @@
   // A collection and the work after it run out of sight once Collect is
   // only on Sources, so Sources wears the pulse meanwhile, as Settings
   // does while a model downloads.
-  const sourcesMark = $derived(collecting.now?.running ? "busy" : "");
+  const sourcesMark = $derived(collecting.now?.running || finding.now?.running ? "busy" : "");
 
   const updateStanding = $derived(standing(update));
   const updateReady = $derived(update?.phase === "ready");
@@ -314,7 +315,7 @@
             // December 2026.
             if (page.name === "today" && today.now?.earlier) void today.go("");
           }}
-          title={page.name === "sources" && sourcesMark ? `${page.title}. A collection runs` : page.name === "today" && today.now?.earlier ? `${page.title}. Back to the newest brief` : page.title}
+          title={page.name === "sources" && sourcesMark ? `${page.title}. ${collecting.now?.running ? "A collection runs" : "Finding sources runs"}` : page.name === "today" && today.now?.earlier ? `${page.title}. Back to the newest brief` : page.title}
         >
           <span class="mark">
             <Icon name={page.name} />

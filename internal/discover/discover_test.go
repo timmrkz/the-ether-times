@@ -159,12 +159,13 @@ func suggested(st *store.Store) map[string]store.Source {
 // The spec's Done when of batch 4: "Accepted stories from fixtures
 // suggest the expected feed and account." Two stories of a brief that
 // went out link to a client's blog, one of them pulled in from Left out,
-// so its feed is found in the page's head. A post Exa found in one of
-// them suggests its author, a repository linked from one suggests its
-// releases, and an account a followed one named three times this week
-// is suggested. What was only named twice, linked from a story left out
-// of the brief, removed by hand, or read already, is not.
-func TestAcceptedStoriesSuggestTheExpectedFeedAndAccount(t *testing.T) {
+// so its feed is found in the page's head, and a repository linked from
+// one suggests its releases. What was linked from a story left out of
+// the brief, removed by hand, or read already, is not. Nor is an account
+// on X, since 12 December 2026: not the author of a post Exa found in a
+// story, nor one the followed accounts named three times this week. X
+// costs money to read and mostly retells news that started elsewhere.
+func TestAcceptedStoriesSuggestTheExpectedFeedAndRepository(t *testing.T) {
 	t.Parallel()
 	srv, _ := site(t)
 	st, _ := fixture(t, srv.URL)
@@ -177,9 +178,7 @@ func TestAcceptedStoriesSuggestTheExpectedFeedAndAccount(t *testing.T) {
 	got := suggested(st)
 	want := map[string]string{
 		"feed " + strings.ToLower(srv.URL) + "/feed.xml": "Linked from 2 stories in briefs",
-		"x @newvoice": "Posted in a story of the brief of 9 December",
-		"github https://github.com/newclient/node": "Linked from a story in a brief",
-		"x @talked": "Named 3 times this week by accounts you follow",
+		"github https://github.com/newclient/node":       "Linked from a story in a brief",
 	}
 	if len(got) != len(want) {
 		t.Errorf("suggested %d sources, want %d: %v", len(got), len(want), keys(got))
@@ -193,15 +192,28 @@ func TestAcceptedStoriesSuggestTheExpectedFeedAndAccount(t *testing.T) {
 		if s.Why != why {
 			t.Errorf("%s: why %q, want %q", key, s.Why, why)
 		}
+		if s.By != ByBriefs {
+			t.Errorf("%s: found by %q, want %q", key, s.By, ByBriefs)
+		}
 		if !s.Added.Equal(now) || !s.Since.Equal(now) || s.ID == 0 || s.Due() {
 			t.Errorf("%s: %+v, want suggested now, with an ID, and not read", key, s)
 		}
 	}
-	if res.Asked != 1 || res.Unread != 0 || len(res.Suggested) != 4 {
-		t.Errorf("result %+v, want one site asked and four suggested", res)
+	if res.Asked != 1 || res.Unread != 0 || len(res.Suggested) != 2 {
+		t.Errorf("result %+v, want one site asked and two suggested", res)
 	}
-	if len(told) == 0 || told[len(told)-1] != (Progress{Done: 1, Total: 1}) {
-		t.Errorf("told %v, want the one site asked", told)
+	if !slices.Contains(told, Progress{Step: StepSites, Done: 1, Total: 1}) || told[len(told)-1] != (Progress{Step: StepRead, Done: 2, Total: 2}) {
+		t.Errorf("told %v, want the one site asked, then the two found read", told)
+	}
+	// Each is read once before it is suggested, and shows its newest
+	// item. The repository waits for the key of GitHub, which is not
+	// saved here, so it is suggested unread.
+	feed := got["feed "+strings.ToLower(srv.URL)+"/feed.xml"]
+	if feed.Newest == nil || feed.Newest.Title != "Our node ships blob streaming" || !feed.Newest.At.Equal(time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)) {
+		t.Errorf("the feed's newest is %+v", feed.Newest)
+	}
+	if repo := got["github https://github.com/newclient/node"]; repo.Newest != nil {
+		t.Errorf("the repository was read without its key: %+v", repo.Newest)
 	}
 }
 
@@ -240,12 +252,12 @@ func TestARemovedSuggestionIsNotSuggestedAgain(t *testing.T) {
 	}
 	err := st.Update(func(d *store.Data) error {
 		for _, s := range d.Sources {
-			if s.State == store.Suggested && strings.EqualFold(s.Address, "@talked") {
+			if s.State == store.Suggested && s.Address == "https://github.com/newclient/node" {
 				_, err := d.RemoveSource(s.ID)
 				return err
 			}
 		}
-		t.Fatal("@talked was not suggested")
+		t.Fatal("newclient/node was not suggested")
 		return nil
 	})
 	if err != nil {
@@ -262,9 +274,9 @@ func TestARemovedSuggestionIsNotSuggestedAgain(t *testing.T) {
 	}
 }
 
-// The run moves the sources on by their yield first: the feed on
-// probation for 31 days, in no brief, is retired.
-func TestARunRetiresWhatReachedNoBrief(t *testing.T) {
+// Age moves the sources on by their yield: the feed on probation for 31
+// days, in no brief, is retired.
+func TestAgeRetiresWhatReachedNoBrief(t *testing.T) {
 	t.Parallel()
 	srv, _ := site(t)
 	st, had := fixture(t, srv.URL)
@@ -281,12 +293,12 @@ func TestARunRetiresWhatReachedNoBrief(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	res, err := f.Find(context.Background(), nil)
+	moved, err := f.Age()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Moved) != 1 || res.Moved[0].After.ID != had.quiet || res.Moved[0].After.State != store.Retired {
-		t.Errorf("moved %+v, want the quiet feed retired", res.Moved)
+	if len(moved) != 1 || moved[0].After.ID != had.quiet || moved[0].After.State != store.Retired {
+		t.Errorf("moved %+v, want the quiet feed retired", moved)
 	}
 }
 
@@ -462,5 +474,32 @@ func BenchmarkCandidates(b *testing.B) {
 		if found := Candidates(f.Kinds, have, briefs, now); len(found.Sources) == 0 {
 			b.Fatal("found nothing")
 		}
+	}
+}
+
+// In a story of several items, the first, the one that told it first,
+// is nearest to where it started: what it links to counts double, and
+// what a later item that retold it links to once.
+func TestTheFirstItemOfAStoryCountsDouble(t *testing.T) {
+	t.Parallel()
+	day := now.Add(-24 * time.Hour)
+	b := store.Brief{
+		ID: day.In(store.Berlin).Format("2006-01-02"), Window: store.Window{From: day.Add(-24 * time.Hour), To: day},
+		Items: []store.Item{
+			{ID: "later", URL: "https://ethresear.ch/t/retold/2", At: day, Links: []string{"https://retold.example/posts/b"}},
+			{ID: "first", URL: "https://ethresear.ch/t/told/1", At: day.Add(-6 * time.Hour), Links: []string{"https://told.example/posts/a"}},
+		},
+		Stories: []store.Story{{ID: "s", Items: []string{"later", "first"}, Default: store.DefaultPicked}},
+		Order:   []string{"s"},
+		Step:    store.StepSent,
+		Link:    "https://kit.example/brief/1",
+	}
+	have := []store.Source{{ID: 1, Kind: store.KindForum, Address: "https://ethresear.ch", State: store.Active}}
+	weights := map[string]int{}
+	for _, site := range Candidates(collect.Readers(nil), have, []store.Brief{b}, now).Sites {
+		weights[site.Site] = site.Weight
+	}
+	if weights["told.example"] != 2 || weights["retold.example"] != 1 {
+		t.Errorf("weights %v, want told.example 2 and retold.example 1", weights)
 	}
 }

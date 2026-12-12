@@ -1,16 +1,23 @@
-// Package discover finds new sources by itself, after each collection,
-// and moves the sources on by their yield, see the spec's Finding new
-// sources and docs/decisions/2026-12-11-finding-new-sources.md.
+// Package discover finds new sources when the user presses Find sources,
+// and moves the sources on by their yield after each collection, see the
+// spec's Finding new sources, docs/decisions/2026-12-11-finding-new-sources.md
+// and docs/decisions/2026-12-12-finding-sources-on-demand.md.
 //
-// What the user accepted points at what to read next: the links in the
-// stories of briefs that went out, the posts in them of accounts nobody
-// follows yet, and the accounts the followed ones keep naming. Each is
-// read through the table of kinds, collect.Kinds, so this package names
-// no kind of source: a kind's Recognise or Candidate says what a link
-// is, its Mentions what a post names, and its Probe asks a site the
-// kinds cannot tell from the link alone. What is pointed at enough, by
-// the kind's Suggest, is written as a suggested source, with why, for
-// the user to add on Sources or remove for good.
+// What the user accepted points at what to read next, in three ways,
+// each named on the source it finds, store.Source.By: where the stories
+// of briefs that went out started, the earliest page Exa knows about
+// each, see origins.go, the other repositories of the teams behind
+// those the app reads, see related.go, and the links in those stories
+// and the posts in them of sources nobody follows yet. Each is read
+// through the table of kinds,
+// collect.Kinds, so this package names no kind of source: a kind's
+// Recognise or Candidate says what a link is, and its Probe asks a site
+// the kinds cannot tell from the link alone. What is pointed at enough,
+// by the kind's Suggest, is read once, and written as a suggested source
+// with why and its newest item only when it gave one, for the user to
+// add on Sources or remove for good. An account on X is never
+// suggested, its kind's Suggest is 0: it costs money to read, and mostly
+// retells what started elsewhere.
 package discover
 
 import (
@@ -27,14 +34,11 @@ import (
 )
 
 // Accepted is how far back the stories of briefs that went out point at
-// new sources, and Week how far back the mentions count.
-const (
-	Accepted = 30 * 24 * time.Hour
-	Week     = 7 * 24 * time.Hour
-)
+// new sources.
+const Accepted = 30 * 24 * time.Hour
 
 // MaxProbes is how many sites one run asks at most, the most pointed at
-// first, so a run after a collection takes seconds, and MaxNew how many
+// first, so a run takes seconds, and MaxNew how many
 // sources one run suggests at most, so Sources never fills at once.
 const (
 	MaxProbes = 8
@@ -51,44 +55,118 @@ type Finder struct {
 	// Client asks the sites, and reaches only the internet, since the
 	// links come from other people's posts, sources.PublicClient.
 	Client *http.Client
+	// Reading is the table of kinds whose readers read a source found
+	// once before it is suggested, collect.Readers(Client) when nil: an
+	// address found in other people's posts is read before the user
+	// adds it, so only through Client, never through the app's own.
+	Reading collect.Kinds
+	// Keys and Budgets are the app's, for the searches of where a story
+	// started, see Kinds.Origins. Without them a run asks no search.
+	Keys    collect.Keys
+	Budgets *collect.Budgets
 }
 
-// Progress is how far a run has come: the sites asked of those it asks.
+// Progress is how far a run has come: the step it is at, Done of Total
+// done in it.
 type Progress struct {
+	Step        Step
 	Done, Total int
 }
 
+// Step is what a run is doing, as Find sources says it.
+type Step string
+
+// The ways a run finds a source, as Sources names them, store.Source.By.
+const (
+	// ByBriefs is what the stories of briefs that went out link to and
+	// were posted by.
+	ByBriefs = "Briefs"
+	// ByExa is where a story of a brief that went out started, the
+	// earliest page Exa knows about it.
+	ByExa = "Exa"
+)
+
+// The steps of a run: StepExa asks Exa where the stories of the briefs
+// started, and StepSites asks the sites found whether they are a source.
+const (
+	StepExa   Step = "exa"
+	StepSites Step = "sites"
+)
+
 // Result is what a run did.
 type Result struct {
-	// Moved are the sources the run moved on by their yield.
-	Moved []store.Moved
 	// Suggested are the sources it suggested, Asked how many sites it
-	// asked, and Unread how many of those could not be read.
+	// asked, and Unread how many of those could not be read. Searched is
+	// how many stories it asked where they started, and Spent what that
+	// cost, in millionths of a dollar, by the app's count against the
+	// price list.
 	Suggested []store.Source
 	Asked     int
 	Unread    int
+	Searched  int
+	Spent     int64
+	// Unasked is why stories that wanted asking where they started were
+	// not, see store.FindEnd.
+	Unasked string
+	// Related is how many sources it asked for the others of the people
+	// behind them, and Read how many sources found it read.
+	Related int
+	Read    int
+	// Failed are the ways in whose asking failed, ByExa or ByGitHub, in
+	// the order they failed, and Errors the first error of each, for the
+	// app's log and the title beside the button. What failed is asked
+	// again by the next run.
+	Failed []string
+	Errors []error
+	// End is how the run ended as it was kept, Data.Found, nil when it
+	// could not be kept. The app says the end from it, so it has one
+	// home.
+	End *store.FindEnd
 }
 
-// Find moves every source on by its yield, see store.Data.Age, then finds
-// the sources the briefs point at, asks the sites among them what they
-// are, and writes what it found as suggested. told hears how far it came.
-func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) {
-	var res Result
+// fail notes that asking by the way in by failed with err, once for each
+// way.
+func (r *Result) fail(by string, err error) {
+	if !slices.Contains(r.Failed, by) {
+		r.Failed = append(r.Failed, by)
+		r.Errors = append(r.Errors, err)
+	}
+}
+
+// Age moves every source on by its yield, see store.Data.Age, and gives
+// the sources it moved. It reads only the briefs and asks nobody, so the
+// app runs it after each collection.
+func (f *Finder) Age() ([]store.Moved, error) {
 	now := f.Store.Now()
 	sent, err := f.Store.Sent()
 	if err != nil {
-		return res, err
+		return nil, err
 	}
 	counts, err := f.Store.SourceCounts(store.Quiet(sent))
 	if err != nil {
-		return res, err
+		return nil, err
 	}
+	var moved []store.Moved
 	err = f.Store.Update(func(d *store.Data) error {
-		res.Moved = d.Age(now, counts, sent)
+		moved = d.Age(now, counts, sent)
 		return nil
 	})
-	if err != nil {
-		return res, err
+	return moved, err
+}
+
+// Find finds the sources the briefs point at, asks the sites among them
+// what they are, and writes what it found as suggested. told hears how
+// far it came. It runs only when the user presses Find sources.
+func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) {
+	var res Result
+	now := f.Store.Now()
+	// Each step is timed as it is told, and kept with how the run ended.
+	var laps store.Laps
+	told := func(p Progress) {
+		laps.At(string(p.Step), f.Store.Now())
+		if tell != nil {
+			tell(p)
+		}
 	}
 	briefs, err := f.briefs(now)
 	if err != nil {
@@ -103,14 +181,29 @@ func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) 
 		looked = d.Looked
 	})
 	found := Candidates(f.Kinds, have, briefs, now)
-	sites := kinds{f.Kinds}.due(found.Sites, looked, now)
 	probed := map[string]time.Time{}
+	// The stories first, where news starts, and what room is left of the
+	// run's searches to the wider search for sites like those read.
+	ask := toAsk(briefs, looked, now)
+	ask = append(ask, f.likeAsk(have, looked, now, MaxOrigins-len(ask))...)
+	started := f.origins(ctx, ask, have, probed, &res, told)
+	found.Sources = append(found.Sources, started.Sources...)
+	found.Sources = append(found.Sources, f.related(ctx, have, looked, probed, &res, told)...)
+	// Where a story started is asked first: it is the site the news
+	// started at, and a link in a story mostly a page that retold it.
+	for _, s := range found.Sites {
+		if !slices.ContainsFunc(started.Sites, func(o Site) bool { return o.Site == s.Site }) {
+			started.Sites = append(started.Sites, s)
+		}
+	}
+	sites := kinds{f.Kinds}.due(started.Sites, looked, now)
+	askedSite := map[string]bool{}
 	for i, site := range sites {
 		if ctx.Err() != nil {
 			break
 		}
 		if told != nil {
-			told(Progress{Done: i, Total: len(sites)})
+			told(Progress{Step: StepSites, Done: i, Total: len(sites)})
 		}
 		src, kinds, err := f.ask(ctx, site)
 		if ctx.Err() != nil {
@@ -119,19 +212,35 @@ func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) 
 			break
 		}
 		res.Asked++
+		askedSite[site.Site] = true
 		if err != nil {
 			res.Unread++
 		}
+		noted := slices.Clone(site.noted)
 		for _, k := range kinds {
 			probed[lookedKey(k, site.Site)] = now
+			noted = append(noted, lookedKey(k, site.Site))
 		}
 		if src != nil {
-			found.Sources = append(found.Sources, Candidate{Source: *src, Weight: site.Weight})
+			found.Sources = append(found.Sources, Candidate{Source: *src, Weight: site.Weight, noted: noted})
 		}
 	}
 	if told != nil && len(sites) > 0 {
-		told(Progress{Done: res.Asked, Total: len(sites)})
+		told(Progress{Step: StepSites, Done: res.Asked, Total: len(sites)})
 	}
+	// A site Exa named that was due and not asked, cut by a stop, takes
+	// back the story it was found for, so the next run asks it again
+	// rather than losing what Exa was paid for. No cap cuts one, see due.
+	for _, s := range started.Sites {
+		if !askedSite[s.Site] && (kinds{f.Kinds}).dueSite(s, looked, now) {
+			for _, n := range s.noted {
+				delete(probed, n)
+			}
+		}
+	}
+	keep, read := f.readFound(ctx, found.Sources, probed, told)
+	res.Read = read
+	stopped := ctx.Err() != nil
 	err = f.Store.Update(func(d *store.Data) error {
 		if len(probed) > 0 && d.Looked == nil {
 			d.Looked = map[string]time.Time{}
@@ -139,15 +248,13 @@ func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) 
 		for k, at := range probed {
 			d.Looked[k] = at
 		}
+		forget(d.Looked, now)
 		var all []store.Source
 		for _, s := range d.Sources {
 			all = append(all, *s)
 		}
 		known := kinds{f.Kinds}.known(all)
-		for _, src := range Ranked(found.Sources) {
-			if len(res.Suggested) == MaxNew {
-				break
-			}
+		for _, src := range keep {
 			key := keyOf(src.Kind, src.Address)
 			if known[key] {
 				continue
@@ -157,9 +264,95 @@ func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) 
 			d.Sources = append(d.Sources, &src)
 			res.Suggested = append(res.Suggested, src)
 		}
+		d.Found = &store.FindEnd{At: now, Suggested: len(res.Suggested), Spent: res.Spent, Stopped: stopped, Unasked: res.Unasked, Failed: res.Failed, Took: laps.End(f.Store.Now()),
+			Nothing: !stopped && res.Searched+res.Asked+res.Related+res.Read == 0 && res.Unasked == "" && len(res.Failed) == 0}
+		if len(res.Errors) > 0 {
+			d.Found.Why = res.Errors[0].Error()
+		}
+		end := *d.Found
+		res.End = &end
 		return nil
 	})
 	return res, err
+}
+
+// MaxRead is how many sources found one run reads at most, the most
+// pointed at first, to find MaxNew worth suggesting.
+const MaxRead = 2 * MaxNew
+
+// readFound reads the sources found that the app does not have, the
+// most pointed at first, and gives those worth suggesting, at most
+// MaxNew, each with its newest item, see newest. What it leaves unread
+// is taken out of probed, so the next run finds it again.
+func (f *Finder) readFound(ctx context.Context, found []Candidate, probed map[string]time.Time, told func(Progress)) ([]store.Source, int) {
+	var all []store.Source
+	f.Store.Read(func(d *store.Data) {
+		for _, s := range d.Sources {
+			all = append(all, *s)
+		}
+	})
+	known := kinds{f.Kinds}.known(all)
+	var todo []Candidate
+	for _, c := range ranked(found) {
+		key := keyOf(c.Source.Kind, c.Source.Address)
+		if known[key] {
+			continue
+		}
+		known[key] = true
+		todo = append(todo, c)
+	}
+	// What Exa found was paid for, so it is always read, and suggested
+	// when it gave an item, outside MaxRead and MaxNew: Exa's searches
+	// are held to MaxOrigins a run, which holds it. The rest are read
+	// up to MaxRead, to find MaxNew, after Exa's.
+	paid := 0
+	for i, c := range todo {
+		if c.Source.By == ByExa {
+			copy(todo[paid+1:i+1], todo[paid:i])
+			todo[paid] = c
+			paid++
+		}
+	}
+	total := min(len(todo), paid+MaxRead)
+	var keep []store.Source
+	reached, kept := 0, 0
+	for i, c := range todo[:total] {
+		if ctx.Err() != nil || (c.Source.By != ByExa && (kept == MaxNew || i-paid >= MaxRead)) {
+			break
+		}
+		if told != nil {
+			told(Progress{Step: StepRead, Done: i, Total: total})
+		}
+		newest, worth := f.newest(ctx, c.Source)
+		if ctx.Err() != nil {
+			break
+		}
+		reached = i + 1
+		if !worth {
+			continue
+		}
+		src := c.Source
+		if src.By == "" {
+			src.By = ByBriefs
+		}
+		src.Newest = newest
+		keep = append(keep, src)
+		if c.Source.By != ByExa {
+			kept++
+		}
+	}
+	// What was not read, cut by a stop, MaxRead or MaxNew, is found
+	// again by the next run: what was noted of it is taken back. Of
+	// Exa's, only a stop leaves one unread.
+	for _, c := range todo[reached:] {
+		for _, n := range c.noted {
+			delete(probed, n)
+		}
+	}
+	if ctx.Err() == nil && told != nil && total > 0 {
+		told(Progress{Step: StepRead, Done: total, Total: total})
+	}
+	return keep, reached
 }
 
 // briefs are the briefs a run reads: those of the last Accepted, by
@@ -204,7 +397,7 @@ func (f *Finder) ask(ctx context.Context, site Site) (*store.Source, []store.Sou
 			failed = err
 		}
 		if address != "" {
-			return &store.Source{Kind: kind, Address: address, Why: site.why()}, asked, nil
+			return &store.Source{Kind: kind, Address: address, Why: site.why(), By: site.By}, asked, nil
 		}
 	}
 	return nil, asked, failed
@@ -222,6 +415,9 @@ type Found struct {
 type Candidate struct {
 	Source store.Source
 	Weight int
+	// noted is what Data.Looked notes of how it was found, taken back
+	// when a run stops before it is read.
+	noted []string
 }
 
 // Site is a site the stories of briefs link to, that no kind can tell
@@ -232,19 +428,28 @@ type Site struct {
 	Link    string
 	Weight  int
 	Stories int
-	at      time.Time
+	// By is how it was found, "" for the briefs' links, and Why why it
+	// is suggested when that is not the stories that link to it.
+	By    string
+	Why   string
+	at    time.Time
+	noted []string
 }
 
-func (s Site) why() string { return linkedFrom(s.Stories) }
+func (s Site) why() string {
+	if s.Why != "" {
+		return s.Why
+	}
+	return linkedFrom(s.Stories)
+}
 
 // tally is how much one source is pointed at, and how.
 type tally struct {
-	kind     store.SourceKind
-	address  string
-	weight   int
-	stories  int
-	mentions int
-	posted   string
+	kind    store.SourceKind
+	address string
+	weight  int
+	stories int
+	posted  string
 }
 
 // Candidates is what the briefs point at by now, worked out without the
@@ -252,21 +457,11 @@ type tally struct {
 // has, removed by hand too, is never suggested again. A story of a brief
 // that went out in the last Accepted points at the sources its items
 // link to, 2 for a story pulled in from Left out, and at the author of
-// each item, as much as its kind needs. A post of a followed account in
-// the last Week points at every source of its kind it names or quotes.
+// each item, as much as its kind needs.
 func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, now time.Time) Found {
 	k := kinds{table}
 	known := k.known(have)
-	read := map[int64]store.Source{}
-	followed := map[string]bool{}
-	for _, s := range have {
-		if s.Due() {
-			read[s.ID] = s
-		}
-		if site := siteOf(s.Address); site != "" && table[s.Kind].Probe != nil {
-			followed[site] = true
-		}
-	}
+	followed := k.followed(have)
 	tallies := map[string]*tally{}
 	sites := map[string]*Site{}
 	point := func(kind store.SourceKind, address string, weight int) *tally {
@@ -301,10 +496,18 @@ func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, 
 					w = 2
 				}
 				once := map[string]bool{}
-				for _, id := range st.Items {
+				order := firstFirst(st.Items, items)
+				for _, id := range order {
 					it, ok := items[id]
 					if !ok {
 						continue
+					}
+					// In a story of several items, the first, the one
+					// that told it first, is nearest to where it started,
+					// so what it links to counts double.
+					w := w
+					if len(order) > 1 && id == order[0] {
+						w *= 2
 					}
 					// The item's own page names who posted it, which
 					// points at its source as much as its kind needs.
@@ -338,30 +541,6 @@ func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, 
 				}
 			}
 		}
-		// The week's posts of followed accounts, in any brief, sent or not.
-		for _, it := range b.Items {
-			src, ok := read[it.Source]
-			if !ok || it.At.Before(now.Add(-Week)) || table[src.Kind].Mentions == nil {
-				continue
-			}
-			named := table[src.Kind].Mentions(it.Text)
-			for _, link := range it.Links {
-				if kind, address, _ := k.candidate(link); kind == src.Kind {
-					named = append(named, address)
-				}
-			}
-			once := map[string]bool{keyOf(src.Kind, src.Address): true}
-			for _, address := range named {
-				key := keyOf(src.Kind, address)
-				if once[key] {
-					continue
-				}
-				once[key] = true
-				if t := point(src.Kind, address, 1); t != nil {
-					t.mentions++
-				}
-			}
-		}
 	}
 	var out Found
 	for _, t := range tallies {
@@ -389,24 +568,54 @@ func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, 
 	return out
 }
 
-// Ranked is the sources found, the most pointed at first, then by kind
+// firstFirst is the items of a story with the first, the earliest of
+// those in the brief, before the rest.
+func firstFirst(ids []string, items map[string]store.Item) []string {
+	first := -1
+	for i, id := range ids {
+		it, ok := items[id]
+		if ok && (first < 0 || it.At.Before(items[ids[first]].At)) {
+			first = i
+		}
+	}
+	if first <= 0 {
+		return ids
+	}
+	out := append([]string{ids[first]}, ids[:first]...)
+	return append(out, ids[first+1:]...)
+}
+
+// Ranked is the sources found, the most pointed at first, those found
+// where a story started before those as much pointed at, then by kind
 // and address, so a run always suggests the same ones first.
 func Ranked(found []Candidate) []store.Source {
+	c := ranked(found)
+	out := make([]store.Source, len(c))
+	for i := range c {
+		out[i] = c[i].Source
+	}
+	return out
+}
+
+// ranked is Ranked as the candidates, a new list.
+func ranked(found []Candidate) []Candidate {
 	c := slices.Clone(found)
 	slices.SortStableFunc(c, func(a, b Candidate) int {
 		if a.Weight != b.Weight {
 			return b.Weight - a.Weight
+		}
+		if ae, be := a.Source.By == ByExa, b.Source.By == ByExa; ae != be {
+			if ae {
+				return -1
+			}
+			return 1
 		}
 		if d := strings.Compare(string(a.Source.Kind), string(b.Source.Kind)); d != 0 {
 			return d
 		}
 		return strings.Compare(a.Source.Address, b.Source.Address)
 	})
-	out := make([]store.Source, len(c))
-	for i := range c {
-		out[i] = c[i].Source
-	}
-	return out
+	return c
 }
 
 // Asked is how often a site is asked by one kind: once in this long,
@@ -418,21 +627,35 @@ const Asked = 30 * 24 * time.Hour
 // in the last Asked, see Data.Looked.
 func (k kinds) due(sites []Site, looked map[string]time.Time, now time.Time) []Site {
 	var out []Site
+	cut := 0
 	for _, s := range sites {
-		if len(out) == MaxProbes {
-			break
+		// A site Exa named was paid for, so it is always asked: Exa's
+		// searches are held to MaxOrigins a run, which holds them.
+		if s.By != ByExa && cut == MaxProbes {
+			continue
 		}
-		for _, kind := range k.probing() {
-			if k.Kinds[kind].Suggest > s.Weight {
-				continue
-			}
-			if at, ok := looked[lookedKey(kind, s.Site)]; !ok || now.Sub(at) >= Asked {
-				out = append(out, s)
-				break
+		if k.dueSite(s, looked, now) {
+			out = append(out, s)
+			if s.By != ByExa {
+				cut++
 			}
 		}
 	}
 	return out
+}
+
+// dueSite says whether a kind s is pointed at enough for has not asked
+// it in the last Asked.
+func (k kinds) dueSite(s Site, looked map[string]time.Time, now time.Time) bool {
+	for _, kind := range k.probing() {
+		if k.Kinds[kind].Suggest > s.Weight {
+			continue
+		}
+		if at, ok := looked[lookedKey(kind, s.Site)]; !ok || now.Sub(at) >= Asked {
+			return true
+		}
+	}
+	return false
 }
 
 func pointSite(sites map[string]*Site, site, link string, at time.Time, w int, once map[string]bool) {
@@ -460,13 +683,6 @@ func (t *tally) why() string {
 	}
 	if t.stories > 0 {
 		parts = append(parts, linkedFrom(t.stories))
-	}
-	if t.mentions > 0 {
-		times := "once"
-		if t.mentions > 1 {
-			times = fmt.Sprintf("%d times", t.mentions)
-		}
-		parts = append(parts, "Named "+times+" this week by accounts you follow")
 	}
 	return strings.Join(parts, ". ")
 }

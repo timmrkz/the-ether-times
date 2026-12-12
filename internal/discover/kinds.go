@@ -80,6 +80,19 @@ func (k kinds) known(have []store.Source) map[string]bool {
 	return out
 }
 
+// followed is the sites the app reads a source of a kind that probes,
+// a feed or a forum, by siteOf: a story that started there started at a
+// source the app has.
+func (k kinds) followed(have []store.Source) map[string]bool {
+	out := map[string]bool{}
+	for _, s := range have {
+		if site := siteOf(s.Address); site != "" && k.Kinds[s.Kind].Probe != nil {
+			out[site] = true
+		}
+	}
+	return out
+}
+
 func keyOf(kind store.SourceKind, address string) string {
 	return string(kind) + "\x00" + strings.ToLower(address)
 }

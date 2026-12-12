@@ -1,6 +1,7 @@
 package store
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -95,7 +96,7 @@ func TestTheUserMovesASource(t *testing.T) {
 	now := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
 	began := now.Add(-5 * 24 * time.Hour)
 	d := &Data{Sources: []*Source{
-		{ID: 1, State: Suggested, Why: "Linked from 2 stories in briefs"},
+		{ID: 1, State: Suggested, Why: "Linked from 2 stories in briefs", Newest: &Newest{Title: "v1.2", At: now}},
 		{ID: 2, State: Probation, Since: began},
 		{ID: 3, State: Removed},
 		{ID: 4, State: Retired, Why: "In no brief in its 30 days on probation"},
@@ -104,11 +105,11 @@ func TestTheUserMovesASource(t *testing.T) {
 	if err != nil || before.State != Suggested || after.State != Probation || !after.Since.Equal(now) || after.Why != "" {
 		t.Fatalf("add: %+v %+v %v", before, after, err)
 	}
-	if err := d.TakeBack(1, before, after.State); err != nil {
+	if err := d.TakeBack(1, before, after); err != nil {
 		t.Fatal(err)
 	}
-	if src := d.Source(1); src.State != Suggested || src.Why != before.Why {
-		t.Errorf("undoing an add gave %s %q, want the suggestion with its reason", src.State, src.Why)
+	if src := d.Source(1); src.State != Suggested || src.Why != before.Why || src.Newest == nil {
+		t.Errorf("undoing an add gave %s %q %v, want the suggestion with its reason and newest item", src.State, src.Why, src.Newest)
 	}
 	if _, _, err := d.Live(2, LifePause, now); err != nil {
 		t.Fatal(err)
@@ -141,7 +142,7 @@ func TestTheUserMovesASource(t *testing.T) {
 	if b, a, err := d.Live(4, LifeBringBack, now); err != nil || a.State != Probation || a.Why != "" || !a.Since.Equal(now) {
 		t.Errorf("bring back: %+v %+v %v", b, a, err)
 	}
-	if err := d.TakeBack(4, Source{State: Retired}, Active); err == nil {
+	if err := d.TakeBack(4, Source{State: Retired}, Source{State: Active}); err == nil {
 		t.Error("an act was taken back on a source that has moved since")
 	}
 	if (Source{State: Paused}).Resumed() != Active {
@@ -166,12 +167,14 @@ func TestProbationLeftCountsBriefs(t *testing.T) {
 	}
 }
 
-// An X account that costs more than the average account and reached no
-// brief in 30 days is suggested for removal. One that reached a brief,
-// one too new to judge, or one that costs less, is not.
+// An X account read for ProbationBriefs briefs that costs more than the
+// average account and reached none of them is suggested for removal.
+// One that reached a brief, one read for fewer briefs, or one that
+// costs less, is not. Days with no brief age nothing, as on probation.
 func TestACostlySourceThatYieldsNothingIsSuggestedForRemoval(t *testing.T) {
 	now := time.Date(2027, 3, 20, 12, 0, 0, 0, time.UTC)
-	old := now.Add(-40 * 24 * time.Hour)
+	old := now.Add(-(ProbationBriefs + 5) * 24 * time.Hour)
+	sent := daily(now, ProbationBriefs)
 	month := monthOf(now)
 	x := func(id int64, micros int64, added time.Time) *Source {
 		return &Source{ID: id, Kind: KindX, State: Active, Added: added, Spent: Spend{Month: month, Micros: micros}}
@@ -180,17 +183,21 @@ func TestACostlySourceThatYieldsNothingIsSuggestedForRemoval(t *testing.T) {
 		x(1, 3_000_000, old),                       // costly, in no brief
 		x(2, 3_000_000, old),                       // costly, in a brief
 		x(3, 500_000, old),                         // cheap
-		x(4, 3_000_000, now.Add(-10*24*time.Hour)), // too new
+		x(4, 3_000_000, now.Add(-10*24*time.Hour)), // read for 9 briefs
 		{ID: 5, Kind: KindFeed, State: Active, Added: old},
 		{ID: 6, Kind: KindX, State: Paused, Added: old, Spent: Spend{Month: month, Micros: 9_000_000}},
 	}}
-	got := d.Costly(now, map[int64]SourceCount{2: {InBriefs: 1}})
+	got := d.Costly(now, map[int64]SourceCount{2: {InBriefs: 1}}, sent)
 	if len(got) != 1 || !got[1] {
 		t.Errorf("costly %v, want only 1", got)
 	}
+	// Read for a long time with one brief fewer is not judged yet.
+	if got := d.Costly(now, nil, sent[1:]); len(got) != 0 {
+		t.Errorf("costly %v after %d briefs", got, ProbationBriefs-1)
+	}
 	// Spent last month is not this month's cost.
 	d.Sources[0].Spent.Month = monthOf(now.AddDate(0, -1, 0))
-	if got := d.Costly(now, nil); got[1] {
+	if got := d.Costly(now, nil, sent); got[1] {
 		t.Errorf("costly %v counted last month's spending", got)
 	}
 }
@@ -198,7 +205,8 @@ func TestACostlySourceThatYieldsNothingIsSuggestedForRemoval(t *testing.T) {
 func TestAnUndoGivesASourceItsLifeBackAndIsALineOfItsOwn(t *testing.T) {
 	s, _, c := open(t)
 	if err := s.Update(func(d *Data) error {
-		d.Sources = append(d.Sources, &Source{ID: d.NewID(), Kind: KindFeed, Address: "https://a.example/feed", State: Suggested, Why: "Linked from 2 stories in briefs"})
+		d.Sources = append(d.Sources, &Source{ID: d.NewID(), Kind: KindFeed, Address: "https://a.example/feed", State: Suggested, Why: "Linked from 2 stories in briefs",
+			Newest: &Newest{Title: "v1.2", At: c.now()}})
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -218,8 +226,8 @@ func TestAnUndoGivesASourceItsLifeBackAndIsALineOfItsOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Read(func(d *Data) {
-		if src := d.Source(1); src.State != Suggested || src.Why != before.Why {
-			t.Errorf("after the undo %s %q, want suggested with its reason", src.State, src.Why)
+		if src := d.Source(1); src.State != Suggested || src.Why != before.Why || src.Newest == nil {
+			t.Errorf("after the undo %s %q %v, want suggested with its reason and its latest post", src.State, src.Why, src.Newest)
 		}
 	})
 	all, _ := s.Decisions().All()
@@ -228,5 +236,77 @@ func TestAnUndoGivesASourceItsLifeBackAndIsALineOfItsOwn(t *testing.T) {
 	}
 	if err := s.UndoLife(1); err == nil {
 		t.Error("an act was taken back twice")
+	}
+}
+
+// A source the app suggests removing for its cost whose suggestion the
+// user removes is not suggested again for ProbationBriefs briefs, the
+// time of probation, and is judged again after them. Keep is undone like
+// any act on its life, through the log.
+func TestAKeptSourceIsNotSuggestedForRemovalAgainForAProbation(t *testing.T) {
+	s, _, c := open(t)
+	now := c.now()
+	if err := s.Update(func(d *Data) error {
+		for range 2 {
+			d.Sources = append(d.Sources, &Source{ID: d.NewID(), Kind: KindX, Address: "a", State: Active, Added: now.Add(-(ProbationBriefs + 5) * 24 * time.Hour)})
+		}
+		d.Sources[0].Spent = Spend{Month: monthOf(now), Micros: 3_000_000}
+		d.Sources[1].Spent = Spend{Month: monthOf(now), Micros: 500_000}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// briefs is n briefs sent after now, a minute apart.
+	briefs := func(n int) (sent []time.Time) {
+		for i := range n {
+			sent = append(sent, now.Add(time.Duration(i+1)*time.Minute))
+		}
+		return sent
+	}
+	// The account was read for a probation before now.
+	proven := daily(now, ProbationBriefs)
+	costly := func(sent []time.Time) (got bool) {
+		s.Read(func(d *Data) { got = d.Costly(now, nil, append(slices.Clone(proven), sent...))[1] })
+		return got
+	}
+	if !costly(nil) {
+		t.Fatal("the costlier account is not suggested for removal")
+	}
+	var before, after Source
+	if err := s.Update(func(d *Data) (err error) {
+		before, after, err = d.Live(1, LifeKeep, now)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if costly(briefs(ProbationBriefs - 1)) {
+		t.Errorf("a kept account is suggested for removal again after %d briefs", ProbationBriefs-1)
+	}
+	if !costly(briefs(ProbationBriefs)) {
+		t.Errorf("a kept account is not judged again after %d briefs", ProbationBriefs)
+	}
+	if _, err := s.Decisions().Append(Decision{Act: ActSource, Source: 1, Before: before.Logged(), After: after.Logged()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UndoLife(1); err != nil {
+		t.Fatal(err)
+	}
+	if !costly(nil) {
+		t.Error("Undo did not bring the suggestion back")
+	}
+}
+
+// A suggestion's latest post is only for Suggested to show, so Age lets
+// it go once the source is no longer suggested, and keeps it while it is.
+func TestAgeLetsTheLatestPostOfASourceTakenInGo(t *testing.T) {
+	now := time.Date(2027, 3, 20, 12, 0, 0, 0, time.UTC)
+	post := &Newest{Title: "v1.2", At: now}
+	d := &Data{Sources: []*Source{
+		{ID: 1, State: Suggested, Newest: post},
+		{ID: 2, State: Probation, Since: now, Newest: post},
+	}}
+	d.Age(now, nil, nil)
+	if d.Sources[0].Newest == nil || d.Sources[1].Newest != nil {
+		t.Errorf("after Age the suggestion's post is %v and the added source's %v, want kept and gone", d.Sources[0].Newest, d.Sources[1].Newest)
 	}
 }

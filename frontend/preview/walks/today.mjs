@@ -547,6 +547,29 @@ try {
   await settled();
   expect(!(await page.evaluate(() => (window.__watching.disconnect(), window.__emptied))), "the list went empty for a moment after Undo");
 
+  say("Find sources stands in Collect's place on Suggested, says Stop in the frame it is pressed in, and says how it ended beside it");
+  await page.locator('[aria-label="Sources"] .tabs [data-tab="suggested"]').click();
+  const find = page.getByRole("button", { name: "Find sources", exact: true });
+  await find.waitFor();
+  expect((await page.getByRole("button", { name: "Collect", exact: true }).count()) === 0, "Collect is still on Suggested");
+  // Every wording the button takes, in order, from the press on: the
+  // first is what the press drew, before the Go side said anything.
+  const said = await page.evaluate(async () => {
+    const button = [...document.querySelectorAll('[aria-label="Sources"] button')].find((b) => b.textContent.trim() === "Find sources");
+    const words = [];
+    new MutationObserver(() => words.push(button.textContent.trim())).observe(button, { childList: true, subtree: true, characterData: true });
+    button.click();
+    await new Promise((done) => queueMicrotask(done));
+    return { first: button.textContent.trim(), words };
+  });
+  expect(said.first === "Stop", `pressed, Find sources said ${JSON.stringify(said)}`);
+  // The walk's app has no brief and no key, so the run has nothing to
+  // ask, and says that rather than None found.
+  await until(() => /^Nothing new to ask at \d\d:\d\d$/.test(document.querySelector('[aria-label="Sources"] .bar .status')?.textContent.trim() ?? ""));
+  await find.waitFor();
+  await page.locator('[aria-label="Sources"] .tabs [data-tab="all"]').click();
+  await page.getByRole("button", { name: "Collect", exact: true }).waitFor();
+
   const failed = await page.evaluate(() => window.__calls.filter((c) => c.failed && !["Updates", "Chrome"].includes(c.name)).map((c) => `${c.name}: ${c.failed}`));
   expect(failed.length === 0, `calls failed: ${failed.join("; ")}`);
   expect(errors.length === 0, `the page threw: ${errors.join("; ")}`);

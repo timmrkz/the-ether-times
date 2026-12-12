@@ -2,6 +2,7 @@
 // it, see collecting.go. Collect is on Sources alone, and reads this.
 
 import type { Collecting } from "./api";
+import { stepOf, wholeRun } from "./rule";
 
 export type CollectView = {
   // The words on the button, and what a press does.
@@ -35,7 +36,7 @@ const storiesKept = {
 
 // Every stage of a run in the words Collect says it in while it runs,
 // with what Stop and Stopping keep in their titles: the sources read,
-// then the work after them, see stories.Editor and find in the Go side.
+// then the work after them, see stories.Editor in the Go side.
 // Every stage has its words, or the build fails, so no stretch of a run
 // is shown with none: drafting once was, for minutes.
 const stages: Record<Collecting["stage"], { says: (c: Collecting) => string; stop: string; stopping: string }> = {
@@ -48,23 +49,25 @@ const stages: Record<Collecting["stage"], { says: (c: Collecting) => string; sto
   judge: { says: (c) => `Judging${of(c, "story", "stories")}`, ...storiesKept },
   simulate: { says: (c) => `Simulation${c.stage_total > 0 ? ` ${c.stage_done} of ${c.stage_total}` : ""}`, ...storiesKept },
   draft: { says: (c) => `Drafting${of(c, "story", "stories")}`, ...storiesKept },
-  // The stories are done by then, so a stop here ends the run as done,
-  // with nothing for Continue to carry on.
-  find: {
-    says: (c) => (c.stage_total > 0 ? `Finding sources,${of(c, "site", "sites")} asked` : "Finding sources"),
-    stop: "Stop finding sources. The stories are done, and what was found is kept",
-    stopping: "Stopping. The stories are done, and what was found is kept",
-  },
 };
+
+// The steps of a collection, in the order they run.
+const runSteps = ["", "group", "judge", "simulate", "draft"] as const;
 
 // at as the clock on the wall says it, 13:02.
 export const clock = (at: Date) => `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
 
 export function collectView(c: Collecting | null, now: Date = new Date()): CollectView {
-  // How far the work in hand came: the sources while it collects, and
-  // then the stories or the simulations, each from the start of the rule.
+  // How far the whole run came, the rule filling once from reading the
+  // sources to drafting, each step the share of the time it took the
+  // last time, never starting over at each, as Tim asked on 12 December
+  // 2026. Work after an act on Today reads no source, so it has one step
+  // fewer. Go names the reading "read" in what it kept.
+  const steps = (c: Collecting) => (c.total > 0 || !c.stage ? runSteps : runSteps.slice(1));
+  const took = (c: Collecting) => (c.last?.took ? { ...c.last.took, "": c.last.took.read ?? 0 } : undefined);
   const fraction = (c: Collecting) =>
-    c.stage ? (c.stage_total > 0 ? c.stage_done / c.stage_total : -1) : c.total > 0 ? c.done / c.total : -1;
+    c.stage ? wholeRun(steps(c), c.stage, c.stage_done, c.stage_total, took(c)) : wholeRun(steps(c), "", c.done, c.total, took(c));
+  const said = (c: Collecting) => `${stages[c.stage].says(c)}, step ${stepOf(steps(c), c.stage)}`;
   if (c?.running && c.stopping) {
     return {
       button: "Stopping",
@@ -83,7 +86,7 @@ export function collectView(c: Collecting | null, now: Date = new Date()): Colle
       press: "stop",
       busy: true,
       fraction: fraction(c),
-      status: stages[c.stage].says(c),
+      status: said(c),
       title: stages[c.stage].stop,
       failed: 0,
       noModel: false,

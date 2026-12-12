@@ -80,6 +80,27 @@ type Source struct {
 	// as active does not run while it is.
 	Resumes SourceState `json:"resumes,omitempty"`
 	Paused  time.Time   `json:"paused,omitzero"`
+	// By is the way Find sources found it, as Sources names it, Briefs,
+	// Exa or GitHub, empty for a source added by hand or found before 12
+	// December 2026, see internal/discover.
+	By string `json:"by,omitempty"`
+	// Newest is the newest item it had when it was found, so Suggested
+	// shows what it says, nil when it was not read before it was
+	// suggested.
+	Newest *Newest `json:"newest,omitempty"`
+	// Kept is when the user removed the app's suggestion to remove the
+	// source for its cost, see Data.Costly, which does not suggest it
+	// again for ProbationBriefs briefs, the time a source has on
+	// probation.
+	Kept time.Time `json:"kept,omitzero"`
+}
+
+// Newest is a source's newest item as Suggested shows it: its title,
+// when it was published, and its link, which Suggested opens.
+type Newest struct {
+	Title string    `json:"title"`
+	At    time.Time `json:"at"`
+	URL   string    `json:"url,omitempty"`
 }
 
 // KeptCollections is how many collections of a source its health keeps,

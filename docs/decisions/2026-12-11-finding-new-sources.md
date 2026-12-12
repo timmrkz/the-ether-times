@@ -1,3 +1,5 @@
+Partly replaced by [Finding sources is a run the user starts](2026-12-12-finding-sources-on-demand.md): sources are found when the user presses Find sources, not after each collection, and the X accounts the followed ones name are no longer suggested.
+
 # The app finds new sources, and sources live by their yield
 
 11 December 2026, for the spec's batch 4, Source discovery.
