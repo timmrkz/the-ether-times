@@ -28,6 +28,9 @@ type board struct {
 	// Flow says a row's number is counted over a span, fees over 30
 	// days, rather than a level, like a stablecoin's supply.
 	Flow bool
+	// Week says the board compares with a week before, not a month: a
+	// row's Month and MonthBefore are its number now and a week before.
+	Week bool
 	Rows []row
 }
 
@@ -188,8 +191,11 @@ func (b board) item(dashboard string, day time.Time, o standout, s standing, now
 	sum := sha256.Sum256([]byte(strings.Join([]string{dashboard, b.Key, o.rule, s.row.Name, fmt.Sprint(s.now), o.way}, "\n")))
 	var t strings.Builder
 	r := s.row
-	span, before := "now", "A month before"
-	if b.Flow {
+	span, before, then5 := "now", "A month before", "a month before"
+	switch {
+	case b.Week:
+		before, then5 = "A week before", "a week before"
+	case b.Flow:
 		span, before = "in the last 30 days", "In the 30 days before"
 	}
 	fmt.Fprintf(&t, "%s: %s %s, %s of %d %s on the board.", r.Name, amount(r.Month, b.Unit), span, nth(s.now), len(now), b.Of)
@@ -198,12 +204,12 @@ func (b board) item(dashboard string, day time.Time, o standout, s standing, now
 	} else {
 		fmt.Fprintf(&t, " %s it was not on the board.", before)
 	}
-	if s.weekKnown {
+	if s.weekKnown && !b.Week {
 		fmt.Fprintf(&t, " Over the last week: %s, %s.", amount(r.Week, b.Unit), signed(s.weekChange))
 	}
 	fmt.Fprintf(&t, " Its share of the top %d: %s.", top, percent(s.share))
 	fmt.Fprintf(&t, " The top 5 now: %s.", leaders(now, b.Unit, func(r row) float64 { return r.Month }))
-	fmt.Fprintf(&t, " The top 5 a month before: %s.", leaders(then, b.Unit, func(r row) float64 { return r.MonthBefore }))
+	fmt.Fprintf(&t, " The top 5 %s: %s.", then5, leaders(then, b.Unit, func(r row) float64 { return r.MonthBefore }))
 	return store.Item{
 		ID:     "data:" + hex.EncodeToString(sum[:12]),
 		Author: upper(b.Name),

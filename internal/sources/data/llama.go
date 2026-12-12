@@ -74,8 +74,8 @@ var llama = site{
 		{Kind: "stablecoin-list", Name: "Stablecoins on Ethereum by supply"},
 	},
 	index: []index{
-		{address: llamaFeesOverview, places: func(doc []byte) ([]store.Place, error) { return llamaPlaces(doc, "protocol-fees", true) }},
-		{address: llamaDexsOverview, places: func(doc []byte) ([]store.Place, error) { return llamaPlaces(doc, "protocol-volume", false) }},
+		{address: llamaFeesOverview, read: func(doc []byte) (listed, error) { return llamaPlaces(doc, "protocol-fees", true) }},
+		{address: llamaDexsOverview, read: func(doc []byte) (listed, error) { return llamaPlaces(doc, "protocol-volume", false) }},
 	},
 }
 
@@ -83,10 +83,10 @@ var llama = site{
 // the kind for each protocol with a slug and a number over the last 30
 // days, and, with categories, the list of each category with at least
 // categoryLeast of them.
-func llamaPlaces(doc []byte, kind string, categories bool) ([]store.Place, error) {
+func llamaPlaces(doc []byte, kind string, categories bool) (listed, error) {
 	rows, err := llamaProtocols(doc)
 	if err != nil {
-		return nil, err
+		return listed{}, err
 	}
 	var out []store.Place
 	count := map[string]int{}
@@ -112,7 +112,7 @@ func llamaPlaces(doc []byte, kind string, categories bool) ([]store.Place, error
 			}
 		}
 	}
-	return out, nil
+	return listed{places: out}, nil
 }
 
 // The boards of DefiLlama's answers, see board.

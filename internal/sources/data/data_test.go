@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -33,20 +34,31 @@ var recorded = map[string]string{
 	llamaStableList:   "llama-stablecoin-list.json",
 	llamaDexsOverview: "llama-dexs.json",
 	llamaFeesOverview: "llama-fees.json",
-	"https://api.growthepie.com/v1/metrics/chains/ethereum/txcount.json": "growthepie-txcount.json",
-	"https://api.growthepie.com/v1/metrics/chains/ethereum/daa.json":     "growthepie-daa.json",
-	"https://api.ethbeat.org/v1/tvs?range=max":                           "ethbeat-tvs.json",
-	"https://api.ethbeat.org/v1/activity?range=max":                      "ethbeat-activity.json",
+	growthepieMaster:  "growthepie-master.json",
+	"https://api.ethbeat.org/v1/tvs?range=max":      "ethbeat-tvs.json",
+	"https://api.ethbeat.org/v1/activity?range=max": "ethbeat-activity.json",
+	ethbeatProjects: "ethbeat-projects.json",
+	ethbeatAPI:      "ethbeat-openapi.json",
 }
 
 // answer is the file the recorded APIs answer address with: its recorded
 // answer, or for a protocol's chart the one recorded for Aave V3's fees
-// or Uniswap V4's volume, whatever protocol it asks for.
+// or Uniswap V4's volume, whatever protocol it asks for, for a chain's
+// fundamental on growthepie Ethereum's transactions or active addresses,
+// and for a project of ETHBEAT what all of them secure or do.
 func answer(address string) (string, bool) {
 	if name, ok := recorded[address]; ok {
 		return name, true
 	}
 	switch {
+	case strings.HasPrefix(address, "https://api.growthepie.com/v1/metrics/chains/") && strings.HasSuffix(address, "/daa.json"):
+		return "growthepie-daa.json", true
+	case strings.HasPrefix(address, "https://api.growthepie.com/v1/metrics/chains/"):
+		return "growthepie-txcount.json", true
+	case strings.HasPrefix(address, "https://api.ethbeat.org/v1/tvs/"):
+		return "ethbeat-tvs.json", true
+	case strings.HasPrefix(address, "https://api.ethbeat.org/v1/activity/"):
+		return "ethbeat-activity.json", true
 	case strings.HasPrefix(address, "https://api.llama.fi/summary/fees/"):
 		return "llama-protocol-fees.json", true
 	case strings.HasPrefix(address, "https://api.llama.fi/summary/dexs/"):
@@ -178,6 +190,61 @@ func TestASiteIsMappedFromItsIndexAndWalked(t *testing.T) {
 	}
 }
 
+// growthepie is mapped from its master.json, a place for every
+// fundamental the reader reads on every chain that shows it, and ETHBEAT
+// from its projects, the value secured and the activity of each layer 2
+// and 3. Each map names what the reader cannot read, and a walk of each
+// visits its places.
+func TestTheOtherSitesAreMappedAndSayWhatTheyCannotRead(t *testing.T) {
+	a := serve(t)
+	for _, tc := range []struct {
+		site   site
+		least  map[string]int
+		unread []string
+	}{
+		{growthepie, map[string]int{"txcount": 20, "tvl": 15, "stables_mcap": 20, "fdv": 5}, []string{"Onchain Profit", "Throughput", "Apps: "}},
+		{ethbeat, map[string]int{"project-tvs": 60, "project-activity": 60, "projects": 2, "tvs": 1}, []string{"List DeFi protocols", "List interop data per chain"}},
+	} {
+		res, err := read(t, a.reader(4), tc.site.Address, nil, 5)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.site.Name, err)
+		}
+		kinds := map[string]int{}
+		visited := 0
+		for _, p := range res.Map.Places {
+			kinds[p.Kind]++
+			if p.Visited {
+				visited++
+				if p.Failed != "" {
+					t.Errorf("%s: %+v", tc.site.Name, p)
+				}
+			}
+			if p.Subject == "all_l2s" || p.Subject == "multiple" {
+				t.Errorf("%s: a sum of chains is a place, %+v", tc.site.Name, p)
+			}
+		}
+		for k, n := range tc.least {
+			if kinds[k] < n {
+				t.Errorf("%s: %d places of %s, want %d at least: %v", tc.site.Name, kinds[k], k, n, kinds)
+			}
+		}
+		if visited != walkSize {
+			t.Errorf("%s: %d visited", tc.site.Name, visited)
+		}
+		unread := strings.Join(res.Map.Unread, "\n")
+		for _, want := range tc.unread {
+			if !strings.Contains(unread, want) {
+				t.Errorf("%s: unread %q, want %q in it", tc.site.Name, res.Map.Unread, want)
+			}
+		}
+	}
+	// Ethereum shows no rent it paid to itself.
+	got, err := growthepieMap(fixture(t, growthepieMaster))
+	if err != nil || slices.Contains(got.places, store.Place{Kind: "rent_paid", Subject: "ethereum", Name: "Ethereum"}) {
+		t.Errorf("growthepie's map %v, %v", got.places, err)
+	}
+}
+
 // Walks of a site one brief after another cover its map: but for the
 // draw by chance, a walk visits places never visited while there are
 // any, never one visited within rest briefs while others rest longer,
@@ -258,23 +325,29 @@ func TestAMapIsReadAgainEveryRemapBriefs(t *testing.T) {
 	}
 }
 
-// A site whose places are all fixed, and fewer than a walk, is walked
-// whole each time, and gives what a person reading its charts on 8
-// December 2026 would see.
-func TestASmallSiteIsWalkedWhole(t *testing.T) {
+// A map of no more places than a walk is walked whole each time, and
+// gives what a person reading its charts on 8 December 2026 would see:
+// nothing that stands out.
+func TestASmallMapIsWalkedWhole(t *testing.T) {
 	a := serve(t)
-	for _, s := range []site{growthepie, ethbeat} {
-		res, err := read(t, a.reader(5), s.Address, nil, 0)
+	for _, tc := range []struct {
+		site   site
+		places []store.Place
+	}{
+		{growthepie, []store.Place{{Kind: "txcount", Subject: "ethereum", Name: "Ethereum"}, {Kind: "daa", Subject: "ethereum", Name: "Ethereum"}}},
+		{ethbeat, []store.Place{{Kind: "tvs", Name: "Value secured by layer 2s"}, {Kind: "activity", Name: "Operations on layer 2s"}}},
+	} {
+		res, err := read(t, a.reader(5), tc.site.Address, &store.Map{Mapped: 0, Places: tc.places}, 1)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, p := range res.Map.Places {
 			if !p.Visited || p.Failed != "" {
-				t.Errorf("%s: %+v", s.Name, p)
+				t.Errorf("%s: %+v", tc.site.Name, p)
 			}
 		}
 		if len(res.Items) != 0 {
-			t.Errorf("%s found %v", s.Name, res.Items)
+			t.Errorf("%s found %v", tc.site.Name, res.Items)
 		}
 	}
 }
@@ -289,7 +362,7 @@ func TestAPlaceThatCannotBeReadSaysWhy(t *testing.T) {
 	c := sources.Client()
 	c.Transport = to{broken}
 	r := Reader{Client: c, Now: func() time.Time { return recordedAt }, Rand: rand.New(rand.NewPCG(1, 1))}
-	m := &store.Map{Mapped: 0, Places: []store.Place{{Kind: "txcount", Name: "Transactions on Ethereum"}}}
+	m := &store.Map{Mapped: 0, Places: []store.Place{{Kind: "txcount", Subject: "ethereum", Name: "Ethereum"}}}
 	src := store.Source{Kind: store.KindData, Address: growthepie.Address}
 	res, err := r.Read(context.Background(), sources.Request{Source: src, Since: since, Map: m})
 	if err == nil || !strings.Contains(err.Error(), "Weekly transactions on Ethereum") || res.Map == nil || res.Map.Places[0].Failed != err.Error() {
@@ -321,9 +394,14 @@ func TestTheReaderAsksOnlyWhatItKnows(t *testing.T) {
 		t.Errorf("asked %v", a.asked)
 	}
 	doc := `{"protocols":[{"name":"Evil","slug":"../../evil","total30d":5},{"name":"Host","slug":"x@evil.com","total30d":5},{"name":"Fine","slug":"fine-v2","total30d":5}]}`
-	places, err := llamaPlaces([]byte(doc), "protocol-fees", false)
-	if err != nil || len(places) != 1 || places[0].Subject != "fine-v2" {
-		t.Errorf("places %+v, %v", places, err)
+	got, err := llamaPlaces([]byte(doc), "protocol-fees", false)
+	if err != nil || len(got.places) != 1 || got.places[0].Subject != "fine-v2" {
+		t.Errorf("places %+v, %v", got.places, err)
+	}
+	doc = `[{"id":"../evil","name":"Evil","layer":"layer2","tvs":{"breakdown":{"total":5}}},{"id":"fine","name":"Fine","layer":"layer2","tvs":{"breakdown":{"total":5}}}]`
+	got, err = ethbeatMap([]byte(doc))
+	if err != nil || len(got.places) != 2 || got.places[0].Subject != "fine" {
+		t.Errorf("places %+v, %v", got.places, err)
 	}
 }
 
@@ -390,7 +468,7 @@ func parsers() map[string]struct {
 			out[s.Name+" index "+string(rune('0'+i))] = struct {
 				address string
 				parse   func([]byte) (int, error)
-			}{ix.address, func(doc []byte) (int, error) { p, err := ix.places(doc); return len(p), err }}
+			}{ix.address, func(doc []byte) (int, error) { l, err := ix.read(doc); return len(l.places) + len(l.unread), err }}
 		}
 	}
 	return out

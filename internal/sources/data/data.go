@@ -72,8 +72,19 @@ func (k kind) chart() bool { return k.parse != nil }
 // reads them from its answer.
 type index struct {
 	address string
-	places  func(doc []byte) ([]store.Place, error)
+	read    func(doc []byte) (listed, error)
 }
+
+// listed is what an index names: the places the reader can visit, and
+// the parts of the site no kind of place reads, by their names, for the
+// user to see what the reader cannot.
+type listed struct {
+	places []store.Place
+	unread []string
+}
+
+// unreadMost is the most parts of a site a map names as unread.
+const unreadMost = 40
 
 // A site is a dashboard: its own address and name, which Sources shows,
 // its kinds of place, the places every map of it holds, and the calls of
@@ -248,20 +259,29 @@ func (st site) remap(ctx context.Context, client *http.Client, m *store.Map, bri
 	for _, p := range st.fixed {
 		keep(p)
 	}
+	var unread []string
 	for _, ix := range st.index {
 		ans, err := sources.Fetch(ctx, client, sources.Call{Address: ix.address})
 		if err != nil {
 			return fmt.Errorf("the map of %s could not be read: %w", st.Name, err)
 		}
-		listed, err := ix.places(ans.Body)
+		got, err := ix.read(ans.Body)
 		if err != nil {
 			return fmt.Errorf("the map of %s could not be read: %w", st.Name, err)
 		}
-		for _, p := range listed {
-			keep(p)
+		for _, p := range got.places {
+			p.Name = cleanName(p.Name)
+			if p.Name != "" {
+				keep(p)
+			}
+		}
+		for _, u := range got.unread {
+			if u = cleanName(u); u != "" && !slices.Contains(unread, u) && len(unread) < unreadMost {
+				unread = append(unread, u)
+			}
 		}
 	}
-	m.Places, m.Mapped = places, briefs
+	m.Places, m.Unread, m.Mapped = places, unread, briefs
 	return nil
 }
 

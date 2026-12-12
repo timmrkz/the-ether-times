@@ -232,7 +232,7 @@ func FuzzLists(f *testing.F) {
 	type list struct {
 		address string
 		boards  func([]byte) ([]board, error)
-		places  func([]byte) ([]store.Place, error)
+		read    func([]byte) (listed, error)
 	}
 	var lists []list
 	for _, st := range sites {
@@ -242,7 +242,7 @@ func FuzzLists(f *testing.F) {
 			}
 		}
 		for _, ix := range st.index {
-			lists = append(lists, list{address: ix.address, places: ix.places})
+			lists = append(lists, list{address: ix.address, read: ix.read})
 		}
 	}
 	for i, l := range lists {
@@ -254,12 +254,12 @@ func FuzzLists(f *testing.F) {
 			which = -which
 		}
 		l := lists[which%len(lists)]
-		if l.places != nil {
-			places, err := l.places(doc)
+		if l.read != nil {
+			got, err := l.read(doc)
 			if err != nil {
 				return
 			}
-			for _, p := range places {
+			for _, p := range got.places {
 				if p.Name == "" || strings.ContainsAny(p.Name, "\n\r") {
 					t.Fatalf("place %+v", p)
 				}
