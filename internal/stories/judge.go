@@ -291,9 +291,6 @@ func storyText(s store.Story, items map[string]store.Item, names map[int64]Sourc
 		if it.Text != "" {
 			b.WriteString(" " + cut(it.Text, judgeItemWords))
 		}
-		if it.Series != nil {
-			b.WriteString(" " + weekly(*it.Series))
-		}
 		for i, l := range pagesOf(it) {
 			// A page several items of the story link to is read once,
 			// with the first of them.
@@ -335,10 +332,14 @@ func JudgeAsk(s store.Story, brief, decisions string, ran Ran, covered string, t
 	if covered != "" {
 		user.WriteString("This story was in a recent brief, as: " + cut(covered, 200) + ". Say whether these items add something new to it.\n\n")
 	}
-	if finding(s, items) {
+	series := newestSeries(s, items)
+	if series != nil {
 		user.WriteString(findingAsk + "\n\n")
 	}
 	user.WriteString("The story's items:\n\n" + storyText(s, items, names))
+	if series != nil {
+		user.WriteString("\nThe series of the newest finding. " + weekly(*series) + "\n")
+	}
 	system := strings.TrimSpace(brief) + "\n\n" + judgeFormat
 	if ran.Text != "" {
 		system += "\n\n" + strings.TrimSpace(ran.Text)
@@ -351,18 +352,27 @@ func JudgeAsk(s store.Story, brief, decisions string, ran Ran, covered string, t
 // docs/decisions/2026-12-12-stories-told-by-numbers.md. It is in the
 // user's turn, not in judgeFormat, so the stories without one read as
 // they did and are not judged again.
-const findingAsk = "One of the items is a number that stands out in a dashboard's series, with the series below it. " +
+const findingAsk = "One of the items is a number that stands out in a dashboard's series, with the series below the items. " +
 	"Judge it as news about Ethereum as a network and its own history: a high score only when it is a turn in that history, " +
 	"a first, a record that ends a long trend, or a change today's news explains. The usual drift of a market is a 1."
 
-// finding says one of s's items is a finding.
-func finding(s store.Story, items map[string]store.Item) bool {
+// newestSeries is the series of the newest finding of s, nil for a story
+// without one. Findings of one series share their page and so a story,
+// and the newest one's series holds the others' days, so the judge reads
+// it once. Only the judge reads it: the drafts word what Go found and
+// never work a number out of their own.
+func newestSeries(s store.Story, items map[string]store.Item) *store.Series {
+	var newest *store.Item
 	for _, id := range s.Items {
-		if items[id].Series != nil {
-			return true
+		it, ok := items[id]
+		if ok && it.Series != nil && (newest == nil || it.At.After(newest.At)) {
+			newest = &it
 		}
 	}
-	return false
+	if newest == nil {
+		return nil
+	}
+	return newest.Series
 }
 
 // weekly is a finding's series as the judge reads it: one value a week,

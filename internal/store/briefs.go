@@ -540,6 +540,22 @@ func (b *Brief) Out() bool {
 	return b.Link != ""
 }
 
+// Used is the items b is done with: those of the stories it ran, those
+// Tim rejected, and those of a story that covers one that ran and adds
+// nothing new. What a brief that went out did not use is still news,
+// see collect's carry.
+func (b *Brief) Used() map[string]bool {
+	used := map[string]bool{}
+	for _, s := range b.Stories {
+		if slices.Contains(b.Order, s.ID) || s.State == StateReject || (s.Covered && !s.Update) {
+			for _, id := range s.Items {
+				used[id] = true
+			}
+		}
+	}
+	return used
+}
+
 // Day is the day the brief belongs to, in Berlin, as the head of Today
 // and its calendar say it: the day of its latest collection, since the day
 // Tim works on it is the day he looks for, 12 December 2026. A brief takes no collection once it is out, so its day stays,
@@ -674,6 +690,8 @@ type SourceCount struct {
 // day of since on, and the stories of those that went out.
 func (s *Store) SourceCounts(since time.Time) (map[int64]SourceCount, error) {
 	counts := map[int64]SourceCount{}
+	// An item in several briefs, a finding offered again, is one item.
+	counted := map[string]bool{}
 	err := s.briefsSince(since, func(x *briefIndex) {
 		from := make(map[string]itemRef, len(x.items))
 		for _, it := range x.items {
@@ -681,6 +699,10 @@ func (s *Store) SourceCounts(since time.Time) (map[int64]SourceCount, error) {
 				continue
 			}
 			from[it.id] = it
+			if counted[it.id] {
+				continue
+			}
+			counted[it.id] = true
 			c := counts[it.source]
 			c.Items++
 			counts[it.source] = c

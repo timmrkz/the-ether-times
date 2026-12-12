@@ -31,7 +31,7 @@ func TestAFindingNoBriefRanIsOfferedForAWeek(t *testing.T) {
 		if asked > 1 {
 			return sources.Result{Unchanged: true}, nil
 		}
-		return sources.Result{Items: []store.Item{finding("waits"), finding("ran"), finding("rejected"), finding("repeats"),
+		return sources.Result{Items: []store.Item{finding("waits"), finding("ran"), finding("rejected"), finding("repeats"), finding("updates"),
 			{ID: "news", Kind: "post", URL: "https://example.org/news", At: start}}}, nil
 	})
 	add(t, st, store.KindData, "series")
@@ -66,6 +66,8 @@ func TestAFindingNoBriefRanIsOfferedForAWeek(t *testing.T) {
 					s.State = store.StateReject
 				case "repeats":
 					s.Covered = true
+				case "updates":
+					s.Covered, s.Update = true, true
 				}
 				b.Stories = append(b.Stories, s)
 			}
@@ -85,23 +87,42 @@ func TestAFindingNoBriefRanIsOfferedForAWeek(t *testing.T) {
 	}
 
 	first := collect()
-	if got := ids(first); len(got) != 5 {
+	if got := ids(first); len(got) != 6 {
 		t.Fatalf("the first brief has %v", got)
 	}
 	// A second collection into the same brief offers nothing twice.
-	if got := ids(collect()); len(got) != 5 {
+	if got := ids(collect()); len(got) != 6 {
 		t.Fatalf("a second collection into the brief makes it %v", got)
 	}
 	send(first)
-	for n := 2; n <= stories.Recent; n++ {
+	for n := 2; n <= Carried; n++ {
 		b := collect()
-		if got := ids(b); !slices.Equal(got, []string{"waits"}) {
-			t.Fatalf("brief %d has %v, want only the finding no brief ran", n, got)
+		if got := ids(b); !slices.Equal(got, []string{"waits", "updates"}) {
+			t.Fatalf("brief %d has %v, want the finding no brief ran and the one that updates a story that ran", n, got)
 		}
 		send(b)
 	}
 	if got := ids(collect()); len(got) != 0 {
-		t.Errorf("brief %d, after %d briefs offered it, has %v", stories.Recent+1, stories.Recent, got)
+		t.Errorf("brief %d, after %d briefs offered it, has %v", Carried+1, Carried, got)
+	}
+
+	// Sources counts a finding offered in several briefs once.
+	counts, err := st.SourceCounts(start.AddDate(0, 0, -30))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range counts {
+		if c.Items != 6 {
+			t.Errorf("Sources counts %d items of the series, want the 6 it gave", c.Items)
+		}
+	}
+}
+
+// A finding is offered for as many briefs as a story that ran covers the
+// news after it.
+func TestAFindingIsOfferedAsLongAsAStoryCovers(t *testing.T) {
+	if Carried != stories.Recent {
+		t.Errorf("a finding is offered in %d briefs, a story covers %d", Carried, stories.Recent)
 	}
 }
 
@@ -113,7 +134,7 @@ func BenchmarkCarry(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	for n := range stories.Recent {
+	for n := range Carried {
 		br, err := st.OpenBrief(at)
 		if err != nil {
 			b.Fatal(err)

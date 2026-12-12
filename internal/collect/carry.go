@@ -4,27 +4,32 @@ import (
 	"slices"
 
 	"ethertimes/internal/store"
-	"ethertimes/internal/stories"
 )
+
+// Carried is how many briefs a finding is offered in at most, the one it
+// came in counted: a week of briefs, as many as a story that ran covers
+// the news after it, stories.Recent.
+const Carried = 7
 
 // carry offers the findings of the last briefs again in the open brief,
 // and says how many. A number that stood out is news for a week, not
 // only on its day, so one no brief ran and Tim did not reject comes
 // back, to be grouped and judged with that day's news, in at most
-// stories.Recent briefs, the one it came in first. See
+// Carried briefs, the one it came in first. See
 // docs/decisions/2026-12-12-stories-told-by-numbers.md.
 //
 // A brief is only made once the one before it went out, so the briefs
 // before the open one are all out, and a finding still offered is in
-// every brief from its first on: one in the stories.Recent-th brief
-// before the open one was offered stories.Recent times.
+// every brief from its first on: one in the Carried-th brief before the
+// open one was offered Carried times. Which items a brief used is the
+// brief's to say, Brief.Used.
 func (c *Collector) carry(open store.Brief) (int, error) {
 	ids, err := c.Store.Briefs()
 	if err != nil {
 		return 0, err
 	}
 	var before []store.Brief
-	for i := len(ids) - 1; i >= 0 && len(before) < stories.Recent; i-- {
+	for i := len(ids) - 1; i >= 0 && len(before) < Carried; i-- {
 		if ids[i] == open.ID {
 			continue
 		}
@@ -42,18 +47,14 @@ func (c *Collector) carry(open store.Brief) (int, error) {
 		done[it.ID] = true
 	}
 	for k, b := range before {
-		if k == stories.Recent-1 {
+		if k == Carried-1 {
 			for _, it := range b.Items {
 				done[it.ID] = true
 			}
 			continue
 		}
-		for _, s := range b.Stories {
-			if slices.Contains(b.Order, s.ID) || s.State == store.StateReject || (s.Covered && !s.Update) {
-				for _, id := range s.Items {
-					done[id] = true
-				}
-			}
+		for id := range b.Used() {
+			done[id] = true
 		}
 	}
 	var offered []store.Item

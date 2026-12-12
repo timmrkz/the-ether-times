@@ -115,7 +115,15 @@ const lag = 3
 // Reader reads a series and gives what stands out in it.
 type Reader struct {
 	Client *http.Client
+	// Now is the time the series is read at, time.Now when nil. A value
+	// dated after its day is a broken answer, see ahead.
+	Now func() time.Time
 }
+
+// ahead is how far past the moment it is read a series may be dated: a
+// dashboard dates a day at its start in its own time, which may already
+// be the next day in UTC.
+const ahead = 24 * time.Hour
 
 // Read reads the whole series of req's source and gives a finding about
 // a day from lag days before req.Since on, when one stands out, see
@@ -139,6 +147,19 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	points, err := s.parse(ans.Body)
 	if err != nil {
 		return sources.Result{Cursor: req.Source.Cursor}, fmt.Errorf("%s answered with no series the app can read: %w", s.Name, err)
+	}
+	now := time.Now
+	if r.Now != nil {
+		now = r.Now
+	}
+	// One value dated in the future would stretch the series to its day,
+	// copies of the last value up to it, and nothing would ever stand
+	// out again. The source says so instead.
+	latest := now().Add(ahead)
+	for _, p := range points {
+		if p.At.After(latest) {
+			return sources.Result{Cursor: req.Source.Cursor}, fmt.Errorf("%s answered with a value dated %s, after today", s.Name, p.At.Format("2 January 2006"))
+		}
 	}
 	daily := s.series(points)
 	from := req.Since.UTC().Truncate(24*time.Hour).AddDate(0, 0, -lag)

@@ -148,7 +148,7 @@ func (f *Finder) Age() ([]store.Moved, error) {
 	}
 	var moved []store.Moved
 	err = f.Store.Update(func(d *store.Data) error {
-		moved = d.Age(now, counts, sent)
+		moved = d.Age(now, counts, sent, func(k store.SourceKind) bool { return f.Kinds[k].Quiet })
 		return nil
 	})
 	return moved, err

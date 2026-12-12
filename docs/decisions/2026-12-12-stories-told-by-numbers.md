@@ -46,11 +46,12 @@ cloud session on 12 December 2026:
   Ethereum in 1.8 MB, DEX volume and fees.
 - growthepie, `api.growthepie.com`, answers with no key and asks for
   fewer than 10 calls a minute. One metric of one chain, all of its days,
-  is `/v1/metrics/chains/{chain}/{metric}.json`, about 80 KB, with
+  is `/v1/metrics/chains/{chain}/{metric}.json`, about 180 KB, with
   `all_l2s` among the chains. The export of one metric for every chain
   is 8 MB, over what a source may answer.
 - ETHBEAT, `api.ethbeat.org`, answers with no key since 27 November
-  2026: `/v1/tvs` and `/v1/activity`, a year in 127 KB and 24 KB.
+  2026: `/v1/tvs` and `/v1/activity`, a year in 127 KB and 24 KB, and
+  all of `/v1/tvs` since it began, `range=max`, in about 840 KB.
 - rwa.xyz gives API keys only by hand, from its team. Its pages are
   drawn by JavaScript.
 
@@ -69,7 +70,9 @@ again by the collection, which writes items.
 - Layers: unchanged. A package under `internal/sources/`, a field on
   `store.Item`, a line in the table of kinds.
 - Names that cross: `data.Reader`, `store.Series`, `Item.Series`, and
-  the carry, a function of the collection.
+  the carry, a function of the collection. Which items of a brief that
+  went out were used is the brief's to say, `store.Brief.Used`, so the
+  collection reads no rule of the stories above it.
 - Next changes: a new series is a line in the data package. A new rule
   is a function there, tested on a series made in the test.
 - Cost: one package, a field, a step of the collection.
@@ -120,31 +123,39 @@ what it finds to a backlog, `backlog.json`, which Today shows.
   press, which Collect holds. A data story would be judged apart from
   the day's news, and so never joined to the news it explains.
 
-### 5. What a test has to build: rules over a series, nothing else
+### 5. Who decides: the model reads every series and says what is news
 
-The rules are one pure function over a series and a day, which a table
-test feeds made-up series without a server, a file or a clock. Each
-API's answer is parsed by its own function into the same series, held
-to a schema and fuzzed. Only the reader fetches, and its test answers
-from `testdata` through a fake server.
+No rules in Go. The reader gives one item a collection for each series,
+a short summary of its year, a value a week, and the judge, which
+already decides what is news, says whether a story stands in it.
 
-- Layers: as 1.
-- Names that cross: `data.Notable`, `data.Finding`, a parser per API.
-- Next changes: a new rule is a row in a table test.
-- Cost: none beyond 1. It decides how 1's package is cut.
+- Layers: as 1, with no rules package.
+- Names that cross: `Item.Series`, a summary per series.
+- Next changes: a new series is a line, a new kind of story needs no
+  code, only a better question to the model.
+- Cost: every series judged every collection, 8 asks of about 400
+  tokens each a run for nothing most days. A small local model is weak
+  at arithmetic over 53 numbers, so it would see records that are not
+  there, and the brief could say a number nobody can check against the
+  page. The rules would still be needed to tell it what to look at.
+  Dropped, but its point stays: the judge, not Go, decides what is a
+  story, and Go only says what stands out.
 
 ## What converges
 
 1, 2 and 5 keep the history the API's, read whole each time, and 3 alone
-copies it. 1, 3 and 5 keep the rules out of the model's package. 1, 2
-and 3 read the numbers in Collect, with the news, which 4 alone moves
-out, against the user's rule of one chain he starts. From 2: the series
-travels with the item, since the judge needs the history
-the finding is about. From 4: unused data stories are offered again,
-but in the briefs, where every story is, not in a file of their own.
-From 5: the rules are a pure function, apart from the fetching.
+copies it. 1 and 3 keep the rules out of the model's package, and 5
+has none. 1, 2, 3 and 5 read the numbers in Collect, with the news,
+which 4 alone moves out, against the user's rule of one chain he
+starts. From 2: the series travels with the item, since the judge
+needs the history the finding is about. From 4: unused data stories
+are offered again, but in the briefs, where every story is, not in a
+file of their own. From 5: the judge decides what is a story, so Go's
+rules only say what stands out, as a pure function apart from the
+fetching, which a table test feeds made-up series.
 
-Dropped: 2's item a day, 3's file of history, 4's run and backlog file.
+Dropped: 2's item a day, 3's file of history, 4's run and backlog file,
+5's series judged every collection with no rules.
 
 ## The decision
 
@@ -187,15 +198,17 @@ internal/store                 KindData, Item.Series
   value a day. Its ID is the series, the rule and the day, so the same finding is
   one item, and one series is one story, since its items share a page.
 - The model never writes a number. It judges and words what Go found.
-- The judge reads a finding with its series, one value a week up to
-  the finding's day, and is asked, in the user's turn of a story with a
+- The judge, and only the judge, reads the newest finding of a story
+  with its series, one value a week up to the finding's day, and is
+  asked, in the user's turn of a story with a
   finding only, whether it is a turn in Ethereum's own history, a first,
   a record that ends a long trend or a change the day's news explains,
   or the usual drift, which is a 1. A story without one reads as it did,
   so `judgeVersion` stays and no story is judged again for this.
 - A finding no brief ran, that the user did not reject and that covers
   no story that ran, is offered again by the collection in the next
-  brief, in at most 7 briefs, `stories.Recent`, the first one counted.
+  brief, in at most 7 briefs, `collect.Carried`, as many as
+  `stories.Recent`, the first one counted.
   It is grouped and judged again with that day's news. It leaves when a
   brief runs it, when it is rejected, or after the seventh. The log's
   line of a collection says how many came back, `carried`.
@@ -203,12 +216,20 @@ internal/store                 KindData, Item.Series
   mark, tab or chart of its own, as the user asked.
 - A series finds nothing most days and is well all the same. Its kind
   is quiet, `collect.Kind.Quiet`, so a read that worked counts as found
-  for its health and Sources never lists it as Empty. Its life still
-  goes by its yield, like every source: a series in no brief for 40
-  briefs goes back on probation.
+  for its health and Sources never lists it as Empty. It does not age
+  by its yield either: its rules are made to say something about once
+  a month, so a series in no brief for 40 briefs is well, and stays
+  active until the user pauses or removes it.
 - The starting sources of the data kind are added once, like the
   spec's free sources, so the first Collect after this change reads
   them. A source the user removed does not come back.
+- A value dated after the day it is read fails the source, since one
+  would stretch the series to its day and silence it.
+- A finding offered in several briefs is one item on Sources.
+- An older build of the app reads a brief with findings and drops
+  their series when it writes the brief again. A finding without its
+  series is no longer offered again, and the judge reads it without
+  its year. Nothing breaks, and the next finding has its series.
 - rwa.xyz waits for a key. Its site is not scraped.
 
 ## What follows

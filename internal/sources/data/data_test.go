@@ -96,8 +96,11 @@ func (t to) RoundTrip(r *http.Request) (*http.Response, error) {
 func (a *apis) reader() Reader {
 	c := sources.Client()
 	c.Transport = to{a.Server}
-	return Reader{Client: c}
+	return Reader{Client: c, Now: func() time.Time { return recordedAt }}
 }
+
+// recordedAt is when the answers in testdata were recorded.
+var recordedAt = time.Date(2026, 12, 12, 21, 0, 0, 0, time.UTC)
 
 // The brief the recorded answers are read for: its window began at noon on
 // 8 December 2026, so a finding about a day from 5 December on is its own.
@@ -203,6 +206,19 @@ func TestAnAnswerThatIsNoSeriesFailsTheSource(t *testing.T) {
 	res, err := Reader{Client: c}.Read(context.Background(), sources.Request{Source: src, Since: since})
 	if err == nil || !strings.Contains(err.Error(), known[0].Name) || res.Cursor != "old" {
 		t.Errorf("got %+v, %v", res, err)
+	}
+}
+
+// A value dated after today is a broken answer, which fails the source,
+// rather than one that stretches the series to its day and silences it.
+func TestAValueDatedAfterTodayFailsTheSource(t *testing.T) {
+	a := serve(t)
+	r := a.reader()
+	r.Now = func() time.Time { return recordedAt.AddDate(0, 0, -3) }
+	src := store.Source{Kind: store.KindData, Address: known[0].Address, Cursor: "old"}
+	res, err := r.Read(context.Background(), sources.Request{Source: src, Since: since})
+	if err == nil || !strings.Contains(err.Error(), "after today") || res.Cursor != "old" || len(res.Items) != 0 {
+		t.Errorf("a series read three days before its last value gave %+v, %v", res, err)
 	}
 }
 

@@ -43,6 +43,7 @@ func TestASourceLivesByItsYield(t *testing.T) {
 		{"active, in a brief before 30 days of briefs and a holiday", Source{State: Active, Since: now.Add(-200 * day)}, now.Add(-90 * day), holiday, Active, false},
 		{"active 39 briefs, never in one", Source{State: Active, Since: now.Add(-39*day - time.Hour)}, time.Time{}, every, Active, false},
 		{"active from before Since was kept, added 41 days ago", Source{State: Active, Added: now.Add(-41 * day)}, time.Time{}, every, Probation, true},
+		{"a quiet kind, active 41 briefs, never in one", Source{State: Active, Kind: KindData, Added: now.Add(-41 * day)}, time.Time{}, every, Active, false},
 		{"suggested long ago", Source{State: Suggested, Since: now.Add(-300 * day)}, time.Time{}, every, Suggested, false},
 		{"paused long ago", Source{State: Paused, Since: now.Add(-300 * day)}, time.Time{}, every, Paused, false},
 		{"retired long ago", Source{State: Retired, Since: now.Add(-300 * day)}, time.Time{}, every, Retired, false},
@@ -57,7 +58,7 @@ func TestASourceLivesByItsYield(t *testing.T) {
 			if !c.last.IsZero() {
 				counts[7] = SourceCount{InBriefs: 1, Last: c.last}
 			}
-			moved := d.Age(now, counts, c.sent)
+			moved := d.Age(now, counts, c.sent, func(k SourceKind) bool { return k == KindData })
 			if src.State != c.want {
 				t.Fatalf("state %s, want %s", src.State, c.want)
 			}
@@ -305,7 +306,7 @@ func TestAgeLetsTheLatestPostOfASourceTakenInGo(t *testing.T) {
 		{ID: 1, State: Suggested, Newest: post},
 		{ID: 2, State: Probation, Since: now, Newest: post},
 	}}
-	d.Age(now, nil, nil)
+	d.Age(now, nil, nil, nil)
 	if d.Sources[0].Newest == nil || d.Sources[1].Newest != nil {
 		t.Errorf("after Age the suggestion's post is %v and the added source's %v, want kept and gone", d.Sources[0].Newest, d.Sources[1].Newest)
 	}
