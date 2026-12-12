@@ -145,8 +145,8 @@
     blurb_words: "Blurb words",
     kit_test_tag: "Test tag in Kit",
     subject: "Subject",
-    masthead: "Name at the top",
-    dateline: "Line under the name",
+    masthead: "Heading at the top",
+    dateline: "Line under the heading",
     footer: "Footer",
   };
   const nameOf = (s: EditorSetting) => names[s.key] ?? s.key;

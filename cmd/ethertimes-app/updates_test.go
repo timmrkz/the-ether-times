@@ -55,6 +55,8 @@ type channelServer struct {
 	fetched map[string]int
 	// newest is a channel's commit still to be built, as the list says it.
 	newest map[string]string
+	// failed is a channel's newest commit whose build ended without one.
+	failed map[string]string
 	// conflict is a pull request the list says no longer merges into main.
 	conflict map[string]bool
 	// merged and closed are the pull requests the list says are not open
@@ -125,7 +127,7 @@ func (cs *channelServer) publish(t *testing.T, builds ...[3]string) {
 			Channel: channel, Name: "#" + channel, Version: version, Commit: "abc1234",
 			URL: cs.srv.URL + path, Size: size, SHA256: hex.EncodeToString(digest),
 			Signature: updates.Sign(cs.key, digest), Published: time.Now(),
-			Newest: cs.newest[channel], Conflict: cs.conflict[channel],
+			Newest: cs.newest[channel], Failed: cs.failed[channel], Conflict: cs.conflict[channel],
 		}
 		entry.Claim = updates.SignClaim(cs.key, entry)
 		l.Channels = append(l.Channels, entry)
@@ -387,6 +389,31 @@ func TestACommitStillToBeBuiltIsSaid(t *testing.T) {
 	c.check()
 	if s := c.State(); s.Building != "" {
 		t.Errorf("still says %q is being built", s.Building)
+	}
+}
+
+// A newest commit whose build failed is said beside the channel
+// followed, so the page does not call the build before it up to date.
+// Updates said Up to date on Tim's Mac while the newest commit of PR 24
+// had no build. Once a build of the channel comes, the list says nothing
+// more, and neither does the page.
+func TestACommitWhoseBuildFailedIsSaid(t *testing.T) {
+	cs := newChannelServer(t)
+	cs.failed = map[string]string{"pr-20": "def5678abcde", "main": "0123456789ab"}
+	cs.publish(t, [3]string{"main", "0.3.0-main.4", "main"}, [3]string{"pr-20", "0.3.0-pr20.9", "twenty"})
+	c, _ := newTestUpdating(t, cs, false)
+	cleanStaged(t, c)
+	c.after = never
+	_ = c.Follow("pr-20")
+	s := waitDone(t, c, "ready", func(s UpdateState) bool { return s.Phase == "ready" })
+	if s.Failed != "def5678abcde" || s.Building != "" || s.Next != "0.3.0-pr20.9" {
+		t.Errorf("%+v", s)
+	}
+	cs.failed = nil
+	cs.publish(t, [3]string{"main", "0.3.0-main.4", "main"}, [3]string{"pr-20", "0.3.0-pr20.9", "twenty"})
+	c.check()
+	if s := c.State(); s.Failed != "" {
+		t.Errorf("still says the build of %q failed", s.Failed)
 	}
 }
 

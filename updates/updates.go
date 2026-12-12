@@ -128,6 +128,12 @@ type Build struct {
 	// it as current. Empty when the build is the newest. It is not signed,
 	// like everything else in the entry but the zip.
 	Newest string `json:"newest,omitempty"`
+	// Failed is the channel's newest commit when its build ended without
+	// one: it failed, was cancelled or was not published. The build here
+	// is still the newest there is, but the app says the newest commit's
+	// build failed rather than that it is up to date. Empty when there is
+	// none, and when Newest is set. Not signed either.
+	Failed string `json:"failed,omitempty"`
 	// Conflict is true when the channel is a pull request that no longer
 	// merges into main. Its build is of the branch as it is, so it can
 	// still be installed and tried, and the app says so beside its name.
@@ -274,9 +280,21 @@ func isSignature(text string) bool {
 // it, or empty. A newest commit that is not a commit is no news, and so is
 // one that is the build's own commit, written longer or shorter: the build
 // is what the list says, and only what is said about it is dropped.
-func (b Build) Behind() string {
-	n := b.Newest
-	if !commitPattern.MatchString(n) || strings.HasPrefix(n, b.Commit) || strings.HasPrefix(b.Commit, n) {
+func (b Build) Behind() string { return b.another(b.Newest) }
+
+// FailedCommit is the channel's newest commit whose build ended without
+// one, by the same rules as Behind, and empty while a newer commit is
+// still being built, which is the newer news.
+func (b Build) FailedCommit() string {
+	if b.Failed == "" || b.Behind() != "" {
+		return ""
+	}
+	return b.another(b.Failed)
+}
+
+// another is n when it is a commit and not the build's own.
+func (b Build) another(n string) string {
+	if n == "" || !commitPattern.MatchString(n) || strings.HasPrefix(n, b.Commit) || strings.HasPrefix(b.Commit, n) {
 		return ""
 	}
 	return n
@@ -300,7 +318,7 @@ func Parse(data []byte) (List, error) {
 		if b.Check() != nil {
 			continue
 		}
-		b.Newest = b.Behind()
+		b.Newest, b.Failed = b.Behind(), b.FailedCommit()
 		if i, ok := seen[b.Channel]; ok {
 			if b.Published.After(out.Channels[i].Published) {
 				out.Channels[i] = b

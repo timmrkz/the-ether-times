@@ -37,7 +37,10 @@
 #
 # 1. announce, the moment a build starts, writes the channel list again,
 #    so the Updates page says for the whole of the build that the build it
-#    offers is not the newest.
+#    offers is not the newest. A build run again starts no requested, so
+#    announce also runs when a later attempt starts on a runner. Without it
+#    the list said a failed build was the commit's last word for the whole
+#    of its re-run, and the page said Up to date.
 # 2. plan, on Linux, asks whether there is anything to publish, so a run
 #    that publishes nothing takes no Mac.
 # 3. publish, on a Mac, per channel, one after another and never stopped
@@ -67,14 +70,20 @@ on:
   # zizmor: ignore[dangerous-triggers] on purpose, see the head of this file, every job checks head_repository
   workflow_run:
     workflows: ["Builds to update to"]
-    types: [requested, completed]
+    # in_progress for a build run again, which GitHub starts with no
+    # requested, see announce.
+    types: [requested, in_progress, completed]
 
 permissions: {}
 
 jobs:
   announce:
+    # A first attempt is announced when it is requested. Every attempt
+    # after it is announced when it starts, since GitHub requests none,
+    # and the first attempt's start is left alone, already announced.
     if: >-
-      github.event.action == 'requested' &&
+      (github.event.action == 'requested' ||
+      (github.event.action == 'in_progress' && github.event.workflow_run.run_attempt > 1)) &&
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 20

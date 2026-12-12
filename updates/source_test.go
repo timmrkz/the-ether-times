@@ -406,6 +406,45 @@ func TestChecksAtOnceWhileTheCopiesAreReplaced(t *testing.T) {
 	}
 }
 
+// The list says the build of a commit failed, and the channel's own
+// entry, newer than the list, is that very build: its publish was tried
+// again and got through after the list was written. The page then
+// offers that build and says nothing failed.
+func TestAFailedCommitThatTheEntryIsOfIsNotSaid(t *testing.T) {
+	t.Parallel()
+	key := testKey(t)
+	r, srv := serveRelease(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	listed := build(t, key, "pr-367", "0.3.0-pr367.5ae00f1", "https://example.com/old.zip", appZip(t, "old"))
+	listed.Published, listed.Failed = now.Add(-time.Hour), "abc4de25c523"
+	list, err := json.Marshal(List{Channels: []Build{listed}, Written: now.Add(-2 * time.Minute)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.set("/channels-a.json", list)
+	entry := build(t, key, "pr-367", "0.3.0-pr367.abc4de2", "https://example.com/new.zip", appZip(t, "new"))
+	entry.Commit, entry.Published = "abc4de25c523", now.Add(-time.Minute)
+	entry.Claim = SignClaim(key, entry)
+	data, err := json.Marshal(entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.set("/channel-pr-367.json", data)
+
+	var seen []Build
+	src := copiesOf(srv)
+	src.Entries = srv.URL + "/"
+	src.Key = key.Public().(ed25519.PublicKey)
+	src.Picked = func() string { return "pr-367" }
+	src.Seen = func(l List) { seen = l.Channels }
+	if _, err := src.Check(context.Background(), updater.CheckRequest{CurrentVersion: "0.3.0-pr412.174466c"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := (List{Channels: seen}).Find("pr-367"); got.Version != entry.Version || got.Failed != "" {
+		t.Errorf("the page was shown %+v, not the entry's build with nothing failed", got)
+	}
+}
+
 // Tim picked a pull request two minutes after its newest build
 // was published, while the list, written from every entry in a queue all
 // builds share, still named the build before. That one was in the cache,

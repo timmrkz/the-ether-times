@@ -652,6 +652,9 @@ export interface UpdateState {
   // The newest commit of the channel followed when its build has not come
   // yet, empty when the build is the newest.
   building: string;
+  // The newest commit of the channel followed when its build ended
+  // without one, empty when there is none and while a commit is built.
+  failed: string;
   phase: "" | "checking" | "current" | "gone" | "downloading" | "ready" | "failed" | "unstarted";
   next: string;
   nextName: string;

@@ -237,10 +237,15 @@ Brief, Undecided and Rejected, as Sources already shows its lists.
   `main`, or else the original over what was said of it, a release or
   an issue first, then a forum topic, then an article, then a post,
   the earliest on a tie, `brief.Main`.
-- The email's subject, its name at the top and the line under it are
-  settings, beside the footer, with `{number}`, `{date}`, `{day}` and
-  `{headline}` filled in, `brief.Title`. The line under the name may
-  be empty, the subject and the name may not.
+- The email's subject, its heading at the top and the line under it are
+  settings, beside the footer, with `{number}`, `{date}`, `{day}`,
+  `{weekday}`, `{minutes}` and `{headline}` filled in, `brief.Title`.
+  The heading and the line under it may be empty, the subject may not.
+  Since 11 December 2026 the subject is the day's brief by default,
+  Friday's brief · No. 12 · 11 December, with no heading and no line under it,
+  since the sender already names the newsletter, see `brief.Email`. No
+  banner either: Gmail cannot swap a picture between a light and a dark
+  theme, so one would look wrong for some readers.
 - The search looks in what a story says, its headline, its items'
   titles, authors and sources, and its draft, `Row.Find`, made by the
   Go side so the window keeps no second copy of the items.
