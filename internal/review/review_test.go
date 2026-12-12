@@ -863,6 +863,81 @@ func TestARepeatSaysWhatItRepeats(t *testing.T) {
 	if want := []string{"Ran as “Aztec ships a skill” on 9 December"}; !slices.Equal(says, want) {
 		t.Errorf("the repeat says %q, want %q", says, want)
 	}
+	// The pane says it once, in its status line, and reads no other
+	// brief for its checks.
+	pane, err := r.Story(b.ID, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(pane.Status+fmt.Sprint(pane.Checks), "Ran as"); n != 1 {
+		t.Errorf("the pane says Ran as %d times: %q %v", n, pane.Status, pane.Checks)
+	}
+}
+
+// BenchmarkPreviewWithARepeat times the preview and a story's pane of a
+// brief of 150 stories that keeps one a brief of 150 ran, the size of a
+// day's brief with its left out, so naming the repeat is timed against
+// the rest of the work.
+func BenchmarkPreviewWithARepeat(bm *testing.B) {
+	yesterday := now.Add(-24 * time.Hour)
+	at := yesterday
+	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return at })
+	if err != nil {
+		bm.Fatal(err)
+	}
+	day := func(b *store.Brief, when time.Time, covers string) {
+		for i := range 150 {
+			id := fmt.Sprint("s", i)
+			b.Items = append(b.Items, store.Item{ID: id, URL: "https://a.example/" + id, Title: "An item about " + id, Text: strings.Repeat("words of the item ", 40), At: when})
+			st := store.Story{ID: id, Items: []string{id}, Headline: "A story " + id, Judged: "j", Score: 3, Default: store.DefaultLeftOut,
+				Drafts: []store.Draft{{Headline: "Headline " + id, Blurb: strings.Repeat("a blurb word ", 30)}}}
+			if i < 8 {
+				st.State = store.StateAccept
+				b.Order = append(b.Order, id)
+			}
+			if i == 0 && covers != "" {
+				st.Covered, st.Covers = true, covers
+			}
+			b.Stories = append(b.Stories, st)
+		}
+	}
+	old, err := st.OpenBrief(yesterday)
+	if err != nil {
+		bm.Fatal(err)
+	}
+	if err := st.UpdateBrief(old.ID, func(b *store.Brief) error {
+		day(b, yesterday, "")
+		b.SendAt, b.Step = yesterday, store.StepSent
+		return nil
+	}); err != nil {
+		bm.Fatal(err)
+	}
+	at = now
+	b, err := st.OpenBrief(now)
+	if err != nil {
+		bm.Fatal(err)
+	}
+	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
+		day(b, now, old.ID+"/s0")
+		return nil
+	}); err != nil {
+		bm.Fatal(err)
+	}
+	r := &Review{Store: st}
+	bm.Run("Preview", func(bm *testing.B) {
+		for bm.Loop() {
+			if _, err := r.Preview(b.ID); err != nil {
+				bm.Fatal(err)
+			}
+		}
+	})
+	bm.Run("Story", func(bm *testing.B) {
+		for bm.Loop() {
+			if _, err := r.Story(b.ID, "s1"); err != nil {
+				bm.Fatal(err)
+			}
+		}
+	})
 }
 
 // Today and the preview say the reading time against the cap the brief

@@ -230,18 +230,22 @@ try {
       () =>
         new Promise((done) => {
           const split = document.querySelector(".today .bar .split");
+          const main = [...split.querySelectorAll(":scope > button")].find((b) => b.textContent.trim() === "Send a test");
+          const rest = [getComputedStyle(main).color, getComputedStyle(main).backgroundColor].join();
           const seen = new MutationObserver(() => {
             const frame = split.querySelector(".rule-frame");
             if (!frame) return;
             seen.disconnect();
             const [a, b] = [frame.getBoundingClientRect(), split.getBoundingClientRect()];
-            done(Math.abs(a.left - b.left) <= 1 && Math.abs(a.right - b.right) <= 1 && Math.abs(a.bottom - b.bottom) <= 1);
+            // and the half the work runs from stands at rest, not greyed.
+            const busy = [getComputedStyle(main).color, getComputedStyle(main).backgroundColor].join();
+            done(Math.abs(a.left - b.left) <= 1 && Math.abs(a.right - b.right) <= 1 && Math.abs(a.bottom - b.bottom) <= 1 && busy === rest);
           });
           seen.observe(split, { childList: true, subtree: true });
-          [...split.querySelectorAll(":scope > button")].find((b) => b.textContent.trim() === "Send a test").click();
+          main.click();
         }),
     ),
-    "the rule of a test does not run along both halves of the split button",
+    "the rule of a test does not run along both halves of the split button, or the button greys while it runs",
   );
   await until(() => document.querySelector(".pane .status")?.textContent.includes("Test sent at"));
   await until(() => /^Test sent at \d\d:\d\d$/.test(document.querySelector(".today .bar .went")?.textContent.trim() ?? ""));

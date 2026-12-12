@@ -79,8 +79,8 @@ const buttons: [string, string][] = [
   ["button.primary", "button.primary:hover:not(:disabled)"],
   ["button.danger", "button"],
   ["button.danger:hover:not(:disabled)", "button.danger:hover:not(:disabled)"],
-  ["button:disabled:not(:has(> .rule-frame)):not(:has(~ .rule-frame))", "button"],
-  ["button.primary:disabled:not(:has(> .rule-frame)):not(:has(~ .rule-frame))", "button.primary:disabled:not(:has(> .rule-frame)):not(:has(~ .rule-frame))"],
+  ["button:disabled:not(:has(> .rule-frame)):not(.split > :has(~ .rule-frame))", "button"],
+  ["button.primary:disabled:not(:has(> .rule-frame)):not(.split > :has(~ .rule-frame))", "button.primary:disabled:not(:has(> .rule-frame)):not(.split > :has(~ .rule-frame))"],
   [
     "button:not(.quiet, .link, .item, .mark, .danger):active:not(:disabled)",
     "button:not(.quiet, .link, .item, .mark, .danger):active:not(:disabled)",

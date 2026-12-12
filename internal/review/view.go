@@ -301,7 +301,7 @@ func (r *Review) Story(brief, id string) (Story, error) {
 	names := r.sourceNames()
 	out := Story{Row: rowOf(&b, *s, simulations(&b), names), Why: s.Why, Note: s.Note, Items: []Item{}, Cards: Cards(s), Checks: []thebrief.Finding{}}
 	if s.Covered {
-		if ran := r.ranAs(s.Covers); ran != "" {
+		if ran := r.ranAs(s.Covers, nil); ran != "" {
 			out.Status += " · " + ran
 		}
 	}
@@ -427,6 +427,7 @@ func (r *Review) Preview(brief string) (Preview, error) {
 			Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
 			Findings: []thebrief.Finding{}, SendAt: is.Day, Step: b.Step, Link: b.Link}, nil
 	}
+	r.nameRepeats(&b, found)
 	html := thebrief.Email(out)
 	// Sent now, the email carries today's date, which is not the send
 	// day's after a collection past the send time: Send now holds to
@@ -459,37 +460,50 @@ func (r *Review) checked(b *store.Brief) (thebrief.Brief, thebrief.Issue, []theb
 	r.Store.Read(func(d *store.Data) {
 		bounds = thebrief.Bounds{Least: d.Int(stories.StoryCountMin), Most: d.Int(stories.StoryCountMax)}
 	})
-	found := thebrief.Findings(b, out, bounds)
-	// A repeat says which story of which brief it repeats, the way the
-	// story's pane does, since "A repeat" alone in the box Publish asks
-	// in named nothing to look at, Tim found on 12 December 2026.
+	return out, is, thebrief.Findings(b, out, bounds), nil
+}
+
+// nameRepeats says in each repeat of found which story of which brief
+// it repeats, the way the story's pane does, for the box Publish asks
+// in: "A repeat" alone named nothing to look at, Tim found on 12
+// December 2026. Only the preview does it, so a story's pane reads no
+// other brief for its checks, and each brief it names is read once.
+func (r *Review) nameRepeats(b *store.Brief, found []thebrief.Finding) {
+	covers := map[string]string{}
+	for _, s := range b.Stories {
+		covers[s.ID] = s.Covers
+	}
+	read := map[string]*store.Brief{}
 	for i, f := range found {
 		if f.Kind != thebrief.CheckRepeat {
 			continue
 		}
-		for _, s := range b.Stories {
-			if s.ID != f.Story {
-				continue
-			}
-			if ran := r.ranAs(s.Covers); ran != "" {
-				found[i].Says = ran
-			}
+		if ran := r.ranAs(covers[f.Story], read); ran != "" {
+			found[i].Says = ran
 		}
 	}
-	return out, is, found, nil
 }
 
 // ranAs says how the story covers, a brief/story, went out, for the
 // pane's status line and the check of a repeat, so a story the judge
 // took for news a brief ran is seen to be that news, or not: "" when
-// that brief is gone.
-func (r *Review) ranAs(covers string) string {
+// that brief is gone. read keeps the briefs read so far, nil for none.
+func (r *Review) ranAs(covers string, read map[string]*store.Brief) string {
 	from, id, ok := strings.Cut(covers, "/")
 	if !ok {
 		return ""
 	}
-	b, err := r.Store.Brief(from)
-	if err != nil {
+	b, ok := read[from]
+	if !ok {
+		got, err := r.Store.Brief(from)
+		if err == nil {
+			b = &got
+		}
+		if read != nil {
+			read[from] = b
+		}
+	}
+	if b == nil {
 		return ""
 	}
 	for i := range b.Stories {
