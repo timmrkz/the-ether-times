@@ -91,12 +91,13 @@ func TestAHandEditSurvivesARedraft(t *testing.T) {
 	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
 	st := openStore(t, now)
 	id := withItems(t, st, now, item("a", "https://a.example/1", "Picked", ""))
-	var asked string
+	var asked, wanted string
 	m := &model{
 		judge: func(string) string { return judgement("protocol", 4, false) },
 		picks: func(string, []string) []string { return []string{"Picked"} },
 		drafts: func(a Ask) string {
 			asked = a.User
+			wanted = a.Schema
 			return draftsOf(4, "Fork date set", aBlurb)
 		},
 	}
@@ -117,12 +118,18 @@ func TestAHandEditSurvivesARedraft(t *testing.T) {
 	if err != nil || round != 1 {
 		t.Fatalf("round %d, err %v", round, err)
 	}
-	if !strings.Contains(asked, "Tim asks for new drafts: shorter") || !strings.Contains(asked, "Tim's own: My words") {
+	if !strings.Contains(asked, "Tim asks for new drafts: shorter") || !strings.Contains(asked, "Tim's own: My words") || !strings.Contains(asked, "Write the new drafts the way he wrote his") {
 		t.Errorf("the redraft did not read Tim's words and his own draft:\n%s", asked)
 	}
 	b, _ = st.Brief(id)
 	s := b.Stories[0]
-	if len(s.Drafts) != 8 || s.Drafts[4].Round != 1 || s.Drafts[4].Asked != "shorter" {
+	// Tim's card stays, so the round has one draft fewer than Settings'
+	// four, and the story four cards, not five, report of 12 December
+	// 2026.
+	if !strings.Contains(wanted, `"minItems":3,"maxItems":3`) {
+		t.Errorf("the redraft beside Tim's own card did not ask for three drafts: %s", wanted)
+	}
+	if len(s.Drafts) != 7 || s.Drafts[4].Round != 1 || s.Drafts[6].Round != 1 || s.Drafts[4].Asked != "shorter" {
 		t.Errorf("drafts %+v", s.Drafts)
 	}
 	if s.HandEdit == nil || *s.HandEdit != mine || !s.Mine || s.Picked != 2 || s.Round != 0 {
@@ -175,6 +182,44 @@ func TestARoundHasAsManyDraftsAsAsked(t *testing.T) {
 	}
 }
 
+// A round the model keeps missing the words of still has as many drafts
+// as Settings asks: after draftAsks asks the places left take the blurbs
+// closest to the words, the nearest first, as Tim chose on 12 December
+// 2026, when stories showed two or three cards of four. A blurb more
+// than a fifth off never stands in, so half the words never shows.
+func TestARoundIsFilledWithTheClosestBlurbs(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	st := openStore(t, now)
+	id := withItems(t, st, now, item("a", "https://a.example/1", "Picked", ""))
+	calls := 0
+	m := &model{
+		judge: func(string) string { return judgement("protocol", 4, false) },
+		picks: func(string, []string) []string { return []string{"Picked"} },
+		drafts: func(Ask) string {
+			calls++
+			if calls == 1 {
+				return `{"drafts":[{"headline":"In band","blurb":"` + aBlurb + `"},{"headline":"Far short","blurb":"` + blurbOf(31) + `"},` +
+					`{"headline":"Half","blurb":"` + blurbOf(20) + `"},{"headline":"Near short","blurb":"` + blurbOf(34) + `"}]}`
+			}
+			return fmt.Sprintf(`{"drafts":[{"headline":"Long %d","blurb":"%s"}]}`, calls, blurbOf(47))
+		},
+	}
+	e := &Editor{Store: st, Model: m.ask}
+	r, err := e.Run(context.Background(), nil)
+	if err != nil || r.Drafted != 1 || r.Drafts != 4 {
+		t.Fatalf("result %+v, err %v", r, err)
+	}
+	b, _ := st.Brief(id)
+	var got []string
+	for _, d := range b.Stories[0].Drafts {
+		got = append(got, d.Headline)
+	}
+	if strings.Join(got, "|") != "In band|Near short|Long 2|Long 3" || calls != draftAsks {
+		t.Errorf("drafts %v after %d asks, want the one in the band, then 34, 47 and 47 words of 40", got, calls)
+	}
+}
+
 // A draft that breaks Tim's rules is left out, and an answer with none
 // left does not fit. A blurb lands within a tenth of Settings' words, 36
 // to 44 of 40: half of them is as wrong as too many, as Tim found on 11
@@ -197,7 +242,11 @@ func TestParseDraftsKeepsTheRules(t *testing.T) {
 		{"more after it", draftsOf(1, "A", aBlurb) + "{}", 0, nil},
 		{"another field", `{"drafts":[{"headline":"Fork","blurb":"` + aBlurb + `","x":1}]}`, 0, nil},
 	} {
-		got, off, err := ParseDrafts(c.answer, 40)
+		got, near, err := ParseDrafts(c.answer, 40)
+		var off []int
+		for _, d := range near {
+			off = append(off, wordsIn(d.Blurb))
+		}
 		if len(got) != c.want || (c.want == 0) != (err != nil) || fmt.Sprint(off) != fmt.Sprint(c.off) {
 			t.Errorf("%s: %d drafts, off %v, err %v, want %d, off %v", c.name, len(got), off, err, c.want, c.off)
 		}
@@ -398,10 +447,10 @@ func FuzzParseDrafts(f *testing.F) {
 	f.Add(`{"drafts":[{"headline":"\u202eA","blurb":"` + strings.Repeat("x", 300) + `"}]}`)
 	f.Add(`{"drafts":null}`)
 	f.Fuzz(func(t *testing.T, answer string) {
-		ds, off, err := ParseDrafts(answer, 40)
-		for _, n := range off {
-			if n >= 36 && n <= 44 {
-				t.Errorf("a blurb of %d words was left out for its length", n)
+		ds, near, err := ParseDrafts(answer, 40)
+		for _, d := range near {
+			if n := wordsIn(d.Blurb); (n >= 36 && n <= 44) || hyped(d.Headline+" "+d.Blurb) || strings.ContainsAny(d.Headline+d.Blurb, "\n\r\t") {
+				t.Errorf("a draft left out for its length alone breaks another rule or keeps it: %+v", d)
 			}
 		}
 		if err != nil {

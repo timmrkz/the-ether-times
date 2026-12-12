@@ -705,7 +705,10 @@ func (s *Story) Chosen() (Draft, bool) {
 }
 
 // Shown is the drafts of s its pane shows as cards: those of Round, by
-// their place in Drafts.
+// their place in Drafts, and the draft Tim typed his own wording into,
+// EditOf, from whichever round it came. A redraft leaves his card where
+// it stood, at its place in its own round, and writes only the others,
+// as he asked on 12 December 2026, see stories.Redraft.
 func (s *Story) Shown() []int {
 	var out []int
 	for i, d := range s.Drafts {
@@ -713,5 +716,18 @@ func (s *Story) Shown() []int {
 			out = append(out, i)
 		}
 	}
-	return out
+	if s.HandEdit == nil || s.EditOf == nil {
+		return out
+	}
+	of := *s.EditOf
+	if of < 0 || of >= len(s.Drafts) || slices.Contains(out, of) {
+		return out
+	}
+	at := 0
+	for _, d := range s.Drafts[:of] {
+		if d.Round == s.Drafts[of].Round {
+			at++
+		}
+	}
+	return slices.Insert(out, min(at, len(out)), of)
 }

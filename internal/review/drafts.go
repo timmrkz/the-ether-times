@@ -30,8 +30,11 @@ func (r *Review) Pick(brief, id string, n int) error {
 		case n < 0 || n >= len(s.Drafts):
 			return mark{}, mark{}, fmt.Errorf("the story has no draft %d", n)
 		default:
+			// A draft on a card the story shows keeps the round, the
+			// Original of Tim's card from a round before among them.
+			shown := slices.Contains(s.Shown(), n)
 			s.Picked, s.Mine = n, false
-			if s.Drafts[n].Round != s.Round {
+			if !shown && s.Drafts[n].Round != s.Round {
 				before.Round = ptr(s.Round)
 				s.Round = s.Drafts[n].Round
 			}
@@ -76,7 +79,8 @@ func (r *Review) Next(brief, id string) error {
 // asked, and picks its first draft: his act, which Z takes back to the
 // round and the draft before. It goes in unless his own wording is in:
 // that stays in the brief until he picks a draft, so a redraft never
-// puts the model's words in place of his.
+// puts the model's words in place of his. His card stays as it was,
+// beside the new round, see Cards.
 func (r *Review) Redrafted(brief, id string, round int, asked string) error {
 	// The line says what Tim asked, so the log keeps the instruction with
 	// the redraft, see the spec's Redraft.
@@ -224,8 +228,9 @@ type Card struct {
 // Cards is the drafts the story's pane shows, the round shown. Tim's own
 // wording stands on the card of the draft he typed into, in its place,
 // as he asked on 11 December 2026, and that card switches back to the
-// model's words while they are picked. His wording from a draft no
-// longer shown, or from before it was kept where it started, stands
+// model's words while they are picked. That card stays where it stood
+// through a redraft, see store.Story.Shown, as he asked on 12 December
+// 2026. His wording from before it was kept where it started stands
 // first on a card of its own.
 func Cards(s *store.Story) []Card {
 	out := []Card{}
