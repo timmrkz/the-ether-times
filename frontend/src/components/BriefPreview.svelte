@@ -27,12 +27,6 @@
   import { toasts } from "../lib/toast.svelte";
   import Icon from "./Icon.svelte";
   import ReadingTime from "./ReadingTime.svelte";
-  // The app's own faces, carried into the frame, which reaches no file of
-  // the app: without them the email fell back to Georgia and the
-  // system's face, and its headlines looked smaller than the rows', Tim
-  // saw, 12 December 2026. Only the ones the email uses.
-  import caslon from "@fontsource/libre-caslon-text/files/libre-caslon-text-latin-700-normal.woff2?inline";
-  import inter from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?inline";
 
   // Whether the app wears its dark theme, from Settings or the system,
   // see lib/theme.ts, followed as it changes, and the colour of the pane
@@ -146,17 +140,33 @@
   // way it keeps its colours below. Zoom, not a transform, so the
   // frame's text lands on whole pixels and the page scrolls as tall as
   // it is drawn.
-  const faces =
-    `@font-face{font-family:'Libre Caslon Text';font-weight:700;src:url(${caslon}) format('woff2')}` +
-    `@font-face{font-family:Inter;font-weight:100 900;src:url(${inter}) format('woff2')}`;
-  const fit = (paper: string) =>
+  //
+  // The app's own faces are carried into the frame, which reaches no file
+  // of the app: without them the email fell back to Georgia and the
+  // system's face, and its headlines looked smaller than the rows', Tim
+  // saw, 12 December 2026. Only the ones the email uses, read the first
+  // time the preview opens rather than with the app, so the 98 KB of
+  // them is not parsed at every start. The email waits for them, so it
+  // never changes its face under the eye.
+  let faces = $state("");
+  onMount(() => {
+    void Promise.all([
+      import("@fontsource/libre-caslon-text/files/libre-caslon-text-latin-700-normal.woff2?inline"),
+      import("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?inline"),
+    ]).then(([caslon, inter]) => {
+      faces =
+        `@font-face{font-family:'Libre Caslon Text';font-weight:700;src:url(${caslon.default}) format('woff2')}` +
+        `@font-face{font-family:Inter;font-weight:100 900;src:url(${inter.default}) format('woff2')}`;
+    });
+  });
+  const fit = (paper: string, faces: string) =>
     `<style>${faces}html,body{background:${paper}!important}body{margin:0;zoom:0.8}body *{background-color:transparent!important}table[role=presentation]{width:100%!important;max-width:none!important;margin:0!important}</style>`;
   // In the dark theme the email's own colours give way to the app's dark
   // ones, the words light on the dark page, as Mail shows an email in
   // dark mode. What goes out keeps its own.
   const darkStyle = `<style>body *{color:#e6e6e3!important;border-color:#34353a!important}</style>`;
-  const page = (html: string, dark: boolean, paper: string) =>
-    `<!doctype html><html><head><meta charset="utf-8">${policy}${catcher}${fit(paper)}${dark ? darkStyle : ""}</head><body>${html}</body></html>`;
+  const page = (html: string, dark: boolean, paper: string, faces: string) =>
+    `<!doctype html><html><head><meta charset="utf-8">${policy}${catcher}${fit(paper, faces)}${dark ? darkStyle : ""}</head><body>${html}</body></html>`;
 
   const tested = $derived(
     preview.tested ? `Test sent at ${preview.tested.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "",
@@ -191,8 +201,8 @@
       onkeydown={key}
     />
   </label>
-  {#if p}
-    <iframe bind:this={frame} class="email" title="The email" sandbox="allow-scripts" srcdoc={page(p.html, dark, paper)}></iframe>
+  {#if p && faces}
+    <iframe bind:this={frame} class="email" title="The email" sandbox="allow-scripts" srcdoc={page(p.html, dark, paper, faces)}></iframe>
   {/if}
 </div>
 

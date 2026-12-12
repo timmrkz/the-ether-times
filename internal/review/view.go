@@ -46,7 +46,7 @@ func InOrder(b *store.Brief) []string { return thebrief.InOrder(b) }
 // Today is the brief as Today shows it.
 type Today struct {
 	// Brief is the brief's ID, "" while there is none, and Date its day,
-	// as the title bar says it, see store.Brief's Day.
+	// as the head of Today says it, see store.Brief's Day.
 	Brief string `json:"brief"`
 	Date  string `json:"date"`
 	// The groups of the list, each in the order it shows them.
@@ -74,13 +74,13 @@ type Today struct {
 	// SentAt is when it went out, or goes out when it is scheduled.
 	SentAt time.Time `json:"sent_at,omitzero"`
 	// Prev and Next are the briefs before and after this one, "" at
-	// either end, which the arrows beside the date in the title bar go
+	// either end, which the arrows beside the date go
 	// to. Earlier says this is not the newest brief: Today shows it read
 	// only, like one that went out, and acts on none of it.
 	Prev    string `json:"prev"`
 	Next    string `json:"next"`
 	Earlier bool   `json:"earlier"`
-	// View counts the briefs chosen in the title bar, so the window
+	// View counts the briefs chosen by the arrows or the calendar, so the window
 	// drops a Today told before the latest choice. The app sets it.
 	View int `json:"view"`
 }

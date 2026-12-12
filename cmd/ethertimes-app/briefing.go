@@ -277,8 +277,8 @@ func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 	})
 }
 
-// Days is every brief there is, the oldest first, as the calendar in
-// the title bar offers them, at once. A brief still on its way is read
+// Days is every brief there is, the oldest first, as the calendar by
+// the date offers them, at once. A brief still on its way is read
 // from Kit after, and Today is told again when one of them changed, so
 // the calendar never waits on Kit.
 func (s *EtherTimes) Days() ([]review.Day, error) {

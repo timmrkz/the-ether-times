@@ -2,8 +2,8 @@ package review
 
 import "slices"
 
-// Day is one brief as the calendar in the title bar offers it: its ID,
-// its day as the title bar says it, see store.Brief's Day, and how far
+// Day is one brief as the calendar by the date offers it: its ID,
+// its day as the head of Today says it, see store.Brief's Day, and how far
 // publishing got. The arrows beside the date step through the same
 // briefs, see Today's Prev and Next. Tim asked for them in place of the
 // Briefs page, 11 December 2026.

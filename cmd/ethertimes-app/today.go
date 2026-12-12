@@ -80,7 +80,7 @@ func (s *EtherTimes) current() string {
 }
 
 // newest is the newest brief, the one Today shows unless an earlier day
-// was chosen in the title bar, see stories.Shown.
+// was chosen by the arrows or the calendar, see stories.Shown.
 func (s *EtherTimes) newest() string {
 	id, err := stories.Shown(s.store.data)
 	if err != nil {
@@ -90,7 +90,7 @@ func (s *EtherTimes) newest() string {
 }
 
 // viewing is the earlier brief chosen with the arrows or the calendar
-// in the title bar, and the newest brief when it was chosen. A newer
+// beside the date, and the newest brief when it was chosen. A newer
 // brief opened since, by a collection, ends the choice, so Today goes
 // on to the new work by itself.
 type viewing struct {
@@ -101,7 +101,7 @@ type viewing struct {
 	seq int
 }
 
-// shown is the brief Today shows: the one chosen in the title bar, or
+// shown is the brief Today shows: the one chosen by the arrows or the calendar, or
 // the newest, also once it went out. Reads and acts go to it, and the
 // store refuses an act on any but the newest, see store.UpdateOpen.
 func (s *EtherTimes) shown() string {
@@ -134,7 +134,7 @@ func (s *EtherTimes) open() (string, error) {
 }
 
 // ShowBrief shows the brief id on Today, "" or the newest for the
-// newest, as the arrows and the calendar in the title bar ask. The ID is
+// newest, as the arrows and the calendar by the date ask. The ID is
 // checked against the briefs there are, never taken from the window as
 // it is.
 func (s *EtherTimes) ShowBrief(id string) (review.Today, error) {

@@ -13,7 +13,7 @@ describe("the day a brief goes out", () => {
 });
 
 describe("a day of the calendar", () => {
-  it("is said the way the title bar says a date", () => {
+  it("is said the way the head of Today says a date", () => {
     expect(dayOf("2026-12-08")).toBe("8 December 2026");
     expect(dayOf("2026-01-31")).toBe("31 January 2026");
   });

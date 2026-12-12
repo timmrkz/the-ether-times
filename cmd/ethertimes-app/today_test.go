@@ -284,7 +284,7 @@ func TestAModelThatArrivesJudgesWhatWaitedForOne(t *testing.T) {
 	}
 }
 
-// The arrows and the calendar in the title bar show an earlier brief on
+// The arrows and the calendar beside the date show an earlier brief on
 // Today, read only: every act on it is refused and leaves no line in the
 // log, Publish too, and a newer brief opened since ends the choice.
 func TestAnEarlierBriefIsShownAndTakesNoAct(t *testing.T) {

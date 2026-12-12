@@ -467,7 +467,7 @@ func BenchmarkAnActWithALongLog(b *testing.B) {
 
 // The Preview of the open brief and the calendar's list of days, with
 // 60 briefs of 150 stories, 10 of them drafted, 59 sent: what Preview
-// and the calendar in the title bar wait on once the briefs pile up, see
+// and the calendar beside the date wait on once the briefs pile up, see
 // the pull request of batch 3 for the numbers.
 func BenchmarkPreviewAndBriefs(b *testing.B) {
 	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })

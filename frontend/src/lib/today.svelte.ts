@@ -46,7 +46,7 @@ class TodayState {
   }
 
   // readOnly says Today shows a brief that went out, or is on its way,
-  // or an earlier brief chosen in the title bar: it is only read, and
+  // or an earlier brief chosen by the arrows or the calendar: it is only read, and
   // every act below does nothing, see review.Today's Went and Earlier.
   // The Go side refuses them too, since it acts on neither.
   get readOnly(): boolean {
@@ -54,7 +54,7 @@ class TodayState {
   }
 
   // go shows the brief id on Today, "" for the newest, as the arrows and
-  // the calendar in the title bar ask. The field being typed in is let
+  // the calendar by the date ask. The field being typed in is let
   // go of first, and its note or wording saved, as before every act, so
   // what was typed lands in the brief it was typed into. The answer is
   // Today under the new choice, which a Today told before it no longer
@@ -69,7 +69,7 @@ class TodayState {
     }
   }
 
-  // The latest choice of a brief in the title bar Today was told under.
+  // The latest choice of a brief, by the arrows or the calendar, Today was told under.
   private view = 0;
 
   load() {
@@ -83,7 +83,7 @@ class TodayState {
   // take shows Today as the Go side says it is, and the open story with
   // it, since the votes or an act may have changed what its pane says.
   take(t: Today) {
-    // A Today told before the latest choice in the title bar shows the
+    // A Today told before the latest choice by the arrows or the calendar shows the
     // brief chosen before it, and is dropped.
     if ((t.view ?? 0) < this.view) return;
     this.view = t.view ?? 0;

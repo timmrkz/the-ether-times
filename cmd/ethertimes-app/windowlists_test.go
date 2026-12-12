@@ -67,7 +67,7 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	sent = append(sent, s.LinksOpen())
 	s.browsers = chromeWith(t, `"Default":{"name":"Personal"}`)
 	sent = append(sent, s.LinksOpen())
-	// The calendar in the title bar lists every brief.
+	// The calendar beside the date lists every brief.
 	days, err := s.Days()
 	if err != nil {
 		t.Fatal(err)

@@ -514,8 +514,8 @@ func (b *Brief) Out() bool {
 	return b.Link != ""
 }
 
-// Day is the day the brief belongs to, in Berlin, as the title bar and
-// its calendar say it: the day of its latest collection, since the day
+// Day is the day the brief belongs to, in Berlin, as the head of Today
+// and its calendar say it: the day of its latest collection, since the day
 // Tim works on it is the day he looks for, 12 December 2026. A brief takes no collection once it is out, so its day stays,
 // and a newer brief never has an earlier day. The day of the email is
 // another, see brief.SendDay.
