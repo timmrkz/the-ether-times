@@ -13,6 +13,7 @@ import (
 
 	"github.com/spf13/afero"
 
+	thebrief "ethertimes/internal/brief"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -805,5 +806,39 @@ func TestAStoryARecentBriefRanSaysHowItWentOut(t *testing.T) {
 	}
 	if s, _ := r.Story(b.ID, "f"); strings.Contains(s.Status, "Ran as") {
 		t.Errorf("a story no brief ran says %q", s.Status)
+	}
+}
+
+// Today and the preview say the reading time against the cap the brief
+// went out under, and a brief not sent yet against Settings' cap now, so
+// a change in Settings moves only the brief still being made, as Tim
+// asked on 12 December 2026.
+func TestASentBriefKeepsItsCap(t *testing.T) {
+	t.Parallel()
+	r, sent := briefOf(t, drafted("a"))
+	if err := r.Store.UpdateBrief(sent, func(b *store.Brief) error {
+		b.Step, b.SendAt, b.Link = store.StepSent, now, "https://example.kit.com/posts/1"
+		b.Sent = &store.Email{Subject: "The brief", HTML: "<p>a</p>", Cap: 120}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	next, err := r.Store.OpenBrief(now.Add(24 * time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Store.Update(func(d *store.Data) error {
+		return d.SetSetting(thebrief.SecondsSetting, json.RawMessage("240"), now.Add(time.Hour))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := today(t, r, sent).Cap; got != 120 {
+		t.Errorf("Today of the sent brief says the cap %d, want 120", got)
+	}
+	if p, err := r.Preview(sent); err != nil || p.Cap != 120 {
+		t.Errorf("the preview of the sent brief says the cap %d, %v, want 120", p.Cap, err)
+	}
+	if got := today(t, r, next.ID).Cap; got != 240 {
+		t.Errorf("Today of the brief being made says the cap %d, want 240", got)
 	}
 }

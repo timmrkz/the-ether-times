@@ -109,6 +109,28 @@ try {
   for (const h of headlines) expect(html.includes(`text-decoration:none">${h}</a></h3>`), `the headline ${h} is no link`);
   expect(await page.evaluate(() => !document.querySelector(".pane .checks") && !document.querySelector(".pane textarea")), "the preview shows more than the subject and the email");
 
+  say("Reading time, at most, changed in Settings is the cap the head of the preview says back on Today, at once and with no act on a story, both up and down again");
+  const meterSays = (cap) => until((cap) => new RegExp(`^\\d+ s of ${cap} s$`).test(document.querySelector(".pane .head .meter")?.textContent.trim() ?? ""), cap);
+  const capTo = async (cap) => {
+    await page.mouse.move(4, 120);
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.mouse.move(700, 300);
+    const field = page.getByRole("textbox", { name: "Reading time, at most", exact: true }).or(page.getByRole("spinbutton", { name: "Reading time, at most", exact: true }));
+    await field.fill(String(cap));
+    await until((cap) => window.__calls.some((c) => c.name === "SetEditorSetting" && c.args?.[1] === String(cap)), cap);
+    await settled();
+    await page.mouse.move(4, 120);
+    await page.getByRole("button", { name: "Today", exact: true }).click();
+    await page.mouse.move(700, 300);
+  };
+  const beforeCap = await page.evaluate(() => window.__calls.length);
+  await capTo(240);
+  await meterSays(240);
+  await capTo(90);
+  await meterSays(90);
+  const asked = await page.evaluate((from) => window.__calls.slice(from).map((c) => c.name), beforeCap);
+  expect(!asked.some((n) => ["Accept", "TakeIn", "Reject", "Undecide", "Reopen", "Place", "UndoAct", "RedoAct"].includes(n)), `Today asked ${asked.join(", ")} to show the new cap`);
+
   say("The email is a page of the pane, not a box in it: no edge round it, the pane's colour under it, its words starting where the subject's do, and its headlines in the app's face at the size of the rows'");
   const box = await page.evaluate(() => {
     const f = document.querySelector(".pane iframe.email");

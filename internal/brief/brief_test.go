@@ -2,6 +2,7 @@ package brief
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"regexp"
 	"strings"
@@ -348,5 +349,46 @@ func TestTheMainSourceAndTheEmailsParts(t *testing.T) {
 	again := Of(&b, issue())
 	if got := again.Stories()[1].Links; got[0].Name != "Example blog" {
 		t.Errorf("links %+v, want the original when the main item is gone", got)
+	}
+}
+
+// The cap of a brief is Settings' while it has not gone out to every
+// subscriber, and the one it went out under once it has. A brief sent
+// before the cap was kept went out under Settings' cap, or under the
+// default when Settings changed it since.
+func TestTheCapABriefIsHeldTo(t *testing.T) {
+	t.Parallel()
+	sent := day
+	for _, c := range []struct {
+		name    string
+		brief   store.Brief
+		changed time.Time
+		want    int
+	}{
+		{"not sent", store.Brief{}, sent.Add(time.Hour), 240},
+		{"tested only", store.Brief{Step: store.StepDraft}, sent.Add(time.Hour), 240},
+		{"sent with its cap", store.Brief{Step: store.StepSent, SendAt: sent, Sent: &store.Email{Cap: 120}}, sent.Add(time.Hour), 120},
+		{"on its way with its cap", store.Brief{Step: store.StepSending, SendAt: sent, Sent: &store.Email{Cap: 120}}, sent.Add(time.Hour), 120},
+		{"sent before the cap was kept, Settings changed since", store.Brief{Step: store.StepSent, SendAt: sent, Sent: &store.Email{}}, sent.Add(time.Hour), 90},
+		{"sent before the cap was kept, Settings changed before", store.Brief{Step: store.StepSent, SendAt: sent, Sent: &store.Email{}}, sent.Add(-time.Hour), 240},
+	} {
+		st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return sent })
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got int
+		err = st.Update(func(d *store.Data) error {
+			if err := d.SetSetting(SecondsSetting, json.RawMessage("240"), c.changed); err != nil {
+				return err
+			}
+			got = CapOf(d, &c.brief)
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != c.want {
+			t.Errorf("%s: the cap is %d, want %d", c.name, got, c.want)
+		}
 	}
 }

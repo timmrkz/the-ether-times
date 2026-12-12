@@ -2,12 +2,14 @@ package publish
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/spf13/afero"
 
+	"ethertimes/internal/brief"
 	"ethertimes/internal/store"
 )
 
@@ -143,5 +145,49 @@ func TestABriefSentNowIsDatedToday(t *testing.T) {
 	// The brief keeps the email as it went, so Today shows it as sent.
 	if b, _ = st.Brief(b.ID); b.Sent == nil || b.Sent.Subject != kit.sent.Subject || b.Sent.HTML != kit.sent.HTML {
 		t.Errorf("the brief kept %+v of what went out", b.Sent)
+	}
+}
+
+// capTo sets Reading time, at most, in Settings.
+func capTo(t *testing.T, st *store.Store, seconds string, at time.Time) {
+	t.Helper()
+	if err := st.Update(func(d *store.Data) error {
+		return d.SetSetting(brief.SecondsSetting, json.RawMessage(seconds), at)
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Publish keeps the reading time cap the brief went out under, and a
+// test email keeps none, since nobody but Tim reads it. Settings changed
+// later do not change the cap of the brief that went out, as Tim asked on
+// 12 December 2026.
+func TestPublishKeepsTheCapItWentOutUnder(t *testing.T) {
+	t.Parallel()
+	st, b, now := pastSendTime(t)
+	capTo(t, st, "120", now)
+	kit := &oneKit{}
+	p := &Publisher{Store: st, Service: kit}
+	ctx := context.Background()
+	if err := p.Test(ctx, b.ID); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ = st.Brief(b.ID); b.Sent != nil {
+		t.Fatalf("a test kept %+v as what went out", b.Sent)
+	}
+	today, _, err := PostAt(st, &b, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Send(ctx, b.ID, time.Time{}, Version(today)); err != nil {
+		t.Fatal(err)
+	}
+	capTo(t, st, "240", now.Add(time.Hour))
+	if b, _ = st.Brief(b.ID); b.Sent == nil || b.Sent.Cap != 120 {
+		t.Fatalf("the brief kept %+v of what went out, want the cap 120", b.Sent)
+	}
+	is, err := brief.IssueOf(st, &b)
+	if err != nil || is.Cap != 120 {
+		t.Errorf("the brief that went out says the cap %d, %v, want 120", is.Cap, err)
 	}
 }
