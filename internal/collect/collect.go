@@ -88,6 +88,14 @@ type Kind struct {
 	// something stands out in it. A read that worked counts as found for
 	// its health, so it is never Empty for being quiet.
 	Quiet bool
+	// Walks says a source of this kind is a site the reader walks, a few
+	// of its places at a time, by a map of them it keeps between
+	// collections, see store.Map and internal/sources/data.
+	Walks bool
+	// Most is the most new items one read of a source of this kind keeps,
+	// the reader's first, 0 for no limit: a site walked gives the few
+	// that stand out most, not a page of numbers.
+	Most int
 	// Candidate is the source of this kind a link points into, the one
 	// the app suggests for it, "" for none. Nil for a kind whose
 	// Recognise says it.
@@ -266,6 +274,17 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 	// added an hour ago too: the brief covers its window, and an account
 	// added today brings today's news to it.
 	req := sources.Request{Source: src, Since: from}
+	if kind.Walks {
+		m, err := c.Store.Map(src.ID)
+		if err != nil {
+			return read{err: err}
+		}
+		sent, err := c.Store.Sent()
+		if err != nil {
+			return read{err: err}
+		}
+		req.Map, req.Briefs = &m, len(sent)
+	}
 	if kind.Key != "" {
 		key, err := c.Keys.Get(kind.Key)
 		if errors.Is(err, keys.ErrNoKey) {
@@ -321,6 +340,14 @@ func (w *writer) write(ctx context.Context, src store.Source, r read) {
 	var fresh []store.Item
 	if r.err == nil && r.skipped == "" {
 		fresh = w.fresh(src, r)
+	}
+	// A walk's map keeps the places it visited, the ones that failed
+	// too, so the next walk goes elsewhere and Sources says why.
+	if r.res.Map != nil && w.c.Kinds[src.Kind].Walks {
+		if err := w.c.Store.WriteMap(src.ID, *r.res.Map); err != nil {
+			w.failed(err)
+			return
+		}
 	}
 	if len(fresh) > 0 {
 		err := w.c.Store.UpdateBrief(w.brief, func(b *store.Brief) error {
@@ -378,7 +405,11 @@ func (w *writer) write(ctx context.Context, src store.Source, r read) {
 func (w *writer) fresh(src store.Source, r read) []store.Item {
 	var out []store.Item
 	once := map[string]bool{}
+	most := w.c.Kinds[src.Kind].Most
 	for _, it := range r.res.Items {
+		if most > 0 && len(out) == most {
+			break
+		}
 		if it.ID == "" || w.seen[it.ID] || once[it.ID] {
 			continue
 		}

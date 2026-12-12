@@ -175,18 +175,23 @@ func TestTheStartingSourcesAreAddedOnce(t *testing.T) {
 	})
 }
 
-// A folder made before the dashboards' series were among the starting
-// sources gets them, once, and not the first starting sources again,
-// which Tim may have removed for good.
-func TestTheSeriesStartInAFolderMadeBeforeThem(t *testing.T) {
+// A folder made before the dashboards were among the starting sources
+// gets them, once, and not the first starting sources again, which Tim
+// may have removed for good. A dashboard he removed stays removed, and a
+// series an earlier build read, which the reader no longer knows, is
+// removed.
+func TestTheDashboardsStartInAFolderMadeBeforeThem(t *testing.T) {
 	st, err := store.Open(afero.NewMemMapFs(), "/app", time.Now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	at := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	old := "https://api.llama.fi/v2/historicalChainTvl/Ethereum"
 	err = st.Update(func(d *store.Data) error {
 		d.Started = true
-		d.Sources = append(d.Sources, &store.Source{ID: d.NewID(), Kind: store.KindData, Address: data.Starting()[0].Address, State: store.Removed})
+		d.Sources = append(d.Sources,
+			&store.Source{ID: d.NewID(), Kind: store.KindData, Address: data.Starting()[0].Address, State: store.Removed},
+			&store.Source{ID: d.NewID(), Kind: store.KindData, Address: old, State: store.Active})
 		return nil
 	})
 	if err != nil {
@@ -198,10 +203,13 @@ func TestTheSeriesStartInAFolderMadeBeforeThem(t *testing.T) {
 		}
 	}
 	st.Read(func(d *store.Data) {
-		if len(d.Sources) != len(data.Starting()) || d.Sources[0].State != store.Removed {
+		if len(d.Sources) != len(data.Starting())+1 || d.Sources[0].State != store.Removed {
 			t.Fatalf("the sources are %+v", d.Sources)
 		}
-		for _, src := range d.Sources[1:] {
+		if d.Sources[1].Address != old || d.Sources[1].State != store.Removed || d.Sources[1].Was != store.Active {
+			t.Errorf("the old series is %+v", d.Sources[1])
+		}
+		for _, src := range d.Sources[2:] {
 			if src.Kind != store.KindData || src.State != store.Active || !src.Added.Equal(at) {
 				t.Errorf("%+v", src)
 			}

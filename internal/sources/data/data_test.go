@@ -4,10 +4,13 @@ import (
 	"context"
 	"embed"
 	"errors"
+	"fmt"
+	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -23,21 +26,42 @@ import (
 //go:embed testdata
 var testdata embed.FS
 
-// recorded is the file of each series' recorded answer.
+// recorded is the file of each address's recorded answer.
 var recorded = map[string]string{
-	"https://api.llama.fi/v2/historicalChainTvl/Ethereum":                             "llama-tvl.json",
-	"https://stablecoins.llama.fi/stablecoincharts/Ethereum":                          "llama-stablecoins.json",
-	"https://api.llama.fi/overview/dexs/ethereum?excludeTotalDataChartBreakdown=true": "llama-dexs.json",
-	"https://api.llama.fi/overview/fees/ethereum?excludeTotalDataChartBreakdown=true": "llama-fees.json",
-	"https://api.growthepie.com/v1/metrics/chains/ethereum/txcount.json":              "growthepie-txcount.json",
-	"https://api.growthepie.com/v1/metrics/chains/ethereum/daa.json":                  "growthepie-daa.json",
-	"https://api.ethbeat.org/v1/tvs?range=max":                                        "ethbeat-tvs.json",
-	"https://api.ethbeat.org/v1/activity?range=max":                                   "ethbeat-activity.json",
+	llamaTVL:          "llama-tvl.json",
+	llamaStableTotal:  "llama-stablecoins.json",
+	llamaStableList:   "llama-stablecoin-list.json",
+	llamaDexsOverview: "llama-dexs.json",
+	llamaFeesOverview: "llama-fees.json",
+	"https://api.growthepie.com/v1/metrics/chains/ethereum/txcount.json": "growthepie-txcount.json",
+	"https://api.growthepie.com/v1/metrics/chains/ethereum/daa.json":     "growthepie-daa.json",
+	"https://api.ethbeat.org/v1/tvs?range=max":                           "ethbeat-tvs.json",
+	"https://api.ethbeat.org/v1/activity?range=max":                      "ethbeat-activity.json",
+}
+
+// answer is the file the recorded APIs answer address with: its recorded
+// answer, or for a protocol's chart the one recorded for Aave V3's fees
+// or Uniswap V4's volume, whatever protocol it asks for.
+func answer(address string) (string, bool) {
+	if name, ok := recorded[address]; ok {
+		return name, true
+	}
+	switch {
+	case strings.HasPrefix(address, "https://api.llama.fi/summary/fees/"):
+		return "llama-protocol-fees.json", true
+	case strings.HasPrefix(address, "https://api.llama.fi/summary/dexs/"):
+		return "llama-protocol-dexs.json", true
+	}
+	return "", false
 }
 
 func fixture(t testing.TB, address string) []byte {
 	t.Helper()
-	b, err := testdata.ReadFile("testdata/" + recorded[address])
+	name, ok := answer(address)
+	if !ok {
+		t.Fatalf("no answer is recorded for %s", address)
+	}
+	b, err := testdata.ReadFile("testdata/" + name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,24 +69,23 @@ func fixture(t testing.TB, address string) []byte {
 }
 
 // apis answers every API the reader knows from the recorded answers, by
-// the address it was asked, with an ETag, and 304 to a request that sends
-// it back. asked counts the answers it sent whole.
+// the address it was asked, and 404 to any other. asked is every address
+// it was asked.
 type apis struct {
 	*httptest.Server
-	asked int
+	mu    sync.Mutex
+	asked []string
 }
-
-const etag = `"recorded"`
 
 func serve(t testing.TB) *apis {
 	t.Helper()
 	a := &apis{}
 	a.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("If-None-Match") == etag {
-			w.WriteHeader(http.StatusNotModified)
-			return
-		}
-		name, ok := recorded["https://"+r.Header.Get("X-Asked-Host")+r.URL.RequestURI()]
+		address := "https://" + r.Header.Get("X-Asked-Host") + r.URL.RequestURI()
+		a.mu.Lock()
+		a.asked = append(a.asked, address)
+		a.mu.Unlock()
+		name, ok := answer(address)
 		if !ok {
 			http.NotFound(w, r)
 			return
@@ -71,8 +94,6 @@ func serve(t testing.TB) *apis {
 		if err != nil {
 			t.Error(err)
 		}
-		a.asked++
-		w.Header().Set("ETag", etag)
 		_, _ = w.Write(b)
 	}))
 	t.Cleanup(a.Close)
@@ -93,10 +114,12 @@ func (t to) RoundTrip(r *http.Request) (*http.Response, error) {
 	return t.server.Client().Transport.RoundTrip(r)
 }
 
-func (a *apis) reader() Reader {
+// reader reads through the recorded APIs at the time they were recorded,
+// walking by seed.
+func (a *apis) reader(seed uint64) Reader {
 	c := sources.Client()
 	c.Transport = to{a.Server}
-	return Reader{Client: c, Now: func() time.Time { return recordedAt }}
+	return Reader{Client: c, Now: func() time.Time { return recordedAt }, Rand: rand.New(rand.NewPCG(seed, seed))}
 }
 
 // recordedAt is when the answers in testdata were recorded.
@@ -106,129 +129,212 @@ var recordedAt = time.Date(2026, 12, 12, 21, 0, 0, 0, time.UTC)
 // 8 December 2026, so a finding about a day from 5 December on is its own.
 var since = time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
 
-func read(t *testing.T, a *apis, address, cursor string) (sources.Result, error) {
+func read(t testing.TB, r Reader, address string, m *store.Map, briefs int) (sources.Result, error) {
 	t.Helper()
-	src := store.Source{Kind: store.KindData, Address: address, Cursor: cursor}
-	return a.reader().Read(context.Background(), sources.Request{Source: src, Since: since})
+	src := store.Source{Kind: store.KindData, Address: address}
+	return r.Read(context.Background(), sources.Request{Source: src, Since: since, Map: m, Briefs: briefs})
 }
 
-// Each recorded series gives the finding a person reading its dashboard
-// on 8 December 2026 would see, or none, and every finding is an item a
-// brief can hold: a line of title, its dashboard's page, a year of the
-// series at most.
-func TestEachSeriesGivesWhatStandsOutInItsWeek(t *testing.T) {
-	want := map[string]string{
-		"https://api.llama.fi/v2/historicalChainTvl/Ethereum":                             "DeFi TVL on Ethereum down 15 % in a week",
-		"https://api.llama.fi/overview/dexs/ethereum?excludeTotalDataChartBreakdown=true": "Weekly DEX volume on Ethereum up 108 % in a week",
-		"https://api.llama.fi/overview/fees/ethereum?excludeTotalDataChartBreakdown=true": "Weekly fees paid on Ethereum up 80 % in 30 days",
-	}
+// A site read for the first time is mapped from its index: its fixed
+// places, the fees and volume of every protocol its lists name, and the
+// list of each category of protocol. Then a few of its places are
+// visited, and the map says which.
+func TestASiteIsMappedFromItsIndexAndWalked(t *testing.T) {
 	a := serve(t)
-	for _, s := range known {
-		t.Run(s.Name, func(t *testing.T) {
-			res, err := read(t, a, s.Address, "")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if res.Cursor == "" {
-				t.Error("no cursor to ask again with")
-			}
-			var got string
-			for _, it := range res.Items {
-				got = it.Title
-				if it.URL != s.Page || it.Kind != "finding" || it.Series == nil || len(it.Series.Values) > Kept || len(it.Series.Values) == 0 {
-					t.Errorf("item %+v is no finding of %s", it, s.Name)
-				}
-				if strings.ContainsAny(it.Title+it.Text, "\n\t") || !strings.HasPrefix(it.Text, s.Name+" was ") {
-					t.Errorf("text %q", it.Text)
-				}
-				if last := it.Series.Day(len(it.Series.Values) - 1); !last.Equal(it.At) {
-					t.Errorf("series ends %s, finding is about %s", last, it.At)
-				}
-			}
-			if len(res.Items) > 1 {
-				t.Errorf("%d findings, want one at most", len(res.Items))
-			}
-			if got != want[s.Address] {
-				t.Errorf("found %q, want %q", got, want[s.Address])
-			}
-		})
-	}
-}
-
-// A series asked again with the cursor of its last answer, which the API
-// says did not change, costs nothing and finds nothing again.
-func TestASeriesThatDidNotChangeIsNotReadAgain(t *testing.T) {
-	a := serve(t)
-	address := known[0].Address
-	first, err := read(t, a, address, "")
+	res, err := read(t, a.reader(1), llama.Address, nil, 30)
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, err := read(t, a, address, first.Cursor)
-	if err != nil {
-		t.Fatal(err)
+	m := res.Map
+	if m == nil || m.Mapped != 30 {
+		t.Fatalf("map %+v", m)
 	}
-	if !again.Unchanged || len(again.Items) > 0 || again.Cursor != first.Cursor || a.asked != 1 {
-		t.Errorf("asked again: %+v, %d answers sent whole", again, a.asked)
+	kinds := map[string]int{}
+	visited := 0
+	for _, p := range m.Places {
+		kinds[p.Kind]++
+		if p.Visited {
+			visited++
+			if p.Seen != 30 || p.Failed != "" {
+				t.Errorf("visited place %+v", p)
+			}
+		}
+	}
+	if kinds["protocol-fees"] < 300 || kinds["protocol-volume"] < 50 || kinds["fees-category"] < 10 || kinds["tvl"] != 1 {
+		t.Errorf("the map holds %v", kinds)
+	}
+	if visited != walkSize {
+		t.Errorf("%d places visited, want %d", visited, walkSize)
+	}
+	// The index, then one call for each place visited, at most.
+	if len(a.asked) > len(llama.index)+walkSize {
+		t.Errorf("asked %d addresses: %v", len(a.asked), a.asked)
+	}
+	for _, it := range res.Items {
+		u, err := url.Parse(it.URL)
+		if it.Kind != "finding" || err != nil || u.Scheme != "https" || u.Host != "defillama.com" || it.Title == "" || strings.ContainsAny(it.Title+it.Text, "\n\t") {
+			t.Errorf("item %+v is no finding of DefiLlama", it)
+		}
 	}
 }
 
-// A source whose address is no series the reader knows is refused before
-// anything is asked, so a source can never point the reader at a host of
-// somebody else's choosing.
-func TestAnAddressTheReaderDoesNotKnowIsNeverAsked(t *testing.T) {
+// Walks of a site one brief after another cover its map: but for the
+// draw by chance, a walk visits places never visited while there are
+// any, never one visited within rest briefs while others rest longer,
+// and never two places about the same subject. A map smaller than rest
+// walks still gives walkSize places a walk, those visited longest ago.
+func TestTheWalksCoverTheWholeMap(t *testing.T) {
+	for _, size := range []int{60, 12} {
+		var places []store.Place
+		for i := range size {
+			subject := fmt.Sprintf("s%02d", i/2)
+			places = append(places, store.Place{Kind: []string{"fees", "volume"}[i%2], Subject: subject, Name: subject})
+		}
+		rnd := rand.New(rand.NewPCG(7, uint64(size)))
+		for briefs := range 3 * rest {
+			unvisited := 0
+			for _, p := range places {
+				if !p.Visited {
+					unvisited++
+				}
+			}
+			picks := walk(places, briefs, rnd)
+			if len(picks) != walkSize {
+				t.Fatalf("%d places, brief %d: %d visited", size, briefs, len(picks))
+			}
+			subjects := map[string]bool{}
+			for k, i := range picks {
+				p := &places[i]
+				if subjects[p.Subject] {
+					t.Errorf("%d places, brief %d visits %s twice", size, briefs, p.Subject)
+				}
+				subjects[p.Subject] = true
+				if k > 0 && p.Visited && unvisited >= 2*walkSize {
+					t.Errorf("%d places, brief %d visits %s again while %d were never visited", size, briefs, p.Key(), unvisited)
+				}
+				p.Seen, p.Visited = briefs, true
+			}
+		}
+		for _, p := range places {
+			if !p.Visited {
+				t.Errorf("%d places: %s never visited in %d walks", size, p.Key(), 3*rest)
+			}
+		}
+	}
+}
+
+// A map is read again from the site's index only every remap briefs, and
+// a place keeps when it was visited.
+func TestAMapIsReadAgainEveryRemapBriefs(t *testing.T) {
 	a := serve(t)
-	for _, address := range []string{
-		"https://api.llama.fi/v2/historicalChainTvl/Solana",
-		"https://example.org/v2/historicalChainTvl/Ethereum",
-		"http://api.llama.fi/v2/historicalChainTvl/Ethereum",
-		"",
-	} {
-		if _, err := read(t, a, address, ""); err == nil {
+	res, err := read(t, a.reader(2), llama.Address, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := res.Map
+	a.asked = nil
+	res, err = read(t, a.reader(3), llama.Address, m, remap-1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(a.asked) > walkSize || res.Map.Mapped != 0 {
+		t.Errorf("the index was read again after %d briefs: %v", remap-1, a.asked)
+	}
+	before := map[string]store.Place{}
+	for _, p := range res.Map.Places {
+		before[p.Key()] = p
+	}
+	res, err = read(t, a.reader(4), llama.Address, res.Map, remap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Map.Mapped != remap {
+		t.Errorf("the map was not read again after %d briefs", remap)
+	}
+	for _, p := range res.Map.Places {
+		if b := before[p.Key()]; b.Visited && (!p.Visited || p.Seen < b.Seen) {
+			t.Errorf("%s forgot its visit: %+v, was %+v", p.Key(), p, b)
+		}
+	}
+}
+
+// A site whose places are all fixed, and fewer than a walk, is walked
+// whole each time, and gives what a person reading its charts on 8
+// December 2026 would see.
+func TestASmallSiteIsWalkedWhole(t *testing.T) {
+	a := serve(t)
+	for _, s := range []site{growthepie, ethbeat} {
+		res, err := read(t, a.reader(5), s.Address, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range res.Map.Places {
+			if !p.Visited || p.Failed != "" {
+				t.Errorf("%s: %+v", s.Name, p)
+			}
+		}
+		if len(res.Items) != 0 {
+			t.Errorf("%s found %v", s.Name, res.Items)
+		}
+	}
+}
+
+// A place that cannot be read says why on the map, and the source fails
+// only when no place of its walk could be read.
+func TestAPlaceThatCannotBeReadSaysWhy(t *testing.T) {
+	broken := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"error":"down for maintenance"}`))
+	}))
+	t.Cleanup(broken.Close)
+	c := sources.Client()
+	c.Transport = to{broken}
+	r := Reader{Client: c, Now: func() time.Time { return recordedAt }, Rand: rand.New(rand.NewPCG(1, 1))}
+	m := &store.Map{Mapped: 0, Places: []store.Place{{Kind: "txcount", Name: "Transactions on Ethereum"}}}
+	src := store.Source{Kind: store.KindData, Address: growthepie.Address}
+	res, err := r.Read(context.Background(), sources.Request{Source: src, Since: since, Map: m})
+	if err == nil || !strings.Contains(err.Error(), "Weekly transactions on Ethereum") || res.Map == nil || res.Map.Places[0].Failed != err.Error() {
+		t.Errorf("a walk that read nothing gave %+v, %v", res, err)
+	}
+
+	// One value dated after today is a broken answer.
+	a := serve(t)
+	early := a.reader(1)
+	early.Now = func() time.Time { return recordedAt.AddDate(0, 0, -3) }
+	res, err = read(t, early, ethbeat.Address, nil, 0)
+	if err == nil || !strings.Contains(err.Error(), "after today") {
+		t.Errorf("a site read three days before its last values gave %+v, %v", res, err)
+	}
+}
+
+// A source whose address is no site the reader knows is refused before
+// anything is asked, and an index that names a protocol by anything but a
+// slug never makes a place, so neither can point the reader at a host or
+// a path of somebody else's choosing.
+func TestTheReaderAsksOnlyWhatItKnows(t *testing.T) {
+	a := serve(t)
+	for _, address := range []string{"https://example.org", "http://defillama.com", "https://api.llama.fi/v2/historicalChainTvl/Ethereum", ""} {
+		if _, err := read(t, a.reader(1), address, nil, 0); err == nil {
 			t.Errorf("%q was read", address)
 		}
 	}
-	if a.asked != 0 {
-		t.Errorf("%d asked", a.asked)
+	if len(a.asked) != 0 {
+		t.Errorf("asked %v", a.asked)
+	}
+	doc := `{"protocols":[{"name":"Evil","slug":"../../evil","total30d":5},{"name":"Host","slug":"x@evil.com","total30d":5},{"name":"Fine","slug":"fine-v2","total30d":5}]}`
+	places, err := llamaPlaces([]byte(doc), "protocol-fees", false)
+	if err != nil || len(places) != 1 || places[0].Subject != "fine-v2" {
+		t.Errorf("places %+v, %v", places, err)
 	}
 }
 
-// An answer that is no series fails the source with why, and keeps the
-// cursor it had, so the next collection asks again.
-func TestAnAnswerThatIsNoSeriesFailsTheSource(t *testing.T) {
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"error":"down for maintenance"}`))
-	}))
-	t.Cleanup(srv.Close)
-	c := sources.Client()
-	c.Transport = to{srv}
-	src := store.Source{Kind: store.KindData, Address: known[0].Address, Cursor: "old"}
-	res, err := Reader{Client: c}.Read(context.Background(), sources.Request{Source: src, Since: since})
-	if err == nil || !strings.Contains(err.Error(), known[0].Name) || res.Cursor != "old" {
-		t.Errorf("got %+v, %v", res, err)
-	}
-}
-
-// A value dated after today is a broken answer, which fails the source,
-// rather than one that stretches the series to its day and silences it.
-func TestAValueDatedAfterTodayFailsTheSource(t *testing.T) {
-	a := serve(t)
-	r := a.reader()
-	r.Now = func() time.Time { return recordedAt.AddDate(0, 0, -3) }
-	src := store.Source{Kind: store.KindData, Address: known[0].Address, Cursor: "old"}
-	res, err := r.Read(context.Background(), sources.Request{Source: src, Since: since})
-	if err == nil || !strings.Contains(err.Error(), "after today") || res.Cursor != "old" || len(res.Items) != 0 {
-		t.Errorf("a series read three days before its last value gave %+v, %v", res, err)
-	}
-}
-
-// Every series the reader knows is a starting source once, named and with
-// a page on the web over https.
-func TestEverySeriesStartsOnceWithANameAndAPage(t *testing.T) {
+// Every site the reader knows is a starting source once, named and with
+// a page on the web over https, and every fixed place of it has a
+// recorded answer.
+func TestEverySiteStartsOnceWithANameAndAPage(t *testing.T) {
 	seen := map[string]bool{}
 	for _, src := range Starting() {
-		if seen[src.Address] || src.Kind != store.KindData {
-			t.Errorf("%+v twice or of another kind", src)
+		if seen[src.Address] || src.Kind != store.KindData || !Known(src.Address) {
+			t.Errorf("%+v twice, of another kind or unknown", src)
 		}
 		seen[src.Address] = true
 		u, err := url.Parse(Page(src.Address))
@@ -238,26 +344,68 @@ func TestEverySeriesStartsOnceWithANameAndAPage(t *testing.T) {
 		if Title(src.Address) == src.Address {
 			t.Errorf("%s has no name", src.Address)
 		}
-		if _, ok := recorded[src.Address]; !ok {
-			t.Errorf("%s has no recorded answer", src.Address)
+	}
+	for _, s := range sites {
+		for _, p := range s.fixed {
+			k, ok := s.kinds[p.Kind]
+			if !ok {
+				t.Fatalf("%s: no kind %q", s.Name, p.Kind)
+			}
+			if _, ok := answer(k.address(p.Subject)); !ok {
+				t.Errorf("%s: %s has no recorded answer", s.Name, p.Key())
+			}
 		}
 	}
-	if Title("https://example.org/") != "https://example.org/" || Page("https://example.org/") != "" {
+	if Known("https://example.org") || Title("https://example.org") != "https://example.org" || Page("https://example.org") != "" {
 		t.Error("an address the reader does not know is named or paged")
 	}
 }
 
-// Every parser reads what its API answers, and refuses what is no series
-// at all with errNoSeries or a reason, never a panic.
+// parsers is every parser of a chart, a list and an index, by a name, and
+// an address whose recorded answer it reads.
+func parsers() map[string]struct {
+	address string
+	parse   func([]byte) (int, error)
+} {
+	out := map[string]struct {
+		address string
+		parse   func([]byte) (int, error)
+	}{}
+	for _, s := range sites {
+		for name, k := range s.kinds {
+			address := k.address("aave-v3")
+			if k.chart() {
+				out[s.Name+" "+name] = struct {
+					address string
+					parse   func([]byte) (int, error)
+				}{address, func(doc []byte) (int, error) { p, err := k.parse(doc); return len(p), err }}
+				continue
+			}
+			out[s.Name+" "+name] = struct {
+				address string
+				parse   func([]byte) (int, error)
+			}{address, func(doc []byte) (int, error) { b, err := k.boards(doc); return len(b), err }}
+		}
+		for i, ix := range s.index {
+			out[s.Name+" index "+string(rune('0'+i))] = struct {
+				address string
+				parse   func([]byte) (int, error)
+			}{ix.address, func(doc []byte) (int, error) { p, err := ix.places(doc); return len(p), err }}
+		}
+	}
+	return out
+}
+
+// Every parser reads what its API answers, and refuses what is none of
+// it with a reason, never a panic.
 func TestEveryParserReadsItsAnswerAndRefusesOthers(t *testing.T) {
-	for _, s := range known {
-		points, err := s.parse(fixture(t, s.Address))
-		if err != nil || len(points) < 1000 {
-			t.Errorf("%s: %d points, %v", s.Name, len(points), err)
+	for name, p := range parsers() {
+		if n, err := p.parse(fixture(t, p.address)); err != nil || n == 0 {
+			t.Errorf("%s: %d read, %v", name, n, err)
 		}
 		for _, doc := range []string{`[]`, `{}`, `null`, `[1,2]`, `{"a":1} {"b":2}`} {
-			if _, err := s.parse([]byte(doc)); err == nil {
-				t.Errorf("%s read %s", s.Name, doc)
+			if n, err := p.parse([]byte(doc)); err == nil && n > 0 {
+				t.Errorf("%s read %d of %s", name, n, doc)
 			}
 		}
 	}
@@ -266,18 +414,21 @@ func TestEveryParserReadsItsAnswerAndRefusesOthers(t *testing.T) {
 	}
 }
 
-// BenchmarkReadEverySeries times what a collection adds for the series,
-// all of them read once from the recorded answers through a local
-// server: the parsing and the rules, not the network.
-func BenchmarkReadEverySeries(b *testing.B) {
+// BenchmarkWalkASite times what a collection adds for a site, mapped and
+// walked from the recorded answers through a local server: the parsing
+// and the rules, not the network.
+func BenchmarkWalkASite(b *testing.B) {
 	a := serve(b)
-	r := a.reader()
+	r := a.reader(1)
+	res, err := read(b, r, llama.Address, nil, 0)
+	if err != nil {
+		b.Fatal(err)
+	}
+	briefs := 0
 	for b.Loop() {
-		for _, s := range known {
-			src := store.Source{Kind: store.KindData, Address: s.Address}
-			if _, err := r.Read(context.Background(), sources.Request{Source: src, Since: since}); err != nil {
-				b.Fatal(err)
-			}
+		briefs++
+		if res, err = read(b, r, llama.Address, res.Map, briefs%remap); err != nil {
+			b.Fatal(err)
 		}
 	}
 }

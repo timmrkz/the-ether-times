@@ -1,20 +1,24 @@
-// Package data reads the series of the dashboards that measure Ethereum,
-// DefiLlama, growthepie and ETHBEAT, each through its free public API, and
-// gives what stands out in a series as an item, a finding. A series is a
-// source of its own, store.KindData, whose address is the API's own
-// address of it. The reader knows every address it reads by name, see
-// Series, and refuses any other, so a source can never point it at a host
-// of somebody else's choosing.
+// Package data reads the dashboards that measure Ethereum, DefiLlama,
+// growthepie and ETHBEAT, each through its free public API, and gives
+// what stands out in them as items, findings. A site is a source of its
+// own, store.KindData, and a forest of places: one chart or one list on
+// one of its pages. The reader keeps a map of a site's places, read from
+// the site's own index, and each collection walks into a few of them,
+// partly by chance, so every day looks at another part of the site. See
+// the decision record 2026-12-12-stories-told-by-numbers.md.
 //
-// The reader reads the whole series in one call and keeps no history of
-// its own. The rules, Notable, are plain arithmetic over the series, and
-// the model never writes a number, see the decision record
-// 2026-12-12-stories-told-by-numbers.md.
+// The reader asks only the hosts it knows, at addresses it builds from
+// what it knows of each kind of place, so a source or an answer can never
+// point it at a host of somebody else's choosing. The rules, Notable and
+// Leaders, are plain arithmetic, and the model never writes a number.
 package data
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
+	"math/rand/v2"
 	"net/http"
 	"slices"
 	"time"
@@ -23,9 +27,9 @@ import (
 	"ethertimes/internal/store"
 )
 
-// A series of the dashboards the reader knows: the address it is read
-// from, the name Sources and the finding give it, the page of its chart,
-// its unit, and the parser of its API's answer.
+// A series is a chart the reader reads: the address it is read from, the
+// name a finding gives it, the page of the chart, its unit, and the
+// parser of its API's answer.
 type series struct {
 	Address string
 	Name    string
@@ -43,34 +47,337 @@ const (
 	Count = "count"
 )
 
-// known is every series the reader reads, by its address.
-var known = []series{
-	{Address: "https://api.llama.fi/v2/historicalChainTvl/Ethereum", Name: "DeFi TVL on Ethereum",
-		Page: "https://defillama.com/chain/ethereum", Unit: USD, parse: parseLlamaTVL},
-	{Address: "https://stablecoins.llama.fi/stablecoincharts/Ethereum", Name: "Stablecoins on Ethereum",
-		Page: "https://defillama.com/stablecoins/Ethereum", Unit: USD, parse: parseLlamaStablecoins},
-	{Address: "https://api.llama.fi/overview/dexs/ethereum?excludeTotalDataChartBreakdown=true", Name: "Weekly DEX volume on Ethereum",
-		Page: "https://defillama.com/dexs/chain/ethereum", Unit: USD, Flow: Sum, parse: parseLlamaOverview},
-	{Address: "https://api.llama.fi/overview/fees/ethereum?excludeTotalDataChartBreakdown=true", Name: "Weekly fees paid on Ethereum",
-		Page: "https://defillama.com/fees/chain/ethereum", Unit: USD, Flow: Sum, parse: parseLlamaOverview},
-	{Address: "https://api.growthepie.com/v1/metrics/chains/ethereum/txcount.json", Name: "Weekly transactions on Ethereum",
-		Page: "https://www.growthepie.com/fundamentals/transaction-count", Unit: Count, Flow: Sum, parse: parseGrowthepie},
-	{Address: "https://api.growthepie.com/v1/metrics/chains/ethereum/daa.json", Name: "Daily active addresses on Ethereum, weekly average",
-		Page: "https://www.growthepie.com/fundamentals/daily-active-addresses", Unit: Count, Flow: Mean, parse: parseGrowthepie},
-	{Address: "https://api.ethbeat.org/v1/tvs?range=max", Name: "Value secured by layer 2s",
-		Page: "https://ethbeat.org/scaling/value-secured", Unit: USD, parse: parseEthbeatTVS},
-	{Address: "https://api.ethbeat.org/v1/activity?range=max", Name: "Weekly operations on layer 2s",
-		Page: "https://ethbeat.org/scaling/activity", Unit: Count, Flow: Sum, parse: parseEthbeatActivity},
+// A kind of place is how a place of it is read: the address of its
+// numbers and its page for what the place is about, its subject, and
+// either a chart, read by its parser into a series, or a list, read into
+// boards, of which it takes the one its board key names.
+type kind struct {
+	address func(subject string) string
+	page    func(subject string) string
+	// name is how a finding names a place of this kind about name.
+	name func(name string) string
+	// A chart.
+	unit  string
+	flow  string
+	parse func(doc []byte) ([]point, error)
+	// A list.
+	boards func(doc []byte) ([]board, error)
+	board  func(subject string) string
 }
 
-// Starting is every series the reader knows, as sources, which the app
+// chart says the kind is a chart.
+func (k kind) chart() bool { return k.parse != nil }
+
+// An index is a call that lists places of a site, and the parser that
+// reads them from its answer.
+type index struct {
+	address string
+	places  func(doc []byte) ([]store.Place, error)
+}
+
+// A site is a dashboard: its own address and name, which Sources shows,
+// its kinds of place, the places every map of it holds, and the calls of
+// its index, read again every remap briefs.
+type site struct {
+	Address string
+	Name    string
+	kinds   map[string]kind
+	fixed   []store.Place
+	index   []index
+}
+
+// The walk: how many places a collection visits on a site, and how many
+// briefs a place visited waits before it is drawn by more than chance.
+// The map is read again from the site's index every remap briefs.
+const (
+	walkSize = 4
+	rest     = 20
+	remap    = 20
+)
+
+// sites is every site the reader knows, by its address.
+var sites = []site{llama, growthepie, ethbeat}
+
+// Starting is every site the reader knows, as sources, which the app
 // adds once, see collect.AddStarting.
 func Starting() []store.Source {
-	out := make([]store.Source, 0, len(known))
-	for _, s := range known {
+	out := make([]store.Source, 0, len(sites))
+	for _, s := range sites {
 		out = append(out, store.Source{Kind: store.KindData, Address: s.Address})
 	}
 	return out
+}
+
+// Known says the reader knows the site at address.
+func Known(address string) bool {
+	_, ok := find(address)
+	return ok
+}
+
+func find(address string) (site, bool) {
+	i := slices.IndexFunc(sites, func(s site) bool { return s.Address == address })
+	if i < 0 {
+		return site{}, false
+	}
+	return sites[i], true
+}
+
+// Title is how Sources names a site, its address for one it does not
+// know.
+func Title(address string) string {
+	if s, ok := find(address); ok {
+		return s.Name
+	}
+	return address
+}
+
+// Page is the site's front page, "" for one it does not know.
+func Page(address string) string {
+	if s, ok := find(address); ok {
+		return s.Address
+	}
+	return ""
+}
+
+// lag is the days a dashboard's series runs behind: its newest day is
+// still revised and left out, and some publish a day only the day after.
+// A finding about a day the brief before already had is one item, and the
+// collection drops it as seen.
+const lag = 3
+
+// ahead is how far past the moment it is read a series may be dated: a
+// dashboard dates a day at its start in its own time, which may already
+// be the next day in UTC.
+const ahead = 24 * time.Hour
+
+// Reader walks a site and gives what stands out in the places it visits.
+type Reader struct {
+	Client *http.Client
+	// Now is the time the site is read at, time.Now when nil. A value
+	// dated after its day is a broken answer, see ahead.
+	Now func() time.Time
+	// Rand draws the places of a walk, a new random one each read when
+	// nil.
+	Rand *rand.Rand
+}
+
+func (r Reader) now() time.Time {
+	if r.Now != nil {
+		return r.Now()
+	}
+	return time.Now()
+}
+
+func (r Reader) rand() *rand.Rand {
+	if r.Rand != nil {
+		return r.Rand
+	}
+	return rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+}
+
+// Read walks req's site: it reads the site's map again from its index
+// when it is new or remap briefs old, visits a few of its places, and
+// gives what stands out in them, the strongest first, with the map, each
+// place visited marked. A place that cannot be read says why on the map,
+// and fails the source only when no place could be read.
+func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
+	st, ok := find(req.Source.Address)
+	if !ok {
+		return sources.Result{}, fmt.Errorf("%q is no site the app knows", req.Source.Address)
+	}
+	m := store.Map{Mapped: -1}
+	if req.Map != nil {
+		m = *req.Map
+		m.Places = slices.Clone(m.Places)
+	}
+	if m.Mapped < 0 || req.Briefs-m.Mapped >= remap {
+		if err := st.remap(ctx, r.Client, &m, req.Briefs); err != nil {
+			return sources.Result{}, err
+		}
+	}
+	now := r.now()
+	from := req.Since.UTC().Truncate(24*time.Hour).AddDate(0, 0, -lag)
+	var all []found
+	var failed []error
+	picks := walk(m.Places, req.Briefs, r.rand())
+	for _, i := range picks {
+		p := &m.Places[i]
+		got, err := st.visit(ctx, r.Client, *p, from, now)
+		p.Seen, p.Visited, p.Failed = req.Briefs, true, ""
+		if err != nil {
+			if ctx.Err() != nil {
+				return sources.Result{}, ctx.Err()
+			}
+			p.Failed = err.Error()
+			failed = append(failed, err)
+			continue
+		}
+		all = append(all, got...)
+	}
+	if len(picks) > 0 && len(failed) == len(picks) {
+		return sources.Result{Map: &m}, errors.Join(failed...)
+	}
+	slices.SortStableFunc(all, func(a, b found) int { return cmp.Compare(b.weight, a.weight) })
+	res := sources.Result{Map: &m}
+	for _, f := range all {
+		res.Items = append(res.Items, f.item)
+	}
+	return res, nil
+}
+
+// remap reads the site's map again from its index: its fixed places and
+// those the index names, each place already on the map keeping when it
+// was visited.
+func (st site) remap(ctx context.Context, client *http.Client, m *store.Map, briefs int) error {
+	known := map[string]store.Place{}
+	for _, p := range m.Places {
+		known[p.Key()] = p
+	}
+	var places []store.Place
+	seen := map[string]bool{}
+	keep := func(p store.Place) {
+		if _, ok := st.kinds[p.Kind]; !ok || seen[p.Key()] {
+			return
+		}
+		seen[p.Key()] = true
+		if old, ok := known[p.Key()]; ok {
+			p.Seen, p.Visited, p.Failed = old.Seen, old.Visited, old.Failed
+		}
+		places = append(places, p)
+	}
+	for _, p := range st.fixed {
+		keep(p)
+	}
+	for _, ix := range st.index {
+		ans, err := sources.Fetch(ctx, client, sources.Call{Address: ix.address})
+		if err != nil {
+			return fmt.Errorf("the map of %s could not be read: %w", st.Name, err)
+		}
+		listed, err := ix.places(ans.Body)
+		if err != nil {
+			return fmt.Errorf("the map of %s could not be read: %w", st.Name, err)
+		}
+		for _, p := range listed {
+			keep(p)
+		}
+	}
+	m.Places, m.Mapped = places, briefs
+	return nil
+}
+
+// visit reads the place p and gives what stands out in it: in a chart
+// the newest finding from the day from on, among a list's leaders what
+// stands out on the day of now.
+func (st site) visit(ctx context.Context, client *http.Client, p store.Place, from, now time.Time) ([]found, error) {
+	k := st.kinds[p.Kind]
+	ans, err := sources.Fetch(ctx, client, sources.Call{Address: k.address(p.Subject)})
+	if err != nil {
+		return nil, err
+	}
+	if !k.chart() {
+		boards, err := k.boards(ans.Body)
+		if err != nil {
+			return nil, fmt.Errorf("%s answered with no list the app can read: %w", p.Name, err)
+		}
+		key := k.board(p.Subject)
+		for _, b := range boards {
+			if b.Key == key {
+				return b.Leaders(st.Address, now.UTC().Truncate(24*time.Hour)), nil
+			}
+		}
+		return nil, fmt.Errorf("%s is no longer on %s", p.Name, st.Name)
+	}
+	s := series{Address: k.address(p.Subject), Name: k.name(p.Name), Page: k.page(p.Subject), Unit: k.unit, Flow: k.flow, parse: k.parse}
+	points, err := s.parse(ans.Body)
+	if err != nil {
+		return nil, fmt.Errorf("%s answered with no series the app can read: %w", s.Name, err)
+	}
+	// One value dated in the future would stretch the series to its day,
+	// copies of the last value up to it, and nothing would ever stand
+	// out again. The place says so instead.
+	latest := now.Add(ahead)
+	for _, pt := range points {
+		if pt.At.After(latest) {
+			return nil, fmt.Errorf("%s answered with a value dated %s, after today", s.Name, pt.At.Format("2 January 2006"))
+		}
+	}
+	f, ok := Notable(s.series(points), from)
+	if !ok {
+		return nil, nil
+	}
+	return []found{{item: f.Item(s), weight: ruleWeight[f.Rule]}}, nil
+}
+
+// ruleWeight is how strongly a finding in a chart stands out, beside the
+// leaders' rules, see board.rule.
+var ruleWeight = map[string]float64{RuleMilestone: 3, RuleRecord: 3.5, RuleMove: 2.5, RuleYear: 2}
+
+// walk draws the places a collection visits, by their index in places,
+// briefs having gone out: one by pure chance, then the rest from the
+// places not visited in the last rest briefs, those never visited three
+// times as likely and the others the likelier the longer ago, never two
+// about the same subject. Where every place left was visited within rest
+// briefs, the one visited longest ago goes. A map of walkSize places or
+// fewer is walked whole.
+func walk(places []store.Place, briefs int, rnd *rand.Rand) []int {
+	if len(places) <= walkSize {
+		out := make([]int, len(places))
+		for i := range out {
+			out[i] = i
+		}
+		return out
+	}
+	picked := []int{rnd.IntN(len(places))}
+	about := func(i int) string { return places[i].Subject }
+	taken := func(i int) bool {
+		for _, j := range picked {
+			if i == j || about(i) != "" && about(i) == about(j) {
+				return true
+			}
+		}
+		return false
+	}
+	for len(picked) < walkSize {
+		weights := make([]float64, len(places))
+		sum := 0.0
+		for i, p := range places {
+			switch {
+			case taken(i):
+			case !p.Visited:
+				weights[i] = 3
+			case briefs-p.Seen >= rest:
+				weights[i] = float64(min(briefs-p.Seen, 3*rest)) / rest
+			}
+			sum += weights[i]
+		}
+		if sum == 0 {
+			// Every place left was visited within rest briefs, on a map
+			// smaller than the walks of rest briefs: the one visited
+			// longest ago goes.
+			oldest := -1
+			for i, p := range places {
+				if !taken(i) && (oldest < 0 || p.Seen < places[oldest].Seen) {
+					oldest = i
+				}
+			}
+			if oldest < 0 {
+				break
+			}
+			picked = append(picked, oldest)
+			continue
+		}
+		x, pick := rnd.Float64()*sum, -1
+		for i, w := range weights {
+			if w > 0 {
+				pick = i
+				if x -= w; x < 0 {
+					break
+				}
+			}
+		}
+		picked = append(picked, pick)
+	}
+	return picked
 }
 
 // series is points as the series the rules read: one value a day, and a
@@ -81,91 +388,4 @@ func (s series) series(points []point) store.Series {
 		return Week(daily, s.Flow)
 	}
 	return daily
-}
-
-func find(address string) (series, bool) {
-	i := slices.IndexFunc(known, func(s series) bool { return s.Address == address })
-	if i < 0 {
-		return series{}, false
-	}
-	return known[i], true
-}
-
-// Title is how Sources names a series, its address for one it does not
-// know.
-func Title(address string) string {
-	if s, ok := find(address); ok {
-		return s.Name
-	}
-	return address
-}
-
-// Page is the dashboard's page of a series, "" for one it does not know.
-func Page(address string) string {
-	s, _ := find(address)
-	return s.Page
-}
-
-// lag is the days a dashboard's series runs behind: its newest day is
-// still revised and left out, and some publish a day only the day after.
-// A finding about a day the brief before already had is one item, and the
-// collection drops it as seen.
-const lag = 3
-
-// Reader reads a series and gives what stands out in it.
-type Reader struct {
-	Client *http.Client
-	// Now is the time the series is read at, time.Now when nil. A value
-	// dated after its day is a broken answer, see ahead.
-	Now func() time.Time
-}
-
-// ahead is how far past the moment it is read a series may be dated: a
-// dashboard dates a day at its start in its own time, which may already
-// be the next day in UTC.
-const ahead = 24 * time.Hour
-
-// Read reads the whole series of req's source and gives a finding about
-// a day from lag days before req.Since on, when one stands out, see
-// Notable. A series that did not change since the cursor's answer costs
-// nothing and gives nothing.
-func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
-	s, ok := find(req.Source.Address)
-	if !ok {
-		return sources.Result{}, fmt.Errorf("%q is no series the app knows", req.Source.Address)
-	}
-	ans, err := sources.Fetch(ctx, r.Client, sources.Call{
-		Address:    s.Address,
-		Validators: sources.ParseValidators(req.Source.Cursor),
-	})
-	if err != nil {
-		return sources.Result{Cursor: req.Source.Cursor}, err
-	}
-	if ans.Unchanged {
-		return sources.Result{Cursor: req.Source.Cursor, Unchanged: true}, nil
-	}
-	points, err := s.parse(ans.Body)
-	if err != nil {
-		return sources.Result{Cursor: req.Source.Cursor}, fmt.Errorf("%s answered with no series the app can read: %w", s.Name, err)
-	}
-	now := time.Now
-	if r.Now != nil {
-		now = r.Now
-	}
-	// One value dated in the future would stretch the series to its day,
-	// copies of the last value up to it, and nothing would ever stand
-	// out again. The source says so instead.
-	latest := now().Add(ahead)
-	for _, p := range points {
-		if p.At.After(latest) {
-			return sources.Result{Cursor: req.Source.Cursor}, fmt.Errorf("%s answered with a value dated %s, after today", s.Name, p.At.Format("2 January 2006"))
-		}
-	}
-	daily := s.series(points)
-	from := req.Since.UTC().Truncate(24*time.Hour).AddDate(0, 0, -lag)
-	res := sources.Result{Cursor: ans.Validators.Cursor()}
-	if f, ok := Notable(daily, from); ok {
-		res.Items = []store.Item{f.Item(s)}
-	}
-	return res, nil
 }

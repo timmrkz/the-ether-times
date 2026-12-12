@@ -1,7 +1,9 @@
 package data
 
 import (
+	"maps"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -135,7 +137,7 @@ func TestAFindingIsAnItemThatSaysItsNumbers(t *testing.T) {
 	if !ok {
 		t.Fatal("no finding")
 	}
-	s := known[0]
+	s := series{Address: llamaTVL, Name: "The value locked on Ethereum", Page: "https://defillama.com/chain/ethereum", Unit: USD}
 	it := f.Item(s)
 	if it.Title != s.Name+" passes $100 billion for the first time" {
 		t.Errorf("title %q", it.Title)
@@ -148,7 +150,7 @@ func TestAFindingIsAnItemThatSaysItsNumbers(t *testing.T) {
 	if len(it.Series.Values) != Kept || it.Series.Values[Kept-1] != 101e9 || !it.Series.Day(Kept-1).Equal(it.At) {
 		t.Errorf("series of %d ending %v on %s", len(it.Series.Values), it.Series.Values[len(it.Series.Values)-1], it.Series.Day(len(it.Series.Values)-1))
 	}
-	if again := f.Item(s); again.ID != it.ID || !strings.HasPrefix(it.ID, "data:") || f.Item(known[1]).ID == it.ID {
+	if again := f.Item(s); again.ID != it.ID || !strings.HasPrefix(it.ID, "data:") || f.Item(series{Address: llamaStableTotal}).ID == it.ID {
 		t.Errorf("IDs %q, %q", it.ID, again.ID)
 	}
 }
@@ -178,37 +180,101 @@ func TestAmountsAreSaidInWords(t *testing.T) {
 	}
 }
 
-// FuzzParse feeds every parser bytes no API would send. What it reads is
-// a series the rules can read without a panic, every value a number.
+// FuzzParse feeds every parser of a chart bytes no API would send. What
+// it reads is a series the rules can read without a panic, every value a
+// number.
 func FuzzParse(f *testing.F) {
-	for _, s := range known {
-		b := fixture(f, s.Address)
-		f.Add(len(known)-1, b[:min(len(b), 4096)])
+	var charts []kind
+	for _, st := range sites {
+		for _, name := range slices.Sorted(maps.Keys(st.kinds)) {
+			if k := st.kinds[name]; k.chart() {
+				charts = append(charts, k)
+			}
+		}
+	}
+	for i, k := range charts {
+		b := fixture(f, k.address("aave-v3"))
+		f.Add(i, b[:min(len(b), 4096)])
 	}
 	f.Add(0, []byte(`[{"date":1506470400,"tvl":1e308},{"date":"1506556800","tvl":5}]`))
-	f.Add(4, []byte(`{"details":{"timeseries":{"daily":{"types":["unix","value"],"data":[[1.5e12,3]]}}}}`))
 	f.Fuzz(func(t *testing.T, which int, doc []byte) {
 		if which < 0 {
 			which = -which
 		}
-		s := known[which%len(known)]
-		points, err := s.parse(doc)
+		k := charts[which%len(charts)]
+		points, err := k.parse(doc)
 		if err != nil {
 			return
 		}
 		if len(points) == 0 || len(points) > maxPoints {
 			t.Fatalf("%d points", len(points))
 		}
-		series := s.series(points)
-		for _, v := range series.Values {
+		s := series{Address: k.address("aave-v3"), Name: "A chart", Unit: k.unit, Flow: k.flow, parse: k.parse}
+		ser := s.series(points)
+		for _, v := range ser.Values {
 			if math.IsNaN(v) || v < 0 {
 				t.Fatalf("value %v", v)
 			}
 		}
-		if f, ok := Notable(series, firstDay); ok {
+		if f, ok := Notable(ser, firstDay); ok {
 			it := f.Item(s)
 			if it.Title == "" || it.Series == nil || len(it.Series.Values) > Kept {
 				t.Fatalf("item %+v", it)
+			}
+		}
+	})
+}
+
+// FuzzLists feeds every parser of a list and of a site's index bytes no
+// API would send. What it reads holds names a title can carry, and a
+// board's leaders come without a panic.
+func FuzzLists(f *testing.F) {
+	type list struct {
+		address string
+		boards  func([]byte) ([]board, error)
+		places  func([]byte) ([]store.Place, error)
+	}
+	var lists []list
+	for _, st := range sites {
+		for _, name := range slices.Sorted(maps.Keys(st.kinds)) {
+			if k := st.kinds[name]; !k.chart() {
+				lists = append(lists, list{address: k.address("dexs"), boards: k.boards})
+			}
+		}
+		for _, ix := range st.index {
+			lists = append(lists, list{address: ix.address, places: ix.places})
+		}
+	}
+	for i, l := range lists {
+		b := fixture(f, l.address)
+		f.Add(i, b[:min(len(b), 4096)])
+	}
+	f.Fuzz(func(t *testing.T, which int, doc []byte) {
+		if which < 0 {
+			which = -which
+		}
+		l := lists[which%len(lists)]
+		if l.places != nil {
+			places, err := l.places(doc)
+			if err != nil {
+				return
+			}
+			for _, p := range places {
+				if p.Name == "" || strings.ContainsAny(p.Name, "\n\r") {
+					t.Fatalf("place %+v", p)
+				}
+			}
+			return
+		}
+		boards, err := l.boards(doc)
+		if err != nil {
+			return
+		}
+		for _, b := range boards {
+			for _, fd := range b.Leaders("https://defillama.com", firstDay) {
+				if fd.item.Title == "" || strings.ContainsAny(fd.item.Title, "\n\r") {
+					t.Fatalf("item %+v", fd.item)
+				}
 			}
 		}
 	})

@@ -27,18 +27,25 @@ var Starting = []store.Source{
 }
 
 // AddStarting adds the starting sources once, as at, before anything
-// else Tim has, and the series of the dashboards, data.Starting, once,
-// which came later, so a folder made before them reads them too. One he
-// removed later does not come back.
+// else Tim has, and the dashboards, data.Starting, once, which came
+// later, so a folder made before them reads them too. One he removed
+// later does not come back.
 func AddStarting(st *store.Store, at time.Time) error {
 	return st.Update(func(d *store.Data) error {
 		if !d.Started {
 			d.Started = true
 			addEach(d, Starting, at)
 		}
-		if !d.StartedData {
-			d.StartedData = true
+		if !d.StartedDashboards {
+			d.StartedDashboards = true
 			addEach(d, data.Starting(), at)
+		}
+		// A dashboard the reader no longer knows, a series of a build
+		// before the sites were walked, is removed, never read again.
+		for _, s := range d.Sources {
+			if s.Kind == store.KindData && s.State != store.Removed && !data.Known(s.Address) {
+				s.Was, s.State = s.State, store.Removed
+			}
 		}
 		return nil
 	})

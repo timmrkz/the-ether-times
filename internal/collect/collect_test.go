@@ -733,3 +733,52 @@ func TestAQuietSourceThatAnsweredIsNeverEmpty(t *testing.T) {
 		t.Errorf("the feed is %s, want empty", state)
 	}
 }
+
+// A site that is walked is read with its map and the briefs gone out,
+// and its map as the walk left it is kept, after a walk that failed too,
+// so the next walk goes elsewhere. A read of it keeps at most Most items,
+// the reader's first.
+func TestAWalkKeepsItsMapAndItsStrongestFindings(t *testing.T) {
+	st, _ := open(t)
+	ids := add(t, st, store.KindData, "site")
+	var got []*store.Map
+	fail := false
+	walker := reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+		got = append(got, req.Map)
+		m := store.Map{Mapped: req.Briefs, Places: []store.Place{{Kind: "tvl", Name: "Value locked", Visited: true}}}
+		if fail {
+			m.Places[0].Failed = "down"
+			return sources.Result{Map: &m}, errors.New("down")
+		}
+		var items []store.Item
+		for _, id := range []string{"a", "b", "c", "d"} {
+			items = append(items, store.Item{ID: "data:" + id, Kind: "finding", Title: id, At: start})
+		}
+		return sources.Result{Items: items, Map: &m}, nil
+	})
+	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindData: {Reader: walker, Quiet: true, Walks: true, Most: 3}}}
+	res, err := col.Collect(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0] == nil || got[0].Mapped != -1 {
+		t.Fatalf("the reader was given %v", got)
+	}
+	if res.Found != 3 {
+		t.Errorf("%d items kept, want 3", res.Found)
+	}
+	m, err := st.Map(ids[0])
+	if err != nil || m.Mapped != 0 || len(m.Places) != 1 || !m.Places[0].Visited {
+		t.Errorf("the map kept is %+v, %v", m, err)
+	}
+	fail = true
+	if _, err := col.Collect(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[1].Mapped != 0 {
+		t.Fatalf("the second walk was given %+v", got[1])
+	}
+	if m, _ := st.Map(ids[0]); m.Places[0].Failed != "down" {
+		t.Errorf("the map after a failed walk is %+v", m)
+	}
+}

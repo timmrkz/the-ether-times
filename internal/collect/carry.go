@@ -60,7 +60,7 @@ func (c *Collector) carry(open store.Brief) (int, error) {
 	var offered []store.Item
 	for _, b := range before {
 		for _, it := range b.Items {
-			if it.Series != nil && !done[it.ID] {
+			if it.Kind == "finding" && !done[it.ID] {
 				done[it.ID] = true
 				offered = append(offered, it)
 			}

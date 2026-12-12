@@ -39,6 +39,11 @@ type Request struct {
 	// Budget is the month's money of a paid API, nil for a kind that
 	// costs nothing.
 	Budget Budget
+	// Map is the source's map of places, for a kind that walks a site,
+	// nil for every other, see store.Map. Briefs is how many briefs went
+	// out before this collection, what its waits are counted in.
+	Map    *store.Map
+	Briefs int
 }
 
 // Budget is the month's money of a paid API, in millionths of a dollar.
@@ -73,6 +78,10 @@ type Result struct {
 	// Unchanged says the source answered that nothing changed since the
 	// cursor, a 304, which costs nothing.
 	Unchanged bool
+	// Map is the source's map as the read left it, its places visited
+	// marked, the ones that failed too, for the collection to keep, also
+	// when the read failed. Nil for a kind that walks no site.
+	Map *store.Map
 }
 
 // Follower reads what a link leads to, for the links on a site its kind

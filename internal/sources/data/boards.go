@@ -1,0 +1,331 @@
+package data
+
+import (
+	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"math"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+
+	"ethertimes/internal/store"
+)
+
+// A board is a ranked list a dashboard keeps: things with a number each,
+// like protocols on Ethereum by the fees they earned, now and a week and
+// a month before. Only its leaders are read, see Leaders.
+type board struct {
+	// Key names the board in a finding's ID, Name in its words, "fees
+	// paid on Ethereum", and Of what its rows are, "protocols".
+	Key  string
+	Name string
+	Of   string
+	Page string
+	Unit string
+	// Flow says a row's number is counted over a span, fees over 30
+	// days, rather than a level, like a stablecoin's supply.
+	Flow bool
+	Rows []row
+}
+
+// A row is one thing on a board: its number over the last 30 days, or
+// its level now, and a month before, and the same over the last 7 days
+// and the 7 before them, or now and a week before.
+type row struct {
+	Name string
+	// Group is what the row is a kind of, a protocol's category, empty
+	// for none, and Slug what the site names it by in an address.
+	Group              string
+	Slug               string
+	Month, MonthBefore float64
+	Week, WeekBefore   float64
+}
+
+// The rules a board's leaders are read by, the names a finding keeps.
+const (
+	RuleLeader   = "leader"
+	RuleNewcomer = "newcomer"
+	RuleClimb    = "climb"
+	RuleShare    = "share"
+	RuleApart    = "apart"
+)
+
+const (
+	// top is how many of a board are read at all, and lead the places a
+	// finding is about.
+	top  = 20
+	lead = 10
+	// climbLeast is the fewest places a climb in the lead is.
+	climbLeast = 3
+	// shareLeast is the least move of a share of the top, in points, and
+	// shareOf how many leaders a share is said of.
+	shareLeast = 0.05
+	shareOf    = 5
+	// apartLeast is how far from the others' week a row's week must be,
+	// in their spread, and apartMove the least move it must be.
+	apartLeast = 4.0
+	apartMove  = 0.25
+	// maxRows is the most rows a board may have.
+	maxRows = 5000
+	// nameMost is the most letters of a name on a board.
+	nameMost = 60
+)
+
+// A found is a finding as an item, and how strongly it stands out, which
+// orders what a dashboard gives.
+type found struct {
+	item   store.Item
+	weight float64
+}
+
+// standing is a row's place on a board now and a month before, from 1,
+// 0 for a row not on it then.
+type standing struct {
+	row        row
+	now, then  int
+	share      float64
+	shareThen  float64
+	weekChange float64
+	weekKnown  bool
+}
+
+// Leaders is what stands out among the leaders of b, read at day: a new
+// leader, a newcomer to the lead, a climb in it, a leader's share of the
+// top that moved, and one whose week is far from the others'. Each row
+// gives its strongest at most.
+func (b board) Leaders(dashboard string, day time.Time) []found {
+	now := ranked(b.Rows, func(r row) float64 { return r.Month })
+	then := ranked(b.Rows, func(r row) float64 { return r.MonthBefore })
+	if len(now) == 0 || len(then) == 0 {
+		return nil
+	}
+	place := map[string]int{}
+	for i, r := range then {
+		place[r.Name] = i + 1
+	}
+	head := now[:min(top, len(now))]
+	sumNow, sumThen := 0.0, 0.0
+	for i := range head {
+		sumNow += head[i].Month
+	}
+	for _, r := range then[:min(top, len(then))] {
+		sumThen += r.MonthBefore
+	}
+	var st []standing
+	var weeks []float64
+	for i, r := range head {
+		s := standing{row: r, now: i + 1, then: place[r.Name], share: r.Month / sumNow}
+		if s.then > 0 && sumThen > 0 {
+			s.shareThen = r.MonthBefore / sumThen
+		}
+		if r.WeekBefore > 0 {
+			s.weekChange, s.weekKnown = r.Week/r.WeekBefore-1, true
+			weeks = append(weeks, s.weekChange)
+		}
+		st = append(st, s)
+	}
+	mid, spread := middle(weeks)
+	var out []found
+	for _, s := range st {
+		if o, ok := b.rule(s, then, mid, spread); ok {
+			out = append(out, found{item: b.item(dashboard, day, o, s, now, then), weight: o.weight})
+		}
+	}
+	return out
+}
+
+// standout is what one row of a board stands out by: the rule, the way
+// it went, up or down, empty for a rule that has one way, its title, and
+// how strongly.
+type standout struct {
+	rule, way, title string
+	weight           float64
+}
+
+// rule is the strongest rule s stands out by.
+func (b board) rule(s standing, then []row, mid, spread float64) (standout, bool) {
+	name := s.row.Name
+	switch {
+	case s.now == 1 && s.then > 1:
+		return standout{rule: RuleLeader, weight: 4,
+			title: fmt.Sprintf("%s passes %s to lead %s", name, then[0].Name, b.Name)}, true
+	case s.now <= lead && s.then == 0:
+		return standout{rule: RuleNewcomer, weight: 3,
+			title: fmt.Sprintf("%s enters the top %d of %s", name, lead, b.Name)}, true
+	case s.now <= lead && s.then > lead:
+		return standout{rule: RuleNewcomer, weight: 2.5 + float64(min(s.then-lead, 20))/10,
+			title: fmt.Sprintf("%s enters the top %d of %s, from %s", name, lead, b.Name, nth(s.then))}, true
+	case s.now <= lead && s.then-s.now >= climbLeast:
+		return standout{rule: RuleClimb, weight: 2 + float64(s.then-s.now)/5,
+			title: fmt.Sprintf("%s climbs to %s in %s, from %s", name, nth(s.now), b.Name, nth(s.then))}, true
+	case s.now <= shareOf && s.then > 0 && math.Abs(s.share-s.shareThen) >= shareLeast:
+		way := "grows"
+		if s.share < s.shareThen {
+			way = "shrinks"
+		}
+		return standout{rule: RuleShare, way: way, weight: 2 + 10*math.Abs(s.share-s.shareThen),
+			title: fmt.Sprintf("%s's share of the top %d in %s %s to %s", name, top, b.Name, way, percent(s.share))}, true
+	case s.weekKnown && spread > 0 && math.Abs(s.weekChange) >= apartMove && math.Abs(s.weekChange-mid)/spread >= apartLeast:
+		way := "up"
+		if s.weekChange < 0 {
+			way = "down"
+		}
+		z := math.Abs(s.weekChange-mid) / spread
+		return standout{rule: RuleApart, way: way, weight: 1.5 + min(z, 10)/5,
+			title: fmt.Sprintf("%s %s %s in a week in %s, while the top %d moved %s", name, way, percent(math.Abs(s.weekChange)), b.Name, top, signed(mid))}, true
+	}
+	return standout{}, false
+}
+
+// item is what s stands out by, o, as an item: its numbers and the top
+// five now and a month before in its text, the board's page as its link.
+// Its ID is the dashboard, the board, the rule, the row, its place and
+// the way it went, so the same news is one item while it holds.
+func (b board) item(dashboard string, day time.Time, o standout, s standing, now, then []row) store.Item {
+	sum := sha256.Sum256([]byte(strings.Join([]string{dashboard, b.Key, o.rule, s.row.Name, fmt.Sprint(s.now), o.way}, "\n")))
+	var t strings.Builder
+	r := s.row
+	span, before := "now", "A month before"
+	if b.Flow {
+		span, before = "in the last 30 days", "In the 30 days before"
+	}
+	fmt.Fprintf(&t, "%s: %s %s, %s of %d %s on the board.", r.Name, amount(r.Month, b.Unit), span, nth(s.now), len(now), b.Of)
+	if s.then > 0 {
+		fmt.Fprintf(&t, " %s: %s, %s.", before, amount(r.MonthBefore, b.Unit), nth(s.then))
+	} else {
+		fmt.Fprintf(&t, " %s it was not on the board.", before)
+	}
+	if s.weekKnown {
+		fmt.Fprintf(&t, " Over the last week: %s, %s.", amount(r.Week, b.Unit), signed(s.weekChange))
+	}
+	fmt.Fprintf(&t, " Its share of the top %d: %s.", top, percent(s.share))
+	fmt.Fprintf(&t, " The top 5 now: %s.", leaders(now, b.Unit, func(r row) float64 { return r.Month }))
+	fmt.Fprintf(&t, " The top 5 a month before: %s.", leaders(then, b.Unit, func(r row) float64 { return r.MonthBefore }))
+	return store.Item{
+		ID:     "data:" + hex.EncodeToString(sum[:12]),
+		Author: upper(b.Name),
+		At:     day,
+		URL:    b.Page,
+		Title:  o.title,
+		Text:   t.String(),
+		Kind:   "finding",
+	}
+}
+
+// ranked is the rows with a value by by, the largest first, ties by
+// name.
+func ranked(rows []row, by func(row) float64) []row {
+	var out []row
+	for _, r := range rows {
+		if by(r) > 0 {
+			out = append(out, r)
+		}
+	}
+	slices.SortFunc(out, func(a, b row) int {
+		return cmp.Or(cmp.Compare(by(b), by(a)), cmp.Compare(a.Name, b.Name))
+	})
+	return out
+}
+
+// middle is the median of xs and their spread, the median distance from
+// it scaled to a standard deviation, 0 for fewer than five.
+func middle(xs []float64) (float64, float64) {
+	if len(xs) < 5 {
+		return 0, 0
+	}
+	s := slices.Sorted(slices.Values(xs))
+	mid := median(s)
+	dev := make([]float64, len(s))
+	for i, x := range s {
+		dev[i] = math.Abs(x - mid)
+	}
+	slices.Sort(dev)
+	return mid, 1.4826 * median(dev)
+}
+
+func median(sorted []float64) float64 {
+	n := len(sorted)
+	if n%2 == 1 {
+		return sorted[n/2]
+	}
+	return (sorted[n/2-1] + sorted[n/2]) / 2
+}
+
+// leaders names the first five of rows with their numbers.
+func leaders(rows []row, unit string, by func(row) float64) string {
+	var out []string
+	for _, r := range rows[:min(5, len(rows))] {
+		out = append(out, r.Name+" "+amount(by(r), unit))
+	}
+	return strings.Join(out, ", ")
+}
+
+// nth is a place in words: 1st, 2nd, 3rd, 11th.
+func nth(n int) string {
+	suffix := "th"
+	switch {
+	case n%100 >= 11 && n%100 <= 13:
+	case n%10 == 1:
+		suffix = "st"
+	case n%10 == 2:
+		suffix = "nd"
+	case n%10 == 3:
+		suffix = "rd"
+	}
+	return fmt.Sprintf("%d%s", n, suffix)
+}
+
+// upper is s with its first letter upper case.
+func upper(s string) string {
+	if s == "" {
+		return s
+	}
+	r := []rune(s)
+	r[0] = unicode.ToUpper(r[0])
+	return string(r)
+}
+
+// cleanName is a name an API gave, as a board keeps it: one line of
+// printable letters, at most nameMost of them, "" for none. A name is
+// untrusted text that reaches a title and the model.
+func cleanName(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsPrint(r) {
+			return r
+		}
+		return ' '
+	}, s)
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > nameMost {
+		s = string(r[:nameMost])
+	}
+	return s
+}
+
+// checkedRows is rows held to what a board may be: named, at most
+// maxRows, every number a number from 0 to maxValue. A row of no name is
+// left out.
+func checkedRows(rows []row) ([]row, error) {
+	if len(rows) == 0 {
+		return nil, errNoSeries
+	}
+	if len(rows) > maxRows {
+		return nil, fmt.Errorf("it lists %d, more than %d", len(rows), maxRows)
+	}
+	out := rows[:0]
+	for _, r := range rows {
+		for _, v := range []float64{r.Month, r.MonthBefore, r.Week, r.WeekBefore} {
+			if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 || v > maxValue {
+				return nil, fmt.Errorf("%q has a value of %v", cleanName(r.Name), v)
+			}
+		}
+		r.Group = cleanName(r.Group)
+		if r.Name = cleanName(r.Name); r.Name != "" {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
