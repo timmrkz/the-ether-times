@@ -77,11 +77,13 @@ export function sendWords(at: string, now: Date, short = false): string {
   return `${when.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} at ${time}`;
 }
 
-// wentWords says where Publish stood how the brief went out: Sent at a
-// time, Sending, or Scheduled for when it goes, see sendWords. Tim
-// picked "Sent and its time in place of Publish", 11 December 2026.
+// wentWords says how the brief went out: Sent at a time, Sending, or
+// Scheduled for when it goes, see sendWords, in the head of the
+// preview and in the title of Publish, which says only Sent. Its time
+// on the button made it wider than the bar had room for and squeezed
+// the search, Tim found on 12 December 2026.
 export function wentWords(step: Step, at: string | undefined, now: Date): string {
-  const when = at ? sendWords(at, now, true) : "";
+  const when = at ? sendWords(at, now) : "";
   switch (step) {
     case "scheduled":
       return when ? `Scheduled ${when}` : "Scheduled";
@@ -126,8 +128,12 @@ export function findingWords(f: Finding): string {
 // it found, since that is short and is the point. What a check of a
 // story found in full, a link and its answer, is in the story's pane.
 // Listed in full in the box, every check ran to a wall of red.
-export function failedStories(failed: Finding[]): { headline: string; wrong: string; all: string }[] {
-  const lines: { headline: string; wrong: string; all: string }[] = [];
+//
+// A repeat says under its line which story of which brief it repeats,
+// as Go words it, Ran as “…” on 11 December, since "A repeat" alone
+// named nothing to look at, Tim found on 12 December 2026.
+export function failedStories(failed: Finding[]): { headline: string; wrong: string; all: string; ran?: string }[] {
+  const lines: { headline: string; wrong: string; all: string; ran?: string }[] = [];
   const by = new Map<string, Finding[]>();
   for (const f of failed) {
     if (!f.story) {
@@ -138,7 +144,9 @@ export function failedStories(failed: Finding[]): { headline: string; wrong: str
   }
   for (const fs of by.values()) {
     const wrong = [...new Set(fs.map((f) => kindWords(f.kind)))].join(", ");
-    lines.push({ headline: fs[0].headline ?? "", wrong, all: fs.map(findingWords).join("\n") });
+    const ran = fs.find((f) => f.kind === "repeat" && f.says)?.says;
+    const line = { headline: fs[0].headline ?? "", wrong, all: fs.map(findingWords).join("\n") };
+    lines.push(ran ? { ...line, ran: ran[0].toUpperCase() + ran.slice(1) } : line);
   }
   return lines;
 }

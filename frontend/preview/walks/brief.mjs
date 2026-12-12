@@ -162,6 +162,14 @@ try {
   expect(inFrame.face, "the email's headlines are not in Libre Caslon Text");
   expect(Math.abs(inFrame.left) <= 0.5, `the email's words start ${inFrame.left} px into its page`);
   expect(inFrame.paper === box.pane, `the email's page is ${inFrame.paper} in a pane of ${box.pane}`);
+  // Scrolled to its end, the email keeps the room under its last words
+  // that the pane keeps at its sides, as Tim asked on 12 December 2026.
+  const side = await page.evaluate(() => document.querySelector(".pane iframe.email").getBoundingClientRect().left - document.querySelector(".pane").getBoundingClientRect().left);
+  const under = await page.frameLocator(".pane iframe.email").locator("body").evaluate((body) => {
+    const last = Math.max(...[...body.querySelectorAll("*")].map((e) => e.getBoundingClientRect().bottom));
+    return document.documentElement.getBoundingClientRect().bottom - last;
+  });
+  expect(Math.abs(under - side) <= 1, `the email keeps ${under} px under its last words, and ${side} px at its sides`);
 
   say("A link in the email opens in the browser, and the preview stays");
   expect(
@@ -214,7 +222,27 @@ try {
     }),
     "Publish is not one split button saying Send a test at first",
   );
-  await page.locator(".today .bar button", { hasText: "Send a test" }).click();
+  // Clicked inside the page, and the rule read the moment it comes, since
+  // the bridge answers a test before the next frame: the rule of the
+  // work runs along both halves, not up to the arrow.
+  expect(
+    await page.evaluate(
+      () =>
+        new Promise((done) => {
+          const split = document.querySelector(".today .bar .split");
+          const seen = new MutationObserver(() => {
+            const frame = split.querySelector(".rule-frame");
+            if (!frame) return;
+            seen.disconnect();
+            const [a, b] = [frame.getBoundingClientRect(), split.getBoundingClientRect()];
+            done(Math.abs(a.left - b.left) <= 1 && Math.abs(a.right - b.right) <= 1 && Math.abs(a.bottom - b.bottom) <= 1);
+          });
+          seen.observe(split, { childList: true, subtree: true });
+          [...split.querySelectorAll(":scope > button")].find((b) => b.textContent.trim() === "Send a test").click();
+        }),
+    ),
+    "the rule of a test does not run along both halves of the split button",
+  );
   await until(() => document.querySelector(".pane .status")?.textContent.includes("Test sent at"));
   await until(() => /^Test sent at \d\d:\d\d$/.test(document.querySelector(".today .bar .went")?.textContent.trim() ?? ""));
   expect(!(await page.evaluate(() => !!document.querySelector("dialog"))), "a test asked first");
@@ -301,9 +329,13 @@ try {
     "Publish is offered again",
   );
   expect(
-    await page.evaluate(() => /^Sent today at \d\d:\d\d$/.test(document.querySelector(".today .bar .split > button")?.textContent?.trim() ?? "")),
-    "the bar does not say Sent and its time",
+    await page.evaluate(() => {
+      const b = document.querySelector(".today .bar .split > button");
+      return b?.textContent?.trim() === "Sent" && /^Sent today at \d\d:\d\d$/.test(b.title);
+    }),
+    "the bar does not say Sent alone, with its time in the title",
   );
+  await until(() => /^Sent today at \d\d:\d\d/.test(document.querySelector(".pane .status")?.textContent?.trim() ?? ""));
   await until(() => document.querySelectorAll(".rows .row").length > 0);
   await page.locator(".rows .row").first().click();
   await until(() => !!document.querySelector(".pane .headline"));

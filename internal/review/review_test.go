@@ -809,6 +809,62 @@ func TestAStoryARecentBriefRanSaysHowItWentOut(t *testing.T) {
 	}
 }
 
+// A story Tim keeps in the brief though a recent brief ran it with
+// nothing new fails its check before publishing, and the check says
+// which story it repeats and when that went out, as the pane does: "A
+// repeat" alone named nothing to look at, Tim found on 12 December 2026.
+func TestARepeatSaysWhatItRepeats(t *testing.T) {
+	t.Parallel()
+	yesterday := now.Add(-24 * time.Hour)
+	at := yesterday
+	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return at })
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := st.OpenBrief(yesterday)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateBrief(old.ID, func(b *store.Brief) error {
+		b.Items = []store.Item{{ID: "y", URL: "https://a.example/skill", Title: "Aztec skill", At: yesterday}}
+		b.Stories = []store.Story{{ID: "x", Items: []string{"y"}, Headline: "Aztec skill", Drafts: []store.Draft{{Headline: "Aztec ships a skill", Blurb: "Build apps."}}}}
+		b.Order, b.SendAt, b.Step = []string{"x"}, yesterday, store.StepSent
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	at = now
+	b, err := st.OpenBrief(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
+		b.Items = []store.Item{{ID: "a", URL: "https://a.example/skill", Title: "Aztec skill", At: now}}
+		b.Stories = []store.Story{{
+			ID: "a", Items: []string{"a"}, Headline: "Aztec skill", Judged: "j", Score: 4, State: store.StateAccept,
+			Covered: true, Covers: old.ID + "/x", Drafts: []store.Draft{{Headline: "Aztec releases a skill", Blurb: "Build apps."}},
+		}}
+		b.Order = []string{"a"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r := &Review{Store: st}
+	p, err := r.Preview(b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var says []string
+	for _, f := range p.Findings {
+		if f.Kind == thebrief.CheckRepeat {
+			says = append(says, f.Says)
+		}
+	}
+	if want := []string{"Ran as “Aztec ships a skill” on 9 December"}; !slices.Equal(says, want) {
+		t.Errorf("the repeat says %q, want %q", says, want)
+	}
+}
+
 // Today and the preview say the reading time against the cap the brief
 // went out under, and a brief not sent yet against Settings' cap now, so
 // a change in Settings moves only the brief still being made, as Tim

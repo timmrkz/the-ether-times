@@ -301,7 +301,9 @@ func (r *Review) Story(brief, id string) (Story, error) {
 	names := r.sourceNames()
 	out := Story{Row: rowOf(&b, *s, simulations(&b), names), Why: s.Why, Note: s.Note, Items: []Item{}, Cards: Cards(s), Checks: []thebrief.Finding{}}
 	if s.Covered {
-		out.Status += r.ranAs(s.Covers)
+		if ran := r.ranAs(s.Covers); ran != "" {
+			out.Status += " · " + ran
+		}
 	}
 	if out.Group == GroupBrief {
 		out.Number = slices.Index(InOrder(&b), id) + 1
@@ -457,12 +459,30 @@ func (r *Review) checked(b *store.Brief) (thebrief.Brief, thebrief.Issue, []theb
 	r.Store.Read(func(d *store.Data) {
 		bounds = thebrief.Bounds{Least: d.Int(stories.StoryCountMin), Most: d.Int(stories.StoryCountMax)}
 	})
-	return out, is, thebrief.Findings(b, out, bounds), nil
+	found := thebrief.Findings(b, out, bounds)
+	// A repeat says which story of which brief it repeats, the way the
+	// story's pane does, since "A repeat" alone in the box Publish asks
+	// in named nothing to look at, Tim found on 12 December 2026.
+	for i, f := range found {
+		if f.Kind != thebrief.CheckRepeat {
+			continue
+		}
+		for _, s := range b.Stories {
+			if s.ID != f.Story {
+				continue
+			}
+			if ran := r.ranAs(s.Covers); ran != "" {
+				found[i].Says = ran
+			}
+		}
+	}
+	return out, is, found, nil
 }
 
 // ranAs says how the story covers, a brief/story, went out, for the
-// pane's status line, so a story the judge took for news a brief ran is
-// seen to be that news, or not: "" when that brief is gone.
+// pane's status line and the check of a repeat, so a story the judge
+// took for news a brief ran is seen to be that news, or not: "" when
+// that brief is gone.
 func (r *Review) ranAs(covers string) string {
 	from, id, ok := strings.Cut(covers, "/")
 	if !ok {
@@ -475,7 +495,7 @@ func (r *Review) ranAs(covers string) string {
 	for i := range b.Stories {
 		if s := &b.Stories[i]; s.ID == id {
 			d, _ := s.Wording()
-			out := " · Ran as “" + d.Headline + "”"
+			out := "Ran as “" + d.Headline + "”"
 			if !b.SendAt.IsZero() {
 				out += " on " + b.SendAt.In(store.Berlin).Format("2 January")
 			}
