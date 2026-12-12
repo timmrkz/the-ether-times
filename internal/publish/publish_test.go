@@ -105,7 +105,7 @@ func TestATestIsTheEmailSendNowSends(t *testing.T) {
 }
 
 // A brief whose last collection ran past the send time goes out on the
-// next weekday by Settings, and is dated so. Sent now, it goes out today
+// next day by Settings, and is dated so. Sent now, it goes out today
 // and says today in its subject, and only the email dated today is
 // what Send now holds to.
 func TestABriefSentNowIsDatedToday(t *testing.T) {

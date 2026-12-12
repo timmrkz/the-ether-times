@@ -463,7 +463,7 @@ arrows need no call of their own. `review.Days` lists every brief with
 its day for the calendar, which is bits-ui's, the grid, the roles and
 the arrow keys the Mac's date picker has, and the tokens of the app for
 its look. The arrows step from brief to brief, not from calendar day to
-calendar day, so a weekend with no brief is passed over. The title bar
+calendar day, so a day with no brief is passed over. The title bar
 says the day of the brief shown, and today's date only before the
 first brief.
 
@@ -471,7 +471,10 @@ The day of a brief is the day of its latest collection in Berlin,
 `store.Brief`'s `Day`, not the day it goes out. The first build said
 the day it goes out, and a brief collected on a Saturday showed Monday,
 14 December, while the user worked on it on the 12th and found no way
-to it in the calendar. A brief takes no collection once it is out, so
+to it in the calendar. The user then had every rule of weekdays taken
+out, 12 December 2026: a brief goes out every day, the news of the 24
+hours before it, and `brief.SendDay` no longer moves a weekend to
+Monday. A brief takes no collection once it is out, so
 its day stays and a newer brief never has an earlier day. The email is
 still dated the day it goes out, `brief.SendDay`.
 

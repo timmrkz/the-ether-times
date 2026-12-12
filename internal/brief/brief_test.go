@@ -270,8 +270,9 @@ func TestTheChecksThatAskFailAndAreKept(t *testing.T) {
 }
 
 // A brief's number is one more than the briefs before it that went out,
-// and a brief goes out on a weekday: one whose window ends on a Friday
-// afternoon goes out on Monday at the send time.
+// and a brief goes out every day, a weekend too: one whose window ends on
+// a Friday afternoon goes out on Saturday at the send time, and one whose
+// window ends on a Saturday morning that same Saturday.
 func TestTheNumberAndTheDay(t *testing.T) {
 	at := time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC) // a Monday
 	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return at })
@@ -310,8 +311,12 @@ func TestTheNumberAndTheDay(t *testing.T) {
 	}
 
 	friday := store.Brief{Window: store.Window{To: time.Date(2026, 12, 11, 15, 0, 0, 0, store.Berlin)}}
-	if got := SendDay(st, &friday); got.Weekday() != time.Monday || got.Day() != 14 || got.Hour() != 13 {
+	if got := SendDay(st, &friday); got.Day() != 12 || got.Hour() != 13 {
 		t.Errorf("a window ending Friday 15:00 goes out %v", got)
+	}
+	saturday := store.Brief{Window: store.Window{To: time.Date(2026, 12, 12, 10, 0, 0, 0, store.Berlin)}}
+	if got := SendDay(st, &saturday); got.Day() != 12 || got.Hour() != 13 {
+		t.Errorf("a window ending Saturday 10:00 goes out %v", got)
 	}
 	thursday := store.Brief{Window: store.Window{To: time.Date(2026, 12, 10, 9, 0, 0, 0, store.Berlin)}}
 	if got := SendDay(st, &thursday); got.Day() != 10 || got.Hour() != 13 {

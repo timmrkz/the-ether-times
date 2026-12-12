@@ -45,7 +45,7 @@ What the product has to be:
 
 Defaults chosen on purpose: Gemma 4 26B A4B as the local model through
 llama-server, Parakeet TDT 0.6B v3 for dictation, eight simulations,
-weekdays at 13:00 Berlin, English, a monthly budget of $40 for X.
+every day at 13:00 Berlin, the news of the 24 hours before, English, a monthly budget of $40 for X.
 
 The build is in six batches. Batch 0 is the port and the files, 1
 collecting, 2 Today with judging and simulations, 3 the brief and

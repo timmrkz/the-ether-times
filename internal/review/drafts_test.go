@@ -218,9 +218,9 @@ func TestOnlyTheEmailsOwnLinksOpen(t *testing.T) {
 	}
 }
 
-// After the send time, a brief by Settings goes out on the next weekday
-// and says that day, and sent now it says today: the box that asks first
-// names the subject of each, as Tim saw 14 December over a Send now on
+// After the send time, a brief by Settings goes out the next day and
+// says that day, and sent now it says today: the box that asks first
+// names the subject of each, as Tim saw another day over a Send now on
 // 11 December.
 func TestThePreviewNamesTheSubjectSentNow(t *testing.T) {
 	t.Parallel()
@@ -243,11 +243,11 @@ func TestThePreviewNamesTheSubjectSentNow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(p.Title, "14 December") || !strings.Contains(p.TitleNow, "11 December") {
-		t.Errorf("subjects %q by Settings and %q now, want 14 and 11 December", p.Title, p.TitleNow)
+	if !strings.Contains(p.Title, "12 December") || !strings.Contains(p.TitleNow, "11 December") {
+		t.Errorf("subjects %q by Settings and %q now, want 12 and 11 December", p.Title, p.TitleNow)
 	}
 	if p.Version == p.VersionNow {
-		t.Error("the email sent now has the version of the one on Monday")
+		t.Error("the email sent now has the version of the one of the next day")
 	}
 }
 

@@ -644,8 +644,8 @@ func TestRemovedSourcesAndTheTally(t *testing.T) {
 }
 
 // A brief's day is the day of its latest collection in Berlin, not the
-// Monday a Saturday's brief goes out on: Tim saw 14 December over the
-// brief he worked on on the 12th, 12 December 2026.
+// day it was scheduled for: Tim saw 14 December over the brief he worked
+// on on the 12th, 12 December 2026.
 func TestABriefsDayIsItsLatestCollection(t *testing.T) {
 	for _, c := range []struct {
 		name string

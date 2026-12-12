@@ -500,8 +500,8 @@ function stubPreview() {
       : location.search.includes("failing")
         ? [{ kind: "links", story: rows[0]?.id, headline: rows[0]?.headline, says: "https://example.org/gone answers 404 Not Found" }]
         : [],
-    // ?monday sends three days on, as a brief made after Friday's send
-    // time does.
+    // ?monday sends three days on, as a brief scheduled by hand for later
+    // does.
     send_at: new Date(Date.now() + (location.search.includes("monday") ? 72 : 3) * 3600_000).toISOString(),
     step: stubBrief.step,
     link: stubBrief.link,
