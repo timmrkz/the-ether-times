@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { SourceRow, SourcesPage } from "./api";
-import { actSaid, columnsOf, costSaid, counts, dollars, keptSort, lastCollected, lifeAct, newestSaid, nextSort, shown, sorted, standing, startSort, stats } from "./sources";
+import { actSaid, columnsOf, costSaid, counts, dollars, keptSort, lastCollected, lifeAct, newestSaid, nextSort, shown, sortOn, sorted, standing, startSort, stats } from "./sources";
 
 const row = (r: Partial<SourceRow>): SourceRow => ({
   id: 1,
@@ -171,6 +171,7 @@ describe("Sources", () => {
     expect(newestSaid({ title: "v0.4.0", at: at(0) }, now)).toBe("v0.4.0 · today");
     expect(newestSaid({ title: "v0.4.0", at: at(1) }, now)).toBe("v0.4.0 · 1 day");
     expect(newestSaid({ title: "Client v2.3", at: at(9) }, now)).toBe("Client v2.3 · 9 days");
+    expect(newestSaid({ title: "", at: at(2) }, now)).toBe("2 days");
     expect(costSaid(row({ cost: -1 }))).toBe("Free");
     expect(costSaid(row({ cost: 40000 }))).toBe("$0.04");
   });
@@ -191,5 +192,10 @@ describe("Sources", () => {
     expect(nextSort(startSort, "newest")).toEqual({ key: "newest", down: true });
     expect(names("newest")).toEqual(["relay", "another", "blog", "forum"]);
     expect(keptSort(JSON.stringify({ key: "newest", down: true }))).toEqual({ key: "newest", down: true });
+    // Chosen on Suggested, Newest sorts nothing on All, which has no
+    // such column: All shows its rows by name.
+    expect(sortOn(columnsOf("all"), { key: "newest", down: true })).toEqual(startSort);
+    expect(sortOn(columnsOf("suggested"), { key: "newest", down: true })).toEqual({ key: "newest", down: true });
+    expect(sortOn(columnsOf("all"), { key: "cost", down: true })).toEqual({ key: "cost", down: true });
   });
 });

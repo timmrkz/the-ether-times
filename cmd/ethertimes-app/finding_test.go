@@ -63,7 +63,7 @@ func (w waiting) Find(ctx context.Context, told func(discover.Progress)) (discov
 	told(discover.Progress{Step: discover.StepSites, Done: 0, Total: 2})
 	select {
 	case <-w.let:
-		return discover.Result{Suggested: []istore.Source{{ID: 1}, {ID: 2}}, Asked: 2}, nil
+		return discover.Result{Suggested: []istore.Source{{ID: 1}, {ID: 2}}, Asked: 2, Spent: 14_000}, nil
 	case <-ctx.Done():
 		w.cut <- ctx.Err()
 		return discover.Result{Suggested: []istore.Source{{ID: 1}}, Asked: 1}, nil
@@ -71,7 +71,8 @@ func (w waiting) Find(ctx context.Context, told func(discover.Progress)) (discov
 }
 
 // Find sources shows at once that it runs, a second press while it runs
-// starts nothing, and once it ends Suggested hears how many it found.
+// starts nothing, and once it ends Suggested hears how many it found and
+// what it spent.
 func TestFindSourcesSaysAtOnceThatItRunsAndHowItEnded(t *testing.T) {
 	w := newWaiting()
 	s, idle := findingWith(t, w)
@@ -84,8 +85,9 @@ func TestFindSourcesSaysAtOnceThatItRunsAndHowItEnded(t *testing.T) {
 	}
 	close(w.let)
 	end := over(t, s, idle)
-	if end.Last.Suggested != 2 || end.Last.Stopped || end.Last.Error != "" {
-		t.Errorf("it ended %+v, want two found", end.Last)
+	// What it spent is said as it ends, not only after a restart.
+	if end.Last.Suggested != 2 || end.Last.Spent != 14_000 || end.Last.Stopped || end.Last.Error != "" {
+		t.Errorf("it ended %+v, want two found for 1.4 cents", end.Last)
 	}
 	if len(w.began) != 0 {
 		t.Error("the second press started a second run")

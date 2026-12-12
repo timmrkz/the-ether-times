@@ -742,6 +742,9 @@ export interface SourceFindingEnd {
   spent?: number;
   // Stopped by hand. What it found is kept.
   stopped?: boolean;
+  // Why Exa was not asked where the stories started, absent when it was
+  // or there was nothing to ask.
+  unasked?: "no key" | "spent";
   // Why it failed, empty when nothing went wrong.
   error: string;
 }

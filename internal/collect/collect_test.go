@@ -689,3 +689,21 @@ func TestOriginsWithoutTheirKeyAskNobody(t *testing.T) {
 		t.Errorf("error %v, asked %v: want ErrNoOrigins and nobody asked", err, asked)
 	}
 }
+
+// A reader that panics between holding and spending fails its source,
+// and what it held goes back to the month, since the app's one holder
+// lives as long as the app: the next collection has the whole dollar.
+func TestWhatAPanickingReaderHeldGoesBack(t *testing.T) {
+	col, st, _, _ := paid(t, 1, 1)
+	col.Budgets = &Budgets{Store: st}
+	col.Kinds = Kinds{store.KindX: {Key: keys.X, Paid: store.PaidX, Reader: reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+		req.Budget.Hold(600_000)
+		panic("a reader's fault")
+	})}}
+	if _, err := col.Collect(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := col.Budgets.of(store.PaidX).hold(store.Micros); got != store.Micros {
+		t.Errorf("the month holds %d, want the whole dollar back", got)
+	}
+}

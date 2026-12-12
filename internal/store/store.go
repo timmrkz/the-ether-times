@@ -73,9 +73,12 @@ type Data struct {
 	// Settings, see internal/browser. Empty, a link opens where the Mac
 	// opens links.
 	LinksOpen Where `json:"links_open,omitzero"`
-	// Looked is when the app last asked each site whether it is a
-	// source, by its one name, see internal/discover, so a site is asked
-	// once a month however often stories link to it.
+	// Looked is when Find sources last asked something, see
+	// internal/discover: each site whether it is a source, by kind and its
+	// one name, so a site is asked once a month however often stories
+	// link to it, each source for the others of the people behind it,
+	// "related ", once a month too, and each story of a brief where it
+	// started, "origin ", once. Those two go once they no longer count.
 	Looked map[string]time.Time `json:"looked,omitempty"`
 	// Shortcuts are the keys Tim gave the acts of Today in place of the
 	// ones they came with, act to key, see shortcuts.go. Empty, every act
@@ -110,7 +113,16 @@ type FindEnd struct {
 	Spent int64 `json:"spent,omitempty"`
 	// Stopped is a run stopped by hand, which kept what it found.
 	Stopped bool `json:"stopped,omitempty"`
+	// Unasked is why stories that wanted asking where they started were
+	// not, NoSearchKey or SearchSpent, empty when they were or none did.
+	Unasked string `json:"unasked,omitempty"`
 }
+
+// Why a run of Find sources asked no search, FindEnd.Unasked.
+const (
+	NoSearchKey = "no key"
+	SearchSpent = "spent"
+)
 
 // SettingValue is a setting Tim changed, and when.
 type SettingValue struct {

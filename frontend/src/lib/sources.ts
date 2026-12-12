@@ -187,13 +187,20 @@ export function newestSaid(n: SourceRow["newest"], now: Date): string {
   if (!n) return "—";
   const days = Math.floor((now.getTime() - Date.parse(n.at)) / (24 * 3600 * 1000));
   const ago = days <= 0 ? "today" : days === 1 ? "1 day" : `${days} days`;
-  return `${n.title} · ${ago}`;
+  return n.title ? `${n.title} · ${ago}` : ago;
 }
 
 // What a suggestion costs to read, said on Suggested: Free for a source
 // that costs nothing, which is every one Find sources finds, and what a
 // paid one cost this month.
 export const costSaid = (r: SourceRow) => (r.cost < 0 ? "Free" : dollars(r.cost));
+
+// The sort a tab shows: the one chosen when its column is on the tab,
+// and the name otherwise, so Newest chosen on Suggested sorts nothing on
+// All, which has no such column, and sorts again on going back.
+export function sortOn(columns: Column[], s: Sort): Sort {
+  return columns.some((c) => c.key === s.key) ? s : startSort;
+}
 
 // rows sorted by s, a new list.
 export function sorted(rows: SourceRow[], s: Sort): SourceRow[] {

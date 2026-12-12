@@ -95,20 +95,20 @@ func TestTheUserMovesASource(t *testing.T) {
 	now := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
 	began := now.Add(-5 * 24 * time.Hour)
 	d := &Data{Sources: []*Source{
-		{ID: 1, State: Suggested, Why: "Linked from 2 stories in briefs"},
+		{ID: 1, State: Suggested, Why: "Linked from 2 stories in briefs", Newest: &Newest{Title: "v1.2", At: now}},
 		{ID: 2, State: Probation, Since: began},
 		{ID: 3, State: Removed},
 		{ID: 4, State: Retired, Why: "In no brief in its 30 days on probation"},
 	}}
 	before, after, err := d.Live(1, LifeAdd, now)
-	if err != nil || before.State != Suggested || after.State != Probation || !after.Since.Equal(now) || after.Why != "" {
+	if err != nil || before.State != Suggested || after.State != Probation || !after.Since.Equal(now) || after.Why != "" || after.Newest != nil {
 		t.Fatalf("add: %+v %+v %v", before, after, err)
 	}
 	if err := d.TakeBack(1, before, after.State); err != nil {
 		t.Fatal(err)
 	}
-	if src := d.Source(1); src.State != Suggested || src.Why != before.Why {
-		t.Errorf("undoing an add gave %s %q, want the suggestion with its reason", src.State, src.Why)
+	if src := d.Source(1); src.State != Suggested || src.Why != before.Why || src.Newest == nil {
+		t.Errorf("undoing an add gave %s %q %v, want the suggestion with its reason and newest item", src.State, src.Why, src.Newest)
 	}
 	if _, _, err := d.Live(2, LifePause, now); err != nil {
 		t.Fatal(err)

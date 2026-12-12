@@ -34,7 +34,7 @@ func Readers(client *http.Client) Kinds {
 			Suggest: 1, Candidate: github.Candidate, Related: github.Reader{Client: client}.Related},
 		store.KindX: {Name: "X", Reader: x.Reader{Client: client}, Key: keys.X, Paid: store.PaidX, Recognise: x.Recognise, Replies: true, Page: x.Page},
 		store.KindFarcaster: {Name: "Farcaster", Reader: farcaster.Reader{Client: client}, Key: keys.Neynar,
-			Recognise: farcaster.Recognise, Title: farcaster.Title, Page: farcaster.Page, Suggest: 1},
+			Recognise: farcaster.Recognise, Title: farcaster.Title, Page: farcaster.Page},
 		store.KindExa: {Name: "Search", Reader: exa.Reader{Client: client}, Key: keys.Exa, Paid: store.PaidExa, Recognise: exa.Recognise,
 			Origins: exa.Reader{Client: client}.Origins},
 	}
@@ -149,6 +149,7 @@ func (k Kinds) Origins(ctx context.Context, keyring Keys, budgets *Budgets, word
 		if t.Paid != "" {
 			spent = &spending{budget: budgets.of(t.Paid)}
 			b = spent
+			defer spent.release()
 		}
 		got, err := t.Origins(ctx, key, b, words, from, to)
 		var cost int64

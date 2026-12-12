@@ -186,7 +186,7 @@ func TestASuggestedSourceIsAddedAndTakenBack(t *testing.T) {
 	s := sourcesApp()
 	err := s.store.data.Update(func(d *istore.Data) error {
 		d.Sources = append(d.Sources,
-			&istore.Source{ID: d.NewID(), Kind: istore.KindX, Address: "@talked", State: istore.Suggested, Why: "Named 3 times this week by accounts you follow"},
+			&istore.Source{ID: d.NewID(), Kind: istore.KindFeed, Address: "https://started.example/feed.xml", State: istore.Suggested, Why: "Where a story of the brief of 9 December started", By: "Exa"},
 			&istore.Source{ID: d.NewID(), Kind: istore.KindFeed, Address: "https://blog.example.org/feed.xml", State: istore.Retired, Why: "In no brief in its 30 days on probation"})
 		return nil
 	})
@@ -194,7 +194,7 @@ func TestASuggestedSourceIsAddedAndTakenBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	page, _ := s.Sources()
-	if page.Suggested != 1 || page.Read != 0 || page.Sources[0].Life != "Named 3 times this week by accounts you follow" ||
+	if page.Suggested != 1 || page.Read != 0 || page.Sources[0].Life != "Where a story of the brief of 9 December started" ||
 		page.Sources[1].Life != "Retired. In no brief in its 30 days on probation" {
 		t.Fatalf("Sources shows %+v", page)
 	}
@@ -209,7 +209,7 @@ func TestASuggestedSourceIsAddedAndTakenBack(t *testing.T) {
 		t.Error("a source added twice")
 	}
 	log, _ := s.store.data.Decisions().All()
-	if len(log) != 1 || log[0].Act != istore.ActSource || string(log[0].Proposed) != `{"why":"Named 3 times this week by accounts you follow"}` {
+	if len(log) != 1 || log[0].Act != istore.ActSource || string(log[0].Proposed) != `{"why":"Where a story of the brief of 9 December started","by":"Exa"}` {
 		t.Fatalf("the log says %+v", log)
 	}
 	if err := s.UndoSource(1); err != nil {

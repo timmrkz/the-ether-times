@@ -124,7 +124,13 @@ func (f *Finder) origins(ctx context.Context, ask []asking, have []store.Source,
 		}
 		got, cost, err := f.Kinds.Origins(ctx, f.Keys, f.Budgets, a.words, a.from, a.to)
 		res.Spent += cost
-		if errors.Is(err, collect.ErrNoOrigins) || errors.Is(err, store.ErrOverBudget) || ctx.Err() != nil {
+		switch {
+		case errors.Is(err, collect.ErrNoOrigins):
+			res.Unasked = store.NoSearchKey
+		case errors.Is(err, store.ErrOverBudget):
+			res.Unasked = store.SearchSpent
+		}
+		if res.Unasked != "" || ctx.Err() != nil {
 			break
 		}
 		if err != nil {

@@ -33,7 +33,7 @@
   import { asleep, findKey, keysElsewhere } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { newsShows } from "../lib/removed";
-  import { actSaid, columnsOf, costSaid, counts, dollars, keptSort, lastCollected, lifeAct, newestSaid, nextSort, shown, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
+  import { actSaid, columnsOf, costSaid, counts, dollars, keptSort, lastCollected, lifeAct, newestSaid, nextSort, shown, sortOn, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
   import { sourcesShow } from "../lib/sources.svelte";
   import Tabs from "../components/Tabs.svelte";
   import { toasts } from "../lib/toast.svelte";
@@ -90,19 +90,20 @@
   // state is, so Sources opens as it was left.
   let sort = $state<Sort>(keptSort(localStorage.getItem("sources-sort")));
   function sortBy(key: SortKey) {
-    sort = nextSort(sort, key);
+    sort = nextSort(shownSort, key);
     localStorage.setItem("sources-sort", JSON.stringify(sort));
   }
   // Suggested shows who found a suggestion, why, and what it said last,
   // the other tabs how each source is read, see columnsOf.
   const columns = $derived(columnsOf(sourcesShow.tab));
+  const shownSort = $derived(sortOn(columns, sort));
   const suggesting = $derived(sourcesShow.tab === "suggested");
 
   // The rows on screen, sorted, the removed ones among them: a removed
   // row keeps what it had, so it sorts into the place it had.
   const rows = $derived.by(() => {
     const list = [...(page?.sources ?? [])].filter((r) => !gone.some((g) => g.row.id === r.id));
-    return sorted([...list, ...gone.map((g) => g.row)], sort);
+    return sorted([...list, ...gone.map((g) => g.row)], shownSort);
   });
   const tabs = $derived(page ? counts(page) : { all: 0, suggested: 0, failing: 0 });
   const isGone = (id: number) => gone.some((g) => g.row.id === id);
@@ -255,9 +256,9 @@
           <thead>
             <tr>
               {#each columns as c (c.key)}
-                <th class:n={c.n} aria-sort={sort.key === c.key ? (sort.down ? "descending" : "ascending") : undefined}
-                  ><button class="sort" class:on={sort.key === c.key} title={c.title ?? `Sort by ${c.label.split(",")[0].toLowerCase()}`} onclick={() => sortBy(c.key)}
-                    >{c.label}<span class="way"><Icon name={sort.key === c.key && sort.down ? "descending" : "ascending"} size={12} /></span></button
+                <th class:n={c.n} aria-sort={shownSort.key === c.key ? (shownSort.down ? "descending" : "ascending") : undefined}
+                  ><button class="sort" class:on={shownSort.key === c.key} title={c.title ?? `Sort by ${c.label.split(",")[0].toLowerCase()}`} onclick={() => sortBy(c.key)}
+                    >{c.label}<span class="way"><Icon name={shownSort.key === c.key && shownSort.down ? "descending" : "ascending"} size={12} /></span></button
                   ></th
                 >
               {/each}

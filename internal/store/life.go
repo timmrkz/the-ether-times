@@ -113,7 +113,9 @@ func (d *Data) Live(id int64, act LifeAct, now time.Time) (before, after Source,
 	before = *src
 	switch {
 	case act == LifeAdd && src.State == Suggested, act == LifeBringBack && src.State == Retired:
-		src.State, src.Since, src.Why = Probation, now, ""
+		// What it was found by stays, for the log. Its newest item was
+		// only for Suggested to show, and is a person's words, so it goes.
+		src.State, src.Since, src.Why, src.Newest = Probation, now, "", nil
 	case act == LifePause && src.Due():
 		src.Resumes, src.Paused, src.State = src.State, now, Paused
 	case act == LifeResume && src.State == Paused:
@@ -139,7 +141,7 @@ func (d *Data) TakeBack(id int64, was Source, is SourceState) error {
 	if src == nil || src.State != is {
 		return errors.New("the source has changed since, so there is nothing to undo")
 	}
-	src.State, src.Since, src.Why, src.Resumes, src.Paused = was.State, was.Since, was.Why, was.Resumes, was.Paused
+	src.State, src.Since, src.Why, src.Newest, src.Resumes, src.Paused = was.State, was.Since, was.Why, was.Newest, was.Resumes, was.Paused
 	return nil
 }
 

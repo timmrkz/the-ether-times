@@ -42,6 +42,9 @@ describe("Find sources", () => {
   test("says how the last run ended, and what it cost only when it cost something", () => {
     expect(findView(idle(end({ suggested: 6, spent: 60000 })), now).status).toBe("6 found at 14:02, Exa $0.06");
     expect(findView(idle(end({ suggested: 0 })), now).status).toMatch(/^None found at /);
+    const unasked = findView(idle(end({ suggested: 1, unasked: "no key" })), now);
+    expect(unasked.status).toBe("1 found at 14:02, Exa not asked");
+    expect(unasked.title).toMatch(/^Exa was not asked: no Exa key is saved in Settings\. /);
     expect(findView(idle(end({ suggested: 1, at: new Date(2026, 11, 9, 9, 0).toISOString() })), now).status).toBe("1 found on 9 Dec");
     const failed = findView(idle(end({ error: "Exa answered 401" })), now);
     expect(failed).toMatchObject({ button: "Find sources", press: "find", status: expect.stringMatching(/^Failed at /) });

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"runtime/debug"
-	"sync"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -42,17 +41,18 @@ type SourceFindingEnd struct {
 // goes. It runs beside a collection and the work on the stories: a draft
 // asked for on Today never waits for it, and never stops it.
 type finding struct {
-	mu     sync.Mutex
-	state  SourceFinding
-	cancel context.CancelFunc
-	// told is told the state each time it changes.
-	told func(SourceFinding)
+	runner[SourceFinding]
 	// finder finds the sources, discover.Finder in the app.
 	finder interface {
 		Find(context.Context, func(discover.Progress)) (discover.Result, error)
 	}
-	// runs counts the runs going, so a test hears when one is done.
-	runs sync.WaitGroup
+}
+
+func (f SourceFinding) running() bool { return f.Running }
+
+func (f SourceFinding) stopping() SourceFinding {
+	f.Stopping = true
+	return f
 }
 
 // start begins a run unless one goes, and says the state at once, so
@@ -64,15 +64,7 @@ func (f *finding) start() SourceFinding {
 		f.mu.Unlock()
 		return st
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	f.cancel = cancel
-	f.state = SourceFinding{Running: true, Last: f.state.Last}
-	st := f.state
-	f.runs.Add(1)
-	f.mu.Unlock()
-	f.tell(st)
-	go f.run(ctx, cancel)
-	return st
+	return f.launch(SourceFinding{Running: true, Last: f.state.Last}, f.run)
 }
 
 // run is one search, behind a recover: a run that panics ends with its
@@ -105,7 +97,7 @@ func (f *finding) run(ctx context.Context, cancel context.CancelFunc) {
 		f.mu.Unlock()
 		f.tell(st)
 	})
-	end.At, end.Suggested, end.Stopped = time.Now(), len(res.Suggested), ctx.Err() != nil
+	end.At, end.Suggested, end.Spent, end.Stopped = time.Now(), len(res.Suggested), res.Spent, ctx.Err() != nil
 	for _, src := range res.Suggested {
 		theLog.line(zerolog.InfoLevel, "sources").Int64("source", src.ID).Str("kind", string(src.Kind)).Str("address", src.Address).
 			Str("why", src.Why).Msg("a source was suggested")
@@ -116,19 +108,6 @@ func (f *finding) run(ctx context.Context, cancel context.CancelFunc) {
 	}
 	theLog.line(zerolog.InfoLevel, "sources").Int("suggested", len(res.Suggested)).Int("asked", res.Asked).
 		Int("unread", res.Unread).Bool("stopped", end.Stopped).Int64("ms", time.Since(started).Milliseconds()).Msg("finding sources ended")
-}
-
-// stop asks the running search to stop. What it found is kept.
-func (f *finding) stop() SourceFinding {
-	f.mu.Lock()
-	if f.state.Running && f.cancel != nil {
-		f.state.Stopping = true
-		f.cancel()
-	}
-	st := f.state
-	f.mu.Unlock()
-	f.tell(st)
-	return st
 }
 
 // atStart is the search as the app starts: how the last one ended, kept
@@ -142,18 +121,6 @@ func (f *finding) atStart(st *istore.Store) {
 	f.mu.Lock()
 	f.state.Last = &SourceFindingEnd{FindEnd: *last}
 	f.mu.Unlock()
-}
-
-func (f *finding) now() SourceFinding {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.state
-}
-
-func (f *finding) tell(st SourceFinding) {
-	if f.told != nil {
-		f.told(st)
-	}
 }
 
 // FindSources starts looking for new sources, unless a search runs, and

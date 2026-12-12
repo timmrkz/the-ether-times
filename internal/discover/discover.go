@@ -105,6 +105,9 @@ type Result struct {
 	Unread    int
 	Searched  int
 	Spent     int64
+	// Unasked is why stories that wanted asking where they started were
+	// not, see store.FindEnd.
+	Unasked string
 }
 
 // Age moves every source on by its yield, see store.Data.Age, and gives
@@ -159,6 +162,7 @@ func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) 
 		}
 	}
 	sites := kinds{f.Kinds}.due(started.Sites, looked, now)
+	askedSite := map[string]bool{}
 	for i, site := range sites {
 		if ctx.Err() != nil {
 			break
@@ -173,6 +177,7 @@ func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) 
 			break
 		}
 		res.Asked++
+		askedSite[site.Site] = true
 		if err != nil {
 			res.Unread++
 		}
@@ -188,6 +193,16 @@ func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) 
 	if told != nil && len(sites) > 0 {
 		told(Progress{Step: StepSites, Done: res.Asked, Total: len(sites)})
 	}
+	// A site Exa named that was due and not asked, cut by MaxProbes or
+	// by a stop, takes back the story it was found for, so the next run
+	// asks it again rather than losing what Exa was paid for.
+	for _, s := range started.Sites {
+		if !askedSite[s.Site] && (kinds{f.Kinds}).dueSite(s, looked, now) {
+			for _, n := range s.noted {
+				delete(probed, n)
+			}
+		}
+	}
 	keep := f.readFound(ctx, found.Sources, probed, told)
 	stopped := ctx.Err() != nil
 	err = f.Store.Update(func(d *store.Data) error {
@@ -197,6 +212,7 @@ func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) 
 		for k, at := range probed {
 			d.Looked[k] = at
 		}
+		forget(d.Looked, now)
 		var all []store.Source
 		for _, s := range d.Sources {
 			all = append(all, *s)
@@ -212,7 +228,7 @@ func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) 
 			d.Sources = append(d.Sources, &src)
 			res.Suggested = append(res.Suggested, src)
 		}
-		d.Found = &store.FindEnd{At: now, Suggested: len(res.Suggested), Spent: res.Spent, Stopped: stopped}
+		d.Found = &store.FindEnd{At: now, Suggested: len(res.Suggested), Spent: res.Spent, Stopped: stopped, Unasked: res.Unasked}
 		return nil
 	})
 	return res, err
@@ -224,8 +240,8 @@ const MaxRead = 2 * MaxNew
 
 // readFound reads the sources found that the app does not have, the
 // most pointed at first, and gives those worth suggesting, at most
-// MaxNew, each with its newest item, see newest. What a stop leaves
-// unread is taken out of probed, so the next run finds it again.
+// MaxNew, each with its newest item, see newest. What it leaves unread
+// is taken out of probed, so the next run finds it again.
 func (f *Finder) readFound(ctx context.Context, found []Candidate, probed map[string]time.Time, told func(Progress)) []store.Source {
 	var all []store.Source
 	f.Store.Read(func(d *store.Data) {
@@ -237,20 +253,21 @@ func (f *Finder) readFound(ctx context.Context, found []Candidate, probed map[st
 	var todo []Candidate
 	for _, c := range ranked(found) {
 		key := keyOf(c.Source.Kind, c.Source.Address)
-		if known[key] || len(todo) == MaxRead {
+		if known[key] {
 			continue
 		}
 		known[key] = true
 		todo = append(todo, c)
 	}
+	total := min(len(todo), MaxRead)
 	var keep []store.Source
 	reached := 0
-	for i, c := range todo {
+	for i, c := range todo[:total] {
 		if len(keep) == MaxNew || ctx.Err() != nil {
 			break
 		}
 		if told != nil {
-			told(Progress{Step: StepRead, Done: i, Total: len(todo)})
+			told(Progress{Step: StepRead, Done: i, Total: total})
 		}
 		newest, worth := f.newest(ctx, c.Source)
 		if ctx.Err() != nil {
@@ -267,14 +284,15 @@ func (f *Finder) readFound(ctx context.Context, found []Candidate, probed map[st
 		src.Newest = newest
 		keep = append(keep, src)
 	}
-	if ctx.Err() != nil {
-		for _, c := range todo[reached:] {
-			for _, n := range c.noted {
-				delete(probed, n)
-			}
+	// What was not read, cut by a stop, MaxRead or MaxNew, is found
+	// again by the next run: what was noted of it is taken back.
+	for _, c := range todo[reached:] {
+		for _, n := range c.noted {
+			delete(probed, n)
 		}
-	} else if told != nil && len(todo) > 0 {
-		told(Progress{Step: StepRead, Done: len(todo), Total: len(todo)})
+	}
+	if ctx.Err() == nil && told != nil && total > 0 {
+		told(Progress{Step: StepRead, Done: total, Total: total})
 	}
 	return keep
 }
@@ -555,17 +573,25 @@ func (k kinds) due(sites []Site, looked map[string]time.Time, now time.Time) []S
 		if len(out) == MaxProbes {
 			break
 		}
-		for _, kind := range k.probing() {
-			if k.Kinds[kind].Suggest > s.Weight {
-				continue
-			}
-			if at, ok := looked[lookedKey(kind, s.Site)]; !ok || now.Sub(at) >= Asked {
-				out = append(out, s)
-				break
-			}
+		if k.dueSite(s, looked, now) {
+			out = append(out, s)
 		}
 	}
 	return out
+}
+
+// dueSite says whether a kind s is pointed at enough for has not asked
+// it in the last Asked.
+func (k kinds) dueSite(s Site, looked map[string]time.Time, now time.Time) bool {
+	for _, kind := range k.probing() {
+		if k.Kinds[kind].Suggest > s.Weight {
+			continue
+		}
+		if at, ok := looked[lookedKey(kind, s.Site)]; !ok || now.Sub(at) >= Asked {
+			return true
+		}
+	}
+	return false
 }
 
 func pointSite(sites map[string]*Site, site, link string, at time.Time, w int, once map[string]bool) {

@@ -115,9 +115,12 @@ in, where the user asked it not to be. 1, 2 and 4 keep the suggested
 source a `store.Source`, one list. 1 is the only one where a draft asked
 for on Today never waits on a find and a find is never stopped by one.
 From 4: the money is only spent on stories that went out, which is the
-evidence. From 2: the run machinery is not copied in its parts, a run
-starts, stops behind a cancel and recovers the same way, and the
-interface shows it with the same `Rule` and `Count`.
+evidence. From 2: the run machinery is not copied. One `runner` in
+`cmd/ethertimes-app/runner.go` starts a run, stops it behind a cancel
+and tells its state, for Collect and Find sources each with a state of
+its own, and one `Run.svelte` draws both buttons with their `Rule`. The
+review of the pull request named this sixth way, one runner with two
+states, which takes from 2 what it got right without its shared state.
 
 Dropped: 2's shared state, 3's file, 4's kind, 5's trigger.
 
@@ -158,6 +161,9 @@ internal/store                 Source.By, Source.Newest, Data.Found
     is read, so it is not suggested.
 - The accounts the followed X accounts name are no longer suggested,
   nor is any source of a paid kind: everything found is free to read.
+  Nor is a Farcaster channel, while its links do not open a cast.
+- A run that could not ask Exa, with no key or the month spent, says
+  so beside the button.
 - A source found is read once before it is suggested, through its own
   reader, from 90 days back, and kept only if it gave an item. Its
   newest item's title and time are its `Newest`, so Sources can show

@@ -296,13 +296,15 @@ func (s *EtherTimes) logSource(id int64, before, after *istore.Source) int64 {
 		}
 		return src.Logged()
 	}
-	// What the app proposed: why it suggested the source, which the
-	// user then added or removed.
+	// What the app proposed: why it suggested the source and how it was
+	// found, which the user then added or removed, so the share of each
+	// way of finding can be read from the log.
 	var proposed json.RawMessage
 	if before != nil && before.State == istore.Suggested && before.Why != "" {
 		proposed, _ = json.Marshal(struct {
 			Why string `json:"why"`
-		}{before.Why})
+			By  string `json:"by,omitempty"`
+		}{before.Why, before.By})
 	}
 	d, err := s.store.data.Decisions().Append(istore.Decision{Act: istore.ActSource, Source: id, Proposed: proposed, Before: plain(before), After: plain(after)})
 	if err != nil {

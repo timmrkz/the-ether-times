@@ -66,8 +66,9 @@ type Kind struct {
 	// before the app suggests it, see internal/discover: a link from a
 	// story in a brief counts 1, 2 for a story pulled in from Left out,
 	// and a post of its own in a story in a brief all of it. 0 for a kind
-	// the app never suggests: a search, and an account on X, which costs
-	// money to read and mostly retells what started elsewhere.
+	// the app never suggests: a search, an account on X, which costs
+	// money to read and mostly retells what started elsewhere, and a
+	// Farcaster channel, whose links do not open a cast yet.
 	Suggest int
 	// Origins gives the pages published about some words between two
 	// times, outside the sites that retell news, earliest first, with the
@@ -263,6 +264,7 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 	if kind.Paid != "" {
 		spent = &spending{budget: budgets.of(kind.Paid)}
 		req.Budget = spent
+		defer spent.release()
 	}
 	res, err := kind.Reader.Read(ctx, req)
 	if spent != nil {

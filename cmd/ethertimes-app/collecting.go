@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"runtime/debug"
-	"sync"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -28,8 +27,8 @@ type Collecting struct {
 	Done     int  `json:"done"`
 	Total    int  `json:"total"`
 	Found    int  `json:"found"`
-	// Stage is the work after the collection, group, judge, simulate,
-	// draft or find, empty while it collects, with StageDone of StageTotal
+	// Stage is the work after the collection, group, judge, simulate or
+	// draft, empty while it collects, with StageDone of StageTotal
 	// done in it. Collecting's stage in api.ts names each of them.
 	Stage      string `json:"stage"`
 	StageDone  int    `json:"stage_done"`
@@ -61,12 +60,10 @@ type CollectionEnd struct {
 }
 
 // collecting runs one collection at a time and says how it goes.
+// runs counts the runs going and the one a run starts again as it ends,
+// so a test hears when the work after every act is done.
 type collecting struct {
-	mu     sync.Mutex
-	state  Collecting
-	cancel context.CancelFunc
-	// told is told the state each time it changes.
-	told func(Collecting)
+	runner[Collecting]
 	// collector is the collection of the app, made once in main.
 	collector *collect.Collector
 	// editor is the work after a collection, made for each run, so it
@@ -86,9 +83,13 @@ type collecting struct {
 	// asked is every story, by brief and ID, an act asked drafts for,
 	// see draftsFor.
 	asked map[string]bool
-	// runs counts the runs going and the one a run starts again as it
-	// ends, so a test hears when the work after every act is done.
-	runs sync.WaitGroup
+}
+
+func (c Collecting) running() bool { return c.Running }
+
+func (c Collecting) stopping() Collecting {
+	c.Stopping = true
+	return c
 }
 
 // draftsFor runs the work after a collection again for the stories of
@@ -164,18 +165,11 @@ func (c *collecting) begin(collect bool) Collecting {
 		c.mu.Unlock()
 		return st
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	c.cancel = cancel
-	c.state = Collecting{Running: true, Last: c.state.Last}
+	st := Collecting{Running: true, Last: c.state.Last}
 	if !collect {
-		c.state.Stage = stories.StageGroup
+		st.Stage = stories.StageGroup
 	}
-	st := c.state
-	c.runs.Add(1)
-	c.mu.Unlock()
-	c.tell(st)
-	go c.run(ctx, cancel, collect)
-	return st
+	return c.launch(st, func(ctx context.Context, cancel context.CancelFunc) { c.run(ctx, cancel, collect) })
 }
 
 // run is one collection, behind a recover: a collection that panics ends
@@ -343,30 +337,6 @@ func (c *collecting) atStart(st *istore.Store) {
 
 // stop asks the running collection to stop: what is being read is
 // dropped and asked again next time, what was read is kept.
-func (c *collecting) stop() Collecting {
-	c.mu.Lock()
-	if c.state.Running && c.cancel != nil {
-		c.state.Stopping = true
-		c.cancel()
-	}
-	st := c.state
-	c.mu.Unlock()
-	c.tell(st)
-	return st
-}
-
-func (c *collecting) now() Collecting {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.state
-}
-
-func (c *collecting) tell(st Collecting) {
-	if c.told != nil {
-		c.told(st)
-	}
-}
-
 // Collect starts a collection, unless one runs, and says how it stands.
 func (s *EtherTimes) Collect() Collecting { return s.collecting.start() }
 

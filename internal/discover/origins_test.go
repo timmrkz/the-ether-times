@@ -156,10 +156,11 @@ func TestWhereAStoryStartedIsSuggested(t *testing.T) {
 func TestNoRoomOrNoKeyAsksNoSearch(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
-		name   string
-		budget string
-		keys   keyring
-	}{{"no room", "0", keyring{ikeys.Exa: "exa-secret"}}, {"no key", "40", keyring{}}} {
+		name    string
+		budget  string
+		keys    keyring
+		unasked string
+	}{{"no room", "0", keyring{ikeys.Exa: "exa-secret"}, store.SearchSpent}, {"no key", "40", keyring{}, store.NoSearchKey}} {
 		e := &exaStandIn{}
 		f, st, _ := started(t, e, c.budget)
 		f.Keys = c.keys
@@ -177,6 +178,12 @@ func TestNoRoomOrNoKeyAsksNoSearch(t *testing.T) {
 		})
 		if len(e.asked) != 0 || res.Searched != 0 || res.Spent != 0 || looked != 0 || len(res.Suggested) != 2 {
 			t.Errorf("%s: asked %q, %+v, %d stories noted: want no search and the briefs' two", c.name, e.asked, res, looked)
+		}
+		// The run says why, beside Find sources.
+		var end *store.FindEnd
+		st.Read(func(d *store.Data) { end = d.Found })
+		if end == nil || end.Unasked != c.unasked {
+			t.Errorf("%s: the run ended %+v, want it to say %q", c.name, end, c.unasked)
 		}
 	}
 }
@@ -369,15 +376,73 @@ func TestWhatIsFoundIsReadThroughTheFindersClient(t *testing.T) {
 	t.Parallel()
 	srv, _ := site(t)
 	st, _ := fixture(t, srv.URL)
-	out := &seen{}
-	f := &Finder{Store: st, Kinds: collect.Readers(srv.Client()), Client: &http.Client{Transport: out}, Keys: keyring{ikeys.GitHub: "gh-secret"}}
+	// Neither way out reaches anything: the app's readers, which ask
+	// GitHub for the same owner's repositories, and the finder's own.
+	app, out := &seen{}, &seen{}
+	f := &Finder{Store: st, Kinds: collect.Readers(&http.Client{Transport: app}), Client: &http.Client{Transport: out}, Keys: keyring{ikeys.GitHub: "gh-secret"}}
 	if _, err := f.Find(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Contains(out.hosts, "api.github.com") {
 		t.Errorf("the finder's client asked %v, want the found repository read through it", out.hosts)
 	}
+	if len(app.hosts) != 1 {
+		t.Errorf("the app's readers asked %v, want only the one list of the owner's repositories", app.hosts)
+	}
 	if got := suggested(st); len(got) != 0 {
 		t.Errorf("suggested %v, want nothing, since nothing could be read", keys(got))
+	}
+}
+
+// A site only Exa named that a run did not get to ask, stopped before
+// it, takes back the story it was found for: the next run asks Exa
+// again and suggests the site, rather than losing what Exa was paid
+// for.
+func TestAStopBeforeExasSiteIsAskedAsksTheStoryAgain(t *testing.T) {
+	t.Parallel()
+	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	f, st, _ := started(t, e, "40")
+	other, _ := site(t)
+	e.answers["Blob streaming"] = []sources.Origin{{Link: other.URL + "/posts/started-here", At: now.Add(-3 * 24 * time.Hour)}}
+	ctx, stop := context.WithCancel(context.Background())
+	if _, err := f.Find(ctx, func(p Progress) {
+		if p.Step == StepSites && p.Done == 0 {
+			stop()
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(strings.Join(e.asked, "|"), "Blob streaming"); n != 2 {
+		t.Errorf("asked %q, want the story asked again after the stop", e.asked)
+	}
+	s, ok := suggested(st)["feed "+strings.ToLower(other.URL)+"/feed.xml"]
+	if !ok || s.By != ByExa {
+		t.Errorf("the site Exa named is %+v, suggested %v", s, keys(suggested(st)))
+	}
+}
+
+// What a run notes that no longer counts goes when a run writes: a
+// story asked where it started once its brief is past the month the
+// briefs are read for, and a source asked for its related once a month
+// has passed. A site asked stays, as before.
+func TestWhatNoLongerCountsIsForgotten(t *testing.T) {
+	looked := map[string]time.Time{
+		"origin old":    now.Add(-Accepted - time.Hour),
+		"origin new":    now.Add(-time.Hour),
+		"related old":   now.Add(-Asked),
+		"related new":   now.Add(-time.Hour),
+		"feed site.org": now.Add(-Accepted - time.Hour),
+	}
+	forget(looked, now)
+	var left []string
+	for k := range looked {
+		left = append(left, k)
+	}
+	slices.Sort(left)
+	if strings.Join(left, "|") != "feed site.org|origin new|related new" {
+		t.Errorf("left %v", left)
 	}
 }

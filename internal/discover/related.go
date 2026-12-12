@@ -3,6 +3,8 @@ package discover
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	"ethertimes/internal/collect"
@@ -48,9 +50,6 @@ func (f *Finder) related(ctx context.Context, have []store.Source, looked, probe
 	now := f.Store.Now()
 	var ask []store.Source
 	for _, s := range have {
-		if len(ask) == MaxRelated {
-			break
-		}
 		if f.Kinds[s.Kind].Related == nil || (s.State != store.Active && s.State != store.Probation && s.State != store.Suggested) {
 			continue
 		}
@@ -59,6 +58,10 @@ func (f *Finder) related(ctx context.Context, have []store.Source, looked, probe
 		}
 		ask = append(ask, s)
 	}
+	// Never asked first, then those asked longest ago, so every source
+	// takes its turn when there are more than MaxRelated.
+	slices.SortStableFunc(ask, func(a, b store.Source) int { return looked[relatedKey(a)].Compare(looked[relatedKey(b)]) })
+	ask = ask[:min(len(ask), MaxRelated)]
 	var out []Candidate
 	done := 0
 	for i, s := range ask {
@@ -130,11 +133,9 @@ func (f *Finder) newest(ctx context.Context, src store.Source) (*store.Newest, b
 			last = it
 		}
 	}
-	title := last.Title
-	if title == "" {
-		title = sources.Plain(last.Text, 80)
-	}
-	return &store.Newest{Title: title, At: last.At}, true
+	// Only its title, never a post's text, which is a person's words
+	// kept as long as the source.
+	return &store.Newest{Title: last.Title, At: last.At}, true
 }
 
 // read asks a reader behind a recover, so a reader's fault leaves its
@@ -146,4 +147,17 @@ func read(ctx context.Context, r sources.Reader, req sources.Request) (res sourc
 		}
 	}()
 	return r.Read(ctx, req)
+}
+
+// forget takes out of looked what no longer counts: a story asked where
+// it started once its brief is past Accepted, which toAsk never reads
+// again, and a source asked for its related once Asked has passed.
+func forget(looked map[string]time.Time, now time.Time) {
+	for k, at := range looked {
+		switch {
+		case strings.HasPrefix(k, "origin ") && now.Sub(at) > Accepted,
+			strings.HasPrefix(k, "related ") && now.Sub(at) >= Asked:
+			delete(looked, k)
+		}
+	}
 }

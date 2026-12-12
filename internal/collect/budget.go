@@ -80,10 +80,31 @@ type spending struct {
 	budget     *budget
 	mu         sync.Mutex
 	cost, once int64
+	// out is what it holds and has not spent yet.
+	out int64
 }
 
 // Hold sets aside up to most for one call.
-func (s *spending) Hold(most int64) int64 { return s.budget.hold(most) }
+func (s *spending) Hold(most int64) int64 {
+	got := s.budget.hold(most)
+	s.mu.Lock()
+	s.out += got
+	s.mu.Unlock()
+	return got
+}
+
+// release gives back what a reader held and never spent, as one that
+// panicked between its Hold and its Spend, since the app's one holder
+// lives as long as the app and would keep it from the month till then.
+func (s *spending) release() {
+	s.mu.Lock()
+	out := s.out
+	s.out = 0
+	s.mu.Unlock()
+	if out > 0 {
+		_ = s.budget.spend(out, 0, false)
+	}
+}
 
 // Spend counts what the call cost. When ethertimes.json cannot be
 // written, the month misses it, and the source's own cost still has it.
@@ -96,6 +117,7 @@ func (s *spending) count(held, spent int64, once bool) {
 	spent = min(max(spent, 0), held)
 	_ = s.budget.spend(held, spent, once)
 	s.mu.Lock()
+	s.out -= held
 	s.cost += spent
 	if once {
 		s.once += spent

@@ -44,13 +44,14 @@ export function findView(f: SourceFinding | null, now: Date = new Date()): FindV
   const at = new Date(last.at);
   const when = at.toDateString() === now.toDateString() ? `at ${clock(at)}` : `on ${at.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
   // What it cost is the app's count against the price list, said only
-  // when it cost something.
-  const cost = last.spent ? `, Exa ${dollars(last.spent)}` : "";
+  // when it cost something, and Exa not asked is said with why.
+  const cost = last.spent ? `, Exa ${dollars(last.spent)}` : last.unasked ? ", Exa not asked" : "";
+  const why = last.unasked === "no key" ? "Exa was not asked: no Exa key is saved in Settings. " : last.unasked === "spent" ? "Exa was not asked: this month's Exa budget is spent. " : "";
   if (last.error) return { button: "Find sources", press: "find", busy: false, fraction: -1, status: `Failed ${when}`, title: `${last.error}. ${findTitle}` };
   if (last.stopped) {
     return { button: "Continue", press: "find", busy: false, fraction: -1, status: `Stopped, ${found(last.suggested).toLowerCase()}${cost}`, title: "Carry on looking. What was asked already is not asked again" };
   }
-  return { button: "Find sources", press: "find", busy: false, fraction: -1, status: `${found(last.suggested)} ${when}${cost}`, title: findTitle };
+  return { button: "Find sources", press: "find", busy: false, fraction: -1, status: `${found(last.suggested)} ${when}${cost}`, title: why + findTitle };
 }
 
 function fraction(f: SourceFinding): number {
