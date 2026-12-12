@@ -2,12 +2,14 @@
   // Every mark starts its strokes from a seed of its own, so the rows
   // drafted at once never move alike.
   let seeds = 0;
+  // Read once for every mark, as Rule reads it.
+  const still = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 </script>
 
 <script lang="ts">
   import { untrack } from "svelte";
   import { onFrame } from "../lib/frames";
-  import { dashes, leave, left, ring, turn, type Ring } from "../lib/ring";
+  import { dashes, leave, left, next, ring, turn, type Phase, type Ring } from "../lib/ring";
 
   // How a story stands, first on its row on Today, as Reminders puts its
   // check, picked by Tim on the canvas of the story rows, 12 December
@@ -30,32 +32,31 @@
   // The disc is green for every story for now. The blue of a story told
   // from a dashboard's numbers is a colour set on --mark, from the
   // story's kind.
-  let { done, busy }: { done: boolean; busy: boolean } = $props();
+  // What the mark says on hover comes from where it stands, Today's to
+  // word.
+  let { done, busy, title }: { done: boolean; busy: boolean; title: string } = $props();
 
-  const still = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-  // rest, waiting while the model drafts, leaving as the strokes run off
-  // at the top, finishing as the ring fills and bounces.
-  type Phase = "rest" | "waiting" | "leaving" | "finishing";
+  // Where the mark stands, see next in lib/ring.ts, and what the frame
+  // loop and the end of the bounce know, kept apart from the props, since
+  // both run outside an effect.
   let phase = $state<Phase>("rest");
   let r: Ring | null = null;
+  let busyNow = false;
+
+  // Moves to the phase that follows, and does what entering it takes: a
+  // new set of strokes for waiting, the strokes sent off for leaving.
+  function go(left: boolean, ended: boolean) {
+    const to = next(phase, { busy: busyNow, still, left, ended });
+    if (to === phase) return;
+    if (to === "waiting") r = ring(seeds++ % 23);
+    else if (to === "leaving") leave(r!, performance.now() / 1000);
+    else r = null;
+    phase = to;
+  }
 
   $effect.pre(() => {
-    const now = busy;
-    untrack(() => {
-      if (now && phase !== "waiting") {
-        r = ring(seeds++ % 23);
-        phase = "waiting";
-      } else if (!now && phase === "waiting") {
-        if (still) {
-          r = null;
-          phase = "rest";
-        } else {
-          leave(r!, performance.now() / 1000);
-          phase = "leaving";
-        }
-      }
-    });
+    busyNow = busy;
+    untrack(() => go(false, false));
   });
 
   const runs = $derived(!still && (phase === "waiting" || phase === "leaving"));
@@ -77,29 +78,43 @@
         el.style.strokeDasharray = `${d.length.toFixed(2)} ${(100 - d.length).toFixed(2)}`;
         el.style.strokeDashoffset = (-d.from).toFixed(2);
       }
-      if (left(at)) {
-        r = null;
-        phase = "finishing";
-      }
+      if (left(at)) go(true, false);
     });
   });
 
-  // The bounce has ended: the mark is back at rest.
+  // The bounce has ended, or was cut short: the mark goes on. The events
+  // of the fill inside bubble up here too, and are not the bounce.
   function settled(e: AnimationEvent) {
-    if (e.animationName.endsWith("bounce") && phase === "finishing") phase = "rest";
+    if (e.target === e.currentTarget && phase === "finishing") go(false, true);
   }
 
-  const shows = $derived(done && phase === "rest");
+  // The end of the bounce, and its cancel, which Svelte's events lack.
+  function ends(node: HTMLElement) {
+    node.addEventListener("animationend", settled);
+    node.addEventListener("animationcancel", settled);
+    return () => {
+      node.removeEventListener("animationend", settled);
+      node.removeEventListener("animationcancel", settled);
+    };
+  }
+
+  // Done shows at rest, and while the ring fills, so a story marked done
+  // then shows it at once.
+  const shows = $derived(done && (phase === "rest" || phase === "finishing"));
 </script>
 
+<!-- The bounce is on the mark itself, an element of the page, whose
+     animation events every webview sends. -->
 <span
   class="mark"
   class:done={shows}
   class:working={phase !== "rest"}
-  title={busy ? "Drafting" : done ? "Done" : "Not done yet"}
+  class:bounce={phase === "finishing"}
+  {title}
+  {@attach ends}
 >
   <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-    <g class="whole" class:bounce={phase === "finishing"} onanimationend={settled}>
+    <g>
       <circle cx="9" cy="9" r="8" class="wash" class:off={shows} />
       <g transform="rotate(-90 9 9)">
         <circle cx="9" cy="9" r="7.5" pathLength="100" class="ring" class:off={shows || (phase !== "rest" && !still)} />
@@ -123,10 +138,6 @@
   svg {
     display: block;
     overflow: visible;
-  }
-
-  .whole {
-    transform-origin: 9px 9px;
   }
 
   .wash {
@@ -213,7 +224,7 @@
     }
   }
 
-  .whole.bounce {
+  .mark.bounce {
     animation: bounce 520ms cubic-bezier(0.3, 0, 0.3, 1) 340ms both;
   }
 

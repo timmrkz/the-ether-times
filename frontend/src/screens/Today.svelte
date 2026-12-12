@@ -67,6 +67,12 @@
   // see lib/today.ts.
   const working = (row: StoryRow) => drafting(row, today.redrafting, !!collecting.now?.running);
 
+  // Whether the words of a lifted headline are cut, read once as it
+  // comes. Nothing is laid out from it, it only puts on the fade.
+  function cut(node: HTMLElement) {
+    node.classList.toggle("cut", node.scrollWidth > node.clientWidth);
+  }
+
   function choose(row: StoryRow) {
     if (justDragged) return;
     today.show(row.id);
@@ -391,7 +397,7 @@
                 <!-- How the story stands, first on the row, as Reminders
                      puts its check, on every tab so every headline starts
                      in one column: Tim chose it, 12 December 2026. -->
-                <Mark done={row.accepted} {busy} />
+                <Mark done={row.accepted} {busy} title={busy ? "Drafting" : row.accepted ? "Done" : today.tab === "brief" ? "Not done yet" : ""} />
                 <span class="words">
                   <span class="headline">{row.headline}</span>
                 </span>
@@ -405,7 +411,9 @@
   {#if dragging && (drag?.from !== "brief" || drag?.over || today.query)}
     <!-- The story dragged, raised off the list under the pointer, on its
          way to a tab. -->
-    <div class="ghost" data-private style:translate="{Math.round(drag?.x ?? 0)}px {Math.round(drag?.y ?? 0)}px" aria-hidden="true">{dragging.headline}</div>
+    <div class="ghost" data-private style:translate="{Math.round(drag?.x ?? 0)}px {Math.round(drag?.y ?? 0)}px" aria-hidden="true"
+      ><span class="lifted" {@attach cut}>{dragging.headline}</span></div
+    >
   {/if}
 
   {#if today.open || today.previewing}
@@ -563,9 +571,11 @@
 
   /* A headline stays on one line, so every row is one height whatever
      it says, and one too long for the list fades out over its last 48 px,
-     as Safari ends the title of a tab: Tim chose it, 12 December 2026. A
-     headline that fits is untouched, since the fade lies past its end.
-     The whole of it is in the story pane. */
+     as Safari ends the title of a tab: Tim chose it, 12 December 2026.
+     The fade is the list's, not the headline's, so a short headline is
+     untouched and only one that reaches into the last 48 px of the row
+     fades there. A 22 px line keeps the words on a whole pixel in the
+     row's 36 px. The whole of it is in the story pane. */
   .headline {
     display: block;
     white-space: nowrap;
@@ -574,7 +584,7 @@
     font-family: var(--serif);
     font-size: var(--size-l);
     font-weight: 700;
-    line-height: 21px;
+    line-height: 22px;
   }
 
   /* The story on its way to a tab: its headline on a raised layer under
@@ -594,9 +604,19 @@
     font-weight: 700;
     line-height: 18px;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
     pointer-events: none;
+  }
+
+  /* A lifted headline too long for it fades out at its end as the row's
+     does. The layer is as wide as its words, so the fade is put on only
+     when the words are cut, read once as the layer comes. */
+  .lifted {
+    display: block;
+    overflow: hidden;
+  }
+
+  .lifted:global(.cut) {
+    mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
   }
 
   /* The story beside the list takes its share of the room beside the

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { dashes, leave, left, ring, RING, turn, type Ring } from "./ring";
+import { dashes, leave, left, next, ring, RING, turn, type Ring } from "./ring";
 
 // The same chance every run, so a failure is the same failure again.
 function seeded(seed: number): () => number {
@@ -101,6 +101,25 @@ describe("the strokes round the mark of a story", () => {
     }
   });
 
+  test("go quicker once the work has ended, so none is left behind for long", () => {
+    for (const seed of [0, 4, 9, 13]) {
+      const r = ring(seed);
+      const chance = seeded(seed + 1);
+      frames(r, 0, 60 * 7 - 18, chance, () => {});
+      // How far the strokes went in the 0.3 s before the end, and in
+      // 0.3 s once the hurry is reached, before any has left.
+      const from = r.set.strokes.map((k) => k.run);
+      frames(r, 60 * 7 - 18, 18, chance, () => {});
+      const before = r.set.strokes.reduce((sum, k, i) => sum + k.run - from[i], 0);
+      leave(r, 7);
+      frames(r, 60 * 7, 24, chance, () => {});
+      const mid = r.set.strokes.map((k) => k.run);
+      frames(r, 60 * 7 + 24, 18, chance, () => {});
+      const after = r.set.strokes.reduce((sum, k, i) => sum + k.run - mid[i], 0);
+      expect(after / before, `seed ${seed}`).toBeGreaterThan(1.8);
+    }
+  });
+
   test("never show a stroke that had not come in when the work ended", () => {
     const r = ring(0);
     const chance = seeded(3);
@@ -125,5 +144,35 @@ describe("the strokes round the mark of a story", () => {
     leave(r, 3);
     expect(r.ends).toBe(ends);
     expect(r.leftAt).toBe(2);
+  });
+});
+
+describe("the phases of the mark of a story", () => {
+  const at = (busy: boolean, still = false, left = false, ended = false) => ({ busy, still, left, ended });
+
+  test("drafting starts the strokes, and its end lets them leave", () => {
+    expect(next("rest", at(false))).toBe("rest");
+    expect(next("rest", at(true))).toBe("waiting");
+    expect(next("waiting", at(true))).toBe("waiting");
+    expect(next("waiting", at(false))).toBe("leaving");
+  });
+
+  test("the ring fills only once every stroke has left, and rests once the bounce has ended", () => {
+    expect(next("leaving", at(false))).toBe("leaving");
+    expect(next("leaving", at(false, false, true))).toBe("finishing");
+    expect(next("finishing", at(false))).toBe("finishing");
+    expect(next("finishing", at(false, false, false, true))).toBe("rest");
+  });
+
+  test("drafting again never cuts what has begun: the strokes leave and the bounce ends first", () => {
+    expect(next("leaving", at(true))).toBe("leaving");
+    expect(next("leaving", at(true, false, true))).toBe("waiting");
+    expect(next("finishing", at(true))).toBe("finishing");
+    expect(next("finishing", at(true, false, false, true))).toBe("waiting");
+  });
+
+  test("under Reduce Motion the mark is back at rest as soon as the work ends", () => {
+    expect(next("rest", at(true, true))).toBe("waiting");
+    expect(next("waiting", at(false, true))).toBe("rest");
   });
 });

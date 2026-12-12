@@ -160,16 +160,20 @@ try {
 
   say("A headline too long for the list stays on one line and fades at its end, so every row is one height, and no row has a grip");
   // A copy of the first row with a headline longer than any list is
-  // wide, drawn by the same rules, measured and taken away again.
+  // wide, put second and drawn by the same rules, measured beside the row
+  // that was second, which carries the same line over it, and taken away
+  // again.
   const long = await page.evaluate(() => {
-    const row = document.querySelector(".today .rows .row");
+    const [row, second] = document.querySelectorAll(".today .rows .row");
     const copy = row.cloneNode(true);
     copy.querySelector(".headline").textContent = "A headline far longer than the list beside the story is wide, ".repeat(3);
     row.after(copy);
     const h = copy.querySelector(".headline");
     const seen = {
       high: Math.round(copy.getBoundingClientRect().height),
-      first: Math.round(row.getBoundingClientRect().height),
+      other: Math.round(second.getBoundingClientRect().height),
+      // Where the words start, which lands on a whole pixel.
+      top: h.getBoundingClientRect().top - copy.getBoundingClientRect().top,
       lines: Math.round(h.getBoundingClientRect().height / parseFloat(getComputedStyle(h).lineHeight)),
       cut: h.scrollWidth > h.clientWidth,
       fades: getComputedStyle(h).maskImage.includes("gradient"),
@@ -178,7 +182,7 @@ try {
     copy.remove();
     return seen;
   });
-  expect(long.lines === 1 && long.cut && long.fades && long.high === long.first + 1 && long.grips === 0, `the long row stands as ${JSON.stringify(long)}`);
+  expect(long.lines === 1 && long.cut && long.fades && long.high === long.other && Number.isInteger(long.top) && long.grips === 0, `the long row stands as ${JSON.stringify(long)}`);
   await press("j");
   await openIs(first[1]);
   await press("k");
@@ -555,7 +559,7 @@ try {
     window.__mark = [];
     const note = () => {
       const fill = mark.querySelector(".fill");
-      const bounce = mark.querySelector(".whole.bounce");
+      const bounce = mark.classList.contains("bounce");
       const now = !mark.classList.contains("working") ? "rest" : fill && bounce ? "fill and bounce" : fill || bounce ? "half" : "drafting";
       if (window.__mark.at(-1) !== now) window.__mark.push(now);
     };

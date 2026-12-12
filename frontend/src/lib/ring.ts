@@ -82,3 +82,37 @@ export function dashes(r: Ring): ({ from: number; length: number } | null)[] {
     return { from: a % RING, length: Math.min(RING - 0.1, b - a) };
   });
 }
+
+// Where the mark of a story stands, see Mark.svelte: at rest, waiting
+// while the model drafts, leaving as the strokes run off at the top, and
+// finishing as the ring fills and the mark bounces.
+export type Phase = "rest" | "waiting" | "leaving" | "finishing";
+
+// What the mark knows when it asks where to go next: whether the model
+// drafts the story now, whether Reduce Motion is on, whether every stroke
+// has left, and whether the bounce has ended.
+export interface Now {
+  busy: boolean;
+  still: boolean;
+  left: boolean;
+  ended: boolean;
+}
+
+// The phase that follows. What has begun is always seen to its end, so
+// nothing vanishes in one frame: drafting again while the strokes leave
+// lets them leave and new ones come in at the top behind them, and
+// drafting again while the ring fills lets the bounce end first, since
+// the drafts before did land. Under Reduce Motion nothing leaves or
+// bounces: the mark is back at rest as soon as the work ends.
+export function next(phase: Phase, now: Now): Phase {
+  switch (phase) {
+    case "rest":
+      return now.busy ? "waiting" : "rest";
+    case "waiting":
+      return now.busy ? "waiting" : now.still ? "rest" : "leaving";
+    case "leaving":
+      return !now.left ? "leaving" : now.busy ? "waiting" : "finishing";
+    case "finishing":
+      return !now.ended ? "finishing" : now.busy ? "waiting" : "rest";
+  }
+}
