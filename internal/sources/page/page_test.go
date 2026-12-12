@@ -50,8 +50,9 @@ func TestAPageIsReadForWhatItSays(t *testing.T) {
 	}
 }
 
-// A page with no article reads its main, and one with neither its body.
-// A short article is no page's whole text.
+// A page with no article reads its main, and one with neither its body,
+// a body wrapped in one form too. A short article is no page's whole
+// text.
 func TestAPageWithoutAnArticleReadsItsBody(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("The fork moves the gas limit up. ", 10)
@@ -59,6 +60,7 @@ func TestAPageWithoutAnArticleReadsItsBody(t *testing.T) {
 		"main":          "<body><nav>Menu</nav><main><p>" + long + "</p></main><p>Elsewhere</p></body>",
 		"body":          "<body><nav>Menu</nav><div><p>" + long + "</p></div></body>",
 		"short article": "<body><article><p>Teaser</p></article><div><p>" + long + "</p></div></body>",
+		"form":          "<body><form><nav>Menu</nav><div><p>" + long + "</p></div><button>Go</button></form></body>",
 	} {
 		l := Parse([]byte(doc))
 		if !strings.HasPrefix(l.Text, "The fork moves the gas limit up.") && !strings.HasPrefix(l.Text, "Teaser The fork") {
@@ -71,8 +73,8 @@ func TestAPageWithoutAnArticleReadsItsBody(t *testing.T) {
 }
 
 // What the reader asks of a server and what it makes of the answer: an
-// HTML page read, plain text kept, a page drawn by JavaScript and a PDF
-// not read, each saying why.
+// HTML page read, plain text kept, a page drawn by JavaScript, a PDF and
+// a page sent on to http not read, each saying why.
 func TestTheReaderSaysWhatItCouldNotRead(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -83,6 +85,8 @@ func TestTheReaderSaysWhatItCouldNotRead(t *testing.T) {
 			_, _ = w.Write([]byte("Plain notes\non the fork."))
 		case "/app":
 			_, _ = w.Write(fixture(t, "shell.html"))
+		case "/moved":
+			http.Redirect(w, r, "http://example.org/article", http.StatusFound)
 		case "/paper.pdf":
 			_, _ = w.Write([]byte("%PDF-1.7\n%âãÏÓ\n1 0 obj"))
 		default:
@@ -103,6 +107,9 @@ func TestTheReaderSaysWhatItCouldNotRead(t *testing.T) {
 	}
 	if _, err := r.Follow(ctx, srv.URL+"/paper.pdf", ""); err == nil || !strings.Contains(err.Error(), "application/pdf, which the app does not read") {
 		t.Errorf("a PDF gives %v", err)
+	}
+	if _, err := r.Follow(ctx, srv.URL+"/moved", ""); err == nil || !strings.Contains(err.Error(), "it sends the app on to http, which is not https") {
+		t.Errorf("a page sent on to http gives %v", err)
 	}
 	if _, err := r.Follow(ctx, srv.URL+"/gone", ""); !errors.Is(err, sources.ErrMissing) {
 		t.Errorf("a missing page gives %v, want ErrMissing", err)

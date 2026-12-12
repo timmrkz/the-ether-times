@@ -12,17 +12,21 @@ import (
 )
 
 // The links of a note are found as Tim writes them: in a sentence, in
-// brackets, on http, twice. Each is read once, on https.
+// brackets, on http, twice, one inside another. Each is read once, on
+// https.
 func TestTheLinksOfANoteAreFound(t *testing.T) {
 	t.Parallel()
 	note := "Use the post https://x.com/a/status/1. The spec (https://eips.ethereum.org/EIPS/eip-7732) says why, " +
 		"see http://example.org/fork?x=1, and https://en.wikipedia.org/wiki/Fork_(software)! Again https://x.com/a/status/1 " +
-		"and not ftp://example.org/x or https://user@example.org/ or https://."
+		"and not ftp://example.org/x or https://user@example.org/ or https://. " +
+		"The archive https://archive.org/web/https://example.org/fork?x=1/more and its page https://example.org/fork?x=1/more"
 	want := []string{
 		"https://x.com/a/status/1",
 		"https://eips.ethereum.org/EIPS/eip-7732",
 		"https://example.org/fork?x=1",
 		"https://en.wikipedia.org/wiki/Fork_(software)",
+		"https://archive.org/web/https://example.org/fork?x=1/more",
+		"https://example.org/fork?x=1/more",
 	}
 	if got := NoteLinks(note); !slices.Equal(got, want) {
 		t.Errorf("links\n%q\nwant\n%q", got, want)
@@ -114,5 +118,29 @@ func TestANoteWithoutLinksReadsNothing(t *testing.T) {
 	}
 	if a := DraftAsk(store.Story{}, "Brief.", "Style.", "", 4, 50, time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC), nil, nil, "shorter", nil); strings.Contains(a.User, "The pages his note") {
 		t.Errorf("an ask with no pages speaks of them:\n%s", a.User)
+	}
+}
+
+// The links of a note are read at the same time, so a Draft waits for
+// the slowest of them and not for their sum: each read here waits until
+// all four have started, which only reads at the same time get past.
+func TestTheLinksOfANoteAreReadAtOnce(t *testing.T) {
+	t.Parallel()
+	started := make(chan struct{}, noteLinks)
+	all := make(chan struct{})
+	go func() {
+		for range noteLinks {
+			<-started
+		}
+		close(all)
+	}()
+	read := func(_ context.Context, link string) (store.Linked, error) {
+		started <- struct{}{}
+		<-all
+		return store.Linked{URL: link}, nil
+	}
+	pages, unread := readNote(context.Background(), read, "https://a.example/ https://b.example/ https://c.example/ https://d.example/")
+	if len(pages) != noteLinks || unread != nil {
+		t.Errorf("read %v, unread %v", pages, unread)
 	}
 }

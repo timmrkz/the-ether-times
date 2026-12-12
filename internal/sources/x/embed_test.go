@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -12,25 +13,31 @@ import (
 )
 
 // A link to a post is read through X's oEmbed endpoint, asked only for
-// the post's address made again from its account and number, and gives
-// who wrote it and what it says. testdata/embed.json is written by hand
+// the post's address made again from its account and number, the older
+// endpoint when the newer gives nothing, and gives who wrote it and
+// what it says. testdata/embed.json is written by hand
 // to the answer X documents, since the cloud where it was made cannot
 // reach X.
 func TestAPostTimLinksToIsReadThroughOEmbed(t *testing.T) {
 	t.Parallel()
-	var asked string
+	var asked []string
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		asked = r.URL.Query().Get("url")
+		asked = append(asked, r.URL.Path+" "+r.URL.Query().Get("url"))
+		if r.URL.Path == "/x/oembed" {
+			http.Error(w, "gone", http.StatusGone)
+			return
+		}
 		_, _ = w.Write(fixture(t, "embed.json"))
 	}))
 	defer srv.Close()
-	e := Embed{Client: srv.Client(), Endpoint: srv.URL + "/oembed"}
+	e := Embed{Client: srv.Client(), Endpoints: []string{srv.URL + "/x/oembed", srv.URL + "/twitter/oembed"}}
 	l, err := e.Follow(context.Background(), "https://twitter.com/example_dev/status/1867000000000000001?s=20&t=abc", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if asked != "https://x.com/example_dev/status/1867000000000000001" {
-		t.Errorf("X was asked for %q", asked)
+	post := "https://x.com/example_dev/status/1867000000000000001"
+	if want := []string{"/x/oembed " + post, "/twitter/oembed " + post}; !slices.Equal(asked, want) {
+		t.Errorf("X was asked %q, want %q", asked, want)
 	}
 	if l.Title != "A post by Example Dev" || !strings.HasPrefix(l.Text, "Glamsterdam is set for 26 January. Validators can merge twice as fast & the gas limit goes up.") {
 		t.Errorf("read %+v", l)

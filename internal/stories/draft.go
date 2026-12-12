@@ -220,16 +220,14 @@ func DraftAsk(s store.Story, brief, style, blurbs string, n, words int, today ti
 				if p.Title != "" {
 					user.WriteString(": " + cut(p.Title, 300) + ".")
 				}
-				user.WriteString(" " + cut(p.Text, pageMost) + "\n")
+				// The reader keeps a page short, page.MaxText, and the
+				// note's own bound holds whatever reads it.
+				user.WriteString(" " + cut(p.Text, noteMost) + "\n")
 			}
 		}
 	}
 	return Ask{System: system, User: user.String(), Schema: draftSchema(n, words), MaxTokens: draftTokens(n, words)}
 }
-
-// pageMost is how much of a page Tim's note links to a redraft reads,
-// in letters, page.MaxText.
-const pageMost = 3000
 
 // noteMost is how much of Tim's note a redraft reads, in letters: a page
 // he pasted in whole, about a thousand tokens. It was 400, so a note of
@@ -471,7 +469,7 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 	if len(unread) > 0 {
 		said := make([]string, len(unread))
 		for i, u := range unread {
-			said[i] = cut(u.Link, linkMost) + ": " + cut(u.Why.Error(), 300)
+			said[i] = cut(u.Link, 300) + ": " + cut(u.Why.Error(), 300)
 		}
 		for i := range drafts {
 			drafts[i].Unread = strings.Join(said, "\n")

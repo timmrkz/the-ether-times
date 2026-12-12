@@ -3,7 +3,10 @@ package collect
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -66,4 +69,36 @@ func TestTheCollectionDoesNotReadPostsOnX(t *testing.T) {
 	if kind.Follow != nil || kind.Given == nil || !kind.Given.Follows("https://x.com/a/status/1") {
 		t.Errorf("X follows %v and reads links Tim gives with %v", kind.Follow, kind.Given)
 	}
+}
+
+// Why a link could not be read is said in plain words in the story's
+// pane: what the site answered, or that it could not be reached, never
+// Go's words for a connection, which repeat the link.
+func TestWhyALinkWasNotReadIsSaidPlainly(t *testing.T) {
+	t.Parallel()
+	link := "https://example.org/gone"
+	for err, want := range map[error]string{
+		fmt.Errorf("example.org: %w, 404 Not Found", sources.ErrMissing):                                     "the site has no such page",
+		fmt.Errorf("example.org: %w, 429 Too Many Requests", sources.ErrLimited):                             "the site takes no more requests for now",
+		fmt.Errorf("example.org: %w, 403 Forbidden", sources.ErrStatus):                                      "the site answered 403 Forbidden",
+		&url.Error{Op: "Get", URL: link, Err: errors.New("dial tcp: lookup example.org: no such host")}:      "the site could not be reached",
+		&url.Error{Op: "Get", URL: link, Err: &net.OpError{Op: "dial", Err: sources.ErrNotPublic}}:           sources.ErrNotPublic.Error(),
+		&url.Error{Op: "Get", URL: link, Err: errors.New("it sends the app on to http, which is not https")}: "it sends the app on to http, which is not https",
+		fmt.Errorf("reading: %w", context.DeadlineExceeded):                                                  "the site did not answer in time",
+		errors.New("X gave no text of the post"):                                                             "X gave no text of the post",
+	} {
+		l := Looker{Page: failing{err}}
+		if _, got := l.Look(context.Background(), link); got == nil || got.Error() != want || strings.Contains(got.Error(), link) {
+			t.Errorf("%v is said as %v, want %q", err, got, want)
+		}
+	}
+}
+
+// failing is a reader of any page that fails with its error.
+type failing struct{ err error }
+
+func (failing) Follows(string) bool { return true }
+
+func (f failing) Follow(context.Context, string, string) (store.Linked, error) {
+	return store.Linked{}, f.err
 }

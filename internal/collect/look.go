@@ -3,6 +3,10 @@ package collect
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net"
+	"net/url"
+	"strings"
 
 	"ethertimes/internal/keys"
 	"ethertimes/internal/sources"
@@ -40,7 +44,7 @@ func (l Looker) Look(ctx context.Context, link string) (store.Linked, error) {
 	}
 	got, err := reader.Follow(ctx, link, key)
 	if err != nil {
-		return store.Linked{}, err
+		return store.Linked{}, plainly(err)
 	}
 	got.URL, got.Followed = link, true
 	return got, nil
@@ -62,4 +66,32 @@ func (l Looker) readerFor(link string) (sources.Follower, keys.Kind) {
 		return l.Page, ""
 	}
 	return nil, ""
+}
+
+// plainly is why a link could not be read, in the words the story's pane
+// says it in: what the site answered or that it could not be reached,
+// never Go's own words for a connection, which repeat the link.
+func plainly(err error) error {
+	var netErr net.Error
+	switch {
+	case errors.Is(err, sources.ErrNotPublic):
+		return sources.ErrNotPublic
+	case errors.Is(err, sources.ErrMissing):
+		return errors.New("the site has no such page")
+	case errors.Is(err, sources.ErrLimited):
+		return errors.New("the site takes no more requests for now")
+	case errors.Is(err, sources.ErrStatus):
+		// Fetch ends its error with the status, 403 Forbidden.
+		msg := err.Error()
+		return fmt.Errorf("the site answered %s", msg[strings.LastIndex(msg, ", ")+2:])
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &netErr) && netErr.Timeout():
+		return errors.New("the site did not answer in time")
+	case errors.As(err, new(*url.Error)):
+		var redirect *url.Error
+		if errors.As(err, &redirect) && redirect.Err != nil && strings.HasPrefix(redirect.Err.Error(), "it sends the app on") {
+			return redirect.Err
+		}
+		return errors.New("the site could not be reached")
+	}
+	return err
 }

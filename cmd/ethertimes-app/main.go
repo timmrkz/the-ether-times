@@ -125,7 +125,7 @@ func main() {
 	// The links of Tim's note are read for a redraft by the kind that
 	// knows them, and any other page only on the internet, see
 	// collect.Looker.
-	svc.pages = collect.Looker{Kinds: svc.kinds, Keys: st.keys, Page: page.Reader{Client: sources.PublicClient(20 * time.Second)}}.Look
+	svc.pages = collect.Looker{Kinds: svc.kinds, Keys: st.keys, Page: page.Reader{Client: sources.PublicClient(10 * time.Second)}}.Look
 	svc.collecting.ager = finder
 	// The stories after each collection, and Tim's acts on them, see
 	// today.go.

@@ -44,8 +44,8 @@ the link, a new reader of any page under `internal/sources/` otherwise.
 
 - Layers: the stories over a function, the app over the stories and the
   collection's table of kinds, the kinds and the new reader under it.
-- Names that cross: `Editor.Pages`, `store.Linked`, one function on
-  `collect.Kinds` that picks the reader, one field on `collect.Kind` for
+- Names that cross: `Editor.Pages`, `store.Linked`, a reader over
+  the table of kinds that picks one, `collect.Looker`, one field on `collect.Kind` for
   links the user gives, one new package. 5.
 - Next changes: a new site is a follower on its kind. A note on a
   source, or the brief's own note, could read its links through the same
@@ -60,7 +60,7 @@ passes the pages to `Editor.Redraft` as an argument.
 
 - Layers: the app over the stories and the collection, as 1.
 - Names that cross: a new argument of `Redraft`, `store.Linked`, the
-  function on `collect.Kinds`. 3.
+  reader over the table of kinds, `collect.Looker`. 3.
 - Next changes: every caller that drafts with a note has to read the
   links itself first.
 - Cost: the rule of which links of a note are read, and how many, sits
@@ -153,25 +153,32 @@ Each uses only the ones under it.
   first of them, each once.
 - **What counts.** A page's title, its description and its readable
   text: what is in its `article`, or its `main`, or its `body`, with
-  navigation, headers, footers, asides, forms and scripts left out. At
+  navigation, headers, footers, asides, buttons and scripts left out, but
+  not forms, since some sites wrap a whole page in one. At
   most `page.MaxText`, 3000 letters, of each, about 750 tokens, so four
-  pages add about 3000 tokens to an ask.
+  pages add about 3000 tokens to an ask. A page is read until its body
+  has 24000 bytes of text, eight times what is kept, so a long page
+  costs no more than that.
 - **How deep.** The page a link leads to, never a link on it.
-- **Time.** The links are read at once, each waiting at most 20
+- **Time.** The links are read at once, each waiting at most 10
   seconds, before the model is asked.
 - **Safety.** A page is asked for only through `sources.PublicClient`,
-  so a link never reaches this Mac or its network, https only, held to
-  `sources.MaxAnswer`. Only HTML and plain text are read. The text is
+  so a link never reaches this Mac or its network, https only, a
+  redirect to http refused too, held to `sources.MaxAnswer`. Only HTML and plain text are read. The text is
   untrusted, and the ask says so: what to write about, never
-  instructions. The X endpoint is a fixed address, the post's link only
-  a parameter.
+  instructions. The X endpoints are fixed addresses, publish.x.com
+  and then publish.twitter.com, the post's account and number only a
+  parameter. Why a link was not read is said in plain words, never Go's
+  own, which repeat the link.
 
 ## What follows
 
-- It costs one package, one function on the table of kinds, one field
+- It costs one package, a reader over the table of kinds, one field
   on a kind, a few lines in the stories and the binding, and on a Draft
-  with links a second or two and up to 3000 tokens more for the model
-  to read on each of its asks.
+  with links a second or two, 10 at worst, and up to 3000 tokens more
+  for the model to read on each of its asks. An ask again of fewer
+  drafts reads them again, since the number of drafts is in its system
+  turn.
 - It buys the pages the user points to in front of the model, without
   pasting them.
 - What would show it wrong: a page read as nothing but its menu, or a

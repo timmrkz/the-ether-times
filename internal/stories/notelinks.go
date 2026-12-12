@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 
@@ -21,10 +22,6 @@ type Pages func(ctx context.Context, link string) (store.Linked, error)
 // pages of page.MaxText letters are about 3000 tokens more for the
 // model to read on each of its asks.
 const noteLinks = 4
-
-// linkMost is the longest link of a note that is read, as
-// sources.MaxLink.
-const linkMost = 2048
 
 // Unread is a link of Tim's note that was not read, and why.
 type Unread struct {
@@ -49,12 +46,14 @@ func NoteLinks(note string) []string {
 			m = strings.TrimRight(m[:len(m)-1], ".,;:!?")
 		}
 		u, err := url.Parse(m)
-		if err != nil || u.Host == "" || u.User != nil || len(m) > linkMost {
+		// A link longer than the note the model reads is no link Tim
+		// wrote, and a reader refuses one too long by its own measure.
+		if err != nil || u.Host == "" || u.User != nil || len(m) > noteMost {
 			continue
 		}
 		u.Scheme = "https"
 		link := u.String()
-		if !strings.Contains(strings.Join(links, "\n")+"\n", link+"\n") {
+		if !slices.Contains(links, link) {
 			links = append(links, link)
 		}
 	}

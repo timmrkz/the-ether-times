@@ -1,7 +1,6 @@
 package x
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,9 +12,11 @@ import (
 	"ethertimes/internal/store"
 )
 
-// embedAPI is X's oEmbed endpoint, which gives a post's text with no
-// key, as X documents for embedding a post in a page.
-const embedAPI = "https://publish.x.com/oembed"
+// embedAPIs are X's oEmbed endpoint, which gives a post's text with no
+// key, as X documents for embedding a post in a page: publish.x.com in
+// its docs of today, and publish.twitter.com, which its older docs name,
+// asked when the first gives nothing.
+var embedAPIs = []string{"https://publish.x.com/oembed", "https://publish.twitter.com/oembed"}
 
 // Embed reads a post Tim links to in a story's note through X's oEmbed
 // endpoint, since a post's page on x.com is drawn by JavaScript and has
@@ -25,9 +26,9 @@ const embedAPI = "https://publish.x.com/oembed"
 // 2026-12-12-the-pages-a-note-links-to.md.
 type Embed struct {
 	Client *http.Client
-	// Endpoint is X's oEmbed endpoint, embedAPI when empty, a test's
-	// server in a test.
-	Endpoint string
+	// Endpoints are X's oEmbed endpoints, in the order asked, embedAPIs
+	// when empty, a test's server in a test.
+	Endpoints []string
 }
 
 // postOf is the account and the post's number a link to a post names,
@@ -58,12 +59,22 @@ func (e Embed) Follow(ctx context.Context, link, _ string) (store.Linked, error)
 		return store.Linked{}, sources.ErrNotFollowed
 	}
 	q := url.Values{"url": {"https://x.com/" + name + "/status/" + id}, "omit_script": {"1"}, "dnt": {"true"}}
-	endpoint := cmp.Or(e.Endpoint, embedAPI)
-	ans, err := sources.Fetch(ctx, e.Client, sources.Call{Address: endpoint + "?" + q.Encode()})
-	if err != nil {
-		return store.Linked{}, err
+	endpoints := e.Endpoints
+	if len(endpoints) == 0 {
+		endpoints = embedAPIs
 	}
-	return ParseEmbed(ans.Body)
+	var err error
+	for _, endpoint := range endpoints {
+		var ans sources.Answer
+		if ans, err = sources.Fetch(ctx, e.Client, sources.Call{Address: endpoint + "?" + q.Encode()}); err != nil {
+			continue
+		}
+		var l store.Linked
+		if l, err = ParseEmbed(ans.Body); err == nil {
+			return l, nil
+		}
+	}
+	return store.Linked{}, err
 }
 
 // ParseEmbed reads X's oEmbed answer: who wrote the post, and its text,

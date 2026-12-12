@@ -64,7 +64,7 @@ func PlainHTML(s string, most int) string {
 			if a == atom.Script || a == atom.Style {
 				skip = tt == xhtml.StartTagToken
 			}
-			if !inline[a] {
+			if !Inline(a) {
 				w.part()
 			}
 		}
@@ -72,8 +72,11 @@ func PlainHTML(s string, most int) string {
 	return w.text()
 }
 
-// inline are the tags that sit inside a word or a sentence, so taking
-// them out must not part the words around them: Fu<b>sa</b>ka is Fusaka.
+// Inline says a sits inside a word or a sentence, so taking it out must
+// not part the words around it: Fu<b>sa</b>ka is Fusaka. Every reader
+// of HTML parts words by it.
+func Inline(a atom.Atom) bool { return inline[a] }
+
 var inline = map[atom.Atom]bool{
 	atom.A: true, atom.Abbr: true, atom.B: true, atom.Cite: true, atom.Code: true,
 	atom.Em: true, atom.I: true, atom.Kbd: true, atom.Mark: true, atom.Q: true,

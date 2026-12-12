@@ -3,7 +3,7 @@
 // story's note, see the decision record
 // 2026-12-12-the-pages-a-note-links-to.md. It is the last of the
 // readers a link is given to: a kind that knows a site reads its links
-// from its own API first, see collect.Kinds.Look.
+// from its own API first, see collect.Looker.
 //
 // A page is untrusted. It is asked for only through the client it is
 // handed, sources.PublicClient in the app, so a link never reaches this
@@ -52,7 +52,7 @@ func (r Reader) Follow(ctx context.Context, link, _ string) (store.Linked, error
 	if !r.Follows(link) {
 		return store.Linked{}, sources.ErrNotFollowed
 	}
-	ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: link})
+	ans, err := sources.Fetch(ctx, httpsOnly(r.Client), sources.Call{Address: link})
 	if err != nil {
 		return store.Linked{}, err
 	}
@@ -72,21 +72,33 @@ func (r Reader) Follow(ctx context.Context, link, _ string) (store.Linked, error
 	return l, nil
 }
 
-// skipped are the parts of a page that are not what it says: its
-// navigation, header, footer and asides, forms, and what is never text.
-var skipped = map[atom.Atom]bool{
-	atom.Script: true, atom.Style: true, atom.Noscript: true, atom.Template: true, atom.Svg: true,
-	atom.Nav: true, atom.Header: true, atom.Footer: true, atom.Aside: true, atom.Form: true,
-	atom.Button: true, atom.Select: true, atom.Iframe: true, atom.Title: true,
+// httpsOnly is c, sending a request on only to https, as every link the
+// app opens, where sources.PublicClient also follows http.
+func httpsOnly(c *http.Client) *http.Client {
+	only := *c
+	before := c.CheckRedirect
+	only.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if req.URL.Scheme != "https" {
+			return fmt.Errorf("it sends the app on to %s, which is not https", req.URL.Scheme)
+		}
+		if before != nil {
+			return before(req, via)
+		}
+		if len(via) >= 10 {
+			return errors.New("it sends the app on more than 10 times")
+		}
+		return nil
+	}
+	return &only
 }
 
-// inline are the tags inside a word or a sentence, which part no words,
-// as sources.PlainHTML reads them.
-var inline = map[atom.Atom]bool{
-	atom.A: true, atom.Abbr: true, atom.B: true, atom.Cite: true, atom.Code: true,
-	atom.Em: true, atom.I: true, atom.Kbd: true, atom.Mark: true, atom.Q: true,
-	atom.S: true, atom.Small: true, atom.Span: true, atom.Strong: true,
-	atom.Sub: true, atom.Sup: true, atom.Time: true, atom.U: true,
+// skipped are the parts of a page that are not what it says: its
+// navigation, header, footer and asides, its buttons, and what is never
+// text. A form is read: some sites wrap their whole page in one.
+var skipped = map[atom.Atom]bool{
+	atom.Script: true, atom.Style: true, atom.Noscript: true, atom.Template: true, atom.Svg: true,
+	atom.Nav: true, atom.Header: true, atom.Footer: true, atom.Aside: true,
+	atom.Button: true, atom.Select: true, atom.Iframe: true, atom.Title: true,
 }
 
 // enough is how many runes the text of an article or a main must have
@@ -167,7 +179,7 @@ func Parse(doc []byte) store.Linked {
 					count(&inMain)
 				}
 			}
-			if !inline[a] {
+			if !sources.Inline(a) {
 				put("\n")
 			}
 		}
