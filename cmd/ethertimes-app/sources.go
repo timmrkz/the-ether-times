@@ -357,16 +357,19 @@ func (s *EtherTimes) logSource(id int64, before, after *istore.Source, asked str
 	// found, which the user then added or removed, so the share of each
 	// way of finding can be read from the log. asked is why it suggested
 	// removing a source for its cost, which the user then removed or kept.
+	// Search is the search that found it, so the share of each search
+	// can be read too.
 	type proposal struct {
-		Why string `json:"why"`
-		By  string `json:"by,omitempty"`
+		Why    string `json:"why"`
+		By     string `json:"by,omitempty"`
+		Search string `json:"search,omitempty"`
 	}
 	var proposed json.RawMessage
 	switch {
 	case before != nil && before.State == istore.Suggested && before.Why != "":
-		proposed, _ = json.Marshal(proposal{before.Why, before.By})
+		proposed, _ = json.Marshal(proposal{before.Why, before.By, before.Search})
 	case asked != "":
-		proposed, _ = json.Marshal(proposal{asked, "Cost"})
+		proposed, _ = json.Marshal(proposal{asked, "Cost", ""})
 	}
 	d, err := s.store.data.Decisions().Append(istore.Decision{Act: istore.ActSource, Source: id, Proposed: proposed, Before: plain(before), After: plain(after)})
 	if err != nil {

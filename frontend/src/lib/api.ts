@@ -346,6 +346,16 @@ export const api = {
   // is left, see sources.go.
   sourceNote: (id: number, text: string) => call<void>("SourceNote", id, text),
   sourceNoteDone: (id: number) => call<void>("SourceNoteDone", id),
+  // The Searches tab, see searches.go: every search Find sources asks,
+  // the user's own added, paused or resumed, removed and put back, and
+  // the sites the searches leave out.
+  searches: () => call<SearchesPage>("Searches"),
+  addSearch: (words: string) => call<SearchRow>("AddSearch", words),
+  pauseSearch: (key: string, paused: boolean) => call<void>("PauseSearch", key, paused),
+  removeSearch: (key: string) => call<void>("RemoveSearch", key),
+  putBackSearch: (key: string) => call<void>("PutBackSearch", key),
+  addExcluded: (site: string) => call<string>("AddExcluded", site),
+  removeExcluded: (site: string) => call<void>("RemoveExcluded", site),
   // Today, the stories and Tim's acts on them, see today.go. An act gives
   // Today as it is after it.
   today: () => call<Today>("Today"),
@@ -777,6 +787,41 @@ export function onFinding(fn: (f: SourceFinding) => void): () => void {
 
 // Sources: the money and the health on top, and a row for every source.
 // Money is in millionths of a dollar.
+// The Searches tab, see searches.go: the searches in the order the next
+// run takes them, the counts over the list, and the sites left out.
+export interface SearchesPage {
+  searches: SearchRow[];
+  all: number;
+  added: number;
+  paused: number;
+  excluded: ExcludedSite[];
+}
+
+// One search as its row shows it. way is how it came to be, from what
+// it was made from, next that the next run asks it, asked when it was
+// last asked, null before, found how many sources it suggested and added
+// how many of those the user added.
+export interface SearchRow {
+  key: string;
+  words: string;
+  way: "story" | "like" | "yours";
+  from: string;
+  next: boolean;
+  asked: string | null;
+  pages: number;
+  failed: string;
+  paused: boolean;
+  found: number;
+  added: number;
+}
+
+// A site the searches leave out, and how many links of the stories the
+// last run left out for it.
+export interface ExcludedSite {
+  site: string;
+  left: number;
+}
+
 export interface SourcesPage {
   spent: number;
   budget: number;

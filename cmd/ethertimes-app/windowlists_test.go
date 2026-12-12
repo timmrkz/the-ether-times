@@ -33,7 +33,11 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sent = append(sent, licences, page)
+	searches, err := s.Searches()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent = append(sent, licences, page, searches)
 	s.review = &review.Review{Store: s.store.data}
 	empty, err := s.Today()
 	if err != nil {
