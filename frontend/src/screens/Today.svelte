@@ -62,6 +62,12 @@
   });
   const dragging = $derived(drag?.moved ? rowOf(t, drag.id) : undefined);
 
+  // New story, the last row of Brief and of Undecided, adds a story of
+  // Tim's own to the list shown, as he asked on 13 December 2026: B on
+  // the mockup. Not under Rejected, where nothing is added, not while a
+  // search narrows the list, and not on a brief that is only read.
+  const canAdd = $derived(!!t?.brief && !today.readOnly && !today.query && (today.tab === "brief" || today.tab === "undecided"));
+
   // A story the language model drafts now, whose row's mark says so,
   // see lib/today.ts.
   const working = (row: StoryRow) => drafting(row, today.redrafting, !!collecting.now?.running);
@@ -90,6 +96,13 @@
       e.preventDefault();
       search?.focus();
       search?.select();
+      return;
+    }
+    // Cmd+N is New in every app on the Mac, and on Today a story of
+    // Tim's own, as C is.
+    if (e.key === "n" && e.metaKey && !e.shiftKey && !e.altKey && !e.ctrlKey && canAdd && !e.repeat) {
+      e.preventDefault();
+      void today.add(today.tab);
       return;
     }
     // A key in a field is the field's, Escape too, which lets go of it
@@ -137,6 +150,10 @@
         void today.act(row.accepted ? "reopen" : "accept", id);
         break;
       }
+      case "add":
+        if (!canAdd) return;
+        void today.add(today.tab);
+        break;
       case "takeIn":
         // A takes the story into the brief, not done: Done is the space bar's.
         if (id) void today.act("takeIn", id);
@@ -236,7 +253,7 @@
     const tab = (under?.dataset.tab as Group | undefined) ?? null;
     drag.over = tab && dropAct(drag.from, tab) ? tab : null;
     if (drag.from !== "brief" || drag.over || today.query) return;
-    const rows = [...(page?.querySelectorAll<HTMLElement>(".rows .row") ?? [])];
+    const rows = [...(page?.querySelectorAll<HTMLElement>(".rows .row:not(.add)") ?? [])];
     let to = 0;
     for (const [i, r] of rows.entries()) {
       const box = r.getBoundingClientRect();
@@ -362,7 +379,7 @@
     {/if}
     {#if empty || !t?.brief}
       <Empty head="No stories yet" line="The stories of the day will be here, collected from the sources, judged and ready to add or reject." />
-    {:else if shown.length === 0}
+    {:else if shown.length === 0 && !canAdd}
       {#if today.query}
         <Empty head="Nothing here says that" line="The tabs say how many stories under each of them do." />
       {:else}
@@ -397,7 +414,11 @@
                   >
                 </span>
                 <span class="words">
-                  <span class="headline">{row.headline}</span>
+                  {#if row.headline}
+                    <span class="headline">{row.headline}</span>
+                  {:else}
+                    <span class="headline untitled">New story</span>
+                  {/if}
                 </span>
                 {#if busy || today.tab === "brief"}
                   <!-- Done, a green disc with a tick: Tim decided it. A
@@ -423,6 +444,18 @@
                 {/if}
               </button>
             {/each}
+            {#if canAdd}
+              <button
+                class="item row add"
+                title={`A story of your own, in ${today.tab === "brief" ? "the brief" : "Undecided"}: paste, type or say what it is in its note, with its links, then press Draft.${saysKey("add")}`}
+                onclick={() => today.add(today.tab)}
+              >
+                <span class="plus" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r="8" class="ring" /><path d="M9 5.5v7M5.5 9h7" /></svg>
+                </span>
+                <span class="words"><span class="new">New story</span></span>
+              </button>
+            {/if}
           </div>
         </div>
       </div>
@@ -609,6 +642,53 @@
     font-family: var(--serif);
     font-size: var(--size-l);
     font-weight: 700;
+    line-height: 21px;
+  }
+
+  /* A story of Tim's own with nothing in its note yet is called New
+     story, in the muted ink, until he writes. */
+  .headline.untitled {
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  /* New story, the last row of the list: a plus in a ring where a
+     story's mark is, and the words in the muted ink, as Reminders ends a
+     list with New Reminder. It is no story, so it is not dragged. */
+  .add {
+    touch-action: auto;
+    color: var(--muted);
+  }
+
+  .add:hover {
+    color: var(--text);
+  }
+
+  /* As wide as the grip of a story's row, so New story stands where the
+     headlines start, its ring reaching past it into the row's room. */
+  .plus {
+    flex: none;
+    display: flex;
+    width: 12px;
+    justify-content: center;
+  }
+
+  .plus svg {
+    overflow: visible;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+  }
+
+  .plus .ring {
+    stroke: var(--faint);
+    stroke-width: 1.2;
+    stroke-dasharray: 2 2;
+  }
+
+  .new {
+    font-size: var(--size-m);
     line-height: 21px;
   }
 

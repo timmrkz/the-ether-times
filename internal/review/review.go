@@ -12,6 +12,8 @@
 package review
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -306,6 +308,11 @@ func (r *Review) Reopen(brief, id string) error {
 		if before.State != nil && (*before.State == store.StateAccept || *before.State == store.StateBrief) && !stories.InBrief(*s) {
 			s.State = store.StateBrief
 		}
+		if s.Yours && s.State == "" {
+			// No vote counts a story of Tim's own: Reject pressed again
+			// leaves it in Undecided, for him to decide.
+			s.State = store.StateUndecided
+		}
 		stories.Order(b)
 		return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil
 	})
@@ -319,6 +326,68 @@ func (r *Review) settle(brief, id, act, state string) error {
 		stories.Order(b)
 		return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil
 	})
+}
+
+// Add makes a story of Tim's own in the group of Today's list he added
+// it under, the brief, at its end, or Undecided, and gives its ID. It
+// has no items and nothing but its note says what it is: Draft drafts
+// it from the note and the pages its links lead to, as Tim asked on 13
+// December 2026, see store.Story.Yours. Undo takes it back, a story
+// removed, and Redo brings it back as it was.
+func (r *Review) Add(brief, group string) (string, error) {
+	state := store.StateBrief
+	switch group {
+	case GroupBrief:
+	case GroupUndecided:
+		state = store.StateUndecided
+	default:
+		return "", fmt.Errorf("a story of your own goes in the brief or in Undecided, not in %q", group)
+	}
+	var key [6]byte
+	if _, err := rand.Read(key[:]); err != nil {
+		return "", err
+	}
+	id := "yours-" + hex.EncodeToString(key[:])
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var after mark
+	err := r.Store.UpdateOpen(brief, func(b *store.Brief) error {
+		b.Stories = append(b.Stories, store.Story{ID: id, Items: []string{}, Yours: true, State: state})
+		stories.Order(b)
+		after = mark{State: ptr(state), At: ptr(place(b, id))}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	before := mark{State: ptr(store.StateRemoved), At: ptr(-1)}
+	return id, r.log(store.Decision{Act: store.ActAddStory, Brief: brief, Story: id}, proposed{}, before, after)
+}
+
+// Leave is said when Tim leaves the story id, and says whether it took
+// it back: a story of his own he added and left as it came, with no
+// note and no draft, is taken back as Z would take it back, so a New
+// story pressed and left does not stay in the brief with no words. Only
+// while its add is the last act: after another act, Z is his to press.
+func (r *Review) Leave(brief, id string) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	b, err := r.Store.Brief(brief)
+	if err != nil {
+		return false, err
+	}
+	s, err := story(&b, id)
+	if err != nil || !s.Yours || s.State == store.StateRemoved || strings.TrimSpace(s.Note) != "" || len(s.Drafts) > 0 {
+		return false, nil
+	}
+	bk, err := r.bookOf(brief)
+	if err != nil {
+		return false, err
+	}
+	if n := len(bk.done); n == 0 || bk.done[n-1].Act != store.ActAddStory || bk.done[n-1].Story != id {
+		return false, nil
+	}
+	return r.stepHeld(brief, true)
 }
 
 // SetMain chooses the item the story's headline links to, one of its
@@ -459,7 +528,7 @@ func noteLogged(done []store.Decision, id string) string {
 func isAct(act string) bool {
 	switch act {
 	case store.ActAccept, store.ActReject, store.ActPullIn, store.ActTakeIn, store.ActUndecide, store.ActReopen, store.ActMain,
-		store.ActMove, store.ActNote, store.ActVariant, store.ActHandEdit, store.ActRedraft:
+		store.ActMove, store.ActNote, store.ActVariant, store.ActHandEdit, store.ActRedraft, store.ActAddStory:
 		return true
 	}
 	return false
@@ -503,6 +572,11 @@ func (r *Review) Redo(brief string) (bool, error) { return r.step(brief, false) 
 func (r *Review) step(brief string, undo bool) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.stepHeld(brief, undo)
+}
+
+// stepHeld is step, called with r.mu held.
+func (r *Review) stepHeld(brief string, undo bool) (bool, error) {
 	bk, err := r.bookOf(brief)
 	if err != nil {
 		return false, err

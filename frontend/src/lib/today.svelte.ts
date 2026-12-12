@@ -91,6 +91,7 @@ class TodayState {
     const before = this.now;
     this.now = t;
     if (before?.brief !== t.brief) this.follow(before, t);
+    else if (this.open && !this.previewing && !rowOf(t, this.open)) this.close();
     else if (this.open) this.read(this.open);
   }
 
@@ -150,6 +151,28 @@ class TodayState {
       const from = groupOf(before, id);
       if (from && from !== groupOf(t, id) && this.open === id) this.show(after(before, t, id));
       this.take(t);
+    } catch (e) {
+      toasts.say("today", errorText(e), { report: true });
+    }
+  }
+
+  // fresh is a story of Tim's own just added, whose pane puts the
+  // keyboard in its note as it opens.
+  fresh = $state<string | null>(null);
+
+  // add adds a story of Tim's own to the list group, Brief or Undecided,
+  // and opens it with the keyboard in its note, as New story under the
+  // list and C do, which Tim asked for on 13 December 2026.
+  async add(group: Group) {
+    if (this.readOnly || group === "left out") return;
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    try {
+      await this.notes;
+      const id = await api.addStory(group);
+      this.take(await api.today());
+      this.tab = group;
+      this.fresh = id;
+      this.show(id);
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
     }

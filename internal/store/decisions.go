@@ -46,6 +46,8 @@ const (
 	ActUndecide = "undecide"
 	ActReopen   = "reopen"
 	ActMain     = "main"
+	// ActAddStory adds a story of Tim's own, see Story.Yours.
+	ActAddStory = "add_story"
 )
 
 // Decision is one line of the log: one act of Tim's, with their note and

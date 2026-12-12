@@ -354,6 +354,8 @@ type StubStory = {
   mine: boolean;
   // The item the headline links to, by its place, see brief.Main.
   main?: number;
+  // A story Tim added himself, with no items, see store.Story.Yours.
+  yours?: boolean;
 };
 const SIMS = 8;
 const stubStories: StubStory[] = location.search.includes("nostories")
@@ -408,10 +410,19 @@ const stubSnap = () => JSON.stringify({ stories: stubStories.map((s) => ({ ...s,
 function stubRestore(snap: string) {
   const v = JSON.parse(snap);
   for (const s of v.stories) Object.assign(stubStories.find((o) => o.id === s.id)!, { ...s, note: stubStories.find((o) => o.id === s.id)!.note });
+  // A story of Tim's own the step goes back to before is taken back, as
+  // review keeps it, removed, to bring back as it was.
+  for (const s of stubStories) if (s.yours && !v.stories.some((o: StubStory) => o.id === s.id)) s.state = "removed";
   stubOrder = v.order;
 }
+// The links of a note, as stories.NoteLinks finds them.
+const stubNoteLinks = (note: string) => [...new Set((note.match(/https?:\/\/[^\s<>"']+/g) ?? []).map((l) => l.replace(/[.,;:!?)]+$/, "").replace(/^http:/, "https:")))];
+const stubFirstLine = (note: string) => note.trim().split("\n")[0].trim().slice(0, 120);
+let stubAdded = "";
 const stubGroup = (s: StubStory) =>
-  s.state === "accept" || s.state === "brief" || (s.state === "" && s.votes / SIMS >= 0.7)
+  s.state === "removed"
+    ? ""
+    : s.state === "accept" || s.state === "brief" || (s.state === "" && s.votes / SIMS >= 0.7)
     ? "brief"
     : s.state === "reject" || (s.state === "" && s.votes / SIMS < 0.3)
       ? "left out"
@@ -431,23 +442,30 @@ function stubRow(s: StubStory) {
   const chosen = stubChosen(s);
   return {
     id: s.id,
-    headline: chosen?.headline ?? s.headline,
+    headline: chosen?.headline ?? (s.yours ? stubFirstLine(s.note) : s.headline),
     section: s.section,
     sources: s.sources,
     group: stubGroup(s),
     number,
     update: !!s.update,
     covered: false,
-    status: `Picked by ${s.votes} of ${SIMS} editors${s.update ? " · Update" : ""}`,
+    status: s.yours ? (chosen ? "Yours" : "Yours, not drafted yet") : `Picked by ${s.votes} of ${SIMS} editors${s.update ? " · Update" : ""}`,
     accepted: s.state === "accept",
     rejected: s.state === "reject",
     seconds: chosen ? stubWords(chosen) : 0,
     drafted: !!chosen,
+    yours: !!s.yours,
     find: [chosen?.headline ?? s.headline, s.headline, ...stubItems(s).flatMap((it) => [it.title, it.source]), chosen?.blurb ?? ""].join(" · "),
   };
 }
 // A story's items, the main one first, as review.Story lists them.
 function stubItems(s: StubStory) {
+  if (s.yours)
+    return stubNoteLinks(s.note).map((url, i) => {
+      const u = new URL(url);
+      const site = u.host.replace(/^www\./, "");
+      return { id: `note-${i}`, main: i === 0, source: site === "x.com" ? `@${u.pathname.split("/")[1]}` : site, kind: "page", author: "", at: at630(), url, title: url, text: "" };
+    });
   const items = Array.from({ length: s.sources }, (_, i) => ({
     id: `${s.id}-i${i}`,
     main: false,
@@ -610,6 +628,7 @@ function todayNow() {
   };
 }
 function stubAct(change: () => void) {
+  stubAdded = "";
   const before = stubSnap();
   change();
   stubDone.push(before);
@@ -821,7 +840,7 @@ const Answers = {
         return stubAct(() => {
           const st = stubById(String(args[0]));
           (window as any).__redrafted = [args[0], args[1]];
-          st.drafts = stubDraftsOf(st.headline, String(args[1]) || "other words");
+          st.drafts = stubDraftsOf(st.yours ? stubFirstLine(st.note) || "Your story" : st.headline, String(args[1]) || "other words");
           if (!st.mine) st.picked = 0;
         });
       case "Retitle":
@@ -916,6 +935,26 @@ const Answers = {
       case "Note":
         stubById(String(args[0])).note = String(args[1]);
         return null;
+      case "AddStory": {
+        const group = String(args[0]);
+        if (group !== "brief" && group !== "undecided") throw new Error(`a story of your own goes in the brief or in Undecided, not in "${group}"`);
+        const id = `yours-${stubStories.length + 1}`;
+        stubAct(() => {
+          stubStories.push({ id, headline: "", section: "", sources: 0, votes: 0, state: group, note: "", why: "", drafts: [], picked: 0, own: null, mine: false, yours: true });
+          if (group === "brief") stubOrder.push(id);
+        });
+        stubAdded = id;
+        (window as any).__added = id;
+        return id;
+      }
+      case "LeaveStory": {
+        const st = stubById(String(args[0]));
+        if (st.yours && st.state !== "removed" && !st.note.trim() && st.drafts.length === 0 && stubAdded === st.id) {
+          stubAdded = "";
+          stubStep(stubDone, stubUndone);
+        }
+        return null;
+      }
       case "NoteDone":
         (window as any).__noted = ((window as any).__noted ?? 0) + 1;
         return null;

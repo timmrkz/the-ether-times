@@ -1,6 +1,6 @@
 <script lang="ts">
   import { saysKey } from "../lib/keymap.svelte";
-  import { untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { api, errorText } from "../lib/api";
   import { findingWords } from "../lib/brief";
   import { today } from "../lib/today.svelte";
@@ -87,6 +87,22 @@
   export function edit() {
     drafts?.edit();
   }
+
+  // A story of Tim's own opens with the keyboard in its note, once, as
+  // it is added. Left as it came, with nothing in its note and no draft,
+  // it is taken back once the pane goes, see review.Leave: after the
+  // note has its last word saved, which the note does as it goes.
+  const yours = $derived(!!row?.yours);
+  $effect(() => {
+    if (today.fresh === id && story) {
+      today.fresh = null;
+      note?.focus();
+    }
+  });
+  onMount(() => () => {
+    if (!untrack(() => yours)) return;
+    queueMicrotask(() => void today.notes.then(() => api.leaveStory(id)).catch(() => {}));
+  });
 </script>
 
 <div class="head">
@@ -125,7 +141,7 @@
 <div class="body">
   {#if items.length > 0}
     <p class="sources" bind:this={line}>
-      {#if items.length > 1 && !readOnly}
+      {#if items.length > 1 && !readOnly && !yours}
         <span class="main">
           <Pick
             label="The source the headline links to"
@@ -139,7 +155,7 @@
           />
         </span>
       {/if}
-      {#each items.length > 1 && !readOnly ? items.slice(1) : items as it (it.n)}<button
+      {#each items.length > 1 && !readOnly && !yours ? items.slice(1) : items as it (it.n)}<button
           class="link"
           title={`${it.title}. Opens in the browser`}
           onclick={() => openItem(it.n)}>{it.name}</button
@@ -153,6 +169,9 @@
     <p class="blurb">{went.blurb}</p>
   {:else if story && cards.length > 0 && !readOnly}
     <Drafts bind:this={drafts} {id} {cards} />
+  {:else if yours}
+    <!-- A story of Tim's own has no headline until Draft writes one: its
+         note says what it is. -->
   {:else if items.length > 0}
     <h2 class="headline">
       <button class="link" title="Open its source in the browser" onclick={() => openItem(0)}>{story?.headline ?? row?.headline ?? ""}</button>
@@ -177,7 +196,10 @@
     <Note
       bind:this={note}
       value={story ? story.note : null}
-      placeholder="Note. Say or type why, or what to change, with links to read: Draft uses it, and the judge learns from it"
+      placeholder={yours
+        ? "What is the story? Paste, type or say it, with its links: Draft writes it from them"
+        : "Note. Say or type why, or what to change, with links to read: Draft uses it, and the judge learns from it"}
+      tall={yours}
       save={(text) => api.note(id, text)}
       done={() => api.noteDone(id)}
       {track}

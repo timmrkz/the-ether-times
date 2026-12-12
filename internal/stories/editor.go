@@ -294,7 +294,8 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 	ran := RanIn(sent)
 	var todo []store.Story
 	for _, s := range b.Stories {
-		if s.Judged != Judged(s, set.brief, ran.Text) {
+		// A story of Tim's own has no items to judge: he chose it.
+		if !s.Yours && s.Judged != Judged(s, set.brief, ran.Text) {
 			todo = append(todo, s)
 		}
 	}

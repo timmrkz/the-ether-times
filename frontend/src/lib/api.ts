@@ -362,6 +362,11 @@ export const api = {
   move: (id: string, by: number) => call<Today>("Move", id, by),
   place: (id: string, before: string) => call<Today>("Place", id, before),
   note: (id: string, text: string) => call<void>("Note", id, text),
+  // A story of Tim's own, under Brief or Undecided, and its ID, and the
+  // pane of a story left, which takes back one of his own left empty,
+  // see review.Add and review.Leave.
+  addStory: (group: string) => call<string>("AddStory", group),
+  leaveStory: (id: string) => call<void>("LeaveStory", id),
   openItem: (id: string, n: number) => call<void>("OpenItem", id, n),
   openLink: (link: string) => call<void>("OpenLink", link),
   openSource: (id: number) => call<void>("OpenSource", id),
@@ -915,6 +920,8 @@ export interface StoryRow {
   // What the search over the list looks in: the headline, the titles,
   // authors and sources of its items, and its draft.
   find: string;
+  // A story Tim added himself: its sources are the links of its note.
+  yours: boolean;
 }
 
 // One story as its pane shows it.

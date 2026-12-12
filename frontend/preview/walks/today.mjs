@@ -530,6 +530,30 @@ try {
   await until(() => document.querySelectorAll(".pane .card").length === 2);
   expect(await page.evaluate(() => !document.querySelector(".pane .asked")), "the redraft says what was asked over the cards");
 
+  say("A story of your own: C adds it under the tab shown, its note is its prompt, R drafts it and its links are its sources, and one left empty goes");
+  const wallet = await open();
+  const undecided = await page.evaluate(() => Number(document.querySelector('.today .tabs [data-tab="undecided"] .count')?.textContent));
+  await press("c");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
+  await countIs("undecided", undecided + 1);
+  expect(await page.evaluate(() => document.querySelector(".pane .status")?.textContent?.includes("Yours")), "the new story does not say it is yours");
+  await page.keyboard.type("Wanted: https://example.org/yours");
+  await page.keyboard.press("Escape");
+  await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
+  await until(() => [...document.querySelectorAll(".today .rows .row .headline")].some((h) => h.textContent === "Wanted: https://example.org/yours"));
+  await press("r");
+  await until(() => document.querySelectorAll(".pane .card").length === 2);
+  await until(() => document.querySelector(".pane .sources .link")?.textContent === "example.org");
+  await press("c");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
+  await countIs("undecided", undecided + 2);
+  await page.keyboard.press("Escape");
+  await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
+  await press("Escape");
+  await countIs("undecided", undecided + 1);
+  await page.locator(".today .row", { hasText: wallet }).click();
+  await openIs(wallet);
+
   say("A key chosen in Settings is the one Today hears: Note on O, N then does nothing, and its arrow gives N back");
   const drafted = await open();
   await page.mouse.move(4, 120);

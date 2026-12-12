@@ -22,6 +22,7 @@ import (
 
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // Name is the newsletter's name, as Kit's broadcasts are marked with it.
@@ -234,6 +235,19 @@ func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 // for a post or a cast, else by the source's name, else by the site.
 func Links(s *store.Story, items map[string]store.Item, srcs map[int64]store.Source) []Link {
 	out := []Link{}
+	if s.Yours {
+		// A story of Tim's own has the links of his note, in his order,
+		// the first the one its headline links to.
+		for _, link := range stories.NoteLinks(s.Note) {
+			if len(out) == LinksMost {
+				break
+			}
+			if web(link) {
+				out = append(out, Link{Name: linkName(link), URL: link})
+			}
+		}
+		return out
+	}
 	seen := map[string]bool{}
 	ids := s.Items
 	if main := Main(s, items); main != "" {
@@ -301,6 +315,22 @@ func credit(it store.Item, src store.Source) string {
 		return sources.Site(u.Host)
 	}
 	return "Source"
+}
+
+// linkName is how a link of Tim's note is credited, the way an item is:
+// a post on X by its author's handle, any other page by its site.
+func linkName(link string) string {
+	u, err := url.Parse(link)
+	if err != nil {
+		return "Source"
+	}
+	site := sources.Site(u.Host)
+	if site == "x.com" || site == "twitter.com" {
+		if handle, _, ok := strings.Cut(strings.TrimPrefix(u.Path, "/"), "/"); ok && handle != "" && handle != "i" {
+			return "@" + handle
+		}
+	}
+	return site
 }
 
 // Secure is a web page's address over https, as every link the email
