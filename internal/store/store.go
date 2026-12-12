@@ -2,8 +2,11 @@
 // app's folder, ~/Library/Application Support/The Ether Times on a Mac.
 // There is no database.
 //
-//   - ethertimes.json holds the settings, the shortcuts, the sources and
-//     what each paid API spent this month. It is small and written whole on every change.
+//   - ethertimes.json holds the settings, the shortcuts, the sources,
+//     what each paid API spent this month, the searches Find sources
+//     asked in the last month and the user's changes to the sites they
+//     leave out, see searches.go. It is small and written whole on every
+//     change.
 //   - briefs/<id>/brief.json holds one brief with its items, stories and
 //     simulations, see briefs.go. A few hundred posts a day would make
 //     every save of one file slow, so each brief has a file of its own.
@@ -87,11 +90,9 @@ type Data struct {
 	// Searches are the searches Find sources asked Exa in the last month,
 	// those paused and those the user added, see searches.go.
 	Searches []*Search `json:"searches,omitempty"`
-	// Excluded are the sites a search and a story's own links leave out,
-	// as the user keeps them on Searches. Null until they first change
-	// it, when it is sources.Retellers, and an empty list once they took
-	// every site out, see sources.Leave.
-	Excluded []string `json:"excluded"`
+	// Excluded are the user's changes to the sites a search and a story's
+	// own links leave out, made on Searches, see Exclusions.
+	Excluded Exclusions `json:"excluded,omitzero"`
 }
 
 // Where is one profile of one browser: the browser's app, and the folder

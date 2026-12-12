@@ -32,7 +32,9 @@ describe("Searches", () => {
     const at = new Date(2026, 11, 12, 9, 30).toISOString();
     expect(searchLine(row({ asked: at, pages: 4, found: 2 }), now)).toBe("Where “Blob streaming” started · asked 09:30 · 4 pages · 2 found");
     expect(searchLine(row({ asked: at, pages: 1 }), now)).toBe("Where “Blob streaming” started · asked 09:30 · 1 page");
-    expect(searchLine(row({ failed: "Exa answered 500" }), now)).toBe("Where “Blob streaming” started · Not asked yet · Failed");
+    // Why it failed is a line of its own under the row, so this line only
+    // leaves out the pages it did not get.
+    expect(searchLine(row({ asked: at, failed: "Exa answered 500" }), now)).toBe("Where “Blob streaming” started · asked 09:30");
     expect(searchLine(row({ way: "yours", paused: true }), now)).toBe("Yours · Paused");
   });
 

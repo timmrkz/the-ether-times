@@ -32,7 +32,6 @@ import (
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/page"
-	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
 	"ethertimes/notices"
 	"ethertimes/updates"
@@ -123,7 +122,7 @@ func main() {
 	// through the same finder.
 	finder := &discover.Finder{Store: st.data, Kinds: svc.kinds, Client: sources.PublicClient(20 * time.Second), Keys: st.keys, Budgets: budgets}
 	svc.finding.finder = finder
-	svc.nextSearches = finder.Next
+	svc.searches = finder.Searches
 	// The links of Tim's note are read for a redraft by the kind that
 	// knows them, and any other page only on the internet, see
 	// collect.Looker.
@@ -314,10 +313,10 @@ type EtherTimes struct {
 	clipboard func(string) bool
 	// collecting runs the collections, see collecting.go.
 	collecting collecting
-	// finding runs Find sources, see finding.go, and nextSearches says
-	// what its next run asks Exa, discover.Finder.Next, for Searches.
-	finding      finding
-	nextSearches func() ([]istore.Search, error)
+	// finding runs Find sources, see finding.go, and searches lists what
+	// its runs ask Exa, discover.Finder.Searches, for the Searches tab.
+	finding  finding
+	searches func() (discover.Listed, error)
 	// viewing is the earlier brief chosen by the arrows or the calendar, see
 	// ShowBrief.
 	viewing viewing

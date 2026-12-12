@@ -50,18 +50,18 @@ func (a asking) search() store.Search {
 
 // originKey is how Data.Looked names a story asked where it started. A
 // story is asked once, ever.
-func originKey(story string) string { return "origin " + story }
+func originKey(story string) string { return store.LookedKey(story) }
 
 // toAsk is the kept stories, see kept, that were never asked where they
 // started and whose own links do not tell it, see traced, the newest
-// brief first, at most MaxOrigins, but those the user paused on
+// brief first, at most room, but those the user paused on
 // Searches. So every collection brings stories to ask, not only a brief
 // sent, as the user asked on 12 December 2026, and Exa is asked only
 // where the links run out.
-func toAsk(stories []keptStory, looked map[string]time.Time, traced, paused map[string]bool) []asking {
+func toAsk(stories []keptStory, looked map[string]time.Time, traced, paused map[string]bool, room int) []asking {
 	var out []asking
 	for _, k := range stories {
-		if len(out) == MaxOrigins {
+		if len(out) >= room {
 			break
 		}
 		st := k.story

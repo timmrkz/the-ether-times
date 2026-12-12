@@ -169,31 +169,47 @@ Built in four pull requests, this record in the first:
 
 The second step, ported from Speaker Trail's Searches screen as the
 user asks of a screen that is already there. A search is kept in
-`ethertimes.json`, `store.Search`, keyed as `Data.Looked` names it
-after `origin `, so when it was last asked has one home, Looked, and
-the list is a month of searches, as Looked is. A row the runs made
-goes when Looked forgets it, but a paused one, a failed one for a
-month, and the user's own stay. A source a search found names it,
+`ethertimes.json`, `store.Search`, keyed as `Data.Looked` names it,
+`store.LookedKey`, so when it was last asked has one home, Looked. A
+story's search keeps no words: the story's brief keeps them, and the
+tab reads them from there, so a story's text is kept in one place and
+goes when its brief goes. A source a search found names it,
 `store.Source.Search`, so what each search found and how many of
 those the user added are counted from the sources, never kept twice.
 
-What the next run asks is worked out by the same plan the run uses,
-`Finder.Next`, so the tab's order cannot drift from the run's. The
-user's own searches take the room after the stories and before the
-sites like those read: what they asked for comes before what the app
-guessed. A search of the user's and a wider one are asked again once
-20 briefs went out since, `again`, never by the days gone, since every
-wait in the app counts in briefs, as the user asked. The wider search
-waited a month before. Looked keeps when they were asked, however long
-ago, so the briefs decide.
+A row the runs made goes once nothing would ask it again: a story's
+when Looked forgets it, a wider one when the source it was like is
+gone. A paused or failed one stays a month after it was first kept,
+and the user's own stay until they remove them,
+`store.Data.ForgetSearches`.
+
+The tab is `Finder.Searches`, worked out by the same plan a run uses,
+so the tab's order cannot drift from the run's. The user's own
+searches are asked first, then the stories, then the sites like those
+read: what the user asked for comes before what the app guessed, and
+a search of theirs never waits on a month of stories. A search of the
+user's and a wider one are asked again once 20 briefs went out since,
+`again`, never by the days gone, since every wait in the app counts in
+briefs, as the user asked. The wider search waited a month before.
+Looked keeps when they were asked, however long ago, so the briefs
+decide.
 
 Only the user's own searches are removed. The runs made the others,
 and Pause is what leaves one out, a story the next run would ask
 included, which is then kept so the pause holds.
 
-The sites left out became the user's list, `store.Data.Excluded`, null
-until they first change it, when it is `sources.Retellers`, and an
-empty list once they took every site out. Exa is told to leave them
-out, so what it left out is never seen. What a site left out is
-counted where the app sees it, in the links of the kept stories, and
-kept with how the run ended, `FindEnd.Left`.
+The sites left out are the built-in `sources.Retellers`, but those
+the user removed, and the user's own, `store.Exclusions`. Keeping only
+the changes, never a copy of the whole list, lets a site a later
+version adds to the built-in list reach the user too. A site removed
+and put back with Undo stands where it stood, and the putting back is
+logged as the undo of the removal. Exa is told to leave them out, so
+what it left out is never seen. What a site left out is counted where
+the app sees it, in the stories of the run whose own posts link to
+it, once a story, and kept with how the run ended, `FindEnd.Left`.
+
+Where the tab differs from Speaker Trail's: a search is added in
+Sources' one field and Enter, as a source is, not in a field of its
+own, the trash can of a search of the user's shows on hover as on
+Sources, and the number beside a site counts stories, not Exa's
+results, since Exa never shows what it left out.

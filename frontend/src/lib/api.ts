@@ -355,7 +355,9 @@ export const api = {
   removeSearch: (key: string) => call<void>("RemoveSearch", key),
   putBackSearch: (key: string) => call<void>("PutBackSearch", key),
   addExcluded: (site: string) => call<string>("AddExcluded", site),
-  removeExcluded: (site: string) => call<void>("RemoveExcluded", site),
+  // A site let in again gives where it stood, for putBackExcluded.
+  removeExcluded: (site: string) => call<number>("RemoveExcluded", site),
+  putBackExcluded: (site: string, at: number) => call<void>("PutBackExcluded", site, at),
   // Today, the stories and Tim's acts on them, see today.go. An act gives
   // Today as it is after it.
   today: () => call<Today>("Today"),
@@ -774,8 +776,8 @@ export interface SourceFindingEnd {
   // started, and how many of those started at a source the app reads.
   traced?: number;
   yours?: number;
-  // How many links of those stories each site left out took, by site,
-  // which Searches says beside the site.
+  // How many of those stories had a post that linked to each site left
+  // out, by site, which Searches says beside the site.
   left?: Record<string, number>;
   // Why it failed, empty when nothing went wrong.
   error: string;
@@ -815,8 +817,8 @@ export interface SearchRow {
   added: number;
 }
 
-// A site the searches leave out, and how many links of the stories the
-// last run left out for it.
+// A site the searches leave out, and how many stories of the last run
+// had a post that linked to it.
 export interface ExcludedSite {
   site: string;
   left: number;

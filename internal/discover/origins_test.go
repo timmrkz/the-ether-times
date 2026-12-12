@@ -641,7 +641,7 @@ func TestTodaysStoriesAreAskedTooButNotThoseRejected(t *testing.T) {
 	today.Order = []string{"picked"}
 	looked := map[string]time.Time{originKey("asked"): now}
 	var got []string
-	for _, a := range toAsk(kept([]store.Brief{sent, today}, now), looked, nil, nil) {
+	for _, a := range toAsk(kept([]store.Brief{sent, today}, now), looked, nil, nil, MaxOrigins) {
 		got = append(got, a.words)
 		if a.out != (a.brief == sent.ID) {
 			t.Errorf("%s is said as out %v", a.words, a.out)

@@ -337,7 +337,7 @@ func bridgeService(t *testing.T) *EtherTimes {
 	// walk asks the internet nothing, so a site it would ask fails.
 	finder := &discover.Finder{Store: s.store.data, Kinds: s.kinds, Client: &http.Client{Transport: nowhere{}}}
 	s.finding.finder = finder
-	s.nextSearches = finder.Next
+	s.searches = finder.Searches
 	s.collecting.ager = finder
 	// Two drafts a story, as many as the stand-in model writes, so a
 	// round asks once and a redraft beside Tim's card writes one.

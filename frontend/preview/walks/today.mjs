@@ -625,7 +625,7 @@ try {
   await field.first().fill("release notes of Ethereum consensus clients");
   await press("Enter");
   await searchesCount(2);
-  // The search of the user's is asked after the stories and before the
+  // The search of the user's is asked first, before the stories and the
   // sites like those read, and a paused one goes to the end.
   const row = page.locator('[aria-label="Sources"] tbody tr', { hasText: "release notes of Ethereum consensus clients" });
   const line = () => row.locator(".line.muted").textContent().then((t) => t.trim());
@@ -633,9 +633,9 @@ try {
   await row.waitFor();
   expect((await line()) === "Yours · Next run", `the row says ${await line()}`);
   expect((await firstSearch()) === "release notes of Ethereum consensus clients", `the first row is ${await firstSearch()}`);
-  // Pause turns the row over in the frame of the click, and the paused
-  // search goes to the end of the list.
-  await row.hover();
+  // Pause stands in the row without a hover, turns the row over in the
+  // frame of the click, and the paused search goes to the end of the
+  // list.
   await row.getByRole("button", { name: /^Pause / }).click();
   await row.getByRole("button", { name: /^Resume / }).waitFor();
   await until(() => [...document.querySelectorAll('[aria-label="Sources"] tbody tr .line.muted')].at(-1)?.textContent.trim() === "Yours · Paused");
@@ -648,8 +648,17 @@ try {
   await page.locator('[aria-label="Sources"] td.gone .back').click();
   await searchesCount(2);
   await until(() => !document.querySelector('[aria-label="Sources"] td.gone'));
+  // A site removed from those left out says so in its place with Undo,
+  // and Undo puts it back where it stood, first.
   await page.getByText("Sites left out", { exact: true }).click();
-  await page.getByRole("button", { name: "Let x.com in", exact: true }).waitFor();
+  const firstSite = () => page.evaluate(() => document.querySelector('[aria-label="Sources"] .exclusions .site .name')?.textContent);
+  expect((await firstSite()) === "x.com", `the first site left out is ${await firstSite()}`);
+  await page.getByRole("button", { name: "Remove x.com", exact: true }).click();
+  await until(() => document.querySelector('[aria-label="Sources"] .exclusions .site.gone .name')?.textContent === "x.com");
+  await page.locator('[aria-label="Sources"] .exclusions .site.gone .back').click();
+  await page.getByRole("button", { name: "Remove x.com", exact: true }).waitFor();
+  await until(() => !document.querySelector('[aria-label="Sources"] .exclusions .site.gone'));
+  expect((await firstSite()) === "x.com", `x.com came back as ${await firstSite()}`);
   await field.first().fill("");
   await page.locator('[aria-label="Sources"] .tabs [data-tab="all"]').click();
   await page.getByRole("button", { name: "Collect", exact: true }).waitFor();

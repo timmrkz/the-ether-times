@@ -7,7 +7,7 @@
   // as Go sends them. Each row is the words asked, in bold, and under
   // them what made the search, when it was asked or that the next run
   // asks it, and what it found, with how many of those the user added in
-  // green first. Pause leaves a search out of the runs and Resume takes
+  // green first, and why the last search failed in a line of its own. Pause leaves a search out of the runs and Resume takes
   // it again, each the other's undo. A search of the user's, typed in
   // the field over the page, is removed with its trash can, and the row
   // says so in its place with Undo. Over the list, the sites the
@@ -97,17 +97,17 @@
               </tr>
             {:else}
               <tr class:paused={r.paused}>
-                <td class="what" title={r.failed ? `The last search failed: ${r.failed}` : undefined}>
-                  <span class="line words" data-private={r.way === "story" ? true : undefined}>{r.words}</span>
+                <td class="what">
+                  <span class="line words" data-private={r.way === "story" ? true : undefined}>{r.words || "A story of a past brief"}</span>
                   <span class="line muted" data-private={r.way === "story" ? true : undefined}
-                    >{#if added(r)}<span class="good">{added(r)}</span>{" · "}{/if}<span class:bad={!!r.failed}>{searchLine(r, now)}</span></span
+                    >{#if added(r)}<span class="good">{added(r)}</span>{" · "}{/if}{searchLine(r, now)}</span
                   >
+                  {#if r.failed}<span class="line note bad" title={r.failed}>{r.failed}</span>{/if}
                 </td>
                 <td class="act">
                   <div class="acts">
                     <button
-                      class="replies"
-                      class:shown={r.paused}
+                      class="replies toggle"
                       title={r.paused ? "Runs take this search again" : "Runs leave this search out until you resume it"}
                       aria-label="{r.paused ? 'Resume' : 'Pause'} {r.words}"
                       onclick={() => pause(r)}>{r.paused ? "Resume" : "Pause"}</button
@@ -198,6 +198,12 @@
     font-weight: 600;
   }
 
+  /* Why the last search failed, a line of its own under the row, as
+     Speaker Trail says it, which makes the row a line taller. */
+  .note {
+    font-size: var(--size-s);
+  }
+
   .bad {
     color: var(--err);
   }
@@ -222,9 +228,11 @@
     visibility: hidden;
   }
 
+  /* Pause stands in every row, as in Speaker Trail, and the trash can
+     shows on hover, as on Sources. */
   tr:hover .act button,
   .act button:focus-visible,
-  .act button.shown {
+  .act button.toggle {
     visibility: visible;
   }
 

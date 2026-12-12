@@ -28,8 +28,7 @@ export function searchLine(r: SearchRow, now: Date): string {
   else if (r.next) parts.push("Next run");
   if (r.asked) parts.push(`asked ${lastCollected(r.asked, now)}`);
   else if (!r.next && !r.paused) parts.push("Not asked yet");
-  if (r.failed) parts.push("Failed");
-  else if (r.asked) parts.push(plural(r.pages, "page"));
+  if (r.asked && !r.failed) parts.push(plural(r.pages, "page"));
   if (r.found) parts.push(`${r.found} found`);
   return parts.join(" · ");
 }

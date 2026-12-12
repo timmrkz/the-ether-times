@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -28,7 +29,7 @@ func TestASearchTheUserAddsIsTheirWords(t *testing.T) {
 	if _, err := d.RemoveSearch(s.Key); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.PauseSearch(*d.Search(s.Key), true, now); err == nil {
+	if _, _, err := d.PauseSearch(*d.Search(s.Key), true, now); err == nil {
 		t.Error("a removed search was paused")
 	}
 	again, err := d.AddSearch(s.Words, now)
@@ -49,17 +50,18 @@ func TestOnlyTheUsersSearchesAreRemoved(t *testing.T) {
 	if _, err := d.RemoveSearch("s1"); err == nil {
 		t.Error("a search that is not there was removed")
 	}
-	before, err := d.PauseSearch(Search{Key: "s1", Words: "Blob streaming", Way: SearchStory}, true, now)
-	if err != nil || before.Paused {
-		t.Fatalf("paused %+v, %v", before, err)
+	before, after, err := d.PauseSearch(Search{Key: "s1", Words: "Blob streaming", From: "Blob streaming", Way: SearchStory}, true, now)
+	if err != nil || before.Paused || !after.Paused {
+		t.Fatalf("paused %+v to %+v, %v", before, after, err)
 	}
-	if s := d.Search("s1"); s == nil || !s.Paused || s.Words != "Blob streaming" || !s.Added.Equal(now) {
+	// A story's words stay in its brief.
+	if s := d.Search("s1"); s == nil || !s.Paused || s.Words != "" || s.From != "" || !s.Added.Equal(now) {
 		t.Errorf("kept %+v", s)
 	}
 	if _, err := d.RemoveSearch("s1"); err == nil {
 		t.Error("a search the runs made was removed")
 	}
-	if _, err := d.PauseSearch(Search{Key: "yours 9", Words: "w", Way: SearchYours}, true, now); err == nil {
+	if _, _, err := d.PauseSearch(Search{Key: "yours 9", Words: "w", Way: SearchYours}, true, now); err == nil {
 		t.Error("a search of the user's that is not there was paused")
 	}
 }
@@ -78,5 +80,45 @@ func TestASearchCountsTheSourcesItFoundAndTheOnesAdded(t *testing.T) {
 	got := d.SearchYields()
 	if got["s1"] != (SearchYield{Found: 4, Added: 2}) || got["s2"] != (SearchYield{Found: 1, Added: 1}) || len(got) != 2 {
 		t.Errorf("yields %+v", got)
+	}
+}
+
+// The sites left out are the built-in ones but those the user let in,
+// then those they added, so a site the built-in list gains later still
+// reaches them. One let in and put back stands where it stood.
+func TestTheSitesLeftOutAreTheUsersChangesOverTheBuiltInOnes(t *testing.T) {
+	defaults := []string{"x.com", "coindesk.com"}
+	d := &Data{}
+	if err := d.AddExcluded("mirror.xyz", defaults); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.AddExcluded("paragraph.com", defaults); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.AddExcluded("x.com", defaults); err == nil {
+		t.Error("a site left out already was added")
+	}
+	at, err := d.RemoveExcluded("x.com", defaults)
+	if err != nil || at != -1 {
+		t.Fatalf("removed at %d, %v", at, err)
+	}
+	mirror, err := d.RemoveExcluded("mirror.xyz", defaults)
+	if err != nil || mirror != 0 {
+		t.Fatalf("removed at %d, %v", mirror, err)
+	}
+	if got := d.Excluded.Leave(append(defaults, "decrypt.co")); !slices.Equal(got, []string{"coindesk.com", "decrypt.co", "paragraph.com"}) {
+		t.Errorf("left out %q, want the built-in ones but X, one the built-in list gained, and the user's", got)
+	}
+	if _, err := d.RemoveExcluded("nowhere.org", defaults); err == nil {
+		t.Error("a site not left out was removed")
+	}
+	if err := d.PutBackExcluded("mirror.xyz", mirror, defaults); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.PutBackExcluded("x.com", at, defaults); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.Excluded.Leave(defaults); !slices.Equal(got, []string{"x.com", "coindesk.com", "mirror.xyz", "paragraph.com"}) {
+		t.Errorf("left out %q, want each back where it stood", got)
 	}
 }

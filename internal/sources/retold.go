@@ -25,18 +25,9 @@ var Retellers = []string{
 	"forbes.com", "bloomberg.com", "reuters.com", "fortune.com",
 }
 
-// Leave is the sites a search and a story's own links leave out: those
-// the user keeps on Searches, store.Data.Excluded, or Retellers until
-// they first change them.
-func Leave(kept []string) []string {
-	if kept == nil {
-		return Retellers
-	}
-	return kept
-}
-
 // Retold gives the site of leave that link is a page of, or of one under
-// it, and whether there is one. A link that cannot be read is taken as
+// it, and whether there is one. leave is the sites the user leaves out,
+// store.Exclusions.Leave of Retellers. A link that cannot be read is taken as
 // one, of no site.
 func Retold(link string, leave []string) (string, bool) {
 	u, err := url.Parse(link)
@@ -52,7 +43,7 @@ func Retold(link string, leave []string) (string, bool) {
 	return "", false
 }
 
-// Excluded is the site the user typed to leave out, as Leave keeps it:
+// Excluded is the site the user typed to leave out, as Retold reads it:
 // the host of a link, or the name of a site, lower case and with no
 // www., and whether it is one.
 func Excluded(typed string) (string, bool) {

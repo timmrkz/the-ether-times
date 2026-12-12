@@ -91,20 +91,22 @@ func (o origin) sure() bool { return o.own || o.cites > 1 }
 // when read, says which of its sources read it first-hand: a free
 // source it reads, not a search whose results are anybody's pages. A
 // page of a site the user leaves out, leave, which are at first the
-// sites that retell news, X and Farcaster too, see sources.Leave, is
+// sites that retell news, X and Farcaster too, store.Exclusions.Leave, is
 // never where a story started, so a story of posts there with no other
-// link has no start its items show. Each such link is counted in left,
-// by its site. Only posts of X and Farcaster
+// link has no start its items show. The site of each such link an item
+// points to, not the item's own address, is noted in left, which the
+// story's own posts are, so it counts the stories a site took a link
+// of. Only posts of X and Farcaster
 // carry links. An item of any other kind shows its start by being it.
-func originOf(k keptStory, read func(source int64) bool, leave []string, left map[string]int) (origin, bool) {
+func originOf(k keptStory, read func(source int64) bool, leave []string, left map[string]bool) (origin, bool) {
 	pages := map[string]*origin{}
 	note := func(link string, it store.Item, own bool) {
 		if link == "" {
 			return
 		}
 		if site, retold := sources.Retold(link, leave); retold {
-			if site != "" {
-				left[site]++
+			if site != "" && link != it.URL {
+				left[site] = true
 			}
 			return
 		}
@@ -167,8 +169,8 @@ func better(a, b origin) bool {
 // not read, to suggest or to ask whether they are a source.
 type Traced struct {
 	Stories, Yours int
-	// Left is how many links of the stories each site left out took, see
-	// originOf.
+	// Left is how many of the stories had a post that linked to each
+	// site left out, see originOf.
 	Left    map[string]int
 	Sources []Candidate
 	Sites   []Site
@@ -192,7 +194,11 @@ func (k kinds) trace(stories []keptStory, have []store.Source, leave []string) T
 	out := Traced{ids: map[string]bool{}, Left: map[string]int{}}
 	seen := map[string]int{}
 	for _, s := range stories {
-		o, ok := originOf(s, func(id int64) bool { return read[id] }, leave, out.Left)
+		left := map[string]bool{}
+		o, ok := originOf(s, func(id int64) bool { return read[id] }, leave, left)
+		for site := range left {
+			out.Left[site]++
+		}
 		if !ok || !o.sure() {
 			continue
 		}

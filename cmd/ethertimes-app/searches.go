@@ -1,15 +1,14 @@
 package main
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"slices"
 	"time"
 
 	"github.com/rs/zerolog"
 
+	"ethertimes/internal/discover"
 	"ethertimes/internal/sources"
 	istore "ethertimes/internal/store"
 )
@@ -17,7 +16,7 @@ import (
 // SearchesPage is what the Searches tab of Sources shows, ported from
 // Speaker Trail's Searches screen: every search Find sources asks Exa,
 // in the order the next run takes them, with the counts over the list,
-// and the sites the searches leave out, see
+// and the sites the searches leave out, see discover.Listed and
 // docs/decisions/2026-12-12-an-engine-for-primary-sources.md.
 type SearchesPage struct {
 	Searches []SearchRow `json:"searches"`
@@ -26,7 +25,7 @@ type SearchesPage struct {
 	All    int `json:"all"`
 	Added  int `json:"added"`
 	Paused int `json:"paused"`
-	// Excluded are the sites left out, in the order the user keeps them.
+	// Excluded are the sites left out, in the order they are kept.
 	Excluded []ExcludedSite `json:"excluded"`
 }
 
@@ -52,90 +51,47 @@ type SearchRow struct {
 	Added int `json:"added"`
 }
 
-// ExcludedSite is one site the searches leave out, with how many links of
-// the stories the last run left out for it.
+// ExcludedSite is one site the searches leave out, with how many stories
+// of the last run had a post that linked to it.
 type ExcludedSite struct {
 	Site string `json:"site"`
 	Left int    `json:"left"`
 }
 
-// Searches is the Searches tab: the searches the next run asks first, in
-// its order, then the others by when they were last asked, the newest
-// first, then the paused ones.
-func (s *EtherTimes) Searches() (SearchesPage, error) {
-	var next []istore.Search
-	if s.nextSearches != nil {
-		var err error
-		if next, err = s.nextSearches(); err != nil {
-			return SearchesPage{}, err
-		}
+// listed is the Searches tab as discover.Finder works it out, an empty
+// one when the app has no finder.
+func (s *EtherTimes) listed() (discover.Listed, error) {
+	if s.searches == nil {
+		return discover.Listed{}, nil
 	}
-	page := SearchesPage{Searches: []SearchRow{}, Excluded: []ExcludedSite{}}
-	s.store.data.Read(func(d *istore.Data) {
-		yields := d.SearchYields()
-		row := func(x istore.Search, isNext bool) SearchRow {
-			y := yields[x.Key]
-			r := SearchRow{Key: x.Key, Words: x.Words, Way: string(x.Way), From: x.From, Next: isNext,
-				Pages: x.Pages, Failed: x.Failed, Paused: x.Paused, Found: y.Found, Added: y.Added}
-			if at, ok := d.Looked["origin "+x.Key]; ok {
-				r.Asked = &at
-			}
-			return r
+	return s.searches()
+}
+
+// Searches is the Searches tab, see discover.Finder.Searches.
+func (s *EtherTimes) Searches() (SearchesPage, error) {
+	l, err := s.listed()
+	if err != nil {
+		return SearchesPage{}, err
+	}
+	page := SearchesPage{Searches: make([]SearchRow, 0, len(l.Rows)), All: l.All, Added: l.Added, Paused: l.Paused,
+		Excluded: make([]ExcludedSite, 0, len(l.Excluded))}
+	for _, r := range l.Rows {
+		row := SearchRow{Key: r.Key, Words: r.Words, Way: string(r.Way), From: r.From, Next: r.Next,
+			Pages: r.Pages, Failed: r.Failed, Paused: r.Paused, Found: r.Found, Added: r.Added}
+		if !r.Asked.IsZero() {
+			at := r.Asked
+			row.Asked = &at
 		}
-		taken := map[string]bool{}
-		for _, x := range next {
-			if kept := d.Search(x.Key); kept != nil {
-				x.Pages, x.Failed = kept.Pages, kept.Failed
-			}
-			taken[x.Key] = true
-			page.Searches = append(page.Searches, row(x, true))
-		}
-		var rest []SearchRow
-		for _, x := range d.Searches {
-			if !x.Removed && !taken[x.Key] {
-				rest = append(rest, row(*x, false))
-			}
-		}
-		slices.SortStableFunc(rest, func(a, b SearchRow) int {
-			if a.Paused != b.Paused {
-				if a.Paused {
-					return 1
-				}
-				return -1
-			}
-			return cmp.Compare(asked(b), asked(a))
-		})
-		page.Searches = append(page.Searches, rest...)
-		for _, r := range page.Searches {
-			page.All++
-			if r.Added > 0 {
-				page.Added++
-			}
-			if r.Paused {
-				page.Paused++
-			}
-		}
-		var left map[string]int
-		if d.Found != nil {
-			left = d.Found.Left
-		}
-		for _, site := range sources.Leave(d.Excluded) {
-			page.Excluded = append(page.Excluded, ExcludedSite{Site: site, Left: left[site]})
-		}
-	})
+		page.Searches = append(page.Searches, row)
+	}
+	for _, e := range l.Excluded {
+		page.Excluded = append(page.Excluded, ExcludedSite{Site: e.Site, Left: e.Left})
+	}
 	return page, nil
 }
 
-// asked is when a row was last asked, in seconds, 0 for never.
-func asked(r SearchRow) int64 {
-	if r.Asked == nil {
-		return 0
-	}
-	return r.Asked.Unix()
-}
-
 // AddSearch adds a search of the user's, of the words they typed, which
-// the next run asks, and logs it.
+// the next run asks first, and logs it.
 func (s *EtherTimes) AddSearch(words string) (SearchRow, error) {
 	var added istore.Search
 	err := s.store.data.Update(func(d *istore.Data) (err error) {
@@ -150,27 +106,24 @@ func (s *EtherTimes) AddSearch(words string) (SearchRow, error) {
 }
 
 // PauseSearch pauses the search of key, paused true, or resumes it, and
-// logs it. A search the next run would ask is kept from now on, so the
-// pause holds for it.
+// logs it. A search the runs have not asked yet is taken as the tab
+// lists it, so the pause holds for a story the next run would ask.
 func (s *EtherTimes) PauseSearch(key string, paused bool) error {
 	target := istore.Search{Key: key}
 	var kept bool
 	s.store.data.Read(func(d *istore.Data) { kept = d.Search(key) != nil })
-	if !kept && s.nextSearches != nil {
-		next, err := s.nextSearches()
+	if !kept {
+		l, err := s.listed()
 		if err != nil {
 			return err
 		}
-		if i := slices.IndexFunc(next, func(x istore.Search) bool { return x.Key == key }); i >= 0 {
-			target = next[i]
+		if i := slices.IndexFunc(l.Rows, func(r discover.Row) bool { return r.Key == key }); i >= 0 {
+			target = l.Rows[i].Search
 		}
 	}
 	var before, after istore.Search
 	err := s.store.data.Update(func(d *istore.Data) (err error) {
-		before, err = d.PauseSearch(target, paused, s.store.data.Now())
-		if err == nil {
-			after = *d.Search(key)
-		}
+		before, after, err = d.PauseSearch(target, paused, s.store.data.Now())
 		return err
 	})
 	if err != nil {
@@ -194,17 +147,20 @@ func (s *EtherTimes) RemoveSearch(key string) error {
 	return nil
 }
 
-// PutBackSearch brings a removed search of the user's back, and logs it.
+// PutBackSearch brings a removed search of the user's back, and logs it
+// as the undo of its removal.
 func (s *EtherTimes) PutBackSearch(key string) error {
-	var after istore.Search
-	err := s.store.data.Update(func(d *istore.Data) (err error) {
-		after, err = d.PutBackSearch(key)
+	err := s.store.data.Update(func(d *istore.Data) error {
+		_, err := d.PutBackSearch(key)
 		return err
 	})
 	if err != nil {
 		return err
 	}
-	s.logSearch(nil, &after)
+	s.undoRemoval(istore.ActSearch, func(before json.RawMessage) bool {
+		var x istore.Search
+		return json.Unmarshal(before, &x) == nil && x.Key == key
+	})
 	return nil
 }
 
@@ -212,20 +168,14 @@ func (s *EtherTimes) PutBackSearch(key string) error {
 var errExcluded = errors.New("type a site to leave out, like coindesk.com")
 
 // AddExcluded leaves the site typed out of the searches and of a story's
-// own links, and gives it as kept. The first change keeps the whole list,
-// see sources.Leave.
+// own links, and gives it as kept, see store.Exclusions.
 func (s *EtherTimes) AddExcluded(typed string) (string, error) {
 	site, ok := sources.Excluded(typed)
 	if !ok {
 		return "", errExcluded
 	}
 	err := s.store.data.Update(func(d *istore.Data) error {
-		list := slices.Clone(sources.Leave(d.Excluded))
-		if slices.Contains(list, site) {
-			return fmt.Errorf("%s is left out already", site)
-		}
-		d.Excluded = append(list, site)
-		return nil
+		return d.AddExcluded(site, sources.Retellers)
 	})
 	if err != nil {
 		return "", err
@@ -234,22 +184,53 @@ func (s *EtherTimes) AddExcluded(typed string) (string, error) {
 	return site, nil
 }
 
-// RemoveExcluded lets the searches find the site again, and logs it.
-func (s *EtherTimes) RemoveExcluded(site string) error {
+// RemoveExcluded lets the searches find the site again, logs it, and
+// gives where it stood, for PutBackExcluded.
+func (s *EtherTimes) RemoveExcluded(site string) (int, error) {
+	var at int
+	err := s.store.data.Update(func(d *istore.Data) (err error) {
+		at, err = d.RemoveExcluded(site, sources.Retellers)
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	s.logExcluded(site, "")
+	return at, nil
+}
+
+// PutBackExcluded leaves a site out again where it stood, at as
+// RemoveExcluded gave it, and logs it as the undo of its removal.
+func (s *EtherTimes) PutBackExcluded(site string, at int) error {
 	err := s.store.data.Update(func(d *istore.Data) error {
-		list := sources.Leave(d.Excluded)
-		i := slices.Index(list, site)
-		if i < 0 {
-			return fmt.Errorf("%s is not left out", site)
-		}
-		d.Excluded = slices.Delete(slices.Clone(list), i, i+1)
-		return nil
+		return d.PutBackExcluded(site, at, sources.Retellers)
 	})
 	if err != nil {
 		return err
 	}
-	s.logExcluded(site, "")
+	s.undoRemoval(istore.ActExcluded, func(before json.RawMessage) bool {
+		var x string
+		return json.Unmarshal(before, &x) == nil && x == site
+	})
 	return nil
+}
+
+// undoRemoval logs the undo of the last line of act that removed what
+// is, a line with no After whose Before is, the way PutBackSource does.
+func (s *EtherTimes) undoRemoval(act string, is func(before json.RawMessage) bool) {
+	log := s.store.data.Decisions()
+	all, err := log.All()
+	if err == nil {
+		for i := len(all) - 1; i >= 0; i-- {
+			if d := all[i]; d.Act == act && d.After == nil && is(d.Before) {
+				_, err = log.Undo(d.Seq, "")
+				break
+			}
+		}
+	}
+	if err != nil {
+		theLog.line(zerolog.ErrorLevel, "sources").Err(err).Msg("putting something back could not be logged")
+	}
 }
 
 // logSearch writes an act on a search in the decision log, the search

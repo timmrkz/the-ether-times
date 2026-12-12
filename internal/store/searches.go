@@ -30,15 +30,18 @@ const MaxSearchWords = 500
 // Search is one search Find sources asks Exa, kept so the Searches tab
 // shows it with what it found, see internal/discover and
 // docs/decisions/2026-12-12-an-engine-for-primary-sources.md. When it was
-// last asked is Data.Looked's, under "origin " and its key, its one home.
+// last asked is Data.Looked's, under LookedKey, its one home.
 type Search struct {
 	// Key names it: a story's id, "like " and the kind and address of the
 	// source it looks for sites like, or "yours " and an id.
-	Key   string    `json:"key"`
-	Words string    `json:"words"`
+	Key string `json:"key"`
+	// Words are what Exa is asked, and From what the search was made
+	// from, the name of the source a wider search looks for sites like.
+	// A story's search keeps neither: they are the story's words, which
+	// its brief keeps, for as long as it keeps them, so Searches reads
+	// them there.
+	Words string    `json:"words,omitempty"`
 	Way   SearchWay `json:"way"`
-	// From is what it was made from: a story's headline, or the name of
-	// the source it looks for sites like. Empty for one of the user's.
 	From  string    `json:"from,omitempty"`
 	Added time.Time `json:"added"`
 	// Pages is how many pages Exa gave it the last time it was asked,
@@ -49,6 +52,19 @@ type Search struct {
 	// takes one of the user's away, until it is put back.
 	Paused  bool `json:"paused,omitempty"`
 	Removed bool `json:"removed,omitempty"`
+}
+
+// LookedKey is how Data.Looked names when the search of key was last
+// asked, the one spelling of it.
+func LookedKey(key string) string { return "origin " + key }
+
+// kept is s as the store keeps it: a story's search without the story's
+// words, see Search.
+func (s Search) kept() Search {
+	if s.Way == SearchStory {
+		s.Words, s.From = "", ""
+	}
+	return s
 }
 
 // ErrSearchExists is a search the user adds that they have already.
@@ -64,10 +80,11 @@ func (d *Data) Search(key string) *Search {
 	return nil
 }
 
-// Asked keeps what asking s gave: its words, what it was made from, the
-// pages Exa gave and why it failed. A search kept already keeps when it
-// was added and whether it is paused.
+// Asked keeps what asking s gave: the pages Exa gave and why it failed,
+// with its words unless it is a story's. A search kept already keeps
+// when it was added and whether it is paused.
 func (d *Data) Asked(s Search, now time.Time) {
+	s = s.kept()
 	if had := d.Search(s.Key); had != nil {
 		had.Words, had.From, had.Pages, had.Failed = s.Words, s.From, s.Pages, s.Failed
 		return
@@ -96,25 +113,26 @@ func (d *Data) AddSearch(words string, now time.Time) (Search, error) {
 	return *s, nil
 }
 
-// PauseSearch pauses s, or resumes it, and gives it as it was before. A
-// search the runs have not asked yet is kept from now on, so a pause
-// holds for a story the next run would ask.
-func (d *Data) PauseSearch(s Search, paused bool, now time.Time) (Search, error) {
+// PauseSearch pauses s, or resumes it, and gives it as it was before and
+// as it is. A search the runs have not asked yet is kept from now on, so
+// a pause holds for a story the next run would ask.
+func (d *Data) PauseSearch(s Search, paused bool, now time.Time) (before, after Search, err error) {
 	had := d.Search(s.Key)
 	if had == nil {
-		if s.Way == SearchYours || s.Words == "" {
-			return Search{}, fmt.Errorf("there is no search %q to pause", s.Key)
+		if s.Way == SearchYours || s.Way == "" {
+			return Search{}, Search{}, fmt.Errorf("there is no search %q to pause", s.Key)
 		}
+		s = s.kept()
 		s.Added = now
 		had = &s
 		d.Searches = append(d.Searches, had)
 	}
 	if had.Removed {
-		return Search{}, fmt.Errorf("there is no search %q to pause", s.Key)
+		return Search{}, Search{}, fmt.Errorf("there is no search %q to pause", s.Key)
 	}
-	before := *had
+	before = *had
 	had.Paused = paused
-	return before, nil
+	return before, *had, nil
 }
 
 // RemoveSearch takes a search of the user's away, and gives it as it
@@ -142,12 +160,28 @@ func (d *Data) PutBackSearch(key string) (Search, error) {
 // ForgetSearches lets go of the searches the runs made that no longer
 // count: those not paused whose asking Looked no longer holds, so the
 // list is a month of searches, as Looked is. One that failed stays, to
-// say why until it is asked again, but not past before. The user's
+// say why until it is asked again, and a story's paused, while its story
+// is still read, but neither past before. gone says a wider search's
+// source is gone, so its search goes too, paused or not. The user's
 // stay.
-func (d *Data) ForgetSearches(before time.Time) {
+func (d *Data) ForgetSearches(before time.Time, gone func(Search) bool) {
 	d.Searches = slices.DeleteFunc(d.Searches, func(s *Search) bool {
-		_, asked := d.Looked["origin "+s.Key]
-		return s.Way != SearchYours && !s.Paused && !asked && (s.Failed == "" || s.Added.Before(before))
+		if s.Way == SearchYours {
+			return false
+		}
+		if s.Way == SearchLike && gone(*s) {
+			return true
+		}
+		_, asked := d.Looked[LookedKey(s.Key)]
+		switch {
+		case asked:
+			return false
+		case s.Paused && s.Way == SearchLike:
+			return false
+		case s.Paused || s.Failed != "":
+			return s.Added.Before(before)
+		}
+		return true
 	})
 }
 
@@ -185,4 +219,66 @@ func (s Source) Taken() bool {
 		return s.Was != Suggested && s.Was != ""
 	}
 	return true
+}
+
+// Exclusions are the user's changes to the sites the searches and a
+// story's own links leave out: sites they added, and sites of the
+// built-in list they let in again, so a site the built-in list gains in
+// a later version still reaches them, see sources.Retellers.
+type Exclusions struct {
+	Added   []string `json:"added,omitempty"`
+	Removed []string `json:"removed,omitempty"`
+}
+
+// Leave is the sites left out: the built-in ones, defaults, but those
+// the user removed, then those they added.
+func (e Exclusions) Leave(defaults []string) []string {
+	out := make([]string, 0, len(defaults)+len(e.Added))
+	for _, s := range defaults {
+		if !slices.Contains(e.Removed, s) {
+			out = append(out, s)
+		}
+	}
+	return append(out, e.Added...)
+}
+
+// AddExcluded leaves site out too. A site of defaults the user removed
+// goes back to its place.
+func (d *Data) AddExcluded(site string, defaults []string) error {
+	if slices.Contains(d.Excluded.Leave(defaults), site) {
+		return fmt.Errorf("%s is left out already", site)
+	}
+	if i := slices.Index(d.Excluded.Removed, site); i >= 0 {
+		d.Excluded.Removed = slices.Delete(d.Excluded.Removed, i, i+1)
+		return nil
+	}
+	d.Excluded.Added = append(d.Excluded.Added, site)
+	return nil
+}
+
+// RemoveExcluded lets site in again, and gives where it stood among the
+// sites the user added, -1 for a site of defaults, for PutBackExcluded.
+func (d *Data) RemoveExcluded(site string, defaults []string) (int, error) {
+	if i := slices.Index(d.Excluded.Added, site); i >= 0 {
+		d.Excluded.Added = slices.Delete(d.Excluded.Added, i, i+1)
+		return i, nil
+	}
+	if !slices.Contains(defaults, site) || slices.Contains(d.Excluded.Removed, site) {
+		return 0, fmt.Errorf("%s is not left out", site)
+	}
+	d.Excluded.Removed = append(d.Excluded.Removed, site)
+	return -1, nil
+}
+
+// PutBackExcluded leaves site out again where it stood, at, as
+// RemoveExcluded gave it.
+func (d *Data) PutBackExcluded(site string, at int, defaults []string) error {
+	if at < 0 {
+		return d.AddExcluded(site, defaults)
+	}
+	if slices.Contains(d.Excluded.Leave(defaults), site) {
+		return fmt.Errorf("%s is left out already", site)
+	}
+	d.Excluded.Added = slices.Insert(d.Excluded.Added, min(at, len(d.Excluded.Added)), site)
+	return nil
 }

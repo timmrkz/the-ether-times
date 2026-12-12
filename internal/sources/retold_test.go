@@ -10,7 +10,7 @@ func TestRetoldTakesTheSiteAndWhatIsUnderIt(t *testing.T) {
 		"https://notx.com/a":                  "",
 		"https://blog.ethereum.org/a":         "",
 	} {
-		site, retold := Retold(link, Leave(nil))
+		site, retold := Retold(link, Retellers)
 		if site != want || retold != (want != "") {
 			t.Errorf("Retold(%s) is %q, %v", link, site, retold)
 		}
@@ -20,12 +20,12 @@ func TestRetoldTakesTheSiteAndWhatIsUnderIt(t *testing.T) {
 	}
 }
 
-func TestTheUsersListTakesThePlaceOfTheRetellers(t *testing.T) {
+func TestOnlyTheSitesGivenAreLeftOut(t *testing.T) {
 	if _, retold := Retold("https://x.com/a", []string{}); retold {
-		t.Error("an empty list the user kept leaves nothing out")
+		t.Error("an empty list leaves nothing out")
 	}
-	if _, retold := Retold("https://mirror.xyz/a", Leave([]string{"mirror.xyz"})); !retold {
-		t.Error("a site the user added is left out")
+	if _, retold := Retold("https://mirror.xyz/a", []string{"mirror.xyz"}); !retold {
+		t.Error("a site given is left out")
 	}
 }
 

@@ -1,11 +1,12 @@
 <script lang="ts">
   // The sites the searches leave out, ported from Speaker Trail's
-  // Exclusions: behind one click, each a chip with how many links of the
-  // stories the last run left out for it, so a site that no longer earns
-  // its place shows it, and a field that adds one. At first they are the
-  // sites that retell news, X and Farcaster too, sources.Retellers, and
-  // once the user changes them, theirs. A site let in again says so in
-  // its place with Undo, as a removed row does, see Removed.
+  // Exclusions: behind one click, each a chip with how many stories of
+  // the last run had a post that linked to it, so a site that no longer
+  // earns its place shows it, and a field that adds one. They are the
+  // built-in sites that retell news, sources.Retellers, but those the
+  // user removed, and the user's own, see store.Exclusions. A site
+  // removed says so in its place with Undo, as a removed row does, see
+  // Removed, and Undo puts it back where it stood.
   import Icon from "./Icon.svelte";
   import RunDown from "./RunDown.svelte";
   import { api, errorText, type ExcludedSite } from "../lib/api";
@@ -18,11 +19,11 @@
   let busy = $state(false);
   let problem = $state("");
   let field = $state<HTMLInputElement>();
-  // Sites let in again, still offering themselves back, each where it
-  // was.
-  let gone = $state<{ site: ExcludedSite; at: number }[]>([]);
+  // Sites removed, still offering themselves back, each where it was in
+  // the list, and the removal, which gives where it stood among the kept
+  // ones, -1 for a built-in one, so Undo pressed at once waits for it.
+  let gone = $state<{ site: ExcludedSite; at: number; removal: Promise<number> }[]>([]);
 
-  const left = $derived(sites.reduce((n, s) => n + s.left, 0));
   const shown = $derived.by(() => {
     const list = sites.filter((s) => !gone.some((g) => g.site.site === s.site));
     for (const g of [...gone].sort((a, b) => a.at - b.at)) list.splice(Math.min(g.at, list.length), 0, g.site);
@@ -49,19 +50,19 @@
 
   function remove(s: ExcludedSite) {
     problem = "";
-    gone = [...gone, { site: s, at: sites.indexOf(s) }];
-    api
-      .removeExcluded(s.site)
-      .then(onchange)
-      .catch((err) => {
-        gone = gone.filter((g) => g.site.site !== s.site);
-        problem = errorText(err);
-      });
+    const removal = api.removeExcluded(s.site);
+    gone = [...gone, { site: s, at: sites.indexOf(s), removal }];
+    removal.then(onchange).catch((err) => {
+      gone = gone.filter((g) => g.site.site !== s.site);
+      problem = errorText(err);
+    });
   }
 
   function putBack(s: ExcludedSite) {
-    api
-      .addExcluded(s.site)
+    const g = gone.find((g) => g.site.site === s.site);
+    if (!g) return;
+    g.removal
+      .then((kept) => api.putBackExcluded(s.site, kept))
       .then(onchange)
       .catch((err) => (problem = errorText(err)))
       .finally(() => (gone = gone.filter((g) => g.site.site !== s.site)));
@@ -72,7 +73,7 @@
   <summary title="Sites the searches and the stories' own links leave out, because news there is retold, not where it started">
     <span class="turn"><Icon name="chevron" size={12} /></span>
     <span class="title">Sites left out</span>
-    <span class="muted num">{sites.length}{left ? `, ${left} ${left === 1 ? "link" : "links"} left out last run` : ""}</span>
+    <span class="muted num">{sites.length}</span>
   </summary>
   <ul class="sites">
     {#each shown as s (s.site)}
@@ -83,8 +84,8 @@
           <button class="quiet back" title="Leave it out again" onclick={() => putBack(s)}>Undo</button>
           <RunDown drain={newsShows} onend={() => (gone = gone.filter((g) => g.site.site !== s.site))} />
         {:else}
-          {#if s.left}<span class="muted num" title="Links of the stories the last run left out for it">{s.left}</span>{/if}
-          <button class="quiet x" aria-label="Let {s.site} in" title="Let it in. Searches find it again, and Undo leaves it out again" onclick={() => remove(s)}
+          {#if s.left}<span class="muted num" title="Stories of the last run with a post that linked to it">{s.left}</span>{/if}
+          <button class="quiet x" aria-label="Remove {s.site}" title="Remove it from the sites left out. Searches find it again, and Undo leaves it out again" onclick={() => remove(s)}
             ><Icon name="close" size={12} /></button
           >
         {/if}

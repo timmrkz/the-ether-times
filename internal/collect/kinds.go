@@ -125,7 +125,7 @@ var ErrNoOrigins = errors.New("no kind with its key can tell where a story start
 
 // Origins asks the first kind that can, by its Origins, where words were
 // first published between from and to, outside the sites leave names,
-// see sources.Leave, with its key from keys and
+// store.Exclusions.Leave, with its key from keys and
 // spending from its month in budgets. It gives the pages, earliest
 // first, and what the search cost. store.ErrOverBudget is a month with
 // no room left, and ErrNoOrigins a kind without its key.

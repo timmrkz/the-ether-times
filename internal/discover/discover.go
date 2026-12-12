@@ -263,10 +263,17 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 			d.Looked[k] = at
 		}
 		forget(d.Looked, now)
+		// A wider search of a source the app no longer reads goes, with
+		// when it was asked, since forget keeps that for its turn.
+		for k := range d.Looked {
+			if like, ok := strings.CutPrefix(k, originKey("like ")); ok && gone(d.Sources, "like "+like) {
+				delete(d.Looked, k)
+			}
+		}
 		for _, s := range res.searches {
 			d.Asked(s, now)
 		}
-		d.ForgetSearches(now.Add(-Accepted))
+		d.ForgetSearches(now.Add(-Accepted), func(s store.Search) bool { return gone(d.Sources, s.Key) })
 		var all []store.Source
 		for _, s := range d.Sources {
 			all = append(all, *s)
@@ -318,17 +325,18 @@ func (f *Finder) read(sent []time.Time) held {
 		for _, s := range d.Searches {
 			in.searches = append(in.searches, *s)
 		}
-		in.leave = slices.Clone(sources.Leave(d.Excluded))
+		in.leave = d.Excluded.Leave(sources.Retellers)
 	})
 	return in
 }
 
-// plan is what a run asks Exa, in the order it asks it: where the kept
-// stories started, first by their own links, which is free, then by Exa
-// for those whose links do not tell it, and the room left of the run's
-// MaxOrigins to the user's own searches and then the wider search for
-// sites like those read. A search paused on Searches is left out. It
-// gives the trace with the searches.
+// plan is what a run asks Exa, in the order it asks it: the user's own
+// searches that are due first, since they asked for them and they are
+// few, then where the kept stories started, first by their own links,
+// which is free, then by Exa for those whose links do not tell it, and
+// the room left of the run's MaxOrigins to the wider search for sites
+// like those read. A search paused on Searches is left out. It gives the
+// trace with the searches.
 func (f *Finder) plan(briefs []store.Brief, in held, now time.Time) (Traced, []asking) {
 	paused := map[string]bool{}
 	for _, s := range in.searches {
@@ -338,30 +346,10 @@ func (f *Finder) plan(briefs []store.Brief, in held, now time.Time) (Traced, []a
 	}
 	stories := kept(briefs, now)
 	traced := kinds{f.Kinds}.trace(stories, in.have, in.leave)
-	ask := toAsk(stories, in.looked, traced.ids, paused)
-	ask = append(ask, yoursAsk(in.searches, in.looked, in.sent, now, MaxOrigins-len(ask))...)
+	ask := yoursAsk(in.searches, in.looked, in.sent, now, MaxOrigins)
+	ask = append(ask, toAsk(stories, in.looked, traced.ids, paused, MaxOrigins-len(ask))...)
 	ask = append(ask, f.likeAsk(in.have, in.looked, in.sent, paused, now, MaxOrigins-len(ask))...)
 	return traced, ask
-}
-
-// Next is the searches the next run asks Exa, in the order it asks
-// them, as Searches shows them, see plan. It asks nothing.
-func (f *Finder) Next() ([]store.Search, error) {
-	now := f.Store.Now()
-	briefs, err := f.briefs(now)
-	if err != nil {
-		return nil, err
-	}
-	sent, err := f.Store.Sent()
-	if err != nil {
-		return nil, err
-	}
-	_, ask := f.plan(briefs, f.read(sent), now)
-	out := make([]store.Search, 0, len(ask))
-	for _, a := range ask {
-		out = append(out, a.search())
-	}
-	return out, nil
 }
 
 // MaxRead is how many sources found one run reads at most, the most

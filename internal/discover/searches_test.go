@@ -45,8 +45,16 @@ func TestEverySearchAskedIsKeptWithWhatItFound(t *testing.T) {
 	}
 	got := keptSearches(st)
 	blob, failed := got["sy0"], got["sy1"]
-	if blob.Words != "Blob streaming" || blob.Way != store.SearchStory || blob.From != "Blob streaming" || blob.Pages != 2 || blob.Failed != "" || !blob.Added.Equal(now) {
+	// A story's words stay in its brief, not in ethertimes.json.
+	if blob.Words != "" || blob.From != "" || blob.Way != store.SearchStory || blob.Pages != 2 || blob.Failed != "" || !blob.Added.Equal(now) {
 		t.Errorf("the story's search is kept as %+v", blob)
+	}
+	list, err := f.Searches()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i := slices.IndexFunc(list.Rows, func(r Row) bool { return r.Key == "sy0" }); i < 0 || list.Rows[i].Words != "Blob streaming" || list.Rows[i].From != "Blob streaming" || list.Rows[i].Found != 1 || !list.Rows[i].Asked.Equal(now) {
+		t.Errorf("Searches shows %+v, want the story's words read from its brief", list.Rows)
 	}
 	if failed.Failed != "Exa answered 500" || failed.Pages != 0 {
 		t.Errorf("the failed search is kept as %+v, want why it failed", failed)
@@ -76,15 +84,15 @@ func TestEverySearchAskedIsKeptWithWhatItFound(t *testing.T) {
 }
 
 // A search paused on Searches is not asked, the next not yet asked
-// takes its place, and Next says the searches the next run asks in the
-// order it asks them, the stories first, then the user's own, then the
-// sites like those read.
+// takes its place, and Searches lists first what the next run asks, in
+// the order it asks them, the user's own first, then the stories, then
+// the sites like those read, and the paused last.
 func TestAPausedSearchIsNotAskedAndNextSaysTheOrder(t *testing.T) {
 	t.Parallel()
 	e := &exaStandIn{answers: map[string][]sources.Origin{}}
 	f, st, _ := started(t, e, "40")
 	err := st.Update(func(d *store.Data) error {
-		if _, err := d.PauseSearch(store.Search{Key: "sy0", Words: "Blob streaming", Way: store.SearchStory}, true, now); err != nil {
+		if _, _, err := d.PauseSearch(store.Search{Key: "sy0", Words: "Blob streaming", Way: store.SearchStory}, true, now); err != nil {
 			return err
 		}
 		_, err := d.AddSearch("release notes of Ethereum consensus clients", now)
@@ -93,29 +101,32 @@ func TestAPausedSearchIsNotAskedAndNextSaysTheOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	next, err := f.Next()
+	list, err := f.Searches()
 	if err != nil {
 		t.Fatal(err)
 	}
 	var words []string
-	for _, s := range next {
-		words = append(words, string(s.Way)+": "+s.Words)
+	for _, r := range list.Rows {
+		words = append(words, fmt.Sprintf("%s %v %v: %s", r.Way, r.Next, r.Paused, r.Words))
 	}
-	if !slices.Equal(words, []string{"story: New client", "yours: release notes of Ethereum consensus clients"}) {
-		t.Errorf("the next run asks %q", words)
+	if !slices.Equal(words, []string{"yours true false: release notes of Ethereum consensus clients", "story true false: New client", "story false true: Blob streaming"}) {
+		t.Errorf("Searches lists %q", words)
+	}
+	if list.All != 3 || list.Paused != 1 {
+		t.Errorf("counted %d, %d paused", list.All, list.Paused)
 	}
 	if len(e.asked) != 0 {
-		t.Errorf("Next asked %q, want nothing", e.asked)
+		t.Errorf("Searches asked %q, want nothing", e.asked)
 	}
 	if _, err := f.Find(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(e.asked, []string{"New client", "release notes of Ethereum consensus clients"}) {
-		t.Errorf("the run asked %q, want what Next said", e.asked)
+	if !slices.Equal(e.asked, []string{"release notes of Ethereum consensus clients", "New client"}) {
+		t.Errorf("the run asked %q, want what Searches said", e.asked)
 	}
 	// Resumed, the story is asked by the next run.
 	err = st.Update(func(d *store.Data) error {
-		_, err := d.PauseSearch(store.Search{Key: "sy0"}, false, now)
+		_, _, err := d.PauseSearch(store.Search{Key: "sy0"}, false, now)
 		return err
 	})
 	if err != nil {
@@ -137,7 +148,10 @@ func TestTheSitesLeftOutAreTheUsers(t *testing.T) {
 	t.Parallel()
 	e := &exaStandIn{answers: map[string][]sources.Origin{}}
 	f, st, _ := started(t, e, "40")
-	if err := st.Update(func(d *store.Data) error { d.Excluded = []string{"x.com", "mirror.xyz"}; return nil }); err != nil {
+	if err := st.Update(func(d *store.Data) error {
+		d.Excluded = store.Exclusions{Removed: slices.Clone(sources.Retellers[1:]), Added: []string{"mirror.xyz"}}
+		return nil
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.Find(context.Background(), nil); err != nil {
@@ -148,14 +162,21 @@ func TestTheSitesLeftOutAreTheUsers(t *testing.T) {
 	}
 	var end *store.FindEnd
 	st.Read(func(d *store.Data) { end = d.Found })
-	if end == nil || end.Left["x.com"] < 2 || end.Left["mirror.xyz"] != 0 {
-		t.Errorf("the run ended %+v, want the posts on X counted", end)
+	if end == nil {
+		t.Fatal("the run kept no end")
+	}
+	list, err := f.Searches()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Excluded) != 2 || list.Excluded[0].Site != "x.com" || list.Excluded[1].Site != "mirror.xyz" {
+		t.Errorf("Searches shows %+v left out", list.Excluded)
 	}
 }
 
 // The searches the runs made go once Looked forgets them, a month after
-// they were asked, and the paused ones and the user's stay. One that
-// failed stays to say why, for a month.
+// they were asked, and the user's stay. One that failed, and a story's
+// paused, stay for a month, and a wider search goes with its source.
 func TestSearchesGoWithWhatLookedForgets(t *testing.T) {
 	d := &store.Data{Looked: map[string]time.Time{"origin s1": now}}
 	d.Asked(store.Search{Key: "s1", Way: store.SearchStory}, now)
@@ -163,13 +184,20 @@ func TestSearchesGoWithWhatLookedForgets(t *testing.T) {
 	d.Asked(store.Search{Key: "s3", Way: store.SearchStory}, now)
 	d.Asked(store.Search{Key: "s4", Way: store.SearchStory, Failed: "Exa answered 500"}, now)
 	d.Asked(store.Search{Key: "s5", Way: store.SearchStory, Failed: "Exa answered 500"}, now.Add(-Accepted-time.Hour))
-	if _, err := d.PauseSearch(store.Search{Key: "s3"}, true, now); err != nil {
+	d.Asked(store.Search{Key: "s6", Way: store.SearchStory}, now.Add(-Accepted-time.Hour))
+	if _, _, err := d.PauseSearch(store.Search{Key: "s6", Way: store.SearchStory}, true, now); err != nil {
+		t.Fatal(err)
+	}
+	d.Looked[originKey("like feed gone")] = now
+	d.Asked(store.Search{Key: "like feed gone", Way: store.SearchLike, Paused: true}, now)
+	d.Search("like feed gone").Paused = true
+	if _, _, err := d.PauseSearch(store.Search{Key: "s3"}, true, now); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := d.AddSearch("words", now); err != nil {
 		t.Fatal(err)
 	}
-	d.ForgetSearches(now.Add(-Accepted))
+	d.ForgetSearches(now.Add(-Accepted), func(s store.Search) bool { return s.Key == "like feed gone" })
 	var left []string
 	for _, s := range d.Searches {
 		left = append(left, s.Key)
@@ -179,10 +207,10 @@ func TestSearchesGoWithWhatLookedForgets(t *testing.T) {
 	}
 }
 
-// What Searches costs to open: Next reads the briefs of the last month,
+// What Searches costs to open: it reads the briefs of the last month,
 // 30 of 20 stories each with 5 posts, traces them and plans the run.
 // The store is in memory, so the disk is not timed.
-func BenchmarkNext(b *testing.B) {
+func BenchmarkSearches(b *testing.B) {
 	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
 	if err != nil {
 		b.Fatal(err)
@@ -224,7 +252,7 @@ func BenchmarkNext(b *testing.B) {
 	f := &Finder{Store: st, Kinds: collect.Readers(http.DefaultClient)}
 	b.ReportAllocs()
 	for b.Loop() {
-		if _, err := f.Next(); err != nil {
+		if _, err := f.Searches(); err != nil {
 			b.Fatal(err)
 		}
 	}

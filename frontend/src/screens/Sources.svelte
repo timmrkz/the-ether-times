@@ -99,20 +99,33 @@
   // ends, which brings stories to ask about, and as Find sources starts
   // and ends, which asks them. Each read works out what the next run
   // asks, so it is not read as each source is collected.
+  // A read that fails says why in the tab's place, where the searches
+  // would have been.
   let searches = $state<SearchesPage | null>(null);
+  let searchesProblem = $state("");
   let askedSearches = 0;
   function loadSearches(): Promise<void> {
     const ticket = ++askedSearches;
     return api
       .searches()
       .then((p) => {
-        if (ticket === askedSearches) searches = p;
+        if (ticket !== askedSearches) return;
+        searches = p;
+        searchesProblem = "";
       })
-      .catch(() => {});
+      .catch((e) => {
+        if (ticket !== askedSearches) return;
+        searches = null;
+        searchesProblem = errorText(e);
+      });
   }
+  // Only a start or an end: every job event replaces the job, so the
+  // effect reads two booleans that change only then, never the job.
+  const collectingNow = $derived(!!collecting.now?.running);
+  const findingNow = $derived(!!finding.now?.running);
   $effect(() => {
-    void collecting.now?.running;
-    void finding.now?.running;
+    void collectingNow;
+    void findingNow;
     loadSearches();
   });
 
@@ -287,7 +300,11 @@
   </div>
 
   {#if searching}
-    {#if searches}<Searches page={searches} {typed} onchange={loadSearches} onproblem={(text) => (problem = text)} />{/if}
+    {#if searches}
+      <Searches page={searches} {typed} onchange={loadSearches} onproblem={(text) => (problem = text)} />
+    {:else if searchesProblem}
+      <Empty head="Could not read the searches" line={searchesProblem} />
+    {/if}
   {:else if page && page.sources.length === 0 && gone.length === 0}
     <Empty head="No sources yet" line="Paste a link, an @account, a /channel, or search: and words into the field above, and press Enter." />
   {:else if page}
