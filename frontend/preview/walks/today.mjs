@@ -157,6 +157,28 @@ try {
   expect(side.left === 0 && side.right === 0, `beside the story the list stands at ${JSON.stringify(side)}`);
   const heads = await page.evaluate(() => [".today .list .bar", ".pane .head"].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().bottom)));
   expect(heads[0] === heads[1], `the head of the list ends at ${heads[0]} px and the story's at ${heads[1]} px`);
+
+  say("A headline too long for the list stays on one line and fades at its end, so every row is one height, and no row has a grip");
+  // A copy of the first row with a headline longer than any list is
+  // wide, drawn by the same rules, measured and taken away again.
+  const long = await page.evaluate(() => {
+    const row = document.querySelector(".today .rows .row");
+    const copy = row.cloneNode(true);
+    copy.querySelector(".headline").textContent = "A headline far longer than the list beside the story is wide, ".repeat(3);
+    row.after(copy);
+    const h = copy.querySelector(".headline");
+    const seen = {
+      high: Math.round(copy.getBoundingClientRect().height),
+      first: Math.round(row.getBoundingClientRect().height),
+      lines: Math.round(h.getBoundingClientRect().height / parseFloat(getComputedStyle(h).lineHeight)),
+      cut: h.scrollWidth > h.clientWidth,
+      fades: getComputedStyle(h).maskImage.includes("gradient"),
+      grips: document.querySelectorAll(".today .rows .handle").length,
+    };
+    copy.remove();
+    return seen;
+  });
+  expect(long.lines === 1 && long.cut && long.fades && long.high === long.first + 1 && long.grips === 0, `the long row stands as ${JSON.stringify(long)}`);
   await press("j");
   await openIs(first[1]);
   await press("k");

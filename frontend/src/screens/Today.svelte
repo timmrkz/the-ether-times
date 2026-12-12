@@ -387,40 +387,31 @@
                 onclick={() => choose(row)}
                 onpointerdown={(e) => grab(e, row)}
               >
-                <span class="handle" class:still={today.readOnly} aria-hidden="true">
-                  <svg width="10" height="16" viewBox="0 0 10 16"
-                    ><circle cx="3" cy="4" r="1.2" /><circle cx="7" cy="4" r="1.2" /><circle cx="3" cy="8" r="1.2" /><circle cx="7" cy="8" r="1.2" /><circle
-                      cx="3"
-                      cy="12"
-                      r="1.2"
-                    /><circle cx="7" cy="12" r="1.2" /></svg
-                  >
+                <!-- How the story stands, first on the row, as Reminders
+                     puts its check, on every tab so every headline starts
+                     in one column: Tim chose it, 12 December 2026. A green
+                     disc with a tick: Done. A dashed ring: not done yet.
+                     Its dashes running round: the language model drafts
+                     it now. -->
+                <span
+                  class="mark"
+                  class:done={row.accepted && !busy}
+                  class:working={busy}
+                  title={busy ? "Drafting" : row.accepted ? "Done" : "Not done yet"}
+                >
+                  <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+                    {#if busy}
+                      <circle cx="9" cy="9" r="7.5" class="ring going" />
+                    {:else if row.accepted}
+                      <circle cx="9" cy="9" r="8" class="disc" /><path d="M5.2 9.3l2.4 2.4 5-5.2" class="tick" />
+                    {:else}
+                      <circle cx="9" cy="9" r="7.5" class="ring" />
+                    {/if}
+                  </svg>
                 </span>
                 <span class="words">
                   <span class="headline">{row.headline}</span>
                 </span>
-                {#if busy || today.tab === "brief"}
-                  <!-- Done, a green disc with a tick: Tim decided it. A
-                       dashed ring: the editors put it in and Tim has not
-                       decided yet. Its dashes running round: the language
-                       model drafts it now. -->
-                  <span
-                    class="mark"
-                    class:done={row.accepted && !busy}
-                    class:working={busy}
-                    title={busy ? "Drafting" : row.accepted ? "Done" : "In the brief, not done yet"}
-                  >
-                    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-                      {#if busy}
-                        <circle cx="9" cy="9" r="7.5" class="ring going" />
-                      {:else if row.accepted}
-                        <circle cx="9" cy="9" r="8" class="disc" /><path d="M5.2 9.3l2.4 2.4 5-5.2" class="tick" />
-                      {:else}
-                        <circle cx="9" cy="9" r="7.5" class="ring" />
-                      {/if}
-                    </svg>
-                  </span>
-                {/if}
               </button>
             {/each}
           </div>
@@ -537,9 +528,11 @@
     padding: var(--gap) 0 var(--edge);
   }
 
-  /* A story: a grip to drag it by, the headline in the face of the
-     headlines, and whether it is done or being drafted. Nothing under the
-     headline, so every row of every brief is as high as its headline:
+  /* A story: whether it is done or being drafted, then the headline in
+     the face of the headlines. No grip: the whole row is held to drag it,
+     and lifts as it moves, as in Reminders and Mail, Tim chose it, 12
+     December 2026. Nothing under the headline, so every row of every
+     brief is as high as its headline:
      no number and no section, as Tim asked, 11 December 2026, and no
      Update or Rejected by you either, 12 December. */
   /* The stories stand on the app's one card, .card and .item in app.css,
@@ -577,22 +570,6 @@
     z-index: 1;
   }
 
-  .handle {
-    flex: none;
-    display: flex;
-    width: 12px;
-    justify-content: center;
-    fill: var(--faint);
-    cursor: grab;
-  }
-
-  /* A brief that went out is not moved: its rows keep their place and
-     show no grip. */
-  .handle.still {
-    visibility: hidden;
-    cursor: default;
-  }
-
   .words {
     flex: 1;
     display: flex;
@@ -601,19 +578,24 @@
     min-width: 0;
   }
 
-  /* A headline breaks onto as many lines as the list's width needs, and
-     keeps --edge from the story beside it like everything else. */
+  /* A headline stays on one line, so every row is one height whatever
+     it says, and one too long for the list fades out over its last 48 px,
+     as Safari ends the title of a tab: Tim chose it, 12 December 2026. A
+     headline that fits is untouched, since the fade lies past its end.
+     The whole of it is in the story pane. */
   .headline {
-    white-space: normal;
-    overflow-wrap: anywhere;
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
     font-family: var(--serif);
     font-size: var(--size-l);
     font-weight: 700;
     line-height: 21px;
   }
 
-  /* Done or not, on the right of a row of the brief, as the mockup draws
-     it: a solid disc with a tick, or a dashed ring. */
+  /* Done or not, first on the left of every row, as Reminders draws it
+     (Tim, 12 December 2026): a solid disc with a tick, or a ring. */
 
   /* Done is the one colour on the row, the green of what is settled. */
   .disc {
