@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { StoryRow, Today } from "./api";
-import { actWords, after, counts, day, dragged, drafting, dropAct, dropBefore, found, groupOf, snapShare, sourceNames, stepTo, todayKey, walked } from "./today";
+import { actWords, after, counts, day, dragged, drafting, dropAct, dropBefore, found, groupOf, sameRow, snapShare, sourceNames, stepTo, todayKey, walked } from "./today";
 
 const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryRow => ({
   id,
@@ -43,6 +43,21 @@ const today = (brief: string[], undecided: string[], left: string[]): Today => (
 const ids = (rows: StoryRow[]) => rows.map((r) => r.id);
 
 describe("Today", () => {
+  // Another brief on Today keeps the story open at its place in its list,
+  // or the last of a shorter list, as Tim asked, 12 December 2026.
+  test("another brief opens the story at the same place in the same list", () => {
+    const eleventh = today(["a", "b", "c", "d", "e"], ["u"], ["x", "y"]);
+    const twelfth = today(["p", "q", "r", "s", "t", "w"], [], ["z"]);
+    expect(sameRow(eleventh, twelfth, "e", "brief")).toBe("t");
+    expect(sameRow(twelfth, eleventh, "w", "brief")).toBe("e");
+    expect(sameRow(eleventh, twelfth, "y", "left out")).toBe("z");
+    expect(sameRow(eleventh, twelfth, "u", "undecided")).toBeNull();
+    // A story not in the list shown, or a search that leaves the list
+    // empty, opens none.
+    expect(sameRow(eleventh, twelfth, "u", "brief")).toBeNull();
+    expect(sameRow(eleventh, twelfth, "a", "brief", "nothing")).toBeNull();
+  });
+
   // J and K walk the list as it shows: the tab chosen, narrowed by the
   // search, stopping at either end.
   test("J and K walk the rows shown", () => {

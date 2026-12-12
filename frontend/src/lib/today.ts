@@ -43,6 +43,16 @@ export function walked(t: Today | null, tab: Group, typed = ""): StoryRow[] {
   return rowsIn(t, tab).filter((r) => found(r, typed));
 }
 
+// The story at the place of id in the list tab of before, searched for
+// typed, in the same list of now: the same place, or the last story of a
+// shorter list, or null when the list has none or id was not in it.
+export function sameRow(before: Today | null, now: Today | null, id: string, tab: Group, typed = ""): string | null {
+  const at = walked(before, tab, typed).findIndex((r) => r.id === id);
+  const rows = walked(now, tab, typed);
+  if (at < 0 || rows.length === 0) return null;
+  return rows[Math.min(at, rows.length - 1)].id;
+}
+
 // How many stories each tab holds, or holds of what was searched for, so
 // the tabs say where the rest of what was found is.
 export function counts(t: Today | null, typed = ""): Record<Group, number> {

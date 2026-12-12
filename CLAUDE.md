@@ -618,7 +618,10 @@ messages, pull request text, code comments and chat replies.
   keyboard. A click on the date opens the calendar that goes to the
   brief of a day. Those are its only controls, as the user asked in
   place of a page of past briefs. An earlier brief shows on Today read
-  only, and Today in the sidebar brings back the newest. How long the
+  only, and Today in the sidebar brings back the newest. Another brief
+  keeps the view: the tab, the preview, and a story open, which gives
+  its place to the story at the same place in the same list, or the
+  last of a shorter one. How long the
   brief takes to read is in the head of the preview of the email.
 - Today is where the daily work happens, in two columns: the list of
   stories, Brief, Undecided and Rejected, and the story chosen on

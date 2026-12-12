@@ -410,6 +410,36 @@ try {
     "the arrows, the calendar, the keys and Today did not show the briefs",
   );
 
+  say("Stepping between briefs keeps the view: the tab, a story open at its place in its list, and the preview");
+  await press("h");
+  await until((d) => document.querySelector("header.bar .what")?.textContent === d, unsentDate);
+  await press("h");
+  await until((d) => document.querySelector("header.bar .what")?.textContent === d, sentDate);
+  await page.locator(".today .switch button").first().click();
+  await until(() => document.querySelectorAll(".today .rows .row").length > 1);
+  await page.locator(".today .rows .row").nth(1).click();
+  await until(() => !!document.querySelector(".pane .headline"));
+  await page.locator(".today .list .bar").click({ position: { x: 4, y: 4 } });
+  await press("l");
+  await until((d) => document.querySelector("header.bar .what")?.textContent === d, unsentDate);
+  expect(
+    await page.evaluate(() => document.querySelector(".today .switch button")?.getAttribute("aria-pressed") === "true"),
+    "another brief left the tab Brief",
+  );
+  const stepped = await page.evaluate(() => [...document.querySelectorAll(".today .rows .row .headline")].map((h) => h.textContent));
+  if (stepped.length) {
+    const want = stepped[Math.min(1, stepped.length - 1)];
+    await until((h) => document.querySelector(".pane .headline")?.textContent === h, want);
+  } else {
+    await until(() => !document.querySelector(".pane .headline"));
+  }
+  await press("p");
+  await until(() => !!document.querySelector(".pane iframe.email"));
+  await press("h");
+  await until((d) => document.querySelector("header.bar .what")?.textContent === d, sentDate);
+  await until((h) => document.querySelector(".pane iframe.email")?.srcdoc.includes(h), headlines[0]);
+  await press("p");
+
   // The one Publish refused on purpose, for the brief that changed, is
   // the walk's own doing.
   const failed = await page.evaluate(() =>

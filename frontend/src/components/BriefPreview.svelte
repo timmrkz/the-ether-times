@@ -18,7 +18,7 @@
   // and the head says when the last went.
   //
   // Everything here is what the brief says, so the pane is data-private.
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { api, errorText } from "../lib/api";
   import { stepWords } from "../lib/brief";
   import { preview } from "../lib/preview.svelte";
@@ -31,8 +31,15 @@
   // Whether the app wears its dark theme, from Settings or the system,
   // see lib/theme.ts, followed as it changes.
   let dark = $state(false);
+  // The email of the brief on Today, read again when another brief comes
+  // on, so the preview stays open from day to day, as Tim asked, 12
+  // December 2026.
+  const brief = $derived(today.now?.brief);
+  $effect(() => {
+    void brief;
+    untrack(() => void preview.load());
+  });
   onMount(() => {
-    void preview.load();
     const system = matchMedia("(prefers-color-scheme: dark)");
     const read = () => {
       const theme = document.documentElement.dataset.theme;

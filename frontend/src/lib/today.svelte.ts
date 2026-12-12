@@ -3,7 +3,7 @@
 // open in the pane, see lib/today.ts.
 
 import { api, errorText, onPreview, onToday, type StoryView, type Today } from "./api";
-import { after, groupOf, rowOf, type Group } from "./today";
+import { after, groupOf, rowOf, sameRow, type Group } from "./today";
 import { toasts } from "./toast.svelte";
 
 export type Act = "accept" | "takeIn" | "reject" | "undecide" | "reopen" | "up" | "down";
@@ -58,7 +58,7 @@ class TodayState {
   // go of first, and its note or wording saved, as before every act, so
   // what was typed lands in the brief it was typed into. The answer is
   // Today under the new choice, which a Today told before it no longer
-  // pushes aside, see take, and closes the pane on a brief of its own.
+  // pushes aside, see take. The view stays as it was, see follow.
   async go(id: string) {
     (document.activeElement as HTMLElement | null)?.blur?.();
     try {
@@ -88,10 +88,23 @@ class TodayState {
     if ((t.view ?? 0) < this.view) return;
     this.view = t.view ?? 0;
     this.asked++;
-    const changed = this.now?.brief !== t.brief;
+    const before = this.now;
     this.now = t;
-    if (changed) this.close();
+    if (before?.brief !== t.brief) this.follow(before, t);
     else if (this.open) this.read(this.open);
+  }
+
+  // follow keeps the view as it was when another brief comes on Today:
+  // the tab, the search and the preview stay, and a story open gives its
+  // place to the story at the same place in the same list of the brief
+  // now shown, or the last one of a shorter list, as Tim asked, 12
+  // December 2026. A list with no story closes the story, see sameRow.
+  private follow(before: Today | null, t: Today) {
+    if (!this.open) return;
+    const id = sameRow(before, t, this.open, this.tab, this.query);
+    this.story = null;
+    this.open = id;
+    if (id) this.read(id);
   }
 
   // show opens a story in the pane, or the next one there.
