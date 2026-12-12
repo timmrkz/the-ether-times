@@ -109,6 +109,38 @@ try {
   for (const h of headlines) expect(html.includes(`text-decoration:none">${h}</a></h3>`), `the headline ${h} is no link`);
   expect(await page.evaluate(() => !document.querySelector(".pane .checks") && !document.querySelector(".pane textarea")), "the preview shows more than the subject and the email");
 
+  say("The email is a page of the pane, not a box in it: no edge round it, the pane's colour under it, its words starting where the subject's do, and its headlines in the app's face at the size of the rows'");
+  const box = await page.evaluate(() => {
+    const f = document.querySelector(".pane iframe.email");
+    const cs = getComputedStyle(f);
+    return {
+      edge: [cs.borderTopWidth, cs.borderLeftWidth, cs.borderRadius],
+      left: f.getBoundingClientRect().left - document.querySelector(".pane .subject").getBoundingClientRect().left,
+      pane: getComputedStyle(document.querySelector(".pane")).backgroundColor,
+      row: parseFloat(getComputedStyle(document.querySelector(".today .rows .row .headline")).fontSize),
+    };
+  });
+  expect(box.edge.every((v) => v === "0px"), `the email has an edge, ${box.edge.join(" ")}`);
+  expect(Math.abs(box.left) <= 0.5, `the email stands ${box.left} px off the subject`);
+  const inFrame = await page
+    .frameLocator(".pane iframe.email")
+    .locator("h3")
+    .first()
+    .evaluate(async (h) => {
+      await document.fonts.ready;
+      const cs = getComputedStyle(h);
+      return {
+        size: parseFloat(cs.fontSize) * parseFloat(getComputedStyle(document.body).zoom),
+        face: document.fonts.check(`700 ${cs.fontSize} 'Libre Caslon Text'`) && [...document.fonts].some((f) => f.family.includes("Libre Caslon Text") && f.status === "loaded"),
+        left: h.getBoundingClientRect().left,
+        paper: getComputedStyle(document.documentElement).backgroundColor,
+      };
+    });
+  expect(inFrame.size === box.row, `the email's headlines are ${inFrame.size} px beside rows of ${box.row}`);
+  expect(inFrame.face, "the email's headlines are not in Libre Caslon Text");
+  expect(Math.abs(inFrame.left) <= 0.5, `the email's words start ${inFrame.left} px into its page`);
+  expect(inFrame.paper === box.pane, `the email's page is ${inFrame.paper} in a pane of ${box.pane}`);
+
   say("A link in the email opens in the browser, and the preview stays");
   expect(
     /Content-Security-Policy" content="default-src 'none'; script-src 'nonce-[0-9a-f]{32}'/.test(await email()),
@@ -120,11 +152,15 @@ try {
   await until((h) => window.__calls.some((c) => c.name === "OpenLink" && c.args?.[0] === h), href);
   expect((await frame.locator("body").textContent()).includes(headlines[0]), "the email left the preview after a click on its link");
 
-  say("In the dark theme the email is drawn dark, as Mail draws one, and light again in the light theme");
+  say("In the dark theme the email is drawn dark on the dark pane, as Mail draws one, and light again in the light theme");
+  const paper = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--ink-0").trim());
   await page.emulateMedia({ colorScheme: "dark" });
-  await until(() => document.querySelector(".pane iframe.email")?.srcdoc.includes("background:#17181b"));
+  const night = await paper();
+  await until((c) => document.querySelector(".pane iframe.email")?.srcdoc.includes(`background:${c}!important`) && document.querySelector(".pane iframe.email").srcdoc.includes("color:#e6e6e3"), night);
   await page.emulateMedia({ colorScheme: "light" });
-  await until(() => !document.querySelector(".pane iframe.email")?.srcdoc.includes("background:#17181b"));
+  const day = await paper();
+  expect(day !== night, "the pane is the same colour in both themes");
+  await until((c) => document.querySelector(".pane iframe.email")?.srcdoc.includes(`background:${c}!important`) && !document.querySelector(".pane iframe.email").srcdoc.includes("color:#e6e6e3"), day);
 
   say("The subject is the text itself, typed into where it stands, and the email takes it");
   const subject = await page.getByLabel("Subject").inputValue();

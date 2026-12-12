@@ -297,7 +297,7 @@ type EtherTimes struct {
 	clipboard func(string) bool
 	// collecting runs the collections, see collecting.go.
 	collecting collecting
-	// viewing is the earlier brief chosen in the title bar, see
+	// viewing is the earlier brief chosen by the arrows or the calendar, see
 	// ShowBrief.
 	viewing viewing
 	// kinds is the table of the kinds of source, see collect.Readers.
