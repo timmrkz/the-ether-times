@@ -177,11 +177,20 @@
     <Note
       bind:this={note}
       value={story ? story.note : null}
-      placeholder="Note. Say or type why, or what to change: Draft uses it, and the judge learns from it"
+      placeholder="Note. Say or type why, or what to change, with links to read: Draft uses it, and the judge learns from it"
       save={(text) => api.note(id, text)}
       done={() => api.noteDone(id)}
       {track}
     />
+    {#if story && story.unread.length > 0}
+      <!-- The links of the note that Draft could not read, under the
+           note, where they were written, until the next Draft. -->
+      <ul class="checks" aria-label="Links not read">
+        {#each story.unread as u, i (i)}
+          <li>Not read: {u}</li>
+        {/each}
+      </ul>
+    {/if}
   {/if}
 </div>
 

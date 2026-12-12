@@ -126,6 +126,11 @@ type FindEnd struct {
 	Why    string   `json:"why,omitempty"`
 	// Took is how long each step of it took, see Took.
 	Took Took `json:"took,omitempty"`
+	// Traced is how many of the stories the user kept their own links
+	// tell where they started, and Yours how many of those started at a
+	// source the app reads: the share of news the app reads first-hand.
+	Traced int `json:"traced,omitempty"`
+	Yours  int `json:"yours,omitempty"`
 	// Nothing is a run that had nothing new to ask: every story asked,
 	// every site and team asked this month. The next collection brings
 	// stories to ask.

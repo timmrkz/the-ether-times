@@ -84,6 +84,10 @@ type Editor struct {
 	// Model asks the local model, nil when there is none: then items are
 	// grouped by what they share and nothing is judged.
 	Model Model
+	// Pages reads what a link of Tim's note leads to, for a redraft, nil
+	// when nothing is read: then the note goes to the model as he wrote
+	// it.
+	Pages Pages
 	// Seed gives each simulation its seed, a random one when nil.
 	Seed func() int64
 }

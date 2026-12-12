@@ -107,7 +107,7 @@ func fixture(t *testing.T, blog string) (*store.Store, sourcesHad) {
 				Links: []string{"https://github.com/ethereum/EIPs/blob/master/EIPS/eip-9000.md"}},
 		}
 		b.Stories = []store.Story{
-			{ID: "s1", Items: []string{"x1"}, Default: store.DefaultPicked},
+			{ID: "s1", Items: []string{"x1"}, Headline: "Streaming blobs", Default: store.DefaultPicked},
 			{ID: "s2", Items: []string{"f1", "e1"}, Default: store.DefaultLeftOut},
 			{ID: "s3", Items: []string{"f2"}, Default: store.DefaultPicked},
 		}
@@ -177,6 +177,8 @@ func TestAcceptedStoriesSuggestTheExpectedFeedAndRepository(t *testing.T) {
 	}
 	got := suggested(st)
 	want := map[string]string{
+		// One post of one story links to the blog, which is not sure
+		// enough to say the story started there.
 		"feed " + strings.ToLower(srv.URL) + "/feed.xml": "Linked from 2 stories in briefs",
 		"github https://github.com/newclient/node":       "Linked from a story in a brief",
 	}

@@ -31,6 +31,7 @@ import (
 	"ethertimes/internal/publish"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
+	"ethertimes/internal/sources/page"
 	"ethertimes/internal/stories"
 	"ethertimes/notices"
 	"ethertimes/updates"
@@ -121,6 +122,10 @@ func main() {
 	// through the same finder.
 	finder := &discover.Finder{Store: st.data, Kinds: svc.kinds, Client: sources.PublicClient(20 * time.Second), Keys: st.keys, Budgets: budgets}
 	svc.finding.finder = finder
+	// The links of Tim's note are read for a redraft by the kind that
+	// knows them, and any other page only on the internet, see
+	// collect.Looker.
+	svc.pages = collect.Looker{Kinds: svc.kinds, Keys: st.keys, Page: page.Reader{Client: sources.PublicClient(10 * time.Second)}}.Look
 	svc.collecting.ager = finder
 	// The stories after each collection, and Tim's acts on them, see
 	// today.go.
@@ -314,6 +319,9 @@ type EtherTimes struct {
 	viewing viewing
 	// kinds is the table of the kinds of source, see collect.Readers.
 	kinds collect.Kinds
+	// pages reads what the links of Tim's note lead to for a redraft,
+	// nil to read none, see stories.Editor.Pages.
+	pages stories.Pages
 	// browsers is where the browsers keep their Local State, the disk
 	// and ~/Library/Application Support in the app, so a link opens in
 	// the profile chosen in Settings, see links.go. Nil, no browser is
