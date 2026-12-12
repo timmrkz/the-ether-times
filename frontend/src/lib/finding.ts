@@ -66,6 +66,19 @@ export function findView(f: SourceFinding | null, now: Date = new Date()): FindV
   if (last.stopped) {
     return { button: "Continue", press: "find", busy: false, fraction: -1, status: `Stopped, ${found(last.suggested).toLowerCase()}${cost}`, title: "Carry on looking. What was asked already is not asked again" };
   }
+  // A run with nothing new to ask says so, not None found, which read as
+  // a search of the whole web that came back empty, as Tim found on 12
+  // December 2026.
+  if (last.nothing) {
+    return {
+      button: "Find sources",
+      press: "find",
+      busy: false,
+      fraction: -1,
+      status: `Nothing new to ask ${when}`,
+      title: "Every story was asked where it started, and every site and team this month. Collect brings new stories to ask",
+    };
+  }
   return { button: "Find sources", press: "find", busy: false, fraction: -1, status: `${found(last.suggested)} ${when}${cost}`, title: why + findTitle };
 }
 

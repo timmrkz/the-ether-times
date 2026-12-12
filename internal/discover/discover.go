@@ -108,6 +108,10 @@ type Result struct {
 	// Unasked is why stories that wanted asking where they started were
 	// not, see store.FindEnd.
 	Unasked string
+	// Related is how many sources it asked for the others of the people
+	// behind them, and Read how many sources found it read.
+	Related int
+	Read    int
 	// Failed are the ways in whose asking failed, ByExa or ByGitHub, in
 	// the order they failed, and Errors the first error of each, for the
 	// app's log and the title beside the button. What failed is asked
@@ -230,7 +234,8 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 			}
 		}
 	}
-	keep := f.readFound(ctx, found.Sources, probed, told)
+	keep, read := f.readFound(ctx, found.Sources, probed, told)
+	res.Read = read
 	stopped := ctx.Err() != nil
 	err = f.Store.Update(func(d *store.Data) error {
 		if len(probed) > 0 && d.Looked == nil {
@@ -255,7 +260,8 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 			d.Sources = append(d.Sources, &src)
 			res.Suggested = append(res.Suggested, src)
 		}
-		d.Found = &store.FindEnd{At: now, Suggested: len(res.Suggested), Spent: res.Spent, Stopped: stopped, Unasked: res.Unasked, Failed: res.Failed, Took: laps.End(f.Store.Now())}
+		d.Found = &store.FindEnd{At: now, Suggested: len(res.Suggested), Spent: res.Spent, Stopped: stopped, Unasked: res.Unasked, Failed: res.Failed, Took: laps.End(f.Store.Now()),
+			Nothing: !stopped && res.Searched+res.Asked+res.Related+res.Read == 0 && res.Unasked == "" && len(res.Failed) == 0}
 		if len(res.Errors) > 0 {
 			d.Found.Why = res.Errors[0].Error()
 		}
@@ -274,7 +280,7 @@ const MaxRead = 2 * MaxNew
 // most pointed at first, and gives those worth suggesting, at most
 // MaxNew, each with its newest item, see newest. What it leaves unread
 // is taken out of probed, so the next run finds it again.
-func (f *Finder) readFound(ctx context.Context, found []Candidate, probed map[string]time.Time, told func(Progress)) []store.Source {
+func (f *Finder) readFound(ctx context.Context, found []Candidate, probed map[string]time.Time, told func(Progress)) ([]store.Source, int) {
 	var all []store.Source
 	f.Store.Read(func(d *store.Data) {
 		for _, s := range d.Sources {
@@ -342,7 +348,7 @@ func (f *Finder) readFound(ctx context.Context, found []Candidate, probed map[st
 	if ctx.Err() == nil && told != nil && total > 0 {
 		told(Progress{Step: StepRead, Done: total, Total: total})
 	}
-	return keep
+	return keep, reached
 }
 
 // briefs are the briefs a run reads: those of the last Accepted, by

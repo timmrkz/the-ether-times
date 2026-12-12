@@ -126,6 +126,10 @@ type FindEnd struct {
 	Why    string   `json:"why,omitempty"`
 	// Took is how long each step of it took, see Took.
 	Took Took `json:"took,omitempty"`
+	// Nothing is a run that had nothing new to ask: every story asked,
+	// every site and team asked this month. The next collection brings
+	// stories to ask.
+	Nothing bool `json:"nothing,omitempty"`
 }
 
 // Why a run of Find sources asked no search, FindEnd.Unasked.

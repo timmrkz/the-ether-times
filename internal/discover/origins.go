@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"ethertimes/internal/collect"
+	"ethertimes/internal/review"
 	"ethertimes/internal/store"
 )
 
@@ -30,21 +31,36 @@ type asking struct {
 	// words are what it is asked about, headline what Sources names it.
 	words, headline string
 	from, to        time.Time
+	// out is a story of a brief that went out, not one still on Today.
+	out bool
 }
 
 // originKey is how Data.Looked names a story asked where it started. A
 // story is asked once, ever.
 func originKey(story string) string { return "origin " + story }
 
-// toAsk is the stories of the briefs that went out in the last Accepted
-// that were never asked where they started, the newest brief first and
-// in its order, at most MaxOrigins.
+// toAsk is the stories of the briefs of the last Accepted that were
+// never asked where they started, the newest brief first, at most
+// MaxOrigins: of a brief that went out the stories it ran, in its order,
+// and of one that did not, like Today's, every story in the brief or in
+// Undecided, the brief's first. A story rejected or left out is not
+// asked. So every collection brings stories to ask, not only a brief
+// sent, as the user asked on 12 December 2026.
 func toAsk(briefs []store.Brief, looked map[string]time.Time, now time.Time) []asking {
 	var out []asking
 	for i := len(briefs) - 1; i >= 0 && len(out) < MaxOrigins; i-- {
 		b := briefs[i]
-		if !b.Out() || b.Window.To.Before(now.Add(-Accepted)) {
+		if b.Window.To.Before(now.Add(-Accepted)) {
 			continue
+		}
+		sent := b.Out()
+		order := slices.Clone(b.Order)
+		if !sent {
+			for _, st := range b.Stories {
+				if !slices.Contains(order, st.ID) && review.Group(st) == review.GroupUndecided {
+					order = append(order, st.ID)
+				}
+			}
 		}
 		items := make(map[string]store.Item, len(b.Items))
 		for _, it := range b.Items {
@@ -54,12 +70,12 @@ func toAsk(briefs []store.Brief, looked map[string]time.Time, now time.Time) []a
 		for j := range b.Stories {
 			stories[b.Stories[j].ID] = &b.Stories[j]
 		}
-		for _, id := range b.Order {
+		for _, id := range order {
 			if len(out) == MaxOrigins {
 				break
 			}
 			st := stories[id]
-			if st == nil {
+			if st == nil || (!sent && review.Group(*st) == review.GroupLeftOut) {
 				continue
 			}
 			if _, ok := looked[originKey(st.ID)]; ok {
@@ -76,7 +92,7 @@ func toAsk(briefs []store.Brief, looked map[string]time.Time, now time.Time) []a
 				continue
 			}
 			out = append(out, asking{story: st.ID, brief: b.ID, words: words, headline: headlineOf(st, first),
-				from: first.At.Add(-originBefore), to: first.At.Add(originAfter)})
+				from: first.At.Add(-originBefore), to: first.At.Add(originAfter), out: sent})
 		}
 	}
 	return out
@@ -108,8 +124,12 @@ func headlineOf(st *store.Story, first store.Item) string {
 }
 
 // startedAt is why a source found where a story started is suggested:
-// the story by its headline, and the brief it was in.
-func startedAt(brief, headline string) string {
+// the story by its headline, and the brief it was in, or the day's
+// stories for one that did not go out.
+func startedAt(brief, headline string, out bool) string {
+	if !out {
+		return "“" + headline + "” started here, in the stories of " + dayOf(brief)
+	}
 	return "“" + headline + "” started here, in the brief of " + dayOf(brief)
 }
 
@@ -159,7 +179,7 @@ func (f *Finder) origins(ctx context.Context, ask []asking, have []store.Source,
 			continue
 		}
 		first := got[0]
-		why := startedAt(a.brief, a.headline)
+		why := startedAt(a.brief, a.headline, a.out)
 		kind, address, mine := k.candidate(first.Link)
 		switch {
 		case kind != "":

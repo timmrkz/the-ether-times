@@ -156,6 +156,10 @@ func TestWhereAStoryStartedIsSuggested(t *testing.T) {
 	if len(e.asked) != 2 || again.Spent != 0 {
 		t.Errorf("the second run asked %q and spent %d", e.asked[2:], again.Spent)
 	}
+	// It had nothing new to ask, and says so rather than only none found.
+	if again.End == nil || !again.End.Nothing || end.Nothing {
+		t.Errorf("the second run ended %+v, the first %+v, want only the second with nothing to ask", again.End, end)
+	}
 }
 
 // A month of Exa with no room left, or no key saved, asks no search:
@@ -499,7 +503,7 @@ func TestWhatExaFoundIsNeverCutByTheCapsOfARun(t *testing.T) {
 			probed[n] = now
 		}
 	}
-	keep := f.readFound(context.Background(), found, probed, nil)
+	keep, _ := f.readFound(context.Background(), found, probed, nil)
 	paid := 0
 	for _, s := range keep {
 		if s.By == ByExa {
@@ -511,5 +515,46 @@ func TestWhatExaFoundIsNeverCutByTheCapsOfARun(t *testing.T) {
 	}
 	if len(probed) != 3 {
 		t.Errorf("%d of Exa's stories are left to ask again, want none", 3-len(probed))
+	}
+}
+
+// Of a brief that did not go out, like Today's, every story in the brief
+// or in Undecided is asked where it started, the brief's first, so each
+// collection brings stories to ask. A story rejected, left out by the
+// votes or a repeat with nothing new is not asked, nor one asked before.
+// Of a brief that went out, only the stories it ran.
+func TestTodaysStoriesAreAskedTooButNotThoseRejected(t *testing.T) {
+	at := now.Add(-time.Hour)
+	day := func(id string, link string, ss ...store.Story) store.Brief {
+		b := store.Brief{ID: id, Link: link, Window: store.Window{From: at.Add(-24 * time.Hour), To: at}}
+		for _, s := range ss {
+			b.Items = append(b.Items, store.Item{ID: s.ID, Title: s.ID, At: at})
+			s.Items = []string{s.ID}
+			b.Stories = append(b.Stories, s)
+		}
+		return b
+	}
+	sent := day("2026-12-10", "https://example.org/brief", store.Story{ID: "ran"}, store.Story{ID: "not run"})
+	sent.Order = []string{"ran"}
+	today := day("2026-12-11", "",
+		store.Story{ID: "open", Default: store.DefaultOpen},
+		store.Story{ID: "picked", Default: store.DefaultPicked},
+		store.Story{ID: "rejected", Default: store.DefaultPicked, State: store.StateReject},
+		store.Story{ID: "left out", Default: store.DefaultLeftOut},
+		store.Story{ID: "asked", Default: store.DefaultOpen})
+	today.Order = []string{"picked"}
+	looked := map[string]time.Time{originKey("asked"): now}
+	var got []string
+	for _, a := range toAsk([]store.Brief{sent, today}, looked, now) {
+		got = append(got, a.words)
+		if a.out != (a.brief == sent.ID) {
+			t.Errorf("%s is said as out %v", a.words, a.out)
+		}
+	}
+	if want := []string{"picked", "open", "ran"}; !slices.Equal(got, want) {
+		t.Errorf("asked %q, want %q", got, want)
+	}
+	if why := startedAt(today.ID, "Blob streaming", false); why != "“Blob streaming” started here, in the stories of 11 December" {
+		t.Errorf("why %q", why)
 	}
 }

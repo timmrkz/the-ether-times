@@ -82,6 +82,7 @@ func (f *Finder) related(ctx context.Context, have []store.Source, looked, probe
 			continue
 		}
 		done++
+		res.Related++
 		probed[relatedKey(s)] = now
 		why := "Same team as " + f.Kinds.Title(s) + ", which you read"
 		for _, address := range got {

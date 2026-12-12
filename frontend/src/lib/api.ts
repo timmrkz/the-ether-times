@@ -757,6 +757,9 @@ export interface SourceFindingEnd {
   // How long each step took, in milliseconds, by step, for the next
   // run's rule.
   took?: Record<string, number>;
+  // Nothing new to ask: every story asked, every site and team asked
+  // this month. The next collection brings stories to ask.
+  nothing?: boolean;
   // Why it failed, empty when nothing went wrong.
   error: string;
 }

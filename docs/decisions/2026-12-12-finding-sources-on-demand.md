@@ -185,6 +185,12 @@ internal/store                 Source.By, Source.Newest, Data.Found
 - GitHub is asked for the team behind a source the app reads, never one
   only suggested, so a suggestion brings no more before the user took
   it in.
+- Not only the stories of briefs that went out are asked where they
+  started, but also those in the brief or in Undecided of a brief that
+  did not, Today's, so every collection brings stories to ask, as the
+  user asked when a run with one brief sent found nothing. A rejected
+  story, or one the votes left out, is not asked. A run with nothing
+  new to ask says Nothing new to ask, not None found.
 - The rule of Collect and of Find sources fills once over the whole
   run, each step by the share of the time it took the last run, kept
   with how the run ended, `Took` on `Data.Collected` and `Data.Found`,

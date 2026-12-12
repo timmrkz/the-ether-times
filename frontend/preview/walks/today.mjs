@@ -560,7 +560,9 @@ try {
     return { first: button.textContent.trim(), words };
   });
   expect(said.first === "Stop", `pressed, Find sources said ${JSON.stringify(said)}`);
-  await until(() => /^None found at \d\d:\d\d$/.test(document.querySelector('[aria-label="Sources"] .bar .status')?.textContent.trim() ?? ""));
+  // The walk's app has no brief and no key, so the run has nothing to
+  // ask, and says that rather than None found.
+  await until(() => /^Nothing new to ask at \d\d:\d\d$/.test(document.querySelector('[aria-label="Sources"] .bar .status')?.textContent.trim() ?? ""));
   await find.waitFor();
   await page.locator('[aria-label="Sources"] .tabs [data-tab="all"]').click();
   await page.getByRole("button", { name: "Collect", exact: true }).waitFor();

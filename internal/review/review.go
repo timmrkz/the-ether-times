@@ -256,7 +256,7 @@ func simulations(b *store.Brief) int {
 func (r *Review) Accept(brief, id string) error {
 	act := store.ActAccept
 	return r.act(brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
-		if group(*s) == GroupLeftOut {
+		if Group(*s) == GroupLeftOut {
 			act = store.ActPullIn
 		}
 		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
@@ -279,7 +279,7 @@ func (r *Review) TakeIn(brief, id string) error {
 		if stories.InBrief(*s) {
 			return before, before, nil
 		}
-		if group(*s) == GroupLeftOut {
+		if Group(*s) == GroupLeftOut {
 			act = store.ActPullIn
 		}
 		s.State = store.StateBrief
