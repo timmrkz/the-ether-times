@@ -210,7 +210,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	from := req.Since.UTC().Truncate(24*time.Hour).AddDate(0, 0, -lag)
 	var all []found
 	var failed []error
-	picks := walk(m.Places, req.Briefs, r.rand())
+	picks := walk(m.Places, req.Briefs, req.Ran, r.rand())
 	for _, i := range picks {
 		p := &m.Places[i]
 		got, err := st.visit(ctx, r.Client, *p, from, now)
@@ -222,6 +222,9 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 			p.Failed = err.Error()
 			failed = append(failed, err)
 			continue
+		}
+		for i := range got {
+			got[i].item.Place = p.Kind
 		}
 		all = append(all, got...)
 	}
@@ -336,10 +339,11 @@ var ruleWeight = map[string]float64{RuleMilestone: 3, RuleRecord: 3.5, RuleMove:
 // briefs having gone out: one by pure chance, then the rest from the
 // places not visited in the last rest briefs, those never visited three
 // times as likely and the others the likelier the longer ago, never two
-// about the same subject. Where every place left was visited within rest
-// briefs, the one visited longest ago goes. A map of walkSize places or
-// fewer is walked whole.
-func walk(places []store.Place, briefs int, rnd *rand.Rand) []int {
+// about the same subject, and each the likelier the more of the findings
+// of its kind of place ran, by its lot from ran. Where every place left
+// was visited within rest briefs, the one visited longest ago goes. A map
+// of walkSize places or fewer is walked whole.
+func walk(places []store.Place, briefs int, ran map[string]sources.Tally, rnd *rand.Rand) []int {
 	if len(places) <= walkSize {
 		out := make([]int, len(places))
 		for i := range out {
@@ -358,6 +362,8 @@ func walk(places []store.Place, briefs int, rnd *rand.Rand) []int {
 		return false
 	}
 	for len(picked) < walkSize {
+		// Each kind of place draws its lot once a draw.
+		lots := map[string]float64{}
 		weights := make([]float64, len(places))
 		sum := 0.0
 		for i, p := range places {
@@ -367,6 +373,14 @@ func walk(places []store.Place, briefs int, rnd *rand.Rand) []int {
 				weights[i] = 3
 			case briefs-p.Seen >= rest:
 				weights[i] = float64(min(briefs-p.Seen, 3*rest)) / rest
+			}
+			if weights[i] > 0 {
+				l, ok := lots[p.Kind]
+				if !ok {
+					l = lot(ran[p.Kind], rnd)
+					lots[p.Kind] = l
+				}
+				weights[i] *= l
 			}
 			sum += weights[i]
 		}
@@ -408,4 +422,30 @@ func (s series) series(points []point) store.Series {
 		return Week(daily, s.Flow)
 	}
 	return daily
+}
+
+// lot is how strongly a kind of place is drawn, by how its findings
+// fared, t: a draw from what the share of them that ran may be, given how
+// many ran of how many were offered, Beta(ran+1, offered-ran+1), times
+// two, so a kind with no findings yet draws 1 on the average. A kind
+// whose findings ran is drawn more, one whose findings never ran less,
+// and both are still drawn by chance, so the walk keeps learning.
+func lot(t sources.Tally, rnd *rand.Rand) float64 {
+	ran := min(max(t.Ran, 0), mostTallied)
+	missed := min(max(t.Offered-t.Ran, 0), mostTallied)
+	x, y := gamma(ran+1, rnd), gamma(missed+1, rnd)
+	return 2 * x / (x + y)
+}
+
+// mostTallied is the most findings of a kind a lot counts, ran or missed.
+const mostTallied = 200
+
+// gamma is a draw of Gamma(k, 1) for a whole k: the sum of k exponential
+// draws.
+func gamma(k int, rnd *rand.Rand) float64 {
+	sum := 0.0
+	for range k {
+		sum += rnd.ExpFloat64()
+	}
+	return sum
 }

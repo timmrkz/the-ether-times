@@ -184,7 +184,7 @@ func TestASiteIsMappedFromItsIndexAndWalked(t *testing.T) {
 	}
 	for _, it := range res.Items {
 		u, err := url.Parse(it.URL)
-		if it.Kind != "finding" || err != nil || u.Scheme != "https" || u.Host != "defillama.com" || it.Title == "" || strings.ContainsAny(it.Title+it.Text, "\n\t") {
+		if it.Kind != "finding" || it.Place == "" || err != nil || u.Scheme != "https" || u.Host != "defillama.com" || it.Title == "" || strings.ContainsAny(it.Title+it.Text, "\n\t") {
 			t.Errorf("item %+v is no finding of DefiLlama", it)
 		}
 	}
@@ -265,7 +265,7 @@ func TestTheWalksCoverTheWholeMap(t *testing.T) {
 					unvisited++
 				}
 			}
-			picks := walk(places, briefs, rnd)
+			picks := walk(places, briefs, nil, rnd)
 			if len(picks) != walkSize {
 				t.Fatalf("%d places, brief %d: %d visited", size, briefs, len(picks))
 			}
@@ -287,6 +287,36 @@ func TestTheWalksCoverTheWholeMap(t *testing.T) {
 				t.Errorf("%d places: %s never visited in %d walks", size, p.Key(), 3*rest)
 			}
 		}
+	}
+}
+
+// The walk draws more often from a kind of place whose findings ran in a
+// brief than from one whose findings never ran, and both alike while it
+// knows nothing of either. The one drawn by chance is drawn by chance.
+func TestTheWalkLearnsWhatTimKeeps(t *testing.T) {
+	var places []store.Place
+	for i := range 200 {
+		places = append(places, store.Place{Kind: []string{"kept", "passed"}[i%2], Subject: fmt.Sprint(i), Name: fmt.Sprint(i)})
+	}
+	share := func(ran map[string]sources.Tally) float64 {
+		rnd := rand.New(rand.NewPCG(3, 3))
+		kept, all := 0, 0
+		for range 500 {
+			for _, i := range walk(places, 0, ran, rnd)[1:] {
+				all++
+				if places[i].Kind == "kept" {
+					kept++
+				}
+			}
+		}
+		return float64(kept) / float64(all)
+	}
+	if got := share(nil); got < 0.45 || got > 0.55 {
+		t.Errorf("knowing nothing, %.2f of the draws went to one kind", got)
+	}
+	ran := map[string]sources.Tally{"kept": {Offered: 20, Ran: 8}, "passed": {Offered: 20, Ran: 0}}
+	if got := share(ran); got < 0.8 {
+		t.Errorf("%.2f of the draws went to the kind that ran", got)
 	}
 }
 

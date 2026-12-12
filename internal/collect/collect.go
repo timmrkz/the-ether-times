@@ -180,10 +180,17 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	if err != nil {
 		return Result{}, err
 	}
-	carried, err := c.carry(brief)
+	// The briefs before: a week of them for the findings carried, and
+	// the briefs a source's probation counts for what a walk learns.
+	before, err := c.last(brief, max(Carried, store.ProbationBriefs))
 	if err != nil {
 		return Result{}, err
 	}
+	carried, err := c.carry(brief, before)
+	if err != nil {
+		return Result{}, err
+	}
+	ran := learn(before)
 	seen, err := c.Store.ItemIDs(now.Add(-Kept))
 	if err != nil {
 		return Result{}, err
@@ -213,7 +220,7 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	for range min(parallel, max(len(due), 1)) {
 		wg.Go(func() {
 			for src := range work {
-				r := c.read(ctx, src, brief.Window.From, budgets)
+				r := c.read(ctx, src, brief.Window.From, budgets, ran[src.ID])
 				if r.err == nil && r.skipped == "" {
 					fl.follow(ctx, r.res.Items, w.isSeen)
 				}
@@ -260,7 +267,7 @@ type read struct {
 
 // read asks one source, behind a recover, so a reader's fault fails its
 // source and not the collection.
-func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, budgets *Budgets) (r read) {
+func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, budgets *Budgets, ran map[string]sources.Tally) (r read) {
 	kind := c.Kinds[src.Kind]
 	start := c.Store.Now()
 	defer func() {
@@ -283,7 +290,7 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 		if err != nil {
 			return read{err: err}
 		}
-		req.Map, req.Briefs = &m, len(sent)
+		req.Map, req.Briefs, req.Ran = &m, len(sent), ran
 	}
 	if kind.Key != "" {
 		key, err := c.Keys.Get(kind.Key)

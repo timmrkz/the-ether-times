@@ -45,6 +45,11 @@ type Item struct {
 	// a turn in the history from the drift of a number that moves daily,
 	// see docs/decisions/2026-12-12-stories-told-by-numbers.md.
 	Series *Series `json:"series,omitempty"`
+	// Place is the kind of place of a site a finding was found in, a
+	// protocol's fees or a list of layer 2s, empty for every other item.
+	// The walk learns from it which kinds of place give stories Tim
+	// keeps, see internal/sources/data.
+	Place string `json:"place,omitempty"`
 }
 
 // Series is a number a source gives day by day: Values, one a day from
