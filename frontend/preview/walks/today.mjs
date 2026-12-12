@@ -474,6 +474,32 @@ try {
   await until(() => !document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Shorter: "));
   await briefIs(first);
 
+  say("R leaves the card typed into as it was, Yours with its switch to the original, and writes the others, so the story keeps its number of cards");
+  const cardNames = () => page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => c.getAttribute("aria-label")).join());
+  await press("e");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Headline");
+  await page.keyboard.press("End");
+  await page.keyboard.type(" mine");
+  await page.keyboard.press("Escape");
+  await settled();
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
+  expect((await cardNames()) === "Yours,Draft 2", `before R the cards are ${await cardNames()}`);
+  await press("r");
+  await until(() => [...document.querySelectorAll(".pane .card .headline")].some((h) => h.textContent.startsWith("Shorter: ")));
+  expect((await cardNames()) === "Yours,Draft 2", `after R the cards are ${await cardNames()}, want your card first and one new draft`);
+  await until((h) => document.querySelector(".pane .card.on .headline")?.textContent === h, `${second} mine`);
+  await page.locator(".pane .card.on .swap", { hasText: "Original" }).click();
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Original");
+  await until((h) => document.querySelector(".pane .card.on .headline")?.textContent === h, second);
+  expect((await cardNames()) === "Original,Draft 2", `the original put back, the cards are ${await cardNames()}`);
+  await press("z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Yours");
+  await press("z");
+  await until(() => ![...document.querySelectorAll(".pane .card .headline")].some((h) => h.textContent.startsWith("Shorter: ")));
+  await press("z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
+  await briefIs(first);
+
   say("A story not in the brief is drafted with R too, and its sources are links over its cards");
   await tab("undecided");
   await page.locator(".today .row", { hasText: "Close call: wallet" }).click();

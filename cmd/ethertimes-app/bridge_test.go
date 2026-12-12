@@ -334,6 +334,13 @@ func bridgeService(t *testing.T) *EtherTimes {
 	finder := &discover.Finder{Store: s.store.data, Kinds: s.kinds, Client: &http.Client{Transport: nowhere{}}}
 	s.finding.finder = finder
 	s.collecting.ager = finder
+	// Two drafts a story, as many as the stand-in model writes, so a
+	// round asks once and a redraft beside Tim's card writes one.
+	if err := s.store.data.Update(func(d *istore.Data) error {
+		return d.SetSetting(stories.VariantsSetting, json.RawMessage("2"), time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC))
+	}); err != nil {
+		t.Fatal(err)
+	}
 	s.newReport()
 	return s
 }
