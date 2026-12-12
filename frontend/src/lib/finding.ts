@@ -75,11 +75,24 @@ export function findView(f: SourceFinding | null, now: Date = new Date()): FindV
       press: "find",
       busy: false,
       fraction: -1,
-      status: `Nothing new to ask ${when}`,
-      title: "Every story was asked where it started, and every site and team this month. Collect brings new stories to ask",
+      status: `Nothing new to ask ${when}${firstHand(last)}`,
+      title: firstHandTitle(last) + "Every story was asked where it started, and every site and team this month. Collect brings new stories to ask",
     };
   }
-  return { button: "Find sources", press: "find", busy: false, fraction: -1, status: `${found(last.suggested)} ${when}${cost}`, title: why + findTitle };
+  return { button: "Find sources", press: "find", busy: false, fraction: -1, status: `${found(last.suggested)} ${when}${cost}${firstHand(last)}`, title: why + firstHandTitle(last) + findTitle };
+}
+
+// How many of the stories whose start their posts show started at a
+// source the app read itself, the share of news it reads first-hand,
+// which says whether finding sources works, see the record of 12
+// December 2026, an engine for primary sources. The title says what
+// is counted.
+function firstHand(last: { traced?: number; yours?: number }): string {
+  return last.traced ? `. ${last.yours ?? 0} of ${last.traced} stories started at your sources` : "";
+}
+function firstHandTitle(last: { traced?: number; yours?: number }): string {
+  if (!last.traced) return "";
+  return `Of the ${last.traced} stories you chose in the last 30 days whose posts point at where they started, the app read that start itself in ${last.yours ?? 0}. Stories whose posts point nowhere are not counted. `;
 }
 
 function fraction(f: SourceFinding): number {

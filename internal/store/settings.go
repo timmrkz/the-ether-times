@@ -50,7 +50,11 @@ const (
 )
 
 // DefaultEditorialBrief is the editorial brief until Tim writes their own.
-const DefaultEditorialBrief = `The Ether Times is a daily email brief on Ethereum for people who build on it, research it or invest in it. It covers what changed in the protocol, in layer 2s, in DeFi and apps, in security and in governance, and the dates that matter next. It leaves out prices, trading and hype.`
+// It explains the world in plain words to curious people who do not
+// follow Ethereum every day, as Tim chose on 12 December 2026. The judge,
+// the simulations and the drafting all read it, so one line reaches all
+// three.
+const DefaultEditorialBrief = `The Ether Times is a daily email that explains what happened on Ethereum in the past 24 hours, in plain words, for curious people who do not follow it every day. It covers what changed in the protocol, in layer 2s, in DeFi and apps, in security and in governance, and the dates that matter next. It picks the news that changes something for people who hold, use or build on Ethereum, and leaves out prices, trading, hype and insider talk that changes nothing yet.`
 
 // DefaultLenses are the simulated editors until Tim edits them, one a
 // line, from the spec's Simulations. The one named Tim reads his own
@@ -105,7 +109,7 @@ var Defaults = []Default{
 	{Temperature, "0.8", "How freely the simulated editors pick, from 0 for always the same to 2", GroupSimulations},
 	{Lenses, mustJSON(DefaultLenses), "The simulated editors, one a line: a name, a colon and what they care about. They pick in turn", GroupSimulations},
 	{"draft_variants", "4", "How many drafts the language model writes for each picked story", GroupSimulations},
-	{EditorialBrief, mustJSON(DefaultEditorialBrief), "What the newsletter covers and for whom. The language model reads it when it judges a story", GroupEditor},
+	{EditorialBrief, mustJSON(DefaultEditorialBrief), "What the newsletter covers and for whom. The language model reads it when it judges, picks and drafts a story", GroupEditor},
 	{HouseStyle, mustJSON(DefaultHouseStyle), "How a blurb is written: its tone and its rules, not its length, which is Blurb words. The language model reads it with the last blurbs you published", GroupEditor},
 	{"subject", mustJSON(DefaultSubject), "The subject line of the newsletter, what a reader sees in the inbox. {headline} is the first story's headline, {number} the brief's number, {day}, {weekday} and {date} the day it goes out and {minutes} its reading time. The subject field on Preview changes it for one brief", GroupBrief},
 	{"masthead", mustJSON(DefaultMasthead), "The heading at the top of the newsletter. {weekday} is the day it goes out. The sender already names the newsletter. Empty for none", GroupBrief},
