@@ -188,7 +188,11 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 	if err != nil {
 		return res, err
 	}
-	in := f.read()
+	sent, err := f.Store.Sent()
+	if err != nil {
+		return res, err
+	}
+	in := f.read(sent)
 	have, looked := in.have, in.looked
 	found := Candidates(f.Kinds, have, briefs, now)
 	probed := map[string]time.Time{}
@@ -297,13 +301,15 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 type held struct {
 	have     []store.Source
 	looked   map[string]time.Time
+	sent     []time.Time
 	searches []store.Search
 	leave    []string
 }
 
-// read is what the store holds for a run, see held.
-func (f *Finder) read() held {
-	var in held
+// read is what the store holds for a run, see held, with the briefs
+// that went out, sent, see store.Store.Sent.
+func (f *Finder) read(sent []time.Time) held {
+	in := held{sent: sent}
 	f.Store.Read(func(d *store.Data) {
 		for _, s := range d.Sources {
 			in.have = append(in.have, *s)
@@ -333,8 +339,8 @@ func (f *Finder) plan(briefs []store.Brief, in held, now time.Time) (Traced, []a
 	stories := kept(briefs, now)
 	traced := kinds{f.Kinds}.trace(stories, in.have, in.leave)
 	ask := toAsk(stories, in.looked, traced.ids, paused)
-	ask = append(ask, yoursAsk(in.searches, in.looked, now, MaxOrigins-len(ask))...)
-	ask = append(ask, f.likeAsk(in.have, in.looked, paused, now, MaxOrigins-len(ask))...)
+	ask = append(ask, yoursAsk(in.searches, in.looked, in.sent, now, MaxOrigins-len(ask))...)
+	ask = append(ask, f.likeAsk(in.have, in.looked, in.sent, paused, now, MaxOrigins-len(ask))...)
 	return traced, ask
 }
 
@@ -346,7 +352,11 @@ func (f *Finder) Next() ([]store.Search, error) {
 	if err != nil {
 		return nil, err
 	}
-	_, ask := f.plan(briefs, f.read(), now)
+	sent, err := f.Store.Sent()
+	if err != nil {
+		return nil, err
+	}
+	_, ask := f.plan(briefs, f.read(sent), now)
 	out := make([]store.Search, 0, len(ask))
 	for _, a := range ask {
 		out = append(out, a.search())

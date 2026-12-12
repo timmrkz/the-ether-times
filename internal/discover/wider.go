@@ -15,12 +15,12 @@ const MaxLike = 3
 
 // likeAsk is the wider search, as the user chose on 12 December 2026:
 // the room a run has left of MaxOrigins after the stories goes to asking
-// Exa for sites like the free sources the app reads, one search each, those
-// not asked in the last Accepted first, in the order they were added. A
-// source asked is noted like a story, so it takes its turn again a month
-// later, see forget, but one the user paused on Searches. Each asks for
+// Exa for sites like the free sources the app reads, one search each, in
+// the order they were added, but one the user paused on Searches. A
+// source asked is noted like a story, and takes its turn again once
+// store.ProbationBriefs briefs went out since, see again. Each asks for
 // the pages of the last Pushed, so what it finds is still being written.
-func (f *Finder) likeAsk(have []store.Source, looked map[string]time.Time, paused map[string]bool, now time.Time, room int) []asking {
+func (f *Finder) likeAsk(have []store.Source, looked map[string]time.Time, sent []time.Time, paused map[string]bool, now time.Time, room int) []asking {
 	var out []asking
 	for _, s := range have {
 		if len(out) >= room {
@@ -36,7 +36,7 @@ func (f *Finder) likeAsk(have []store.Source, looked map[string]time.Time, pause
 			continue
 		}
 		key := "like " + keyOf(s.Kind, s.Address)
-		if _, ok := looked[originKey(key)]; ok || paused[key] {
+		if !again(looked, sent, key) || paused[key] {
 			continue
 		}
 		title := f.Kinds.Title(s)
@@ -46,11 +46,19 @@ func (f *Finder) likeAsk(have []store.Source, looked map[string]time.Time, pause
 	return out
 }
 
+// again says whether a search that is asked more than once, a wider
+// search or one of the user's, is due: never asked, or asked before the
+// last store.ProbationBriefs briefs went out. Every wait in the app counts
+// in briefs, as the user asked on 12 December 2026, never in days.
+func again(looked map[string]time.Time, sent []time.Time, key string) bool {
+	at, ok := looked[originKey(key)]
+	return !ok || store.SentSince(sent, at) >= store.ProbationBriefs
+}
+
 // yoursAsk is the searches the user added on Searches, in the order they
-// were added, those not paused and not asked in the last Accepted, at
-// most room. Each takes its turn again a month later, like a wider
-// search, and asks for the pages of the last Pushed.
-func yoursAsk(searches []store.Search, looked map[string]time.Time, now time.Time, room int) []asking {
+// were added, those not paused and due, see again, at most room. Each
+// asks for the pages of the last Pushed.
+func yoursAsk(searches []store.Search, looked map[string]time.Time, sent []time.Time, now time.Time, room int) []asking {
 	var out []asking
 	for _, s := range searches {
 		if len(out) >= room {
@@ -59,7 +67,7 @@ func yoursAsk(searches []store.Search, looked map[string]time.Time, now time.Tim
 		if s.Way != store.SearchYours || s.Paused || s.Removed {
 			continue
 		}
-		if _, ok := looked[originKey(s.Key)]; ok {
+		if !again(looked, sent, s.Key) {
 			continue
 		}
 		out = append(out, asking{story: s.Key, words: s.Words, way: store.SearchYours,

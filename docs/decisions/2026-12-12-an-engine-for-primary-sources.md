@@ -181,7 +181,11 @@ What the next run asks is worked out by the same plan the run uses,
 `Finder.Next`, so the tab's order cannot drift from the run's. The
 user's own searches take the room after the stories and before the
 sites like those read: what they asked for comes before what the app
-guessed. Each is asked again a month later, like a wider search.
+guessed. A search of the user's and a wider one are asked again once
+20 briefs went out since, `again`, never by the days gone, since every
+wait in the app counts in briefs, as the user asked. The wider search
+waited a month before. Looked keeps when they were asked, however long
+ago, so the briefs decide.
 
 Only the user's own searches are removed. The runs made the others,
 and Pause is what leaves one out, a story the next run would ask

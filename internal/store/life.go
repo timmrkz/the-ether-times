@@ -86,6 +86,10 @@ func lastOf(sent []time.Time, n int) time.Time {
 	return sent[len(sent)-n-1]
 }
 
+// SentSince is how many briefs of sent ended their window after t, the
+// count a wait in briefs is measured in, see ProbationBriefs.
+func SentSince(sent []time.Time, t time.Time) int { return after(sent, t) }
+
 // after counts the briefs of sent that ended their window after t.
 func after(sent []time.Time, t time.Time) int {
 	i, _ := slices.BinarySearchFunc(sent, t, func(a, b time.Time) int {

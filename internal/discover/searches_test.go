@@ -229,3 +229,29 @@ func BenchmarkNext(b *testing.B) {
 		}
 	}
 }
+
+// A search asked more than once, one of the user's or a wider one, takes
+// its turn again once 20 briefs went out since it was asked, never by
+// the days gone, and forget keeps when it was asked however long ago.
+func TestASearchAskedAgainWaitsTwentyBriefs(t *testing.T) {
+	asked := now.Add(-90 * 24 * time.Hour)
+	looked := map[string]time.Time{originKey("yours 1"): asked, originKey("like feed x"): asked}
+	forget(looked, now)
+	if len(looked) != 2 {
+		t.Fatalf("forget took %v, want both kept", looked)
+	}
+	var sent []time.Time
+	for i := range store.ProbationBriefs {
+		sent = append(sent, asked.Add(time.Duration(i+1)*time.Hour))
+	}
+	mine := []store.Search{{Key: "yours 1", Words: "w", Way: store.SearchYours}}
+	if got := yoursAsk(mine, looked, sent[:store.ProbationBriefs-1], now, 1); len(got) != 0 {
+		t.Errorf("asked again after %d briefs", store.ProbationBriefs-1)
+	}
+	if got := yoursAsk(mine, looked, sent, now, 1); len(got) != 1 {
+		t.Errorf("not asked again after %d briefs", store.ProbationBriefs)
+	}
+	if !again(looked, sent, "like feed x") || again(looked, sent[:1], "like feed x") || !again(looked, nil, "never asked") {
+		t.Error("a wider search waits the same 20 briefs")
+	}
+}

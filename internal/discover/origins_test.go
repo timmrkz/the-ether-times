@@ -108,7 +108,7 @@ func started(t *testing.T, e *exaStandIn, budget string) (*Finder, *store.Store,
 		if d.Looked == nil {
 			d.Looked = map[string]time.Time{}
 		}
-		for _, a := range f.likeAsk(have, nil, nil, now, len(have)) {
+		for _, a := range f.likeAsk(have, nil, nil, nil, now, len(have)) {
 			d.Looked[originKey(a.story)] = now
 		}
 		// The fixture's first story, one post with one link, was asked
@@ -125,7 +125,7 @@ func started(t *testing.T, e *exaStandIn, budget string) (*Finder, *store.Store,
 // A run that has room left after the stories asks Exa for sites like
 // the free sources the app reads, one search each, and suggests up to
 // MaxLike sites of each answer that the app does not read, said as like
-// the source. A source asked takes its turn again a month later, and an
+// the source. A source asked takes its turn again 20 briefs later, and an
 // X account, a paid kind, is never asked about.
 func TestTheRoomLeftGoesToSitesLikeThoseRead(t *testing.T) {
 	t.Parallel()
@@ -168,7 +168,7 @@ func TestTheRoomLeftGoesToSitesLikeThoseRead(t *testing.T) {
 	if res.End == nil || res.End.Nothing {
 		t.Errorf("the run ended %+v, want it had something to ask", res.End)
 	}
-	// Asked once a month: the next run asks nothing again.
+	// Asked once in 20 briefs: the next run asks nothing again.
 	e.asked = nil
 	if _, err := f.Find(context.Background(), nil); err != nil {
 		t.Fatal(err)
