@@ -2,6 +2,7 @@ package review
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -191,6 +192,134 @@ func TestYourWordsTakeTheCardTheyWereTypedInto(t *testing.T) {
 	}
 	if c = cards(); len(c) != 2 || c[1].N != 1 || c[1].Edited || !c[1].Picked {
 		t.Errorf("undone, cards %+v, want the two drafts and no words of his", c)
+	}
+}
+
+// Tim's card stays where it stood through a redraft, with his words and
+// the switch to the model's Original, and the new round fills the other
+// places: three cards of three, never four, as he asked on 12 December
+// 2026. A card of the new round typed into later keeps the count too.
+// Z takes it all back to his card in the first round.
+func TestYourCardStaysThroughARedraft(t *testing.T) {
+	t.Parallel()
+	s := picked("a", "protocol")
+	s.Drafts = []store.Draft{
+		{Headline: "One", Blurb: "The first draft of the first round."},
+		{Headline: "Two", Blurb: "The second draft of the first round."},
+		{Headline: "Three", Blurb: "The third draft of the first round."},
+		// A redraft carries the draft under Tim's card into its round, at
+		// its place, see stories.Redraft.
+		{Headline: "Four", Blurb: "The first draft of a redraft.", Round: 1, Asked: "simpler"},
+		{Headline: "Two", Blurb: "The second draft of the first round.", Round: 1, Asked: "simpler", Kept: true},
+		{Headline: "Five", Blurb: "The second draft of a redraft.", Round: 1, Asked: "simpler"},
+	}
+	r, brief := briefOf(t, s)
+	cards := func() string {
+		t.Helper()
+		st, err := r.Story(brief, "a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, c := range st.Cards {
+			w := fmt.Sprintf("%d:%d:%s", c.N, c.At, c.Headline)
+			if c.Edited {
+				w += " edited"
+			}
+			if c.Picked {
+				w += " picked"
+			}
+			out = append(out, w)
+		}
+		return strings.Join(out, ", ")
+	}
+	edit := func(words string) {
+		t.Helper()
+		if err := r.Edit(brief, "a", words, "As I typed it."); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.EditDone(brief, "a"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.Pick(brief, "a", 1); err != nil {
+		t.Fatal(err)
+	}
+	edit("Mine")
+	if err := r.Redrafted(brief, "a", 1, "simpler"); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := cards(), "3:3:Four, -1:4:Mine edited picked, 5:5:Five"; got != want {
+		t.Fatalf("after the redraft, cards %s, want %s", got, want)
+	}
+	if chosen(t, r, brief, "a") != "Mine" {
+		t.Errorf("the redraft put the model's words in place of his")
+	}
+	// The switch puts the model's Original in, on the same card.
+	if err := r.Pick(brief, "a", 4); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := cards(), "3:3:Four, 4:4:Two edited picked, 5:5:Five"; got != want {
+		t.Errorf("switched to the original, cards %s, want %s", got, want)
+	}
+	// Typed into a card of the new round, his words move there and the
+	// story still has three cards.
+	if err := r.Pick(brief, "a", 5); err != nil {
+		t.Fatal(err)
+	}
+	edit("Again")
+	if got, want := cards(), "3:3:Four, 4:4:Two, -1:5:Again edited picked"; got != want {
+		t.Errorf("typed into a new card, cards %s, want %s", got, want)
+	}
+	for range 4 {
+		if ok, err := r.Undo(brief); !ok || err != nil {
+			t.Fatalf("undo %v %v", ok, err)
+		}
+	}
+	if got, want := cards(), "0:0:One, -1:1:Mine edited picked, 2:2:Three"; got != want {
+		t.Errorf("the redraft undone, cards %s, want %s", got, want)
+	}
+	if ok, err := r.Redo(brief); !ok || err != nil {
+		t.Fatalf("redo %v %v", ok, err)
+	}
+	if got, want := cards(), "3:3:Four, -1:4:Mine edited picked, 5:5:Five"; got != want {
+		t.Errorf("the redraft redone, cards %s, want %s", got, want)
+	}
+}
+
+// A redraft while Tim's card shows the model's Original keeps that card
+// the one picked: the one he chose stays as it is.
+func TestARedraftKeepsTheOriginalPicked(t *testing.T) {
+	t.Parallel()
+	s := picked("a", "protocol")
+	s.Drafts = []store.Draft{
+		{Headline: "One", Blurb: "The first draft of the first round."},
+		{Headline: "Two", Blurb: "The second draft of the first round."},
+		{Headline: "Three", Blurb: "The first draft of a redraft.", Round: 1},
+		{Headline: "Two", Blurb: "The second draft of the first round.", Round: 1, Kept: true},
+	}
+	r, brief := briefOf(t, s)
+	if err := r.Pick(brief, "a", 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Edit(brief, "a", "Mine", "As I typed it."); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.EditDone(brief, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Pick(brief, "a", 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Redrafted(brief, "a", 1, ""); err != nil {
+		t.Fatal(err)
+	}
+	st, err := r.Story(brief, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := st.Cards; len(c) != 2 || c[0].Picked || c[1].N != 3 || !c[1].Edited || !c[1].Picked {
+		t.Errorf("cards %+v, want the new draft, then the Original under his card, picked", c)
 	}
 }
 

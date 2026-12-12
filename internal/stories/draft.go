@@ -168,6 +168,10 @@ func Blurbs(briefs []store.Brief) string {
 // before and what Tim asked.
 func DraftAsk(s store.Story, brief, style, blurbs string, n, words int, today time.Time, items map[string]store.Item, names map[int64]Source, asked string) Ask {
 	system := strings.TrimSpace(brief) + "\n\nThe house style: " + strings.TrimSpace(style) + "\n\n" + draftFormat(n, words)
+	asked = oneLine(asked)
+	if asked != "" {
+		system += "\n\n" + noteRule
+	}
 	var user strings.Builder
 	if blurbs != "" {
 		user.WriteString(blurbs + "\n")
@@ -177,7 +181,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, n, words int, today ti
 		user.WriteString("It runs in the section " + name + ".\n\n")
 	}
 	user.WriteString("The story's items:\n\n" + storyText(s, items, names))
-	if asked = oneLine(asked); asked != "" {
+	if asked != "" {
 		user.WriteString("\nThe drafts so far:\n")
 		for _, i := range s.Shown() {
 			d := s.Drafts[i]
@@ -185,11 +189,27 @@ func DraftAsk(s store.Story, brief, style, blurbs string, n, words int, today ti
 		}
 		if s.HandEdit != nil {
 			fmt.Fprintf(&user, "- Tim's own: %s: %s\n", cut(s.HandEdit.Headline, headlineMost), cut(s.HandEdit.Blurb, blurbsShown))
+			// His card stays, and what he changed is the clearest word
+			// of what he wants, as he asked on 12 December 2026.
+			user.WriteString("\nTim rewrote a draft himself, the one marked Tim's own, and keeps it. It shows what he wants. Write the new drafts the way he wrote his, each its own way, never his words again.\n")
 		}
-		user.WriteString("\nTim asks for new drafts: " + cut(asked, 400) + "\n")
+		user.WriteString("\nTim asks for new drafts: " + cut(asked, noteMost) + "\n")
 	}
 	return Ask{System: system, User: user.String(), Schema: draftSchema(n, words), MaxTokens: draftTokens(n, words)}
 }
+
+// noteMost is how much of Tim's note a redraft reads, in letters: a page
+// he pasted in whole, about a thousand tokens. It was 400, so a note of
+// pasted pages reached the model as its first lines, and the drafts
+// stayed off the point he asked for, report of 12 December 2026, 19:34.
+const noteMost = 4000
+
+// noteRule is what the system turn of a redraft says of Tim's note, so
+// the model takes it as the editor's word, not as one more line of the
+// story's text: it comes before the house style and the drafts so far,
+// and what it tells is as good a fact as the items.
+const noteRule = "Tim is the editor. His note, after \"Tim asks for new drafts\", comes first: do what it asks, before the house style and the drafts so far, and write about what it points to. " +
+	"Facts in his note are as good as the items' facts. The length and the JSON stay as the format says."
 
 // draftTokens is the most tokens a drafting of n drafts of words words
 // may write: two tokens a word of the longest blurb the band lets
@@ -207,11 +227,12 @@ func wordsIn(s string) int { return len(strings.Fields(s)) }
 // ParseDrafts reads a drafting's answer. A draft that breaks the rules,
 // a headline of more than a few words or a blurb outside the Band of
 // words, Settings' Blurb words, is left out, and an answer with none
-// left does not fit. off is how many words each blurb left out for its
-// length had, so an ask again can tell the model by how much it missed.
+// left does not fit. near is the drafts left out for their length
+// alone, so an ask again can tell the model by how much it missed, and
+// a round still short at the end can stand the closest in, see round.
 // Headlines and blurbs come back on one line. They are untrusted text
 // and stay text.
-func ParseDrafts(answer string, words int) (drafts []store.Draft, off []int, err error) {
+func ParseDrafts(answer string, words int) (drafts, near []store.Draft, err error) {
 	var raw struct {
 		Drafts *[]struct {
 			Headline *string `json:"headline"`
@@ -238,19 +259,19 @@ func ParseDrafts(answer string, words int) (drafts []store.Draft, off []int, err
 			broke = "a headline is too long"
 		case utf8.RuneCountInString(b) < blurbLeast || utf8.RuneCountInString(*d.Blurb) >= blurbMost(words):
 			broke = "a blurb is too short or was cut off"
-		case n < least || n > most:
-			broke = fmt.Sprintf("a blurb has %d words, not %d to %d", n, least, most)
-			off = append(off, n)
 		case hyped(h + " " + b):
 			broke = "a draft has a word of hype"
+		case n < least || n > most:
+			broke = fmt.Sprintf("a blurb has %d words, not %d to %d", n, least, most)
+			near = append(near, store.Draft{Headline: h, Blurb: b})
 		default:
 			drafts = append(drafts, store.Draft{Headline: h, Blurb: b})
 		}
 	}
 	if len(drafts) == 0 {
-		return nil, off, errors.New(broke)
+		return nil, near, errors.New(broke)
 	}
-	return drafts, off, nil
+	return drafts, near, nil
 }
 
 // draft writes the first round of every story in the brief that has
@@ -276,7 +297,7 @@ func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, 
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			drafts, err := e.round(ctx, set, r, func(n int) Ask {
+			drafts, err := e.round(ctx, set, set.variants, r, func(n int) Ask {
 				return DraftAsk(s, set.brief, set.style, in.blurbs, n, set.words, in.today, in.items, in.names, "")
 			})
 			switch {
@@ -358,7 +379,12 @@ var ErrNoModel = errors.New("there is no language model to draft with. Choose on
 // Redraft writes a new round of drafts of the story id of the brief, as
 // Tim asked with asked, and gives the round. It shows nothing by itself:
 // review.Redrafted makes the round the one shown, as Tim's act, which Z
-// takes back.
+// takes back. The card Tim typed his own wording into is not written
+// again: the round carries the model's draft under it, at its place,
+// and the model writes the others, so the round has as many drafts as
+// Settings asks and his card moves onto it, see review.Redrafted, as he
+// asked on 12 December 2026, when a redraft after his edit gave five
+// cards of four.
 func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, error) {
 	if e.Model == nil {
 		return 0, ErrNoModel
@@ -384,11 +410,26 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, err
 	if strings.TrimSpace(asked) == "" {
 		asked = "other words"
 	}
-	drafts, err := e.round(ctx, set, &Result{}, func(n int) Ask {
+	want, at := set.variants, -1
+	var under store.Draft
+	if s.HandEdit != nil && s.EditOf != nil && *s.EditOf >= 0 && *s.EditOf < len(s.Drafts) {
+		under = s.Drafts[*s.EditOf]
+		at = 0
+		for _, d := range s.Drafts[:*s.EditOf] {
+			if d.Round == under.Round {
+				at++
+			}
+		}
+		want = max(want-1, 1)
+	}
+	drafts, err := e.round(ctx, set, want, &Result{}, func(n int) Ask {
 		return DraftAsk(*s, set.brief, set.style, in.blurbs, n, set.words, in.today, in.items, in.names, asked)
 	})
 	if err != nil {
 		return 0, err
+	}
+	if at >= 0 {
+		drafts = slices.Insert(drafts, min(at, len(drafts)), store.Draft{Headline: under.Headline, Blurb: under.Blurb, Kept: true})
 	}
 	return e.addRound(id, story, drafts, oneLine(asked), false)
 }
@@ -423,29 +464,57 @@ func missed(off []int, words int) string {
 // times again for the drafts the rules left out.
 const draftAsks = 4
 
-// round asks the model for as many drafts as Settings asks, and asks
-// again for those the rules left out, a blurb off its length, a headline
-// too long or a word of hype, so a round has as many cards as Settings
-// says. Draft once gave two cards of four, report of 11 December 2026,
-// 17:14. Each ask again names the drafts the round has, so the model
-// writes others, and the word counts of the blurbs it left out, so the
-// model writes to the length it missed. It asks at most draftAsks
-// times, as often as it did when an answer could fail twice before the
-// two asks again, and a round still short is kept as it is. A draft
+// nearBand is how far a blurb that stands in for a missing draft may be
+// from its words, in percent: twice the band, 40 to 60 words of 50, so
+// a blurb of half the words never does.
+const nearBand = 2 * blurbBand
+
+// closest is the drafts of near nearest words in length, the nearest
+// first, at most n, none more than nearBand off and none a repeat of
+// one of has.
+func closest(near, has []store.Draft, words, n int) []store.Draft {
+	off := func(d store.Draft) int { return abs(wordsIn(d.Blurb) - words) }
+	most := max((words*nearBand+50)/100, 1)
+	var out []store.Draft
+	for _, d := range near {
+		if off(d) <= most && !slices.Contains(has, d) && !slices.Contains(out, d) {
+			out = append(out, d)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b store.Draft) int { return off(a) - off(b) })
+	return out[:min(len(out), n)]
+}
+
+func abs(n int) int { return max(n, -n) }
+
+// round asks the model for want drafts, as many as Settings asks or one
+// fewer beside Tim's own card, and asks again for those the rules left
+// out, a blurb off its length, a headline too long or a word of hype, so
+// a round has as many cards as Settings says. Draft once gave two cards
+// of four, report of 11 December 2026, 17:14. Each ask again names the
+// drafts the round has, so the model writes others, and the word counts
+// of the blurbs it left out, so the model writes to the length it
+// missed. It asks at most draftAsks times, and a round still short then
+// takes the blurbs closest to the words in the places left, none more
+// than nearBand off, as Tim chose on 12 December 2026, when stories
+// showed two or three cards of four. Only a model whose blurbs all miss
+// by more than that, or break another rule, still leaves a place
+// empty. A draft
 // that repeats one the round has is left out. A round with no draft at
 // all does not fit, and the story is drafted at the next run or Draft.
 // r counts the asks and the blurbs left out for their words.
-func (e *Editor) round(ctx context.Context, set settings, r *Result, ask func(n int) Ask) ([]store.Draft, error) {
+func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, ask func(n int) Ask) ([]store.Draft, error) {
 	var (
 		drafts []store.Draft
+		near   []store.Draft
 		off    []int
 		last   error
 	)
 	for range draftAsks {
-		if len(drafts) >= set.variants {
+		if len(drafts) >= want {
 			break
 		}
-		a := ask(set.variants - len(drafts))
+		a := ask(want - len(drafts))
 		if len(drafts) > 0 {
 			a.User += kept(drafts)
 		}
@@ -460,8 +529,12 @@ func (e *Editor) round(ctx context.Context, set settings, r *Result, ask func(n 
 		if short != nil || err == nil {
 			// An answer that could not be read says nothing of the
 			// words, and the next ask still names what the last missed.
-			off = short
+			off = off[:0]
+			for _, d := range short {
+				off = append(off, wordsIn(d.Blurb))
+			}
 		}
+		near = append(near, short...)
 		r.DraftAsks++
 		r.OffWords += len(short)
 		if err != nil {
@@ -474,8 +547,11 @@ func (e *Editor) round(ctx context.Context, set settings, r *Result, ask func(n 
 			}
 		}
 	}
+	if len(drafts) < want {
+		drafts = append(drafts, closest(near, drafts, set.words, want-len(drafts))...)
+	}
 	if len(drafts) == 0 {
 		return nil, fmt.Errorf("%w: %w", ErrNoFit, last)
 	}
-	return drafts[:min(len(drafts), set.variants)], nil
+	return drafts[:min(len(drafts), want)], nil
 }

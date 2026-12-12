@@ -76,24 +76,44 @@ func (r *Review) Next(brief, id string) error {
 // asked, and picks its first draft: his act, which Z takes back to the
 // round and the draft before. It goes in unless his own wording is in:
 // that stays in the brief until he picks a draft, so a redraft never
-// puts the model's words in place of his.
+// puts the model's words in place of his. His card stays as it was, as
+// he asked on 12 December 2026: the round carries the draft he typed
+// into at its place, see stories.Redraft, and his wording moves onto
+// it, picked if it was, with its switch to the Original.
 func (r *Review) Redrafted(brief, id string, round int, asked string) error {
 	// The line says what Tim asked, so the log keeps the instruction with
 	// the redraft, see the spec's Redraft.
 	return r.act(brief, id, ptr(store.ActRedraft), func(b *store.Brief, s *store.Story) (mark, mark, error) {
-		first := -1
+		first, kept := -1, -1
 		for i, d := range s.Drafts {
-			if d.Round == round {
+			if d.Round != round {
+				continue
+			}
+			if first < 0 {
 				first = i
-				break
+			}
+			if d.Kept && s.HandEdit != nil && s.EditOf != nil {
+				kept = i
 			}
 		}
 		if first < 0 {
 			return mark{}, mark{}, fmt.Errorf("the story has no round %d of drafts", round)
 		}
 		before := mark{Round: ptr(s.Round), Picked: ptr(s.Picked), Mine: ptr(s.Mine)}
-		s.Round, s.Picked = round, first
-		return before, mark{Round: ptr(s.Round), Picked: ptr(s.Picked), Mine: ptr(s.Mine)}, nil
+		picked := first
+		if kept >= 0 {
+			before.Edit = &editMark{D: s.HandEdit, Of: s.EditOf}
+			if !s.Mine && s.Picked == *s.EditOf {
+				picked = kept
+			}
+			s.EditOf = ptr(kept)
+		}
+		s.Round, s.Picked = round, picked
+		after := mark{Round: ptr(s.Round), Picked: ptr(s.Picked), Mine: ptr(s.Mine)}
+		if kept >= 0 {
+			after.Edit = &editMark{D: s.HandEdit, Of: s.EditOf}
+		}
+		return before, after, nil
 	}, strings.TrimSpace(asked))
 }
 

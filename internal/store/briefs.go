@@ -72,6 +72,10 @@ type Draft struct {
 	// first.
 	Round int    `json:"round,omitempty"`
 	Asked string `json:"asked,omitempty"`
+	// Kept is the draft under Tim's own card, carried into a redraft's
+	// round from the round he typed into, so his card keeps its place.
+	// The model did not write it again.
+	Kept bool `json:"kept,omitempty"`
 }
 
 // Story is the items about the same news, with what the model and Tim
