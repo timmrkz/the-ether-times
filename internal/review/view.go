@@ -195,7 +195,7 @@ func rowOf(b *store.Brief, s store.Story, sims int, names map[int64]string) Row 
 	row := Row{ID: s.ID, Headline: s.Headline, Section: stories.SectionName(s.Section), Sources: len(from), Group: group(s),
 		Update: s.Update, Covered: s.Covered && !s.Update, Status: status(s, sims),
 		Accepted: s.State == store.StateAccept, Rejected: s.State == store.StateReject}
-	if d, ok := s.Chosen(); ok {
+	if d, ok := s.Wording(); ok {
 		row.Headline, row.Seconds, row.Drafted = d.Headline, thebrief.Seconds(d), true
 		find = append(find, d.Headline, d.Blurb)
 	}
