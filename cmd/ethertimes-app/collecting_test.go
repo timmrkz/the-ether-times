@@ -431,6 +431,8 @@ func TestEveryStageCollectTellsIsOneTheInterfaceNames(t *testing.T) {
 
 // stageConstants is every string constant named Stage something in the
 // Go files of dirs that are not tests, by its name.
+//
+// On the real disk: what is read is the app's own source.
 func stageConstants(t *testing.T, dirs ...string) map[string]string {
 	t.Helper()
 	out := map[string]string{}
