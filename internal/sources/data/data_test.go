@@ -54,7 +54,7 @@ type apis struct {
 
 const etag = `"recorded"`
 
-func serve(t *testing.T) *apis {
+func serve(t testing.TB) *apis {
 	t.Helper()
 	a := &apis{}
 	a.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -247,5 +247,21 @@ func TestEveryParserReadsItsAnswerAndRefusesOthers(t *testing.T) {
 	}
 	if _, err := parseLlamaTVL([]byte(`[]`)); !errors.Is(err, errNoSeries) {
 		t.Errorf("empty answer: %v", err)
+	}
+}
+
+// BenchmarkReadEverySeries times what a collection adds for the series,
+// all of them read once from the recorded answers through a local
+// server: the parsing and the rules, not the network.
+func BenchmarkReadEverySeries(b *testing.B) {
+	a := serve(b)
+	r := a.reader()
+	for b.Loop() {
+		for _, s := range known {
+			src := store.Source{Kind: store.KindData, Address: s.Address}
+			if _, err := r.Read(context.Background(), sources.Request{Source: src, Since: since}); err != nil {
+				b.Fatal(err)
+			}
+		}
 	}
 }
