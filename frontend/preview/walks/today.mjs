@@ -194,7 +194,10 @@ try {
   await openIs(first[1]);
   await tab("left out");
   await until((h) => document.querySelector(".today .rows .row .headline")?.textContent === h, first[0]);
-  await until(() => document.querySelector(".today .rows .row .meta")?.textContent === "Rejected by you");
+  expect(
+    await page.evaluate(() => [...document.querySelectorAll(".today .rows .row .words")].every((w) => w.children.length === 1)),
+    "a row says more than its headline",
+  );
   await tab("brief");
   await press("z");
   await countIs("brief", 3);

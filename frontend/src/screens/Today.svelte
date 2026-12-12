@@ -27,7 +27,7 @@
   import { asleep, keysElsewhere } from "../lib/keys";
   import { keymap, saysKey } from "../lib/keymap.svelte";
   import { isHeld } from "../lib/shortcuts";
-  import { counts, dragged, drafting, dropAct, dropBefore, LEAST, meta, MOST, rowOf, snapShare, STEP, stepTo, TABS, todayKey, walked, type Group } from "../lib/today";
+  import { counts, dragged, drafting, dropAct, dropBefore, LEAST, MOST, rowOf, snapShare, STEP, stepTo, TABS, todayKey, walked, type Group } from "../lib/today";
   import { today } from "../lib/today.svelte";
   import type { StoryRow } from "../lib/api";
 
@@ -389,7 +389,6 @@
                 </span>
                 <span class="words">
                   <span class="headline">{row.headline}</span>
-                  {#if meta(row)}<span class="meta">{meta(row)}</span>{/if}
                 </span>
                 {#if busy || today.tab === "brief"}
                   <!-- Done, a green disc with a tick: Tim decided it. A
@@ -530,9 +529,10 @@
   }
 
   /* A story: a grip to drag it by, the headline in the face of the
-     headlines, and under it Update or Rejected by you, and whether it is
-     done or being drafted. No number and no section, as Tim asked, 11
-     December 2026. */
+     headlines, and whether it is done or being drafted. Nothing under the
+     headline, so every row of every brief is as high as its headline:
+     no number and no section, as Tim asked, 11 December 2026, and no
+     Update or Rejected by you either, 12 December. */
   /* The stories stand on the app's one card, .card and .item in app.css,
      the rows of Settings and Report a Problem, as Speaker Trail draws a
      list: its height, its padding and the line between two rows. */
@@ -601,12 +601,6 @@
     font-size: var(--size-l);
     font-weight: 700;
     line-height: 21px;
-  }
-
-  .meta {
-    font-size: var(--size-s);
-    line-height: 16px;
-    color: var(--faint);
   }
 
   /* Done or not, on the right of a row of the brief, as the mockup draws

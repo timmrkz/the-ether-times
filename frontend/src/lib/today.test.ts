@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { StoryRow, Today } from "./api";
-import { actWords, after, counts, day, dragged, drafting, dropAct, dropBefore, found, groupOf, meta, snapShare, sourceNames, stepTo, todayKey, walked } from "./today";
+import { actWords, after, counts, day, dragged, drafting, dropAct, dropBefore, found, groupOf, snapShare, sourceNames, stepTo, todayKey, walked } from "./today";
 
 const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryRow => ({
   id,
@@ -182,11 +182,6 @@ describe("Today", () => {
     expect(snapShare(0.1)).toBe(0.3);
   });
 
-  test("says Update and Rejected by you under a headline, and never the section or the sources", () => {
-    expect(meta(row("a", "brief"))).toBe("");
-    expect(meta({ ...row("a", "brief"), sources: 1, update: true })).toBe("Update");
-    expect(meta({ ...row("a", "left out"), rejected: true, update: true })).toBe("Update · Rejected by you");
-  });
 });
 
 describe("Looking back", () => {

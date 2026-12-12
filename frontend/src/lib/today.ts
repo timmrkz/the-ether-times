@@ -154,16 +154,6 @@ export function snapShare(v: number): number {
   return Math.round(Math.max(LEAST, Math.min(MOST, stepped)) * 100) / 100;
 }
 
-// The line under a row's headline: Update when the story came back with
-// something new, and Rejected by you for one rejected by hand rather than
-// by the votes. No section, which Tim did not want, 11 December 2026.
-export function meta(r: StoryRow): string {
-  const parts = [];
-  if (r.update) parts.push("Update");
-  if (r.rejected) parts.push("Rejected by you");
-  return parts.join(" · ");
-}
-
 // What an act in a brief before is called in the story's Looking back.
 export function actWords(act: string): string {
   switch (act) {

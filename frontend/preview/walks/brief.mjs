@@ -85,6 +85,13 @@ try {
   expect(!!bar.date && Math.abs(bar.date.left + bar.date.width / 2 - bar.centre) <= 1, "the date is no button in the middle of its arrows");
   expect(!bar.icon, "the title bar still has an icon of a calendar");
   expect(!bar.meter, "the title bar still says the reading time");
+  const indent = () =>
+    page.evaluate(() => {
+      const r = document.querySelector(".today .rows .row");
+      return r ? r.querySelector(".headline").getBoundingClientRect().left - r.getBoundingClientRect().left : null;
+    });
+  const firstIndent = await indent();
+  expect(firstIndent !== null, "the brief shows no row");
 
   say("P shows the email in the pane, with the stories as they go out, the headlines linked, nothing over it but the subject, and its head says how long the brief takes to read");
   await page.locator(".today .list .bar").click({ position: { x: 4, y: 4 } });
@@ -311,6 +318,10 @@ try {
   await page.locator(".today .rows .row").first().click();
   await until(() => !!document.querySelector(".pane .headline"));
   expect(!(await page.evaluate(() => !!document.querySelector(".pane textarea"))), "the pane of an earlier story takes a note");
+  // The grip is hidden on a brief that is only read, never taken out:
+  // its headlines start where they did while it took work.
+  const earlierIndent = await indent();
+  expect(earlierIndent === firstIndent, `headlines start ${earlierIndent} px in on an earlier brief and ${firstIndent} px on the newest`);
   for (const k of [" ", "x", "a", "v", "z"]) await press(k);
   let keys = await acted(seen);
   expect(keys.length === 0, `keys acted on an earlier brief: ${keys.join(", ")}`);
