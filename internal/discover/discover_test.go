@@ -159,12 +159,13 @@ func suggested(st *store.Store) map[string]store.Source {
 // The spec's Done when of batch 4: "Accepted stories from fixtures
 // suggest the expected feed and account." Two stories of a brief that
 // went out link to a client's blog, one of them pulled in from Left out,
-// so its feed is found in the page's head. A post Exa found in one of
-// them suggests its author, a repository linked from one suggests its
-// releases, and an account a followed one named three times this week
-// is suggested. What was only named twice, linked from a story left out
-// of the brief, removed by hand, or read already, is not.
-func TestAcceptedStoriesSuggestTheExpectedFeedAndAccount(t *testing.T) {
+// so its feed is found in the page's head, and a repository linked from
+// one suggests its releases. What was linked from a story left out of
+// the brief, removed by hand, or read already, is not. Nor is an account
+// on X, since 12 December 2026: not the author of a post Exa found in a
+// story, nor one the followed accounts named three times this week. X
+// costs money to read and mostly retells news that started elsewhere.
+func TestAcceptedStoriesSuggestTheExpectedFeedAndRepository(t *testing.T) {
 	t.Parallel()
 	srv, _ := site(t)
 	st, _ := fixture(t, srv.URL)
@@ -177,9 +178,7 @@ func TestAcceptedStoriesSuggestTheExpectedFeedAndAccount(t *testing.T) {
 	got := suggested(st)
 	want := map[string]string{
 		"feed " + strings.ToLower(srv.URL) + "/feed.xml": "Linked from 2 stories in briefs",
-		"x @newvoice": "Posted in a story of the brief of 9 December",
-		"github https://github.com/newclient/node": "Linked from a story in a brief",
-		"x @talked": "Named 3 times this week by accounts you follow",
+		"github https://github.com/newclient/node":       "Linked from a story in a brief",
 	}
 	if len(got) != len(want) {
 		t.Errorf("suggested %d sources, want %d: %v", len(got), len(want), keys(got))
@@ -197,10 +196,10 @@ func TestAcceptedStoriesSuggestTheExpectedFeedAndAccount(t *testing.T) {
 			t.Errorf("%s: %+v, want suggested now, with an ID, and not read", key, s)
 		}
 	}
-	if res.Asked != 1 || res.Unread != 0 || len(res.Suggested) != 4 {
-		t.Errorf("result %+v, want one site asked and four suggested", res)
+	if res.Asked != 1 || res.Unread != 0 || len(res.Suggested) != 2 {
+		t.Errorf("result %+v, want one site asked and two suggested", res)
 	}
-	if len(told) == 0 || told[len(told)-1] != (Progress{Done: 1, Total: 1}) {
+	if len(told) == 0 || told[len(told)-1] != (Progress{Step: StepSites, Done: 1, Total: 1}) {
 		t.Errorf("told %v, want the one site asked", told)
 	}
 }
@@ -240,12 +239,12 @@ func TestARemovedSuggestionIsNotSuggestedAgain(t *testing.T) {
 	}
 	err := st.Update(func(d *store.Data) error {
 		for _, s := range d.Sources {
-			if s.State == store.Suggested && strings.EqualFold(s.Address, "@talked") {
+			if s.State == store.Suggested && s.Address == "https://github.com/newclient/node" {
 				_, err := d.RemoveSource(s.ID)
 				return err
 			}
 		}
-		t.Fatal("@talked was not suggested")
+		t.Fatal("newclient/node was not suggested")
 		return nil
 	})
 	if err != nil {
@@ -262,9 +261,9 @@ func TestARemovedSuggestionIsNotSuggestedAgain(t *testing.T) {
 	}
 }
 
-// The run moves the sources on by their yield first: the feed on
-// probation for 31 days, in no brief, is retired.
-func TestARunRetiresWhatReachedNoBrief(t *testing.T) {
+// Age moves the sources on by their yield: the feed on probation for 31
+// days, in no brief, is retired.
+func TestAgeRetiresWhatReachedNoBrief(t *testing.T) {
 	t.Parallel()
 	srv, _ := site(t)
 	st, had := fixture(t, srv.URL)
@@ -281,12 +280,12 @@ func TestARunRetiresWhatReachedNoBrief(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	res, err := f.Find(context.Background(), nil)
+	moved, err := f.Age()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Moved) != 1 || res.Moved[0].After.ID != had.quiet || res.Moved[0].After.State != store.Retired {
-		t.Errorf("moved %+v, want the quiet feed retired", res.Moved)
+	if len(moved) != 1 || moved[0].After.ID != had.quiet || moved[0].After.State != store.Retired {
+		t.Errorf("moved %+v, want the quiet feed retired", moved)
 	}
 }
 

@@ -5,7 +5,6 @@ import (
 	"embed"
 	"net/http"
 	"net/http/httptest"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -271,43 +270,6 @@ func FuzzParseUser(f *testing.F) {
 		id, err := ParseUser(doc)
 		if err == nil && !number.MatchString(id) {
 			t.Fatalf("user ID %q", id)
-		}
-	})
-}
-
-// A post names the accounts written with an @ at the start of a word,
-// each once whatever its case, and an email address names nobody.
-func TestMentions(t *testing.T) {
-	for _, c := range []struct {
-		text string
-		want []string
-	}{
-		{"Great thread by @Talked, and @twice agrees with @talked", []string{"@Talked", "@twice"}},
-		{"(@a_b) said:@c.", []string{"@a_b", "@c"}},
-		{"mail me@example.org or @@double", nil},
-		{"@sixteen_letters_ is too long", nil},
-		{"", nil},
-	} {
-		if got := Mentions(c.text); !slices.Equal(got, c.want) {
-			t.Errorf("Mentions(%q) = %v, want %v", c.text, got, c.want)
-		}
-	}
-}
-
-// Untrusted text: whatever a post says, its mentions are X handles, each
-// once in any letters.
-func FuzzMentions(f *testing.F) {
-	for _, seed := range []string{"Great thread by @Talked, and @twice agrees", "me@example.org", "@a@b @c_d1 @@e", "@ünïcode @x​@y", ""} {
-		f.Add(seed)
-	}
-	handle := regexp.MustCompile(`^@[A-Za-z0-9_]{1,15}$`)
-	f.Fuzz(func(t *testing.T, text string) {
-		seen := map[string]bool{}
-		for _, m := range Mentions(text) {
-			if !handle.MatchString(m) || seen[strings.ToLower(m)] {
-				t.Fatalf("Mentions(%q) gave %q", text, m)
-			}
-			seen[strings.ToLower(m)] = true
 		}
 	})
 }

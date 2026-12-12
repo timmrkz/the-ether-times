@@ -35,7 +35,7 @@ const storiesKept = {
 
 // Every stage of a run in the words Collect says it in while it runs,
 // with what Stop and Stopping keep in their titles: the sources read,
-// then the work after them, see stories.Editor and find in the Go side.
+// then the work after them, see stories.Editor in the Go side.
 // Every stage has its words, or the build fails, so no stretch of a run
 // is shown with none: drafting once was, for minutes.
 const stages: Record<Collecting["stage"], { says: (c: Collecting) => string; stop: string; stopping: string }> = {
@@ -48,13 +48,6 @@ const stages: Record<Collecting["stage"], { says: (c: Collecting) => string; sto
   judge: { says: (c) => `Judging${of(c, "story", "stories")}`, ...storiesKept },
   simulate: { says: (c) => `Simulation${c.stage_total > 0 ? ` ${c.stage_done} of ${c.stage_total}` : ""}`, ...storiesKept },
   draft: { says: (c) => `Drafting${of(c, "story", "stories")}`, ...storiesKept },
-  // The stories are done by then, so a stop here ends the run as done,
-  // with nothing for Continue to carry on.
-  find: {
-    says: (c) => (c.stage_total > 0 ? `Finding sources,${of(c, "site", "sites")} asked` : "Finding sources"),
-    stop: "Stop finding sources. The stories are done, and what was found is kept",
-    stopping: "Stopping. The stories are done, and what was found is kept",
-  },
 };
 
 // at as the clock on the wall says it, 13:02.

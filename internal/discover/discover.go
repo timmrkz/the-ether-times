@@ -1,16 +1,18 @@
-// Package discover finds new sources by itself, after each collection,
-// and moves the sources on by their yield, see the spec's Finding new
-// sources and docs/decisions/2026-12-11-finding-new-sources.md.
+// Package discover finds new sources when the user presses Find sources,
+// and moves the sources on by their yield after each collection, see the
+// spec's Finding new sources, docs/decisions/2026-12-11-finding-new-sources.md
+// and docs/decisions/2026-12-12-finding-sources-on-demand.md.
 //
 // What the user accepted points at what to read next: the links in the
-// stories of briefs that went out, the posts in them of accounts nobody
-// follows yet, and the accounts the followed ones keep naming. Each is
-// read through the table of kinds, collect.Kinds, so this package names
-// no kind of source: a kind's Recognise or Candidate says what a link
-// is, its Mentions what a post names, and its Probe asks a site the
-// kinds cannot tell from the link alone. What is pointed at enough, by
-// the kind's Suggest, is written as a suggested source, with why, for
-// the user to add on Sources or remove for good.
+// stories of briefs that went out, and the posts in them of sources
+// nobody follows yet. Each is read through the table of kinds,
+// collect.Kinds, so this package names no kind of source: a kind's
+// Recognise or Candidate says what a link is, and its Probe asks a site
+// the kinds cannot tell from the link alone. What is pointed at enough,
+// by the kind's Suggest, is written as a suggested source, with why, for
+// the user to add on Sources or remove for good. An account on X is never
+// suggested, its kind's Suggest is 0: it costs money to read, and mostly
+// retells what started elsewhere.
 package discover
 
 import (
@@ -27,14 +29,11 @@ import (
 )
 
 // Accepted is how far back the stories of briefs that went out point at
-// new sources, and Week how far back the mentions count.
-const (
-	Accepted = 30 * 24 * time.Hour
-	Week     = 7 * 24 * time.Hour
-)
+// new sources.
+const Accepted = 30 * 24 * time.Hour
 
 // MaxProbes is how many sites one run asks at most, the most pointed at
-// first, so a run after a collection takes seconds, and MaxNew how many
+// first, so a run takes seconds, and MaxNew how many
 // sources one run suggests at most, so Sources never fills at once.
 const (
 	MaxProbes = 8
@@ -53,15 +52,22 @@ type Finder struct {
 	Client *http.Client
 }
 
-// Progress is how far a run has come: the sites asked of those it asks.
+// Progress is how far a run has come: the step it is at, Done of Total
+// done in it.
 type Progress struct {
+	Step        Step
 	Done, Total int
 }
 
+// Step is what a run is doing, as Find sources says it.
+type Step string
+
+// StepSites is a run asking the sites the briefs link to whether they
+// are a source.
+const StepSites Step = "sites"
+
 // Result is what a run did.
 type Result struct {
-	// Moved are the sources the run moved on by their yield.
-	Moved []store.Moved
 	// Suggested are the sources it suggested, Asked how many sites it
 	// asked, and Unread how many of those could not be read.
 	Suggested []store.Source
@@ -69,27 +75,33 @@ type Result struct {
 	Unread    int
 }
 
-// Find moves every source on by its yield, see store.Data.Age, then finds
-// the sources the briefs point at, asks the sites among them what they
-// are, and writes what it found as suggested. told hears how far it came.
-func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) {
-	var res Result
+// Age moves every source on by its yield, see store.Data.Age, and gives
+// the sources it moved. It reads only the briefs and asks nobody, so the
+// app runs it after each collection.
+func (f *Finder) Age() ([]store.Moved, error) {
 	now := f.Store.Now()
 	sent, err := f.Store.Sent()
 	if err != nil {
-		return res, err
+		return nil, err
 	}
 	counts, err := f.Store.SourceCounts(store.Quiet(sent))
 	if err != nil {
-		return res, err
+		return nil, err
 	}
+	var moved []store.Moved
 	err = f.Store.Update(func(d *store.Data) error {
-		res.Moved = d.Age(now, counts, sent)
+		moved = d.Age(now, counts, sent)
 		return nil
 	})
-	if err != nil {
-		return res, err
-	}
+	return moved, err
+}
+
+// Find finds the sources the briefs point at, asks the sites among them
+// what they are, and writes what it found as suggested. told hears how
+// far it came. It runs only when the user presses Find sources.
+func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) {
+	var res Result
+	now := f.Store.Now()
 	briefs, err := f.briefs(now)
 	if err != nil {
 		return res, err
@@ -110,7 +122,7 @@ func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) 
 			break
 		}
 		if told != nil {
-			told(Progress{Done: i, Total: len(sites)})
+			told(Progress{Step: StepSites, Done: i, Total: len(sites)})
 		}
 		src, kinds, err := f.ask(ctx, site)
 		if ctx.Err() != nil {
@@ -130,8 +142,9 @@ func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) 
 		}
 	}
 	if told != nil && len(sites) > 0 {
-		told(Progress{Done: res.Asked, Total: len(sites)})
+		told(Progress{Step: StepSites, Done: res.Asked, Total: len(sites)})
 	}
+	stopped := ctx.Err() != nil
 	err = f.Store.Update(func(d *store.Data) error {
 		if len(probed) > 0 && d.Looked == nil {
 			d.Looked = map[string]time.Time{}
@@ -157,6 +170,7 @@ func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) 
 			d.Sources = append(d.Sources, &src)
 			res.Suggested = append(res.Suggested, src)
 		}
+		d.Found = &store.FindEnd{At: now, Suggested: len(res.Suggested), Stopped: stopped}
 		return nil
 	})
 	return res, err
@@ -239,12 +253,11 @@ func (s Site) why() string { return linkedFrom(s.Stories) }
 
 // tally is how much one source is pointed at, and how.
 type tally struct {
-	kind     store.SourceKind
-	address  string
-	weight   int
-	stories  int
-	mentions int
-	posted   string
+	kind    store.SourceKind
+	address string
+	weight  int
+	stories int
+	posted  string
 }
 
 // Candidates is what the briefs point at by now, worked out without the
@@ -252,17 +265,12 @@ type tally struct {
 // has, removed by hand too, is never suggested again. A story of a brief
 // that went out in the last Accepted points at the sources its items
 // link to, 2 for a story pulled in from Left out, and at the author of
-// each item, as much as its kind needs. A post of a followed account in
-// the last Week points at every source of its kind it names or quotes.
+// each item, as much as its kind needs.
 func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, now time.Time) Found {
 	k := kinds{table}
 	known := k.known(have)
-	read := map[int64]store.Source{}
 	followed := map[string]bool{}
 	for _, s := range have {
-		if s.Due() {
-			read[s.ID] = s
-		}
 		if site := siteOf(s.Address); site != "" && table[s.Kind].Probe != nil {
 			followed[site] = true
 		}
@@ -335,30 +343,6 @@ func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, 
 							}
 						}
 					}
-				}
-			}
-		}
-		// The week's posts of followed accounts, in any brief, sent or not.
-		for _, it := range b.Items {
-			src, ok := read[it.Source]
-			if !ok || it.At.Before(now.Add(-Week)) || table[src.Kind].Mentions == nil {
-				continue
-			}
-			named := table[src.Kind].Mentions(it.Text)
-			for _, link := range it.Links {
-				if kind, address, _ := k.candidate(link); kind == src.Kind {
-					named = append(named, address)
-				}
-			}
-			once := map[string]bool{keyOf(src.Kind, src.Address): true}
-			for _, address := range named {
-				key := keyOf(src.Kind, address)
-				if once[key] {
-					continue
-				}
-				once[key] = true
-				if t := point(src.Kind, address, 1); t != nil {
-					t.mentions++
 				}
 			}
 		}
@@ -460,13 +444,6 @@ func (t *tally) why() string {
 	}
 	if t.stories > 0 {
 		parts = append(parts, linkedFrom(t.stories))
-	}
-	if t.mentions > 0 {
-		times := "once"
-		if t.mentions > 1 {
-			times = fmt.Sprintf("%d times", t.mentions)
-		}
-		parts = append(parts, "Named "+times+" this week by accounts you follow")
 	}
 	return strings.Join(parts, ". ")
 }

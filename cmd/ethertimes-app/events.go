@@ -63,6 +63,7 @@ const (
 	updatesEvent          event[UpdateState]    = "updates"
 	showUpdatesEvent      cue                   = "show-updates"
 	collectingEvent       event[Collecting]     = "collecting"
+	findingEvent          event[SourceFinding]  = "finding"
 	todayEvent            event[review.Today]   = "today"
 	previewEvent          event[review.Preview] = "preview"
 	briefsEvent           event[[]review.Past]  = "briefs"
@@ -83,6 +84,8 @@ func (s *EtherTimes) tellWindow(w emitter) {
 	s.downloads.changed = func() { modelsEvent.to(w, s.Models()) }
 	// A collection, as it goes, see collecting.go.
 	s.collecting.told = func(c Collecting) { collectingEvent.to(w, c) }
+	// Find sources, as it goes, see finding.go.
+	s.finding.told = func(f SourceFinding) { findingEvent.to(w, f) }
 }
 
 // quietly is fn, or nothing when fn is nil, so a part of the app made

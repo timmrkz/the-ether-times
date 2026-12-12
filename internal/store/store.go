@@ -66,6 +66,9 @@ type Data struct {
 	// so the app knows after a restart when it last collected and says
 	// how that went, see collect.DueAtStart.
 	Collected *CollectionEnd `json:"collected,omitempty"`
+	// Found is how the last run of Find sources ended, nil before the
+	// first, so Suggested says it after a restart, see internal/discover.
+	Found *FindEnd `json:"found,omitempty"`
 	// LinksOpen is the browser profile every link opens in, chosen in
 	// Settings, see internal/browser. Empty, a link opens where the Mac
 	// opens links.
@@ -94,6 +97,18 @@ type CollectionEnd struct {
 	Found   int       `json:"found"`
 	Failed  int       `json:"failed"`
 	// Stopped is a collection stopped by hand, which kept what it read.
+	Stopped bool `json:"stopped,omitempty"`
+}
+
+// FindEnd is how one run of Find sources ended, see internal/discover.
+type FindEnd struct {
+	At time.Time `json:"at"`
+	// Suggested is how many sources it suggested.
+	Suggested int `json:"suggested"`
+	// Spent is what it cost, in millionths of a dollar, the app's count
+	// against the paid APIs' price lists.
+	Spent int64 `json:"spent,omitempty"`
+	// Stopped is a run stopped by hand, which kept what it found.
 	Stopped bool `json:"stopped,omitempty"`
 }
 

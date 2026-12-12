@@ -1,0 +1,194 @@
+package main
+
+import (
+	"context"
+	"sync"
+	"testing"
+	"time"
+
+	"ethertimes/internal/discover"
+	istore "ethertimes/internal/store"
+	"ethertimes/internal/stories"
+)
+
+// findingWith is the app with f as its finder, and the states Find
+// sources is told once a run is over.
+func findingWith(t *testing.T, f interface {
+	Find(context.Context, func(discover.Progress)) (discover.Result, error)
+}) (*EtherTimes, chan SourceFinding) {
+	t.Helper()
+	s := &EtherTimes{store: memoryStore()}
+	s.finding.finder = f
+	// Large enough that telling never waits on the test.
+	idle := make(chan SourceFinding, 256)
+	s.finding.told = func(st SourceFinding) {
+		if !st.Running {
+			idle <- st
+		}
+	}
+	return s, idle
+}
+
+// over is the run heard ending.
+func over(t *testing.T, s *EtherTimes, idle chan SourceFinding) SourceFinding {
+	t.Helper()
+	s.finding.runs.Wait()
+	for {
+		select {
+		case st := <-idle:
+			if st.Last != nil {
+				return st
+			}
+		default:
+			t.Fatal("the run ended without saying how")
+			return SourceFinding{}
+		}
+	}
+}
+
+// waiting is a finder that says it began, tells a step, and finds two
+// sources once let goes, or stops when its run is stopped, and says so.
+type waiting struct {
+	began chan struct{}
+	let   chan struct{}
+	cut   chan error
+}
+
+func newWaiting() waiting {
+	return waiting{began: make(chan struct{}, 16), let: make(chan struct{}), cut: make(chan error, 16)}
+}
+
+func (w waiting) Find(ctx context.Context, told func(discover.Progress)) (discover.Result, error) {
+	w.began <- struct{}{}
+	told(discover.Progress{Step: discover.StepSites, Done: 0, Total: 2})
+	select {
+	case <-w.let:
+		return discover.Result{Suggested: []istore.Source{{ID: 1}, {ID: 2}}, Asked: 2}, nil
+	case <-ctx.Done():
+		w.cut <- ctx.Err()
+		return discover.Result{Suggested: []istore.Source{{ID: 1}}, Asked: 1}, nil
+	}
+}
+
+// Find sources shows at once that it runs, a second press while it runs
+// starts nothing, and once it ends Suggested hears how many it found.
+func TestFindSourcesSaysAtOnceThatItRunsAndHowItEnded(t *testing.T) {
+	w := newWaiting()
+	s, idle := findingWith(t, w)
+	if st := s.FindSources(); !st.Running || st.Stopping {
+		t.Fatalf("pressed, Find sources says %+v, want running", st)
+	}
+	<-w.began
+	if st := s.FindSources(); !st.Running || st.Step != discover.StepSites || st.Total != 2 {
+		t.Errorf("pressed again, it says %+v, want the run going at its step", st)
+	}
+	close(w.let)
+	end := over(t, s, idle)
+	if end.Last.Suggested != 2 || end.Last.Stopped || end.Last.Error != "" {
+		t.Errorf("it ended %+v, want two found", end.Last)
+	}
+	if len(w.began) != 0 {
+		t.Error("the second press started a second run")
+	}
+}
+
+// Pressed again while it runs, it says Stopping in that frame, and ends
+// Stopped with what it found kept.
+func TestStopFindingSaysStoppingAtOnce(t *testing.T) {
+	w := newWaiting()
+	s, idle := findingWith(t, w)
+	s.FindSources()
+	<-w.began
+	if st := s.StopFinding(); !st.Running || !st.Stopping {
+		t.Fatalf("stopped, it says %+v, want stopping", st)
+	}
+	end := over(t, s, idle)
+	if !end.Last.Stopped || end.Last.Suggested != 1 {
+		t.Errorf("it ended %+v, want stopped with the one it found", end.Last)
+	}
+}
+
+// A draft asked for on Today while sources are found neither waits for
+// the search nor stops it: the two runs are apart.
+func TestDraftsAskedForWhileFindingNeitherWaitNorStopIt(t *testing.T) {
+	w := newWaiting()
+	s, idle := findingWith(t, w)
+	s.collecting.editor = func() *stories.Editor { return &stories.Editor{Store: s.store.data} }
+	s.FindSources()
+	<-w.began
+	s.collecting.draftsFor("brief", []string{"story"})
+	s.collecting.runs.Wait()
+	if !s.SourceFinding().Running || len(w.cut) != 0 {
+		t.Fatal("the drafts stopped the search for sources")
+	}
+	close(w.let)
+	if end := over(t, s, idle); end.Last.Stopped {
+		t.Errorf("it ended %+v, want done", end.Last)
+	}
+}
+
+// panicking is a finder whose fault is a panic.
+type panicking struct{}
+
+func (panicking) Find(context.Context, func(discover.Progress)) (discover.Result, error) {
+	panic("a site answered nonsense")
+}
+
+// A search that panics ends with its reason, and the app carries on.
+func TestASearchThatPanicsEndsWithItsReason(t *testing.T) {
+	s, idle := findingWith(t, panicking{})
+	s.FindSources()
+	end := over(t, s, idle)
+	if end.Last.Error == "" {
+		t.Errorf("it ended %+v, want its reason", end.Last)
+	}
+	if s.SourceFinding().Running {
+		t.Error("it still says it runs")
+	}
+}
+
+// Everything the window can do to Find sources, done at once from many
+// goroutines while a search runs and reports: press, stop, ask.
+func TestFindingFromSeveralAtOnce(t *testing.T) {
+	w := newWaiting()
+	s, idle := findingWith(t, w)
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			for range 20 {
+				s.FindSources()
+				s.SourceFinding()
+				s.StopFinding()
+			}
+		})
+	}
+	wg.Wait()
+	s.finding.runs.Wait()
+	close(w.let)
+	s.FindSources()
+	s.finding.runs.Wait()
+	if st := s.SourceFinding(); st.Running || st.Last == nil {
+		t.Errorf("after it all it says %+v, want a run over", st)
+	}
+	_ = idle
+}
+
+// The app starts saying how the last search ended before the restart,
+// and starts none.
+func TestTheAppStartsSayingHowTheLastSearchEnded(t *testing.T) {
+	w := newWaiting()
+	s, _ := findingWith(t, w)
+	at := time.Date(2026, 12, 12, 14, 2, 0, 0, time.UTC)
+	_ = s.store.data.Update(func(d *istore.Data) error {
+		d.Found = &istore.FindEnd{At: at, Suggested: 6, Spent: 60_000}
+		return nil
+	})
+	s.finding.atStart(s.store.data)
+	st := s.SourceFinding()
+	if st.Running || st.Last == nil || !st.Last.At.Equal(at) || st.Last.Suggested != 6 || st.Last.Spent != 60_000 {
+		t.Errorf("as the app starts it says %+v", st)
+	}
+	if len(w.began) != 0 {
+		t.Error("the app looked for sources as it started")
+	}
+}

@@ -296,6 +296,27 @@ function colStart() {
   return { ...col };
 }
 
+// Find sources, the way finding.go tells it: the sites asked one after
+// another, a quarter of a second each, then how it ended.
+const findListeners = new Set<(ev: unknown) => void>();
+let found: any = { running: false, stopping: false, step: "", done: 0, total: 0, last: null };
+const findSend = () => findListeners.forEach((fn) => fn({ data: { ...found } }));
+let findTimer: ReturnType<typeof setInterval> | undefined;
+function findStart() {
+  if (found.running) return { ...found };
+  found = { running: true, stopping: false, step: "", done: 0, total: 0, last: found.last };
+  findSend();
+  findTimer = setInterval(() => {
+    if (found.stopping || (found.step === "sites" && found.done === found.total)) {
+      clearInterval(findTimer);
+      found = { running: false, stopping: false, step: "", done: 0, total: 0, last: { at: new Date().toISOString(), suggested: found.stopping ? 1 : 2, stopped: found.stopping, error: "" } };
+    } else if (found.step === "") found = { ...found, step: "sites", done: 0, total: 4 };
+    else found = { ...found, done: found.done + 1 };
+    findSend();
+  }, 250);
+  return { ...found };
+}
+
 // Today, the way internal/review tells it: stories in the brief, undecided
 // and left out, and every act undone and done again from a stack of what
 // was before it. The headlines are made up.
@@ -673,6 +694,14 @@ const Answers = {
         return { ...col };
       case "Collection":
         return { ...col };
+      case "FindSources":
+        return findStart();
+      case "StopFinding":
+        if (found.running) found = { ...found, stopping: true };
+        findSend();
+        return { ...found };
+      case "SourceFinding":
+        return { ...found };
       case "Today":
         return todayNow();
       // Eight simulations measured, and twelve briefs compared.
@@ -1302,6 +1331,10 @@ export const Events = {
     if (name === "collecting") {
       colListeners.add(fn);
       return () => colListeners.delete(fn);
+    }
+    if (name === "finding") {
+      findListeners.add(fn);
+      return () => findListeners.delete(fn);
     }
     if (name === "today") {
       todayListeners.add(fn);
