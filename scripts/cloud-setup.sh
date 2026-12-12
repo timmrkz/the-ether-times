@@ -13,13 +13,13 @@
 # A failed step never stops the session. Its log stays in /tmp, and running
 # this script again inside a session finishes the job.
 
-GO_VERSION=1.27.1
+GO_VERSION=1.27.5
 # The SHA-256 of the toolchain's zip from Go's module proxy, taken from one
 # that go mod download had checked against Go's public checksum database.
 # Raising GO_VERSION means raising this beside it, the same way:
 #   go mod download -json golang.org/toolchain@v0.0.1-goVERSION.linux-amd64
 # and sha256sum of the Zip it names.
-GO_SHA256=b477e877a104211f3010911c61b501c0c015533d80290ddfa9f3dd43c5b4120e
+GO_SHA256=4759eb3a2fe575e774414e1d470f4ba6306dabcd41721064d788ef09836a1476
 
 # Each line is a repository on GitHub and the commit its skills are taken
 # from. A skill is instructions Claude follows with push rights to this
