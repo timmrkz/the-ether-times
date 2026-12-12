@@ -281,6 +281,12 @@ func TestABuildThatEndedIsNotComing(t *testing.T) {
 		{"a build that ended well, being published", [2]string{"completed", "success"}, "", false},
 		{"a pull request's build already up", [2]string{"completed", "success"}, "success", false},
 		{"a commit with no build yet", [2]string{}, "", false},
+		// A build run again keeps its run, whose newest attempt is what
+		// GitHub answers with. Its publishing failed before, and the
+		// commit still says so, but a new build is on its way.
+		{"a build run again after its publishing failed", [2]string{"in_progress", ""}, "failure", false},
+		{"a build run again, waiting for a runner", [2]string{"queued", ""}, "failure", false},
+		{"a build run again that failed in turn", [2]string{"completed", "failure"}, "failure", true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

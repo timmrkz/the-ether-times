@@ -1090,6 +1090,8 @@ const updNow = () => {
     gone: gone ? "pr-1" : "",
     // ?unbuilt: a push to the channel whose build has not come yet.
     building: location.search.includes("unbuilt") ? "6ceea6d1f2a3" : "",
+    // ?buildfailed: the newest commit of the channel has no build.
+    failed: location.search.includes("buildfailed") ? "6ceea6d1f2a3" : "",
     // A channel gone is the phase gone, whatever else, the way settle in
     // updates.go keeps it.
     phase: gone ? "gone" : local ? "" : fails ? "failed" : "current",

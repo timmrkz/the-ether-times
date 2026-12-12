@@ -95,6 +95,11 @@ type UpdateState struct {
 	// has not come yet, so the page does not offer the build there is as
 	// the newest. Empty when the build is the newest.
 	Building string `json:"building"`
+	// Failed is the newest commit of the channel followed when its build
+	// ended without one, so the page says that build failed rather than
+	// that the build there is up to date. Empty when there is none, and
+	// while a commit is being built.
+	Failed string `json:"failed"`
 	// Phase is "", checking, current, gone, downloading, ready, failed or
 	// unstarted, the channel's newest build went in before and did not
 	// say it started, see trial.go.
@@ -484,10 +489,10 @@ func (c *updating) seen(l updates.List) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.state.Channels = chans
-	c.state.Follows, c.state.Gone, c.state.Ended, c.state.Building = "", "", "", ""
+	c.state.Follows, c.state.Gone, c.state.Ended, c.state.Building, c.state.Failed = "", "", "", "", ""
 	if b, ok := l.Follow(c.state.Picked, c.own); ok {
 		c.state.Follows = b.Channel
-		c.state.Building = b.Newest
+		c.state.Building, c.state.Failed = b.Newest, b.Failed
 	} else {
 		c.state.Gone = updates.Followed(c.state.Picked, c.own)
 		c.state.Ended = l.Ended(c.state.Gone)

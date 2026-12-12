@@ -20,15 +20,11 @@ import (
 // update to, and why: it failed, it was cancelled, or its publishing
 // failed and marked the commit. Then no build is coming until the next
 // push, and the list must not say one is. Every doubt answers that
-// one is still coming, which is how it was before.
+// one is still coming, which is how it was before. A build run again
+// is the same run, so its newest attempt is what counts: one that runs
+// is coming, whatever the attempt before it ended as, and the commit's
+// mark from a publish that failed counts only once the build is done.
 func ended(gh gitHub, commit string) (bool, string) {
-	state, err := gh.ready(commit)
-	if err != nil {
-		return false, fmt.Sprintf("the statuses of %s cannot be read: %v", commit, err)
-	}
-	if state == "failure" {
-		return true, commit + " was not published, see its Ready to update to"
-	}
 	status, conclusion, err := gh.buildRun(commit)
 	switch {
 	case err != nil:
@@ -37,23 +33,31 @@ func ended(gh gitHub, commit string) (bool, string) {
 		return false, "the build of " + commit + " is not there yet"
 	case status != "completed":
 		return false, "the build of " + commit + " is " + strings.ReplaceAll(status, "_", " ")
-	case conclusion == "success":
-		return false, "the build of " + commit + " ended well and is being published"
-	default:
+	case conclusion != "success":
 		return true, "the build of " + commit + " ended as " + strings.ReplaceAll(conclusion, "_", " ")
+	}
+	state, err := gh.ready(commit)
+	switch {
+	case err != nil:
+		return false, fmt.Sprintf("the statuses of %s cannot be read: %v", commit, err)
+	case state == "failure":
+		return true, commit + " was not published, see its Ready to update to"
+	default:
+		return false, "the build of " + commit + " ended well and is being published"
 	}
 }
 
 // makeList is the channel list from every channel's entry. Each entry is
 // read with the same rules as the app reads the list, and checked against
 // the public key, so the list never promises a build no app will take.
-// newest holds each channel's commit still to be built, and conflict the
+// newest holds each channel's commit still to be built, failed each
+// channel's newest commit whose build ended without one, and conflict the
 // pull requests that no longer merge into main: the workflow knows both
 // when it writes the list, and the entry, written when the build was
 // made, cannot. gone are the pull requests that are not open any more,
 // for the list to say which were merged. It says what it left out, and
 // why, in log.
-func makeList(entries map[string][]byte, newest map[string]string, conflict map[string]bool, gone []endedPull,
+func makeList(entries map[string][]byte, newest, failed map[string]string, conflict map[string]bool, gone []endedPull,
 	public ed25519.PublicKey, now time.Time, log io.Writer) (updates.List, error) {
 	names := make([]string, 0, len(entries))
 	for n := range entries {
@@ -92,9 +96,11 @@ func makeList(entries map[string][]byte, newest map[string]string, conflict map[
 				continue
 			}
 		}
+		// Twelve characters, the way the app keeps a commit.
 		if n := newest[b.Channel]; n != "" {
-			// Twelve characters, the way the app keeps a commit.
 			b.Newest = n[:min(len(n), 12)]
+		} else if f := failed[b.Channel]; f != "" {
+			b.Failed = f[:min(len(f), 12)]
 		}
 		b.Conflict = conflict[b.Channel]
 		l.Channels = append(l.Channels, b)
@@ -161,7 +167,7 @@ func writeChannels(gh gitHub, t trees, public ed25519.PublicKey, now time.Time, 
 		_ = json.Unmarshal(entries[name], &b)
 		return b.Commit
 	}
-	newest := map[string]string{}
+	newest, failed := map[string]string{}, map[string]string{}
 	conflict := map[string]bool{}
 	// Only when the open pull requests could be read, or a failure to read
 	// them would take every entry away.
@@ -203,6 +209,7 @@ func writeChannels(gh gitHub, t trees, public ed25519.PublicKey, now time.Time, 
 			if answer, _ := needsBuild(t, builtFrom(a.name), p.head); answer == needed {
 				if gone, why := ended(gh, p.head); gone {
 					fmt.Fprintf(log, "%s: %s\n", channel, why)
+					failed[channel] = p.head
 				} else {
 					fmt.Fprintf(log, "%s has %s still to be built\n", channel, p.head)
 					newest[channel] = p.head
@@ -220,6 +227,7 @@ func writeChannels(gh gitHub, t trees, public ed25519.PublicKey, now time.Time, 
 			if from := builtFrom("channel-main.json"); from == "" || !strings.HasPrefix(head, from) {
 				if gone, why := ended(gh, head); gone {
 					fmt.Fprintf(log, "main: %s\n", why)
+					failed["main"] = head
 				} else {
 					fmt.Fprintf(log, "main has %s still to be built\n", head)
 					newest["main"] = head
@@ -233,7 +241,7 @@ func writeChannels(gh gitHub, t trees, public ed25519.PublicKey, now time.Time, 
 	if err != nil {
 		fmt.Fprintf(log, "the pull requests that ended cannot be read: %v\n", err)
 	}
-	l, err := makeList(entries, newest, conflict, gone, public, now, log)
+	l, err := makeList(entries, newest, failed, conflict, gone, public, now, log)
 	if err != nil {
 		return err
 	}
