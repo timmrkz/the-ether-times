@@ -325,6 +325,35 @@ func TestTheDraftingAsksForTheWords(t *testing.T) {
 	}
 }
 
+// The drafting writes for a reader who does not follow Ethereum every
+// day, as Tim chose on 12 December 2026, when drafts copied the posts'
+// terms and closed on "clarity for operators is essential for
+// stability": it says who reads, that a term is explained or left out,
+// and that a sentence only saying something matters is filler. A blurb
+// of three sentences or more tells what happened, what the thing is and
+// why it matters, one of fewer only the first two.
+func TestTheDraftingWritesForAReaderOutside(t *testing.T) {
+	t.Parallel()
+	ask := func(words int) string {
+		return DraftAsk(store.Story{}, "Brief.", "Style.", "", 4, words, time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC), nil, nil, "").System
+	}
+	long := ask(50)
+	for _, want := range []string{
+		"does not follow Ethereum every day",
+		"Explain every term the reader may not know",
+		"or leave it out",
+		"says something is important, essential or needed without saying why",
+		"Last why it matters and for whom",
+	} {
+		if !strings.Contains(long, want) {
+			t.Errorf("the drafting of 50 words does not say %q:\n%s", want, long)
+		}
+	}
+	if short := ask(30); strings.Contains(short, "Last why it matters") || !strings.Contains(short, "What happened, and what the thing is") {
+		t.Errorf("a blurb of 30 words, about 2 sentences, is asked for three parts:\n%s", short)
+	}
+}
+
 // A round whose blurbs miss the words asks again with how many words
 // they had and how many a blurb has, and keeps only blurbs in the band.
 // A model that never lands in it is asked draftAsks times, and the story

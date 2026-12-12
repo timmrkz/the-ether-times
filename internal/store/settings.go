@@ -50,7 +50,11 @@ const (
 )
 
 // DefaultEditorialBrief is the editorial brief until Tim writes their own.
-const DefaultEditorialBrief = `The Ether Times is a daily email brief on Ethereum for people who build on it, research it or invest in it. It covers what changed in the protocol, in layer 2s, in DeFi and apps, in security and in governance, and the dates that matter next. It leaves out prices, trading and hype.`
+// It explains the world in plain words to curious people who do not
+// follow Ethereum every day, as Tim chose on 12 December 2026. The judge,
+// the simulations and the drafting all read it, so one line reaches all
+// three.
+const DefaultEditorialBrief = `The Ether Times is a daily email that explains what happened on Ethereum in the past 24 hours, in plain words, for curious people who do not follow it every day. It covers what changed in the protocol, in layer 2s, in DeFi and apps, in security and in governance, and the dates that matter next. It picks the news that changes something for people who hold, use or build on Ethereum, and leaves out prices, trading, hype and insider talk that changes nothing yet.`
 
 // DefaultLenses are the simulated editors until Tim edits them, one a
 // line, from the spec's Simulations. The one named Tim reads his own
