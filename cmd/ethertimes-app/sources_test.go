@@ -276,7 +276,8 @@ func TestASuggestionsNewestPostOpensOnlyOverHTTPS(t *testing.T) {
 	}
 }
 
-// Keep, the trash can on an X account suggested for removal, takes it
+// An X account is judged for its cost only once it was read for a
+// probation of briefs. Keep, the trash can on one suggested for removal, takes it
 // off Suggested, logs the act as an answer to the suggestion, and Undo
 // puts the suggestion back.
 func TestKeepTakesACostlyAccountOffSuggestedUntilUndone(t *testing.T) {
@@ -292,6 +293,20 @@ func TestKeepTakesACostlyAccountOffSuggestedUntilUndone(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if costly := func() bool { page, _ := s.Sources(); return page.Suggested == 1 }; costly() {
+		t.Fatal("an account is judged for its cost before a probation of briefs went out")
+	}
+	// A probation of briefs went out since the accounts were added.
+	for n := 1; n <= istore.ProbationBriefs; n++ {
+		to := now.Add(-time.Duration(n) * 24 * time.Hour)
+		b, err := s.store.data.NewBrief(to, to.Add(-24*time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.store.data.UpdateBrief(b.ID, func(b *istore.Brief) error { b.Step = istore.StepSent; return nil }); err != nil {
+			t.Fatal(err)
+		}
 	}
 	costly := func() bool { page, _ := s.Sources(); return page.Suggested == 1 && page.Sources[0].Costly }
 	if !costly() {

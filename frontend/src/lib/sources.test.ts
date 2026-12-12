@@ -86,7 +86,7 @@ describe("Sources", () => {
   // Suggested lists what the app found and the paid sources it suggests
   // removing, which stay in All as well.
   test("lists the costly sources under Suggested", () => {
-    const rows = [row({ id: 1 }), row({ id: 2, costly: true, life: "Costs $3.20 this month, in no brief in 30 days" }), row({ id: 3, state: "suggested" })];
+    const rows = [row({ id: 1 }), row({ id: 2, costly: true, life: "Costs $3.20 this month, in none of the last 20 briefs" }), row({ id: 3, state: "suggested" })];
     expect(shown(rows, "suggested", "").map((r) => r.id)).toEqual([2, 3]);
     expect(shown(rows, "all", "").map((r) => r.id)).toEqual([1, 2, 3]);
   });
@@ -104,10 +104,10 @@ describe("Sources", () => {
     });
     expect(standing(row({ state: "retired", life: "Retired. In none of its 20 briefs on probation" })).words).toBe("Retired");
     expect(standing(row({ state: "paused", life: "Paused", health: "bad", says: "Failed 3 of last 10" }))).toEqual({ tone: "off", words: "Paused", title: "" });
-    expect(standing(row({ costly: true, says: "OK", life: "Costs $3.20 this month, in no brief in 30 days" }))).toEqual({
+    expect(standing(row({ costly: true, says: "OK", life: "Costs $3.20 this month, in none of the last 20 briefs" }))).toEqual({
       tone: "",
       words: "OK",
-      title: "Costs $3.20 this month, in no brief in 30 days",
+      title: "Costs $3.20 this month, in none of the last 20 briefs",
     });
   });
 

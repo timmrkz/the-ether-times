@@ -258,7 +258,7 @@ const srcRows = location.search.includes("nosources")
     ];
 // The account that costs the most and was in no brief is suggested for
 // removal.
-if (srcRows[9]) Object.assign(srcRows[9], { costly: true, life: "Costs $1.73 this month, in no brief in 30 days" });
+if (srcRows[9]) Object.assign(srcRows[9], { costly: true, life: "Costs $1.73 this month, in none of the last 20 briefs" });
 // The last act on each source's life, for Undo, as Go reads it from the
 // log.
 const srcActs = new Map<number, { state: string; life: string; costly?: boolean }>();

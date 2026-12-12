@@ -22,9 +22,6 @@ const (
 	QuietBriefs     = 40
 )
 
-// Proving is how long a paid source is read before Costly judges it.
-const Proving = 30 * 24 * time.Hour
-
 // Moved is a source the app moved on by itself, as it was and as it is.
 type Moved struct {
 	Before, After Source
@@ -73,11 +70,20 @@ func (d *Data) Age(now time.Time, counts map[int64]SourceCount, sent []time.Time
 // Quiet is where the counts Age needs begin: the end of the window of the
 // brief before the last QuietBriefs that went out, zero while there are
 // not that many.
-func Quiet(sent []time.Time) time.Time {
-	if len(sent) <= QuietBriefs {
+func Quiet(sent []time.Time) time.Time { return lastOf(sent, QuietBriefs) }
+
+// Proven is where the counts Costly needs begin, the same for the last
+// ProbationBriefs briefs, so a paid source is judged over the time of a
+// probation, as the user asked on 12 December 2026.
+func Proven(sent []time.Time) time.Time { return lastOf(sent, ProbationBriefs) }
+
+// lastOf is the end of the window of the brief before the last n of
+// sent, zero while there are not that many.
+func lastOf(sent []time.Time, n int) time.Time {
+	if len(sent) <= n {
 		return time.Time{}
 	}
-	return sent[len(sent)-QuietBriefs-1]
+	return sent[len(sent)-n-1]
 }
 
 // after counts the briefs of sent that ended their window after t.
@@ -181,8 +187,9 @@ func (s Source) ProbationLeft(sent []time.Time) int {
 }
 
 // Costly says which sources the user might remove at now: a source read
-// for Proving or more, in no brief that went out in counts, which is
-// the last Proving, and costing more this month than the average read
+// for ProbationBriefs briefs of sent or more, in no brief that went out
+// in counts, which is the last ProbationBriefs, see Proven, and costing
+// more this month than the average read
 // source of its kind that costs anything. See the spec's Cost per
 // account: "An account that costs a lot and yields nothing is suggested
 // for removal."
@@ -207,7 +214,7 @@ func (d *Data) Costly(now time.Time, counts map[int64]SourceCount, sent []time.T
 	for _, src := range d.Sources {
 		k := kinds[src.Kind]
 		spent := src.SpentIn(now)
-		if k == nil || spent == 0 || !src.Due() || now.Sub(src.Added) < Proving || counts[src.ID].InBriefs > 0 || kept(*src, sent) {
+		if k == nil || spent == 0 || !src.Due() || after(sent, src.Added) < ProbationBriefs || counts[src.ID].InBriefs > 0 || kept(*src, sent) {
 			continue
 		}
 		// More than the average, spent > micros / n, without dividing.

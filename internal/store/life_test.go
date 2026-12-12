@@ -1,6 +1,7 @@
 package store
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -166,12 +167,14 @@ func TestProbationLeftCountsBriefs(t *testing.T) {
 	}
 }
 
-// An X account that costs more than the average account and reached no
-// brief in 30 days is suggested for removal. One that reached a brief,
-// one too new to judge, or one that costs less, is not.
+// An X account read for ProbationBriefs briefs that costs more than the
+// average account and reached none of them is suggested for removal.
+// One that reached a brief, one read for fewer briefs, or one that
+// costs less, is not. Days with no brief age nothing, as on probation.
 func TestACostlySourceThatYieldsNothingIsSuggestedForRemoval(t *testing.T) {
 	now := time.Date(2027, 3, 20, 12, 0, 0, 0, time.UTC)
-	old := now.Add(-40 * 24 * time.Hour)
+	old := now.Add(-(ProbationBriefs + 5) * 24 * time.Hour)
+	sent := daily(now, ProbationBriefs)
 	month := monthOf(now)
 	x := func(id int64, micros int64, added time.Time) *Source {
 		return &Source{ID: id, Kind: KindX, State: Active, Added: added, Spent: Spend{Month: month, Micros: micros}}
@@ -180,17 +183,21 @@ func TestACostlySourceThatYieldsNothingIsSuggestedForRemoval(t *testing.T) {
 		x(1, 3_000_000, old),                       // costly, in no brief
 		x(2, 3_000_000, old),                       // costly, in a brief
 		x(3, 500_000, old),                         // cheap
-		x(4, 3_000_000, now.Add(-10*24*time.Hour)), // too new
+		x(4, 3_000_000, now.Add(-10*24*time.Hour)), // read for 9 briefs
 		{ID: 5, Kind: KindFeed, State: Active, Added: old},
 		{ID: 6, Kind: KindX, State: Paused, Added: old, Spent: Spend{Month: month, Micros: 9_000_000}},
 	}}
-	got := d.Costly(now, map[int64]SourceCount{2: {InBriefs: 1}}, nil)
+	got := d.Costly(now, map[int64]SourceCount{2: {InBriefs: 1}}, sent)
 	if len(got) != 1 || !got[1] {
 		t.Errorf("costly %v, want only 1", got)
 	}
+	// Read for a long time with one brief fewer is not judged yet.
+	if got := d.Costly(now, nil, sent[1:]); len(got) != 0 {
+		t.Errorf("costly %v after %d briefs", got, ProbationBriefs-1)
+	}
 	// Spent last month is not this month's cost.
 	d.Sources[0].Spent.Month = monthOf(now.AddDate(0, -1, 0))
-	if got := d.Costly(now, nil, nil); got[1] {
+	if got := d.Costly(now, nil, sent); got[1] {
 		t.Errorf("costly %v counted last month's spending", got)
 	}
 }
@@ -241,7 +248,7 @@ func TestAKeptSourceIsNotSuggestedForRemovalAgainForAProbation(t *testing.T) {
 	now := c.now()
 	if err := s.Update(func(d *Data) error {
 		for range 2 {
-			d.Sources = append(d.Sources, &Source{ID: d.NewID(), Kind: KindX, Address: "a", State: Active, Added: now.Add(-40 * 24 * time.Hour)})
+			d.Sources = append(d.Sources, &Source{ID: d.NewID(), Kind: KindX, Address: "a", State: Active, Added: now.Add(-(ProbationBriefs + 5) * 24 * time.Hour)})
 		}
 		d.Sources[0].Spent = Spend{Month: monthOf(now), Micros: 3_000_000}
 		d.Sources[1].Spent = Spend{Month: monthOf(now), Micros: 500_000}
@@ -256,8 +263,10 @@ func TestAKeptSourceIsNotSuggestedForRemovalAgainForAProbation(t *testing.T) {
 		}
 		return sent
 	}
+	// The account was read for a probation before now.
+	proven := daily(now, ProbationBriefs)
 	costly := func(sent []time.Time) (got bool) {
-		s.Read(func(d *Data) { got = d.Costly(now, nil, sent)[1] })
+		s.Read(func(d *Data) { got = d.Costly(now, nil, append(slices.Clone(proven), sent...))[1] })
 		return got
 	}
 	if !costly(nil) {

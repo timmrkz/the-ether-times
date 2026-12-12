@@ -209,6 +209,10 @@ internal/store                 Source.By, Source.Newest, Data.Found
   removed, that source stays and is not suggested for removal again
   for 20 briefs, `Source.Kept`, the briefs of a probation, so the app
   keeps one length of time for both.
+- A paid source is judged for its cost in briefs too, as the user asked:
+  read for 20 briefs, and in none of the last 20, `store.Proven`, where
+  it was read for 30 days and in no brief in 30 days before. Its row
+  says "Costs $X this month, in none of the last 20 briefs".
 - The month of Exa is held by one holder for the app, so a find and a
   collection running together never both spend the last of it. What a
   find spent is the app's count against Exa's price list, said where

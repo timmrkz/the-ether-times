@@ -97,9 +97,13 @@ func (s *EtherTimes) Sources() (SourcesPage, error) {
 	if err != nil {
 		return SourcesPage{}, err
 	}
+	proven, err := s.store.data.SourceCounts(istore.Proven(sent))
+	if err != nil {
+		return SourcesPage{}, err
+	}
 	page := SourcesPage{Sources: []SourceRow{}, Probation: istore.ProbationBriefs}
 	s.store.data.Read(func(d *istore.Data) {
-		costly := d.Costly(now, counts, sent)
+		costly := d.Costly(now, proven, sent)
 		var once int64
 		for _, b := range d.Budgets(now) {
 			page.Spent += b.Spent
@@ -205,7 +209,7 @@ func (s *EtherTimes) live(id int64, act istore.LifeAct) error {
 // costlyWhy is why the app suggests removing a source that cost spent
 // this month, in millionths of a dollar, see store.Data.Costly.
 func costlyWhy(spent int64) string {
-	return fmt.Sprintf("Costs $%.2f this month, in no brief in %d days", float64(spent)/1e6, counted/(24*time.Hour))
+	return fmt.Sprintf("Costs $%.2f this month, in none of the last %d briefs", float64(spent)/1e6, istore.ProbationBriefs)
 }
 
 // askedToRemove is why the app suggests removing the source id for its
@@ -213,9 +217,12 @@ func costlyWhy(spent int64) string {
 // an act that answers the suggestion from one taken by hand.
 func (s *EtherTimes) askedToRemove(id int64) string {
 	now := s.store.data.Now()
-	counts, err1 := s.store.data.SourceCounts(now.Add(-counted))
-	sent, err2 := s.store.data.Sent()
-	if err1 != nil || err2 != nil {
+	sent, err := s.store.data.Sent()
+	if err != nil {
+		return ""
+	}
+	counts, err := s.store.data.SourceCounts(istore.Proven(sent))
+	if err != nil {
 		return ""
 	}
 	why := ""
