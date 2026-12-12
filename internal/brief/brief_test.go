@@ -59,7 +59,7 @@ func TestTheBriefAsItGoesOut(t *testing.T) {
 	if got := all[1].Links; len(got) != 2 || got[0].Name != "Example blog" || got[1].Name != "@client" {
 		t.Errorf("links %+v, want the article before the post about it, credited", got)
 	}
-	if out.Title != "The Ether Times #12 · 11 December: Rollup fees fall" || out.Masthead != "The Ether Times" || out.Dateline != "No. 12 · 11 December 2026" {
+	if out.Title != "Friday's brief · No. 12 · 11 December" || out.Masthead != "" || out.Dateline != "" {
 		t.Errorf("title %q, masthead %q, dateline %q", out.Title, out.Masthead, out.Dateline)
 	}
 	b.Title = "My own title"
@@ -78,15 +78,19 @@ func TestThePreviewEqualsTheMarkdown(t *testing.T) {
 	t.Parallel()
 	b := fixture()
 	b.Stories[0].Drafts[0].Blurb = "Uses *stars*, [brackets](javascript:alert(1)) and <script>x</script> as text."
-	md := Markdown(Of(&b, issue()))
+	// A heading and a line under it as Settings can have them, none by
+	// default.
+	is := issue()
+	is.Masthead, is.Dateline = "{weekday}'s brief", "{date} · No. {number} · {minutes} min read"
+	md := Markdown(Of(&b, is))
 	page := HTML(md)
 	for _, want := range []string{
-		"<h1", ">The Ether Times</h1>",
+		">Friday&#39;s brief</h1>",
 		// The headline is the link to the first source.
 		`<a href="https://blog.example.org/fork" style="color:#111214;text-decoration:none">Clients ship fork releases</a></h3>`,
 		"Uses *stars*, [brackets](javascript:alert(1)) and &lt;script&gt;x&lt;/script&gt; as text.",
-		`<a href="mailto:tips@example.org" style="color:#111214">tips</a>`,
-		">No. 12 · 11 December 2026</p>",
+		`<a href="mailto:tips@example.org" style="color:#6b6c70">tips</a>`,
+		">11 December 2026 · No. 12 · 1 min read</h2>",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the preview lacks %q:\n%s", want, page)
@@ -99,7 +103,7 @@ func TestThePreviewEqualsTheMarkdown(t *testing.T) {
 	}
 	// No section names and no row of other sources: the headline is a
 	// story's one link.
-	for _, not := range []string{"<h2", "Layer 2", "Also:", "x.com/client"} {
+	for _, not := range []string{"Layer 2", "Also:", "x.com/client"} {
 		if strings.Contains(page, not) {
 			t.Errorf("the email has %q:\n%s", not, page)
 		}
@@ -109,6 +113,57 @@ func TestThePreviewEqualsTheMarkdown(t *testing.T) {
 	}
 	if HTML(md) != page {
 		t.Error("the same Markdown gave two pages")
+	}
+}
+
+// The email names the newsletter nowhere, since the sender does: Tim
+// found the name three times over in his notification, 11 December 2026.
+// It runs in one column, as wide as email is read, with no hidden preview
+// text before it.
+func TestTheEmailStartsWithItsHeadingInOneColumn(t *testing.T) {
+	t.Parallel()
+	b := fixture()
+	out := Of(&b, issue())
+	mail := Email(out)
+	if strings.Contains(mail, "Ether Times") {
+		t.Errorf("the email names the newsletter:\n%s", mail)
+	}
+	// By default no heading and no line under it: the email starts with
+	// the lead story, the first text a notification shows under the
+	// subject, the day's brief.
+	if !strings.HasPrefix(mail, `<table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;margin:0 auto"><tr><td>`+"\n<h3") || !strings.HasSuffix(mail, "</p>\n</td></tr></table>\n") {
+		t.Errorf("the email does not start with the lead story in one column:\n%s", mail)
+	}
+	// Nothing stands over the lead story then, so no room either, as Tim
+	// saw in the preview: the stories after it keep theirs.
+	if !strings.Contains(mail, "<tr><td>\n<h3 style=\""+headStyle+"font-size:20px;line-height:1.3;margin:0 0 6px\">") || strings.Count(mail, "margin:26px 0 6px") != strings.Count(mail, "<h3")-1 {
+		t.Errorf("the lead story has room over it, or the later stories none:\n%s", mail)
+	}
+	is := issue()
+	is.Masthead = "{weekday}'s brief"
+	if !strings.Contains(Email(Of(&b, is)), `<tr><td>`+"\n<h1") {
+		t.Error("with a heading the email does not start with it")
+	}
+	if headed := Email(Of(&b, is)); strings.Count(headed, "margin:26px 0 6px") != strings.Count(headed, "<h3") {
+		t.Errorf("under a heading the lead story has no room over it:\n%s", headed)
+	}
+	b.Order = nil
+	if got := Of(&b, issue()).Title; got != "Friday's brief · No. 12 · 11 December" {
+		t.Errorf("a brief with no story is titled %q, want the day's brief", got)
+	}
+	is.Subject = "{headline}"
+	if got := Of(&b, is).Title; got != "The Ether Times" {
+		t.Errorf("a brief with no story and a headline for subject is titled %q, want the name, not an empty subject", got)
+	}
+}
+
+// A reading time is told in whole minutes, never as none.
+func TestMinutes(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ seconds, want int }{{0, 1}, {29, 1}, {89, 1}, {90, 2}, {150, 3}} {
+		if got := Minutes(c.seconds); got != c.want {
+			t.Errorf("Minutes(%d) = %d, want %d", c.seconds, got, c.want)
+		}
 	}
 }
 

@@ -1,7 +1,6 @@
 package brief
 
 import (
-	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -11,9 +10,9 @@ import (
 	"unicode/utf8"
 )
 
-// Markdown is the brief as Markdown: the masthead and the line under it
-// with its number and date, its stories, each a bold headline that links
-// to the story's main source, see Main, and its blurb, and the footer. No section
+// Markdown is the brief as Markdown: its heading, when Settings has one, and the line under it with its date, number and
+// reading time as a small heading, its stories, each a bold headline that links to the
+// story's main source, see Main, and its blurb, and the footer. No section
 // names and no row of other sources: tried in the app, the names read
 // as labels that grouped nothing useful, and the headline is the one
 // link a story needs. Every word that came from a
@@ -21,9 +20,11 @@ import (
 // as Markdown. The footer is Tim's own Markdown, links and all.
 func Markdown(b Brief) string {
 	var m strings.Builder
-	fmt.Fprintf(&m, "# %s\n\n", escape(cmp.Or(b.Masthead, Name)))
+	if b.Masthead != "" {
+		fmt.Fprintf(&m, "# %s\n\n", escape(b.Masthead))
+	}
 	if b.Dateline != "" {
-		m.WriteString(escape(b.Dateline) + "\n\n")
+		fmt.Fprintf(&m, "## %s\n\n", escape(b.Dateline))
 	}
 	for _, s := range b.Sections {
 		for _, e := range s.Entries {
@@ -43,12 +44,29 @@ func Markdown(b Brief) string {
 	return strings.TrimRight(m.String(), "\n") + "\n"
 }
 
+// Email is the brief as the email that goes out: the brief's HTML in one
+// centred column, 600 CSS pixels at most, whatever template the
+// newsletter service wraps it in. Tim found the text running the whole
+// width of Gmail on a desktop, 11 December 2026. It carries no hidden
+// preview text: Gmail's notification showed it under the subject and then
+// ran on into the email anyway, so the email's own first line, the lead
+// story by default, is what shows there.
+func Email(b Brief) string {
+	// A table of one cell, as Outlook on Windows knows no max-width.
+	return column + HTML(Markdown(b)) + "</td></tr></table>\n"
+}
+
+// column opens the one column the email runs in, 600 CSS pixels at
+// most, the width email is read at everywhere, and centred.
+const column = `<table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;margin:0 auto"><tr><td>` + "\n"
+
 // escape is text written so Markdown reads it as text: every character
-// Markdown gives a meaning to behind a backslash, on one line.
+// Markdown gives a meaning to behind a backslash, on one line, and a dash
+// that starts it, so a blurb of dashes is never the rule over the footer.
 func escape(s string) string {
 	var b strings.Builder
-	for _, r := range strings.Join(strings.Fields(s), " ") {
-		if strings.ContainsRune("\\`*_[]()#<>!|~", r) {
+	for i, r := range strings.Join(strings.Fields(s), " ") {
+		if strings.ContainsRune("\\`*_[]()#<>!|~", r) || i == 0 && r == '-' {
 			b.WriteByte('\\')
 		}
 		b.WriteRune(r)
@@ -72,21 +90,32 @@ func oneBlock(s string) string {
 // preview shows and the newsletter service sends. It reads the Markdown
 // Markdown writes: headings, paragraphs, a rule, bold and links, with
 // backslash escapes. Anything else is text. A link leads only to a web
-// page or an address, and every character that is not ours is escaped.
+// page, over https, or an address, and every character that is not ours
+// is escaped.
+// What comes after the rule is the footer, in the small grey of the line
+// under the masthead.
 func HTML(md string) string {
 	var out strings.Builder
+	foot := false
 	for _, block := range strings.Split(strings.ReplaceAll(md, "\r", ""), "\n\n") {
 		block = strings.TrimSpace(block)
 		switch {
 		case block == "":
 		case block == "---":
-			out.WriteString(`<hr style="border:0;border-top:1px solid #e3e3df;margin:24px 0">` + "\n")
+			out.WriteString(`<hr style="border:0;border-top:1px solid #e3e3df;margin:32px 0 18px">` + "\n")
+			foot = true
 		case strings.HasPrefix(block, "# "):
-			out.WriteString(`<h1 style="` + headStyle + `font-size:32px;line-height:1.1;margin:0 0 8px">` + inline(oneBlock(block[2:])) + "</h1>\n")
+			out.WriteString(`<h1 style="` + headStyle + `font-size:32px;line-height:1.15;margin:0 0 10px">` + inline(oneBlock(block[2:])) + "</h1>\n")
 		case strings.HasPrefix(block, "## "):
-			out.WriteString(`<h2 style="` + sansStyle + `font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#66676d;margin:28px 0 4px">` + inline(oneBlock(block[3:])) + "</h2>\n")
+			out.WriteString(`<h2 style="` + smallStyle + `font-weight:400;margin:0;padding-bottom:14px;border-bottom:1px solid #e3e3df">` + inline(oneBlock(block[3:])) + "</h2>\n")
 		case strings.HasPrefix(block, "**") && strings.HasSuffix(block, "**") && !strings.HasSuffix(block, `\**`) && len(block) > 4 && !strings.Contains(block[2:len(block)-2], "**"):
-			out.WriteString(`<h3 style="` + headStyle + `font-size:17px;line-height:1.3;margin:16px 0 4px">` + inlineLinked(oneBlock(block[2:len(block)-2]), headLink) + "</h3>\n")
+			over := "26px" // apart from the story before, and from the heading
+			if out.Len() == 0 {
+				over = "0" // the email starts here, with no room over it
+			}
+			out.WriteString(`<h3 style="` + headStyle + `font-size:20px;line-height:1.3;margin:` + over + ` 0 6px">` + inlineLinked(oneBlock(block[2:len(block)-2]), headLink) + "</h3>\n")
+		case foot:
+			out.WriteString(`<p style="` + smallStyle + `margin:0">` + inlineLinked(oneBlock(block), footLink) + "</p>\n")
 		default:
 			out.WriteString(`<p style="` + textStyle + `">` + inline(oneBlock(block)) + "</p>\n")
 		}
@@ -96,18 +125,21 @@ func HTML(md string) string {
 
 // The faces of the email, as the app's: Libre Caslon Text for the
 // headlines and Inter for the rest, with what every mail app has after
-// them.
+// them, since Gmail loads no face of its own: Georgia and Arial there.
 const (
-	headStyle = `font-family:'Libre Caslon Text',Georgia,'Times New Roman',serif;font-weight:700;color:#111214;`
-	sansStyle = `font-family:Inter,-apple-system,'Helvetica Neue',Arial,sans-serif;`
-	textStyle = sansStyle + `font-size:15px;line-height:1.55;color:#111214;margin:0 0 6px`
+	headStyle  = `font-family:'Libre Caslon Text',Georgia,'Times New Roman',serif;font-weight:700;color:#111214;`
+	sansStyle  = `font-family:Inter,-apple-system,'Helvetica Neue',Arial,sans-serif;`
+	textStyle  = sansStyle + `font-size:16px;line-height:1.6;color:#2e2f33;margin:0`
+	smallStyle = sansStyle + `font-size:13px;line-height:1.5;color:#6b6c70;`
 )
 
-// The style of a link: underlined in a line of text, and in a headline
-// only its ink, as a headline in a newspaper's email is.
+// The style of a link: underlined in a line of text, in a headline
+// only its ink, as a headline in a newspaper's email is, and in the
+// footer the footer's grey.
 const (
 	textLink = `color:#111214`
 	headLink = `color:#111214;text-decoration:none`
+	footLink = `color:#6b6c70`
 )
 
 // inline is a line of Markdown as HTML: bold, links and escapes, and
@@ -184,7 +216,7 @@ func linkAt(s string) (label, link string, n int) {
 	if err != nil || strings.ContainsAny(link, " \"'<>") || !(((u.Scheme == "https" || u.Scheme == "http") && u.Host != "") || (u.Scheme == "mailto" && u.Opaque != "")) {
 		return "", "", 0
 	}
-	return s[1:end], link, end + 3 + close
+	return s[1:end], Secure(link), end + 3 + close
 }
 
 // Version names what an email says, its subject and its HTML: the same

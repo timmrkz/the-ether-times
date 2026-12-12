@@ -94,7 +94,7 @@ func PostAt(st *store.Store, b *store.Brief, at time.Time) (Post, string, error)
 	}
 	out := brief.Of(b, is)
 	md := brief.Markdown(out)
-	return Post{Subject: out.Title, HTML: brief.HTML(md), Marker: Marker(b.ID)}, md, nil
+	return Post{Subject: out.Title, HTML: brief.Email(out), Marker: Marker(b.ID)}, md, nil
 }
 
 // Marker names the brief id in the service.
