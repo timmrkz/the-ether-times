@@ -83,13 +83,13 @@ type SourceRow struct {
 	Newest *istore.Newest `json:"newest"`
 	// Places is the map of a site the app walks, null for a source of
 	// any other kind.
-	Places *PlacesView `json:"places"`
+	Places *SourcePlaces `json:"places"`
 }
 
-// PlacesView is a site's map as Sources shows it: how many places it
+// SourcePlaces is a site's map as Sources shows it: how many places it
 // holds and how many were visited, the places whose last visit could not
 // read them and why, and the parts of the site no reader reads.
-type PlacesView struct {
+type SourcePlaces struct {
 	Count  int           `json:"count"`
 	Seen   int           `json:"seen"`
 	Failed []PlaceFailed `json:"failed"`
@@ -104,7 +104,7 @@ type PlaceFailed struct {
 
 // places is the map of the source src as Sources shows it, nil for a
 // kind that walks no site.
-func (s *EtherTimes) places(src SourceRow, kind string) (*PlacesView, error) {
+func (s *EtherTimes) places(src SourceRow, kind string) (*SourcePlaces, error) {
 	k, ok := s.kinds[istore.SourceKind(kind)]
 	if !ok || !k.Walks {
 		return nil, nil
@@ -113,7 +113,7 @@ func (s *EtherTimes) places(src SourceRow, kind string) (*PlacesView, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := &PlacesView{Count: len(m.Places), Failed: []PlaceFailed{}, Unread: append([]string{}, m.Unread...)}
+	v := &SourcePlaces{Count: len(m.Places), Failed: []PlaceFailed{}, Unread: append([]string{}, m.Unread...)}
 	for _, p := range m.Places {
 		if p.Visited {
 			v.Seen++
