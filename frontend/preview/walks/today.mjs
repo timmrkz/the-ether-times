@@ -131,14 +131,14 @@ try {
   await countIs("left out", 1);
   await onTab("brief");
   // The stories in the brief are drafted after the simulations. Their
-  // rows show no number, no section and no reading time, and a dashed
-  // ring until they are done.
+  // rows show no number, no section and no reading time, and the ring of
+  // a tinted disc until they are done.
   await until(() => document.querySelectorAll('.today .rows .row[data-drafted="true"]').length === 3);
   const first = await shownRows();
   expect(first.length === 3, `the brief has ${first}`);
   expect(
     await page.evaluate(() => document.querySelectorAll(".today .rows .row .mark .ring").length === 3 && !document.querySelector(".today .rows .num, .today .rows .secs")),
-    "the rows of the brief show more than a dashed ring each",
+    "the rows of the brief show more than a tinted disc each",
   );
 
   say("With no story open the list stands in the middle, and fills its side when one opens, its head level with the story's");
@@ -527,8 +527,27 @@ try {
   await page.locator(".today .row", { hasText: "Close call: wallet" }).click();
   await until(() => document.querySelector(".pane .sources .link")?.textContent === "example.org");
   expect(await page.evaluate(() => !!document.querySelector(".pane h2.headline .link")), "the headline of a story with no drafts is no link");
+  // What the story's mark goes through, seen as it happens: it drafts,
+  // its ring fills, the mark bounces, and it is back at rest.
+  await page.evaluate(() => {
+    const mark = document.querySelector(".today .row.on .mark");
+    window.__mark = [];
+    const note = () => {
+      const fill = mark.querySelector(".fill");
+      const bounce = mark.querySelector(".whole.bounce");
+      const now = !mark.classList.contains("working") ? "rest" : fill && bounce ? "fill and bounce" : fill || bounce ? "half" : "drafting";
+      if (window.__mark.at(-1) !== now) window.__mark.push(now);
+    };
+    window.__marking = new MutationObserver(note);
+    window.__marking.observe(mark, { subtree: true, attributes: true, childList: true });
+  });
   await press("r");
   await until(() => document.querySelectorAll(".pane .card").length === 2);
+
+  say("Its mark showed the drafting, filled, gave its little bounce, and is at rest again");
+  await until(() => window.__mark.at(-1) === "rest");
+  const went = await page.evaluate(() => (window.__marking.disconnect(), window.__mark.join()));
+  expect(went === "drafting,fill and bounce,rest", `the mark went ${went}`);
   expect(await page.evaluate(() => !document.querySelector(".pane .asked")), "the redraft says what was asked over the cards");
 
   say("A key chosen in Settings is the one Today hears: Note on O, N then does nothing, and its arrow gives N back");

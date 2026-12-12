@@ -20,6 +20,7 @@
   import BriefPreview from "../components/BriefPreview.svelte";
   import DayStep from "../components/DayStep.svelte";
   import Empty from "../components/Empty.svelte";
+  import Mark from "../components/Mark.svelte";
   import Publish from "../components/Publish.svelte";
   import SearchField from "../components/SearchField.svelte";
   import Story from "../components/Story.svelte";
@@ -389,26 +390,8 @@
               >
                 <!-- How the story stands, first on the row, as Reminders
                      puts its check, on every tab so every headline starts
-                     in one column: Tim chose it, 12 December 2026. A green
-                     disc with a tick: Done. A dashed ring: not done yet.
-                     Its dashes running round: the language model drafts
-                     it now. -->
-                <span
-                  class="mark"
-                  class:done={row.accepted && !busy}
-                  class:working={busy}
-                  title={busy ? "Drafting" : row.accepted ? "Done" : "Not done yet"}
-                >
-                  <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-                    {#if busy}
-                      <circle cx="9" cy="9" r="7.5" class="ring going" />
-                    {:else if row.accepted}
-                      <circle cx="9" cy="9" r="8" class="disc" /><path d="M5.2 9.3l2.4 2.4 5-5.2" class="tick" />
-                    {:else}
-                      <circle cx="9" cy="9" r="7.5" class="ring" />
-                    {/if}
-                  </svg>
-                </span>
+                     in one column: Tim chose it, 12 December 2026. -->
+                <Mark done={row.accepted} {busy} />
                 <span class="words">
                   <span class="headline">{row.headline}</span>
                 </span>
@@ -592,56 +575,6 @@
     font-size: var(--size-l);
     font-weight: 700;
     line-height: 21px;
-  }
-
-  /* Done or not, first on the left of every row, as Reminders draws it
-     (Tim, 12 December 2026): a solid disc with a tick, or a ring. */
-
-  /* Done is the one colour on the row, the green of what is settled. */
-  .disc {
-    fill: var(--ok);
-  }
-
-  .tick {
-    fill: none;
-    stroke: var(--on-ink);
-    stroke-width: 1.7;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-
-  .ring {
-    fill: none;
-    stroke: var(--faint);
-    stroke-width: 1.3;
-    stroke-dasharray: 2.4 2;
-  }
-
-  /* The language model drafts the story: the ring's dashes run round it,
-     forward only and evenly, as the strokes of the rule run along a
-     button, see Rule.svelte. Tim asked for it here, where the row says
-     how the story stands, 11 December 2026. The one other motion in the
-     list. */
-  .ring.going {
-    stroke: var(--text);
-    stroke-width: 1.6;
-    stroke-dasharray: 3.5 2.4;
-    transform-origin: 9px 9px;
-    animation: round 1.6s linear infinite;
-  }
-
-  @keyframes round {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
-  /* Under Reduce Motion the dashes stand still, darker than a ring at
-     rest, and the title says Drafting. */
-  @media (prefers-reduced-motion: reduce) {
-    .ring.going {
-      animation: none;
-    }
   }
 
   /* The story on its way to a tab: its headline on a raised layer under

@@ -3,12 +3,13 @@
   // the app's own components and stylesheet, so the two can be laid side
   // by side: the buttons in every state, and the four marks of work in
   // hand, the waiting rule, the working rule and the count, with
-  // the run-down of a toast beside them. Work lands here the way the
+  // the run-down of a toast and the mark of a story on Today beside them. Work lands here the way the
   // artboard's script lands it, unevenly, and starts over once it is done.
   //
   // This is preview material. It is never built into the app.
   import { onMount } from "svelte";
   import Count from "../../src/components/Count.svelte";
+  import Mark from "../../src/components/Mark.svelte";
   import Rule from "../../src/components/Rule.svelte";
   import RunDown from "../../src/components/RunDown.svelte";
 
@@ -16,6 +17,23 @@
   let done = $state(false);
   // A new run-down each time the last one ran out.
   let round = $state(0);
+  // The mark of a story on Today: one taken done and back every 2.4 s,
+  // one drafted for 3.2 s every 6 s.
+  let ticked = $state(false);
+  let drafting = $state(false);
+  onMount(() => {
+    const tick = window.setInterval(() => (ticked = !ticked), 2400);
+    let draft = 0;
+    const run = () => {
+      drafting = !drafting;
+      draft = window.setTimeout(run, drafting ? 3200 : 2800);
+    };
+    draft = window.setTimeout(run, 400);
+    return () => {
+      clearInterval(tick);
+      clearTimeout(draft);
+    };
+  });
 
   // Mostly small steps, sometimes a pause, now and then a big jump, as
   // the artboard's step() does. Full, it rests and starts over.
@@ -89,6 +107,17 @@
       </p>
     </section>
     <section>
+      <h3>The mark of a story</h3>
+      <div class="card">
+        <div class="item marks">
+          <span class="mark-not"><Mark done={false} busy={false} /></span>
+          <span class="mark-done"><Mark done={ticked} busy={false} /></span>
+          <span class="mark-drafting"><Mark done={false} busy={drafting} /></span>
+          <span class="mark-redrafting"><Mark done={true} busy={drafting} /></span>
+        </div>
+      </div>
+    </section>
+    <section>
       <h3>Run-down</h3>
       <div class="card">
         {#key round}
@@ -143,7 +172,7 @@
 
   .progress {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 16px;
   }
 
@@ -155,5 +184,10 @@
 
   .muted {
     color: var(--faint);
+  }
+
+  .marks {
+    justify-content: flex-start;
+    gap: 16px;
   }
 </style>
