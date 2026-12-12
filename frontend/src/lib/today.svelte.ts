@@ -3,7 +3,7 @@
 // open in the pane, see lib/today.ts.
 
 import { api, errorText, onPreview, onToday, type StoryView, type Today } from "./api";
-import { after, groupOf, rowOf, type Group } from "./today";
+import { after, groupOf, rowOf, sameRow, type Group } from "./today";
 import { toasts } from "./toast.svelte";
 
 export type Act = "accept" | "takeIn" | "reject" | "undecide" | "reopen" | "up" | "down";
@@ -45,13 +45,32 @@ class TodayState {
     this.load();
   }
 
-  // sent says Today shows a brief that went out, or is on its way: it
-  // is only read, and every act below does nothing, see review.Today's
-  // Went. The Go side refuses them too, since it acts on no brief that
-  // went out.
-  get sent(): boolean {
-    return !!this.now?.went;
+  // readOnly says Today shows a brief that went out, or is on its way,
+  // or an earlier brief chosen by the arrows or the calendar: it is only read, and
+  // every act below does nothing, see review.Today's Went and Earlier.
+  // The Go side refuses them too, since it acts on neither.
+  get readOnly(): boolean {
+    return !!this.now?.went || !!this.now?.earlier;
   }
+
+  // go shows the brief id on Today, "" for the newest, as the arrows and
+  // the calendar by the date ask. The field being typed in is let
+  // go of first, and its note or wording saved, as before every act, so
+  // what was typed lands in the brief it was typed into. The answer is
+  // Today under the new choice, which a Today told before it no longer
+  // pushes aside, see take. The view stays as it was, see follow.
+  async go(id: string) {
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    try {
+      await this.notes;
+      this.take(await api.showBrief(id));
+    } catch (e) {
+      toasts.say("today", errorText(e), { report: true });
+    }
+  }
+
+  // The latest choice of a brief, by the arrows or the calendar, Today was told under.
+  private view = 0;
 
   load() {
     const ticket = ++this.asked;
@@ -64,11 +83,28 @@ class TodayState {
   // take shows Today as the Go side says it is, and the open story with
   // it, since the votes or an act may have changed what its pane says.
   take(t: Today) {
+    // A Today told before the latest choice by the arrows or the calendar shows the
+    // brief chosen before it, and is dropped.
+    if ((t.view ?? 0) < this.view) return;
+    this.view = t.view ?? 0;
     this.asked++;
-    const changed = this.now?.brief !== t.brief;
+    const before = this.now;
     this.now = t;
-    if (changed) this.close();
+    if (before?.brief !== t.brief) this.follow(before, t);
     else if (this.open) this.read(this.open);
+  }
+
+  // follow keeps the view as it was when another brief comes on Today:
+  // the tab, the search and the preview stay, and a story open gives its
+  // place to the story at the same place in the same list of the brief
+  // now shown, or the last one of a shorter list, as Tim asked, 12
+  // December 2026. A list with no story closes the story, see sameRow.
+  private follow(before: Today | null, t: Today) {
+    if (!this.open) return;
+    const id = sameRow(before, t, this.open, this.tab, this.query);
+    this.story = null;
+    this.open = id;
+    if (id) this.read(id);
   }
 
   // show opens a story in the pane, or the next one there.
@@ -107,7 +143,7 @@ class TodayState {
   // goes on to the story that took its place, so the next is a key away.
   async act(what: Act, id: string) {
     const before = this.now;
-    if (!before || !rowOf(before, id) || this.sent) return;
+    if (!before || !rowOf(before, id) || this.readOnly) return;
     try {
       await this.notes;
       const t = await (what === "up" || what === "down" ? api.move(id, what === "up" ? -1 : 1) : api[what](id));
@@ -121,7 +157,7 @@ class TodayState {
 
   // setMain chooses the item a story's headline links to.
   async setMain(id: string, item: string) {
-    if (this.sent) return;
+    if (this.readOnly) return;
     try {
       await this.notes;
       this.take(await api.setMain(id, item));
@@ -133,7 +169,7 @@ class TodayState {
   // place puts a story of the brief before another, or last for "",
   // where a drag let go of it.
   async place(id: string, before: string) {
-    if (this.sent) return;
+    if (this.readOnly) return;
     try {
       await this.notes;
       this.take(await api.place(id, before));
@@ -145,7 +181,7 @@ class TodayState {
   // undo takes back the last act, and redo does the last one undone
   // again.
   async step(how: "undo" | "redo") {
-    if (!this.now?.[how] || this.sent) return;
+    if (!this.now?.[how] || this.readOnly) return;
     try {
       await this.notes;
       this.take(await (how === "undo" ? api.undoAct() : api.redoAct()));
@@ -157,7 +193,7 @@ class TodayState {
   // pick puts a draft of a story into the brief, -1 for Tim's own
   // wording, and next the next draft, as V does.
   async pick(id: string, n: number | "next") {
-    if (this.sent) return;
+    if (this.readOnly) return;
     try {
       await this.notes;
       this.take(await (n === "next" ? api.nextDraft(id) : api.pickDraft(id, n)));
@@ -169,7 +205,7 @@ class TodayState {
   // redraft asks the model for new drafts of a story, as asked, which
   // takes the model's time. Its Redraft says so meanwhile.
   async redraft(id: string, asked: string) {
-    if (this.redrafting.includes(id) || this.sent) return;
+    if (this.redrafting.includes(id) || this.readOnly) return;
     this.redrafting = [...this.redrafting, id];
     try {
       await this.notes;

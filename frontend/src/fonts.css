@@ -1,7 +1,9 @@
 /* The two faces of the app, carried in it, so nothing is fetched from the
    network to draw a word: Inter for everything, and Libre Caslon Text for
    the headlines, see the spec's Type. Both are under the
-   SIL Open Font License, listed in Acknowledgements. */
+   SIL Open Font License, listed in Acknowledgements. The build lists
+   them there because BriefPreview.svelte imports their files: a face
+   only this file imported never reached the list. */
 @import "@fontsource-variable/inter/index.css";
 @import "@fontsource/libre-caslon-text/400.css";
 @import "@fontsource/libre-caslon-text/700.css";

@@ -43,6 +43,16 @@ export function walked(t: Today | null, tab: Group, typed = ""): StoryRow[] {
   return rowsIn(t, tab).filter((r) => found(r, typed));
 }
 
+// The story at the place of id in the list tab of before, searched for
+// typed, in the same list of now: the same place, or the last story of a
+// shorter list, or null when the list has none or id was not in it.
+export function sameRow(before: Today | null, now: Today | null, id: string, tab: Group, typed = ""): string | null {
+  const at = walked(before, tab, typed).findIndex((r) => r.id === id);
+  const rows = walked(now, tab, typed);
+  if (at < 0 || rows.length === 0) return null;
+  return rows[Math.min(at, rows.length - 1)].id;
+}
+
 // How many stories each tab holds, or holds of what was searched for, so
 // the tabs say where the rest of what was found is.
 export function counts(t: Today | null, typed = ""): Record<Group, number> {
@@ -152,54 +162,6 @@ export const LEAST = 0.3;
 export function snapShare(v: number): number {
   const stepped = Math.round(v / STEP) * STEP;
   return Math.round(Math.max(LEAST, Math.min(MOST, stepped)) * 100) / 100;
-}
-
-// The line under a row's headline: Update when the story came back with
-// something new, and Rejected by you for one rejected by hand rather than
-// by the votes. No section, which Tim did not want, 11 December 2026.
-export function meta(r: StoryRow): string {
-  const parts = [];
-  if (r.update) parts.push("Update");
-  if (r.rejected) parts.push("Rejected by you");
-  return parts.join(" · ");
-}
-
-// What an act in a brief before is called in the story's Looking back.
-export function actWords(act: string): string {
-  switch (act) {
-    case "accept":
-      return "Done";
-    case "reject":
-      return "Rejected";
-    case "take_in":
-      return "Put in the brief";
-    case "pull_in":
-      return "Pulled in from Rejected";
-    case "undecide":
-      return "Put in Undecided";
-    case "reopen":
-      return "Taken back";
-    case "main":
-      return "Chose the main source";
-    case "move":
-      return "Moved";
-    case "note":
-      return "Note";
-    case "variant":
-      return "Picked a draft";
-    case "redraft":
-      return "Drafted";
-    case "publish":
-      return "Published";
-    default:
-      return act.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase());
-  }
-}
-
-// The day of an act, as the title bar says a date: 9 Dec.
-export function day(at: string): string {
-  const d = new Date(at);
-  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
 
 // A story's sources as its pane links them: each item by the name of its

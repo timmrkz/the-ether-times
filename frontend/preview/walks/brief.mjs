@@ -3,8 +3,9 @@
 // drafts the brief, P shows the email with its checks, the title is typed
 // into, the split button sends a test to the test tag only, and with
 // Publish picked on its arrow it asks first, sends once and is never
-// offered again. Briefs then lists the brief with
-// its link and takes a note on it. See The walks in docs/TESTING.md.
+// offered again. The next collection opens the next brief, and the
+// arrows beside the date go back to the one that went out, read only,
+// and forward again. See The walks in docs/TESTING.md.
 //
 //   node preview/walks/brief.mjs http://127.0.0.1:PORT
 //
@@ -59,19 +60,46 @@ try {
   await page.goto(url);
   await page.evaluate(() => window.__listening);
 
-  say("Collect, on Sources, fills the brief up from the close calls by their votes, drafts its stories, and the title bar says how long the brief takes to read");
+  say("Collect, on Sources, fills the brief up from the close calls by their votes and drafts its stories, and the head of the list starts with the date between its arrows, the date the button of the calendar, with nothing in the title bar");
   await collect();
   await until(() => document.querySelectorAll(".today .rows .row[data-drafted=\"true\"]").length === 5);
   expect(
     await page.evaluate(() => [...document.querySelectorAll(".today .rows .row")].some((r) => r.textContent.includes("Close call"))),
     "no close call filled the brief up",
   );
-  await until(() => /^\d+ s of 90 s$/.test(document.querySelector(".bar .meter")?.textContent.trim() ?? ""));
+  const bar = await page.evaluate(() => {
+    const box = (q) => document.querySelector(q)?.getBoundingClientRect();
+    const lane = document.querySelector(".today .bar .lane");
+    const room = lane.getBoundingClientRect();
+    const step = box(".today .bar .step-day");
+    return {
+      words: document.querySelector("header.bar").textContent.trim(),
+      first: lane.firstElementChild?.classList.contains("step-day") ?? false,
+      left: step.left - (room.left + parseFloat(getComputedStyle(lane).paddingLeft)),
+      tall: [step.height, box(".today .bar .search").height],
+      search: box(".today .bar .search").left - step.right,
+      gap: parseFloat(getComputedStyle(lane).columnGap),
+      date: !!document.querySelector(".today .step-day button.date"),
+    };
+  });
+  expect(bar.words === "", `the title bar still says "${bar.words}"`);
+  expect(bar.first && Math.abs(bar.left) <= 0.5, `the date and its arrows are not first in the head of the list, ${bar.left} px off its edge`);
+  expect(bar.tall[0] === bar.tall[1], `the date and its arrows are ${bar.tall[0]} px tall beside a search of ${bar.tall[1]}`);
+  expect(Math.abs(bar.search - bar.gap) <= 0.5, `the search stands ${bar.search} px from the date, not the gap`);
+  expect(bar.date, "the date is no button");
+  const indent = () =>
+    page.evaluate(() => {
+      const r = document.querySelector(".today .rows .row");
+      return r ? r.querySelector(".headline").getBoundingClientRect().left - r.getBoundingClientRect().left : null;
+    });
+  const firstIndent = await indent();
+  expect(firstIndent !== null, "the brief shows no row");
 
-  say("P shows the email in the pane, with the stories as they go out, the headlines linked, and nothing over it but the subject");
+  say("P shows the email in the pane, with the stories as they go out, the headlines linked, nothing over it but the subject, and its head says how long the brief takes to read");
   await page.locator(".today .list .bar").click({ position: { x: 4, y: 4 } });
   await press("p");
   await until(() => document.querySelector(".pane iframe.email")?.srcdoc.includes("</h3>"));
+  await until(() => /^\d+ s of 90 s$/.test(document.querySelector(".pane .head .meter")?.textContent.trim() ?? ""));
   const headlines = await page.evaluate(() => [...document.querySelectorAll(".today .rows .row .headline")].map((h) => h.textContent));
   const html = await email();
   for (const h of headlines) expect(html.includes(h), `the email has no ${h}`);
@@ -80,6 +108,38 @@ try {
   expect(!html.includes("The Ether Times"), "the email names the newsletter again");
   for (const h of headlines) expect(html.includes(`text-decoration:none">${h}</a></h3>`), `the headline ${h} is no link`);
   expect(await page.evaluate(() => !document.querySelector(".pane .checks") && !document.querySelector(".pane textarea")), "the preview shows more than the subject and the email");
+
+  say("The email is a page of the pane, not a box in it: no edge round it, the pane's colour under it, its words starting where the subject's do, and its headlines in the app's face at the size of the rows'");
+  const box = await page.evaluate(() => {
+    const f = document.querySelector(".pane iframe.email");
+    const cs = getComputedStyle(f);
+    return {
+      edge: [cs.borderTopWidth, cs.borderLeftWidth, cs.borderRadius],
+      left: f.getBoundingClientRect().left - document.querySelector(".pane .subject").getBoundingClientRect().left,
+      pane: getComputedStyle(document.querySelector(".pane")).backgroundColor,
+      row: parseFloat(getComputedStyle(document.querySelector(".today .rows .row .headline")).fontSize),
+    };
+  });
+  expect(box.edge.every((v) => v === "0px"), `the email has an edge, ${box.edge.join(" ")}`);
+  expect(Math.abs(box.left) <= 0.5, `the email stands ${box.left} px off the subject`);
+  const inFrame = await page
+    .frameLocator(".pane iframe.email")
+    .locator("h3")
+    .first()
+    .evaluate(async (h) => {
+      await document.fonts.ready;
+      const cs = getComputedStyle(h);
+      return {
+        size: parseFloat(cs.fontSize) * parseFloat(getComputedStyle(document.body).zoom),
+        face: document.fonts.check(`700 ${cs.fontSize} 'Libre Caslon Text'`) && [...document.fonts].some((f) => f.family.includes("Libre Caslon Text") && f.status === "loaded"),
+        left: h.getBoundingClientRect().left,
+        paper: getComputedStyle(document.documentElement).backgroundColor,
+      };
+    });
+  expect(inFrame.size === box.row, `the email's headlines are ${inFrame.size} px beside rows of ${box.row}`);
+  expect(inFrame.face, "the email's headlines are not in Libre Caslon Text");
+  expect(Math.abs(inFrame.left) <= 0.5, `the email's words start ${inFrame.left} px into its page`);
+  expect(inFrame.paper === box.pane, `the email's page is ${inFrame.paper} in a pane of ${box.pane}`);
 
   say("A link in the email opens in the browser, and the preview stays");
   expect(
@@ -92,11 +152,15 @@ try {
   await until((h) => window.__calls.some((c) => c.name === "OpenLink" && c.args?.[0] === h), href);
   expect((await frame.locator("body").textContent()).includes(headlines[0]), "the email left the preview after a click on its link");
 
-  say("In the dark theme the email is drawn dark, as Mail draws one, and light again in the light theme");
+  say("In the dark theme the email is drawn dark on the dark pane, as Mail draws one, and light again in the light theme");
+  const paper = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--ink-0").trim());
   await page.emulateMedia({ colorScheme: "dark" });
-  await until(() => document.querySelector(".pane iframe.email")?.srcdoc.includes("background:#17181b"));
+  const night = await paper();
+  await until((c) => document.querySelector(".pane iframe.email")?.srcdoc.includes(`background:${c}!important`) && document.querySelector(".pane iframe.email").srcdoc.includes("color:#e6e6e3"), night);
   await page.emulateMedia({ colorScheme: "light" });
-  await until(() => !document.querySelector(".pane iframe.email")?.srcdoc.includes("background:#17181b"));
+  const day = await paper();
+  expect(day !== night, "the pane is the same colour in both themes");
+  await until((c) => document.querySelector(".pane iframe.email")?.srcdoc.includes(`background:${c}!important`) && !document.querySelector(".pane iframe.email").srcdoc.includes("color:#e6e6e3"), day);
 
   say("The subject is the text itself, typed into where it stands, and the email takes it");
   const subject = await page.getByLabel("Subject").inputValue();
@@ -235,7 +299,7 @@ try {
 
   say("With Send a test picked again, the email that went out is sent to the test tag, again and again");
   await press("p");
-  await until(() => document.querySelector(".pane .status")?.textContent.startsWith("The email that went out"));
+  await until(() => document.querySelector(".pane .status")?.textContent.startsWith("Sent"));
   await page.locator('.today .bar [aria-label="What the button does"]').click();
   await page.locator('[role="option"]', { hasText: "Send a test" }).click();
   const tests = await page.evaluate(() => window.__calls.filter((c) => c.name === "TestEmail" && !c.failed).length);
@@ -249,16 +313,194 @@ try {
   );
   await press("p");
 
-  say("Briefs lists the brief with its link and its stories, and keeps a note on it");
-  await page.mouse.move(4, 120);
-  await page.getByRole("button", { name: "Briefs" }).click();
-  await until(() => document.querySelector(".brief .link")?.textContent === "On the web");
+  say("The next collection opens the next brief, and the arrow left of the date goes back to the one that went out, read only");
+  const sentDate = await page.evaluate(() => document.querySelector(".today .step-day .date")?.textContent);
+  expect(
+    await page.evaluate(() => document.querySelector('[aria-label="The brief before"]')?.disabled === true),
+    "the first brief has a brief before it",
+  );
+  await collect();
+  await until(() => document.querySelector('[aria-label="The brief before"]')?.disabled === false);
+  expect(
+    await page.evaluate(() => document.querySelector('[aria-label="The brief after"]')?.disabled === true),
+    "the newest brief has a brief after it",
+  );
+  const title = () => page.evaluate(() => document.querySelector(".today .step-day .date")?.textContent);
+  const acted = (n) =>
+    page.evaluate(
+      (n) =>
+        window.__calls
+          .slice(n)
+          .filter((c) => ["Accept", "Reject", "TakeIn", "Reopen", "Undecide", "UndoAct", "Note", "NoteDone", "PickDraft", "NextDraft", "Redraft"].includes(c.name))
+          .map((c) => c.name),
+      n,
+    );
+
+  say("A brief opened after it leaves it an earlier brief that never went out: the arrow left of the date shows it read only, Not sent");
+  const unsentDate = await title();
+  await page.evaluate(() => fetch("/brief/new", { method: "POST" }));
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent !== d, unsentDate);
+  const newestDate = await title();
+  await page.getByRole("button", { name: "The brief before" }).click();
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, unsentDate);
+  await until(() => [...document.querySelectorAll(".today .bar button")].some((b) => b.textContent.trim() === "Not sent" && b.disabled));
+  expect(
+    await page.evaluate(() => ![...document.querySelectorAll(".today .bar button")].some((b) => /^(Publish|Send a test)/.test(b.textContent.trim()))),
+    "an earlier brief that never went out offers to be sent",
+  );
+  expect(
+    await page.evaluate(() => document.querySelector('.today .split [aria-label="What the button does"]')?.disabled === true),
+    "the arrow of the split button still picks for an earlier brief that never went out",
+  );
+  let seen = await page.evaluate(() => window.__calls.length);
+  // The collection found one story, which the votes left out: its tab
+  // is the one with a story in it.
+  await page.evaluate(() => [...document.querySelectorAll(".today .switch button")].find((t) => / [1-9]\d*$/.test(t.textContent.trim()))?.click());
+  await until(() => document.querySelectorAll(".today .rows .row").length > 0);
+  await page.locator(".today .rows .row").first().click();
+  await until(() => !!document.querySelector(".pane .headline"));
+  expect(!(await page.evaluate(() => !!document.querySelector(".pane textarea"))), "the pane of an earlier story takes a note");
+  // The grip is hidden on a brief that is only read, never taken out:
+  // its headlines start where they did while it took work.
+  const earlierIndent = await indent();
+  expect(earlierIndent === firstIndent, `headlines start ${earlierIndent} px in on an earlier brief and ${firstIndent} px on the newest`);
+  for (const k of [" ", "x", "a", "v", "z"]) await press(k);
+  let keys = await acted(seen);
+  expect(keys.length === 0, `keys acted on an earlier brief: ${keys.join(", ")}`);
+  await press("Escape");
+
+  say("The arrow left again goes back to the brief that went out, read only");
+  await page.getByRole("button", { name: "The brief before" }).click();
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, sentDate);
+  await page.locator(".today .switch button").first().click();
   for (const h of headlines) {
-    await until((h) => [...document.querySelectorAll(".brief .stories li")].some((li) => li.textContent === h), h);
+    await until((h) => [...document.querySelectorAll(".today .rows .row .headline")].some((r) => r.textContent === h), h);
   }
-  await page.getByLabel("Note on the brief").fill("A good one.");
-  await page.getByLabel("Note on the brief").press("Tab");
-  await until(() => window.__calls.some((c) => c.name === "BriefNoteDone"));
+  seen = await page.evaluate(() => window.__calls.length);
+  await page.locator(".today .rows .row").first().click();
+  await press(" ");
+  await press("x");
+  keys = await acted(seen);
+  expect(keys.length === 0, `keys acted on the brief that went out: ${keys.join(", ")}`);
+  await press("Escape");
+
+  say("The date opens the calendar, which offers exactly the days that have a brief, takes the keys pressed in it, and goes to the brief of the day picked");
+  const days = await page.evaluate(() =>
+    fetch("/call", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "main.EtherTimes.Days", args: [] }) }).then((r) => r.json()),
+  );
+  expect(days.length === 3, `the calendar has ${days.length} briefs, not 3`);
+  await page.locator(".today .step-day button.date").click();
+  await until(() => document.querySelectorAll(".days [data-bits-day]").length > 0);
+  const hangs = await page.evaluate(() => document.querySelector(".days").getBoundingClientRect().left - document.querySelector(".today .step-day").getBoundingClientRect().left);
+  expect(Math.abs(hangs) <= 0.5, `the calendar hangs ${hangs} px off the left edge of the date and its arrows`);
+  const offered = await page.evaluate(() =>
+    [...document.querySelectorAll(".days [data-bits-day]:not([data-disabled]):not([data-outside-month])")].map((d) => d.getAttribute("data-value")),
+  );
+  const month = offered[0]?.slice(0, 7);
+  const want = [...new Set(days.map((d) => d.date))].filter((d) => d.startsWith(month));
+  expect(
+    offered.length > 0 && offered.length === want.length && offered.every((d) => want.includes(d)),
+    `the calendar offers ${offered.join(" ")}, not ${want.join(" ")}`,
+  );
+  // A key pressed on a day stays in the calendar, so X never rejects the
+  // story open behind it, and Escape still closes it.
+  await page.evaluate(() => {
+    window.__keys = [];
+    window.addEventListener("keydown", (e) => window.__keys.push(e.key));
+  });
+  await page.locator(".days [data-bits-day]:not([data-disabled])").first().focus();
+  await page.keyboard.press("x");
+  expect(await page.evaluate(() => window.__keys.length === 0), "a key pressed in the calendar reached Today behind it");
+  await page.keyboard.press("Escape");
+  await until(() => !document.querySelector(".days"));
+  expect(
+    await page.evaluate(() => {
+      const date = document.querySelector(".today .step-day button.date");
+      return document.activeElement !== date && getComputedStyle(date).outlineStyle === "none";
+    }),
+    "the date wears a ring of focus once the calendar closed",
+  );
+  await page.locator(".today .step-day button.date").click();
+  await until(() => document.querySelectorAll(".days [data-bits-day]").length > 0);
+  const last = days.at(-1).date;
+  if (!(await page.locator(`.days [data-bits-day][data-value="${last}"]:not([data-outside-month])`).count())) {
+    await page.getByRole("button", { name: "The month after" }).click();
+  }
+  await page.locator(`.days [data-bits-day][data-value="${last}"]:not([data-outside-month])`).click();
+  await until(() => !document.querySelector(".days"));
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, newestDate);
+  await until(() => document.querySelector('[aria-label="The brief after"]')?.disabled === true);
+
+  say("After the arrow back, Today in the sidebar brings back the newest brief");
+  await page.getByRole("button", { name: "The brief before" }).click();
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent !== d, newestDate);
+  await page.locator("nav.pages button.nav").first().click();
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, newestDate);
+  await until(() => document.querySelector('[aria-label="The brief after"]')?.disabled === true);
+
+  say("H and L step to the brief before and after, as the arrows do, and stop at the newest, and T goes back to the newest");
+  await press("h");
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, unsentDate);
+  await press("l");
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, newestDate);
+  await press("h");
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, unsentDate);
+  await press("h");
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, sentDate);
+  await press("t");
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, newestDate);
+  seen = await page.evaluate(() => window.__calls.length);
+  await press("l");
+  expect(
+    await page.evaluate((n) => !window.__calls.slice(n).some((c) => c.name === "ShowBrief"), seen),
+    "L on the newest brief asked for a brief after it",
+  );
+  expect(
+    await page.evaluate(() => window.__calls.filter((c) => c.name === "ShowBrief" && !c.failed).length === 10),
+    "the arrows, the calendar, the keys and Today did not show the briefs",
+  );
+
+  say("Stepping between briefs keeps the view: the tab, a story open at its place in its list, and the preview");
+  await press("h");
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, unsentDate);
+  await press("h");
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, sentDate);
+  await page.locator(".today .switch button").first().click();
+  await until(() => document.querySelectorAll(".today .rows .row").length > 1);
+  await page.locator(".today .rows .row").nth(1).click();
+  await until(() => !!document.querySelector(".pane .headline"));
+  await page.locator(".today .list .bar").click({ position: { x: 4, y: 4 } });
+  await press("l");
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, unsentDate);
+  expect(
+    await page.evaluate(() => document.querySelector(".today .switch button")?.getAttribute("aria-pressed") === "true"),
+    "another brief left the tab Brief",
+  );
+  const stepped = await page.evaluate(() => [...document.querySelectorAll(".today .rows .row .headline")].map((h) => h.textContent));
+  if (stepped.length) {
+    const want = stepped[Math.min(1, stepped.length - 1)];
+    await until((h) => document.querySelector(".pane .headline")?.textContent === h, want);
+  } else {
+    await until(() => !document.querySelector(".pane .headline"));
+  }
+  await press("p");
+  await until(() => !!document.querySelector(".pane iframe.email"));
+  expect(
+    await page.evaluate(() => !document.querySelector(".pane .head .status")?.textContent.includes("Test sent")),
+    "the preview of a brief no test went from says a test was sent",
+  );
+  await press("h");
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, sentDate);
+  await until((h) => document.querySelector(".pane iframe.email")?.srcdoc.includes(h), headlines[0]);
+
+  say("The checks landing on the newest brief leave the email of the earlier brief shown in the preview");
+  const shownEmail = await email();
+  const told = await page.evaluate(() => window.__heard.preview ?? 0);
+  await page.evaluate(() => fetch("/brief/checked", { method: "POST" }));
+  await until((n) => (window.__heard.preview ?? 0) > n, told);
+  await page.evaluate(() => window.__settled());
+  expect((await email()) === shownEmail, "the preview of an earlier brief took the newest brief's email");
+  await press("p");
 
   // The one Publish refused on purpose, for the brief that changed, is
   // the walk's own doing.

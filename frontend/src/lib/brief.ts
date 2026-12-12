@@ -1,9 +1,9 @@
-// What the drafts, the preview, Publish and the Briefs page say, worked
+// What the drafts, the preview and Publish say, worked
 // out from what the Go side tells, see internal/review and
 // internal/brief, as plain values with no page in them, so each is
 // tested on its own.
 
-import type { DraftCard, Finding, PastBrief, Preview, Step } from "./api";
+import type { DraftCard, Finding, Preview, Step } from "./api";
 
 // The reading time of the brief against its cap, as the bar over the
 // list says it, see the spec's Today: the words, and how much of the
@@ -31,7 +31,7 @@ export function live(cards: DraftCard[], editing: number | null): number | null 
   return cards.find((c) => c.picked)?.at ?? null;
 }
 
-// What a step of publishing is called, on Publish and on the Briefs page.
+// What a step of publishing is called, on Publish and over the preview.
 export function stepWords(step: Step): string {
   switch (step) {
     case "creating":
@@ -147,16 +147,4 @@ export function failedStories(failed: Finding[]): { headline: string; wrong: str
 export function failing(p: Preview | null): { failed: Finding[]; waiting: Finding[] } {
   const all = p?.findings ?? [];
   return { failed: all.filter((f) => !f.waiting), waiting: all.filter((f) => f.waiting) };
-}
-
-// A share from 0 to 1 as a whole percent.
-export function percent(x: number): string {
-  return `${Math.round(x * 100)} %`;
-}
-
-// What the Briefs page says of how the default selection agreed with
-// what Tim published in a brief.
-export function agreeWords(b: PastBrief): string {
-  if (b.step !== "sent" && b.step !== "sending" && b.step !== "scheduled") return "";
-  return `The default had ${percent(b.had)} of the picks, and ${percent(b.kept)} of it was kept`;
 }

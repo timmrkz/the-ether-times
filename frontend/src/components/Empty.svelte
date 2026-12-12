@@ -1,8 +1,8 @@
 <script lang="ts">
   // What a page shows while it has nothing to list, in the middle of the
   // page: what would be here in the face of the headlines, and in a line
-  // under it how it gets here. Today, Briefs and Sources all start this
-  // way, so it is one component, used three times.
+  // under it how it gets here. Today and Sources both start this way,
+  // so it is one component, used twice.
   let { head, line }: { head: string; line: string } = $props();
 </script>
 

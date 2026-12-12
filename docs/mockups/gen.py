@@ -32,7 +32,6 @@ MOTION = """
 
 ICONS = {
     "today": '<rect x="4" y="5" width="16" height="15" rx="2"></rect><path d="M4 10h16M9 3v4M15 3v4"></path>',
-    "briefs": '<path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"></path>',
     "sources": '<path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"></path><circle cx="5" cy="19" r="1.5"></circle>',
     "settings": '<circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"></path>',
     "bugs": '<rect x="8" y="6" width="8" height="14" rx="4"></rect><path d="M12 10v10M4 13h4M16 13h4M10 6l-1-2M14 6l1-2"></path>',
@@ -51,7 +50,7 @@ def rail(t, active):
         return (f'<a href="{href}" aria-label="{label}" style="width: 32px; height: 32px; border-radius: 7px; display: flex; '
                 f'align-items: center; justify-content: center; background: {t["sel"] if on else "transparent"}; '
                 f'color: {t["ink"] if on else t["ink3"]}">{icon(name)}</a>')
-    top = item("today", "Today", "Main.dc.html") + item("briefs", "Briefs") + item("sources", "Sources", "Sources.dc.html")
+    top = item("today", "Today", "Main.dc.html") + item("sources", "Sources", "Sources.dc.html")
     foot = item("settings", "Settings") + item("bugs", "Bugs") + item("updates", "Updates")
     return (f'<nav aria-label="Pages" style="width: 44px; flex: 0 0 44px; background: {t["side"]}; border-right: 1px solid {t["line"]}; '
             f'display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 0; box-sizing: border-box">'

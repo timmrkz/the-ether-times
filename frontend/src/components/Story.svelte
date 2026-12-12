@@ -4,7 +4,7 @@
   import { api, errorText } from "../lib/api";
   import { findingWords } from "../lib/brief";
   import { today } from "../lib/today.svelte";
-  import { actWords, day, rowOf, sourceNames } from "../lib/today";
+  import { rowOf, sourceNames } from "../lib/today";
   import { toasts } from "../lib/toast.svelte";
   import Drafts from "./Drafts.svelte";
   import Icon from "./Icon.svelte";
@@ -43,9 +43,10 @@
   const cards = $derived(story?.cards ?? []);
   const redrafting = $derived(today.redrafting.includes(id));
   // A brief that went out stays on Today, read only, as Tim chose on 11
-  // December 2026: the pane shows the wording that went out, and offers
-  // no act, no other draft and no note to write.
-  const sent = $derived(today.sent);
+  // December 2026, and so does an earlier one chosen by the arrows or the calendar:
+  // the pane shows the wording in the brief, the one that went out, and
+  // offers no act, no other draft and no note to write.
+  const readOnly = $derived(today.readOnly);
   const went = $derived(cards.find((c) => c.picked) ?? null);
 
   // The posts and pages the story was built from, each named by its
@@ -90,7 +91,7 @@
 
 <div class="head">
   <span class="status">{story?.status ?? row?.status ?? ""}</span>
-  {#if row && !sent}
+  {#if row && !readOnly}
     <button
       class:on={row.rejected}
       aria-pressed={row.rejected}
@@ -124,7 +125,7 @@
 <div class="body">
   {#if items.length > 0}
     <p class="sources" bind:this={line}>
-      {#if items.length > 1 && !sent}
+      {#if items.length > 1 && !readOnly}
         <span class="main">
           <Pick
             label="The source the headline links to"
@@ -138,19 +139,19 @@
           />
         </span>
       {/if}
-      {#each items.length > 1 && !sent ? items.slice(1) : items as it (it.n)}<button
+      {#each items.length > 1 && !readOnly ? items.slice(1) : items as it (it.n)}<button
           class="link"
           title={`${it.title}. Opens in the browser`}
           onclick={() => openItem(it.n)}>{it.name}</button
         >{/each}
     </p>
   {/if}
-  {#if sent && went}
+  {#if readOnly && went}
     <h2 class="headline">
       <button class="link" title="Open its source in the browser" onclick={() => openItem(0)}>{went.headline}</button>
     </h2>
     <p class="blurb">{went.blurb}</p>
-  {:else if story && cards.length > 0 && !sent}
+  {:else if story && cards.length > 0 && !readOnly}
     <Drafts bind:this={drafts} {id} {cards} />
   {:else if items.length > 0}
     <h2 class="headline">
@@ -159,7 +160,7 @@
   {:else}
     <h2 class="headline">{story?.headline ?? row?.headline ?? ""}</h2>
   {/if}
-  {#if story && story.checks.length > 0 && !sent}
+  {#if story && story.checks.length > 0 && !readOnly}
     <!-- The checks of a story in the brief, where the story is: what is
          wrong in red, a check still running in the muted ink. -->
     <ul class="checks" aria-label="Checks">
@@ -168,7 +169,7 @@
       {/each}
     </ul>
   {/if}
-  {#if sent}
+  {#if readOnly}
     {#if story?.note}
       <p class="note">{story.note}</p>
     {/if}
@@ -181,14 +182,6 @@
       done={() => api.noteDone(id)}
       {track}
     />
-  {/if}
-  {#if story && story.earlier.length > 0}
-    <section class="earlier" aria-label="Looking back">
-      <h3 class="area">Looking back</h3>
-      {#each story.earlier as e, i (i)}
-        <p class="was"><span class="when num">{day(e.at)}</span> {actWords(e.act)}{e.updated ? ", on the story this updates" : ""}{e.note ? `: ${e.note}` : ""}</p>
-      {/each}
-    </section>
   {/if}
 </div>
 
@@ -324,31 +317,6 @@
   }
 
   .checks .waiting {
-    color: var(--muted);
-  }
-
-  /* The head of an area of the pane, as the head of a group of the
-     list, see Consistency over novelty. */
-  .area {
-    margin: 0;
-    font-size: var(--size-s);
-    font-weight: 600;
-    color: var(--muted);
-  }
-
-  .earlier {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .was {
-    margin: 0;
-    font-size: var(--size-s);
-    line-height: 17px;
-  }
-
-  .when {
     color: var(--muted);
   }
 </style>

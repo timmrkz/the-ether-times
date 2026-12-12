@@ -182,8 +182,8 @@ internal/store                 Source.Since, Source.Why, Data.Live, Data.TakeBac
 - A source's life is counted in briefs that went out, not in days:
   probation is 20 briefs, and an
   active source in none of 40 briefs goes back on probation, `Data.Age`
-  over `Store.Sent`. With a brief every weekday that is the spec's 30
-  and 60 days, about, and days with no brief, a holiday, age nothing.
+  over `Store.Sent`. With a brief every day that is 20 and 40 days,
+  and days with no brief, a holiday, age nothing.
   So a source no longer moves on by the calendar, which is what 5 got
   right.
 - A paid source read for 30 days, in no brief in 30 days, and costing

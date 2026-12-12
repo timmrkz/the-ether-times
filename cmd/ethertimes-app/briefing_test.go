@@ -164,7 +164,7 @@ func TestABriefThatChangedIsNotSent(t *testing.T) {
 
 // The test email goes to the test tag alone, and Publish sends the brief
 // once: a second press, and a press after the app was opened again, are
-// refused and send nothing. The Briefs page then lists it with its link.
+// refused and send nothing. Today then shows it with its link.
 func TestABriefIsPublishedOnce(t *testing.T) {
 	s, kit := publishingWith(t)
 	if _, err := s.TestEmail(); err != nil {
@@ -214,24 +214,26 @@ func TestABriefIsPublishedOnce(t *testing.T) {
 	if kit.sends != 1 {
 		t.Errorf("Kit was asked to send %d times", kit.sends)
 	}
-	past, err := s.Briefs()
+	days, err := s.Days()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(past) != 1 || past[0].Link == "" || len(past[0].Headlines) == 0 {
-		t.Errorf("Briefs lists %+v", past)
+	if len(days) != 1 || days[0].Step != istore.StepSent || days[0].Date == "" {
+		t.Errorf("Days lists %+v", days)
 	}
 }
 
-// The Briefs page lists the briefs at once, and a brief on its way is read
-// from Kit after: the page is told the list again once it went out.
-func TestBriefsAreReadFromKitAfter(t *testing.T) {
+// The calendar lists the briefs at once, and a brief on its way is read
+// from Kit after: Today is told again once it went out.
+func TestDaysAreReadFromKitAfter(t *testing.T) {
 	s, kit := publishingWith(t)
 	// Two reads of Kit may both find the change: room for both.
-	told := make(chan []review.Past, 2)
+	told := make(chan review.Today, 2)
 	s.tell = emitterFunc(func(name string, data ...any) bool {
-		if name == string(briefsEvent) {
-			told <- data[0].([]review.Past)
+		if name == string(todayEvent) {
+			if today := data[0].(review.Today); today.Step == istore.StepSent {
+				told <- today
+			}
 		}
 		return true
 	})
@@ -242,19 +244,19 @@ func TestBriefsAreReadFromKitAfter(t *testing.T) {
 	if p, err := s.Publish("", seen(t, s)); err != nil || p.Step != istore.StepSending {
 		t.Fatalf("published %q, err %v", p.Step, err)
 	}
-	past, err := s.Briefs()
-	if err != nil || len(past) != 1 || past[0].Step != istore.StepSending {
-		t.Fatalf("Briefs %+v, err %v", past, err)
+	days, err := s.Days()
+	if err != nil || len(days) != 1 || days[0].Step != istore.StepSending {
+		t.Fatalf("Days %+v, err %v", days, err)
 	}
-	// Kit sent it: the next look tells the page.
+	// Kit sent it: the next look tells Today.
 	kit.mu.Lock()
 	kit.going = false
 	kit.mu.Unlock()
-	if _, err := s.Briefs(); err != nil {
+	if _, err := s.Days(); err != nil {
 		t.Fatal(err)
 	}
-	if now := <-told; len(now) != 1 || now[0].Step != istore.StepSent || now[0].Link == "" {
-		t.Errorf("the page was told %+v", now)
+	if now := <-told; now.Link == "" {
+		t.Errorf("Today was told %+v", now)
 	}
 	if kit.sends != 1 {
 		t.Errorf("Kit sent %d times", kit.sends)

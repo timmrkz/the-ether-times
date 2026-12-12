@@ -12,6 +12,7 @@
   import ChevronsUpDown from "@lucide/svelte/icons/chevrons-up-down";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import Check from "@lucide/svelte/icons/check";
@@ -25,7 +26,6 @@
   import Search from "@lucide/svelte/icons/search";
   import Undo2 from "@lucide/svelte/icons/undo-2";
   import Send from "@lucide/svelte/icons/send";
-  import Archive from "@lucide/svelte/icons/archive";
   import Globe from "@lucide/svelte/icons/globe";
   import type { Component } from "svelte";
 
@@ -38,11 +38,13 @@
     // The pages at the top of the sidebar, Tim's pick of 11 December
     // 2026: the paper plane of sending an email for Today, where the
     // brief is made and sent, and the globe for Sources, the world the
-    // news is read from. Briefs keeps its archive box until the page
-    // goes.
+    // news is read from.
     today: Send,
-    briefs: Archive,
     sources: Globe,
+    // The brief before and after, beside the date in the head of Today, the
+    // chevrons of Calendar's own toolbar on the Mac.
+    "back-day": ChevronLeft,
+    "next-day": ChevronRight,
     folder: Folder,
     trash: Trash2,
     info: Info,

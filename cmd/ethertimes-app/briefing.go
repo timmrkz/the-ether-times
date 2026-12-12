@@ -21,7 +21,7 @@ import (
 )
 
 // The brief: the drafts of each story and Tim's acts on them, the
-// preview with its checks, publishing through Kit and the Briefs page,
+// preview with its checks, publishing through Kit and the briefs before,
 // see internal/stories, internal/review, internal/brief and
 // internal/publish. Each binding asks the package and passes its answer
 // on, as today.go does.
@@ -57,7 +57,10 @@ func (s *EtherTimes) EditDone(id string) error {
 // asked with asked, and shows it, his act, which Z takes back. It takes
 // the model's time, and the button says so meanwhile.
 func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
-	brief := s.shown()
+	brief, err := s.open()
+	if err != nil {
+		return review.Today{}, err
+	}
 	if brief == "" {
 		return review.Today{}, errors.New("there is no brief yet")
 	}
@@ -124,34 +127,41 @@ func (s *EtherTimes) OpenLink(link string) error {
 	return s.openWeb(u)
 }
 
-// checking runs the checks of one brief at a time, behind a recover.
+// checking runs the checks of one brief at a time, behind a recover. A
+// run asked for meanwhile runs after, for the brief it last asked for.
 type checking struct {
 	mu      sync.Mutex
 	running bool
 	again   bool
+	next    string
+	// runs counts the runs going, for a test to wait on.
+	runs sync.WaitGroup
 }
 
 func (c *checking) run(s *EtherTimes, id string) {
 	c.mu.Lock()
 	if c.running {
 		c.again = true
+		c.next = id
 		c.mu.Unlock()
 		return
 	}
 	c.running = true
+	c.runs.Add(1)
 	c.mu.Unlock()
 	go func() {
+		defer c.runs.Done()
 		defer func() {
 			if v := recover(); v != nil {
 				theLog.line(zerolog.ErrorLevel, "brief").Str("stack", string(debug.Stack())).Msgf("the checks stopped unexpectedly: %v", v)
 			}
 			c.mu.Lock()
 			c.running = false
-			again := c.again
-			c.again = false
+			again, next := c.again, c.next
+			c.again, c.next = false, ""
 			c.mu.Unlock()
 			if again {
-				c.run(s, id)
+				c.run(s, next)
 			}
 		}()
 		s.check(id)
@@ -161,8 +171,9 @@ func (c *checking) run(s *EtherTimes, id string) {
 // check runs the checks of the brief id that ask the model and the web.
 func (s *EtherTimes) check(id string) {
 	b, err := s.store.data.Brief(id)
-	// A brief that went out is checked no more.
-	if err != nil || b.Out() {
+	// A brief that went out is checked no more, and an earlier one,
+	// which is only read, not at all: its links are not asked for.
+	if err != nil || b.Out() || id != s.newest() {
 		return
 	}
 	is, err := brief.IssueOf(s.store.data, &b)
@@ -240,6 +251,10 @@ func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 	if version == "" {
 		return review.Preview{}, errors.New("publish names no brief that was looked at")
 	}
+	if _, err := s.open(); err != nil {
+		// Publish sends the newest brief, never one Today does not show.
+		return review.Preview{}, err
+	}
 	id := s.current()
 	if id == "" {
 		// A brief shown and none to work on: the one shown went out.
@@ -262,29 +277,43 @@ func (s *EtherTimes) Publish(at, version string) (review.Preview, error) {
 	})
 }
 
-// Briefs is every brief there is, the newest first, as the Briefs page
-// lists them, at once. A brief still on its way is read from Kit after,
-// and the page is told the list again when one of them changed, so the
-// page never waits on Kit.
-func (s *EtherTimes) Briefs() ([]review.Past, error) {
-	past, err := s.review.Past()
+// Days is every brief there is, the oldest first, as the calendar by
+// the date offers them, at once. A brief still on its way is read
+// from Kit after, and Today is told again when one of them changed, so
+// the calendar never waits on Kit.
+func (s *EtherTimes) Days() ([]review.Day, error) {
+	days, err := s.review.Days()
 	if err != nil {
 		return nil, err
 	}
 	var ways []string
-	for _, p := range past {
-		if p.Step == istore.StepSending || p.Step == istore.StepScheduled {
-			ways = append(ways, p.ID)
+	for _, d := range days {
+		if d.Step == istore.StepSending || d.Step == istore.StepScheduled {
+			ways = append(ways, d.ID)
 		}
 	}
-	if len(ways) > 0 && s.store.keys.Has(keys.Kit) {
-		go s.settle(ways)
+	s.settleSoon(ways)
+	return days, nil
+}
+
+// settleShown reads from Kit how the brief Today shows stands, when it
+// is still on its way.
+func (s *EtherTimes) settleShown(t review.Today) {
+	if t.Step == istore.StepSending || t.Step == istore.StepScheduled {
+		s.settleSoon([]string{t.Brief})
 	}
-	return past, nil
+}
+
+// settleSoon reads how the briefs ids stand in Kit, after, when there is
+// a key for Kit.
+func (s *EtherTimes) settleSoon(ids []string) {
+	if len(ids) > 0 && s.store.keys.Has(keys.Kit) {
+		go s.settle(ids)
+	}
 }
 
 // settle reads how the briefs ids stand in Kit, behind a recover, and
-// tells the Briefs page and Today when one changed.
+// tells Today when one changed.
 func (s *EtherTimes) settle(ids []string) {
 	defer func() {
 		if v := recover(); v != nil {
@@ -301,20 +330,10 @@ func (s *EtherTimes) settle(ids []string) {
 		}
 		changed = changed || now.Step != was.Step || now.Link != was.Link
 	}
-	if !changed {
-		return
-	}
-	s.storiesChanged()
-	if past, err := s.review.Past(); err == nil {
-		briefsEvent.to(s.tell, past)
+	if changed {
+		s.storiesChanged()
 	}
 }
-
-// BriefNote keeps the note on a brief as a whole as it is typed.
-func (s *EtherTimes) BriefNote(id, text string) error { return s.review.Note(id, "", text) }
-
-// BriefNoteDone logs the note on a brief once the field is left.
-func (s *EtherTimes) BriefNoteDone(id string) error { return s.review.NoteDone(id, "") }
 
 // OpenBriefLink opens a brief that went out on the web, read from the
 // brief, never taken from the window.

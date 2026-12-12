@@ -65,7 +65,7 @@ The query of the page tells the fake Go side what to pretend,
 | `?manyfailing` | the brief is too long, in stories and in seconds, every story has links that do not answer and every other one no wording, the first with a long headline, as the Go side words them, so the box Publish asks in has to keep its lines short and its buttons in the window |
 | `?sent` | Today shows a brief that went out, read only, with On the web in place of Publish |
 | `?monday` | the send time is three days on, so the confirm box offers to send on that day and names both subjects |
-| `?nobriefs` | the Briefs page has no brief that went out yet. Otherwise it lists two |
+| `?nobriefs` | there is no brief before the one of the day. Otherwise two went out before it, which the arrows and the calendar of the date in the head of Today go to |
 
 A new argument of a Go call goes in `api.ts`, in whatever passes it down,
 and in `wails-stub.ts`, or the harness cannot reach it.

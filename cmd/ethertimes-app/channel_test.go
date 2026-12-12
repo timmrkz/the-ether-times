@@ -521,12 +521,9 @@ var filledWhereBuilt = map[string]bool{
 	"review.Today.undecided":     true,
 	"review.Today.left_out":      true,
 	"review.Story.items":         true,
-	"review.Story.earlier":       true,
 	"review.Story.cards":         true,
 	"review.Story.checks":        true,
 	"review.Preview.findings":    true,
-	"review.Past.headlines":      true,
-	"review.Past.acts":           true,
 	"stories.Agreement.lenses":   true,
 }
 

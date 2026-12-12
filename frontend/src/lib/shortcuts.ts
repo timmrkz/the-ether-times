@@ -11,6 +11,9 @@
 export type Act =
   | "next"
   | "previous"
+  | "dayBefore"
+  | "dayAfter"
+  | "newest"
   | "search"
   | "preview"
   | "done"
@@ -44,6 +47,9 @@ export type Shortcut = {
 export const SHORTCUTS: Shortcut[] = [
   { act: "next", area: "News list", name: "Next story", does: "Opens the story below the one open", key: "j" },
   { act: "previous", area: "News list", name: "Previous story", does: "Opens the story above the one open", key: "k" },
+  { act: "dayBefore", area: "News list", name: "Previous day", does: "The brief before this one, as the arrow left of the date", key: "h" },
+  { act: "dayAfter", area: "News list", name: "Next day", does: "The brief after this one, as the arrow right of the date", key: "l" },
+  { act: "newest", area: "News list", name: "Today", does: "Today's brief, the newest, as Today in the sidebar", key: "t" },
   { act: "search", area: "News list", name: "Search", does: "Puts the keyboard in the search over the list", key: "/", also: ["⌘ F"] },
   { act: "preview", area: "News list", name: "Preview the email", does: "The brief as it goes out, and back to the list", key: "p" },
   { act: "done", area: "Details page", name: "Done", does: "Into the brief by your hand, or Done taken back", key: "space" },

@@ -45,7 +45,7 @@ What the product has to be:
 
 Defaults chosen on purpose: Gemma 4 26B A4B as the local model through
 llama-server, Parakeet TDT 0.6B v3 for dictation, eight simulations,
-weekdays at 13:00 Berlin, English, a monthly budget of $40 for X.
+every day at 13:00 Berlin, the news of the 24 hours before, English, a monthly budget of $40 for X.
 
 The build is in six batches. Batch 0 is the port and the files, 1
 collecting, 2 Today with judging and simulations, 3 the brief and
@@ -612,14 +612,23 @@ messages, pull request text, code comments and chat replies.
   for everything else, tabular figures for numbers. Colours and sizes
   come from the tokens in `app.css`, in a light and a dark theme.
 - The title bar is the thin macOS bar of 28 px. It holds the window
-  buttons and, centred over the room right of the sidebar's rail, only
-  the date the brief goes out and beside it how long the brief takes to
-  read. No controls in it.
+  buttons and nothing else in the app's window. The day of the brief on
+  Today, the day of its latest collection, stands first in the head of
+  Today's list, between the arrows to the brief before and after, H and
+  L on the keyboard, and on no other page, as the user asked, since a
+  Mac hides the title bar in full screen. A click on the date opens the
+  calendar that goes to the brief of a day, in place of a page of past
+  briefs. An earlier brief shows on Today read
+  only, and Today in the sidebar, or T, brings back the newest. Another brief
+  keeps the view: the tab, the preview, and a story open, which gives
+  its place to the story at the same place in the same list, or the
+  last of a shorter one. How long the
+  brief takes to read is in the head of the preview of the email.
 - Today is where the daily work happens, in two columns: the list of
   stories, Brief, Undecided and Rejected, and the story chosen on
   the right, whose left edge is dragged to change its width. The list
-  is laid out as People in Speaker Trail: the search, Preview and
-  Publish, one split button whose arrow picks Send a test or Publish,
+  is laid out as People in Speaker Trail: the date with its arrows, the
+  search, Preview and Publish, one split button whose arrow picks Send a test or Publish,
   kept, in a head level with the story's, the tabs in a row under
   it, and the rows on the app's one card. No line under a head: what
   stands under it starts `--under-head` below, so the tabs and what
@@ -631,7 +640,7 @@ messages, pull request text, code comments and chat replies.
   the keys they came with: Settings lists every shortcut on a tile of
   its own, and each one there takes the key the user gives it. Done and
   its check are green, the one colour of what is settled.
-- The sidebar is a rail until the pointer reaches it: Today, Briefs and
+- The sidebar is a rail until the pointer reaches it: Today and
   Sources at the top, Settings, Bugs and Updates at the foot. Open, it
   lies over the screen rather than pushing it about. It stays open when
   it is pinned.

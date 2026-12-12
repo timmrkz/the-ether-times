@@ -3,11 +3,15 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
+	"sync"
 
 	"github.com/rs/zerolog"
 
 	"ethertimes/engine"
 	"ethertimes/internal/review"
+	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
 
@@ -75,12 +79,9 @@ func (s *EtherTimes) current() string {
 	return id
 }
 
-// shown is the brief Today shows, the one that went out too, see
-// stories.Shown, and the one every act goes to. A brief that went out
-// takes none: the store refuses every change to it but publishing's,
-// see store.UpdateOpen, so work still running at the send writes
-// nothing into it either.
-func (s *EtherTimes) shown() string {
+// newest is the newest brief, the one Today shows unless an earlier day
+// was chosen by the arrows or the calendar, see stories.Shown.
+func (s *EtherTimes) newest() string {
 	id, err := stories.Shown(s.store.data)
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "today").Err(err).Msg("the briefs could not be read")
@@ -88,10 +89,87 @@ func (s *EtherTimes) shown() string {
 	return id
 }
 
+// viewing is the earlier brief chosen with the arrows or the calendar
+// beside the date, and the newest brief when it was chosen. A newer
+// brief opened since, by a collection, ends the choice, so Today goes
+// on to the new work by itself.
+type viewing struct {
+	mu     sync.Mutex
+	id     string
+	newest string
+	// seq counts the choices, see review.Today's View.
+	seq int
+}
+
+// shown is the brief Today shows: the one chosen by the arrows or the calendar, or
+// the newest, also once it went out. Reads and acts go to it, and the
+// store refuses an act on any but the newest, see store.UpdateOpen.
+func (s *EtherTimes) shown() string {
+	id, _ := s.shownOf(s.newest())
+	return id
+}
+
+// shownOf is shown with the newest brief already read, so an act reads
+// the briefs folder once, and the count of choices it was read under.
+func (s *EtherTimes) shownOf(newest string) (string, int) {
+	s.viewing.mu.Lock()
+	defer s.viewing.mu.Unlock()
+	if s.viewing.id != "" && s.viewing.newest == newest {
+		return s.viewing.id, s.viewing.seq
+	}
+	s.viewing.id, s.viewing.newest = "", ""
+	return newest, s.viewing.seq
+}
+
+// open is the brief Today shows, refused with store.ErrEarlier when it
+// is not the newest, for what would start slow work on it first, a
+// redraft or a publish. Every other act on it is refused by the store
+// itself, see store.UpdateOpen.
+func (s *EtherTimes) open() (string, error) {
+	newest := s.newest()
+	if id, _ := s.shownOf(newest); id != newest {
+		return "", istore.ErrEarlier
+	}
+	return newest, nil
+}
+
+// ShowBrief shows the brief id on Today, "" or the newest for the
+// newest, as the arrows and the calendar by the date ask. The ID is
+// checked against the briefs there are, never taken from the window as
+// it is.
+func (s *EtherTimes) ShowBrief(id string) (review.Today, error) {
+	ids, err := s.store.data.Briefs()
+	if err != nil {
+		return review.Today{}, err
+	}
+	if id != "" && !slices.Contains(ids, id) {
+		return review.Today{}, fmt.Errorf("there is no brief of %q", id)
+	}
+	newest := s.newest()
+	s.viewing.mu.Lock()
+	if id == newest {
+		id = ""
+	}
+	s.viewing.id, s.viewing.newest = id, newest
+	if id == "" {
+		s.viewing.newest = ""
+	}
+	s.viewing.seq++
+	s.viewing.mu.Unlock()
+	t, err := s.Today()
+	if err == nil {
+		s.settleShown(t)
+	}
+	return t, err
+}
+
 // Today is the brief as Today shows it: the stories in the brief, the
 // undecided ones and those left out, and whether there is an act to undo.
 func (s *EtherTimes) Today() (review.Today, error) {
-	return s.review.Today(s.shown())
+	id, view := s.shownOf(s.newest())
+	t, err := s.review.Today(id)
+	t.View = view
+	return t, err
 }
 
 // Story is one story as its pane shows it, with the items it was built
