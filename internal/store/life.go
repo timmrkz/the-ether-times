@@ -92,13 +92,15 @@ func after(sent []time.Time, t time.Time) int {
 type LifeAct string
 
 // The acts on a source's life: Add takes a suggested source in, on
-// probation, Pause and Resume stop and start one, and Bring back puts a
-// retired one on probation.
+// probation, Pause and Resume stop and start one, Bring back puts a
+// retired one on probation, and Keep keeps one the app suggested
+// removing for its cost, so it is not suggested again that month.
 const (
 	LifeAdd       LifeAct = "add"
 	LifePause     LifeAct = "pause"
 	LifeResume    LifeAct = "resume"
 	LifeBringBack LifeAct = "bring_back"
+	LifeKeep      LifeAct = "keep"
 )
 
 // Live does the user's act on the life of the listed source id at now,
@@ -126,6 +128,8 @@ func (d *Data) Live(id int64, act LifeAct, now time.Time) (before, after Source,
 			src.Since = now
 		}
 		src.Resumes, src.Paused = "", time.Time{}
+	case act == LifeKeep && src.Due() && src.Kept != monthOf(now):
+		src.Kept = monthOf(now)
 	default:
 		return Source{}, Source{}, fmt.Errorf("a %s source cannot take %s", src.State, act)
 	}
@@ -133,15 +137,15 @@ func (d *Data) Live(id int64, act LifeAct, now time.Time) (before, after Source,
 }
 
 // TakeBack undoes an act on the life of the listed source id: is is the
-// state the act left it in, and was the source before it. The source
-// takes its life back as it was, its state, why, and time there, while it
-// is still as the act left it.
-func (d *Data) TakeBack(id int64, was Source, is SourceState) error {
+// source as the act left it, and was the source before it. The source
+// takes its life back as it was, its state, why, time there and the
+// month it was kept, while it is still as the act left it.
+func (d *Data) TakeBack(id int64, was, is Source) error {
 	src := d.Source(id)
-	if src == nil || src.State != is {
+	if src == nil || src.State != is.State || src.Kept != is.Kept {
 		return errors.New("the source has changed since, so there is nothing to undo")
 	}
-	src.State, src.Since, src.Why, src.Newest, src.Resumes, src.Paused = was.State, was.Since, was.Why, was.Newest, was.Resumes, was.Paused
+	src.State, src.Since, src.Why, src.Newest, src.Resumes, src.Paused, src.Kept = was.State, was.Since, was.Why, was.Newest, was.Resumes, was.Paused, was.Kept
 	return nil
 }
 
@@ -191,7 +195,7 @@ func (d *Data) Costly(now time.Time, counts map[int64]SourceCount) map[int64]boo
 	for _, src := range d.Sources {
 		k := kinds[src.Kind]
 		spent := src.SpentIn(now)
-		if k == nil || spent == 0 || !src.Due() || now.Sub(src.Added) < Proving || counts[src.ID].InBriefs > 0 {
+		if k == nil || spent == 0 || !src.Due() || now.Sub(src.Added) < Proving || counts[src.ID].InBriefs > 0 || src.Kept == monthOf(now) {
 			continue
 		}
 		// More than the average, spent > micros / n, without dividing.
@@ -205,7 +209,7 @@ func (d *Data) Costly(now time.Time, counts map[int64]SourceCount) map[int64]boo
 // Logged is the source as the decision log keeps it for an act on it:
 // what it is and its life, never its health, cost or note.
 func (s Source) Logged() json.RawMessage {
-	b, _ := json.Marshal(logged{s.Kind, s.Address, s.State, s.Replies, s.Since, s.Why, s.Resumes, s.Paused})
+	b, _ := json.Marshal(logged{s.Kind, s.Address, s.State, s.Replies, s.Since, s.Why, s.Resumes, s.Paused, s.Kept})
 	return b
 }
 
@@ -218,6 +222,7 @@ type logged struct {
 	Why     string      `json:"why,omitempty"`
 	Resumes SourceState `json:"resumes,omitempty"`
 	Paused  time.Time   `json:"paused,omitzero"`
+	Kept    string      `json:"kept,omitempty"`
 }
 
 func unlogged(raw json.RawMessage) (Source, error) {
@@ -225,11 +230,11 @@ func unlogged(raw json.RawMessage) (Source, error) {
 	if err := json.Unmarshal(raw, &l); err != nil {
 		return Source{}, err
 	}
-	return Source{Kind: l.Kind, Address: l.Address, State: l.State, Replies: l.Replies, Since: l.Since, Why: l.Why, Resumes: l.Resumes, Paused: l.Paused}, nil
+	return Source{Kind: l.Kind, Address: l.Address, State: l.State, Replies: l.Replies, Since: l.Since, Why: l.Why, Resumes: l.Resumes, Paused: l.Paused, Kept: l.Kept}, nil
 }
 
 // UndoLife takes back the last act on the life of source id that is not
-// taken back yet, Add, Pause, Resume or Bring back, while the source is
+// taken back yet, Add, Pause, Resume, Bring back or Keep, while the source is
 // still as that act left it, see Data.TakeBack, and logs the undo as a
 // line of its own. A removal is put back by PutBackSource.
 func (s *Store) UndoLife(id int64) error {
@@ -256,10 +261,10 @@ func (s *Store) UndoLife(id int64) error {
 	}
 	was, err1 := unlogged(last.Before)
 	is, err2 := unlogged(last.After)
-	if err1 != nil || err2 != nil || was.State == is.State {
+	if err1 != nil || err2 != nil || (was.State == is.State && was.Kept == is.Kept) {
 		return nothing
 	}
-	if err := s.Update(func(d *Data) error { return d.TakeBack(id, was, is.State) }); err != nil {
+	if err := s.Update(func(d *Data) error { return d.TakeBack(id, was, is) }); err != nil {
 		return err
 	}
 	_, err = s.log.Undo(last.Seq, "")

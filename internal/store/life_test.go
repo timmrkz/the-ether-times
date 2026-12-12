@@ -104,7 +104,7 @@ func TestTheUserMovesASource(t *testing.T) {
 	if err != nil || before.State != Suggested || after.State != Probation || !after.Since.Equal(now) || after.Why != "" || after.Newest != nil {
 		t.Fatalf("add: %+v %+v %v", before, after, err)
 	}
-	if err := d.TakeBack(1, before, after.State); err != nil {
+	if err := d.TakeBack(1, before, after); err != nil {
 		t.Fatal(err)
 	}
 	if src := d.Source(1); src.State != Suggested || src.Why != before.Why || src.Newest == nil {
@@ -141,7 +141,7 @@ func TestTheUserMovesASource(t *testing.T) {
 	if b, a, err := d.Live(4, LifeBringBack, now); err != nil || a.State != Probation || a.Why != "" || !a.Since.Equal(now) {
 		t.Errorf("bring back: %+v %+v %v", b, a, err)
 	}
-	if err := d.TakeBack(4, Source{State: Retired}, Active); err == nil {
+	if err := d.TakeBack(4, Source{State: Retired}, Source{State: Active}); err == nil {
 		t.Error("an act was taken back on a source that has moved since")
 	}
 	if (Source{State: Paused}).Resumed() != Active {
@@ -229,4 +229,68 @@ func TestAnUndoGivesASourceItsLifeBackAndIsALineOfItsOwn(t *testing.T) {
 	if err := s.UndoLife(1); err == nil {
 		t.Error("an act was taken back twice")
 	}
+}
+
+// A source the app suggests removing for its cost that the user keeps is
+// not suggested again that month, and is judged again the next. Keep is
+// undone like any act on its life, through the log.
+func TestAKeptSourceIsNotSuggestedForRemovalAgainThatMonth(t *testing.T) {
+	s, _, c := open(t)
+	now := c.now()
+	if err := s.Update(func(d *Data) error {
+		for range 2 {
+			d.Sources = append(d.Sources, &Source{ID: d.NewID(), Kind: KindX, Address: "a", State: Active, Added: now.Add(-40 * 24 * time.Hour)})
+		}
+		d.Sources[0].Spent = Spend{Month: monthOf(now), Micros: 3_000_000}
+		d.Sources[1].Spent = Spend{Month: monthOf(now), Micros: 500_000}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	costly := func(at time.Time) (got bool) {
+		s.Read(func(d *Data) { got = d.Costly(at, nil)[1] })
+		return got
+	}
+	if !costly(now) {
+		t.Fatal("the costlier account is not suggested for removal")
+	}
+	var before, after Source
+	if err := s.Update(func(d *Data) (err error) {
+		before, after, err = d.Live(1, LifeKeep, now)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if costly(now) {
+		t.Error("a kept account is still suggested for removal this month")
+	}
+	if err := s.Update(func(d *Data) error {
+		_, _, err := d.Live(1, LifeKeep, now)
+		return err
+	}); err == nil {
+		t.Error("an account kept this month was kept twice")
+	}
+	if err := s.Update(func(d *Data) error {
+		next := now.AddDate(0, 1, 0)
+		for _, src := range d.Sources {
+			src.Spent.Month = monthOf(next)
+		}
+		if !d.Costly(next, nil)[1] {
+			t.Error("a kept account is not judged again the next month")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Decisions().Append(Decision{Act: ActSource, Source: 1, Before: before.Logged(), After: after.Logged()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UndoLife(1); err != nil {
+		t.Fatal(err)
+	}
+	s.Read(func(d *Data) {
+		if k := d.Source(1).Kept; k != "" {
+			t.Errorf("kept %q after the undo, want not kept", k)
+		}
+	})
 }

@@ -71,9 +71,14 @@ export function standing(r: SourceRow): { tone: "" | "warn" | "err" | "off"; wor
 
 // The act a row offers on the source's life, in the words of its button:
 // Add takes a suggested source in, Pause and Resume stop and start one,
-// Bring back puts a retired one on probation.
-export type LifeAct = "accept" | "pause" | "resume" | "bring back";
+// Bring back puts a retired one on probation, and Keep keeps one the app
+// suggests removing for its cost.
+export type LifeAct = "accept" | "pause" | "resume" | "bring back" | "keep";
 export function lifeAct(r: SourceRow): { act: LifeAct; label: string; title: string } | null {
+  // One the app suggests removing for its cost is kept or removed, each
+  // said in words, so its Remove is never the trash can that drops a
+  // found source's suggestion, as Tim asked on 12 December 2026.
+  if (r.costly) return { act: "keep", label: "Keep", title: "Keep it, and stop suggesting its removal for the rest of the month" };
   switch (r.state) {
     case "suggested":
       return { act: "accept", label: "Add", title: "Read it from the next collection, on probation for 20 briefs" };
@@ -91,7 +96,7 @@ export function lifeAct(r: SourceRow): { act: LifeAct; label: string; title: str
 // What a row that left its tab by an act says in its place, the way a
 // removed row says Removed, with Undo.
 export function actSaid(act: LifeAct): string {
-  return { accept: "Added, on probation for 20 briefs", pause: "Paused", resume: "Resumed", "bring back": "Brought back, on probation for 20 briefs" }[act];
+  return { accept: "Added, on probation for 20 briefs", pause: "Paused", resume: "Resumed", "bring back": "Brought back, on probation for 20 briefs", keep: "Kept, not suggested for removal again this month" }[act];
 }
 
 // The columns Sources sorts by, as a column head clicked sorts in Finder:

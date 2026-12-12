@@ -261,7 +261,7 @@ const srcRows = location.search.includes("nosources")
 if (srcRows[9]) Object.assign(srcRows[9], { costly: true, life: "Costs $1.73 this month, in no brief in 30 days" });
 // The last act on each source's life, for Undo, as Go reads it from the
 // log.
-const srcActs = new Map<number, { state: string; life: string }>();
+const srcActs = new Map<number, { state: string; life: string; costly?: boolean }>();
 const srcRemoved = new Map<number, { row: (typeof srcRows)[number]; at: number }>();
 const sourcesNow = () => ({
   spent: 13_400_000,
@@ -990,6 +990,14 @@ const Answers = {
         srcActs.set(r.id, { state: r.state, life: r.life });
         r.state = to[1];
         r.life = to[1] === "probation" ? "On probation, 20 briefs left" : to[1] === "paused" ? "Paused" : "";
+        return null;
+      }
+      case "KeepSource": {
+        const r = srcRows.find((o) => o.id === args[0]);
+        if (!r || !r.costly) throw new Error(`the source ${args[0]} is not suggested for removal`);
+        srcActs.set(r.id, { state: r.state, life: r.life, costly: true });
+        r.costly = false;
+        r.life = "";
         return null;
       }
       case "UndoSource": {

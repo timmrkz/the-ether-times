@@ -119,6 +119,8 @@ describe("Sources", () => {
     expect(lifeAct(row({ state: "paused" }))?.label).toBe("Resume");
     expect(lifeAct(row({ state: "retired" }))?.label).toBe("Bring back");
     expect(lifeAct(row({ state: "removed" }))).toBeNull();
+    expect(lifeAct(row({ state: "active", costly: true }))?.label).toBe("Keep");
+    expect(actSaid("keep")).toBe("Kept, not suggested for removal again this month");
     expect(actSaid("accept")).toBe("Added, on probation for 20 briefs");
   });
 

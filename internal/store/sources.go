@@ -88,6 +88,10 @@ type Source struct {
 	// shows what it says, nil when it was not read before it was
 	// suggested.
 	Newest *Newest `json:"newest,omitempty"`
+	// Kept is the month, in Berlin, the user kept a source the app
+	// suggested removing for its cost, see Data.Costly, which suggests it
+	// no more that month. The next month's cost is judged again.
+	Kept string `json:"kept,omitempty"`
 }
 
 // Newest is a source's newest item as Suggested shows it: its title,

@@ -179,6 +179,10 @@ func (s *EtherTimes) ResumeSource(id int64) error { return s.live(id, istore.Lif
 // BringBackSource puts a retired source on probation from now.
 func (s *EtherTimes) BringBackSource(id int64) error { return s.live(id, istore.LifeBringBack) }
 
+// KeepSource keeps a source the app suggests removing for its cost, and
+// stops suggesting it for the rest of the month in Berlin.
+func (s *EtherTimes) KeepSource(id int64) error { return s.live(id, istore.LifeKeep) }
+
 // live does the act on the source id's life, and logs it.
 func (s *EtherTimes) live(id int64, act istore.LifeAct) error {
 	var before, after istore.Source

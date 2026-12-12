@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"ethertimes/internal/collect"
 	istore "ethertimes/internal/store"
@@ -272,5 +273,42 @@ func TestASuggestionsNewestPostOpensOnlyOverHTTPS(t *testing.T) {
 	}
 	if err := s.OpenNewest(2); err == nil || strings.Contains(err.Error(), "no app") {
 		t.Errorf("a link that is not https got as far as the app: %v", err)
+	}
+}
+
+// Keep on an X account suggested for removal takes it off Suggested,
+// logs the act, and Undo puts the suggestion back.
+func TestKeepTakesACostlyAccountOffSuggestedUntilUndone(t *testing.T) {
+	s := sourcesApp()
+	now := s.store.data.Now()
+	month := now.In(istore.Berlin).Format("2006-01")
+	err := s.store.data.Update(func(d *istore.Data) error {
+		for _, micros := range []int64{3_000_000, 500_000} {
+			d.Sources = append(d.Sources, &istore.Source{ID: d.NewID(), Kind: istore.KindX, Address: "acc", State: istore.Active,
+				Added: now.Add(-40 * 24 * time.Hour), Spent: istore.Spend{Month: month, Micros: micros}})
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	costly := func() bool { page, _ := s.Sources(); return page.Suggested == 1 && page.Sources[0].Costly }
+	if !costly() {
+		t.Fatal("the costlier account is not suggested for removal")
+	}
+	if err := s.KeepSource(1); err != nil {
+		t.Fatal(err)
+	}
+	if costly() {
+		t.Error("a kept account is still suggested for removal")
+	}
+	if log, _ := s.store.data.Decisions().All(); len(log) != 1 || log[0].Act != istore.ActSource {
+		t.Fatalf("the log says %+v", log)
+	}
+	if err := s.UndoSource(1); err != nil {
+		t.Fatal(err)
+	}
+	if !costly() {
+		t.Error("Undo did not bring the suggestion back")
 	}
 }

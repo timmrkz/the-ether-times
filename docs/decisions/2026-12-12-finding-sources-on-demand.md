@@ -173,6 +173,11 @@ internal/store                 Source.By, Source.Newest, Data.Found
   was found under the name, why it is suggested in words, the headline
   of the story it started or the source of the team it belongs to, and
   its latest post, opened in the browser, with how long ago.
+- A paid source the app suggests removing for its cost says Keep and
+  Remove in words. Keep stops suggesting it for the rest of the month
+  in Berlin, `Source.Kept`, and the next month's cost is judged again.
+  The trash can is only ever a found source's suggestion removed, so one
+  mark never means two acts.
 - The month of Exa is held by one holder for the app, so a find and a
   collection running together never both spend the last of it. What a
   find spent is the app's count against Exa's price list, said where

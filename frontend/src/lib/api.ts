@@ -340,6 +340,7 @@ export const api = {
   pauseSource: (id: number) => call<void>("PauseSource", id),
   resumeSource: (id: number) => call<void>("ResumeSource", id),
   bringBackSource: (id: number) => call<void>("BringBackSource", id),
+  keepSource: (id: number) => call<void>("KeepSource", id),
   undoSource: (id: number) => call<void>("UndoSource", id),
   // The note on a source, kept as it is typed and logged once its field
   // is left, see sources.go.
