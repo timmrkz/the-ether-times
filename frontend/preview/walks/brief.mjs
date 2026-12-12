@@ -60,7 +60,7 @@ try {
   await page.goto(url);
   await page.evaluate(() => window.__listening);
 
-  say("Collect, on Sources, fills the brief up from the close calls by their votes and drafts its stories, and the title bar centres the date between its arrows, the calendar beside them");
+  say("Collect, on Sources, fills the brief up from the close calls by their votes and drafts its stories, and the title bar centres the date between its arrows, the date the button of the calendar");
   await collect();
   await until(() => document.querySelectorAll(".today .rows .row[data-drafted=\"true\"]").length === 5);
   expect(
@@ -75,13 +75,15 @@ try {
     const centred = box("header.bar .centred");
     return {
       off: centred.left + centred.width / 2 - (left + room.right) / 2,
-      after: box('[aria-label="The brief after"]').right,
-      calendar: box('[aria-label="Go to a day"]').left,
+      date: box("header.bar button.date .what"),
+      centre: centred.left + centred.width / 2,
+      icon: !!document.querySelector("header.bar .aside, header.bar .step svg.lucide-calendar-days"),
       meter: !!document.querySelector("header.bar .meter"),
     };
   });
   expect(Math.abs(bar.off) <= 1, `the date and its arrows stand ${bar.off} px off the middle`);
-  expect(bar.calendar > bar.after, "the calendar is not right of the arrow after");
+  expect(!!bar.date && Math.abs(bar.date.left + bar.date.width / 2 - bar.centre) <= 1, "the date is no button in the middle of its arrows");
+  expect(!bar.icon, "the title bar still has an icon of a calendar");
   expect(!bar.meter, "the title bar still says the reading time");
 
   say("P shows the email in the pane, with the stories as they go out, the headlines linked, nothing over it but the subject, and its head says how long the brief takes to read");
@@ -329,12 +331,12 @@ try {
   expect(keys.length === 0, `keys acted on the brief that went out: ${keys.join(", ")}`);
   await press("Escape");
 
-  say("The calendar beside the date offers exactly the days that have a brief, takes the keys pressed in it, and goes to the brief of the day picked");
+  say("The date opens the calendar, which offers exactly the days that have a brief, takes the keys pressed in it, and goes to the brief of the day picked");
   const days = await page.evaluate(() =>
     fetch("/call", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "main.EtherTimes.Days", args: [] }) }).then((r) => r.json()),
   );
   expect(days.length === 3, `the calendar has ${days.length} briefs, not 3`);
-  await page.getByRole("button", { name: "Go to a day" }).click();
+  await page.locator("header.bar button.date").click();
   await until(() => document.querySelectorAll(".days [data-bits-day]").length > 0);
   const offered = await page.evaluate(() =>
     [...document.querySelectorAll(".days [data-bits-day]:not([data-disabled]):not([data-outside-month])")].map((d) => d.getAttribute("data-value")),
@@ -356,7 +358,7 @@ try {
   expect(await page.evaluate(() => window.__heard.length === 0), "a key pressed in the calendar reached Today behind it");
   await page.keyboard.press("Escape");
   await until(() => !document.querySelector(".days"));
-  await page.getByRole("button", { name: "Go to a day" }).click();
+  await page.locator("header.bar button.date").click();
   await until(() => document.querySelectorAll(".days [data-bits-day]").length > 0);
   const last = days.at(-1).date;
   if (!(await page.locator(`.days [data-bits-day][data-value="${last}"]:not([data-outside-month])`).count())) {
@@ -373,9 +375,21 @@ try {
   await page.locator("nav.pages button.nav").first().click();
   await until((d) => document.querySelector("header.bar .what")?.textContent === d, newestDate);
   await until(() => document.querySelector('[aria-label="The brief after"]')?.disabled === true);
+
+  say("H and L step to the brief before and after, as the arrows do, and stop at the newest");
+  await press("h");
+  await until((d) => document.querySelector("header.bar .what")?.textContent === d, unsentDate);
+  await press("l");
+  await until((d) => document.querySelector("header.bar .what")?.textContent === d, newestDate);
+  seen = await page.evaluate(() => window.__calls.length);
+  await press("l");
   expect(
-    await page.evaluate(() => window.__calls.filter((c) => c.name === "ShowBrief" && !c.failed).length === 5),
-    "the arrows, the calendar and Today did not show the briefs",
+    await page.evaluate((n) => !window.__calls.slice(n).some((c) => c.name === "ShowBrief"), seen),
+    "L on the newest brief asked for a brief after it",
+  );
+  expect(
+    await page.evaluate(() => window.__calls.filter((c) => c.name === "ShowBrief" && !c.failed).length === 7),
+    "the arrows, the calendar, the keys and Today did not show the briefs",
   );
 
   // The one Publish refused on purpose, for the brief that changed, is

@@ -1,14 +1,10 @@
 package review
 
-import (
-	"slices"
-
-	thebrief "ethertimes/internal/brief"
-)
+import "slices"
 
 // Day is one brief as the calendar in the title bar offers it: its ID,
-// the day it goes out, or went out, as the title bar says it, and how
-// far publishing got. The arrows beside the date step through the same
+// its day as the title bar says it, see store.Brief's Day, and how far
+// publishing got. The arrows beside the date step through the same
 // briefs, see Today's Prev and Next. Tim asked for them in place of the
 // Briefs page, 11 December 2026.
 type Day struct {
@@ -30,7 +26,7 @@ func (r *Review) Days() ([]Day, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, Day{ID: id, Date: thebrief.SendDay(r.Store, &b).Format("2006-01-02"), Step: b.Step})
+		out = append(out, Day{ID: id, Date: b.Day().Format("2006-01-02"), Step: b.Step})
 	}
 	return out, nil
 }

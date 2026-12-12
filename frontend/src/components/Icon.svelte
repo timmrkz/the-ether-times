@@ -13,7 +13,6 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
-  import CalendarDays from "@lucide/svelte/icons/calendar-days";
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import Check from "@lucide/svelte/icons/check";
@@ -42,12 +41,10 @@
     // news is read from.
     today: Send,
     sources: Globe,
-    // The brief before and after, beside the date in the title bar, and
-    // the calendar that goes to the brief of a day, the chevrons and the
-    // calendar of Calendar's own toolbar on the Mac.
+    // The brief before and after, beside the date in the title bar, the
+    // chevrons of Calendar's own toolbar on the Mac.
     "back-day": ChevronLeft,
     "next-day": ChevronRight,
-    calendar: CalendarDays,
     folder: Folder,
     trash: Trash2,
     info: Info,

@@ -100,15 +100,25 @@
     if (e.repeat || e.defaultPrevented || keysElsewhere() || asleep(page)) return;
     const k = todayKey(e, keymap.chosen);
     if (!k) return;
-    // A brief that went out is only read: moving through it, its
-    // search, preview and closing are all its keys do.
-    if (today.readOnly && !["next", "previous", "search", "preview", "close"].includes(k)) return;
+    // A brief that went out, or an earlier one, is only read: moving
+    // through it and to the briefs either side, its search, preview and
+    // closing are all its keys do.
+    if (today.readOnly && !["next", "previous", "dayBefore", "dayAfter", "search", "preview", "close"].includes(k)) return;
     const id = today.open;
     switch (k) {
       case "next":
       case "previous": {
         const to = stepTo(shown, id, k === "next" ? 1 : -1);
         if (to) show(to);
+        break;
+      }
+      case "dayBefore":
+      case "dayAfter": {
+        // H and L step to the brief either side, as the arrows beside the
+        // date do, which Tim asked for on 12 December 2026.
+        const to = k === "dayBefore" ? t?.prev : t?.next;
+        if (!to) return;
+        void today.go(to);
         break;
       }
       case "done": {

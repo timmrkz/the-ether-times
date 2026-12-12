@@ -5,7 +5,10 @@
   // out, or went out, so the arrows step from brief to brief, the left
   // one to the brief before and the right one to the brief after, and
   // the calendar goes to the brief of any day there was one. An earlier
-  // brief shows on Today read only, see review.Today's Earlier.
+  // brief shows on Today read only, see review.Today's Earlier. The date
+  // is the day of the brief, the day of its latest collection, see
+  // store.Brief's Day, and a click on it opens the calendar, as Tim asked
+  // on 12 December 2026 in place of an icon of a calendar beside it.
   //
   // The bar is the title bar, so what stands in it is as small as the
   // title bar's own glyphs and is never dragged by: it takes the click.
@@ -15,7 +18,7 @@
   // panel the lists wear, see Pick.svelte.
   //
   // before is the arrow left of the date, after the arrow right of it,
-  // and calendar the calendar, which stands beside them, see Bar's aside.
+  // and date the date, which opens the calendar, see Bar's name.
   import { Calendar, Popover } from "bits-ui";
   import { parseDate, type DateValue } from "@internationalized/date";
   import Icon from "./Icon.svelte";
@@ -24,7 +27,7 @@
   import { toasts } from "../lib/toast.svelte";
   import { today } from "../lib/today.svelte";
 
-  let { part }: { part: "before" | "after" | "calendar" } = $props();
+  let { part, date = "" }: { part: "before" | "after" | "date"; date?: string } = $props();
 
   const t = $derived(today.now);
 
@@ -69,13 +72,14 @@
     disabled={!t?.next}
     onclick={() => t?.next && today.go(t.next)}><Icon name="next-day" size={14} /></button
   >
+{:else if !t?.brief}
+  <span class="what num">{date}</span>
 {:else}
   <Popover.Root bind:open={() => open, opens}>
-    <Popover.Trigger disabled={!t?.brief}>
+    <Popover.Trigger>
       {#snippet child({ props })}
-        <button {...props} class="quiet step" aria-label="Go to a day" title="Go to the brief of a day"
-          ><Icon name="calendar" size={14} /></button
-        >
+        <!-- The date, as the title bar says it, see Bar's what. -->
+        <button {...props} class="quiet date" title="Go to the brief of a day"><span class="what num">{date}</span></button>
       {/snippet}
     </Popover.Trigger>
     <Popover.Portal>
@@ -177,6 +181,23 @@
     border-radius: var(--radius-s);
     color: var(--muted);
     --wails-draggable: no-drag;
+  }
+
+  /* The date is a button only by its wash under the pointer and while
+     the calendar is open. Its room either side is the control's own,
+     taken back out of the gap to the arrows, so the date stands where it
+     stood as words alone and the arrows where they stood. */
+  .date {
+    height: auto;
+    min-width: 0;
+    display: inline-flex;
+    align-items: center;
+    margin: 0 calc(-1 * var(--control-pad));
+    --wails-draggable: no-drag;
+  }
+
+  .date[data-state="open"] {
+    background: var(--ink-3);
   }
 
   .days {

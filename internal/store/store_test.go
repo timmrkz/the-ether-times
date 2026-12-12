@@ -642,3 +642,23 @@ func TestRemovedSourcesAndTheTally(t *testing.T) {
 		t.Fatal("a source was put back twice")
 	}
 }
+
+// A brief's day is the day of its latest collection in Berlin, not the
+// Monday a Saturday's brief goes out on: Tim saw 14 December over the
+// brief he worked on on the 12th, 12 December 2026.
+func TestABriefsDayIsItsLatestCollection(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		to   time.Time
+		want string
+	}{
+		{"a Saturday afternoon", time.Date(2026, 12, 12, 14, 46, 0, 0, Berlin), "2026-12-12"},
+		{"late at night in UTC, the next day in Berlin", time.Date(2026, 12, 11, 23, 30, 0, 0, time.UTC), "2026-12-12"},
+		{"after the send time on a Friday", time.Date(2026, 12, 11, 19, 48, 0, 0, Berlin), "2026-12-11"},
+	} {
+		b := Brief{Window: Window{To: c.to}, SendAt: time.Date(2026, 12, 14, 13, 0, 0, 0, Berlin), Step: StepScheduled}
+		if got := b.Day().Format("2006-01-02"); got != c.want {
+			t.Errorf("%s: day %s, want %s", c.name, got, c.want)
+		}
+	}
+}

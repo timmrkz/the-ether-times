@@ -464,8 +464,22 @@ its day for the calendar, which is bits-ui's, the grid, the roles and
 the arrow keys the Mac's date picker has, and the tokens of the app for
 its look. The arrows step from brief to brief, not from calendar day to
 calendar day, so a weekend with no brief is passed over. The title bar
-says the date of the brief shown, and today's date only before the
+says the day of the brief shown, and today's date only before the
 first brief.
+
+The day of a brief is the day of its latest collection in Berlin,
+`store.Brief`'s `Day`, not the day it goes out. The first build said
+the day it goes out, and a brief collected on a Saturday showed Monday,
+14 December, while the user worked on it on the 12th and found no way
+to it in the calendar. A brief takes no collection once it is out, so
+its day stays and a newer brief never has an earlier day. The email is
+still dated the day it goes out, `brief.SendDay`.
+
+On 12 December the user asked for H and L to step to the brief before
+and after, as the arrows do, and for a click on the date to open the
+calendar in place of its icon. H and L are acts of Today's shortcuts
+like any other, so Settings lists them and can change them, and they
+work on an earlier brief, which takes no other key.
 
 `review.Past`, the `briefs` event and the bindings and branches for the
 note on the brief as a whole went with the page. A note already kept

@@ -514,6 +514,15 @@ func (b *Brief) Out() bool {
 	return b.Link != ""
 }
 
+// Day is the day the brief belongs to, in Berlin, as the title bar and
+// its calendar say it: the day of its latest collection. A brief
+// collected on a Saturday is Saturday's, though it goes out on Monday,
+// since the day Tim works on it is the day he looks for, 12 December
+// 2026. A brief takes no collection once it is out, so its day stays,
+// and a newer brief never has an earlier day. The day of the email is
+// another, see brief.SendDay.
+func (b *Brief) Day() time.Time { return b.Window.To.In(Berlin) }
+
 // FirstWindow is how far back the first brief there is reaches.
 const FirstWindow = 24 * time.Hour
 

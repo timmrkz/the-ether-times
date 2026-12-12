@@ -293,7 +293,7 @@
 
 <div class="shell" style={titleBar.style}>
   <Bar {title} rail
-    >{#snippet before()}<DayStep part="before" />{/snippet}{#snippet aside()}<DayStep part="calendar" />{/snippet}<DayStep part="after" /></Bar
+    >{#snippet before()}<DayStep part="before" />{/snippet}{#snippet name()}<DayStep part="date" date={title} />{/snippet}<DayStep part="after" /></Bar
   >
 
   <div class="body">

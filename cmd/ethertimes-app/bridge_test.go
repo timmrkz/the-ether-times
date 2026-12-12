@@ -33,7 +33,6 @@ import (
 	"testing"
 	"time"
 
-	thebrief "ethertimes/internal/brief"
 	"ethertimes/internal/collect"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
@@ -401,7 +400,7 @@ func TestWalks(t *testing.T) {
 					http.Error(w, err.Error(), http.StatusInternalServerError)
 					return
 				}
-				at := thebrief.SendDay(s.store.data, &last).AddDate(0, 0, 1)
+				at := last.Day().AddDate(0, 0, 1)
 				if _, err := s.store.data.NewBrief(at, last.Window.To); err != nil {
 					http.Error(w, err.Error(), http.StatusInternalServerError)
 					return

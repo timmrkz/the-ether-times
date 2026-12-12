@@ -45,8 +45,8 @@ func InOrder(b *store.Brief) []string { return thebrief.InOrder(b) }
 
 // Today is the brief as Today shows it.
 type Today struct {
-	// Brief is the brief's ID, "" while there is none, and Date the day
-	// it goes out, as the title bar says it.
+	// Brief is the brief's ID, "" while there is none, and Date its day,
+	// as the title bar says it, see store.Brief's Day.
 	Brief string `json:"brief"`
 	Date  string `json:"date"`
 	// The groups of the list, each in the order it shows them.
@@ -126,7 +126,7 @@ func (r *Review) Today(brief string) (Today, error) {
 	if err != nil {
 		return Today{}, err
 	}
-	t := Today{Brief: brief, Date: thebrief.SendDay(r.Store, &b).Format("2 January 2006"), Voted: b.Voted, Step: b.Step, Link: b.Link,
+	t := Today{Brief: brief, Date: b.Day().Format("2 January 2006"), Voted: b.Voted, Step: b.Step, Link: b.Link,
 		InBrief: []Row{}, Undecided: []Row{}, LeftOut: []Row{}}
 	if b.Out() {
 		t.Went, t.SentAt = brief, b.SendAt
