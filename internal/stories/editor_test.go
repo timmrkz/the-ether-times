@@ -98,7 +98,7 @@ func (m *model) ask(ctx context.Context, a Ask) (string, error) {
 		return `{"picks": [` + strings.Join(picks, ",") + `]}`, nil
 	default:
 		m.asked["judge"]++
-		return m.judge(a.User), nil
+		return m.judge(a.System + "\n\n" + a.User), nil
 	}
 }
 
@@ -263,6 +263,12 @@ func TestYesterdaysStoryIsNeverSuggestedAgain(t *testing.T) {
 		*b = sentBrief(b.ID, first)
 		b.Window = store.Window{From: yesterday.Add(-24 * time.Hour), To: yesterday}
 		b.Stories[0].Headline = "Devnet goes live"
+		// A second story ran, which the judge names below: the link
+		// grouping found is surer, and stays what the story covers.
+		other := item("o", "https://o.example/1", "Other news", "")
+		b.Items = append(b.Items, other)
+		b.Stories = append(b.Stories, store.Story{ID: StoryID(other), Items: []string{"o"}, Headline: "Other news"})
+		b.Order = append(b.Order, StoryID(other))
 		b.Step = store.StepSent
 		return nil
 	}); err != nil {
@@ -281,7 +287,7 @@ func TestYesterdaysStoryIsNeverSuggestedAgain(t *testing.T) {
 				if !strings.Contains(user, "This story was in a recent brief, as: Devnet goes live") {
 					t.Error("the judge was not told what the story covers")
 				}
-				return judgement("protocol", 4, update)
+				return repeating(2, update)
 			},
 			picks: func(_ string, stories []string) []string {
 				if slices.Contains(stories, "Devnet talk") {
@@ -303,8 +309,8 @@ func TestYesterdaysStoryIsNeverSuggestedAgain(t *testing.T) {
 				s = x
 			}
 		}
-		if !s.Covered || s.Update != update {
-			t.Errorf("update %v: story %+v", update, s)
+		if !s.Covered || s.Update != update || s.Covers != old.ID+"/"+StoryID(first) {
+			t.Errorf("update %v: story %+v, want it covered by the story it shares a link with", update, s)
 		}
 		// The brief aims for 8 stories, so filling it up would take an
 		// open story if it could.
@@ -357,6 +363,10 @@ func TestTheJudgeFindsNewsALastBriefRanInOtherWords(t *testing.T) {
 		b.Stories[0].Drafts = []store.Draft{{Headline: "Fork date set", Blurb: "Client teams agreed the fork ships in March."}}
 		b.Stories[0].HandEdit = &store.Draft{Headline: "Glamsterdam in March", Blurb: "Client teams agreed the fork ships on 18 March."}
 		b.Stories[0].Mine = true
+		// A story of the brief that did not run is not news it told.
+		left := item("l", "https://l.example/1", "Left out news", "")
+		b.Items = append(b.Items, left)
+		b.Stories = append(b.Stories, store.Story{ID: StoryID(left), Items: []string{"l"}, Headline: "Left out news"})
 		b.Step = store.StepSent
 		return nil
 	}); err != nil {
@@ -385,6 +395,9 @@ func TestTheJudgeFindsNewsALastBriefRanInOtherWords(t *testing.T) {
 	}
 	if !strings.Contains(ranAs[0], "1. 9 December: Glamsterdam in March. Client teams agreed the fork ships on 18 March.") {
 		t.Errorf("the judge was not told what ran, in the words it went out in:\n%s", ranAs[0])
+	}
+	if strings.Contains(ranAs[0], "Left out news") || strings.Contains(ranAs[0], "\n2. ") {
+		t.Errorf("the judge was told of a story the brief did not run:\n%s", ranAs[0])
 	}
 	b, _ := st.Brief(id)
 	if len(b.Stories) != 2 {

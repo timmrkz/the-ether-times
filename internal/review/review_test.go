@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -801,5 +802,59 @@ func TestASentBriefTakesNoChange(t *testing.T) {
 	}
 	if today, err := r.Today(brief); err != nil || today.Went != brief || today.Undo {
 		t.Errorf("Today of the sent brief: went %q, undo %v, err %v", today.Went, today.Undo, err)
+	}
+}
+
+// The pane of a story a recent brief ran says how that story went out,
+// in the words of the brief, so a story taken for old news by mistake is
+// seen to be one. A story no brief ran says nothing of the kind.
+func TestAStoryARecentBriefRanSaysHowItWentOut(t *testing.T) {
+	t.Parallel()
+	yesterday := now.Add(-24 * time.Hour)
+	at := yesterday
+	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return at })
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := st.OpenBrief(yesterday)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateBrief(old.ID, func(b *store.Brief) error {
+		b.Items = []store.Item{{ID: "y", URL: "https://a.example/fork", Title: "ACD call 201", At: yesterday}}
+		b.Stories = []store.Story{{ID: "x", Items: []string{"y"}, Headline: "ACD call 201", Drafts: []store.Draft{{Headline: "Fork in March", Blurb: "Teams agreed."}}}}
+		b.Order, b.SendAt, b.Step = []string{"x"}, yesterday, store.StepSent
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	at = now
+	b, err := st.OpenBrief(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
+		b.Items = []store.Item{{ID: "a", URL: "https://a.example/a", Title: "Mainnet upgrade mid spring", At: now}, {ID: "f", URL: "https://a.example/f", Title: "Fresh", At: now}}
+		b.Stories = []store.Story{
+			{ID: "a", Items: []string{"a"}, Headline: "Mainnet upgrade mid spring", Judged: "j", Score: 4, Covered: true, Update: true, Covers: old.ID + "/x", Default: store.DefaultOpen},
+			{ID: "f", Items: []string{"f"}, Headline: "Fresh", Judged: "j", Score: 4, Default: store.DefaultOpen},
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r := &Review{Store: st}
+	s, err := r.Story(b.ID, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "In a recent brief · Update · Ran as “Fork in March” on 9 December"; s.Status != want {
+		t.Errorf("status %q, want %q", s.Status, want)
+	}
+	if s.Group != GroupUndecided {
+		t.Errorf("an update is in %q, want Undecided", s.Group)
+	}
+	if s, _ := r.Story(b.ID, "f"); strings.Contains(s.Status, "Ran as") {
+		t.Errorf("a story no brief ran says %q", s.Status)
 	}
 }

@@ -313,25 +313,29 @@ func storyText(s store.Story, items map[string]store.Item, names map[int64]Sourc
 	return b.String()
 }
 
-// JudgeAsk is the question that judges s: the editorial brief and the
-// format as the system turn, and as the user's turn Tim's decisions,
-// what the last briefs ran, today's date, what the story covers and its
-// items. The brief, the decisions and what ran are the same for one
-// story after another, so llama-server reads them once.
+// JudgeAsk is the question that judges s: the editorial brief, the
+// format and what the last briefs ran as the system turn, and as the
+// user's turn Tim's decisions, today's date, what the story covers and
+// its items. The system turn is the same for one story after another,
+// and llama-server keeps a copy of the window where the user's turn
+// starts, so it reads what ran, a few thousand tokens, once a judging
+// run. Further into the user's turn its sliding window keeps too little
+// to start from, see checkpoints in engine/language.go.
 func JudgeAsk(s store.Story, brief, decisions string, ran Ran, covered string, today time.Time, items map[string]store.Item, names map[int64]Source) Ask {
 	var user strings.Builder
 	if decisions != "" {
 		user.WriteString(decisions + "\n")
-	}
-	if ran.Text != "" {
-		user.WriteString(ran.Text + "\n")
 	}
 	user.WriteString("Today is " + today.Format("2 January 2006") + ".\n\n")
 	if covered != "" {
 		user.WriteString("This story was in a recent brief, as: " + cut(covered, 200) + ". Say whether these items add something new to it.\n\n")
 	}
 	user.WriteString("The story's items:\n\n" + storyText(s, items, names))
-	return Ask{System: strings.TrimSpace(brief) + "\n\n" + judgeFormat, User: user.String(), Schema: judgeSchema(len(ran.Stories)), MaxTokens: 200}
+	system := strings.TrimSpace(brief) + "\n\n" + judgeFormat
+	if ran.Text != "" {
+		system += "\n\n" + strings.TrimSpace(ran.Text)
+	}
+	return Ask{System: system, User: user.String(), Schema: judgeSchema(len(ran.Stories)), MaxTokens: 200}
 }
 
 // ranMost is the most letters of a blurb that ran the judge reads.
@@ -365,7 +369,7 @@ func RanIn(recent []store.Brief) Ran {
 			if !br.SendAt.IsZero() {
 				b.WriteString(br.SendAt.In(store.Berlin).Format("2 January") + ": ")
 			}
-			d := RanAs(s)
+			d, _ := s.Wording()
 			b.WriteString(cut(oneLine(d.Headline), 200))
 			if blurb := oneLine(d.Blurb); blurb != "" {
 				b.WriteString(". " + cut(blurb, ranMost))
@@ -377,13 +381,4 @@ func RanIn(recent []store.Brief) Ran {
 		r.Text = "What the last briefs ran, newest first. A story that repeats one of them is no news to the readers unless it adds something new:\n" + b.String()
 	}
 	return r
-}
-
-// RanAs is the wording s went out in: the draft chosen, or its own
-// headline when it was never drafted.
-func RanAs(s *store.Story) store.Draft {
-	if d, ok := s.Chosen(); ok {
-		return d
-	}
-	return store.Draft{Headline: s.Headline}
 }

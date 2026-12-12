@@ -302,6 +302,9 @@ func (r *Review) Story(brief, id string) (Story, error) {
 	if out.Earlier, err = r.earlier(brief, *s); err != nil {
 		return Story{}, err
 	}
+	if s.Covered {
+		out.Status += r.ranAs(s.Covers)
+	}
 	if out.Group == GroupBrief {
 		out.Number = slices.Index(InOrder(&b), id) + 1
 		_, _, found, err := r.checked(&b)
@@ -457,4 +460,29 @@ func (r *Review) checked(b *store.Brief) (thebrief.Brief, thebrief.Issue, []theb
 		bounds = thebrief.Bounds{Least: d.Int(stories.StoryCountMin), Most: d.Int(stories.StoryCountMax)}
 	})
 	return out, is, thebrief.Findings(b, out, bounds), nil
+}
+
+// ranAs says how the story covers, a brief/story, went out, for the
+// pane's status line, so a story the judge took for news a brief ran is
+// seen to be that news, or not: "" when that brief is gone.
+func (r *Review) ranAs(covers string) string {
+	from, id, ok := strings.Cut(covers, "/")
+	if !ok {
+		return ""
+	}
+	b, err := r.Store.Brief(from)
+	if err != nil {
+		return ""
+	}
+	for i := range b.Stories {
+		if s := &b.Stories[i]; s.ID == id {
+			d, _ := s.Wording()
+			out := " · Ran as “" + d.Headline + "”"
+			if !b.SendAt.IsZero() {
+				out += " on " + b.SendAt.In(store.Berlin).Format("2 January")
+			}
+			return out
+		}
+	}
+	return ""
 }

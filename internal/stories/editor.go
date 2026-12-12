@@ -369,7 +369,7 @@ func coveredHeadlines(b store.Brief, recent []store.Brief) map[string]string {
 	for _, r := range recent {
 		for i := range r.Stories {
 			if _, ok := out[r.ID+"/"+r.Stories[i].ID]; ok {
-				out[r.ID+"/"+r.Stories[i].ID] = RanAs(&r.Stories[i]).Headline
+				out[r.ID+"/"+r.Stories[i].ID] = wording(&r.Stories[i])
 			}
 		}
 	}
@@ -508,4 +508,10 @@ func SimulationTiming(st *store.Store) (Timing, error) {
 		return t, nil
 	}
 	return Timing{}, nil
+}
+
+// wording is the headline s went out with.
+func wording(s *store.Story) string {
+	d, _ := s.Wording()
+	return d.Headline
 }
