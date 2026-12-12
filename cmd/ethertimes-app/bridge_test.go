@@ -285,7 +285,7 @@ func walkModel(_ context.Context, a stories.Ask) (string, error) {
 	if strings.Contains(a.User, "Rollup") {
 		section = "layer2"
 	}
-	return fmt.Sprintf(`{"section":%q,"score":4,"update":false,"why":"It matters to builders today."}`, section), nil
+	return fmt.Sprintf(`{"repeats":0,"section":%q,"score":4,"update":false,"why":"It matters to builders today."}`, section), nil
 }
 
 // walkDrafts are the drafts of the story asked about: the first keeps

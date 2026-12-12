@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -102,7 +103,7 @@ func (m *model) ask(ctx context.Context, a Ask) (string, error) {
 }
 
 func judgement(section string, score int, update bool) string {
-	b, _ := json.Marshal(map[string]any{"section": section, "score": score, "update": update, "why": "Because it matters today."})
+	b, _ := json.Marshal(map[string]any{"repeats": 0, "section": section, "score": score, "update": update, "why": "Because it matters today."})
 	return string(b)
 }
 
@@ -243,10 +244,11 @@ func TestTheOpenStoriesFillTheBriefUpByVotes(t *testing.T) {
 	}
 }
 
-// Yesterday's story comes back only as an update, see the spec's Build
-// batches: covered, it is out of every simulation until the judge says
-// its new items add something.
-func TestYesterdaysStoryComesBackOnlyAsAnUpdate(t *testing.T) {
+// Yesterday's story is never suggested again, as Tim chose on 12
+// December 2026: covered, it is out of every simulation, and when the
+// judge says its new items add something it waits in Undecided, open,
+// and nothing fills the brief with it.
+func TestYesterdaysStoryIsNeverSuggestedAgain(t *testing.T) {
 	t.Parallel()
 	yesterday := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
 	now := yesterday.Add(24 * time.Hour)
@@ -268,30 +270,53 @@ func TestYesterdaysStoryComesBackOnlyAsAnUpdate(t *testing.T) {
 	}
 	for _, update := range []bool{false, true} {
 		st := st
-		id := withItems(t, st, now, item(fmt.Sprintf("t%v", update), "https://x.com/z/status/"+strconv.FormatBool(update), "", "Devnet talk", page))
+		id := withItems(t, st, now,
+			item(fmt.Sprintf("t%v", update), "https://x.com/z/status/"+strconv.FormatBool(update), "", "Devnet talk", page),
+			item(fmt.Sprintf("f%v", update), "https://f.example/"+strconv.FormatBool(update), "Fresh news", ""))
 		m := &model{
 			judge: func(user string) string {
+				if !strings.Contains(user, "Devnet talk") {
+					return judgement("protocol", 4, false)
+				}
 				if !strings.Contains(user, "This story was in a recent brief, as: Devnet goes live") {
 					t.Error("the judge was not told what the story covers")
 				}
 				return judgement("protocol", 4, update)
 			},
-			picks: func(string, []string) []string { return []string{"Devnet talk"} },
+			picks: func(_ string, stories []string) []string {
+				if slices.Contains(stories, "Devnet talk") {
+					t.Error("an editor read a story yesterday's brief ran")
+				}
+				return []string{"Fresh news"}
+			},
 		}
 		e := &Editor{Store: st, Model: m.ask}
 		if _, err := e.Run(context.Background(), nil); err != nil {
 			t.Fatal(err)
 		}
 		b, _ := st.Brief(id)
-		s := b.Stories[len(b.Stories)-1]
+		var s, fresh store.Story
+		for _, x := range b.Stories {
+			if x.Headline == "Fresh news" {
+				fresh = x
+			} else {
+				s = x
+			}
+		}
 		if !s.Covered || s.Update != update {
 			t.Errorf("update %v: story %+v", update, s)
 		}
-		if picked := s.Default == store.DefaultPicked; picked != update {
-			t.Errorf("update %v: default %q, want it picked only as an update", update, s.Default)
+		// The brief aims for 8 stories, so filling it up would take an
+		// open story if it could.
+		want := map[bool]string{false: store.DefaultLeftOut, true: store.DefaultOpen}[update]
+		if s.Default != want {
+			t.Errorf("update %v: default %q, want %q", update, s.Default, want)
 		}
-		if !update && m.asked["simulate"] != 0 {
-			t.Error("an editor read a covered story with nothing new")
+		if fresh.Default != store.DefaultPicked {
+			t.Errorf("update %v: the fresh story's default %q, want it picked", update, fresh.Default)
+		}
+		if slices.Contains(b.Order, s.ID) {
+			t.Errorf("update %v: yesterday's story is in the brief's order %v", update, b.Order)
 		}
 		// Start the next day's brief afresh.
 		if err := st.UpdateBrief(id, func(b *store.Brief) error {
@@ -300,6 +325,109 @@ func TestYesterdaysStoryComesBackOnlyAsAnUpdate(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// repeating is the judge's answer that the story repeats story n of what
+// the last briefs ran, with something new or not.
+func repeating(n int, update bool) string {
+	b, _ := json.Marshal(map[string]any{"repeats": n, "section": "protocol", "score": 4, "update": update, "why": "Because it matters today."})
+	return string(b)
+}
+
+// The same news told in words grouping cannot match, with no link in
+// common, is covered when the judge names the story the last brief ran
+// it as, in the words it went out in. It is then judged once, not again
+// for its own answer, and a story no brief ran is not covered.
+func TestTheJudgeFindsNewsALastBriefRanInOtherWords(t *testing.T) {
+	t.Parallel()
+	yesterday := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	now := yesterday.Add(24 * time.Hour)
+	st := openStore(t, yesterday)
+	old, err := st.OpenBrief(yesterday)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ran := item("y", "https://blog.example/fork", "All Core Devs call 201", "")
+	if err := st.UpdateBrief(old.ID, func(b *store.Brief) error {
+		*b = sentBrief(b.ID, ran)
+		b.SendAt = yesterday
+		b.Stories[0].Headline = "All Core Devs call 201"
+		// What went out is Tim's own wording, not the item's title.
+		b.Stories[0].Drafts = []store.Draft{{Headline: "Fork date set", Blurb: "Client teams agreed the fork ships in March."}}
+		b.Stories[0].HandEdit = &store.Draft{Headline: "Glamsterdam in March", Blurb: "Client teams agreed the fork ships on 18 March."}
+		b.Stories[0].Mine = true
+		b.Step = store.StepSent
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	id := withItems(t, st, now,
+		item("a", "https://x.com/a/status/1", "", "Mainnet upgrade lands mid spring, devs say after a long meeting"),
+		item("b", "https://b.example/2", "Lido votes on fees", ""))
+	var ranAs []string
+	m := &model{
+		judge: func(user string) string {
+			if strings.Contains(user, "Lido") {
+				return repeating(0, false)
+			}
+			ranAs = append(ranAs, user)
+			return repeating(1, false)
+		},
+		picks: func(string, []string) []string { return []string{"Lido votes on fees"} },
+	}
+	e := &Editor{Store: st, Model: m.ask}
+	if _, err := e.Run(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(ranAs) != 1 {
+		t.Fatalf("the story was judged %d times, want once", len(ranAs))
+	}
+	if !strings.Contains(ranAs[0], "1. 9 December: Glamsterdam in March. Client teams agreed the fork ships on 18 March.") {
+		t.Errorf("the judge was not told what ran, in the words it went out in:\n%s", ranAs[0])
+	}
+	b, _ := st.Brief(id)
+	if len(b.Stories) != 2 {
+		t.Fatalf("%d stories, want 2", len(b.Stories))
+	}
+	for _, s := range b.Stories {
+		repeat := s.Items[0] == "a"
+		if s.Covered != repeat {
+			t.Errorf("story %q covered %v, want %v", s.Headline, s.Covered, repeat)
+		}
+		if repeat && s.Covers != old.ID+"/"+StoryID(ran) {
+			t.Errorf("it covers %q, want yesterday's story", s.Covers)
+		}
+	}
+	judged := m.asked["judge"]
+	if _, err := e.Run(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if m.asked["judge"] != judged {
+		t.Errorf("a second run judged %d stories again", m.asked["judge"]-judged)
+	}
+}
+
+// The judge's answer may name only a story the last briefs ran: before
+// the first brief went out, no number fits, and the answer is asked for
+// again.
+func TestARepeatOfNoStoryThatRanDoesNotFit(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	st := openStore(t, now)
+	id := withItems(t, st, now, item("a", "https://a.example/1", "Some news", ""))
+	m := &model{
+		judge: func(string) string { return repeating(1, false) },
+		picks: func(string, []string) []string { return nil },
+	}
+	e := &Editor{Store: st, Model: m.ask}
+	r, err := e.Run(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := st.Brief(id)
+	if r.Unfit != 1 || b.Stories[0].Covered || b.Stories[0].Judged != "" {
+		t.Errorf("unfit %d, story %+v", r.Unfit, b.Stories[0])
 	}
 }
 
@@ -464,9 +592,10 @@ func TestLenses(t *testing.T) {
 func FuzzParseJudgement(f *testing.F) {
 	f.Add(judgement("protocol", 4, false))
 	f.Add(`{"section":"x","score":0}`)
+	f.Add(`{"repeats":-1,"section":"protocol","score":3,"update":true,"why":"Old news again."}`)
 	f.Fuzz(func(t *testing.T, s string) {
 		j, err := ParseJudgement(s)
-		if err == nil && (SectionName(j.Section) == "" || j.Score < 1 || j.Score > 5 || strings.ContainsAny(j.Why, "\n\r")) {
+		if err == nil && (SectionName(j.Section) == "" || j.Score < 1 || j.Score > 5 || j.Repeats < 0 || strings.ContainsAny(j.Why, "\n\r")) {
 			t.Errorf("a judgement that does not fit: %+v", j)
 		}
 	})
@@ -655,7 +784,7 @@ func TestANoteOnASourceSteersTheJudge(t *testing.T) {
 		"c": {ID: "c", Source: 1, Kind: "post", Title: "And again"},
 	}
 	names := map[int64]Source{1: {Name: "@client", Note: "Too early, often wrong"}, 2: {Name: "EF blog"}}
-	ask := JudgeAsk(store.Story{Items: []string{"a", "b", "c"}}, "The brief.", "", "", time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC), items, names)
+	ask := JudgeAsk(store.Story{Items: []string{"a", "b", "c"}}, "The brief.", "", Ran{}, "", time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC), items, names)
 	if strings.Count(ask.User, "Too early, often wrong") != 1 || !strings.Contains(ask.User, "- @client: Too early, often wrong") {
 		t.Errorf("the judge reads the source's note as\n%s", ask.User)
 	}

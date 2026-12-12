@@ -230,6 +230,8 @@ func status(s store.Story, sims int) string {
 		parts = append(parts, "Not judged yet")
 	case s.Covered && !s.Update:
 		parts = append(parts, "In a recent brief, nothing new")
+	case s.Covered:
+		parts = append(parts, "In a recent brief")
 	case sims == 0:
 		parts = append(parts, "Not picked by any editor yet")
 	default:

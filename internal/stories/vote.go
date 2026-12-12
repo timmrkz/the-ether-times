@@ -78,6 +78,13 @@ func Vote(b *store.Brief, fp string, least int) {
 		s := &b.Stories[i]
 		s.Votes, s.Rank, s.Support = 0, 0, nil
 		c := counts[s.ID]
+		if s.Covered && s.Update && s.Score >= 2 {
+			// An update of a story a recent brief ran is Tim's to take
+			// in: it waits in Undecided, and nothing fills the brief
+			// with it.
+			s.Default = store.DefaultOpen
+			continue
+		}
 		if !inPool[s.ID] || c == nil || len(sims) == 0 {
 			s.Default = store.DefaultLeftOut
 			continue
@@ -102,7 +109,7 @@ func Vote(b *store.Brief, fp string, least int) {
 }
 
 // fill picks open stories Tim has not decided until least are in the
-// brief, the most votes first.
+// brief, the most votes first, never one a recent brief ran.
 func fill(b *store.Brief, least int) {
 	in := 0
 	var open []*store.Story
@@ -111,7 +118,7 @@ func fill(b *store.Brief, least int) {
 		switch {
 		case InBrief(*s):
 			in++
-		case s.State == "" && s.Default == store.DefaultOpen:
+		case s.State == "" && s.Default == store.DefaultOpen && !s.Covered:
 			open = append(open, s)
 		}
 	}
