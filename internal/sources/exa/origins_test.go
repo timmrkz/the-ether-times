@@ -89,20 +89,6 @@ func TestTheBudgetStopsSearchesForWhereAStoryStarted(t *testing.T) {
 	}
 }
 
-func TestElsewhereTakesTheSiteAndWhatIsUnderIt(t *testing.T) {
-	for link, want := range map[string]bool{
-		"https://x.com/a/status/1":            true,
-		"https://www.coindesk.com/a":          true,
-		"https://markets.cointelegraph.com/a": true,
-		"https://notx.com/a":                  false,
-		"https://blog.ethereum.org/a":         false,
-	} {
-		if elsewhere(link) != want {
-			t.Errorf("elsewhere(%s) is %v", link, !want)
-		}
-	}
-}
-
 // Untrusted bytes: whatever Exa says, an origin is a page on the web
 // published in the window and outside Elsewhere, with a plain title of
 // a bounded length, earliest first, and a cost no more than a search

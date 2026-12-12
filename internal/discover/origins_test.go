@@ -57,9 +57,11 @@ func (e *exaStandIn) origins(ctx context.Context, key string, b sources.Budget, 
 	return e.answers[words], nil
 }
 
-// started is the fixture with headlines on the stories of the brief that
-// went out, a finder that asks e where they started, and a month of Exa
-// of budget dollars.
+// started is the fixture with two more stories in the brief that went
+// out, posts on X with no link, so their own links do not tell where
+// they started and Exa is asked, a finder that asks e, and a month of
+// Exa of budget dollars. The fixture's own stories link to where they
+// started, so Exa is not asked about them.
 func started(t *testing.T, e *exaStandIn, budget string) (*Finder, *store.Store, string) {
 	t.Helper()
 	srv, _ := site(t)
@@ -69,8 +71,13 @@ func started(t *testing.T, e *exaStandIn, budget string) (*Finder, *store.Store,
 		t.Fatal(err)
 	}
 	err = st.UpdateBrief(briefs[0], func(b *store.Brief) error {
-		b.Stories[0].Headline = "Blob streaming"
-		b.Stories[1].Headline = "New client"
+		at := now.Add(-24 * time.Hour)
+		for i, headline := range []string{"Blob streaming", "New client"} {
+			id := fmt.Sprintf("y%d", i)
+			b.Items = append(b.Items, store.Item{ID: id, Source: 3, URL: "https://x.com/Someone/status/" + id, At: at, Kind: "post"})
+			b.Stories = append(b.Stories, store.Story{ID: "s" + id, Items: []string{id}, Headline: headline, Default: store.DefaultPicked})
+			b.Order = append(b.Order, "s"+id)
+		}
 		return nil
 	})
 	if err != nil {
@@ -213,6 +220,11 @@ func TestWhereAStoryStartedIsSuggested(t *testing.T) {
 	st.Read(func(d *store.Data) { end, spent = d.Found, d.SpentIn(store.PaidExa, now) })
 	if end == nil || end.Spent != 14_000 || spent != 14_000 {
 		t.Errorf("the run ended %+v with the month at %d, want 14000 kept in both", end, spent)
+	}
+	// The fixture's own stories tell where they started by their links,
+	// one at the forum the app reads, and that is kept with the end.
+	if res.Traced < 2 || res.Yours < 1 || end.Traced != res.Traced || end.Yours != res.Yours {
+		t.Errorf("traced %d, %d at sources read, kept as %d and %d", res.Traced, res.Yours, end.Traced, end.Yours)
 	}
 	// Each step it went through is timed and kept, for the next run's
 	// rule. The test's clock stands still, so each took nothing.
@@ -619,7 +631,7 @@ func TestTodaysStoriesAreAskedTooButNotThoseRejected(t *testing.T) {
 	today.Order = []string{"picked"}
 	looked := map[string]time.Time{originKey("asked"): now}
 	var got []string
-	for _, a := range toAsk([]store.Brief{sent, today}, looked, now) {
+	for _, a := range toAsk(kept([]store.Brief{sent, today}, now), looked, nil) {
 		got = append(got, a.words)
 		if a.out != (a.brief == sent.ID) {
 			t.Errorf("%s is said as out %v", a.words, a.out)

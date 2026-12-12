@@ -1,5 +1,7 @@
 # Finding sources is a run the user starts
 
+Partly replaced by [an engine that finds where news starts](2026-12-12-an-engine-for-primary-sources.md): how a story's start is found.
+
 12 December 2026, after the spec's batch 4.
 
 ## The problem

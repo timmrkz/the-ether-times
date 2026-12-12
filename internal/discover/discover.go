@@ -108,6 +108,10 @@ type Result struct {
 	// Unasked is why stories that wanted asking where they started were
 	// not, see store.FindEnd.
 	Unasked string
+	// Traced is how many of the stories the user kept their own links
+	// tell where they started, and Yours how many of those started at a
+	// source the app reads, see trace.
+	Traced, Yours int
 	// Related is how many sources it asked for the others of the people
 	// behind them, and Read how many sources found it read.
 	Related int
@@ -182,12 +186,23 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 	})
 	found := Candidates(f.Kinds, have, briefs, now)
 	probed := map[string]time.Time{}
-	// The stories first, where news starts, and what room is left of the
-	// run's searches to the wider search for sites like those read.
-	ask := toAsk(briefs, looked, now)
+	// Where the stories started, first by their own links, which is
+	// free, then by Exa for those whose links do not tell it, and what
+	// room is left of the run's searches to the wider search for sites
+	// like those read.
+	stories := kept(briefs, now)
+	traced := kinds{f.Kinds}.trace(stories, have)
+	res.Traced, res.Yours = traced.Stories, traced.Yours
+	ask := toAsk(stories, looked, traced.ids)
 	ask = append(ask, f.likeAsk(have, looked, now, MaxOrigins-len(ask))...)
 	started := f.origins(ctx, ask, have, probed, &res, told)
+	found.Sources = append(found.Sources, traced.Sources...)
 	found.Sources = append(found.Sources, started.Sources...)
+	for _, s := range traced.Elsewhere {
+		if !slices.ContainsFunc(started.Sites, func(o Site) bool { return o.Site == s.Site }) {
+			started.Sites = append(started.Sites, s)
+		}
+	}
 	found.Sources = append(found.Sources, f.related(ctx, have, looked, probed, &res, told)...)
 	// Where a story started is asked first: it is the site the news
 	// started at, and a link in a story mostly a page that retold it.
@@ -265,6 +280,7 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 			res.Suggested = append(res.Suggested, src)
 		}
 		d.Found = &store.FindEnd{At: now, Suggested: len(res.Suggested), Spent: res.Spent, Stopped: stopped, Unasked: res.Unasked, Failed: res.Failed, Took: laps.End(f.Store.Now()),
+			Traced: res.Traced, Yours: res.Yours,
 			Nothing: !stopped && res.Searched+res.Asked+res.Related+res.Read == 0 && res.Unasked == "" && len(res.Failed) == 0}
 		if len(res.Errors) > 0 {
 			d.Found.Why = res.Errors[0].Error()

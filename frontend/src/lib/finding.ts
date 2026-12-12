@@ -75,11 +75,18 @@ export function findView(f: SourceFinding | null, now: Date = new Date()): FindV
       press: "find",
       busy: false,
       fraction: -1,
-      status: `Nothing new to ask ${when}`,
+      status: `Nothing new to ask ${when}${firstHand(last)}`,
       title: "Every story was asked where it started, and every site and team this month. Collect brings new stories to ask",
     };
   }
-  return { button: "Find sources", press: "find", busy: false, fraction: -1, status: `${found(last.suggested)} ${when}${cost}`, title: why + findTitle };
+  return { button: "Find sources", press: "find", busy: false, fraction: -1, status: `${found(last.suggested)} ${when}${cost}${firstHand(last)}`, title: why + findTitle };
+}
+
+// How many of the stories whose start their links tell started at a
+// source the app reads, the share of news it reads first-hand, which
+// says whether finding sources works, see the design of 12 December 2026.
+function firstHand(last: { traced?: number; yours?: number }): string {
+  return last.traced ? `. ${last.yours ?? 0} of ${last.traced} stories started at your sources` : "";
 }
 
 function fraction(f: SourceFinding): number {

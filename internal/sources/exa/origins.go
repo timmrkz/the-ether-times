@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -14,24 +13,9 @@ import (
 	"ethertimes/internal/store"
 )
 
-// Elsewhere is what a search for where a story started leaves out: X
-// and Farcaster, where news surfaces after it started, and the sites
-// that retell news, so the earliest page left is mostly the one that
-// told it first. Tim asked for sources where the news starts on 12
-// December 2026.
-var Elsewhere = []string{
-	"x.com", "twitter.com", "farcaster.xyz", "warpcast.com",
-	"reddit.com", "youtube.com", "linkedin.com", "facebook.com", "t.me",
-	"theblock.co", "coindesk.com", "cointelegraph.com", "decrypt.co",
-	"blockworks.co", "thedefiant.io", "cryptoslate.com", "beincrypto.com",
-	"bitcoinist.com", "newsbtc.com", "ambcrypto.com", "u.today",
-	"crypto.news", "cryptonews.com", "coinmarketcap.com", "coingecko.com",
-	"binance.com", "cryptopolitan.com", "coinpedia.org", "dailyhodl.com",
-	"thecryptobasic.com", "coinspeaker.com", "crypto.com", "kraken.com",
-	"bankless.com", "dlnews.com", "unchainedcrypto.com", "protos.com",
-	"cryptobriefing.com", "finbold.com", "investing.com", "yahoo.com",
-	"forbes.com", "bloomberg.com", "reuters.com", "fortune.com",
-}
+// Elsewhere is what a search for where a story started leaves out, the
+// sites where news is retold rather than started, sources.Retellers.
+var Elsewhere = sources.Retellers
 
 // OriginCost is what one search for where a story started is held at,
 // in millionths of a dollar: 0.7 cents in 2026, with the contents of ten
@@ -142,17 +126,5 @@ func ParseOrigins(doc []byte, from, to time.Time) ([]sources.Origin, int64, erro
 }
 
 // elsewhere says whether link is a page of a site in Elsewhere, or of
-// one under it.
-func elsewhere(link string) bool {
-	u, err := url.Parse(link)
-	if err != nil {
-		return true
-	}
-	host := strings.ToLower(strings.TrimPrefix(u.Hostname(), "www."))
-	for _, d := range Elsewhere {
-		if host == d || strings.HasSuffix(host, "."+d) {
-			return true
-		}
-	}
-	return false
-}
+// one under it, sources.Retold.
+func elsewhere(link string) bool { return sources.Retold(link) }

@@ -107,7 +107,7 @@ func fixture(t *testing.T, blog string) (*store.Store, sourcesHad) {
 				Links: []string{"https://github.com/ethereum/EIPs/blob/master/EIPS/eip-9000.md"}},
 		}
 		b.Stories = []store.Story{
-			{ID: "s1", Items: []string{"x1"}, Default: store.DefaultPicked},
+			{ID: "s1", Items: []string{"x1"}, Headline: "Streaming blobs", Default: store.DefaultPicked},
 			{ID: "s2", Items: []string{"f1", "e1"}, Default: store.DefaultLeftOut},
 			{ID: "s3", Items: []string{"f2"}, Default: store.DefaultPicked},
 		}
@@ -177,7 +177,9 @@ func TestAcceptedStoriesSuggestTheExpectedFeedAndRepository(t *testing.T) {
 	}
 	got := suggested(st)
 	want := map[string]string{
-		"feed " + strings.ToLower(srv.URL) + "/feed.xml": "Linked from 2 stories in briefs",
+		// The story the brief ran links to its post, so the blog is
+		// where it started, which says more than how often it is linked.
+		"feed " + strings.ToLower(srv.URL) + "/feed.xml": "“Streaming blobs” started here, in the brief of 9 December",
 		"github https://github.com/newclient/node":       "Linked from a story in a brief",
 	}
 	if len(got) != len(want) {

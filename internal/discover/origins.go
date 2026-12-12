@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"ethertimes/internal/collect"
-	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
@@ -45,61 +44,27 @@ type asking struct {
 // story is asked once, ever.
 func originKey(story string) string { return "origin " + story }
 
-// toAsk is the stories of the briefs of the last Accepted that were
-// never asked where they started, the newest brief first, at most
-// MaxOrigins: of a brief that went out the stories it ran, in its order,
-// and of one that did not, like Today's, every story in the brief or in
-// Undecided, the brief's first. A story rejected or left out is not
-// asked. So every collection brings stories to ask, not only a brief
-// sent, as the user asked on 12 December 2026.
-func toAsk(briefs []store.Brief, looked map[string]time.Time, now time.Time) []asking {
+// toAsk is the kept stories, see kept, that were never asked where they
+// started and whose own links do not tell it, see traced, the newest
+// brief first, at most MaxOrigins. So every collection brings stories to
+// ask, not only a brief sent, as the user asked on 12 December 2026, and
+// Exa is asked only where the links run out.
+func toAsk(stories []keptStory, looked map[string]time.Time, traced map[string]bool) []asking {
 	var out []asking
-	for i := len(briefs) - 1; i >= 0 && len(out) < MaxOrigins; i-- {
-		b := briefs[i]
-		if b.Window.To.Before(now.Add(-Accepted)) {
+	for _, k := range stories {
+		if len(out) == MaxOrigins {
+			break
+		}
+		st := k.story
+		if _, ok := looked[originKey(st.ID)]; ok || traced[st.ID] {
 			continue
 		}
-		sent := b.Out()
-		order := slices.Clone(b.Order)
-		if !sent {
-			for _, st := range b.Stories {
-				if !slices.Contains(order, st.ID) && review.Group(st) == review.GroupUndecided {
-					order = append(order, st.ID)
-				}
-			}
+		words := wordsOf(st, k.first)
+		if k.first.ID == "" || words == "" {
+			continue
 		}
-		items := make(map[string]store.Item, len(b.Items))
-		for _, it := range b.Items {
-			items[it.ID] = it
-		}
-		stories := make(map[string]*store.Story, len(b.Stories))
-		for j := range b.Stories {
-			stories[b.Stories[j].ID] = &b.Stories[j]
-		}
-		for _, id := range order {
-			if len(out) == MaxOrigins {
-				break
-			}
-			st := stories[id]
-			if st == nil || (!sent && review.Group(*st) == review.GroupLeftOut) {
-				continue
-			}
-			if _, ok := looked[originKey(st.ID)]; ok {
-				continue
-			}
-			var first store.Item
-			for _, iid := range st.Items {
-				if it, ok := items[iid]; ok && (first.ID == "" || it.At.Before(first.At)) {
-					first = it
-				}
-			}
-			words := wordsOf(st, first)
-			if first.ID == "" || words == "" {
-				continue
-			}
-			out = append(out, asking{story: st.ID, brief: b.ID, words: words, headline: headlineOf(st, first),
-				from: first.At.Add(-originBefore), to: first.At.Add(originAfter), out: sent})
-		}
+		out = append(out, asking{story: st.ID, brief: k.brief, words: words, headline: headlineOf(st, k.first),
+			from: k.first.At.Add(-originBefore), to: k.first.At.Add(originAfter), out: k.out})
 	}
 	return out
 }
