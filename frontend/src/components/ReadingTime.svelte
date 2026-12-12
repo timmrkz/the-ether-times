@@ -1,9 +1,10 @@
 <script lang="ts">
-  // The reading time of the brief against its cap, beside the date in
-  // the title bar, where Tim asked for it, 11 December 2026, so the head
-  // of Today's list leaves the search its room. The words, and a short
-  // bar that fills to the cap. Past the cap both turn to the colour of a
-  // warning. Nothing while there is no brief.
+  // The reading time of the brief against its cap, in the head of the
+  // preview of the email, where Tim asked for it on 12 December 2026, so
+  // the title bar holds only the date, its arrows and the calendar. It
+  // was in the title bar before, and on Today's list before that. The
+  // words, and a short bar that fills to the cap. Past the cap both turn
+  // to the colour of a warning. Nothing while there is no brief.
   import { meter } from "../lib/brief";
   import { today } from "../lib/today.svelte";
 

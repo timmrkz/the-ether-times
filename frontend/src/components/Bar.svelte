@@ -3,12 +3,13 @@
   // markup. The app's window and the report window both wear it, inside a
   // .shell that carries titleBar.style, see lib/chrome.svelte.ts.
   //
-  // The app's window says the date the brief on Today goes out, centred,
-  // between the arrows to the brief before and after, with the calendar
-  // and the reading time of the brief beside it, DayStep.svelte and
-  // ReadingTime.svelte, see the spec's Today. Tim asked for the arrows
-  // and the calendar in place of the Briefs page, 11 December 2026. The
-  // report window says what it is, the same way.
+  // The app's window says the date the brief on Today goes out, centred
+  // with the arrows to the brief before and after either side of it,
+  // and the calendar right beside them, DayStep.svelte. Tim asked for
+  // the arrows and the calendar in place of the Briefs page, 11 December
+  // 2026, and for the date and its arrows centred, the calendar beside
+  // them and the reading time in the preview, 12 December. The report
+  // window says what it is, the same way.
   import type { Snippet } from "svelte";
   // rail centres the title over the room right of the sidebar's rail,
   // where the work is, not over the whole window: Tim saw the date and
@@ -16,12 +17,15 @@
   // 11 December 2026.
   // before stands left of the title, and children right of it: the
   // arrows to the brief before and after stand either side of the date.
+  // aside stands right of them all and is not counted in the centring,
+  // so the date and its arrows are what is centred: the calendar.
   let {
     title,
     before,
     children,
+    aside,
     rail = false,
-  }: { title: string; before?: Snippet; children?: Snippet; rail?: boolean } = $props();
+  }: { title: string; before?: Snippet; children?: Snippet; aside?: Snippet; rail?: boolean } = $props();
 </script>
 
 <!-- The bar across the top: the close, minimise and zoom buttons, and
@@ -45,7 +49,11 @@
      bar there is nothing to agree with and the stylesheet keeps its
      own numbers. -->
 <header class="bar">
-  <span class="name" class:rail>{@render before?.()}<span class="what num">{title}</span>{@render children?.()}</span>
+  <span class="name" class:rail
+    ><span class="centred"
+      >{@render before?.()}<span class="what num">{title}</span>{@render children?.()}{#if aside}<span class="aside">{@render aside()}</span>{/if}</span
+    ></span
+  >
 </header>
 
 <style>
@@ -86,6 +94,26 @@
     justify-content: center;
     gap: var(--gap);
     overflow: hidden;
+  }
+
+  /* What is centred: the date with its arrows. What stands aside hangs
+     off its right edge, one gap away, and moves nothing. */
+  .bar .centred {
+    position: relative;
+    min-width: 0;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    gap: var(--gap);
+  }
+
+  .bar .aside {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(100% + var(--gap));
+    display: flex;
+    align-items: center;
   }
 
   .bar .name.rail {

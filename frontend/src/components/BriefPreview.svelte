@@ -26,6 +26,7 @@
   import { today } from "../lib/today.svelte";
   import { toasts } from "../lib/toast.svelte";
   import Icon from "./Icon.svelte";
+  import ReadingTime from "./ReadingTime.svelte";
 
   // Whether the app wears its dark theme, from Settings or the system,
   // see lib/theme.ts, followed as it changes.
@@ -136,6 +137,7 @@
 
 <div class="head">
   <span class="status">{today.now?.went ? "The email that went out" : "Preview of the email"}{p?.step ? ` · ${stepWords(p.step)}` : ""}{tested ? ` · ${tested}` : ""}</span>
+  <ReadingTime />
   <button class="quiet close" aria-label="Close" title={`Close the preview. Escape does the same.${saysKey("preview", "does it too")}`} onclick={() => today.preview(false)}>
     <Icon name="close" />
   </button>

@@ -7,7 +7,6 @@
   import { models, settingsDot } from "./lib/downloads.svelte";
   import Icon from "./components/Icon.svelte";
   import Bar from "./components/Bar.svelte";
-  import ReadingTime from "./components/ReadingTime.svelte";
   import DayStep from "./components/DayStep.svelte";
   import { titleBar } from "./lib/chrome.svelte";
   import Toasts from "./components/Toasts.svelte";
@@ -294,7 +293,7 @@
 
 <div class="shell" style={titleBar.style}>
   <Bar {title} rail
-    >{#snippet before()}<DayStep part="before" />{/snippet}<DayStep part="after" /><ReadingTime /></Bar
+    >{#snippet before()}<DayStep part="before" />{/snippet}{#snippet aside()}<DayStep part="calendar" />{/snippet}<DayStep part="after" /></Bar
   >
 
   <div class="body">
@@ -322,8 +321,14 @@
         <button
           class="quiet nav"
           class:current={nav.view.name === page.name}
-          onclick={() => nav.go({ name: page.name })}
-          title={page.name === "sources" && sourcesMark ? `${page.title}. A collection runs` : page.title}
+          onclick={() => {
+            nav.go({ name: page.name });
+            // Today brings back the newest brief, after the arrows or the
+            // calendar went to an earlier one, as Tim asked on 12
+            // December 2026.
+            if (page.name === "today" && today.now?.earlier) void today.go("");
+          }}
+          title={page.name === "sources" && sourcesMark ? `${page.title}. A collection runs` : page.name === "today" && today.now?.earlier ? `${page.title}. Back to the newest brief` : page.title}
         >
           <span class="mark">
             <Icon name={page.name} />

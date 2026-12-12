@@ -14,7 +14,8 @@
   // Everything seen here is this file and the tokens in app.css, the
   // panel the lists wear, see Pick.svelte.
   //
-  // before is the arrow left of the date, the rest stands right of it.
+  // before is the arrow left of the date, after the arrow right of it,
+  // and calendar the calendar, which stands beside them, see Bar's aside.
   import { Calendar, Popover } from "bits-ui";
   import { parseDate, type DateValue } from "@internationalized/date";
   import Icon from "./Icon.svelte";
@@ -23,7 +24,7 @@
   import { toasts } from "../lib/toast.svelte";
   import { today } from "../lib/today.svelte";
 
-  let { part }: { part: "before" | "after" } = $props();
+  let { part }: { part: "before" | "after" | "calendar" } = $props();
 
   const t = $derived(today.now);
 
@@ -60,14 +61,15 @@
     disabled={!t?.prev}
     onclick={() => t?.prev && today.go(t.prev)}><Icon name="back-day" size={14} /></button
   >
-{:else}
+{:else if part === "after"}
   <button
     class="quiet step"
     aria-label="The brief after"
-    title={t?.next && t.next === days.at(-1)?.id ? "Show the brief after this one, the newest" : "Show the brief after this one"}
+    title="Show the brief after this one. Today in the sidebar goes to the newest"
     disabled={!t?.next}
     onclick={() => t?.next && today.go(t.next)}><Icon name="next-day" size={14} /></button
   >
+{:else}
   <Popover.Root bind:open={() => open, opens}>
     <Popover.Trigger disabled={!t?.brief}>
       {#snippet child({ props })}

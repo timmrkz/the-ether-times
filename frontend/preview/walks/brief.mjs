@@ -60,19 +60,35 @@ try {
   await page.goto(url);
   await page.evaluate(() => window.__listening);
 
-  say("Collect, on Sources, fills the brief up from the close calls by their votes, drafts its stories, and the title bar says how long the brief takes to read");
+  say("Collect, on Sources, fills the brief up from the close calls by their votes and drafts its stories, and the title bar centres the date between its arrows, the calendar beside them");
   await collect();
   await until(() => document.querySelectorAll(".today .rows .row[data-drafted=\"true\"]").length === 5);
   expect(
     await page.evaluate(() => [...document.querySelectorAll(".today .rows .row")].some((r) => r.textContent.includes("Close call"))),
     "no close call filled the brief up",
   );
-  await until(() => /^\d+ s of 90 s$/.test(document.querySelector(".bar .meter")?.textContent.trim() ?? ""));
+  const bar = await page.evaluate(() => {
+    const box = (q) => document.querySelector(q)?.getBoundingClientRect();
+    const name = document.querySelector("header.bar .name");
+    const room = name.getBoundingClientRect();
+    const left = room.left + parseFloat(getComputedStyle(name).paddingLeft);
+    const centred = box("header.bar .centred");
+    return {
+      off: centred.left + centred.width / 2 - (left + room.right) / 2,
+      after: box('[aria-label="The brief after"]').right,
+      calendar: box('[aria-label="Go to a day"]').left,
+      meter: !!document.querySelector("header.bar .meter"),
+    };
+  });
+  expect(Math.abs(bar.off) <= 1, `the date and its arrows stand ${bar.off} px off the middle`);
+  expect(bar.calendar > bar.after, "the calendar is not right of the arrow after");
+  expect(!bar.meter, "the title bar still says the reading time");
 
-  say("P shows the email in the pane, with the stories as they go out, the headlines linked, and nothing over it but the subject");
+  say("P shows the email in the pane, with the stories as they go out, the headlines linked, nothing over it but the subject, and its head says how long the brief takes to read");
   await page.locator(".today .list .bar").click({ position: { x: 4, y: 4 } });
   await press("p");
   await until(() => document.querySelector(".pane iframe.email")?.srcdoc.includes("</h3>"));
+  await until(() => /^\d+ s of 90 s$/.test(document.querySelector(".pane .head .meter")?.textContent.trim() ?? ""));
   const headlines = await page.evaluate(() => [...document.querySelectorAll(".today .rows .row .headline")].map((h) => h.textContent));
   const html = await email();
   for (const h of headlines) expect(html.includes(h), `the email has no ${h}`);
@@ -350,9 +366,16 @@ try {
   await until(() => !document.querySelector(".days"));
   await until((d) => document.querySelector("header.bar .what")?.textContent === d, newestDate);
   await until(() => document.querySelector('[aria-label="The brief after"]')?.disabled === true);
+
+  say("After the arrow back, Today in the sidebar brings back the newest brief");
+  await page.getByRole("button", { name: "The brief before" }).click();
+  await until((d) => document.querySelector("header.bar .what")?.textContent !== d, newestDate);
+  await page.locator("nav.pages button.nav").first().click();
+  await until((d) => document.querySelector("header.bar .what")?.textContent === d, newestDate);
+  await until(() => document.querySelector('[aria-label="The brief after"]')?.disabled === true);
   expect(
-    await page.evaluate(() => window.__calls.filter((c) => c.name === "ShowBrief" && !c.failed).length === 3),
-    "the arrows and the calendar did not show the briefs",
+    await page.evaluate(() => window.__calls.filter((c) => c.name === "ShowBrief" && !c.failed).length === 5),
+    "the arrows, the calendar and Today did not show the briefs",
   );
 
   // The one Publish refused on purpose, for the brief that changed, is
