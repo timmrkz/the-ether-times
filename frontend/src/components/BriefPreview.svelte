@@ -128,12 +128,19 @@
   const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
   const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src https: data:; base-uri 'none'; form-action 'none'">`;
   const catcher = `<script nonce="${nonce}">document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(!a)return;e.preventDefault();parent.postMessage({kind:"${OPEN}",link:a.getAttribute("href")},"*")})<\/script>`;
+  // The email a little smaller than it goes out, about the size of the
+  // headlines and words of the app round it, and the room round it that
+  // of a card's row, as Tim asked, 12 December 2026. Only the app's
+  // frame: what goes out keeps its own sizes, the way it keeps its
+  // colours below. Zoom, not a transform, so the frame's text lands on
+  // whole pixels and the page scrolls as tall as it is drawn.
+  const fit = `<style>html{padding:14px 16px;background:#ffffff}body{margin:0;zoom:0.8}</style>`;
   // In the dark theme the email's own colours give way to the app's dark
   // ones, the words light on the dark page, as Mail shows an email in
   // dark mode. What goes out keeps its own.
   const darkStyle = `<style>html,body{background:#17181b!important}body *{color:#e6e6e3!important;background-color:transparent!important;border-color:#34353a!important}</style>`;
   const page = (html: string, dark: boolean) =>
-    `<!doctype html><html><head><meta charset="utf-8">${policy}${catcher}<style>body{margin:0;padding:22px 28px;background:#ffffff}</style>${dark ? darkStyle : ""}</head><body>${html}</body></html>`;
+    `<!doctype html><html><head><meta charset="utf-8">${policy}${catcher}${fit}${dark ? darkStyle : ""}</head><body>${html}</body></html>`;
 
   const tested = $derived(
     preview.tested ? `Test sent at ${preview.tested.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "",
@@ -143,8 +150,11 @@
 <svelte:window onmessage={heard} />
 
 <div class="head">
-  <span class="status">{today.now?.went ? "The email that went out" : "Preview of the email"}{p?.step ? ` · ${stepWords(p.step)}` : ""}{tested ? ` · ${tested}` : ""}</span>
+  <!-- The reading time first, where the pane's head starts, and after it
+       how far publishing got. No title: the pane shows the preview, which
+       Tim found said nothing, 12 December 2026. -->
   <ReadingTime />
+  <span class="status">{[p?.step ? stepWords(p.step) : "", tested].filter(Boolean).join(" · ")}</span>
   <button class="quiet close" aria-label="Close" title={`Close the preview. Escape does the same.${saysKey("preview", "does it too")}`} onclick={() => today.preview(false)}>
     <Icon name="close" />
   </button>

@@ -261,7 +261,7 @@ try {
 
   say("With Send a test picked again, the email that went out is sent to the test tag, again and again");
   await press("p");
-  await until(() => document.querySelector(".pane .status")?.textContent.startsWith("The email that went out"));
+  await until(() => document.querySelector(".pane .status")?.textContent.startsWith("Sent"));
   await page.locator('.today .bar [aria-label="What the button does"]').click();
   await page.locator('[role="option"]', { hasText: "Send a test" }).click();
   const tests = await page.evaluate(() => window.__calls.filter((c) => c.name === "TestEmail" && !c.failed).length);
