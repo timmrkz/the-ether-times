@@ -593,6 +593,43 @@ try {
   // ask, and says that rather than None found.
   await until(() => /^Nothing new to ask at \d\d:\d\d(\. \d+ of \d+ stories started at your sources)?$/.test(document.querySelector('[aria-label="Sources"] .bar .status')?.textContent.trim() ?? ""));
   await find.waitFor();
+
+  say("Searches lists a search typed in the field, pauses and resumes it, removes it with Undo, and keeps the sites left out behind one click");
+  await page.locator('[aria-label="Sources"] .tabs [data-tab="searches"]').click();
+  const searchesCount = (n) => until((n) => Number(document.querySelector('[aria-label="Sources"] .tabs [data-tab="searches"] .count')?.textContent) === n, n);
+  // The walk's app reads one free source, so the next run would ask for
+  // sites like it, and that search is there before any is typed.
+  await searchesCount(1);
+  const field = page.getByRole("searchbox", { name: "Search searches" }).or(page.getByLabel("Search searches"));
+  await field.first().fill("release notes of Ethereum consensus clients");
+  await press("Enter");
+  await searchesCount(2);
+  // The search of the user's is asked after the stories and before the
+  // sites like those read, and a paused one goes to the end.
+  const row = page.locator('[aria-label="Sources"] tbody tr', { hasText: "release notes of Ethereum consensus clients" });
+  const line = () => row.locator(".line.muted").textContent().then((t) => t.trim());
+  const firstSearch = () => page.evaluate(() => document.querySelector('[aria-label="Sources"] tbody tr .words')?.textContent);
+  await row.waitFor();
+  expect((await line()) === "Yours · Next run", `the row says ${await line()}`);
+  expect((await firstSearch()) === "release notes of Ethereum consensus clients", `the first row is ${await firstSearch()}`);
+  // Pause turns the row over in the frame of the click, and the paused
+  // search goes to the end of the list.
+  await row.hover();
+  await row.getByRole("button", { name: /^Pause / }).click();
+  await row.getByRole("button", { name: /^Resume / }).waitFor();
+  await until(() => [...document.querySelectorAll('[aria-label="Sources"] tbody tr .line.muted')].at(-1)?.textContent.trim() === "Yours · Paused");
+  await row.getByRole("button", { name: /^Resume / }).click();
+  await until(() => document.querySelector('[aria-label="Sources"] tbody tr .line.muted')?.textContent.trim() === "Yours · Next run");
+  await row.hover();
+  await row.locator(".bin").click();
+  await until(() => !!document.querySelector('[aria-label="Sources"] td.gone'));
+  await searchesCount(1);
+  await page.locator('[aria-label="Sources"] td.gone .back').click();
+  await searchesCount(2);
+  await until(() => !document.querySelector('[aria-label="Sources"] td.gone'));
+  await page.getByText("Sites left out", { exact: true }).click();
+  await page.getByRole("button", { name: "Let x.com in", exact: true }).waitFor();
+  await field.first().fill("");
   await page.locator('[aria-label="Sources"] .tabs [data-tab="all"]').click();
   await page.getByRole("button", { name: "Collect", exact: true }).waitFor();
 

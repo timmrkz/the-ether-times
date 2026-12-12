@@ -23,7 +23,7 @@ export function lastCollected(checked: string | null, now: Date): string {
 // A sum said in whole dollars, $46, where cents would only be noise.
 const whole = (micros: number) => `$${Math.round(micros / 1_000_000)}`;
 
-export type Tab = "all" | "suggested" | "failing";
+export type Tab = "all" | "suggested" | "failing" | "searches";
 
 // The rows of a tab whose name, kind or address holds what was typed.
 // Which source is under Failing or Suggested is Go's to say, look, state
@@ -38,9 +38,10 @@ export function shown(rows: SourceRow[], tab: Tab, typed: string): SourceRow[] {
   );
 }
 
-// How many rows each tab has, as Go counted them.
-export function counts(p: SourcesPage): Record<Tab, number> {
-  return { all: p.sources.length, suggested: p.suggested, failing: p.look };
+// How many rows each tab has, as Go counted them, Searches how many
+// searches there are, see searches.ts.
+export function counts(p: SourcesPage, searches = 0): Record<Tab, number> {
+  return { all: p.sources.length, suggested: p.suggested, failing: p.look, searches };
 }
 
 // The three numbers on top, each with its line.

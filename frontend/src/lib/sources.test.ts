@@ -59,7 +59,8 @@ describe("Sources", () => {
     expect(ids(shown(rows, "all", " FORUM "))).toEqual([2]);
     expect(ids(shown(rows, "failing", "blog"))).toEqual([3]);
     const page = { spent: 0, budget: 0, on_course: 0, read: 3, healthy: 1, failing: 1, empty: 1, look: 2, suggested: 1, sources: rows, probation: 20 };
-    expect(counts(page)).toEqual({ all: 4, suggested: 1, failing: 2 });
+    expect(counts(page)).toEqual({ all: 4, suggested: 1, failing: 2, searches: 0 });
+    expect(counts(page, 12).searches).toBe(12);
   });
 
   test("says the three numbers on top as the mockup does", () => {
