@@ -130,7 +130,22 @@ type Story struct {
 	Covered bool   `json:"covered,omitempty"`
 	Update  bool   `json:"update,omitempty"`
 	Covers  string `json:"covers,omitempty"`
+	// CoveredBy says how it was found to be that story, one of the
+	// Covered kinds below, so a repeat can be understood afterwards, as
+	// Tim asked on 12 December 2026. Empty for one marked before.
+	CoveredBy string `json:"covered_by,omitempty"`
 }
+
+// How a story was found to be the news of a story a recent brief ran,
+// Story.CoveredBy: a link both share, words nearly the same, the model
+// saying two texts whose words are only somewhat alike are the same
+// news, or the judge naming it.
+const (
+	CoveredLink  = "link"
+	CoveredWords = "words"
+	CoveredModel = "model"
+	CoveredJudge = "judge"
+)
 
 // What the votes decide of a story, Story.Default, and what Tim decides,
 // Story.State.

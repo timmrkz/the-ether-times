@@ -302,7 +302,7 @@ func (r *Review) Story(brief, id string) (Story, error) {
 	out := Story{Row: rowOf(&b, *s, simulations(&b), names), Why: s.Why, Note: s.Note, Items: []Item{}, Cards: Cards(s), Checks: []thebrief.Finding{}}
 	if s.Covered {
 		if ran := r.ranAs(s.Covers, nil); ran != "" {
-			out.Status += " · " + ran
+			out.Status += " · " + ran + foundBy(s.CoveredBy)
 		}
 	}
 	if out.Group == GroupBrief {
@@ -463,23 +463,40 @@ func (r *Review) checked(b *store.Brief) (thebrief.Brief, thebrief.Issue, []theb
 	return out, is, thebrief.Findings(b, out, bounds), nil
 }
 
+// foundBy says how a story was found to be news a recent brief ran, for
+// the pane's status line after Ran as, so Tim can tell a link both
+// share from the model's reading, as he asked on 12 December 2026.
+func foundBy(by string) string {
+	switch by {
+	case store.CoveredLink:
+		return ", found by a link both share"
+	case store.CoveredWords:
+		return ", found by words nearly the same"
+	case store.CoveredModel:
+		return ", found by the model reading both"
+	case store.CoveredJudge:
+		return ", found by the judge"
+	}
+	return ""
+}
+
 // nameRepeats says in each repeat of found which story of which brief
 // it repeats, the way the story's pane does, for the box Publish asks
 // in: "A repeat" alone named nothing to look at, Tim found on 12
 // December 2026. Only the preview does it, so a story's pane reads no
 // other brief for its checks, and each brief it names is read once.
 func (r *Review) nameRepeats(b *store.Brief, found []thebrief.Finding) {
-	covers := map[string]string{}
+	covers := map[string]store.Story{}
 	for _, s := range b.Stories {
-		covers[s.ID] = s.Covers
+		covers[s.ID] = s
 	}
 	read := map[string]*store.Brief{}
 	for i, f := range found {
 		if f.Kind != thebrief.CheckRepeat {
 			continue
 		}
-		if ran := r.ranAs(covers[f.Story], read); ran != "" {
-			found[i].Says = ran
+		if ran := r.ranAs(covers[f.Story].Covers, read); ran != "" {
+			found[i].Says = ran + foundBy(covers[f.Story].CoveredBy)
 		}
 	}
 }

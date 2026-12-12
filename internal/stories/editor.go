@@ -58,6 +58,9 @@ type Result struct {
 	DraftAsks int `json:"draft_asks"`
 	OffWords  int `json:"off_words"`
 	Unfit     int `json:"unfit"`
+	// Repeats are the stories this run found to be news a recent brief
+	// ran, and how, for the log.
+	Repeats []Repeat `json:"repeats,omitempty"`
 	// NoModel says no language model is there to ask: the items were
 	// grouped by what they share, and nothing was judged.
 	NoModel bool `json:"no_model"`
@@ -191,7 +194,7 @@ func (e *Editor) Run(ctx context.Context, told func(Progress)) (Result, error) {
 	set := e.settings()
 
 	tell(Progress{Stage: StageGroup})
-	if err := e.group(ctx, id); err != nil {
+	if err := e.group(ctx, id, &r); err != nil {
 		return e.ended(ctx, r, err)
 	}
 	b, err := e.Store.Brief(id)
@@ -233,7 +236,7 @@ func (e *Editor) ended(ctx context.Context, r Result, err error) (Result, error)
 // group puts every item in no story into one, and marks what recent
 // briefs covered. A model that cannot be asked leaves the pairs in
 // between apart, and grouping goes on.
-func (e *Editor) group(ctx context.Context, id string) error {
+func (e *Editor) group(ctx context.Context, id string, r *Result) error {
 	b, err := e.Store.Brief(id)
 	if err != nil {
 		return err
@@ -267,11 +270,16 @@ func (e *Editor) group(ctx context.Context, id string) error {
 			return err
 		}
 	}
-	return e.Store.UpdateOpen(id, func(b *store.Brief) error {
+	var marked []Repeat
+	err = e.Store.UpdateOpen(id, func(b *store.Brief) error {
 		Apply(b, plan)
-		MarkCovered(b, covers)
+		marked = MarkCovered(b, covers)
 		return nil
 	})
+	if err == nil {
+		r.Repeats = append(r.Repeats, marked...)
+	}
+	return err
 }
 
 // judge judges every story whose judgement is not of what it is now. A
@@ -329,14 +337,17 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 			return err
 		default:
 			fp := Judged(s, set.brief, ran.Text)
+			var marked *Repeat
 			err := e.Store.UpdateOpen(id, func(b *store.Brief) error {
+				marked = nil
 				for k := range b.Stories {
 					if st := &b.Stories[k]; st.ID == s.ID && Judged(*st, set.brief, ran.Text) == fp {
 						st.Section, st.Score, st.Why = j.Section, j.Score, j.Why
 						// What grouping found by a link stays: a link is
 						// surer than the model.
 						if j.Repeats > 0 && !st.Covered {
-							st.Covered, st.Covers = true, ran.Stories[j.Repeats-1]
+							st.Covered, st.Covers, st.CoveredBy = true, ran.Stories[j.Repeats-1], store.CoveredJudge
+							marked = &Repeat{Story: st.ID, Covers: st.Covers, By: store.CoveredJudge}
 						}
 						st.Update = st.Covered && j.Update
 						// Judged as it reads now, with what it covers,
@@ -349,6 +360,9 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 			})
 			if err != nil {
 				return err
+			}
+			if marked != nil {
+				r.Repeats = append(r.Repeats, *marked)
 			}
 			r.Judged++
 		}

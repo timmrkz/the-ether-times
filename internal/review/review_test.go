@@ -786,7 +786,7 @@ func TestAStoryARecentBriefRanSaysHowItWentOut(t *testing.T) {
 	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
 		b.Items = []store.Item{{ID: "a", URL: "https://a.example/a", Title: "Mainnet upgrade mid spring", At: now}, {ID: "f", URL: "https://a.example/f", Title: "Fresh", At: now}}
 		b.Stories = []store.Story{
-			{ID: "a", Items: []string{"a"}, Headline: "Mainnet upgrade mid spring", Judged: "j", Score: 4, Covered: true, Update: true, Covers: old.ID + "/x", Default: store.DefaultOpen},
+			{ID: "a", Items: []string{"a"}, Headline: "Mainnet upgrade mid spring", Judged: "j", Score: 4, Covered: true, Update: true, Covers: old.ID + "/x", CoveredBy: store.CoveredJudge, Default: store.DefaultOpen},
 			{ID: "f", Items: []string{"f"}, Headline: "Fresh", Judged: "j", Score: 4, Default: store.DefaultOpen},
 		}
 		return nil
@@ -798,7 +798,7 @@ func TestAStoryARecentBriefRanSaysHowItWentOut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "In a recent brief · Update · Ran as “Fork in March” on 9 December"; s.Status != want {
+	if want := "In a recent brief · Update · Ran as “Fork in March” on 9 December, found by the judge"; s.Status != want {
 		t.Errorf("status %q, want %q", s.Status, want)
 	}
 	if s.Group != GroupUndecided {
@@ -842,7 +842,7 @@ func TestARepeatSaysWhatItRepeats(t *testing.T) {
 		b.Items = []store.Item{{ID: "a", URL: "https://a.example/skill", Title: "Aztec skill", At: now}}
 		b.Stories = []store.Story{{
 			ID: "a", Items: []string{"a"}, Headline: "Aztec skill", Judged: "j", Score: 4, State: store.StateAccept,
-			Covered: true, Covers: old.ID + "/x", Drafts: []store.Draft{{Headline: "Aztec releases a skill", Blurb: "Build apps."}},
+			Covered: true, Covers: old.ID + "/x", CoveredBy: store.CoveredLink, Drafts: []store.Draft{{Headline: "Aztec releases a skill", Blurb: "Build apps."}},
 		}}
 		b.Order = []string{"a"}
 		return nil
@@ -860,7 +860,7 @@ func TestARepeatSaysWhatItRepeats(t *testing.T) {
 			says = append(says, f.Says)
 		}
 	}
-	if want := []string{"Ran as “Aztec ships a skill” on 9 December"}; !slices.Equal(says, want) {
+	if want := []string{"Ran as “Aztec ships a skill” on 9 December, found by a link both share"}; !slices.Equal(says, want) {
 		t.Errorf("the repeat says %q, want %q", says, want)
 	}
 	// The pane says it once, in its status line, and reads no other
