@@ -84,6 +84,14 @@ type Data struct {
 	// ones they came with, act to key, see shortcuts.go. Empty, every act
 	// has its own.
 	Shortcuts map[string]string `json:"shortcuts,omitempty"`
+	// Searches are the searches Find sources asked Exa in the last month,
+	// those paused and those the user added, see searches.go.
+	Searches []*Search `json:"searches,omitempty"`
+	// Excluded are the sites a search and a story's own links leave out,
+	// as the user keeps them on Searches. Null until they first change
+	// it, when it is sources.Retellers, and an empty list once they took
+	// every site out, see sources.Leave.
+	Excluded []string `json:"excluded"`
 }
 
 // Where is one profile of one browser: the browser's app, and the folder
@@ -131,6 +139,10 @@ type FindEnd struct {
 	// source the app reads: the share of news the app reads first-hand.
 	Traced int `json:"traced,omitempty"`
 	Yours  int `json:"yours,omitempty"`
+	// Left is how many links of those stories each excluded site took,
+	// which the run left out, by site, so Searches says whether a site
+	// still earns its place, see Data.Excluded.
+	Left map[string]int `json:"left,omitempty"`
 	// Nothing is a run that had nothing new to ask: every story asked,
 	// every site and team asked this month. The next collection brings
 	// stories to ask.

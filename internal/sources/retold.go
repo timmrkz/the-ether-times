@@ -25,18 +25,48 @@ var Retellers = []string{
 	"forbes.com", "bloomberg.com", "reuters.com", "fortune.com",
 }
 
-// Retold says whether link is a page of a site in Retellers, or of one
-// under it, and a link that cannot be read is taken as one.
-func Retold(link string) bool {
+// Leave is the sites a search and a story's own links leave out: those
+// the user keeps on Searches, store.Data.Excluded, or Retellers until
+// they first change them.
+func Leave(kept []string) []string {
+	if kept == nil {
+		return Retellers
+	}
+	return kept
+}
+
+// Retold gives the site of leave that link is a page of, or of one under
+// it, and whether there is one. A link that cannot be read is taken as
+// one, of no site.
+func Retold(link string, leave []string) (string, bool) {
 	u, err := url.Parse(link)
 	if err != nil {
-		return true
+		return "", true
 	}
 	host := strings.ToLower(strings.TrimPrefix(u.Hostname(), "www."))
-	for _, d := range Retellers {
+	for _, d := range leave {
 		if host == d || strings.HasSuffix(host, "."+d) {
-			return true
+			return d, true
 		}
 	}
-	return false
+	return "", false
+}
+
+// Excluded is the site the user typed to leave out, as Leave keeps it:
+// the host of a link, or the name of a site, lower case and with no
+// www., and whether it is one.
+func Excluded(typed string) (string, bool) {
+	typed = strings.ToLower(strings.TrimSpace(typed))
+	if !strings.Contains(typed, "://") {
+		typed = "https://" + typed
+	}
+	u, err := url.Parse(typed)
+	if err != nil || u.Hostname() == "" || u.User != nil {
+		return "", false
+	}
+	host := strings.TrimPrefix(u.Hostname(), "www.")
+	if !strings.Contains(host, ".") || strings.HasPrefix(host, ".") || strings.HasSuffix(host, ".") || strings.ContainsAny(host, " _") {
+		return "", false
+	}
+	return host, true
 }

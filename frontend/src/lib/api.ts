@@ -764,6 +764,9 @@ export interface SourceFindingEnd {
   // started, and how many of those started at a source the app reads.
   traced?: number;
   yours?: number;
+  // How many links of those stories each site left out took, by site,
+  // which Searches says beside the site.
+  left?: Record<string, number>;
   // Why it failed, empty when nothing went wrong.
   error: string;
 }

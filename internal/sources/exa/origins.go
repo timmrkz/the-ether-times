@@ -30,10 +30,10 @@ type originsRequest struct {
 }
 
 // Origins searches Exa for the pages published about words between
-// from and to, outside sources.Retellers, and gives them earliest first. It
+// from and to, outside the sites of leave, and gives them earliest first. It
 // spends from budget and answers store.ErrOverBudget when the month has
 // no room for a search.
-func (r Reader) Origins(ctx context.Context, key string, budget sources.Budget, words string, from, to time.Time) ([]sources.Origin, error) {
+func (r Reader) Origins(ctx context.Context, key string, budget sources.Budget, words string, from, to time.Time, leave []string) ([]sources.Origin, error) {
 	words = sources.Plain(words, MaxQuery)
 	if words == "" {
 		return nil, errors.New("a search takes some words")
@@ -49,7 +49,7 @@ func (r Reader) Origins(ctx context.Context, key string, budget sources.Budget, 
 		Query: words, Type: "auto", NumResults: Results,
 		StartPublishedDate: from.UTC().Format("2006-01-02T15:04:05.000Z"),
 		EndPublishedDate:   to.UTC().Format("2006-01-02T15:04:05.000Z"),
-		ExcludeDomains:     sources.Retellers,
+		ExcludeDomains:     leave,
 	})
 	if err != nil {
 		return nil, err
@@ -69,7 +69,7 @@ func (r Reader) Origins(ctx context.Context, key string, budget sources.Budget, 
 		budget.Spend(held, 0)
 		return nil, err
 	}
-	origins, cost, err := ParseOrigins(ans.Body, from, to)
+	origins, cost, err := ParseOrigins(ans.Body, from, to, leave)
 	if cost <= 0 || cost > held {
 		// A search Exa answered is paid for, whatever it said it cost.
 		cost = held
@@ -81,9 +81,9 @@ func (r Reader) Origins(ctx context.Context, key string, budget sources.Budget, 
 // ParseOrigins reads Exa's answer to a search for where a story started
 // and gives the pages published from from to to, earliest first, with
 // what Exa said the search cost, in millionths of a dollar, or 0 when it
-// did not say. A page of a site in sources.Retellers is left out, whatever Exa
+// did not say. A page of a site of leave is left out, whatever Exa
 // let through.
-func ParseOrigins(doc []byte, from, to time.Time) ([]sources.Origin, int64, error) {
+func ParseOrigins(doc []byte, from, to time.Time, leave []string) ([]sources.Origin, int64, error) {
 	var a struct {
 		Results *[]struct {
 			URL           string `json:"url"`
@@ -108,7 +108,7 @@ func ParseOrigins(doc []byte, from, to time.Time) ([]sources.Origin, int64, erro
 	var out []sources.Origin
 	for _, r := range results {
 		link, ok := sources.Page(nil, r.URL)
-		if !ok || sources.Retold(link) {
+		if _, retold := sources.Retold(link, leave); !ok || retold {
 			continue
 		}
 		at, err := time.Parse(time.RFC3339, strings.TrimSpace(r.PublishedDate))

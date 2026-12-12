@@ -28,16 +28,19 @@ func (k keyring) Get(kind ikeys.Kind) (string, error) {
 }
 
 // exaStandIn is Exa as a run asks it where a story started: an answer
-// for each story's words, each search costing 0.7 cents, and the words
-// and windows it was asked.
+// for each story's words, or an error, each search costing 0.7 cents,
+// and the words and windows it was asked, and the sites it was told to
+// leave out last.
 type exaStandIn struct {
 	mu      sync.Mutex
 	answers map[string][]sources.Origin
+	fails   map[string]error
 	asked   []string
 	windows [][2]time.Time
+	left    []string
 }
 
-func (e *exaStandIn) origins(ctx context.Context, key string, b sources.Budget, words string, from, to time.Time) ([]sources.Origin, error) {
+func (e *exaStandIn) origins(ctx context.Context, key string, b sources.Budget, words string, from, to time.Time, leave []string) ([]sources.Origin, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -54,6 +57,10 @@ func (e *exaStandIn) origins(ctx context.Context, key string, b sources.Budget, 
 	defer e.mu.Unlock()
 	e.asked = append(e.asked, words)
 	e.windows = append(e.windows, [2]time.Time{from, to})
+	e.left = leave
+	if err := e.fails[words]; err != nil {
+		return nil, err
+	}
 	return e.answers[words], nil
 }
 
@@ -101,7 +108,7 @@ func started(t *testing.T, e *exaStandIn, budget string) (*Finder, *store.Store,
 		if d.Looked == nil {
 			d.Looked = map[string]time.Time{}
 		}
-		for _, a := range f.likeAsk(have, nil, now, len(have)) {
+		for _, a := range f.likeAsk(have, nil, nil, now, len(have)) {
 			d.Looked[originKey(a.story)] = now
 		}
 		// The fixture's first story, one post with one link, was asked
@@ -634,7 +641,7 @@ func TestTodaysStoriesAreAskedTooButNotThoseRejected(t *testing.T) {
 	today.Order = []string{"picked"}
 	looked := map[string]time.Time{originKey("asked"): now}
 	var got []string
-	for _, a := range toAsk(kept([]store.Brief{sent, today}, now), looked, nil) {
+	for _, a := range toAsk(kept([]store.Brief{sent, today}, now), looked, nil, nil) {
 		got = append(got, a.words)
 		if a.out != (a.brief == sent.ID) {
 			t.Errorf("%s is said as out %v", a.words, a.out)

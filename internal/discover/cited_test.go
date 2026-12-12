@@ -2,12 +2,14 @@ package discover
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"testing"
 	"time"
 
 	"ethertimes/internal/collect"
+	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
 
@@ -58,7 +60,7 @@ func TestAStoryStartedWhereMostOfItsPostsPoint(t *testing.T) {
 			tweet("3", at, "https://z-once.org/p")), "https://z-once.org/p", 2},
 		{"only retold", story("e", tweet("1", at, "https://x.com/other/status/9", "https://cointelegraph.com/a")), "", 0},
 	} {
-		got, ok := originOf(c.story, func(id int64) bool { return id == 2 })
+		got, ok := originOf(c.story, func(id int64) bool { return id == 2 }, sources.Retellers, map[string]int{})
 		if ok != (c.want != "") || got.link != c.want || got.cites != c.cites {
 			t.Errorf("%s: started at %q cited %d (%v), want %q cited %d", c.name, got.link, got.cites, ok, c.want, c.cites)
 		}
@@ -102,7 +104,11 @@ func TestTheStoriesThatStartedAtASourceReadAreCounted(t *testing.T) {
 		story("One link of one post", post("11", "https://etherscan.io/tx/0x1")),
 		story("Unknown", post("12")),
 		undecided,
-	}, have)
+	}, have, sources.Retellers)
+	// Every post is on X, which is left out, so each counts there.
+	if !maps.Equal(traced.Left, map[string]int{"x.com": 12}) {
+		t.Errorf("left out %v, want the 12 posts on X", traced.Left)
+	}
 	if traced.Stories != 7 || traced.Yours != 2 {
 		t.Errorf("traced %d, %d of them read first-hand, want 7 and 2", traced.Stories, traced.Yours)
 	}
@@ -163,6 +169,6 @@ func BenchmarkTrace(b *testing.B) {
 	}
 	b.ReportAllocs()
 	for b.Loop() {
-		k.trace(stories, have)
+		k.trace(stories, have, sources.Retellers)
 	}
 }

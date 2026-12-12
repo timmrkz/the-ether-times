@@ -123,11 +123,12 @@ func (k Kinds) Page(s store.Source) string {
 var ErrNoOrigins = errors.New("no kind with its key can tell where a story started")
 
 // Origins asks the first kind that can, by its Origins, where words were
-// first published between from and to, with its key from keys and
+// first published between from and to, outside the sites leave names,
+// see sources.Leave, with its key from keys and
 // spending from its month in budgets. It gives the pages, earliest
 // first, and what the search cost. store.ErrOverBudget is a month with
 // no room left, and ErrNoOrigins a kind without its key.
-func (k Kinds) Origins(ctx context.Context, keyring Keys, budgets *Budgets, words string, from, to time.Time) ([]sources.Origin, int64, error) {
+func (k Kinds) Origins(ctx context.Context, keyring Keys, budgets *Budgets, words string, from, to time.Time, leave []string) ([]sources.Origin, int64, error) {
 	for _, kind := range k.sorted() {
 		t := k[kind]
 		if t.Origins == nil {
@@ -151,7 +152,7 @@ func (k Kinds) Origins(ctx context.Context, keyring Keys, budgets *Budgets, word
 			b = spent
 			defer spent.release()
 		}
-		got, err := t.Origins(ctx, key, b, words, from, to)
+		got, err := t.Origins(ctx, key, b, words, from, to, leave)
 		var cost int64
 		if spent != nil {
 			cost, _ = spent.total()

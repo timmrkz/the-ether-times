@@ -18,9 +18,9 @@ const MaxLike = 3
 // Exa for sites like the free sources the app reads, one search each, those
 // not asked in the last Accepted first, in the order they were added. A
 // source asked is noted like a story, so it takes its turn again a month
-// later, see forget. Each asks for the pages of the last Pushed, so what
-// it finds is still being written.
-func (f *Finder) likeAsk(have []store.Source, looked map[string]time.Time, now time.Time, room int) []asking {
+// later, see forget, but one the user paused on Searches. Each asks for
+// the pages of the last Pushed, so what it finds is still being written.
+func (f *Finder) likeAsk(have []store.Source, looked map[string]time.Time, paused map[string]bool, now time.Time, room int) []asking {
 	var out []asking
 	for _, s := range have {
 		if len(out) >= room {
@@ -36,13 +36,41 @@ func (f *Finder) likeAsk(have []store.Source, looked map[string]time.Time, now t
 			continue
 		}
 		key := "like " + keyOf(s.Kind, s.Address)
-		if _, ok := looked[originKey(key)]; ok {
+		if _, ok := looked[originKey(key)]; ok || paused[key] {
 			continue
 		}
-		out = append(out, asking{story: key, words: "Ethereum sources that publish first-hand news, like " + page, like: f.Kinds.Title(s),
-			from: now.Add(-Pushed), to: now, many: MaxLike})
+		title := f.Kinds.Title(s)
+		out = append(out, asking{story: key, words: "Ethereum sources that publish first-hand news, like " + page, made: title, way: store.SearchLike,
+			from: now.Add(-Pushed), to: now, why: likeWhy(title), many: MaxLike})
 	}
 	return out
+}
+
+// yoursAsk is the searches the user added on Searches, in the order they
+// were added, those not paused and not asked in the last Accepted, at
+// most room. Each takes its turn again a month later, like a wider
+// search, and asks for the pages of the last Pushed.
+func yoursAsk(searches []store.Search, looked map[string]time.Time, now time.Time, room int) []asking {
+	var out []asking
+	for _, s := range searches {
+		if len(out) >= room {
+			break
+		}
+		if s.Way != store.SearchYours || s.Paused || s.Removed {
+			continue
+		}
+		if _, ok := looked[originKey(s.Key)]; ok {
+			continue
+		}
+		out = append(out, asking{story: s.Key, words: s.Words, way: store.SearchYours,
+			from: now.Add(-Pushed), to: now, why: yoursWhy(s.Words), many: MaxLike})
+	}
+	return out
+}
+
+// yoursWhy is why a site a search of the user's found is suggested.
+func yoursWhy(words string) string {
+	return "Found by your search “" + words + "”"
 }
 
 // likeWhy is why a site found like a source the app reads is suggested.

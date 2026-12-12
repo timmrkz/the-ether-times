@@ -28,12 +28,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
 	"time"
 
 	"ethertimes/internal/collect"
+	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
 
@@ -116,6 +118,9 @@ type Result struct {
 	// tell where they started, and Yours how many of those started at a
 	// source the app reads, see trace.
 	Traced, Yours int
+	// Left is how many links of those stories each site the user leaves
+	// out took, see trace.
+	Left map[string]int
 	// Related is how many sources it asked for the others of the people
 	// behind them, and Read how many sources found it read.
 	Related int
@@ -130,6 +135,9 @@ type Result struct {
 	// could not be kept. The app says the end from it, so it has one
 	// home.
 	End *store.FindEnd
+	// searches are the searches it asked Exa, with what each gave, which
+	// it keeps for Searches, see store.Data.Asked.
+	searches []store.Search
 }
 
 // fail notes that asking by the way in by failed with err, once for each
@@ -180,26 +188,13 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 	if err != nil {
 		return res, err
 	}
-	var have []store.Source
-	var looked map[string]time.Time
-	f.Store.Read(func(d *store.Data) {
-		for _, s := range d.Sources {
-			have = append(have, *s)
-		}
-		looked = d.Looked
-	})
+	in := f.read()
+	have, looked := in.have, in.looked
 	found := Candidates(f.Kinds, have, briefs, now)
 	probed := map[string]time.Time{}
-	// Where the stories started, first by their own links, which is
-	// free, then by Exa for those whose links do not tell it, and what
-	// room is left of the run's searches to the wider search for sites
-	// like those read.
-	stories := kept(briefs, now)
-	traced := kinds{f.Kinds}.trace(stories, have)
-	res.Traced, res.Yours = traced.Stories, traced.Yours
-	ask := toAsk(stories, looked, traced.ids)
-	ask = append(ask, f.likeAsk(have, looked, now, MaxOrigins-len(ask))...)
-	started := f.origins(ctx, ask, have, probed, &res, told)
+	traced, ask := f.plan(briefs, in, now)
+	res.Traced, res.Yours, res.Left = traced.Stories, traced.Yours, traced.Left
+	started := f.origins(ctx, ask, have, in.leave, probed, &res, told)
 	found.Sources = append(found.Sources, traced.Sources...)
 	found.Sources = append(found.Sources, started.Sources...)
 	found.Sites = traced.merge(found.Sites)
@@ -264,6 +259,10 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 			d.Looked[k] = at
 		}
 		forget(d.Looked, now)
+		for _, s := range res.searches {
+			d.Asked(s, now)
+		}
+		d.ForgetSearches(now.Add(-Accepted))
 		var all []store.Source
 		for _, s := range d.Sources {
 			all = append(all, *s)
@@ -280,7 +279,7 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 			res.Suggested = append(res.Suggested, src)
 		}
 		d.Found = &store.FindEnd{At: now, Suggested: len(res.Suggested), Spent: res.Spent, Stopped: stopped, Unasked: res.Unasked, Failed: res.Failed, Took: laps.End(f.Store.Now()),
-			Traced: res.Traced, Yours: res.Yours,
+			Traced: res.Traced, Yours: res.Yours, Left: res.Left,
 			Nothing: !stopped && res.Searched+res.Asked+res.Related+res.Read == 0 && res.Unasked == "" && len(res.Failed) == 0}
 		if len(res.Errors) > 0 {
 			d.Found.Why = res.Errors[0].Error()
@@ -290,6 +289,69 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 		return nil
 	})
 	return res, err
+}
+
+// held is what a run reads of the store before it asks anything: the
+// sources, when each thing was last asked, the searches kept and the
+// sites the user leaves out.
+type held struct {
+	have     []store.Source
+	looked   map[string]time.Time
+	searches []store.Search
+	leave    []string
+}
+
+// read is what the store holds for a run, see held.
+func (f *Finder) read() held {
+	var in held
+	f.Store.Read(func(d *store.Data) {
+		for _, s := range d.Sources {
+			in.have = append(in.have, *s)
+		}
+		in.looked = maps.Clone(d.Looked)
+		for _, s := range d.Searches {
+			in.searches = append(in.searches, *s)
+		}
+		in.leave = slices.Clone(sources.Leave(d.Excluded))
+	})
+	return in
+}
+
+// plan is what a run asks Exa, in the order it asks it: where the kept
+// stories started, first by their own links, which is free, then by Exa
+// for those whose links do not tell it, and the room left of the run's
+// MaxOrigins to the user's own searches and then the wider search for
+// sites like those read. A search paused on Searches is left out. It
+// gives the trace with the searches.
+func (f *Finder) plan(briefs []store.Brief, in held, now time.Time) (Traced, []asking) {
+	paused := map[string]bool{}
+	for _, s := range in.searches {
+		if s.Paused {
+			paused[s.Key] = true
+		}
+	}
+	stories := kept(briefs, now)
+	traced := kinds{f.Kinds}.trace(stories, in.have, in.leave)
+	ask := toAsk(stories, in.looked, traced.ids, paused)
+	ask = append(ask, yoursAsk(in.searches, in.looked, now, MaxOrigins-len(ask))...)
+	ask = append(ask, f.likeAsk(in.have, in.looked, paused, now, MaxOrigins-len(ask))...)
+	return traced, ask
+}
+
+// Next is the searches the next run asks Exa, in the order it asks
+// them, as Searches shows them, see plan. It asks nothing.
+func (f *Finder) Next() ([]store.Search, error) {
+	now := f.Store.Now()
+	briefs, err := f.briefs(now)
+	if err != nil {
+		return nil, err
+	}
+	_, ask := f.plan(briefs, f.read(), now)
+	out := make([]store.Search, 0, len(ask))
+	for _, a := range ask {
+		out = append(out, a.search())
+	}
+	return out, nil
 }
 
 // MaxRead is how many sources found one run reads at most, the most
@@ -413,7 +475,7 @@ func (f *Finder) ask(ctx context.Context, site Site) (*store.Source, []store.Sou
 			failed = err
 		}
 		if address != "" {
-			return &store.Source{Kind: kind, Address: address, Why: site.why(), By: site.By}, asked, nil
+			return &store.Source{Kind: kind, Address: address, Why: site.why(), By: site.By, Search: site.search}, asked, nil
 		}
 	}
 	return nil, asked, failed
@@ -450,6 +512,9 @@ type Site struct {
 	Why   string
 	at    time.Time
 	noted []string
+	// search is the key of the search that found it, see
+	// store.Source.Search.
+	search string
 }
 
 func (s Site) why() string {

@@ -71,10 +71,10 @@ type Kind struct {
 	// Farcaster channel, whose links do not open a cast yet.
 	Suggest int
 	// Origins gives the pages published about some words between two
-	// times, outside the sites that retell news, earliest first, with the
+	// times, outside the sites leave names, earliest first, with the
 	// kind's Key and spending from its Paid month: where a story started.
 	// Nil for a kind that cannot tell, see Kinds.Origins.
-	Origins func(ctx context.Context, key string, budget sources.Budget, words string, from, to time.Time) ([]sources.Origin, error)
+	Origins func(ctx context.Context, key string, budget sources.Budget, words string, from, to time.Time, leave []string) ([]sources.Origin, error)
 	// Related gives the other sources of the people behind a source of
 	// this kind, read since a time, with the kind's Key: the same owner's
 	// repositories. Nil for a kind that cannot tell, see Kinds.Related.
