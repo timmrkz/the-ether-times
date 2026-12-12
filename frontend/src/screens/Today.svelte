@@ -103,7 +103,7 @@
     // A brief that went out, or an earlier one, is only read: moving
     // through it and to the briefs either side, its search, preview and
     // closing are all its keys do.
-    if (today.readOnly && !["next", "previous", "dayBefore", "dayAfter", "search", "preview", "close"].includes(k)) return;
+    if (today.readOnly && !["next", "previous", "dayBefore", "dayAfter", "newest", "search", "preview", "close"].includes(k)) return;
     const id = today.open;
     switch (k) {
       case "next":
@@ -121,6 +121,12 @@
         void today.go(to);
         break;
       }
+      case "newest":
+        // T goes to today's brief, the newest, as Today in the sidebar
+        // does, which Tim asked for on 12 December 2026.
+        if (!t?.earlier) return;
+        void today.go("");
+        break;
       case "done": {
         const row = rowOf(t, id);
         if (!id || !row || today.previewing) return;

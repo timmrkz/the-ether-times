@@ -394,10 +394,16 @@ try {
   await until((d) => document.querySelector("header.bar .what")?.textContent === d, newestDate);
   await until(() => document.querySelector('[aria-label="The brief after"]')?.disabled === true);
 
-  say("H and L step to the brief before and after, as the arrows do, and stop at the newest");
+  say("H and L step to the brief before and after, as the arrows do, and stop at the newest, and T goes back to the newest");
   await press("h");
   await until((d) => document.querySelector("header.bar .what")?.textContent === d, unsentDate);
   await press("l");
+  await until((d) => document.querySelector("header.bar .what")?.textContent === d, newestDate);
+  await press("h");
+  await until((d) => document.querySelector("header.bar .what")?.textContent === d, unsentDate);
+  await press("h");
+  await until((d) => document.querySelector("header.bar .what")?.textContent === d, sentDate);
+  await press("t");
   await until((d) => document.querySelector("header.bar .what")?.textContent === d, newestDate);
   seen = await page.evaluate(() => window.__calls.length);
   await press("l");
@@ -406,7 +412,7 @@ try {
     "L on the newest brief asked for a brief after it",
   );
   expect(
-    await page.evaluate(() => window.__calls.filter((c) => c.name === "ShowBrief" && !c.failed).length === 7),
+    await page.evaluate(() => window.__calls.filter((c) => c.name === "ShowBrief" && !c.failed).length === 10),
     "the arrows, the calendar, the keys and Today did not show the briefs",
   );
 
