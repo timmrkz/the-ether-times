@@ -1,0 +1,79 @@
+package collect
+
+import (
+	"slices"
+
+	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
+)
+
+// carry offers the findings of the last briefs again in the open brief,
+// and says how many. A number that stood out is news for a week, not
+// only on its day, so one no brief ran and Tim did not reject comes
+// back, to be grouped and judged with that day's news, in at most
+// stories.Recent briefs, the one it came in first. See
+// docs/decisions/2026-12-12-stories-told-by-numbers.md.
+//
+// A brief is only made once the one before it went out, so the briefs
+// before the open one are all out, and a finding still offered is in
+// every brief from its first on: one in the stories.Recent-th brief
+// before the open one was offered stories.Recent times.
+func (c *Collector) carry(open store.Brief) (int, error) {
+	ids, err := c.Store.Briefs()
+	if err != nil {
+		return 0, err
+	}
+	var before []store.Brief
+	for i := len(ids) - 1; i >= 0 && len(before) < stories.Recent; i-- {
+		if ids[i] == open.ID {
+			continue
+		}
+		b, err := c.Store.Brief(ids[i])
+		if err != nil {
+			return 0, err
+		}
+		before = append(before, b)
+	}
+	// What is done with: a finding the open brief has, one a brief ran,
+	// or whose story Tim rejected or that covers a story that ran with
+	// nothing new, and one that came in too long ago.
+	done := map[string]bool{}
+	for _, it := range open.Items {
+		done[it.ID] = true
+	}
+	for k, b := range before {
+		if k == stories.Recent-1 {
+			for _, it := range b.Items {
+				done[it.ID] = true
+			}
+			continue
+		}
+		for _, s := range b.Stories {
+			if slices.Contains(b.Order, s.ID) || s.State == store.StateReject || (s.Covered && !s.Update) {
+				for _, id := range s.Items {
+					done[id] = true
+				}
+			}
+		}
+	}
+	var offered []store.Item
+	for _, b := range before {
+		for _, it := range b.Items {
+			if it.Series != nil && !done[it.ID] {
+				done[it.ID] = true
+				offered = append(offered, it)
+			}
+		}
+	}
+	if len(offered) == 0 {
+		return 0, nil
+	}
+	return len(offered), c.Store.UpdateBrief(open.ID, func(b *store.Brief) error {
+		for _, it := range offered {
+			if !slices.ContainsFunc(b.Items, func(in store.Item) bool { return in.ID == it.ID }) {
+				b.Items = append(b.Items, it)
+			}
+		}
+		return nil
+	})
+}

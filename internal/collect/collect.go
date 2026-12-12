@@ -139,6 +139,9 @@ type Result struct {
 	Found   int    `json:"found"`
 	// Failed is how many sources failed, each said in its health.
 	Failed int `json:"failed"`
+	// Carried is how many findings of the last briefs no brief ran were
+	// offered again, see carry.
+	Carried int `json:"carried"`
 	// Followed is what became of the links of the new items, see
 	// follow.go.
 	Followed Following `json:"followed"`
@@ -165,6 +168,10 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	if err != nil {
 		return Result{}, err
 	}
+	carried, err := c.carry(brief)
+	if err != nil {
+		return Result{}, err
+	}
 	seen, err := c.Store.ItemIDs(now.Add(-Kept))
 	if err != nil {
 		return Result{}, err
@@ -179,7 +186,7 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	})
 	w := &writer{c: c, brief: brief.ID, seen: seen, told: told, total: len(due)}
 	fl := newFollower(c, brief)
-	w.result.Brief, w.result.Sources = brief.ID, len(due)
+	w.result.Brief, w.result.Sources, w.result.Carried = brief.ID, len(due), carried
 	budgets := c.Budgets
 	if budgets == nil {
 		budgets = &Budgets{Store: c.Store}

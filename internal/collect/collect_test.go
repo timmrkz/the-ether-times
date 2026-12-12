@@ -713,7 +713,9 @@ func TestWhatAPanickingReaderHeldGoesBack(t *testing.T) {
 // numbers with nothing to say is never listed under Failing for it.
 func TestAQuietSourceThatAnsweredIsNeverEmpty(t *testing.T) {
 	st, c := open(t)
-	nothing := reader(func(context.Context, sources.Request) (sources.Result, error) { return sources.Result{Cursor: "seen"}, nil })
+	nothing := reader(func(context.Context, sources.Request) (sources.Result, error) {
+		return sources.Result{Cursor: "seen"}, nil
+	})
 	ids := add(t, st, store.KindData, "series")
 	feeds := add(t, st, store.KindFeed, "feed")
 	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{

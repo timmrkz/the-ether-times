@@ -187,6 +187,18 @@ internal/store                 KindData, Item.Series
   value a day. Its ID is the series, the rule and the day, so the same finding is
   one item, and one series is one story, since its items share a page.
 - The model never writes a number. It judges and words what Go found.
+- The judge reads a finding with its series, one value a week up to
+  the finding's day, and is asked, in the user's turn of a story with a
+  finding only, whether it is a turn in Ethereum's own history, a first,
+  a record that ends a long trend or a change the day's news explains,
+  or the usual drift, which is a 1. A story without one reads as it did,
+  so `judgeVersion` stays and no story is judged again for this.
+- A finding no brief ran, that the user did not reject and that covers
+  no story that ran, is offered again by the collection in the next
+  brief, in at most 7 briefs, `stories.Recent`, the first one counted.
+  It is grouped and judged again with that day's news. It leaves when a
+  brief runs it, when it is rejected, or after the seventh. The log's
+  line of a collection says how many came back, `carried`.
 - Today, the pane and the email show a data story as any story, with no
   mark, tab or chart of its own, as the user asked.
 - A series finds nothing most days and is well all the same. Its kind

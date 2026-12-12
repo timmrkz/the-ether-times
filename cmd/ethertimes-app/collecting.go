@@ -289,7 +289,7 @@ func (c *collecting) collect(ctx context.Context) CollectionEnd {
 		end.Error = "What was collected could not be saved. " + err.Error()
 	}
 	theLog.line(zerolog.InfoLevel, "collect").Int("sources", res.Sources).Int("found", res.Found).
-		Int("failed", res.Failed).Int("followed", res.Followed.Read).
+		Int("carried", res.Carried).Int("failed", res.Failed).Int("followed", res.Followed.Read).
 		Int("follow_unread", res.Followed.Unread).Int("follow_left", res.Followed.Left).Int("follow_unknown", res.Followed.Unknown).Bool("stopped", res.Stopped).Int64("ms", time.Since(started).Milliseconds()).
 		Msg("the collection ended")
 	return end
