@@ -338,10 +338,23 @@ func (st site) visit(ctx context.Context, client *http.Client, p store.Place, fr
 		}
 	}
 	f, ok := Notable(s.series(points), from)
-	if !ok {
+	if !ok || f.Series.Values[f.At] < least(k.unit, k.flow) {
 		return nil, nil
 	}
 	return []found{{item: f.Item(s), weight: ruleWeight[f.Rule]}}, nil
+}
+
+// least is the smallest number a finding in a chart may be about, by its
+// unit and flow: a week's fees of $300 at a record is no news on a
+// network the size of Ethereum.
+func least(unit, flow string) float64 {
+	switch {
+	case unit == USD && flow != "":
+		return 100_000
+	case unit == USD:
+		return 1_000_000
+	}
+	return 1_000
 }
 
 // ruleWeight is how strongly a finding in a chart stands out, beside the

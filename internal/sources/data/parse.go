@@ -137,7 +137,9 @@ func parseLlamaOverview(doc []byte) ([]point, error) {
 		if p[0] != math.Trunc(p[0]) || math.Abs(p[0]) > 1e11 {
 			return nil, fmt.Errorf("%v is no time", p[0])
 		}
-		out = append(out, point{At: time.Unix(int64(p[0]), 0).UTC(), Value: p[1]})
+		// A day's fees below zero, a refund or a correction a protocol
+		// booked, counts as none: the rules read amounts, never debts.
+		out = append(out, point{At: time.Unix(int64(p[0]), 0).UTC(), Value: max(p[1], 0)})
 	}
 	return checked(out)
 }

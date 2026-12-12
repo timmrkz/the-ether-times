@@ -522,21 +522,85 @@ func TestEveryParserReadsItsAnswerAndRefusesOthers(t *testing.T) {
 	}
 }
 
-// BenchmarkWalkASite times what a collection adds for a site, mapped and
-// walked from the recorded answers through a local server: the parsing
-// and the rules, not the network.
+// BenchmarkWalkASite times what a collection adds for the three sites,
+// each walked once from its map, from the recorded answers through a
+// local server: the parsing and the rules, not the network.
 func BenchmarkWalkASite(b *testing.B) {
 	a := serve(b)
 	r := a.reader(1)
-	res, err := read(b, r, llama.Address, nil, 0)
-	if err != nil {
-		b.Fatal(err)
+	maps := map[string]*store.Map{}
+	for _, st := range sites {
+		res, err := read(b, r, st.Address, nil, 0)
+		if err != nil {
+			b.Fatal(err)
+		}
+		maps[st.Address] = res.Map
 	}
 	briefs := 0
 	for b.Loop() {
 		briefs++
-		if res, err = read(b, r, llama.Address, res.Map, briefs%remap); err != nil {
-			b.Fatal(err)
+		for _, st := range sites {
+			res, err := read(b, r, st.Address, maps[st.Address], briefs%remap)
+			if err != nil {
+				b.Fatal(err)
+			}
+			maps[st.Address] = res.Map
+		}
+	}
+}
+
+// BenchmarkMapASite times what a collection adds once every remap briefs
+// for each site: its index read and its map made again.
+func BenchmarkMapASite(b *testing.B) {
+	a := serve(b)
+	r := a.reader(1)
+	for b.Loop() {
+		for _, st := range sites {
+			m := &store.Map{Mapped: 0}
+			if err := st.remap(context.Background(), r.Client, m, remap); err != nil {
+				b.Fatal(err)
+			}
+		}
+	}
+}
+
+// A protocol's fees at a record is news only when it is an amount worth
+// telling: a record of $50 a day is none, the same record of $50 million
+// a day is. A day's fees below zero, a correction, counts as none and
+// does not fail the place.
+func TestASmallNumberIsNoNews(t *testing.T) {
+	chart := func(scale float64) []byte {
+		var b strings.Builder
+		b.WriteString(`{"totalDataChart":[`)
+		day := recordedAt.Truncate(24*time.Hour).AddDate(0, 0, -800)
+		for i := range 800 {
+			v := 10.0
+			if i > 795 {
+				v = 50
+			}
+			if i == 400 {
+				v = -3
+			}
+			if i > 0 {
+				b.WriteString(",")
+			}
+			fmt.Fprintf(&b, "[%d,%g]", day.AddDate(0, 0, i).Unix(), v*scale)
+		}
+		b.WriteString("]}")
+		return []byte(b.String())
+	}
+	for _, tc := range []struct {
+		scale float64
+		news  bool
+	}{{1, false}, {1e6, true}} {
+		doc := chart(tc.scale)
+		srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(doc) }))
+		c := sources.Client()
+		c.Transport = to{srv}
+		got, err := llama.visit(context.Background(), c, store.Place{Kind: "protocol-fees", Subject: "small", Name: "Small"}, since, recordedAt)
+		srv.Close()
+		if err != nil || (len(got) > 0) != tc.news {
+			t.Errorf("$%g a day at a record gave %v, %v", 50*tc.scale, got, err)
 		}
 	}
 }
