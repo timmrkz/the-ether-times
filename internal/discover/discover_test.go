@@ -202,8 +202,18 @@ func TestAcceptedStoriesSuggestTheExpectedFeedAndRepository(t *testing.T) {
 	if res.Asked != 1 || res.Unread != 0 || len(res.Suggested) != 2 {
 		t.Errorf("result %+v, want one site asked and two suggested", res)
 	}
-	if len(told) == 0 || told[len(told)-1] != (Progress{Step: StepSites, Done: 1, Total: 1}) {
-		t.Errorf("told %v, want the one site asked", told)
+	if !slices.Contains(told, Progress{Step: StepSites, Done: 1, Total: 1}) || told[len(told)-1] != (Progress{Step: StepRead, Done: 2, Total: 2}) {
+		t.Errorf("told %v, want the one site asked, then the two found read", told)
+	}
+	// Each is read once before it is suggested, and shows its newest
+	// item. The repository waits for the key of GitHub, which is not
+	// saved here, so it is suggested unread.
+	feed := got["feed "+strings.ToLower(srv.URL)+"/feed.xml"]
+	if feed.Newest == nil || feed.Newest.Title != "Our node ships blob streaming" || !feed.Newest.At.Equal(time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)) {
+		t.Errorf("the feed's newest is %+v", feed.Newest)
+	}
+	if repo := got["github https://github.com/newclient/node"]; repo.Newest != nil {
+		t.Errorf("the repository was read without its key: %+v", repo.Newest)
 	}
 }
 
@@ -464,5 +474,32 @@ func BenchmarkCandidates(b *testing.B) {
 		if found := Candidates(f.Kinds, have, briefs, now); len(found.Sources) == 0 {
 			b.Fatal("found nothing")
 		}
+	}
+}
+
+// In a story of several items, the first, the one that told it first,
+// is nearest to where it started: what it links to counts double, and
+// what a later item that retold it links to once.
+func TestTheFirstItemOfAStoryCountsDouble(t *testing.T) {
+	t.Parallel()
+	day := now.Add(-24 * time.Hour)
+	b := store.Brief{
+		ID: day.In(store.Berlin).Format("2006-01-02"), Window: store.Window{From: day.Add(-24 * time.Hour), To: day},
+		Items: []store.Item{
+			{ID: "later", URL: "https://ethresear.ch/t/retold/2", At: day, Links: []string{"https://retold.example/posts/b"}},
+			{ID: "first", URL: "https://ethresear.ch/t/told/1", At: day.Add(-6 * time.Hour), Links: []string{"https://told.example/posts/a"}},
+		},
+		Stories: []store.Story{{ID: "s", Items: []string{"later", "first"}, Default: store.DefaultPicked}},
+		Order:   []string{"s"},
+		Step:    store.StepSent,
+		Link:    "https://kit.example/brief/1",
+	}
+	have := []store.Source{{ID: 1, Kind: store.KindForum, Address: "https://ethresear.ch", State: store.Active}}
+	weights := map[string]int{}
+	for _, site := range Candidates(collect.Readers(nil), have, []store.Brief{b}, now).Sites {
+		weights[site.Site] = site.Weight
+	}
+	if weights["told.example"] != 2 || weights["retold.example"] != 1 {
+		t.Errorf("weights %v, want told.example 2 and retold.example 1", weights)
 	}
 }

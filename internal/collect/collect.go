@@ -74,6 +74,10 @@ type Kind struct {
 	// kind's Key and spending from its Paid month: where a story started.
 	// Nil for a kind that cannot tell, see Kinds.Origins.
 	Origins func(ctx context.Context, key string, budget sources.Budget, words string, from, to time.Time) ([]sources.Origin, error)
+	// Related gives the other sources of the people behind a source of
+	// this kind, read since a time, with the kind's Key: the same owner's
+	// repositories. Nil for a kind that cannot tell, see Kinds.Related.
+	Related func(ctx context.Context, key, address string, since time.Time) ([]string, error)
 	// Candidate is the source of this kind a link points into, the one
 	// the app suggests for it, "" for none. Nil for a kind whose
 	// Recognise says it.

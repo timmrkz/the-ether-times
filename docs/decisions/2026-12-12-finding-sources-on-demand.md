@@ -141,17 +141,21 @@ internal/store                 Source.By, Source.Newest, Data.Found
   since that reads only the briefs and spends nothing.
 - It looks in three ways, each with a name the source keeps, `By`:
   - Briefs: what the stories of briefs that went out in the last 30 days
-    link to and were posted by, as before. A link in the first item of a
-    story, the one that told it first, counts double.
+    link to and were posted by, as before. In a story of several items,
+    a link in the first, the one that told it first, counts double.
   - Exa: where each story of the briefs that went out started. One
-    search for its headline from three days before its first item to a
-    day after, with X, Farcaster and the sites that retell news left
+    search for the words of it that went out, headline and blurb, since
+    a headline is a couple of words, from three days before its first
+    item to a day after, with X, Farcaster and the sites that retell news left
     out, without page texts. The earliest page's site is a candidate
     pointed at enough to probe. At most 12 searches a run, the newest
     stories first, and a story is asked once.
   - GitHub: the repositories of the same owner as a repository the app
-    reads or suggests, pushed in the last 30 days, with a release, at most
-    20 owners' lists a run, each owner once a month.
+    reads or suggests, pushed in the last 30 days, neither a fork nor
+    archived, at most five of each owner. At most 20 repositories are
+    asked a run, each once a month, since the table of kinds knows a
+    source and not its owner. One with no release gives no item when it
+    is read, so it is not suggested.
 - The accounts the followed X accounts name are no longer suggested,
   nor is any source of a paid kind: everything found is free to read.
 - A source found is read once before it is suggested, through its own

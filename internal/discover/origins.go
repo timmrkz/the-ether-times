@@ -142,14 +142,14 @@ func (f *Finder) origins(ctx context.Context, ask []asking, have []store.Source,
 		switch {
 		case kind != "":
 			if need := f.Kinds[kind].Suggest; need > 0 && f.Kinds[kind].Paid == "" {
-				out.Sources = append(out.Sources, Candidate{Source: store.Source{Kind: kind, Address: address, Why: why, By: ByExa}, Weight: need})
+				out.Sources = append(out.Sources, Candidate{Source: store.Source{Kind: kind, Address: address, Why: why, By: ByExa}, Weight: need, noted: []string{originKey(a.story)}})
 			}
 		case !mine:
 			site := siteOf(first.Link)
 			if site == "" || followed[site] || slices.ContainsFunc(out.Sites, func(s Site) bool { return s.Site == site }) {
 				continue
 			}
-			out.Sites = append(out.Sites, Site{Site: site, Link: first.Link, Weight: enough, Stories: 1, By: ByExa, Why: why, at: first.At})
+			out.Sites = append(out.Sites, Site{Site: site, Link: first.Link, Weight: enough, Stories: 1, By: ByExa, Why: why, at: first.At, noted: []string{originKey(a.story)}})
 		}
 	}
 	if told != nil && res.Searched > 0 {

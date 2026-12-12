@@ -3,6 +3,7 @@ package discover
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -220,5 +221,128 @@ func TestAStoryIsAskedAboutInTheWordsThatWentOut(t *testing.T) {
 	st.Drafts = []store.Draft{{Headline: "Client ships", Blurb: "What changes for node operators."}}
 	if got := wordsOf(st, first); got != "Client ships. What changes for node operators." {
 		t.Errorf("words %q, want the chosen draft's headline and blurb", got)
+	}
+}
+
+// items is a reader that gives what each address has, nothing for the
+// rest, and how often it was asked.
+type items struct {
+	mu    sync.Mutex
+	has   map[string][]store.Item
+	asked []string
+}
+
+func (r *items) Read(_ context.Context, req sources.Request) (sources.Result, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.asked = append(r.asked, req.Source.Address)
+	return sources.Result{Items: r.has[req.Source.Address]}, nil
+}
+
+// related is the fixture with the key of GitHub saved, the repositories
+// of the same owner as those read given by owner, and the repositories
+// read by r.
+func related(t *testing.T, r *items, owners map[string][]string) (*Finder, *store.Store) {
+	t.Helper()
+	srv, _ := site(t)
+	st, _ := fixture(t, srv.URL)
+	table := collect.Readers(srv.Client())
+	gh := table[store.KindGitHub]
+	gh.Reader = r
+	gh.Related = func(_ context.Context, key, address string, since time.Time) ([]string, error) {
+		if key != "gh-secret" || !since.Equal(now.Add(-Pushed)) {
+			return nil, errors.New("asked without the key or for another month")
+		}
+		return owners[address], nil
+	}
+	table[store.KindGitHub] = gh
+	return &Finder{Store: st, Kinds: table, Client: srv.Client(), Keys: keyring{ikeys.GitHub: "gh-secret"}, Budgets: &collect.Budgets{Store: st}}, st
+}
+
+// The same owner's repositories, pushed in the last month, are found by
+// GitHub, read once from 90 days back, and suggested only when they gave
+// an item, with their newest. A repository removed by hand is not asked
+// for its owner's.
+func TestTheSameOwnersRepositoriesAreFoundAndReadOnce(t *testing.T) {
+	t.Parallel()
+	r := &items{has: map[string][]store.Item{
+		"https://github.com/ethereum/execution-specs": {
+			{ID: "a", Title: "ethereum/execution-specs: v1.1.0", At: now.Add(-40 * 24 * time.Hour)},
+			{ID: "b", Title: "ethereum/execution-specs: v1.2.0", At: now.Add(-2 * 24 * time.Hour)},
+		},
+		"https://github.com/newclient/node": {{ID: "c", Title: "newclient/node: v0.9", At: now.Add(-24 * time.Hour)}},
+	}}
+	f, st := related(t, r, map[string][]string{
+		"https://github.com/ethereum/EIPs/pulls": {"https://github.com/ethereum/execution-specs", "https://github.com/ethereum/quiet-repo"},
+		"https://github.com/dismissed/repo":      {"https://github.com/dismissed/other"},
+	})
+	var told []Progress
+	if _, err := f.Find(context.Background(), func(p Progress) { told = append(told, p) }); err != nil {
+		t.Fatal(err)
+	}
+	got := suggested(st)
+	specs, ok := got["github https://github.com/ethereum/execution-specs"]
+	if !ok || specs.By != ByGitHub || specs.Why != "Same owner as ethereum/EIPs merged, which you read" {
+		t.Fatalf("the owner's repository is %+v, suggested %v", specs, keys(got))
+	}
+	if specs.Newest == nil || specs.Newest.Title != "ethereum/execution-specs: v1.2.0" {
+		t.Errorf("its newest is %+v, want the newest release", specs.Newest)
+	}
+	for _, gone := range []string{"github https://github.com/ethereum/quiet-repo", "github https://github.com/dismissed/other"} {
+		if _, ok := got[gone]; ok {
+			t.Errorf("%s was suggested", gone)
+		}
+	}
+	if node := got["github https://github.com/newclient/node"]; node.Newest == nil || node.By != ByBriefs {
+		t.Errorf("the briefs' repository is %+v, want it read and found by the briefs", node)
+	}
+	if !slices.Contains(told, Progress{Step: StepGitHub, Done: 0, Total: 1}) {
+		t.Errorf("told %v, want the one repository read asked for its owner's", told)
+	}
+	// Asked once a month: the next run asks GitHub nothing.
+	before := len(r.asked)
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.asked) != before {
+		t.Errorf("the next run read %q again", r.asked[before:])
+	}
+}
+
+// Stopped while it reads what it found, a run keeps what it read and
+// takes back what it noted of the rest, so the next run finds and reads
+// it again rather than a month later.
+func TestAStopWhileReadingFindsTheRestNextTime(t *testing.T) {
+	t.Parallel()
+	r := &items{has: map[string][]store.Item{
+		"https://github.com/ethereum/execution-specs": {{ID: "a", Title: "v1", At: now.Add(-time.Hour)}},
+		"https://github.com/newclient/node":           {{ID: "c", Title: "v0.9", At: now.Add(-time.Hour)}},
+	}}
+	f, st := related(t, r, map[string][]string{"https://github.com/ethereum/EIPs/pulls": {"https://github.com/ethereum/execution-specs"}})
+	ctx, stop := context.WithCancel(context.Background())
+	if _, err := f.Find(ctx, func(p Progress) {
+		if p.Step == StepRead && p.Done == 1 {
+			stop()
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	first := len(suggested(st))
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	got := suggested(st)
+	for _, want := range []string{"feed", "github https://github.com/ethereum/execution-specs", "github https://github.com/newclient/node"} {
+		if !slices.ContainsFunc(keys(got), func(k string) bool { return strings.HasPrefix(k, want) }) {
+			t.Errorf("%s was not suggested after Continue, got %v", want, keys(got))
+		}
+	}
+	if first >= len(got) {
+		t.Errorf("the stopped run suggested %d, the next %d more", first, len(got)-first)
+	}
+	var end *store.FindEnd
+	st.Read(func(d *store.Data) { end = d.Found })
+	if end == nil || end.Stopped {
+		t.Errorf("the run ended %+v, want it ended whole", end)
 	}
 }

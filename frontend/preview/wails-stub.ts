@@ -306,8 +306,9 @@ function colStart() {
 }
 
 // Find sources, the way finding.go tells it: Exa asked where six stories
-// started, then the sites found asked, one after another, a quarter of a
-// second each, then how it ended, with what Exa cost.
+// started, GitHub for three owners' repositories, the sites found asked
+// and what was found read, one after another, a quarter of a second
+// each, then how it ended, with what Exa cost.
 const findListeners = new Set<(ev: unknown) => void>();
 let found: any = { running: false, stopping: false, step: "", done: 0, total: 0, last: null };
 const findSend = () => findListeners.forEach((fn) => fn({ data: { ...found } }));
@@ -317,11 +318,13 @@ function findStart() {
   found = { running: true, stopping: false, step: "", done: 0, total: 0, last: found.last };
   findSend();
   findTimer = setInterval(() => {
-    if (found.stopping || (found.step === "sites" && found.done === found.total)) {
+    if (found.stopping || (found.step === "read" && found.done === found.total)) {
       clearInterval(findTimer);
       found = { running: false, stopping: false, step: "", done: 0, total: 0, last: { at: new Date().toISOString(), suggested: found.stopping ? 1 : 2, spent: 42000, stopped: found.stopping, error: "" } };
     } else if (found.step === "") found = { ...found, step: "exa", done: 0, total: 6 };
-    else if (found.step === "exa" && found.done === found.total) found = { ...found, step: "sites", done: 0, total: 4 };
+    else if (found.step === "exa" && found.done === found.total) found = { ...found, step: "github", done: 0, total: 3 };
+    else if (found.step === "github" && found.done === found.total) found = { ...found, step: "sites", done: 0, total: 4 };
+    else if (found.step === "sites" && found.done === found.total) found = { ...found, step: "read", done: 0, total: 5 };
     else found = { ...found, done: found.done + 1 };
     findSend();
   }, 250);

@@ -23,6 +23,10 @@ describe("Find sources", () => {
     expect(findView(f, now)).toMatchObject({ button: "Stop", press: "stop", busy: true, fraction: -1, status: "Reading the briefs" });
     f = { ...f!, step: "exa", done: 5, total: 12 };
     expect(findView(f, now)).toMatchObject({ button: "Stop", status: "Asking Exa, 5 of 12" });
+    f = { ...f!, step: "github", done: 1, total: 3 };
+    expect(findView(f, now).status).toBe("Asking GitHub, 1 of 3");
+    f = { ...f!, step: "read", done: 4, total: 9 };
+    expect(findView(f, now).status).toBe("Reading 4 of 9 found");
     f = { ...f!, step: "sites", done: 2, total: 8 };
     expect(findView(f, now)).toMatchObject({ button: "Stop", fraction: 0.25, status: "Asking 2 of 8 sites" });
     f = pressed(f, findView(f, now).press);

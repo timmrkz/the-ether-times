@@ -3,14 +3,19 @@
 // spec's Finding new sources, docs/decisions/2026-12-11-finding-new-sources.md
 // and docs/decisions/2026-12-12-finding-sources-on-demand.md.
 //
-// What the user accepted points at what to read next: the links in the
-// stories of briefs that went out, and the posts in them of sources
-// nobody follows yet. Each is read through the table of kinds,
+// What the user accepted points at what to read next, in three ways,
+// each named on the source it finds, store.Source.By: where the stories
+// of briefs that went out started, the earliest page Exa knows about
+// each, see origins.go, the other repositories of the teams behind
+// those the app reads, see related.go, and the links in those stories
+// and the posts in them of sources nobody follows yet. Each is read
+// through the table of kinds,
 // collect.Kinds, so this package names no kind of source: a kind's
 // Recognise or Candidate says what a link is, and its Probe asks a site
 // the kinds cannot tell from the link alone. What is pointed at enough,
-// by the kind's Suggest, is written as a suggested source, with why, for
-// the user to add on Sources or remove for good. An account on X is never
+// by the kind's Suggest, is read once, and written as a suggested source
+// with why and its newest item only when it gave one, for the user to
+// add on Sources or remove for good. An account on X is never
 // suggested, its kind's Suggest is 0: it costs money to read, and mostly
 // retells what started elsewhere.
 package discover
@@ -139,9 +144,10 @@ func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) 
 	found := Candidates(f.Kinds, have, briefs, now)
 	probed := map[string]time.Time{}
 	started := f.origins(ctx, toAsk(briefs, looked, now), have, probed, &res, told)
-	// Where a story started is asked first: it is the source the news
-	// started at, and a link in a story mostly a page that retold it.
 	found.Sources = append(found.Sources, started.Sources...)
+	found.Sources = append(found.Sources, f.related(ctx, have, looked, probed, told)...)
+	// Where a story started is asked first: it is the site the news
+	// started at, and a link in a story mostly a page that retold it.
 	for _, s := range found.Sites {
 		if !slices.ContainsFunc(started.Sites, func(o Site) bool { return o.Site == s.Site }) {
 			started.Sites = append(started.Sites, s)
@@ -165,16 +171,19 @@ func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) 
 		if err != nil {
 			res.Unread++
 		}
+		noted := slices.Clone(site.noted)
 		for _, k := range kinds {
 			probed[lookedKey(k, site.Site)] = now
+			noted = append(noted, lookedKey(k, site.Site))
 		}
 		if src != nil {
-			found.Sources = append(found.Sources, Candidate{Source: *src, Weight: site.Weight})
+			found.Sources = append(found.Sources, Candidate{Source: *src, Weight: site.Weight, noted: noted})
 		}
 	}
 	if told != nil && len(sites) > 0 {
 		told(Progress{Step: StepSites, Done: res.Asked, Total: len(sites)})
 	}
+	keep := f.readFound(ctx, found.Sources, probed, told)
 	stopped := ctx.Err() != nil
 	err = f.Store.Update(func(d *store.Data) error {
 		if len(probed) > 0 && d.Looked == nil {
@@ -188,18 +197,12 @@ func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) 
 			all = append(all, *s)
 		}
 		known := kinds{f.Kinds}.known(all)
-		for _, src := range Ranked(found.Sources) {
-			if len(res.Suggested) == MaxNew {
-				break
-			}
+		for _, src := range keep {
 			key := keyOf(src.Kind, src.Address)
 			if known[key] {
 				continue
 			}
 			known[key] = true
-			if src.By == "" {
-				src.By = ByBriefs
-			}
 			src.ID, src.State, src.Added, src.Since = d.NewID(), store.Suggested, now, now
 			d.Sources = append(d.Sources, &src)
 			res.Suggested = append(res.Suggested, src)
@@ -208,6 +211,67 @@ func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) 
 		return nil
 	})
 	return res, err
+}
+
+// MaxRead is how many sources found one run reads at most, the most
+// pointed at first, to find MaxNew worth suggesting.
+const MaxRead = 2 * MaxNew
+
+// readFound reads the sources found that the app does not have, the
+// most pointed at first, and gives those worth suggesting, at most
+// MaxNew, each with its newest item, see newest. What a stop leaves
+// unread is taken out of probed, so the next run finds it again.
+func (f *Finder) readFound(ctx context.Context, found []Candidate, probed map[string]time.Time, told func(Progress)) []store.Source {
+	var all []store.Source
+	f.Store.Read(func(d *store.Data) {
+		for _, s := range d.Sources {
+			all = append(all, *s)
+		}
+	})
+	known := kinds{f.Kinds}.known(all)
+	var todo []Candidate
+	for _, c := range ranked(found) {
+		key := keyOf(c.Source.Kind, c.Source.Address)
+		if known[key] || len(todo) == MaxRead {
+			continue
+		}
+		known[key] = true
+		todo = append(todo, c)
+	}
+	var keep []store.Source
+	reached := 0
+	for i, c := range todo {
+		if len(keep) == MaxNew || ctx.Err() != nil {
+			break
+		}
+		if told != nil {
+			told(Progress{Step: StepRead, Done: i, Total: len(todo)})
+		}
+		newest, worth := f.newest(ctx, c.Source)
+		if ctx.Err() != nil {
+			break
+		}
+		reached = i + 1
+		if !worth {
+			continue
+		}
+		src := c.Source
+		if src.By == "" {
+			src.By = ByBriefs
+		}
+		src.Newest = newest
+		keep = append(keep, src)
+	}
+	if ctx.Err() != nil {
+		for _, c := range todo[reached:] {
+			for _, n := range c.noted {
+				delete(probed, n)
+			}
+		}
+	} else if told != nil && len(todo) > 0 {
+		told(Progress{Step: StepRead, Done: len(todo), Total: len(todo)})
+	}
+	return keep
 }
 
 // briefs are the briefs a run reads: those of the last Accepted, by
@@ -270,6 +334,9 @@ type Found struct {
 type Candidate struct {
 	Source store.Source
 	Weight int
+	// noted is what Data.Looked notes of how it was found, taken back
+	// when a run stops before it is read.
+	noted []string
 }
 
 // Site is a site the stories of briefs link to, that no kind can tell
@@ -282,9 +349,10 @@ type Site struct {
 	Stories int
 	// By is how it was found, "" for the briefs' links, and Why why it
 	// is suggested when that is not the stories that link to it.
-	By  string
-	Why string
-	at  time.Time
+	By    string
+	Why   string
+	at    time.Time
+	noted []string
 }
 
 func (s Site) why() string {
@@ -347,10 +415,18 @@ func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, 
 					w = 2
 				}
 				once := map[string]bool{}
-				for _, id := range st.Items {
+				order := firstFirst(st.Items, items)
+				for _, id := range order {
 					it, ok := items[id]
 					if !ok {
 						continue
+					}
+					// In a story of several items, the first, the one
+					// that told it first, is nearest to where it started,
+					// so what it links to counts double.
+					w := w
+					if len(order) > 1 && id == order[0] {
+						w *= 2
 					}
 					// The item's own page names who posted it, which
 					// points at its source as much as its kind needs.
@@ -411,10 +487,37 @@ func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, 
 	return out
 }
 
+// firstFirst is the items of a story with the first, the earliest of
+// those in the brief, before the rest.
+func firstFirst(ids []string, items map[string]store.Item) []string {
+	first := -1
+	for i, id := range ids {
+		it, ok := items[id]
+		if ok && (first < 0 || it.At.Before(items[ids[first]].At)) {
+			first = i
+		}
+	}
+	if first <= 0 {
+		return ids
+	}
+	out := append([]string{ids[first]}, ids[:first]...)
+	return append(out, ids[first+1:]...)
+}
+
 // Ranked is the sources found, the most pointed at first, those found
 // where a story started before those as much pointed at, then by kind
 // and address, so a run always suggests the same ones first.
 func Ranked(found []Candidate) []store.Source {
+	c := ranked(found)
+	out := make([]store.Source, len(c))
+	for i := range c {
+		out[i] = c[i].Source
+	}
+	return out
+}
+
+// ranked is Ranked as the candidates, a new list.
+func ranked(found []Candidate) []Candidate {
 	c := slices.Clone(found)
 	slices.SortStableFunc(c, func(a, b Candidate) int {
 		if a.Weight != b.Weight {
@@ -431,11 +534,7 @@ func Ranked(found []Candidate) []store.Source {
 		}
 		return strings.Compare(a.Source.Address, b.Source.Address)
 	})
-	out := make([]store.Source, len(c))
-	for i := range c {
-		out[i] = c[i].Source
-	}
-	return out
+	return c
 }
 
 // Asked is how often a site is asked by one kind: once in this long,
