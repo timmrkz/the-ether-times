@@ -83,7 +83,10 @@
       {/snippet}
     </Popover.Trigger>
     <Popover.Portal>
-      <Popover.Content sideOffset={6} align="center">
+      <!-- Closed, the calendar leaves the keyboard on the page rather
+           than give it back to the date, which would then wear the ring
+           of focus, as Tim saw and asked away, 12 December 2026. -->
+      <Popover.Content sideOffset={6} align="center" onCloseAutoFocus={(e) => e.preventDefault()}>
         {#snippet child({ props, wrapperProps, open: shownNow })}
           {#if shownNow}
             <div {...wrapperProps}>
@@ -194,6 +197,12 @@
     align-items: center;
     margin: 0 calc(-1 * var(--control-pad));
     --wails-draggable: no-drag;
+  }
+
+  /* No ring of focus on the date, as Tim asked: the wash under the
+     pointer and while the calendar is open says it is a button. */
+  .date:focus-visible {
+    outline: none;
   }
 
   .date[data-state="open"] {

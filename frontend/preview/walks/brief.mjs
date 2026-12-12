@@ -358,6 +358,13 @@ try {
   expect(await page.evaluate(() => window.__heard.length === 0), "a key pressed in the calendar reached Today behind it");
   await page.keyboard.press("Escape");
   await until(() => !document.querySelector(".days"));
+  expect(
+    await page.evaluate(() => {
+      const date = document.querySelector("header.bar button.date");
+      return document.activeElement !== date && getComputedStyle(date).outlineStyle === "none";
+    }),
+    "the date wears a ring of focus once the calendar closed",
+  );
   await page.locator("header.bar button.date").click();
   await until(() => document.querySelectorAll(".days [data-bits-day]").length > 0);
   const last = days.at(-1).date;
