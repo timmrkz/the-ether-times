@@ -118,6 +118,15 @@ export function standing(
           head: "A newer commit is being built",
           more: `${building}. This is the build before it, the newest of ${followingName} so far. ${when(u.checked, now)}`.trim(),
         };
+      // The newest commit's build failed, was cancelled or was not
+      // published, so the build there is is not the channel as it is.
+      // Up to date was said here while a failed build was run again.
+      if (u.failed)
+        return {
+          mark: "err",
+          head: `The build of ${short(u.failed)} failed`,
+          more: `This is the build before it, the newest of ${followingName} that was built. ${when(u.checked, now)}`.trim(),
+        };
       if (conflicted(u))
         return {
           mark: "warn",

@@ -144,6 +144,37 @@ func TestParseKeepsANewerCommitOnlyWhenItIsOne(t *testing.T) {
 	}
 }
 
+// A newest commit whose build failed is named beside the build there is,
+// by the same rules, and only while no newer commit is being built: a
+// build on its way is the newer news. The build stays either way.
+func TestParseKeepsAFailedCommitOnlyWhenItIsOne(t *testing.T) {
+	t.Parallel()
+	key := testKey(t)
+	zipped := appZip(t, "x")
+	for _, c := range []struct{ newest, failed, want string }{
+		{"", "", ""},
+		{"", "def5678abcd", "def5678abcd"},
+		{"", "abc1234", ""},
+		{"", "def5678\nsay hi", ""},
+		{"", "../../evil", ""},
+		{"0123456789ab", "def5678abcd", ""},
+		{"abc1234", "def5678abcd", "def5678abcd"},
+	} {
+		b := build(t, key, "pr-3", "0.3.0-pr3.abc1234", "https://example.com/a.zip", zipped)
+		b.Newest, b.Failed = c.newest, c.failed
+		list, err := Parse(listJSON(t, b))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(list.Channels) != 1 {
+			t.Fatalf("%q: the build went with it", c.failed)
+		}
+		if got := list.Channels[0].Failed; got != c.want {
+			t.Errorf("newest %q, failed %q: kept %q, want %q", c.newest, c.failed, got, c.want)
+		}
+	}
+}
+
 func TestParseRefusesWhatIsNotAList(t *testing.T) {
 	t.Parallel()
 	for _, data := range []string{"", "[]", "{", `{"channels": 3}`} {
