@@ -84,9 +84,20 @@ describe("Collect", () => {
     // Drafting ran for minutes with no words beside Stop, only the rule.
     expect(collectView(run("draft", 0, 6))).toMatchObject({ button: "Stop", status: "Drafting 0 of 6 stories", fraction: 0 });
     expect(collectView(run("draft", 3, 6))).toMatchObject({ status: "Drafting 3 of 6 stories", fraction: 0.5 });
+    // One story taken into the brief on Today is drafted alone.
+    expect(collectView(run("draft", 0, 1)).status).toBe("Drafting 0 of 1 story");
+    expect(collectView(run("judge", 1, 1)).status).toBe("Judging 1 of 1 story");
+    // Stop and Stopping say what each stretch keeps.
+    expect(collectView(run("draft", 3, 6)).title).toBe("Stop. What was judged, simulated and drafted is kept, and Continue carries on");
+    expect(collectView({ ...run("draft", 3, 6), stopping: true }).title).toBe("Stopping. What was judged, simulated and drafted is kept");
+    expect(collectView({ ...run("", 2, 9), stopping: true }).title).toBe("Stopping. What was read is kept");
     // Last, new sources are found, the sites asked counted once known.
     expect(collectView(run("find", 0, 0))).toMatchObject({ status: "Finding sources", fraction: -1 });
     expect(collectView(run("find", 1, 4))).toMatchObject({ status: "Finding sources, 1 of 4 sites asked", fraction: 0.25 });
+    expect(collectView(run("find", 0, 1)).status).toBe("Finding sources, 0 of 1 site asked");
+    // The stories are done by then, and a stop ends the run as done, so
+    // Stop promises no Continue.
+    expect(collectView(run("find", 1, 4)).title).toBe("Stop finding sources. The stories are done, and what was found is kept");
   });
 
   // No language model means the stories are only grouped, which Collect
