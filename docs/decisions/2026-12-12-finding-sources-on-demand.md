@@ -166,8 +166,10 @@ internal/store                 Source.By, Source.Newest, Data.Found
 ## What follows
 
 - It costs a second run in the app, two fields on the table of kinds,
-  two on a source, and at most 12 Exa searches a run, about half a cent
-  each without page texts.
+  two on a source, and at most 12 Exa searches a run, 0.7 cents each,
+  about 8 cents a run. Exa has charged the same with or without the
+  texts of ten results since March 2026, so leaving them out saves
+  only bytes.
 - It buys sources found where the news starts, without a search typed
   by hand, and Collect back to collecting.
 - It would be wrong if Exa's earliest page is mostly a site that

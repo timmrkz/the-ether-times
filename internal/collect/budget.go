@@ -6,9 +6,32 @@ import (
 	"ethertimes/internal/store"
 )
 
-// budget is one paid API's month, shared by every source of it in one
-// collection. What a reader holds is set aside here until it spends, so
-// two sources read at once never both spend the last of the month.
+// Budgets holds the month of every paid API for the whole app, made
+// once and handed to the collection and to Find sources, so two runs at
+// once never both spend the last of a month. The zero value with Store
+// set is ready.
+type Budgets struct {
+	Store *store.Store
+	mu    sync.Mutex
+	by    map[string]*budget
+}
+
+// of is the month of api, the same one every time.
+func (b *Budgets) of(api string) *budget {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.by == nil {
+		b.by = map[string]*budget{}
+	}
+	if b.by[api] == nil {
+		b.by[api] = &budget{store: b.Store, api: api}
+	}
+	return b.by[api]
+}
+
+// budget is one paid API's month, shared by every reader of it in the
+// app. What a reader holds is set aside here until it spends, so two
+// sources read at once never both spend the last of the month.
 type budget struct {
 	store *store.Store
 	api   string

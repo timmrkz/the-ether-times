@@ -20,6 +20,7 @@ const findTitle = "Look for new sources where the stories of your briefs started
 
 // What a run is doing, in words, as it goes.
 function doing(f: SourceFinding): string {
+  if (f.step === "exa") return f.total > 0 ? `Asking Exa, ${f.done} of ${f.total}` : "Asking Exa";
   if (f.step === "sites") return f.total > 0 ? `Asking ${f.done} of ${f.total} ${f.total === 1 ? "site" : "sites"}` : "Asking the sites";
   return "Reading the briefs";
 }

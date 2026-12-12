@@ -50,6 +50,10 @@ type Finder struct {
 	// Client asks the sites, and reaches only the internet, since the
 	// links come from other people's posts, sources.PublicClient.
 	Client *http.Client
+	// Keys and Budgets are the app's, for the searches of where a story
+	// started, see Kinds.Origins. Without them a run asks no search.
+	Keys    collect.Keys
+	Budgets *collect.Budgets
 }
 
 // Progress is how far a run has come: the step it is at, Done of Total
@@ -67,19 +71,30 @@ const (
 	// ByBriefs is what the stories of briefs that went out link to and
 	// were posted by.
 	ByBriefs = "Briefs"
+	// ByExa is where a story of a brief that went out started, the
+	// earliest page Exa knows about it.
+	ByExa = "Exa"
 )
 
-// StepSites is a run asking the sites the briefs link to whether they
-// are a source.
-const StepSites Step = "sites"
+// The steps of a run: StepExa asks Exa where the stories of the briefs
+// started, and StepSites asks the sites found whether they are a source.
+const (
+	StepExa   Step = "exa"
+	StepSites Step = "sites"
+)
 
 // Result is what a run did.
 type Result struct {
 	// Suggested are the sources it suggested, Asked how many sites it
-	// asked, and Unread how many of those could not be read.
+	// asked, and Unread how many of those could not be read. Searched is
+	// how many stories it asked where they started, and Spent what that
+	// cost, in millionths of a dollar, by the app's count against the
+	// price list.
 	Suggested []store.Source
 	Asked     int
 	Unread    int
+	Searched  int
+	Spent     int64
 }
 
 // Age moves every source on by its yield, see store.Data.Age, and gives
@@ -122,8 +137,17 @@ func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) 
 		looked = d.Looked
 	})
 	found := Candidates(f.Kinds, have, briefs, now)
-	sites := kinds{f.Kinds}.due(found.Sites, looked, now)
 	probed := map[string]time.Time{}
+	started := f.origins(ctx, toAsk(briefs, looked, now), have, probed, &res, told)
+	// Where a story started is asked first: it is the source the news
+	// started at, and a link in a story mostly a page that retold it.
+	found.Sources = append(found.Sources, started.Sources...)
+	for _, s := range found.Sites {
+		if !slices.ContainsFunc(started.Sites, func(o Site) bool { return o.Site == s.Site }) {
+			started.Sites = append(started.Sites, s)
+		}
+	}
+	sites := kinds{f.Kinds}.due(started.Sites, looked, now)
 	for i, site := range sites {
 		if ctx.Err() != nil {
 			break
@@ -173,11 +197,14 @@ func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) 
 				continue
 			}
 			known[key] = true
-			src.ID, src.State, src.Added, src.Since, src.By = d.NewID(), store.Suggested, now, now, ByBriefs
+			if src.By == "" {
+				src.By = ByBriefs
+			}
+			src.ID, src.State, src.Added, src.Since = d.NewID(), store.Suggested, now, now
 			d.Sources = append(d.Sources, &src)
 			res.Suggested = append(res.Suggested, src)
 		}
-		d.Found = &store.FindEnd{At: now, Suggested: len(res.Suggested), Stopped: stopped}
+		d.Found = &store.FindEnd{At: now, Suggested: len(res.Suggested), Spent: res.Spent, Stopped: stopped}
 		return nil
 	})
 	return res, err
@@ -225,7 +252,7 @@ func (f *Finder) ask(ctx context.Context, site Site) (*store.Source, []store.Sou
 			failed = err
 		}
 		if address != "" {
-			return &store.Source{Kind: kind, Address: address, Why: site.why()}, asked, nil
+			return &store.Source{Kind: kind, Address: address, Why: site.why(), By: site.By}, asked, nil
 		}
 	}
 	return nil, asked, failed
@@ -253,10 +280,19 @@ type Site struct {
 	Link    string
 	Weight  int
 	Stories int
-	at      time.Time
+	// By is how it was found, "" for the briefs' links, and Why why it
+	// is suggested when that is not the stories that link to it.
+	By  string
+	Why string
+	at  time.Time
 }
 
-func (s Site) why() string { return linkedFrom(s.Stories) }
+func (s Site) why() string {
+	if s.Why != "" {
+		return s.Why
+	}
+	return linkedFrom(s.Stories)
+}
 
 // tally is how much one source is pointed at, and how.
 type tally struct {
@@ -276,12 +312,7 @@ type tally struct {
 func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, now time.Time) Found {
 	k := kinds{table}
 	known := k.known(have)
-	followed := map[string]bool{}
-	for _, s := range have {
-		if site := siteOf(s.Address); site != "" && table[s.Kind].Probe != nil {
-			followed[site] = true
-		}
-	}
+	followed := k.followed(have)
 	tallies := map[string]*tally{}
 	sites := map[string]*Site{}
 	point := func(kind store.SourceKind, address string, weight int) *tally {
@@ -380,13 +411,20 @@ func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, 
 	return out
 }
 
-// Ranked is the sources found, the most pointed at first, then by kind
+// Ranked is the sources found, the most pointed at first, those found
+// where a story started before those as much pointed at, then by kind
 // and address, so a run always suggests the same ones first.
 func Ranked(found []Candidate) []store.Source {
 	c := slices.Clone(found)
 	slices.SortStableFunc(c, func(a, b Candidate) int {
 		if a.Weight != b.Weight {
 			return b.Weight - a.Weight
+		}
+		if ae, be := a.Source.By == ByExa, b.Source.By == ByExa; ae != be {
+			if ae {
+				return -1
+			}
+			return 1
 		}
 		if d := strings.Compare(string(a.Source.Kind), string(b.Source.Kind)); d != 0 {
 			return d

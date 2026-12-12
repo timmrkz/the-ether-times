@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"ethertimes/internal/keys"
+	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/exa"
 	"ethertimes/internal/sources/farcaster"
 	"ethertimes/internal/sources/feed"
@@ -34,7 +35,8 @@ func Readers(client *http.Client) Kinds {
 		store.KindX: {Name: "X", Reader: x.Reader{Client: client}, Key: keys.X, Paid: store.PaidX, Recognise: x.Recognise, Replies: true, Page: x.Page},
 		store.KindFarcaster: {Name: "Farcaster", Reader: farcaster.Reader{Client: client}, Key: keys.Neynar,
 			Recognise: farcaster.Recognise, Title: farcaster.Title, Page: farcaster.Page, Suggest: 1},
-		store.KindExa: {Name: "Search", Reader: exa.Reader{Client: client}, Key: keys.Exa, Paid: store.PaidExa, Recognise: exa.Recognise},
+		store.KindExa: {Name: "Search", Reader: exa.Reader{Client: client}, Key: keys.Exa, Paid: store.PaidExa, Recognise: exa.Recognise,
+			Origins: exa.Reader{Client: client}.Origins},
 	}
 }
 
@@ -114,6 +116,48 @@ func (k Kinds) Page(s store.Source) string {
 		return ""
 	}
 	return page
+}
+
+// ErrNoOrigins is a table where no kind can tell where a story started,
+// or none whose key is saved.
+var ErrNoOrigins = errors.New("no kind with its key can tell where a story started")
+
+// Origins asks the first kind that can, by its Origins, where words were
+// first published between from and to, with its key from keys and
+// spending from its month in budgets. It gives the pages, earliest
+// first, and what the search cost. store.ErrOverBudget is a month with
+// no room left, and ErrNoOrigins a kind without its key.
+func (k Kinds) Origins(ctx context.Context, keyring Keys, budgets *Budgets, words string, from, to time.Time) ([]sources.Origin, int64, error) {
+	for _, kind := range k.sorted() {
+		t := k[kind]
+		if t.Origins == nil {
+			continue
+		}
+		key := ""
+		if t.Key != "" {
+			got, err := keyring.Get(t.Key)
+			if errors.Is(err, keys.ErrNoKey) {
+				continue
+			}
+			if err != nil {
+				return nil, 0, err
+			}
+			key = got
+		}
+		var spent *spending
+		var b sources.Budget
+		if t.Paid != "" {
+			spent = &spending{budget: budgets.of(t.Paid)}
+			b = spent
+		}
+		got, err := t.Origins(ctx, key, b, words, from, to)
+		var cost int64
+		if spent != nil {
+			cost, _ = spent.total()
+		}
+		return got, cost, err
+	}
+	return nil, 0, ErrNoOrigins
 }
 
 // Paid says whether a source of kind costs money to read.

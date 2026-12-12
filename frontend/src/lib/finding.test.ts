@@ -21,6 +21,8 @@ describe("Find sources", () => {
     expect(findView(f, now)).toMatchObject({ button: "Find sources", press: "find", busy: false, status: "" });
     f = pressed(f, findView(f, now).press);
     expect(findView(f, now)).toMatchObject({ button: "Stop", press: "stop", busy: true, fraction: -1, status: "Reading the briefs" });
+    f = { ...f!, step: "exa", done: 5, total: 12 };
+    expect(findView(f, now)).toMatchObject({ button: "Stop", status: "Asking Exa, 5 of 12" });
     f = { ...f!, step: "sites", done: 2, total: 8 };
     expect(findView(f, now)).toMatchObject({ button: "Stop", fraction: 0.25, status: "Asking 2 of 8 sites" });
     f = pressed(f, findView(f, now).press);
