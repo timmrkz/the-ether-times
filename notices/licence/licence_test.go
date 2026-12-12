@@ -27,6 +27,7 @@ func TestOnlyALicenceAPersonAllowedShips(t *testing.T) {
 		want bool
 	}{
 		{"MIT", true},
+		{"OFL-1.1", true},
 		{"Apache-2.0", true},
 		{"(MIT OR Apache-2.0)", true},
 		{"MIT OR GPL-3.0-only", true},

@@ -67,6 +67,13 @@ var allowed = map[string]bool{
 	"MIT": true, "MIT-0": true, "ISC": true, "0BSD": true,
 	"BSD-2-Clause": true, "BSD-3-Clause": true,
 	"Apache-2.0": true, "Unlicense": true, "CC0-1.0": true,
+	// The SIL Open Font License, of the app's two faces, Inter and Libre
+	// Caslon Text. Its condition 2 lets a font be bundled with any
+	// software, sold or not, as long as its notice and licence go with
+	// every copy, and condition 1 only forbids selling the font by
+	// itself. Read on 12 December 2026, once the preview carried the
+	// faces into the email's frame and the bundle named them.
+	"OFL-1.1": true,
 }
 
 // MayShip says whether a paid app may ship code under this SPDX licence
