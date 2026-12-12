@@ -339,7 +339,7 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd) {
 		end.Error = "The stories could not be judged. " + err.Error()
 	}
 	theLog.line(zerolog.InfoLevel, "stories").Int("stories", res.Stories).Int("judged", res.Judged).
-		Int("simulated", res.Simulated).Int("drafted", res.Drafted).Int("drafts", res.Drafts).Int("unfit", res.Unfit).Bool("no_model", res.NoModel).Bool("stopped", res.Stopped).
+		Int("simulated", res.Simulated).Int("drafted", res.Drafted).Int("drafts", res.Drafts).Int("draft_asks", res.DraftAsks).Int("off_words", res.OffWords).Int("unfit", res.Unfit).Bool("no_model", res.NoModel).Bool("stopped", res.Stopped).
 		Int64("ms", time.Since(started).Milliseconds()).Msg("the work on the stories ended")
 }
 

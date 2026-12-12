@@ -20,6 +20,9 @@ main output, cards of variants for each story that can be picked and
 rewritten by hand. A headline is a couple of words a reader understands.
 A blurb is 30 words or fewer and explains the headline, how the thing
 works or what it is, with no fluff. The brief links each story's source.
+On 11 December 2026 the length became Settings' Blurb words, a target a
+blurb lands within a tenth of, 45 to 55 of 50, not a most, after blurbs
+asked for 50 words at most came back with half of that.
 
 Measured on main at ae15771:
 

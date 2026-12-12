@@ -75,7 +75,7 @@ func (m *model) ask(ctx context.Context, a Ask) (string, error) {
 		if m.drafts != nil {
 			return m.drafts(a), nil
 		}
-		return draftsOf(4, "Clients ship", "Every client has a release for the fork, out today."), nil
+		return draftsOf(4, "Clients ship", aBlurb), nil
 	case strings.Contains(a.Schema, `"opening"`):
 		m.asked["opening"]++
 		return `{}`, nil

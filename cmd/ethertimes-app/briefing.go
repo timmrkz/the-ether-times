@@ -66,7 +66,7 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "today").Err(err).Msg("the redraft failed")
 		if errors.Is(err, stories.ErrNoFit) {
-			return review.Today{}, errors.New("the language model's drafts did not keep to the rules twice. Try Draft again")
+			return review.Today{}, errors.New("the language model's drafts did not keep to the rules, the words of a blurb among them. Try Draft again")
 		}
 		return review.Today{}, err
 	}
