@@ -612,12 +612,13 @@ messages, pull request text, code comments and chat replies.
   for everything else, tabular figures for numbers. Colours and sizes
   come from the tokens in `app.css`, in a light and a dark theme.
 - The title bar is the thin macOS bar of 28 px. It holds the window
-  buttons and, centred over the room right of the sidebar's rail, only
-  the day of the brief on Today, the day of its latest collection,
-  between the arrows to the brief before and after, H and L on the
-  keyboard. A click on the date opens the calendar that goes to the
-  brief of a day. Those are its only controls, as the user asked in
-  place of a page of past briefs. An earlier brief shows on Today read
+  buttons and nothing else in the app's window. The day of the brief on
+  Today, the day of its latest collection, stands first in the head of
+  Today's list, between the arrows to the brief before and after, H and
+  L on the keyboard, and on no other page, as the user asked, since a
+  Mac hides the title bar in full screen. A click on the date opens the
+  calendar that goes to the brief of a day, in place of a page of past
+  briefs. An earlier brief shows on Today read
   only, and Today in the sidebar, or T, brings back the newest. Another brief
   keeps the view: the tab, the preview, and a story open, which gives
   its place to the story at the same place in the same list, or the
@@ -626,8 +627,8 @@ messages, pull request text, code comments and chat replies.
 - Today is where the daily work happens, in two columns: the list of
   stories, Brief, Undecided and Rejected, and the story chosen on
   the right, whose left edge is dragged to change its width. The list
-  is laid out as People in Speaker Trail: the search, Preview and
-  Publish, one split button whose arrow picks Send a test or Publish,
+  is laid out as People in Speaker Trail: the date with its arrows, the
+  search, Preview and Publish, one split button whose arrow picks Send a test or Publish,
   kept, in a head level with the story's, the tabs in a row under
   it, and the rows on the app's one card. No line under a head: what
   stands under it starts `--under-head` below, so the tabs and what

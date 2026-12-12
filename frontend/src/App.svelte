@@ -7,7 +7,6 @@
   import { models, settingsDot } from "./lib/downloads.svelte";
   import Icon from "./components/Icon.svelte";
   import Bar from "./components/Bar.svelte";
-  import DayStep from "./components/DayStep.svelte";
   import { titleBar } from "./lib/chrome.svelte";
   import Toasts from "./components/Toasts.svelte";
   import { reporting } from "./lib/reporting.svelte";
@@ -17,7 +16,6 @@
   import Acknowledgements from "./screens/Acknowledgements.svelte";
   import UpdatesScreen from "./screens/Updates.svelte";
   import { typing } from "./lib/keys";
-  import { briefDate } from "./lib/day";
   import { followTheme } from "./lib/theme";
   import { today } from "./lib/today.svelte";
   import { collecting } from "./lib/collecting.svelte";
@@ -163,14 +161,6 @@
     if (!keep) near = false;
   }
 
-  // The title bar says the date the brief on Today goes out, or went
-  // out, see the spec's Today, with the arrows to the brief before and
-  // after and the calendar, and beside it the brief's reading time.
-  // Before the first brief it is today's date, read again each minute so
-  // it turns over at midnight.
-  let now = $state(new Date());
-  const title = $derived(today.now?.date || briefDate(now));
-
   // The pages at the top of the sidebar, in the order of the day's work.
   const pages = [
     { name: "today", label: "Today", title: "Today, the stories of the day and the brief they make" },
@@ -234,7 +224,6 @@
   onMount(() => {
     const noChrome = titleBar.follow("app");
     const noTheme = followTheme();
-    const tick = setInterval(() => (now = new Date()), 60_000);
     const noAcknowledgements = onAcknowledgements(() => nav.go({ name: "acknowledgements" }));
     // Undo and Redo in the Edit menu. A field being typed in answers them
     // itself, or Cmd+Z in it would do nothing. Otherwise on Today they take
@@ -272,7 +261,6 @@
     window.addEventListener("click", letButtonGo);
     return () => {
       clearTimeout(asked);
-      clearInterval(tick);
       window.removeEventListener("keydown", dismiss);
       noQuit();
       window.removeEventListener("pointerdown", handOverFocus);
@@ -292,9 +280,7 @@
 <svelte:window onpointermove={pointerMoved} onkeydowncapture={escape} onblur={away} />
 
 <div class="shell" style={titleBar.style}>
-  <Bar {title} rail
-    >{#snippet before()}<DayStep part="before" />{/snippet}{#snippet name()}<DayStep part="date" date={title} />{/snippet}<DayStep part="after" /></Bar
-  >
+  <Bar />
 
   <div class="body">
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->

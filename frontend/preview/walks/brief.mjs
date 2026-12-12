@@ -60,7 +60,7 @@ try {
   await page.goto(url);
   await page.evaluate(() => window.__listening);
 
-  say("Collect, on Sources, fills the brief up from the close calls by their votes and drafts its stories, and the title bar centres the date between its arrows, the date the button of the calendar");
+  say("Collect, on Sources, fills the brief up from the close calls by their votes and drafts its stories, and the head of the list starts with the date between its arrows, the date the button of the calendar, with nothing in the title bar");
   await collect();
   await until(() => document.querySelectorAll(".today .rows .row[data-drafted=\"true\"]").length === 5);
   expect(
@@ -69,22 +69,24 @@ try {
   );
   const bar = await page.evaluate(() => {
     const box = (q) => document.querySelector(q)?.getBoundingClientRect();
-    const name = document.querySelector("header.bar .name");
-    const room = name.getBoundingClientRect();
-    const left = room.left + parseFloat(getComputedStyle(name).paddingLeft);
-    const centred = box("header.bar .centred");
+    const lane = document.querySelector(".today .bar .lane");
+    const room = lane.getBoundingClientRect();
+    const step = box(".today .bar .step-day");
     return {
-      off: centred.left + centred.width / 2 - (left + room.right) / 2,
-      date: box("header.bar button.date .what"),
-      centre: centred.left + centred.width / 2,
-      icon: !!document.querySelector("header.bar .aside, header.bar .step svg.lucide-calendar-days"),
-      meter: !!document.querySelector("header.bar .meter"),
+      words: document.querySelector("header.bar").textContent.trim(),
+      first: lane.firstElementChild?.classList.contains("step-day") ?? false,
+      left: step.left - (room.left + parseFloat(getComputedStyle(lane).paddingLeft)),
+      tall: [step.height, box(".today .bar .search").height],
+      search: box(".today .bar .search").left - step.right,
+      gap: parseFloat(getComputedStyle(lane).columnGap),
+      date: !!document.querySelector(".today .step-day button.date"),
     };
   });
-  expect(Math.abs(bar.off) <= 1, `the date and its arrows stand ${bar.off} px off the middle`);
-  expect(!!bar.date && Math.abs(bar.date.left + bar.date.width / 2 - bar.centre) <= 1, "the date is no button in the middle of its arrows");
-  expect(!bar.icon, "the title bar still has an icon of a calendar");
-  expect(!bar.meter, "the title bar still says the reading time");
+  expect(bar.words === "", `the title bar still says "${bar.words}"`);
+  expect(bar.first && Math.abs(bar.left) <= 0.5, `the date and its arrows are not first in the head of the list, ${bar.left} px off its edge`);
+  expect(bar.tall[0] === bar.tall[1], `the date and its arrows are ${bar.tall[0]} px tall beside a search of ${bar.tall[1]}`);
+  expect(Math.abs(bar.search - bar.gap) <= 0.5, `the search stands ${bar.search} px from the date, not the gap`);
+  expect(bar.date, "the date is no button");
   const indent = () =>
     page.evaluate(() => {
       const r = document.querySelector(".today .rows .row");
@@ -276,7 +278,7 @@ try {
   await press("p");
 
   say("The next collection opens the next brief, and the arrow left of the date goes back to the one that went out, read only");
-  const sentDate = await page.evaluate(() => document.querySelector("header.bar .what")?.textContent);
+  const sentDate = await page.evaluate(() => document.querySelector(".today .step-day .date")?.textContent);
   expect(
     await page.evaluate(() => document.querySelector('[aria-label="The brief before"]')?.disabled === true),
     "the first brief has a brief before it",
@@ -287,7 +289,7 @@ try {
     await page.evaluate(() => document.querySelector('[aria-label="The brief after"]')?.disabled === true),
     "the newest brief has a brief after it",
   );
-  const title = () => page.evaluate(() => document.querySelector("header.bar .what")?.textContent);
+  const title = () => page.evaluate(() => document.querySelector(".today .step-day .date")?.textContent);
   const acted = (n) =>
     page.evaluate(
       (n) =>
@@ -301,10 +303,10 @@ try {
   say("A brief opened after it leaves it an earlier brief that never went out: the arrow left of the date shows it read only, Not sent");
   const unsentDate = await title();
   await page.evaluate(() => fetch("/brief/new", { method: "POST" }));
-  await until((d) => document.querySelector("header.bar .what")?.textContent !== d, unsentDate);
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent !== d, unsentDate);
   const newestDate = await title();
   await page.getByRole("button", { name: "The brief before" }).click();
-  await until((d) => document.querySelector("header.bar .what")?.textContent === d, unsentDate);
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, unsentDate);
   await until(() => [...document.querySelectorAll(".today .bar button")].some((b) => b.textContent.trim() === "Not sent" && b.disabled));
   expect(
     await page.evaluate(() => ![...document.querySelectorAll(".today .bar button")].some((b) => /^(Publish|Send a test)/.test(b.textContent.trim()))),
@@ -329,7 +331,7 @@ try {
 
   say("The arrow left again goes back to the brief that went out, read only");
   await page.getByRole("button", { name: "The brief before" }).click();
-  await until((d) => document.querySelector("header.bar .what")?.textContent === d, sentDate);
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, sentDate);
   await page.locator(".today .switch button").first().click();
   for (const h of headlines) {
     await until((h) => [...document.querySelectorAll(".today .rows .row .headline")].some((r) => r.textContent === h), h);
@@ -347,8 +349,10 @@ try {
     fetch("/call", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "main.EtherTimes.Days", args: [] }) }).then((r) => r.json()),
   );
   expect(days.length === 3, `the calendar has ${days.length} briefs, not 3`);
-  await page.locator("header.bar button.date").click();
+  await page.locator(".today .step-day button.date").click();
   await until(() => document.querySelectorAll(".days [data-bits-day]").length > 0);
+  const hangs = await page.evaluate(() => document.querySelector(".days").getBoundingClientRect().left - document.querySelector(".today .step-day").getBoundingClientRect().left);
+  expect(Math.abs(hangs) <= 0.5, `the calendar hangs ${hangs} px off the left edge of the date and its arrows`);
   const offered = await page.evaluate(() =>
     [...document.querySelectorAll(".days [data-bits-day]:not([data-disabled]):not([data-outside-month])")].map((d) => d.getAttribute("data-value")),
   );
@@ -371,12 +375,12 @@ try {
   await until(() => !document.querySelector(".days"));
   expect(
     await page.evaluate(() => {
-      const date = document.querySelector("header.bar button.date");
+      const date = document.querySelector(".today .step-day button.date");
       return document.activeElement !== date && getComputedStyle(date).outlineStyle === "none";
     }),
     "the date wears a ring of focus once the calendar closed",
   );
-  await page.locator("header.bar button.date").click();
+  await page.locator(".today .step-day button.date").click();
   await until(() => document.querySelectorAll(".days [data-bits-day]").length > 0);
   const last = days.at(-1).date;
   if (!(await page.locator(`.days [data-bits-day][data-value="${last}"]:not([data-outside-month])`).count())) {
@@ -384,27 +388,27 @@ try {
   }
   await page.locator(`.days [data-bits-day][data-value="${last}"]:not([data-outside-month])`).click();
   await until(() => !document.querySelector(".days"));
-  await until((d) => document.querySelector("header.bar .what")?.textContent === d, newestDate);
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, newestDate);
   await until(() => document.querySelector('[aria-label="The brief after"]')?.disabled === true);
 
   say("After the arrow back, Today in the sidebar brings back the newest brief");
   await page.getByRole("button", { name: "The brief before" }).click();
-  await until((d) => document.querySelector("header.bar .what")?.textContent !== d, newestDate);
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent !== d, newestDate);
   await page.locator("nav.pages button.nav").first().click();
-  await until((d) => document.querySelector("header.bar .what")?.textContent === d, newestDate);
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, newestDate);
   await until(() => document.querySelector('[aria-label="The brief after"]')?.disabled === true);
 
   say("H and L step to the brief before and after, as the arrows do, and stop at the newest, and T goes back to the newest");
   await press("h");
-  await until((d) => document.querySelector("header.bar .what")?.textContent === d, unsentDate);
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, unsentDate);
   await press("l");
-  await until((d) => document.querySelector("header.bar .what")?.textContent === d, newestDate);
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, newestDate);
   await press("h");
-  await until((d) => document.querySelector("header.bar .what")?.textContent === d, unsentDate);
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, unsentDate);
   await press("h");
-  await until((d) => document.querySelector("header.bar .what")?.textContent === d, sentDate);
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, sentDate);
   await press("t");
-  await until((d) => document.querySelector("header.bar .what")?.textContent === d, newestDate);
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, newestDate);
   seen = await page.evaluate(() => window.__calls.length);
   await press("l");
   expect(
@@ -418,16 +422,16 @@ try {
 
   say("Stepping between briefs keeps the view: the tab, a story open at its place in its list, and the preview");
   await press("h");
-  await until((d) => document.querySelector("header.bar .what")?.textContent === d, unsentDate);
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, unsentDate);
   await press("h");
-  await until((d) => document.querySelector("header.bar .what")?.textContent === d, sentDate);
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, sentDate);
   await page.locator(".today .switch button").first().click();
   await until(() => document.querySelectorAll(".today .rows .row").length > 1);
   await page.locator(".today .rows .row").nth(1).click();
   await until(() => !!document.querySelector(".pane .headline"));
   await page.locator(".today .list .bar").click({ position: { x: 4, y: 4 } });
   await press("l");
-  await until((d) => document.querySelector("header.bar .what")?.textContent === d, unsentDate);
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, unsentDate);
   expect(
     await page.evaluate(() => document.querySelector(".today .switch button")?.getAttribute("aria-pressed") === "true"),
     "another brief left the tab Brief",
@@ -442,7 +446,7 @@ try {
   await press("p");
   await until(() => !!document.querySelector(".pane iframe.email"));
   await press("h");
-  await until((d) => document.querySelector("header.bar .what")?.textContent === d, sentDate);
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, sentDate);
   await until((h) => document.querySelector(".pane iframe.email")?.srcdoc.includes(h), headlines[0]);
   await press("p");
 

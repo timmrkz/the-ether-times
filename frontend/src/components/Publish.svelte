@@ -72,7 +72,7 @@
 {/if}
 <span class="split">
   {#if t?.earlier && !gone}
-    <!-- An earlier brief that never went out, chosen in the title bar:
+    <!-- An earlier brief that never went out, chosen by the arrows or the calendar:
          only the newest is published or tested, so the button says so. -->
     <button disabled title="An earlier brief that never went out. Only the newest brief is sent, go to it with the arrow beside the date">Not sent</button>
   {:else if testing}

@@ -487,6 +487,15 @@ calendar in place of its icon. H and L are acts of Today's shortcuts
 like any other, so Settings lists them and can change them, and they
 work on an earlier brief, which takes no other key.
 
+Later on 12 December the user saw the date and its arrows over every
+page, Sources and Settings too, where they mean nothing, and asked for
+them in the head of Today's list, first in its row, left of the search.
+A Mac hides the title bar in full screen too. So `DayStep.svelte` is one
+control of that row, as tall as the others, and the title bar of the
+app's window holds only the window buttons. The calendar hangs from the
+left edge of the date and its arrows, the edge of the list's column.
+The heading of this section keeps its name, for the links to it.
+
 `review.Past`, the `briefs` event and the bindings and branches for the
 note on the brief as a whole went with the page. A note already kept
 stays in the brief and the log for the briefs that have one.

@@ -43,7 +43,7 @@
   const cards = $derived(story?.cards ?? []);
   const redrafting = $derived(today.redrafting.includes(id));
   // A brief that went out stays on Today, read only, as Tim chose on 11
-  // December 2026, and so does an earlier one chosen in the title bar:
+  // December 2026, and so does an earlier one chosen by the arrows or the calendar:
   // the pane shows the wording in the brief, the one that went out, and
   // offers no act, no other draft and no note to write.
   const readOnly = $derived(today.readOnly);

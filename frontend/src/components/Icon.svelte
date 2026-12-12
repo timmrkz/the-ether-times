@@ -41,7 +41,7 @@
     // news is read from.
     today: Send,
     sources: Globe,
-    // The brief before and after, beside the date in the title bar, the
+    // The brief before and after, beside the date in the head of Today, the
     // chevrons of Calendar's own toolbar on the Mac.
     "back-day": ChevronLeft,
     "next-day": ChevronRight,

@@ -18,6 +18,7 @@
   // What a story says is data-private, so the log names a row by its
   // kind alone, see docs/LOGGING.md.
   import BriefPreview from "../components/BriefPreview.svelte";
+  import DayStep from "../components/DayStep.svelte";
   import Empty from "../components/Empty.svelte";
   import Publish from "../components/Publish.svelte";
   import SearchField from "../components/SearchField.svelte";
@@ -323,11 +324,13 @@
 <div class="today" class:sizing class:open={!!today.open || today.previewing} style:--share={share} bind:this={page}>
   <section class="list" aria-label="Stories">
     <!-- The head of the list, level with the story's head beside it: the
-         search, and Preview and Publish. The tabs stand under it, as
-         Speaker Trail's People has them, Tim's example, 11 December
-         2026. -->
+         day of the brief with its arrows and calendar, the search, and
+         Preview and Publish. The tabs stand under it, as Speaker Trail's
+         People has them, Tim's example, 11 December 2026. The day came
+         down out of the title bar, first in the row, 12 December. -->
     <div class="bar">
       <div class="lane">
+        <DayStep />
         {#if t?.brief}
           <SearchField
             framed

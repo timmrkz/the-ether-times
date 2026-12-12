@@ -3,29 +3,12 @@
   // markup. The app's window and the report window both wear it, inside a
   // .shell that carries titleBar.style, see lib/chrome.svelte.ts.
   //
-  // The app's window says the day of the brief on Today, centred with
-  // the arrows to the brief before and after either side of it, and a
-  // click on the date opens the calendar, DayStep.svelte. Tim asked for
-  // the arrows and the calendar in place of the Briefs page, 11 December
-  // 2026, and for the date and its arrows centred, the reading time in
-  // the preview and the date as the calendar's button, 12 December. The
-  // report window says what it is, the same way.
-  import type { Snippet } from "svelte";
-  // rail centres the title over the room right of the sidebar's rail,
-  // where the work is, not over the whole window: Tim saw the date and
-  // the reading time stand left of the middle of the screen under them,
-  // 11 December 2026.
-  // before stands left of the title, and children right of it: the
-  // arrows to the brief before and after stand either side of the date.
-  // name, when there is one, stands in the title's place and wears its
-  // class, what, the way the date does as the button of the calendar.
-  let {
-    title,
-    before,
-    children,
-    name,
-    rail = false,
-  }: { title: string; before?: Snippet; children?: Snippet; name?: Snippet; rail?: boolean } = $props();
+  // The app's window says nothing in it: the day of the brief on Today,
+  // with its arrows and calendar, stands in the head of Today's list,
+  // DayStep.svelte, as Tim asked on 12 December 2026, so it is not over
+  // Sources and Settings and stays when full screen hides the bar. The
+  // report window says what it is.
+  let { title = "" }: { title?: string } = $props();
 </script>
 
 <!-- The bar across the top: the close, minimise and zoom buttons, and
@@ -49,11 +32,7 @@
      bar there is nothing to agree with and the stylesheet keeps its
      own numbers. -->
 <header class="bar">
-  <span class="name" class:rail
-    ><span class="centred"
-      >{@render before?.()}{#if name}{@render name()}{:else}<span class="what num">{title}</span>{/if}{@render children?.()}</span
-    ></span
-  >
+  {#if title}<span class="name"><span class="what">{title}</span></span>{/if}
 </header>
 
 <style>
@@ -96,20 +75,6 @@
     overflow: hidden;
   }
 
-  /* What is centred: the date with its arrows. */
-  .bar .centred {
-    position: relative;
-    min-width: 0;
-    height: 100%;
-    display: flex;
-    align-items: center;
-    gap: var(--gap);
-  }
-
-  .bar .name.rail {
-    padding-left: var(--rail);
-  }
-
   /* The name itself. Two things have to be true of it at once and they
      pull against each other.
 
@@ -129,7 +94,7 @@
      capitals, and it is deeper than any letter goes, so nothing is cut.
      Clipping happens at the padding, which is the whole of the name
      again. */
-  .bar :global(.what) {
+  .bar .what {
     min-width: 0;
     font-size: var(--size-m);
     font-weight: 600;
@@ -146,7 +111,7 @@
      out, and a plain line box centred on the buttons is a small fraction
      high rather than wrong. */
   @supports not (text-box: trim-both cap alphabetic) {
-    .bar :global(.what) {
+    .bar .what {
       line-height: normal;
       padding: 0;
     }
