@@ -55,8 +55,13 @@ export function findView(f: SourceFinding | null, now: Date = new Date()): FindV
   const when = at.toDateString() === now.toDateString() ? `at ${clock(at)}` : `on ${at.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
   // What it cost is the app's count against the price list, said only
   // when it cost something, and Exa not asked is said with why.
-  const cost = last.spent ? `, Exa ${dollars(last.spent)}` : last.unasked ? ", Exa not asked" : "";
-  const why = last.unasked === "no key" ? "Exa was not asked: no Exa key is saved in Settings. " : last.unasked === "spent" ? "Exa was not asked: this month's Exa budget is spent. " : "";
+  // A way in that failed is said too, with its reason in the title, and
+  // is asked again by the next run.
+  const failed = last.failed?.length ? `, ${last.failed.join(" and ")} failed` : "";
+  const cost = (last.spent ? `, Exa ${dollars(last.spent)}` : last.unasked ? ", Exa not asked" : "") + failed;
+  const why =
+    (last.unasked === "no key" ? "Exa was not asked: no Exa key is saved in Settings. " : last.unasked === "spent" ? "Exa was not asked: this month's Exa budget is spent. " : "") +
+    (failed ? `${last.failed!.join(" and ")} failed: ${last.why || "no reason given"}. The next run asks again. ` : "");
   if (last.error) return { button: "Find sources", press: "find", busy: false, fraction: -1, status: `Failed ${when}`, title: `${last.error}. ${findTitle}` };
   if (last.stopped) {
     return { button: "Continue", press: "find", busy: false, fraction: -1, status: `Stopped, ${found(last.suggested).toLowerCase()}${cost}`, title: "Carry on looking. What was asked already is not asked again" };

@@ -101,7 +101,7 @@ func TestTheUserMovesASource(t *testing.T) {
 		{ID: 4, State: Retired, Why: "In no brief in its 30 days on probation"},
 	}}
 	before, after, err := d.Live(1, LifeAdd, now)
-	if err != nil || before.State != Suggested || after.State != Probation || !after.Since.Equal(now) || after.Why != "" || after.Newest != nil {
+	if err != nil || before.State != Suggested || after.State != Probation || !after.Since.Equal(now) || after.Why != "" {
 		t.Fatalf("add: %+v %+v %v", before, after, err)
 	}
 	if err := d.TakeBack(1, before, after); err != nil {
@@ -198,7 +198,8 @@ func TestACostlySourceThatYieldsNothingIsSuggestedForRemoval(t *testing.T) {
 func TestAnUndoGivesASourceItsLifeBackAndIsALineOfItsOwn(t *testing.T) {
 	s, _, c := open(t)
 	if err := s.Update(func(d *Data) error {
-		d.Sources = append(d.Sources, &Source{ID: d.NewID(), Kind: KindFeed, Address: "https://a.example/feed", State: Suggested, Why: "Linked from 2 stories in briefs"})
+		d.Sources = append(d.Sources, &Source{ID: d.NewID(), Kind: KindFeed, Address: "https://a.example/feed", State: Suggested, Why: "Linked from 2 stories in briefs",
+			Newest: &Newest{Title: "v1.2", At: c.now()}})
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -218,8 +219,8 @@ func TestAnUndoGivesASourceItsLifeBackAndIsALineOfItsOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Read(func(d *Data) {
-		if src := d.Source(1); src.State != Suggested || src.Why != before.Why {
-			t.Errorf("after the undo %s %q, want suggested with its reason", src.State, src.Why)
+		if src := d.Source(1); src.State != Suggested || src.Why != before.Why || src.Newest == nil {
+			t.Errorf("after the undo %s %q %v, want suggested with its reason and its latest post", src.State, src.Why, src.Newest)
 		}
 	})
 	all, _ := s.Decisions().All()
@@ -283,5 +284,20 @@ func TestAKeptSourceIsNotSuggestedForRemovalAgainForAProbation(t *testing.T) {
 	}
 	if !costly(nil) {
 		t.Error("Undo did not bring the suggestion back")
+	}
+}
+
+// A suggestion's latest post is only for Suggested to show, so Age lets
+// it go once the source is no longer suggested, and keeps it while it is.
+func TestAgeLetsTheLatestPostOfASourceTakenInGo(t *testing.T) {
+	now := time.Date(2027, 3, 20, 12, 0, 0, 0, time.UTC)
+	post := &Newest{Title: "v1.2", At: now}
+	d := &Data{Sources: []*Source{
+		{ID: 1, State: Suggested, Newest: post},
+		{ID: 2, State: Probation, Since: now, Newest: post},
+	}}
+	d.Age(now, nil, nil)
+	if d.Sources[0].Newest == nil || d.Sources[1].Newest != nil {
+		t.Errorf("after Age the suggestion's post is %v and the added source's %v, want kept and gone", d.Sources[0].Newest, d.Sources[1].Newest)
 	}
 }

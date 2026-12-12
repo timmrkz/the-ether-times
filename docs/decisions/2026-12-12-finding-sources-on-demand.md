@@ -12,6 +12,10 @@ we're rarely at the source." He removed the Farcaster channel, since its
 links never opened a cast. On 11 December he asked that nothing runs
 that he did not start, so a log is the log of a run he pressed.
 
+This partly replaces [the record of 11 December](2026-12-11-finding-new-sources.md):
+finding after each collection, and suggesting the X accounts the
+followed ones name. How sources live by their yield stays as it decided.
+
 Read from the code on main at cdff26b:
 
 - `discover.Finder.Find` runs at the end of every collection, as a
@@ -173,6 +177,14 @@ internal/store                 Source.By, Source.Newest, Data.Found
   was found under the name, why it is suggested in words, the headline
   of the story it started or the source of the team it belongs to, and
   its latest post, opened in the browser, with how long ago.
+- A site Exa named, and a source it found, are always asked and read,
+  outside the caps of a run, since each was paid for. Exa's searches
+  are held to 12 a run, which holds them. A way in that failed, Exa or
+  GitHub, is said beside the button with why, and asked again by the
+  next run.
+- GitHub is asked for the team behind a source the app reads, never one
+  only suggested, so a suggestion brings no more before the user took
+  it in.
 - On every suggestion the trash can removes the suggestion, and the
   button in words acts on the source: Add on a source found, Remove on
   a paid source the app suggests removing for its cost. Its suggestion

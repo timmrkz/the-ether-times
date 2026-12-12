@@ -85,19 +85,22 @@ func (f *finding) run(ctx context.Context, cancel context.CancelFunc) {
 		f.mu.Lock()
 		f.state = SourceFinding{Last: &end}
 		f.cancel = nil
-		st := f.state
-		f.mu.Unlock()
-		f.tell(st)
+		f.unlockTell()
 	}()
 	theLog.line(zerolog.InfoLevel, "sources").Msg("finding sources starts")
 	res, err := f.finder.Find(ctx, func(p discover.Progress) {
 		f.mu.Lock()
 		f.state.Step, f.state.Done, f.state.Total = p.Step, p.Done, p.Total
-		st := f.state
-		f.mu.Unlock()
-		f.tell(st)
+		f.unlockTell()
 	})
-	end.At, end.Suggested, end.Spent, end.Stopped = time.Now(), len(res.Suggested), res.Spent, ctx.Err() != nil
+	if res.End != nil {
+		end.FindEnd = *res.End
+	} else {
+		end.At, end.Suggested, end.Spent, end.Stopped = time.Now(), len(res.Suggested), res.Spent, ctx.Err() != nil
+	}
+	for i, by := range res.Failed {
+		theLog.line(zerolog.WarnLevel, "sources").Str("by", by).Err(res.Errors[i]).Msg("asking for new sources failed")
+	}
 	for _, src := range res.Suggested {
 		theLog.line(zerolog.InfoLevel, "sources").Int64("source", src.ID).Str("kind", string(src.Kind)).Str("address", src.Address).
 			Str("why", src.Why).Msg("a source was suggested")

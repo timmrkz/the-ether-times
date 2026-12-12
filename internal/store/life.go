@@ -42,6 +42,10 @@ type Moved struct {
 func (d *Data) Age(now time.Time, counts map[int64]SourceCount, sent []time.Time) []Moved {
 	var out []Moved
 	for _, src := range d.Sources {
+		// The newest item of a suggestion was only for Suggested to show.
+		if src.State != Suggested {
+			src.Newest = nil
+		}
 		before := *src
 		since, last := src.since(), counts[src.ID].Last
 		switch src.State {
@@ -117,8 +121,10 @@ func (d *Data) Live(id int64, act LifeAct, now time.Time) (before, after Source,
 	switch {
 	case act == LifeAdd && src.State == Suggested, act == LifeBringBack && src.State == Retired:
 		// What it was found by stays, for the log. Its newest item was
-		// only for Suggested to show, and is a person's words, so it goes.
-		src.State, src.Since, src.Why, src.Newest = Probation, now, "", nil
+		// only for Suggested to show, and is a person's words, so Age
+		// lets it go, not the act: an Undo of Add shows it again, and the
+		// log, which keeps no person's words, could not give it back.
+		src.State, src.Since, src.Why = Probation, now, ""
 	case act == LifePause && src.Due():
 		src.Resumes, src.Paused, src.State = src.State, now, Paused
 	case act == LifeResume && src.State == Paused:
@@ -146,7 +152,7 @@ func (d *Data) TakeBack(id int64, was, is Source) error {
 	if src == nil || src.State != is.State || !src.Kept.Equal(is.Kept) {
 		return errors.New("the source has changed since, so there is nothing to undo")
 	}
-	src.State, src.Since, src.Why, src.Newest, src.Resumes, src.Paused, src.Kept = was.State, was.Since, was.Why, was.Newest, was.Resumes, was.Paused, was.Kept
+	src.State, src.Since, src.Why, src.Resumes, src.Paused, src.Kept = was.State, was.Since, was.Why, was.Resumes, was.Paused, was.Kept
 	return nil
 }
 

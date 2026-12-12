@@ -108,6 +108,25 @@ type Result struct {
 	// Unasked is why stories that wanted asking where they started were
 	// not, see store.FindEnd.
 	Unasked string
+	// Failed are the ways in whose asking failed, ByExa or ByGitHub, in
+	// the order they failed, and Errors the first error of each, for the
+	// app's log and the title beside the button. What failed is asked
+	// again by the next run.
+	Failed []string
+	Errors []error
+	// End is how the run ended as it was kept, Data.Found, nil when it
+	// could not be kept. The app says the end from it, so it has one
+	// home.
+	End *store.FindEnd
+}
+
+// fail notes that asking by the way in by failed with err, once for each
+// way.
+func (r *Result) fail(by string, err error) {
+	if !slices.Contains(r.Failed, by) {
+		r.Failed = append(r.Failed, by)
+		r.Errors = append(r.Errors, err)
+	}
 }
 
 // Age moves every source on by its yield, see store.Data.Age, and gives
@@ -153,7 +172,7 @@ func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) 
 	probed := map[string]time.Time{}
 	started := f.origins(ctx, toAsk(briefs, looked, now), have, probed, &res, told)
 	found.Sources = append(found.Sources, started.Sources...)
-	found.Sources = append(found.Sources, f.related(ctx, have, looked, probed, told)...)
+	found.Sources = append(found.Sources, f.related(ctx, have, looked, probed, &res, told)...)
 	// Where a story started is asked first: it is the site the news
 	// started at, and a link in a story mostly a page that retold it.
 	for _, s := range found.Sites {
@@ -193,9 +212,9 @@ func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) 
 	if told != nil && len(sites) > 0 {
 		told(Progress{Step: StepSites, Done: res.Asked, Total: len(sites)})
 	}
-	// A site Exa named that was due and not asked, cut by MaxProbes or
-	// by a stop, takes back the story it was found for, so the next run
-	// asks it again rather than losing what Exa was paid for.
+	// A site Exa named that was due and not asked, cut by a stop, takes
+	// back the story it was found for, so the next run asks it again
+	// rather than losing what Exa was paid for. No cap cuts one, see due.
 	for _, s := range started.Sites {
 		if !askedSite[s.Site] && (kinds{f.Kinds}).dueSite(s, looked, now) {
 			for _, n := range s.noted {
@@ -228,7 +247,12 @@ func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) 
 			d.Sources = append(d.Sources, &src)
 			res.Suggested = append(res.Suggested, src)
 		}
-		d.Found = &store.FindEnd{At: now, Suggested: len(res.Suggested), Spent: res.Spent, Stopped: stopped, Unasked: res.Unasked}
+		d.Found = &store.FindEnd{At: now, Suggested: len(res.Suggested), Spent: res.Spent, Stopped: stopped, Unasked: res.Unasked, Failed: res.Failed}
+		if len(res.Errors) > 0 {
+			d.Found.Why = res.Errors[0].Error()
+		}
+		end := *d.Found
+		res.End = &end
 		return nil
 	})
 	return res, err
@@ -259,11 +283,23 @@ func (f *Finder) readFound(ctx context.Context, found []Candidate, probed map[st
 		known[key] = true
 		todo = append(todo, c)
 	}
-	total := min(len(todo), MaxRead)
+	// What Exa found was paid for, so it is always read, and suggested
+	// when it gave an item, outside MaxRead and MaxNew: Exa's searches
+	// are held to MaxOrigins a run, which holds it. The rest are read
+	// up to MaxRead, to find MaxNew, after Exa's.
+	paid := 0
+	for i, c := range todo {
+		if c.Source.By == ByExa {
+			copy(todo[paid+1:i+1], todo[paid:i])
+			todo[paid] = c
+			paid++
+		}
+	}
+	total := min(len(todo), paid+MaxRead)
 	var keep []store.Source
-	reached := 0
+	reached, kept := 0, 0
 	for i, c := range todo[:total] {
-		if len(keep) == MaxNew || ctx.Err() != nil {
+		if ctx.Err() != nil || (c.Source.By != ByExa && (kept == MaxNew || i-paid >= MaxRead)) {
 			break
 		}
 		if told != nil {
@@ -283,9 +319,13 @@ func (f *Finder) readFound(ctx context.Context, found []Candidate, probed map[st
 		}
 		src.Newest = newest
 		keep = append(keep, src)
+		if c.Source.By != ByExa {
+			kept++
+		}
 	}
 	// What was not read, cut by a stop, MaxRead or MaxNew, is found
-	// again by the next run: what was noted of it is taken back.
+	// again by the next run: what was noted of it is taken back. Of
+	// Exa's, only a stop leaves one unread.
 	for _, c := range todo[reached:] {
 		for _, n := range c.noted {
 			delete(probed, n)
@@ -569,12 +609,18 @@ const Asked = 30 * 24 * time.Hour
 // in the last Asked, see Data.Looked.
 func (k kinds) due(sites []Site, looked map[string]time.Time, now time.Time) []Site {
 	var out []Site
+	cut := 0
 	for _, s := range sites {
-		if len(out) == MaxProbes {
-			break
+		// A site Exa named was paid for, so it is always asked: Exa's
+		// searches are held to MaxOrigins a run, which holds them.
+		if s.By != ByExa && cut == MaxProbes {
+			continue
 		}
 		if k.dueSite(s, looked, now) {
 			out = append(out, s)
+			if s.By != ByExa {
+				cut++
+			}
 		}
 	}
 	return out

@@ -150,6 +150,7 @@ func (f *Finder) origins(ctx context.Context, ask []asking, have []store.Source,
 		}
 		if err != nil {
 			// A search that failed is asked again by the next run.
+			res.fail(ByExa, err)
 			continue
 		}
 		res.Searched++

@@ -191,12 +191,10 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 			end.At = time.Now()
 		}
 		c.state = Collecting{Last: &end}
-		st := c.state
 		c.cancel = nil
 		again := c.again && !end.Stopped
 		c.again = false
-		c.mu.Unlock()
-		c.tell(st)
+		c.unlockTell()
 		if again {
 			c.begin(false)
 		}
@@ -241,9 +239,7 @@ func (c *collecting) collect(ctx context.Context) CollectionEnd {
 		logRead(p.Last)
 		c.mu.Lock()
 		c.state.Done, c.state.Total, c.state.Found = p.Done, p.Total, p.Found
-		st := c.state
-		c.mu.Unlock()
-		c.tell(st)
+		c.unlockTell()
 	})
 	end := CollectionEnd{Sources: res.Sources, Found: res.Found, Failed: res.Failed, Stopped: res.Stopped}
 	if err != nil {
@@ -268,9 +264,7 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd) {
 	res, err := ed.Run(ctx, func(p stories.Progress) {
 		c.mu.Lock()
 		c.state.Stage, c.state.StageDone, c.state.StageTotal = p.Stage, p.Done, p.Total
-		st := c.state
-		c.mu.Unlock()
-		c.tell(st)
+		c.unlockTell()
 		if c.changed != nil {
 			c.changed()
 		}

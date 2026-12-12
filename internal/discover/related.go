@@ -39,18 +39,20 @@ func relatedKey(s store.Source) string {
 }
 
 // related asks the kinds that can tell, Kinds.Related, for the other
-// sources of the people behind the sources the app reads or suggests,
-// at most MaxRelated a run, each once in Asked, and gives each as a
-// candidate pointed at enough to suggest. A source asked is noted in
-// probed. It stops at a missing key.
-func (f *Finder) related(ctx context.Context, have []store.Source, looked, probed map[string]time.Time, told func(Progress)) []Candidate {
+// sources of the people behind the sources the app reads, at most
+// MaxRelated a run, each once in Asked, and gives each as a candidate
+// pointed at enough to suggest. A source only suggested is not asked,
+// so a suggestion never brings more of its own before the user took it
+// in. A source asked is noted in probed, and a failed ask in res. It
+// stops at a missing key.
+func (f *Finder) related(ctx context.Context, have []store.Source, looked, probed map[string]time.Time, res *Result, told func(Progress)) []Candidate {
 	if f.Keys == nil {
 		return nil
 	}
 	now := f.Store.Now()
 	var ask []store.Source
 	for _, s := range have {
-		if f.Kinds[s.Kind].Related == nil || (s.State != store.Active && s.State != store.Probation && s.State != store.Suggested) {
+		if f.Kinds[s.Kind].Related == nil || (s.State != store.Active && s.State != store.Probation) {
 			continue
 		}
 		if at, ok := looked[relatedKey(s)]; ok && now.Sub(at) < Asked {
@@ -76,14 +78,12 @@ func (f *Finder) related(ctx context.Context, have []store.Source, looked, probe
 			break
 		}
 		if err != nil {
+			res.fail(ByGitHub, err)
 			continue
 		}
 		done++
 		probed[relatedKey(s)] = now
 		why := "Same team as " + f.Kinds.Title(s) + ", which you read"
-		if s.State == store.Suggested {
-			why = "Same team as " + f.Kinds.Title(s) + ", which is suggested"
-		}
 		for _, address := range got {
 			out = append(out, Candidate{Source: store.Source{Kind: s.Kind, Address: address, Why: why, By: ByGitHub}, Weight: f.Kinds[s.Kind].Suggest, noted: []string{relatedKey(s)}})
 		}

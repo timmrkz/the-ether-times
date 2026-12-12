@@ -48,6 +48,9 @@ describe("Find sources", () => {
     const unasked = findView(idle(end({ suggested: 1, unasked: "no key" })), now);
     expect(unasked.status).toBe("1 found at 14:02, Exa not asked");
     expect(unasked.title).toMatch(/^Exa was not asked: no Exa key is saved in Settings\. /);
+    const partly = findView(idle(end({ suggested: 0, failed: ["GitHub"], why: "GitHub did not answer" })), now);
+    expect(partly.status).toBe("None found at 14:02, GitHub failed");
+    expect(partly.title).toMatch(/^GitHub failed: GitHub did not answer\. The next run asks again\. /);
     expect(findView(idle(end({ suggested: 1, at: new Date(2026, 11, 9, 9, 0).toISOString() })), now).status).toBe("1 found on 9 Dec");
     const failed = findView(idle(end({ error: "Exa answered 401" })), now);
     expect(failed).toMatchObject({ button: "Find sources", press: "find", status: expect.stringMatching(/^Failed at /) });

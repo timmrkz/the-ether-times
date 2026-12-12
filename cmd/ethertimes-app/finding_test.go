@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -192,5 +193,25 @@ func TestTheAppStartsSayingHowTheLastSearchEnded(t *testing.T) {
 	}
 	if len(w.began) != 0 {
 		t.Error("the app looked for sources as it started")
+	}
+}
+
+// kept is a finder whose run ends as discover keeps it: Exa not asked
+// for want of a key, and GitHub failed.
+type kept struct{}
+
+func (kept) Find(context.Context, func(discover.Progress)) (discover.Result, error) {
+	end := istore.FindEnd{Suggested: 1, Unasked: istore.NoSearchKey, Failed: []string{discover.ByGitHub}, Why: "GitHub did not answer"}
+	return discover.Result{Suggested: []istore.Source{{ID: 1}}, Failed: end.Failed, Errors: []error{errors.New(end.Why)}, End: &end}, nil
+}
+
+// The end of a run is said as discover kept it, the same as after a
+// restart: Exa not asked, and a way in that failed with why.
+func TestARunEndsAsItWasKept(t *testing.T) {
+	s, idle := findingWith(t, kept{})
+	s.FindSources()
+	end := over(t, s, idle)
+	if l := end.Last; l.Unasked != istore.NoSearchKey || len(l.Failed) != 1 || l.Failed[0] != discover.ByGitHub || l.Why != "GitHub did not answer" {
+		t.Errorf("it ended %+v, want Exa not asked and GitHub failed, as kept", end.Last)
 	}
 }

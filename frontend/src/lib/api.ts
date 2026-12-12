@@ -747,6 +747,10 @@ export interface SourceFindingEnd {
   // Why Exa was not asked where the stories started, absent when it was
   // or there was nothing to ask.
   unasked?: "no key" | "spent";
+  // The ways in whose asking failed, Exa or GitHub, and the first
+  // reason. What failed is asked again by the next run.
+  failed?: string[];
+  why?: string;
   // Why it failed, empty when nothing went wrong.
   error: string;
 }
@@ -770,6 +774,8 @@ export interface SourcesPage {
   look: number;
   suggested: number;
   sources: SourceRow[];
+  // How many briefs a probation lasts, which Sources says in its words.
+  probation: number;
 }
 
 // Where links open: a profile of a browser on this Mac, whether it is

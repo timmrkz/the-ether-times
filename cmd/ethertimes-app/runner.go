@@ -21,9 +21,23 @@ type runner[S runState[S]] struct {
 	mu     sync.Mutex
 	state  S
 	cancel context.CancelFunc
-	// told is told the state each time it changes.
-	told func(S)
-	runs sync.WaitGroup
+	// told is told the state each time it changes. telling holds the
+	// order: a state is told before the next can be, see unlockTell.
+	told    func(S)
+	telling sync.Mutex
+	runs    sync.WaitGroup
+}
+
+// unlockTell is called with mu held: it lets mu go and tells the state
+// as it was, in the order the states were set. A state told after mu was
+// let go could reach the window after a later one, Stopping after the
+// run's end, and stay on the button.
+func (r *runner[S]) unlockTell() {
+	st := r.state
+	r.telling.Lock()
+	r.mu.Unlock()
+	r.tell(st)
+	r.telling.Unlock()
 }
 
 // launch starts work as the run with st as its state, and says st at
@@ -34,8 +48,7 @@ func (r *runner[S]) launch(st S, work func(ctx context.Context, cancel context.C
 	r.cancel = cancel
 	r.state = st
 	r.runs.Add(1)
-	r.mu.Unlock()
-	r.tell(st)
+	r.unlockTell()
 	go work(ctx, cancel)
 	return st
 }
@@ -49,8 +62,7 @@ func (r *runner[S]) stop() S {
 		r.cancel()
 	}
 	st := r.state
-	r.mu.Unlock()
-	r.tell(st)
+	r.unlockTell()
 	return st
 }
 

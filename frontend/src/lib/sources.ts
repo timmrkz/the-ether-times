@@ -74,18 +74,19 @@ export function standing(r: SourceRow): { tone: "" | "warn" | "err" | "off"; wor
 // Bring back puts a retired one on probation. Keep, the trash can on a
 // source the app suggests removing for its cost, has no button of its own.
 export type LifeAct = "accept" | "pause" | "resume" | "bring back" | "keep";
-export function lifeAct(r: SourceRow): { act: LifeAct; label: string; title: string } | null {
-  // One the app suggests removing for its cost offers Remove in words
-  // instead, and its trash can removes the suggestion, Keep, as on every
-  // suggestion, as Tim asked on 12 December 2026.
-  if (r.costly) return null;
+export function lifeAct(r: SourceRow, suggesting: boolean, briefs: number): { act: LifeAct; label: string; title: string } | null {
+  // On Suggested, one the app suggests removing for its cost offers
+  // Remove in words instead, and its trash can removes the suggestion,
+  // Keep, as on every suggestion, as Tim asked on 12 December 2026. On
+  // the other tabs it is a source like any other.
+  if (r.costly && suggesting) return null;
   switch (r.state) {
     case "suggested":
-      return { act: "accept", label: "Add", title: "Read it from the next collection, on probation for 20 briefs" };
+      return { act: "accept", label: "Add", title: `Read it from the next collection, on probation for ${briefs} briefs` };
     case "paused":
       return { act: "resume", label: "Resume", title: "Read it again from the next collection" };
     case "retired":
-      return { act: "bring back", label: "Bring back", title: "Read it again, on probation for 20 briefs" };
+      return { act: "bring back", label: "Bring back", title: `Read it again, on probation for ${briefs} briefs` };
     case "active":
     case "probation":
       return { act: "pause", label: "Pause", title: "Leave it out of collections until you resume it" };
@@ -95,8 +96,14 @@ export function lifeAct(r: SourceRow): { act: LifeAct; label: string; title: str
 
 // What a row that left its tab by an act says in its place, the way a
 // removed row says Removed, with Undo.
-export function actSaid(act: LifeAct): string {
-  return { accept: "Added, on probation for 20 briefs", pause: "Paused", resume: "Resumed", "bring back": "Brought back, on probation for 20 briefs", keep: "Removed from Suggested for 20 briefs" }[act];
+export function actSaid(act: LifeAct, briefs: number): string {
+  return {
+    accept: `Added, on probation for ${briefs} briefs`,
+    pause: "Paused",
+    resume: "Resumed",
+    "bring back": `Brought back, on probation for ${briefs} briefs`,
+    keep: `Removed from Suggested for ${briefs} briefs`,
+  }[act];
 }
 
 // The columns Sources sorts by, as a column head clicked sorts in Finder:

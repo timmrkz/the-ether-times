@@ -58,7 +58,7 @@ describe("Sources", () => {
     expect(ids(shown(rows, "suggested", ""))).toEqual([4]);
     expect(ids(shown(rows, "all", " FORUM "))).toEqual([2]);
     expect(ids(shown(rows, "failing", "blog"))).toEqual([3]);
-    const page = { spent: 0, budget: 0, on_course: 0, read: 3, healthy: 1, failing: 1, empty: 1, look: 2, suggested: 1, sources: rows };
+    const page = { spent: 0, budget: 0, on_course: 0, read: 3, healthy: 1, failing: 1, empty: 1, look: 2, suggested: 1, sources: rows, probation: 20 };
     expect(counts(page)).toEqual({ all: 4, suggested: 1, failing: 2 });
   });
 
@@ -74,6 +74,7 @@ describe("Sources", () => {
       look: 1,
       suggested: 0,
       sources: [row({}), row({ health: "bad" }), row({ state: "suggested" })],
+      probation: 20,
     };
     expect(stats(page)).toEqual([
       { label: "Cost this month", value: "$13.40", sub: "of $50 · about $46 by month's end" },
@@ -113,15 +114,16 @@ describe("Sources", () => {
   // Each state offers the one act that moves it on, and Add and Bring
   // back say what they did in the row's place.
   test("offers the act that moves a source on", () => {
-    expect(lifeAct(row({ state: "suggested" }))?.label).toBe("Add");
-    expect(lifeAct(row({ state: "active" }))?.label).toBe("Pause");
-    expect(lifeAct(row({ state: "probation" }))?.label).toBe("Pause");
-    expect(lifeAct(row({ state: "paused" }))?.label).toBe("Resume");
-    expect(lifeAct(row({ state: "retired" }))?.label).toBe("Bring back");
-    expect(lifeAct(row({ state: "removed" }))).toBeNull();
-    expect(lifeAct(row({ state: "active", costly: true }))).toBeNull();
-    expect(actSaid("keep")).toBe("Removed from Suggested for 20 briefs");
-    expect(actSaid("accept")).toBe("Added, on probation for 20 briefs");
+    expect(lifeAct(row({ state: "suggested" }), false, 20)?.label).toBe("Add");
+    expect(lifeAct(row({ state: "active" }), false, 20)?.label).toBe("Pause");
+    expect(lifeAct(row({ state: "probation" }), false, 20)?.label).toBe("Pause");
+    expect(lifeAct(row({ state: "paused" }), false, 20)?.label).toBe("Resume");
+    expect(lifeAct(row({ state: "retired" }), false, 20)?.label).toBe("Bring back");
+    expect(lifeAct(row({ state: "removed" }), false, 20)).toBeNull();
+    expect(lifeAct(row({ state: "active", costly: true }), true, 20)).toBeNull();
+    expect(lifeAct(row({ state: "active", costly: true }), false, 20)?.label).toBe("Pause");
+    expect(actSaid("keep", 12)).toBe("Removed from Suggested for 12 briefs");
+    expect(actSaid("accept", 20)).toBe("Added, on probation for 20 briefs");
   });
 
   // A column head sorts as Finder's do: words from A, numbers and times

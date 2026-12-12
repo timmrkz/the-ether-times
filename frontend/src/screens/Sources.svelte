@@ -79,13 +79,12 @@
       .catch(() => {});
   }
 
-  // Read again as a collection reads each source and as it ends, and as
-  // Find sources asks each site and ends, so the rows say what happened
-  // while it happens.
+  // Read again as a collection reads each source and as it ends, so the
+  // rows say what happened while it happens, and as Find sources ends,
+  // since it writes what it found only then.
   $effect(() => {
     void collecting.now?.done;
     void collecting.now?.running;
-    void finding.now?.done;
     void finding.now?.running;
     load();
   });
@@ -281,7 +280,7 @@
                     {#if left.act}
                       <Removed
                         plain={left.act !== "keep"}
-                        what={actSaid(left.act)}
+                        what={actSaid(left.act, page.probation)}
                         drain={newsShows}
                         onputback={() => undoLife(r.id)}
                         onend={() => (gone = gone.filter((g) => g.row.id !== r.id))}
@@ -293,7 +292,8 @@
                 </tr>
               {:else}
                 {@const stands = standing(r)}
-                {@const life = lifeAct(r)}
+                {@const life = lifeAct(r, suggesting, page.probation)}
+                {@const asked = r.costly && suggesting}
                 <tr>
                   <td class="name" title={r.page ? undefined : r.address}>
                     <span class="line"
@@ -354,21 +354,21 @@
                         onclick={() => live(r, life.act)}>{life.label}</button
                       >
                     {/if}
-                    {#if r.costly}
+                    {#if asked}
                       <button class="replies shown" title="Remove the source. Collections leave it out" aria-label="Remove {r.name}" onclick={() => remove(r)}
                         >Remove</button
                       >
                     {/if}
                     <button
                       class="quiet danger bin"
-                      class:shown={r.state === "suggested" || r.costly}
-                      title={r.costly
-                        ? "Remove the suggestion. The source stays, and is not suggested for removal again for 20 briefs"
+                      class:shown={r.state === "suggested" || asked}
+                      title={asked
+                        ? `Remove the suggestion. The source stays, and is not suggested for removal again for ${page.probation} briefs`
                         : r.state === "suggested"
                           ? "Remove the suggestion. It is not suggested again"
                           : "Remove the source. Collections leave it out"}
-                      aria-label={r.costly ? `Remove the suggestion to remove ${r.name}` : `Remove ${r.name}`}
-                      onclick={() => (r.costly ? live(r, "keep") : remove(r))}
+                      aria-label={asked ? `Remove the suggestion to remove ${r.name}` : `Remove ${r.name}`}
+                      onclick={() => (asked ? live(r, "keep") : remove(r))}
                     >
                       <Icon name="trash" />
                     </button>

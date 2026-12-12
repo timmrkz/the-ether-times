@@ -276,8 +276,9 @@ func TestASuggestionsNewestPostOpensOnlyOverHTTPS(t *testing.T) {
 	}
 }
 
-// Keep on an X account suggested for removal takes it off Suggested,
-// logs the act, and Undo puts the suggestion back.
+// Keep, the trash can on an X account suggested for removal, takes it
+// off Suggested, logs the act as an answer to the suggestion, and Undo
+// puts the suggestion back.
 func TestKeepTakesACostlyAccountOffSuggestedUntilUndone(t *testing.T) {
 	s := sourcesApp()
 	now := s.store.data.Now()
@@ -302,7 +303,8 @@ func TestKeepTakesACostlyAccountOffSuggestedUntilUndone(t *testing.T) {
 	if costly() {
 		t.Error("a kept account is still suggested for removal")
 	}
-	if log, _ := s.store.data.Decisions().All(); len(log) != 1 || log[0].Act != istore.ActSource {
+	// The log tells the act answered the app's suggestion, not one by hand.
+	if log, _ := s.store.data.Decisions().All(); len(log) != 1 || log[0].Act != istore.ActSource || !strings.Contains(string(log[0].Proposed), `"by":"Cost"`) {
 		t.Fatalf("the log says %+v", log)
 	}
 	if err := s.UndoSource(1); err != nil {

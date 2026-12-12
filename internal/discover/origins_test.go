@@ -3,6 +3,7 @@ package discover
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -446,5 +447,64 @@ func TestWhatNoLongerCountsIsForgotten(t *testing.T) {
 	slices.Sort(left)
 	if strings.Join(left, "|") != "feed site.org|origin new|related new" {
 		t.Errorf("left %v", left)
+	}
+}
+
+// What Exa found was paid for, so no cap of a run cuts it: every site it
+// named is asked, past MaxProbes, and every source it found is read and
+// suggested, past MaxRead and MaxNew, however little it is pointed at.
+// The next run then has nothing to ask Exa again.
+func TestWhatExaFoundIsNeverCutByTheCapsOfARun(t *testing.T) {
+	t.Parallel()
+	var sites []Site
+	for i := range MaxProbes + 3 {
+		sites = append(sites, Site{Site: fmt.Sprintf("site%d.example.org", i), Weight: 99})
+	}
+	for i := range 3 {
+		sites = append(sites, Site{Site: fmt.Sprintf("exa%d.example.org", i), Weight: 99, By: ByExa})
+	}
+	table := collect.Readers(nil)
+	due := kinds{table}.due(sites, nil, now)
+	exa := 0
+	for _, s := range due {
+		if s.By == ByExa {
+			exa++
+		}
+	}
+	if len(due) != MaxProbes+3 || exa != 3 {
+		t.Errorf("asked %d sites, %d of them Exa's, want MaxProbes and all 3 of Exa's", len(due), exa)
+	}
+
+	r := &items{has: map[string][]store.Item{}}
+	f, _ := related(t, r, nil)
+	var found []Candidate
+	for i := range MaxRead + 5 {
+		address := fmt.Sprintf("https://github.com/briefs/r%d", i)
+		r.has[address] = []store.Item{{ID: "a", Title: "v1", At: now.Add(-time.Hour)}}
+		found = append(found, Candidate{Source: store.Source{Kind: store.KindGitHub, Address: address}, Weight: 9})
+	}
+	for i := range 3 {
+		address := fmt.Sprintf("https://github.com/exa/r%d", i)
+		r.has[address] = []store.Item{{ID: "a", Title: "v1", At: now.Add(-time.Hour)}}
+		found = append(found, Candidate{Source: store.Source{Kind: store.KindGitHub, Address: address, By: ByExa}, Weight: 1, noted: []string{"origin " + address}})
+	}
+	probed := map[string]time.Time{}
+	for _, c := range found {
+		for _, n := range c.noted {
+			probed[n] = now
+		}
+	}
+	keep := f.readFound(context.Background(), found, probed, nil)
+	paid := 0
+	for _, s := range keep {
+		if s.By == ByExa {
+			paid++
+		}
+	}
+	if paid != 3 || len(keep) != MaxNew+3 {
+		t.Errorf("suggested %d, %d of them Exa's, want MaxNew and all 3 of Exa's", len(keep), paid)
+	}
+	if len(probed) != 3 {
+		t.Errorf("%d of Exa's stories are left to ask again, want none", 3-len(probed))
 	}
 }
