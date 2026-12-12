@@ -327,6 +327,10 @@ func bridgeService(t *testing.T) *EtherTimes {
 	// every link of the brief answers.
 	s.service = &fakeKit{}
 	s.getLink = func(context.Context, string) error { return nil }
+	// A walk reads no page a note links to, so the pane says it did not.
+	s.pages = func(context.Context, string) (istore.Linked, error) {
+		return istore.Linked{}, errors.New("the walk reads no page")
+	}
 	s.collecting.editor = s.editor
 	s.collecting.changed = s.storiesChanged
 	// Find sources as in the app, with a client that reaches nothing: a

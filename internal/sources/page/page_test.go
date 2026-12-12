@@ -1,0 +1,143 @@
+package page
+
+import (
+	"context"
+	"embed"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"ethertimes/internal/sources"
+)
+
+//go:embed testdata
+var testdata embed.FS
+
+func fixture(t testing.TB, name string) []byte {
+	t.Helper()
+	b, err := testdata.ReadFile("testdata/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// A page is read as a person reads it: its title, its description and
+// what its article says, without the menu, the header, the asides, the
+// buttons, the footer and the script around it.
+func TestAPageIsReadForWhatItSays(t *testing.T) {
+	t.Parallel()
+	l := Parse(fixture(t, "article.html"))
+	if l.Title != "Glamsterdam is set for 26 January" {
+		t.Errorf("title %q, want the og:title", l.Title)
+	}
+	for _, want := range []string{
+		"Core developers set the date of Ethereum's next upgrade. Glamsterdam is set",
+		"The upgrade, Glamsterdam, lets validators",
+		"quantum-safe cryptography in 2027 & after.",
+	} {
+		if !strings.Contains(l.Text, want) {
+			t.Errorf("the text has no %q:\n%s", want, l.Text)
+		}
+	}
+	for _, not := range []string{"Markets", "Subscribe", "Share", "rights reserved", "track", "color"} {
+		if strings.Contains(l.Text, not) {
+			t.Errorf("the text has %q, which is no part of the article:\n%s", not, l.Text)
+		}
+	}
+}
+
+// A page with no article reads its main, and one with neither its body.
+// A short article is no page's whole text.
+func TestAPageWithoutAnArticleReadsItsBody(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("The fork moves the gas limit up. ", 10)
+	for name, doc := range map[string]string{
+		"main":          "<body><nav>Menu</nav><main><p>" + long + "</p></main><p>Elsewhere</p></body>",
+		"body":          "<body><nav>Menu</nav><div><p>" + long + "</p></div></body>",
+		"short article": "<body><article><p>Teaser</p></article><div><p>" + long + "</p></div></body>",
+	} {
+		l := Parse([]byte(doc))
+		if !strings.HasPrefix(l.Text, "The fork moves the gas limit up.") && !strings.HasPrefix(l.Text, "Teaser The fork") {
+			t.Errorf("%s: text %q", name, l.Text)
+		}
+		if strings.Contains(l.Text, "Menu") {
+			t.Errorf("%s: the menu is read: %q", name, l.Text)
+		}
+	}
+}
+
+// What the reader asks of a server and what it makes of the answer: an
+// HTML page read, plain text kept, a page drawn by JavaScript and a PDF
+// not read, each saying why.
+func TestTheReaderSaysWhatItCouldNotRead(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/article":
+			_, _ = w.Write(fixture(t, "article.html"))
+		case "/notes.txt":
+			_, _ = w.Write([]byte("Plain notes\non the fork."))
+		case "/app":
+			_, _ = w.Write(fixture(t, "shell.html"))
+		case "/paper.pdf":
+			_, _ = w.Write([]byte("%PDF-1.7\n%âãÏÓ\n1 0 obj"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	r := Reader{Client: srv.Client()}
+	ctx := context.Background()
+	if l, err := r.Follow(ctx, srv.URL+"/article", ""); err != nil || l.Title != "Glamsterdam is set for 26 January" {
+		t.Errorf("article: %+v, %v", l, err)
+	}
+	if l, err := r.Follow(ctx, srv.URL+"/notes.txt", ""); err != nil || l.Text != "Plain notes on the fork." {
+		t.Errorf("plain text: %+v, %v", l, err)
+	}
+	if _, err := r.Follow(ctx, srv.URL+"/app", ""); !errors.Is(err, ErrNoText) {
+		t.Errorf("a page drawn by JavaScript gives %v, want ErrNoText", err)
+	}
+	if _, err := r.Follow(ctx, srv.URL+"/paper.pdf", ""); err == nil || !strings.Contains(err.Error(), "application/pdf, which the app does not read") {
+		t.Errorf("a PDF gives %v", err)
+	}
+	if _, err := r.Follow(ctx, srv.URL+"/gone", ""); !errors.Is(err, sources.ErrMissing) {
+		t.Errorf("a missing page gives %v, want ErrMissing", err)
+	}
+	if _, err := r.Follow(ctx, "http://example.org/", ""); !errors.Is(err, sources.ErrNotFollowed) {
+		t.Errorf("a link on http gives %v, want ErrNotFollowed", err)
+	}
+}
+
+// A link to this Mac is never asked for through the app's client.
+func TestAPageOnThisMacIsNotAskedFor(t *testing.T) {
+	t.Parallel()
+	var asked atomic.Bool
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { asked.Store(true) }))
+	defer srv.Close()
+	client := sources.PublicClient(sources.Timeout)
+	client.Transport.(*http.Transport).TLSClientConfig = srv.Client().Transport.(*http.Transport).TLSClientConfig
+	_, err := Reader{Client: client}.Follow(context.Background(), srv.URL+"/", "")
+	if !errors.Is(err, sources.ErrNotPublic) || asked.Load() {
+		t.Errorf("a page on this Mac gives %v, asked %v", err, asked.Load())
+	}
+}
+
+func FuzzParse(f *testing.F) {
+	f.Add(string(fixture(f, "article.html")))
+	f.Add(string(fixture(f, "shell.html")))
+	f.Add(`<meta property="og:title" content="a&#10;b"><title>x</title><article><svg><text>no</text></svg>`)
+	f.Add(`</article></main></nav><nav><nav>`)
+	f.Fuzz(func(t *testing.T, doc string) {
+		l := Parse([]byte(doc))
+		if len([]rune(l.Title)) > sources.MaxTitle || len([]rune(l.Text)) > MaxText {
+			t.Fatalf("too long: %d %d", len([]rune(l.Title)), len([]rune(l.Text)))
+		}
+		if strings.ContainsAny(l.Title+l.Text, "\n\r\x00") {
+			t.Fatalf("not one line: %q %q", l.Title, l.Text)
+		}
+	})
+}

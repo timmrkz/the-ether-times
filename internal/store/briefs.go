@@ -76,6 +76,11 @@ type Draft struct {
 	// round from the round he typed into, so his card keeps its place.
 	// The model did not write it again.
 	Kept bool `json:"kept,omitempty"`
+	// Unread are the links of Tim's note that the round was asked with
+	// and that could not be read for it, each with why, one a line, as
+	// the story's pane says them. Kept on every draft of the round, as
+	// Asked is, and text, so a draft is still compared with ==.
+	Unread string `json:"unread,omitempty"`
 }
 
 // Story is the items about the same news, with what the model and Tim
