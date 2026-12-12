@@ -99,7 +99,7 @@ var Defaults = []Default{
 	{"story_count_min", "8", "The fewest stories a brief aims for", GroupBrief},
 	{"story_count_max", "12", "The most stories a brief aims for", GroupBrief},
 	{"reading_seconds", "90", "The longest the brief may take to read, in seconds", GroupBrief},
-	{"blurb_words", "40", "How many words a blurb has, from 10 to 80. The language model writes to it, and a draft more than a tenth off is written again. Your own edits are never held to it", GroupBrief},
+	{"blurb_words", "40", "How many words a blurb has, from 10 to 80. The language model writes to it, and a draft more than a tenth off is written again. If the model misses again, the closest within a fifth takes its place. Your own edits are never held to it", GroupBrief},
 	{"kit_test_tag", `"Test"`, "The tag in Kit that a test email goes to. Give your own address that tag in Kit", GroupBrief},
 	{"simulations", "8", "How many simulated editors pick the brief, from 1 to 32", GroupSimulations},
 	{Temperature, "0.8", "How freely the simulated editors pick, from 0 for always the same to 2", GroupSimulations},
