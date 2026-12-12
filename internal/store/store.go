@@ -101,6 +101,9 @@ type CollectionEnd struct {
 	Failed  int       `json:"failed"`
 	// Stopped is a collection stopped by hand, which kept what it read.
 	Stopped bool `json:"stopped,omitempty"`
+	// Took is how long its reading and each stage after it took, the
+	// reading as "read", see Took.
+	Took Took `json:"took,omitempty"`
 }
 
 // FindEnd is how one run of Find sources ended, see internal/discover.
@@ -121,6 +124,8 @@ type FindEnd struct {
 	// restart too. What failed is asked again by the next run.
 	Failed []string `json:"failed,omitempty"`
 	Why    string   `json:"why,omitempty"`
+	// Took is how long each step of it took, see Took.
+	Took Took `json:"took,omitempty"`
 }
 
 // Why a run of Find sources asked no search, FindEnd.Unasked.

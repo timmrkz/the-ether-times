@@ -59,11 +59,14 @@ export const clock = (at: Date) => `${String(at.getHours()).padStart(2, "0")}:${
 
 export function collectView(c: Collecting | null, now: Date = new Date()): CollectView {
   // How far the whole run came, the rule filling once from reading the
-  // sources to drafting, each step an equal part, never starting over at
-  // each, as Tim asked on 12 December 2026. Work after an act on Today
-  // reads no source, so it has one step fewer.
+  // sources to drafting, each step the share of the time it took the
+  // last time, never starting over at each, as Tim asked on 12 December
+  // 2026. Work after an act on Today reads no source, so it has one step
+  // fewer. Go names the reading "read" in what it kept.
   const steps = (c: Collecting) => (c.total > 0 || !c.stage ? runSteps : runSteps.slice(1));
-  const fraction = (c: Collecting) => (c.stage ? wholeRun(steps(c), c.stage, c.stage_done, c.stage_total) : wholeRun(steps(c), "", c.done, c.total));
+  const took = (c: Collecting) => (c.last?.took ? { ...c.last.took, "": c.last.took.read ?? 0 } : undefined);
+  const fraction = (c: Collecting) =>
+    c.stage ? wholeRun(steps(c), c.stage, c.stage_done, c.stage_total, took(c)) : wholeRun(steps(c), "", c.done, c.total, took(c));
   const said = (c: Collecting) => `${stages[c.stage].says(c)}, step ${stepOf(steps(c), c.stage)}`;
   if (c?.running && c.stopping) {
     return {

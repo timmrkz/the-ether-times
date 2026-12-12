@@ -185,6 +185,12 @@ internal/store                 Source.By, Source.Newest, Data.Found
 - GitHub is asked for the team behind a source the app reads, never one
   only suggested, so a suggestion brings no more before the user took
   it in.
+- The rule of Collect and of Find sources fills once over the whole
+  run, each step by the share of the time it took the last run, kept
+  with how the run ended, `Took` on `Data.Collected` and `Data.Found`,
+  as the user chose. discover writes the times of Find. The app writes
+  those of Collect, since its stages run after the collection has
+  written how it ended.
 - On every suggestion the trash can removes the suggestion, and the
   button in words acts on the source: Add on a source found, Remove on
   a paid source the app suggests removing for its cost. Its suggestion

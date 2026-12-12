@@ -140,6 +140,11 @@ func TestWhereAStoryStartedIsSuggested(t *testing.T) {
 	if end == nil || end.Spent != 14_000 || spent != 14_000 {
 		t.Errorf("the run ended %+v with the month at %d, want 14000 kept in both", end, spent)
 	}
+	// Each step it went through is timed and kept, for the next run's
+	// rule. The test's clock stands still, so each took nothing.
+	if _, exa := end.Took[string(StepExa)]; !exa {
+		t.Errorf("the run kept the times %v, want the searches among them", end.Took)
+	}
 	if told[0] != (Progress{Step: StepExa, Done: 0, Total: 2}) {
 		t.Errorf("told %v, want the searches first", told)
 	}

@@ -75,7 +75,7 @@ describe("Collect", () => {
   // After the sources come the stories: grouped, judged, simulated and
   // drafted, each said on Collect with how far it came and which step of
   // the run it is, the rule filling once over the whole run, each of its
-  // five steps a fifth, see stories.Editor.
+  // five steps a fifth until a run was timed, see stories.Editor.
   test("says the work on the stories while it runs", () => {
     const run = (stage: Collecting["stage"], done: number, total: number): Collecting => ({ ...idle(null), running: true, done: 12, total: 12, stage, stage_done: done, stage_total: total });
     expect(collectView(run("group", 0, 0))).toMatchObject({ button: "Stop", status: "Grouping the stories, step 2 of 5", fraction: 0.2 });
@@ -89,6 +89,14 @@ describe("Collect", () => {
     const after = (stage: Collecting["stage"], done: number, total: number): Collecting => ({ ...run(stage, done, total), done: 0, total: 0 });
     expect(collectView(after("draft", 0, 1))).toMatchObject({ status: "Drafting 0 of 1 story, step 4 of 4", fraction: 0.75 });
     expect(collectView(after("judge", 1, 1)).status).toBe("Judging 1 of 1 story, step 2 of 4");
+    // With the last run's times, each step takes its share of the time:
+    // reading 10 s, grouping 10 s, judging 60 s, simulating 100 s and
+    // drafting 20 s, so judging starts a tenth of the way along.
+    const took = { read: 10_000, group: 10_000, judge: 60_000, simulate: 100_000, draft: 20_000 };
+    const timed = (stage: Collecting["stage"], done: number, total: number): Collecting => ({ ...run(stage, done, total), last: end({ took }) });
+    expect(collectView(timed("judge", 0, 12)).fraction).toBeCloseTo(0.1);
+    expect(collectView(timed("draft", 0, 6)).fraction).toBeCloseTo(0.9);
+    expect(collectView({ ...timed("", 0, 0), done: 6, total: 12 }).fraction).toBeCloseTo(0.025);
     // Stop and Stopping say what each stretch keeps.
     expect(collectView(run("draft", 3, 6)).title).toBe("Stop. What was judged, simulated and drafted is kept, and Continue carries on");
     expect(collectView({ ...run("draft", 3, 6), stopping: true }).title).toBe("Stopping. What was judged, simulated and drafted is kept");

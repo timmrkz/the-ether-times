@@ -121,4 +121,16 @@ describe("a whole run on the rule", () => {
     expect(wholeRun(steps, "c", 5, 4)).toBe(0.75);
     expect(stepOf(steps, "c")).toBe("3 of 4");
   });
+
+  // Each step takes the share of the time it took the last run, so a
+  // step of seconds before one of minutes passes in a sliver, and a step
+  // the last run did not time still takes a twentieth.
+  test("gives each step the share of the time it took the last run", () => {
+    const took = { a: 1_000, b: 9_000, c: 0, d: 10_000 };
+    expect(wholeRun(steps, "b", 0, 0, took)).toBeCloseTo(1_000 / 21_000);
+    expect(wholeRun(steps, "b", 1, 2, took)).toBeCloseTo(5_500 / 21_000);
+    expect(wholeRun(steps, "d", 0, 0, took)).toBeCloseTo(11_000 / 21_000);
+    expect(wholeRun(steps, "d", 1, 1, took)).toBeCloseTo(1);
+    expect(wholeRun(steps, "b", 0, 0, {})).toBe(0.25);
+  });
 });

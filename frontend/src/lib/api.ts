@@ -714,6 +714,9 @@ export interface CollectionEnd {
   no_model: boolean;
   // Answers of the model that did not fit, twice.
   unfit: number;
+  // How long the reading, "read", and each stage after it took, in
+  // milliseconds, for the next run's rule.
+  took?: Record<string, number>;
 }
 
 export function onCollecting(fn: (c: Collecting) => void): () => void {
@@ -751,6 +754,9 @@ export interface SourceFindingEnd {
   // reason. What failed is asked again by the next run.
   failed?: string[];
   why?: string;
+  // How long each step took, in milliseconds, by step, for the next
+  // run's rule.
+  took?: Record<string, number>;
   // Why it failed, empty when nothing went wrong.
   error: string;
 }

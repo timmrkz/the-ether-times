@@ -99,6 +99,15 @@ func TestCollectSaysAtOnceThatItRunsAndHowItEnded(t *testing.T) {
 	if got.Running || got.Last == nil || got.Last.Found != 1 || got.Last.Sources != 1 || got.Last.Stopped || got.Last.Error != "" {
 		t.Fatalf("after the collection it says %+v, last %+v", got, got.Last)
 	}
+	// How long the reading took is said and kept, for the next run's rule.
+	var kept istore.Took
+	s.store.data.Read(func(d *istore.Data) { kept = d.Collected.Took })
+	if _, ok := got.Last.Took[stepRead]; !ok {
+		t.Errorf("the collection ended with the times %v, want the reading among them", got.Last.Took)
+	}
+	if _, ok := kept[stepRead]; !ok {
+		t.Errorf("the times kept are %v, want the reading among them", kept)
+	}
 	mu.Lock()
 	defer mu.Unlock()
 	if len(*heard) < 2 || !(*heard)[0].Running || (*heard)[len(*heard)-1].Running {

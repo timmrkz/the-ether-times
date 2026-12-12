@@ -57,6 +57,9 @@ type CollectionEnd struct {
 	NoModel bool `json:"no_model"`
 	// Unfit is how many answers of the model did not fit, twice.
 	Unfit int `json:"unfit"`
+	// Took is how long the reading, "read", and each stage after it
+	// took, kept for the next run's rule, see store.Took.
+	Took istore.Took `json:"took,omitempty"`
 }
 
 // collecting runs one collection at a time and says how it goes.
@@ -199,7 +202,12 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 			c.begin(false)
 		}
 	}()
+	// Each step is timed as it is told, and kept with how the run ended,
+	// so the next run's rule fills by the share each step takes.
+	var laps istore.Laps
+	defer func() { c.keepTook(&end, laps.End(time.Now())) }()
 	if collecting {
+		laps.At(stepRead, time.Now())
 		end = c.collect(ctx)
 		if end.Stopped || end.Error != "" {
 			return
@@ -212,7 +220,41 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 	if collecting {
 		c.age()
 	}
-	c.edit(ctx, &end)
+	c.edit(ctx, &end, &laps)
+}
+
+// stepRead is how Took names the reading of the sources, the step before
+// the stages of the stories.
+const stepRead = "read"
+
+// keepTook puts the times of the steps a run went through over those
+// end had, and keeps them with how the last collection ended, so they
+// are there after a restart. A run of the work after an act times only
+// its stages, and the reading keeps the time of the collection before.
+func (c *collecting) keepTook(end *CollectionEnd, took istore.Took) {
+	if len(took) == 0 {
+		return
+	}
+	merged := istore.Took{}
+	for k, ms := range end.Took {
+		merged[k] = ms
+	}
+	for k, ms := range took {
+		merged[k] = ms
+	}
+	end.Took = merged
+	if c.collector == nil || c.collector.Store == nil {
+		return
+	}
+	err := c.collector.Store.Update(func(d *istore.Data) error {
+		if d.Collected != nil {
+			d.Collected.Took = merged
+		}
+		return nil
+	})
+	if err != nil {
+		theLog.line(zerolog.ErrorLevel, "collect").Err(err).Msg("how long the steps took could not be kept")
+	}
 }
 
 // age moves the sources on by their yield, see discover.Finder.Age, and
@@ -255,7 +297,7 @@ func (c *collecting) collect(ctx context.Context) CollectionEnd {
 
 // edit is the work after a collection: the stories grouped, judged and
 // simulated, see stories.Editor, said in end.
-func (c *collecting) edit(ctx context.Context, end *CollectionEnd) {
+func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.Laps) {
 	if c.editor == nil {
 		return
 	}
@@ -264,6 +306,7 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd) {
 	res, err := ed.Run(ctx, func(p stories.Progress) {
 		c.mu.Lock()
 		c.state.Stage, c.state.StageDone, c.state.StageTotal = p.Stage, p.Done, p.Total
+		laps.At(string(p.Stage), time.Now())
 		c.unlockTell()
 		if c.changed != nil {
 			c.changed()
@@ -325,7 +368,7 @@ func (c *collecting) atStart(st *istore.Store) {
 		return
 	}
 	c.mu.Lock()
-	c.state.Last = &CollectionEnd{At: last.At, Sources: last.Sources, Found: last.Found, Failed: last.Failed, Stopped: last.Stopped}
+	c.state.Last = &CollectionEnd{At: last.At, Sources: last.Sources, Found: last.Found, Failed: last.Failed, Stopped: last.Stopped, Took: last.Took}
 	c.mu.Unlock()
 }
 

@@ -70,7 +70,7 @@ export function findView(f: SourceFinding | null, now: Date = new Date()): FindV
 }
 
 function fraction(f: SourceFinding): number {
-  return wholeRun(steps, f.step, f.done, f.total);
+  return wholeRun(steps, f.step, f.done, f.total, f.last?.took);
 }
 
 // What the window shows the moment Find sources or Stop is pressed,

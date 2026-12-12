@@ -153,9 +153,17 @@ func (f *Finder) Age() ([]store.Moved, error) {
 // Find finds the sources the briefs point at, asks the sites among them
 // what they are, and writes what it found as suggested. told hears how
 // far it came. It runs only when the user presses Find sources.
-func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) {
+func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) {
 	var res Result
 	now := f.Store.Now()
+	// Each step is timed as it is told, and kept with how the run ended.
+	var laps store.Laps
+	told := func(p Progress) {
+		laps.At(string(p.Step), f.Store.Now())
+		if tell != nil {
+			tell(p)
+		}
+	}
 	briefs, err := f.briefs(now)
 	if err != nil {
 		return res, err
@@ -247,7 +255,7 @@ func (f *Finder) Find(ctx context.Context, told func(Progress)) (Result, error) 
 			d.Sources = append(d.Sources, &src)
 			res.Suggested = append(res.Suggested, src)
 		}
-		d.Found = &store.FindEnd{At: now, Suggested: len(res.Suggested), Spent: res.Spent, Stopped: stopped, Unasked: res.Unasked, Failed: res.Failed}
+		d.Found = &store.FindEnd{At: now, Suggested: len(res.Suggested), Spent: res.Spent, Stopped: stopped, Unasked: res.Unasked, Failed: res.Failed, Took: laps.End(f.Store.Now())}
 		if len(res.Errors) > 0 {
 			d.Found.Why = res.Errors[0].Error()
 		}
