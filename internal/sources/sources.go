@@ -90,3 +90,11 @@ type Follower interface {
 
 // ErrNotFollowed is a link a Follower does not read.
 var ErrNotFollowed = errors.New("the app does not read what this link leads to")
+
+// Origin is a page published about something, as a search for where a
+// story started gives it: its link, its title and when it was published.
+type Origin struct {
+	Link  string
+	Title string
+	At    time.Time
+}

@@ -105,24 +105,6 @@ func Recognise(text string) (string, error) {
 	return "@" + h, nil
 }
 
-// mention is an account named in a post, @name, where the @ starts a
-// word, so an email address names nobody.
-var mention = regexp.MustCompile(`(?:^|[^A-Za-z0-9_@])@([A-Za-z0-9_]{1,15})\b`)
-
-// Mentions is every account a post's text names, @name, each once, in
-// the order it names them, see the spec's Accounts the others talk
-// about. A quoted post is a link, which Recognise reads.
-func Mentions(text string) []string {
-	var out []string
-	for _, m := range mention.FindAllStringSubmatch(text, -1) {
-		a := "@" + m[1]
-		if !slices.ContainsFunc(out, func(o string) bool { return strings.EqualFold(o, a) }) {
-			out = append(out, a)
-		}
-	}
-	return out
-}
-
 func onX(text string) bool {
 	u, err := url.Parse(text)
 	return err == nil && u.Host != "" && sources.Site(u.Host) == "x.com"

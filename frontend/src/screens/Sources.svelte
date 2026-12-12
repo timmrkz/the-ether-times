@@ -17,21 +17,27 @@
   // A source lives by its yield, see the spec's Finding new sources: the
   // app suggests sources it found, listed under Suggested with why, and a
   // row's Add takes one in, on probation, while its trash can removes it
-  // for good. Pause and Resume stop and start a source, and Bring back
-  // reads a retired one again. Add and Bring back move a row out of where
-  // it was, so it says so in its place with Undo, as a removed row does.
+  // for good. On every suggestion the trash can removes the suggestion
+  // and the button in words acts on the source: Add, or Remove on one
+  // the app suggests removing for its cost, whose trash can keeps it for
+  // the 20 briefs of a probation, as Tim asked. Pause and Resume stop
+  // and start a source, and Bring back reads a retired one again. Add,
+  // Bring back and Keep move a row out of where it was, so it says so in
+  // its place with Undo, as a removed row does.
   import Collect from "../components/Collect.svelte";
   import Empty from "../components/Empty.svelte";
+  import Find from "../components/Find.svelte";
   import Icon from "../components/Icon.svelte";
   import Note from "../components/Note.svelte";
   import Removed from "../components/Removed.svelte";
   import SearchField from "../components/SearchField.svelte";
   import { api, errorText, type SourceRow, type SourcesPage } from "../lib/api";
   import { collecting } from "../lib/collecting.svelte";
+  import { finding } from "../lib/finding.svelte";
   import { asleep, findKey, keysElsewhere } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { newsShows } from "../lib/removed";
-  import { actSaid, counts, dollars, keptSort, lastCollected, lifeAct, nextSort, shown, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
+  import { actSaid, columnsOf, counts, dollars, keptSort, lastCollected, lifeAct, agoSaid, foundSaid, nextSort, shown, sortOn, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
   import { sourcesShow } from "../lib/sources.svelte";
   import Tabs from "../components/Tabs.svelte";
   import { toasts } from "../lib/toast.svelte";
@@ -74,10 +80,12 @@
   }
 
   // Read again as a collection reads each source and as it ends, so the
-  // rows say what happened while it happens.
+  // rows say what happened while it happens, and as Find sources ends,
+  // since it writes what it found only then.
   $effect(() => {
     void collecting.now?.done;
     void collecting.now?.running;
+    void finding.now?.running;
     load();
   });
 
@@ -85,24 +93,20 @@
   // state is, so Sources opens as it was left.
   let sort = $state<Sort>(keptSort(localStorage.getItem("sources-sort")));
   function sortBy(key: SortKey) {
-    sort = nextSort(sort, key);
+    sort = nextSort(shownSort, key);
     localStorage.setItem("sources-sort", JSON.stringify(sort));
   }
-  const columns: { key: SortKey; label: string; n?: boolean; title?: string }[] = [
-    { key: "name", label: "Source" },
-    { key: "kind", label: "Kind" },
-    { key: "health", label: "Health" },
-    { key: "checked", label: "Last collected" },
-    { key: "items", label: "Items, 30 days", n: true },
-    { key: "in_briefs", label: "In briefs, 30 days", n: true },
-    { key: "cost", label: "Cost this month", n: true, title: "What its calls cost this month so far, counted at the API's price list" },
-  ];
+  // Suggested shows who found a suggestion, why, and what it said last,
+  // the other tabs how each source is read, see columnsOf.
+  const columns = $derived(columnsOf(sourcesShow.tab));
+  const shownSort = $derived(sortOn(columns, sort));
+  const suggesting = $derived(sourcesShow.tab === "suggested");
 
   // The rows on screen, sorted, the removed ones among them: a removed
   // row keeps what it had, so it sorts into the place it had.
   const rows = $derived.by(() => {
     const list = [...(page?.sources ?? [])].filter((r) => !gone.some((g) => g.row.id === r.id));
-    return sorted([...list, ...gone.map((g) => g.row)], sort);
+    return sorted([...list, ...gone.map((g) => g.row)], shownSort);
   });
   const tabs = $derived(page ? counts(page) : { all: 0, suggested: 0, failing: 0 });
   const isGone = (id: number) => gone.some((g) => g.row.id === id);
@@ -142,9 +146,9 @@
   // the row's button over in the frame of the click.
   function live(r: SourceRow, act: LifeAct) {
     problem = "";
-    if (act === "accept" || act === "bring back") {
+    if (act === "accept" || act === "bring back" || act === "keep") {
       gone = [...gone, { row: r, at: rows.indexOf(r), act }];
-      (act === "accept" ? api.acceptSource(r.id) : api.bringBackSource(r.id)).then(load).catch((e) => {
+      ({ accept: api.acceptSource, "bring back": api.bringBackSource, keep: api.keepSource })[act](r.id).then(load).catch((e) => {
         gone = gone.filter((g) => g.row.id !== r.id);
         problem = errorText(e);
       });
@@ -183,6 +187,10 @@
     api.openSource(r.id).catch((e) => toasts.say("sources", errorText(e), { report: true }));
   }
 
+  function openNewest(r: SourceRow) {
+    api.openNewest(r.id).catch((e) => toasts.say("sources", errorText(e), { report: true }));
+  }
+
   // An X account's replies let in or left out again, shown at once.
   function toggleReplies(r: SourceRow) {
     const on = !r.replies;
@@ -216,7 +224,6 @@
     <span class="tabs">
       <Tabs tabs={names.map(([value, label]) => ({ value, label, count: tabs[value] }))} value={sourcesShow.tab} onpick={(t) => (sourcesShow.tab = t)} />
     </span>
-    <span class="grow"></span>
     <span class="field" class:wrong={!!problem}>
       <SearchField
         framed
@@ -232,7 +239,9 @@
         {#if adding}<span class="muted">Adding</span>{:else if problem}<span class="problem" title={problem}>{problem}</span>{/if}
       </SearchField>
     </span>
-    <Collect />
+    <!-- Find sources stands in Collect's place on Suggested, where what
+         it finds lands, as Tim picked on 12 December 2026. -->
+    {#if suggesting}<Find />{:else}<Collect />{/if}
   </div>
 
   {#if page && page.sources.length === 0 && gone.length === 0}
@@ -249,13 +258,13 @@
         {/each}
       </div>
       <div class="table">
-        <table>
+        <table class:tall={suggesting}>
           <thead>
             <tr>
               {#each columns as c (c.key)}
-                <th class:n={c.n} aria-sort={sort.key === c.key ? (sort.down ? "descending" : "ascending") : undefined}
-                  ><button class="sort" class:on={sort.key === c.key} title={c.title ?? `Sort by ${c.label.split(",")[0].toLowerCase()}`} onclick={() => sortBy(c.key)}
-                    >{c.label}<span class="way"><Icon name={sort.key === c.key && sort.down ? "descending" : "ascending"} size={12} /></span></button
+                <th class:n={c.n} aria-sort={shownSort.key === c.key ? (shownSort.down ? "descending" : "ascending") : undefined}
+                  ><button class="sort" class:on={shownSort.key === c.key} title={c.title ?? `Sort by ${c.label.split(",")[0].toLowerCase()}`} onclick={() => sortBy(c.key)}
+                    >{c.label}<span class="way"><Icon name={shownSort.key === c.key && shownSort.down ? "descending" : "ascending"} size={12} /></span></button
                   ></th
                 >
               {/each}
@@ -267,11 +276,11 @@
               {@const left = gone.find((g) => g.row.id === r.id)}
               {#if left}
                 <tr>
-                  <td class="gone" colspan="8">
+                  <td class="gone" colspan={columns.length + 1}>
                     {#if left.act}
                       <Removed
-                        plain
-                        what={actSaid(left.act)}
+                        plain={left.act !== "keep"}
+                        what={actSaid(left.act, page.probation)}
                         drain={newsShows}
                         onputback={() => undoLife(r.id)}
                         onend={() => (gone = gone.filter((g) => g.row.id !== r.id))}
@@ -283,20 +292,39 @@
                 </tr>
               {:else}
                 {@const stands = standing(r)}
-                {@const life = lifeAct(r)}
+                {@const life = lifeAct(r, suggesting, page.probation)}
+                {@const asked = r.costly && suggesting}
                 <tr>
                   <td class="name" title={r.page ? undefined : r.address}>
-                    {#if r.page}<button class="link" title={`${r.page}. Opens in the browser`} onclick={() => openSource(r)}>{r.name}</button
-                      >{:else}<span class="selectable">{r.name}</span>{/if}
+                    <span class="line"
+                      >{#if r.page}<button class="link" title={`${r.page}. Opens in the browser`} onclick={() => openSource(r)}>{r.name}</button
+                        >{:else}<span class="selectable">{r.name}</span>{/if}</span
+                    >
+                    {#if suggesting}<span class="line muted">{foundSaid(r)}</span>{/if}
                   </td>
-                  <td class="muted">{r.kind}</td>
-                  <td class="health {stands.tone}" title={stands.title || undefined}
-                    ><span class="dot {stands.tone || 'ok'}"></span>{stands.words}</td
-                  >
-                  <td class="muted num">{lastCollected(r.checked, now)}</td>
-                  <td class="n num">{r.items}</td>
-                  <td class="n num">{r.in_briefs}</td>
-                  <td class="n num" class:faint={r.cost < 0}>{dollars(r.cost)}</td>
+                  {#if suggesting}
+                    <!-- Why it is suggested, said whole over two lines, and
+                         the post it last wrote, which opens to be read. -->
+                    <td class="why" title={r.life || undefined}><span class="lines">{r.life}</span></td>
+                    <td class="newest" data-private>
+                      {#if r.newest}
+                        <span class="line"
+                          >{#if r.newest.url}<button class="link" title="Opens the post in the browser" onclick={() => openNewest(r)}>{r.newest.title || "Untitled"}</button
+                            >{:else}{r.newest.title || "Untitled"}{/if}</span
+                        >
+                        <span class="line muted num">{agoSaid(r.newest.at, now)}</span>
+                      {:else}<span class="muted">—</span>{/if}
+                    </td>
+                  {:else}
+                    <td class="muted">{r.kind}</td>
+                    <td class="health {stands.tone}" title={stands.title || undefined}
+                      ><span class="dot {stands.tone || 'ok'}"></span>{stands.words}</td
+                    >
+                    <td class="muted num">{lastCollected(r.checked, now)}</td>
+                    <td class="n num">{r.items}</td>
+                    <td class="n num">{r.in_briefs}</td>
+                    <td class="n num" class:faint={r.cost < 0}>{dollars(r.cost)}</td>
+                  {/if}
                   <td class="act">
                     <div class="acts">
                     {#if r.replies !== null}
@@ -326,12 +354,21 @@
                         onclick={() => live(r, life.act)}>{life.label}</button
                       >
                     {/if}
+                    {#if asked}
+                      <button class="replies shown" title="Remove the source. Collections leave it out" aria-label="Remove {r.name}" onclick={() => remove(r)}
+                        >Remove</button
+                      >
+                    {/if}
                     <button
                       class="quiet danger bin"
-                      class:shown={r.state === "suggested" || r.costly}
-                      title={r.state === "suggested" ? "Remove the suggestion. It is not suggested again" : "Remove the source. Collections leave it out"}
-                      aria-label="Remove {r.name}"
-                      onclick={() => remove(r)}
+                      class:shown={r.state === "suggested" || asked}
+                      title={asked
+                        ? `Remove the suggestion. The source stays, and is not suggested for removal again for ${page.probation} briefs`
+                        : r.state === "suggested"
+                          ? "Remove the suggestion. It is not suggested again"
+                          : "Remove the source. Collections leave it out"}
+                      aria-label={asked ? `Remove the suggestion to remove ${r.name}` : `Remove ${r.name}`}
+                      onclick={() => (asked ? live(r, "keep") : remove(r))}
                     >
                       <Icon name="trash" />
                     </button>
@@ -340,7 +377,7 @@
                 </tr>
                 {#if noted === r.id}
                   <tr class="noted" data-private>
-                    <td colspan="8">
+                    <td colspan={columns.length + 1}>
                       <Note
                         value={r.note}
                         label="Note on {r.name}"
@@ -383,10 +420,6 @@
     padding: 0 var(--edge);
   }
 
-  .grow {
-    flex: 1;
-  }
-
   /* All, Suggested and Failing, one of them on: the mockup's switch, its
      three parts sharing a well as tall as a control. */
   .tabs {
@@ -395,9 +428,11 @@
     width: 340px;
   }
 
+  /* The search takes all the room between the tabs and the buttons, as
+     Tim asked on 12 December 2026. */
   .field {
-    flex: none;
-    width: 280px;
+    flex: 1;
+    min-width: 0;
     display: flex;
   }
 
@@ -527,6 +562,45 @@
     max-width: 320px;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  /* Suggested is two lines a row: a source's name over its kind and who
+     found it, why over two lines, and its latest post over how long ago.
+     Its rows are its line and 62 px under it, two lines of 20 px and
+     11 px over and under them, on whole pixels. */
+  .tall td {
+    height: 63px;
+  }
+
+  .line {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* The line under a name or a post is said the way a card's line under
+     its number is, smaller and in no weight of its own, so the name is
+     read first. */
+  .line.muted {
+    font-size: var(--size-s);
+    font-weight: 400;
+  }
+
+  .why {
+    white-space: normal;
+    min-width: 240px;
+  }
+
+  .why .lines {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+
+  .newest {
+    max-width: 360px;
   }
 
   .health .dot {

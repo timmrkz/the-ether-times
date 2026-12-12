@@ -6,7 +6,7 @@
   // read from the one state in lib/collecting.svelte.ts. Pressed while it
   // runs it stops, saying Stopping in the frame it was pressed in, see
   // CLAUDE.md.
-  import Rule from "./Rule.svelte";
+  import Run from "./Run.svelte";
   import { collecting } from "../lib/collecting.svelte";
   import { nav } from "../lib/state.svelte";
   import { sourcesShow } from "../lib/sources.svelte";
@@ -14,8 +14,8 @@
   const view = $derived(collecting.view);
 </script>
 
-<span class="status muted num">
-  {view.status}{#if view.failed > 0}, <button
+<Run {view} onpress={() => collecting.press()}
+  >{view.status}{#if view.failed > 0}, <button
       class="link"
       title="Open Sources at the sources that failed"
       onclick={() => {
@@ -26,17 +26,5 @@
       class="link"
       title="The stories were grouped, and not judged, since there is no language model yet. Open Settings to download it"
       onclick={() => nav.go({ name: "settings" })}>not judged</button
-    >{/if}
-</span>
-<button title={view.title} disabled={!view.press} onclick={() => collecting.press()}
-  >{view.button}<Rule on={view.busy} fraction={view.fraction} /></button
+    >{/if}</Run
 >
-
-<style>
-  .status {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    min-width: 0;
-  }
-</style>

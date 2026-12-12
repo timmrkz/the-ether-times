@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { SourceRow, SourcesPage } from "./api";
-import { actSaid, counts, dollars, keptSort, lastCollected, lifeAct, nextSort, shown, sorted, standing, startSort, stats } from "./sources";
+import { actSaid, agoSaid, columnsOf, counts, dollars, keptSort, lastCollected, lifeAct, foundSaid, nextSort, shown, sortOn, sorted, standing, startSort, stats } from "./sources";
 
 const row = (r: Partial<SourceRow>): SourceRow => ({
   id: 1,
@@ -22,6 +22,8 @@ const row = (r: Partial<SourceRow>): SourceRow => ({
   note: "",
   life: "",
   costly: false,
+  by: "",
+  newest: null,
   ...r,
 });
 
@@ -56,7 +58,7 @@ describe("Sources", () => {
     expect(ids(shown(rows, "suggested", ""))).toEqual([4]);
     expect(ids(shown(rows, "all", " FORUM "))).toEqual([2]);
     expect(ids(shown(rows, "failing", "blog"))).toEqual([3]);
-    const page = { spent: 0, budget: 0, on_course: 0, read: 3, healthy: 1, failing: 1, empty: 1, look: 2, suggested: 1, sources: rows };
+    const page = { spent: 0, budget: 0, on_course: 0, read: 3, healthy: 1, failing: 1, empty: 1, look: 2, suggested: 1, sources: rows, probation: 20 };
     expect(counts(page)).toEqual({ all: 4, suggested: 1, failing: 2 });
   });
 
@@ -72,6 +74,7 @@ describe("Sources", () => {
       look: 1,
       suggested: 0,
       sources: [row({}), row({ health: "bad" }), row({ state: "suggested" })],
+      probation: 20,
     };
     expect(stats(page)).toEqual([
       { label: "Cost this month", value: "$13.40", sub: "of $50 · about $46 by month's end" },
@@ -83,7 +86,7 @@ describe("Sources", () => {
   // Suggested lists what the app found and the paid sources it suggests
   // removing, which stay in All as well.
   test("lists the costly sources under Suggested", () => {
-    const rows = [row({ id: 1 }), row({ id: 2, costly: true, life: "Costs $3.20 this month, in no brief in 30 days" }), row({ id: 3, state: "suggested" })];
+    const rows = [row({ id: 1 }), row({ id: 2, costly: true, life: "Costs $3.20 this month, in none of the last 20 briefs" }), row({ id: 3, state: "suggested" })];
     expect(shown(rows, "suggested", "").map((r) => r.id)).toEqual([2, 3]);
     expect(shown(rows, "all", "").map((r) => r.id)).toEqual([1, 2, 3]);
   });
@@ -101,23 +104,26 @@ describe("Sources", () => {
     });
     expect(standing(row({ state: "retired", life: "Retired. In none of its 20 briefs on probation" })).words).toBe("Retired");
     expect(standing(row({ state: "paused", life: "Paused", health: "bad", says: "Failed 3 of last 10" }))).toEqual({ tone: "off", words: "Paused", title: "" });
-    expect(standing(row({ costly: true, says: "OK", life: "Costs $3.20 this month, in no brief in 30 days" }))).toEqual({
+    expect(standing(row({ costly: true, says: "OK", life: "Costs $3.20 this month, in none of the last 20 briefs" }))).toEqual({
       tone: "",
       words: "OK",
-      title: "Costs $3.20 this month, in no brief in 30 days",
+      title: "Costs $3.20 this month, in none of the last 20 briefs",
     });
   });
 
   // Each state offers the one act that moves it on, and Add and Bring
   // back say what they did in the row's place.
   test("offers the act that moves a source on", () => {
-    expect(lifeAct(row({ state: "suggested" }))?.label).toBe("Add");
-    expect(lifeAct(row({ state: "active" }))?.label).toBe("Pause");
-    expect(lifeAct(row({ state: "probation" }))?.label).toBe("Pause");
-    expect(lifeAct(row({ state: "paused" }))?.label).toBe("Resume");
-    expect(lifeAct(row({ state: "retired" }))?.label).toBe("Bring back");
-    expect(lifeAct(row({ state: "removed" }))).toBeNull();
-    expect(actSaid("accept")).toBe("Added, on probation for 20 briefs");
+    expect(lifeAct(row({ state: "suggested" }), false, 20)?.label).toBe("Add");
+    expect(lifeAct(row({ state: "active" }), false, 20)?.label).toBe("Pause");
+    expect(lifeAct(row({ state: "probation" }), false, 20)?.label).toBe("Pause");
+    expect(lifeAct(row({ state: "paused" }), false, 20)?.label).toBe("Resume");
+    expect(lifeAct(row({ state: "retired" }), false, 20)?.label).toBe("Bring back");
+    expect(lifeAct(row({ state: "removed" }), false, 20)).toBeNull();
+    expect(lifeAct(row({ state: "active", costly: true }), true, 20)).toBeNull();
+    expect(lifeAct(row({ state: "active", costly: true }), false, 20)?.label).toBe("Pause");
+    expect(actSaid("keep", 12)).toBe("Removed from Suggested for 12 briefs");
+    expect(actSaid("accept", 20)).toBe("Added, on probation for 20 briefs");
   });
 
   // A column head sorts as Finder's do: words from A, numbers and times
@@ -149,5 +155,51 @@ describe("Sources", () => {
     expect(keptSort(null)).toEqual(startSort);
     expect(keptSort("{\"key\":\"nope\",\"down\":true}")).toEqual(startSort);
     expect(keptSort("not json")).toEqual(startSort);
+  });
+
+  // Suggested shows who found a suggestion, why and the newest thing it
+  // said, as the canvas Tim picked on 12 December 2026 draws it. The
+  // other tabs keep how each source is read.
+  test("Suggested has its own columns, the others how a source is read", () => {
+    const keys = (t: Parameters<typeof columnsOf>[0]) => columnsOf(t).map((c) => c.key);
+    expect(keys("suggested")).toEqual(["name", "life", "newest"]);
+    expect(keys("all")).toEqual(["name", "kind", "health", "checked", "items", "in_briefs", "cost"]);
+    expect(keys("failing")).toEqual(keys("all"));
+    expect(columnsOf("suggested").map((c) => c.label)).toEqual(["Source", "Why it is suggested", "Latest post"]);
+  });
+
+  // Under a suggestion's name, its kind and who found it, and under its
+  // latest post how long ago.
+  test("says how a suggestion was found, and how long ago its post was", () => {
+    expect(foundSaid(row({ kind: "Feed", by: "Exa" }))).toBe("Feed, found by Exa");
+    expect(foundSaid(row({ kind: "GitHub", by: "GitHub" }))).toBe("GitHub, found among the team's repositories");
+    expect(foundSaid(row({ kind: "Feed", by: "Briefs" }))).toBe("Feed, found in your briefs");
+    expect(foundSaid(row({ kind: "X", by: "" }))).toBe("X");
+    const now = new Date(2026, 11, 12, 15, 0);
+    const at = (days: number) => new Date(now.getTime() - days * 24 * 3600 * 1000).toISOString();
+    expect(agoSaid(at(0), now)).toBe("today");
+    expect(agoSaid(at(1), now)).toBe("1 day ago");
+    expect(agoSaid(at(35), now)).toBe("35 days ago");
+  });
+
+  // Why sorts A first, Newest newest first, a row never
+  // read last, and ties keep their names in order.
+  test("sorts suggestions by why, and by their latest post", () => {
+    const rs = [
+      row({ id: 1, name: "relay", by: "GitHub", life: "Same owner", newest: { title: "v0.4.0", at: "2026-12-12T10:00:00Z" } }),
+      row({ id: 2, name: "blog", by: "Briefs", life: "Linked from 2 stories", newest: { title: "v2.3", at: "2026-12-10T10:00:00Z" } }),
+      row({ id: 3, name: "forum", by: "Exa", life: "Where a story started", newest: null }),
+      row({ id: 4, name: "another", by: "Briefs", life: "Linked from a story", newest: { title: "x", at: "2026-12-11T10:00:00Z" } }),
+    ];
+    const names = (key: Parameters<typeof nextSort>[1]) => sorted(rs, nextSort(startSort, key)).map((r) => r.name);
+    expect(names("life")).toEqual(["blog", "another", "relay", "forum"]);
+    expect(nextSort(startSort, "newest")).toEqual({ key: "newest", down: true });
+    expect(names("newest")).toEqual(["relay", "another", "blog", "forum"]);
+    expect(keptSort(JSON.stringify({ key: "newest", down: true }))).toEqual({ key: "newest", down: true });
+    // Chosen on Suggested, Newest sorts nothing on All, which has no
+    // such column: All shows its rows by name.
+    expect(sortOn(columnsOf("all"), { key: "newest", down: true })).toEqual(startSort);
+    expect(sortOn(columnsOf("suggested"), { key: "newest", down: true })).toEqual({ key: "newest", down: true });
+    expect(sortOn(columnsOf("all"), { key: "cost", down: true })).toEqual({ key: "cost", down: true });
   });
 });

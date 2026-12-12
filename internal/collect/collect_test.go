@@ -633,3 +633,77 @@ func TestTheLastCollectionIsKept(t *testing.T) {
 		t.Fatalf("the last collection is kept as %+v", last)
 	}
 }
+
+// Find sources and a collection running at once hold one month of a
+// paid API between them, Budgets, so the two never both spend its last.
+// The search for where a story started holds 60 cents of a dollar, and
+// while it holds them a collection's reader asks for 60 more: it is
+// told the month is spent, and the dollar is never passed.
+func TestFindingAndACollectionHoldOneMonth(t *testing.T) {
+	col, st, c, ids := paid(t, 1, 1)
+	col.Budgets = &Budgets{Store: st}
+	const each = 600_000
+	col.Kinds = Kinds{store.KindX: {Key: keys.X, Paid: store.PaidX, Reader: reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+		got := req.Budget.Hold(each)
+		if got < each {
+			req.Budget.Spend(got, 0)
+			return sources.Result{}, store.ErrOverBudget
+		}
+		req.Budget.Spend(got, got)
+		return sources.Result{}, nil
+	})}}
+	origins := Kinds{store.KindExa: {Key: keys.X, Paid: store.PaidX,
+		Origins: func(ctx context.Context, _ string, b sources.Budget, _ string, _, _ time.Time) ([]sources.Origin, error) {
+			held := b.Hold(each)
+			if _, err := col.Collect(ctx, nil); err != nil {
+				t.Error(err)
+			}
+			b.Spend(held, held)
+			return []sources.Origin{{Link: "https://example.org/a"}}, nil
+		}}}
+	got, cost, err := origins.Origins(context.Background(), keyring{keys.X: "t"}, col.Budgets, "words", start, start)
+	if err != nil || len(got) != 1 || cost != each {
+		t.Fatalf("origins %v, cost %d, error %v", got, cost, err)
+	}
+	var spent int64
+	st.Read(func(d *store.Data) { spent = d.SpentIn(store.PaidX, c.now()) })
+	if spent != each {
+		t.Errorf("spent %d, want the search's %d and nothing of the collection", spent, each)
+	}
+	if _, words, _ := source(st, ids[0]).HealthAt(c.now()); words != BudgetSpent {
+		t.Errorf("the source says %q, want the month spent", words)
+	}
+}
+
+// No kind with its key saved can tell where a story started: Find
+// sources leaves that way out and asks the others.
+func TestOriginsWithoutTheirKeyAskNobody(t *testing.T) {
+	st, _ := open(t)
+	asked := false
+	k := Kinds{store.KindExa: {Key: keys.Exa, Paid: store.PaidExa,
+		Origins: func(context.Context, string, sources.Budget, string, time.Time, time.Time) ([]sources.Origin, error) {
+			asked = true
+			return nil, nil
+		}}}
+	if _, _, err := k.Origins(context.Background(), keyring{}, &Budgets{Store: st}, "words", start, start); !errors.Is(err, ErrNoOrigins) || asked {
+		t.Errorf("error %v, asked %v: want ErrNoOrigins and nobody asked", err, asked)
+	}
+}
+
+// A reader that panics between holding and spending fails its source,
+// and what it held goes back to the month, since the app's one holder
+// lives as long as the app: the next collection has the whole dollar.
+func TestWhatAPanickingReaderHeldGoesBack(t *testing.T) {
+	col, st, _, _ := paid(t, 1, 1)
+	col.Budgets = &Budgets{Store: st}
+	col.Kinds = Kinds{store.KindX: {Key: keys.X, Paid: store.PaidX, Reader: reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+		req.Budget.Hold(600_000)
+		panic("a reader's fault")
+	})}}
+	if _, err := col.Collect(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := col.Budgets.of(store.PaidX).hold(store.Micros); got != store.Micros {
+		t.Errorf("the month holds %d, want the whole dollar back", got)
+	}
+}

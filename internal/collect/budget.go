@@ -6,9 +6,32 @@ import (
 	"ethertimes/internal/store"
 )
 
-// budget is one paid API's month, shared by every source of it in one
-// collection. What a reader holds is set aside here until it spends, so
-// two sources read at once never both spend the last of the month.
+// Budgets holds the month of every paid API for the whole app, made
+// once and handed to the collection and to Find sources, so two runs at
+// once never both spend the last of a month. The zero value with Store
+// set is ready.
+type Budgets struct {
+	Store *store.Store
+	mu    sync.Mutex
+	by    map[string]*budget
+}
+
+// of is the month of api, the same one every time.
+func (b *Budgets) of(api string) *budget {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.by == nil {
+		b.by = map[string]*budget{}
+	}
+	if b.by[api] == nil {
+		b.by[api] = &budget{store: b.Store, api: api}
+	}
+	return b.by[api]
+}
+
+// budget is one paid API's month, shared by every reader of it in the
+// app. What a reader holds is set aside here until it spends, so two
+// sources read at once never both spend the last of the month.
 type budget struct {
 	store *store.Store
 	api   string
@@ -57,10 +80,31 @@ type spending struct {
 	budget     *budget
 	mu         sync.Mutex
 	cost, once int64
+	// out is what it holds and has not spent yet.
+	out int64
 }
 
 // Hold sets aside up to most for one call.
-func (s *spending) Hold(most int64) int64 { return s.budget.hold(most) }
+func (s *spending) Hold(most int64) int64 {
+	got := s.budget.hold(most)
+	s.mu.Lock()
+	s.out += got
+	s.mu.Unlock()
+	return got
+}
+
+// release gives back what a reader held and never spent, as one that
+// panicked between its Hold and its Spend, since the app's one holder
+// lives as long as the app and would keep it from the month till then.
+func (s *spending) release() {
+	s.mu.Lock()
+	out := s.out
+	s.out = 0
+	s.mu.Unlock()
+	if out > 0 {
+		_ = s.budget.spend(out, 0, false)
+	}
+}
 
 // Spend counts what the call cost. When ethertimes.json cannot be
 // written, the month misses it, and the source's own cost still has it.
@@ -73,6 +117,7 @@ func (s *spending) count(held, spent int64, once bool) {
 	spent = min(max(spent, 0), held)
 	_ = s.budget.spend(held, spent, once)
 	s.mu.Lock()
+	s.out -= held
 	s.cost += spent
 	if once {
 		s.once += spent

@@ -71,16 +71,22 @@ export function standing(r: SourceRow): { tone: "" | "warn" | "err" | "off"; wor
 
 // The act a row offers on the source's life, in the words of its button:
 // Add takes a suggested source in, Pause and Resume stop and start one,
-// Bring back puts a retired one on probation.
-export type LifeAct = "accept" | "pause" | "resume" | "bring back";
-export function lifeAct(r: SourceRow): { act: LifeAct; label: string; title: string } | null {
+// Bring back puts a retired one on probation. Keep, the trash can on a
+// source the app suggests removing for its cost, has no button of its own.
+export type LifeAct = "accept" | "pause" | "resume" | "bring back" | "keep";
+export function lifeAct(r: SourceRow, suggesting: boolean, briefs: number): { act: LifeAct; label: string; title: string } | null {
+  // On Suggested, one the app suggests removing for its cost offers
+  // Remove in words instead, and its trash can removes the suggestion,
+  // Keep, as on every suggestion, as Tim asked on 12 December 2026. On
+  // the other tabs it is a source like any other.
+  if (r.costly && suggesting) return null;
   switch (r.state) {
     case "suggested":
-      return { act: "accept", label: "Add", title: "Read it from the next collection, on probation for 20 briefs" };
+      return { act: "accept", label: "Add", title: `Read it from the next collection, on probation for ${briefs} briefs` };
     case "paused":
       return { act: "resume", label: "Resume", title: "Read it again from the next collection" };
     case "retired":
-      return { act: "bring back", label: "Bring back", title: "Read it again, on probation for 20 briefs" };
+      return { act: "bring back", label: "Bring back", title: `Read it again, on probation for ${briefs} briefs` };
     case "active":
     case "probation":
       return { act: "pause", label: "Pause", title: "Leave it out of collections until you resume it" };
@@ -90,8 +96,14 @@ export function lifeAct(r: SourceRow): { act: LifeAct; label: string; title: str
 
 // What a row that left its tab by an act says in its place, the way a
 // removed row says Removed, with Undo.
-export function actSaid(act: LifeAct): string {
-  return { accept: "Added, on probation for 20 briefs", pause: "Paused", resume: "Resumed", "bring back": "Brought back, on probation for 20 briefs" }[act];
+export function actSaid(act: LifeAct, briefs: number): string {
+  return {
+    accept: `Added, on probation for ${briefs} briefs`,
+    pause: "Paused",
+    resume: "Resumed",
+    "bring back": `Brought back, on probation for ${briefs} briefs`,
+    keep: `Removed from Suggested for ${briefs} briefs`,
+  }[act];
 }
 
 // The columns Sources sorts by, as a column head clicked sorts in Finder:
@@ -99,7 +111,7 @@ export function actSaid(act: LifeAct): string {
 // times from the most, newest first, as Finder's Size and Date Modified
 // do. Rows the same in the column keep the order of their names, A first,
 // and then of when they were added, so the order never jumps about.
-export type SortKey = "name" | "kind" | "health" | "checked" | "items" | "in_briefs" | "cost";
+export type SortKey = "name" | "kind" | "health" | "checked" | "items" | "in_briefs" | "cost" | "life" | "newest";
 export type Sort = { key: SortKey; down: boolean };
 
 export const startSort: Sort = { key: "name", down: false };
@@ -107,7 +119,7 @@ export const startSort: Sort = { key: "name", down: false };
 // What a click on a column head makes of the sort there is.
 export function nextSort(now: Sort, key: SortKey): Sort {
   if (now.key === key) return { key, down: !now.down };
-  return { key, down: key !== "name" && key !== "kind" };
+  return { key, down: !["name", "kind", "life"].includes(key) };
 }
 
 // The sort read back as it was kept, the one to start with for anything
@@ -115,7 +127,7 @@ export function nextSort(now: Sort, key: SortKey): Sort {
 export function keptSort(text: string | null): Sort {
   try {
     const s = JSON.parse(text ?? "") as Sort;
-    if (["name", "kind", "health", "checked", "items", "in_briefs", "cost"].includes(s.key) && typeof s.down === "boolean") return s;
+    if (["name", "kind", "health", "checked", "items", "in_briefs", "cost", "life", "newest"].includes(s.key) && typeof s.down === "boolean") return s;
   } catch {
     // Nothing kept, or something else: the sort to start with.
   }
@@ -144,7 +156,61 @@ function compare(a: SourceRow, b: SourceRow, key: SortKey): number {
       return a.in_briefs - b.in_briefs;
     case "cost":
       return a.cost - b.cost;
+    case "life":
+      return names.compare(a.life, b.life);
+    case "newest":
+      return (a.newest ? Date.parse(a.newest.at) : 0) - (b.newest ? Date.parse(b.newest.at) : 0);
   }
+}
+
+// The columns of a tab. Suggested shows what judges a suggestion, as
+// Tim asked on 12 December 2026: the source with its kind and who found
+// it, why, said whole, and its latest post, and no cost, since nothing
+// suggested has been read yet. The others show how each source is read.
+export type Column = { key: SortKey; label: string; n?: boolean; title?: string };
+const costColumn: Column = { key: "cost", label: "Cost this month", n: true, title: "What its calls cost this month so far, counted at the API's price list" };
+export function columnsOf(tab: Tab): Column[] {
+  if (tab === "suggested") {
+    return [
+      { key: "name", label: "Source" },
+      { key: "life", label: "Why it is suggested", title: "Sort by why it is suggested" },
+      { key: "newest", label: "Latest post", title: "Sort by its latest post, the newest first" },
+    ];
+  }
+  return [
+    { key: "name", label: "Source" },
+    { key: "kind", label: "Kind" },
+    { key: "health", label: "Health" },
+    { key: "checked", label: "Last collected" },
+    { key: "items", label: "Items, 30 days", n: true },
+    { key: "in_briefs", label: "In briefs, 30 days", n: true },
+    costColumn,
+  ];
+}
+
+// How Find sources found a source, said under its name with its kind.
+const foundBy: Record<string, string> = {
+  Exa: "found by Exa",
+  GitHub: "found among the team's repositories",
+  Briefs: "found in your briefs",
+};
+export function foundSaid(r: SourceRow): string {
+  const by = foundBy[r.by];
+  return by ? `${r.kind}, ${by}` : r.kind;
+}
+
+// How long ago something was published, as Suggested says it under a
+// post: today, 1 day ago, 9 days ago.
+export function agoSaid(at: string, now: Date): string {
+  const days = Math.floor((now.getTime() - Date.parse(at)) / (24 * 3600 * 1000));
+  return days <= 0 ? "today" : days === 1 ? "1 day ago" : `${days} days ago`;
+}
+
+// The sort a tab shows: the one chosen when its column is on the tab,
+// and the name otherwise, so Newest chosen on Suggested sorts nothing on
+// All, which has no such column, and sorts again on going back.
+export function sortOn(columns: Column[], s: Sort): Sort {
+  return columns.some((c) => c.key === s.key) ? s : startSort;
 }
 
 // rows sorted by s, a new list.

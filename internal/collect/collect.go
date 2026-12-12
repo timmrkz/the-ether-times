@@ -65,16 +65,24 @@ type Kind struct {
 	// Suggest is how much a source of this kind must be pointed at
 	// before the app suggests it, see internal/discover: a link from a
 	// story in a brief counts 1, 2 for a story pulled in from Left out,
-	// a mention in the week 1, and a post of its own in a story in a
-	// brief all of it. 0 for a kind the app never suggests, a search.
+	// and a post of its own in a story in a brief all of it. 0 for a kind
+	// the app never suggests: a search, an account on X, which costs
+	// money to read and mostly retells what started elsewhere, and a
+	// Farcaster channel, whose links do not open a cast yet.
 	Suggest int
+	// Origins gives the pages published about some words between two
+	// times, outside the sites that retell news, earliest first, with the
+	// kind's Key and spending from its Paid month: where a story started.
+	// Nil for a kind that cannot tell, see Kinds.Origins.
+	Origins func(ctx context.Context, key string, budget sources.Budget, words string, from, to time.Time) ([]sources.Origin, error)
+	// Related gives the other sources of the people behind a source of
+	// this kind, read since a time, with the kind's Key: the same owner's
+	// repositories. Nil for a kind that cannot tell, see Kinds.Related.
+	Related func(ctx context.Context, key, address string, since time.Time) ([]string, error)
 	// Candidate is the source of this kind a link points into, the one
 	// the app suggests for it, "" for none. Nil for a kind whose
 	// Recognise says it.
 	Candidate func(link string) string
-	// Mentions is every source of this kind a post's text names, nil for
-	// a kind whose posts name none.
-	Mentions func(text string) []string
 }
 
 // Keys gives an API key, keys.Keys in the app.
@@ -89,6 +97,9 @@ type Collector struct {
 	// Kinds are the readers by kind of source. A source of a kind with
 	// no reader is left alone.
 	Kinds Kinds
+	// Budgets holds the months of the paid APIs, the app's one holder,
+	// see Budgets. A collection with none holds them alone.
+	Budgets *Budgets
 	// Parallel is how many sources are read at once, Parallel when 0.
 	Parallel int
 	// one keeps one collection at a time: a second waits for the first,
@@ -164,11 +175,9 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	w := &writer{c: c, brief: brief.ID, seen: seen, told: told, total: len(due)}
 	fl := newFollower(c, brief)
 	w.result.Brief, w.result.Sources = brief.ID, len(due)
-	budgets := map[string]*budget{}
-	for _, k := range c.Kinds {
-		if k.Paid != "" && budgets[k.Paid] == nil {
-			budgets[k.Paid] = &budget{store: c.Store, api: k.Paid}
-		}
+	budgets := c.Budgets
+	if budgets == nil {
+		budgets = &Budgets{Store: c.Store}
 	}
 
 	parallel := c.Parallel
@@ -227,7 +236,7 @@ type read struct {
 
 // read asks one source, behind a recover, so a reader's fault fails its
 // source and not the collection.
-func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, budgets map[string]*budget) (r read) {
+func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, budgets *Budgets) (r read) {
 	kind := c.Kinds[src.Kind]
 	start := c.Store.Now()
 	defer func() {
@@ -252,9 +261,10 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 		req.Key = key
 	}
 	var spent *spending
-	if b := budgets[kind.Paid]; b != nil {
-		spent = &spending{budget: b}
+	if kind.Paid != "" {
+		spent = &spending{budget: budgets.of(kind.Paid)}
 		req.Budget = spent
+		defer spent.release()
 	}
 	res, err := kind.Reader.Read(ctx, req)
 	if spent != nil {

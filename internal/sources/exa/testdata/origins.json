@@ -1,0 +1,8 @@
+{"requestId":"0c2b9e1d","resolvedSearchType":"neural","results":[
+{"id":"a","title":"Example Client v2.3 released","url":"https://blog.example-client.dev/posts/v2-3","publishedDate":"2026-12-07T09:00:00.000Z","author":"Example team"},
+{"id":"b","title":"Release v2.3.0","url":"https://github.com/example/client/releases/tag/v2.3.0","publishedDate":"2026-12-06T18:30:00.000Z"},
+{"id":"c","title":"Client ships v2.3","url":"https://www.theblock.co/post/381000/client-v2-3","publishedDate":"2026-12-06T12:00:00.000Z"},
+{"id":"d","title":"Before the window","url":"https://example.org/old","publishedDate":"2026-11-20T10:00:00.000Z"},
+{"id":"e","title":"Undated","url":"https://example.org/undated","publishedDate":null},
+{"id":"f","title":"Not a page","url":"javascript:alert(1)","publishedDate":"2026-12-07T10:00:00.000Z"}
+],"costDollars":{"total":0.007,"search":{"neural":0.007}}}

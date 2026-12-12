@@ -33,6 +33,9 @@ type SourcesPage struct {
 	Look      int         `json:"look"`
 	Suggested int         `json:"suggested"`
 	Sources   []SourceRow `json:"sources"`
+	// Probation is how many briefs a probation lasts, store.ProbationBriefs,
+	// which Sources says in its words, so the number has one home.
+	Probation int `json:"probation"`
 }
 
 // SourceRow is one source as its row shows it.
@@ -73,6 +76,11 @@ type SourceRow struct {
 	// Costly is a paid source the app suggests removing, see
 	// store.Data.Costly, which Sources lists under Suggested.
 	Costly bool `json:"costly"`
+	// By is the way Find sources found it, Briefs, Exa or GitHub, empty
+	// for one added by hand, and Newest its newest item when it was
+	// found, null when it was not read then, see store.Source.
+	By     string         `json:"by"`
+	Newest *istore.Newest `json:"newest"`
 }
 
 // counted is how far back Sources counts items and stories.
@@ -89,9 +97,13 @@ func (s *EtherTimes) Sources() (SourcesPage, error) {
 	if err != nil {
 		return SourcesPage{}, err
 	}
-	page := SourcesPage{Sources: []SourceRow{}}
+	proven, err := s.store.data.SourceCounts(istore.Proven(sent))
+	if err != nil {
+		return SourcesPage{}, err
+	}
+	page := SourcesPage{Sources: []SourceRow{}, Probation: istore.ProbationBriefs}
 	s.store.data.Read(func(d *istore.Data) {
-		costly := d.Costly(now, counts)
+		costly := d.Costly(now, proven, sent)
 		var once int64
 		for _, b := range d.Budgets(now) {
 			page.Spent += b.Spent
@@ -104,7 +116,7 @@ func (s *EtherTimes) Sources() (SourcesPage, error) {
 			r.Life = life(*src, sent)
 			if costly[src.ID] {
 				r.Costly = true
-				r.Life = fmt.Sprintf("Costs $%.2f this month, in no brief in %d days", float64(r.Cost)/1e6, counted/(24*time.Hour))
+				r.Life = costlyWhy(r.Cost)
 			}
 			page.Sources = append(page.Sources, r)
 		}
@@ -116,7 +128,8 @@ func (s *EtherTimes) Sources() (SourcesPage, error) {
 
 func (s *EtherTimes) row(src istore.Source, c istore.SourceCount, now time.Time) SourceRow {
 	r := SourceRow{ID: src.ID, Name: s.kinds.Title(src), Kind: s.kinds[src.Kind].Name, Address: src.Address,
-		State: string(src.State), Items: c.Items, InBriefs: c.InBriefs, Cost: -1, Note: src.Note, Page: s.kinds.Page(src)}
+		State: string(src.State), Items: c.Items, InBriefs: c.InBriefs, Cost: -1, Note: src.Note, Page: s.kinds.Page(src),
+		By: src.By, Newest: src.Newest}
 	r.Health, r.Says, r.Why = src.HealthAt(now)
 	r.Look = src.NeedsLook(now)
 	if !src.Checked.IsZero() {
@@ -173,10 +186,15 @@ func (s *EtherTimes) ResumeSource(id int64) error { return s.live(id, istore.Lif
 // BringBackSource puts a retired source on probation from now.
 func (s *EtherTimes) BringBackSource(id int64) error { return s.live(id, istore.LifeBringBack) }
 
+// KeepSource removes the app's suggestion to remove a source for its
+// cost, which is not made again for the briefs of a probation.
+func (s *EtherTimes) KeepSource(id int64) error { return s.live(id, istore.LifeKeep) }
+
 // live does the act on the source id's life, and logs it.
 func (s *EtherTimes) live(id int64, act istore.LifeAct) error {
 	var before, after istore.Source
 	now := s.store.data.Now()
+	asked := s.askedToRemove(id)
 	err := s.store.data.Update(func(d *istore.Data) (err error) {
 		before, after, err = d.Live(id, act, now)
 		return err
@@ -184,8 +202,36 @@ func (s *EtherTimes) live(id int64, act istore.LifeAct) error {
 	if err != nil {
 		return err
 	}
-	s.logSource(id, &before, &after)
+	s.logSource(id, &before, &after, asked)
 	return nil
+}
+
+// costlyWhy is why the app suggests removing a source that cost spent
+// this month, in millionths of a dollar, see store.Data.Costly.
+func costlyWhy(spent int64) string {
+	return fmt.Sprintf("Costs $%.2f this month, in none of the last %d briefs", float64(spent)/1e6, istore.ProbationBriefs)
+}
+
+// askedToRemove is why the app suggests removing the source id for its
+// cost, as Suggested says it, or "" when it does not, so the log tells
+// an act that answers the suggestion from one taken by hand.
+func (s *EtherTimes) askedToRemove(id int64) string {
+	now := s.store.data.Now()
+	sent, err := s.store.data.Sent()
+	if err != nil {
+		return ""
+	}
+	counts, err := s.store.data.SourceCounts(istore.Proven(sent))
+	if err != nil {
+		return ""
+	}
+	why := ""
+	s.store.data.Read(func(d *istore.Data) {
+		if src := d.Source(id); src != nil && d.Costly(now, counts, sent)[id] {
+			why = costlyWhy(src.SpentIn(now))
+		}
+	})
+	return why
 }
 
 // UndoSource takes back the last act on the source id's life, see
@@ -209,6 +255,22 @@ func (s *EtherTimes) OpenSource(id int64) error {
 	return s.openWeb(page)
 }
 
+// OpenNewest opens the newest item of a suggested source in the browser,
+// the post Suggested names, so Tim can read what it says before he adds
+// it. It goes through openWeb, which opens only https.
+func (s *EtherTimes) OpenNewest(id int64) error {
+	link := ""
+	s.store.data.Read(func(d *istore.Data) {
+		if src := d.Source(id); src != nil && src.Newest != nil {
+			link = src.Newest.URL
+		}
+	})
+	if link == "" {
+		return errors.New("the source has no newest post to open")
+	}
+	return s.openWeb(link)
+}
+
 // AddSource adds what Tim typed or pasted in Sources, see
 // collect.Kinds.Add, and logs it.
 func (s *EtherTimes) AddSource(text string) (SourceRow, error) {
@@ -217,7 +279,7 @@ func (s *EtherTimes) AddSource(text string) (SourceRow, error) {
 	if err != nil {
 		return SourceRow{}, err
 	}
-	s.logSource(src.ID, suggested, &src)
+	s.logSource(src.ID, suggested, &src, "")
 	return s.row(src, istore.SourceCount{}, now), nil
 }
 
@@ -225,6 +287,7 @@ func (s *EtherTimes) AddSource(text string) (SourceRow, error) {
 // it.
 func (s *EtherTimes) RemoveSource(id int64) error {
 	var before istore.Source
+	asked := s.askedToRemove(id)
 	err := s.store.data.Update(func(d *istore.Data) (err error) {
 		before, err = d.RemoveSource(id)
 		return err
@@ -232,7 +295,7 @@ func (s *EtherTimes) RemoveSource(id int64) error {
 	if err != nil {
 		return err
 	}
-	s.logSource(id, &before, nil)
+	s.logSource(id, &before, nil, asked)
 	return nil
 }
 
@@ -276,27 +339,34 @@ func (s *EtherTimes) SetReplies(id int64, on bool) error {
 	if err != nil {
 		return err
 	}
-	s.logSource(id, &before, &after)
+	s.logSource(id, &before, &after, "")
 	return nil
 }
 
 // logSource writes an act on a source in the decision log, what it was
 // before and after, see store.Source.Logged, and gives the line's number, 0
 // when it could not be written.
-func (s *EtherTimes) logSource(id int64, before, after *istore.Source) int64 {
+func (s *EtherTimes) logSource(id int64, before, after *istore.Source, asked string) int64 {
 	plain := func(src *istore.Source) json.RawMessage {
 		if src == nil {
 			return nil
 		}
 		return src.Logged()
 	}
-	// What the app proposed: why it suggested the source, which the
-	// user then added or removed.
+	// What the app proposed: why it suggested the source and how it was
+	// found, which the user then added or removed, so the share of each
+	// way of finding can be read from the log. asked is why it suggested
+	// removing a source for its cost, which the user then removed or kept.
+	type proposal struct {
+		Why string `json:"why"`
+		By  string `json:"by,omitempty"`
+	}
 	var proposed json.RawMessage
-	if before != nil && before.State == istore.Suggested && before.Why != "" {
-		proposed, _ = json.Marshal(struct {
-			Why string `json:"why"`
-		}{before.Why})
+	switch {
+	case before != nil && before.State == istore.Suggested && before.Why != "":
+		proposed, _ = json.Marshal(proposal{before.Why, before.By})
+	case asked != "":
+		proposed, _ = json.Marshal(proposal{asked, "Cost"})
 	}
 	d, err := s.store.data.Decisions().Append(istore.Decision{Act: istore.ActSource, Source: id, Proposed: proposed, Before: plain(before), After: plain(after)})
 	if err != nil {

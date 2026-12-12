@@ -1,0 +1,634 @@
+package discover
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"ethertimes/internal/collect"
+	ikeys "ethertimes/internal/keys"
+	"ethertimes/internal/sources"
+	"ethertimes/internal/store"
+)
+
+// keyring has the keys it was given.
+type keyring map[ikeys.Kind]string
+
+func (k keyring) Get(kind ikeys.Kind) (string, error) {
+	if v, ok := k[kind]; ok {
+		return v, nil
+	}
+	return "", ikeys.ErrNoKey
+}
+
+// exaStandIn is Exa as a run asks it where a story started: an answer
+// for each story's words, each search costing 0.7 cents, and the words
+// and windows it was asked.
+type exaStandIn struct {
+	mu      sync.Mutex
+	answers map[string][]sources.Origin
+	asked   []string
+	windows [][2]time.Time
+}
+
+func (e *exaStandIn) origins(ctx context.Context, key string, b sources.Budget, words string, from, to time.Time) ([]sources.Origin, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if key != "exa-secret" {
+		return nil, errors.New("no key")
+	}
+	held := b.Hold(7_000)
+	if held < 7_000 {
+		b.Spend(held, 0)
+		return nil, store.ErrOverBudget
+	}
+	b.Spend(held, held)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.asked = append(e.asked, words)
+	e.windows = append(e.windows, [2]time.Time{from, to})
+	return e.answers[words], nil
+}
+
+// started is the fixture with headlines on the stories of the brief that
+// went out, a finder that asks e where they started, and a month of Exa
+// of budget dollars.
+func started(t *testing.T, e *exaStandIn, budget string) (*Finder, *store.Store, string) {
+	t.Helper()
+	srv, _ := site(t)
+	st, _ := fixture(t, srv.URL)
+	briefs, err := st.Briefs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = st.UpdateBrief(briefs[0], func(b *store.Brief) error {
+		b.Stories[0].Headline = "Blob streaming"
+		b.Stories[1].Headline = "New client"
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Update(func(d *store.Data) error { return d.SetSetting(store.ExaBudget, []byte(budget), now) }); err != nil {
+		t.Fatal(err)
+	}
+	table := collect.Readers(srv.Client())
+	exa := table[store.KindExa]
+	exa.Origins = e.origins
+	table[store.KindExa] = exa
+	f := &Finder{Store: st, Kinds: table, Client: srv.Client(), Keys: keyring{ikeys.Exa: "exa-secret"}, Budgets: &collect.Budgets{Store: st}}
+	// The sites like those read were asked this month, so these tests
+	// see the stories alone. The wider search has a test of its own.
+	err = st.Update(func(d *store.Data) error {
+		var have []store.Source
+		for _, s := range d.Sources {
+			have = append(have, *s)
+		}
+		if d.Looked == nil {
+			d.Looked = map[string]time.Time{}
+		}
+		for _, a := range f.likeAsk(have, nil, now, len(have)) {
+			d.Looked[originKey(a.story)] = now
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f, st, srv.URL
+}
+
+// A run that has room left after the stories asks Exa for sites like
+// the free sources the app reads, one search each, and suggests up to
+// MaxLike sites of each answer that the app does not read, said as like
+// the source. A source asked takes its turn again a month later, and an
+// X account, a paid kind, is never asked about.
+func TestTheRoomLeftGoesToSitesLikeThoseRead(t *testing.T) {
+	t.Parallel()
+	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	f, st, blog := started(t, e, "40")
+	// The stories are asked first, and answer nothing.
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	// The sites like those read are due again.
+	if err := st.Update(func(d *store.Data) error {
+		for k := range d.Looked {
+			if strings.HasPrefix(k, originKey("like ")) {
+				delete(d.Looked, k)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	like := "Ethereum sources that publish first-hand news, like https://ethresear.ch"
+	e.answers[like] = []sources.Origin{
+		{Link: blog + "/posts/one", At: now.Add(-2 * 24 * time.Hour)},
+		{Link: blog + "/posts/two", At: now.Add(-24 * time.Hour)},
+		{Link: "https://github.com/like/repo/releases/tag/v1", At: now.Add(-24 * time.Hour)},
+	}
+	e.asked = nil
+	res, err := f.Find(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(e.asked, like) || slices.ContainsFunc(e.asked, func(w string) bool { return strings.Contains(w, "x.com") }) {
+		t.Errorf("asked %q, want the forum's like and no X account's", e.asked)
+	}
+	got := suggested(st)
+	s, ok := got["github https://github.com/like/repo"]
+	if !ok || s.Why != "Like ethresear.ch, which you read" || s.By != ByExa {
+		t.Errorf("suggested %v, want the repository like the forum", keys(got))
+	}
+	if res.End == nil || res.End.Nothing {
+		t.Errorf("the run ended %+v, want it had something to ask", res.End)
+	}
+	// Asked once a month: the next run asks nothing again.
+	e.asked = nil
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.asked) != 0 {
+		t.Errorf("the next run asked %q again", e.asked)
+	}
+}
+
+// Each story of a brief that went out is asked where it started, from
+// three days before its first item to a day after. The earliest page's
+// site is asked what it is and suggested as found by Exa, ahead of the
+// briefs' own links to it, and a repository is suggested as it is. A
+// story that started at a source the app reads suggests nothing. What
+// the searches cost is kept with how the run ended.
+func TestWhereAStoryStartedIsSuggested(t *testing.T) {
+	t.Parallel()
+	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	f, st, blog := started(t, e, "40")
+	e.answers["Blob streaming"] = []sources.Origin{
+		{Link: blog + "/posts/started-here", At: now.Add(-3 * 24 * time.Hour)},
+		{Link: "https://later.example.org/retold", At: now.Add(-2 * 24 * time.Hour)},
+	}
+	e.answers["New client"] = []sources.Origin{{Link: "https://github.com/origin/client/releases/tag/v1.0.0", At: now.Add(-2 * 24 * time.Hour)}}
+	var told []Progress
+	res, err := f.Find(context.Background(), func(p Progress) { told = append(told, p) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(e.asked, "|") != "Blob streaming|New client" {
+		t.Errorf("asked %q, want each story of the brief in its order", e.asked)
+	}
+	first := now.Add(-24 * time.Hour)
+	if w := e.windows[0]; !w[0].Equal(first.Add(-3*24*time.Hour)) || !w[1].Equal(first.Add(24*time.Hour)) {
+		t.Errorf("window %v, want three days before the first item to a day after", w)
+	}
+	got := suggested(st)
+	for key, why := range map[string]string{
+		"feed " + strings.ToLower(blog) + "/feed.xml": "“Blob streaming” started here, in the brief of 9 December",
+		"github https://github.com/origin/client":     "“New client” started here, in the brief of 9 December",
+	} {
+		s, ok := got[key]
+		if !ok {
+			t.Errorf("%s was not suggested, got %v", key, keys(got))
+			continue
+		}
+		if s.By != ByExa || s.Why != why {
+			t.Errorf("%s: found by %q, why %q", key, s.By, s.Why)
+		}
+	}
+	if s := got["github https://github.com/newclient/node"]; s.By != ByBriefs {
+		t.Errorf("the briefs' repository is found by %q", s.By)
+	}
+	if res.Searched != 2 || res.Spent != 14_000 {
+		t.Errorf("result %+v, want two searches of 0.7 cents", res)
+	}
+	var end *store.FindEnd
+	var spent int64
+	st.Read(func(d *store.Data) { end, spent = d.Found, d.SpentIn(store.PaidExa, now) })
+	if end == nil || end.Spent != 14_000 || spent != 14_000 {
+		t.Errorf("the run ended %+v with the month at %d, want 14000 kept in both", end, spent)
+	}
+	// Each step it went through is timed and kept, for the next run's
+	// rule. The test's clock stands still, so each took nothing.
+	if _, exa := end.Took[string(StepExa)]; !exa {
+		t.Errorf("the run kept the times %v, want the searches among them", end.Took)
+	}
+	if told[0] != (Progress{Step: StepExa, Done: 0, Total: 2}) {
+		t.Errorf("told %v, want the searches first", told)
+	}
+	// A story is asked once: the next run searches nothing.
+	again, err := f.Find(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(e.asked) != 2 || again.Spent != 0 {
+		t.Errorf("the second run asked %q and spent %d", e.asked[2:], again.Spent)
+	}
+	// It had nothing new to ask, and says so rather than only none found.
+	if again.End == nil || !again.End.Nothing || end.Nothing {
+		t.Errorf("the second run ended %+v, the first %+v, want only the second with nothing to ask", again.End, end)
+	}
+}
+
+// A month of Exa with no room left, or no key saved, asks no search:
+// the briefs' links are still followed, and nothing is noted as asked,
+// so the stories are asked once there is room.
+func TestNoRoomOrNoKeyAsksNoSearch(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name    string
+		budget  string
+		keys    keyring
+		unasked string
+	}{{"no room", "0", keyring{ikeys.Exa: "exa-secret"}, store.SearchSpent}, {"no key", "40", keyring{}, store.NoSearchKey}} {
+		e := &exaStandIn{}
+		f, st, _ := started(t, e, c.budget)
+		f.Keys = c.keys
+		res, err := f.Find(context.Background(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var looked int
+		st.Read(func(d *store.Data) {
+			for k := range d.Looked {
+				if strings.HasPrefix(k, "origin ") && !strings.HasPrefix(k, originKey("like ")) {
+					looked++
+				}
+			}
+		})
+		if len(e.asked) != 0 || res.Searched != 0 || res.Spent != 0 || looked != 0 || len(res.Suggested) != 2 {
+			t.Errorf("%s: asked %q, %+v, %d stories noted: want no search and the briefs' two", c.name, e.asked, res, looked)
+		}
+		// The run says why, beside Find sources.
+		var end *store.FindEnd
+		st.Read(func(d *store.Data) { end = d.Found })
+		if end == nil || end.Unasked != c.unasked {
+			t.Errorf("%s: the run ended %+v, want it to say %q", c.name, end, c.unasked)
+		}
+	}
+}
+
+// Stopped while it searched, a run keeps what it found and notes only
+// the stories it asked, so Continue asks the rest.
+func TestAStopWhileSearchingAsksTheRestNextTime(t *testing.T) {
+	t.Parallel()
+	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	f, _, _ := started(t, e, "40")
+	ctx, stop := context.WithCancel(context.Background())
+	_, err := f.Find(ctx, func(p Progress) {
+		if p.Step == StepExa && p.Done == 1 {
+			stop()
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(e.asked) != 1 {
+		t.Fatalf("asked %q before the stop, want one", e.asked)
+	}
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(e.asked, "|") != "Blob streaming|New client" {
+		t.Errorf("asked %q, want the second story asked by the next run", e.asked)
+	}
+}
+
+// What a story is asked about: the wording that went out, then its
+// headline, then its first item's title.
+func TestAStoryIsAskedAboutInTheWordsThatWentOut(t *testing.T) {
+	first := store.Item{ID: "i", Title: "Client v2.3 released"}
+	st := &store.Story{}
+	if got := wordsOf(st, first); got != "Client v2.3 released" {
+		t.Errorf("words %q", got)
+	}
+	st.Headline = "Client v2.3"
+	if got := wordsOf(st, first); got != "Client v2.3" {
+		t.Errorf("words %q", got)
+	}
+	st.Drafts = []store.Draft{{Headline: "Client ships", Blurb: "What changes for node operators."}}
+	if got := wordsOf(st, first); got != "Client ships. What changes for node operators." {
+		t.Errorf("words %q, want the chosen draft's headline and blurb", got)
+	}
+}
+
+// items is a reader that gives what each address has, nothing for the
+// rest, and how often it was asked.
+type items struct {
+	mu    sync.Mutex
+	has   map[string][]store.Item
+	asked []string
+}
+
+func (r *items) Read(_ context.Context, req sources.Request) (sources.Result, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.asked = append(r.asked, req.Source.Address)
+	return sources.Result{Items: r.has[req.Source.Address]}, nil
+}
+
+// related is the fixture with the key of GitHub saved, the repositories
+// of the same owner as those read given by owner, and the repositories
+// read by r.
+func related(t *testing.T, r *items, owners map[string][]string) (*Finder, *store.Store) {
+	t.Helper()
+	srv, _ := site(t)
+	st, _ := fixture(t, srv.URL)
+	table := collect.Readers(srv.Client())
+	gh := table[store.KindGitHub]
+	gh.Reader = r
+	gh.Related = func(_ context.Context, key, address string, since time.Time) ([]string, error) {
+		if key != "gh-secret" || !since.Equal(now.Add(-Pushed)) {
+			return nil, errors.New("asked without the key or for another month")
+		}
+		return owners[address], nil
+	}
+	table[store.KindGitHub] = gh
+	return &Finder{Store: st, Kinds: table, Reading: table, Client: srv.Client(), Keys: keyring{ikeys.GitHub: "gh-secret"}, Budgets: &collect.Budgets{Store: st}}, st
+}
+
+// The same owner's repositories, pushed in the last month, are found by
+// GitHub, read once from 90 days back, and suggested only when they gave
+// an item, with their newest. A repository removed by hand is not asked
+// for its owner's.
+func TestTheSameOwnersRepositoriesAreFoundAndReadOnce(t *testing.T) {
+	t.Parallel()
+	r := &items{has: map[string][]store.Item{
+		"https://github.com/ethereum/execution-specs": {
+			{ID: "a", Title: "ethereum/execution-specs: v1.1.0", At: now.Add(-40 * 24 * time.Hour)},
+			{ID: "b", Title: "ethereum/execution-specs: v1.2.0", At: now.Add(-2 * 24 * time.Hour)},
+		},
+		"https://github.com/newclient/node": {{ID: "c", Title: "newclient/node: v0.9", At: now.Add(-24 * time.Hour)}},
+	}}
+	f, st := related(t, r, map[string][]string{
+		"https://github.com/ethereum/EIPs/pulls": {"https://github.com/ethereum/execution-specs", "https://github.com/ethereum/quiet-repo"},
+		"https://github.com/dismissed/repo":      {"https://github.com/dismissed/other"},
+	})
+	var told []Progress
+	if _, err := f.Find(context.Background(), func(p Progress) { told = append(told, p) }); err != nil {
+		t.Fatal(err)
+	}
+	got := suggested(st)
+	specs, ok := got["github https://github.com/ethereum/execution-specs"]
+	if !ok || specs.By != ByGitHub || specs.Why != "Same team as ethereum/EIPs merged, which you read" {
+		t.Fatalf("the owner's repository is %+v, suggested %v", specs, keys(got))
+	}
+	if specs.Newest == nil || specs.Newest.Title != "ethereum/execution-specs: v1.2.0" {
+		t.Errorf("its newest is %+v, want the newest release", specs.Newest)
+	}
+	for _, gone := range []string{"github https://github.com/ethereum/quiet-repo", "github https://github.com/dismissed/other"} {
+		if _, ok := got[gone]; ok {
+			t.Errorf("%s was suggested", gone)
+		}
+	}
+	if node := got["github https://github.com/newclient/node"]; node.Newest == nil || node.By != ByBriefs {
+		t.Errorf("the briefs' repository is %+v, want it read and found by the briefs", node)
+	}
+	if !slices.Contains(told, Progress{Step: StepGitHub, Done: 0, Total: 1}) {
+		t.Errorf("told %v, want the one repository read asked for its owner's", told)
+	}
+	// Asked once a month: the next run asks GitHub nothing.
+	before := len(r.asked)
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.asked) != before {
+		t.Errorf("the next run read %q again", r.asked[before:])
+	}
+}
+
+// Stopped while it reads what it found, a run keeps what it read and
+// takes back what it noted of the rest, so the next run finds and reads
+// it again rather than a month later.
+func TestAStopWhileReadingFindsTheRestNextTime(t *testing.T) {
+	t.Parallel()
+	r := &items{has: map[string][]store.Item{
+		"https://github.com/ethereum/execution-specs": {{ID: "a", Title: "v1", At: now.Add(-time.Hour)}},
+		"https://github.com/newclient/node":           {{ID: "c", Title: "v0.9", At: now.Add(-time.Hour)}},
+	}}
+	f, st := related(t, r, map[string][]string{"https://github.com/ethereum/EIPs/pulls": {"https://github.com/ethereum/execution-specs"}})
+	ctx, stop := context.WithCancel(context.Background())
+	if _, err := f.Find(ctx, func(p Progress) {
+		if p.Step == StepRead && p.Done == 1 {
+			stop()
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	first := len(suggested(st))
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	got := suggested(st)
+	for _, want := range []string{"feed", "github https://github.com/ethereum/execution-specs", "github https://github.com/newclient/node"} {
+		if !slices.ContainsFunc(keys(got), func(k string) bool { return strings.HasPrefix(k, want) }) {
+			t.Errorf("%s was not suggested after Continue, got %v", want, keys(got))
+		}
+	}
+	if first >= len(got) {
+		t.Errorf("the stopped run suggested %d, the next %d more", first, len(got)-first)
+	}
+	var end *store.FindEnd
+	st.Read(func(d *store.Data) { end = d.Found })
+	if end == nil || end.Stopped {
+		t.Errorf("the run ended %+v, want it ended whole", end)
+	}
+}
+
+// seen is a client's way out that keeps every host asked and reaches
+// nothing.
+type seen struct {
+	mu    sync.Mutex
+	hosts []string
+}
+
+func (s *seen) RoundTrip(r *http.Request) (*http.Response, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.hosts = append(s.hosts, r.URL.Host)
+	return nil, errors.New("reaches nothing")
+}
+
+// A source found is read before the user adds it, from an address in
+// other people's posts, so it is read through the finder's own client,
+// which reaches only the internet, never through the app's readers.
+func TestWhatIsFoundIsReadThroughTheFindersClient(t *testing.T) {
+	t.Parallel()
+	srv, _ := site(t)
+	st, _ := fixture(t, srv.URL)
+	// Neither way out reaches anything: the app's readers, which ask
+	// GitHub for the same owner's repositories, and the finder's own.
+	app, out := &seen{}, &seen{}
+	f := &Finder{Store: st, Kinds: collect.Readers(&http.Client{Transport: app}), Client: &http.Client{Transport: out}, Keys: keyring{ikeys.GitHub: "gh-secret"}}
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(out.hosts, "api.github.com") {
+		t.Errorf("the finder's client asked %v, want the found repository read through it", out.hosts)
+	}
+	if len(app.hosts) != 1 {
+		t.Errorf("the app's readers asked %v, want only the one list of the owner's repositories", app.hosts)
+	}
+	if got := suggested(st); len(got) != 0 {
+		t.Errorf("suggested %v, want nothing, since nothing could be read", keys(got))
+	}
+}
+
+// A site only Exa named that a run did not get to ask, stopped before
+// it, takes back the story it was found for: the next run asks Exa
+// again and suggests the site, rather than losing what Exa was paid
+// for.
+func TestAStopBeforeExasSiteIsAskedAsksTheStoryAgain(t *testing.T) {
+	t.Parallel()
+	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	f, st, _ := started(t, e, "40")
+	other, _ := site(t)
+	e.answers["Blob streaming"] = []sources.Origin{{Link: other.URL + "/posts/started-here", At: now.Add(-3 * 24 * time.Hour)}}
+	ctx, stop := context.WithCancel(context.Background())
+	if _, err := f.Find(ctx, func(p Progress) {
+		if p.Step == StepSites && p.Done == 0 {
+			stop()
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(strings.Join(e.asked, "|"), "Blob streaming"); n != 2 {
+		t.Errorf("asked %q, want the story asked again after the stop", e.asked)
+	}
+	s, ok := suggested(st)["feed "+strings.ToLower(other.URL)+"/feed.xml"]
+	if !ok || s.By != ByExa {
+		t.Errorf("the site Exa named is %+v, suggested %v", s, keys(suggested(st)))
+	}
+}
+
+// What a run notes that no longer counts goes when a run writes: a
+// story asked where it started once its brief is past the month the
+// briefs are read for, and a source asked for its related once a month
+// has passed. A site asked stays, as before.
+func TestWhatNoLongerCountsIsForgotten(t *testing.T) {
+	looked := map[string]time.Time{
+		"origin old":    now.Add(-Accepted - time.Hour),
+		"origin new":    now.Add(-time.Hour),
+		"related old":   now.Add(-Asked),
+		"related new":   now.Add(-time.Hour),
+		"feed site.org": now.Add(-Accepted - time.Hour),
+	}
+	forget(looked, now)
+	var left []string
+	for k := range looked {
+		left = append(left, k)
+	}
+	slices.Sort(left)
+	if strings.Join(left, "|") != "feed site.org|origin new|related new" {
+		t.Errorf("left %v", left)
+	}
+}
+
+// What Exa found was paid for, so no cap of a run cuts it: every site it
+// named is asked, past MaxProbes, and every source it found is read and
+// suggested, past MaxRead and MaxNew, however little it is pointed at.
+// The next run then has nothing to ask Exa again.
+func TestWhatExaFoundIsNeverCutByTheCapsOfARun(t *testing.T) {
+	t.Parallel()
+	var sites []Site
+	for i := range MaxProbes + 3 {
+		sites = append(sites, Site{Site: fmt.Sprintf("site%d.example.org", i), Weight: 99})
+	}
+	for i := range 3 {
+		sites = append(sites, Site{Site: fmt.Sprintf("exa%d.example.org", i), Weight: 99, By: ByExa})
+	}
+	table := collect.Readers(nil)
+	due := kinds{table}.due(sites, nil, now)
+	exa := 0
+	for _, s := range due {
+		if s.By == ByExa {
+			exa++
+		}
+	}
+	if len(due) != MaxProbes+3 || exa != 3 {
+		t.Errorf("asked %d sites, %d of them Exa's, want MaxProbes and all 3 of Exa's", len(due), exa)
+	}
+
+	r := &items{has: map[string][]store.Item{}}
+	f, _ := related(t, r, nil)
+	var found []Candidate
+	for i := range MaxRead + 5 {
+		address := fmt.Sprintf("https://github.com/briefs/r%d", i)
+		r.has[address] = []store.Item{{ID: "a", Title: "v1", At: now.Add(-time.Hour)}}
+		found = append(found, Candidate{Source: store.Source{Kind: store.KindGitHub, Address: address}, Weight: 9})
+	}
+	for i := range 3 {
+		address := fmt.Sprintf("https://github.com/exa/r%d", i)
+		r.has[address] = []store.Item{{ID: "a", Title: "v1", At: now.Add(-time.Hour)}}
+		found = append(found, Candidate{Source: store.Source{Kind: store.KindGitHub, Address: address, By: ByExa}, Weight: 1, noted: []string{"origin " + address}})
+	}
+	probed := map[string]time.Time{}
+	for _, c := range found {
+		for _, n := range c.noted {
+			probed[n] = now
+		}
+	}
+	keep, _ := f.readFound(context.Background(), found, probed, nil)
+	paid := 0
+	for _, s := range keep {
+		if s.By == ByExa {
+			paid++
+		}
+	}
+	if paid != 3 || len(keep) != MaxNew+3 {
+		t.Errorf("suggested %d, %d of them Exa's, want MaxNew and all 3 of Exa's", len(keep), paid)
+	}
+	if len(probed) != 3 {
+		t.Errorf("%d of Exa's stories are left to ask again, want none", 3-len(probed))
+	}
+}
+
+// Of a brief that did not go out, like Today's, every story in the brief
+// or in Undecided is asked where it started, the brief's first, so each
+// collection brings stories to ask. A story rejected, left out by the
+// votes or a repeat with nothing new is not asked, nor one asked before.
+// Of a brief that went out, only the stories it ran.
+func TestTodaysStoriesAreAskedTooButNotThoseRejected(t *testing.T) {
+	at := now.Add(-time.Hour)
+	day := func(id string, link string, ss ...store.Story) store.Brief {
+		b := store.Brief{ID: id, Link: link, Window: store.Window{From: at.Add(-24 * time.Hour), To: at}}
+		for _, s := range ss {
+			b.Items = append(b.Items, store.Item{ID: s.ID, Title: s.ID, At: at})
+			s.Items = []string{s.ID}
+			b.Stories = append(b.Stories, s)
+		}
+		return b
+	}
+	sent := day("2026-12-10", "https://example.org/brief", store.Story{ID: "ran"}, store.Story{ID: "not run"})
+	sent.Order = []string{"ran"}
+	today := day("2026-12-11", "",
+		store.Story{ID: "open", Default: store.DefaultOpen},
+		store.Story{ID: "picked", Default: store.DefaultPicked},
+		store.Story{ID: "rejected", Default: store.DefaultPicked, State: store.StateReject},
+		store.Story{ID: "left out", Default: store.DefaultLeftOut},
+		store.Story{ID: "asked", Default: store.DefaultOpen})
+	today.Order = []string{"picked"}
+	looked := map[string]time.Time{originKey("asked"): now}
+	var got []string
+	for _, a := range toAsk([]store.Brief{sent, today}, looked, now) {
+		got = append(got, a.words)
+		if a.out != (a.brief == sent.ID) {
+			t.Errorf("%s is said as out %v", a.words, a.out)
+		}
+	}
+	if want := []string{"picked", "open", "ran"}; !slices.Equal(got, want) {
+		t.Errorf("asked %q, want %q", got, want)
+	}
+	if why := startedAt(today.ID, "Blob streaming", false); why != "“Blob streaming” started here, in the stories of 11 December" {
+		t.Errorf("why %q", why)
+	}
+}

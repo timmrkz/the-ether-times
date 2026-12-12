@@ -59,7 +59,7 @@ The query of the page tells the fake Go side what to pretend,
 | `?unbuilt` | a build to update to that is still being made |
 | `?listfails` | the list of builds cannot be read |
 | `?updatesoff` | updating turned off |
-| `?nosources` | no sources added yet. Otherwise Sources lists the mockup's eleven, the costliest X account suggested for removal, two suggested sources, one on probation, one retired and one paused, and Collect reads one every quarter of a second, then judges four stories and runs eight simulations |
+| `?nosources` | no sources added yet. Otherwise Sources lists the mockup's eleven, the costliest X account suggested for removal, two suggested sources, one found in the briefs and one on GitHub, one on probation, one retired and one paused, and Collect reads one every quarter of a second, then judges four stories and runs eight simulations, and Find sources asks Exa where six stories started, GitHub for three owners, and four sites, reads five found and suggests two |
 | `?nostories` | no brief yet on Today. Otherwise Today has eleven stories: six in the brief, each with four drafts, two undecided and three left out, and every act undoes from a stack |
 | `?failing` | a link of the brief's first story answers 404, so Preview and Publish name a failing check |
 | `?manyfailing` | the brief is too long, in stories and in seconds, every story has links that do not answer and every other one no wording, the first with a long headline, as the Go side words them, so the box Publish asks in has to keep its lines short and its buttons in the window |
@@ -131,6 +131,14 @@ are not.
   follows the work. A bounce past it read as going backwards.
   Changing straight over looked like a stutter to the user. See
   `leaving` in `lib/rule.ts`.
+- A run of several steps fills its rule once, from the start of the
+  run to its end, and its line says which step it is on, Asking GitHub,
+  step 2 of 4. Each step takes the share of the time it took the last
+  run, kept with how that run ended, `store.Took`, and an equal share
+  before any run was timed. A rule that filled again for each step told
+  the user how far one step was and never how long the whole run would
+  take, and equal shares raced through reading and crawled through
+  judging. See `wholeRun` in `lib/rule.ts`.
 - An element taken off the page in the middle of a CSS transition gets
   `transitioncancel` after its component is gone. A handler that then reads the component's `$derived` state
   warns `derived_inert`. A handler reads plain copies of what it needs,
