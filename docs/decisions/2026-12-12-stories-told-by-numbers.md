@@ -159,6 +159,12 @@ Dropped: 2's item a day, 3's file of history, 4's run and backlog file,
 
 ## The decision
 
+This was the first decision, of eight series chosen by hand. The user
+found it too static the same evening, and the dashboards are now walked,
+see [Later: the dashboards walked](#later-the-dashboards-walked). What
+that changed is said there. What it did not change, the rules, the
+judge's question, the carry and the quiet kind, holds as written here.
+
 ```
 internal/stories               judges a data story like any story, reading its series
         |
@@ -242,3 +248,182 @@ internal/store                 KindData, Item.Series
   would see a dozen data stories a brief and the user would reject them
   by hand. The decision log shows it, as the share of data stories
   rejected.
+
+## Later: the dashboards walked
+
+12 December 2026, the same evening, before the first decision was
+merged.
+
+### The problem
+
+The user, on the eight series: "they have a lot of different stories to
+tell. But now the pull request just selected 8 specific queries in a
+way, and that is actually just one story each. And all it changes is
+maybe the number associated to it ... Why is it so static and limited
+now?" Then: "let's make it so that every day another aspect of the
+network can be discovered. And we are not limited to just like a
+specific API endpoint ... we want to build something that kind of grows
+and learns." And on a draft that read the top lists of each site every
+day: "there are potentially dozens or hundreds of shards on a website
+... If it were a forest, then we would just go into some parts of the
+forest today, and then the next day we would go into a different part of
+the forest ... if the readers and scrapers can't see that or find them,
+then I need that feedback too ... if we are just focusing on some top
+list and we go for the, in quotes, like strongest contenders, then we
+are probably just focusing on the same thing every day ... we don't,
+again, have to do everything at once ... And it can be randomized." He
+chose "Build it as the doc says" on the design doc's card.
+
+Read from the APIs, from a cloud session on 12 December 2026:
+
+- Each site has an index of its own parts. DefiLlama's fees and volume
+  overviews of Ethereum, 1.6 MB and 0.4 MB, list every protocol with its
+  slug, its category and its totals over 7 and 30 days and the spans
+  before them. One protocol's history is `/summary/fees/{slug}`, about
+  50 KB. Its list of every protocol, 9.9 MB, is over what a source may
+  answer.
+- growthepie's `master.json`, 156 KB, names every chain it follows, each
+  fundamental with the chains that show it and its page, and its metrics
+  of data availability and of apps.
+- ETHBEAT's `/v1/projects`, 376 KB, lists every layer 2 and 3 with what
+  it secures now and its change in 7 days. One project's history is
+  `/v1/tvs/{id}` and `/v1/activity/{id}`. Its `/openapi` lists every
+  part of its API with a summary.
+- ethbeat.org and www.growthepie.com cannot be reached from a cloud
+  session, so no page of ETHBEAT's could be checked.
+
+### Five simulations
+
+#### 1. A map and a walk
+
+A source is a site. The reader keeps a map of the site's places, one
+chart or one list each, read from the site's own index, and each
+collection visits a few of them, one by pure chance and the rest drawn
+from those not visited lately. What it cannot read, it says on the map.
+
+- Layers: unchanged. A new home for state, the map, with the
+  collection as its one writer.
+- Names that cross: `store.Map`, `sources.Request.Map` and `Result.Map`.
+- Next changes: a new kind of place is a line in the data package, a
+  new site a table of kinds and an index parser.
+- Cost: a file per site, and a remap every 20 briefs.
+
+#### 2. Every place a source
+
+Every chart becomes a source of its own, added by the index, and the
+collection's own due rule spreads them over the days.
+
+- Layers: unchanged.
+- Names that cross: none new.
+- Next changes: Sources lists 1,000 rows of numbers, and every rule of a
+  source's life, probation, Empty and Costly, has to learn to leave
+  them alone.
+- Cost: Sources would stop being a page the user can read. Dropped.
+
+#### 3. The top lists every day
+
+Read each site's ranked lists every collection and report what moved
+among the leaders.
+
+- Layers: unchanged, no state.
+- Names that cross: a board type.
+- Next changes: none.
+- Cost: the same leaders every day, megabytes read each time, and the
+  parts of a site with no list never seen. It is what the user
+  rejected. Its rules over a list stay, as one kind of place among the
+  others.
+
+#### 4. The model picks
+
+The model reads the site's index and says which places to visit today.
+
+- Layers: the collection waits on the model before it reads.
+- Names that cross: a model job in `internal/collect`.
+- Next changes: a prompt for every site.
+- Cost: a model run before Collect can start, and no model in the
+  tests. The variety the user asked for is what chance gives for free.
+  Dropped.
+
+#### 5. Crawl the pages
+
+Read the sites' pages and follow their links to find the sections.
+
+- Layers: a crawler under `internal/sources`.
+- Names that cross: a page parser per site.
+- Next changes: every redesign of a site breaks it.
+- Cost: pages drawn by JavaScript show nothing to a plain read, and the
+  APIs already list the parts. Dropped.
+
+### What converges
+
+1 and 2 both walk the whole site over the days, and 1 does it without
+1,000 sources. From 3: a list is a place like a chart, read by the
+leaders' rules. From 4: the walk learns, from what the user kept, not
+from the model. From 5: the map comes from the site's own index, the
+API's, never from its pages.
+
+### The decision
+
+```
+internal/collect               reads and writes each site's map, keeps the 3 strongest
+        |                      findings of a walk, counts what ran in the last 20 briefs
+internal/sources/data          a site: kinds of place, fixed places, an index
+        |                      Read: remap every 20 briefs, walk 4 places, visit each
+internal/store                 maps/<source id>.json: Map, Place
+```
+
+- A source of the kind `data` is a site, DefiLlama, growthepie or
+  ETHBEAT, its address the site's own front page. The eight series of
+  the first decision are removed when the app opens, and the three
+  sites added once.
+- A place is one chart or list: a kind of place, which says how it is
+  read, and a subject, a protocol's slug, a chain or a project, which
+  the reader checks against a pattern before it builds an address from
+  it, so no answer leads it to another host or path.
+- The map is read from the site's index when there is none and every 20
+  briefs, `remap`. DefiLlama's from its fees and volume overviews: the
+  fees and volume of every protocol on Ethereum with a number in 30
+  days, and the list of each category with at least 5 protocols, about
+  660 places. growthepie's from `master.json`: each fundamental the
+  reader reads on each chain that shows it, about 210. ETHBEAT's from
+  its projects: the value secured and the activity of each layer 2 and
+  3, and the lists of layer 2s and layer 3s, about 170.
+- A walk visits 4 places, `walkSize`. The first is drawn by pure
+  chance. The other three are drawn from the places never visited,
+  three times as likely, and those not visited in the last 20 briefs,
+  the likelier the longer ago, never two about one subject. When every
+  place left was visited within 20 briefs, the one visited longest ago
+  goes.
+- The walk learns: each of those three draws is weighted by a lot of
+  its kind of place, a draw from Beta(ran + 1, missed + 1) times two,
+  counted over the findings of that kind the last 20 briefs offered and
+  ran. A kind whose findings ran is drawn more, one whose never ran
+  less, and every kind is still drawn.
+- A chart is read by the four rules above, a list by the leaders'
+  rules: a new leader, a newcomer to the top 10, a climb of 3 places or
+  more, a share of the top 20 that moved by 5 points, and a week far
+  apart from the rest of the top. A list of ETHBEAT's compares with a
+  week before, the others with a month.
+- A walk keeps at most its 3 strongest findings, `collect.Kind.Most`.
+- A place that cannot be read says why on the map, and the source fails
+  only when every place of its walk failed. The map is kept after a
+  failed walk too.
+- A map names what the site has that no reader reads: growthepie's
+  fundamentals it leaves out, its data availability and app metrics,
+  and the parts of ETHBEAT's API, by their summaries. Sources shows a
+  site's map under Places on its row, which stays in sight while
+  anything cannot be read.
+- Every place of ETHBEAT links to its front page, since none of its
+  pages could be checked.
+
+### What follows
+
+- It reads at most 4 places a site a collection, each under 0.5 MB, and
+  the index every 20 briefs, at most 2 MB a site.
+- Each day looks at another part of each site, and the parts no reader
+  reads are in sight, for the next change to read.
+- A collection reads the last 20 briefs once, not 7, to learn from
+  them, about 7 ms more on a cloud session.
+- It would be wrong if a kind of place the user never keeps were still
+  drawn as often after 20 briefs. The lots show it, in the counts of
+  the briefs.
