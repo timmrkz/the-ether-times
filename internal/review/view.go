@@ -195,7 +195,7 @@ func rowOf(b *store.Brief, s store.Story, sims int, names map[int64]string) Row 
 	row := Row{ID: s.ID, Headline: s.Headline, Section: stories.SectionName(s.Section), Sources: len(from), Group: group(s),
 		Update: s.Update, Covered: s.Covered && !s.Update, Status: status(s, sims),
 		Accepted: s.State == store.StateAccept, Rejected: s.State == store.StateReject}
-	if d, ok := s.Chosen(); ok {
+	if d, ok := s.Wording(); ok {
 		row.Headline, row.Seconds, row.Drafted = d.Headline, thebrief.Seconds(d), true
 		find = append(find, d.Headline, d.Blurb)
 	}
@@ -230,6 +230,8 @@ func status(s store.Story, sims int) string {
 		parts = append(parts, "Not judged yet")
 	case s.Covered && !s.Update:
 		parts = append(parts, "In a recent brief, nothing new")
+	case s.Covered:
+		parts = append(parts, "In a recent brief")
 	case sims == 0:
 		parts = append(parts, "Not picked by any editor yet")
 	default:
@@ -299,6 +301,9 @@ func (r *Review) Story(brief, id string) (Story, error) {
 	out := Story{Row: rowOf(&b, *s, simulations(&b), names), Why: s.Why, Note: s.Note, Items: []Item{}, Cards: Cards(s), Checks: []thebrief.Finding{}}
 	if out.Earlier, err = r.earlier(brief, *s); err != nil {
 		return Story{}, err
+	}
+	if s.Covered {
+		out.Status += r.ranAs(s.Covers)
 	}
 	if out.Group == GroupBrief {
 		out.Number = slices.Index(InOrder(&b), id) + 1
@@ -455,4 +460,29 @@ func (r *Review) checked(b *store.Brief) (thebrief.Brief, thebrief.Issue, []theb
 		bounds = thebrief.Bounds{Least: d.Int(stories.StoryCountMin), Most: d.Int(stories.StoryCountMax)}
 	})
 	return out, is, thebrief.Findings(b, out, bounds), nil
+}
+
+// ranAs says how the story covers, a brief/story, went out, for the
+// pane's status line, so a story the judge took for news a brief ran is
+// seen to be that news, or not: "" when that brief is gone.
+func (r *Review) ranAs(covers string) string {
+	from, id, ok := strings.Cut(covers, "/")
+	if !ok {
+		return ""
+	}
+	b, err := r.Store.Brief(from)
+	if err != nil {
+		return ""
+	}
+	for i := range b.Stories {
+		if s := &b.Stories[i]; s.ID == id {
+			d, _ := s.Wording()
+			out := " · Ran as “" + d.Headline + "”"
+			if !b.SendAt.IsZero() {
+				out += " on " + b.SendAt.In(store.Berlin).Format("2 January")
+			}
+			return out
+		}
+	}
+	return ""
 }

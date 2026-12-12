@@ -133,10 +133,8 @@ func Of(b *store.Brief, is Issue) Brief {
 		if s == nil {
 			continue
 		}
-		e := Entry{Story: s.ID, Headline: s.Headline, Links: Links(s, items, is.Sources)}
-		if d, ok := s.Chosen(); ok {
-			e.Headline, e.Blurb, e.Drafted = d.Headline, d.Blurb, true
-		}
+		d, drafted := s.Wording()
+		e := Entry{Story: s.ID, Headline: d.Headline, Blurb: d.Blurb, Drafted: drafted, Links: Links(s, items, is.Sources)}
 		e.Seconds = Seconds(store.Draft{Headline: e.Headline, Blurb: e.Blurb})
 		out.Seconds += e.Seconds
 		// One section with no name: the brief runs in the order it was

@@ -395,7 +395,7 @@ func TestALinkOnlyPostReachesTheJudgeWithItsREADME(t *testing.T) {
 	}
 	it := b.Items[0]
 	byID := map[string]store.Item{it.ID: it}
-	ask := stories.JudgeAsk(store.Story{ID: "s", Items: []string{it.ID}}, "brief", "", "", start, byID, nil)
+	ask := stories.JudgeAsk(store.Story{ID: "s", Items: []string{it.ID}}, "brief", "", stories.Ran{}, "", start, byID, nil)
 	for _, want := range []string{
 		"The page it links to: example/zk-wallet: A smart wallet that signs with passkeys.",
 		"It turns any account into a smart wallet with EIP-7702, for one transaction at a time.",

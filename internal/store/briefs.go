@@ -646,6 +646,16 @@ func (s *Store) SourceCounts(since time.Time) (map[int64]SourceCount, error) {
 	return counts, err
 }
 
+// Wording is the headline and blurb s runs in: the draft chosen, see
+// Chosen, or its own headline and no blurb while it has no draft, and
+// whether it has one.
+func (s *Story) Wording() (Draft, bool) {
+	if d, ok := s.Chosen(); ok {
+		return d, true
+	}
+	return Draft{Headline: s.Headline}, false
+}
+
 // Chosen is the wording of s that goes into the brief: Tim's own when he
 // chose it, else the draft picked, and false before the first draft.
 func (s *Story) Chosen() (Draft, bool) {

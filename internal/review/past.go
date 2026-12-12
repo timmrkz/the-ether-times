@@ -90,8 +90,6 @@ func (r *Review) Past() ([]Past, error) {
 // headlineOf is the headline a story goes by: the draft in the brief,
 // or the one it was grouped under.
 func headlineOf(s store.Story) string {
-	if d, ok := s.Chosen(); ok {
-		return d.Headline
-	}
-	return s.Headline
+	d, _ := s.Wording()
+	return d.Headline
 }
