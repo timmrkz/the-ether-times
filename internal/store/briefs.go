@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/spf13/afero"
@@ -45,10 +46,13 @@ type Item struct {
 	// a turn in the history from the drift of a number that moves daily,
 	// see docs/decisions/2026-12-12-stories-told-by-numbers.md.
 	Series *Series `json:"series,omitempty"`
-	// Place is the kind of place of a site a finding was found in, a
-	// protocol's fees or a list of layer 2s, empty for every other item.
-	// The walk learns from it which kinds of place give stories Tim
-	// keeps, see internal/sources/data.
+	// Place is what a finding is about on its site: the kind of place
+	// it was found in, a protocol's fees or a list of layer 2s, then a
+	// slash and the place's subject, and for a list another slash and the
+	// row, "protocol-fees/aave-v3". Empty for every other item. Findings
+	// are grouped by it, not by their page, which many places share, and
+	// the walk learns from its kind which kinds of place give stories Tim
+	// keeps, see PlaceCounts and internal/sources/data.
 	Place string `json:"place,omitempty"`
 }
 
@@ -514,13 +518,15 @@ type itemRef struct {
 	id     string
 	source int64
 	at     time.Time
+	// kind is the kind of place of a finding, see Item.Place.
+	kind string
 }
 
 // keepIndex keeps b's index, with the briefs lock held.
 func (s *Store) keepIndex(b *Brief) {
 	x := &briefIndex{out: b.Out(), to: b.Window.To, items: make([]itemRef, 0, len(b.Items))}
 	for _, it := range b.Items {
-		x.items = append(x.items, itemRef{it.ID, it.Source, it.At})
+		x.items = append(x.items, itemRef{it.ID, it.Source, it.At, PlaceKind(it.Place)})
 	}
 	if b.Out() {
 		inBrief := make(map[string]bool, len(b.Order))
@@ -694,6 +700,62 @@ type SourceCount struct {
 	// briefs.
 	InBriefs int       `json:"in_briefs"`
 	Last     time.Time `json:"-"`
+}
+
+// PlaceKind is the kind of place of Item.Place, "" for an item that is
+// no finding.
+func PlaceKind(place string) string {
+	kind, _, _ := strings.Cut(place, "/")
+	return kind
+}
+
+// PlaceCount is how the findings of one kind of place fared: how many
+// were offered, each once however many briefs carried it, and how many
+// ran in a brief.
+type PlaceCount struct {
+	Offered, Ran int
+}
+
+// PlaceCounts is how the findings of each kind of place of each source
+// fared in the briefs that went out since since, see PlaceCount. A walk
+// draws by it, see internal/sources/data.
+func (s *Store) PlaceCounts(since time.Time) (map[int64]map[string]PlaceCount, error) {
+	type finding struct {
+		source int64
+		kind   string
+		ran    bool
+	}
+	findings := map[string]*finding{}
+	err := s.briefsSince(since, func(x *briefIndex) {
+		if !x.out || !x.to.After(since) {
+			return
+		}
+		for _, it := range x.items {
+			if it.kind != "" && findings[it.id] == nil {
+				findings[it.id] = &finding{source: it.source, kind: it.kind}
+			}
+		}
+		for _, story := range x.sent {
+			for _, id := range story {
+				if f := findings[id]; f != nil {
+					f.ran = true
+				}
+			}
+		}
+	})
+	out := map[int64]map[string]PlaceCount{}
+	for _, f := range findings {
+		if out[f.source] == nil {
+			out[f.source] = map[string]PlaceCount{}
+		}
+		c := out[f.source][f.kind]
+		c.Offered++
+		if f.ran {
+			c.Ran++
+		}
+		out[f.source][f.kind] = c
+	}
+	return out, err
 }
 
 // SourceCounts counts, for every source, the items of the briefs from the

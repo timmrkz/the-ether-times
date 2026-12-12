@@ -27,6 +27,9 @@ type Map struct {
 	// Unread are the parts of the site its index names that no kind of
 	// place reads, for the user to see.
 	Unread []string `json:"unread,omitempty"`
+	// Unmapped is why the site's index could not be read the last time
+	// it was asked, empty when it could. The map is then the one before.
+	Unmapped string `json:"unmapped,omitempty"`
 }
 
 // Place is one chart or list of a site. Kind is the kind of place, which

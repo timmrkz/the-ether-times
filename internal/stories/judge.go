@@ -333,7 +333,7 @@ func JudgeAsk(s store.Story, brief, decisions string, ran Ran, covered string, t
 		user.WriteString("This story was in a recent brief, as: " + cut(covered, 200) + ". Say whether these items add something new to it.\n\n")
 	}
 	series := newestSeries(s, items)
-	if series != nil {
+	if hasFinding(s, items) {
 		user.WriteString(findingAsk + "\n\n")
 	}
 	user.WriteString("The story's items:\n\n" + storyText(s, items, names))
@@ -352,12 +352,23 @@ func JudgeAsk(s store.Story, brief, decisions string, ran Ran, covered string, t
 // docs/decisions/2026-12-12-stories-told-by-numbers.md. It is in the
 // user's turn, not in judgeFormat, so the stories without one read as
 // they did and are not judged again.
-const findingAsk = "One of the items is a number that stands out in a dashboard's series, with the series below the items. " +
+const findingAsk = "One of the items is a number that stands out in a dashboard, in a series of its history or in a ranking. " +
 	"Judge it as news about Ethereum as a network and its own history: a high score only when it is a turn in that history, " +
 	"a first, a record that ends a long trend, or a change today's news explains. The usual drift of a market is a 1."
 
+// hasFinding says s holds a finding, a number that stands out in a
+// dashboard, with its series or, from a ranking, without one.
+func hasFinding(s store.Story, items map[string]store.Item) bool {
+	for _, id := range s.Items {
+		if it, ok := items[id]; ok && it.Kind == "finding" {
+			return true
+		}
+	}
+	return false
+}
+
 // newestSeries is the series of the newest finding of s, nil for a story
-// without one. Findings of one series share their page and so a story,
+// without one. Findings of one place share a story, see stories.keys,
 // and the newest one's series holds the others' days, so the judge reads
 // it once. Only the judge reads it: the drafts word what Go found and
 // never work a number out of their own.

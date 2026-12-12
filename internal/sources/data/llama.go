@@ -73,6 +73,9 @@ var llama = site{
 		{Kind: "dexs-list", Name: "DEX volume on Ethereum by DEX"},
 		{Kind: "stablecoin-list", Name: "Stablecoins on Ethereum by supply"},
 	},
+	// DefiLlama has no index of its own parts. These are the sections of
+	// its site no kind of place reads yet, as its menu names them.
+	unread: []string{"TVL by protocol", "Yields", "Lending and borrowing", "Perps", "Options", "Bridges", "Treasuries", "Raises", "Hacks", "Unlocks", "ETF flows", "Chain assets"},
 	index: []index{
 		{address: llamaFeesOverview, read: func(doc []byte) (listed, error) { return llamaPlaces(doc, "protocol-fees", true) }},
 		{address: llamaDexsOverview, read: func(doc []byte) (listed, error) { return llamaPlaces(doc, "protocol-volume", false) }},
@@ -127,7 +130,8 @@ const (
 
 // llamaProtocols reads the protocols of DefiLlama's /overview/{kind}/{chain}:
 // each with its category, and its totals over the last 7 and 30 days and
-// the spans before them. A total the API does not know is null.
+// the spans before them. A total the API does not know is null, and one
+// below zero counts as none.
 func llamaProtocols(doc []byte) ([]row, error) {
 	var v struct {
 		Protocols []struct {
@@ -157,7 +161,9 @@ func or0(p *float64) float64 {
 	if p == nil {
 		return 0
 	}
-	return *p
+	// A total below zero, fees a protocol paid back, counts as none, as
+	// a day's fees below zero does in a chart.
+	return max(*p, 0)
 }
 
 // llamaFees is the boards of the fees paid on Ethereum: every protocol,

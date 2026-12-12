@@ -214,9 +214,9 @@ describe("a site's map", () => {
     expect(placesSaid({ ...places, count: 0, seen: 0 })).toBe("Not mapped yet. The next collection reads the site's index");
   });
 
-  test("names what the walk cannot read, the places that failed first", () => {
-    expect(cannotRead(places)).toEqual(["Weekly fees paid to Aave V3: it answered 404", "Yields"]);
-    expect(cannotRead({ ...places, failed: [], unread: [] })).toEqual([]);
+  test("names what the walk could not read, not what no reader reads", () => {
+    expect(cannotRead(places)).toEqual(["Weekly fees paid to Aave V3: it answered 404"]);
+    expect(cannotRead({ ...places, failed: [] })).toEqual([]);
     expect(cannotRead(null)).toEqual([]);
   });
 });

@@ -202,8 +202,9 @@
   }
 
   // The site whose map is open under its row, one at a time: its places,
-  // and what its walk cannot read, which the row's Places offers on its
-  // own while there is any, so Tim sees what the readers miss.
+  // what its walk could not read, which the row's Places offers on its
+  // own while there is any, so Tim sees what the readers miss, and the
+  // parts of the site no reader reads.
   let mapped = $state<number | null>(null);
 
   // The source whose note is open under its row, one at a time. The note
@@ -349,8 +350,8 @@
                         class:shown={mapped === r.id || cannotRead(r.places).length > 0}
                         aria-expanded={mapped === r.id}
                         title={cannotRead(r.places).length > 0
-                          ? "The places of this site, and what the app cannot read of it. A click opens them"
-                          : "The places of this site the collections walk"}
+                          ? "Some places of this site could not be read. A click opens its places"
+                          : "The places of this site the collections walk, and what no reader reads yet"}
                         onclick={() => (mapped = mapped === r.id ? null : r.id)}>Places</button
                       >
                     {/if}

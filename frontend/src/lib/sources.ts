@@ -230,10 +230,12 @@ export function placesSaid(p: SourcePlaces): string {
   return `${places} on the map, ${p.seen.toLocaleString("en-GB")} visited so far`;
 }
 
-// What a site's walk cannot read: the places whose last visit failed,
-// each with why, and the parts of the site no reader reads. Empty when
-// it reads all it knows of.
+// What a site's walk could not read on its last visits: the places that
+// failed, each with why, and the site's index when it could not be
+// read. Empty when every place read. Places stays in sight on the row
+// while there is any. What no reader reads is said only when Places is
+// opened, since it stays the same from one day to the next.
 export function cannotRead(p: SourcePlaces | null): string[] {
   if (!p) return [];
-  return [...p.failed.map((f) => `${f.name}: ${f.why}`), ...p.unread];
+  return p.failed.map((f) => `${f.name}: ${f.why}`);
 }

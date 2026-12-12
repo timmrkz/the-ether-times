@@ -155,7 +155,7 @@ func TestTheStartingSourcesAreAddedOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	at := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
-	if err := AddStarting(st, at); err != nil {
+	if err := AddStarting(st, Readers(http.DefaultClient), at); err != nil {
 		t.Fatal(err)
 	}
 	err = st.Update(func(d *store.Data) error {
@@ -165,7 +165,7 @@ func TestTheStartingSourcesAreAddedOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := AddStarting(st, at); err != nil {
+	if err := AddStarting(st, Readers(http.DefaultClient), at); err != nil {
 		t.Fatal(err)
 	}
 	st.Read(func(d *store.Data) {
@@ -198,7 +198,7 @@ func TestTheDashboardsStartInAFolderMadeBeforeThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 {
-		if err := AddStarting(st, at); err != nil {
+		if err := AddStarting(st, Readers(http.DefaultClient), at); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -52,6 +52,14 @@ func TestTheJudgeReadsAFindingWithItsSeries(t *testing.T) {
 		t.Errorf("the drafts read the series:\n%s", draft.User)
 	}
 
+	// A finding from a ranking has no series, and is asked of as a
+	// finding all the same.
+	items["r"] = store.Item{ID: "r", Kind: "finding", Place: "fees-list//Morpho", Title: "Morpho climbs to 4th in fees paid on Ethereum, from 9th"}
+	ask = JudgeAsk(store.Story{ID: "s", Items: []string{"r"}}, "The brief.", "", Ran{}, "", today, items, nil)
+	if !strings.Contains(ask.User, findingAsk) || strings.Contains(ask.User, "each week") {
+		t.Errorf("a finding from a ranking is asked of as:\n%s", ask.User)
+	}
+
 	// A story of news alone reads as it did before findings, so no
 	// story judged before is judged again.
 	ask = JudgeAsk(store.Story{ID: "s", Items: []string{"n"}}, "The brief.", "", Ran{}, "", today, items, nil)

@@ -80,7 +80,9 @@ const (
 // A found is a finding as an item, and how strongly it stands out, which
 // orders what a dashboard gives.
 type found struct {
-	item   store.Item
+	item store.Item
+	// about is the row of a list a finding is about, empty for a chart.
+	about  string
 	weight float64
 }
 
@@ -100,8 +102,9 @@ type standing struct {
 // top that moved, and one whose week is far from the others'. Each row
 // gives its strongest at most.
 func (b board) Leaders(dashboard string, day time.Time) []found {
-	now := ranked(b.Rows, func(r row) float64 { return r.Month })
-	then := ranked(b.Rows, func(r row) float64 { return r.MonthBefore })
+	floor, weekFloor := b.least()
+	now := ranked(b.Rows, floor, func(r row) float64 { return r.Month })
+	then := ranked(b.Rows, floor, func(r row) float64 { return r.MonthBefore })
 	if len(now) == 0 || len(then) == 0 {
 		return nil
 	}
@@ -124,7 +127,7 @@ func (b board) Leaders(dashboard string, day time.Time) []found {
 		if s.then > 0 && sumThen > 0 {
 			s.shareThen = r.MonthBefore / sumThen
 		}
-		if r.WeekBefore > 0 {
+		if r.WeekBefore >= weekFloor && r.Week >= weekFloor {
 			s.weekChange, s.weekKnown = r.Week/r.WeekBefore-1, true
 			weeks = append(weeks, s.weekChange)
 		}
@@ -134,7 +137,7 @@ func (b board) Leaders(dashboard string, day time.Time) []found {
 	var out []found
 	for _, s := range st {
 		if o, ok := b.rule(s, then, mid, spread); ok {
-			out = append(out, found{item: b.item(dashboard, day, o, s, now, then), weight: o.weight})
+			out = append(out, found{item: b.item(dashboard, day, o, s, now, then), about: s.row.Name, weight: o.weight})
 		}
 	}
 	return out
@@ -158,7 +161,7 @@ func (b board) rule(s standing, then []row, mid, spread float64) (standout, bool
 	case s.now <= lead && s.then == 0:
 		return standout{rule: RuleNewcomer, weight: 3,
 			title: fmt.Sprintf("%s enters the top %d of %s", name, lead, b.Name)}, true
-	case s.now <= lead && s.then > lead:
+	case s.now <= lead && s.then > lead && s.then-s.now >= climbLeast:
 		return standout{rule: RuleNewcomer, weight: 2.5 + float64(min(s.then-lead, 20))/10,
 			title: fmt.Sprintf("%s enters the top %d of %s, from %s", name, lead, b.Name, nth(s.then))}, true
 	case s.now <= lead && s.then-s.now >= climbLeast:
@@ -221,12 +224,24 @@ func (b board) item(dashboard string, day time.Time, o standout, s standing, now
 	}
 }
 
-// ranked is the rows with a value by by, the largest first, ties by
-// name.
-func ranked(rows []row, by func(row) float64) []row {
+// least is the smallest number a row of b is read at, and the smallest a
+// week of it is compared at: what a finding in a chart must be about, see
+// the function least, over 30 days for a flow. A protocol that earned
+// $40 is no leader, and a week from $10 to $40,000 is no move.
+func (b board) least() (float64, float64) {
+	if b.Flow {
+		week := least(b.Unit, Sum)
+		return 4 * week, week
+	}
+	return least(b.Unit, ""), least(b.Unit, "")
+}
+
+// ranked is the rows with a value by by of at least floor, the largest
+// first, ties by name.
+func ranked(rows []row, floor float64, by func(row) float64) []row {
 	var out []row
 	for _, r := range rows {
-		if by(r) > 0 {
+		if by(r) >= max(floor, math.SmallestNonzeroFloat64) {
 			out = append(out, r)
 		}
 	}

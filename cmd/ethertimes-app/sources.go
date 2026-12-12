@@ -88,7 +88,8 @@ type SourceRow struct {
 
 // SourcePlaces is a site's map as Sources shows it: how many places it
 // holds and how many were visited, the places whose last visit could not
-// read them and why, and the parts of the site no reader reads.
+// read them and why, the site's index first when it could not be read,
+// and the parts of the site no reader reads.
 type SourcePlaces struct {
 	Count  int           `json:"count"`
 	Seen   int           `json:"seen"`
@@ -114,6 +115,9 @@ func (s *EtherTimes) places(src SourceRow, kind string) (*SourcePlaces, error) {
 		return nil, err
 	}
 	v := &SourcePlaces{Count: len(m.Places), Failed: []PlaceFailed{}, Unread: append([]string{}, m.Unread...)}
+	if m.Unmapped != "" {
+		v.Failed = append(v.Failed, PlaceFailed{Name: "The site's index of its places", Why: m.Unmapped})
+	}
 	for _, p := range m.Places {
 		if p.Visited {
 			v.Seen++

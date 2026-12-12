@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -354,7 +355,7 @@ func TestADashboardsRowSaysWhatItsWalkCannotRead(t *testing.T) {
 	if page.Sources[0].Places != nil || page.Sources[1].Places == nil || page.Sources[1].Places.Count != 0 {
 		t.Fatalf("before a walk the rows have %+v and %+v", page.Sources[0].Places, page.Sources[1].Places)
 	}
-	m := istore.Map{Mapped: 0, Unread: []string{"Yields"}, Places: []istore.Place{
+	m := istore.Map{Mapped: 0, Unread: []string{"Yields"}, Unmapped: "api.llama.fi: 502 Bad Gateway", Places: []istore.Place{
 		{Kind: "protocol-fees", Subject: "aave-v3", Name: "Aave V3", Visited: true, Failed: "it answered 404"},
 		{Kind: "tvl", Name: "DeFi TVL on Ethereum", Visited: true},
 		{Kind: "dexs-list", Name: "DEX volume on Ethereum by DEX"},
@@ -367,8 +368,8 @@ func TestADashboardsRowSaysWhatItsWalkCannotRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := page.Sources[1].Places
-	want := []PlaceFailed{{Name: "Weekly fees paid to Aave V3", Why: "it answered 404"}}
-	if p.Count != 3 || p.Seen != 2 || len(p.Failed) != 1 || p.Failed[0] != want[0] || len(p.Unread) != 1 || p.Unread[0] != "Yields" {
+	want := []PlaceFailed{{Name: "The site's index of its places", Why: "api.llama.fi: 502 Bad Gateway"}, {Name: "Weekly fees paid to Aave V3", Why: "it answered 404"}}
+	if p.Count != 3 || p.Seen != 2 || !slices.Equal(p.Failed, want) || len(p.Unread) != 1 || p.Unread[0] != "Yields" {
 		t.Errorf("the dashboard's places are %+v", p)
 	}
 }

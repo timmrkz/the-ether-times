@@ -1,10 +1,10 @@
 package collect
 
 import (
+	"maps"
 	"slices"
 	"time"
 
-	"ethertimes/internal/sources/data"
 	"ethertimes/internal/store"
 )
 
@@ -27,23 +27,22 @@ var Starting = []store.Source{
 }
 
 // AddStarting adds the starting sources once, as at, before anything
-// else Tim has, and the dashboards, data.Starting, once, which came
-// later, so a folder made before them reads them too. One he removed
-// later does not come back.
-func AddStarting(st *store.Store, at time.Time) error {
+// else Tim has, and the starting sources of each kind, Kind.Starting,
+// whenever the app has none of them in any state, so a folder made before
+// a kind came reads them too, and one Tim removed stays removed. It
+// removes a source whose kind's reader no longer knows its address,
+// Kind.Knows, which an older build added.
+func AddStarting(st *store.Store, kinds Kinds, at time.Time) error {
 	return st.Update(func(d *store.Data) error {
 		if !d.Started {
 			d.Started = true
 			addEach(d, Starting, at)
 		}
-		if !d.StartedDashboards {
-			d.StartedDashboards = true
-			addEach(d, data.Starting(), at)
+		for _, k := range slices.Sorted(maps.Keys(kinds)) {
+			addEach(d, kinds[k].Starting, at)
 		}
-		// A dashboard the reader no longer knows, a series of a build
-		// before the sites were walked, is removed, never read again.
 		for _, s := range d.Sources {
-			if s.Kind == store.KindData && s.State != store.Removed && !data.Known(s.Address) {
+			if k, ok := kinds[s.Kind]; ok && k.Knows != nil && s.State != store.Removed && !k.Knows(s.Address) {
 				s.Was, s.State = s.State, store.Removed
 			}
 		}

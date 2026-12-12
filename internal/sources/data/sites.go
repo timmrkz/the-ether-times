@@ -165,7 +165,7 @@ var ethbeat = site{
 	},
 	index: []index{
 		{address: ethbeatProjects, read: ethbeatMap},
-		{address: ethbeatAPI, read: ethbeatUnread},
+		{address: ethbeatAPI, read: ethbeatUnread, extra: true},
 	},
 }
 

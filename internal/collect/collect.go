@@ -92,6 +92,12 @@ type Kind struct {
 	// of its places at a time, by a map of them it keeps between
 	// collections, see store.Map and internal/sources/data.
 	Walks bool
+	// Starting are the sources of this kind the app adds once by itself,
+	// see AddStarting, and Knows says whether its reader can read a
+	// source at an address, nil for a kind whose reader reads any it was
+	// given. A source of the kind it no longer knows is removed.
+	Starting []store.Source
+	Knows    func(address string) bool
 	// PlaceName is how Sources names a place of a site of this kind, nil
 	// for a kind that walks none.
 	PlaceName func(address string, p store.Place) string
@@ -183,17 +189,20 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	if err != nil {
 		return Result{}, err
 	}
-	// The briefs before: a week of them for the findings carried, and
-	// the briefs a source's probation counts for what a walk learns.
-	before, err := c.last(brief, max(Carried, store.ProbationBriefs))
+	carried, err := c.carry(brief)
 	if err != nil {
 		return Result{}, err
 	}
-	carried, err := c.carry(brief, before)
+	// What a walk learns from: how the findings of each kind of place
+	// fared in the briefs a source's probation counts.
+	sent, err := c.Store.Sent()
 	if err != nil {
 		return Result{}, err
 	}
-	ran := learn(before)
+	ran, err := c.Store.PlaceCounts(store.Proven(sent))
+	if err != nil {
+		return Result{}, err
+	}
 	seen, err := c.Store.ItemIDs(now.Add(-Kept))
 	if err != nil {
 		return Result{}, err
@@ -223,7 +232,7 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	for range min(parallel, max(len(due), 1)) {
 		wg.Go(func() {
 			for src := range work {
-				r := c.read(ctx, src, brief.Window.From, budgets, ran[src.ID])
+				r := c.read(ctx, src, brief.Window.From, budgets, len(sent), ran[src.ID])
 				if r.err == nil && r.skipped == "" {
 					fl.follow(ctx, r.res.Items, w.isSeen)
 				}
@@ -270,7 +279,7 @@ type read struct {
 
 // read asks one source, behind a recover, so a reader's fault fails its
 // source and not the collection.
-func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, budgets *Budgets, ran map[string]sources.Tally) (r read) {
+func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, budgets *Budgets, briefs int, ran map[string]store.PlaceCount) (r read) {
 	kind := c.Kinds[src.Kind]
 	start := c.Store.Now()
 	defer func() {
@@ -289,11 +298,7 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 		if err != nil {
 			return read{err: err}
 		}
-		sent, err := c.Store.Sent()
-		if err != nil {
-			return read{err: err}
-		}
-		req.Map, req.Briefs, req.Ran = &m, len(sent), ran
+		req.Map, req.Briefs, req.Ran = &m, briefs, ran
 	}
 	if kind.Key != "" {
 		key, err := c.Keys.Get(kind.Key)

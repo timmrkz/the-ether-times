@@ -3,7 +3,6 @@ package collect
 import (
 	"context"
 	"fmt"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -128,8 +127,9 @@ func TestAFindingIsOfferedAsLongAsAStoryCovers(t *testing.T) {
 }
 
 // BenchmarkCarry is what a collection spends on the briefs before the
-// open one: twenty of them read, of 300 items each, three findings, the
-// findings of seven offered again, and what the walks learn from all.
+// open one: twenty of them there, of 300 items each, three findings, the
+// findings of the last seven offered again, and what the walks learn
+// from all, from the store's index.
 func BenchmarkCarry(b *testing.B) {
 	at := start
 	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return at })
@@ -163,41 +163,15 @@ func BenchmarkCarry(b *testing.B) {
 	}
 	col := &Collector{Store: st}
 	for b.Loop() {
-		before, err := col.last(open, store.ProbationBriefs)
+		if _, err := col.carry(open); err != nil {
+			b.Fatal(err)
+		}
+		sent, err := st.Sent()
 		if err != nil {
 			b.Fatal(err)
 		}
-		if _, err := col.carry(open, before); err != nil {
+		if _, err := st.PlaceCounts(store.Proven(sent)); err != nil {
 			b.Fatal(err)
 		}
-		learn(before)
-	}
-}
-
-// What a walk learns from the briefs before is how many findings of each
-// kind of place of each source were offered, each once however many
-// briefs carried it, and how many ran in a story of a brief. A finding
-// rejected did not run, and an item that is no finding is not counted.
-func TestAWalkLearnsWhichFindingsRan(t *testing.T) {
-	finding := func(id string, source int64, place string) store.Item {
-		return store.Item{ID: id, Source: source, Kind: "finding", Place: place}
-	}
-	older := store.Brief{
-		Items:   []store.Item{finding("a", 1, "protocol-fees"), finding("b", 1, "protocol-fees"), finding("c", 1, "fees-list"), {ID: "p", Source: 1, Kind: "post"}},
-		Stories: []store.Story{{ID: "s1", Items: []string{"a", "p"}}, {ID: "s2", Items: []string{"c"}, State: store.StateReject}},
-		Order:   []string{"s1"},
-	}
-	newer := store.Brief{
-		Items:   []store.Item{finding("b", 1, "protocol-fees"), finding("d", 2, "project-tvs")},
-		Stories: []store.Story{{ID: "s3", Items: []string{"b"}}},
-		Order:   []string{"s3"},
-	}
-	got := learn([]store.Brief{newer, older})
-	want := map[int64]map[string]sources.Tally{
-		1: {"protocol-fees": {Offered: 2, Ran: 2}, "fees-list": {Offered: 1, Ran: 0}},
-		2: {"project-tvs": {Offered: 1, Ran: 0}},
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("learned %v, want %v", got, want)
 	}
 }

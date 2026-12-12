@@ -302,11 +302,29 @@ collection visits a few of them, one by pure chance and the rest drawn
 from those not visited lately. What it cannot read, it says on the map.
 
 - Layers: unchanged. A new home for state, the map, with the
-  collection as its one writer.
-- Names that cross: `store.Map`, `sources.Request.Map` and `Result.Map`.
+  collection as its one writer. The collection names no kind: the
+  table of kinds gives a kind's starting sources and which addresses
+  its reader knows, `Kind.Starting` and `Kind.Knows`.
+- Names that cross: `store.Map`, `sources.Request.Map` and `Result.Map`,
+  `Item.Place`, and `store.PlaceCount`, which the store counts from its
+  index of the briefs, where it already counts what ran per source.
 - Next changes: a new kind of place is a line in the data package, a
   new site a table of kinds and an index parser.
 - Cost: a file per site, and a remap every 20 briefs.
+
+#### 1b. A walk with no map
+
+Draw the places by chance from the index read at every Collect, and say
+a place that failed in the source's health, with no file of its own.
+
+- Layers: unchanged, no new state.
+- Names that cross: none new.
+- Next changes: none.
+- Cost: the index read every Collect, about 2.0 MB for DefiLlama, 0.4 MB
+  for ETHBEAT and 0.16 MB for growthepie, and no memory of what was
+  visited, so chance alone decides and a place is seen again before the
+  whole site was. What failed is one line of health, not a list. Dropped
+  for the map, whose file is a small price for covering the site.
 
 #### 2. Every place a source
 
@@ -366,16 +384,17 @@ API's, never from its pages.
 
 ```
 internal/collect               reads and writes each site's map, keeps the 3 strongest
-        |                      findings of a walk, counts what ran in the last 20 briefs
+        |                      findings of a walk, asks the store what ran in 20 briefs
 internal/sources/data          a site: kinds of place, fixed places, an index
         |                      Read: remap every 20 briefs, walk 4 places, visit each
-internal/store                 maps/<source id>.json: Map, Place
+internal/store                 maps/<source id>.json: Map, Place. PlaceCounts from its
+                               index of the briefs
 ```
 
 - A source of the kind `data` is a site, DefiLlama, growthepie or
   ETHBEAT, its address the site's own front page. The eight series of
   the first decision are removed when the app opens, and the three
-  sites added once.
+  sites added while the app has none of them in any state.
 - A place is one chart or list: a kind of place, which says how it is
   read, and a subject, a protocol's slug, a chain or a project, which
   the reader checks against a pattern before it builds an address from
@@ -405,25 +424,43 @@ internal/store                 maps/<source id>.json: Map, Place
   apart from the rest of the top. A list of ETHBEAT's compares with a
   week before, the others with a month.
 - A walk keeps at most its 3 strongest findings, `collect.Kind.Most`.
+  A finding is about at least $100,000 a week, $1 million or 1,000 of a
+  count, and a row of a list the same, so a protocol that earned $40 is
+  no leader. A day or a total of fees below zero counts as none. 11th
+  to 10th is no newcomer.
+- Findings join a story only with the findings of their own place,
+  `Item.Place`, never by their page, which many places share, nor by
+  their words, which differ only in names and numbers. The judge asks
+  its question of history of every story with a finding, from a chart
+  or from a list.
 - A place that cannot be read says why on the map, and the source fails
-  only when every place of its walk failed. The map is kept after a
-  failed walk too.
+  only when every place of its walk failed. A place the site says is not
+  there, a 404, leaves the map. An index that cannot be read leaves the
+  map as it was, says why on it, and fails the source only when there is
+  no map yet. ETHBEAT's list of its API only names what no reader reads,
+  and never fails a map. A place of a kind another build wrote is left
+  out. The map is kept after a failed walk too.
 - A map names what the site has that no reader reads: growthepie's
   fundamentals it leaves out, its data availability and app metrics,
-  and the parts of ETHBEAT's API, by their summaries. Sources shows a
-  site's map under Places on its row, which stays in sight while
-  anything cannot be read.
+  the parts of ETHBEAT's API, by their summaries, and DefiLlama's
+  sections, from a list in the code, since it has no index of them.
+  Sources shows a site's map under Places on its row, which stays in
+  sight while a place or the index could not be read.
 - Every place of ETHBEAT links to its front page, since none of its
   pages could be checked.
 
 ### What follows
 
-- It reads at most 4 places a site a collection, each under 0.5 MB, and
-  the index every 20 briefs, at most 2 MB a site.
+- It reads at most 4 places a site a collection, most under 0.5 MB, the
+  largest 1.8 MB, the stablecoins on Ethereum, each address once a walk,
+  and the index every 20 briefs, at most 2 MB a site.
 - Each day looks at another part of each site, and the parts no reader
   reads are in sight, for the next change to read.
-- A collection reads the last 20 briefs once, not 7, to learn from
-  them, about 7 ms more on a cloud session.
+- What the walk learns is counted from the store's index of the briefs,
+  which it keeps in memory, not from the briefs read again.
+- A walk keeps up to 3 findings, so a collection up to 9, and each one
+  no brief ran is offered again for 7 briefs. If that fills the judge
+  with data stories, the floor and the rules are where to look.
 - It would be wrong if a kind of place the user never keeps were still
   drawn as often after 20 briefs. The lots show it, in the counts of
   the briefs.

@@ -48,13 +48,7 @@ type Request struct {
 	// source fared in the last briefs that went out, by the kind's name:
 	// how many findings of it were offered, and how many ran. The walk
 	// draws more often from the kinds whose findings Tim kept.
-	Ran map[string]Tally
-}
-
-// Tally is how many findings of one kind of place were offered in the
-// last briefs, and how many of them ran in one.
-type Tally struct {
-	Offered, Ran int
+	Ran map[string]store.PlaceCount
 }
 
 // Budget is the month's money of a paid API, in millionths of a dollar.

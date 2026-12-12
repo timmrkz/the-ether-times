@@ -87,6 +87,9 @@ type apis struct {
 	*httptest.Server
 	mu    sync.Mutex
 	asked []string
+	// broken answers each of its addresses with its status, in place of
+	// the recorded answer.
+	broken map[string]int
 }
 
 func serve(t testing.TB) *apis {
@@ -96,7 +99,12 @@ func serve(t testing.TB) *apis {
 		address := "https://" + r.Header.Get("X-Asked-Host") + r.URL.RequestURI()
 		a.mu.Lock()
 		a.asked = append(a.asked, address)
+		status := a.broken[address]
 		a.mu.Unlock()
+		if status != 0 {
+			w.WriteHeader(status)
+			return
+		}
 		name, ok := answer(address)
 		if !ok {
 			http.NotFound(w, r)
@@ -298,7 +306,7 @@ func TestTheWalkLearnsWhatTimKeeps(t *testing.T) {
 	for i := range 200 {
 		places = append(places, store.Place{Kind: []string{"kept", "passed"}[i%2], Subject: fmt.Sprint(i), Name: fmt.Sprint(i)})
 	}
-	share := func(ran map[string]sources.Tally) float64 {
+	share := func(ran map[string]store.PlaceCount) float64 {
 		rnd := rand.New(rand.NewPCG(3, 3))
 		kept, all := 0, 0
 		for range 500 {
@@ -314,7 +322,7 @@ func TestTheWalkLearnsWhatTimKeeps(t *testing.T) {
 	if got := share(nil); got < 0.45 || got > 0.55 {
 		t.Errorf("knowing nothing, %.2f of the draws went to one kind", got)
 	}
-	ran := map[string]sources.Tally{"kept": {Offered: 20, Ran: 8}, "passed": {Offered: 20, Ran: 0}}
+	ran := map[string]store.PlaceCount{"kept": {Offered: 20, Ran: 8}, "passed": {Offered: 20, Ran: 0}}
 	if got := share(ran); got < 0.8 {
 		t.Errorf("%.2f of the draws went to the kind that ran", got)
 	}
@@ -597,10 +605,82 @@ func TestASmallNumberIsNoNews(t *testing.T) {
 		srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(doc) }))
 		c := sources.Client()
 		c.Transport = to{srv}
-		got, err := llama.visit(context.Background(), c, store.Place{Kind: "protocol-fees", Subject: "small", Name: "Small"}, since, recordedAt)
+		fetch := func(address string) ([]byte, error) {
+			ans, err := sources.Fetch(context.Background(), c, sources.Call{Address: address})
+			return ans.Body, err
+		}
+		got, err := llama.visit(fetch, store.Place{Kind: "protocol-fees", Subject: "small", Name: "Small"}, since, recordedAt)
 		srv.Close()
 		if err != nil || (len(got) > 0) != tc.news {
 			t.Errorf("$%g a day at a record gave %v, %v", 50*tc.scale, got, err)
 		}
+	}
+}
+
+// A walk where one place cannot be read gives what the others found and
+// says why on that place, and a place read well again says nothing of
+// its failure before. A place the site says is not there leaves the map
+// with no failure. A place of a kind this build does not know, from a map
+// another build wrote, is left out, never visited.
+func TestOnePlaceThatFailsFailsOnlyItself(t *testing.T) {
+	a := serve(t)
+	gone := ethbeatProject("activity")("doma")
+	down := ethbeatProject("tvs")("zora")
+	a.broken = map[string]int{gone: http.StatusNotFound, down: http.StatusBadGateway}
+	m := &store.Map{Mapped: 0, Places: []store.Place{
+		{Kind: "project-activity", Subject: "doma", Name: "Doma"},
+		{Kind: "project-tvs", Subject: "zora", Name: "Zora"},
+		{Kind: "tvs", Name: "Value secured by layer 2s", Visited: true, Failed: "it failed before"},
+		{Kind: "a-kind-of-another-build", Subject: "x", Name: "X"},
+	}}
+	res, err := read(t, a.reader(1), ethbeat.Address, m, 1)
+	if err != nil {
+		t.Fatalf("a walk with one good place failed: %v", err)
+	}
+	keys := map[string]store.Place{}
+	for _, p := range res.Map.Places {
+		keys[p.Key()] = p
+	}
+	if _, ok := keys["project-activity/doma"]; ok || len(keys) != 2 {
+		t.Errorf("the map after the walk is %+v", res.Map.Places)
+	}
+	if p := keys["project-tvs/zora"]; !p.Visited || !strings.Contains(p.Failed, "502") {
+		t.Errorf("the place that failed is %+v", p)
+	}
+	if p := keys["tvs/"]; !p.Visited || p.Failed != "" {
+		t.Errorf("the place read well is %+v", p)
+	}
+	for _, asked := range a.asked {
+		if strings.Contains(asked, "a-kind-of-another-build") {
+			t.Errorf("asked %s", asked)
+		}
+	}
+}
+
+// A map's index that cannot be read leaves the map as it was, says why
+// on it, and the walk goes on over it. Only with no map to walk does the
+// source fail. An index that only names what no reader reads never fails
+// a map.
+func TestAnIndexThatCannotBeReadLeavesTheMapAsItWas(t *testing.T) {
+	a := serve(t)
+	first, err := read(t, a.reader(1), ethbeat.Address, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.broken = map[string]int{ethbeatProjects: http.StatusBadGateway}
+	res, err := read(t, a.reader(2), ethbeat.Address, first.Map, remap)
+	if err != nil {
+		t.Fatalf("a walk over the map before failed: %v", err)
+	}
+	if res.Map.Mapped != 0 || !strings.Contains(res.Map.Unmapped, "502") || len(res.Map.Places) < len(first.Map.Places)-walkSize {
+		t.Errorf("the map after a failed remap is mapped %d, %q, %d places", res.Map.Mapped, res.Map.Unmapped, len(res.Map.Places))
+	}
+	if _, err := read(t, a.reader(3), ethbeat.Address, nil, 0); err == nil {
+		t.Error("a site with no map and no index was walked")
+	}
+	a.broken = map[string]int{ethbeatAPI: http.StatusBadGateway}
+	res, err = read(t, a.reader(4), ethbeat.Address, first.Map, remap)
+	if err != nil || res.Map.Mapped != remap || res.Map.Unmapped != "" || !slices.Equal(res.Map.Unread, first.Map.Unread) {
+		t.Errorf("with its API's list down, the map is %d, %q, %v, %v", res.Map.Mapped, res.Map.Unmapped, res.Map.Unread, err)
 	}
 }

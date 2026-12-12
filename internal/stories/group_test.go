@@ -212,3 +212,25 @@ func FuzzKeys(f *testing.F) {
 		}
 	})
 }
+
+// Findings join only the findings of their own place: two chains of one
+// chart, a list and its chart, read the same words with other numbers and
+// link one page, and are each a story of their own. Two findings of one
+// place are one story.
+func TestFindingsJoinOnlyByTheirPlace(t *testing.T) {
+	t.Parallel()
+	finding := func(id, place, title string) store.Item {
+		return store.Item{ID: id, Source: 7, Kind: "finding", Place: place, At: day,
+			URL: "https://www.growthepie.com/fundamentals/transaction-count", Title: title,
+			Text: title + ". A week before it was lower, the highest in a year, the series below the items says how it went over the year."}
+	}
+	base := finding("a", "txcount/base", "Weekly transactions on Base at a record 12 million")
+	arb := finding("b", "txcount/arbitrum", "Weekly transactions on Arbitrum One at a record 13 million")
+	if grouped(t, base, arb, func(context.Context, string, string) (bool, error) { return true, nil }) {
+		t.Error("findings of two chains became one story")
+	}
+	again := finding("c", "txcount/base", "Weekly transactions on Base passes 10 million")
+	if !grouped(t, base, again, nil) {
+		t.Error("two findings of one place are two stories")
+	}
+}

@@ -21,7 +21,9 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
+	"unicode"
 
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
@@ -73,6 +75,9 @@ func (k kind) chart() bool { return k.parse != nil }
 type index struct {
 	address string
 	read    func(doc []byte) (listed, error)
+	// extra says the index only names what no reader reads, so a map is
+	// made without it when it cannot be read.
+	extra bool
 }
 
 // listed is what an index names: the places the reader can visit, and
@@ -88,13 +93,15 @@ const unreadMost = 40
 
 // A site is a dashboard: its own address and name, which Sources shows,
 // its kinds of place, the places every map of it holds, and the calls of
-// its index, read again every remap briefs.
+// its index, read again every remap briefs. unread are parts of the site
+// no reader reads that its index does not name.
 type site struct {
 	Address string
 	Name    string
 	kinds   map[string]kind
 	fixed   []store.Place
 	index   []index
+	unread  []string
 }
 
 // The walk: how many places a collection visits on a site, and how many
@@ -203,7 +210,10 @@ func (r Reader) rand() *rand.Rand {
 // when it is new or remap briefs old, visits a few of its places, and
 // gives what stands out in them, the strongest first, with the map, each
 // place visited marked. A place that cannot be read says why on the map,
-// and fails the source only when no place could be read.
+// one the site says is not there leaves the map, and the source fails
+// only when no place could be read. An index that cannot be read leaves
+// the map as it was, and says why on it, and fails the source only when
+// there is no map to walk.
 func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
 	st, ok := find(req.Source.Address)
 	if !ok {
@@ -212,36 +222,78 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	m := store.Map{Mapped: -1}
 	if req.Map != nil {
 		m = *req.Map
-		m.Places = slices.Clone(m.Places)
 	}
+	// A place of a kind this build does not know, from a map another
+	// build wrote, is left out, and the next remap reads it again.
+	m.Places = slices.DeleteFunc(slices.Clone(m.Places), func(p store.Place) bool {
+		_, ok := st.kinds[p.Kind]
+		return !ok
+	})
 	if m.Mapped < 0 || req.Briefs-m.Mapped >= remap {
 		if err := st.remap(ctx, r.Client, &m, req.Briefs); err != nil {
-			return sources.Result{}, err
+			if ctx.Err() != nil || len(m.Places) == 0 {
+				return sources.Result{}, err
+			}
+			m.Unmapped = short(err.Error())
 		}
 	}
 	now := r.now()
 	from := req.Since.UTC().Truncate(24*time.Hour).AddDate(0, 0, -lag)
 	var all []found
 	var failed []error
+	gone := map[int]bool{}
+	// A walk asks each address once, though two places read the same
+	// answer, like DefiLlama's fees and its lists of them.
+	answers := map[string][]byte{}
+	fetch := func(address string) ([]byte, error) {
+		if body, ok := answers[address]; ok {
+			return body, nil
+		}
+		ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: address})
+		if err != nil {
+			return nil, err
+		}
+		answers[address] = ans.Body
+		return ans.Body, nil
+	}
 	picks := walk(m.Places, req.Briefs, req.Ran, r.rand())
 	for _, i := range picks {
 		p := &m.Places[i]
-		got, err := st.visit(ctx, r.Client, *p, from, now)
+		got, err := st.visit(fetch, *p, from, now)
 		p.Seen, p.Visited, p.Failed = req.Briefs, true, ""
-		if err != nil {
-			if ctx.Err() != nil {
-				return sources.Result{}, ctx.Err()
-			}
-			p.Failed = err.Error()
+		switch {
+		case err == nil:
+		case ctx.Err() != nil:
+			return sources.Result{}, ctx.Err()
+		case errors.Is(err, sources.ErrMissing):
+			// The site says the place is not there, like a project
+			// ETHBEAT lists but serves no activity of: no place to read,
+			// and no failure to show.
+			gone[i] = true
+			continue
+		default:
+			p.Failed = short(err.Error())
 			failed = append(failed, err)
 			continue
 		}
-		for i := range got {
-			got[i].item.Place = p.Kind
+		for _, f := range got {
+			f.item.Place = p.Key()
+			if f.about != "" {
+				f.item.Place += "/" + f.about
+			}
+			all = append(all, f)
 		}
-		all = append(all, got...)
 	}
-	if len(picks) > 0 && len(failed) == len(picks) {
+	if len(gone) > 0 {
+		kept := m.Places[:0:0]
+		for i, p := range m.Places {
+			if !gone[i] {
+				kept = append(kept, p)
+			}
+		}
+		m.Places = kept
+	}
+	if len(failed) > 0 && len(failed) == len(picks)-len(gone) {
 		return sources.Result{Map: &m}, errors.Join(failed...)
 	}
 	slices.SortStableFunc(all, func(a, b found) int { return cmp.Compare(b.weight, a.weight) })
@@ -252,9 +304,32 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	return res, nil
 }
 
+// failedMost is the most letters of why a place or an index could not
+// be read: an answer's own words can be in it, and an answer can be
+// megabytes.
+const failedMost = 200
+
+// short is why something could not be read, as one line of at most
+// failedMost letters.
+func short(why string) string {
+	why = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		if unicode.IsPrint(r) {
+			return r
+		}
+		return ' '
+	}, why)), " ")
+	if r := []rune(why); len(r) > failedMost {
+		return string(r[:failedMost-1]) + "…"
+	}
+	return why
+}
+
 // remap reads the site's map again from its index: its fixed places and
 // those the index names, each place already on the map keeping when it
-// was visited.
+// was visited, and what the index names that no reader reads. An index
+// that cannot be read, but for an extra one, leaves the map as it was
+// and says why. An extra one that cannot be read leaves what it named
+// as it was.
 func (st site) remap(ctx context.Context, client *http.Client, m *store.Map, briefs int) error {
 	known := map[string]store.Place{}
 	for _, p := range m.Places {
@@ -275,14 +350,15 @@ func (st site) remap(ctx context.Context, client *http.Client, m *store.Map, bri
 	for _, p := range st.fixed {
 		keep(p)
 	}
-	var unread []string
+	unread := slices.Clone(st.unread)
+	extraFailed := false
 	for _, ix := range st.index {
-		ans, err := sources.Fetch(ctx, client, sources.Call{Address: ix.address})
+		got, err := ix.fetch(ctx, client)
 		if err != nil {
-			return fmt.Errorf("the map of %s could not be read: %w", st.Name, err)
-		}
-		got, err := ix.read(ans.Body)
-		if err != nil {
+			if ix.extra {
+				extraFailed = true
+				continue
+			}
 			return fmt.Errorf("the map of %s could not be read: %w", st.Name, err)
 		}
 		for _, p := range got.places {
@@ -291,27 +367,41 @@ func (st site) remap(ctx context.Context, client *http.Client, m *store.Map, bri
 				keep(p)
 			}
 		}
-		for _, u := range got.unread {
-			if u = cleanName(u); u != "" && !slices.Contains(unread, u) && len(unread) < unreadMost {
-				unread = append(unread, u)
-			}
+		unread = append(unread, got.unread...)
+	}
+	if extraFailed {
+		unread = m.Unread
+	}
+	var named []string
+	for _, u := range unread {
+		if u = cleanName(u); u != "" && !slices.Contains(named, u) && len(named) < unreadMost {
+			named = append(named, u)
 		}
 	}
-	m.Places, m.Unread, m.Mapped = places, unread, briefs
+	m.Places, m.Unread, m.Mapped, m.Unmapped = places, named, briefs, ""
 	return nil
+}
+
+// fetch asks the index and reads what it names.
+func (ix index) fetch(ctx context.Context, client *http.Client) (listed, error) {
+	ans, err := sources.Fetch(ctx, client, sources.Call{Address: ix.address})
+	if err != nil {
+		return listed{}, err
+	}
+	return ix.read(ans.Body)
 }
 
 // visit reads the place p and gives what stands out in it: in a chart
 // the newest finding from the day from on, among a list's leaders what
-// stands out on the day of now.
-func (st site) visit(ctx context.Context, client *http.Client, p store.Place, from, now time.Time) ([]found, error) {
+// stands out on the day of now. It asks for answers through fetch.
+func (st site) visit(fetch func(address string) ([]byte, error), p store.Place, from, now time.Time) ([]found, error) {
 	k := st.kinds[p.Kind]
-	ans, err := sources.Fetch(ctx, client, sources.Call{Address: k.address(p.Subject)})
+	body, err := fetch(k.address(p.Subject))
 	if err != nil {
 		return nil, err
 	}
 	if !k.chart() {
-		boards, err := k.boards(ans.Body)
+		boards, err := k.boards(body)
 		if err != nil {
 			return nil, fmt.Errorf("%s answered with no list the app can read: %w", p.Name, err)
 		}
@@ -324,7 +414,7 @@ func (st site) visit(ctx context.Context, client *http.Client, p store.Place, fr
 		return nil, fmt.Errorf("%s is no longer on %s", p.Name, st.Name)
 	}
 	s := series{Address: k.address(p.Subject), Name: k.name(p.Name), Page: k.page(p.Subject), Unit: k.unit, Flow: k.flow, parse: k.parse}
-	points, err := s.parse(ans.Body)
+	points, err := s.parse(body)
 	if err != nil {
 		return nil, fmt.Errorf("%s answered with no series the app can read: %w", s.Name, err)
 	}
@@ -369,7 +459,7 @@ var ruleWeight = map[string]float64{RuleMilestone: 3, RuleRecord: 3.5, RuleMove:
 // of its kind of place ran, by its lot from ran. Where every place left
 // was visited within rest briefs, the one visited longest ago goes. A map
 // of walkSize places or fewer is walked whole.
-func walk(places []store.Place, briefs int, ran map[string]sources.Tally, rnd *rand.Rand) []int {
+func walk(places []store.Place, briefs int, ran map[string]store.PlaceCount, rnd *rand.Rand) []int {
 	if len(places) <= walkSize {
 		out := make([]int, len(places))
 		for i := range out {
@@ -456,7 +546,7 @@ func (s series) series(points []point) store.Series {
 // two, so a kind with no findings yet draws 1 on the average. A kind
 // whose findings ran is drawn more, one whose findings never ran less,
 // and both are still drawn by chance, so the walk keeps learning.
-func lot(t sources.Tally, rnd *rand.Rand) float64 {
+func lot(t store.PlaceCount, rnd *rand.Rand) float64 {
 	ran := min(max(t.Ran, 0), mostTallied)
 	missed := min(max(t.Offered-t.Ran, 0), mostTallied)
 	x, y := gamma(ran+1, rnd), gamma(missed+1, rnd)

@@ -198,10 +198,7 @@ func FuzzParse(f *testing.F) {
 	}
 	f.Add(0, []byte(`[{"date":1506470400,"tvl":1e308},{"date":"1506556800","tvl":5}]`))
 	f.Fuzz(func(t *testing.T, which int, doc []byte) {
-		if which < 0 {
-			which = -which
-		}
-		k := charts[which%len(charts)]
+		k := charts[uint(which)%uint(len(charts))]
 		points, err := k.parse(doc)
 		if err != nil {
 			return
@@ -250,10 +247,7 @@ func FuzzLists(f *testing.F) {
 		f.Add(i, b[:min(len(b), 4096)])
 	}
 	f.Fuzz(func(t *testing.T, which int, doc []byte) {
-		if which < 0 {
-			which = -which
-		}
-		l := lists[which%len(lists)]
+		l := lists[uint(which)%uint(len(lists))]
 		if l.read != nil {
 			got, err := l.read(doc)
 			if err != nil {
