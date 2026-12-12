@@ -17,11 +17,13 @@
   // A source lives by its yield, see the spec's Finding new sources: the
   // app suggests sources it found, listed under Suggested with why, and a
   // row's Add takes one in, on probation, while its trash can removes it
-  // for good. A source the app suggests removing for its cost says Keep
-  // and Remove in words instead, so no trash can means two things. Pause
-  // and Resume stop and start a source, and Bring back reads a retired
-  // one again. Add, Bring back and Keep move a row out of where it was,
-  // so it says so in its place with Undo, as a removed row does.
+  // for good. On every suggestion the trash can removes the suggestion
+  // and the button in words acts on the source: Add, or Remove on one
+  // the app suggests removing for its cost, whose trash can keeps it for
+  // the 20 briefs of a probation, as Tim asked. Pause and Resume stop
+  // and start a source, and Bring back reads a retired one again. Add,
+  // Bring back and Keep move a row out of where it was, so it says so in
+  // its place with Undo, as a removed row does.
   import Collect from "../components/Collect.svelte";
   import Empty from "../components/Empty.svelte";
   import Find from "../components/Find.svelte";
@@ -278,7 +280,7 @@
                   <td class="gone" colspan={columns.length + 1}>
                     {#if left.act}
                       <Removed
-                        plain
+                        plain={left.act !== "keep"}
                         what={actSaid(left.act)}
                         drain={newsShows}
                         onputback={() => undoLife(r.id)}
@@ -356,17 +358,20 @@
                       <button class="replies shown" title="Remove the source. Collections leave it out" aria-label="Remove {r.name}" onclick={() => remove(r)}
                         >Remove</button
                       >
-                    {:else}
-                      <button
-                        class="quiet danger bin"
-                        class:shown={r.state === "suggested"}
-                        title={r.state === "suggested" ? "Remove the suggestion. It is not suggested again" : "Remove the source. Collections leave it out"}
-                        aria-label="Remove {r.name}"
-                        onclick={() => remove(r)}
-                      >
-                        <Icon name="trash" />
-                      </button>
                     {/if}
+                    <button
+                      class="quiet danger bin"
+                      class:shown={r.state === "suggested" || r.costly}
+                      title={r.costly
+                        ? "Remove the suggestion. The source stays, and is not suggested for removal again for 20 briefs"
+                        : r.state === "suggested"
+                          ? "Remove the suggestion. It is not suggested again"
+                          : "Remove the source. Collections leave it out"}
+                      aria-label={r.costly ? `Remove the suggestion to remove ${r.name}` : `Remove ${r.name}`}
+                      onclick={() => (r.costly ? live(r, "keep") : remove(r))}
+                    >
+                      <Icon name="trash" />
+                    </button>
                     </div>
                   </td>
                 </tr>

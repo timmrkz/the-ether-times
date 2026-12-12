@@ -184,13 +184,13 @@ func TestACostlySourceThatYieldsNothingIsSuggestedForRemoval(t *testing.T) {
 		{ID: 5, Kind: KindFeed, State: Active, Added: old},
 		{ID: 6, Kind: KindX, State: Paused, Added: old, Spent: Spend{Month: month, Micros: 9_000_000}},
 	}}
-	got := d.Costly(now, map[int64]SourceCount{2: {InBriefs: 1}})
+	got := d.Costly(now, map[int64]SourceCount{2: {InBriefs: 1}}, nil)
 	if len(got) != 1 || !got[1] {
 		t.Errorf("costly %v, want only 1", got)
 	}
 	// Spent last month is not this month's cost.
 	d.Sources[0].Spent.Month = monthOf(now.AddDate(0, -1, 0))
-	if got := d.Costly(now, nil); got[1] {
+	if got := d.Costly(now, nil, nil); got[1] {
 		t.Errorf("costly %v counted last month's spending", got)
 	}
 }
@@ -231,10 +231,11 @@ func TestAnUndoGivesASourceItsLifeBackAndIsALineOfItsOwn(t *testing.T) {
 	}
 }
 
-// A source the app suggests removing for its cost that the user keeps is
-// not suggested again that month, and is judged again the next. Keep is
-// undone like any act on its life, through the log.
-func TestAKeptSourceIsNotSuggestedForRemovalAgainThatMonth(t *testing.T) {
+// A source the app suggests removing for its cost whose suggestion the
+// user removes is not suggested again for ProbationBriefs briefs, the
+// time of probation, and is judged again after them. Keep is undone like
+// any act on its life, through the log.
+func TestAKeptSourceIsNotSuggestedForRemovalAgainForAProbation(t *testing.T) {
 	s, _, c := open(t)
 	now := c.now()
 	if err := s.Update(func(d *Data) error {
@@ -247,11 +248,18 @@ func TestAKeptSourceIsNotSuggestedForRemovalAgainThatMonth(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	costly := func(at time.Time) (got bool) {
-		s.Read(func(d *Data) { got = d.Costly(at, nil)[1] })
+	// briefs is n briefs sent after now, a minute apart.
+	briefs := func(n int) (sent []time.Time) {
+		for i := range n {
+			sent = append(sent, now.Add(time.Duration(i+1)*time.Minute))
+		}
+		return sent
+	}
+	costly := func(sent []time.Time) (got bool) {
+		s.Read(func(d *Data) { got = d.Costly(now, nil, sent)[1] })
 		return got
 	}
-	if !costly(now) {
+	if !costly(nil) {
 		t.Fatal("the costlier account is not suggested for removal")
 	}
 	var before, after Source
@@ -261,26 +269,11 @@ func TestAKeptSourceIsNotSuggestedForRemovalAgainThatMonth(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if costly(now) {
-		t.Error("a kept account is still suggested for removal this month")
+	if costly(briefs(ProbationBriefs - 1)) {
+		t.Errorf("a kept account is suggested for removal again after %d briefs", ProbationBriefs-1)
 	}
-	if err := s.Update(func(d *Data) error {
-		_, _, err := d.Live(1, LifeKeep, now)
-		return err
-	}); err == nil {
-		t.Error("an account kept this month was kept twice")
-	}
-	if err := s.Update(func(d *Data) error {
-		next := now.AddDate(0, 1, 0)
-		for _, src := range d.Sources {
-			src.Spent.Month = monthOf(next)
-		}
-		if !d.Costly(next, nil)[1] {
-			t.Error("a kept account is not judged again the next month")
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
+	if !costly(briefs(ProbationBriefs)) {
+		t.Errorf("a kept account is not judged again after %d briefs", ProbationBriefs)
 	}
 	if _, err := s.Decisions().Append(Decision{Act: ActSource, Source: 1, Before: before.Logged(), After: after.Logged()}); err != nil {
 		t.Fatal(err)
@@ -288,9 +281,7 @@ func TestAKeptSourceIsNotSuggestedForRemovalAgainThatMonth(t *testing.T) {
 	if err := s.UndoLife(1); err != nil {
 		t.Fatal(err)
 	}
-	s.Read(func(d *Data) {
-		if k := d.Source(1).Kept; k != "" {
-			t.Errorf("kept %q after the undo, want not kept", k)
-		}
-	})
+	if !costly(nil) {
+		t.Error("Undo did not bring the suggestion back")
+	}
 }

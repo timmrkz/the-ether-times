@@ -93,8 +93,9 @@ type LifeAct string
 
 // The acts on a source's life: Add takes a suggested source in, on
 // probation, Pause and Resume stop and start one, Bring back puts a
-// retired one on probation, and Keep keeps one the app suggested
-// removing for its cost, so it is not suggested again that month.
+// retired one on probation, and Keep removes the app's suggestion to
+// remove one for its cost, so it is not suggested again for
+// ProbationBriefs briefs.
 const (
 	LifeAdd       LifeAct = "add"
 	LifePause     LifeAct = "pause"
@@ -128,8 +129,8 @@ func (d *Data) Live(id int64, act LifeAct, now time.Time) (before, after Source,
 			src.Since = now
 		}
 		src.Resumes, src.Paused = "", time.Time{}
-	case act == LifeKeep && src.Due() && src.Kept != monthOf(now):
-		src.Kept = monthOf(now)
+	case act == LifeKeep && src.Due():
+		src.Kept = now
 	default:
 		return Source{}, Source{}, fmt.Errorf("a %s source cannot take %s", src.State, act)
 	}
@@ -139,10 +140,10 @@ func (d *Data) Live(id int64, act LifeAct, now time.Time) (before, after Source,
 // TakeBack undoes an act on the life of the listed source id: is is the
 // source as the act left it, and was the source before it. The source
 // takes its life back as it was, its state, why, time there and the
-// month it was kept, while it is still as the act left it.
+// time it was kept, while it is still as the act left it.
 func (d *Data) TakeBack(id int64, was, is Source) error {
 	src := d.Source(id)
-	if src == nil || src.State != is.State || src.Kept != is.Kept {
+	if src == nil || src.State != is.State || !src.Kept.Equal(is.Kept) {
 		return errors.New("the source has changed since, so there is nothing to undo")
 	}
 	src.State, src.Since, src.Why, src.Newest, src.Resumes, src.Paused, src.Kept = was.State, was.Since, was.Why, was.Newest, was.Resumes, was.Paused, was.Kept
@@ -157,6 +158,12 @@ func (s Source) Resumed() SourceState {
 		return s.Resumes
 	}
 	return Active
+}
+
+// kept says whether the user removed the suggestion to remove src
+// fewer than ProbationBriefs briefs ago, of sent, see Age.
+func kept(src Source, sent []time.Time) bool {
+	return !src.Kept.IsZero() && after(sent, src.Kept) < ProbationBriefs
 }
 
 // ProbationLeft is how many briefs the source has left on probation,
@@ -174,7 +181,7 @@ func (s Source) ProbationLeft(sent []time.Time) int {
 // source of its kind that costs anything. See the spec's Cost per
 // account: "An account that costs a lot and yields nothing is suggested
 // for removal."
-func (d *Data) Costly(now time.Time, counts map[int64]SourceCount) map[int64]bool {
+func (d *Data) Costly(now time.Time, counts map[int64]SourceCount, sent []time.Time) map[int64]bool {
 	type sum struct {
 		micros int64
 		n      int64
@@ -195,7 +202,7 @@ func (d *Data) Costly(now time.Time, counts map[int64]SourceCount) map[int64]boo
 	for _, src := range d.Sources {
 		k := kinds[src.Kind]
 		spent := src.SpentIn(now)
-		if k == nil || spent == 0 || !src.Due() || now.Sub(src.Added) < Proving || counts[src.ID].InBriefs > 0 || src.Kept == monthOf(now) {
+		if k == nil || spent == 0 || !src.Due() || now.Sub(src.Added) < Proving || counts[src.ID].InBriefs > 0 || kept(*src, sent) {
 			continue
 		}
 		// More than the average, spent > micros / n, without dividing.
@@ -222,7 +229,7 @@ type logged struct {
 	Why     string      `json:"why,omitempty"`
 	Resumes SourceState `json:"resumes,omitempty"`
 	Paused  time.Time   `json:"paused,omitzero"`
-	Kept    string      `json:"kept,omitempty"`
+	Kept    time.Time   `json:"kept,omitzero"`
 }
 
 func unlogged(raw json.RawMessage) (Source, error) {
@@ -261,7 +268,7 @@ func (s *Store) UndoLife(id int64) error {
 	}
 	was, err1 := unlogged(last.Before)
 	is, err2 := unlogged(last.After)
-	if err1 != nil || err2 != nil || (was.State == is.State && was.Kept == is.Kept) {
+	if err1 != nil || err2 != nil || (was.State == is.State && was.Kept.Equal(is.Kept)) {
 		return nothing
 	}
 	if err := s.Update(func(d *Data) error { return d.TakeBack(id, was, is) }); err != nil {

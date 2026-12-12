@@ -96,7 +96,7 @@ func (s *EtherTimes) Sources() (SourcesPage, error) {
 	}
 	page := SourcesPage{Sources: []SourceRow{}}
 	s.store.data.Read(func(d *istore.Data) {
-		costly := d.Costly(now, counts)
+		costly := d.Costly(now, counts, sent)
 		var once int64
 		for _, b := range d.Budgets(now) {
 			page.Spent += b.Spent
@@ -179,8 +179,8 @@ func (s *EtherTimes) ResumeSource(id int64) error { return s.live(id, istore.Lif
 // BringBackSource puts a retired source on probation from now.
 func (s *EtherTimes) BringBackSource(id int64) error { return s.live(id, istore.LifeBringBack) }
 
-// KeepSource keeps a source the app suggests removing for its cost, and
-// stops suggesting it for the rest of the month in Berlin.
+// KeepSource removes the app's suggestion to remove a source for its
+// cost, which is not made again for the briefs of a probation.
 func (s *EtherTimes) KeepSource(id int64) error { return s.live(id, istore.LifeKeep) }
 
 // live does the act on the source id's life, and logs it.
