@@ -687,7 +687,11 @@ with its newest build, so one fetch is the whole check:
   refreshes its entry. `newest` is there while a pull request, or main,
   has a commit whose build has not come yet: the list is written again
   the moment a push starts, beside its build, and once more when the
-  build is published, which takes it away. A publish that waits half an
+  build is published, which takes it away. A build run again is the
+  same run, and GitHub starts nothing when it is requested, so the list
+  is written again when its next attempt starts on a runner: a failed
+  attempt was once the commit's last word until its re-run ended, and
+  the page said Up to date meanwhile. A publish that waits half an
   hour to enter the `updates` environment is cancelled, because it would
   hold its channel's queue for good, which kept main on one build for
   three days in October. The page then says **A newer commit is

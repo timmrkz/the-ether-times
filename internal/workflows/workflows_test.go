@@ -716,6 +716,53 @@ func TestAFailedPublishMarksItsCommit(t *testing.T) {
 	}
 }
 
+// A build run again is announced when it starts, so the channel list
+// says its commit is coming for the whole of the re-run. GitHub requests
+// no run for a re-run, so announce also runs on in_progress, for an
+// attempt after the first. Every other job waits for completed, so the
+// start of a run takes no Mac and publishes nothing. A failed build was
+// once the commit's last word until its re-run ended, and the Updates
+// page said Up to date meanwhile.
+//
+// On the real disk: what is read is the repository's own workflows.
+func TestABuildRunAgainIsAnnouncedWhenItStarts(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "publish.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf struct {
+		On struct {
+			WorkflowRun struct {
+				Types []string `yaml:"types"`
+			} `yaml:"workflow_run"`
+		} `yaml:"on"`
+		Jobs map[string]struct {
+			If string `yaml:"if"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(b, &wf); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(wf.On.WorkflowRun.Types, "in_progress") {
+		t.Errorf("publish.yml starts on %v, so a build run again, which GitHub requests no run for, is never announced", wf.On.WorkflowRun.Types)
+	}
+	announce, ok := wf.Jobs["announce"]
+	if !ok {
+		t.Fatal("publish.yml has no job called announce")
+	}
+	for _, want := range []string{"github.event.action == 'in_progress'", "github.event.workflow_run.run_attempt > 1"} {
+		if !strings.Contains(announce.If, want) {
+			t.Errorf("announce runs without %s, so the start of a build run again does not write the list", want)
+		}
+	}
+	for name, j := range wf.Jobs {
+		if name != "announce" && !strings.Contains(j.If, "github.event.action == 'completed'") {
+			t.Errorf("the job %s does not wait for completed, so the start of a build runs it", name)
+		}
+	}
+}
+
 // No package of the interface runs code of its own while it is installed.
 // frontend/.npmrc says so for every npm ci and npm install in frontend/, in
 // make, in CI and by hand. An install script runs before anybody has read

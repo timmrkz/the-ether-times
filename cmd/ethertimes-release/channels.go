@@ -20,15 +20,11 @@ import (
 // update to, and why: it failed, it was cancelled, or its publishing
 // failed and marked the commit. Then no build is coming until the next
 // push, and the list must not say one is. Every doubt answers that
-// one is still coming, which is how it was before.
+// one is still coming, which is how it was before. A build run again
+// is the same run, so its newest attempt is what counts: one that runs
+// is coming, whatever the attempt before it ended as, and the commit's
+// mark from a publish that failed counts only once the build is done.
 func ended(gh gitHub, commit string) (bool, string) {
-	state, err := gh.ready(commit)
-	if err != nil {
-		return false, fmt.Sprintf("the statuses of %s cannot be read: %v", commit, err)
-	}
-	if state == "failure" {
-		return true, commit + " was not published, see its Ready to update to"
-	}
 	status, conclusion, err := gh.buildRun(commit)
 	switch {
 	case err != nil:
@@ -37,10 +33,17 @@ func ended(gh gitHub, commit string) (bool, string) {
 		return false, "the build of " + commit + " is not there yet"
 	case status != "completed":
 		return false, "the build of " + commit + " is " + strings.ReplaceAll(status, "_", " ")
-	case conclusion == "success":
-		return false, "the build of " + commit + " ended well and is being published"
-	default:
+	case conclusion != "success":
 		return true, "the build of " + commit + " ended as " + strings.ReplaceAll(conclusion, "_", " ")
+	}
+	state, err := gh.ready(commit)
+	switch {
+	case err != nil:
+		return false, fmt.Sprintf("the statuses of %s cannot be read: %v", commit, err)
+	case state == "failure":
+		return true, commit + " was not published, see its Ready to update to"
+	default:
+		return false, "the build of " + commit + " ended well and is being published"
 	}
 }
 
