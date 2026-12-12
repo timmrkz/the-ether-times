@@ -104,9 +104,9 @@
     label="What the button does"
     face="icon"
     icon="more"
-    split={!testing && gone ? "plain" : "ink"}
+    split={(!testing && gone) || (t?.earlier && !gone) ? "plain" : "ink"}
     align="right"
-    disabled={!t?.brief}
+    disabled={!t?.brief || (t?.earlier && !gone)}
     title="Pick what the button does: Send a test, to the test tag in Kit only, or Publish, to every subscriber. The pick is kept"
   />
 </span>

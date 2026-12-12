@@ -412,6 +412,11 @@ func TestWalks(t *testing.T) {
 				}
 				s.storiesChanged()
 			})
+			// The checks landing on the newest brief, which tell the
+			// window its preview whatever brief Today shows.
+			mux.HandleFunc("POST /brief/checked", func(w http.ResponseWriter, r *http.Request) {
+				s.previewChanged(s.newest())
+			})
 			mux.HandleFunc("GET /outside", func(w http.ResponseWriter, r *http.Request) {
 				o.mu.Lock()
 				defer o.mu.Unlock()

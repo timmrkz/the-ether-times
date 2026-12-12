@@ -348,6 +348,10 @@ try {
     await page.evaluate(() => ![...document.querySelectorAll(".today .bar button")].some((b) => /^(Publish|Send a test)/.test(b.textContent.trim()))),
     "an earlier brief that never went out offers to be sent",
   );
+  expect(
+    await page.evaluate(() => document.querySelector('.today .split [aria-label="What the button does"]')?.disabled === true),
+    "the arrow of the split button still picks for an earlier brief that never went out",
+  );
   let seen = await page.evaluate(() => window.__calls.length);
   // The collection found one story, which the votes left out: its tab
   // is the one with a story in it.
@@ -401,12 +405,12 @@ try {
   // A key pressed on a day stays in the calendar, so X never rejects the
   // story open behind it, and Escape still closes it.
   await page.evaluate(() => {
-    window.__heard = [];
-    window.addEventListener("keydown", (e) => window.__heard.push(e.key));
+    window.__keys = [];
+    window.addEventListener("keydown", (e) => window.__keys.push(e.key));
   });
   await page.locator(".days [data-bits-day]:not([data-disabled])").first().focus();
   await page.keyboard.press("x");
-  expect(await page.evaluate(() => window.__heard.length === 0), "a key pressed in the calendar reached Today behind it");
+  expect(await page.evaluate(() => window.__keys.length === 0), "a key pressed in the calendar reached Today behind it");
   await page.keyboard.press("Escape");
   await until(() => !document.querySelector(".days"));
   expect(
@@ -481,9 +485,21 @@ try {
   }
   await press("p");
   await until(() => !!document.querySelector(".pane iframe.email"));
+  expect(
+    await page.evaluate(() => !document.querySelector(".pane .head .status")?.textContent.includes("Test sent")),
+    "the preview of a brief no test went from says a test was sent",
+  );
   await press("h");
   await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, sentDate);
   await until((h) => document.querySelector(".pane iframe.email")?.srcdoc.includes(h), headlines[0]);
+
+  say("The checks landing on the newest brief leave the email of the earlier brief shown in the preview");
+  const shownEmail = await email();
+  const told = await page.evaluate(() => window.__heard.preview ?? 0);
+  await page.evaluate(() => fetch("/brief/checked", { method: "POST" }));
+  await until((n) => (window.__heard.preview ?? 0) > n, told);
+  await page.evaluate(() => window.__settled());
+  expect((await email()) === shownEmail, "the preview of an earlier brief took the newest brief's email");
   await press("p");
 
   // The one Publish refused on purpose, for the brief that changed, is
