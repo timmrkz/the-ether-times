@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { StoryRow, Today } from "./api";
-import { actWords, after, counts, day, dragged, drafting, dropAct, dropBefore, found, groupOf, sameRow, snapShare, sourceNames, stepTo, todayKey, walked } from "./today";
+import { after, counts, dragged, drafting, dropAct, dropBefore, found, groupOf, sameRow, snapShare, sourceNames, stepTo, todayKey, walked } from "./today";
 
 const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryRow => ({
   id,
@@ -197,29 +197,6 @@ describe("Today", () => {
     expect(snapShare(0.1)).toBe(0.3);
   });
 
-});
-
-describe("Looking back", () => {
-  test("names every act a story can have had in plain words", () => {
-    expect(["accept", "take_in", "reject", "pull_in", "undecide", "reopen", "main", "move", "note", "hand_edit", "redraft"].map(actWords)).toEqual([
-      "Done",
-      "Put in the brief",
-      "Rejected",
-      "Pulled in from Rejected",
-      "Put in Undecided",
-      "Taken back",
-      "Chose the main source",
-      "Moved",
-      "Note",
-      "Hand edit",
-      "Drafted",
-    ]);
-  });
-
-  test("says the day of an act, and nothing for a time it cannot read", () => {
-    expect(day("2026-12-09T12:00:00Z")).toBe("9 Dec");
-    expect(day("not a time")).toBe("");
-  });
 });
 
 describe("sourceNames", () => {

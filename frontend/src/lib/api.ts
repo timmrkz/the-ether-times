@@ -858,9 +858,6 @@ export interface StoryView extends StoryRow {
   why: string;
   note: string;
   items: StoryItem[];
-  // Every act on the story in the briefs before, see the spec's Looking
-  // back.
-  earlier: Earlier[];
   // Its drafts as cards, Tim's own wording first.
   cards: DraftCard[];
   // The checks of a story in the brief that failed or have not run yet.
@@ -928,14 +925,6 @@ export interface Day {
 
 export function onPreview(fn: (p: Preview) => void): () => void {
   return Events.On("preview", (ev) => fn(ev.data as Preview));
-}
-
-// One act on the story, or on the story it updates, in a brief before.
-export interface Earlier {
-  at: string;
-  act: string;
-  note: string;
-  updated: boolean;
 }
 
 // One item a story was built from.

@@ -263,25 +263,12 @@ type Story struct {
 	Note string `json:"note"`
 	// Items are what it was built from, the first first.
 	Items []Item `json:"items"`
-	// Earlier is every act on this story in the briefs before, and on
-	// the story it updates, the oldest first, see the spec's Looking back.
-	Earlier []Earlier `json:"earlier"`
 	// Cards are its drafts as the pane shows them, see Cards.
 	Cards []Card `json:"cards"`
 	// Checks are the checks of a story in the brief that failed or have
 	// not run yet, shown in its pane, where the story is, rather than
 	// over the email, see the spec's Checks before publishing.
 	Checks []thebrief.Finding `json:"checks"`
-}
-
-// Earlier is one act on a story in a brief before, as Looking back
-// lists it.
-type Earlier struct {
-	At   time.Time `json:"at"`
-	Act  string    `json:"act"`
-	Note string    `json:"note"`
-	// Updated says the act was on the story this one updates.
-	Updated bool `json:"updated"`
 }
 
 // Item is one item of a story, as the pane lists it under Sources.
@@ -311,9 +298,6 @@ func (r *Review) Story(brief, id string) (Story, error) {
 	}
 	names := r.sourceNames()
 	out := Story{Row: rowOf(&b, *s, simulations(&b), names), Why: s.Why, Note: s.Note, Items: []Item{}, Cards: Cards(s), Checks: []thebrief.Finding{}}
-	if out.Earlier, err = r.earlier(brief, *s); err != nil {
-		return Story{}, err
-	}
 	if out.Group == GroupBrief {
 		out.Number = slices.Index(InOrder(&b), id) + 1
 		_, _, found, err := r.checked(&b)

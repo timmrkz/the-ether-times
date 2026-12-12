@@ -33,8 +33,6 @@ type Review struct {
 	// does not read the whole log. Review is the one writer of the acts
 	// on a story, so the log and the books never part.
 	books map[string]*book
-	// past is the acts of the briefs before the one Today shows.
-	past *history
 	// typing is what a story, or the brief for "", was before the
 	// wording now being typed into it, by brief/story, logged with the
 	// wording once it is done, see Edit.
@@ -567,55 +565,5 @@ func (r *Review) rejected(brief string) (map[string]int64, error) {
 			out[d.Story] = d.Seq
 		}
 	}
-	return out, nil
-}
-
-// history is the acts done in every brief but one, by story, read from
-// the log once for that brief, see earlier. Acts land on the brief of
-// the day only, so what the briefs before hold no longer changes.
-type history struct {
-	brief string
-	acts  map[string][]store.Decision
-}
-
-// earlier is every act done on s in the briefs before brief, and on the
-// story s updates, the oldest first.
-func (r *Review) earlier(brief string, s store.Story) ([]Earlier, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.past == nil || r.past.brief != brief {
-		all, err := r.Store.Decisions().All()
-		if err != nil {
-			return nil, err
-		}
-		h := &history{brief: brief, acts: map[string][]store.Decision{}}
-		briefs := map[string]bool{}
-		for _, d := range all {
-			if d.Brief != "" && d.Brief != brief {
-				briefs[d.Brief] = true
-			}
-		}
-		for b := range briefs {
-			done, _ := stacks(all, b)
-			for _, d := range done {
-				if d.Story != "" {
-					h.acts[d.Story] = append(h.acts[d.Story], d)
-				}
-			}
-		}
-		r.past = h
-	}
-	out := []Earlier{}
-	for _, d := range r.past.acts[s.ID] {
-		out = append(out, Earlier{At: d.At, Act: d.Act, Note: d.Note})
-	}
-	if from, story, ok := strings.Cut(s.Covers, "/"); ok && story != s.ID {
-		for _, d := range r.past.acts[story] {
-			if d.Brief == from {
-				out = append(out, Earlier{At: d.At, Act: d.Act, Note: d.Note, Updated: true})
-			}
-		}
-	}
-	slices.SortStableFunc(out, func(a, b Earlier) int { return a.At.Compare(b.At) })
 	return out, nil
 }

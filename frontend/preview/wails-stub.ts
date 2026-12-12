@@ -738,7 +738,6 @@ const Answers = {
               : [],
           why: st.why,
           note: st.note,
-          earlier: st.update ? [{ at: "2026-12-09T13:00:00Z", act: "accept", note: "", updated: true }] : [],
           items: stubItems(st),
         };
       }

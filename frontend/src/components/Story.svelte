@@ -4,7 +4,7 @@
   import { api, errorText } from "../lib/api";
   import { findingWords } from "../lib/brief";
   import { today } from "../lib/today.svelte";
-  import { actWords, day, rowOf, sourceNames } from "../lib/today";
+  import { rowOf, sourceNames } from "../lib/today";
   import { toasts } from "../lib/toast.svelte";
   import Drafts from "./Drafts.svelte";
   import Icon from "./Icon.svelte";
@@ -183,14 +183,6 @@
       {track}
     />
   {/if}
-  {#if story && story.earlier.length > 0}
-    <section class="earlier" aria-label="Looking back">
-      <h3 class="area">Looking back</h3>
-      {#each story.earlier as e, i (i)}
-        <p class="was"><span class="when num">{day(e.at)}</span> {actWords(e.act)}{e.updated ? ", on the story this updates" : ""}{e.note ? `: ${e.note}` : ""}</p>
-      {/each}
-    </section>
-  {/if}
 </div>
 
 <style>
@@ -325,31 +317,6 @@
   }
 
   .checks .waiting {
-    color: var(--muted);
-  }
-
-  /* The head of an area of the pane, as the head of a group of the
-     list, see Consistency over novelty. */
-  .area {
-    margin: 0;
-    font-size: var(--size-s);
-    font-weight: 600;
-    color: var(--muted);
-  }
-
-  .earlier {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .was {
-    margin: 0;
-    font-size: var(--size-s);
-    line-height: 17px;
-  }
-
-  .when {
     color: var(--muted);
   }
 </style>
