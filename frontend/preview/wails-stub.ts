@@ -783,6 +783,7 @@ const Answers = {
           why: st.why,
           note: st.note,
           items: stubItems(st),
+          unread: location.search.includes("unread") ? ["https://x.com/example/status/1: X gave no text of the post"] : [],
         };
       }
       case "PickDraft":

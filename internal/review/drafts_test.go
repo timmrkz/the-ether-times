@@ -3,6 +3,7 @@ package review
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -400,5 +401,32 @@ func TestASentBriefShowsTheEmailAsItWent(t *testing.T) {
 	p, err := r.Preview(brief)
 	if err != nil || p.Title != "As it went" || p.HTML != "<p>As it went</p>" || len(p.Findings) != 0 {
 		t.Errorf("the sent brief's preview %q, %q, %d findings, err %v", p.Title, p.HTML, len(p.Findings), err)
+	}
+}
+
+// The pane says which links of Tim's note could not be read for the
+// drafts it shows, and an earlier round, brought back by Z, says its
+// own, here none.
+func TestThePaneSaysWhichLinksOfTheNoteWereNotRead(t *testing.T) {
+	t.Parallel()
+	s := picked("a", "protocol")
+	s.Drafts = []store.Draft{
+		{Headline: "One", Blurb: "The first round."},
+		{Headline: "Two", Blurb: "A redraft.", Round: 1, Asked: "see https://a.example/x", Unread: "https://a.example/x: it answers 404\nhttps://b.example/y: only the first 4 links of a note are read"},
+	}
+	s.Round = 1
+	r, brief := briefOf(t, s)
+	st, err := r.Story(brief, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"https://a.example/x: it answers 404", "https://b.example/y: only the first 4 links of a note are read"}; !slices.Equal(st.Unread, want) {
+		t.Errorf("unread %q, want %q", st.Unread, want)
+	}
+	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error { b.Stories[0].Round = 0; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := r.Story(brief, "a"); st.Unread == nil || len(st.Unread) != 0 {
+		t.Errorf("the first round says %q", st.Unread)
 	}
 }

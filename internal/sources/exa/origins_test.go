@@ -89,22 +89,8 @@ func TestTheBudgetStopsSearchesForWhereAStoryStarted(t *testing.T) {
 	}
 }
 
-func TestElsewhereTakesTheSiteAndWhatIsUnderIt(t *testing.T) {
-	for link, want := range map[string]bool{
-		"https://x.com/a/status/1":            true,
-		"https://www.coindesk.com/a":          true,
-		"https://markets.cointelegraph.com/a": true,
-		"https://notx.com/a":                  false,
-		"https://blog.ethereum.org/a":         false,
-	} {
-		if elsewhere(link) != want {
-			t.Errorf("elsewhere(%s) is %v", link, !want)
-		}
-	}
-}
-
 // Untrusted bytes: whatever Exa says, an origin is a page on the web
-// published in the window and outside Elsewhere, with a plain title of
+// published in the window and outside sources.Retellers, with a plain title of
 // a bounded length, earliest first, and a cost no more than a search
 // can be.
 func FuzzParseOrigins(f *testing.F) {
@@ -119,7 +105,7 @@ func FuzzParseOrigins(f *testing.F) {
 			t.Fatalf("cost %d", cost)
 		}
 		for i, o := range got {
-			if !(strings.HasPrefix(o.Link, "https://") || strings.HasPrefix(o.Link, "http://")) || len(o.Link) > sources.MaxLink || elsewhere(o.Link) {
+			if !(strings.HasPrefix(o.Link, "https://") || strings.HasPrefix(o.Link, "http://")) || len(o.Link) > sources.MaxLink || sources.Retold(o.Link) {
 				t.Fatalf("origin %+v", o)
 			}
 			if o.At.Before(originFrom) || o.At.After(originTo) || (i > 0 && o.At.Before(got[i-1].At)) {

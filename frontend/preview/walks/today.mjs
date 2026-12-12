@@ -496,6 +496,27 @@ try {
   await until(() => !document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Shorter: "));
   await briefIs(first);
 
+  say("R reads the pages the note links to, and a link it could not read is said under the note until Z takes the redraft back");
+  const gone = " https://example.org/gone";
+  await press("n");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
+  await page.keyboard.press("End");
+  await page.keyboard.type(gone);
+  await page.keyboard.press("Escape");
+  await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
+  expect(await page.evaluate(() => !document.querySelector('.pane [aria-label="Links not read"]')), "a link is said unread before R");
+  await press("r");
+  await until(() => document.querySelector('.pane [aria-label="Links not read"] li')?.textContent === "Not read: https://example.org/gone: the walk reads no page");
+  await press("z");
+  await until(() => !document.querySelector('.pane [aria-label="Links not read"]'));
+  await briefIs(first);
+  await press("n");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
+  await page.keyboard.press("End");
+  for (let i = 0; i < gone.length; i++) await page.keyboard.press("Backspace");
+  await page.keyboard.press("Escape");
+  await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
+
   say("R leaves the card typed into as it was, Yours with its switch to the original, and writes the others, so the story keeps its number of cards");
   const cardNames = () => page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => c.getAttribute("aria-label")).join());
   await press("e");
@@ -632,7 +653,7 @@ try {
   expect(said.first === "Stop", `pressed, Find sources said ${JSON.stringify(said)}`);
   // The walk's app has no brief and no key, so the run has nothing to
   // ask, and says that rather than None found.
-  await until(() => /^Nothing new to ask at \d\d:\d\d$/.test(document.querySelector('[aria-label="Sources"] .bar .status')?.textContent.trim() ?? ""));
+  await until(() => /^Nothing new to ask at \d\d:\d\d(\. \d+ of \d+ stories started at your sources)?$/.test(document.querySelector('[aria-label="Sources"] .bar .status')?.textContent.trim() ?? ""));
   await find.waitFor();
   await page.locator('[aria-label="Sources"] .tabs [data-tab="all"]').click();
   await page.getByRole("button", { name: "Collect", exact: true }).waitFor();

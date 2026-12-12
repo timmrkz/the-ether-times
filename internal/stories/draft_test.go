@@ -118,7 +118,7 @@ func TestAHandEditSurvivesARedraft(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	round, err := e.Redraft(context.Background(), id, story, "shorter")
+	round, _, err := e.Redraft(context.Background(), id, story, "shorter")
 	if err != nil || round != 1 {
 		t.Fatalf("round %d, err %v", round, err)
 	}
@@ -163,14 +163,14 @@ func TestARedraftReadsTheWholeNote(t *testing.T) {
 	t.Parallel()
 	page := strings.Repeat("The page says the fork moves to March because a client found a bug. ", 40)
 	note := "Explain why the date moved. " + page + "End of the page."
-	a := DraftAsk(store.Story{}, "Brief.", "Style.", "", 4, 50, time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC), nil, nil, note)
+	a := DraftAsk(store.Story{}, "Brief.", "Style.", "", 4, 50, time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC), nil, nil, note, nil)
 	if !strings.Contains(a.User, "Tim asks for new drafts: Explain why the date moved.") || !strings.Contains(a.User, "End of the page.") {
 		t.Errorf("the note did not reach the model whole, %d letters of %d:\n%s", len(a.User), len(note), a.User)
 	}
 	if !strings.Contains(a.System, "His note, after \"Tim asks for new drafts\", comes first") {
 		t.Errorf("the system turn does not put the note first:\n%s", a.System)
 	}
-	if a := DraftAsk(store.Story{}, "Brief.", "Style.", "", 4, 50, time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC), nil, nil, ""); strings.Contains(a.System, "His note") {
+	if a := DraftAsk(store.Story{}, "Brief.", "Style.", "", 4, 50, time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC), nil, nil, "", nil); strings.Contains(a.System, "His note") {
 		t.Errorf("a drafting with no note speaks of one:\n%s", a.System)
 	}
 }
@@ -311,7 +311,7 @@ func TestTheBandIsATenthEitherSide(t *testing.T) {
 // longest blurb the band lets through.
 func TestTheDraftingAsksForTheWords(t *testing.T) {
 	t.Parallel()
-	a := DraftAsk(store.Story{}, "Brief.", "Style.", "", 4, 50, time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC), nil, nil, "")
+	a := DraftAsk(store.Story{}, "Brief.", "Style.", "", 4, 50, time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC), nil, nil, "", nil)
 	if want := "blurb: 50 words, never fewer than 45 and never more than 55, in about 3 sentences."; !strings.Contains(a.System, want) {
 		t.Errorf("the system turn does not ask for %q:\n%s", want, a.System)
 	}
@@ -320,7 +320,7 @@ func TestTheDraftingAsksForTheWords(t *testing.T) {
 	}
 	// Four blurbs of up to 88 words of 80, two tokens a word, more than
 	// the 120 tokens a draft it had when blurbs were 40 words at most.
-	if a := DraftAsk(store.Story{}, "Brief.", "Style.", "", 4, 80, time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC), nil, nil, ""); a.MaxTokens < 4*2*88 {
+	if a := DraftAsk(store.Story{}, "Brief.", "Style.", "", 4, 80, time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC), nil, nil, "", nil); a.MaxTokens < 4*2*88 {
 		t.Errorf("%d tokens for four blurbs of up to 88 words", a.MaxTokens)
 	}
 }
@@ -335,7 +335,7 @@ func TestTheDraftingAsksForTheWords(t *testing.T) {
 func TestTheDraftingWritesForAReaderOutside(t *testing.T) {
 	t.Parallel()
 	ask := func(words int) string {
-		return DraftAsk(store.Story{}, "Brief.", "Style.", "", 4, words, time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC), nil, nil, "").System
+		return DraftAsk(store.Story{}, "Brief.", "Style.", "", 4, words, time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC), nil, nil, "", nil).System
 	}
 	long := ask(50)
 	for _, want := range []string{
@@ -470,7 +470,7 @@ func TestBlurbsAreTimsOwn(t *testing.T) {
 func TestARedraftNeedsAModel(t *testing.T) {
 	t.Parallel()
 	st := openStore(t, time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC))
-	if _, err := (&Editor{Store: st}).Redraft(context.Background(), "2026-12-10", "x", ""); err != ErrNoModel {
+	if _, _, err := (&Editor{Store: st}).Redraft(context.Background(), "2026-12-10", "x", ""); err != ErrNoModel {
 		t.Errorf("err %v", err)
 	}
 }
@@ -496,7 +496,7 @@ func TestARedraftAfterTheSendWritesNothing(t *testing.T) {
 	ask, asked, release := held(m, "draft")
 	done := make(chan error, 1)
 	go func() {
-		_, err := (&Editor{Store: st, Model: ask}).Redraft(context.Background(), id, story, "")
+		_, _, err := (&Editor{Store: st, Model: ask}).Redraft(context.Background(), id, story, "")
 		done <- err
 	}()
 	<-asked

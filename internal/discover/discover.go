@@ -1,14 +1,18 @@
 // Package discover finds new sources when the user presses Find sources,
 // and moves the sources on by their yield after each collection, see the
-// spec's Finding new sources, docs/decisions/2026-12-11-finding-new-sources.md
-// and docs/decisions/2026-12-12-finding-sources-on-demand.md.
+// spec's Finding new sources, docs/decisions/2026-12-11-finding-new-sources.md,
+// docs/decisions/2026-12-12-finding-sources-on-demand.md and
+// docs/decisions/2026-12-12-an-engine-for-primary-sources.md.
 //
 // What the user accepted points at what to read next, in three ways,
 // each named on the source it finds, store.Source.By: where the stories
-// of briefs that went out started, the earliest page Exa knows about
-// each, see origins.go, the other repositories of the teams behind
-// those the app reads, see related.go, and the links in those stories
-// and the posts in them of sources nobody follows yet. Each is read
+// the user kept started, first by the page most of their posts are or
+// link to, see cited.go, then for the stories left the earliest page
+// Exa knows about each, see origins.go, the other repositories of the
+// teams behind those the app reads, see related.go, and the links in
+// those stories and the posts in them of sources nobody follows yet.
+// How many of the stories started at a source the app read is kept
+// with how the run ended. Each is read
 // through the table of kinds,
 // collect.Kinds, so this package names no kind of source: a kind's
 // Recognise or Candidate says what a link is, and its Probe asks a site
@@ -108,6 +112,10 @@ type Result struct {
 	// Unasked is why stories that wanted asking where they started were
 	// not, see store.FindEnd.
 	Unasked string
+	// Traced is how many of the stories the user kept their own links
+	// tell where they started, and Yours how many of those started at a
+	// source the app reads, see trace.
+	Traced, Yours int
 	// Related is how many sources it asked for the others of the people
 	// behind them, and Read how many sources found it read.
 	Related int
@@ -182,12 +190,19 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 	})
 	found := Candidates(f.Kinds, have, briefs, now)
 	probed := map[string]time.Time{}
-	// The stories first, where news starts, and what room is left of the
-	// run's searches to the wider search for sites like those read.
-	ask := toAsk(briefs, looked, now)
+	// Where the stories started, first by their own links, which is
+	// free, then by Exa for those whose links do not tell it, and what
+	// room is left of the run's searches to the wider search for sites
+	// like those read.
+	stories := kept(briefs, now)
+	traced := kinds{f.Kinds}.trace(stories, have)
+	res.Traced, res.Yours = traced.Stories, traced.Yours
+	ask := toAsk(stories, looked, traced.ids)
 	ask = append(ask, f.likeAsk(have, looked, now, MaxOrigins-len(ask))...)
 	started := f.origins(ctx, ask, have, probed, &res, told)
+	found.Sources = append(found.Sources, traced.Sources...)
 	found.Sources = append(found.Sources, started.Sources...)
+	found.Sites = traced.merge(found.Sites)
 	found.Sources = append(found.Sources, f.related(ctx, have, looked, probed, &res, told)...)
 	// Where a story started is asked first: it is the site the news
 	// started at, and a link in a story mostly a page that retold it.
@@ -265,6 +280,7 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 			res.Suggested = append(res.Suggested, src)
 		}
 		d.Found = &store.FindEnd{At: now, Suggested: len(res.Suggested), Spent: res.Spent, Stopped: stopped, Unasked: res.Unasked, Failed: res.Failed, Took: laps.End(f.Store.Now()),
+			Traced: res.Traced, Yours: res.Yours,
 			Nothing: !stopped && res.Searched+res.Asked+res.Related+res.Read == 0 && res.Unasked == "" && len(res.Failed) == 0}
 		if len(res.Errors) > 0 {
 			d.Found.Why = res.Errors[0].Error()
