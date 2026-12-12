@@ -161,7 +161,7 @@ const editorSettings = [
     key: "editorial_brief",
     value:
       "The Ether Times is a daily email that explains what happened on Ethereum in the past 24 hours, in plain words, for curious people who do not follow it every day. It covers what changed in the protocol, in layer 2s, in DeFi and apps, in security and in governance, and the dates that matter next. It picks the news that changes something for people who hold, use or build on Ethereum, and leaves out prices, trading, hype and insider talk that changes nothing yet.",
-    description: "What the newsletter covers and for whom. The language model reads it when it judges a story",
+    description: "What the newsletter covers and for whom. The language model reads it when it judges, picks and drafts a story",
     kind: "text",
     group: "editor",
   },

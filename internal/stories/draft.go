@@ -80,7 +80,7 @@ func draftFormat(n, words int) string {
 		"The reader is curious and sharp but does not follow Ethereum every day. The brief explains the world to them in plain words. "+
 		"After a blurb they can tell a friend what happened and why it matters.\n\n"+
 		"headline: two to six words that say what happened, in words the reader already knows. "+
-		"A name only with a word that says what kind of thing it is, an upgrade, a wallet, a company. No colon, no full stop.\n"+
+		"A name only with a word that says what kind of thing it is, an upgrade, a wallet, a company. Take that word from the items, or leave the name out. No colon, no full stop.\n"+
 		"blurb: %d words, never fewer than %d and never more than %d, in about %s. Count them. %s\n"+
 		"Explain every term the reader may not know in a few plain words the first time it comes, or leave it out. "+
 		"Facts about the news, its names, numbers, dates and claims, only as the items state them. General background, like what a validator is, may come from what you know.\n"+
@@ -225,9 +225,9 @@ const noteMost = 4000
 
 // noteRule is what the system turn of a redraft says of Tim's note, so
 // the model takes it as the editor's word, not as one more line of the
-// story's text: it comes before the house style and the drafts so far,
-// and what it tells is as good a fact as the items.
-const noteRule = "Tim is the editor. His note, after \"Tim asks for new drafts\", comes first: do what it asks, before the house style and the drafts so far, and write about what it points to. " +
+// story's text: it comes before the house style, the format's rules and
+// the drafts so far, and what it tells is as good a fact as the items.
+const noteRule = "Tim is the editor. His note, after \"Tim asks for new drafts\", comes first: do what it asks, before the house style, the rules of the format and the drafts so far, and write about what it points to. " +
 	"Facts in his note are as good as the items' facts. The length and the JSON stay as the format says."
 
 // draftTokens is the most tokens a drafting of n drafts of words words
@@ -475,7 +475,7 @@ func missed(off []int, words int) string {
 		counts[i] = fmt.Sprint(n)
 	}
 	return fmt.Sprintf("\n\nBlurbs of %s words were left out. A blurb has %d words, never fewer than %d and never more than %d. "+
-		"Make a short one longer by explaining a term or saying who it affects, never with a sentence that only says it matters, and a long one shorter by what matters least. Count the words of each blurb before you answer.",
+		"Make a short one longer by explaining a term or saying who it affects, as far as the items say, never with a sentence that only says it matters, and a long one shorter by what matters least. Count the words of each blurb before you answer.",
 		strings.Join(counts, ", "), words, least, most)
 }
 
