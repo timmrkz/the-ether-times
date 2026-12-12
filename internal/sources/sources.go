@@ -2,7 +2,7 @@
 // through, and what the kinds share: one call to a source, Fetch, that
 // costs nothing when nothing changed, the budget of a paid API, text
 // made plain, and Follower, which reads what a link leads to. Each kind is a package of its
-// own under it, feed, forum, github, x, farcaster and exa, see the
+// own under it, feed, forum, github, x, farcaster, exa and data, see the
 // decision record 2026-12-09-sources-read-through-one-interface.md.
 //
 // A reader writes nothing. It takes a source as it stands and gives what

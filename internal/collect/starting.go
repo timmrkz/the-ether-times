@@ -1,8 +1,10 @@
 package collect
 
 import (
+	"slices"
 	"time"
 
+	"ethertimes/internal/sources/data"
 	"ethertimes/internal/store"
 )
 
@@ -25,17 +27,31 @@ var Starting = []store.Source{
 }
 
 // AddStarting adds the starting sources once, as at, before anything
-// else Tim has. One he removed later does not come back.
+// else Tim has, and the series of the dashboards, data.Starting, once,
+// which came later, so a folder made before them reads them too. One he
+// removed later does not come back.
 func AddStarting(st *store.Store, at time.Time) error {
 	return st.Update(func(d *store.Data) error {
-		if d.Started {
-			return nil
+		if !d.Started {
+			d.Started = true
+			addEach(d, Starting, at)
 		}
-		d.Started = true
-		for _, src := range Starting {
-			src.ID, src.State, src.Added = d.NewID(), store.Active, at
-			d.Sources = append(d.Sources, &src)
+		if !d.StartedData {
+			d.StartedData = true
+			addEach(d, data.Starting(), at)
 		}
 		return nil
 	})
+}
+
+// addEach adds each of srcs as an active source, as at, but for one the app
+// has already, of any state.
+func addEach(d *store.Data, srcs []store.Source, at time.Time) {
+	for _, src := range srcs {
+		if slices.ContainsFunc(d.Sources, func(s *store.Source) bool { return s.Kind == src.Kind && s.Address == src.Address }) {
+			continue
+		}
+		src.ID, src.State, src.Added = d.NewID(), store.Active, at
+		d.Sources = append(d.Sources, &src)
+	}
 }

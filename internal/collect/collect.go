@@ -79,6 +79,11 @@ type Kind struct {
 	// this kind, read since a time, with the kind's Key: the same owner's
 	// repositories. Nil for a kind that cannot tell, see Kinds.Related.
 	Related func(ctx context.Context, key, address string, since time.Time) ([]string, error)
+	// Quiet says a source of this kind gives nothing most days and is
+	// well all the same: a series of numbers gives an item only when
+	// something stands out in it. A read that worked counts as found for
+	// its health, so it is never Empty for being quiet.
+	Quiet bool
 	// Candidate is the source of this kind a link points into, the one
 	// the app suggests for it, "" for none. Nil for a kind whose
 	// Recognise says it.
@@ -335,6 +340,9 @@ func (w *writer) write(ctx context.Context, src store.Source, r read) {
 				s.Cursor = r.res.Cursor
 			}
 			s.Collected(health)
+			if w.c.Kinds[src.Kind].Quiet && r.err == nil && r.skipped == "" {
+				s.Found = r.at
+			}
 		}
 		return nil
 	})

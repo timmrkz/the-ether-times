@@ -62,6 +62,10 @@ type Data struct {
 	// Started says the starting sources were added, once, so one Tim
 	// removed does not come back, see collect.AddStarting.
 	Started bool `json:"started,omitempty"`
+	// StartedData says the starting series were added, once, for the
+	// same reason. They came after the first starting sources, on 12
+	// December 2026, so a folder made before reads them too.
+	StartedData bool `json:"started_data,omitempty"`
 	// Collected is how the last collection ended, nil before the first,
 	// so the app knows after a restart when it last collected and says
 	// how that went, see collect.DueAtStart.

@@ -22,7 +22,8 @@ const BriefsDir = "briefs"
 const BriefFile = "brief.json"
 
 // Item is one thing a collection found: a post, a cast, a forum topic, a
-// release, an issue or an article. Batch 1 fills them in.
+// release, an issue, an article, or a number that stands out in a
+// series, a finding. Batch 1 fills them in.
 type Item struct {
 	ID     string    `json:"id"`
 	Source int64     `json:"source"`
@@ -37,9 +38,26 @@ type Item struct {
 	// knows its site read behind it. Other people's words, kept as long
 	// as Text, see docs/decisions/2026-12-11-what-a-link-leads-to.md.
 	Linked []Linked `json:"linked,omitempty"`
-	// Kind is post, cast, topic, release, issue or article.
+	// Kind is post, cast, topic, release, issue, article or finding.
 	Kind string `json:"kind"`
+	// Series is the series a finding was found in, up to the day it is
+	// about, nil for every other item. The judge reads it, so it can tell
+	// a turn in the history from the drift of a number that moves daily,
+	// see docs/decisions/2026-12-12-stories-told-by-numbers.md.
+	Series *Series `json:"series,omitempty"`
 }
+
+// Series is a number a source gives day by day: Values, one a day from
+// the day First, in Unit, usd or count. A day the source left out has
+// the value of the day before it.
+type Series struct {
+	Unit   string    `json:"unit"`
+	First  time.Time `json:"first"`
+	Values []float64 `json:"values"`
+}
+
+// Day is the day of the value at i.
+func (s Series) Day(i int) time.Time { return s.First.AddDate(0, 0, i) }
 
 // Linked is what one link of an item leads to: the link, as it stands in
 // Item.Links, the page's title, and the text that says what it is.

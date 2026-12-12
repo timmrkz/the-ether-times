@@ -707,3 +707,27 @@ func TestWhatAPanickingReaderHeldGoesBack(t *testing.T) {
 		t.Errorf("the month holds %d, want the whole dollar back", got)
 	}
 }
+
+// A source of a quiet kind that answered with nothing is well, and one of
+// another kind that gave nothing for weeks is Empty, so a series of
+// numbers with nothing to say is never listed under Failing for it.
+func TestAQuietSourceThatAnsweredIsNeverEmpty(t *testing.T) {
+	st, c := open(t)
+	nothing := reader(func(context.Context, sources.Request) (sources.Result, error) { return sources.Result{Cursor: "seen"}, nil })
+	ids := add(t, st, store.KindData, "series")
+	feeds := add(t, st, store.KindFeed, "feed")
+	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{
+		store.KindData: {Reader: nothing, Quiet: true},
+		store.KindFeed: {Reader: nothing},
+	}}
+	c.move(30 * 24 * time.Hour)
+	if _, err := col.Collect(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if state, words, _ := source(st, ids[0]).HealthAt(c.now()); state != store.HealthGood {
+		t.Errorf("the quiet source is %s, %s", state, words)
+	}
+	if state, _, _ := source(st, feeds[0]).HealthAt(c.now()); state != store.HealthEmpty {
+		t.Errorf("the feed is %s, want empty", state)
+	}
+}
