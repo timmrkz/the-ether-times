@@ -81,6 +81,52 @@ type SourceRow struct {
 	// found, null when it was not read then, see store.Source.
 	By     string         `json:"by"`
 	Newest *istore.Newest `json:"newest"`
+	// Places is the map of a site the app walks, null for a source of
+	// any other kind.
+	Places *PlacesView `json:"places"`
+}
+
+// PlacesView is a site's map as Sources shows it: how many places it
+// holds and how many were visited, the places whose last visit could not
+// read them and why, and the parts of the site no reader reads.
+type PlacesView struct {
+	Count  int           `json:"count"`
+	Seen   int           `json:"seen"`
+	Failed []PlaceFailed `json:"failed"`
+	Unread []string      `json:"unread"`
+}
+
+// PlaceFailed is a place that could not be read, by its name, and why.
+type PlaceFailed struct {
+	Name string `json:"name"`
+	Why  string `json:"why"`
+}
+
+// places is the map of the source src as Sources shows it, nil for a
+// kind that walks no site.
+func (s *EtherTimes) places(src SourceRow, kind string) (*PlacesView, error) {
+	k, ok := s.kinds[istore.SourceKind(kind)]
+	if !ok || !k.Walks {
+		return nil, nil
+	}
+	m, err := s.store.data.Map(src.ID)
+	if err != nil {
+		return nil, err
+	}
+	v := &PlacesView{Count: len(m.Places), Failed: []PlaceFailed{}, Unread: append([]string{}, m.Unread...)}
+	for _, p := range m.Places {
+		if p.Visited {
+			v.Seen++
+		}
+		if p.Failed != "" {
+			name := p.Name
+			if k.PlaceName != nil {
+				name = k.PlaceName(src.Address, p)
+			}
+			v.Failed = append(v.Failed, PlaceFailed{Name: name, Why: p.Failed})
+		}
+	}
+	return v, nil
 }
 
 // counted is how far back Sources counts items and stories.
@@ -102,6 +148,9 @@ func (s *EtherTimes) Sources() (SourcesPage, error) {
 		return SourcesPage{}, err
 	}
 	page := SourcesPage{Sources: []SourceRow{}, Probation: istore.ProbationBriefs}
+	// The kind of each source, by its id, which a row names only as
+	// Sources says it.
+	kinds := map[int64]string{}
 	s.store.data.Read(func(d *istore.Data) {
 		costly := d.Costly(now, proven, sent)
 		var once int64
@@ -112,6 +161,7 @@ func (s *EtherTimes) Sources() (SourcesPage, error) {
 		}
 		page.OnCourse = istore.OnCourse(page.Spent, once, now)
 		for _, src := range d.Listed() {
+			kinds[src.ID] = string(src.Kind)
 			r := s.row(*src, counts[src.ID], now)
 			r.Life = life(*src, sent)
 			if costly[src.ID] {
@@ -123,6 +173,14 @@ func (s *EtherTimes) Sources() (SourcesPage, error) {
 		t := d.Tally(now)
 		page.Read, page.Healthy, page.Failing, page.Empty, page.Look, page.Suggested = t.Read, t.Healthy, t.Failing, t.Empty, t.Look, t.Suggested+len(costly)
 	})
+	for i := range page.Sources {
+		r := &page.Sources[i]
+		places, err := s.places(*r, kinds[r.ID])
+		if err != nil {
+			return SourcesPage{}, err
+		}
+		r.Places = places
+	}
 	return page, nil
 }
 

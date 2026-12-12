@@ -329,3 +329,46 @@ func TestKeepTakesACostlyAccountOffSuggestedUntilUndone(t *testing.T) {
 		t.Error("Undo did not bring the suggestion back")
 	}
 }
+
+// A dashboard's row says how many places its map holds and how many were
+// visited, names each place whose last visit could not read it with why,
+// and the parts of the site no reader reads. Every other row has no map.
+func TestADashboardsRowSaysWhatItsWalkCannotRead(t *testing.T) {
+	s := sourcesApp()
+	if _, err := s.AddSource("github.com/ethereum/pm"); err != nil {
+		t.Fatal(err)
+	}
+	var id int64
+	err := s.store.data.Update(func(d *istore.Data) error {
+		id = d.NewID()
+		d.Sources = append(d.Sources, &istore.Source{ID: id, Kind: istore.KindData, Address: "https://defillama.com", State: istore.Active})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := s.Sources()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Sources[0].Places != nil || page.Sources[1].Places == nil || page.Sources[1].Places.Count != 0 {
+		t.Fatalf("before a walk the rows have %+v and %+v", page.Sources[0].Places, page.Sources[1].Places)
+	}
+	m := istore.Map{Mapped: 0, Unread: []string{"Yields"}, Places: []istore.Place{
+		{Kind: "protocol-fees", Subject: "aave-v3", Name: "Aave V3", Visited: true, Failed: "it answered 404"},
+		{Kind: "tvl", Name: "DeFi TVL on Ethereum", Visited: true},
+		{Kind: "dexs-list", Name: "DEX volume on Ethereum by DEX"},
+	}}
+	if err := s.store.data.WriteMap(id, m); err != nil {
+		t.Fatal(err)
+	}
+	page, err = s.Sources()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := page.Sources[1].Places
+	want := []PlaceFailed{{Name: "Weekly fees paid to Aave V3", Why: "it answered 404"}}
+	if p.Count != 3 || p.Seen != 2 || len(p.Failed) != 1 || p.Failed[0] != want[0] || len(p.Unread) != 1 || p.Unread[0] != "Yields" {
+		t.Errorf("the dashboard's places are %+v", p)
+	}
+}

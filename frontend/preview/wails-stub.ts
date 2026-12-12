@@ -208,6 +208,19 @@ const srcRow = (id: number, name: string, kind: string, health: string, says: st
   costly: false,
   by: "",
   newest: null as { title: string; at: string; url?: string } | null,
+  places: null as { count: number; seen: number; failed: { name: string; why: string }[]; unread: string[] } | null,
+});
+// A dashboard the collections walk, with its map: a place that could not
+// be read on its last visit, and parts of the site no reader reads.
+const srcSite = (r: ReturnType<typeof srcRow>) => ({
+  ...r,
+  page: "https://www.growthepie.com",
+  places: {
+    count: 212,
+    seen: 38,
+    failed: [{ name: "Weekly fees paid by users of Fraxtal", why: "api.growthepie.com answered 403 Forbidden" }],
+    unread: ["Onchain Profit", "Throughput", "Data availability: Blob Count", "Apps: Active Addresses"],
+  },
 });
 // A source in another state of its life, see the spec's Finding new
 // sources: suggested with why, on probation, retired or paused.
@@ -250,6 +263,7 @@ const srcRows = location.search.includes("nosources")
       srcRow(9, "Farcaster ethereum channel", "Farcaster", "good", "OK", 480, 1, -1),
       srcRow(10, "@example_defi", "X", "good", "OK", 345, 0, 1_730_000),
       srcRow(11, "example-client.dev/blog", "Feed", "warn", "Empty for 14 days", 0, 0, -1),
+      srcSite(srcRow(17, "growthepie", "Data", "good", "OK", 9, 1, -1)),
       srcFound(srcLife(srcRow(12, "blog.example-client.dev", "Feed", "new", "Not collected yet", 0, 0, -1), "suggested", "Linked from 2 stories in briefs"), "Briefs", "Example Client v2.3, the release notes", 2),
       srcFound(srcLife(srcRow(13, "example-labs/relay", "GitHub", "new", "Not collected yet", 0, 0, -1), "suggested", "Same team as example/node, which you read"), "GitHub", "v0.4.0", 0),
       srcLife(srcRow(14, "example/node", "GitHub", "good", "OK", 6, 1, -1), "probation", "On probation, 12 briefs left"),

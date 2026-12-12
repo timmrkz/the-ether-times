@@ -142,6 +142,19 @@ func Title(address string) string {
 	return address
 }
 
+// PlaceName is how a finding names the place p of the site at address,
+// the place's own name for a list.
+func PlaceName(address string, p store.Place) string {
+	st, ok := find(address)
+	if !ok {
+		return p.Name
+	}
+	if k, ok := st.kinds[p.Kind]; ok && k.name != nil {
+		return k.name(p.Name)
+	}
+	return p.Name
+}
+
 // Page is the site's front page, "" for one it does not know.
 func Page(address string) string {
 	if s, ok := find(address); ok {

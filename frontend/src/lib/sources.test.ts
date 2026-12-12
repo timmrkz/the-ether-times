@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { SourceRow, SourcesPage } from "./api";
-import { actSaid, agoSaid, columnsOf, counts, dollars, keptSort, lastCollected, lifeAct, foundSaid, nextSort, shown, sortOn, sorted, standing, startSort, stats } from "./sources";
+import { actSaid, agoSaid, cannotRead, placesSaid, columnsOf, counts, dollars, keptSort, lastCollected, lifeAct, foundSaid, nextSort, shown, sortOn, sorted, standing, startSort, stats } from "./sources";
 
 const row = (r: Partial<SourceRow>): SourceRow => ({
   id: 1,
@@ -24,6 +24,7 @@ const row = (r: Partial<SourceRow>): SourceRow => ({
   costly: false,
   by: "",
   newest: null,
+  places: null,
   ...r,
 });
 
@@ -201,5 +202,21 @@ describe("Sources", () => {
     expect(sortOn(columnsOf("all"), { key: "newest", down: true })).toEqual(startSort);
     expect(sortOn(columnsOf("suggested"), { key: "newest", down: true })).toEqual({ key: "newest", down: true });
     expect(sortOn(columnsOf("all"), { key: "cost", down: true })).toEqual({ key: "cost", down: true });
+  });
+});
+
+describe("a site's map", () => {
+  const places = { count: 1212, seen: 38, failed: [{ name: "Weekly fees paid to Aave V3", why: "it answered 404" }], unread: ["Yields"] };
+
+  test("says how many places it holds and how many were visited", () => {
+    expect(placesSaid(places)).toBe("1,212 places on the map, 38 visited so far");
+    expect(placesSaid({ ...places, count: 1, seen: 0 })).toBe("1 place on the map, 0 visited so far");
+    expect(placesSaid({ ...places, count: 0, seen: 0 })).toBe("Not mapped yet. The next collection reads the site's index");
+  });
+
+  test("names what the walk cannot read, the places that failed first", () => {
+    expect(cannotRead(places)).toEqual(["Weekly fees paid to Aave V3: it answered 404", "Yields"]);
+    expect(cannotRead({ ...places, failed: [], unread: [] })).toEqual([]);
+    expect(cannotRead(null)).toEqual([]);
   });
 });

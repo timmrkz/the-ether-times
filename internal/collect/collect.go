@@ -92,6 +92,9 @@ type Kind struct {
 	// of its places at a time, by a map of them it keeps between
 	// collections, see store.Map and internal/sources/data.
 	Walks bool
+	// PlaceName is how Sources names a place of a site of this kind, nil
+	// for a kind that walks none.
+	PlaceName func(address string, p store.Place) string
 	// Most is the most new items one read of a source of this kind keeps,
 	// the reader's first, 0 for no limit: a site walked gives the few
 	// that stand out most, not a page of numbers.
