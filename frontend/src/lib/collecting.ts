@@ -1,6 +1,5 @@
 // What Collect shows, worked out from the collection as the Go side tells
-// it, see collecting.go. Today and Sources both show Collect, and both
-// read this, so the two never say different things.
+// it, see collecting.go. Collect is on Sources alone, and reads this.
 
 import type { Collecting } from "./api";
 
@@ -22,19 +21,41 @@ export type CollectView = {
   noModel: boolean;
 };
 
-// The work after the collection, in the words Collect says it in while
-// it runs, see stories.Editor in the Go side: what it is doing, and of
-// what it counts.
-function stage(c: Collecting): string {
-  const of = c.stage_total > 0 ? ` ${c.stage_done} of ${c.stage_total}` : "";
-  if (c.stage === "group") return "Grouping the stories";
-  if (c.stage === "judge") return `Judging${of} stories`;
-  if (c.stage === "simulate") return `Simulation${of}`;
-  if (c.stage === "find") return c.stage_total > 0 ? `Finding sources,${of} sites asked` : "Finding sources";
-  return "";
-}
-
 const items = (n: number) => (n === 0 ? "No new items" : n === 1 ? "1 new item" : `${n} new items`);
+
+// " 3 of 12 stories", or "" while how many is not known.
+const of = (c: Collecting, one: string, many: string) =>
+  c.stage_total > 0 ? ` ${c.stage_done} of ${c.stage_total} ${c.stage_total === 1 ? one : many}` : "";
+
+// What a stop of the stories keeps, and how Continue goes on from there.
+const storiesKept = {
+  stop: "Stop. What was judged, simulated and drafted is kept, and Continue carries on",
+  stopping: "Stopping. What was judged, simulated and drafted is kept",
+};
+
+// Every stage of a run in the words Collect says it in while it runs,
+// with what Stop and Stopping keep in their titles: the sources read,
+// then the work after them, see stories.Editor and find in the Go side.
+// Every stage has its words, or the build fails, so no stretch of a run
+// is shown with none: drafting once was, for minutes.
+const stages: Record<Collecting["stage"], { says: (c: Collecting) => string; stop: string; stopping: string }> = {
+  "": {
+    says: (c) => (c.total === 0 ? "Collecting" : `${c.done} of ${c.total} sources, ${items(c.found).toLowerCase()}`),
+    stop: "Stop collecting. What was read is kept, and Continue reads the rest",
+    stopping: "Stopping. What was read is kept",
+  },
+  group: { says: () => "Grouping the stories", ...storiesKept },
+  judge: { says: (c) => `Judging${of(c, "story", "stories")}`, ...storiesKept },
+  simulate: { says: (c) => `Simulation${c.stage_total > 0 ? ` ${c.stage_done} of ${c.stage_total}` : ""}`, ...storiesKept },
+  draft: { says: (c) => `Drafting${of(c, "story", "stories")}`, ...storiesKept },
+  // The stories are done by then, so a stop here ends the run as done,
+  // with nothing for Continue to carry on.
+  find: {
+    says: (c) => (c.stage_total > 0 ? `Finding sources,${of(c, "site", "sites")} asked` : "Finding sources"),
+    stop: "Stop finding sources. The stories are done, and what was found is kept",
+    stopping: "Stopping. The stories are done, and what was found is kept",
+  },
+};
 
 // at as the clock on the wall says it, 13:02.
 export const clock = (at: Date) => `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
@@ -51,7 +72,7 @@ export function collectView(c: Collecting | null, now: Date = new Date()): Colle
       busy: true,
       fraction: fraction(c),
       status: c.stage ? "Stopping" : `Stopping, ${items(c.found).toLowerCase()} so far`,
-      title: "Stopping. What was read and judged is kept",
+      title: stages[c.stage].stopping,
       failed: 0,
       noModel: false,
     };
@@ -62,10 +83,8 @@ export function collectView(c: Collecting | null, now: Date = new Date()): Colle
       press: "stop",
       busy: true,
       fraction: fraction(c),
-      status: c.stage ? stage(c) : c.total === 0 ? "Collecting" : `${c.done} of ${c.total} sources, ${items(c.found).toLowerCase()}`,
-      title: c.stage
-        ? "Stop. What was judged and simulated is kept, and Continue carries on"
-        : "Stop collecting. What was read is kept, and Continue reads the rest",
+      status: stages[c.stage].says(c),
+      title: stages[c.stage].stop,
       failed: 0,
       noModel: false,
     };

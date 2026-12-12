@@ -29,8 +29,9 @@ type Collecting struct {
 	Done     int  `json:"done"`
 	Total    int  `json:"total"`
 	Found    int  `json:"found"`
-	// Stage is the work after the collection, group, judge or simulate,
-	// empty while it collects, with StageDone of StageTotal done in it.
+	// Stage is the work after the collection, group, judge, simulate,
+	// draft or find, empty while it collects, with StageDone of StageTotal
+	// done in it. Collecting's stage in api.ts names each of them.
 	Stage      string `json:"stage"`
 	StageDone  int    `json:"stage_done"`
 	StageTotal int    `json:"stage_total"`
