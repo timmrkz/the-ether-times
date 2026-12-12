@@ -62,6 +62,10 @@ type Kind struct {
 	// Follow reads what a link on a site the kind knows leads to, with
 	// the kind's Key, nil for a kind that follows none.
 	Follow sources.Follower
+	// Given reads what a link on a site the kind knows leads to when Tim
+	// gives the link in a note, where Follow reads none or the collection
+	// must not, a post on X, see Looker. Nil reads it with Follow.
+	Given sources.Follower
 	// Suggest is how much a source of this kind must be pointed at
 	// before the app suggests it, see internal/discover: a link from a
 	// story in a brief counts 1, 2 for a story pulled in from Left out,

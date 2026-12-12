@@ -974,6 +974,9 @@ export interface StoryView extends StoryRow {
   cards: DraftCard[];
   // The checks of a story in the brief that failed or have not run yet.
   checks: Finding[];
+  // The links of the note that could not be read for the drafts shown,
+  // each with why.
+  unread: string[];
 }
 
 // One draft of a story, as a card in its pane.

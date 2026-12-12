@@ -525,6 +525,7 @@ var filledWhereBuilt = map[string]bool{
 	"review.Story.items":         true,
 	"review.Story.cards":         true,
 	"review.Story.checks":        true,
+	"review.Story.unread":        true,
 	"review.Preview.findings":    true,
 	"stories.Agreement.lenses":   true,
 }
