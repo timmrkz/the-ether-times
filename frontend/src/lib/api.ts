@@ -686,7 +686,7 @@ export interface Collecting {
   found: number;
   // The work after the collection, empty while it collects, with how far
   // it came in it.
-  stage: "" | "group" | "judge" | "simulate" | "find";
+  stage: "" | "group" | "judge" | "simulate" | "draft" | "find";
   stage_done: number;
   stage_total: number;
   last: CollectionEnd | null;

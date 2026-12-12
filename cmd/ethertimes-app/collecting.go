@@ -29,8 +29,9 @@ type Collecting struct {
 	Done     int  `json:"done"`
 	Total    int  `json:"total"`
 	Found    int  `json:"found"`
-	// Stage is the work after the collection, group, judge or simulate,
-	// empty while it collects, with StageDone of StageTotal done in it.
+	// Stage is the work after the collection, group, judge, simulate,
+	// draft or find, empty while it collects, with StageDone of StageTotal
+	// done in it. Collecting's stage in api.ts names each of them.
 	Stage      string `json:"stage"`
 	StageDone  int    `json:"stage_done"`
 	StageTotal int    `json:"stage_total"`
@@ -339,7 +340,7 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd) {
 		end.Error = "The stories could not be judged. " + err.Error()
 	}
 	theLog.line(zerolog.InfoLevel, "stories").Int("stories", res.Stories).Int("judged", res.Judged).
-		Int("simulated", res.Simulated).Int("drafted", res.Drafted).Int("drafts", res.Drafts).Int("unfit", res.Unfit).Bool("no_model", res.NoModel).Bool("stopped", res.Stopped).
+		Int("simulated", res.Simulated).Int("drafted", res.Drafted).Int("drafts", res.Drafts).Int("draft_asks", res.DraftAsks).Int("off_words", res.OffWords).Int("unfit", res.Unfit).Bool("no_model", res.NoModel).Bool("stopped", res.Stopped).
 		Int64("ms", time.Since(started).Milliseconds()).Msg("the work on the stories ended")
 }
 

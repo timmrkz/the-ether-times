@@ -285,7 +285,7 @@ func walkModel(_ context.Context, a stories.Ask) (string, error) {
 	if strings.Contains(a.User, "Rollup") {
 		section = "layer2"
 	}
-	return fmt.Sprintf(`{"section":%q,"score":4,"update":false,"why":"It matters to builders today."}`, section), nil
+	return fmt.Sprintf(`{"repeats":0,"section":%q,"score":4,"update":false,"why":"It matters to builders today."}`, section), nil
 }
 
 // walkDrafts are the drafts of the story asked about: the first keeps
@@ -302,9 +302,14 @@ func walkDrafts(a stories.Ask) string {
 	if _, asked, ok := strings.Cut(a.User, "Tim asks for new drafts: "); ok {
 		first = strings.ToUpper(asked[:1]) + strings.TrimSpace(asked[1:]) + ": " + strings.Join(strings.Fields(title)[:2], " ")
 	}
-	blurb := "The teams behind it say what changes for those who run nodes, and the date it takes effect."
+	// Both blurbs have 40 words, the words Settings asks for, so the
+	// drafting keeps them.
+	blurb := "The teams behind it say what changes for those who run nodes, and the date it takes effect. " +
+		"Nodes that do not update by then stop following the chain, so the teams ask every operator to read the notes first."
+	other := "What it is, in two short sentences, and how it works, which the post linked below it explains at length. " +
+		"Readers who run a validator find the steps to take there, and the date by which to take them."
 	return fmt.Sprintf(`{"drafts":[{"headline":%q,"blurb":%q},{"headline":%q,"blurb":%q}]}`,
-		first, blurb, "Also: "+strings.Join(strings.Fields(title)[:3], " "), "What it is, in two short sentences. How it works is in the post linked below it.")
+		first, blurb, "Also: "+strings.Join(strings.Fields(title)[:3], " "), other)
 }
 
 // bridgeService is the app as the walks have it: a store in memory, one

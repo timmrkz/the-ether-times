@@ -368,9 +368,9 @@ func Apply(b *store.Brief, joinings []Joining) (changed []string) {
 // each story of b not yet covered is the news of, by brief/story: one
 // that shares a key with it, else one whose items read alike enough, or
 // that same says is the same news for a pair in between, as grouping
-// joins items. A story that is covered comes back only as an update, so
-// the judge is told what it covers and asks whether what is new adds
-// something. It changes nothing, so the model is asked without the
+// joins items. A story that is covered is never suggested again: the
+// judge is told what it covers and says whether what is new adds
+// something, and with something new it waits in Undecided, see Vote. It changes nothing, so the model is asked without the
 // brief held: MarkCovered puts the answer into b.
 func Covers(ctx context.Context, b *store.Brief, recent []store.Brief, same func(ctx context.Context, a, b string) (bool, error)) (map[string]string, error) {
 	sent := map[string]string{}

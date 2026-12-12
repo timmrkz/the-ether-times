@@ -51,7 +51,13 @@ type Result struct {
 	// with more drafts than Settings asks shows there.
 	Drafted int `json:"drafted"`
 	Drafts  int `json:"drafts"`
-	Unfit   int `json:"unfit"`
+	// DraftAsks is how often the model was asked for those drafts, and
+	// OffWords how many of the blurbs it wrote were left out for their
+	// words, so the log shows what holding blurbs to Settings' words
+	// costs.
+	DraftAsks int `json:"draft_asks"`
+	OffWords  int `json:"off_words"`
+	Unfit     int `json:"unfit"`
 	// NoModel says no language model is there to ask: the items were
 	// grouped by what they share, and nothing was judged.
 	NoModel bool `json:"no_model"`
@@ -96,12 +102,6 @@ type settings struct {
 	temperature float64
 	least, most int
 	lenses      []Lens
-}
-
-// parseDrafts reads a drafting's answer with the blurb's words of
-// Settings.
-func (s settings) parseDrafts(answer string) ([]store.Draft, error) {
-	return ParseDrafts(answer, s.words)
 }
 
 func (e *Editor) settings() settings {
@@ -274,15 +274,23 @@ func (e *Editor) group(ctx context.Context, id string) error {
 	})
 }
 
-// judge judges every story whose judgement is not of what it is now.
+// judge judges every story whose judgement is not of what it is now. A
+// story the judge finds is the same news as one the last briefs ran is
+// covered by it, as one grouping found by a link or by its words is, so
+// news told in other words than the brief's is not suggested again.
 func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, tell func(Progress)) error {
 	b, err := e.Store.Brief(id)
 	if err != nil {
 		return err
 	}
+	sent, err := briefsBefore(e.Store, id, Recent, true)
+	if err != nil {
+		return err
+	}
+	ran := RanIn(sent)
 	var todo []store.Story
 	for _, s := range b.Stories {
-		if s.Judged != Judged(s, set.brief) {
+		if s.Judged != Judged(s, set.brief, ran.Text) {
 			todo = append(todo, s)
 		}
 	}
@@ -306,20 +314,35 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		ask := JudgeAsk(s, set.brief, decisions, covered[s.Covers], today, items, names)
-		j, err := askFor(ctx, e.Model, ask, ParseJudgement, tries)
+		ask := JudgeAsk(s, set.brief, decisions, ran, covered[s.Covers], today, items, names)
+		j, err := askFor(ctx, e.Model, ask, func(answer string) (Judgement, error) {
+			j, err := ParseJudgement(answer)
+			if err == nil && j.Repeats > len(ran.Stories) {
+				err = errors.New("it repeats a story the last briefs did not run")
+			}
+			return j, err
+		}, tries)
 		switch {
 		case errors.Is(err, ErrNoFit):
 			r.Unfit++
 		case err != nil:
 			return err
 		default:
-			fp := Judged(s, set.brief)
+			fp := Judged(s, set.brief, ran.Text)
 			err := e.Store.UpdateOpen(id, func(b *store.Brief) error {
 				for k := range b.Stories {
-					if st := &b.Stories[k]; st.ID == s.ID && Judged(*st, set.brief) == fp {
-						st.Section, st.Score, st.Why, st.Judged = j.Section, j.Score, j.Why, fp
+					if st := &b.Stories[k]; st.ID == s.ID && Judged(*st, set.brief, ran.Text) == fp {
+						st.Section, st.Score, st.Why = j.Section, j.Score, j.Why
+						// What grouping found by a link stays: a link is
+						// surer than the model.
+						if j.Repeats > 0 && !st.Covered {
+							st.Covered, st.Covers = true, ran.Stories[j.Repeats-1]
+						}
 						st.Update = st.Covered && j.Update
+						// Judged as it reads now, with what it covers,
+						// so the story is not judged again for the
+						// judge's own answer.
+						st.Judged = Judged(*st, set.brief, ran.Text)
 					}
 				}
 				return nil
@@ -334,8 +357,8 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 	return nil
 }
 
-// coveredHeadlines is the headline of every story of recent a story of b
-// covers, by brief/story.
+// coveredHeadlines is the headline every story of recent a story of b
+// covers went out with, by brief/story.
 func coveredHeadlines(b store.Brief, recent []store.Brief) map[string]string {
 	out := map[string]string{}
 	for _, s := range b.Stories {
@@ -344,9 +367,9 @@ func coveredHeadlines(b store.Brief, recent []store.Brief) map[string]string {
 		}
 	}
 	for _, r := range recent {
-		for _, s := range r.Stories {
-			if _, ok := out[r.ID+"/"+s.ID]; ok {
-				out[r.ID+"/"+s.ID] = s.Headline
+		for i := range r.Stories {
+			if _, ok := out[r.ID+"/"+r.Stories[i].ID]; ok {
+				out[r.ID+"/"+r.Stories[i].ID] = wording(&r.Stories[i])
 			}
 		}
 	}
@@ -485,4 +508,10 @@ func SimulationTiming(st *store.Store) (Timing, error) {
 		return t, nil
 	}
 	return Timing{}, nil
+}
+
+// wording is the headline s went out with.
+func wording(s *store.Story) string {
+	d, _ := s.Wording()
+	return d.Headline
 }

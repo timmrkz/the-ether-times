@@ -31,7 +31,8 @@ type Model func(ctx context.Context, a Ask) (string, error)
 // Speaker Trail's judge asks.
 const tries = 2
 
-// ErrNoFit is an answer that did not fit, twice.
+// ErrNoFit is an answer that did not fit as often as it was asked for:
+// twice for a judgement, draftAsks times for a round of drafts.
 var ErrNoFit = errors.New("the language model's answer did not fit")
 
 // askFor asks m until parse takes its answer, at most times times.
