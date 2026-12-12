@@ -120,7 +120,8 @@ func TestTheTitleAsTyped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(p.Title, "The Ether Times #1 · ") || !strings.HasSuffix(p.Title, ": One") {
+	// The subject is the day's brief, by Settings.
+	if p.Title != "Thursday's brief · No. 1 · 10 December" {
 		t.Errorf("title %q", p.Title)
 	}
 	if err := r.Retitle(brief, "My title"); err != nil {
@@ -245,6 +246,13 @@ func TestThePreviewNamesTheSubjectSentNow(t *testing.T) {
 	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
 		b.Window.To = friday.Add(-5 * time.Minute)
 		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// A subject with the day in it, as Tim's was, since the lead
+	// headline alone reads the same on either day.
+	if err := r.Store.Update(func(d *store.Data) error {
+		return d.SetSetting("subject", json.RawMessage(`"The Ether Times · {day}"`), friday)
 	}); err != nil {
 		t.Fatal(err)
 	}

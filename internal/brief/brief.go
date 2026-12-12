@@ -24,7 +24,9 @@ import (
 )
 
 // Name is the newsletter's name, as Kit's broadcasts are marked with it.
-// The masthead the email shows is a setting, MastheadSetting.
+// The heading the email shows is a setting, MastheadSetting, none by
+// default: the sender already names the newsletter and the subject says
+// it is the day's brief, see Email.
 const Name = "The Ether Times"
 
 // The settings the brief reads.
@@ -34,7 +36,7 @@ const (
 	// FooterSetting is the line at the foot of every brief.
 	FooterSetting = "footer"
 	// SubjectSetting, MastheadSetting and DatelineSetting are the
-	// email's subject, its name at the top and the line under it, each
+	// email's subject, its heading at the top and the line under it, each
 	// with the words in braces filled in, see fill.
 	SubjectSetting  = "subject"
 	MastheadSetting = "masthead"
@@ -118,8 +120,6 @@ type Issue struct {
 // order the brief runs them, each with its wording and links.
 func Of(b *store.Brief, is Issue) Brief {
 	out := Brief{Number: is.Number, Date: is.Day.Format("2 January 2006"), Footer: strings.TrimSpace(is.Footer), Cap: is.Cap, Sections: []Section{}}
-	out.Masthead = cmp.Or(oneLine(fill(is.Masthead, out, "")), Name)
-	out.Dateline = oneLine(fill(is.Dateline, out, ""))
 	items := map[string]store.Item{}
 	for _, it := range b.Items {
 		items[it.ID] = it
@@ -147,6 +147,10 @@ func Of(b *store.Brief, is Issue) Brief {
 		}
 		out.Sections[0].Entries = append(out.Sections[0].Entries, e)
 	}
+	// The masthead and the line under it are filled once the reading
+	// time is known, which the line may name.
+	out.Masthead = oneLine(fill(is.Masthead, out, ""))
+	out.Dateline = oneLine(fill(is.Dateline, out, ""))
 	out.Title = Title(b, out, is.Subject)
 	return out
 }
@@ -156,9 +160,8 @@ func Of(b *store.Brief, is Issue) Brief {
 func InOrder(b *store.Brief) []string { return slices.Clone(b.Order) }
 
 // Title is the brief's title, the email's subject: the one typed on
-// Preview for this brief, or else the subject of Settings filled in, as
-// the spec has it, The Ether Times #12 · 9 December: Glamsterdam gets a
-// devnet date.
+// Preview for this brief, or else the subject of Settings filled in,
+// the day's brief by default, Friday's brief · No. 12 · 11 December.
 func Title(b *store.Brief, out Brief, subject string) string {
 	if t := strings.TrimSpace(b.Title); t != "" {
 		return t
@@ -169,19 +172,30 @@ func Title(b *store.Brief, out Brief, subject string) string {
 	}
 	t := oneLine(fill(cmp.Or(subject, store.DefaultSubject), out, first))
 	// A subject whose headline was the last word ends in a colon on a
-	// brief with no story yet.
-	return strings.TrimRight(t, ": ")
+	// brief with no story yet, and one that was the headline alone is
+	// empty, which no email goes out with.
+	return cmp.Or(strings.TrimRight(t, ": "), Name)
 }
 
-// fill is a setting's words with {number}, {date}, {day} and
-// {headline} filled in from the brief. Any other braces stay as typed.
+// fill is a setting's words with {number}, {date}, {day}, {weekday},
+// {minutes} and {headline} filled in from the brief. Any other braces
+// stay as typed.
 func fill(text string, out Brief, headline string) string {
 	day := out.Date
 	if i := strings.LastIndexByte(day, ' '); i > 0 {
 		day = day[:i]
 	}
-	return strings.NewReplacer("{number}", fmt.Sprint(out.Number), "{date}", out.Date, "{day}", day, "{headline}", headline).Replace(text)
+	weekday := ""
+	if d, err := time.Parse("2 January 2006", out.Date); err == nil {
+		weekday = d.Weekday().String()
+	}
+	return strings.NewReplacer("{number}", fmt.Sprint(out.Number), "{date}", out.Date, "{day}", day,
+		"{weekday}", weekday, "{minutes}", fmt.Sprint(Minutes(out.Seconds)), "{headline}", headline).Replace(text)
 }
+
+// Minutes is a reading time in whole minutes, as a reader is told it:
+// rounded, and never less than one.
+func Minutes(seconds int) int { return max(1, (seconds+30)/60) }
 
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
@@ -258,6 +272,16 @@ func credit(it store.Item, src store.Source) string {
 		return sources.Site(u.Host)
 	}
 	return "Source"
+}
+
+// Secure is a web page's address over https, as every link the email
+// carries is, whatever scheme the source gave: the reader's browser takes
+// care of the rest, as Tim asked, 11 December 2026.
+func Secure(link string) string {
+	if len(link) > 5 && strings.EqualFold(link[:5], "http:") {
+		return "https:" + link[5:]
+	}
+	return link
 }
 
 // web says link is the address of a web page, the only kind of link a

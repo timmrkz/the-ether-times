@@ -71,11 +71,13 @@ try {
   say("P shows the email in the pane, with the stories as they go out, the headlines linked, and nothing over it but the subject");
   await page.locator(".today .list .bar").click({ position: { x: 4, y: 4 } });
   await press("p");
-  await until(() => document.querySelector(".pane iframe.email")?.srcdoc.includes("The Ether Times"));
+  await until(() => document.querySelector(".pane iframe.email")?.srcdoc.includes("</h3>"));
   const headlines = await page.evaluate(() => [...document.querySelectorAll(".today .rows .row .headline")].map((h) => h.textContent));
   const html = await email();
   for (const h of headlines) expect(html.includes(h), `the email has no ${h}`);
   expect(!html.includes("seconds to read"), "the email says its reading time");
+  // The sender names the newsletter, so the email does not again.
+  expect(!html.includes("The Ether Times"), "the email names the newsletter again");
   for (const h of headlines) expect(html.includes(`text-decoration:none">${h}</a></h3>`), `the headline ${h} is no link`);
   expect(await page.evaluate(() => !document.querySelector(".pane .checks") && !document.querySelector(".pane textarea")), "the preview shows more than the subject and the email");
 
@@ -88,7 +90,7 @@ try {
   const href = await frame.locator("h3 a").first().getAttribute("href");
   await frame.locator("h3 a").first().click();
   await until((h) => window.__calls.some((c) => c.name === "OpenLink" && c.args?.[0] === h), href);
-  expect((await frame.locator("body").textContent()).includes("The Ether Times"), "the email left the preview after a click on its link");
+  expect((await frame.locator("body").textContent()).includes(headlines[0]), "the email left the preview after a click on its link");
 
   say("In the dark theme the email is drawn dark, as Mail draws one, and light again in the light theme");
   await page.emulateMedia({ colorScheme: "dark" });
@@ -98,7 +100,7 @@ try {
 
   say("The subject is the text itself, typed into where it stands, and the email takes it");
   const subject = await page.getByLabel("Subject").inputValue();
-  expect(subject.startsWith("The Ether Times"), `the subject reads ${JSON.stringify(subject)}`);
+  expect(/^\w+day's brief · No\. \d+ · \d+ \w+$/.test(subject), `the subject reads ${JSON.stringify(subject)}, not the day's brief`);
   await page.getByLabel("Subject").fill("A title of my own");
   await page.getByLabel("Subject").press("Enter");
   await until(() => window.__calls.some((c) => c.name === "EditDone" && c.args?.[0] === ""));

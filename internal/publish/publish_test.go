@@ -106,8 +106,8 @@ func TestATestIsTheEmailSendNowSends(t *testing.T) {
 
 // A brief whose last collection ran past the send time goes out on the
 // next weekday by Settings, and is dated so. Sent now, it goes out today
-// and says today, in the subject and under the name, and only the email
-// dated today is what Send now holds to.
+// and says today in its subject, and only the email dated today is
+// what Send now holds to.
 func TestABriefSentNowIsDatedToday(t *testing.T) {
 	t.Parallel()
 	st, b, now := pastSendTime(t)
@@ -115,7 +115,7 @@ func TestABriefSentNowIsDatedToday(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(later.HTML, "10 December 2026") || !strings.Contains(later.Subject, "10 December") {
+	if !strings.Contains(later.Subject, "10 December") {
 		t.Fatalf("by Settings the brief says %q, %q, want 10 December", later.Subject, later.HTML)
 	}
 	today, _, err := PostAt(st, &b, now)
@@ -134,10 +134,10 @@ func TestABriefSentNowIsDatedToday(t *testing.T) {
 	if _, err := p.Send(context.Background(), b.ID, time.Time{}, Version(today)); err != nil {
 		t.Fatal(err)
 	}
-	if kit.sent == nil || !strings.Contains(kit.sent.HTML, "9 December 2026") || !strings.Contains(kit.sent.Subject, "9 December") {
+	if kit.sent == nil || !strings.Contains(kit.sent.Subject, "9 December") {
 		t.Fatalf("sent now %+v, want 9 December", kit.sent)
 	}
-	if strings.Contains(kit.sent.HTML, "10 December") || !kit.at.Equal(now) {
+	if strings.Contains(kit.sent.Subject, "10 December") || !kit.at.Equal(now) {
 		t.Errorf("sent at %v with %q", kit.at, kit.sent.HTML)
 	}
 	// The brief keeps the email as it went, so Today shows it as sent.
