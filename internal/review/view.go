@@ -45,8 +45,8 @@ func InOrder(b *store.Brief) []string { return thebrief.InOrder(b) }
 
 // Today is the brief as Today shows it.
 type Today struct {
-	// Brief is the brief's ID, "" while there is none, and Date the day
-	// it goes out, as the title bar says it.
+	// Brief is the brief's ID, "" while there is none, and Date its day,
+	// as the head of Today says it, see store.Brief's Day.
 	Brief string `json:"brief"`
 	Date  string `json:"date"`
 	// The groups of the list, each in the order it shows them.
@@ -73,6 +73,16 @@ type Today struct {
 	Went string `json:"went"`
 	// SentAt is when it went out, or goes out when it is scheduled.
 	SentAt time.Time `json:"sent_at,omitzero"`
+	// Prev and Next are the briefs before and after this one, "" at
+	// either end, which the arrows beside the date go
+	// to. Earlier says this is not the newest brief: Today shows it read
+	// only, like one that went out, and acts on none of it.
+	Prev    string `json:"prev"`
+	Next    string `json:"next"`
+	Earlier bool   `json:"earlier"`
+	// View counts the briefs chosen by the arrows or the calendar, so the window
+	// drops a Today told before the latest choice. The app sets it.
+	View int `json:"view"`
 }
 
 // Row is one story in Today's list.
@@ -116,18 +126,22 @@ func (r *Review) Today(brief string) (Today, error) {
 	if err != nil {
 		return Today{}, err
 	}
-	t := Today{Brief: brief, Date: thebrief.SendDay(r.Store, &b).Format("2 January 2006"), Voted: b.Voted, Step: b.Step, Link: b.Link,
+	t := Today{Brief: brief, Date: b.Day().Format("2 January 2006"), Voted: b.Voted, Step: b.Step, Link: b.Link,
 		InBrief: []Row{}, Undecided: []Row{}, LeftOut: []Row{}}
 	if b.Out() {
 		t.Went, t.SentAt = brief, b.SendAt
+	}
+	if t.Prev, t.Next, t.Earlier, err = r.neighbours(brief); err != nil {
+		return Today{}, err
 	}
 	r.Store.Read(func(d *store.Data) { t.Cap = d.Int(thebrief.SecondsSetting) })
 	t.Undo, t.Redo, err = r.Steps(brief)
 	if err != nil {
 		return Today{}, err
 	}
-	if t.Went != "" {
-		// Nothing of a brief that was sent is taken back.
+	if t.Went != "" || t.Earlier {
+		// Nothing of a brief that was sent, or of an earlier one, is
+		// taken back.
 		t.Undo, t.Redo = false, false
 	}
 	sims := simulations(&b)
@@ -251,25 +265,12 @@ type Story struct {
 	Note string `json:"note"`
 	// Items are what it was built from, the first first.
 	Items []Item `json:"items"`
-	// Earlier is every act on this story in the briefs before, and on
-	// the story it updates, the oldest first, see the spec's Looking back.
-	Earlier []Earlier `json:"earlier"`
 	// Cards are its drafts as the pane shows them, see Cards.
 	Cards []Card `json:"cards"`
 	// Checks are the checks of a story in the brief that failed or have
 	// not run yet, shown in its pane, where the story is, rather than
 	// over the email, see the spec's Checks before publishing.
 	Checks []thebrief.Finding `json:"checks"`
-}
-
-// Earlier is one act on a story in a brief before, as Looking back
-// lists it.
-type Earlier struct {
-	At   time.Time `json:"at"`
-	Act  string    `json:"act"`
-	Note string    `json:"note"`
-	// Updated says the act was on the story this one updates.
-	Updated bool `json:"updated"`
 }
 
 // Item is one item of a story, as the pane lists it under Sources.
@@ -299,9 +300,6 @@ func (r *Review) Story(brief, id string) (Story, error) {
 	}
 	names := r.sourceNames()
 	out := Story{Row: rowOf(&b, *s, simulations(&b), names), Why: s.Why, Note: s.Note, Items: []Item{}, Cards: Cards(s), Checks: []thebrief.Finding{}}
-	if out.Earlier, err = r.earlier(brief, *s); err != nil {
-		return Story{}, err
-	}
 	if s.Covered {
 		out.Status += r.ranAs(s.Covers)
 	}

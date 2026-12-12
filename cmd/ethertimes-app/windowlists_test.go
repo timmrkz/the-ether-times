@@ -67,21 +67,15 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	sent = append(sent, s.LinksOpen())
 	s.browsers = chromeWith(t, `"Default":{"name":"Personal"}`)
 	sent = append(sent, s.LinksOpen())
-	// The Briefs page lists a brief once it went out.
-	if err := s.store.data.UpdateBrief(b.ID, func(b *istore.Brief) error {
-		b.Step = istore.StepSent
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	past, err := s.Briefs()
+	// The calendar beside the date lists every brief.
+	days, err := s.Days()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(past) != 1 {
-		t.Fatalf("Briefs listed %d briefs, not the one that went out", len(past))
+	if len(days) != 1 {
+		t.Fatalf("Days listed %d briefs, not the one there is", len(days))
 	}
-	sent = append(sent, past)
+	sent = append(sent, days)
 
 	seen, null := map[string]bool{}, map[string]bool{}
 	for _, v := range sent {

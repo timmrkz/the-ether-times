@@ -395,3 +395,108 @@ was dated the day it went. A test is now the very email Send now sends,
 dated today, and for a brief that went out, the email as it went, dated
 the day it went where the app sent it before it kept the email. Only
 the subject's Test and where it goes differ.
+
+## Later: the arrows and the calendar in the title bar
+
+The Briefs page listed every brief that went out as a card, with its
+stories, the agreement of the default with the user's picks, a note on
+the brief as a whole and its acts. The user found it ugly and its
+numbers of no use yet. They asked for arrows beside the date in the
+title bar, to the brief before and after, and a calendar to go to the
+brief of a day, in place of the page: Today already shows a brief that
+went out, read only, so it can show any earlier one the same way.
+
+Five ways to hold which brief Today shows were worked through.
+
+1. **The window holds it** and passes the brief's ID to every call.
+   Every binding that reads or acts on Today would take an ID, and the
+   window would decide what a call goes to. Background work, which
+   tells the window Today by itself after a collection or a check,
+   would not know which brief to tell, and would pull Today back to the
+   newest under the user's eyes.
+2. **The store keeps it**, as a field of `ethertimes.json`. It would
+   outlive a restart, so the app could open on a brief from last week,
+   and every restart would have to be told to come back. A choice of
+   what is on screen is no setting.
+3. **The app's Go side holds it in memory**, one field beside the
+   others the window shares, read by `shown` where Today is read and
+   refused by `open` where an act is made. Background work tells the
+   window the brief it shows. A restart opens on the newest.
+4. **Today takes a day for every read and holds none**, the way a web
+   page holds its address. It is option 1 with the date as the ID, and
+   the same trouble with what tells the window by itself.
+5. **A second screen for an earlier brief**, a copy of Today that only
+   reads. It is the page the user asked to remove, in Today's clothes,
+   and a copy that drifts from Today the day either changes.
+
+The review of the pull request found two of these weaker than they
+look. 4 is 1 with a date, and 5 is the page the user asked to remove.
+And it named the candidate the list missed, which is about a second
+question, not what is shown but what takes work:
+
+6. **The store closes every brief but the newest**, as it closes a
+   brief that went out. One rule, where the data is, for every writer:
+   an act, a note, a check, a drafting, a retitle.
+
+The first round put that rule in the app's Go side, in a wrapper round
+every act, and two reads went round it: opening a story or the email of
+an earlier brief ran the checks into it. So the two questions are
+answered apart, each where it belongs. What Today shows is 3, the
+choice in `viewing` in `cmd/ethertimes-app/today.go`. `ShowBrief`
+checks the ID against the briefs there are, never taking it from the
+window as it is. A newer brief opened since, by a collection, ends the
+choice, so Today goes on to the new work by itself. What takes work is
+6: `Store.UpdateOpen` refuses a brief that is not the newest with
+`ErrEarlier`, beside `ErrOut`, under the lock it holds, and
+`Store.Newest` refuses it for what only logs, a note done or a hand
+edit done. Story IDs come from an item's address, so the same story can
+stand in two briefs, and an act is never sent to the newest brief in
+place of the one shown. Redraft and Publish ask first, before the slow
+work they start, and the checks run only for the newest brief, so its
+links are never fetched for one that is only read.
+
+Today carries `View`, a count of the choices made, so the window drops
+a Today told before the latest choice, which would show the newest
+brief while the app shows an earlier one. A click on an arrow saves the
+note being typed first, as every act does.
+
+`review.Today` gives the briefs before and after the one it shows,
+`Prev` and `Next`, and `Earlier` when it is not the newest, so the
+arrows need no call of their own. `review.Days` lists every brief with
+its day for the calendar, which is bits-ui's, the grid, the roles and
+the arrow keys the Mac's date picker has, and the tokens of the app for
+its look. The arrows step from brief to brief, not from calendar day to
+calendar day, so a day with no brief is passed over. The title bar
+says the day of the brief shown, and today's date only before the
+first brief.
+
+The day of a brief is the day of its latest collection in Berlin,
+`store.Brief`'s `Day`, not the day it goes out. The first build said
+the day it goes out, and a brief collected on a Saturday showed Monday,
+14 December, while the user worked on it on the 12th and found no way
+to it in the calendar. The user then had every rule of weekdays taken
+out, 12 December 2026: a brief goes out every day, the news of the 24
+hours before it, and `brief.SendDay` no longer moves a weekend to
+Monday. A brief takes no collection once it is out, so
+its day stays and a newer brief never has an earlier day. The email is
+still dated the day it goes out, `brief.SendDay`.
+
+On 12 December the user asked for H and L to step to the brief before
+and after, as the arrows do, and for a click on the date to open the
+calendar in place of its icon. H and L are acts of Today's shortcuts
+like any other, so Settings lists them and can change them, and they
+work on an earlier brief, which takes no other key.
+
+Later on 12 December the user saw the date and its arrows over every
+page, Sources and Settings too, where they mean nothing, and asked for
+them in the head of Today's list, first in its row, left of the search.
+A Mac hides the title bar in full screen too. So `DayStep.svelte` is one
+control of that row, as tall as the others, and the title bar of the
+app's window holds only the window buttons. The calendar hangs from the
+left edge of the date and its arrows, the edge of the list's column.
+The heading of this section keeps its name, for the links to it.
+
+`review.Past`, the `briefs` event and the bindings and branches for the
+note on the brief as a whole went with the page. A note already kept
+stays in the brief and the log for the briefs that have one.
+

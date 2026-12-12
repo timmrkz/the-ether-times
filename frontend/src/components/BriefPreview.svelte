@@ -18,7 +18,7 @@
   // and the head says when the last went.
   //
   // Everything here is what the brief says, so the pane is data-private.
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { api, errorText } from "../lib/api";
   import { stepWords } from "../lib/brief";
   import { preview } from "../lib/preview.svelte";
@@ -26,16 +26,27 @@
   import { today } from "../lib/today.svelte";
   import { toasts } from "../lib/toast.svelte";
   import Icon from "./Icon.svelte";
+  import ReadingTime from "./ReadingTime.svelte";
 
   // Whether the app wears its dark theme, from Settings or the system,
-  // see lib/theme.ts, followed as it changes.
+  // see lib/theme.ts, followed as it changes, and the colour of the pane
+  // in it, which the email's page wears so it is no box in the pane.
   let dark = $state(false);
+  let paper = $state("#ffffff");
+  // The email of the brief on Today, read again when another brief comes
+  // on, so the preview stays open from day to day, as Tim asked, 12
+  // December 2026.
+  const brief = $derived(today.now?.brief);
+  $effect(() => {
+    void brief;
+    untrack(() => void preview.load());
+  });
   onMount(() => {
-    void preview.load();
     const system = matchMedia("(prefers-color-scheme: dark)");
     const read = () => {
       const theme = document.documentElement.dataset.theme;
       dark = theme ? theme === "dark" : system.matches;
+      paper = getComputedStyle(document.documentElement).getPropertyValue("--ink-0").trim() || "#ffffff";
     };
     read();
     system.addEventListener("change", read);
@@ -118,14 +129,44 @@
   // getRandomValues, not randomUUID, which a page that is not a secure
   // context lacks.
   const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
-  const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src https: data:; base-uri 'none'; form-action 'none'">`;
+  const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src https: data:; font-src data:; base-uri 'none'; form-action 'none'">`;
   const catcher = `<script nonce="${nonce}">document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(!a)return;e.preventDefault();parent.postMessage({kind:"${OPEN}",link:a.getAttribute("href")},"*")})<\/script>`;
+  // The email as a page of the pane, not a box in it, as Tim asked, 12
+  // December 2026: no frame round it, the pane's own colour under it, no
+  // room of its own round it, and its column the width of the pane, so
+  // its words start where the subject's do. A little smaller than it goes
+  // out, so its headlines are the size of the rows', 20 px at 0.8. Only
+  // the app's frame: what goes out keeps its own sizes and width, the
+  // way it keeps its colours below. Zoom, not a transform, so the
+  // frame's text lands on whole pixels and the page scrolls as tall as
+  // it is drawn.
+  //
+  // The app's own faces are carried into the frame, which reaches no file
+  // of the app: without them the email fell back to Georgia and the
+  // system's face, and its headlines looked smaller than the rows', Tim
+  // saw, 12 December 2026. Only the ones the email uses, read the first
+  // time the preview opens rather than with the app, so the 98 KB of
+  // them is not parsed at every start. The email waits for them, so it
+  // never changes its face under the eye.
+  let faces = $state("");
+  onMount(() => {
+    void Promise.all([
+      import("@fontsource/libre-caslon-text/files/libre-caslon-text-latin-700-normal.woff2?inline"),
+      import("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?inline"),
+    ]).then(([caslon, inter]) => {
+      faces =
+        `@font-face{font-family:'Libre Caslon Text';font-weight:700;src:url(${caslon.default}) format('woff2')}` +
+        `@font-face{font-family:Inter;font-weight:100 900;src:url(${inter.default}) format('woff2')}`;
+    });
+  });
+  const fit = (paper: string, faces: string) =>
+    `<style>${faces}html,body{background:${paper}!important}body{margin:0;zoom:0.8}body *{background-color:transparent!important}table[role=presentation]{width:100%!important;max-width:none!important;margin:0!important}</style>`;
   // In the dark theme the email's own colours give way to the app's dark
   // ones, the words light on the dark page, as Mail shows an email in
   // dark mode. What goes out keeps its own.
-  const darkStyle = `<style>html,body{background:#17181b!important}body *{color:#e6e6e3!important;background-color:transparent!important;border-color:#34353a!important}</style>`;
-  const page = (html: string, dark: boolean) =>
-    `<!doctype html><html><head><meta charset="utf-8">${policy}${catcher}<style>body{margin:0;padding:22px 28px;background:#ffffff}</style>${dark ? darkStyle : ""}</head><body>${html}</body></html>`;
+  const darkStyle = `<style>body *{color:#e6e6e3!important;border-color:#34353a!important}</style>`;
+  const page = (html: string, dark: boolean, paper: string, faces: string) =>
+    `<!doctype html><html><head><meta charset="utf-8">${policy}${catcher}${fit(paper, faces)}${dark ? darkStyle : ""}</head><body>${html}</body></html>`;
 
   const tested = $derived(
     preview.tested ? `Test sent at ${preview.tested.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "",
@@ -135,7 +176,11 @@
 <svelte:window onmessage={heard} />
 
 <div class="head">
-  <span class="status">{today.sent ? "The email that went out" : "Preview of the email"}{p?.step ? ` · ${stepWords(p.step)}` : ""}{tested ? ` · ${tested}` : ""}</span>
+  <!-- The reading time first, where the pane's head starts, and after it
+       how far publishing got. No title: the pane shows the preview, which
+       Tim found said nothing, 12 December 2026. -->
+  <ReadingTime />
+  <span class="status">{[p?.step ? stepWords(p.step) : "", tested].filter(Boolean).join(" · ")}</span>
   <button class="quiet close" aria-label="Close" title={`Close the preview. Escape does the same.${saysKey("preview", "does it too")}`} onclick={() => today.preview(false)}>
     <Icon name="close" />
   </button>
@@ -146,9 +191,9 @@
     <input
       bind:this={title}
       aria-label="Subject"
-      readonly={today.sent}
-      title={today.sent
-        ? "The subject the newsletter went out with"
+      readonly={today.readOnly}
+      title={today.readOnly
+        ? today.now?.went ? "The subject the newsletter went out with" : "The subject of this newsletter"
         : "The subject of this newsletter, what readers see in their inbox. Change it here for this one. Emptied, it goes back to the Subject in Settings"}
       spellcheck="true"
       oninput={changed}
@@ -156,8 +201,8 @@
       onkeydown={key}
     />
   </label>
-  {#if p}
-    <iframe bind:this={frame} class="email" title="The email" sandbox="allow-scripts" class:dark srcdoc={page(p.html, dark)}></iframe>
+  {#if p && faces}
+    <iframe bind:this={frame} class="email" title="The email" sandbox="allow-scripts" srcdoc={page(p.html, dark, paper, faces)}></iframe>
   {/if}
 </div>
 
@@ -198,7 +243,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--gap);
-    padding: var(--under-head) var(--edge) var(--edge);
+    padding: var(--under-head) var(--edge) 0;
   }
 
   /* The subject, one line as a mail app shows it over an email: the word
@@ -242,19 +287,14 @@
     font-weight: 600;
   }
 
-  /* The email on a page of its own, as a mail app shows it, white, or
-     dark in the dark theme. It takes the rest of the pane and scrolls by
-     itself. */
+  /* The email, the rest of the pane under the subject, with nothing
+     round it: it scrolls under the subject as a mail app's email does
+     under its head. */
   .email {
     flex: 1;
     min-height: 0;
     width: 100%;
-    border: var(--line-w) solid var(--line);
-    border-radius: var(--radius-m);
-    background: #ffffff;
-  }
-
-  .email.dark {
-    background: #17181b;
+    border: 0;
+    background: var(--ink-0);
   }
 </style>

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-import type { DraftCard, Finding, PastBrief, Preview } from "./api";
-import { agreeWords, cardNames, failedStories, failing, later, live, meter, out, publishWords, sendWords, stepWords, wentWords } from "./brief";
+import type { DraftCard, Finding, Preview } from "./api";
+import { cardNames, failedStories, failing, later, live, meter, out, publishWords, sendWords, stepWords, wentWords } from "./brief";
 
 const card = (n: number, picked = false, at = n, edited = false): DraftCard => ({ n, at, edited, headline: `h${n}`, blurb: "b", seconds: 5, picked, asked: "" });
 
@@ -98,11 +98,5 @@ describe("the brief", () => {
       { headline: "Rollups cut fees", wrong: "No wording yet", all: "No wording yet" },
     ]);
     expect(failedStories([])).toEqual([]);
-  });
-
-  test("says the agreement of a brief that went out only", () => {
-    const b = { step: "sent", had: 0.75, kept: 0.6 } as PastBrief;
-    expect(agreeWords(b)).toBe("The default had 75 % of the picks, and 60 % of it was kept");
-    expect(agreeWords({ ...b, step: "draft" })).toBe("");
   });
 });

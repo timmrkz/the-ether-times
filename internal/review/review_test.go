@@ -465,10 +465,10 @@ func BenchmarkAnActWithALongLog(b *testing.B) {
 	}
 }
 
-// The Preview of the open brief and the Briefs page's list, with 60
-// briefs of 150 stories, 10 of them drafted, 59 sent: what Preview and
-// Briefs wait on once the briefs pile up, see the pull request of batch
-// 3 for the numbers.
+// The Preview of the open brief and the calendar's list of days, with
+// 60 briefs of 150 stories, 10 of them drafted, 59 sent: what Preview
+// and the calendar beside the date wait on once the briefs pile up, see
+// the pull request of batch 3 for the numbers.
 func BenchmarkPreviewAndBriefs(b *testing.B) {
 	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
 	if err != nil {
@@ -513,60 +513,13 @@ func BenchmarkPreviewAndBriefs(b *testing.B) {
 			}
 		}
 	})
-	b.Run("Briefs", func(b *testing.B) {
+	b.Run("Days", func(b *testing.B) {
 		for b.Loop() {
-			if _, err := r.Past(); err != nil {
+			if _, err := r.Days(); err != nil {
 				b.Fatal(err)
 			}
 		}
 	})
-}
-
-// A story shows every act on it in the briefs before, and on the story it
-// updates, the oldest first, and none of the brief of the day.
-func TestAStoryLooksBack(t *testing.T) {
-	t.Parallel()
-	r, brief := briefOf(t, picked("a", "protocol"), picked("b", "protocol"))
-	log := r.Store.Decisions()
-	lines := []store.Decision{
-		{Act: store.ActReject, Brief: "old", Story: "a", Note: "Not yet."},
-		{Act: store.ActAccept, Brief: "old", Story: "x"},
-		{Act: store.ActNote, Brief: "old", Story: "x", Note: "Leads."},
-		{Act: store.ActAccept, Brief: "old", Story: "y"},
-	}
-	for _, d := range lines {
-		if _, err := log.Append(d); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// The accept of y is taken back, so it was not done.
-	if _, err := log.Undo(4, ""); err != nil {
-		t.Fatal(err)
-	}
-	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
-		b.Stories[0].Covered, b.Stories[0].Covers = true, "old/x"
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := r.Accept(brief, "b"); err != nil {
-		t.Fatal(err)
-	}
-	s, err := r.Story(brief, "a")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var got []string
-	for _, e := range s.Earlier {
-		got = append(got, fmt.Sprintf("%s %q %v", e.Act, e.Note, e.Updated))
-	}
-	want := []string{`reject "Not yet." false`, `accept "" true`, `note "Leads." true`}
-	if !slices.Equal(got, want) {
-		t.Errorf("looking back %v, want %v", got, want)
-	}
-	if s, _ := r.Story(brief, "b"); len(s.Earlier) != 0 {
-		t.Errorf("b looks back on %+v, the acts of today", s.Earlier)
-	}
 }
 
 // A story rejected goes to the top of Rejected, the latest first, over
@@ -795,10 +748,6 @@ func TestASentBriefTakesNoChange(t *testing.T) {
 	}
 	if after, _ := r.Store.Decisions().All(); len(after) != len(lines) {
 		t.Errorf("the log went from %d lines to %d", len(lines), len(after))
-	}
-	// The note on the brief as a whole looks back on it, on Briefs.
-	if err := r.Note(brief, "", "A good one."); err != nil {
-		t.Errorf("the note on the sent brief answered %v", err)
 	}
 	if today, err := r.Today(brief); err != nil || today.Went != brief || today.Undo {
 		t.Errorf("Today of the sent brief: went %q, undo %v, err %v", today.Went, today.Undo, err)

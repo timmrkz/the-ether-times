@@ -7,18 +7,15 @@
   import { models, settingsDot } from "./lib/downloads.svelte";
   import Icon from "./components/Icon.svelte";
   import Bar from "./components/Bar.svelte";
-  import ReadingTime from "./components/ReadingTime.svelte";
   import { titleBar } from "./lib/chrome.svelte";
   import Toasts from "./components/Toasts.svelte";
   import { reporting } from "./lib/reporting.svelte";
   import Today from "./screens/Today.svelte";
-  import Briefs from "./screens/Briefs.svelte";
   import Sources from "./screens/Sources.svelte";
   import SettingsScreen from "./screens/Settings.svelte";
   import Acknowledgements from "./screens/Acknowledgements.svelte";
   import UpdatesScreen from "./screens/Updates.svelte";
   import { typing } from "./lib/keys";
-  import { briefDate } from "./lib/day";
   import { followTheme } from "./lib/theme";
   import { today } from "./lib/today.svelte";
   import { collecting } from "./lib/collecting.svelte";
@@ -164,16 +161,9 @@
     if (!keep) near = false;
   }
 
-  // The title bar says the date the brief goes out, see the spec's
-  // Today, read again each minute so it turns over at midnight, and
-  // beside it the brief's reading time.
-  let now = $state(new Date());
-  const title = $derived(briefDate(now));
-
   // The pages at the top of the sidebar, in the order of the day's work.
   const pages = [
     { name: "today", label: "Today", title: "Today, the stories of the day and the brief they make" },
-    { name: "briefs", label: "Briefs", title: "Briefs, every brief that went out" },
     { name: "sources", label: "Sources", title: "Sources, where the news is read from" },
   ] as const;
 
@@ -234,7 +224,6 @@
   onMount(() => {
     const noChrome = titleBar.follow("app");
     const noTheme = followTheme();
-    const tick = setInterval(() => (now = new Date()), 60_000);
     const noAcknowledgements = onAcknowledgements(() => nav.go({ name: "acknowledgements" }));
     // Undo and Redo in the Edit menu. A field being typed in answers them
     // itself, or Cmd+Z in it would do nothing. Otherwise on Today they take
@@ -272,7 +261,6 @@
     window.addEventListener("click", letButtonGo);
     return () => {
       clearTimeout(asked);
-      clearInterval(tick);
       window.removeEventListener("keydown", dismiss);
       noQuit();
       window.removeEventListener("pointerdown", handOverFocus);
@@ -292,7 +280,7 @@
 <svelte:window onpointermove={pointerMoved} onkeydowncapture={escape} onblur={away} />
 
 <div class="shell" style={titleBar.style}>
-  <Bar {title} rail><ReadingTime /></Bar>
+  <Bar />
 
   <div class="body">
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -319,8 +307,14 @@
         <button
           class="quiet nav"
           class:current={nav.view.name === page.name}
-          onclick={() => nav.go({ name: page.name })}
-          title={page.name === "sources" && sourcesMark ? `${page.title}. A collection runs` : page.title}
+          onclick={() => {
+            nav.go({ name: page.name });
+            // Today brings back the newest brief, after the arrows or the
+            // calendar went to an earlier one, as Tim asked on 12
+            // December 2026.
+            if (page.name === "today" && today.now?.earlier) void today.go("");
+          }}
+          title={page.name === "sources" && sourcesMark ? `${page.title}. A collection runs` : page.name === "today" && today.now?.earlier ? `${page.title}. Back to the newest brief` : page.title}
         >
           <span class="mark">
             <Icon name={page.name} />
@@ -382,8 +376,6 @@
   <main>
     {#if nav.view.name === "today"}
       <Today />
-    {:else if nav.view.name === "briefs"}
-      <Briefs />
     {:else if nav.view.name === "sources"}
       <Sources />
     {:else if nav.view.name === "updates"}

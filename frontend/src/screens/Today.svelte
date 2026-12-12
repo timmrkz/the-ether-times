@@ -18,6 +18,7 @@
   // What a story says is data-private, so the log names a row by its
   // kind alone, see docs/LOGGING.md.
   import BriefPreview from "../components/BriefPreview.svelte";
+  import DayStep from "../components/DayStep.svelte";
   import Empty from "../components/Empty.svelte";
   import Publish from "../components/Publish.svelte";
   import SearchField from "../components/SearchField.svelte";
@@ -27,7 +28,7 @@
   import { asleep, keysElsewhere } from "../lib/keys";
   import { keymap, saysKey } from "../lib/keymap.svelte";
   import { isHeld } from "../lib/shortcuts";
-  import { counts, dragged, drafting, dropAct, dropBefore, LEAST, meta, MOST, rowOf, snapShare, STEP, stepTo, TABS, todayKey, walked, type Group } from "../lib/today";
+  import { counts, dragged, drafting, dropAct, dropBefore, LEAST, MOST, rowOf, snapShare, STEP, stepTo, TABS, todayKey, walked, type Group } from "../lib/today";
   import { today } from "../lib/today.svelte";
   import type { StoryRow } from "../lib/api";
 
@@ -100,9 +101,10 @@
     if (e.repeat || e.defaultPrevented || keysElsewhere() || asleep(page)) return;
     const k = todayKey(e, keymap.chosen);
     if (!k) return;
-    // A brief that went out is only read: moving through it, its
-    // search, preview and closing are all its keys do.
-    if (today.sent && !["next", "previous", "search", "preview", "close"].includes(k)) return;
+    // A brief that went out, or an earlier one, is only read: moving
+    // through it and to the briefs either side, its search, preview and
+    // closing are all its keys do.
+    if (today.readOnly && !["next", "previous", "dayBefore", "dayAfter", "newest", "search", "preview", "close"].includes(k)) return;
     const id = today.open;
     switch (k) {
       case "next":
@@ -111,6 +113,21 @@
         if (to) show(to);
         break;
       }
+      case "dayBefore":
+      case "dayAfter": {
+        // H and L step to the brief either side, as the arrows beside the
+        // date do, which Tim asked for on 12 December 2026.
+        const to = k === "dayBefore" ? t?.prev : t?.next;
+        if (!to) return;
+        void today.go(to);
+        break;
+      }
+      case "newest":
+        // T goes to today's brief, the newest, as Today in the sidebar
+        // does, which Tim asked for on 12 December 2026.
+        if (!t?.earlier) return;
+        void today.go("");
+        break;
       case "done": {
         const row = rowOf(t, id);
         if (!id || !row || today.previewing) return;
@@ -192,7 +209,7 @@
   // rejects it. A press that does not move is a click.
   let justDragged = false;
   function grab(e: PointerEvent, row: StoryRow) {
-    if (e.button !== 0 || today.sent) return;
+    if (e.button !== 0 || today.readOnly) return;
     drag = {
       id: row.id,
       from: today.tab,
@@ -307,11 +324,13 @@
 <div class="today" class:sizing class:open={!!today.open || today.previewing} style:--share={share} bind:this={page}>
   <section class="list" aria-label="Stories">
     <!-- The head of the list, level with the story's head beside it: the
-         search, and Preview and Publish. The tabs stand under it, as
-         Speaker Trail's People has them, Tim's example, 11 December
-         2026. -->
+         day of the brief with its arrows and calendar, the search, and
+         Preview and Publish. The tabs stand under it, as Speaker Trail's
+         People has them, Tim's example, 11 December 2026. The day came
+         down out of the title bar, first in the row, 12 December. -->
     <div class="bar">
       <div class="lane">
+        <DayStep />
         {#if t?.brief}
           <SearchField
             framed
@@ -368,7 +387,7 @@
                 onclick={() => choose(row)}
                 onpointerdown={(e) => grab(e, row)}
               >
-                <span class="handle" class:still={today.sent} aria-hidden="true">
+                <span class="handle" class:still={today.readOnly} aria-hidden="true">
                   <svg width="10" height="16" viewBox="0 0 10 16"
                     ><circle cx="3" cy="4" r="1.2" /><circle cx="7" cy="4" r="1.2" /><circle cx="3" cy="8" r="1.2" /><circle cx="7" cy="8" r="1.2" /><circle
                       cx="3"
@@ -379,7 +398,6 @@
                 </span>
                 <span class="words">
                   <span class="headline">{row.headline}</span>
-                  {#if meta(row)}<span class="meta">{meta(row)}</span>{/if}
                 </span>
                 {#if busy || today.tab === "brief"}
                   <!-- Done, a green disc with a tick: Tim decided it. A
@@ -520,9 +538,10 @@
   }
 
   /* A story: a grip to drag it by, the headline in the face of the
-     headlines, and under it Update or Rejected by you, and whether it is
-     done or being drafted. No number and no section, as Tim asked, 11
-     December 2026. */
+     headlines, and whether it is done or being drafted. Nothing under the
+     headline, so every row of every brief is as high as its headline:
+     no number and no section, as Tim asked, 11 December 2026, and no
+     Update or Rejected by you either, 12 December. */
   /* The stories stand on the app's one card, .card and .item in app.css,
      the rows of Settings and Report a Problem, as Speaker Trail draws a
      list: its height, its padding and the line between two rows. */
@@ -591,12 +610,6 @@
     font-size: var(--size-l);
     font-weight: 700;
     line-height: 21px;
-  }
-
-  .meta {
-    font-size: var(--size-s);
-    line-height: 16px;
-    color: var(--faint);
   }
 
   /* Done or not, on the right of a row of the brief, as the mockup draws

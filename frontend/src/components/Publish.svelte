@@ -65,11 +65,17 @@
   const checks = $derived(failing(asking));
 </script>
 
-{#if testing && tested}
+<!-- The test sent last is the newest brief's, so an earlier brief does
+     not say it. -->
+{#if testing && tested && !t?.earlier}
   <span class="went">{tested}</span>
 {/if}
 <span class="split">
-  {#if testing}
+  {#if t?.earlier && !gone}
+    <!-- An earlier brief that never went out, chosen by the arrows or the calendar:
+         only the newest is published or tested, so the button says so. -->
+    <button disabled title="An earlier brief that never went out. Only the newest brief is sent, go to it with the arrow beside the date">Not sent</button>
+  {:else if testing}
     <button
       class="primary"
       disabled={preview.testing || !t?.brief}
@@ -82,7 +88,7 @@
     <!-- Sent, the brief stays on Today, read only, and Publish gives way
          to how it went out, Sent and its time, as Tim picked on 11
          December 2026, see review.Today's Went. -->
-    <button disabled title="The brief went out, see Briefs">{wentWords(step, t.sent_at, now())}</button>
+    <button disabled title="The brief went out">{wentWords(step, t.sent_at, now())}</button>
   {:else}
     <button
       class="primary"
@@ -98,14 +104,14 @@
     label="What the button does"
     face="icon"
     icon="more"
-    split={!testing && gone ? "plain" : "ink"}
+    split={(!testing && gone) || (t?.earlier && !gone) ? "plain" : "ink"}
     align="right"
-    disabled={!t?.brief}
+    disabled={!t?.brief || (t?.earlier && !gone)}
     title="Pick what the button does: Send a test, to the test tag in Kit only, or Publish, to every subscriber. The pick is kept"
   />
 </span>
 {#if !testing && gone && link}
-  <!-- Its page on Kit once Kit gives it, as Briefs links it. -->
+  <!-- Its page on Kit once Kit gives it. -->
   <button
     title="Open the brief on Kit's page of past briefs, in the browser"
     onclick={() => api.openBriefLink(t!.brief).catch((e) => toasts.say("today", errorText(e), { report: true }))}>On the web</button

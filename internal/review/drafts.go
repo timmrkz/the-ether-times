@@ -47,6 +47,10 @@ func (r *Review) Pick(brief, id string, n int) error {
 // Next picks the next draft of those the story shows, after the last the
 // first, and Tim's own wording among them first, as V does on Today.
 func (r *Review) Next(brief, id string) error {
+	// An earlier brief takes no act, even one with no draft to go to.
+	if err := r.Store.Newest(brief); err != nil {
+		return err
+	}
 	b, err := r.Store.Brief(brief)
 	if err != nil {
 		return err
@@ -134,6 +138,10 @@ func (r *Review) EditDone(brief, id string) error {
 // typed logs what was typed into the story id, or the brief for "",
 // since the last time, as a hand edit. Called with r.mu held.
 func (r *Review) typed(brief, id string, prop proposed) error {
+	// An earlier brief takes no act, see noteDone.
+	if err := r.Store.Newest(brief); err != nil {
+		return err
+	}
 	key := brief + "/" + id
 	before, ok := r.typing[key]
 	if !ok {

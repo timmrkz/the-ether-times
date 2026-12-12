@@ -28,7 +28,12 @@ class PreviewState {
   // test went, so the pane says it where it was asked for.
   testing = $state(false);
   publishing = $state(false);
-  tested = $state<Date | null>(null);
+  // The brief the last test was of, kept with its time, so another
+  // brief chosen by the arrows never says it.
+  private test_ = $state<{ brief: string; at: Date } | null>(null);
+  get tested(): Date | null {
+    return this.test_ && this.test_.brief === today.now?.brief ? this.test_.at : null;
+  }
   // What the split button by Preview does, kept between runs of the app:
   // test, the test tag in Kit only, as often as Tim likes, or all, every
   // subscriber, which asks first. Tim asked for a kept choice so he can
@@ -51,7 +56,11 @@ class PreviewState {
 
   constructor() {
     if (typeof window === "undefined") return;
+    // The Go side tells the preview of the newest brief when its checks
+    // land. With an earlier brief on Today it is not the one shown, so it
+    // is dropped, and the email in the pane stays the brief's own.
     onPreview((p) => {
+      if (p.brief !== today.now?.brief) return;
       this.asked++;
       this.now = p;
     });
@@ -81,7 +90,7 @@ class PreviewState {
     this.testing = true;
     try {
       this.now = await api.testEmail();
-      this.tested = new Date();
+      this.test_ = { brief: this.now.brief, at: new Date() };
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
     } finally {

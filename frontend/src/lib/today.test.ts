@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { StoryRow, Today } from "./api";
-import { actWords, after, counts, day, dragged, drafting, dropAct, dropBefore, found, groupOf, meta, snapShare, sourceNames, stepTo, todayKey, walked } from "./today";
+import { after, counts, dragged, drafting, dropAct, dropBefore, found, groupOf, sameRow, snapShare, sourceNames, stepTo, todayKey, walked } from "./today";
 
 const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryRow => ({
   id,
@@ -34,11 +34,30 @@ const today = (brief: string[], undecided: string[], left: string[]): Today => (
   step: "",
   link: "",
   went: "",
+  prev: "",
+  next: "",
+  earlier: false,
+  view: 0,
 });
 
 const ids = (rows: StoryRow[]) => rows.map((r) => r.id);
 
 describe("Today", () => {
+  // Another brief on Today keeps the story open at its place in its list,
+  // or the last of a shorter list, as Tim asked, 12 December 2026.
+  test("another brief opens the story at the same place in the same list", () => {
+    const eleventh = today(["a", "b", "c", "d", "e"], ["u"], ["x", "y"]);
+    const twelfth = today(["p", "q", "r", "s", "t", "w"], [], ["z"]);
+    expect(sameRow(eleventh, twelfth, "e", "brief")).toBe("t");
+    expect(sameRow(twelfth, eleventh, "w", "brief")).toBe("e");
+    expect(sameRow(eleventh, twelfth, "y", "left out")).toBe("z");
+    expect(sameRow(eleventh, twelfth, "u", "undecided")).toBeNull();
+    // A story not in the list shown, or a search that leaves the list
+    // empty, opens none.
+    expect(sameRow(eleventh, twelfth, "u", "brief")).toBeNull();
+    expect(sameRow(eleventh, twelfth, "a", "brief", "nothing")).toBeNull();
+  });
+
   // J and K walk the list as it shows: the tab chosen, narrowed by the
   // search, stopping at either end.
   test("J and K walk the rows shown", () => {
@@ -178,34 +197,6 @@ describe("Today", () => {
     expect(snapShare(0.1)).toBe(0.3);
   });
 
-  test("says Update and Rejected by you under a headline, and never the section or the sources", () => {
-    expect(meta(row("a", "brief"))).toBe("");
-    expect(meta({ ...row("a", "brief"), sources: 1, update: true })).toBe("Update");
-    expect(meta({ ...row("a", "left out"), rejected: true, update: true })).toBe("Update · Rejected by you");
-  });
-});
-
-describe("Looking back", () => {
-  test("names every act a story can have had in plain words", () => {
-    expect(["accept", "take_in", "reject", "pull_in", "undecide", "reopen", "main", "move", "note", "hand_edit", "redraft"].map(actWords)).toEqual([
-      "Done",
-      "Put in the brief",
-      "Rejected",
-      "Pulled in from Rejected",
-      "Put in Undecided",
-      "Taken back",
-      "Chose the main source",
-      "Moved",
-      "Note",
-      "Hand edit",
-      "Drafted",
-    ]);
-  });
-
-  test("says the day of an act, and nothing for a time it cannot read", () => {
-    expect(day("2026-12-09T12:00:00Z")).toBe("9 Dec");
-    expect(day("not a time")).toBe("");
-  });
 });
 
 describe("sourceNames", () => {

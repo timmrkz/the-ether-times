@@ -16,8 +16,7 @@ import (
 // none of QuietBriefs briefs in a row goes back on probation. A source
 // added by hand, or one the app started with, is active from the start.
 // The life counts briefs, not days, so days with no brief, a holiday,
-// age nothing. With a brief every weekday they are the spec's 30 and 60
-// days, about.
+// age nothing. With a brief every day they are 20 and 40 days.
 const (
 	ProbationBriefs = 20
 	QuietBriefs     = 40

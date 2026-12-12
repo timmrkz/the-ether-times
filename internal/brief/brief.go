@@ -322,8 +322,9 @@ func IssueAt(st *store.Store, b *store.Brief, at time.Time) (Issue, error) {
 
 // SendDay is when the brief b goes out, in Berlin: when it was sent or
 // scheduled, else at the send time of the day its window ends, or of the
-// next day when that time was past, and a brief goes out on weekdays, so
-// a Saturday or a Sunday is the Monday after.
+// next day when that time was past. A brief goes out every day, the news
+// of the 24 hours before it, whatever day of the week it is: Tim, 12
+// December 2026.
 func SendDay(st *store.Store, b *store.Brief) time.Time {
 	berlin := store.Berlin
 	if !b.SendAt.IsZero() {
@@ -338,12 +339,6 @@ func SendDay(st *store.Store, b *store.Brief) time.Time {
 	}
 	day := time.Date(end.Year(), end.Month(), end.Day(), send.Hour(), send.Minute(), 0, 0, berlin)
 	if end.After(day) {
-		day = day.AddDate(0, 0, 1)
-	}
-	switch day.Weekday() {
-	case time.Saturday:
-		day = day.AddDate(0, 0, 2)
-	case time.Sunday:
 		day = day.AddDate(0, 0, 1)
 	}
 	return day
