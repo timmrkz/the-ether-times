@@ -364,6 +364,7 @@ export const api = {
   openItem: (id: string, n: number) => call<void>("OpenItem", id, n),
   openLink: (link: string) => call<void>("OpenLink", link),
   openSource: (id: number) => call<void>("OpenSource", id),
+  openNewest: (id: number) => call<void>("OpenNewest", id),
   // The browser profile every link opens in, see links.go. The profiles
   // are read from the browsers each time, so one made since shows up.
   linksOpen: () => call<LinksWhere>("LinksOpen"),
@@ -816,7 +817,7 @@ export interface SourceRow {
   // added by hand, and its newest item when it was found, null when it
   // was not read then.
   by: string;
-  newest: { title: string; at: string } | null;
+  newest: { title: string; at: string; url?: string } | null;
 }
 
 // Check for Updates in the app menu, which opens the settings where the

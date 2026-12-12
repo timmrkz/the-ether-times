@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { SourceRow, SourcesPage } from "./api";
-import { actSaid, columnsOf, costSaid, counts, dollars, keptSort, lastCollected, lifeAct, newestSaid, nextSort, shown, sortOn, sorted, standing, startSort, stats } from "./sources";
+import { actSaid, agoSaid, columnsOf, counts, dollars, keptSort, lastCollected, lifeAct, foundSaid, nextSort, shown, sortOn, sorted, standing, startSort, stats } from "./sources";
 
 const row = (r: Partial<SourceRow>): SourceRow => ({
   id: 1,
@@ -158,27 +158,29 @@ describe("Sources", () => {
   // other tabs keep how each source is read.
   test("Suggested has its own columns, the others how a source is read", () => {
     const keys = (t: Parameters<typeof columnsOf>[0]) => columnsOf(t).map((c) => c.key);
-    expect(keys("suggested")).toEqual(["name", "kind", "by", "life", "newest", "cost"]);
+    expect(keys("suggested")).toEqual(["name", "life", "newest"]);
     expect(keys("all")).toEqual(["name", "kind", "health", "checked", "items", "in_briefs", "cost"]);
     expect(keys("failing")).toEqual(keys("all"));
-    expect(columnsOf("suggested").map((c) => c.label)).toEqual(["Source", "Kind", "Found by", "Why", "Newest", "Cost this month"]);
+    expect(columnsOf("suggested").map((c) => c.label)).toEqual(["Source", "Why it is suggested", "Latest post"]);
   });
 
-  test("says a suggestion's newest item with how long ago, and what it costs", () => {
+  // Under a suggestion's name, its kind and who found it, and under its
+  // latest post how long ago.
+  test("says how a suggestion was found, and how long ago its post was", () => {
+    expect(foundSaid(row({ kind: "Feed", by: "Exa" }))).toBe("Feed, found by Exa");
+    expect(foundSaid(row({ kind: "GitHub", by: "GitHub" }))).toBe("GitHub, found among the team's repositories");
+    expect(foundSaid(row({ kind: "Feed", by: "Briefs" }))).toBe("Feed, found in your briefs");
+    expect(foundSaid(row({ kind: "X", by: "" }))).toBe("X");
     const now = new Date(2026, 11, 12, 15, 0);
     const at = (days: number) => new Date(now.getTime() - days * 24 * 3600 * 1000).toISOString();
-    expect(newestSaid(null, now)).toBe("—");
-    expect(newestSaid({ title: "v0.4.0", at: at(0) }, now)).toBe("v0.4.0 · today");
-    expect(newestSaid({ title: "v0.4.0", at: at(1) }, now)).toBe("v0.4.0 · 1 day");
-    expect(newestSaid({ title: "Client v2.3", at: at(9) }, now)).toBe("Client v2.3 · 9 days");
-    expect(newestSaid({ title: "", at: at(2) }, now)).toBe("2 days");
-    expect(costSaid(row({ cost: -1 }))).toBe("Free");
-    expect(costSaid(row({ cost: 40000 }))).toBe("$0.04");
+    expect(agoSaid(at(0), now)).toBe("today");
+    expect(agoSaid(at(1), now)).toBe("1 day ago");
+    expect(agoSaid(at(35), now)).toBe("35 days ago");
   });
 
-  // Found by and Why sort A first, Newest newest first, a row never
+  // Why sorts A first, Newest newest first, a row never
   // read last, and ties keep their names in order.
-  test("sorts suggestions by who found them, why, and their newest item", () => {
+  test("sorts suggestions by why, and by their latest post", () => {
     const rs = [
       row({ id: 1, name: "relay", by: "GitHub", life: "Same owner", newest: { title: "v0.4.0", at: "2026-12-12T10:00:00Z" } }),
       row({ id: 2, name: "blog", by: "Briefs", life: "Linked from 2 stories", newest: { title: "v2.3", at: "2026-12-10T10:00:00Z" } }),
@@ -186,8 +188,6 @@ describe("Sources", () => {
       row({ id: 4, name: "another", by: "Briefs", life: "Linked from a story", newest: { title: "x", at: "2026-12-11T10:00:00Z" } }),
     ];
     const names = (key: Parameters<typeof nextSort>[1]) => sorted(rs, nextSort(startSort, key)).map((r) => r.name);
-    expect(nextSort(startSort, "by")).toEqual({ key: "by", down: false });
-    expect(names("by")).toEqual(["another", "blog", "forum", "relay"]);
     expect(names("life")).toEqual(["blog", "another", "relay", "forum"]);
     expect(nextSort(startSort, "newest")).toEqual({ key: "newest", down: true });
     expect(names("newest")).toEqual(["relay", "another", "blog", "forum"]);

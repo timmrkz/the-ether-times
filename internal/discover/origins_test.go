@@ -114,8 +114,10 @@ func TestWhereAStoryStartedIsSuggested(t *testing.T) {
 		t.Errorf("window %v, want three days before the first item to a day after", w)
 	}
 	got := suggested(st)
-	why := "Where a story of the brief of 9 December started"
-	for _, key := range []string{"feed " + strings.ToLower(blog) + "/feed.xml", "github https://github.com/origin/client"} {
+	for key, why := range map[string]string{
+		"feed " + strings.ToLower(blog) + "/feed.xml": "“Blob streaming” started here, in the brief of 9 December",
+		"github https://github.com/origin/client":     "“New client” started here, in the brief of 9 December",
+	} {
 		s, ok := got[key]
 		if !ok {
 			t.Errorf("%s was not suggested, got %v", key, keys(got))
@@ -290,7 +292,7 @@ func TestTheSameOwnersRepositoriesAreFoundAndReadOnce(t *testing.T) {
 	}
 	got := suggested(st)
 	specs, ok := got["github https://github.com/ethereum/execution-specs"]
-	if !ok || specs.By != ByGitHub || specs.Why != "Same owner as ethereum/EIPs merged, which you read" {
+	if !ok || specs.By != ByGitHub || specs.Why != "Same team as ethereum/EIPs merged, which you read" {
 		t.Fatalf("the owner's repository is %+v, suggested %v", specs, keys(got))
 	}
 	if specs.Newest == nil || specs.Newest.Title != "ethereum/execution-specs: v1.2.0" {

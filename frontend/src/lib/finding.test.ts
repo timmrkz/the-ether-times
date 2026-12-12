@@ -20,17 +20,20 @@ describe("Find sources", () => {
     let f: SourceFinding | null = null;
     expect(findView(f, now)).toMatchObject({ button: "Find sources", press: "find", busy: false, status: "" });
     f = pressed(f, findView(f, now).press);
-    expect(findView(f, now)).toMatchObject({ button: "Stop", press: "stop", busy: true, fraction: -1, status: "Reading the briefs" });
-    f = { ...f!, step: "exa", done: 5, total: 12 };
-    expect(findView(f, now)).toMatchObject({ button: "Stop", status: "Asking Exa, 5 of 12" });
-    f = { ...f!, step: "github", done: 1, total: 3 };
-    expect(findView(f, now).status).toBe("Asking GitHub, 1 of 3");
-    f = { ...f!, step: "read", done: 4, total: 9 };
-    expect(findView(f, now).status).toBe("Reading 4 of 9 found");
-    f = { ...f!, step: "sites", done: 2, total: 8 };
-    expect(findView(f, now)).toMatchObject({ button: "Stop", fraction: 0.25, status: "Asking 2 of 8 sites" });
+    expect(findView(f, now)).toMatchObject({ button: "Stop", press: "stop", busy: true, fraction: 0, status: "Asking Exa, step 1 of 4" });
+    // The rule fills once over the whole run, each of its four steps a
+    // quarter, and the line says which step it is at.
+    f = { ...f!, step: "exa", done: 6, total: 12 };
+    expect(findView(f, now)).toMatchObject({ button: "Stop", fraction: 0.125, status: "Asking Exa, step 1 of 4" });
+    f = { ...f!, step: "github", done: 0, total: 0 };
+    expect(findView(f, now)).toMatchObject({ fraction: 0.25, status: "Asking GitHub, step 2 of 4" });
+    f = { ...f!, step: "sites", done: 2, total: 4 };
+    expect(findView(f, now)).toMatchObject({ fraction: 0.625, status: "Asking the sites, step 3 of 4" });
+    f = { ...f!, step: "read", done: 9, total: 9 };
+    expect(findView(f, now)).toMatchObject({ fraction: 1, status: "Reading what was found, step 4 of 4" });
+    f = { ...f!, step: "sites", done: 2, total: 4 };
     f = pressed(f, findView(f, now).press);
-    expect(findView(f, now)).toMatchObject({ button: "Stopping", press: "", busy: true, fraction: 0.25 });
+    expect(findView(f, now)).toMatchObject({ button: "Stopping", press: "", busy: true, fraction: 0.625 });
     expect(pressed(f, findView(f, now).press)).toBe(f);
     f = idle(end({ stopped: true, suggested: 3 }));
     expect(findView(f, now)).toMatchObject({ button: "Continue", press: "find", busy: false, status: "Stopped, 3 found" });

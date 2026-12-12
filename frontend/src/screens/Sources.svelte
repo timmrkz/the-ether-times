@@ -33,7 +33,7 @@
   import { asleep, findKey, keysElsewhere } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { newsShows } from "../lib/removed";
-  import { actSaid, columnsOf, costSaid, counts, dollars, keptSort, lastCollected, lifeAct, newestSaid, nextSort, shown, sortOn, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
+  import { actSaid, columnsOf, counts, dollars, keptSort, lastCollected, lifeAct, agoSaid, foundSaid, nextSort, shown, sortOn, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
   import { sourcesShow } from "../lib/sources.svelte";
   import Tabs from "../components/Tabs.svelte";
   import { toasts } from "../lib/toast.svelte";
@@ -184,6 +184,10 @@
     api.openSource(r.id).catch((e) => toasts.say("sources", errorText(e), { report: true }));
   }
 
+  function openNewest(r: SourceRow) {
+    api.openNewest(r.id).catch((e) => toasts.say("sources", errorText(e), { report: true }));
+  }
+
   // An X account's replies let in or left out again, shown at once.
   function toggleReplies(r: SourceRow) {
     const on = !r.replies;
@@ -217,7 +221,6 @@
     <span class="tabs">
       <Tabs tabs={names.map(([value, label]) => ({ value, label, count: tabs[value] }))} value={sourcesShow.tab} onpick={(t) => (sourcesShow.tab = t)} />
     </span>
-    <span class="grow"></span>
     <span class="field" class:wrong={!!problem}>
       <SearchField
         framed
@@ -252,7 +255,7 @@
         {/each}
       </div>
       <div class="table">
-        <table>
+        <table class:tall={suggesting}>
           <thead>
             <tr>
               {#each columns as c (c.key)}
@@ -289,16 +292,27 @@
                 {@const life = lifeAct(r)}
                 <tr>
                   <td class="name" title={r.page ? undefined : r.address}>
-                    {#if r.page}<button class="link" title={`${r.page}. Opens in the browser`} onclick={() => openSource(r)}>{r.name}</button
-                      >{:else}<span class="selectable">{r.name}</span>{/if}
+                    <span class="line"
+                      >{#if r.page}<button class="link" title={`${r.page}. Opens in the browser`} onclick={() => openSource(r)}>{r.name}</button
+                        >{:else}<span class="selectable">{r.name}</span>{/if}</span
+                    >
+                    {#if suggesting}<span class="line muted">{foundSaid(r)}</span>{/if}
                   </td>
-                  <td class="muted">{r.kind}</td>
                   {#if suggesting}
-                    <td class="muted">{r.by || "—"}</td>
-                    <td class="muted why" title={r.life || undefined}>{r.life}</td>
-                    <td class="muted newest num" title={r.newest?.title}>{newestSaid(r.newest, now)}</td>
-                    <td class="n num" class:faint={r.cost < 0}>{costSaid(r)}</td>
+                    <!-- Why it is suggested, said whole over two lines, and
+                         the post it last wrote, which opens to be read. -->
+                    <td class="why" title={r.life || undefined}><span class="lines">{r.life}</span></td>
+                    <td class="newest" data-private>
+                      {#if r.newest}
+                        <span class="line"
+                          >{#if r.newest.url}<button class="link" title="Opens the post in the browser" onclick={() => openNewest(r)}>{r.newest.title || "Untitled"}</button
+                            >{:else}{r.newest.title || "Untitled"}{/if}</span
+                        >
+                        <span class="line muted num">{agoSaid(r.newest.at, now)}</span>
+                      {:else}<span class="muted">—</span>{/if}
+                    </td>
                   {:else}
+                    <td class="muted">{r.kind}</td>
                     <td class="health {stands.tone}" title={stands.title || undefined}
                       ><span class="dot {stands.tone || 'ok'}"></span>{stands.words}</td
                     >
@@ -393,10 +407,6 @@
     padding: 0 var(--edge);
   }
 
-  .grow {
-    flex: 1;
-  }
-
   /* All, Suggested and Failing, one of them on: the mockup's switch, its
      three parts sharing a well as tall as a control. */
   .tabs {
@@ -405,9 +415,11 @@
     width: 340px;
   }
 
+  /* The search takes all the room between the tabs and the buttons, as
+     Tim asked on 12 December 2026. */
   .field {
-    flex: none;
-    width: 280px;
+    flex: 1;
+    min-width: 0;
     display: flex;
   }
 
@@ -539,13 +551,43 @@
     text-overflow: ellipsis;
   }
 
-  /* Why and Newest are sentences, so they are cut where the room ends
-     and said whole in their title. */
-  .why,
-  .newest {
-    max-width: 320px;
+  /* Suggested is two lines a row: a source's name over its kind and who
+     found it, why over two lines, and its latest post over how long ago.
+     Its rows are its line and 62 px under it, two lines of 20 px and
+     11 px over and under them, on whole pixels. */
+  .tall td {
+    height: 63px;
+  }
+
+  .line {
+    display: block;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  /* The line under a name or a post is said the way a card's line under
+     its number is, smaller and in no weight of its own, so the name is
+     read first. */
+  .line.muted {
+    font-size: var(--size-s);
+    font-weight: 400;
+  }
+
+  .why {
+    white-space: normal;
+    min-width: 240px;
+  }
+
+  .why .lines {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+
+  .newest {
+    max-width: 360px;
   }
 
   .health .dot {

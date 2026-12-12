@@ -99,7 +99,7 @@ export function actSaid(act: LifeAct): string {
 // times from the most, newest first, as Finder's Size and Date Modified
 // do. Rows the same in the column keep the order of their names, A first,
 // and then of when they were added, so the order never jumps about.
-export type SortKey = "name" | "kind" | "health" | "checked" | "items" | "in_briefs" | "cost" | "by" | "life" | "newest";
+export type SortKey = "name" | "kind" | "health" | "checked" | "items" | "in_briefs" | "cost" | "life" | "newest";
 export type Sort = { key: SortKey; down: boolean };
 
 export const startSort: Sort = { key: "name", down: false };
@@ -107,7 +107,7 @@ export const startSort: Sort = { key: "name", down: false };
 // What a click on a column head makes of the sort there is.
 export function nextSort(now: Sort, key: SortKey): Sort {
   if (now.key === key) return { key, down: !now.down };
-  return { key, down: !["name", "kind", "by", "life"].includes(key) };
+  return { key, down: !["name", "kind", "life"].includes(key) };
 }
 
 // The sort read back as it was kept, the one to start with for anything
@@ -115,7 +115,7 @@ export function nextSort(now: Sort, key: SortKey): Sort {
 export function keptSort(text: string | null): Sort {
   try {
     const s = JSON.parse(text ?? "") as Sort;
-    if (["name", "kind", "health", "checked", "items", "in_briefs", "cost", "by", "life", "newest"].includes(s.key) && typeof s.down === "boolean") return s;
+    if (["name", "kind", "health", "checked", "items", "in_briefs", "cost", "life", "newest"].includes(s.key) && typeof s.down === "boolean") return s;
   } catch {
     // Nothing kept, or something else: the sort to start with.
   }
@@ -144,8 +144,6 @@ function compare(a: SourceRow, b: SourceRow, key: SortKey): number {
       return a.in_briefs - b.in_briefs;
     case "cost":
       return a.cost - b.cost;
-    case "by":
-      return names.compare(a.by, b.by);
     case "life":
       return names.compare(a.life, b.life);
     case "newest":
@@ -153,21 +151,18 @@ function compare(a: SourceRow, b: SourceRow, key: SortKey): number {
   }
 }
 
-// The columns of a tab. Suggested shows what judges a suggestion: who
-// found it, why, and the newest thing it said, as the canvas Tim picked
-// from on 12 December 2026 draws it. The others show how each source
-// is read.
+// The columns of a tab. Suggested shows what judges a suggestion, as
+// Tim asked on 12 December 2026: the source with its kind and who found
+// it, why, said whole, and its latest post, and no cost, since nothing
+// suggested has been read yet. The others show how each source is read.
 export type Column = { key: SortKey; label: string; n?: boolean; title?: string };
 const costColumn: Column = { key: "cost", label: "Cost this month", n: true, title: "What its calls cost this month so far, counted at the API's price list" };
 export function columnsOf(tab: Tab): Column[] {
   if (tab === "suggested") {
     return [
       { key: "name", label: "Source" },
-      { key: "kind", label: "Kind" },
-      { key: "by", label: "Found by", title: "How Find sources found it. Sort by it" },
-      { key: "life", label: "Why", title: "Why it is suggested. Sort by it" },
-      { key: "newest", label: "Newest", title: "The newest thing it said when it was found. Sort by it" },
-      costColumn,
+      { key: "life", label: "Why it is suggested", title: "Sort by why it is suggested" },
+      { key: "newest", label: "Latest post", title: "Sort by its latest post, the newest first" },
     ];
   }
   return [
@@ -181,19 +176,23 @@ export function columnsOf(tab: Tab): Column[] {
   ];
 }
 
-// A source's newest item as Suggested says it: its title and how long
-// ago, v1.9.2 · 2 days, and a dash when it was not read.
-export function newestSaid(n: SourceRow["newest"], now: Date): string {
-  if (!n) return "—";
-  const days = Math.floor((now.getTime() - Date.parse(n.at)) / (24 * 3600 * 1000));
-  const ago = days <= 0 ? "today" : days === 1 ? "1 day" : `${days} days`;
-  return n.title ? `${n.title} · ${ago}` : ago;
+// How Find sources found a source, said under its name with its kind.
+const foundBy: Record<string, string> = {
+  Exa: "found by Exa",
+  GitHub: "found among the team's repositories",
+  Briefs: "found in your briefs",
+};
+export function foundSaid(r: SourceRow): string {
+  const by = foundBy[r.by];
+  return by ? `${r.kind}, ${by}` : r.kind;
 }
 
-// What a suggestion costs to read, said on Suggested: Free for a source
-// that costs nothing, which is every one Find sources finds, and what a
-// paid one cost this month.
-export const costSaid = (r: SourceRow) => (r.cost < 0 ? "Free" : dollars(r.cost));
+// How long ago something was published, as Suggested says it under a
+// post: today, 1 day ago, 9 days ago.
+export function agoSaid(at: string, now: Date): string {
+  const days = Math.floor((now.getTime() - Date.parse(at)) / (24 * 3600 * 1000));
+  return days <= 0 ? "today" : days === 1 ? "1 day ago" : `${days} days ago`;
+}
 
 // The sort a tab shows: the one chosen when its column is on the tab,
 // and the name otherwise, so Newest chosen on Suggested sorts nothing on

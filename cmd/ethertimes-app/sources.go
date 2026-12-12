@@ -215,6 +215,22 @@ func (s *EtherTimes) OpenSource(id int64) error {
 	return s.openWeb(page)
 }
 
+// OpenNewest opens the newest item of a suggested source in the browser,
+// the post Suggested names, so Tim can read what it says before he adds
+// it. It goes through openWeb, which opens only https.
+func (s *EtherTimes) OpenNewest(id int64) error {
+	link := ""
+	s.store.data.Read(func(d *istore.Data) {
+		if src := d.Source(id); src != nil && src.Newest != nil {
+			link = src.Newest.URL
+		}
+	})
+	if link == "" {
+		return errors.New("the source has no newest post to open")
+	}
+	return s.openWeb(link)
+}
+
 // AddSource adds what Tim typed or pasted in Sources, see
 // collect.Kinds.Add, and logs it.
 func (s *EtherTimes) AddSource(text string) (SourceRow, error) {

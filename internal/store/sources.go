@@ -90,11 +90,12 @@ type Source struct {
 	Newest *Newest `json:"newest,omitempty"`
 }
 
-// Newest is a source's newest item as Suggested shows it: its title and
-// when it was published.
+// Newest is a source's newest item as Suggested shows it: its title,
+// when it was published, and its link, which Suggested opens.
 type Newest struct {
 	Title string    `json:"title"`
 	At    time.Time `json:"at"`
+	URL   string    `json:"url,omitempty"`
 }
 
 // KeptCollections is how many collections of a source its health keeps,

@@ -27,8 +27,9 @@ const (
 // asks with and the window it looks in.
 type asking struct {
 	story, brief string
-	words        string
-	from, to     time.Time
+	// words are what it is asked about, headline what Sources names it.
+	words, headline string
+	from, to        time.Time
 }
 
 // originKey is how Data.Looked names a story asked where it started. A
@@ -74,7 +75,8 @@ func toAsk(briefs []store.Brief, looked map[string]time.Time, now time.Time) []a
 			if first.ID == "" || words == "" {
 				continue
 			}
-			out = append(out, asking{story: st.ID, brief: b.ID, words: words, from: first.At.Add(-originBefore), to: first.At.Add(originAfter)})
+			out = append(out, asking{story: st.ID, brief: b.ID, words: words, headline: headlineOf(st, first),
+				from: first.At.Add(-originBefore), to: first.At.Add(originAfter)})
 		}
 	}
 	return out
@@ -93,9 +95,22 @@ func wordsOf(st *store.Story, first store.Item) string {
 	return first.Title
 }
 
-// startedAt is why a source found where a story started is suggested.
-func startedAt(brief string) string {
-	return "Where a story of the brief of " + dayOf(brief) + " started"
+// headlineOf is a story as Sources names it: the headline that went out,
+// or its own, or its first item's title.
+func headlineOf(st *store.Story, first store.Item) string {
+	if d, ok := st.Chosen(); ok && d.Headline != "" {
+		return d.Headline
+	}
+	if st.Headline != "" {
+		return st.Headline
+	}
+	return first.Title
+}
+
+// startedAt is why a source found where a story started is suggested:
+// the story by its headline, and the brief it was in.
+func startedAt(brief, headline string) string {
+	return "“" + headline + "” started here, in the brief of " + dayOf(brief)
 }
 
 // origins asks where each story of ask started, through the kinds that
@@ -143,7 +158,7 @@ func (f *Finder) origins(ctx context.Context, ask []asking, have []store.Source,
 			continue
 		}
 		first := got[0]
-		why := startedAt(a.brief)
+		why := startedAt(a.brief, a.headline)
 		kind, address, mine := k.candidate(first.Link)
 		switch {
 		case kind != "":

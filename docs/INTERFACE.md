@@ -131,6 +131,11 @@ are not.
   follows the work. A bounce past it read as going backwards.
   Changing straight over looked like a stutter to the user. See
   `leaving` in `lib/rule.ts`.
+- A run of several steps fills its rule once, from the start of the
+  run to its end, each step taking its share, and its line says which
+  step it is on, Asking GitHub, step 2 of 4. A rule that filled again
+  for each step told the user how far one step was and never how long
+  the whole run would take. See `wholeRun` in `lib/rule.ts`.
 - An element taken off the page in the middle of a CSS transition gets
   `transitioncancel` after its component is gone. A handler that then reads the component's `$derived` state
   warns `derived_inert`. A handler reads plain copies of what it needs,

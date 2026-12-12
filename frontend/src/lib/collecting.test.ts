@@ -25,11 +25,11 @@ describe("Collect", () => {
     let c: Collecting | null = idle(null);
     expect(collectView(c).button).toBe("Collect");
     c = pressed(c, collectView(c).press);
-    expect(collectView(c)).toMatchObject({ button: "Stop", busy: true, fraction: -1, status: "Collecting" });
+    expect(collectView(c)).toMatchObject({ button: "Stop", busy: true, fraction: 0, status: "Collecting, step 1 of 5" });
     c = { ...c!, done: 3, total: 12, found: 1 };
-    expect(collectView(c)).toMatchObject({ button: "Stop", fraction: 0.25, status: "3 of 12 sources, 1 new item" });
+    expect(collectView(c)).toMatchObject({ button: "Stop", fraction: 0.05, status: "3 of 12 sources, 1 new item, step 1 of 5" });
     c = pressed(c, collectView(c).press);
-    expect(collectView(c)).toMatchObject({ button: "Stopping", press: "", busy: true, fraction: 0.25 });
+    expect(collectView(c)).toMatchObject({ button: "Stopping", press: "", busy: true, fraction: 0.05 });
     expect(pressed(c, collectView(c).press)).toBe(c);
     c = idle(end({ stopped: true, found: 7 }));
     expect(collectView(c)).toMatchObject({ button: "Continue", press: "collect", busy: false, status: "Stopped, 7 new items" });
@@ -42,7 +42,7 @@ describe("Collect", () => {
     expect(collectView(c)).toMatchObject({ button: "Continue", press: "collect" });
     expect(collectView(c).title).toContain("No source is read again");
     c = pressed(c, collectView(c).press);
-    expect(collectView(c)).toMatchObject({ button: "Stop", busy: true, status: "Grouping the stories" });
+    expect(collectView(c)).toMatchObject({ button: "Stop", busy: true, status: "Grouping the stories, step 1 of 4" });
   });
 
   // How the last collection ended stays beside Collect, with the sources
@@ -73,20 +73,22 @@ describe("Collect", () => {
   });
 
   // After the sources come the stories: grouped, judged, simulated and
-  // drafted, each said on Collect with how far it came, the rule filling
-  // from the start again for each, see stories.Editor.
+  // drafted, each said on Collect with how far it came and which step of
+  // the run it is, the rule filling once over the whole run, each of its
+  // five steps a fifth, see stories.Editor.
   test("says the work on the stories while it runs", () => {
-    const run = (stage: Collecting["stage"], done: number, total: number): Collecting => ({ ...idle(null), running: true, stage, stage_done: done, stage_total: total });
-    expect(collectView(run("group", 0, 0))).toMatchObject({ button: "Stop", status: "Grouping the stories", fraction: -1 });
-    expect(collectView(run("judge", 3, 12))).toMatchObject({ status: "Judging 3 of 12 stories", fraction: 0.25 });
-    expect(collectView(run("simulate", 2, 8))).toMatchObject({ status: "Simulation 2 of 8", fraction: 0.25 });
-    expect(collectView({ ...run("simulate", 2, 8), stopping: true })).toMatchObject({ button: "Stopping", status: "Stopping", fraction: 0.25 });
+    const run = (stage: Collecting["stage"], done: number, total: number): Collecting => ({ ...idle(null), running: true, done: 12, total: 12, stage, stage_done: done, stage_total: total });
+    expect(collectView(run("group", 0, 0))).toMatchObject({ button: "Stop", status: "Grouping the stories, step 2 of 5", fraction: 0.2 });
+    expect(collectView(run("judge", 3, 12))).toMatchObject({ status: "Judging 3 of 12 stories, step 3 of 5", fraction: 0.45 });
+    expect(collectView(run("simulate", 2, 8))).toMatchObject({ status: "Simulation 2 of 8, step 4 of 5", fraction: 0.65 });
+    expect(collectView({ ...run("simulate", 2, 8), stopping: true })).toMatchObject({ button: "Stopping", status: "Stopping", fraction: 0.65 });
     // Drafting ran for minutes with no words beside Stop, only the rule.
-    expect(collectView(run("draft", 0, 6))).toMatchObject({ button: "Stop", status: "Drafting 0 of 6 stories", fraction: 0 });
-    expect(collectView(run("draft", 3, 6))).toMatchObject({ status: "Drafting 3 of 6 stories", fraction: 0.5 });
-    // One story taken into the brief on Today is drafted alone.
-    expect(collectView(run("draft", 0, 1)).status).toBe("Drafting 0 of 1 story");
-    expect(collectView(run("judge", 1, 1)).status).toBe("Judging 1 of 1 story");
+    expect(collectView(run("draft", 0, 6))).toMatchObject({ button: "Stop", status: "Drafting 0 of 6 stories, step 5 of 5", fraction: 0.8 });
+    expect(collectView(run("draft", 6, 6))).toMatchObject({ fraction: 1 });
+    // The work after an act on Today reads no source: four steps.
+    const after = (stage: Collecting["stage"], done: number, total: number): Collecting => ({ ...run(stage, done, total), done: 0, total: 0 });
+    expect(collectView(after("draft", 0, 1))).toMatchObject({ status: "Drafting 0 of 1 story, step 4 of 4", fraction: 0.75 });
+    expect(collectView(after("judge", 1, 1)).status).toBe("Judging 1 of 1 story, step 2 of 4");
     // Stop and Stopping say what each stretch keeps.
     expect(collectView(run("draft", 3, 6)).title).toBe("Stop. What was judged, simulated and drafted is kept, and Continue carries on");
     expect(collectView({ ...run("draft", 3, 6), stopping: true }).title).toBe("Stopping. What was judged, simulated and drafted is kept");

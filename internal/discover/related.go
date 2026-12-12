@@ -80,9 +80,9 @@ func (f *Finder) related(ctx context.Context, have []store.Source, looked, probe
 		}
 		done++
 		probed[relatedKey(s)] = now
-		why := "Same owner as " + f.Kinds.Title(s) + ", which you read"
+		why := "Same team as " + f.Kinds.Title(s) + ", which you read"
 		if s.State == store.Suggested {
-			why = "Same owner as " + f.Kinds.Title(s) + ", which is suggested"
+			why = "Same team as " + f.Kinds.Title(s) + ", which is suggested"
 		}
 		for _, address := range got {
 			out = append(out, Candidate{Source: store.Source{Kind: s.Kind, Address: address, Why: why, By: ByGitHub}, Weight: f.Kinds[s.Kind].Suggest, noted: []string{relatedKey(s)}})
@@ -135,7 +135,7 @@ func (f *Finder) newest(ctx context.Context, src store.Source) (*store.Newest, b
 	}
 	// Only its title, never a post's text, which is a person's words
 	// kept as long as the source.
-	return &store.Newest{Title: last.Title, At: last.At}, true
+	return &store.Newest{Title: last.Title, At: last.At, URL: last.URL}, true
 }
 
 // read asks a reader behind a recover, so a reader's fault leaves its

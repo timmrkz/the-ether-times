@@ -207,7 +207,7 @@ const srcRow = (id: number, name: string, kind: string, health: string, says: st
   life: "",
   costly: false,
   by: "",
-  newest: null as { title: string; at: string } | null,
+  newest: null as { title: string; at: string; url?: string } | null,
 });
 // A source in another state of its life, see the spec's Finding new
 // sources: suggested with why, on probation, retired or paused.
@@ -217,7 +217,7 @@ const srcLife = (r: ReturnType<typeof srcRow>, state: string, life: string) => (
 const srcFound = (r: ReturnType<typeof srcRow>, by: string, newest: string, days: number) => ({
   ...r,
   by,
-  newest: { title: newest, at: new Date(Date.now() - days * 24 * 3600 * 1000).toISOString() },
+  newest: { title: newest, at: new Date(Date.now() - days * 24 * 3600 * 1000).toISOString(), url: `${r.page}/latest` },
 });
 // Where links open: two Chrome profiles, none chosen yet, the way a Mac
 // with more than one profile starts.
@@ -251,7 +251,7 @@ const srcRows = location.search.includes("nosources")
       srcRow(10, "@example_defi", "X", "good", "OK", 345, 0, 1_730_000),
       srcRow(11, "example-client.dev/blog", "Feed", "warn", "Empty for 14 days", 0, 0, -1),
       srcFound(srcLife(srcRow(12, "blog.example-client.dev", "Feed", "new", "Not collected yet", 0, 0, -1), "suggested", "Linked from 2 stories in briefs"), "Briefs", "Example Client v2.3, the release notes", 2),
-      srcFound(srcLife(srcRow(13, "example-labs/relay", "GitHub", "new", "Not collected yet", 0, 0, -1), "suggested", "Same owner as example/node, which you read"), "GitHub", "v0.4.0", 0),
+      srcFound(srcLife(srcRow(13, "example-labs/relay", "GitHub", "new", "Not collected yet", 0, 0, -1), "suggested", "Same team as example/node, which you read"), "GitHub", "v0.4.0", 0),
       srcLife(srcRow(14, "example/node", "GitHub", "good", "OK", 6, 1, -1), "probation", "On probation, 12 briefs left"),
       srcLife(srcRow(15, "forum.example-dao.org", "Forum", "good", "OK", 0, 0, -1), "retired", "Retired. In no brief in its 30 days on probation"),
       srcLife(srcRow(16, "@example_paused", "X", "good", "OK", 12, 0, 40_000), "paused", "Paused"),
@@ -924,6 +924,9 @@ const Answers = {
         return null;
       case "OpenSource":
         (window as any).__openedSource = args[0];
+        return null;
+      case "OpenNewest":
+        (window as any).__openedNewest = args[0];
         return null;
       case "Shortcuts":
         return { ...stubShortcuts };

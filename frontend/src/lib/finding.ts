@@ -4,7 +4,12 @@
 
 import type { SourceFinding } from "./api";
 import { clock } from "./collecting";
+import { stepOf, wholeRun } from "./rule";
 import { dollars } from "./sources";
+
+// The steps of a run, in the order they run, see discover.Step: Exa,
+// GitHub, the sites, and reading what was found.
+const steps = ["exa", "github", "sites", "read"] as const;
 
 export type FindView = {
   button: string;
@@ -18,13 +23,18 @@ export type FindView = {
 
 const findTitle = "Look for new sources where the stories of your briefs started. It runs only when pressed";
 
-// What a run is doing, in words, as it goes.
+// What a run is doing, in words, as it goes, and which of its steps that
+// is, so the line says how many there are and the rule how far the
+// whole run came.
+const doings: Record<string, string> = {
+  "": "Asking Exa",
+  exa: "Asking Exa",
+  github: "Asking GitHub",
+  sites: "Asking the sites",
+  read: "Reading what was found",
+};
 function doing(f: SourceFinding): string {
-  if (f.step === "exa") return f.total > 0 ? `Asking Exa, ${f.done} of ${f.total}` : "Asking Exa";
-  if (f.step === "github") return f.total > 0 ? `Asking GitHub, ${f.done} of ${f.total}` : "Asking GitHub";
-  if (f.step === "read") return f.total > 0 ? `Reading ${f.done} of ${f.total} found` : "Reading what was found";
-  if (f.step === "sites") return f.total > 0 ? `Asking ${f.done} of ${f.total} ${f.total === 1 ? "site" : "sites"}` : "Asking the sites";
-  return "Reading the briefs";
+  return `${doings[f.step]}, step ${stepOf(steps, f.step)}`;
 }
 
 // sources in words, 1 source, 6 sources, none.
@@ -55,7 +65,7 @@ export function findView(f: SourceFinding | null, now: Date = new Date()): FindV
 }
 
 function fraction(f: SourceFinding): number {
-  return f.total > 0 ? f.done / f.total : -1;
+  return wholeRun(steps, f.step, f.done, f.total);
 }
 
 // What the window shows the moment Find sources or Stop is pressed,

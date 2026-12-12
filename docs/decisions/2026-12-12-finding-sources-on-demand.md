@@ -166,8 +166,13 @@ internal/store                 Source.By, Source.Newest, Data.Found
   so beside the button.
 - A source found is read once before it is suggested, through its own
   reader, from 90 days back, and kept only if it gave an item. Its
-  newest item's title and time are its `Newest`, so Sources can show
-  what it says.
+  newest item's title, time and link are its `Newest`, so Sources can
+  show what it says as a link to the post.
+- The Suggested tab shows no cost, since a source found has cost
+  nothing yet. Its columns are the source, with its kind and how it
+  was found under the name, why it is suggested in words, the headline
+  of the story it started or the source of the team it belongs to, and
+  its latest post, opened in the browser, with how long ago.
 - The month of Exa is held by one holder for the app, so a find and a
   collection running together never both spend the last of it. What a
   find spent is the app's count against Exa's price list, said where

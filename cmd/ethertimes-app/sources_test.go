@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 
 	"ethertimes/internal/collect"
@@ -249,5 +250,27 @@ func TestASuggestedSourceIsAddedAndTakenBack(t *testing.T) {
 	_ = s.store.data.Update(func(d *istore.Data) error { d.Sources[1].State = istore.Active; return nil })
 	if err := s.UndoSource(2); err == nil {
 		t.Error("an act was undone on a source that changed since")
+	}
+}
+
+// A suggestion's newest post opens through openWeb, so only over https,
+// and a source with none says so rather than opening anything.
+func TestASuggestionsNewestPostOpensOnlyOverHTTPS(t *testing.T) {
+	s := sourcesApp()
+	err := s.store.data.Update(func(d *istore.Data) error {
+		d.Sources = append(d.Sources,
+			&istore.Source{ID: d.NewID(), Kind: istore.KindFeed, Address: "https://a.example/feed.xml", State: istore.Suggested},
+			&istore.Source{ID: d.NewID(), Kind: istore.KindFeed, Address: "https://b.example/feed.xml", State: istore.Suggested,
+				Newest: &istore.Newest{Title: "A post", URL: "javascript:alert(1)"}})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.OpenNewest(1); err == nil || !strings.Contains(err.Error(), "no newest post") {
+		t.Errorf("a source with no newest post: %v", err)
+	}
+	if err := s.OpenNewest(2); err == nil || strings.Contains(err.Error(), "no app") {
+		t.Errorf("a link that is not https got as far as the app: %v", err)
 	}
 }

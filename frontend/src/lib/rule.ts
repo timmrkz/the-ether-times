@@ -58,3 +58,21 @@ export function reach(share: number): string {
   const s = Math.min(Math.max(share, 0), 1);
   return `calc(var(--rule-head) + (100% - var(--rule-head)) * ${s})`;
 }
+
+// How far a whole run of several steps came, as one share of the rule,
+// so the rule fills once from the first step to the last and never
+// starts over at each, as Tim asked on 12 December 2026. Each step of
+// steps, in the order they run, takes an equal part. step is the one at
+// work, done of total in it, 0 of 0 while that is not known yet. A step
+// the run skips is passed over, so the rule only moves forward.
+export function wholeRun(steps: readonly string[], step: string, done: number, total: number): number {
+  const at = Math.max(steps.indexOf(step), 0);
+  const inStep = total > 0 ? Math.min(done / total, 1) : 0;
+  return (at + inStep) / steps.length;
+}
+
+// Where a step stands among the steps of a run, as its line says it:
+// 2 of 4.
+export function stepOf(steps: readonly string[], step: string): string {
+  return `${Math.max(steps.indexOf(step), 0) + 1} of ${steps.length}`;
+}
