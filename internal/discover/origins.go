@@ -9,6 +9,7 @@ import (
 
 	"ethertimes/internal/collect"
 	"ethertimes/internal/review"
+	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
 
@@ -33,6 +34,11 @@ type asking struct {
 	from, to        time.Time
 	// out is a story of a brief that went out, not one still on Today.
 	out bool
+	// like is the title of the source a wider search asks for sites
+	// like, see likeAsk, and many how many of its pages it takes, one
+	// for a story, its earliest.
+	like string
+	many int
 }
 
 // originKey is how Data.Looked names a story asked where it started. A
@@ -178,20 +184,24 @@ func (f *Finder) origins(ctx context.Context, ask []asking, have []store.Source,
 		if len(got) == 0 {
 			continue
 		}
-		first := got[0]
 		why := startedAt(a.brief, a.headline, a.out)
-		kind, address, mine := k.candidate(first.Link)
-		switch {
-		case kind != "":
-			if need := f.Kinds[kind].Suggest; need > 0 && f.Kinds[kind].Paid == "" {
-				out.Sources = append(out.Sources, Candidate{Source: store.Source{Kind: kind, Address: address, Why: why, By: ByExa}, Weight: need, noted: []string{originKey(a.story)}})
+		if a.like != "" {
+			why = likeWhy(a.like)
+		}
+		for _, page := range pages(got, a.many, func(o sources.Origin) string { return siteOf(o.Link) }) {
+			kind, address, mine := k.candidate(page.Link)
+			switch {
+			case kind != "":
+				if need := f.Kinds[kind].Suggest; need > 0 && f.Kinds[kind].Paid == "" {
+					out.Sources = append(out.Sources, Candidate{Source: store.Source{Kind: kind, Address: address, Why: why, By: ByExa}, Weight: need, noted: []string{originKey(a.story)}})
+				}
+			case !mine:
+				site := siteOf(page.Link)
+				if site == "" || followed[site] || slices.ContainsFunc(out.Sites, func(s Site) bool { return s.Site == site }) {
+					continue
+				}
+				out.Sites = append(out.Sites, Site{Site: site, Link: page.Link, Weight: enough, Stories: 1, By: ByExa, Why: why, at: page.At, noted: []string{originKey(a.story)}})
 			}
-		case !mine:
-			site := siteOf(first.Link)
-			if site == "" || followed[site] || slices.ContainsFunc(out.Sites, func(s Site) bool { return s.Site == site }) {
-				continue
-			}
-			out.Sites = append(out.Sites, Site{Site: site, Link: first.Link, Weight: enough, Stories: 1, By: ByExa, Why: why, at: first.At, noted: []string{originKey(a.story)}})
 		}
 	}
 	if told != nil && res.Searched > 0 {

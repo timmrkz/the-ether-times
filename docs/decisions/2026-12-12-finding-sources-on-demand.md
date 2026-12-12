@@ -191,6 +191,12 @@ internal/store                 Source.By, Source.Newest, Data.Found
   user asked when a run with one brief sent found nothing. A rejected
   story, or one the votes left out, is not asked. A run with nothing
   new to ask says Nothing new to ask, not None found.
+- What room a run has left of its 12 searches after the stories goes
+  to a wider search, as the user chose: Exa is asked for sites like
+  each free source the app reads, one search each, once a month, and up
+  to 3 sites of each answer are suggested, "Like ethresear.ch, which you
+  read". So a run with an Exa key and the month not spent almost always
+  has something to ask, at up to about 8 cents a run.
 - The rule of Collect and of Find sources fills once over the whole
   run, each step by the share of the time it took the last run, kept
   with how the run ended, `Took` on `Data.Collected` and `Data.Found`,

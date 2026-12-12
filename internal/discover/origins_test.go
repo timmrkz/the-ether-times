@@ -84,7 +84,81 @@ func started(t *testing.T, e *exaStandIn, budget string) (*Finder, *store.Store,
 	exa.Origins = e.origins
 	table[store.KindExa] = exa
 	f := &Finder{Store: st, Kinds: table, Client: srv.Client(), Keys: keyring{ikeys.Exa: "exa-secret"}, Budgets: &collect.Budgets{Store: st}}
+	// The sites like those read were asked this month, so these tests
+	// see the stories alone. The wider search has a test of its own.
+	err = st.Update(func(d *store.Data) error {
+		var have []store.Source
+		for _, s := range d.Sources {
+			have = append(have, *s)
+		}
+		if d.Looked == nil {
+			d.Looked = map[string]time.Time{}
+		}
+		for _, a := range f.likeAsk(have, nil, now, len(have)) {
+			d.Looked[originKey(a.story)] = now
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	return f, st, srv.URL
+}
+
+// A run that has room left after the stories asks Exa for sites like
+// the free sources the app reads, one search each, and suggests up to
+// MaxLike sites of each answer that the app does not read, said as like
+// the source. A source asked takes its turn again a month later, and an
+// X account, a paid kind, is never asked about.
+func TestTheRoomLeftGoesToSitesLikeThoseRead(t *testing.T) {
+	t.Parallel()
+	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	f, st, blog := started(t, e, "40")
+	// The stories are asked first, and answer nothing.
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	// The sites like those read are due again.
+	if err := st.Update(func(d *store.Data) error {
+		for k := range d.Looked {
+			if strings.HasPrefix(k, originKey("like ")) {
+				delete(d.Looked, k)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	like := "Ethereum sources that publish first-hand news, like https://ethresear.ch"
+	e.answers[like] = []sources.Origin{
+		{Link: blog + "/posts/one", At: now.Add(-2 * 24 * time.Hour)},
+		{Link: blog + "/posts/two", At: now.Add(-24 * time.Hour)},
+		{Link: "https://github.com/like/repo/releases/tag/v1", At: now.Add(-24 * time.Hour)},
+	}
+	e.asked = nil
+	res, err := f.Find(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(e.asked, like) || slices.ContainsFunc(e.asked, func(w string) bool { return strings.Contains(w, "x.com") }) {
+		t.Errorf("asked %q, want the forum's like and no X account's", e.asked)
+	}
+	got := suggested(st)
+	s, ok := got["github https://github.com/like/repo"]
+	if !ok || s.Why != "Like ethresear.ch, which you read" || s.By != ByExa {
+		t.Errorf("suggested %v, want the repository like the forum", keys(got))
+	}
+	if res.End == nil || res.End.Nothing {
+		t.Errorf("the run ended %+v, want it had something to ask", res.End)
+	}
+	// Asked once a month: the next run asks nothing again.
+	e.asked = nil
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.asked) != 0 {
+		t.Errorf("the next run asked %q again", e.asked)
+	}
 }
 
 // Each story of a brief that went out is asked where it started, from
@@ -183,7 +257,7 @@ func TestNoRoomOrNoKeyAsksNoSearch(t *testing.T) {
 		var looked int
 		st.Read(func(d *store.Data) {
 			for k := range d.Looked {
-				if strings.HasPrefix(k, "origin ") {
+				if strings.HasPrefix(k, "origin ") && !strings.HasPrefix(k, originKey("like ")) {
 					looked++
 				}
 			}

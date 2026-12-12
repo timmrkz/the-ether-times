@@ -182,7 +182,11 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 	})
 	found := Candidates(f.Kinds, have, briefs, now)
 	probed := map[string]time.Time{}
-	started := f.origins(ctx, toAsk(briefs, looked, now), have, probed, &res, told)
+	// The stories first, where news starts, and what room is left of the
+	// run's searches to the wider search for sites like those read.
+	ask := toAsk(briefs, looked, now)
+	ask = append(ask, f.likeAsk(have, looked, now, MaxOrigins-len(ask))...)
+	started := f.origins(ctx, ask, have, probed, &res, told)
 	found.Sources = append(found.Sources, started.Sources...)
 	found.Sources = append(found.Sources, f.related(ctx, have, looked, probed, &res, told)...)
 	// Where a story started is asked first: it is the site the news
