@@ -3,7 +3,8 @@
 // and a heading at the top and the line under it when Settings has them,
 // all three from Settings, and its entries in the user's order, each
 // with the wording that goes in and its headline linking to the story's
-// main source, Main, and how long it takes to read. It writes the brief
+// main source, Main, its links the first source first and credited, and
+// how long it takes to read. It writes the brief
 // as Markdown and the Markdown as the email's HTML, one function each,
 // so the preview, the checks and publishing all read the same brief.
 // The email, Email, is one centred column, so the preview shows the

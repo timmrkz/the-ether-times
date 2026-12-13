@@ -23,11 +23,10 @@
 // Editor.Pages, and which of them could not be read.
 //
 // The model is asked through Model, so the package knows nothing of how
-// it runs, and a test answers for it. Every answer is untrusted text,
-// read by a parser made for it and fuzzed.
-//
-// The model is a function it is handed, engine.Ask in the app, and so is
-// the reader of a note's links, collect.Looker in the app. See
+// it runs, and a test answers for it: engine.Ask in the app. The reader
+// of a note's links is handed in the same way, collect.Looker in the
+// app. Every answer is untrusted text, read by a parser made for it and
+// fuzzed. See
 // docs/decisions/2026-12-10-stories-and-review.md,
 // docs/decisions/2026-12-12-the-pages-a-note-links-to.md, and for the
 // drafts docs/decisions/2026-12-11-the-brief-and-publishing.md.

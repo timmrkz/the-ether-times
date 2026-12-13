@@ -21,36 +21,42 @@
 // data under one lock, and nothing handed out may be kept after they
 // return.
 //
-// Who writes what. In ethertimes.json, a source's cursor and health and
-// how the last collection ended come only from the collection,
-// internal/collect, but for how long its steps took, Took, which the
-// app's run writes as its stages end, and what a paid API spent only
-// through collect.Budgets. A suggested source, the app's own moves of a
-// source's life, the sites asked and how the last search for sources
-// ended come only from internal/discover, but for the starting sources
-// added and a source its reader no longer knows removed, from
-// collect.AddStarting as the app opens. The user's acts on a source come
-// only from the bindings, through Data.Live, Store.UndoLife and
-// Data.RemoveSource, which hold the rules. A search as it was asked
-// comes only from internal/discover, Data.Asked, and the user's acts on
-// a search and on the sites left out only from the bindings,
-// cmd/ethertimes-app/searches.go, through Data.AddSearch, PauseSearch,
-// RemoveSearch, PutBackSearch, AddExcluded, RemoveExcluded and
-// PutBackExcluded, which hold the rules. Searches the runs made are let
-// go of by Data.ForgetSearches.
+// Who writes what in ethertimes.json, one writer for each part:
 //
-// In a brief, Store.UpdateBrief and Store.UpdateOpen, with Store.Newest
-// for an act logged without a change: its items come only from the
-// collection, internal/collect. What the model said of a story, its
-// drafts and the simulations come only from internal/stories. A story's
-// state, its note, the draft picked, the user's own wording, a story of
-// the user's own, and the brief's title and order come only from
-// internal/review, but for a vote adding to the order at its end and
-// taking out what is in the brief no more. The checks come only from
-// internal/brief. The post in the newsletter service, how far publishing
-// got, the link, when it goes out and the email as it went out, with
-// the reading time cap it went out under, come only from
-// internal/publish.
+//   - A source's cursor and health and how the last collection ended:
+//     only the collection, internal/collect.
+//   - How long the steps of a run took, Took: the app's run, as its
+//     stages end.
+//   - What a paid API spent: only collect.Budgets.
+//   - A suggested source, the app's own moves of a source's life, the
+//     sites asked and how the last search for sources ended: only
+//     internal/discover.
+//   - The starting sources added, and a source its reader no longer
+//     knows removed: collect.AddStarting, as the app opens.
+//   - The user's acts on a source: only the bindings, through Data.Live,
+//     Store.UndoLife and Data.RemoveSource, which hold the rules.
+//   - A search as it was asked: only internal/discover, Data.Asked.
+//   - The user's acts on a search and on the sites left out: only the
+//     bindings, cmd/ethertimes-app/searches.go, through Data.AddSearch,
+//     PauseSearch, RemoveSearch, PutBackSearch, AddExcluded,
+//     RemoveExcluded and PutBackExcluded, which hold the rules.
+//   - Letting go of the searches the runs made: Data.ForgetSearches.
+//
+// Who writes what in a brief, through Store.UpdateBrief and
+// Store.UpdateOpen, with Store.Newest for an act logged without a
+// change:
+//
+//   - Its items: only the collection, internal/collect.
+//   - What the model said of a story, its drafts and the simulations:
+//     only internal/stories.
+//   - A story's state, its note, the draft picked, the user's own
+//     wording, a story of the user's own, and the brief's title, note
+//     and order: only internal/review, but for a vote adding to the
+//     order at its end and taking out what is in the brief no more.
+//   - The checks: only internal/brief.
+//   - The post in the newsletter service, how far publishing got, the
+//     link, when it goes out and the email as it went out, with the
+//     reading time cap it went out under: only internal/publish.
 package store
 
 import (
