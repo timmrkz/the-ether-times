@@ -146,7 +146,7 @@
   }
 
   .wash {
-    fill: color-mix(in srgb, var(--mark) 22%, transparent);
+    fill: color-mix(in srgb, var(--mark) var(--disc), transparent);
     transition: opacity 200ms ease;
   }
 

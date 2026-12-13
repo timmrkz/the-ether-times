@@ -271,7 +271,7 @@
   /* A story told from a dashboard's numbers wears the blue of its mark. */
   .done.data {
     --tint: var(--data);
-    --tint-wash: color-mix(in srgb, var(--data) 14%, transparent);
+    --tint-wash: var(--data-wash);
   }
 
   /* Done pressed wears the colour of the check on its row. */
