@@ -253,7 +253,7 @@
     const tab = (under?.dataset.tab as Group | undefined) ?? null;
     drag.over = tab && dropAct(drag.from, tab) ? tab : null;
     if (drag.from !== "brief" || drag.over || today.query) return;
-    const rows = [...(page?.querySelectorAll<HTMLElement>(".rows .row:not(.add)") ?? [])];
+    const rows = [...(page?.querySelectorAll<HTMLElement>(".rows .row") ?? [])];
     let to = 0;
     for (const [i, r] of rows.entries()) {
       const box = r.getBoundingClientRect();
@@ -389,9 +389,9 @@
         />
       {/if}
     {:else}
-      <div class="rows" data-private>
+      <div class="rows" class:sorting={!!drag?.moved} data-private>
         <div class="lane">
-          <div class="card">
+          {#if shown.length > 0}<div class="card">
             {#each shown as row (row.id)}
               {@const busy = working(row)}
               <button
@@ -444,19 +444,21 @@
                 {/if}
               </button>
             {/each}
-            {#if canAdd}
-              <button
-                class="item row add"
-                title={`A story of your own, in ${today.tab === "brief" ? "the brief" : "Undecided"}: paste, type or say what it is in its note, with its links, then press Draft.${saysKey("add")}`}
-                onclick={() => today.add(today.tab)}
-              >
-                <span class="plus" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r="8" class="ring" /><path d="M9 5.5v7M5.5 9h7" /></svg>
-                </span>
-                <span class="words"><span class="new">New story</span></span>
-              </button>
-            {/if}
-          </div>
+          </div>{/if}
+          {#if canAdd}
+            <!-- New story, a slot the size of a row under the card, as a
+                 place to drop into: drawn while the pointer is over the
+                 list, or the keyboard is on it, and always on a list with
+                 nothing in it, as Tim asked on 13 December 2026. -->
+            <button
+              class="quiet slot"
+              class:alone={shown.length === 0}
+              title={`A story of your own, in ${today.tab === "brief" ? "the brief" : "Undecided"}: paste, type or say what it is in its note, with its links, then press Draft.${saysKey("add")}`}
+              onclick={() => today.add(today.tab)}
+            >
+              <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" /></svg>New story
+            </button>
+          {/if}
         </div>
       </div>
     {/if}
@@ -655,41 +657,59 @@
   /* New story, the last row of the list: a plus in a ring where a
      story's mark is, and the words in the muted ink, as Reminders ends a
      list with New Reminder. It is no story, so it is not dragged. */
-  .add {
-    touch-action: auto;
-    color: var(--muted);
-  }
-
-  .add:hover {
-    color: var(--text);
-  }
-
-  /* As wide as the grip of a story's row, so New story stands where the
-     headlines start, its ring reaching past it into the row's room. */
-  .plus {
-    flex: none;
+  /* New story: a slot as tall as a row and as wide as the card, a
+     place to drop a story of one's own into. It keeps its room under the
+     card at all times, so nothing moves when it comes: it fades in while
+     the pointer is over the list, as the rows' own hover does, and its
+     dashed edge firms up under the pointer. */
+  .slot {
     display: flex;
-    width: 12px;
+    align-items: center;
     justify-content: center;
+    gap: 8px;
+    box-sizing: border-box;
+    width: 100%;
+    height: 64px;
+    margin-top: var(--gap);
+    border: var(--line-w) dashed var(--line);
+    border-radius: var(--radius-m);
+    background: transparent;
+    color: var(--muted);
+    font-weight: 400;
+    opacity: 0;
+    translate: 0 -4px;
+    transition:
+      opacity 160ms ease,
+      translate 160ms ease,
+      color 120ms ease,
+      border-color 120ms ease,
+      background-color 120ms ease;
   }
 
-  .plus svg {
-    overflow: visible;
+  .slot svg {
     fill: none;
     stroke: currentColor;
-    stroke-width: 1.5;
+    stroke-width: 1.6;
     stroke-linecap: round;
   }
 
-  .plus .ring {
-    stroke: var(--faint);
-    stroke-width: 1.2;
-    stroke-dasharray: 2 2;
+  .rows:hover .slot,
+  .slot:focus-visible,
+  .slot.alone {
+    opacity: 1;
+    translate: 0 0;
   }
 
-  .new {
-    font-size: var(--size-m);
-    line-height: 21px;
+  .slot:hover:not(:disabled),
+  .slot:focus-visible {
+    border-color: var(--faint);
+    background: var(--ink-1);
+    color: var(--text);
+  }
+
+  /* Out of the way while a story is dragged. */
+  .rows.sorting .slot {
+    opacity: 0;
   }
 
   /* Done or not, on the right of a row of the brief, as the mockup draws

@@ -530,7 +530,7 @@ try {
   await until(() => document.querySelectorAll(".pane .card").length === 2);
   expect(await page.evaluate(() => !document.querySelector(".pane .asked")), "the redraft says what was asked over the cards");
 
-  say("A story of your own: C adds it under the tab shown, its note is its prompt, R drafts it and its links are its sources, and one left empty goes");
+  say("A story of your own: C adds it under the tab shown, its note is its prompt, R drafts it and its links are its sources, New story under the list shows on hover, and one left empty goes");
   const wallet = await open();
   const undecided = await page.evaluate(() => Number(document.querySelector('.today .tabs [data-tab="undecided"] .count')?.textContent));
   await press("c");
@@ -544,9 +544,17 @@ try {
   await press("r");
   await until(() => document.querySelectorAll(".pane .card").length === 2);
   await until(() => document.querySelector(".pane .sources .link")?.textContent === "example.org");
-  await press("c");
+  // New story waits out of sight under the list until the pointer is
+  // over it, and a click on it adds a story as C does.
+  await page.mouse.move(1200, 700);
+  await until(() => getComputedStyle(document.querySelector(".today .slot")).opacity === "0");
+  await page.mouse.move(300, 300);
+  await until(() => getComputedStyle(document.querySelector(".today .slot")).opacity === "1");
+  await page.locator(".today .slot").click();
+  await settled();
   await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
   await countIs("undecided", undecided + 2);
+  await page.mouse.move(700, 300);
   await page.keyboard.press("Escape");
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
   await press("Escape");
