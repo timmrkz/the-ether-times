@@ -301,7 +301,7 @@ func walkDrafts(a stories.Ask) string {
 	}
 	first := title
 	if _, asked, ok := strings.Cut(a.User, "Tim asks for new drafts: "); ok {
-		first = strings.ToUpper(asked[:1]) + strings.TrimSpace(asked[1:]) + ": " + strings.Join(strings.Fields(title)[:2], " ")
+		first = strings.ToUpper(asked[:1]) + strings.TrimSpace(asked[1:]) + ": " + firstWords(title, 2)
 	}
 	// Both blurbs have 40 words, the words Settings asks for, so the
 	// drafting keeps them.
@@ -310,7 +310,14 @@ func walkDrafts(a stories.Ask) string {
 	other := "What it is, in two short sentences, and how it works, which the post linked below it explains at length. " +
 		"Readers who run a validator find the steps to take there, and the date by which to take them."
 	return fmt.Sprintf(`{"drafts":[{"headline":%q,"blurb":%q},{"headline":%q,"blurb":%q}]}`,
-		first, blurb, "Also: "+strings.Join(strings.Fields(title)[:3], " "), other)
+		first, blurb, "Also: "+firstWords(title, 3), other)
+}
+
+// firstWords are the first n words of a title, or all of a shorter one,
+// like the note's first line a story of Tim's own is called by.
+func firstWords(title string, n int) string {
+	w := strings.Fields(title)
+	return strings.Join(w[:min(n, len(w))], " ")
 }
 
 // bridgeService is the app as the walks have it: a store in memory, one

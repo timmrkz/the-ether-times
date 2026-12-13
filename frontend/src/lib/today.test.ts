@@ -18,6 +18,7 @@ const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryR
   seconds: 0,
   drafted: false,
   find: id,
+  own: false,
 });
 
 const today = (brief: string[], undecided: string[], left: string[]): Today => ({
@@ -127,7 +128,7 @@ describe("Today", () => {
   test("knows its keys", () => {
     const key = (k: string, more: Partial<KeyboardEvent> = {}) =>
       todayKey({ key: k, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, ...more });
-    expect(["j", "k", "a", " ", "x", "K", "J", "n", "e", "r", "v", "p", "z", "m", "/", "Escape"].map((k) => key(k, { shiftKey: k === "K" || k === "J" }))).toEqual([
+    expect(["j", "k", "a", " ", "x", "K", "J", "n", "e", "r", "v", "p", "z", "m", "/", "c", "Escape"].map((k) => key(k, { shiftKey: k === "K" || k === "J" }))).toEqual([
       "next",
       "previous",
       "takeIn",
@@ -143,6 +144,7 @@ describe("Today", () => {
       "undo",
       "dictate",
       "search",
+      "add",
       "close",
     ]);
     expect(key("Z", { shiftKey: true })).toBe("redo");

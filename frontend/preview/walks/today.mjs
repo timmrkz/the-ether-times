@@ -530,6 +530,54 @@ try {
   await until(() => document.querySelectorAll(".pane .card").length === 2);
   expect(await page.evaluate(() => !document.querySelector(".pane .asked")), "the redraft says what was asked over the cards");
 
+  say("A story of your own: C adds it under the tab shown, its note is its prompt, R drafts it and its links are its sources, New story under the list shows with the pointer on it, Remove takes one away, and one left empty goes");
+  const wallet = await open();
+  const undecided = await page.evaluate(() => Number(document.querySelector('.today .tabs [data-tab="undecided"] .count')?.textContent));
+  await press("c");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
+  await countIs("undecided", undecided + 1);
+  expect(await page.evaluate(() => document.querySelector(".pane .status")?.textContent?.includes("Your own story")), "the new story does not say it is your own");
+  await page.keyboard.type("Wanted: https://example.org/yours");
+  await page.keyboard.press("Escape");
+  await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
+  await until(() => [...document.querySelectorAll(".today .rows .row .headline")].some((h) => h.textContent === "Wanted: https://example.org/yours"));
+  await press("r");
+  await until(() => document.querySelectorAll(".pane .card").length === 2);
+  await until(() => document.querySelector(".pane .sources .link")?.textContent === "example.org");
+  // A story of your own is removed, not rejected: its pane says Remove,
+  // X takes it away to no list, and Z brings it back.
+  expect(
+    await page.evaluate(() => [...document.querySelectorAll(".pane .head button")].map((b) => b.textContent.trim()).join() === "Remove,Draft,Done,"),
+    "the pane of a story of your own does not read Remove, Draft, Done",
+  );
+  const rejected = await page.evaluate(() => document.querySelector('.today .tabs [data-tab="left out"] .count')?.textContent);
+  await press("x");
+  await countIs("undecided", undecided);
+  expect(
+    (await page.evaluate(() => document.querySelector('.today .tabs [data-tab="left out"] .count')?.textContent)) === rejected,
+    "the story of your own went to Rejected",
+  );
+  await press("z");
+  await countIs("undecided", undecided + 1);
+  // New story waits out of sight under the list, the pointer over the
+  // list too, until the pointer is on it, and a click on it adds a story
+  // as C does.
+  await page.mouse.move(300, 300);
+  await until(() => getComputedStyle(document.querySelector(".today .slot")).opacity === "0");
+  await page.locator(".today .slot").hover();
+  await until(() => getComputedStyle(document.querySelector(".today .slot")).opacity === "1");
+  await page.locator(".today .slot").click();
+  await settled();
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
+  await countIs("undecided", undecided + 2);
+  await page.mouse.move(700, 300);
+  await page.keyboard.press("Escape");
+  await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
+  await press("Escape");
+  await countIs("undecided", undecided + 1);
+  await page.locator(".today .row", { hasText: wallet }).click();
+  await openIs(wallet);
+
   say("A key chosen in Settings is the one Today hears: Note on O, N then does nothing, and its arrow gives N back");
   const drafted = await open();
   await page.mouse.move(4, 120);

@@ -20,6 +20,8 @@
     save: keep,
     done: logged,
     track,
+    tall = false,
+    blank = $bindable(true),
   }: {
     // The note as the Go side has it, null until it is read, while the
     // field takes no typing.
@@ -31,6 +33,13 @@
     // track hears each save and log as it is made, so an act can wait for
     // them, see today.notes.
     track?: (p: Promise<unknown>) => void;
+    // tall is a note that is what its story is, on a story of Tim's own,
+    // where pages are pasted in whole: it starts taller and grows
+    // further.
+    tall?: boolean;
+    // blank says the field holds no words, as it stands, typed, said
+    // or put back by Undo.
+    blank?: boolean;
   } = $props();
 
   let field = $state<HTMLTextAreaElement>();
@@ -45,6 +54,7 @@
     if (filled && (value === known || unsaved || document.activeElement === field || d.listening || d.hearing)) return;
     filled = true;
     known = value;
+    blank = !value.trim();
     if (field.value === value) return;
     field.value = text = value;
     d.steps = new Undo();
@@ -55,6 +65,7 @@
   function changed() {
     if (!field || !filled) return;
     text = field.value;
+    blank = !text.trim();
     unsaved = true;
     if (saving) clearTimeout(saving);
     saving = afterRest(save, 300);
@@ -130,6 +141,7 @@
 <div class="note">
   <textarea
     bind:this={field}
+    class:tall
     aria-label={label}
     rows="3"
     readonly={value === null}
@@ -177,6 +189,13 @@
     padding: 10px 44px 10px 12px;
     font: inherit;
     line-height: 19px;
+  }
+
+  /* The note of a story of Tim's own is the story: eight lines to start
+     with, up to twenty. */
+  textarea.tall {
+    min-height: calc(8 * 19px + 20px + 2 * var(--line-w));
+    max-height: calc(20 * 19px + 20px + 2 * var(--line-w));
   }
 
   textarea::placeholder {

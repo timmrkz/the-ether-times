@@ -12,6 +12,8 @@
 package review
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -306,6 +308,11 @@ func (r *Review) Reopen(brief, id string) error {
 		if before.State != nil && (*before.State == store.StateAccept || *before.State == store.StateBrief) && !stories.InBrief(*s) {
 			s.State = store.StateBrief
 		}
+		if s.Own() && s.State == "" {
+			// No vote counts a story of Tim's own: Reject pressed again
+			// leaves it in Undecided, for him to decide.
+			s.State = store.StateUndecided
+		}
 		stories.Order(b)
 		return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil
 	})
@@ -319,6 +326,76 @@ func (r *Review) settle(brief, id, act, state string) error {
 		stories.Order(b)
 		return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil
 	})
+}
+
+// Add makes a story of Tim's own in the group of Today's list he added
+// it under, the brief, at its end, or Undecided, and gives its ID. It
+// has no items and nothing but its note says what it is: Draft drafts
+// it from the note and the pages its links lead to, as Tim asked on 13
+// December 2026, see store.Story.Own. Undo takes it back, a story
+// removed, and Redo brings it back as it was.
+func (r *Review) Add(brief, group string) (string, error) {
+	state := store.StateBrief
+	switch group {
+	case GroupBrief:
+	case GroupUndecided:
+		state = store.StateUndecided
+	default:
+		return "", fmt.Errorf("a story of your own goes in the brief or in Undecided, not in %q", group)
+	}
+	var key [6]byte
+	if _, err := rand.Read(key[:]); err != nil {
+		return "", err
+	}
+	id := store.OwnPrefix + hex.EncodeToString(key[:])
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var after mark
+	err := r.Store.UpdateOpen(brief, func(b *store.Brief) error {
+		b.Stories = append(b.Stories, store.Story{ID: id, Items: []string{}, State: state})
+		stories.Order(b)
+		after = mark{State: ptr(state), At: ptr(place(b, id))}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	before := mark{State: ptr(store.StateRemoved), At: ptr(-1)}
+	return id, r.log(store.Decision{Act: store.ActAddStory, Brief: brief, Story: id}, proposed{}, before, after)
+}
+
+// Leave is said when Tim leaves the story id, and says whether it took
+// it back: a story of his own he added and left as it came, with no
+// note and no draft, is taken back as Z would take it back, so a New
+// story pressed and left does not stay in the list with no words. Its
+// add need not be the last act, since New story pressed again, or the
+// next act's call, may come before Leave does: only no later act may
+// name it, for then it is his to undo.
+func (r *Review) Leave(brief, id string) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	b, err := r.Store.Brief(brief)
+	if err != nil {
+		return false, err
+	}
+	s, err := story(&b, id)
+	if err != nil || !s.Own() || s.State == store.StateRemoved || strings.TrimSpace(s.Note) != "" || len(s.Drafts) > 0 {
+		return false, nil
+	}
+	bk, err := r.bookOf(brief)
+	if err != nil {
+		return false, err
+	}
+	at := -1
+	for i, d := range bk.done {
+		if d.Story == id {
+			at = i
+		}
+	}
+	if at < 0 || bk.done[at].Act != store.ActAddStory {
+		return false, nil
+	}
+	return true, r.undoAt(brief, bk, at)
 }
 
 // SetMain chooses the item the story's headline links to, one of its
@@ -341,6 +418,22 @@ func (r *Review) Reject(brief, id string) error {
 		s.State = store.StateReject
 		stories.Order(b)
 		return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil
+	})
+}
+
+// Remove takes a story of Tim's own away, to no list: Remove on its
+// pane, in place of Reject, since a story he wrote is no verdict on what
+// the app found, as he asked on 13 December 2026. Z brings it back as it
+// was, with its note and drafts.
+func (r *Review) Remove(brief, id string) error {
+	return r.act(brief, id, ptr(store.ActRemoveStory), func(b *store.Brief, s *store.Story) (mark, mark, error) {
+		if !s.Own() {
+			return mark{}, mark{}, errors.New("only a story of your own is removed, the others are rejected")
+		}
+		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
+		s.State = store.StateRemoved
+		stories.Order(b)
+		return before, mark{State: ptr(s.State), At: ptr(-1)}, nil
 	})
 }
 
@@ -459,7 +552,7 @@ func noteLogged(done []store.Decision, id string) string {
 func isAct(act string) bool {
 	switch act {
 	case store.ActAccept, store.ActReject, store.ActPullIn, store.ActTakeIn, store.ActUndecide, store.ActReopen, store.ActMain,
-		store.ActMove, store.ActNote, store.ActVariant, store.ActHandEdit, store.ActRedraft:
+		store.ActMove, store.ActNote, store.ActVariant, store.ActHandEdit, store.ActRedraft, store.ActAddStory, store.ActRemoveStory:
 		return true
 	}
 	return false
@@ -503,40 +596,58 @@ func (r *Review) Redo(brief string) (bool, error) { return r.step(brief, false) 
 func (r *Review) step(brief string, undo bool) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.stepHeld(brief, undo)
+}
+
+// stepHeld is step, called with r.mu held.
+func (r *Review) stepHeld(brief string, undo bool) (bool, error) {
 	bk, err := r.bookOf(brief)
 	if err != nil {
 		return false, err
 	}
-	from, to := &bk.done, &bk.undone
-	if !undo {
-		from, to = to, from
+	if undo {
+		if len(bk.done) == 0 {
+			return false, nil
+		}
+		return true, r.undoAt(brief, bk, len(bk.done)-1)
 	}
-	if len(*from) == 0 {
+	if len(bk.undone) == 0 {
 		return false, nil
 	}
-	d := (*from)[len(*from)-1]
+	d := bk.undone[len(bk.undone)-1]
 	var m mark
-	raw := d.After
-	if undo {
-		raw = d.Before
-	}
-	if err := json.Unmarshal(raw, &m); err != nil {
+	if err := json.Unmarshal(d.After, &m); err != nil {
 		return false, fmt.Errorf("line %d of the log cannot be undone: %w", d.Seq, err)
 	}
 	if err := r.Store.UpdateOpen(brief, func(b *store.Brief) error { return apply(b, d.Story, m) }); err != nil {
 		return false, err
 	}
-	if undo {
-		_, err = r.Store.Decisions().Undo(d.Seq, "")
-	} else {
-		_, err = r.Store.Decisions().Redo(d.Seq, "")
-	}
-	if err != nil {
+	if _, err := r.Store.Decisions().Redo(d.Seq, ""); err != nil {
 		return false, err
 	}
-	*from = (*from)[:len(*from)-1]
-	*to = append(*to, d)
+	bk.undone = bk.undone[:len(bk.undone)-1]
+	bk.done = append(bk.done, d)
 	return true, nil
+}
+
+// undoAt takes back the act at i of the acts done on brief, as an undo
+// in the log, which stacks reads back from wherever the act stands.
+// Called with r.mu held.
+func (r *Review) undoAt(brief string, bk *book, i int) error {
+	d := bk.done[i]
+	var m mark
+	if err := json.Unmarshal(d.Before, &m); err != nil {
+		return fmt.Errorf("line %d of the log cannot be undone: %w", d.Seq, err)
+	}
+	if err := r.Store.UpdateOpen(brief, func(b *store.Brief) error { return apply(b, d.Story, m) }); err != nil {
+		return err
+	}
+	if _, err := r.Store.Decisions().Undo(d.Seq, ""); err != nil {
+		return err
+	}
+	bk.done = slices.Delete(bk.done, i, i+1)
+	bk.undone = append(bk.undone, d)
+	return nil
 }
 
 // Steps says whether brief has an act to undo and one to redo.
