@@ -9,6 +9,23 @@
 // own behind a recover, and writes what each gave as soon as it is read,
 // so a collection that is stopped, or a source that panics, loses none of
 // what the others gave.
+//
+// The findings of the last briefs that no brief ran are offered again,
+// see docs/decisions/2026-12-12-stories-told-by-numbers.md, and what the
+// items' links lead to is read through the kinds that follow them, each
+// link once a brief, see docs/decisions/2026-12-11-what-a-link-leads-to.md.
+// How a collection ended is kept, and Collect says it again after a
+// restart. The maps of the sites the kind data walks are each read for
+// its reader and kept as it gave them back.
+//
+// Budgets holds a paid API's month for its readers. It is the app's one
+// holder, made once in main and shared with Find sources, so two runs
+// never both spend its last. Looker reads a link the user gives in a
+// note through the kind that knows it, Kind.Given before Kind.Follow,
+// and any other page through internal/sources/page, and writes nothing.
+// AddStarting adds the starting sources each kind's table line names and
+// removes a source whose kind's reader no longer knows its address,
+// Kind.Starting and Kind.Knows.
 package collect
 
 import (
