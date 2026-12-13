@@ -515,11 +515,11 @@ function stubPreview() {
   const esc = (x: string) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;");
   const html =
     `<h1 style="font-family:Georgia,serif;font-size:32px;margin:0 0 8px">The Ether Times</h1>` +
-    `<p style="font-family:sans-serif;font-size:15px;color:#111214">No. 12 · 10 December 2026</p>` +
+    `<p style="font-family:sans-serif;font-size:15px;opacity:.65">No. 12 · 10 December 2026</p>` +
     rows
       .map((r) => {
         const d = stubChosen(stubById(r.id));
-        return `<h3 style="font-family:Georgia,serif;font-size:17px;margin:16px 0 4px"><a href="https://example.org" style="color:#111214;text-decoration:none">${esc(d?.headline ?? r.headline)}</a></h3><p style="font-family:sans-serif;font-size:15px;line-height:1.55;margin:0 0 6px">${esc(d?.blurb ?? "")}</p>`;
+        return `<h3 style="font-family:Georgia,serif;font-size:17px;margin:16px 0 4px"><a href="https://example.org" style="color:inherit;text-decoration:none">${esc(d?.headline ?? r.headline)}</a></h3><p style="font-family:sans-serif;font-size:15px;line-height:1.55;margin:0 0 6px">${esc(d?.blurb ?? "")}</p>`;
       })
       .join("");
   return {

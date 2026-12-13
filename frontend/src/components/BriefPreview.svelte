@@ -29,10 +29,13 @@
   import ReadingTime from "./ReadingTime.svelte";
 
   // Whether the app wears its dark theme, from Settings or the system,
-  // see lib/theme.ts, followed as it changes, and the colour of the pane
-  // in it, which the email's page wears so it is no box in the pane.
+  // see lib/theme.ts, followed as it changes, and the colours of the pane
+  // in it, which the email's page wears so it is no box in the pane: its
+  // paper, and its ink, which the email's words take, as they take the
+  // mail template's in a mail app and the site's on the web.
   let dark = $state(false);
   let paper = $state("#ffffff");
+  let ink = $state("#111214");
   let edge = $state("24px");
   // The email of the brief on Today, read again when another brief comes
   // on, so the preview stays open from day to day, as Tim asked, 12
@@ -49,6 +52,7 @@
       dark = theme ? theme === "dark" : system.matches;
       const root = getComputedStyle(document.documentElement);
       paper = root.getPropertyValue("--ink-0").trim() || "#ffffff";
+      ink = root.getPropertyValue("--text").trim() || "#111214";
       edge = root.getPropertyValue("--edge").trim() || "24px";
     };
     read();
@@ -165,14 +169,15 @@
         `@font-face{font-family:Inter;font-weight:100 900;src:url(${inter.default}) format('woff2')}`;
     });
   });
-  const fit = (paper: string, faces: string, edge: string) =>
-    `<style>${faces}html,body{background:${paper}!important}html{padding-bottom:${edge}}body{margin:0;zoom:0.8}body *{background-color:transparent!important}table[role=presentation]{width:100%!important;max-width:none!important;margin:0!important}</style>`;
-  // In the dark theme the email's own colours give way to the app's dark
-  // ones, the words light on the dark page, as Mail shows an email in
-  // dark mode. What goes out keeps its own.
-  const darkStyle = `<style>body *{color:#e6e6e3!important;border-color:#34353a!important}</style>`;
-  const page = (html: string, dark: boolean, paper: string, faces: string, edge: string) =>
-    `<!doctype html><html><head><meta charset="utf-8">${policy}${catcher}${fit(paper, faces, edge)}${dark ? darkStyle : ""}</head><body>${html}</body></html>`;
+  const fit = (paper: string, ink: string, faces: string, edge: string) =>
+    `<style>${faces}html,body{background:${paper}!important;color:${ink}}html{padding-bottom:${edge}}body{margin:0;zoom:0.8}body *{background-color:transparent!important}table[role=presentation]{width:100%!important;max-width:none!important;margin:0!important}</style>`;
+  // The email names no colour of its own, see internal/brief. A brief that
+  // went out before 13 December 2026 still has the dark greys it went out
+  // with, so in the dark theme its words, too, take the page's colour, as
+  // Mail shows an email in dark mode.
+  const darkStyle = `<style>body *{color:inherit!important}</style>`;
+  const page = (html: string, dark: boolean, paper: string, ink: string, faces: string, edge: string) =>
+    `<!doctype html><html><head><meta charset="utf-8">${policy}${catcher}${fit(paper, ink, faces, edge)}${dark ? darkStyle : ""}</head><body>${html}</body></html>`;
 
   // How far publishing got, and once the brief went out, when, which
   // Publish no longer says on the button, see Publish.svelte.
@@ -213,7 +218,7 @@
     />
   </label>
   {#if p && faces}
-    <iframe bind:this={frame} class="email" title="The email" sandbox="allow-scripts" srcdoc={page(p.html, dark, paper, faces, edge)}></iframe>
+    <iframe bind:this={frame} class="email" title="The email" sandbox="allow-scripts" srcdoc={page(p.html, dark, paper, ink, faces, edge)}></iframe>
   {/if}
 </div>
 

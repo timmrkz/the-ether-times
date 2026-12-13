@@ -88,9 +88,9 @@ func TestThePreviewEqualsTheMarkdown(t *testing.T) {
 	for _, want := range []string{
 		">Friday&#39;s brief</h1>",
 		// The headline is the link to the first source.
-		`<a href="https://blog.example.org/fork" style="color:#111214;text-decoration:none">Clients ship fork releases</a></h3>`,
+		`<a href="https://blog.example.org/fork" style="color:inherit;text-decoration:none">Clients ship fork releases</a></h3>`,
 		"Uses *stars*, [brackets](javascript:alert(1)) and &lt;script&gt;x&lt;/script&gt; as text.",
-		`<a href="mailto:tips@example.org" style="color:#6b6c70">tips</a>`,
+		`<a href="mailto:tips@example.org" style="color:inherit">tips</a>`,
 		">11 December 2026 · No. 12 · 1 min read</h2>",
 	} {
 		if !strings.Contains(page, want) {
@@ -117,6 +117,30 @@ func TestThePreviewEqualsTheMarkdown(t *testing.T) {
 	}
 }
 
+// The email names no colour, so its words take the colour of the page
+// they are shown on: dark on the white of the mail template, light on the
+// black of Tim's site, where dark greys of its own all but vanished, 13
+// December 2026. A link takes the colour of its words, or a mail app
+// paints it blue.
+func TestTheEmailTakesItsColourFromThePage(t *testing.T) {
+	t.Parallel()
+	b := fixture()
+	is := issue()
+	is.Masthead, is.Dateline = "{weekday}'s brief", "{date} · No. {number} · {minutes} min read"
+	mail := Email(Of(&b, is))
+	if hex := regexp.MustCompile(`#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(`).FindString(mail); hex != "" {
+		t.Errorf("the email names the colour %q:\n%s", hex, mail)
+	}
+	for _, m := range regexp.MustCompile(`color:[^;"]*`).FindAllString(mail, -1) {
+		if m != "color:inherit" {
+			t.Errorf("the email sets %q:\n%s", m, mail)
+		}
+	}
+	if n, links := len(regexp.MustCompile(`<a [^>]*style="color:inherit`).FindAllString(mail, -1)), strings.Count(mail, "<a "); n != links || links == 0 {
+		t.Errorf("%d of %d links take the colour of their words:\n%s", n, links, mail)
+	}
+}
+
 // The email names the newsletter nowhere, since the sender does: Tim
 // found the name three times over in his notification, 11 December 2026.
 // It runs in one column, as wide as email is read, with no hidden preview
@@ -132,7 +156,7 @@ func TestTheEmailStartsWithItsHeadingInOneColumn(t *testing.T) {
 	// By default no heading and no line under it: the email starts with
 	// the lead story, the first text a notification shows under the
 	// subject, the day's brief.
-	if !strings.HasPrefix(mail, `<table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;margin:0 auto"><tr><td>`+"\n<h3") || !strings.HasSuffix(mail, "</p>\n</td></tr></table>\n") {
+	if !strings.HasPrefix(mail, `<table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;margin:0 auto;color:inherit"><tr><td>`+"\n<h3") || !strings.HasSuffix(mail, "</p>\n</td></tr></table>\n") {
 		t.Errorf("the email does not start with the lead story in one column:\n%s", mail)
 	}
 	// Nothing stands over the lead story then, so no room either, as Tim
