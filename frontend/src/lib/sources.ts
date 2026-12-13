@@ -1,7 +1,7 @@
 // How Sources says its numbers, and which rows it shows, see the spec's
 // Sources and Sources.svelte.
 
-import type { SourceRow, SourcesPage } from "./api";
+import type { SourcePlaces, SourceRow, SourcesPage } from "./api";
 import { clock } from "./collecting";
 
 // Money comes in millionths of a dollar and is said in cents, $13.40. A
@@ -219,4 +219,23 @@ export function sorted(rows: SourceRow[], s: Sort): SourceRow[] {
     const by = compare(a, b, s.key) * (s.down ? -1 : 1);
     return by || compare(a, b, "name") || a.id - b.id;
   });
+}
+
+// How a site's map is said under its row: how many places it holds, that
+// each collection visits only a few of them, and how many it visited so
+// far, before the first walk that it is not mapped yet.
+export function placesSaid(p: SourcePlaces): string {
+  if (p.count === 0) return "Not mapped yet. The next collection reads the site's index";
+  const places = p.count === 1 ? "1 place" : `${p.count.toLocaleString("en-GB")} places`;
+  return `${places} on the site. Each collection visits a few of them, ${p.seen.toLocaleString("en-GB")} so far`;
+}
+
+// What a site's walk could not read on its last visits: the places that
+// failed, each with why, and the site's index when it could not be
+// read. Empty when every place read. Places stays in sight on the row
+// while there is any. What no reader reads is said only when Places is
+// opened, since it stays the same from one day to the next.
+export function cannotRead(p: SourcePlaces | null): string[] {
+  if (!p) return [];
+  return p.failed.map((f) => `${f.name}: ${f.why}`);
 }

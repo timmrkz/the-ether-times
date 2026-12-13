@@ -122,6 +122,9 @@ type Row struct {
 	Drafted bool   `json:"drafted"`
 	// Own is a story Tim added himself, see store.Story.Own.
 	Own bool `json:"own"`
+	// Data is a story told from a dashboard's numbers, its items the
+	// findings of a walk, whose mark is blue.
+	Data bool `json:"data"`
 	// ToDraft says the drafting after a collection drafts it, by the
 	// rule of stories.ToDraft, for what an act took into the brief.
 	ToDraft bool `json:"-"`
@@ -239,16 +242,18 @@ func boolInt(b bool) int {
 
 func rowOf(b *store.Brief, s store.Story, sims int, names map[int64]string) Row {
 	from := map[int64]bool{}
+	data := false
 	find := []string{s.Headline}
 	for _, it := range b.Items {
 		if slices.Contains(s.Items, it.ID) {
 			from[it.Source] = true
+			data = data || it.Kind == "finding"
 			find = append(find, it.Title, it.Author, names[it.Source], siteOf(it.URL))
 		}
 	}
 	row := Row{ID: s.ID, Headline: s.Headline, Section: stories.SectionName(s.Section), Sources: len(from), Group: Group(s),
 		Update: s.Update, Covered: s.Covered && !s.Update, Status: status(s, sims),
-		Accepted: s.State == store.StateAccept, Rejected: s.State == store.StateReject, Own: s.Own(), ToDraft: stories.ToDraft(s)}
+		Accepted: s.State == store.StateAccept, Rejected: s.State == store.StateReject, Own: s.Own(), Data: data, ToDraft: stories.ToDraft(s)}
 	if d, ok := s.Wording(); ok {
 		row.Headline, row.Seconds, row.Drafted = d.Headline, thebrief.Seconds(d), true
 		find = append(find, d.Headline, d.Blurb)

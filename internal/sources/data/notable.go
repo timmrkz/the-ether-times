@@ -1,0 +1,487 @@
+package data
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"math"
+	"slices"
+	"strings"
+	"time"
+
+	"ethertimes/internal/store"
+)
+
+// Daily is points as one value a day, from the day of the first to the day
+// of the last, in unit: the last value given on each day, and a day none
+// was given the value of the day before. A series a value every few hours
+// becomes the value it ended each day with.
+func Daily(points []point, unit string) store.Series {
+	if len(points) == 0 {
+		return store.Series{Unit: unit}
+	}
+	points = slices.Clone(points)
+	slices.SortStableFunc(points, func(a, b point) int { return a.At.Compare(b.At) })
+	first := day(points[0].At)
+	n := int(day(points[len(points)-1].At).Sub(first)/(24*time.Hour)) + 1
+	values := make([]float64, n)
+	set := make([]bool, n)
+	for _, p := range points {
+		i := int(day(p.At).Sub(first) / (24 * time.Hour))
+		values[i], set[i] = p.Value, true
+	}
+	for i := 1; i < n; i++ {
+		if !set[i] {
+			values[i] = values[i-1]
+		}
+	}
+	return store.Series{Unit: unit, First: first, Values: values}
+}
+
+// The ways a flow, a number counted anew each day, is made a series:
+// the sum of the last week, or its average a day. A single day of volume
+// or fees jumps by half from one day to the next, and a week says what
+// changed.
+const (
+	Sum  = "sum"
+	Mean = "mean"
+)
+
+// Week is s as the sum, or the average a day, of each day and the six
+// before it, from its seventh day on.
+func Week(s store.Series, how string) store.Series {
+	if len(s.Values) < week {
+		return store.Series{Unit: s.Unit, First: s.First}
+	}
+	out := make([]float64, 0, len(s.Values)-week+1)
+	sum := 0.0
+	for i, v := range s.Values {
+		sum += v
+		if i >= week {
+			sum -= s.Values[i-week]
+		}
+		if i >= week-1 {
+			x := sum
+			if how == Mean {
+				x /= week
+			}
+			out = append(out, x)
+		}
+	}
+	return store.Series{Unit: s.Unit, First: s.Day(week - 1), Values: out}
+}
+
+func day(t time.Time) time.Time { return t.UTC().Truncate(24 * time.Hour) }
+
+// The rules, as a finding names them.
+const (
+	RuleMilestone = "milestone"
+	RuleRecord    = "record"
+	RuleMove      = "move"
+	RuleYear      = "year"
+	// RuleWeek is no rule a series breaks: the move of its last week, the
+	// largest of a walk that found nothing standing out, which the walk
+	// brings so every collection has a number for the judge to weigh, as
+	// Tim chose on 13 December 2026.
+	RuleWeek = "week"
+)
+
+// The numbers the rules go by, see the decision record
+// 2026-12-12-stories-told-by-numbers.md.
+const (
+	// year is the days of a year, which a record of a year looks back,
+	// and the fewest days of history a rule needs before it says
+	// anything: a series a few months old sets a record every week.
+	year = 365
+	// quiet is the days a record must come after the last one, so a
+	// series that rises every day is a record once, when it breaks out.
+	quiet = 30
+	// moveBack is the days of the series' own changes a move is compared
+	// with, and rare the share of them it must be larger than.
+	moveBack = 730
+	rare     = 0.95
+	// leastMove is the smallest change that can be a rare move at all,
+	// so a series that hardly moves is not news for moving a little.
+	leastMove = 0.05
+	// overFor is the days a series must have been over a round number
+	// before falling back under it is news.
+	overFor = 30
+	// sinceLeast is the fewest days back a "since" says anything.
+	sinceLeast = 60
+	// week is the days a flow is summed or averaged over, see Week.
+	week = 7
+	// Kept is the days of the series a finding keeps for the judge.
+	Kept = year + 1
+)
+
+// moves are the spans of days a move is measured over, and their names.
+var moves = []struct {
+	days int
+	name string
+}{{7, "a week"}, {30, "30 days"}}
+
+// Finding is what stands out in a series on one day.
+type Finding struct {
+	Rule string
+	// Day is the day it is about, and At the index of that day in Series.
+	Day time.Time
+	At  int
+	// Up says the number rose: a record high, a rise, a round number
+	// passed. Down is the opposite.
+	Up bool
+	// Change is the move, a share of the value before it, for a move, and
+	// Days the days it took. Round is the round number of a milestone.
+	Change float64
+	Days   int
+	Round  float64
+	// Series is the series it was found in.
+	Series store.Series
+}
+
+// Notable is the newest finding of s on a day from the day from on, if
+// one stands out, see the decision record. The last value of s is never
+// one: a dashboard still revises its newest day. On one day a milestone
+// goes before a record, a record before a move, and a move before a
+// record of a year.
+func Notable(s store.Series, from time.Time) (Finding, bool) {
+	last := len(s.Values) - 2
+	start := max(int(day(from).Sub(s.First)/(24*time.Hour)), year)
+	for i := last; i >= start; i-- {
+		if f, ok := notableOn(s, i); ok {
+			f.Day, f.Series = s.Day(f.At), s
+			return f, true
+		}
+	}
+	return Finding{}, false
+}
+
+// notableOn is what stands out on day i of s, by the rules' order. A
+// milestone is about the day the round number was passed, the one before
+// i, and i says it held.
+func notableOn(s store.Series, i int) (Finding, bool) {
+	v := s.Values
+	if f, ok := milestone(v, i); ok {
+		return f, true
+	}
+	if up, ok := record(v, 0, i); ok && !recordIn(v, 0, i, up) {
+		return Finding{Rule: RuleRecord, At: i, Up: up}, true
+	}
+	if f, ok := move(v, i); ok && !moveIn(v, i, f) {
+		return f, true
+	}
+	if up, ok := record(v, i-year, i); ok && !recordIn(v, i-year, i, up) {
+		return Finding{Rule: RuleYear, At: i, Up: up}, true
+	}
+	return Finding{}, false
+}
+
+// record says v[i] is higher, or lower, than every value of v from the
+// index from to i, and which. A low of 0 is no record: a series that
+// starts at nothing has been at nothing before.
+func record(v []float64, from, i int) (up, ok bool) {
+	before := v[max(from, 0):i]
+	if len(before) == 0 {
+		return false, false
+	}
+	switch {
+	case v[i] > slices.Max(before):
+		return true, true
+	case v[i] < slices.Min(before) && v[i] > 0:
+		return false, true
+	}
+	return false, false
+}
+
+// recordIn says a record the same way, up or down, of the same span was
+// set in the quiet days before i.
+func recordIn(v []float64, from, i int, up bool) bool {
+	for j := i - quiet; j < i; j++ {
+		if u, ok := record(v, from-(i-j), j); ok && u == up {
+			return true
+		}
+	}
+	return false
+}
+
+// move is a change of v over a span ending on i larger than the share
+// rare of the series' own changes over that span in the moveBack days
+// before, and than leastMove. The longer span goes first, since it says
+// more.
+func move(v []float64, i int) (Finding, bool) {
+	for k := len(moves) - 1; k >= 0; k-- {
+		days := moves[k].days
+		c, ok := change(v, i, days)
+		if !ok || math.Abs(c) < leastMove {
+			continue
+		}
+		var past []float64
+		for j := max(i-moveBack, days); j < i; j++ {
+			if p, ok := change(v, j, days); ok {
+				past = append(past, math.Abs(p))
+			}
+		}
+		if len(past) < year {
+			continue
+		}
+		slices.Sort(past)
+		if math.Abs(c) > past[int(rare*float64(len(past)))] {
+			return Finding{Rule: RuleMove, At: i, Up: c > 0, Change: c, Days: days}, true
+		}
+	}
+	return Finding{}, false
+}
+
+// moveIn says the same move, over the same span and the same way, was
+// rare on one of the quiet days before i, so a move is news on the day it
+// became rare, not on every day it stays so.
+func moveIn(v []float64, i int, f Finding) bool {
+	for j := i - week; j < i; j++ {
+		if g, ok := move(v, j); ok && g.Days == f.Days && g.Up == f.Up {
+			return true
+		}
+	}
+	return false
+}
+
+// weekLeast is the least move of a week a walk brings, as a share, so
+// no title says a number went up 0 %.
+const weekLeast = 0.01
+
+// weekMove is the move of s over its last week, to its last day but one,
+// since a dashboard still revises its newest day, and whether it has one.
+func weekMove(s store.Series) (Finding, bool) {
+	i := len(s.Values) - 2
+	c, ok := change(s.Values, i, week)
+	if !ok || math.Abs(c) < weekLeast {
+		return Finding{}, false
+	}
+	return Finding{Rule: RuleWeek, At: i, Day: s.Day(i), Up: c > 0, Change: c, Days: week, Series: s}, true
+}
+
+// change is the change of v from days before i to i, as a share of the
+// value it started at, and whether there is one.
+func change(v []float64, i, days int) (float64, bool) {
+	if i-days < 0 || v[i-days] <= 0 {
+		return 0, false
+	}
+	return v[i]/v[i-days] - 1, true
+}
+
+// milestone is a round number passed on the day before i and still passed
+// on i: one the series was never over before, or one it was over for the
+// overFor days before and has fallen back under.
+func milestone(v []float64, i int) (Finding, bool) {
+	if i < 2 {
+		return Finding{}, false
+	}
+	low := min(v[i-1], v[i])
+	if m := roundUnder(low); m > 0 && slices.Max(v[:i-1]) < m {
+		return Finding{Rule: RuleMilestone, At: i - 1, Up: true, Round: m}, true
+	}
+	high := max(v[i-1], v[i])
+	m := roundOver(high)
+	if m <= 0 || i-1-overFor < 0 || slices.Min(v[i-1-overFor:i-1]) < m {
+		return Finding{}, false
+	}
+	return Finding{Rule: RuleMilestone, At: i - 1, Up: false, Round: m}, true
+}
+
+// roundUnder is the largest round number at most x, 1, 2 or 5 times a
+// power of ten, 0 for none.
+func roundUnder(x float64) float64 {
+	if x < 1 {
+		return 0
+	}
+	p := math.Pow(10, math.Floor(math.Log10(x)))
+	for _, m := range []float64{5, 2, 1} {
+		if m*p <= x {
+			return m * p
+		}
+	}
+	return p
+}
+
+// roundOver is the smallest round number over x, 0 for none.
+func roundOver(x float64) float64 {
+	if x < 1 {
+		return 0
+	}
+	p := math.Pow(10, math.Floor(math.Log10(x)))
+	for _, m := range []float64{1, 2, 5, 10} {
+		if m*p > x {
+			return m * p
+		}
+	}
+	return 10 * p
+}
+
+// Item is the finding as an item of the series s: its title says it in a
+// line, its text the numbers and what the history says of them, its link
+// the dashboard's page, and it keeps the year of the series up to its day.
+// Its ID is the series, the rule and the day, so the same finding is one
+// item however often it is read.
+func (f Finding) Item(s series) store.Item {
+	sum := sha256.Sum256([]byte(s.Address + "\n" + f.Rule + "\n" + f.Day.Format(time.DateOnly)))
+	from := max(f.At+1-Kept, 0)
+	kept := store.Series{Unit: f.Series.Unit, First: f.Series.Day(from), Values: slices.Clone(f.Series.Values[from : f.At+1])}
+	return store.Item{
+		ID:     "data:" + hex.EncodeToString(sum[:12]),
+		Author: s.Name,
+		At:     f.Day,
+		URL:    s.Page,
+		Title:  f.title(s.Name),
+		Text:   f.text(s.Name),
+		Kind:   "finding",
+		Series: &kept,
+	}
+}
+
+// title says the finding in a line.
+func (f Finding) title(name string) string {
+	v := f.Series.Values[f.At]
+	unit := f.Series.Unit
+	switch f.Rule {
+	case RuleMilestone:
+		if f.Up {
+			return fmt.Sprintf("%s passes %s for the first time", name, amount(f.Round, unit))
+		}
+		return fmt.Sprintf("%s falls back under %s", name, amount(f.Round, unit))
+	case RuleRecord:
+		if f.Up {
+			return fmt.Sprintf("%s at a record %s", name, amount(v, unit))
+		}
+		return fmt.Sprintf("%s at a record low of %s", name, amount(v, unit))
+	case RuleMove, RuleWeek:
+		way := "up"
+		if !f.Up {
+			way = "down"
+		}
+		return fmt.Sprintf("%s %s %s in %s", name, way, percent(math.Abs(f.Change)), spanName(f.Days))
+	}
+	if f.Up {
+		return fmt.Sprintf("%s at its highest in a year, %s", name, amount(v, unit))
+	}
+	return fmt.Sprintf("%s at its lowest in a year, %s", name, amount(v, unit))
+}
+
+// text says the numbers of the finding's day and what the history says.
+func (f Finding) text(name string) string {
+	v, i, unit := f.Series.Values, f.At, f.Series.Unit
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s was %s on %s.", name, amount(v[i], unit), f.Day.Format("2 January 2006"))
+	for _, back := range []struct {
+		days int
+		name string
+	}{{7, "A week before"}, {30, "30 days before"}, {year, "A year before"}} {
+		if c, ok := change(v, i, back.days); ok {
+			fmt.Fprintf(&b, " %s: %s, %s.", back.name, amount(v[i-back.days], unit), signed(c))
+		}
+	}
+	if since, ok := last(v, i, f.Up); ok && i-since >= sinceLeast {
+		way := "highest"
+		if !f.Up {
+			way = "lowest"
+		}
+		fmt.Fprintf(&b, " The %s since %s.", way, f.Series.Day(since).Format("January 2006"))
+	}
+	top := slices.Index(v[:i+1], slices.Max(v[:i+1]))
+	fmt.Fprintf(&b, " Its record: %s on %s.", amount(v[top], unit), f.Series.Day(top).Format("2 January 2006"))
+	if f.Rule == RuleMove || f.Rule == RuleWeek {
+		n, of := 0, 0
+		for j := max(i-moveBack, f.Days); j < i; j++ {
+			if c, ok := change(v, j, f.Days); ok {
+				of++
+				if math.Abs(c) >= math.Abs(f.Change) {
+					n++
+				}
+			}
+		}
+		fmt.Fprintf(&b, " A move this large over %s happened on %d of the %d days before.", spanName(f.Days), n, of)
+	}
+	if f.Rule == RuleMilestone && f.Up {
+		fmt.Fprintf(&b, " It was never over %s before.", amount(f.Round, unit))
+	}
+	return b.String()
+}
+
+// last is the last day before i the series was as high as v[i], or as
+// low, when up is false, and whether it ever was.
+func last(v []float64, i int, up bool) (int, bool) {
+	for j := i - 1; j >= 0; j-- {
+		if up && v[j] >= v[i] || !up && v[j] <= v[i] && v[j] > 0 {
+			return j, true
+		}
+	}
+	return 0, false
+}
+
+func spanName(days int) string {
+	for _, m := range moves {
+		if m.days == days {
+			return m.name
+		}
+	}
+	return fmt.Sprintf("%d days", days)
+}
+
+// amount says x in its unit, in words a reader takes in at once:
+// $129.6 billion, 1.42 million.
+func amount(x float64, unit string) string {
+	sign := ""
+	if unit == USD {
+		sign = "$"
+	}
+	for _, s := range []struct {
+		at   float64
+		name string
+	}{{1e12, "trillion"}, {1e9, "billion"}, {1e6, "million"}} {
+		if math.Abs(x) >= s.at {
+			return sign + trim(x/s.at) + " " + s.name
+		}
+	}
+	return sign + thousands(math.Round(x))
+}
+
+// trim gives three figures, at most two of them after the point, and
+// none that end it in a nought.
+func trim(x float64) string {
+	digits := 2
+	switch {
+	case math.Abs(x) >= 100:
+		digits = 0
+	case math.Abs(x) >= 10:
+		digits = 1
+	}
+	s := fmt.Sprintf("%.*f", digits, x)
+	if digits > 0 {
+		s = strings.TrimSuffix(strings.TrimRight(s, "0"), ".")
+	}
+	return s
+}
+
+// thousands writes a whole number with commas between its thousands.
+func thousands(x float64) string {
+	s := fmt.Sprintf("%.0f", math.Abs(x))
+	var b strings.Builder
+	if x < 0 {
+		b.WriteByte('-')
+	}
+	for i, r := range s {
+		if i > 0 && (len(s)-i)%3 == 0 {
+			b.WriteByte(',')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// percent is a share as a whole percent, and signed the same with its
+// sign.
+func percent(x float64) string { return fmt.Sprintf("%.0f %%", 100*x) }
+
+func signed(x float64) string {
+	if x < 0 {
+		return "-" + percent(-x)
+	}
+	return "+" + percent(x)
+}

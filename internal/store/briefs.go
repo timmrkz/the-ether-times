@@ -23,7 +23,8 @@ const BriefsDir = "briefs"
 const BriefFile = "brief.json"
 
 // Item is one thing a collection found: a post, a cast, a forum topic, a
-// release, an issue or an article. Batch 1 fills them in.
+// release, an issue, an article, or a number that stands out in a
+// series, a finding. Batch 1 fills them in.
 type Item struct {
 	ID     string    `json:"id"`
 	Source int64     `json:"source"`
@@ -38,9 +39,34 @@ type Item struct {
 	// knows its site read behind it. Other people's words, kept as long
 	// as Text, see docs/decisions/2026-12-11-what-a-link-leads-to.md.
 	Linked []Linked `json:"linked,omitempty"`
-	// Kind is post, cast, topic, release, issue or article.
+	// Kind is post, cast, topic, release, issue, article or finding.
 	Kind string `json:"kind"`
+	// Series is the series a finding was found in, up to the day it is
+	// about, nil for every other item. The judge reads it, so it can tell
+	// a turn in the history from the drift of a number that moves daily,
+	// see docs/decisions/2026-12-12-stories-told-by-numbers.md.
+	Series *Series `json:"series,omitempty"`
+	// Place is what a finding is about on its site: the kind of place
+	// it was found in, a protocol's fees or a list of layer 2s, then a
+	// slash and the place's subject, and for a list another slash and the
+	// row, "protocol-fees/aave-v3". Empty for every other item. Findings
+	// are grouped by it, not by their page, which many places share, and
+	// the walk learns from its kind which kinds of place give stories Tim
+	// keeps, see PlaceCounts and internal/sources/data.
+	Place string `json:"place,omitempty"`
 }
+
+// Series is a number a source gives day by day: Values, one a day from
+// the day First, in Unit, usd or count. A day the source left out has
+// the value of the day before it.
+type Series struct {
+	Unit   string    `json:"unit"`
+	First  time.Time `json:"first"`
+	Values []float64 `json:"values"`
+}
+
+// Day is the day of the value at i.
+func (s Series) Day(i int) time.Time { return s.First.AddDate(0, 0, i) }
 
 // Linked is what one link of an item leads to: the link, as it stands in
 // Item.Links, the page's title, and the text that says what it is.
@@ -528,13 +554,15 @@ type itemRef struct {
 	id     string
 	source int64
 	at     time.Time
+	// kind is the kind of place of a finding, see Item.Place.
+	kind string
 }
 
 // keepIndex keeps b's index, with the briefs lock held.
 func (s *Store) keepIndex(b *Brief) {
 	x := &briefIndex{out: b.Out(), to: b.Window.To, items: make([]itemRef, 0, len(b.Items))}
 	for _, it := range b.Items {
-		x.items = append(x.items, itemRef{it.ID, it.Source, it.At})
+		x.items = append(x.items, itemRef{it.ID, it.Source, it.At, PlaceKind(it.Place)})
 	}
 	if b.Out() {
 		inBrief := make(map[string]bool, len(b.Order))
@@ -562,6 +590,22 @@ func (b *Brief) Out() bool {
 		return true
 	}
 	return b.Link != ""
+}
+
+// Used is the items b is done with: those of the stories it ran, those
+// Tim rejected, and those of a story that covers one that ran and adds
+// nothing new. What a brief that went out did not use is still news,
+// see collect's carry.
+func (b *Brief) Used() map[string]bool {
+	used := map[string]bool{}
+	for _, s := range b.Stories {
+		if slices.Contains(b.Order, s.ID) || s.State == StateReject || (s.Covered && !s.Update) {
+			for _, id := range s.Items {
+				used[id] = true
+			}
+		}
+	}
+	return used
 }
 
 // Day is the day the brief belongs to, in Berlin, as the head of Today
@@ -694,10 +738,68 @@ type SourceCount struct {
 	Last     time.Time `json:"-"`
 }
 
+// PlaceKind is the kind of place of Item.Place, "" for an item that is
+// no finding.
+func PlaceKind(place string) string {
+	kind, _, _ := strings.Cut(place, "/")
+	return kind
+}
+
+// PlaceCount is how the findings of one kind of place fared: how many
+// were offered, each once however many briefs carried it, and how many
+// ran in a brief.
+type PlaceCount struct {
+	Offered, Ran int
+}
+
+// PlaceCounts is how the findings of each kind of place of each source
+// fared in the briefs that went out since since, see PlaceCount. A walk
+// draws by it, see internal/sources/data.
+func (s *Store) PlaceCounts(since time.Time) (map[int64]map[string]PlaceCount, error) {
+	type finding struct {
+		source int64
+		kind   string
+		ran    bool
+	}
+	findings := map[string]*finding{}
+	err := s.briefsSince(since, func(x *briefIndex) {
+		if !x.out || !x.to.After(since) {
+			return
+		}
+		for _, it := range x.items {
+			if it.kind != "" && findings[it.id] == nil {
+				findings[it.id] = &finding{source: it.source, kind: it.kind}
+			}
+		}
+		for _, story := range x.sent {
+			for _, id := range story {
+				if f := findings[id]; f != nil {
+					f.ran = true
+				}
+			}
+		}
+	})
+	out := map[int64]map[string]PlaceCount{}
+	for _, f := range findings {
+		if out[f.source] == nil {
+			out[f.source] = map[string]PlaceCount{}
+		}
+		c := out[f.source][f.kind]
+		c.Offered++
+		if f.ran {
+			c.Ran++
+		}
+		out[f.source][f.kind] = c
+	}
+	return out, err
+}
+
 // SourceCounts counts, for every source, the items of the briefs from the
 // day of since on, and the stories of those that went out.
 func (s *Store) SourceCounts(since time.Time) (map[int64]SourceCount, error) {
 	counts := map[int64]SourceCount{}
+	// An item in several briefs, a finding offered again, is one item.
+	counted := map[string]bool{}
 	err := s.briefsSince(since, func(x *briefIndex) {
 		from := make(map[string]itemRef, len(x.items))
 		for _, it := range x.items {
@@ -705,6 +807,10 @@ func (s *Store) SourceCounts(since time.Time) (map[int64]SourceCount, error) {
 				continue
 			}
 			from[it.id] = it
+			if counted[it.id] {
+				continue
+			}
+			counted[it.id] = true
 			c := counts[it.source]
 			c.Items++
 			counts[it.source] = c

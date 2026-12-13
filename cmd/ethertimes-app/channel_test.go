@@ -518,6 +518,8 @@ var filledWhereBuilt = map[string]bool{
 	"main.SourcesPage.sources":   true,
 	"main.SearchesPage.searches": true,
 	"main.SearchesPage.excluded": true,
+	"main.SourcePlaces.failed":   true,
+	"main.SourcePlaces.unread":   true,
 	"notices.Notice.texts":       true,
 	"review.Today.in_brief":      true,
 	"review.Today.undecided":     true,

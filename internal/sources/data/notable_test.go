@@ -1,0 +1,275 @@
+package data
+
+import (
+	"maps"
+	"math"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"ethertimes/internal/store"
+)
+
+// first is the first day of every made-up series.
+var first = time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+
+// calm is days of a number that drifts around level by a share of wiggle,
+// up and down on a cycle of eleven days, the way a TVL moves on a quiet
+// month: never a record after its first cycle, never a rare move.
+func calm(days int, level, wiggle float64) []float64 {
+	v := make([]float64, days)
+	for i := range v {
+		v[i] = level * (1 + wiggle*math.Sin(2*math.Pi*float64(i)/11))
+	}
+	return v
+}
+
+func made(v []float64) store.Series { return store.Series{Unit: USD, First: first, Values: v} }
+
+// then is v with the values of more after it.
+func then(v []float64, more ...float64) []float64 {
+	return append(append([]float64(nil), v...), more...)
+}
+
+// The rules on series made for each: what stands out is found on the day
+// it happened, by the rule that says the most, and nothing in a number
+// that only drifts.
+func TestTheRulesFindWhatStandsOutAndNothingElse(t *testing.T) {
+	base := calm(800, 80, 0.01)
+	over := then(calm(800, 80, 0.01), calm(40, 104, 0.01)...)
+	for _, tc := range []struct {
+		name   string
+		values []float64
+		rule   string
+		up     bool
+		day    int // the index of the day it is about, from the end
+		round  float64
+	}{
+		{name: "a number that drifts is no news", values: then(base, 80, 80)},
+		{name: "a record is news on its day", values: then(base, 90, 90), rule: RuleRecord, up: true, day: 2},
+		{name: "a second record within a month is not, the first is", values: then(base, 90, 88, 88, 88, 91, 91), rule: RuleRecord, up: true, day: 6},
+		{name: "a round number passed for the first time, and held", values: then(base, 101, 101, 101), rule: RuleMilestone, up: true, day: 3, round: 100},
+		{name: "a round number passed for a day is a record, not a milestone", values: then(base, 101, 80, 80), rule: RuleRecord, up: true, day: 3},
+		{name: "falling back under a round number held for a month", values: then(over, 98, 97, 97), rule: RuleMilestone, day: 3, round: 100},
+		{name: "a rare fall is news on the day it became rare", values: then(base, 79, 76, 72, 70, 70), rule: RuleMove, day: 4},
+		{name: "the newest day is never news, a dashboard still revises it", values: then(base, 80, 95)},
+		{name: "a series younger than a year is never news", values: then(calm(200, 80, 0.01), 95, 95)},
+		{name: "a year's high after a fall, the first in a month", values: then(then(calm(400, 100, 0.01), calm(400, 70, 0.01)...), 72, 72), rule: RuleYear, up: true, day: 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := made(tc.values)
+			f, ok := Notable(s, first)
+			if tc.rule == "" {
+				if ok {
+					t.Fatalf("found %s on %d: %s", f.Rule, f.At, f.title("X"))
+				}
+				return
+			}
+			if !ok {
+				t.Fatalf("found nothing, want %s", tc.rule)
+			}
+			if f.Rule != tc.rule || f.Up != tc.up || f.At != len(tc.values)-tc.day || f.Round != tc.round {
+				t.Errorf("found %s up %v on %d of %d, round %v: %s", f.Rule, f.Up, f.At, len(tc.values), f.Round, f.title("X"))
+			}
+			if !f.Day.Equal(s.Day(f.At)) {
+				t.Errorf("day %s for index %d", f.Day, f.At)
+			}
+		})
+	}
+}
+
+// Only a finding about a day from from on is given: an older one was a
+// brief's before.
+func TestOnlyAFindingFromTheDayAskedForOnIsGiven(t *testing.T) {
+	s := made(then(calm(800, 80, 0.01), 90, 90, 90, 90, 90, 90))
+	record := s.Day(800)
+	if f, ok := Notable(s, record); !ok || !f.Day.Equal(record) {
+		t.Errorf("from its day: %+v, %v", f, ok)
+	}
+	if f, ok := Notable(s, record.AddDate(0, 0, 1)); ok {
+		t.Errorf("from the day after: found %s on %s", f.Rule, f.Day)
+	}
+}
+
+// A flow becomes the sum, or the average, of its weeks, from its seventh
+// day, and a day left out holds the value of the day before.
+func TestAFlowIsReadByTheWeek(t *testing.T) {
+	day := func(d int, hour int) time.Time { return first.AddDate(0, 0, d).Add(time.Duration(hour) * time.Hour) }
+	daily := Daily([]point{
+		{At: day(0, 0), Value: 1}, {At: day(1, 6), Value: 9}, {At: day(1, 18), Value: 2},
+		{At: day(3, 0), Value: 4}, {At: day(4, 0), Value: 1}, {At: day(5, 0), Value: 1},
+		{At: day(6, 0), Value: 1}, {At: day(7, 0), Value: 8},
+	}, Count)
+	if want := []float64{1, 2, 2, 4, 1, 1, 1, 8}; !equal(daily.Values, want) || !daily.First.Equal(first) {
+		t.Fatalf("daily %v from %s, want %v", daily.Values, daily.First, want)
+	}
+	sum := Week(daily, Sum)
+	if want := []float64{12, 19}; !equal(sum.Values, want) || !sum.First.Equal(first.AddDate(0, 0, 6)) {
+		t.Errorf("sums %v from %s, want %v", sum.Values, sum.First, want)
+	}
+	if mean := Week(daily, Mean); !equal(mean.Values, []float64{12.0 / 7, 19.0 / 7}) {
+		t.Errorf("means %v", mean.Values)
+	}
+	if short := Week(store.Series{Values: []float64{1, 2}}, Sum); len(short.Values) != 0 {
+		t.Errorf("a series shorter than a week gave %v", short.Values)
+	}
+}
+
+func equal(a, b []float64) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if math.Abs(a[i]-b[i]) > 1e-9 {
+			return false
+		}
+	}
+	return true
+}
+
+// A finding says its numbers the way a reader takes them in, and what the
+// history says of them, the item keeps a year of the series up to its
+// day, and the same finding read twice is one item.
+func TestAFindingIsAnItemThatSaysItsNumbers(t *testing.T) {
+	values := then(calm(800, 80e9, 0.01), 101e9, 101e9, 101e9)
+	f, ok := Notable(made(values), first)
+	if !ok {
+		t.Fatal("no finding")
+	}
+	s := series{Address: llamaTVL, Name: "The value locked on Ethereum", Page: "https://defillama.com/chain/ethereum", Unit: USD}
+	it := f.Item(s)
+	if it.Title != s.Name+" passes $100 billion for the first time" {
+		t.Errorf("title %q", it.Title)
+	}
+	for _, want := range []string{s.Name + " was $101 billion on 11 March 2026.", "A week before: $80.4 billion, +26 %.", "It was never over $100 billion before."} {
+		if !strings.Contains(it.Text, want) {
+			t.Errorf("text %q, want %q in it", it.Text, want)
+		}
+	}
+	if len(it.Series.Values) != Kept || it.Series.Values[Kept-1] != 101e9 || !it.Series.Day(Kept-1).Equal(it.At) {
+		t.Errorf("series of %d ending %v on %s", len(it.Series.Values), it.Series.Values[len(it.Series.Values)-1], it.Series.Day(len(it.Series.Values)-1))
+	}
+	if again := f.Item(s); again.ID != it.ID || !strings.HasPrefix(it.ID, "data:") || f.Item(series{Address: llamaStableTotal}).ID == it.ID {
+		t.Errorf("IDs %q, %q", it.ID, again.ID)
+	}
+}
+
+func TestAmountsAreSaidInWords(t *testing.T) {
+	for _, tc := range []struct {
+		x    float64
+		unit string
+		want string
+	}{
+		{129.61e9, USD, "$130 billion"},
+		{12.96e9, USD, "$13 billion"},
+		{1.296e9, USD, "$1.3 billion"},
+		{900e6, USD, "$900 million"},
+		{2.1e12, USD, "$2.1 trillion"},
+		{1_420_000, Count, "1.42 million"},
+		{542_982.4, Count, "542,982"},
+		{999, Count, "999"},
+		{0, USD, "$0"},
+	} {
+		if got := amount(tc.x, tc.unit); got != tc.want {
+			t.Errorf("amount(%v, %s) = %q, want %q", tc.x, tc.unit, got, tc.want)
+		}
+	}
+	if signed(-0.154) != "-15 %" || signed(0.8) != "+80 %" {
+		t.Errorf("signed: %q, %q", signed(-0.154), signed(0.8))
+	}
+}
+
+// FuzzParse feeds every parser of a chart bytes no API would send. What
+// it reads is a series the rules can read without a panic, every value a
+// number.
+func FuzzParse(f *testing.F) {
+	var charts []kind
+	for _, st := range sites {
+		for _, name := range slices.Sorted(maps.Keys(st.kinds)) {
+			if k := st.kinds[name]; k.chart() {
+				charts = append(charts, k)
+			}
+		}
+	}
+	for i, k := range charts {
+		b := fixture(f, k.address("aave-v3"))
+		f.Add(i, b[:min(len(b), 4096)])
+	}
+	f.Add(0, []byte(`[{"date":1506470400,"tvl":1e308},{"date":"1506556800","tvl":5}]`))
+	f.Fuzz(func(t *testing.T, which int, doc []byte) {
+		k := charts[uint(which)%uint(len(charts))]
+		points, err := k.parse(doc)
+		if err != nil {
+			return
+		}
+		if len(points) == 0 || len(points) > maxPoints {
+			t.Fatalf("%d points", len(points))
+		}
+		s := series{Address: k.address("aave-v3"), Name: "A chart", Unit: k.unit, Flow: k.flow, parse: k.parse}
+		ser := s.series(points)
+		for _, v := range ser.Values {
+			if math.IsNaN(v) || v < 0 {
+				t.Fatalf("value %v", v)
+			}
+		}
+		if f, ok := Notable(ser, firstDay); ok {
+			it := f.Item(s)
+			if it.Title == "" || it.Series == nil || len(it.Series.Values) > Kept {
+				t.Fatalf("item %+v", it)
+			}
+		}
+	})
+}
+
+// FuzzLists feeds every parser of a list and of a site's index bytes no
+// API would send. What it reads holds names a title can carry, and a
+// board's leaders come without a panic.
+func FuzzLists(f *testing.F) {
+	type list struct {
+		address string
+		boards  func([]byte) ([]board, error)
+		read    func([]byte) (listed, error)
+	}
+	var lists []list
+	for _, st := range sites {
+		for _, name := range slices.Sorted(maps.Keys(st.kinds)) {
+			if k := st.kinds[name]; !k.chart() {
+				lists = append(lists, list{address: k.address("dexs"), boards: k.boards})
+			}
+		}
+		for _, ix := range st.index {
+			lists = append(lists, list{address: ix.address, read: ix.read})
+		}
+	}
+	for i, l := range lists {
+		b := fixture(f, l.address)
+		f.Add(i, b[:min(len(b), 4096)])
+	}
+	f.Fuzz(func(t *testing.T, which int, doc []byte) {
+		l := lists[uint(which)%uint(len(lists))]
+		if l.read != nil {
+			got, err := l.read(doc)
+			if err != nil {
+				return
+			}
+			for _, p := range got.places {
+				if p.Name == "" || strings.ContainsAny(p.Name, "\n\r") {
+					t.Fatalf("place %+v", p)
+				}
+			}
+			return
+		}
+		boards, err := l.boards(doc)
+		if err != nil {
+			return
+		}
+		for _, b := range boards {
+			for _, fd := range b.Leaders("https://defillama.com", firstDay) {
+				if fd.item.Title == "" || strings.ContainsAny(fd.item.Title, "\n\r") {
+					t.Fatalf("item %+v", fd.item)
+				}
+			}
+		}
+	})
+}

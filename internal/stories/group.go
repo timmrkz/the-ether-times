@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -57,6 +58,13 @@ func keys(it store.Item) []string {
 		if k != "" && !slices.Contains(out, k) {
 			out = append(out, k)
 		}
+	}
+	// A finding is about one place of its site, whose page many places
+	// share: a chart of every chain, a list and its chart. It joins only
+	// the findings of its place.
+	if it.Kind == "finding" && it.Place != "" {
+		add("place:" + strconv.FormatInt(it.Source, 10) + "/" + it.Place)
+		return out
 	}
 	add(pageKey(it.URL))
 	for _, l := range it.Links {
@@ -139,6 +147,16 @@ func wordsOf(text string) map[string]bool {
 	return out
 }
 
+// itemWords are the words an item is compared by, none for a finding:
+// findings of two places say different numbers in the same words, and
+// join only by their place, see keys.
+func itemWords(it store.Item) map[string]bool {
+	if it.Kind == "finding" {
+		return nil
+	}
+	return wordsOf(textOf(it))
+}
+
 // similarity is the share of words two texts have in common, of all the
 // words either has, 0 when either is too short to tell.
 func similarity(a, b map[string]bool) float64 {
@@ -216,7 +234,7 @@ func Plan(ctx context.Context, b *store.Brief, same func(ctx context.Context, a,
 		for _, k := range keys(it) {
 			g.keys[k] = true
 		}
-		g.words = append(g.words, wordsOf(textOf(it)))
+		g.words = append(g.words, itemWords(it))
 		g.texts = append(g.texts, textOf(it))
 	}
 	for _, s := range b.Stories {
@@ -290,7 +308,7 @@ func joinByKey(groups []*group, it store.Item) *group {
 // It also says how it joined: by words nearly the same, or by the
 // model's answer, store.CoveredWords or store.CoveredModel.
 func joinByWords(ctx context.Context, groups []*group, it store.Item, same func(ctx context.Context, a, b string) (bool, error), asks *int) (*group, string, error) {
-	w := wordsOf(textOf(it))
+	w := itemWords(it)
 	type near struct {
 		g     *group
 		share float64
@@ -400,7 +418,7 @@ func Covers(ctx context.Context, b *store.Brief, recent []store.Brief, same func
 						sent[k] = g.id
 					}
 				}
-				g.words = append(g.words, wordsOf(textOf(it)))
+				g.words = append(g.words, itemWords(it))
 				g.texts = append(g.texts, textOf(it))
 			}
 			told = append(told, g)

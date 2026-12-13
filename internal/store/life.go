@@ -33,9 +33,11 @@ type Moved struct {
 // Store.SourceCounts and Quiet. A source on probation that was in a brief
 // since its probation began is active, and one that was not after
 // ProbationBriefs briefs is retired. An active source in none of the last
-// QuietBriefs briefs goes back on probation. It gives what it moved, for
-// the app's log.
-func (d *Data) Age(now time.Time, counts map[int64]SourceCount, sent []time.Time) []Moved {
+// QuietBriefs briefs goes back on probation, unless quiet says its kind
+// gives nothing most days and is well all the same, like a series of a
+// dashboard's numbers, kept until the user removes it. It gives
+// what it moved, for the app's log.
+func (d *Data) Age(now time.Time, counts map[int64]SourceCount, sent []time.Time, quiet func(SourceKind) bool) []Moved {
 	var out []Moved
 	for _, src := range d.Sources {
 		// The newest item of a suggestion was only for Suggested to show.
@@ -53,6 +55,9 @@ func (d *Data) Age(now time.Time, counts map[int64]SourceCount, sent []time.Time
 				src.State, src.Since, src.Why = Retired, now, fmt.Sprintf("In none of its %d briefs on probation", ProbationBriefs)
 			}
 		case Active:
+			if quiet != nil && quiet(src.Kind) {
+				break
+			}
 			if last.After(since) {
 				since = last
 			}

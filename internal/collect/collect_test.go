@@ -707,3 +707,111 @@ func TestWhatAPanickingReaderHeldGoesBack(t *testing.T) {
 		t.Errorf("the month holds %d, want the whole dollar back", got)
 	}
 }
+
+// A source of a quiet kind that answered with nothing is well, and one of
+// another kind that gave nothing for weeks is Empty, so a series of
+// numbers with nothing to say is never listed under Failing for it.
+func TestAQuietSourceThatAnsweredIsNeverEmpty(t *testing.T) {
+	st, c := open(t)
+	nothing := reader(func(context.Context, sources.Request) (sources.Result, error) {
+		return sources.Result{Cursor: "seen"}, nil
+	})
+	ids := add(t, st, store.KindData, "series")
+	feeds := add(t, st, store.KindFeed, "feed")
+	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{
+		store.KindData: {Reader: nothing, Quiet: true},
+		store.KindFeed: {Reader: nothing},
+	}}
+	c.move(30 * 24 * time.Hour)
+	if _, err := col.Collect(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if state, words, _ := source(st, ids[0]).HealthAt(c.now()); state != store.HealthGood {
+		t.Errorf("the quiet source is %s, %s", state, words)
+	}
+	if state, _, _ := source(st, feeds[0]).HealthAt(c.now()); state != store.HealthEmpty {
+		t.Errorf("the feed is %s, want empty", state)
+	}
+}
+
+// A site that is walked is read with its map and the briefs gone out,
+// and its map as the walk left it is kept, after a walk that failed too,
+// so the next walk goes elsewhere. A read of it keeps at most Most items,
+// the reader's first.
+func TestAWalkKeepsItsMapAndItsStrongestFindings(t *testing.T) {
+	st, _ := open(t)
+	ids := add(t, st, store.KindData, "site")
+	var got []*store.Map
+	fail := false
+	walker := reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+		got = append(got, req.Map)
+		m := store.Map{Mapped: req.Briefs, Places: []store.Place{{Kind: "tvl", Name: "Value locked", Visited: true}}}
+		if fail {
+			m.Places[0].Failed = "down"
+			return sources.Result{Map: &m}, errors.New("down")
+		}
+		var items []store.Item
+		for _, id := range []string{"a", "b", "c", "d"} {
+			items = append(items, store.Item{ID: "data:" + id, Kind: "finding", Title: id, At: start})
+		}
+		return sources.Result{Items: items, Map: &m}, nil
+	})
+	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindData: {Reader: walker, Quiet: true, Walks: true, Most: 3}}}
+	res, err := col.Collect(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0] == nil || got[0].Mapped != -1 {
+		t.Fatalf("the reader was given %v", got)
+	}
+	if res.Found != 3 {
+		t.Errorf("%d items kept, want 3", res.Found)
+	}
+	m, err := st.Map(ids[0])
+	if err != nil || m.Mapped != 0 || len(m.Places) != 1 || !m.Places[0].Visited {
+		t.Errorf("the map kept is %+v, %v", m, err)
+	}
+	fail = true
+	if _, err := col.Collect(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[1].Mapped != 0 {
+		t.Fatalf("the second walk was given %+v", got[1])
+	}
+	if m, _ := st.Map(ids[0]); m.Places[0].Failed != "down" {
+		t.Errorf("the map after a failed walk is %+v", m)
+	}
+}
+
+// A finding an earlier build linked to the site's front page links to
+// the page of what it is about once a walk gives it again, and the
+// finding is not written twice.
+func TestAFindingReadAgainTakesItsNewPage(t *testing.T) {
+	st, _ := open(t)
+	add(t, st, store.KindData, "site")
+	page := "https://ethbeat.org"
+	walker := reader(func(context.Context, sources.Request) (sources.Result, error) {
+		return sources.Result{Items: []store.Item{{ID: "data:a", Kind: "finding", Title: "Starknet", URL: page, At: start}}}, nil
+	})
+	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindData: {Reader: walker, Quiet: true, Walks: true, Most: 3}}}
+	res, err := col.Collect(context.Background(), nil)
+	if err != nil || res.Found != 1 {
+		t.Fatalf("first walk found %d, %v", res.Found, err)
+	}
+	page = "https://ethbeat.org/scaling/projects/starknet"
+	var told Outcome
+	if res, err = col.Collect(context.Background(), func(p Progress) { told = p.Last }); err != nil || res.Found != 0 {
+		t.Fatalf("second walk found %d, %v", res.Found, err)
+	}
+	// What the log says of it: one item given, seen before, none new.
+	if told.Given != 1 || told.Seen != 1 || told.Found != 0 {
+		t.Errorf("the source's outcome is given %d, seen %d, found %d", told.Given, told.Seen, told.Found)
+	}
+	b, err := st.Brief(res.Brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Items) != 1 || b.Items[0].URL != page {
+		t.Errorf("the brief's items are %+v, want one, linking to %s", b.Items, page)
+	}
+}

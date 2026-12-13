@@ -2,7 +2,8 @@
 
 A Mac app that turns the day's Ethereum news into a daily email brief. It
 collects new posts from curated X accounts, forums, GitHub, feeds,
-Farcaster and a few Exa searches, groups them into stories, judges and
+Farcaster and a few Exa searches, and what stands out in the numbers of
+a few dashboards, groups them into stories, judges and
 votes on them with a language model that runs on the Mac, drafts a
 headline and a blurb for each story picked, and publishes the brief
 through Kit, which emails every subscriber and keeps it on its page of

@@ -897,6 +897,17 @@ export interface SourceRow {
   // was not read then.
   by: string;
   newest: { title: string; at: string; url?: string } | null;
+  // The map of a site the app walks, null for any other kind: its
+  // places, how many were visited, the places it could not read and why,
+  // and the parts of the site no reader reads.
+  places: SourcePlaces | null;
+}
+
+export interface SourcePlaces {
+  count: number;
+  seen: number;
+  failed: { name: string; why: string }[];
+  unread: string[];
 }
 
 // Check for Updates in the app menu, which opens the settings where the
@@ -976,6 +987,8 @@ export interface StoryRow {
   find: string;
   // A story Tim added himself: its sources are the links of its note.
   own: boolean;
+  // A story told from a dashboard's numbers, whose mark is blue.
+  data: boolean;
 }
 
 // One story as its pane shows it.

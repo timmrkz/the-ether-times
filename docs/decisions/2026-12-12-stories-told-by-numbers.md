@@ -1,0 +1,484 @@
+# Stories told by numbers
+
+12 December 2026, after the spec's batch 4.
+
+## The problem
+
+The user, 12 December 2026, naming app.rwa.xyz, ethbeat.org,
+growthepie.com and defillama.com: "those types of dashboards and data
+analytics websites" should be sources, with "readers and interpreters
+or scrapers for the data in there", so the brief can tell "data-backed
+stories" when it has room to fill. They are "not necessarily day
+specific, so we can even keep a little backlog of interesting
+data-driven stories for the week and mix it in with the other news", to
+get "more verifiable news into the briefs". The data is judged by
+whether "we even have a story here that needs to be told right now in
+the context of Ethereum as a decentralized network and its own
+historical context". Later that evening: "we don't have to
+differentiate the types of stories because all we do is just news ...
+underneath the plumbing might be a little different because data has to
+be extracted and then maybe judged differently. But as far as the front
+end is concerned, nothing changes."
+
+The spec names DefiLlama as the seventh source, "an optional numbers
+line", and `store.KindData` has stood unused since the first batch.
+
+Read from the code on main at 56a1fb9, and from the APIs, called from a
+cloud session on 12 December 2026:
+
+- A reader gives `store.Item`s through `sources.Reader`, and the
+  collection, `internal/collect`, is their one writer. An item has a
+  URL, a title, a text and links. Nothing on it holds numbers.
+- `collect.Collect` asks every due source from the start of the brief's
+  window and drops every item whose ID it saw in the last 60 days,
+  `collect.Kept`. An item never comes back into a later brief.
+- `stories.group` joins items that point to the same page into one
+  story, and a story's ID is a hash of its first item's page, so a story
+  keeps its ID across briefs.
+- The judge scores each story from 1 to 5 and reads what the last 7
+  briefs that went out ran, `stories.Recent` and `stories.RanIn`, so a
+  story a recent brief ran is not suggested again.
+- The fill, `stories.fill`, takes open stories by votes until the brief
+  holds as many as Settings asks for.
+- `sources.Fetch` reads at most 4 MiB an answer, https only.
+- DefiLlama, `api.llama.fi` and `stablecoins.llama.fi`, answers with no
+  key: Ethereum's TVL daily since 2017 in 124 KB, stablecoins on
+  Ethereum in 1.8 MB, DEX volume and fees.
+- growthepie, `api.growthepie.com`, answers with no key and asks for
+  fewer than 10 calls a minute. One metric of one chain, all of its days,
+  is `/v1/metrics/chains/{chain}/{metric}.json`, about 180 KB, with
+  `all_l2s` among the chains. The export of one metric for every chain
+  is 8 MB, over what a source may answer.
+- ETHBEAT, `api.ethbeat.org`, answers with no key since 27 November
+  2026: `/v1/tvs` and `/v1/activity`, a year in 127 KB and 24 KB, and
+  all of `/v1/tvs` since it began, `range=max`, in about 840 KB.
+- rwa.xyz gives API keys only by hand, from its team. Its pages are
+  drawn by JavaScript.
+
+## Five simulations
+
+### 1. Who may know about whom: a kind like any other
+
+A data source is a source of `store.KindData`, one series each, read by
+one package, `internal/sources/data`, through `sources.Fetch`. The
+reader reads the whole series, finds what stands out in it by rules of
+its own, and gives each finding as an item, with the series it was
+found in on the item, `store.Item.Series`. The collection writes them
+like every item. What a recent brief offered and nobody took is offered
+again by the collection, which writes items.
+
+- Layers: unchanged. A package under `internal/sources/`, a field on
+  `store.Item`, a line in the table of kinds.
+- Names that cross: `data.Reader`, `store.Series`, `Item.Series`, and
+  the carry, a function of the collection. Which items of a brief that
+  went out were used is the brief's to say, `store.Brief.Used`, so the
+  collection reads no rule of the stories above it.
+- Next changes: a new series is a line in the data package. A new rule
+  is a function there, tested on a series made in the test.
+- Cost: one package, a field, a step of the collection.
+
+### 2. What changes together: the numbers judged where stories are judged
+
+What stands out is judgement, so it lives with the judge. The reader
+gives one item a day for each series, the day's value, and
+`internal/stories` finds the records and the rare moves before it
+judges.
+
+- Layers: unchanged.
+- Names that cross: `Item.Series`, a step of `stories`.
+- Next changes: every grouping and every judging knows that some items
+  are numbers and not news.
+- Cost: an item a day for every series whatever it says, 20 series make
+  20 items a brief that nobody would read, grouped and judged for
+  nothing. The rules need the whole history, so each item would carry a
+  year to say one number. And the rules are not the model's: they are
+  plain arithmetic, which `stories`, the one writer of what the model
+  said, should not own.
+
+### 3. Where state lives: the app keeps the history
+
+The app keeps each series in a file of its own in its folder,
+`series/<source>.json`, and adds the new days at every collection. The
+rules read the file.
+
+- Layers: a new home for state, with its writer.
+- Names that cross: a type for the file and its writer.
+- Next changes: a series the user removes leaves a file behind. A day a
+  site revises is wrong in the file for good.
+- Cost: a copy of what every one of these APIs already gives whole in
+  one call. The history would start the day the user added the source.
+  Dropped.
+
+### 4. What runs together: a run of its own for the numbers
+
+A button of its own, Find data stories, reads the series and writes
+what it finds to a backlog, `backlog.json`, which Today shows.
+
+- Layers: a second run in the app, a new home for state.
+- Names that cross: a run, its bindings, a file and its writer.
+- Next changes: the backlog and the briefs hold stories in two places,
+  and every act on Today asks which.
+- Cost: a second button for something Collect already reads. The user
+  asked that Collect start the chain, and that nothing run he did not
+  press, which Collect holds. A data story would be judged apart from
+  the day's news, and so never joined to the news it explains.
+
+### 5. Who decides: the model reads every series and says what is news
+
+No rules in Go. The reader gives one item a collection for each series,
+a short summary of its year, a value a week, and the judge, which
+already decides what is news, says whether a story stands in it.
+
+- Layers: as 1, with no rules package.
+- Names that cross: `Item.Series`, a summary per series.
+- Next changes: a new series is a line, a new kind of story needs no
+  code, only a better question to the model.
+- Cost: every series judged every collection, 8 asks of about 400
+  tokens each a run for nothing most days. A small local model is weak
+  at arithmetic over 53 numbers, so it would see records that are not
+  there, and the brief could say a number nobody can check against the
+  page. The rules would still be needed to tell it what to look at.
+  Dropped, but its point stays: the judge, not Go, decides what is a
+  story, and Go only says what stands out.
+
+## What converges
+
+1, 2 and 5 keep the history the API's, read whole each time, and 3 alone
+copies it. 1 and 3 keep the rules out of the model's package, and 5
+has none. 1, 2, 3 and 5 read the numbers in Collect, with the news,
+which 4 alone moves out, against the user's rule of one chain he
+starts. From 2: the series travels with the item, since the judge
+needs the history the finding is about. From 4: unused data stories
+are offered again, but in the briefs, where every story is, not in a
+file of their own. From 5: the judge decides what is a story, so Go's
+rules only say what stands out, as a pure function apart from the
+fetching, which a table test feeds made-up series.
+
+Dropped: 2's item a day, 3's file of history, 4's run and backlog file,
+5's series judged every collection with no rules.
+
+## The decision
+
+This was the first decision, of eight series chosen by hand. The user
+found it too static the same evening, and the dashboards are now walked,
+see [Later: the dashboards walked](#later-the-dashboards-walked). What
+that changed is said there. What it did not change, the rules, the
+judge's question, the carry and the quiet kind, holds as written here.
+
+```
+internal/stories               judges a data story like any story, reading its series
+        |
+internal/collect               writes the findings as items, and offers again, in the
+        |                      new brief, the data items of the last 7 briefs nobody took
+internal/sources/data          Reader: each series read whole through Fetch, three APIs
+        |                      Notable: the rules, a pure function over a series
+internal/store                 KindData, Item.Series
+```
+
+- A series is a source, `store.KindData`, its address the API's own
+  address of the series, which the reader knows by its host and path and
+  refuses otherwise. Sources lists it by a name the data package gives,
+  and its name opens the dashboard's page of the chart.
+- The reader reads the whole series in one call, never by a cursor,
+  since every one of these APIs gives the whole series or a year of it.
+- A number counted anew each day, a volume, fees, transactions, is read
+  by the week, its sum or its average a day over the last seven days,
+  since a single day of it jumps by half from one day to the next.
+- Four rules find what stands out. The newest day is never read, since
+  a dashboard still revises it, and nothing is said of a series younger
+  than a year:
+  - Milestone: the first time over a round number, 1, 2 or 5 times a
+    power of ten, or back under one it was over for 30 days, held for a
+    second day.
+  - Record: the highest or lowest value ever, the first in 30 days.
+  - Rare move: a 7-day or 30-day change larger than 95 % of the
+    series' own changes of that length in two years, and than 5 %, the
+    first in a week.
+  - Record of a year: the highest or lowest in a year, the first in 30
+    days.
+  A fifth, one name passing another in a ranking, needs a ranking, not
+  a series, and waits for a later change.
+- A finding is an item, of kind finding: its title says it in a line,
+  its text says the numbers and what the history says of them, its URL
+  is the dashboard's page, and its series is a year of the days, one
+  value a day. Its ID is the series, the rule and the day, so the same finding is
+  one item, and one series is one story, since its items share a page.
+- The model never writes a number. It judges and words what Go found.
+- The judge, and only the judge, reads the newest finding of a story
+  with its series, one value a week up to the finding's day, and is
+  asked, in the user's turn of a story with a
+  finding only, whether it is a turn in Ethereum's own history, a first,
+  a record that ends a long trend or a change the day's news explains,
+  or the usual drift, which is a 1. A story without one reads as it did,
+  so `judgeVersion` stays and no story is judged again for this.
+- A finding no brief ran, that the user did not reject and that covers
+  no story that ran, is offered again by the collection in the next
+  brief, in at most 7 briefs, `collect.Carried`, as many as
+  `stories.Recent`, the first one counted.
+  It is grouped and judged again with that day's news. It leaves when a
+  brief runs it, when it is rejected, or after the seventh. The log's
+  line of a collection says how many came back, `carried`.
+- Today, the pane and the email show a data story as any story, with no
+  mark, tab or chart of its own, as the user asked.
+- A series finds nothing most days and is well all the same. Its kind
+  is quiet, `collect.Kind.Quiet`, so a read that worked counts as found
+  for its health and Sources never lists it as Empty. It does not age
+  by its yield either: its rules are made to say something about once
+  a month, so a series in no brief for 40 briefs is well, and stays
+  active until the user pauses or removes it.
+- The starting sources of the data kind are added once, like the
+  spec's free sources, so the first Collect after this change reads
+  them. A source the user removed does not come back.
+- A value dated after the day it is read fails the source, since one
+  would stretch the series to its day and silence it.
+- A finding offered in several briefs is one item on Sources.
+- An older build of the app reads a brief with findings and drops
+  their series when it writes the brief again. A finding without its
+  series is no longer offered again, and the judge reads it without
+  its year. Nothing breaks, and the next finding has its series.
+- rwa.xyz waits for a key. Its site is not scraped.
+
+## What follows
+
+- It costs one package, a field on the item, a step of the collection
+  and a few calls a Collect, at most about 20, all free.
+- It buys stories nobody else's news has, each with a number that can
+  be checked on the page its headline links to.
+- It would be wrong if the rules found something every day: the judge
+  would see a dozen data stories a brief and the user would reject them
+  by hand. The decision log shows it, as the share of data stories
+  rejected.
+
+## Later: the dashboards walked
+
+12 December 2026, the same evening, before the first decision was
+merged.
+
+### The problem
+
+The user, on the eight series: "they have a lot of different stories to
+tell. But now the pull request just selected 8 specific queries in a
+way, and that is actually just one story each. And all it changes is
+maybe the number associated to it ... Why is it so static and limited
+now?" Then: "let's make it so that every day another aspect of the
+network can be discovered. And we are not limited to just like a
+specific API endpoint ... we want to build something that kind of grows
+and learns." And on a draft that read the top lists of each site every
+day: "there are potentially dozens or hundreds of shards on a website
+... If it were a forest, then we would just go into some parts of the
+forest today, and then the next day we would go into a different part of
+the forest ... if the readers and scrapers can't see that or find them,
+then I need that feedback too ... if we are just focusing on some top
+list and we go for the, in quotes, like strongest contenders, then we
+are probably just focusing on the same thing every day ... we don't,
+again, have to do everything at once ... And it can be randomized." He
+chose "Build it as the doc says" on the design doc's card.
+
+Read from the APIs, from a cloud session on 12 December 2026:
+
+- Each site has an index of its own parts. DefiLlama's fees and volume
+  overviews of Ethereum, 1.6 MB and 0.4 MB, list every protocol with its
+  slug, its category and its totals over 7 and 30 days and the spans
+  before them. One protocol's history is `/summary/fees/{slug}`, about
+  50 KB. Its list of every protocol, 9.9 MB, is over what a source may
+  answer.
+- growthepie's `master.json`, 156 KB, names every chain it follows, each
+  fundamental with the chains that show it and its page, and its metrics
+  of data availability and of apps.
+- ETHBEAT's `/v1/projects`, 376 KB, lists every layer 2 and 3 with what
+  it secures now and its change in 7 days. One project's history is
+  `/v1/tvs/{id}` and `/v1/activity/{id}`. Its `/openapi` lists every
+  part of its API with a summary.
+- ethbeat.org and www.growthepie.com cannot be reached from a cloud
+  session, so no page of ETHBEAT's could be checked.
+
+### Five simulations
+
+#### 1. A map and a walk
+
+A source is a site. The reader keeps a map of the site's places, one
+chart or one list each, read from the site's own index, and each
+collection visits a few of them, one by pure chance and the rest drawn
+from those not visited lately. What it cannot read, it says on the map.
+
+- Layers: unchanged. A new home for state, the map, with the
+  collection as its one writer. The collection names no kind: the
+  table of kinds gives a kind's starting sources and which addresses
+  its reader knows, `Kind.Starting` and `Kind.Knows`.
+- Names that cross: `store.Map`, `sources.Request.Map` and `Result.Map`,
+  `Item.Place`, and `store.PlaceCount`, which the store counts from its
+  index of the briefs, where it already counts what ran per source.
+- Next changes: a new kind of place is a line in the data package, a
+  new site a table of kinds and an index parser.
+- Cost: a file per site, and a remap every 20 briefs.
+
+#### 1b. A walk with no map
+
+Draw the places by chance from the index read at every Collect, and say
+a place that failed in the source's health, with no file of its own.
+
+- Layers: unchanged, no new state.
+- Names that cross: none new.
+- Next changes: none.
+- Cost: the index read every Collect, about 2.0 MB for DefiLlama, 0.4 MB
+  for ETHBEAT and 0.16 MB for growthepie, and no memory of what was
+  visited, so chance alone decides and a place is seen again before the
+  whole site was. What failed is one line of health, not a list. Dropped
+  for the map, whose file is a small price for covering the site.
+
+#### 2. Every place a source
+
+Every chart becomes a source of its own, added by the index, and the
+collection's own due rule spreads them over the days.
+
+- Layers: unchanged.
+- Names that cross: none new.
+- Next changes: Sources lists 1,000 rows of numbers, and every rule of a
+  source's life, probation, Empty and Costly, has to learn to leave
+  them alone.
+- Cost: Sources would stop being a page the user can read. Dropped.
+
+#### 3. The top lists every day
+
+Read each site's ranked lists every collection and report what moved
+among the leaders.
+
+- Layers: unchanged, no state.
+- Names that cross: a board type.
+- Next changes: none.
+- Cost: the same leaders every day, megabytes read each time, and the
+  parts of a site with no list never seen. It is what the user
+  rejected. Its rules over a list stay, as one kind of place among the
+  others.
+
+#### 4. The model picks
+
+The model reads the site's index and says which places to visit today.
+
+- Layers: the collection waits on the model before it reads.
+- Names that cross: a model job in `internal/collect`.
+- Next changes: a prompt for every site.
+- Cost: a model run before Collect can start, and no model in the
+  tests. The variety the user asked for is what chance gives for free.
+  Dropped.
+
+#### 5. Crawl the pages
+
+Read the sites' pages and follow their links to find the sections.
+
+- Layers: a crawler under `internal/sources`.
+- Names that cross: a page parser per site.
+- Next changes: every redesign of a site breaks it.
+- Cost: pages drawn by JavaScript show nothing to a plain read, and the
+  APIs already list the parts. Dropped.
+
+### What converges
+
+1 and 2 both walk the whole site over the days, and 1 does it without
+1,000 sources. From 3: a list is a place like a chart, read by the
+leaders' rules. From 4: the walk learns, from what the user kept, not
+from the model. From 5: the map comes from the site's own index, the
+API's, never from its pages.
+
+### The decision
+
+```
+internal/collect               reads and writes each site's map, keeps the 3 strongest
+        |                      findings of a walk, asks the store what ran in 20 briefs
+internal/sources/data          a site: kinds of place, fixed places, an index
+        |                      Read: remap every 20 briefs, walk 4 places, visit each
+internal/store                 maps/<source id>.json: Map, Place. PlaceCounts from its
+                               index of the briefs
+```
+
+- A source of the kind `data` is a site, DefiLlama, growthepie or
+  ETHBEAT, its address the site's own front page. The eight series of
+  the first decision are removed when the app opens, and the three
+  sites added while the app has none of them in any state.
+- A place is one chart or list: a kind of place, which says how it is
+  read, and a subject, a protocol's slug, a chain or a project, which
+  the reader checks against a pattern before it builds an address from
+  it, so no answer leads it to another host or path.
+- The map is read from the site's index when there is none and every 20
+  briefs, `remap`. DefiLlama's from its fees and volume overviews: the
+  fees and volume of every protocol on Ethereum with a number in 30
+  days, and the list of each category with at least 5 protocols, about
+  660 places. growthepie's from `master.json`: each fundamental the
+  reader reads on each chain that shows it, about 210. ETHBEAT's from
+  its projects: the value secured and the activity of each layer 2 and
+  3, and the lists of layer 2s and layer 3s, about 170.
+- A walk visits 4 places, `walkSize`. The first is drawn by pure
+  chance. The other three are drawn from the places never visited,
+  three times as likely, and those not visited in the last 20 briefs,
+  the likelier the longer ago, never two about one subject. When every
+  place left was visited within 20 briefs, the one visited longest ago
+  goes.
+- The walk learns: each of those three draws is weighted by a lot of
+  its kind of place, a draw from Beta(ran + 1, missed + 1) times two,
+  counted over the findings of that kind the last 20 briefs offered and
+  ran. A kind whose findings ran is drawn more, one whose never ran
+  less, and every kind is still drawn.
+- A chart is read by the four rules above, a list by the leaders'
+  rules: a new leader, a newcomer to the top 10, a climb of 3 places or
+  more, a share of the top 20 that moved by 5 points, and a week far
+  apart from the rest of the top. A list of ETHBEAT's compares with a
+  week before, the others with a month.
+- A walk keeps at most its 3 strongest findings, `collect.Kind.Most`.
+  A finding is about at least $100,000 a week, $1 million or 1,000 of a
+  count, and a row of a list the same, so a protocol that earned $40 is
+  no leader. A day or a total of fees below zero counts as none. 11th
+  to 10th is no newcomer.
+- Findings join a story only with the findings of their own place,
+  `Item.Place`, never by their page, which many places share, nor by
+  their words, which differ only in names and numbers. The judge asks
+  its question of history of every story with a finding, from a chart
+  or from a list.
+- A place that cannot be read says why on the map, and the source fails
+  only when every place of its walk failed. A place the site says is not
+  there, a 404, leaves the map. An index that cannot be read leaves the
+  map as it was, says why on it, and fails the source only when there is
+  no map yet. ETHBEAT's list of its API only names what no reader reads,
+  and never fails a map. A place of a kind another build wrote is left
+  out. The map is kept after a failed walk too.
+- A map names what the site has that no reader reads: growthepie's
+  fundamentals it leaves out, its data availability and app metrics,
+  the parts of ETHBEAT's API, by their summaries, and DefiLlama's
+  sections, from a list in the code, since it has no index of them.
+  Sources shows a site's map under Places on its row, which stays in
+  sight while a place or the index could not be read.
+- A finding about one protocol, layer 2 or row links to the site's own
+  page of it, DefiLlama's `/protocol/<slug>`, ETHBEAT's
+  `/scaling/projects/<id>`, which the user found leads to its layer 2's
+  page. A finding read again takes the page its reader gives now.
+- A walk that finds nothing new, nothing standing out or only findings
+  the collection already has, brings the largest move of a week it saw:
+  the move of a chart over its last 7 days, to its last day but one,
+  and among a list's top 20 the row whose week moved most, `RuleWeek`.
+  A move under 1 % is none, and a move is held to the same floors. The
+  judge is told such a number need not stand out and judges it as news
+  or not. The user chose it on 13 December 2026, since walks that found
+  nothing gave about 6 collections in 10 with no data story at all.
+- The log says, for each place a walk visited, its name and what it
+  gave, or why it could not be read, and for every source how many
+  items it gave and how many of them the app had already, so a
+  collection that brought nothing new can be told apart from one that
+  read nothing.
+
+### What follows
+
+- It reads at most 4 places a site a collection, most under 0.5 MB, the
+  largest 1.8 MB, the stablecoins on Ethereum, each address once a walk,
+  and the index every 20 briefs, at most 2 MB a site.
+- Each day looks at another part of each site, and the parts no reader
+  reads are in sight, for the next change to read.
+- What the walk learns is counted from the store's index of the briefs,
+  which it keeps in memory, not from the briefs read again.
+- Each site brings at least one item a collection while any place it
+  visited moved 1 % in a week, so every collection has a number or
+  three for the judge.
+- A walk keeps up to 3 findings, so a collection up to 9, and each one
+  no brief ran is offered again for 7 briefs. If that fills the judge
+  with data stories, the floor and the rules are where to look.
+- It would be wrong if a kind of place the user never keeps were still
+  drawn as often after 20 briefs. The lots show it, in the counts of
+  the briefs.

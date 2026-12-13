@@ -244,7 +244,7 @@ func main() {
 	// The app starts knowing how the last collection ended, and collects
 	// only when Collect is pressed, see collecting.atStart. The first
 	// time it reads the sources the spec names, see collect.Starting.
-	if err := collect.AddStarting(st.data, st.data.Now()); err != nil {
+	if err := collect.AddStarting(st.data, svc.kinds, st.data.Now()); err != nil {
 		theLog.line(zerolog.ErrorLevel, "collect").Err(err).Msg("the starting sources could not be added")
 	}
 	svc.collecting.atStart(st.data)

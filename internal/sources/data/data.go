@@ -1,0 +1,626 @@
+// Package data reads the dashboards that measure Ethereum, DefiLlama,
+// growthepie and ETHBEAT, each through its free public API, and gives
+// what stands out in them as items, findings. A site is a source of its
+// own, store.KindData, and a forest of places: one chart or one list on
+// one of its pages. The reader keeps a map of a site's places, read from
+// the site's own index, and each collection walks into a few of them,
+// partly by chance, so every day looks at another part of the site. See
+// the decision record 2026-12-12-stories-told-by-numbers.md.
+//
+// The reader asks only the hosts it knows, at addresses it builds from
+// what it knows of each kind of place, so a source or an answer can never
+// point it at a host of somebody else's choosing. The rules, Notable and
+// Leaders, are plain arithmetic, and the model never writes a number.
+package data
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"math/rand/v2"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+
+	"ethertimes/internal/sources"
+	"ethertimes/internal/store"
+)
+
+// A series is a chart the reader reads: the address it is read from, the
+// name a finding gives it, the page of the chart, its unit, and the
+// parser of its API's answer.
+type series struct {
+	Address string
+	Name    string
+	Page    string
+	Unit    string
+	// Flow is how a number counted anew each day becomes a series, Sum or
+	// Mean of the week, see Week, empty for a level like a TVL.
+	Flow  string
+	parse func(doc []byte) ([]point, error)
+}
+
+// The units of a series.
+const (
+	USD   = "usd"
+	Count = "count"
+)
+
+// A kind of place is how a place of it is read: the address of its
+// numbers and its page for what the place is about, its subject, and
+// either a chart, read by its parser into a series, or a list, read into
+// boards, of which it takes the one its board key names.
+type kind struct {
+	address func(subject string) string
+	page    func(subject string) string
+	// name is how a finding names a place of this kind about name.
+	name func(name string) string
+	// A chart.
+	unit  string
+	flow  string
+	parse func(doc []byte) ([]point, error)
+	// A list.
+	boards func(doc []byte) ([]board, error)
+	board  func(subject string) string
+}
+
+// chart says the kind is a chart.
+func (k kind) chart() bool { return k.parse != nil }
+
+// An index is a call that lists places of a site, and the parser that
+// reads them from its answer.
+type index struct {
+	address string
+	read    func(doc []byte) (listed, error)
+	// extra says the index only names what no reader reads, so a map is
+	// made without it when it cannot be read.
+	extra bool
+}
+
+// listed is what an index names: the places the reader can visit, and
+// the parts of the site no kind of place reads, by their names, for the
+// user to see what the reader cannot.
+type listed struct {
+	places []store.Place
+	unread []string
+}
+
+// unreadMost is the most parts of a site a map names as unread.
+const unreadMost = 40
+
+// A site is a dashboard: its own address and name, which Sources shows,
+// its kinds of place, the places every map of it holds, and the calls of
+// its index, read again every remap briefs. unread are parts of the site
+// no reader reads that its index does not name.
+type site struct {
+	Address string
+	Name    string
+	kinds   map[string]kind
+	fixed   []store.Place
+	index   []index
+	unread  []string
+}
+
+// The walk: how many places a collection visits on a site, and how many
+// briefs a place visited waits before it is drawn by more than chance.
+// The map is read again from the site's index every remap briefs.
+const (
+	walkSize = 4
+	rest     = 20
+	remap    = 20
+)
+
+// sites is every site the reader knows, by its address.
+var sites = []site{llama, growthepie, ethbeat}
+
+// Starting is every site the reader knows, as sources, which the app
+// adds once, see collect.AddStarting.
+func Starting() []store.Source {
+	out := make([]store.Source, 0, len(sites))
+	for _, s := range sites {
+		out = append(out, store.Source{Kind: store.KindData, Address: s.Address})
+	}
+	return out
+}
+
+// Known says the reader knows the site at address.
+func Known(address string) bool {
+	_, ok := find(address)
+	return ok
+}
+
+func find(address string) (site, bool) {
+	i := slices.IndexFunc(sites, func(s site) bool { return s.Address == address })
+	if i < 0 {
+		return site{}, false
+	}
+	return sites[i], true
+}
+
+// Title is how Sources names a site, its address for one it does not
+// know.
+func Title(address string) string {
+	if s, ok := find(address); ok {
+		return s.Name
+	}
+	return address
+}
+
+// PlaceName is how a finding names the place p of the site at address,
+// the place's own name for a list.
+func PlaceName(address string, p store.Place) string {
+	st, ok := find(address)
+	if !ok {
+		return p.Name
+	}
+	if k, ok := st.kinds[p.Kind]; ok && k.name != nil {
+		return k.name(p.Name)
+	}
+	return p.Name
+}
+
+// Page is the site's front page, "" for one it does not know.
+func Page(address string) string {
+	if s, ok := find(address); ok {
+		return s.Address
+	}
+	return ""
+}
+
+// lag is the days a dashboard's series runs behind: its newest day is
+// still revised and left out, and some publish a day only the day after.
+// A finding about a day the brief before already had is one item, and the
+// collection drops it as seen.
+const lag = 3
+
+// ahead is how far past the moment it is read a series may be dated: a
+// dashboard dates a day at its start in its own time, which may already
+// be the next day in UTC.
+const ahead = 24 * time.Hour
+
+// Reader walks a site and gives what stands out in the places it visits.
+type Reader struct {
+	Client *http.Client
+	// Now is the time the site is read at, time.Now when nil. A value
+	// dated after its day is a broken answer, see ahead.
+	Now func() time.Time
+	// Rand draws the places of a walk, a new random one each read when
+	// nil.
+	Rand *rand.Rand
+}
+
+func (r Reader) now() time.Time {
+	if r.Now != nil {
+		return r.Now()
+	}
+	return time.Now()
+}
+
+func (r Reader) rand() *rand.Rand {
+	if r.Rand != nil {
+		return r.Rand
+	}
+	return rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+}
+
+// Read walks req's site: it reads the site's map again from its index
+// when it is new or remap briefs old, visits a few of its places, and
+// gives what stands out in them, the strongest first, with the map, each
+// place visited marked. A place that cannot be read says why on the map,
+// one the site says is not there leaves the map, and the source fails
+// only when no place could be read. An index that cannot be read leaves
+// the map as it was, and says why on it, and fails the source only when
+// there is no map to walk.
+func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
+	st, ok := find(req.Source.Address)
+	if !ok {
+		return sources.Result{}, fmt.Errorf("%q is no site the app knows", req.Source.Address)
+	}
+	m := store.Map{Mapped: -1}
+	if req.Map != nil {
+		m = *req.Map
+	}
+	// A place of a kind this build does not know, from a map another
+	// build wrote, is left out, and the next remap reads it again.
+	m.Places = slices.DeleteFunc(slices.Clone(m.Places), func(p store.Place) bool {
+		_, ok := st.kinds[p.Kind]
+		return !ok
+	})
+	if m.Mapped < 0 || req.Briefs-m.Mapped >= remap {
+		if err := st.remap(ctx, r.Client, &m, req.Briefs); err != nil {
+			if ctx.Err() != nil || len(m.Places) == 0 {
+				return sources.Result{}, err
+			}
+			m.Unmapped = short(err.Error())
+		}
+	}
+	now := r.now()
+	from := req.Since.UTC().Truncate(24*time.Hour).AddDate(0, 0, -lag)
+	var all []found
+	var failed []error
+	gone := map[int]bool{}
+	// A walk asks each address once, though two places read the same
+	// answer, like DefiLlama's fees and its lists of them.
+	answers := map[string][]byte{}
+	fetch := func(address string) ([]byte, error) {
+		if body, ok := answers[address]; ok {
+			return body, nil
+		}
+		ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: address})
+		if err != nil {
+			return nil, err
+		}
+		answers[address] = ans.Body
+		return ans.Body, nil
+	}
+	picks := walk(m.Places, req.Briefs, req.Ran, r.rand())
+	visits := make([]sources.Visit, 0, len(picks))
+	// The largest move of the last week of each place visited, of which
+	// the largest not brought before is brought when nothing new stands
+	// out.
+	var moves []placed
+	for _, i := range picks {
+		p := &m.Places[i]
+		got, mv, err := st.visit(fetch, *p, from, now)
+		p.Seen, p.Visited, p.Failed = req.Briefs, true, ""
+		v := sources.Visit{Place: p.Key(), Name: p.Name}
+		switch {
+		case err == nil:
+		case ctx.Err() != nil:
+			return sources.Result{}, ctx.Err()
+		case errors.Is(err, sources.ErrMissing):
+			// The site says the place is not there, like a project
+			// ETHBEAT lists but serves no activity of: no place to read,
+			// and no failure to show.
+			gone[i] = true
+			v.Gone = true
+			visits = append(visits, v)
+			continue
+		default:
+			p.Failed = short(err.Error())
+			failed = append(failed, err)
+			v.Failed = p.Failed
+			visits = append(visits, v)
+			continue
+		}
+		v.Findings = len(got)
+		visits = append(visits, v)
+		if mv != nil {
+			moves = append(moves, placed{mover: *mv, place: p.Key(), visit: len(visits) - 1})
+		}
+		for _, f := range got {
+			f.item.Place = p.Key()
+			if f.about != "" {
+				f.item.Place += "/" + f.about
+			}
+			all = append(all, f)
+		}
+	}
+	if len(gone) > 0 {
+		kept := m.Places[:0:0]
+		for i, p := range m.Places {
+			if !gone[i] {
+				kept = append(kept, p)
+			}
+		}
+		m.Places = kept
+	}
+	if len(failed) > 0 && len(failed) == len(picks)-len(gone) {
+		return sources.Result{Map: &m, Walk: visits}, errors.Join(failed...)
+	}
+	// What stands out and was brought before is dropped by the
+	// collection, so a walk whose findings are all known brings a move.
+	known := func(f found) bool { return req.Seen != nil && req.Seen(f.item.ID) }
+	if !slices.ContainsFunc(all, func(f found) bool { return !known(f) }) {
+		slices.SortStableFunc(moves, func(a, b placed) int { return cmp.Compare(b.move, a.move) })
+		for _, mv := range moves {
+			f := mv.bring()
+			if known(f) {
+				continue
+			}
+			f.item.Place = mv.place
+			if f.about != "" {
+				f.item.Place += "/" + f.about
+			}
+			all = append(all, f)
+			visits[mv.visit].Findings++
+			break
+		}
+	}
+	slices.SortStableFunc(all, func(a, b found) int { return cmp.Compare(b.weight, a.weight) })
+	res := sources.Result{Map: &m, Walk: visits}
+	for _, f := range all {
+		res.Items = append(res.Items, f.item)
+	}
+	return res, nil
+}
+
+// failedMost is the most letters of why a place or an index could not
+// be read: an answer's own words can be in it, and an answer can be
+// megabytes.
+const failedMost = 200
+
+// short is why something could not be read, as one line of at most
+// failedMost letters.
+func short(why string) string {
+	why = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		if unicode.IsPrint(r) {
+			return r
+		}
+		return ' '
+	}, why)), " ")
+	if r := []rune(why); len(r) > failedMost {
+		return string(r[:failedMost-1]) + "…"
+	}
+	return why
+}
+
+// remap reads the site's map again from its index: its fixed places and
+// those the index names, each place already on the map keeping when it
+// was visited, and what the index names that no reader reads. An index
+// that cannot be read, but for an extra one, leaves the map as it was
+// and says why. An extra one that cannot be read leaves what it named
+// as it was.
+func (st site) remap(ctx context.Context, client *http.Client, m *store.Map, briefs int) error {
+	known := map[string]store.Place{}
+	for _, p := range m.Places {
+		known[p.Key()] = p
+	}
+	var places []store.Place
+	seen := map[string]bool{}
+	keep := func(p store.Place) {
+		if _, ok := st.kinds[p.Kind]; !ok || seen[p.Key()] {
+			return
+		}
+		seen[p.Key()] = true
+		if old, ok := known[p.Key()]; ok {
+			p.Seen, p.Visited, p.Failed = old.Seen, old.Visited, old.Failed
+		}
+		places = append(places, p)
+	}
+	for _, p := range st.fixed {
+		keep(p)
+	}
+	unread := slices.Clone(st.unread)
+	extraFailed := false
+	for _, ix := range st.index {
+		got, err := ix.fetch(ctx, client)
+		if err != nil {
+			if ix.extra {
+				extraFailed = true
+				continue
+			}
+			return fmt.Errorf("the map of %s could not be read: %w", st.Name, err)
+		}
+		for _, p := range got.places {
+			p.Name = cleanName(p.Name)
+			if p.Name != "" {
+				keep(p)
+			}
+		}
+		unread = append(unread, got.unread...)
+	}
+	if extraFailed {
+		unread = m.Unread
+	}
+	var named []string
+	for _, u := range unread {
+		if u = cleanName(u); u != "" && !slices.Contains(named, u) && len(named) < unreadMost {
+			named = append(named, u)
+		}
+	}
+	m.Places, m.Unread, m.Mapped, m.Unmapped = places, named, briefs, ""
+	return nil
+}
+
+// fetch asks the index and reads what it names.
+func (ix index) fetch(ctx context.Context, client *http.Client) (listed, error) {
+	ans, err := sources.Fetch(ctx, client, sources.Call{Address: ix.address})
+	if err != nil {
+		return listed{}, err
+	}
+	return ix.read(ans.Body)
+}
+
+// visit reads the place p and gives what stands out in it: in a chart
+// the newest finding from the day from on, among a list's leaders what
+// stands out on the day of now. It asks for answers through fetch.
+func (st site) visit(fetch func(address string) ([]byte, error), p store.Place, from, now time.Time) ([]found, *mover, error) {
+	k := st.kinds[p.Kind]
+	body, err := fetch(k.address(p.Subject))
+	if err != nil {
+		return nil, nil, err
+	}
+	if !k.chart() {
+		boards, err := k.boards(body)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%s answered with no list the app can read: %w", p.Name, err)
+		}
+		key := k.board(p.Subject)
+		for _, b := range boards {
+			if b.Key == key {
+				day := now.UTC().Truncate(24 * time.Hour)
+				return b.Leaders(st.Address, day), b.Mover(st.Address, day), nil
+			}
+		}
+		return nil, nil, fmt.Errorf("%s is no longer on %s", p.Name, st.Name)
+	}
+	s := series{Address: k.address(p.Subject), Name: k.name(p.Name), Page: k.page(p.Subject), Unit: k.unit, Flow: k.flow, parse: k.parse}
+	points, err := s.parse(body)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s answered with no series the app can read: %w", s.Name, err)
+	}
+	// One value dated in the future would stretch the series to its day,
+	// copies of the last value up to it, and nothing would ever stand
+	// out again. The place says so instead.
+	latest := now.Add(ahead)
+	for _, pt := range points {
+		if pt.At.After(latest) {
+			return nil, nil, fmt.Errorf("%s answered with a value dated %s, after today", s.Name, pt.At.Format("2 January 2006"))
+		}
+	}
+	whole := s.series(points)
+	// The move of its last week, which the walk brings when nothing it
+	// visited stands out, see RuleWeek.
+	var mv *mover
+	if f, ok := weekMove(whole); ok && f.Series.Values[f.At] >= least(k.unit, k.flow) {
+		mv = &mover{move: math.Abs(f.Change), bring: func() found {
+			return found{item: f.Item(s), weight: ruleWeight[RuleWeek]}
+		}}
+	}
+	f, ok := Notable(whole, from)
+	if !ok || f.Series.Values[f.At] < least(k.unit, k.flow) {
+		return nil, mv, nil
+	}
+	return []found{{item: f.Item(s), weight: ruleWeight[f.Rule]}}, mv, nil
+}
+
+// A mover is the largest move of a place's last week, a share, and how
+// to make it a finding, which is only done for the one a walk brings.
+type mover struct {
+	move  float64
+	bring func() found
+}
+
+// placed is a mover, the place it was seen at, and its visit's index.
+type placed struct {
+	mover
+	place string
+	visit int
+}
+
+// least is the smallest number a finding in a chart may be about, by its
+// unit and flow: a week's fees of $300 at a record is no news on a
+// network the size of Ethereum.
+func least(unit, flow string) float64 {
+	switch {
+	case unit == USD && flow != "":
+		return 100_000
+	case unit == USD:
+		return 1_000_000
+	}
+	return 1_000
+}
+
+// ruleWeight is how strongly a finding in a chart stands out, beside the
+// leaders' rules, see board.rule.
+var ruleWeight = map[string]float64{RuleMilestone: 3, RuleRecord: 3.5, RuleMove: 2.5, RuleYear: 2, RuleWeek: 1}
+
+// walk draws the places a collection visits, by their index in places,
+// briefs having gone out: one by pure chance, then the rest from the
+// places not visited in the last rest briefs, those never visited three
+// times as likely and the others the likelier the longer ago, never two
+// about the same subject, and each the likelier the more of the findings
+// of its kind of place ran, by its lot from ran. Where every place left
+// was visited within rest briefs, the one visited longest ago goes. A map
+// of walkSize places or fewer is walked whole.
+func walk(places []store.Place, briefs int, ran map[string]store.PlaceCount, rnd *rand.Rand) []int {
+	if len(places) <= walkSize {
+		out := make([]int, len(places))
+		for i := range out {
+			out[i] = i
+		}
+		return out
+	}
+	picked := []int{rnd.IntN(len(places))}
+	about := func(i int) string { return places[i].Subject }
+	taken := func(i int) bool {
+		for _, j := range picked {
+			if i == j || about(i) != "" && about(i) == about(j) {
+				return true
+			}
+		}
+		return false
+	}
+	for len(picked) < walkSize {
+		// Each kind of place draws its lot once a draw.
+		lots := map[string]float64{}
+		weights := make([]float64, len(places))
+		sum := 0.0
+		for i, p := range places {
+			switch {
+			case taken(i):
+			case !p.Visited:
+				weights[i] = 3
+			case briefs-p.Seen >= rest:
+				weights[i] = float64(min(briefs-p.Seen, 3*rest)) / rest
+			}
+			if weights[i] > 0 {
+				l, ok := lots[p.Kind]
+				if !ok {
+					l = lot(ran[p.Kind], rnd)
+					lots[p.Kind] = l
+				}
+				weights[i] *= l
+			}
+			sum += weights[i]
+		}
+		if sum == 0 {
+			// Every place left was visited within rest briefs, on a map
+			// smaller than the walks of rest briefs: the one visited
+			// longest ago goes.
+			oldest := -1
+			for i, p := range places {
+				if !taken(i) && (oldest < 0 || p.Seen < places[oldest].Seen) {
+					oldest = i
+				}
+			}
+			if oldest < 0 {
+				break
+			}
+			picked = append(picked, oldest)
+			continue
+		}
+		x, pick := rnd.Float64()*sum, -1
+		for i, w := range weights {
+			if w > 0 {
+				pick = i
+				if x -= w; x < 0 {
+					break
+				}
+			}
+		}
+		picked = append(picked, pick)
+	}
+	return picked
+}
+
+// series is points as the series the rules read: one value a day, and a
+// flow as its week.
+func (s series) series(points []point) store.Series {
+	daily := Daily(points, s.Unit)
+	if s.Flow != "" {
+		return Week(daily, s.Flow)
+	}
+	return daily
+}
+
+// lot is how strongly a kind of place is drawn, by how its findings
+// fared, t: a draw from what the share of them that ran may be, given how
+// many ran of how many were offered, Beta(ran+1, offered-ran+1), times
+// two, so a kind with no findings yet draws 1 on the average. A kind
+// whose findings ran is drawn more, one whose findings never ran less,
+// and both are still drawn by chance, so the walk keeps learning.
+func lot(t store.PlaceCount, rnd *rand.Rand) float64 {
+	ran := min(max(t.Ran, 0), mostTallied)
+	missed := min(max(t.Offered-t.Ran, 0), mostTallied)
+	x, y := gamma(ran+1, rnd), gamma(missed+1, rnd)
+	return 2 * x / (x + y)
+}
+
+// mostTallied is the most findings of a kind a lot counts, ran or missed.
+const mostTallied = 200
+
+// gamma is a draw of Gamma(k, 1) for a whole k: the sum of k exponential
+// draws.
+func gamma(k int, rnd *rand.Rand) float64 {
+	sum := 0.0
+	for range k {
+		sum += rnd.ExpFloat64()
+	}
+	return sum
+}
