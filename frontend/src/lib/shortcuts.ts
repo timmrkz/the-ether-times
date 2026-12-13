@@ -37,8 +37,6 @@ export type Shortcut = {
   area: Area;
   // What Settings calls it, on its tile.
   name: string;
-  // What it does, in the tile's tooltip.
-  does: string;
   // The key it came with.
   key: string;
   // The keys every Mac gives it too, which never change, shown beside it.
@@ -46,41 +44,41 @@ export type Shortcut = {
 };
 
 export const SHORTCUTS: Shortcut[] = [
-  { act: "next", area: "News list", name: "Next story", does: "Opens the story below the one open", key: "j" },
-  { act: "previous", area: "News list", name: "Previous story", does: "Opens the story above the one open", key: "k" },
-  { act: "dayBefore", area: "News list", name: "Previous day", does: "The brief before this one, as the arrow left of the date", key: "h" },
-  { act: "dayAfter", area: "News list", name: "Next day", does: "The brief after this one, as the arrow right of the date", key: "l" },
-  { act: "newest", area: "News list", name: "Today", does: "Today's brief, the newest, as Today in the sidebar", key: "t" },
-  { act: "search", area: "News list", name: "Search", does: "Puts the keyboard in the search over the list", key: "/", also: ["⌘ F"] },
-  { act: "preview", area: "News list", name: "Preview the email", does: "The brief as it goes out, and back to the list", key: "p" },
-  { act: "add", area: "News list", name: "New story", does: "A story of your own, in the list shown", key: "c", also: ["⌘ N"] },
-  { act: "done", area: "Details page", name: "Done", does: "Into the brief by your hand, or Done taken back", key: "space" },
-  { act: "takeIn", area: "Details page", name: "Into the brief", does: "Takes the story in, not done yet", key: "a" },
-  { act: "reject", area: "Details page", name: "Reject", does: "To the top of Rejected", key: "x" },
-  { act: "draft", area: "Details page", name: "Draft", does: "New drafts, doing what the note says", key: "r" },
-  { act: "variant", area: "Details page", name: "Next draft", does: "Puts the next draft in the brief", key: "v" },
-  { act: "edit", area: "Details page", name: "Edit the draft", does: "Puts the keyboard in the words of the draft in the brief", key: "e" },
-  { act: "note", area: "Details page", name: "Note", does: "Puts the keyboard in the note", key: "n" },
-  { act: "dictate", area: "Details page", name: "Dictate into the note", does: "Held down while you speak", key: "m" },
-  { act: "up", area: "Details page", name: "Move story up", does: "One place higher in the brief. K with Shift held, as K goes up the list", key: "shift+k" },
-  { act: "down", area: "Details page", name: "Move story down", does: "One place lower in the brief. J with Shift held, as J goes down the list", key: "shift+j" },
-  { act: "undo", area: "History", name: "Undo", does: "The last act on Today", key: "z", also: ["⌘ Z"] },
-  { act: "redo", area: "History", name: "Redo", does: "What Undo took back", key: "shift+z", also: ["⌘ Y"] },
+  { act: "next", area: "News list", name: "Next story", key: "j" },
+  { act: "previous", area: "News list", name: "Previous story", key: "k" },
+  { act: "dayBefore", area: "News list", name: "Previous day", key: "h" },
+  { act: "dayAfter", area: "News list", name: "Next day", key: "l" },
+  { act: "newest", area: "News list", name: "Today", key: "t" },
+  { act: "search", area: "News list", name: "Search", key: "/", also: ["⌘ F"] },
+  { act: "preview", area: "News list", name: "Preview the email", key: "p" },
+  { act: "add", area: "News list", name: "New story", key: "c", also: ["⌘ N"] },
+  { act: "done", area: "Details page", name: "Done", key: "space" },
+  { act: "takeIn", area: "Details page", name: "Into the brief", key: "a" },
+  { act: "reject", area: "Details page", name: "Reject", key: "x" },
+  { act: "draft", area: "Details page", name: "Draft", key: "r" },
+  { act: "variant", area: "Details page", name: "Next draft", key: "v" },
+  { act: "edit", area: "Details page", name: "Edit the draft", key: "e" },
+  { act: "note", area: "Details page", name: "Note", key: "n" },
+  { act: "dictate", area: "Details page", name: "Dictate into the note", key: "m" },
+  { act: "up", area: "Details page", name: "Move story up", key: "shift+k" },
+  { act: "down", area: "Details page", name: "Move story down", key: "shift+j" },
+  { act: "undo", area: "History", name: "Undo", key: "z", also: ["⌘ Z"] },
+  { act: "redo", area: "History", name: "Redo", key: "shift+z", also: ["⌘ Y"] },
 ];
 
 export const AREAS: Area[] = ["News list", "Details page", "History"];
 
 // The keys every Mac uses the same way, in Settings beside the shortcuts.
 // They never change, so a person who knows a Mac finds them where they are.
-export const FIXED: { name: string; does: string; keys: string[] }[] = [
-  { name: "Leave a field", does: "What is typed stays", keys: ["Esc"] },
-  { name: "Empty the search", does: "The next Esc leaves it", keys: ["Esc"] },
-  { name: "Close story or email", does: "One at a time", keys: ["Esc"] },
-  { name: "Close the sidebar", does: "When the pointer opened it", keys: ["Esc"] },
-  { name: "Keep the dictation", does: "And stop listening", keys: ["Return", "Esc"] },
-  { name: "On to the blurb", does: "From a draft's headline", keys: ["Return"] },
-  { name: "Story wider, narrower", does: "With its edge chosen. Home and End go to the ends", keys: ["←", "→"] },
-  { name: "Between answers", does: "In the box that asks first", keys: ["←", "→", "Tab"] },
+export const FIXED: { name: string; keys: string[] }[] = [
+  { name: "Leave a field", keys: ["Esc"] },
+  { name: "Empty the search", keys: ["Esc"] },
+  { name: "Close story or email", keys: ["Esc"] },
+  { name: "Close the sidebar", keys: ["Esc"] },
+  { name: "Keep the dictation", keys: ["Return", "Esc"] },
+  { name: "On to the blurb", keys: ["Return"] },
+  { name: "Story wider, narrower", keys: ["←", "→"] },
+  { name: "Between answers", keys: ["←", "→", "Tab"] },
 ];
 
 // Keys that are no shortcut on their own.
@@ -106,7 +104,7 @@ export function written(e: Pressed): string | null {
   return (e.metaKey ? "cmd+" : "") + (shift ? "shift+" : "") + key;
 }
 
-// How a key is shown, on its tile and in a tooltip: ⌘ ⇧ K, Space bar.
+// How a key is shown, on its tile: ⌘ ⇧ K, Space bar.
 export function label(key: string): string {
   if (!key) return "None";
   const parts: string[] = [];

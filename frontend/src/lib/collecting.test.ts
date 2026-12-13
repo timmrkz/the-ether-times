@@ -40,7 +40,6 @@ describe("Collect", () => {
   test("continues the stories where their work was stopped", () => {
     let c: Collecting | null = idle(end({ stopped: true, stopped_in: "judge", found: 7 }));
     expect(collectView(c)).toMatchObject({ button: "Continue", press: "collect" });
-    expect(collectView(c).title).toContain("No source is read again");
     c = pressed(c, collectView(c).press);
     expect(collectView(c)).toMatchObject({ button: "Stop", busy: true, status: "Grouping the stories, step 1 of 4" });
   });
@@ -52,7 +51,7 @@ describe("Collect", () => {
     expect(collectView(idle(end({ found: 12, failed: 2 })), today)).toMatchObject({ button: "Collect", status: "12 new items at 13:02", failed: 2 });
     expect(collectView(idle(end({ found: 1 })), today).status).toBe("1 new item at 13:02");
     expect(collectView(idle(end({})), today).status).toBe("No new items at 13:02");
-    expect(collectView(idle(end({ error: "disk full", failed: 2 })), today)).toMatchObject({ status: "Failed at 13:02", failed: 0 });
+    expect(collectView(idle(end({ error: "disk full", failed: 2 })), today)).toMatchObject({ status: "Failed at 13:02", info: "disk full.", failed: 0 });
   });
 
   // The last collection is kept over a restart, and the app collects
@@ -97,19 +96,17 @@ describe("Collect", () => {
     expect(collectView(timed("judge", 0, 12)).fraction).toBeCloseTo(0.1);
     expect(collectView(timed("draft", 0, 6)).fraction).toBeCloseTo(0.9);
     expect(collectView({ ...timed("", 0, 0), done: 6, total: 12 }).fraction).toBeCloseTo(0.025);
-    // Stop and Stopping say what each stretch keeps.
-    expect(collectView(run("draft", 3, 6)).title).toBe("Stop. What was judged, simulated and drafted is kept, and Continue carries on");
-    expect(collectView({ ...run("draft", 3, 6), stopping: true }).title).toBe("Stopping. What was judged, simulated and drafted is kept");
-    expect(collectView({ ...run("", 2, 9), stopping: true }).title).toBe("Stopping. What was read is kept");
   });
 
   // No language model means the stories are only grouped, which Collect
   // says beside itself until the next collection, with the way to
-  // Settings. An answer that did not fit is in its title.
+  // Settings, and why behind its info mark. An answer that did not fit
+  // is behind it too.
   test("says the stories were not judged without a model", () => {
     const today = new Date(2026, 11, 10, 15, 0);
     expect(collectView(idle(end({ found: 3, no_model: true })), today)).toMatchObject({ status: "3 new items at 13:02", noModel: true });
-    expect(collectView(idle(end({ found: 3 })), today).noModel).toBe(false);
-    expect(collectView(idle(end({ unfit: 2 })), today).title).toContain("2 answers of the language model did not fit");
+    expect(collectView(idle(end({ found: 3, no_model: true })), today).info).toMatch(/^The stories were grouped and not judged/);
+    expect(collectView(idle(end({ found: 3 })), today)).toMatchObject({ noModel: false, info: "" });
+    expect(collectView(idle(end({ unfit: 2 })), today).info).toBe("2 answers of the language model did not fit, and are asked again next time.");
   });
 });

@@ -24,7 +24,7 @@
   import { parseDate, type DateValue } from "@internationalized/date";
   import Icon from "./Icon.svelte";
   import { api, errorText, type Day } from "../lib/api";
-  import { briefDate, dayOf } from "../lib/day";
+  import { briefDate } from "../lib/day";
   import { toasts } from "../lib/toast.svelte";
   import { today } from "../lib/today.svelte";
 
@@ -72,7 +72,6 @@
   <button
     class="quiet step"
     aria-label="The brief before"
-    title="Show the brief before this one"
     disabled={!t?.prev}
     onclick={() => t?.prev && today.go(t.prev)}><Icon name="back-day" size={14} /></button
   >
@@ -82,7 +81,7 @@
     <Popover.Root bind:open={() => open, opens}>
       <Popover.Trigger>
         {#snippet child({ props })}
-          <button {...props} class="quiet date num" title="Go to the brief of a day">{date}</button>
+          <button {...props} class="quiet date num">{date}</button>
         {/snippet}
       </Popover.Trigger>
       <Popover.Portal>
@@ -148,7 +147,7 @@
                                       <Calendar.Cell {date} month={month.value}>
                                         <Calendar.Day>
                                           {#snippet child({ props: d })}
-                                            <span {...d} class="day num" title={byDate.has(date.toString()) ? `The brief of ${dayOf(date.toString())}` : undefined}
+                                            <span {...d} class="day num"
                                               >{date.day}</span
                                             >
                                           {/snippet}
@@ -175,7 +174,6 @@
   <button
     class="quiet step"
     aria-label="The brief after"
-    title="Show the brief after this one. Today in the sidebar goes to the newest"
     disabled={!t?.next}
     onclick={() => t?.next && today.go(t.next)}><Icon name="next-day" size={14} /></button
   >

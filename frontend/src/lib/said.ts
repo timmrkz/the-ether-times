@@ -121,7 +121,6 @@ function shown(what: string, e: Event) {
 // millisecond a press on a page as full as Today.
 export interface LogElement {
   tagName: string;
-  title?: string;
   className?: unknown;
   textContent: string | null;
   isContentEditable?: boolean;
@@ -161,7 +160,7 @@ export function controlOf(target: LogElement | null): string | null {
     if (up.hasAttribute("data-private")) open = false;
   }
   const words = open && (ownWords.has(tag) || ownWordRoles.has(role)) ? (el.textContent ?? "").trim().slice(0, 30) : "";
-  const name = el.getAttribute("aria-label") || (open ? el.title : "") || words;
+  const name = el.getAttribute("aria-label") || words;
   const kind = typeof el.className === "string" ? el.className.split(" ").find((c) => c && !c.startsWith("svelte-")) : "";
   return `${tag}${kind ? `.${kind}` : ""}${name ? ` "${name}"` : ""}`;
 }

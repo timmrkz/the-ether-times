@@ -27,8 +27,8 @@
     // it and the frame round the list both show.
     line,
     install,
-    // Download, where the one chosen is not here: its title and what it
-    // does. Left out while there is nothing to fetch.
+    // Download, where the one chosen is not here: what it does. Left out
+    // while there is nothing to fetch.
     download = undefined,
     oncancel,
     pick,
@@ -42,14 +42,13 @@
     head: string;
     line: Line;
     install: Install;
-    download?: { title: string; onclick: () => void };
+    download?: { onclick: () => void };
     oncancel: () => void;
     pick: {
       value: string;
       options: ModelOption[];
       onpick?: (value: string) => void;
       label: string;
-      title?: string;
       // What the list says while nothing in it is chosen.
       placeholder?: string;
     };
@@ -90,14 +89,12 @@
         class="small line"
         class:muted={!line.tone}
         class:warn={line.tone === "warn"}
-        class:error={line.tone === "err"}
-        title={line.text}>{line.text}</span
+        class:error={line.tone === "err"}>{line.text}</span
       >
     </div>
     {#if install.running}
       <button
         class="act"
-        title="Stop the download. What has arrived stays, and Download carries on from it"
         disabled={install.cancelling}
         onclick={oncancel}
       >
@@ -107,7 +104,7 @@
         <Rule fraction={install.fraction} />
       </button>
     {:else if download}
-      <button class="act" title={download.title} disabled={install.starting} onclick={download.onclick}
+      <button class="act" disabled={install.starting} onclick={download.onclick}
         >{install.starting ? "Starting" : "Download"}<Rule on={install.starting} /></button
       >
     {/if}
@@ -120,7 +117,6 @@
       align="right"
       tone={line.state === "warn" || line.state === "err" ? line.state : undefined}
       disabled={!!install.running || install.starting}
-      title={pick.title}
     />
   </div>
   {@render children?.()}
@@ -153,13 +149,19 @@
     flex: none;
   }
 
-  /* A line under a name is one line. It is cut short, with the whole of it
-     in its title, rather than wrapped, because a line that wraps when a
+  /* A line under a name is one line. It is cut short rather than
+     wrapped, because a line that wraps when a
      button arrives beside it moves the card. */
   .line {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+
+  /* Why a download failed is read whole, so it wraps. It comes once the
+     work is over, when no button arrives beside it. */
+  .line.error {
+    white-space: normal;
   }
 
   .warn {

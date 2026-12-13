@@ -6,7 +6,7 @@
   import { newsShows } from "../lib/removed";
   import { toasts, type Toast } from "../lib/toast.svelte";
   import { api } from "../lib/api";
-  import { reporting, reportTitle } from "../lib/reporting.svelte";
+  import { reporting } from "../lib/reporting.svelte";
 
   // Svelte moves and fades a toast as a Web Animation, which the Reduce
   // Motion rule in app.css cannot reach, so under it they take no time.
@@ -50,7 +50,6 @@
           <button
             class="report"
             disabled={reporting.open}
-            title={reportTitle()}
             onclick={() => {
               api.reportAbout(t.text).catch(() => {});
               toasts.close(t.id);
@@ -58,7 +57,7 @@
           >
         {/if}
       </div>
-      <button class="quiet bin close" aria-label="Close" title="Close" onclick={() => toasts.close(t.id)}>
+      <button class="quiet bin close" aria-label="Close" onclick={() => toasts.close(t.id)}>
         <Icon name="close" />
       </button>
       <RunDown drain={newsShows} onend={() => toasts.close(t.id)} />

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { saysKey } from "../lib/keymap.svelte";
   import { onMount, untrack } from "svelte";
   import { api, errorText } from "../lib/api";
   import { findingWords, paneChecks } from "../lib/brief";
@@ -116,28 +115,15 @@
     {#if own}
       <!-- A story of Tim's own is removed, not rejected: it is no verdict
            on what the app found, as he asked on 13 December 2026. -->
-      <button
-        onclick={() => today.act("remove", id)}
-        title={`Remove this story of your own.${saysKey("reject")}${saysKey("undo", "brings it back")}`}>Remove</button
-      >
+      <button onclick={() => today.act("remove", id)}>Remove</button>
     {:else}
       <button
         class:on={row.rejected}
         aria-pressed={row.rejected}
-        onclick={() => today.act(row.rejected ? "reopen" : "reject", id)}
-        title={row.rejected
-          ? `Rejected by you. Press again to leave it to the editors' votes.${saysKey("undo", "undoes it too")}`
-          : `Reject this story: it goes to the top of Rejected.${saysKey("reject")}${saysKey("undo", "undoes it")}`}>Reject</button
+        onclick={() => today.act(row.rejected ? "reopen" : "reject", id)}>Reject</button
       >
     {/if}
-    <button
-      disabled={redrafting || empty}
-      onclick={redraft}
-      title={empty
-        ? `Write what the story is in its note first, with its links: Draft writes it from them.${saysKey("draft")}`
-        : cards.length > 0
-        ? `Ask the language model for new drafts, doing what the note says.${saysKey("draft")}${saysKey("undo", "undoes it")}`
-        : `Ask the language model to draft this story, doing what the note says, in the brief or not.${saysKey("draft")}`}
+    <button disabled={redrafting || empty} onclick={redraft}
       >{redrafting ? "Drafting" : "Draft"}<Rule on={redrafting} /></button
     >
     <button
@@ -145,13 +131,10 @@
       class:on={row.accepted}
       class:data={row.data}
       aria-pressed={row.accepted}
-      onclick={() => today.act(row.accepted ? "reopen" : "accept", id)}
-      title={row.accepted
-        ? `Done: in the brief by your hand. Press again to leave it to the editors' votes.${saysKey("done", "does it too")}${saysKey("undo", "undoes it")}`
-        : `Done: take this story into the brief, by your hand.${saysKey("done")}${saysKey("undo", "undoes it")}`}><Icon name="check" size={14} />Done</button
+      onclick={() => today.act(row.accepted ? "reopen" : "accept", id)}><Icon name="check" size={14} />Done</button
     >
   {/if}
-  <button class="quiet close" aria-label="Close" title="Close the story. Escape does the same" onclick={() => today.close()}>
+  <button class="quiet close" aria-label="Close" onclick={() => today.close()}>
     <Icon name="close" />
   </button>
 </div>
@@ -162,7 +145,6 @@
         <span class="main">
           <Pick
             label="The source the headline links to"
-            title="The source the headline links to, in the email too. Pick another of the story's sources"
             value={story?.items[0]?.id ?? ""}
             options={(story?.items ?? []).map((it, n) => ({ value: it.id, label: items[n].name, detail: it.kind }))}
             onpick={(item) => today.setMain(id, item)}
@@ -174,14 +156,13 @@
       {/if}
       {#each items.length > 1 && !readOnly && !own ? items.slice(1) : items as it (it.n)}<button
           class="link"
-          title={`${it.title}. Opens in the browser`}
           onclick={() => openItem(it.n)}>{it.name}</button
         >{/each}
     </p>
   {/if}
   {#if readOnly && went}
     <h2 class="headline">
-      <button class="link" title="Open its source in the browser" onclick={() => openItem(0)}>{went.headline}</button>
+      <button class="link" onclick={() => openItem(0)}>{went.headline}</button>
     </h2>
     <p class="blurb">{went.blurb}</p>
   {:else if story && cards.length > 0 && !readOnly}
@@ -191,7 +172,7 @@
          note says what it is. -->
   {:else if items.length > 0}
     <h2 class="headline">
-      <button class="link" title="Open its source in the browser" onclick={() => openItem(0)}>{story?.headline ?? row?.headline ?? ""}</button>
+      <button class="link" onclick={() => openItem(0)}>{story?.headline ?? row?.headline ?? ""}</button>
     </h2>
   {:else}
     <h2 class="headline">{story?.headline ?? row?.headline ?? ""}</h2>

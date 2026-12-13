@@ -348,9 +348,9 @@ try {
   expect(
     await page.evaluate(() => {
       const b = document.querySelector(".today .bar .split > button");
-      return b?.textContent?.trim() === "Sent" && /^Sent today at \d\d:\d\d$/.test(b.title);
+      return b?.textContent?.trim() === "Sent" && !b.hasAttribute("title");
     }),
-    "the bar does not say Sent alone, with its time in the title",
+    "the bar does not say Sent alone, with no hover text",
   );
   await until(() => /^Sent today at \d\d:\d\d/.test(document.querySelector(".pane .status")?.textContent?.trim() ?? ""));
   await until(() => document.querySelectorAll(".rows .row").length > 0);

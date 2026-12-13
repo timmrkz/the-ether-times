@@ -47,21 +47,21 @@ describe("Find sources", () => {
     expect(findView(idle(end({ suggested: 0 })), now).status).toMatch(/^None found at /);
     const unasked = findView(idle(end({ suggested: 1, unasked: "no key" })), now);
     expect(unasked.status).toBe("1 found at 14:02, Exa not asked");
-    expect(unasked.title).toMatch(/^Exa was not asked: no Exa key is saved in Settings\. /);
+    expect(unasked.info).toBe("Exa was not asked: no Exa key is saved in Settings.");
     expect(findView(idle(end({ suggested: 0, nothing: true })), now).status).toBe("Nothing new to ask at 14:02");
     // How many stories started at a source the app reads, when their
     // links tell any start, is said after the run's own words.
     const counted = findView(idle(end({ suggested: 2, traced: 12, yours: 7 })), now);
     expect(counted.status).toBe("2 found at 14:02. 7 of 12 stories started at your sources");
-    expect(counted.title).toMatch(/^Of the 12 stories you chose in the last 30 days whose posts point at where they started, the app read that start itself in 7\. /);
+    expect(counted.info).toMatch(/^Of the 12 stories you chose in the last 30 days whose posts point at where they started, the app read that start itself in 7\. /);
     expect(findView(idle(end({ suggested: 0, nothing: true, traced: 3 })), now).status).toBe("Nothing new to ask at 14:02. 0 of 3 stories started at your sources");
     const partly = findView(idle(end({ suggested: 0, failed: ["GitHub"], why: "GitHub did not answer" })), now);
     expect(partly.status).toBe("None found at 14:02, GitHub failed");
-    expect(partly.title).toMatch(/^GitHub failed: GitHub did not answer\. The next run asks again\. /);
+    expect(partly.info).toBe("GitHub failed: GitHub did not answer. The next run asks again.");
     expect(findView(idle(end({ suggested: 1, at: new Date(2026, 11, 9, 9, 0).toISOString() })), now).status).toBe("1 found on 9 Dec");
     const failed = findView(idle(end({ error: "Exa answered 401" })), now);
     expect(failed).toMatchObject({ button: "Find sources", press: "find", status: expect.stringMatching(/^Failed at /) });
-    expect(failed.title).toMatch(/^Exa answered 401\. /);
+    expect(failed.info).toBe("Exa answered 401.");
   });
 
   // A run that fails says why once, as it ends, in a toast with Report,

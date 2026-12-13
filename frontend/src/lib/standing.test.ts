@@ -114,7 +114,7 @@ describe("the line under the speech model", () => {
 
   test("the list holds every one, the size it takes once here, with its mark", () => {
     expect(speechOptions([speech()])).toEqual([
-      { value: "parakeet", label: "Parakeet TDT 0.6B v3", detail: "670 MB", group: "On this Mac", mark: { icon: "check", title: "Downloaded" } },
+      { value: "parakeet", label: "Parakeet TDT 0.6B v3", detail: "670 MB", group: "On this Mac", mark: { icon: "check", label: "Downloaded" } },
     ]);
   });
 });
