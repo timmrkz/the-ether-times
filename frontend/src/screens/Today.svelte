@@ -65,6 +65,12 @@
   });
   const dragging = $derived(drag?.moved ? rowOf(t, drag.id) : undefined);
 
+  // New story, the last row of Brief and of Undecided, adds a story of
+  // Tim's own to the list shown, as he asked on 13 December 2026, "a
+  // little plus or add thingy under every list". Not under Rejected, where nothing is added, not while a
+  // search narrows the list, and not on a brief that is only read.
+  const canAdd = $derived(!!t?.brief && !today.readOnly && !today.query && (today.tab === "brief" || today.tab === "undecided"));
+
   // A story the language model drafts now, whose row's mark says so,
   // see lib/today.ts.
   const working = (row: StoryRow) => drafting(row, today.redrafting, !!collecting.now?.running);
@@ -103,6 +109,13 @@
       e.preventDefault();
       search?.focus();
       search?.select();
+      return;
+    }
+    // Cmd+N is New in every app on the Mac, and on Today a story of
+    // Tim's own, as C is.
+    if (e.key === "n" && e.metaKey && !e.shiftKey && !e.altKey && !e.ctrlKey && canAdd && !e.repeat) {
+      e.preventDefault();
+      void today.add(today.tab);
       return;
     }
     // A key in a field is the field's, Escape too, which lets go of it
@@ -150,6 +163,10 @@
         void today.act(row.accepted ? "reopen" : "accept", id);
         break;
       }
+      case "add":
+        if (!canAdd) return;
+        void today.add(today.tab);
+        break;
       case "takeIn":
         // A takes the story into the brief, not done: Done is the space bar's.
         if (id) void today.act("takeIn", id);
@@ -166,6 +183,9 @@
         pane?.talk(true);
         break;
       case "reject":
+        // X removes a story of Tim's own, as its pane's Remove does.
+        if (id) void today.act(rowOf(t, id)?.own ? "remove" : "reject", id);
+        break;
       case "up":
       case "down":
         if (id) void today.act(k, id);
@@ -376,7 +396,7 @@
     {/if}
     {#if empty || !t?.brief}
       <Empty head="No stories yet" line="The stories of the day will be here, collected from the sources, judged and ready to add or reject." />
-    {:else if shown.length === 0}
+    {:else if shown.length === 0 && !canAdd}
       {#if today.query}
         <Empty head="Nothing here says that" line="The tabs say how many stories under each of them do." />
       {:else}
@@ -386,9 +406,9 @@
         />
       {/if}
     {:else}
-      <div class="rows" data-private onscroll={(e) => (under = e.currentTarget.scrollTop > 0)}>
+      <div class="rows" class:sorting={!!drag?.moved} data-private onscroll={(e) => (under = e.currentTarget.scrollTop > 0)}>
         <div class="lane">
-          <div class="card">
+          {#if shown.length > 0}<div class="card">
             {#each shown as row (row.id)}
               {@const busy = working(row)}
               <button
@@ -406,16 +426,34 @@
                      in one column: Tim chose it, 12 December 2026. -->
                 <Mark done={row.accepted} {busy} title={busy ? "Drafting" : row.accepted ? "Done" : today.tab === "brief" ? "Not done yet" : ""} />
                 <span class="words">
-                  <span class="headline">{row.headline}</span>
+                  {#if row.headline}
+                    <span class="headline">{row.headline}</span>
+                  {:else}
+                    <span class="headline untitled">New story</span>
+                  {/if}
                 </span>
               </button>
             {/each}
-          </div>
+          </div>{/if}
+          {#if canAdd}
+            <!-- New story, a slot the size of a row under the card, as a
+                 place to drop into: drawn while the pointer is on it, or
+                 the keyboard is, and always on a list with nothing in
+                 it, as Tim asked on 13 December 2026. -->
+            <button
+              class="quiet slot"
+              class:alone={shown.length === 0}
+              title={`A story of your own, in ${today.tab === "brief" ? "the brief" : "Undecided"}: paste, type or say what it is in its note, with its links, then press Draft.${saysKey("add")}`}
+              onclick={() => today.add(today.tab)}
+            >
+              <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" /></svg>New story
+            </button>
+          {/if}
         </div>
       </div>
     {/if}
   </section>
-  {#if dragging && (drag?.from !== "brief" || drag?.over || today.query)}
+  {#if dragging && (drag?.over || today.query)}
     <!-- The story dragged, raised off the list under the pointer, on its
          way to a tab. -->
     <div class="ghost" data-private style:translate="{Math.round(drag?.x ?? 0)}px {Math.round(drag?.y ?? 0)}px" aria-hidden="true"
@@ -607,6 +645,69 @@
     font-size: var(--size-l);
     font-weight: 700;
     line-height: 22px;
+  }
+
+  /* A story of Tim's own with nothing in its note yet is called New
+     story, in the muted ink, until he writes. */
+  .headline.untitled {
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  /* New story: a slot as tall as a row and as wide as the card, a
+     place to drop a story of one's own into. It keeps its room under the
+     card at all times, so nothing moves when it comes. It shows only
+     with the pointer on it, its words in the faded colour of its dashed
+     edge, as Tim asked on 13 December 2026, and in full ink with the
+     keyboard on it or while pressed. On a list with nothing in it, it
+     always shows. */
+  .slot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    box-sizing: border-box;
+    width: 100%;
+    height: 64px;
+    margin-top: var(--gap);
+    border: var(--line-w) dashed var(--faint);
+    border-radius: var(--radius-m);
+    background: transparent;
+    color: var(--faint);
+    font-weight: 400;
+    opacity: 0;
+    transition:
+      opacity 160ms ease,
+      color 120ms ease,
+      border-color 120ms ease;
+  }
+
+  .slot svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+  }
+
+  .slot:hover,
+  .slot:focus-visible,
+  .slot.alone {
+    opacity: 1;
+  }
+
+  .slot:hover:not(:disabled) {
+    background: transparent;
+  }
+
+  .slot:focus-visible,
+  .slot:active {
+    border-color: var(--text);
+    color: var(--text);
+  }
+
+  /* Out of the way while a story is dragged. */
+  .rows.sorting .slot {
+    opacity: 0;
   }
 
   /* The story on its way to a tab: its headline on a raised layer under

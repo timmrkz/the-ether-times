@@ -353,6 +353,8 @@ export const api = {
   accept: (id: string) => call<Today>("Accept", id),
   takeIn: (id: string) => call<Today>("TakeIn", id),
   reject: (id: string) => call<Today>("Reject", id),
+  // A story of Tim's own taken away, to no list, which Z brings back.
+  remove: (id: string) => call<Today>("RemoveStory", id),
   // A story put in Undecided by hand, as a drop on its tab does, and a
   // Done or a Reject taken back, so the votes place it again.
   undecide: (id: string) => call<Today>("Undecide", id),
@@ -362,6 +364,11 @@ export const api = {
   move: (id: string, by: number) => call<Today>("Move", id, by),
   place: (id: string, before: string) => call<Today>("Place", id, before),
   note: (id: string, text: string) => call<void>("Note", id, text),
+  // A story of Tim's own, under Brief or Undecided, and its ID, and the
+  // pane of a story left, which takes back one of his own left empty,
+  // see review.Add and review.Leave.
+  addStory: (group: string) => call<string>("AddStory", group),
+  leaveStory: (id: string) => call<void>("LeaveStory", id),
   openItem: (id: string, n: number) => call<void>("OpenItem", id, n),
   openLink: (link: string) => call<void>("OpenLink", link),
   openSource: (id: number) => call<void>("OpenSource", id),
@@ -915,6 +922,8 @@ export interface StoryRow {
   // What the search over the list looks in: the headline, the titles,
   // authors and sources of its items, and its draft.
   find: string;
+  // A story Tim added himself: its sources are the links of its note.
+  own: boolean;
 }
 
 // One story as its pane shows it.

@@ -20,6 +20,9 @@ const (
 	GroupBrief     = "brief"
 	GroupUndecided = "undecided"
 	GroupLeftOut   = "left out"
+	// GroupNone is no group: a story of Tim's own he took back, see
+	// store.StateRemoved.
+	GroupNone = ""
 )
 
 // Group is the group of Today's list a story is in: the brief, when Tim
@@ -29,6 +32,8 @@ const (
 // the votes have not counted yet.
 func Group(s store.Story) string {
 	switch {
+	case s.State == store.StateRemoved:
+		return GroupNone
 	case stories.InBrief(s):
 		return GroupBrief
 	case s.State == store.StateUndecided:
@@ -115,6 +120,11 @@ type Row struct {
 	// from.
 	Find    string `json:"find"`
 	Drafted bool   `json:"drafted"`
+	// Own is a story Tim added himself, see store.Story.Own.
+	Own bool `json:"own"`
+	// ToDraft says the drafting after a collection drafts it, by the
+	// rule of stories.ToDraft, for what an act took into the brief.
+	ToDraft bool `json:"-"`
 }
 
 // Today says how Today shows brief, or an empty Today for "".
@@ -238,14 +248,41 @@ func rowOf(b *store.Brief, s store.Story, sims int, names map[int64]string) Row 
 	}
 	row := Row{ID: s.ID, Headline: s.Headline, Section: stories.SectionName(s.Section), Sources: len(from), Group: Group(s),
 		Update: s.Update, Covered: s.Covered && !s.Update, Status: status(s, sims),
-		Accepted: s.State == store.StateAccept, Rejected: s.State == store.StateReject}
+		Accepted: s.State == store.StateAccept, Rejected: s.State == store.StateReject, Own: s.Own(), ToDraft: stories.ToDraft(s)}
 	if d, ok := s.Wording(); ok {
 		row.Headline, row.Seconds, row.Drafted = d.Headline, thebrief.Seconds(d), true
 		find = append(find, d.Headline, d.Blurb)
+	} else if s.Own() {
+		row.Headline = firstLine(s.Note)
+	}
+	if s.Own() {
+		// Its row is named by its note's first line until Draft words it,
+		// and the search finds it by what its row shows.
+		find = append(find, firstLine(s.Note))
+		for _, link := range stories.NoteLinks(s.Note) {
+			find = append(find, siteOf(link))
+		}
 	}
 	row.Find = strings.Join(slices.DeleteFunc(find, func(w string) bool { return w == "" }), " · ")
 	return row
 }
+
+// firstLine is what a story of Tim's own is called in the list before
+// Draft gives it a headline: the first line of his note, cut short, as
+// Notes names a note by its first line.
+func firstLine(note string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(note), "\n")
+	line = strings.Join(strings.Fields(line), " ")
+	if r := []rune(line); len(r) > firstLineMost {
+		line = strings.TrimSpace(string(r[:firstLineMost])) + "…"
+	}
+	return line
+}
+
+// firstLineMost is how much of the note's first line names a story of
+// Tim's own, in letters: a note is often a pasted page, and the row
+// needs only its start.
+const firstLineMost = 120
 
 // siteOf is the site of a link, without www., "" for none.
 func siteOf(link string) string {
@@ -270,6 +307,10 @@ func (r *Review) sourceNames() map[int64]string {
 func status(s store.Story, sims int) string {
 	var parts []string
 	switch {
+	case s.Own() && len(s.Drafts) == 0:
+		parts = append(parts, "Your own story, not drafted yet")
+	case s.Own():
+		parts = append(parts, "Your own story")
 	case s.Judged == "":
 		parts = append(parts, "Not judged yet")
 	case s.Covered && !s.Update:
@@ -363,6 +404,13 @@ func (r *Review) Story(brief, id string) (Story, error) {
 	main := thebrief.Main(s, byID)
 	if main != "" {
 		ids = append([]string{main}, slices.DeleteFunc(slices.Clone(s.Items), func(i string) bool { return i == main })...)
+	}
+	if s.Own() {
+		// Its sources are the links of the note, in Tim's order, each
+		// named as the email credits it.
+		for n, l := range thebrief.Links(s, byID, nil) {
+			out.Items = append(out.Items, Item{ID: fmt.Sprintf("note-%d", n), Main: n == 0, Source: l.Name, Kind: "page", URL: l.URL, Title: l.URL})
+		}
 	}
 	for _, itemID := range ids {
 		it, ok := byID[itemID]

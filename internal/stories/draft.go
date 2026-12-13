@@ -199,9 +199,17 @@ func DraftAsk(s store.Story, brief, style, blurbs string, n, words int, today ti
 	if name := SectionName(s.Section); name != "" {
 		user.WriteString("It runs in the section " + name + ".\n\n")
 	}
-	user.WriteString("The story's items:\n\n" + storyText(s, items, names))
+	if s.Own() {
+		// Tim's own story has no items: his note says what it is, and
+		// the pages it links to are its sources.
+		user.WriteString("Tim wrote this story himself. It has no items: what it is about is his note below, and the pages it links to.\n")
+	} else {
+		user.WriteString("The story's items:\n\n" + storyText(s, items, names))
+	}
 	if asked != "" {
-		user.WriteString("\nThe drafts so far:\n")
+		if len(s.Shown()) > 0 {
+			user.WriteString("\nThe drafts so far:\n")
+		}
 		for _, i := range s.Shown() {
 			d := s.Drafts[i]
 			fmt.Fprintf(&user, "- %s: %s\n", cut(d.Headline, headlineMost), cut(d.Blurb, blurbsShown))
@@ -228,6 +236,12 @@ func DraftAsk(s store.Story, brief, style, blurbs string, n, words int, today ti
 	}
 	return Ask{System: system, User: user.String(), Schema: draftSchema(n, words), MaxTokens: draftTokens(n, words)}
 }
+
+// ToDraft says the drafting after a collection drafts the story: one in
+// the brief with no drafts yet, but for a story of Tim's own, which only
+// his Draft drafts, from its note. The one rule of it, which the app
+// reads too when an act takes a story into the brief.
+func ToDraft(s store.Story) bool { return InBrief(s) && len(s.Drafts) == 0 && !s.Own() }
 
 // noteMost is how much of Tim's note a redraft reads, in letters: a page
 // he pasted in whole, about a thousand tokens. It was 400, so a note of
@@ -306,7 +320,8 @@ func ParseDrafts(answer string, words int) (drafts, near []store.Draft, err erro
 }
 
 // draft writes the first round of every story in the brief that has
-// none.
+// none. A story of Tim's own is drafted only by his Draft, from his
+// note: with no items, there is nothing else to draft it from.
 func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, tell func(Progress)) error {
 	b, err := e.Store.Brief(id)
 	if err != nil {
@@ -314,7 +329,7 @@ func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, 
 	}
 	var todo []store.Story
 	for _, s := range b.Stories {
-		if InBrief(s) && len(s.Drafts) == 0 {
+		if ToDraft(s) {
 			todo = append(todo, s)
 		}
 	}
@@ -404,6 +419,10 @@ func (e *Editor) addRound(id, story string, drafts []store.Draft, asked string, 
 	return round, err
 }
 
+// ErrNothingYet is Draft on a story of Tim's own whose note says
+// nothing yet: there is nothing to draft it from.
+var ErrNothingYet = errors.New("write what the story is in its note first, then press Draft")
+
 // ErrNoModel is a drafting with no language model to ask.
 var ErrNoModel = errors.New("there is no language model to draft with. Choose one in Settings")
 
@@ -440,6 +459,9 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 	in, err := e.reading(id, b)
 	if err != nil {
 		return 0, nil, err
+	}
+	if s.Own() && strings.TrimSpace(asked) == "" {
+		return 0, nil, ErrNothingYet
 	}
 	pages, unread := readNote(ctx, e.Pages, asked)
 	if strings.TrimSpace(asked) == "" {
