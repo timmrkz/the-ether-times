@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -269,6 +270,27 @@ func TestTheLogSaysHowEachSourceWent(t *testing.T) {
 	}
 	if failed == nil || failed["level"] != "warn" || failed["why"] != "the forum answered 503" || failed["address"] != "https://forum.example.org" {
 		t.Errorf("the source that failed says %v", failed)
+	}
+}
+
+// Each story a run took for news a recent brief ran is a line of the
+// log, with the brief, the story, the one it covers and how it was
+// found, and nothing of its words. The log is the app's one log, so
+// this test runs alone.
+func TestTheLogSaysHowARepeatWasFound(t *testing.T) {
+	_, read := testLog(t)
+	logRepeats(stories.Result{Brief: "2026-12-12", Repeats: []stories.Repeat{
+		{Story: "a1", Covers: "2026-12-11/b2", By: istore.CoveredLink},
+		{Story: "c3", Covers: "2026-12-11/d4", By: istore.CoveredJudge},
+	}})
+	var got []string
+	for _, l := range read() {
+		if l["msg"] == "a story was taken for news a recent brief ran" {
+			got = append(got, fmt.Sprint(l["brief"], " ", l["story"], " ", l["covers"], " ", l["by"]))
+		}
+	}
+	if want := []string{"2026-12-12 a1 2026-12-11/b2 link", "2026-12-12 c3 2026-12-11/d4 judge"}; !slices.Equal(got, want) {
+		t.Errorf("the log says %q, want %q", got, want)
 	}
 }
 

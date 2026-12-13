@@ -20,7 +20,7 @@
   // Everything here is what the brief says, so the pane is data-private.
   import { onMount, untrack } from "svelte";
   import { api, errorText } from "../lib/api";
-  import { stepWords } from "../lib/brief";
+  import { out, stepWords, wentWords } from "../lib/brief";
   import { preview } from "../lib/preview.svelte";
   import { afterRest } from "../lib/rest";
   import { today } from "../lib/today.svelte";
@@ -33,6 +33,7 @@
   // in it, which the email's page wears so it is no box in the pane.
   let dark = $state(false);
   let paper = $state("#ffffff");
+  let edge = $state("24px");
   // The email of the brief on Today, read again when another brief comes
   // on, so the preview stays open from day to day, as Tim asked, 12
   // December 2026.
@@ -46,7 +47,9 @@
     const read = () => {
       const theme = document.documentElement.dataset.theme;
       dark = theme ? theme === "dark" : system.matches;
-      paper = getComputedStyle(document.documentElement).getPropertyValue("--ink-0").trim() || "#ffffff";
+      const root = getComputedStyle(document.documentElement);
+      paper = root.getPropertyValue("--ink-0").trim() || "#ffffff";
+      edge = root.getPropertyValue("--edge").trim() || "24px";
     };
     read();
     system.addEventListener("change", read);
@@ -139,7 +142,10 @@
   // the app's frame: what goes out keeps its own sizes and width, the
   // way it keeps its colours below. Zoom, not a transform, so the
   // frame's text lands on whole pixels and the page scrolls as tall as
-  // it is drawn.
+  // it is drawn. Scrolled to its end, the email keeps the room under it
+  // that the pane keeps at its sides, --edge, on the page itself, which
+  // the zoom does not touch: with the email's own margin taken away it
+  // ran into the foot of the pane, Tim found on 12 December 2026.
   //
   // The app's own faces are carried into the frame, which reaches no file
   // of the app: without them the email fell back to Georgia and the
@@ -159,15 +165,20 @@
         `@font-face{font-family:Inter;font-weight:100 900;src:url(${inter.default}) format('woff2')}`;
     });
   });
-  const fit = (paper: string, faces: string) =>
-    `<style>${faces}html,body{background:${paper}!important}body{margin:0;zoom:0.8}body *{background-color:transparent!important}table[role=presentation]{width:100%!important;max-width:none!important;margin:0!important}</style>`;
+  const fit = (paper: string, faces: string, edge: string) =>
+    `<style>${faces}html,body{background:${paper}!important}html{padding-bottom:${edge}}body{margin:0;zoom:0.8}body *{background-color:transparent!important}table[role=presentation]{width:100%!important;max-width:none!important;margin:0!important}</style>`;
   // In the dark theme the email's own colours give way to the app's dark
   // ones, the words light on the dark page, as Mail shows an email in
   // dark mode. What goes out keeps its own.
   const darkStyle = `<style>body *{color:#e6e6e3!important;border-color:#34353a!important}</style>`;
-  const page = (html: string, dark: boolean, paper: string, faces: string) =>
-    `<!doctype html><html><head><meta charset="utf-8">${policy}${catcher}${fit(paper, faces)}${dark ? darkStyle : ""}</head><body>${html}</body></html>`;
+  const page = (html: string, dark: boolean, paper: string, faces: string, edge: string) =>
+    `<!doctype html><html><head><meta charset="utf-8">${policy}${catcher}${fit(paper, faces, edge)}${dark ? darkStyle : ""}</head><body>${html}</body></html>`;
 
+  // How far publishing got, and once the brief went out, when, which
+  // Publish no longer says on the button, see Publish.svelte.
+  const went = $derived(
+    !p?.step ? "" : out(p.step, p.link) ? wentWords(p.step, today.now?.brief === p.brief ? today.now.sent_at : undefined, new Date()) : stepWords(p.step),
+  );
   const tested = $derived(
     preview.tested ? `Test sent at ${preview.tested.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "",
   );
@@ -180,7 +191,7 @@
        how far publishing got. No title: the pane shows the preview, which
        Tim found said nothing, 12 December 2026. -->
   <ReadingTime />
-  <span class="status">{[p?.step ? stepWords(p.step) : "", tested].filter(Boolean).join(" · ")}</span>
+  <span class="status">{[went, tested].filter(Boolean).join(" · ")}</span>
   <button class="quiet close" aria-label="Close" title={`Close the preview. Escape does the same.${saysKey("preview", "does it too")}`} onclick={() => today.preview(false)}>
     <Icon name="close" />
   </button>
@@ -202,7 +213,7 @@
     />
   </label>
   {#if p && faces}
-    <iframe bind:this={frame} class="email" title="The email" sandbox="allow-scripts" srcdoc={page(p.html, dark, paper, faces)}></iframe>
+    <iframe bind:this={frame} class="email" title="The email" sandbox="allow-scripts" srcdoc={page(p.html, dark, paper, faces, edge)}></iframe>
   {/if}
 </div>
 

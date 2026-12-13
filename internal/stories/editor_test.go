@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -387,8 +388,14 @@ func TestTheJudgeFindsNewsALastBriefRanInOtherWords(t *testing.T) {
 		picks: func(string, []string) []string { return []string{"Lido votes on fees"} },
 	}
 	e := &Editor{Store: st, Model: m.ask}
-	if _, err := e.Run(context.Background(), nil); err != nil {
+	res, err := e.Run(context.Background(), nil)
+	if err != nil {
 		t.Fatal(err)
+	}
+	// The run names the repeat it found and how, for the log.
+	a := StoryID(item("a", "https://x.com/a/status/1", "", ""))
+	if want := []Repeat{{Story: a, Covers: old.ID + "/" + StoryID(ran), By: store.CoveredJudge}}; !reflect.DeepEqual(res.Repeats, want) {
+		t.Errorf("the run's repeats %+v, want %+v", res.Repeats, want)
 	}
 	if len(ranAs) != 1 {
 		t.Fatalf("the story was judged %d times, want once", len(ranAs))
@@ -408,8 +415,8 @@ func TestTheJudgeFindsNewsALastBriefRanInOtherWords(t *testing.T) {
 		if s.Covered != repeat {
 			t.Errorf("story %q covered %v, want %v", s.Headline, s.Covered, repeat)
 		}
-		if repeat && s.Covers != old.ID+"/"+StoryID(ran) {
-			t.Errorf("it covers %q, want yesterday's story", s.Covers)
+		if repeat && (s.Covers != old.ID+"/"+StoryID(ran) || s.CoveredBy != store.CoveredJudge) {
+			t.Errorf("it covers %q found by %q, want yesterday's story found by the judge", s.Covers, s.CoveredBy)
 		}
 	}
 	judged := m.asked["judge"]

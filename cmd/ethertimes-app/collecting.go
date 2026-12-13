@@ -329,6 +329,18 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 	theLog.line(zerolog.InfoLevel, "stories").Int("stories", res.Stories).Int("judged", res.Judged).
 		Int("simulated", res.Simulated).Int("drafted", res.Drafted).Int("drafts", res.Drafts).Int("draft_asks", res.DraftAsks).Int("off_words", res.OffWords).Int("unfit", res.Unfit).Bool("no_model", res.NoModel).Bool("stopped", res.Stopped).
 		Int64("ms", time.Since(started).Milliseconds()).Msg("the work on the stories ended")
+	logRepeats(res)
+}
+
+// logRepeats puts in the log each story a run took for news a recent
+// brief ran, by its names and how it was found, never its words, so a
+// repeat in the box Publish asks in can be traced in a report, as Tim
+// asked on 12 December 2026.
+func logRepeats(res stories.Result) {
+	for _, rp := range res.Repeats {
+		theLog.line(zerolog.InfoLevel, "stories").Str("brief", res.Brief).Str("story", rp.Story).Str("covers", rp.Covers).Str("by", rp.By).
+			Msg("a story was taken for news a recent brief ran")
+	}
 }
 
 // logRead puts how one source's reading went in the log: which source,
