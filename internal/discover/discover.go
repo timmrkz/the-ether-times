@@ -22,6 +22,28 @@
 // add on Sources or remove for good. An account on X is never
 // suggested, its kind's Suggest is 0: it costs money to read, and mostly
 // retells what started elsewhere.
+//
+// A run looks at the stories of the last month's briefs, those a brief
+// ran and those still in the brief or Undecided of one that did not go
+// out, by Today's groups, review.Group. How many of the stories the user
+// chose started at a source the app read itself is FindEnd.Yours. Sites
+// like the free sources the app reads are asked of the kinds that can
+// tell, collect.Kinds.Origins, Exa today, with the app's one
+// collect.Budgets, and the other sources of the people behind those the
+// app reads of collect.Kinds.Related, GitHub today. The sites among them
+// are asked through sources.PublicClient once a month, Data.Looked, and
+// how the run ended is Data.Found.
+//
+// Every search it asks Exa is kept with what it gave, store.Search, a
+// story's without the story's words, which its brief keeps. A search
+// paused on Searches is left out. The user's own searches are asked
+// first, then the ones the app comes with, BuiltIn, then the stories.
+// The Searches page, every search in the order the next run takes them
+// with what each found and the sites left out, is Finder.Searches,
+// worked out by the plan a run uses. After each collection every source
+// is moved on by its yield, store.Data.Age. The user's acts on a source
+// are the bindings', through store.Data.Live, and the rules of which act
+// each state takes are the store's.
 package discover
 
 import (
