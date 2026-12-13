@@ -143,6 +143,7 @@
     <button
       class="done"
       class:on={row.accepted}
+      class:data={row.data}
       aria-pressed={row.accepted}
       onclick={() => today.act(row.accepted ? "reopen" : "accept", id)}
       title={row.accepted
@@ -260,20 +261,28 @@
   }
 
   .done {
+    --tint: var(--ok);
+    --tint-wash: var(--ok-wash);
     display: inline-flex;
     align-items: center;
     gap: 6px;
   }
 
-  /* Done pressed wears the green of the check on its row. */
+  /* A story told from a dashboard's numbers wears the blue of its mark. */
+  .done.data {
+    --tint: var(--data);
+    --tint-wash: color-mix(in srgb, var(--data) 14%, transparent);
+  }
+
+  /* Done pressed wears the colour of the check on its row. */
   .done.on,
   .done.on:hover:not(:disabled) {
-    border-color: var(--ok);
-    background: var(--ok-wash);
+    border-color: var(--tint);
+    background: var(--tint-wash);
   }
 
   .done.on :global(svg) {
-    color: var(--ok);
+    color: var(--tint);
   }
 
   .close {
