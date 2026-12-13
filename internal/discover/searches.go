@@ -52,7 +52,9 @@ func (f *Finder) Searches() (Listed, error) {
 		return Listed{}, err
 	}
 	stories := kept(briefs, now)
-	_, ask := f.plan(briefs, f.read(sent), now)
+	// Next is the runs as they go once the comparison ran: it runs once,
+	// and asking the model whether it is there costs a page its opening.
+	_, ask := f.plan(briefs, f.read(sent), now, false)
 	said := map[string]store.Search{}
 	for _, k := range stories {
 		if k.first.ID != "" {

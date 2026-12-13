@@ -208,6 +208,7 @@ const srcRow = (id: number, name: string, kind: string, health: string, says: st
   costly: false,
   by: "",
   newest: null as { title: string; at: string; url?: string } | null,
+  compared: "" as "" | "model" | "headline" | "both",
   places: null as { count: number; seen: number; failed: { name: string; why: string }[]; unread: string[] } | null,
 });
 // A dashboard the collections walk, with its map: a place that could not
@@ -289,6 +290,7 @@ const sourcesNow = () => ({
   suggested: srcRows.filter((r) => r.state === "suggested" || r.costly).length,
   sources: srcRows.map((r) => ({ ...r })),
   probation: 20,
+  compared: null,
 });
 const colListeners = new Set<(ev: unknown) => void>();
 let col: any = { running: false, stopping: false, done: 0, total: 0, found: 0, stage: "", stage_done: 0, stage_total: 0, last: srcRows.length ? { at: at630(), sources: srcRows.length, found: 12, failed: 1, stopped: false, stopped_in: "", error: "", no_model: false, unfit: 0 } : null };

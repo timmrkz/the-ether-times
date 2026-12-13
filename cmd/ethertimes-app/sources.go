@@ -36,6 +36,9 @@ type SourcesPage struct {
 	// Probation is how many briefs a probation lasts, store.ProbationBriefs,
 	// which Sources says in its words, so the number has one home.
 	Probation int `json:"probation"`
+	// Compared is what the user added of each search of the comparison
+	// of Find sources, null before it ran, see store.Data.Comparison.
+	Compared *istore.Comparison `json:"compared"`
 }
 
 // SourceRow is one source as its row shows it.
@@ -81,6 +84,10 @@ type SourceRow struct {
 	// found, null when it was not read then, see store.Source.
 	By     string         `json:"by"`
 	Newest *istore.Newest `json:"newest"`
+	// Compared is which search of the comparison of Find sources found
+	// it, model, headline or both, "" for any other, see
+	// store.Source.Compared.
+	Compared string `json:"compared"`
 	// Places is the map of a site the app walks, null for a source of
 	// any other kind.
 	Places *SourcePlaces `json:"places"`
@@ -174,6 +181,7 @@ func (s *EtherTimes) Sources() (SourcesPage, error) {
 			}
 			page.Sources = append(page.Sources, r)
 		}
+		page.Compared = d.Comparison()
 		t := d.Tally(now)
 		page.Read, page.Healthy, page.Failing, page.Empty, page.Look, page.Suggested = t.Read, t.Healthy, t.Failing, t.Empty, t.Look, t.Suggested+len(costly)
 	})
@@ -191,7 +199,7 @@ func (s *EtherTimes) Sources() (SourcesPage, error) {
 func (s *EtherTimes) row(src istore.Source, c istore.SourceCount, now time.Time) SourceRow {
 	r := SourceRow{ID: src.ID, Name: s.kinds.Title(src), Kind: s.kinds[src.Kind].Name, Address: src.Address,
 		State: string(src.State), Items: c.Items, InBriefs: c.InBriefs, Cost: -1, Note: src.Note, Page: s.kinds.Page(src),
-		By: src.By, Newest: src.Newest}
+		By: src.By, Newest: src.Newest, Compared: src.Compared}
 	r.Health, r.Says, r.Why = src.HealthAt(now)
 	r.Look = src.NeedsLook(now)
 	if !src.Checked.IsZero() {

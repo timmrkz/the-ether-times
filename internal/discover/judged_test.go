@@ -93,7 +93,114 @@ func judging(t *testing.T, e *exaStandIn, m *modelStandIn) (*Finder, *store.Stor
 	if m != nil {
 		f.Model = func() stories.Model { return m.ask }
 	}
+	// The comparison ran before, so these tests see the runs after it.
+	// It has tests of its own, see comparing.
+	if err := st.Update(func(d *store.Data) error { d.Compared = now.Add(-time.Hour); return nil }); err != nil {
+		t.Fatal(err)
+	}
 	return f, st, blog
+}
+
+// comparing is judging before the comparison ran: the model's opening
+// of the first story finds the blog's post, its headline a release, and
+// both searches of the second find the release, see compareAsk.
+func comparing(t *testing.T, firstHand bool) (*Finder, *store.Store, *exaStandIn, string) {
+	t.Helper()
+	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	m := &modelStandIn{
+		openings:  map[string]string{"Blob streaming": "Today we turn on blob streaming in our node.", "new client": "Version 1.0.0 of our client is out."},
+		verdicts:  map[string]stories.Verdict{},
+		firstHand: firstHand,
+	}
+	f, st, blog := judging(t, e, m)
+	if err := st.Update(func(d *store.Data) error { d.Compared = time.Time{}; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	origin, release := blog+"/posts/started-here", "https://github.com/origin/client/releases/tag/v1.0.0"
+	m.verdicts[origin], m.verdicts[release] = stories.Origin, stories.Origin
+	e.answers["Today we turn on blob streaming in our node."] = []sources.Origin{{Link: origin, Title: "Our node ships blob streaming", At: now.Add(-2 * 24 * time.Hour)}}
+	e.answers["Blob streaming"] = []sources.Origin{{Link: release, Title: "Version 1.0.0 of the client", At: now.Add(-3 * 24 * time.Hour)}}
+	e.answers["Version 1.0.0 of our client is out."] = []sources.Origin{{Link: release, Title: "Version 1.0.0 of the client", At: now.Add(-2 * 24 * time.Hour)}}
+	return f, st, e, blog
+}
+
+// compared is the suggestions of a run by which search of the
+// comparison found them, the blog's feed as "blog" and the release's
+// repository as "release".
+func compared(st *store.Store, blog string) map[string]string {
+	out := map[string]string{}
+	for k, s := range suggested(st) {
+		switch {
+		case k == "feed "+strings.ToLower(blog)+"/feed.xml":
+			out["blog"] = s.Compared
+		case k == "github https://github.com/origin/client":
+			out["release"] = s.Compared
+		}
+	}
+	return out
+}
+
+// The first run with the model asks each story both ways, with the
+// opening the model wrote and with the headline as before, says under
+// each suggestion which search found it, and counts the stories. It runs
+// once: the next run asks as every run does.
+func TestTheFirstRunWithTheModelAsksEachStoryBothWaysOnce(t *testing.T) {
+	t.Parallel()
+	f, st, e, blog := comparing(t, true)
+	res, err := f.Find(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"Today we turn on blob streaming in our node.", "Blob streaming", "Version 1.0.0 of our client is out.", "New client"}
+	if !slices.Equal(e.asked, want) {
+		t.Errorf("Exa was asked %q, want each story by its opening, then by its headline", e.asked)
+	}
+	if got := compared(st, blog); got["blog"] != store.CompareModel || got["release"] != store.CompareBoth {
+		t.Errorf("suggested %v, want the blog found by the model's search and the release by both", got)
+	}
+	if res.End == nil || res.End.Compared != 2 || res.End.Searched != 4 {
+		t.Errorf("the run ended %+v, want 2 stories compared in 4 searches", res.End)
+	}
+	var c *store.Comparison
+	st.Read(func(d *store.Data) { c = d.Comparison() })
+	if c == nil || c.Model.Found != 2 || c.Headline.Found != 1 {
+		t.Errorf("the comparison stands %+v, want 2 found by the model's search and 1 by the headline's", c)
+	}
+	// The stories were asked, so a run with new ones would ask them
+	// once, the opening alone.
+	if err := st.Update(func(d *store.Data) error {
+		for k := range d.Looked {
+			if strings.HasPrefix(k, originKey("sy")) {
+				delete(d.Looked, k)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e.asked = nil
+	if res, err = f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(e.asked, []string{want[0], want[2]}) || res.End.Compared != 0 {
+		t.Errorf("the next run asked %q and ended %+v, want each story once, by its opening", e.asked, res.End)
+	}
+}
+
+// The headline's search of the comparison suggests as Find sources did
+// before the model, its sites unread by the model: a site both searches
+// found that the model reads as not first-hand is suggested by the
+// headline's alone.
+func TestTheHeadlinesSearchSuggestsAsBeforeTheModel(t *testing.T) {
+	t.Parallel()
+	f, st, e, blog := comparing(t, false)
+	e.answers["Blob streaming"] = e.answers["Today we turn on blob streaming in our node."]
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := compared(st, blog); got["blog"] != store.CompareHeadline {
+		t.Errorf("suggested %v, want the blog by the headline's search alone", got)
+	}
 }
 
 // With the model a story is searched with the opening of the page that
@@ -116,7 +223,7 @@ func TestTheModelWritesTheSearchAndPicksThePageWhereTheStoryStarted(t *testing.T
 	}
 	m.verdicts[retold], m.verdicts[origin] = stories.Retelling, stories.Origin
 	release := "https://github.com/origin/client/releases/tag/v1.0.0"
-	e.answers["Version 1.0.0 of our client is out."] = []sources.Origin{{Link: release, Title: "v1.0.0", At: now.Add(-2 * 24 * time.Hour)}}
+	e.answers["Version 1.0.0 of our client is out."] = []sources.Origin{{Link: release, Title: "Version 1.0.0 of the client", At: now.Add(-2 * 24 * time.Hour)}}
 	m.verdicts[release] = stories.Origin
 	res, err := f.Find(context.Background(), nil)
 	if err != nil {

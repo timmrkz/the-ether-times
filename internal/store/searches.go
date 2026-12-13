@@ -293,3 +293,59 @@ func (d *Data) PutBackExcluded(site string, at int, defaults []string) error {
 	d.Excluded.Added = slices.Insert(d.Excluded.Added, min(at, len(d.Excluded.Added)), site)
 	return nil
 }
+
+// The searches of the one comparison of Find sources, Source.Compared:
+// a story asked with the opening the model wrote, the earliest page it
+// read as where the story started, and the site judged, and the same
+// story asked with its headline, the earliest page taken unread, as
+// before the model, see
+// docs/decisions/2026-12-13-the-model-in-find-sources.md.
+const (
+	CompareModel    = "model"
+	CompareHeadline = "headline"
+	CompareBoth     = "both"
+)
+
+// Compared is what one search of the comparison suggested: Found
+// sources, of which the user Added and Removed some, the rest waiting.
+type Compared struct {
+	Found   int `json:"found"`
+	Added   int `json:"added"`
+	Removed int `json:"removed"`
+}
+
+// Comparison is what each search of the comparison suggested, a source
+// both found counted in both, nil before it ran.
+type Comparison struct {
+	Model    Compared `json:"model"`
+	Headline Compared `json:"headline"`
+}
+
+// Comparison is how the comparison stands, nil before it ran.
+func (d *Data) Comparison() *Comparison {
+	if d.Compared.IsZero() {
+		return nil
+	}
+	c := &Comparison{}
+	for _, src := range d.Sources {
+		var ways []*Compared
+		switch src.Compared {
+		case CompareModel:
+			ways = []*Compared{&c.Model}
+		case CompareHeadline:
+			ways = []*Compared{&c.Headline}
+		case CompareBoth:
+			ways = []*Compared{&c.Model, &c.Headline}
+		}
+		for _, w := range ways {
+			w.Found++
+			switch {
+			case src.Taken():
+				w.Added++
+			case src.State == Removed:
+				w.Removed++
+			}
+		}
+	}
+	return c
+}

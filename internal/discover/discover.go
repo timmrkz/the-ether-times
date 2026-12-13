@@ -192,8 +192,10 @@ type Result struct {
 	// home.
 	End *store.FindEnd
 	// searches are the searches it asked Exa, with what each gave, which
-	// it keeps for Searches, see store.Data.Asked.
+	// it keeps for Searches, see store.Data.Asked, and compared how many
+	// stories it asked both ways, see compareAsk.
 	searches []store.Search
+	compared int
 }
 
 // fail notes that asking by the way in by failed with err, once for each
@@ -252,10 +254,10 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 	have, looked := in.have, in.looked
 	found := Candidates(f.Kinds, have, briefs, now)
 	probed := map[string]time.Time{}
-	traced, ask := f.plan(briefs, in, now)
-	res.Traced, res.Yours, res.Left = traced.Stories, traced.Yours, traced.Left
 	m := f.model()
 	judged := m != nil
+	traced, ask := f.plan(briefs, in, now, judged && in.compared.IsZero())
+	res.Traced, res.Yours, res.Left = traced.Stories, traced.Yours, traced.Left
 	started := f.origins(ctx, &m, ask, have, in.leave, probed, &res, told)
 	found.Sources = append(found.Sources, traced.Sources...)
 	found.Sources = append(found.Sources, started.Sources...)
@@ -331,6 +333,9 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 		for _, s := range res.searches {
 			d.Asked(s, now)
 		}
+		if res.compared > 0 {
+			d.Compared = now
+		}
 		d.ForgetSearches(now.Add(-Accepted), func(s store.Search) bool { return gone(d.Sources, s.Key) })
 		var all []store.Source
 		for _, s := range d.Sources {
@@ -348,7 +353,7 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 			res.Suggested = append(res.Suggested, src)
 		}
 		d.Found = &store.FindEnd{At: now, Suggested: len(res.Suggested), Spent: res.Spent, Searched: res.Searched, Stopped: stopped, Unasked: res.Unasked, Failed: res.Failed, Took: laps.End(f.Store.Now()),
-			Traced: res.Traced, Yours: res.Yours, Left: res.Left, Unjudged: res.Searched > 0 && !judged,
+			Traced: res.Traced, Yours: res.Yours, Left: res.Left, Unjudged: res.Searched > 0 && !judged, Compared: res.compared,
 			Nothing: !stopped && res.Searched+res.Asked+res.Related+res.Read == 0 && res.Unasked == "" && len(res.Failed) == 0}
 		if len(res.Errors) > 0 {
 			d.Found.Why = res.Errors[0].Error()
@@ -369,6 +374,8 @@ type held struct {
 	sent     []time.Time
 	searches []store.Search
 	leave    []string
+	// compared is when the comparison ran, see compareAsk.
+	compared time.Time
 }
 
 // read is what the store holds for a run, see held, with the briefs
@@ -384,6 +391,7 @@ func (f *Finder) read(sent []time.Time) held {
 			in.searches = append(in.searches, *s)
 		}
 		in.leave = d.Excluded.Leave(sources.Retellers)
+		in.compared = d.Compared
 	})
 	return in
 }
@@ -394,8 +402,9 @@ func (f *Finder) read(sent []time.Time) held {
 // which is free, then by Exa for those whose links do not tell it, and
 // the room left of the run's MaxOrigins to the wider search for sites
 // like those read. A search paused on Searches is left out. It gives the
-// trace with the searches.
-func (f *Finder) plan(briefs []store.Brief, in held, now time.Time) (Traced, []asking) {
+// trace with the searches. The run of the comparison, compare, asks only
+// stories, MaxCompared of them, each both ways, see compareAsk.
+func (f *Finder) plan(briefs []store.Brief, in held, now time.Time, compare bool) (Traced, []asking) {
 	paused := map[string]bool{}
 	for _, s := range in.searches {
 		if s.Paused {
@@ -404,6 +413,9 @@ func (f *Finder) plan(briefs []store.Brief, in held, now time.Time) (Traced, []a
 	}
 	stories := kept(briefs, now)
 	traced := kinds{f.Kinds}.trace(stories, in.have, in.leave)
+	if compare {
+		return traced, compareAsk(toAsk(stories, in.looked, traced.ids, paused, MaxCompared))
+	}
 	ask := yoursAsk(in.searches, in.looked, in.sent, now, MaxOrigins)
 	ask = append(ask, builtAsk(f.BuiltIn, in.searches, in.looked, in.sent, now, MaxOrigins-len(ask))...)
 	ask = append(ask, toAsk(stories, in.looked, traced.ids, paused, MaxOrigins-len(ask))...)
@@ -431,6 +443,10 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 	for _, c := range ranked(found) {
 		key := keyOf(c.Source.Kind, c.Source.Address)
 		if known[key] {
+			// Found by both searches of the comparison, it says so.
+			if i := slices.IndexFunc(todo, func(t Candidate) bool { return keyOf(t.Source.Kind, t.Source.Address) == key }); i >= 0 {
+				todo[i].Source.Compared = bothWays(todo[i].Source.Compared, c.Source.Compared)
+			}
 			continue
 		}
 		known[key] = true
@@ -462,20 +478,24 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 		if ctx.Err() != nil {
 			break
 		}
-		if worth && *m != nil {
+		src := c.Source
+		if worth && *m != nil && src.Compared != store.CompareHeadline {
 			// The model reads what the site published before it is
 			// suggested, and a site that is not first-hand or not about
-			// Ethereum is left out, see FitAsk.
-			worth = f.fits(ctx, m, c.Source, titles, res)
+			// Ethereum is left out, see FitAsk. The headline's search of
+			// the comparison suggests as before the model, unread.
+			worth = f.fits(ctx, m, src, titles, res)
 			if ctx.Err() != nil {
 				break
+			}
+			if !worth && src.Compared == store.CompareBoth {
+				src.Compared, worth = store.CompareHeadline, true
 			}
 		}
 		reached = i + 1
 		if !worth {
 			continue
 		}
-		src := c.Source
 		if src.By == "" {
 			src.By = ByBriefs
 		}
@@ -541,7 +561,7 @@ func (f *Finder) ask(ctx context.Context, site Site) (*store.Source, []store.Sou
 			failed = err
 		}
 		if address != "" {
-			return &store.Source{Kind: kind, Address: address, Why: site.why(), By: site.By, Search: site.search}, asked, nil
+			return &store.Source{Kind: kind, Address: address, Why: site.why(), By: site.By, Search: site.search, Compared: site.compared}, asked, nil
 		}
 	}
 	return nil, asked, failed
@@ -579,8 +599,9 @@ type Site struct {
 	at    time.Time
 	noted []string
 	// search is the key of the search that found it, see
-	// store.Source.Search.
-	search string
+	// store.Source.Search, and compared which search of the comparison
+	// did, see store.Source.Compared.
+	search, compared string
 }
 
 func (s Site) why() string {

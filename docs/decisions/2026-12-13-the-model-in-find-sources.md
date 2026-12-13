@@ -174,12 +174,20 @@ internal/store       FindEnd.Unjudged: a run with no model there
 
 ## The comparison
 
-The user marks 20 stories before it ships. How the marks are made is
-asked of the user, since it is their time and Exa's money: the run
-asks both ways for 20 stories, about 40 searches, near 40 cents, and
-the suggestions of each way are shown side by side for the user to
-keep or remove, which Searches already counts as the added share of
-each way.
+The user asked for it on 13 December 2026, knowing it costs about 40
+cents. The first run of Find sources with the model there asks up to
+`MaxCompared`, 20, stories both ways, and only stories: with the
+opening the model wrote, its pages judged and its sites read, and with
+the headline, the earliest page taken unread, as every run did before.
+Each suggestion says under its name which search found it, the model's,
+the headline's or both, `store.Source.Compared`. A site both found that
+the model reads as not first-hand counts as the headline's alone, since
+only that search would have suggested it. The line under Find sources
+on Suggested then counts what the user added of each, as they add and
+remove, from the sources themselves, `store.Data.Comparison`, so no
+count is kept that could drift from what they did. It runs once,
+`Data.Compared`, and its code goes in the next step of the engine,
+once the user has judged it.
 
 ## What follows
 
@@ -187,7 +195,8 @@ each way.
   pages earliest first until one is an origin, at most 10, and once
   for each site it would suggest: at most about 150 questions, a few minutes on the user's Mac, timed
   there by the run's own steps, `Took`, since the cloud has no model.
-- Money stays the same: as many searches as before, the page texts in
+- Money stays the same but for the comparison's one run of about 40
+  searches: as many searches as before, the page texts in
   their price.
 - A prompt can be wrong in ways no test shows. The comparison, and the
   share of suggestions the user adds, are where that is seen, and a

@@ -3,7 +3,7 @@
 // state the Go side tells, see finding.go.
 // It runs only when pressed, as Tim asked on 12 December 2026.
 
-import type { SourceFinding } from "./api";
+import type { Comparison, SourceFinding } from "./api";
 import { clock } from "./collecting";
 import { stepOf, wholeRun } from "./rule";
 import { dollars } from "./sources";
@@ -42,7 +42,9 @@ function doing(f: SourceFinding): string {
 // sources in words, 1 source, 6 sources, none.
 const found = (n: number) => (n === 0 ? "None found" : `${n} found`);
 
-export function findView(f: SourceFinding | null, now: Date = new Date()): FindView {
+// compared is what the user added of each search of the comparison, on
+// Suggested, where its suggestions are, null elsewhere.
+export function findView(f: SourceFinding | null, now: Date = new Date(), compared: Comparison | null = null): FindView {
   if (f?.running && f.stopping) {
     return { button: "Stopping", press: "", busy: true, fraction: fraction(f), status: "Stopping", info: "" };
   }
@@ -89,6 +91,24 @@ export function findView(f: SourceFinding | null, now: Date = new Date()): FindV
       fraction: -1,
       status: `Nothing new to ask ${when}`,
       info: "Every story was asked where it started, and every site and team this month. Collect brings new stories to ask.",
+    };
+  }
+  // The run that asked stories both ways says what the user added of
+  // each search, as they add and remove, and the rest of the run behind
+  // its mark, see docs/decisions/2026-12-13-the-model-in-find-sources.md.
+  if (last.compared && compared) {
+    const { model, headline } = compared;
+    const stories = last.compared === 1 ? "1 story" : `${last.compared} stories`;
+    return {
+      button: "Find sources",
+      press: "find",
+      busy: false,
+      fraction: -1,
+      status: `Test ${when}: you added ${model.added} of ${model.found} by the model, ${headline.added} of ${headline.found} by the headline`,
+      info: (
+        `This run asked ${stories} twice. Once with the opening the model wrote, keeping the page it read as where the story started and only a site it read as first-hand. Once with the headline, keeping the earliest page unread, as before. ` +
+        `Under each suggestion it says which search found it. Add or remove each, and these counts follow. ${found(last.suggested)}${bought}${cost}. ${why}`
+      ).trim(),
     };
   }
   // How many stories started at a source the app read is not said, as

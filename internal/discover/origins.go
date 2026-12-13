@@ -45,6 +45,8 @@ type asking struct {
 	// opening is the question that writes what a story's search asks
 	// with, when the run has a model, see stories.OpeningAsk.
 	opening *stories.Ask
+	// compare asks the story both ways, see compareAsk.
+	compare bool
 }
 
 // search is a as Searches keeps it.
@@ -136,6 +138,47 @@ func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, ha
 	k := kinds{f.Kinds}
 	followed := k.followed(have)
 	enough := k.enough()
+	// search asks Exa with words in a's window, and says whether the run
+	// goes on: a missing key or a month spent stops it.
+	search := func(a asking, words string) ([]sources.Origin, error, bool) {
+		got, cost, err := f.Kinds.Origins(ctx, f.Keys, f.Budgets, words, a.from, a.to, leave)
+		res.Spent += cost
+		switch {
+		case errors.Is(err, collect.ErrNoOrigins):
+			res.Unasked = store.NoSearchKey
+		case errors.Is(err, store.ErrOverBudget):
+			res.Unasked = store.SearchSpent
+		}
+		return got, err, res.Unasked == "" && ctx.Err() == nil
+	}
+	// point takes the pages of got a's search keeps, and what each points
+	// at, found by the search of the comparison named compared, if any.
+	point := func(a asking, got []sources.Origin, why, compared string) {
+		for _, page := range pages(got, a.many, func(o sources.Origin) string { return siteOf(o.Link) }) {
+			// Exa was paid for the page, so what it points at is asked
+			// at once, at the weight the pickiest kind needs.
+			start, ok := k.start(page.Link, why, ByExa, page.At, enough)
+			switch {
+			case !ok:
+			case start.source != nil:
+				start.source.Weight = f.Kinds[start.source.Source.Kind].Suggest
+				start.source.Source.Search = a.story
+				start.source.Source.Compared = compared
+				start.source.noted = []string{originKey(a.story)}
+				out.Sources = append(out.Sources, *start.source)
+			case followed[start.site.Site]:
+			default:
+				if i := slices.IndexFunc(out.Sites, func(s Site) bool { return s.Site == start.site.Site }); i >= 0 {
+					out.Sites[i].compared = bothWays(out.Sites[i].compared, compared)
+					continue
+				}
+				start.site.search = a.story
+				start.site.compared = compared
+				start.site.noted = []string{originKey(a.story)}
+				out.Sites = append(out.Sites, *start.site)
+			}
+		}
+	}
 	for i, a := range ask {
 		if ctx.Err() != nil {
 			break
@@ -147,15 +190,11 @@ func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, ha
 		if ctx.Err() != nil {
 			break
 		}
-		got, cost, err := f.Kinds.Origins(ctx, f.Keys, f.Budgets, words, a.from, a.to, leave)
-		res.Spent += cost
-		switch {
-		case errors.Is(err, collect.ErrNoOrigins):
-			res.Unasked = store.NoSearchKey
-		case errors.Is(err, store.ErrOverBudget):
-			res.Unasked = store.SearchSpent
-		}
-		if res.Unasked != "" || ctx.Err() != nil {
+		// A story of the comparison is compared only while the model is
+		// there: with it gone, both searches would be the headline's.
+		compare := a.compare && *m != nil
+		got, err, goes := search(a, words)
+		if !goes {
 			break
 		}
 		kept := a.search()
@@ -181,23 +220,24 @@ func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, ha
 				why += ", by " + by
 			}
 		}
-		for _, page := range pages(got, a.many, func(o sources.Origin) string { return siteOf(o.Link) }) {
-			// Exa was paid for the page, so what it points at is asked
-			// at once, at the weight the pickiest kind needs.
-			start, ok := k.start(page.Link, why, ByExa, page.At, enough)
-			switch {
-			case !ok:
-			case start.source != nil:
-				start.source.Weight = f.Kinds[start.source.Source.Kind].Suggest
-				start.source.Source.Search = a.story
-				start.source.noted = []string{originKey(a.story)}
-				out.Sources = append(out.Sources, *start.source)
-			case !followed[start.site.Site] && !slices.ContainsFunc(out.Sites, func(s Site) bool { return s.Site == start.site.Site }):
-				start.site.search = a.story
-				start.site.noted = []string{originKey(a.story)}
-				out.Sites = append(out.Sites, *start.site)
-			}
+		if !compare {
+			point(a, got, why, "")
+			continue
 		}
+		point(a, got, why, store.CompareModel)
+		// The same story asked as before the model, with its headline,
+		// the earliest page taken unread, see compareAsk.
+		got, err, goes = search(a, a.words)
+		if !goes {
+			break
+		}
+		if err != nil {
+			res.fail(ByExa, err)
+			continue
+		}
+		res.Searched++
+		res.compared++
+		point(a, got, a.why, store.CompareHeadline)
 	}
 	if told != nil && res.Searched > 0 {
 		told(Progress{Step: StepExa, Done: len(ask), Total: len(ask)})
