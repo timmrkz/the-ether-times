@@ -199,7 +199,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, n, words int, today ti
 	if name := SectionName(s.Section); name != "" {
 		user.WriteString("It runs in the section " + name + ".\n\n")
 	}
-	if s.Yours {
+	if s.Own() {
 		// Tim's own story has no items: his note says what it is, and
 		// the pages it links to are its sources.
 		user.WriteString("Tim wrote this story himself. It has no items: what it is about is his note below, and the pages it links to.\n")
@@ -236,6 +236,12 @@ func DraftAsk(s store.Story, brief, style, blurbs string, n, words int, today ti
 	}
 	return Ask{System: system, User: user.String(), Schema: draftSchema(n, words), MaxTokens: draftTokens(n, words)}
 }
+
+// ToDraft says the drafting after a collection drafts the story: one in
+// the brief with no drafts yet, but for a story of Tim's own, which only
+// his Draft drafts, from its note. The one rule of it, which the app
+// reads too when an act takes a story into the brief.
+func ToDraft(s store.Story) bool { return InBrief(s) && len(s.Drafts) == 0 && !s.Own() }
 
 // noteMost is how much of Tim's note a redraft reads, in letters: a page
 // he pasted in whole, about a thousand tokens. It was 400, so a note of
@@ -323,7 +329,7 @@ func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, 
 	}
 	var todo []store.Story
 	for _, s := range b.Stories {
-		if InBrief(s) && len(s.Drafts) == 0 && !s.Yours {
+		if ToDraft(s) {
 			todo = append(todo, s)
 		}
 	}
@@ -454,7 +460,7 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 	if err != nil {
 		return 0, nil, err
 	}
-	if s.Yours && strings.TrimSpace(asked) == "" {
+	if s.Own() && strings.TrimSpace(asked) == "" {
 		return 0, nil, ErrNothingYet
 	}
 	pages, unread := readNote(ctx, e.Pages, asked)

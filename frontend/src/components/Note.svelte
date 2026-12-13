@@ -21,6 +21,7 @@
     done: logged,
     track,
     tall = false,
+    blank = $bindable(true),
   }: {
     // The note as the Go side has it, null until it is read, while the
     // field takes no typing.
@@ -36,6 +37,9 @@
     // where pages are pasted in whole: it starts taller and grows
     // further.
     tall?: boolean;
+    // blank says the field holds no words, as it stands, typed, said
+    // or put back by Undo.
+    blank?: boolean;
   } = $props();
 
   let field = $state<HTMLTextAreaElement>();
@@ -50,6 +54,7 @@
     if (filled && (value === known || unsaved || document.activeElement === field || d.listening || d.hearing)) return;
     filled = true;
     known = value;
+    blank = !value.trim();
     if (field.value === value) return;
     field.value = text = value;
     d.steps = new Undo();
@@ -60,6 +65,7 @@
   function changed() {
     if (!field || !filled) return;
     text = field.value;
+    blank = !text.trim();
     unsaved = true;
     if (saving) clearTimeout(saving);
     saving = afterRest(save, 300);

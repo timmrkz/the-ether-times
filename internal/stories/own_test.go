@@ -19,7 +19,7 @@ func TestAStoryOfYourOwnIsDraftedOnlyFromItsNote(t *testing.T) {
 	id := withItems(t, st, now, item("a", "https://a.example/1", "Picked", ""))
 	note := "donnoh on why stakers move to 0x02 https://x.example/post"
 	if err := st.UpdateBrief(id, func(b *store.Brief) error {
-		b.Stories = append(b.Stories, store.Story{ID: "yours-1", Items: []string{}, Yours: true, State: store.StateBrief, Note: note})
+		b.Stories = append(b.Stories, store.Story{ID: "own-1", Items: []string{}, State: store.StateBrief, Note: note})
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -48,7 +48,7 @@ func TestAStoryOfYourOwnIsDraftedOnlyFromItsNote(t *testing.T) {
 	b, _ := st.Brief(id)
 	var s store.Story
 	for _, x := range b.Stories {
-		if x.ID == "yours-1" {
+		if x.ID == "own-1" {
 			s = x
 		}
 	}
@@ -56,13 +56,13 @@ func TestAStoryOfYourOwnIsDraftedOnlyFromItsNote(t *testing.T) {
 		t.Fatalf("Tim's own story after a run %+v, want it as he left it", s)
 	}
 
-	if _, _, err := e.Redraft(context.Background(), id, "yours-1", "  "); err != ErrNothingYet {
+	if _, _, err := e.Redraft(context.Background(), id, "own-1", "  "); err != ErrNothingYet {
 		t.Errorf("Draft with an empty note: %v, want %v", err, ErrNothingYet)
 	}
 	e.Pages = func(_ context.Context, link string) (store.Linked, error) {
 		return store.Linked{URL: link, Title: "The post", Text: "Compounding pays."}, nil
 	}
-	if _, _, err := e.Redraft(context.Background(), id, "yours-1", note); err != nil {
+	if _, _, err := e.Redraft(context.Background(), id, "own-1", note); err != nil {
 		t.Fatal(err)
 	}
 	got := asked[len(asked)-1]
@@ -73,5 +73,23 @@ func TestAStoryOfYourOwnIsDraftedOnlyFromItsNote(t *testing.T) {
 	}
 	if strings.Contains(got, "Picked") {
 		t.Errorf("the ask reads another story's items:\n%s", got)
+	}
+}
+
+// A story of Tim's own is no verdict on what the app found: the votes
+// are not counted as having missed it, and the judge does not read it
+// as one of his decisions, with the story itself as his reason.
+func TestAStoryOfYourOwnIsNoVerdict(t *testing.T) {
+	t.Parallel()
+	b := store.Brief{Link: "https://paragraph.com/p", Order: []string{"a", "own-1"},
+		Stories: []store.Story{{ID: "a", Default: store.DefaultPicked, State: store.StateAccept, Headline: "A"},
+			{ID: "own-1", State: store.StateAccept, Note: "A post I pasted whole"}},
+		Simulations: []store.Simulation{{Lens: "Security", Picks: []store.Pick{{Story: "a"}}}}}
+	a := Agree([]store.Brief{b})
+	if a.Had != 1 || a.Kept != 1 || a.Lenses[0].Had != 1 {
+		t.Errorf("agreement %+v, want the votes to have every pick that was theirs", a)
+	}
+	if got := Decisions([]store.Brief{b}); strings.Contains(got, "pasted") || !strings.Contains(got, "accepted: A") {
+		t.Errorf("decisions %q, want the collected story alone", got)
 	}
 }

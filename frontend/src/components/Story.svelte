@@ -80,7 +80,7 @@
   // change, as R does, see the spec's Redraft.
   let drafts = $state<Drafts>();
   export function redraft() {
-    if (!row || redrafting) return;
+    if (!row || redrafting || empty) return;
     void today.redraft(id, note?.words() ?? "");
   }
   // edit puts the keyboard in the picked draft, as E does.
@@ -92,7 +92,11 @@
   // it is added. Left as it came, with nothing in its note and no draft,
   // it is taken back once the pane goes, see review.Leave: after the
   // note has its last word saved, which the note does as it goes.
-  const yours = $derived(!!row?.yours);
+  const own = $derived(!!row?.own);
+  // A story of Tim's own with nothing in its note has nothing to draft
+  // from yet, so Draft waits for its first words.
+  let blank = $state(true);
+  const empty = $derived(own && blank);
   $effect(() => {
     if (today.fresh === id && story) {
       today.fresh = null;
@@ -100,7 +104,7 @@
     }
   });
   onMount(() => () => {
-    if (!untrack(() => yours)) return;
+    if (!untrack(() => own)) return;
     queueMicrotask(() => void today.notes.then(() => api.leaveStory(id)).catch(() => {}));
   });
 </script>
@@ -117,9 +121,11 @@
         : `Reject this story: it goes to the top of Rejected.${saysKey("reject")}${saysKey("undo", "undoes it")}`}>Reject</button
     >
     <button
-      disabled={redrafting}
+      disabled={redrafting || empty}
       onclick={redraft}
-      title={cards.length > 0
+      title={empty
+        ? `Write what the story is in its note first, with its links: Draft writes it from them.${saysKey("draft")}`
+        : cards.length > 0
         ? `Ask the language model for new drafts, doing what the note says.${saysKey("draft")}${saysKey("undo", "undoes it")}`
         : `Ask the language model to draft this story, doing what the note says, in the brief or not.${saysKey("draft")}`}
       >{redrafting ? "Drafting" : "Draft"}<Rule on={redrafting} /></button
@@ -141,7 +147,7 @@
 <div class="body">
   {#if items.length > 0}
     <p class="sources" bind:this={line}>
-      {#if items.length > 1 && !readOnly && !yours}
+      {#if items.length > 1 && !readOnly && !own}
         <span class="main">
           <Pick
             label="The source the headline links to"
@@ -155,7 +161,7 @@
           />
         </span>
       {/if}
-      {#each items.length > 1 && !readOnly && !yours ? items.slice(1) : items as it (it.n)}<button
+      {#each items.length > 1 && !readOnly && !own ? items.slice(1) : items as it (it.n)}<button
           class="link"
           title={`${it.title}. Opens in the browser`}
           onclick={() => openItem(it.n)}>{it.name}</button
@@ -169,7 +175,7 @@
     <p class="blurb">{went.blurb}</p>
   {:else if story && cards.length > 0 && !readOnly}
     <Drafts bind:this={drafts} {id} {cards} />
-  {:else if yours}
+  {:else if own}
     <!-- A story of Tim's own has no headline until Draft writes one: its
          note says what it is. -->
   {:else if items.length > 0}
@@ -196,10 +202,11 @@
     <Note
       bind:this={note}
       value={story ? story.note : null}
-      placeholder={yours
+      placeholder={own
         ? "What is the story? Paste, type or say it, with its links: Draft writes it from them"
         : "Note. Say or type why, or what to change, with links to read: Draft uses it, and the judge learns from it"}
-      tall={yours}
+      tall={own}
+      bind:blank
       save={(text) => api.note(id, text)}
       done={() => api.noteDone(id)}
       {track}

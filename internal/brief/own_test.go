@@ -13,7 +13,7 @@ import (
 // no web page never goes out.
 func TestAStoryOfYourOwnLinksItsNote(t *testing.T) {
 	t.Parallel()
-	s := &store.Story{ID: "yours-1", Yours: true,
+	s := &store.Story{ID: "own-1",
 		Note: "Why 0x02: https://x.com/donnoh_/status/1, then http://www.eips.ethereum.org/EIPS/eip-7251 and ftp://files.example/a"}
 	var got []string
 	for _, l := range Links(s, nil, nil) {

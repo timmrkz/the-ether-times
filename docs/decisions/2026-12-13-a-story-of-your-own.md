@@ -21,8 +21,9 @@ four drafts Settings asks for, which the thread said to the user: a
 simulation votes on what the model found, and a story the user wrote is
 picked already.
 
-He chose where the control stands on the canvas of 12 December 2026, a
-New story row at the end of the card of Brief and of Undecided.
+The canvas of 12 December 2026 drew three places for the control. The
+one built while his pick waits is a New story row at the end of the
+card of Brief and of Undecided, his "under every list" but Rejected.
 
 Read from the code on main at dbd5d00:
 
@@ -42,9 +43,9 @@ Read from the code on main at dbd5d00:
 
 ## Five simulations
 
-### 1. Where state lives: a field on the one story
+### 1. Where state lives: a mark on the one story
 
-`store.Story` gains `Yours`. Such a story has no items, its note is its
+`store.Story` gains a mark, `Own`. Such a story has no items, its note is its
 prompt, and its links are its sources, worked out from the note each
 time they are read, `stories.NoteLinks`. Review adds it, `review.Add`,
 as an act of the log like any other, and Undo takes it back to a state
@@ -52,10 +53,10 @@ of no list, `store.StateRemoved`, so Redo finds its drafts and note
 again. The judging, the votes and the background drafting leave it out,
 the user's Draft drafts it.
 
-- Layers: none new. The store holds a field and a state, review writes
+- Layers: none new. The store holds a mark and a state, review writes
   them, the stories read them, the brief and the view read its links.
-- Names that cross: `Story.Yours`, `StateRemoved`, `ActAddStory`,
-  `review.Add`, `review.Leave`, `stories.ErrNothingYet`, `Row.Yours`,
+- Names that cross: `Story.Own`, `StateRemoved`, `ActAddStory`,
+  `review.Add`, `review.Leave`, `stories.ErrNothingYet`, `Row.Own`,
   and two bindings, `AddStory` and `LeaveStory`. 9.
 - Next changes: the note's links as suggested sources read the same
   `NoteLinks` in discover, and touch nothing here. A story of the
@@ -80,7 +81,7 @@ every reader of a story works as it does today.
 
 ### 3. Who may know about whom: a list of its own
 
-The brief gains `Yours []Story`, a list beside its stories, read by
+The brief gains `Own []Story`, a list beside its stories, read by
 Today as a fourth group.
 
 - Layers: the same, with a second kind of story.
@@ -91,18 +92,21 @@ Today as a fourth group.
 - Cost: a copy of a primitive, which the engineering rules forbid. One
   story, with a field where two uses differ.
 
-### 4. What runs together: the collection reads the user
+### 4. What runs together: the collection writes the note's links
 
-A story of the user's own is written by the next collection, as items
-of a source named for the user, grouped, judged and voted on like any.
+The collection, still the one writer of items, writes an item for each
+link of the note at once, read through `collect.Looker`, which reads a
+note's links already, and the story is made of them.
 
-- Layers: the collection over a source with no reader.
-- Names that cross: a kind of source, its queue, how a note waits for a
-  collection. 5.
-- Next changes: none, but nothing shows until the user collects, and a
-  simulation may leave out the story they asked for.
-- Cost: a story that waits for a run the user did not ask for. Dropped:
-  the user wants it at once, in the list they added it to.
+- Layers: the collection over the page reader, review asking it.
+- Names that cross: a call of review into the collection, a source
+  named for the user, a rule of when a changed note writes items. 4.
+- Next changes: every reader of a story works unchanged. But the user's
+  links count as items the app found, so the search for sources reads a
+  story they wrote as one a source of theirs started, and items go after
+  60 days, taking the story's sources with them.
+- Cost: a page read on every add and every edit of the note, which
+  Draft reads anyway. Dropped for the count of where stories start.
 
 ### 5. What a test has to build: only the interface holds it
 
@@ -118,18 +122,26 @@ first draft comes, then the Go side writes the story with its drafts.
 
 ## What converges
 
-The first, fourth and fifth keep one story. The first, second and third
-keep review the writer of an act on Today. Every simulation but the
-fourth drafts from the note through `Redraft`, as Draft already reads its
-links. Kept: a field on the one story, review its writer, the stories
-its drafter, its links worked out from its note and never written as
-items. Only the second needs items, and it is dropped for a second
-writer of them.
+The first, second, fourth and fifth keep one story. The first, second,
+third and fourth keep review the writer of an act on Today. Every
+simulation drafts from the note through `Redraft`, as Draft already
+reads its links. Kept: a mark on the one story, review its writer, the
+stories its drafter, its links worked out from its note and never
+written as items. The second and fourth need items, and both are
+dropped: the second for a second writer of them, the fourth because
+the user's links would count as starts the app found.
+
+Kept after the review: the mark is the story's ID, `own-` and twelve
+hex digits, read by `Story.Own`, not a field of its own. An older
+build, which the user runs whenever Updates follows another pull
+request, writes the brief whole with the fields it knows, so a field
+would be lost there and the story read back as one with no items to
+judge and draft from nothing. Every build keeps the ID.
 
 Kept from the fifth: a story added and left with nothing in it goes
 again, because an empty row with no headline is a row the user has to
 remove by hand. `review.Leave` takes back its add, an undo in the log
-like Z, only while its add is the last act.
+like Z, wherever its add stands, while no later act names the story.
 
 ## The decision
 
@@ -143,15 +155,16 @@ review      Add, Leave, Undo and Redo of add_story, Story's links from the note
 stories     Redraft drafts it from the note, judging and votes leave it out
 brief       its links are its note's links
    |
-store       Story.Yours, StateRemoved, ActAddStory
+store       Story.Own, StateRemoved, ActAddStory
 ```
 
 ## What follows
 
-- Costs: one field and one state in the brief's file. An older build,
-  after going back on Updates, knows neither: it shows such a story under
-  Undecided, a removed one too, and its judging asks about a story with
-  no items.
+- Costs: one state in the brief's file and a prefix of an ID. An older
+  build, after going back on Updates, knows neither: it shows such a
+  story under Undecided, a removed one too, its judging asks about a
+  story with no items, and its drafting drafts one in the brief from
+  nothing. Back on this build, the story is the user's own again.
 - Buys: any post, read or not, in a brief in a few seconds, with the
   four drafts and the user's own words.
 - The links of a note as suggested sources are the next change, in

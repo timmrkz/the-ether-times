@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/spf13/afero"
@@ -135,12 +136,19 @@ type Story struct {
 	Covered bool   `json:"covered,omitempty"`
 	Update  bool   `json:"update,omitempty"`
 	Covers  string `json:"covers,omitempty"`
-	// Yours is a story Tim added himself on Today, with no items: what
-	// it is about is his note and the pages its links lead to, see
-	// review.Add. Nothing judges it, votes on it or drafts it but his
-	// Draft, and its links are its sources, see stories.NoteLinks.
-	Yours bool `json:"yours,omitempty"`
 }
+
+// OwnPrefix starts the ID of a story Tim added himself on Today, see
+// Story.Own.
+const OwnPrefix = "own-"
+
+// Own says the story is one Tim added himself on Today, with no items:
+// what it is about is his note and the pages its links lead to, see
+// review.Add. Nothing judges it, votes on it, counts it or drafts it but
+// his Draft, and its links are its sources, see stories.NoteLinks. The
+// mark is its ID, which every build keeps, so a brief written whole by
+// an older build after Updates went back keeps it too.
+func (s *Story) Own() bool { return strings.HasPrefix(s.ID, OwnPrefix) }
 
 // What the votes decide of a story, Story.Default, and what Tim decides,
 // Story.State.
@@ -160,7 +168,7 @@ const (
 	StateBrief = "brief"
 	// StateRemoved is a story of Tim's own taken back, its add undone:
 	// in no list and in no brief, and back as it was when the add is
-	// done again, see Story.Yours.
+	// done again, see Story.Own.
 	StateRemoved = "removed"
 )
 

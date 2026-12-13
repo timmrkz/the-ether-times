@@ -63,8 +63,8 @@
   const dragging = $derived(drag?.moved ? rowOf(t, drag.id) : undefined);
 
   // New story, the last row of Brief and of Undecided, adds a story of
-  // Tim's own to the list shown, as he asked on 13 December 2026: B on
-  // the mockup. Not under Rejected, where nothing is added, not while a
+  // Tim's own to the list shown, as he asked on 13 December 2026, "a
+  // little plus or add thingy under every list". Not under Rejected, where nothing is added, not while a
   // search narrows the list, and not on a brief that is only read.
   const canAdd = $derived(!!t?.brief && !today.readOnly && !today.query && (today.tab === "brief" || today.tab === "undecided"));
 

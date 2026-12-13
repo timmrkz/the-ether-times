@@ -536,7 +536,7 @@ try {
   await press("c");
   await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
   await countIs("undecided", undecided + 1);
-  expect(await page.evaluate(() => document.querySelector(".pane .status")?.textContent?.includes("Yours")), "the new story does not say it is yours");
+  expect(await page.evaluate(() => document.querySelector(".pane .status")?.textContent?.includes("Your own story")), "the new story does not say it is your own");
   await page.keyboard.type("Wanted: https://example.org/yours");
   await page.keyboard.press("Escape");
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");

@@ -235,7 +235,7 @@ func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 // for a post or a cast, else by the source's name, else by the site.
 func Links(s *store.Story, items map[string]store.Item, srcs map[int64]store.Source) []Link {
 	out := []Link{}
-	if s.Yours {
+	if s.Own() {
 		// A story of Tim's own has the links of his note, in his order,
 		// the first the one its headline links to.
 		for _, link := range stories.NoteLinks(s.Note) {

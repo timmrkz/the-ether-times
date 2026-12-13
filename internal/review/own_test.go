@@ -2,6 +2,7 @@ package review
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"ethertimes/internal/store"
@@ -22,8 +23,13 @@ func TestAStoryOfYourOwnIsAddedUndoneAndDoneAgain(t *testing.T) {
 	if got := ids(td.InBrief); !slices.Equal(got, []string{"a", "b", id}) {
 		t.Fatalf("in the brief %v, want the new story last", got)
 	}
-	if row := td.InBrief[2]; !row.Yours || row.Headline != "" || row.Status != "Yours, not drafted yet" {
-		t.Errorf("new row %+v, want Yours with no headline yet", row)
+	if row := td.InBrief[2]; !row.Own || row.Headline != "" || row.Status != "Your own story, not drafted yet" {
+		t.Errorf("new row %+v, want your own with no headline yet", row)
+	}
+	// The drafting after an act leaves it to Draft, so adding it starts
+	// no run, while a picked story with no drafts is drafted.
+	if td.InBrief[2].ToDraft || !td.InBrief[0].ToDraft {
+		t.Errorf("to draft: yours %v, a picked one %v, want false and true", td.InBrief[2].ToDraft, td.InBrief[0].ToDraft)
 	}
 	note := "donnoh on 0x02 credentials\nhttps://x.com/donnoh_/status/1 and https://eips.ethereum.org/EIPS/eip-7251."
 	if err := r.Note(brief, id, note); err != nil {
@@ -38,6 +44,9 @@ func TestAStoryOfYourOwnIsAddedUndoneAndDoneAgain(t *testing.T) {
 	}
 	if s.Headline != "donnoh on 0x02 credentials" {
 		t.Errorf("headline %q, want the note's first line", s.Headline)
+	}
+	if row := today(t, r, brief).InBrief[2]; !strings.Contains(row.Find, "donnoh on 0x02 credentials") || !strings.Contains(row.Find, "eips.ethereum.org") {
+		t.Errorf("search looks in %q, want the note's first line and its links' sites", row.Find)
 	}
 	var got []string
 	for _, it := range s.Items {
@@ -141,5 +150,38 @@ func TestAStoryOfYourOwnLeftEmptyGoes(t *testing.T) {
 	}
 	if got := ids(today(t, r, brief).InBrief); !slices.Equal(got, []string{"a", kept}) {
 		t.Errorf("in the brief %v, want the story with a note kept", got)
+	}
+}
+
+// New story pressed again while an empty one is open adds the second
+// before the first is left: the first still goes, and so it does after
+// the app opens again, from the log. One Tim moved since stays, his to
+// undo.
+func TestAnEmptyStoryOfYourOwnGoesAfterTheNextAdd(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, picked("a", "protocol"))
+	first, err := r.Add(brief, GroupBrief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := r.Add(brief, GroupBrief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gone, err := r.Leave(brief, first); err != nil || !gone {
+		t.Fatalf("leaving the first empty story after the second was added took it back: %v, %v", gone, err)
+	}
+	if got := ids(today(t, r, brief).InBrief); !slices.Equal(got, []string{"a", second}) {
+		t.Errorf("in the brief %v, want the first gone and the second kept", got)
+	}
+	again := &Review{Store: r.Store}
+	if got := ids(today(t, again, brief).InBrief); !slices.Equal(got, []string{"a", second}) {
+		t.Errorf("in the brief %v read back from the log, want the same", got)
+	}
+	if err := again.Move(brief, second, -1); err != nil {
+		t.Fatal(err)
+	}
+	if gone, err := again.Leave(brief, second); err != nil || gone {
+		t.Fatalf("leaving a story moved since its add took it back: %v, %v", gone, err)
 	}
 }

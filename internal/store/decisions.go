@@ -46,7 +46,7 @@ const (
 	ActUndecide = "undecide"
 	ActReopen   = "reopen"
 	ActMain     = "main"
-	// ActAddStory adds a story of Tim's own, see Story.Yours.
+	// ActAddStory adds a story of Tim's own, see Story.Own.
 	ActAddStory = "add_story"
 )
 

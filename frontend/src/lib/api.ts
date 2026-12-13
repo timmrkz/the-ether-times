@@ -921,7 +921,7 @@ export interface StoryRow {
   // authors and sources of its items, and its draft.
   find: string;
   // A story Tim added himself: its sources are the links of its note.
-  yours: boolean;
+  own: boolean;
 }
 
 // One story as its pane shows it.
