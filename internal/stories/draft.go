@@ -207,6 +207,9 @@ func DraftAsk(s store.Story, brief, style, blurbs string, n, words int, today ti
 	asked = oneLine(asked)
 	if asked != "" {
 		system += "\n\n" + noteRule
+		if len(pages) > 0 {
+			system += pagesRule
+		}
 	}
 	var user strings.Builder
 	if blurbs != "" {
@@ -221,7 +224,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, n, words int, today ti
 		// the pages it links to are its sources.
 		user.WriteString("Tim wrote this story himself. It has no items: what it is about is his note below, and the pages it links to.\n")
 	} else {
-		user.WriteString("The story's items:\n\n" + storyText(s, items, names, drafted))
+		user.WriteString("The story's items:\n\n" + storyText(s, items, names, drafted(len(s.Items))))
 	}
 	if asked == "" {
 		return Ask{System: system, User: user.String(), Schema: draftSchema(n, words), MaxTokens: draftTokens(n, words)}
@@ -243,7 +246,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, n, words int, today ti
 		// write by: listed as the drafts so far, right before his note,
 		// they were what the model wrote again, report of 13 December
 		// 2026.
-		user.WriteString("\nThe drafts so far, which Tim wants changed. Never repeat their words, and change what his note asks to change:\n")
+		user.WriteString("\nThe drafts so far, which Tim wants changed. Do not copy them: keep of them only what his note asks to keep:\n")
 	}
 	for _, i := range s.Shown() {
 		d := s.Drafts[i]
@@ -278,17 +281,26 @@ const noteMost = 4000
 // story's text: it comes before the house style, the format's rules and
 // the drafts so far, and what it tells is as good a fact as the items.
 const noteRule = "Tim is the editor. His note, after \"Tim asks for new drafts\", comes first: do what it asks, before the house style, the rules of the format and the drafts so far, and write about what it points to. " +
-	"Facts in his note, and in the pages it links to, are as good as the items' facts. The length and the JSON stay as the format says."
+	"Facts in his note are as good as the items' facts. The length and the JSON stay as the format says."
+
+// pagesRule is what the system turn adds when the pages Tim's note
+// links to were read for the model. The first drafts after a collection
+// read none, only his Draft does, so they are not spoken of then.
+const pagesRule = " So are the facts of the pages his note links to, read for you."
 
 // draftTokens is the most tokens a drafting of n drafts of words words
 // may write: two tokens a word of the longest blurb the band lets
 // through, and room for the headline and the JSON, for each draft and
-// one more, and two a word of the aim. It was 120 a draft when blurbs were 40 words at most, which
-// a blurb of 80 would run out of.
+// one more, and the aim. It was 120 a draft when blurbs were 40 words
+// at most, which a blurb of 80 would run out of.
 func draftTokens(n, words int) int {
 	_, most := Band(words)
-	return (2*most+40)*(n+1) + 2*aimWords
+	return (2*most+40)*(n+1) + aimTokens
 }
+
+// aimTokens is the most tokens an aim may take: its letters at three a
+// token, fewer than a word of English takes.
+const aimTokens = (aimMost + 2) / 3
 
 // wordsIn is how many words s has.
 func wordsIn(s string) int { return len(strings.Fields(s)) }

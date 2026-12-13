@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
 
@@ -549,7 +550,7 @@ func TestARedraftEndsWithTheNote(t *testing.T) {
 	pages := []store.Linked{{URL: "https://b.example/2", Title: "Why pools wait", Text: "Pools keep 0x01 for their exit tooling."}}
 	note := "Explain 0x01 and 0x02, and lead with the 4 %."
 	a := DraftAsk(s, "Brief.", "Style.", "", 4, 40, time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC), items, nil, note, pages)
-	order := []string{"Only 4 % of validators", "Pools keep 0x01", "which Tim wants changed. Never repeat their words", "- Validators consolidate: ", "Tim asks for new drafts: " + note}
+	order := []string{"Only 4 % of validators", "Pools keep 0x01", "which Tim wants changed. Do not copy them", "- Validators consolidate: ", "Tim asks for new drafts: " + note}
 	at := -1
 	for _, want := range order {
 		i := strings.Index(a.User, want)
@@ -560,6 +561,9 @@ func TestARedraftEndsWithTheNote(t *testing.T) {
 	}
 	if !strings.HasSuffix(a.User, "Do what he asks. Say in aim what that means for the drafts, then write them.\n") {
 		t.Errorf("the ask does not end with Tim's note:\n%s", a.User)
+	}
+	if !strings.Contains(a.System, noteRule+pagesRule) {
+		t.Errorf("the system turn does not speak of the pages read:\n%s", a.System)
 	}
 }
 
@@ -578,6 +582,11 @@ func TestTheModelSaysItsAimBeforeTheDrafts(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(a.Schema), &schema); err != nil {
 		t.Fatal(err)
+	}
+	// The grammar asks for the properties in the order the schema
+	// writes them.
+	if aim, drafts := strings.Index(a.Schema, `"aim":`), strings.Index(a.Schema, `"drafts":`); aim < 0 || aim > drafts {
+		t.Errorf("the schema does not write aim before drafts: %s", a.Schema)
 	}
 	if strings.Join(schema.Required, ",") != "aim,drafts" || schema.Properties["aim"].MaxLength != aimMost || !strings.Contains(a.System, "aim first") {
 		t.Errorf("the drafting does not ask for its aim first: %s\n%s", a.Schema, a.System)
@@ -625,7 +634,7 @@ func TestTheFirstDraftsReadTheNoteAndTheWholeItem(t *testing.T) {
 	if _, err := e.Run(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(drafted.User, "Tim asks for new drafts: "+note) || !strings.Contains(drafted.System, noteRule) {
+	if !strings.Contains(drafted.User, "Tim asks for new drafts: "+note) || !strings.Contains(drafted.System, noteRule) || strings.Contains(drafted.System, pagesRule) {
 		t.Errorf("the first drafts did not read the story's note:\n%s", drafted.User)
 	}
 	if !strings.Contains(drafted.User, "The end of the post.") {
@@ -633,5 +642,32 @@ func TestTheFirstDraftsReadTheNoteAndTheWholeItem(t *testing.T) {
 	}
 	if judged.User == "" || strings.Contains(judged.User, "The end of the post.") {
 		t.Errorf("the judge read more than the first lines of the item, or nothing:\n%s", judged.User)
+	}
+}
+
+// A drafting reads each item of a short story whole, as the collection
+// kept it, and of a long story a share of draftedMost, never less than
+// the judge reads, so a story of many long items adds no more than a
+// few hundred tokens to the ask it made before, and its largest ask
+// stays near the context the model is kept loaded with, issue 72.
+func TestADraftingReadsAShareOfALongStory(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ items, each int }{{1, sources.MaxText}, {3, sources.MaxText}, {5, draftedMost / 5}, {8, draftedMost / 8}, {20, draftedMost / judgeItems}} {
+		items := map[string]store.Item{}
+		var s store.Story
+		for i := range c.items {
+			id := fmt.Sprint(i)
+			items[id] = store.Item{ID: id, Kind: "post", Text: strings.Repeat("x", sources.MaxText)}
+			s.Items = append(s.Items, id)
+		}
+		text := storyText(s, items, nil, drafted(len(s.Items)))
+		// A cut item ends in an ellipsis in place of its last letter.
+		want := c.each
+		if want < sources.MaxText {
+			want--
+		}
+		if got := strings.Count(text, "x"); got != min(c.items, judgeItems)*want || got > draftedMost {
+			t.Errorf("a story of %d long items reads %d letters of them, want %d of each", c.items, got, c.each)
+		}
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
 
@@ -296,14 +297,24 @@ const (
 type reach struct{ item, linked int }
 
 // judged is what the judge reads of a story, a glance at each item.
-// drafted is what a drafting reads, each item and its page as the
-// collection kept them, sources.MaxText and sources.MaxLinked, so the
-// drafts can say what a thing is and why it came about, not only what
-// its first lines say, as Tim asked on 13 December 2026.
-var (
-	judged  = reach{item: judgeItemWords, linked: linkedWords}
-	drafted = reach{item: 2000, linked: 600}
-)
+var judged = reach{item: judgeItemWords, linked: linkedWords}
+
+// draftedMost is how many letters of its items, all together, a
+// drafting reads of a story, so the largest ask still fits the context
+// the model is kept loaded with, 16,384 tokens, see
+// TestTheLargestDraftingFitsTheModelAsLoaded.
+const draftedMost = 7000
+
+// drafted is what a drafting reads of a story of n items: each item as
+// the collection kept it, sources.MaxText, and its page, sources.
+// MaxLinked, so the drafts can say what a thing is and why it came
+// about, not only what its first lines say, as Tim asked on 13 December
+// 2026. Of many items each gets its share of draftedMost, never less
+// than the judge reads.
+func drafted(n int) reach {
+	per := draftedMost / max(min(n, judgeItems), 1)
+	return reach{item: min(max(per, judgeItemWords), sources.MaxText), linked: sources.MaxLinked}
+}
 
 // linkedWords is the most letters of the first page an item links to
 // that the judge reads, and linkedPages how many pages of one item it
