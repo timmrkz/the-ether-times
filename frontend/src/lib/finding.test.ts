@@ -94,7 +94,7 @@ describe("Find sources", () => {
     const last = idle(end({ suggested: 9, spent: 400000, searched: 40, compared: 20 }));
     const compared = { model: { found: 7, added: 5, removed: 1 }, headline: { found: 9, added: 2, removed: 4 } };
     const view = findView(last, now, compared);
-    expect(view.status).toBe("Test at 14:02: you added 5 of 7 by the model, 2 of 9 by the headline");
+    expect(view.status).toBe("Comparison at 14:02: you added 5 of 7 by the model, 2 of 9 by the headline");
     expect(view.info).toMatch(/^This run asked 20 stories twice\./);
     expect(view.info).toMatch(/9 found from 40 searches, Exa \$0\.40\.$/);
     expect(findView(last, now).status).toBe("9 found from 40 searches at 14:02, Exa $0.40");

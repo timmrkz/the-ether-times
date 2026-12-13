@@ -104,7 +104,7 @@ func judging(t *testing.T, e *exaStandIn, m *modelStandIn) (*Finder, *store.Stor
 // comparing is judging before the comparison ran: the model's opening
 // of the first story finds the blog's post, its headline a release, and
 // both searches of the second find the release, see compareAsk.
-func comparing(t *testing.T, firstHand bool) (*Finder, *store.Store, *exaStandIn, string) {
+func comparing(t *testing.T, firstHand bool) (*Finder, *store.Store, *exaStandIn, *modelStandIn, string) {
 	t.Helper()
 	e := &exaStandIn{answers: map[string][]sources.Origin{}}
 	m := &modelStandIn{
@@ -121,7 +121,7 @@ func comparing(t *testing.T, firstHand bool) (*Finder, *store.Store, *exaStandIn
 	e.answers["Today we turn on blob streaming in our node."] = []sources.Origin{{Link: origin, Title: "Our node ships blob streaming", At: now.Add(-2 * 24 * time.Hour)}}
 	e.answers["Blob streaming"] = []sources.Origin{{Link: release, Title: "Version 1.0.0 of the client", At: now.Add(-3 * 24 * time.Hour)}}
 	e.answers["Version 1.0.0 of our client is out."] = []sources.Origin{{Link: release, Title: "Version 1.0.0 of the client", At: now.Add(-2 * 24 * time.Hour)}}
-	return f, st, e, blog
+	return f, st, e, m, blog
 }
 
 // compared is the suggestions of a run by which search of the
@@ -146,7 +146,7 @@ func compared(st *store.Store, blog string) map[string]string {
 // once: the next run asks as every run does.
 func TestTheFirstRunWithTheModelAsksEachStoryBothWaysOnce(t *testing.T) {
 	t.Parallel()
-	f, st, e, blog := comparing(t, true)
+	f, st, e, _, blog := comparing(t, true)
 	res, err := f.Find(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -193,7 +193,7 @@ func TestTheFirstRunWithTheModelAsksEachStoryBothWaysOnce(t *testing.T) {
 // headline's alone.
 func TestTheHeadlinesSearchSuggestsAsBeforeTheModel(t *testing.T) {
 	t.Parallel()
-	f, st, e, blog := comparing(t, false)
+	f, st, e, _, blog := comparing(t, false)
 	e.answers["Blob streaming"] = e.answers["Today we turn on blob streaming in our node."]
 	if _, err := f.Find(context.Background(), nil); err != nil {
 		t.Fatal(err)
@@ -353,5 +353,74 @@ func TestTheWiderSearchAsksWithAnOpeningWrittenFromASourcesTitles(t *testing.T) 
 	}
 	if !slices.Contains(e.asked, "We propose a new way to shard blobs.") {
 		t.Errorf("Exa was asked %q, want the forum's wider search in the opening the model wrote", e.asked)
+	}
+}
+
+// A comparison the model left is no comparison: each story is asked
+// once, as with no model, nothing says it was found by a search of the
+// comparison, and the next run asks it again.
+func TestAComparisonTheModelLeftCountsNothingAndIsAskedAgain(t *testing.T) {
+	t.Parallel()
+	f, st, e, m, blog := comparing(t, true)
+	m.err = errors.New("llama-server is not running")
+	res, err := f.Find(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(e.asked, []string{"Blob streaming", "New client"}) {
+		t.Errorf("Exa was asked %q, want each headline once", e.asked)
+	}
+	for k, c := range compared(st, blog) {
+		if c != "" {
+			t.Errorf("%s is counted as found by the %s search of a comparison the model left", k, c)
+		}
+	}
+	var ran time.Time
+	st.Read(func(d *store.Data) { ran = d.Compared })
+	if !ran.IsZero() || res.End == nil || res.End.Compared != 0 {
+		t.Errorf("the comparison ran at %v, the run ended %+v, want it left for the next run", ran, res.End)
+	}
+}
+
+// A run stopped while the model answers ends as stopped, and does not
+// say the model failed.
+func TestARunStoppedWhileTheModelAnswersDoesNotBlameTheModel(t *testing.T) {
+	t.Parallel()
+	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	ctx, stop := context.WithCancel(context.Background())
+	m := &modelStandIn{openings: map[string]string{}, verdicts: map[string]stories.Verdict{}}
+	f, _, _ := judging(t, e, m)
+	f.Model = func() stories.Model {
+		return func(context.Context, stories.Ask) (string, error) {
+			stop()
+			return "", ctx.Err()
+		}
+	}
+	res, err := f.Find(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.End == nil || !res.End.Stopped || slices.Contains(res.Failed, ByModel) {
+		t.Errorf("the run ended %+v, failed %v, want it stopped and the model not named", res.End, res.Failed)
+	}
+}
+
+// Searches shows what Exa was asked: the opening the model wrote, not
+// the story's headline it was written from.
+func TestSearchesShowsTheOpeningExaWasAsked(t *testing.T) {
+	t.Parallel()
+	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	m := &modelStandIn{openings: map[string]string{"Blob streaming": "Today we turn on blob streaming in our node."}, verdicts: map[string]stories.Verdict{}}
+	f, _, _ := judging(t, e, m)
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	list, err := f.Searches()
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(list.Rows, func(r Row) bool { return r.Key == "sy0" })
+	if i < 0 || list.Rows[i].Words != "Today we turn on blob streaming in our node." || list.Rows[i].From != "Blob streaming" {
+		t.Errorf("Searches shows %+v, want the opening asked, made from the headline", list.Rows)
 	}
 }

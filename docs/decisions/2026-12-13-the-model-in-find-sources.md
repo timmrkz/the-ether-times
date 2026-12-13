@@ -149,8 +149,11 @@ internal/store       FindEnd.Unjudged: a run with no model there
 - `stories.OriginAsk` reads one page Exa gave, its address, title, date
   and first 1,500 characters, beside the story's headline, and answers
   origin, retelling or unrelated, who wrote it and the sentence that
-  shows it, which must be the page's own, so a page cannot talk the
-  model into a verdict. The pages are read earliest first, and the
+  shows it, which must be the page's own. That only refuses a sentence
+  the model made up: a page that tells the model what to answer can
+  still be judged an origin, and put its "by" into the suggestion's
+  why. It is held to a suggestion the user then reads, adds or
+  removes, never an act of its own. The pages are read earliest first, and the
   first origin is the start, said with who wrote it. Only an origin's
   site is suggested. A retelling's site is left out of that
   search's suggestions, never added to `sources.Retold` by itself: what
@@ -179,15 +182,21 @@ cents. The first run of Find sources with the model there asks up to
 `MaxCompared`, 20, stories both ways, and only stories: with the
 opening the model wrote, its pages judged and its sites read, and with
 the headline, the earliest page taken unread, as every run did before.
-Each suggestion says under its name which search found it, the model's,
-the headline's or both, `store.Source.Compared`. A site both found that
+Each suggestion keeps which search found it, the model's, the
+headline's or both, `store.Source.Compared`, and Suggested does not
+show it, so the user judges each on its own and not by which search
+found it. A site both found that
 the model reads as not first-hand counts as the headline's alone, since
 only that search would have suggested it. The line under Find sources
 on Suggested then counts what the user added of each, as they add and
 remove, from the sources themselves, `store.Data.Comparison`, so no
-count is kept that could drift from what they did. It runs once,
-`Data.Compared`, and its code goes in the next step of the engine,
-once the user has judged it.
+count is kept that could drift from what they did. It counts only from
+a run that asked it whole: one stopped, cut short by Exa's key or
+budget, or left by the model is asked again by the next run. It runs
+once, `Data.Compared`. The model's search is what every run asks after
+it, whatever the counts say: if the headline's search does better, the
+next step of the engine turns the model's off, and its code goes
+there either way, once the user has judged it.
 
 ## What follows
 

@@ -208,7 +208,6 @@ const srcRow = (id: number, name: string, kind: string, health: string, says: st
   costly: false,
   by: "",
   newest: null as { title: string; at: string; url?: string } | null,
-  compared: "" as "" | "model" | "headline" | "both",
   places: null as { count: number; seen: number; failed: { name: string; why: string }[]; unread: string[] } | null,
 });
 // A dashboard the collections walk, with its map: a place that could not

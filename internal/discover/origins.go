@@ -199,6 +199,9 @@ func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, ha
 		}
 		kept := a.search()
 		kept.Pages = len(got)
+		if words != a.words {
+			kept.Opening = words
+		}
 		if err != nil {
 			// A search that failed is asked again by the next run, and
 			// Searches says why it failed.

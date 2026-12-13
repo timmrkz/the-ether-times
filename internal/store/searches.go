@@ -39,12 +39,20 @@ type Search struct {
 	// Key names it: a story's id, "like " and the kind and address of the
 	// source it looks for sites like, or "yours " and an id.
 	Key string `json:"key"`
-	// Words are what Exa is asked, and From what the search was made
+	// Words are what the search is made of, and From what it was made
 	// from, the name of the source a wider search looks for sites like.
 	// A story's search keeps neither: they are the story's words, which
 	// its brief keeps, for as long as it keeps them, so Searches reads
-	// them there.
+	// them there. With the language model there, Exa is asked Opening in
+	// place of Words.
 	Words string    `json:"words,omitempty"`
+	// Opening is what Exa was asked the last time, when the model wrote
+	// it from Words, the opening of the page that would have told the
+	// news first, empty when Exa was asked Words, see
+	// docs/decisions/2026-12-13-the-model-in-find-sources.md. Searches
+	// shows it as what was asked. It goes with the search, a month after
+	// it was last asked.
+	Opening string `json:"opening,omitempty"`
 	Way   SearchWay `json:"way"`
 	From  string    `json:"from,omitempty"`
 	Added time.Time `json:"added"`
@@ -90,7 +98,7 @@ func (d *Data) Search(key string) *Search {
 func (d *Data) Asked(s Search, now time.Time) {
 	s = s.kept()
 	if had := d.Search(s.Key); had != nil {
-		had.Words, had.From, had.Pages, had.Failed = s.Words, s.From, s.Pages, s.Failed
+		had.Words, had.From, had.Opening, had.Pages, had.Failed = s.Words, s.From, s.Opening, s.Pages, s.Failed
 		return
 	}
 	s.Added = now

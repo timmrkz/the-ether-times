@@ -10,10 +10,11 @@ import (
 // with the model asks up to MaxCompared stories both ways: with the
 // opening the model writes, its pages judged and its sites read, and
 // with the story's headline, the earliest page taken unread, as before.
-// What each way suggests says so under its name on Suggested, and the
-// line under Find sources counts what the user added of each, see
-// store.Data.Comparison. It runs once, and goes with the next step of
-// the engine once the user has judged it.
+// Suggested does not say which search found a source, so the user judges
+// each on its own, and the line under Find sources counts what they
+// added of each, see store.Data.Comparison. It counts only from a run
+// that asked it whole, see Find. It runs once, and goes with the next
+// step of the engine once the user has judged it.
 
 // MaxCompared is how many stories the comparison asks both ways, about
 // 40 searches, near 40 cents.

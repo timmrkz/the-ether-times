@@ -195,15 +195,8 @@ const foundBy: Record<string, string> = {
   GitHub: "found among the team's repositories",
   Briefs: "found in your briefs",
 };
-// Which search of the one comparison of Find sources found it, said in
-// place of Exa, see lib/finding.ts.
-const comparedBy: Record<string, string> = {
-  model: "found by the model's search",
-  headline: "found by the headline's search",
-  both: "found by both searches",
-};
 export function foundSaid(r: SourceRow): string {
-  const by = comparedBy[r.compared] ?? foundBy[r.by];
+  const by = foundBy[r.by];
   return by ? `${r.kind}, ${by}` : r.kind;
 }
 

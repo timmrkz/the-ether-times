@@ -84,10 +84,7 @@ type SourceRow struct {
 	// found, null when it was not read then, see store.Source.
 	By     string         `json:"by"`
 	Newest *istore.Newest `json:"newest"`
-	// Compared is which search of the comparison of Find sources found
-	// it, model, headline or both, "" for any other, see
-	// store.Source.Compared.
-	Compared string `json:"compared"`
+
 	// Places is the map of a site the app walks, null for a source of
 	// any other kind.
 	Places *SourcePlaces `json:"places"`
@@ -199,7 +196,7 @@ func (s *EtherTimes) Sources() (SourcesPage, error) {
 func (s *EtherTimes) row(src istore.Source, c istore.SourceCount, now time.Time) SourceRow {
 	r := SourceRow{ID: src.ID, Name: s.kinds.Title(src), Kind: s.kinds[src.Kind].Name, Address: src.Address,
 		State: string(src.State), Items: c.Items, InBriefs: c.InBriefs, Cost: -1, Note: src.Note, Page: s.kinds.Page(src),
-		By: src.By, Newest: src.Newest, Compared: src.Compared}
+		By: src.By, Newest: src.Newest}
 	r.Health, r.Says, r.Why = src.HealthAt(now)
 	r.Look = src.NeedsLook(now)
 	if !src.Checked.IsZero() {

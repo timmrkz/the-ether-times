@@ -104,10 +104,10 @@ export function findView(f: SourceFinding | null, now: Date = new Date(), compar
       press: "find",
       busy: false,
       fraction: -1,
-      status: `Test ${when}: you added ${model.added} of ${model.found} by the model, ${headline.added} of ${headline.found} by the headline`,
+      status: `Comparison ${when}: you added ${model.added} of ${model.found} by the model, ${headline.added} of ${headline.found} by the headline`,
       info: (
         `This run asked ${stories} twice. Once with the opening the model wrote, keeping the page it read as where the story started and only a site it read as first-hand. Once with the headline, keeping the earliest page unread, as before. ` +
-        `Under each suggestion it says which search found it. Add or remove each, and these counts follow. ${found(last.suggested)}${bought}${cost}. ${why}`
+        `Suggested does not say which search found a source, so each is judged on its own. Add or remove each, and these counts follow. ${found(last.suggested)}${bought}${cost}. ${why}`
       ).trim(),
     };
   }

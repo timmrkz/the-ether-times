@@ -906,9 +906,6 @@ export interface SourceRow {
   // was not read then.
   by: string;
   newest: { title: string; at: string; url?: string } | null;
-  // Which search of the comparison of Find sources found it, "" for any
-  // other source.
-  compared: "" | "model" | "headline" | "both";
   // The map of a site the app walks, null for any other kind: its
   // places, how many were visited, the places it could not read and why,
   // and the parts of the site no reader reads.

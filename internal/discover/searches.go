@@ -52,9 +52,8 @@ func (f *Finder) Searches() (Listed, error) {
 		return Listed{}, err
 	}
 	stories := kept(briefs, now)
-	// Next is the runs as they go once the comparison ran: it runs once,
-	// and asking the model whether it is there costs a page its opening.
-	_, ask := f.plan(briefs, f.read(sent), now, false)
+	in := f.read(sent)
+	_, ask := f.plan(briefs, in, now, f.model() != nil && in.compared.IsZero())
 	said := map[string]store.Search{}
 	for _, k := range stories {
 		if k.first.ID != "" {
@@ -70,6 +69,10 @@ func (f *Finder) Searches() (Listed, error) {
 			}
 			if b, ok := f.builtIn(s.Key); ok {
 				s.Words, s.From = b.Words, b.From
+			}
+			// What Exa was asked, the model's opening when it wrote one.
+			if s.Opening != "" {
+				s.Words = s.Opening
 			}
 			y := yields[s.Key]
 			return Row{Search: s, Next: next, Asked: d.Looked[store.LookedKey(s.Key)], Found: y.Found, Added: y.Added}

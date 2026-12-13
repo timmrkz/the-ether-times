@@ -333,6 +333,16 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 		for _, s := range res.searches {
 			d.Asked(s, now)
 		}
+		// The comparison counts only from a run that asked it whole: one
+		// stopped, cut by Exa or left by the model is asked again by the
+		// next run, and what it found is suggested as any run's.
+		whole := !stopped && res.Unasked == "" && !slices.Contains(res.Failed, ByModel)
+		if !whole {
+			res.compared = 0
+			for i := range keep {
+				keep[i].Compared = ""
+			}
+		}
 		if res.compared > 0 {
 			d.Compared = now
 		}

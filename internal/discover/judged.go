@@ -47,7 +47,9 @@ func (f *Finder) started(ctx context.Context, m *stories.Model, headline string,
 			return nil, ""
 		}
 		if err != nil {
-			f.gone(m, err, res)
+			if f.gone(m, err, res) {
+				return got[i:], ""
+			}
 			continue
 		}
 		if j.Verdict == stories.Origin {
@@ -77,11 +79,13 @@ func (f *Finder) fits(ctx context.Context, m *stories.Model, src store.Source, t
 }
 
 // gone notes err from asking the model. An answer that did not fit is
-// that page's or site's alone. Any other error is the model's: the run
-// says so once, and asks the rest with no model. It says whether the
-// model went.
+// that page's or site's alone, and a stop is the run's. Any other error
+// is the model's: the run says so once, and asks the rest with no
+// model. It says whether the model went.
 func (f *Finder) gone(m *stories.Model, err error, res *Result) bool {
-	if errors.Is(err, stories.ErrNoFit) {
+	// A run stopped by hand stops the question too: the model did not
+	// fail, and the run ends as stopped.
+	if errors.Is(err, stories.ErrNoFit) || errors.Is(err, context.Canceled) {
 		return false
 	}
 	res.fail(ByModel, err)
