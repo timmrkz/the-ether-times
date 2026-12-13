@@ -5,6 +5,10 @@
 // makes is written into the brief, Brief.Step, and after a failure the
 // service is asked how the brief stands before anything is tried again.
 // It is the one writer of a brief's post, step, link and send time.
+// Its draft in the service is made once and found again when an answer
+// was lost, and what is sent or scheduled is the very version the user
+// confirmed, asked for once and read back rather than asked again. See
+// docs/decisions/2026-12-11-the-brief-and-publishing.md.
 //
 // The service is behind Service, so a switch of service is one package
 // beside the one there is, Kit in internal/publish/kit.

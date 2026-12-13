@@ -10,6 +10,21 @@
 // internal/collect, is the one writer of items, cursors and health.
 // Everything a reader reads is untrusted: it goes through a parser made
 // for it, held to a size, and fuzzed.
+//
+// Fetch is held to a size and to https and never sends a key on to
+// another host. A kind that knows a site gives a Follower, which reads
+// what a link there leads to from its own API, never from the link, but
+// for internal/sources/page, which reads a page the user links to
+// itself. PublicClient is how the brief's links are asked for, and it
+// reaches only the internet, never the Mac or its network. Retold says
+// whether a link is of a site left out: the built-in Retellers, the
+// sites where news is retold rather than started, but those the user
+// removed, and the user's own, store.Exclusions. A search for a story's
+// start and the story's own links both leave them out. A dashboard is
+// the kind data, a site the reader walks a few places of at a time, a
+// chart or a list, by a map it keeps of them, and it gives only what
+// stands out in them, worked out in Go, see
+// docs/decisions/2026-12-12-stories-told-by-numbers.md.
 package sources
 
 import (
