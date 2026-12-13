@@ -660,19 +660,39 @@ try {
   expect(said.first === "Stop", `pressed, Find sources said ${JSON.stringify(said)}`);
   // The walk's app has no brief and no key, so the run has nothing to
   // ask, and says that rather than None found.
-  await until(() => /^Nothing new to ask at \d\d:\d\d(\. \d+ of \d+ stories started at your sources)?$/.test(document.querySelector('[aria-label="Sources"] .bar .status')?.textContent.trim() ?? ""));
+  await until(() => /^Nothing new to ask at \d\d:\d\d(\. \d+ of \d+ stories started at your sources)?$/.test(document.querySelector('[aria-label="Sources"] .run-line .status')?.textContent.trim() ?? ""));
   await find.waitFor();
 
-  say("Searches, a page of its own, adds a search typed at the top, heads its groups, pauses and resumes it, removes it with Undo, and keeps the sites left out behind one click");
+  say("Searches, a page of its own, finds and adds a search from its one field, heads its groups, pauses and resumes it, removes it with Undo, and leaves a site out from the same field");
   await page.locator('nav.pages button[title^="Searches"]').click();
   const S = '[aria-label="Searches"]';
   const summaryIs = (n) => until((n) => document.querySelector('[aria-label="Searches"] .summary')?.textContent.trim().split(",")[0] === `${n} ${n === 1 ? "search" : "searches"}`, n);
   // The walk's app reads one free source, so the next run would ask for
   // sites like it, and that search is there before any is typed.
   await summaryIs(1);
-  await page.getByLabel("New search", { exact: true }).fill("release notes of Ethereum consensus clients");
+  // Return in the empty field adds nothing and says nothing, as Tim found
+  // on 13 December 2026: an empty field offers nothing.
+  const field = page.getByLabel("Find or add a search", { exact: true });
+  const offerRows = () => page.evaluate(() => [...document.querySelectorAll('[aria-label="Searches"] .offer-act')].map((b) => b.textContent.replace(/\s+/g, " ").trim()));
+  await field.focus();
+  await press("Enter");
+  expect((await offerRows()).length === 0, `the empty field offers ${await offerRows()}`);
+  await summaryIs(1);
+  // Words typed narrow the list, 0 of 1, and the row over it adds them.
+  await field.fill("release notes of Ethereum consensus clients");
+  await until(() => document.querySelector('[aria-label="Searches"] .summary')?.textContent.startsWith("0 of 1 search"));
+  expect((await offerRows())[0]?.startsWith("Add “release notes of Ethereum consensus clients” as a search"), `the field offers ${await offerRows()}`);
   await press("Enter");
   await summaryIs(2);
+  expect((await field.inputValue()) === "", `the field kept ${await field.inputValue()}`);
+  // The same words again offer nothing to add: the search shows instead.
+  await field.fill("Release notes of ethereum consensus clients");
+  await until(() => document.querySelector('[aria-label="Searches"] .summary')?.textContent.startsWith("1 of 2 searches"));
+  expect((await offerRows()).length === 0, `words there already offer ${await offerRows()}`);
+  // Escape empties the field, and the list is whole again.
+  await press("Escape");
+  await summaryIs(2);
+  expect((await field.inputValue()) === "", `Escape left ${await field.inputValue()}`);
   // The search of the user's is asked first, under the head of the next
   // run, and a paused one goes to the end, under the head Paused.
   const row = page.locator(`${S} tbody tr`, { hasText: "release notes of Ethereum consensus clients" });
@@ -710,6 +730,14 @@ try {
   await page.getByRole("button", { name: "Remove x.com", exact: true }).waitFor();
   await until(() => !document.querySelector('[aria-label="Searches"] .exclusions .site.gone'));
   expect((await firstSite()) === "x.com", `x.com came back as ${await firstSite()}`);
+  // A site typed in the same field is offered first to leave out.
+  const sitesLeft = () => page.evaluate(() => document.querySelectorAll('[aria-label="Searches"] .exclusions .site').length);
+  const before = await sitesLeft();
+  await field.fill("https://www.CoinDesk-news.com/markets");
+  await until(() => document.querySelector('[aria-label="Searches"] .offer-act')?.textContent.replace(/\s+/g, " ").trim().startsWith("Leave out coindesk-news.com in every search"));
+  await press("Enter");
+  await until((n) => document.querySelectorAll('[aria-label="Searches"] .exclusions .site').length === n, before + 1);
+  expect((await field.inputValue()) === "", `the field kept ${await field.inputValue()}`);
   await page.locator('nav.pages button[title^="Sources"]').click();
   await page.getByRole("button", { name: "Collect", exact: true }).or(page.getByRole("button", { name: "Find sources", exact: true })).first().waitFor();
 

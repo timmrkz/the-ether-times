@@ -10,11 +10,12 @@
   // what it found, with how many of those the user added in green first,
   // and why the last search failed in a line of its own. Pause leaves a
   // search out of the runs and Resume takes it again, each the other's
-  // undo. A search of the user's, added in the field at the top, and one
-  // the app comes with are removed with their trash can, and the row
-  // says so in its place with Undo. Over the list, the sites the
-  // searches leave out, behind one click, see Exclusions, and past eight
-  // searches the field that finds one, as in Speaker Trail.
+  // undo. A search of the user's, added from the one field at the top,
+  // and one the app comes with are removed with their trash can, and the
+  // row says so in its place with Undo. Over the list, the sites the
+  // searches leave out, behind one click, see Exclusions. The one field
+  // finds a search and adds one, or leaves a site out, as Tim picked on
+  // 13 December 2026, so the page has one field, not three.
   import Empty from "../components/Empty.svelte";
   import Exclusions from "../components/Exclusions.svelte";
   import Find from "../components/Find.svelte";
@@ -27,7 +28,7 @@
   import { asleep, findKey, keysElsewhere } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { newsShows } from "../lib/removed";
-  import { added, groupOf, groups, searchLine, shownSearches, summary } from "../lib/searches";
+  import { added, groupOf, groups, offers, searchLine, shownSearches, summary, type Offer } from "../lib/searches";
   import { toasts } from "../lib/toast.svelte";
 
   let page = $state<SearchesPage | null>(null);
@@ -66,42 +67,48 @@
     load();
   });
 
-  // A search of the user's, typed at the top and added with Enter or
-  // Add. What is wrong with it says so under the field, and the field
-  // keeps the keyboard.
-  let words = $state("");
-  let adding = $state(false);
-  let addProblem = $state("");
-  let field = $state<HTMLInputElement>();
-  function add(e: SubmitEvent) {
-    e.preventDefault();
-    if (adding) return;
-    adding = true;
-    addProblem = "";
-    api
-      .addSearch(words)
-      .then(() => {
-        words = "";
-        return load();
-      })
-      .catch((err) => {
-        addProblem = errorText(err);
-        field?.focus();
-      })
-      .finally(() => (adding = false));
-  }
-
-  // The field that finds a search, shown past eight searches, or while it
-  // holds something. The slash puts the keyboard in it, as on Sources, or
-  // in the field that adds when it is not shown.
+  // The one field at the top, as Tim picked on 13 December 2026: what is
+  // typed narrows the list, and the rows over the list act on it, see
+  // offers: leave a site out, or add the words as a search of the user's.
+  // Return takes the row picked, the first until the arrow keys pick
+  // another. Escape empties the field, and the next Escape leaves it, as
+  // every search field on the Mac. Nothing typed offers nothing, so there
+  // is no empty search to refuse. What goes wrong has no place of its
+  // own, so it is a toast, and the field keeps what was typed. The slash
+  // puts the keyboard in it, as on Sources.
   let typed = $state("");
   let search = $state<HTMLInputElement>();
+  let picked = $state(0);
+  let doing = $state<Offer | null>(null);
+  const offered = $derived(page ? offers(page.searches, page.excluded.map((e) => e.site), typed) : []);
   function key(e: KeyboardEvent) {
     if (!findKey(e, keymap.chosen) || e.defaultPrevented || keysElsewhere() || asleep(here)) return;
     e.preventDefault();
-    const to = search ?? field;
-    to?.focus();
-    to?.select();
+    search?.focus();
+    search?.select();
+  }
+  function fieldKey(e: KeyboardEvent) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const o = offered[Math.min(picked, offered.length - 1)];
+      if (o) take(o);
+    } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && offered.length > 1) {
+      e.preventDefault();
+      picked = (picked + (e.key === "ArrowDown" ? 1 : offered.length - 1)) % offered.length;
+    }
+  }
+  function take(o: Offer) {
+    if (doing) return;
+    doing = o;
+    const asked = o.kind === "add" ? api.addSearch(o.words) : api.addExcluded(o.site);
+    Promise.resolve(asked)
+      .then(() => {
+        typed = "";
+        picked = 0;
+        return load();
+      })
+      .catch(failed)
+      .finally(() => (doing = null));
   }
 
   // Searches removed, still offering themselves back, each where it was.
@@ -159,21 +166,19 @@
 
 <section class="page" aria-label="Searches" bind:this={here}>
   <div class="bar">
-    <form class="add" onsubmit={add} novalidate>
-      <input
-        bind:this={field}
-        bind:value={words}
-        type="text"
-        aria-label="New search"
-        placeholder="release notes of Ethereum consensus clients"
+    <span class="field">
+      <SearchField
+        framed
+        bind:value={typed}
+        bind:field={search}
+        aria-label="Find or add a search"
+        placeholder="Find or add a search"
+        title="Narrows the list. Return adds the words as a search of yours, or leaves a site out of every search"
         autocomplete="off"
-        disabled={adding}
-        class:wrong={!!addProblem}
-        title="Words for Exa to search, like the opening of the page you want. The next Find sources asks it first"
-        oninput={() => (addProblem = "")}
+        oninput={() => (picked = 0)}
+        onkeydown={fieldKey}
       />
-      <button type="submit" disabled={adding}><Icon name="plus" size={14} />{adding ? "Adding" : "Add"}</button>
-    </form>
+    </span>
     <Find />
   </div>
 
@@ -181,77 +186,90 @@
     <Empty head="Could not read the searches" line={problem} />
   {:else if page}
     <div class="body">
-      {#if addProblem}<p class="problem">{addProblem}</p>{/if}
-      <Exclusions sites={page.excluded} onchange={load} />
-      {#if page.all === 0 && gone.length === 0}
-        <p class="muted">No searches yet. Add one above, like release notes of Ethereum consensus clients.</p>
-      {:else}
-        {#if page.all > 8 || typed}
-          <span class="find">
-            <SearchField framed bind:value={typed} bind:field={search} aria-label="Find a search" placeholder="Find a search" />
-          </span>
-        {/if}
+      <div class="under">
         <p class="summary muted">{summary(page, typed, matched)}</p>
-        {#if visible.length === 0}
-          <p class="muted">No search matches. Try another word.</p>
-        {:else}
-          <div class="table">
-            <table>
-              <tbody>
-                {#each visible as r, i (r.key)}
-                  {@const left = gone.find((g) => g.row.key === r.key)}
-                  {@const group = groupOf(r)}
-                  {#if i === 0 || groupOf(visible[i - 1]) !== group}
-                    <tr class="head">
-                      <th colspan="2" title={groups[group].title}>{groups[group].label}</th>
-                    </tr>
-                  {/if}
-                  {#if left}
-                    <tr>
-                      <td class="gone" colspan="2">
-                        <Removed drain={newsShows} onputback={() => putBack(r.key)} onend={() => (gone = gone.filter((g) => g.row.key !== r.key))} />
-                      </td>
-                    </tr>
-                  {:else}
-                    <tr class:paused={r.paused}>
-                      <td class="what">
-                        <span class="line words" data-private={r.way === "story" ? true : undefined}>{r.words || "A story of a past brief"}</span>
-                        <span class="line muted" data-private={r.way === "story" ? true : undefined}
-                          >{#if added(r)}<span class="good">{added(r)}</span>{" · "}{/if}{searchLine(r, now)}</span
+        <Find line />
+      </div>
+      <Exclusions sites={page.excluded} onchange={load} />
+      {#if offered.length === 0 && visible.length === 0}
+        <p class="muted">
+          {page.all === 0 && !typed.trim() ? "No searches yet. Type words in the field above, like release notes of Ethereum consensus clients, and press Return." : "No search matches. Try another word."}
+        </p>
+      {:else}
+        <div class="table">
+          <table>
+            <tbody>
+              {#each offered as o, i (o.kind)}
+                {@const on = i === Math.min(picked, offered.length - 1)}
+                {@const busy = doing?.kind === o.kind}
+                <tr class="offer">
+                  <td colspan="2">
+                    <button class="offer-act" class:on disabled={!!doing} onclick={() => take(o)}>
+                      {#if o.kind === "add"}
+                        <Icon name="plus" size={14} />
+                        <span class="offer-words">{busy ? "Adding" : "Add"} <b>“{o.words}”</b> as a search</span>
+                      {:else}
+                        <Icon name="leave" size={14} />
+                        <span class="offer-words">{busy ? "Leaving out" : "Leave out"} <b>{o.site}</b> in every search</span>
+                      {/if}
+                      {#if on}<span class="key muted"><Icon name="return" size={12} />Return</span>{/if}
+                    </button>
+                  </td>
+                </tr>
+              {/each}
+              {#each visible as r, i (r.key)}
+                {@const left = gone.find((g) => g.row.key === r.key)}
+                {@const group = groupOf(r)}
+                {#if i === 0 || groupOf(visible[i - 1]) !== group}
+                  <tr class="head">
+                    <th colspan="2" title={groups[group].title}>{groups[group].label}</th>
+                  </tr>
+                {/if}
+                {#if left}
+                  <tr>
+                    <td class="gone" colspan="2">
+                      <Removed drain={newsShows} onputback={() => putBack(r.key)} onend={() => (gone = gone.filter((g) => g.row.key !== r.key))} />
+                    </td>
+                  </tr>
+                {:else}
+                  <tr class:paused={r.paused}>
+                    <td class="what">
+                      <span class="line words" data-private={r.way === "story" ? true : undefined}>{r.words || "A story of a past brief"}</span>
+                      <span class="line muted" data-private={r.way === "story" ? true : undefined}
+                        >{#if added(r)}<span class="good">{added(r)}</span>{" · "}{/if}{searchLine(r, now)}</span
+                      >
+                      {#if r.failed}<span class="line note bad" title={r.failed}>{r.failed}</span>{/if}
+                    </td>
+                    <td class="act">
+                      <div class="acts">
+                        <button
+                          class="replies toggle"
+                          title={r.paused ? "Runs take this search again" : "Runs leave this search out until you resume it"}
+                          aria-label="{r.paused ? 'Resume' : 'Pause'} {r.words}"
+                          onclick={() => pause(r)}>{r.paused ? "Resume" : "Pause"}</button
                         >
-                        {#if r.failed}<span class="line note bad" title={r.failed}>{r.failed}</span>{/if}
-                      </td>
-                      <td class="act">
-                        <div class="acts">
+                        {#if r.way === "yours" || r.way === "built"}
                           <button
-                            class="replies toggle"
-                            title={r.paused ? "Runs take this search again" : "Runs leave this search out until you resume it"}
-                            aria-label="{r.paused ? 'Resume' : 'Pause'} {r.words}"
-                            onclick={() => pause(r)}>{r.paused ? "Resume" : "Pause"}</button
+                            class="quiet danger bin"
+                            title={r.way === "yours" ? "Remove your search. Runs no longer ask it" : "Remove this search the app comes with. Runs no longer ask it"}
+                            aria-label="Remove {r.words}"
+                            onclick={() => remove(r)}
                           >
-                          {#if r.way === "yours" || r.way === "built"}
-                            <button
-                              class="quiet danger bin"
-                              title={r.way === "yours" ? "Remove your search. Runs no longer ask it" : "Remove this search the app comes with. Runs no longer ask it"}
-                              aria-label="Remove {r.words}"
-                              onclick={() => remove(r)}
-                            >
-                              <Icon name="trash" />
-                            </button>
-                          {:else}
-                            <!-- The room of a trash can, so every Pause
-                                 stands in one column. -->
-                            <span class="bin-room"></span>
-                          {/if}
-                        </div>
-                      </td>
-                    </tr>
-                  {/if}
-                {/each}
-              </tbody>
-            </table>
-          </div>
-        {/if}
+                            <Icon name="trash" />
+                          </button>
+                        {:else}
+                          <!-- The room of a trash can, so every Pause
+                               stands in one column. -->
+                          <span class="bin-room"></span>
+                        {/if}
+                      </div>
+                    </td>
+                  </tr>
+                {/if}
+              {/each}
+            </tbody>
+          </table>
+        </div>
       {/if}
     </div>
   {/if}
@@ -277,44 +295,83 @@
     padding: 0 var(--edge);
   }
 
-  .add {
-    flex: 1;
-    min-width: 240px;
-    display: flex;
-    gap: var(--gap);
-  }
-
-  .add input {
+  /* The one field takes the room Find leaves, as Sources' search does. */
+  .field {
     flex: 1;
     min-width: 0;
+    display: flex;
   }
 
-  .add input.wrong {
-    border-color: var(--err);
+  /* Under the bar: how many searches on the left, and on the right, under
+     its button, how Find sources goes or how it ended. */
+  .under {
+    flex: none;
+    display: flex;
+    align-items: baseline;
+    gap: var(--gap);
+    height: 16px;
+    line-height: 16px;
   }
 
-  .add button {
+  .under .summary {
+    flex: none;
+  }
+
+  .under :global(.status) {
+    margin-left: auto;
+  }
+
+  /* What the field offers for what is typed, rows over the list on its
+     card, each one click, the one Return takes highlighted as a picked
+     row is, --ink-3. */
+  .offer td {
+    max-width: 0;
+    height: 40px;
+    padding: var(--line-w) 0 0;
+  }
+
+  .offer-act {
+    width: 100%;
+    height: 39px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 16px;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    font-weight: 400;
+  }
+
+  .offer-act:hover:not(:disabled),
+  .offer-act.on {
+    background: var(--ink-3);
+  }
+
+  .offer-act :global(svg) {
+    flex: none;
+    color: var(--muted);
+  }
+
+  .offer-words {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .offer-words b {
+    font-weight: 600;
+  }
+
+  .key {
+    margin-left: auto;
     flex: none;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-  }
-
-  .problem {
-    margin: 0;
-    color: var(--err);
+    gap: 4px;
     font-size: var(--size-s);
-  }
-
-  .find {
-    flex: none;
-    display: flex;
-    max-width: 420px;
-  }
-
-  .find > :global(*) {
-    flex: 1;
-    min-width: 0;
   }
 
   /* The head of a group, as small as the line under a search, over its

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { SearchesPage, SearchRow } from "./api";
-import { added, groupOf, madeSaid, searchLine, shownSearches, summary } from "./searches";
+import { added, groupOf, madeSaid, offers, searchLine, shownSearches, siteTyped, summary } from "./searches";
 
 const row = (r: Partial<SearchRow>): SearchRow => ({
   key: "s1",
@@ -67,5 +67,39 @@ describe("Searches", () => {
     expect(shownSearches(rows, " ETHRESEAR ").map((r) => r.key)).toEqual(["b"]);
     expect(shownSearches(rows, "blob").map((r) => r.key)).toEqual(["a"]);
     expect(shownSearches(rows, "")).toHaveLength(2);
+  });
+
+  // Tim clicked Add on an empty field on 13 December 2026 and got an
+  // error he could not leave. One field now finds and adds, and only
+  // offers what can be done.
+  test("the field offers nothing for nothing typed", () => {
+    expect(offers([row({})], [], "")).toEqual([]);
+    expect(offers([row({})], [], "   ")).toEqual([]);
+  });
+
+  test("words no search asks are offered as a search, spaces made one", () => {
+    expect(offers([row({})], [], "  prop   amm ")).toEqual([{ kind: "add", words: "prop amm" }]);
+  });
+
+  test("words a search asks already are not offered again, in any case", () => {
+    expect(offers([row({ words: "Release notes of Ethereum consensus clients" })], [], "release notes of ethereum CONSENSUS clients")).toEqual([]);
+  });
+
+  test("a site is offered first to leave out, unless it is left out already", () => {
+    expect(offers([], [], "coindesk.com")).toEqual([
+      { kind: "leave", site: "coindesk.com" },
+      { kind: "add", words: "coindesk.com" },
+    ]);
+    expect(offers([], ["coindesk.com"], "https://www.CoinDesk.com/markets")).toEqual([{ kind: "add", words: "https://www.CoinDesk.com/markets" }]);
+  });
+
+  test("a site is read as the Go side reads it", () => {
+    expect(siteTyped("coindesk.com")).toBe("coindesk.com");
+    expect(siteTyped("https://www.theblock.co/post/1")).toBe("theblock.co");
+    expect(siteTyped("prop amm")).toBe("");
+    expect(siteTyped("ethereum")).toBe("");
+    expect(siteTyped("me@x.com")).toBe("");
+    expect(siteTyped("https://user:pw@x.com")).toBe("");
+    expect(siteTyped("a_b.com")).toBe("");
   });
 });

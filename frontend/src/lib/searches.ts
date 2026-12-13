@@ -80,3 +80,41 @@ export function shownSearches(rows: SearchRow[], typed: string): SearchRow[] {
 function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
+
+// What the one field at the top of Searches offers for what is typed, as
+// Tim picked on 13 December 2026: the list narrows to what holds it, and
+// the rows over it act on it. A site, coindesk.com, is offered first to
+// leave out of every search, unless it is left out already. The words
+// are offered as a search of the user's, unless a search asks them
+// already, which then shows in the list, so a search is never there
+// twice. Nothing typed offers nothing, so nothing empty is ever added.
+export type Offer = { kind: "leave"; site: string } | { kind: "add"; words: string };
+export function offers(rows: SearchRow[], excluded: string[], typed: string): Offer[] {
+  const words = typed.split(/\s+/).filter(Boolean).join(" ");
+  if (!words) return [];
+  const out: Offer[] = [];
+  const site = siteTyped(words);
+  if (site && !excluded.includes(site)) out.push({ kind: "leave", site });
+  if (!rows.some((r) => r.words.toLowerCase() === words.toLowerCase())) out.push({ kind: "add", words });
+  return out;
+}
+
+// The site typed, read as sources.Excluded reads it on the Go side: the
+// host of a link or the name of a site, lower case and with no www., and
+// "" for words that are no site.
+export function siteTyped(typed: string): string {
+  let t = typed.trim().toLowerCase();
+  if (!t || /\s/.test(t)) return "";
+  if (!t.includes("://")) t = `https://${t}`;
+  let host: string;
+  try {
+    const u = new URL(t);
+    if (u.username || u.password) return "";
+    host = u.hostname;
+  } catch {
+    return "";
+  }
+  host = host.replace(/^www\./, "");
+  if (!host.includes(".") || host.startsWith(".") || host.endsWith(".") || /[ _]/.test(host)) return "";
+  return host;
+}

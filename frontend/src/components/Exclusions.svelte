@@ -2,7 +2,8 @@
   // The sites the searches leave out, ported from Speaker Trail's
   // Exclusions: behind one click, each a chip with how many stories of
   // the last run had a post that linked to it, so a site that no longer
-  // earns its place shows it, and a field that adds one. They are the
+  // earns its place shows it. A site is added from the one field at the
+  // top of Searches, as Tim picked on 13 December 2026. They are the
   // built-in sites that retell news, sources.Retellers, but those the
   // user removed, and the user's own, see store.Exclusions. A site
   // removed says so in its place with Undo, as a removed row does, see
@@ -11,14 +12,11 @@
   import RunDown from "./RunDown.svelte";
   import { api, errorText, type ExcludedSite } from "../lib/api";
   import { newsShows } from "../lib/removed";
+  import { toasts } from "../lib/toast.svelte";
 
   let { sites, onchange }: { sites: ExcludedSite[]; onchange: () => Promise<void> } = $props();
 
   let open = $state(false);
-  let typed = $state("");
-  let busy = $state(false);
-  let problem = $state("");
-  let field = $state<HTMLInputElement>();
   // Sites removed, still offering themselves back, each where it was in
   // the list, and the removal, which gives where it stood among the kept
   // ones, -1 for a built-in one, so Undo pressed at once waits for it.
@@ -30,31 +28,18 @@
     return list;
   });
 
-  function add(e: SubmitEvent) {
-    e.preventDefault();
-    if (busy || !typed.trim()) return;
-    busy = true;
-    problem = "";
-    api
-      .addExcluded(typed)
-      .then(() => {
-        typed = "";
-        return onchange();
-      })
-      .catch((err) => {
-        problem = errorText(err);
-        field?.focus();
-      })
-      .finally(() => (busy = false));
+  // What goes wrong has no place of its own, so a toast, as on a row of
+  // Searches.
+  function failed(err: unknown) {
+    toasts.say("sources", errorText(err), { report: true });
   }
 
   function remove(s: ExcludedSite) {
-    problem = "";
     const removal = api.removeExcluded(s.site);
     gone = [...gone, { site: s, at: sites.indexOf(s), removal }];
     removal.then(onchange).catch((err) => {
       gone = gone.filter((g) => g.site.site !== s.site);
-      problem = errorText(err);
+      failed(err);
     });
   }
 
@@ -64,13 +49,13 @@
     g.removal
       .then((kept) => api.putBackExcluded(s.site, kept))
       .then(onchange)
-      .catch((err) => (problem = errorText(err)))
+      .catch(failed)
       .finally(() => (gone = gone.filter((g) => g.site.site !== s.site)));
   }
 </script>
 
 <details class="exclusions" bind:open>
-  <summary title="Sites the searches and the stories' own links leave out, because news there is retold, not where it started">
+  <summary title="Sites the searches and the stories' own links leave out, because news there is retold, not where it started. Type a site in the field at the top to leave it out too">
     <span class="turn"><Icon name="chevron" size={12} /></span>
     <span class="title">Sites left out</span>
     <span class="muted num">{sites.length}</span>
@@ -92,12 +77,6 @@
       </li>
     {/each}
   </ul>
-  <form class="add" onsubmit={add} novalidate>
-    <input bind:this={field} bind:value={typed} type="text" aria-label="Site to leave out" placeholder="coindesk.com" autocomplete="off" disabled={busy}
-      class:wrong={!!problem} oninput={() => (problem = "")} />
-    <button type="submit" disabled={busy}>{busy ? "Adding" : "Add"}</button>
-  </form>
-  {#if problem}<p class="problem">{problem}</p>{/if}
 </details>
 
 <style>
@@ -183,26 +162,5 @@
     display: inline-grid;
     place-items: center;
     color: var(--muted);
-  }
-
-  .add {
-    display: flex;
-    gap: var(--gap);
-    max-width: 420px;
-  }
-
-  .add input {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .add input.wrong {
-    border-color: var(--err);
-  }
-
-  .problem {
-    margin: 6px 0 0;
-    color: var(--err);
-    font-size: var(--size-s);
   }
 </style>

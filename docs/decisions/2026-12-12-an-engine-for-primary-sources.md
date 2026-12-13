@@ -232,3 +232,24 @@ Where the page differs from Speaker Trail's: the trash can of a
 search of the user's or the app's shows on hover as on Sources, and
 the number beside a site counts stories, not Exa's results, since Exa
 never shows what it left out.
+
+The user then tried Add on an empty field, got an error under the bar
+they could not leave, and asked for one field in place of two, and for
+the run's words out of the bar. Of the mockup's two answers they
+picked one field that finds and adds,
+[the canvas](https://claude.ai/artifact/MTakZiqm7S2h8NWb3JqAs4), as
+Sources' field both searches and adds. What is typed narrows the
+list, and the rows over it act on it, `offers` in
+`frontend/src/lib/searches.ts`: a site is offered first to leave out,
+then the words as a search of the user's, unless a search asks them
+already, which then shows in the list. Return takes the row picked,
+the arrow keys pick another. Nothing typed offers nothing, so there is
+no empty search to refuse and no error to leave, and the sites left
+out lose their own field. What fails has no place of its own, so it is
+a toast. Escape empties the field, and the next leaves it. The words
+of a run, Find's here and Collect's or Find's on Sources, stand under
+the button at the right of the row under the bar, `line` on
+`Run.svelte`, so the bar keeps its room for the field. The other
+answer, a New search row as Today's New story, kept two fields, if
+only one at a time.
+
