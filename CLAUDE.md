@@ -554,13 +554,16 @@ messages, pull request text, code comments and chat replies.
   from the left and run out to the right, and as work comes out of
   waiting they run off before what is done slides in. Everything on the
   rule only ever moves forward, never past where the work stands and
-  back. Nothing pulses, shimmers or bounces, but for one mark: the dot
-  in the sidebar on a page with work running out of sight, Updates,
-  Settings or Sources, `.dot.busy` in `app.css`, whose ring widens and fades. The
-  user asked for it. The mark of a story on Today is the one other
-  motion they asked for: while the language model drafts the story, the
-  dashes of its ring run round, forward only, so drafts asked for on
-  several stories show where they still run.
+  back. Nothing pulses, shimmers or bounces, but for two marks the user
+  asked for. One is the dot in the sidebar on a page with work running
+  out of sight, Updates, Settings or Sources, `.dot.busy` in `app.css`,
+  whose ring widens and fades. The other is the mark of a story on
+  Today, `Mark.svelte`: while the language model drafts the story, the
+  rule's own strokes run round its ring, `lib/ring.ts` on
+  `lib/strokes.ts`, forward only, so drafts asked for on several
+  stories show where they still run. When the drafts are in, the
+  strokes run off at the top, the ring fills once, and the mark gives
+  one small bounce as it fades back to rest.
   Work that is paused keeps what is done and
   stops moving, it does not disappear. **An animation used in two places is one component, used, never
   copied**: a copy made to look alike drifts the day either is changed,

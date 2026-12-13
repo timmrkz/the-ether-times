@@ -244,8 +244,8 @@ func (s *EtherTimes) Move(id string, by int) (review.Today, error) {
 	return s.acted(s.review.Move(s.shown(), id, by))
 }
 
-// Place puts a story of the brief before another, or last for "", where a
-// drag let go of it.
+// Place puts a story before another of its list, or last for "", where a
+// drag let go of it: the brief, Undecided or Rejected.
 func (s *EtherTimes) Place(id, before string) (review.Today, error) {
 	return s.acted(s.review.Place(s.shown(), id, before))
 }
