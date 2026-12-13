@@ -291,6 +291,20 @@ const (
 	judgeItemWords = 600
 )
 
+// reach is how much of a story the model reads: the most letters of
+// each item, and of the first page an item links to.
+type reach struct{ item, linked int }
+
+// judged is what the judge reads of a story, a glance at each item.
+// drafted is what a drafting reads, each item and its page as the
+// collection kept them, sources.MaxText and sources.MaxLinked, so the
+// drafts can say what a thing is and why it came about, not only what
+// its first lines say, as Tim asked on 13 December 2026.
+var (
+	judged  = reach{item: judgeItemWords, linked: linkedWords}
+	drafted = reach{item: 2000, linked: 600}
+)
+
 // linkedWords is the most letters of the first page an item links to
 // that the judge reads, and linkedPages how many pages of one item it
 // reads at all, the rest only by their titles.
@@ -325,7 +339,7 @@ type Source struct {
 // storyText is a story as the model reads it: its items, oldest first,
 // each with where it came from and what its links lead to, and below
 // them what the user noted on those sources.
-func storyText(s store.Story, items map[string]store.Item, names map[int64]Source) string {
+func storyText(s store.Story, items map[string]store.Item, names map[int64]Source, r reach) string {
 	var b strings.Builder
 	var noted []int64
 	told := map[string]bool{}
@@ -355,7 +369,7 @@ func storyText(s store.Story, items map[string]store.Item, names map[int64]Sourc
 			b.WriteString(" " + cut(it.Title, 200) + ".")
 		}
 		if it.Text != "" {
-			b.WriteString(" " + cut(it.Text, judgeItemWords))
+			b.WriteString(" " + cut(it.Text, r.item))
 		}
 		for i, l := range pagesOf(it) {
 			// A page several items of the story link to is read once,
@@ -363,7 +377,7 @@ func storyText(s store.Story, items map[string]store.Item, names map[int64]Sourc
 			if i == 0 && !told[l.URL] {
 				b.WriteString(" The page it links to: " + cut(l.Title, 200))
 				if l.Text != "" {
-					b.WriteString(". " + cut(l.Text, linkedWords))
+					b.WriteString(". " + cut(l.Text, r.linked))
 				}
 			} else {
 				b.WriteString(" It links to: " + cut(l.Title, 200))
@@ -402,7 +416,7 @@ func JudgeAsk(s store.Story, brief, decisions string, ran Ran, covered string, t
 	if hasFinding(s, items) {
 		user.WriteString(findingAsk + "\n\n")
 	}
-	user.WriteString("The story's items:\n\n" + storyText(s, items, names))
+	user.WriteString("The story's items:\n\n" + storyText(s, items, names, judged))
 	if series != nil {
 		user.WriteString("\nThe series of the newest finding. " + weekly(*series) + "\n")
 	}
