@@ -59,7 +59,10 @@ describe("the brief", () => {
     expect(sendWords(new Date(2026, 11, 12, 13, 0).toISOString(), now, true)).toBe("tomorrow at 13:00");
     expect(sendWords("0001-01-01T00:00:00Z", now)).toBe("");
     expect(wentWords("sent", new Date(2026, 11, 11, 9, 48).toISOString(), now)).toBe("Sent today at 09:48");
-    expect(wentWords("scheduled", new Date(2026, 11, 14, 13, 0).toISOString(), now)).toBe("Scheduled Monday at 13:00");
+    // The head of the preview and Publish's title say the whole date,
+    // since Publish itself says only Sent.
+    expect(wentWords("sent", new Date(2026, 11, 10, 19, 48).toISOString(), now)).toBe("Sent Thursday 10 December at 19:48");
+    expect(wentWords("scheduled", new Date(2026, 11, 14, 13, 0).toISOString(), now)).toBe("Scheduled Monday 14 December at 13:00");
     expect(wentWords("sent", undefined, now)).toBe("Sent");
     expect(later(new Date(2026, 11, 11, 13, 0).toISOString(), now)).toBe(true);
     expect(later(new Date(2026, 11, 11, 9, 0).toISOString(), now)).toBe(false);
@@ -110,5 +113,24 @@ describe("the brief", () => {
     ];
     expect(paneChecks(checks, true).map((f) => f.kind)).toEqual(["links"]);
     expect(paneChecks(checks, false)).toEqual(checks);
+  });
+
+  // A repeat says under its line which story of which brief it repeats,
+  // since "A repeat" alone named nothing to look at.
+  test("says what a repeat repeats", () => {
+    const failed = [
+      { kind: "repeat", story: "a", headline: "Aztec releases app building skill", says: "Ran as “Aztec ships a skill” on 11 December" },
+      { kind: "drafts", story: "a", headline: "Aztec releases app building skill", says: "" },
+      { kind: "repeat", story: "b", headline: "Fork date set", says: "in a recent brief, with nothing new" },
+    ] as Finding[];
+    expect(failedStories(failed)).toEqual([
+      {
+        headline: "Aztec releases app building skill",
+        wrong: "A repeat, No wording yet",
+        all: "A repeat: Ran as “Aztec ships a skill” on 11 December\nNo wording yet",
+        ran: "Ran as “Aztec ships a skill” on 11 December",
+      },
+      { headline: "Fork date set", wrong: "A repeat", all: "A repeat: in a recent brief, with nothing new", ran: "In a recent brief, with nothing new" },
+    ]);
   });
 });
