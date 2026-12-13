@@ -57,8 +57,11 @@ func Email(b Brief) string {
 }
 
 // column opens the one column the email runs in, 600 CSS pixels at
-// most, the width email is read at everywhere, and centred.
-const column = `<table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;margin:0 auto"><tr><td>` + "\n"
+// most, the width email is read at everywhere, and centred. It takes the
+// colour of the page it is on, which a table on a page in quirks mode
+// does not do by itself: there it falls back to black, and the brief was
+// black on Tim's black site.
+const column = `<table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;margin:0 auto;color:inherit"><tr><td>` + "\n"
 
 // escape is text written so Markdown reads it as text: every character
 // Markdown gives a meaning to behind a backslash, on one line, and a dash
@@ -92,8 +95,8 @@ func oneBlock(s string) string {
 // backslash escapes. Anything else is text. A link leads only to a web
 // page, over https, or an address, and every character that is not ours
 // is escaped.
-// What comes after the rule is the footer, in the small grey of the line
-// under the masthead.
+// What comes after the rule is the footer, in the small, quieter type of
+// the line under the masthead.
 func HTML(md string) string {
 	var out strings.Builder
 	foot := false
@@ -102,12 +105,15 @@ func HTML(md string) string {
 		switch {
 		case block == "":
 		case block == "---":
-			out.WriteString(`<hr style="border:0;border-top:1px solid #e3e3df;margin:32px 0 18px">` + "\n")
+			out.WriteString(`<hr style="` + ruleStyle + `margin:32px 0 18px">` + "\n")
 			foot = true
 		case strings.HasPrefix(block, "# "):
 			out.WriteString(`<h1 style="` + headStyle + `font-size:32px;line-height:1.15;margin:0 0 10px">` + inline(oneBlock(block[2:])) + "</h1>\n")
 		case strings.HasPrefix(block, "## "):
-			out.WriteString(`<h2 style="` + smallStyle + `font-weight:400;margin:0;padding-bottom:14px;border-bottom:1px solid #e3e3df">` + inline(oneBlock(block[3:])) + "</h2>\n")
+			// The line under it is a rule of its own, so the quieter
+			// type of the words does not make it fainter.
+			out.WriteString(`<h2 style="` + smallStyle + `font-weight:400;margin:0">` + inline(oneBlock(block[3:])) + "</h2>\n")
+			out.WriteString(`<hr style="` + ruleStyle + `margin:14px 0 0">` + "\n")
 		case strings.HasPrefix(block, "**") && strings.HasSuffix(block, "**") && !strings.HasSuffix(block, `\**`) && len(block) > 4 && !strings.Contains(block[2:len(block)-2], "**"):
 			over := "26px" // apart from the story before, and from the heading
 			if out.Len() == 0 {
@@ -115,7 +121,7 @@ func HTML(md string) string {
 			}
 			out.WriteString(`<h3 style="` + headStyle + `font-size:20px;line-height:1.3;margin:` + over + ` 0 6px">` + inlineLinked(oneBlock(block[2:len(block)-2]), headLink) + "</h3>\n")
 		case foot:
-			out.WriteString(`<p style="` + smallStyle + `margin:0">` + inlineLinked(oneBlock(block), footLink) + "</p>\n")
+			out.WriteString(`<p style="` + smallStyle + `margin:0">` + inline(oneBlock(block)) + "</p>\n")
 		default:
 			out.WriteString(`<p style="` + textStyle + `">` + inline(oneBlock(block)) + "</p>\n")
 		}
@@ -126,20 +132,30 @@ func HTML(md string) string {
 // The faces of the email, as the app's: Libre Caslon Text for the
 // headlines and Inter for the rest, with what every mail app has after
 // them, since Gmail loads no face of its own: Georgia and Arial there.
+//
+// The email names no colour. Its words take the colour of the page they
+// are shown on: the template's in a mail app, Kit's Classic dark on
+// white, and the site's on the brief's page on the web, light on Tim's
+// black one. Inked in dark greys, the stories all but vanished there, Tim
+// found on 13 December 2026. What is quieter, the line under the heading
+// and the footer, is the same colour, fainter, and a rule is the colour
+// of the words, fainter still: a border given no colour takes the
+// element's own, and a rule says its colour is the words', since the
+// browser's own style gives a rule grey, which all but vanished on black.
 const (
-	headStyle  = `font-family:'Libre Caslon Text',Georgia,'Times New Roman',serif;font-weight:700;color:#111214;`
+	headStyle  = `font-family:'Libre Caslon Text',Georgia,'Times New Roman',serif;font-weight:700;`
 	sansStyle  = `font-family:Inter,-apple-system,'Helvetica Neue',Arial,sans-serif;`
-	textStyle  = sansStyle + `font-size:16px;line-height:1.6;color:#2e2f33;margin:0`
-	smallStyle = sansStyle + `font-size:13px;line-height:1.5;color:#6b6c70;`
+	textStyle  = sansStyle + `font-size:16px;line-height:1.6;margin:0`
+	smallStyle = sansStyle + `font-size:13px;line-height:1.5;opacity:.65;`
+	ruleStyle  = `border:0;border-top:1px solid;color:inherit;opacity:.18;`
 )
 
-// The style of a link: underlined in a line of text, in a headline
-// only its ink, as a headline in a newspaper's email is, and in the
-// footer the footer's grey.
+// The style of a link: the colour of the words around it, which a mail
+// app would paint blue otherwise, underlined in a line of text, and in a
+// headline not, as a headline in a newspaper's email is.
 const (
-	textLink = `color:#111214`
-	headLink = `color:#111214;text-decoration:none`
-	footLink = `color:#6b6c70`
+	textLink = `color:inherit`
+	headLink = `color:inherit;text-decoration:none`
 )
 
 // inline is a line of Markdown as HTML: bold, links and escapes, and
