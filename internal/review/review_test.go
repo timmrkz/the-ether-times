@@ -1034,3 +1034,39 @@ func TestASentBriefKeepsItsCap(t *testing.T) {
 		t.Errorf("Today of the brief being made says the cap %d, want 240", got)
 	}
 }
+
+// A story the judge found is not about Ethereum waits in Rejected and
+// its pane says why, also before the votes are counted, and Tim can still
+// take it into the brief by hand.
+func TestAStoryNotAboutEthereumWaitsInRejected(t *testing.T) {
+	t.Parallel()
+	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := st.OpenBrief(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
+		b.Items = []store.Item{{ID: "s", URL: "https://a.example/s", Title: "Lender opens on Solana", At: now}}
+		b.Stories = []store.Story{{ID: "s", Items: []string{"s"}, Headline: "Lender opens on Solana", Judged: "j", Score: 5, Elsewhere: true, Default: store.DefaultOpen}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r := &Review{Store: st}
+	s, err := r.Story(b.ID, "s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Group != GroupLeftOut || s.Status != "Not about Ethereum" {
+		t.Errorf("group %q, status %q, want Rejected and Not about Ethereum", s.Group, s.Status)
+	}
+	if err := r.Accept(b.ID, "s"); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := r.Story(b.ID, "s"); s.Group != GroupBrief {
+		t.Errorf("taken in by hand, it is in %q, want the brief", s.Group)
+	}
+}

@@ -166,6 +166,10 @@ type Story struct {
 	// Covered kinds below, so a repeat can be understood afterwards, as
 	// Tim asked on 12 December 2026. Empty for one marked before.
 	CoveredBy string `json:"covered_by,omitempty"`
+	// Elsewhere is a story the judge found is not news of Ethereum or
+	// its layer 2s, like one of a protocol on Solana: no editor reads it
+	// and it waits in Rejected, as Tim asked on 13 December 2026.
+	Elsewhere bool `json:"elsewhere,omitempty"`
 }
 
 // OwnPrefix starts the ID of a story Tim added himself on Today, see

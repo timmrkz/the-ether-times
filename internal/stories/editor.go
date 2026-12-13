@@ -61,6 +61,9 @@ type Result struct {
 	// Repeats are the stories this run found to be news a recent brief
 	// ran, and how, for the log.
 	Repeats []Repeat `json:"repeats,omitempty"`
+	// Elsewhere is how many stories this run's judge found are not about
+	// Ethereum, for the log.
+	Elsewhere int `json:"elsewhere"`
 	// NoModel says no language model is there to ask: the items were
 	// grouped by what they share, and nothing was judged.
 	NoModel bool `json:"no_model"`
@@ -348,6 +351,7 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 				for k := range b.Stories {
 					if st := &b.Stories[k]; st.ID == s.ID && Judged(*st, set.brief, ran.Text) == fp {
 						st.Section, st.Score, st.Why = j.Section, j.Score, j.Why
+						st.Elsewhere = !j.Ethereum
 						// What grouping found by a link stays: a link is
 						// surer than the model.
 						if j.Repeats > 0 && !st.Covered {
@@ -368,6 +372,9 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 			}
 			if marked != nil {
 				r.Repeats = append(r.Repeats, *marked)
+			}
+			if !j.Ethereum {
+				r.Elsewhere++
 			}
 			r.Judged++
 		}

@@ -45,11 +45,11 @@ func Lenses(text string) []Lens {
 const PoolMost = 150
 
 // leftOut says a story is out of every simulation: judged below 2,
-// covered, or not judged yet. A story a recent brief ran is never
+// covered, not about Ethereum, or not judged yet. A story a recent brief ran is never
 // suggested again, as Tim chose on 12 December 2026: one with something
 // new waits in Undecided for him, see Vote.
 func leftOut(s store.Story) bool {
-	return s.Judged == "" || s.Score < 2 || s.Covered
+	return s.Judged == "" || s.Score < 2 || s.Covered || s.Elsewhere
 }
 
 // Pool is the stories of b the simulations pick from, the best judged
