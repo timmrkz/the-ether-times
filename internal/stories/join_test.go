@@ -139,6 +139,86 @@ func TestStoriesStayApartUnlessTheModelSaysSoTwice(t *testing.T) {
 		if name == "no fit" && (r.Unfit != 1 || m.asked["join"] != 2) {
 			t.Errorf("%s: unfit %d, asked %v, want it asked twice and counted once", name, r.Unfit, m.asked)
 		}
+		if name == "the pair says no" && (r.Paired != 1 || r.Apart != 1 || r.Held != 0) {
+			t.Errorf("%s: paired %d, apart %d, held %d, want the pair counted as kept apart", name, r.Paired, r.Apart, r.Held)
+		}
+	}
+}
+
+// Two stories Tim acted on both stay apart without the second question,
+// and the run counts the pair as held, so a report says why the two
+// still stand, as Tim asked of two stories on proof speed on 13
+// December 2026.
+func TestTwoStoriesTimActedOnAreHeldApart(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)
+	st := openStore(t, now)
+	id := withItems(t, st, now,
+		item("a", "https://a.example/1", "Hoodi checks proof speed", ""),
+		item("b", "https://b.example/2", "Ethereum checks proof delivery speed", ""))
+	m := &model{judge: func(string) string { return judgement("protocol", 4, false) },
+		same:  func(string) bool { return true },
+		picks: func(_ string, stories []string) []string { return stories }}
+	e := &Editor{Store: st, Model: m.ask}
+	if _, err := e.Run(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	// Tim writes a note on each, and the list is asked again, reading
+	// the stories by their own headlines.
+	if err := st.UpdateBrief(id, func(b *store.Brief) error {
+		for i := range b.Stories {
+			b.Stories[i].Note, b.Stories[i].Drafts = "mine", nil
+		}
+		b.Joined = ""
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	m.mu.Lock()
+	m.joins, m.asked = joinsBy([]string{"Hoodi", "Ethereum checks"}), nil
+	m.mu.Unlock()
+	r, err := e.Run(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := st.Brief(id)
+	if len(b.Stories) != 2 || len(r.Joins) != 0 || r.Paired != 1 || r.Held != 1 || r.Apart != 0 || m.asked["same"] != 0 {
+		t.Errorf("%d stories, joins %v, paired %d, held %d, apart %d, asked %v, want both kept and the pair held", len(b.Stories), r.Joins, r.Paired, r.Held, r.Apart, m.asked)
+	}
+}
+
+// The second question reads each story as Tim reads it on Today: the
+// headline of its draft once there is one, and the start of each of its
+// first items with the page it links to, one a line, so two sources
+// that tell one change in their own words can be seen to be one. The
+// list reads the drafted headline too.
+func TestTheSecondQuestionReadsBothStoriesWhole(t *testing.T) {
+	t.Parallel()
+	items := map[string]store.Item{
+		"a": item("a", "https://a.example/1", "", "We measured how fast proofs reach the network on Hoodi."),
+		"b": item("b", "https://b.example/2", "", "Thread on proof delivery"),
+		"c": {ID: "c", URL: "https://c.example/3", Text: "Numbers are in", Linked: []store.Linked{{URL: "https://d.example", Title: "Proof delivery times on a test network", Followed: true}}},
+		"d": item("d", "https://e.example/4", "", strings.Repeat("long words ", 200)),
+	}
+	drafted := store.Story{ID: "x", Headline: "We measured how fast", Items: []string{"a", "b"}, Drafts: []store.Draft{{Headline: "Test network checks proof speed"}}}
+	other := store.Story{ID: "y", Headline: "Numbers are in", Items: []string{"c", "d"}}
+	ask := AlikeAsk(drafted, other, items)
+	for _, want := range []string{
+		"First story:\nTest network checks proof speed\n- We measured how fast proofs reach the network on Hoodi.\n- Thread on proof delivery",
+		"Second story:\nNumbers are in\n- Numbers are in (links to: Proof delivery times on a test network)\n- long words",
+	} {
+		if !strings.Contains(ask.User, want) {
+			t.Errorf("the second question reads\n%s\nwant in it\n%s", ask.User, want)
+		}
+	}
+	if n := len([]rune(ask.User)); n > 2*alikeMost+40 {
+		t.Errorf("the second question is %d letters long", n)
+	}
+	if !strings.Contains(ask.Schema, `"first"`) || strings.Index(ask.Schema, `"same"`) < strings.Index(ask.Schema, `"second"`) {
+		t.Errorf("the answer says whether it is the same before what each story tells: %s", ask.Schema)
+	}
+	if list := JoinAsk([]store.Story{drafted, other}, items); !strings.Contains(list.User, "1. Test network checks proof speed") {
+		t.Errorf("the list reads\n%s", list.User)
 	}
 }
 

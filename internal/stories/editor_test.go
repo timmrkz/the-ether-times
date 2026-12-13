@@ -117,7 +117,7 @@ func (m *model) ask(ctx context.Context, a Ask) (string, error) {
 }
 
 func judgement(section string, score int, update bool) string {
-	b, _ := json.Marshal(map[string]any{"ethereum": true, "repeats": 0, "section": section, "score": score, "update": update, "why": "Because it matters today."})
+	b, _ := json.Marshal(map[string]any{"chain": "", "repeats": 0, "section": section, "score": score, "update": update, "why": "Because it matters today."})
 	return string(b)
 }
 
@@ -351,7 +351,7 @@ func TestYesterdaysStoryIsNeverSuggestedAgain(t *testing.T) {
 // repeating is the judge's answer that the story repeats story n of what
 // the last briefs ran, with something new or not.
 func repeating(n int, update bool) string {
-	b, _ := json.Marshal(map[string]any{"ethereum": true, "repeats": n, "section": "protocol", "score": 4, "update": update, "why": "Because it matters today."})
+	b, _ := json.Marshal(map[string]any{"chain": "", "repeats": n, "section": "protocol", "score": 4, "update": update, "why": "Because it matters today."})
 	return string(b)
 }
 
@@ -831,7 +831,7 @@ func TestANoteOnASourceSteersTheJudge(t *testing.T) {
 // elsewhere is the judge's answer that the story is not about Ethereum,
 // with a score high enough that only that keeps it out.
 func elsewhere() string {
-	b, _ := json.Marshal(map[string]any{"ethereum": false, "repeats": 0, "section": "defi", "score": 5, "update": false, "why": "A lender on Solana."})
+	b, _ := json.Marshal(map[string]any{"chain": "Solana", "repeats": 0, "section": "defi", "score": 5, "update": false, "why": "A lender on Solana."})
 	return string(b)
 }
 
@@ -914,5 +914,43 @@ func TestAnUpdateNotAboutEthereumIsLeftOut(t *testing.T) {
 	Vote(&b, "", 8)
 	if b.Stories[0].Default != store.DefaultOpen || b.Stories[1].Default != store.DefaultLeftOut {
 		t.Errorf("defaults %q and %q, want open and left out", b.Stories[0].Default, b.Stories[1].Default)
+	}
+}
+
+// A story is out only when the judge names the other chain it is about
+// and its items name that chain too. Asked yes or no, the model said
+// no Ethereum to 94 of 118 stories on Tim's Mac on 13 December 2026, most
+// of them Ethereum's own news that never said the word. A chain the
+// items never name, Ethereum's test networks and layer 2s, and a word
+// put for nothing keep a story in.
+func TestOnlyAChainTheItemsNameTakesAStoryOut(t *testing.T) {
+	t.Parallel()
+	items := map[string]store.Item{
+		"solana": item("solana", "https://a.example/1", "Lender opens on Solana", ""),
+		"proofs": item("proofs", "https://b.example/2", "", "We checked how fast proofs reach the network on Hoodi"),
+		"linked": {ID: "linked", URL: "https://c.example/3", Text: "Big day", Linked: []store.Linked{{URL: "https://d.example", Title: "Bitcoin miners vote", Followed: true}}},
+		"mixed":  item("mixed", "https://e.example/4", "", "The bridge moves funds from Base to Ethereum mainnet"),
+	}
+	for _, c := range []struct {
+		chain string
+		items []string
+		out   bool
+	}{
+		{"Solana", []string{"solana"}, true},
+		{"solana", []string{"solana"}, true},
+		{"Bitcoin", []string{"linked"}, true},
+		{"", []string{"solana"}, false},
+		{"Solana", []string{"proofs"}, false},
+		{"Hoodi", []string{"proofs"}, false},
+		{"Base", []string{"mixed"}, false},
+		{"Ethereum mainnet", []string{"mixed"}, false},
+		{"None", []string{"proofs"}, false},
+		{"Sol", []string{"solana"}, false},
+		{"Solana", []string{"missing"}, false},
+		{"(", []string{"solana"}, false},
+	} {
+		if got := Elsewhere(c.chain, store.Story{Items: c.items}, items); got != c.out {
+			t.Errorf("chain %q of %v: out %v, want %v", c.chain, c.items, got, c.out)
+		}
 	}
 }

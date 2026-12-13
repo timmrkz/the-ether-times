@@ -170,7 +170,8 @@ type Story struct {
 	CoveredBy string `json:"covered_by,omitempty"`
 	// Elsewhere is a story the judge found is not news of Ethereum or
 	// its layer 2s, like one of a protocol on Solana: no editor reads it
-	// and it waits in Rejected, as Tim asked on 13 December 2026.
+	// and it waits in Rejected, as Tim asked on 13 December 2026. See
+	// stories.Elsewhere for when the judge's answer takes a story out.
 	Elsewhere bool `json:"elsewhere,omitempty"`
 }
 

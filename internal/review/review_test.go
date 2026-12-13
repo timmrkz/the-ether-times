@@ -1126,7 +1126,7 @@ func TestAJoinKeepsTheStoryTimActedOn(t *testing.T) {
 		case strings.Contains(a.Schema, `"drafts"`):
 			return `{"drafts":[]}`, nil
 		}
-		return `{"ethereum":true,"repeats":0,"section":"defi","score":4,"update":false,"why":"It matters today."}`, nil
+		return `{"chain":"","repeats":0,"section":"defi","score":4,"update":false,"why":"It matters today."}`, nil
 	}
 	res, err := (&stories.Editor{Store: st, Model: model}).Run(context.Background(), nil)
 	if err != nil {

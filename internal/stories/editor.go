@@ -66,6 +66,13 @@ type Result struct {
 	// the same news, for the log.
 	Elsewhere int      `json:"elsewhere"`
 	Joins     []Joined `json:"joins,omitempty"`
+	// Paired is how many pairs the question which stories tell the same
+	// news named, Apart how many of them the second question found to
+	// be different news, and Held how many stayed apart because Tim
+	// acted on both, so a report shows why two stories were not joined.
+	Paired int `json:"paired"`
+	Apart  int `json:"apart"`
+	Held   int `json:"held"`
 	// NoModel says no language model is there to ask: the items were
 	// grouped by what they share, and nothing was judged.
 	NoModel bool `json:"no_model"`
@@ -349,6 +356,7 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 		case err != nil:
 			return err
 		default:
+			out := Elsewhere(j.Chain, s, items)
 			fp := Judged(s, set.brief, ran.Text)
 			var marked *Repeat
 			err := e.Store.UpdateOpen(id, func(b *store.Brief) error {
@@ -356,7 +364,7 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 				for k := range b.Stories {
 					if st := &b.Stories[k]; st.ID == s.ID && Judged(*st, set.brief, ran.Text) == fp {
 						st.Section, st.Score, st.Why = j.Section, j.Score, j.Why
-						st.Elsewhere = !j.Ethereum
+						st.Elsewhere = out
 						// What grouping found by a link stays: a link is
 						// surer than the model.
 						if j.Repeats > 0 && !st.Covered {
@@ -378,7 +386,7 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 			if marked != nil {
 				r.Repeats = append(r.Repeats, *marked)
 			}
-			if !j.Ethereum {
+			if out {
 				r.Elsewhere++
 			}
 			r.Judged++

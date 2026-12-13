@@ -135,8 +135,9 @@ rule.
 
 Simulation 4. The model reads the pool once a run, the stories judged 2
 or more, not covered and about Ethereum, and names the groups. Each pair
-is asked again with `Same`, story against story, so it takes two yeses
-to join.
+is asked again, story against story, with `AlikeAsk`, so it takes two
+yeses to join. See What the first run showed for why that is not
+`Same`.
 
 A story the user touched never goes. Touched is what every act on Today
 leaves in the brief, `store.Brief.Touched`: a decision, a note, a
@@ -173,3 +174,35 @@ internal/store          Brief.Joined, Brief.Touched, Log.Named, Story
   was joined to another that tells the same news", with both IDs, so a
   wrong one can be traced in a report. A join cannot be taken back on
   Today: rejecting the story is the way out.
+
+## What the first run showed
+
+The first run on the user's Mac, the same evening, joined nothing, and
+two stories whose drafts both said a network checks proof speed stayed
+apart. The run's log said why, in numbers.
+
+- The judge said 94 of 118 stories were not about Ethereum. It answered
+  `ethereum`, yes or no, before anything else, and most of Ethereum's
+  own news never says the word: a devnet, a test network, a client, a
+  proof. Now it names the one other chain a story is about, `chain`,
+  and `stories.Elsewhere` takes the story out only when its items name
+  that chain too. Ethereum's test networks, its largest layer 2s and a
+  word put for nothing never take a story out. Tested on a table of
+  answers. A story the judge took out wrongly that run was judged again
+  with the new question.
+- The list named two pairs, and `Same` turned both down. `Same` was
+  written for two items while grouping, where it errs to no. It read
+  each story's first item only, by the item's own headline, and says
+  two texts on one topic are different news. The second question now
+  reads each story whole: the headline the user reads on Today, its
+  drafted one once there is a draft, and the start of four of its
+  items with the pages they link to. The model first says in a few
+  words what news each story tells, then whether that is one piece of
+  news, and a test of a change and the change itself count as one. The
+  list reads the drafted headline too.
+- What was not known from the log: whether the two stories were among
+  the pairs, or the user had acted on both. The line "the work on the
+  stories ended" now says `join_paired`, `join_apart` and `join_held`,
+  the pairs the list named, those the second question kept apart and
+  those kept because the user acted on both, so the next report says
+  which.
