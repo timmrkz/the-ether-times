@@ -90,14 +90,24 @@ func (o origin) sure() bool { return o.own || o.cites > 1 }
 // itself comes first, then the earliest. An item is the app's own only
 // when read, says which of its sources read it first-hand: a free
 // source it reads, not a search whose results are anybody's pages. A
-// page of a site that retells news, sources.Retold, X and Farcaster too,
-// is never where a story started, so a story of posts there with no
-// other link has no start its items show. Only posts of X and Farcaster
+// page of a site the user leaves out, leave, which are at first the
+// sites that retell news, X and Farcaster too, store.Exclusions.Leave, is
+// never where a story started, so a story of posts there with no other
+// link has no start its items show. The site of each such link an item
+// points to, not the item's own address, is noted in left, which the
+// story's own posts are, so it counts the stories a site took a link
+// of. Only posts of X and Farcaster
 // carry links. An item of any other kind shows its start by being it.
-func originOf(k keptStory, read func(source int64) bool) (origin, bool) {
+func originOf(k keptStory, read func(source int64) bool, leave []string, left map[string]bool) (origin, bool) {
 	pages := map[string]*origin{}
 	note := func(link string, it store.Item, own bool) {
-		if link == "" || sources.Retold(link) {
+		if link == "" {
+			return
+		}
+		if site, retold := sources.Retold(link, leave); retold {
+			if site != "" && link != it.URL {
+				left[site] = true
+			}
 			return
 		}
 		o := pages[link]
@@ -159,8 +169,11 @@ func better(a, b origin) bool {
 // not read, to suggest or to ask whether they are a source.
 type Traced struct {
 	Stories, Yours int
-	Sources        []Candidate
-	Sites          []Site
+	// Left is how many of the stories had a post that linked to each
+	// site left out, see originOf.
+	Left    map[string]int
+	Sources []Candidate
+	Sites   []Site
 	// ids are the stories whose start is sure, which Exa is not asked.
 	ids map[string]bool
 }
@@ -168,8 +181,9 @@ type Traced struct {
 // trace finds where each kept story started by its own links. A start
 // the app did not read is pointed at by its citations, like a link of a
 // brief, see Candidates, and asked once, why says the story. A story
-// whose start is not sure is left to Exa.
-func (k kinds) trace(stories []keptStory, have []store.Source) Traced {
+// whose start is not sure is left to Exa. A link to a site of leave is
+// no start, see originOf.
+func (k kinds) trace(stories []keptStory, have []store.Source, leave []string) Traced {
 	read := map[int64]bool{}
 	for _, s := range have {
 		if s.Due() && k.Kinds[s.Kind].Paid == "" {
@@ -177,10 +191,14 @@ func (k kinds) trace(stories []keptStory, have []store.Source) Traced {
 		}
 	}
 	known, knownSite := k.known(have), k.followed(have)
-	out := Traced{ids: map[string]bool{}}
+	out := Traced{ids: map[string]bool{}, Left: map[string]int{}}
 	seen := map[string]int{}
 	for _, s := range stories {
-		o, ok := originOf(s, func(id int64) bool { return read[id] })
+		left := map[string]bool{}
+		o, ok := originOf(s, func(id int64) bool { return read[id] }, leave, left)
+		for site := range left {
+			out.Left[site]++
+		}
 		if !ok || !o.sure() {
 			continue
 		}

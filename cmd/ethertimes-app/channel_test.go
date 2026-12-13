@@ -516,6 +516,8 @@ var filledWhereBuilt = map[string]bool{
 	"main.ModelsState.speech":    true,
 	"main.ReportDraft.pictures":  true,
 	"main.SourcesPage.sources":   true,
+	"main.SearchesPage.searches": true,
+	"main.SearchesPage.excluded": true,
 	"main.SourcePlaces.failed":   true,
 	"main.SourcePlaces.unread":   true,
 	"notices.Notice.texts":       true,

@@ -12,7 +12,7 @@
 </script>
 
 {#if t?.brief}
-  <span class="meter num" class:over={reading.over} title="The reading time of the brief. The most it may take is in Settings"
+  <span class="meter num" class:over={reading.over}
     >{reading.words}<span class="track" aria-hidden="true"><span class="fill" style:--fill={reading.fill}></span></span></span
   >
 {/if}

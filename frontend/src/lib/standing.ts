@@ -13,16 +13,16 @@ export interface ModelOption {
   detail?: string;
   warn?: boolean;
   group: string;
-  mark?: { icon: string; title: string; faint?: boolean };
+  mark?: { icon: string; label: string; faint?: boolean };
 }
 
 // How a model of this machine stands in a list to choose from: the tick
 // once it is here, and a download arrow in grey while it is still to
 // fetch.
-export function modelMark(installed: boolean): { icon: string; title: string; faint?: boolean } {
+export function modelMark(installed: boolean): { icon: string; label: string; faint?: boolean } {
   return installed
-    ? { icon: "check", title: "Downloaded" }
-    : { icon: "download", title: "Not downloaded yet", faint: true };
+    ? { icon: "check", label: "Downloaded" }
+    : { icon: "download", label: "Not downloaded yet", faint: true };
 }
 
 // The language models, in one group, the biggest first by the size

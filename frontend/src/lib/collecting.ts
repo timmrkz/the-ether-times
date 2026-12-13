@@ -12,9 +12,12 @@ export type CollectView = {
   // came, -1 when not known.
   busy: boolean;
   fraction: number;
-  // Where things stand, in a few words beside the button.
+  // Where things stand, in a few words beside the button, and what those
+  // words cannot say, behind the info mark at their end: why the last
+  // collection failed, or what the language model left for next time.
+  // Empty for no mark.
   status: string;
-  title: string;
+  info: string;
   // Sources that failed in the last collection, which Sources lists.
   failed: number;
   // The stories were not judged, since there is no language model, which
@@ -28,27 +31,17 @@ const items = (n: number) => (n === 0 ? "No new items" : n === 1 ? "1 new item" 
 const of = (c: Collecting, one: string, many: string) =>
   c.stage_total > 0 ? ` ${c.stage_done} of ${c.stage_total} ${c.stage_total === 1 ? one : many}` : "";
 
-// What a stop of the stories keeps, and how Continue goes on from there.
-const storiesKept = {
-  stop: "Stop. What was judged, simulated and drafted is kept, and Continue carries on",
-  stopping: "Stopping. What was judged, simulated and drafted is kept",
-};
-
-// Every stage of a run in the words Collect says it in while it runs,
-// with what Stop and Stopping keep in their titles: the sources read,
-// then the work after them, see stories.Editor in the Go side.
+// Every stage of a run in the words Collect says it in while it runs:
+// the sources read, then the work after them, see stories.Editor in the
+// Go side.
 // Every stage has its words, or the build fails, so no stretch of a run
 // is shown with none: drafting once was, for minutes.
-const stages: Record<Collecting["stage"], { says: (c: Collecting) => string; stop: string; stopping: string }> = {
-  "": {
-    says: (c) => (c.total === 0 ? "Collecting" : `${c.done} of ${c.total} sources, ${items(c.found).toLowerCase()}`),
-    stop: "Stop collecting. What was read is kept, and Continue reads the rest",
-    stopping: "Stopping. What was read is kept",
-  },
-  group: { says: () => "Grouping the stories", ...storiesKept },
-  judge: { says: (c) => `Judging${of(c, "story", "stories")}`, ...storiesKept },
-  simulate: { says: (c) => `Simulation${c.stage_total > 0 ? ` ${c.stage_done} of ${c.stage_total}` : ""}`, ...storiesKept },
-  draft: { says: (c) => `Drafting${of(c, "story", "stories")}`, ...storiesKept },
+const stages: Record<Collecting["stage"], { says: (c: Collecting) => string }> = {
+  "": { says: (c) => (c.total === 0 ? "Collecting" : `${c.done} of ${c.total} sources, ${items(c.found).toLowerCase()}`) },
+  group: { says: () => "Grouping the stories" },
+  judge: { says: (c) => `Judging${of(c, "story", "stories")}` },
+  simulate: { says: (c) => `Simulation${c.stage_total > 0 ? ` ${c.stage_done} of ${c.stage_total}` : ""}` },
+  draft: { says: (c) => `Drafting${of(c, "story", "stories")}` },
 };
 
 // The steps of a collection, in the order they run.
@@ -75,7 +68,7 @@ export function collectView(c: Collecting | null, now: Date = new Date()): Colle
       busy: true,
       fraction: fraction(c),
       status: c.stage ? "Stopping" : `Stopping, ${items(c.found).toLowerCase()} so far`,
-      title: stages[c.stage].stopping,
+      info: "",
       failed: 0,
       noModel: false,
     };
@@ -87,14 +80,14 @@ export function collectView(c: Collecting | null, now: Date = new Date()): Colle
       busy: true,
       fraction: fraction(c),
       status: said(c),
-      title: stages[c.stage].stop,
+      info: "",
       failed: 0,
       noModel: false,
     };
   }
   const last = c?.last;
   if (!last) {
-    return { button: "Collect", press: "collect", busy: false, fraction: -1, status: "", title: "Read every source for what is new", failed: 0, noModel: false };
+    return { button: "Collect", press: "collect", busy: false, fraction: -1, status: "", info: "", failed: 0, noModel: false };
   }
   const failed = last.error ? 0 : last.failed;
   // The last collection is kept over a restart, so one from another day
@@ -108,26 +101,30 @@ export function collectView(c: Collecting | null, now: Date = new Date()): Colle
       busy: false,
       fraction: -1,
       status: `Stopped, ${items(last.found).toLowerCase()}`,
-      title: last.stopped_in
-        ? "Carry on with the stories where the stopped work left off. No source is read again"
-        : "Carry on where the stopped work left off: the sources not read, then the stories not judged",
+      info: "",
       failed,
       noModel: false,
     };
   }
-  // Answers of the model that did not fit its form twice are said in the
-  // title, since the stories they were about are judged at the next
-  // collection.
-  const unfit = last.unfit > 0 ? `. ${last.unfit === 1 ? "1 answer" : `${last.unfit} answers`} of the language model did not fit, and are asked again next time` : "";
+  // Answers of the model that did not fit its form twice are said behind
+  // the info mark, since the stories they were about are judged at the
+  // next collection. So is why it failed, and why the stories were not
+  // judged.
+  const unfit = last.unfit > 0 ? `${last.unfit === 1 ? "1 answer" : `${last.unfit} answers`} of the language model did not fit, and are asked again next time.` : "";
+  const noModel = !last.error && last.no_model;
   return {
     button: "Collect",
     press: "collect",
     busy: false,
     fraction: -1,
     status: last.error ? `Failed ${when}` : `${items(last.found)} ${when}`,
-    title: last.error ? `${last.error}. Read every source for what is new` : `Read every source for what is new${unfit}`,
+    info: last.error
+      ? `${last.error}.`
+      : [noModel ? "The stories were grouped and not judged, since there is no language model yet. Not judged opens Settings to download it." : "", unfit]
+          .filter(Boolean)
+          .join(" "),
     failed,
-    noModel: !last.error && last.no_model,
+    noModel,
   };
 }
 

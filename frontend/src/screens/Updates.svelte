@@ -163,7 +163,6 @@
             {#if update.commit}Commit <button
                 class="link num"
                 style="--custom-contextmenu: commit"
-                title="Opens this commit on GitHub"
                 onclick={() => api.openCommit().catch((e) => (problem = errorText(e)))}>{short(update.commit)}</button
               >{:else}Built on this Mac{/if}
           </span>
@@ -196,7 +195,6 @@
             placeholder="Choose a channel"
             align="right"
             fit
-            title="Where this app updates from: main, or one pull request. It downloads the newest build by itself"
             tone={update.phase === "gone" ? ended.tone : conflicted ? "warn" : undefined}
             disabled={channelOptions.length === 0}
           />
@@ -210,7 +208,6 @@
             class="act primary"
             onclick={install}
             disabled={restarting || !!working}
-            title={working ? `Waits until ${working} is done` : "Quits and comes back as the new build"}
             >{restarting ? "Relaunching" : "Relaunch"}<Rule on={restarting} /></button
           >
         {:else if !update.off && following}
@@ -218,7 +215,6 @@
             class="act"
             onclick={check}
             disabled={looking || downloading}
-            title="Look for a newer build of the channel now"
           >
             {downloading ? "Downloading" : looking ? "Checking" : update.phase === "failed" ? "Retry" : "Check"}
             <Rule on={looking || downloading} fraction={share} />
@@ -262,11 +258,10 @@
                lined up with neither. -->
           <div class="said">
             <div class="detail">
-              <code class="selectable" title="What the system said">{detail}</code>
+              <code class="selectable">{detail}</code>
               <button
                 class="quiet copy"
                 class:copied
-                title={copied ? "Copied" : "Copy what the system said, for a report"}
                 aria-label={copied ? "Copied" : "Copy what the system said"}
                 onclick={() => copyDetail(detail)}><Icon name={copied ? "check" : "copy"} size={14} /></button
               >

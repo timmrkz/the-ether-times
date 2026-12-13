@@ -212,8 +212,6 @@ export interface ModelRow {
   // the row shows may say more, like who made it.
   label: string;
   title: string;
-  // What it is, for whoever asks: the title of its name.
-  about: string;
   // The columns of its row: who made it, the memory it needs where that is
   // known, and its size, the download before it is here and the room it
   // takes once it is.
@@ -226,11 +224,8 @@ export interface ModelRow {
   inUse?: boolean;
   // The room it takes on the disk, said when it is removed.
   room: string;
-  // A word about this model on this machine, where there is one, the
-  // title of the memory it needs.
-  note?: string;
-  // Whether that word is a warning rather than a fact, which the memory
-  // it needs then wears.
+  // Whether the memory it needs is tight or too much for this machine,
+  // which the memory it needs then wears in the colour of a warning.
   warn?: boolean;
 }
 
@@ -346,6 +341,18 @@ export const api = {
   // is left, see sources.go.
   sourceNote: (id: number, text: string) => call<void>("SourceNote", id, text),
   sourceNoteDone: (id: number) => call<void>("SourceNoteDone", id),
+  // The Searches page, see searches.go: every search Find sources asks,
+  // the user's own added, paused or resumed, removed and put back, and
+  // the sites the searches leave out.
+  searches: () => call<SearchesPage>("Searches"),
+  addSearch: (words: string) => call<SearchRow>("AddSearch", words),
+  pauseSearch: (key: string, paused: boolean) => call<void>("PauseSearch", key, paused),
+  removeSearch: (key: string) => call<void>("RemoveSearch", key),
+  putBackSearch: (key: string) => call<void>("PutBackSearch", key),
+  addExcluded: (site: string) => call<string>("AddExcluded", site),
+  // A site let in again gives where it stood, for putBackExcluded.
+  removeExcluded: (site: string) => call<number>("RemoveExcluded", site),
+  putBackExcluded: (site: string, at: number) => call<void>("PutBackExcluded", site, at),
   // Today, the stories and Tim's acts on them, see today.go. An act gives
   // Today as it is after it.
   today: () => call<Today>("Today"),
@@ -565,16 +572,13 @@ export function fitNote(
 }
 
 // A model as a row of a list, in the words the setup and the settings
-// both use, so one fact is never worded two ways. What a model is made of,
-// how it was quantised and how many parameters it has, is for whoever asks:
-// it goes in the row's title with the languages a speech model hears, and
-// the row itself says who made it, what it needs and how big it is.
+// both use, so one fact is never worded two ways. The row says who made
+// it, what it needs and how big it is.
 export function speechRow(m: SpeechModel): ModelRow {
   return {
     name: m.name,
     label: m.title,
     title: m.title,
-    about: `${m.about} ${m.languages}.`,
     maker: m.maker,
     memory: "",
     size: size(m.installed ? m.unpacked : m.download),
@@ -584,20 +588,18 @@ export function speechRow(m: SpeechModel): ModelRow {
 }
 
 export function languageRow(m: LanguageModel, pickable = false): ModelRow {
-  const { note, warn } = fitNote(m.fit, m.recommended);
+  const { warn } = fitNote(m.fit, m.recommended);
   const needs = memorySize(m.needs);
   return {
     name: m.name,
     label: m.title,
     title: m.title,
-    about: m.about,
     maker: m.maker,
     memory: `needs ${needs} of memory`,
     size: size(m.download),
     room: size(m.download),
     inUse: pickable ? m.inUse : undefined,
     installed: m.installed,
-    note,
     warn,
   };
 }
@@ -752,6 +754,8 @@ export interface SourceFindingEnd {
   // What it cost, in millionths of a dollar, the app's count against the
   // price lists. Absent when it cost nothing.
   spent?: number;
+  // How many Exa searches it paid for. Absent when none.
+  searched?: number;
   // Stopped by hand. What it found is kept.
   stopped?: boolean;
   // Why Exa was not asked where the stories started, absent when it was
@@ -771,6 +775,9 @@ export interface SourceFindingEnd {
   // started, and how many of those started at a source the app reads.
   traced?: number;
   yours?: number;
+  // How many of those stories had a post that linked to each site left
+  // out, by site, which Searches says beside the site.
+  left?: Record<string, number>;
   // Why it failed, empty when nothing went wrong.
   error: string;
 }
@@ -781,6 +788,41 @@ export function onFinding(fn: (f: SourceFinding) => void): () => void {
 
 // Sources: the money and the health on top, and a row for every source.
 // Money is in millionths of a dollar.
+// The Searches page, see searches.go: the searches in the order the next
+// run takes them, the counts over the list, and the sites left out.
+export interface SearchesPage {
+  searches: SearchRow[];
+  all: number;
+  added: number;
+  paused: number;
+  excluded: ExcludedSite[];
+}
+
+// One search as its row shows it. way is how it came to be, from what
+// it was made from, next that the next run asks it, asked when it was
+// last asked, null before, found how many sources it suggested and added
+// how many of those the user added.
+export interface SearchRow {
+  key: string;
+  words: string;
+  way: "story" | "like" | "yours" | "built";
+  from: string;
+  next: boolean;
+  asked: string | null;
+  pages: number;
+  failed: string;
+  paused: boolean;
+  found: number;
+  added: number;
+}
+
+// A site the searches leave out, and how many stories of the last run
+// had a post that linked to it.
+export interface ExcludedSite {
+  site: string;
+  left: number;
+}
+
 export interface SourcesPage {
   spent: number;
   budget: number;

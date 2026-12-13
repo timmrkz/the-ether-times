@@ -91,14 +91,13 @@ describe("the brief", () => {
       { kind: "length", says: "130 seconds to read, Settings allows 90" },
     ] as Finding[];
     expect(failedStories(failed)).toEqual([
-      { headline: "The brief", wrong: "9 stories, Settings asks for 4 to 8", all: "Length: 9 stories, Settings asks for 4 to 8" },
-      { headline: "The brief", wrong: "130 seconds to read, Settings allows 90", all: "Length: 130 seconds to read, Settings allows 90" },
+      { headline: "The brief", wrong: "9 stories, Settings asks for 4 to 8" },
+      { headline: "The brief", wrong: "130 seconds to read, Settings allows 90" },
       {
         headline: "Fork date set",
         wrong: "A link does not work, Length",
-        all: "A link does not work: @client: it answers 404 Not Found\nLength: 52 words\nA link does not work: https://a.example/y answers 500",
       },
-      { headline: "Rollups cut fees", wrong: "No wording yet", all: "No wording yet" },
+      { headline: "Rollups cut fees", wrong: "No wording yet" },
     ]);
     expect(failedStories([])).toEqual([]);
   });
@@ -127,10 +126,9 @@ describe("the brief", () => {
       {
         headline: "Aztec releases app building skill",
         wrong: "A repeat, No wording yet",
-        all: "A repeat: Ran as “Aztec ships a skill” on 11 December\nNo wording yet",
         ran: "Ran as “Aztec ships a skill” on 11 December",
       },
-      { headline: "Fork date set", wrong: "A repeat", all: "A repeat: in a recent brief, with nothing new", ran: "In a recent brief, with nothing new" },
+      { headline: "Fork date set", wrong: "A repeat", ran: "In a recent brief, with nothing new" },
     ]);
   });
 });

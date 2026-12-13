@@ -1,0 +1,131 @@
+import { describe, expect, test } from "vitest";
+
+import type { SearchesPage, SearchRow } from "./api";
+import { added, groupOf, madeSaid, offers, searchLine, sections, shownSearches, siteTyped, summary } from "./searches";
+
+const row = (r: Partial<SearchRow>): SearchRow => ({
+  key: "s1",
+  words: "Blob streaming",
+  way: "story",
+  from: "Blob streaming",
+  next: false,
+  asked: null,
+  pages: 0,
+  failed: "",
+  paused: false,
+  found: 0,
+  added: 0,
+  ...r,
+});
+
+const now = new Date(2026, 11, 12, 15, 0);
+
+describe("Searches", () => {
+  test("a search says what made it", () => {
+    expect(madeSaid(row({}))).toBe("Where “Blob streaming” started");
+    expect(madeSaid(row({ way: "like", from: "ethresear.ch" }))).toBe("Sites like ethresear.ch");
+    expect(madeSaid(row({ way: "yours", from: "" }))).toBe("Yours");
+    expect(madeSaid(row({ way: "built", from: "Prop AMMs" }))).toBe("Built in: Prop AMMs");
+  });
+
+  test("the line says when it was asked and what it gave, never the list it stands in", () => {
+    // Next and Paused are the lists, so the line does not say them again,
+    // as Tim asked on 13 December 2026.
+    expect(searchLine(row({ next: true }), now)).toBe("Where “Blob streaming” started");
+    const at = new Date(2026, 11, 12, 9, 30).toISOString();
+    expect(searchLine(row({ asked: at, pages: 4, found: 2 }), now)).toBe("Where “Blob streaming” started · asked 09:30 · 4 pages · 2 found");
+    expect(searchLine(row({ asked: at, pages: 1 }), now)).toBe("Where “Blob streaming” started · asked 09:30 · 1 page");
+    // Why it failed is a line of its own under the row, so this line only
+    // leaves out the pages it did not get.
+    expect(searchLine(row({ asked: at, failed: "Exa answered 500" }), now)).toBe("Where “Blob streaming” started · asked 09:30");
+    expect(searchLine(row({ way: "yours", paused: true }), now)).toBe("Yours");
+  });
+
+  test("how many finds were added leads in green, only when some were", () => {
+    expect(added(row({ found: 3, added: 1 }))).toBe("1 added");
+    expect(added(row({ found: 3 }))).toBe("");
+  });
+
+  test("the summary counts what there is", () => {
+    const page = (p: Partial<SearchesPage>): SearchesPage => ({ searches: [], all: 0, added: 0, paused: 0, excluded: [], ...p });
+    expect(summary(page({ all: 1 }))).toBe("1 search");
+    expect(summary(page({ all: 12, added: 2, paused: 1 }))).toBe("12 searches, 2 led to sources you added, 1 paused");
+    // A search typed that finds nothing says so, never the whole count
+    // over an empty list.
+    expect(summary(page({ all: 11 }), "prop amm", 0)).toBe("0 of 11 searches");
+    expect(summary(page({ all: 11 }), "  ", 0)).toBe("11 searches");
+  });
+
+  test("each row falls in the group its head names", () => {
+    const at = new Date(2026, 11, 12, 9, 30).toISOString();
+    expect(groupOf(row({ next: true }))).toBe("next");
+    expect(groupOf(row({ asked: at }))).toBe("asked");
+    expect(groupOf(row({ way: "built" }))).toBe("waiting");
+    expect(groupOf(row({ paused: true, next: true, asked: at }))).toBe("paused");
+  });
+
+  test("each list is a card of its own, in Go's order, and Next is there even when empty", () => {
+    const at = new Date(2026, 11, 12, 9, 30).toISOString();
+    const rows = [row({ key: "a", next: true }), row({ key: "b", next: true }), row({ key: "c", asked: at }), row({ key: "d", paused: true })];
+    expect(sections(rows, false).map((s) => [s.group, s.rows.map((r) => r.key)])).toEqual([
+      ["next", ["a", "b"]],
+      ["asked", ["c"]],
+      ["paused", ["d"]],
+    ]);
+    expect(sections([row({ key: "c", asked: at })], true).map((s) => [s.group, s.rows.length])).toEqual([
+      ["next", 0],
+      ["asked", 1],
+    ]);
+    expect(sections([], false)).toEqual([]);
+    // A row paused in the frame of the click, before the page is read
+    // again, goes to Paused, and no list is there twice.
+    const mid = [row({ key: "a", next: true }), row({ key: "b", next: true, paused: true }), row({ key: "c", next: true })];
+    expect(sections(mid, false).map((s) => [s.group, s.rows.map((r) => r.key)])).toEqual([
+      ["next", ["a", "c"]],
+      ["paused", ["b"]],
+    ]);
+    // Next never seems gone while nothing is typed, even with nothing due.
+    expect(sections([row({ key: "c", asked: at })], true).map((s) => s.group)).toEqual(["next", "asked"]);
+  });
+
+  test("typing narrows by the words and by what made a search", () => {
+    const rows = [row({ key: "a", words: "Blob streaming" }), row({ key: "b", words: "w", way: "like", from: "ethresear.ch" })];
+    expect(shownSearches(rows, " ETHRESEAR ").map((r) => r.key)).toEqual(["b"]);
+    expect(shownSearches(rows, "blob").map((r) => r.key)).toEqual(["a"]);
+    expect(shownSearches(rows, "")).toHaveLength(2);
+  });
+
+  // Tim clicked Add on an empty field on 13 December 2026 and got an
+  // error he could not leave. One field now finds and adds, and only
+  // offers what can be done.
+  test("the field offers nothing for nothing typed", () => {
+    expect(offers([row({})], [], "")).toEqual([]);
+    expect(offers([row({})], [], "   ")).toEqual([]);
+  });
+
+  test("words no search asks are offered as a search, spaces made one", () => {
+    expect(offers([row({})], [], "  prop   amm ")).toEqual([{ kind: "add", words: "prop amm" }]);
+  });
+
+  test("words a search asks already are not offered again, in any case", () => {
+    expect(offers([row({ words: "Release notes of Ethereum consensus clients" })], [], "release notes of ethereum CONSENSUS clients")).toEqual([]);
+  });
+
+  test("a site is offered first to leave out, unless it is left out already", () => {
+    expect(offers([], [], "coindesk.com")).toEqual([
+      { kind: "leave", site: "coindesk.com" },
+      { kind: "add", words: "coindesk.com" },
+    ]);
+    expect(offers([], ["coindesk.com"], "https://www.CoinDesk.com/markets")).toEqual([{ kind: "add", words: "https://www.CoinDesk.com/markets" }]);
+  });
+
+  test("a site is read as the Go side reads it", () => {
+    expect(siteTyped("coindesk.com")).toBe("coindesk.com");
+    expect(siteTyped("https://www.theblock.co/post/1")).toBe("theblock.co");
+    expect(siteTyped("prop amm")).toBe("");
+    expect(siteTyped("ethereum")).toBe("");
+    expect(siteTyped("me@x.com")).toBe("");
+    expect(siteTyped("https://user:pw@x.com")).toBe("");
+    expect(siteTyped("a_b.com")).toBe("");
+  });
+});

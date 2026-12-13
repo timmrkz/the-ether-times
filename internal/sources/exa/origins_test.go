@@ -43,7 +43,7 @@ func origins(t *testing.T, b sources.Budget) ([]sources.Origin, []originsRequest
 	t.Cleanup(srv.Close)
 	c := sources.Client()
 	c.Transport = srv.Client().Transport
-	got, err := Reader{Client: c, API: srv.URL}.Origins(context.Background(), "exa-secret", b, "Example Client v2.3. What changes for node operators", originFrom, originTo)
+	got, err := Reader{Client: c, API: srv.URL}.Origins(context.Background(), "exa-secret", b, "Example Client v2.3. What changes for node operators", originFrom, originTo, sources.Retellers)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestWhereAStoryStartedIsTheEarliestPageOfItsWindow(t *testing.T) {
 
 func TestTheBudgetStopsSearchesForWhereAStoryStarted(t *testing.T) {
 	b := &budget{room: OriginCost - 1}
-	_, err := Reader{API: "https://127.0.0.1:1"}.Origins(context.Background(), "exa-secret", b, "words", originFrom, originTo)
+	_, err := Reader{API: "https://127.0.0.1:1"}.Origins(context.Background(), "exa-secret", b, "words", originFrom, originTo, sources.Retellers)
 	if err != store.ErrOverBudget || b.room != OriginCost-1 {
 		t.Errorf("error %v, room %d: want the budget spent and nothing held", err, b.room)
 	}
@@ -97,7 +97,7 @@ func FuzzParseOrigins(f *testing.F) {
 	f.Add(fixture(f, "origins.json"))
 	f.Add(fixture(f, "news.json"))
 	f.Fuzz(func(t *testing.T, doc []byte) {
-		got, cost, err := ParseOrigins(doc, originFrom, originTo)
+		got, cost, err := ParseOrigins(doc, originFrom, originTo, sources.Retellers)
 		if err != nil {
 			return
 		}
@@ -105,7 +105,7 @@ func FuzzParseOrigins(f *testing.F) {
 			t.Fatalf("cost %d", cost)
 		}
 		for i, o := range got {
-			if !(strings.HasPrefix(o.Link, "https://") || strings.HasPrefix(o.Link, "http://")) || len(o.Link) > sources.MaxLink || sources.Retold(o.Link) {
+			if !(strings.HasPrefix(o.Link, "https://") || strings.HasPrefix(o.Link, "http://")) || len(o.Link) > sources.MaxLink || retold(o.Link) {
 				t.Fatalf("origin %+v", o)
 			}
 			if o.At.Before(originFrom) || o.At.After(originTo) || (i > 0 && o.At.Before(got[i-1].At)) {
@@ -116,4 +116,10 @@ func FuzzParseOrigins(f *testing.F) {
 			}
 		}
 	})
+}
+
+// retold says whether link is of a site the default list leaves out.
+func retold(link string) bool {
+	_, r := sources.Retold(link, sources.Retellers)
+	return r
 }

@@ -168,13 +168,13 @@ export function snapShare(v: number): number {
 // source, or the host of its page, and by its author too where the name
 // came before, so two posts of one source are told apart. n is the
 // item's place in the story, which OpenItem takes.
-export function sourceNames(items: StoryItem[]): { n: number; name: string; title: string }[] {
+export function sourceNames(items: StoryItem[]): { n: number; name: string }[] {
   const seen = new Set<string>();
   return items.map((it, n) => {
     let name = it.source || hostOf(it.url);
     if (seen.has(name)) name = `${name}, ${it.author || n + 1}`;
     seen.add(name);
-    return { n, name, title: it.title || it.text.slice(0, 80) || it.url };
+    return { n, name };
   });
 }
 

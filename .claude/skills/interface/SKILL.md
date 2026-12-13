@@ -219,6 +219,17 @@ is before picking an instrument:
   listener.** Keep it in a local. **A timer in a reactive effect on often
   replaced data never fires,** as the effect is rebuilt. Start it once,
   on mount, and let it ask when it fires.
+- **The system's tooltip never opens.** A `title` attribute, or an
+  SVG `<title>`, makes the system open a tooltip over whatever the
+  pointer rests on for a moment: the words being read, the field being
+  typed in, the screenshot being taken. Put on every control to explain
+  it, it is everywhere and says what the control already says. A control
+  says what it does in its words, an icon alone in its `aria-label`, and
+  a picture keeps its `alt`, which shows nothing. What needs more goes
+  behind an info mark that opens where it stands, and only where it
+  earns its place on that one thing. Nothing is said in hover alone. A
+  test that reads the markup and fails on a new `title` keeps it out,
+  since every agent that adds a control reaches for one.
 - **A drag takes the pointer, and every click with it.** With pointer
   capture, a child's click handler never runs. What answers a click on a
   drag surface is decided by the surface. And `preventDefault` on the
@@ -285,3 +296,4 @@ is before picking an instrument:
 | a screenshot as proof | catches the end state, not the frames between | read every frame, section 7 |
 | judge alignment by the layout's boxes | the box is not what is painted | measure the painted pixels, sections 2 and 8 |
 | test in Chromium only | the product ships another engine | test in the shipped engine, section 6 |
+| explain a control in its `title` | a tooltip opens over whatever the pointer rests on, and says what the control already says | its words or `aria-label`, and an info mark where something needs explaining, section 7 |

@@ -154,7 +154,7 @@
     oncompositionstart={d.compose}
     oncompositionend={d.composed}
   ></textarea>
-  <span class="mic"><DictateButton {d} what="Say your note." onmousedown={stay} /></span>
+  <span class="mic"><DictateButton {d} onmousedown={stay} /></span>
 </div>
 {#if d.listening && d.unheard}
   <p class="said err">{d.unheard}</p>
