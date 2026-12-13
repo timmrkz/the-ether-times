@@ -269,6 +269,10 @@ type Brief struct {
 	// Voted is the pool the stories' votes were counted from, empty
 	// before the first vote, see stories.Pool.
 	Voted string `json:"voted,omitempty"`
+	// Joined is the pool the model was last asked of which stories
+	// tell the same news, empty before the first time, see stories.Pool
+	// and stories.JoinAsk.
+	Joined string `json:"joined,omitempty"`
 	// Post is the ID of the brief's broadcast in the newsletter service,
 	// and Step how far publishing got, one of the Step constants,
 	// written before each call so a retry never sends twice, with

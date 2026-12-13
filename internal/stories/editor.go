@@ -62,8 +62,10 @@ type Result struct {
 	// ran, and how, for the log.
 	Repeats []Repeat `json:"repeats,omitempty"`
 	// Elsewhere is how many stories this run's judge found are not about
-	// Ethereum, for the log.
+	// Ethereum, and Joined how many stories it joined to another that
+	// tells the same news, for the log.
 	Elsewhere int `json:"elsewhere"`
+	Joined    int `json:"joined"`
 	// NoModel says no language model is there to ask: the items were
 	// grouped by what they share, and nothing was judged.
 	NoModel bool `json:"no_model"`
@@ -80,7 +82,7 @@ const Recent = 7
 const decisionBriefs = 14
 
 // Editor is the work after a collection on the open brief: group, judge,
-// simulate and vote, and draft what the brief holds, each step written before the next starts, so a quit
+// join the stories that tell the same news, simulate and vote, and draft what the brief holds, each step written before the next starts, so a quit
 // or a crash loses nothing and a step can run again.
 type Editor struct {
 	Store *store.Store
@@ -214,6 +216,9 @@ func (e *Editor) Run(ctx context.Context, told func(Progress)) (Result, error) {
 		return r, nil
 	}
 	if err := e.judge(ctx, id, set, &r, tell); err != nil {
+		return e.ended(ctx, r, err)
+	}
+	if err := e.join(ctx, id, set, &r, tell); err != nil {
 		return e.ended(ctx, r, err)
 	}
 	if err := e.simulate(ctx, id, set, &r, tell); err != nil {

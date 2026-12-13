@@ -54,7 +54,11 @@ type model struct {
 	picks func(lens string, stories []string) []string
 	// drafts answers a drafting, n drafts of one wording when nil.
 	drafts func(a Ask) string
-	asked  map[string]int
+	// joins answers which stories tell the same news, none when nil, and
+	// same whether two texts are the same news, no when nil.
+	joins func(user string) string
+	same  func(user string) bool
+	asked map[string]int
 }
 
 var numbered = regexp.MustCompile(`(?m)^(\d+)\. (.*?) \[`)
@@ -71,7 +75,16 @@ func (m *model) ask(ctx context.Context, a Ask) (string, error) {
 	switch {
 	case strings.Contains(a.Schema, `"same"`):
 		m.asked["same"]++
+		if m.same != nil && m.same(a.User) {
+			return `{"same": true}`, nil
+		}
 		return `{"same": false}`, nil
+	case strings.Contains(a.Schema, `"groups"`):
+		m.asked["join"]++
+		if m.joins != nil {
+			return m.joins(a.User), nil
+		}
+		return `{"groups": []}`, nil
 	case strings.Contains(a.Schema, `"drafts"`):
 		m.asked["draft"]++
 		if m.drafts != nil {

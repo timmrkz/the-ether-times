@@ -279,6 +279,8 @@ func walkModel(_ context.Context, a stories.Ask) (string, error) {
 		return `{"picks":[` + strings.Join(picks, ",") + `]}`, nil
 	case strings.Contains(a.Schema, `"same"`):
 		return `{"same":false}`, nil
+	case strings.Contains(a.Schema, `"groups"`):
+		return `{"groups":[]}`, nil
 	case strings.Contains(a.Schema, `"drafts"`):
 		return walkDrafts(a), nil
 	}
