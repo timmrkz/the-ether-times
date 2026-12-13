@@ -219,6 +219,11 @@ func (s *EtherTimes) Reject(id string) (review.Today, error) {
 	return s.acted(s.review.Reject(s.shown(), id))
 }
 
+// RemoveStory takes a story of Tim's own away, see review.Remove.
+func (s *EtherTimes) RemoveStory(id string) (review.Today, error) {
+	return s.acted(s.review.Remove(s.shown(), id))
+}
+
 // Undecide puts a story in Undecided, as a drag onto its tab does.
 func (s *EtherTimes) Undecide(id string) (review.Today, error) {
 	return s.acted(s.review.Undecide(s.shown(), id))

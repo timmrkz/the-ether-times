@@ -890,6 +890,13 @@ const Answers = {
           if (st.drafts.length === 0) st.drafts = stubDraftsOf(st.headline);
           if (!stubOrder.includes(st.id)) stubOrder.push(st.id);
         });
+      case "RemoveStory":
+        return stubAct(() => {
+          const st = stubById(String(args[0]));
+          if (!stubOwn(st)) throw new Error("only a story of your own is removed, the others are rejected");
+          st.state = "removed";
+          stubOrder = stubOrder.filter((o) => o !== st.id);
+        });
       case "Reject":
         return stubAct(() => {
           const st = stubById(String(args[0]));

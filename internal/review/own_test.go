@@ -185,3 +185,37 @@ func TestAnEmptyStoryOfYourOwnGoesAfterTheNextAdd(t *testing.T) {
 		t.Fatalf("leaving a story moved since its add took it back: %v, %v", gone, err)
 	}
 }
+
+// Remove takes a story of Tim's own away, to no list and not to
+// Rejected, and Z brings it back where it was. A collected story is
+// rejected, never removed.
+func TestAStoryOfYourOwnIsRemoved(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, picked("a", "protocol"))
+	id, err := r.Add(brief, GroupBrief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Note(brief, id, "A post I want in"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Remove(brief, id); err != nil {
+		t.Fatal(err)
+	}
+	td := today(t, r, brief)
+	if got := ids(slices.Concat(td.InBrief, td.Undecided, td.LeftOut)); !slices.Equal(got, []string{"a"}) {
+		t.Errorf("listed %v, want the story of your own in no list", got)
+	}
+	if got := acts(t, r); got[len(got)-1].Act != store.ActRemoveStory {
+		t.Errorf("last act %q, want %q", got[len(got)-1].Act, store.ActRemoveStory)
+	}
+	if _, err := r.Undo(brief); err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(today(t, r, brief).InBrief); !slices.Equal(got, []string{"a", id}) {
+		t.Errorf("in the brief %v after Z, want it back last", got)
+	}
+	if err := r.Remove(brief, "a"); err == nil {
+		t.Error("a collected story was removed")
+	}
+}

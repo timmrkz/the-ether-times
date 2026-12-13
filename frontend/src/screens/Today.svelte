@@ -170,6 +170,9 @@
         pane?.talk(true);
         break;
       case "reject":
+        // X removes a story of Tim's own, as its pane's Remove does.
+        if (id) void today.act(rowOf(t, id)?.own ? "remove" : "reject", id);
+        break;
       case "up":
       case "down":
         if (id) void today.act(k, id);
@@ -447,9 +450,9 @@
           </div>{/if}
           {#if canAdd}
             <!-- New story, a slot the size of a row under the card, as a
-                 place to drop into: drawn while the pointer is over the
-                 list, or the keyboard is on it, and always on a list with
-                 nothing in it, as Tim asked on 13 December 2026. -->
+                 place to drop into: drawn while the pointer is on it, or
+                 the keyboard is, and always on a list with nothing in
+                 it, as Tim asked on 13 December 2026. -->
             <button
               class="quiet slot"
               class:alone={shown.length === 0}
@@ -659,9 +662,11 @@
      list with New Reminder. It is no story, so it is not dragged. */
   /* New story: a slot as tall as a row and as wide as the card, a
      place to drop a story of one's own into. It keeps its room under the
-     card at all times, so nothing moves when it comes: it fades in while
-     the pointer is over the list, as the rows' own hover does, and its
-     dashed edge firms up under the pointer. */
+     card at all times, so nothing moves when it comes. It shows only
+     with the pointer on it, its words in the faded colour of its dashed
+     edge, as Tim asked on 13 December 2026, and in full ink with the
+     keyboard on it or while pressed. On a list with nothing in it, it
+     always shows. */
   .slot {
     display: flex;
     align-items: center;
@@ -671,19 +676,16 @@
     width: 100%;
     height: 64px;
     margin-top: var(--gap);
-    border: var(--line-w) dashed var(--line);
+    border: var(--line-w) dashed var(--faint);
     border-radius: var(--radius-m);
     background: transparent;
-    color: var(--muted);
+    color: var(--faint);
     font-weight: 400;
     opacity: 0;
-    translate: 0 -4px;
     transition:
       opacity 160ms ease,
-      translate 160ms ease,
       color 120ms ease,
-      border-color 120ms ease,
-      background-color 120ms ease;
+      border-color 120ms ease;
   }
 
   .slot svg {
@@ -693,17 +695,19 @@
     stroke-linecap: round;
   }
 
-  .rows:hover .slot,
+  .slot:hover,
   .slot:focus-visible,
   .slot.alone {
     opacity: 1;
-    translate: 0 0;
   }
 
-  .slot:hover:not(:disabled),
-  .slot:focus-visible {
-    border-color: var(--faint);
-    background: var(--ink-1);
+  .slot:hover:not(:disabled) {
+    background: transparent;
+  }
+
+  .slot:focus-visible,
+  .slot:active {
+    border-color: var(--text);
     color: var(--text);
   }
 

@@ -353,6 +353,8 @@ export const api = {
   accept: (id: string) => call<Today>("Accept", id),
   takeIn: (id: string) => call<Today>("TakeIn", id),
   reject: (id: string) => call<Today>("Reject", id),
+  // A story of Tim's own taken away, to no list, which Z brings back.
+  remove: (id: string) => call<Today>("RemoveStory", id),
   // A story put in Undecided by hand, as a drop on its tab does, and a
   // Done or a Reject taken back, so the votes place it again.
   undecide: (id: string) => call<Today>("Undecide", id),

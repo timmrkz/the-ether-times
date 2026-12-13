@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { DraftCard, Finding, Preview } from "./api";
-import { cardNames, failedStories, failing, later, live, meter, out, publishWords, sendWords, stepWords, wentWords } from "./brief";
+import { cardNames, failedStories, failing, later, live, meter, out, paneChecks, publishWords, sendWords, stepWords, wentWords } from "./brief";
 
 const card = (n: number, picked = false, at = n, edited = false): DraftCard => ({ n, at, edited, headline: `h${n}`, blurb: "b", seconds: 5, picked, asked: "" });
 
@@ -98,5 +98,17 @@ describe("the brief", () => {
       { headline: "Rollups cut fees", wrong: "No wording yet", all: "No wording yet" },
     ]);
     expect(failedStories([])).toEqual([]);
+  });
+
+  // A story of Tim's own is told only what can go wrong with it, a link
+  // that does not work, not that it has no wording or source yet.
+  test("a story of your own is not told it has no wording or source yet", () => {
+    const checks: Finding[] = [
+      { kind: "drafts", story: "own-1", says: "" },
+      { kind: "credits", story: "own-1", says: "" },
+      { kind: "links", story: "own-1", says: "https://example.org: 404" },
+    ];
+    expect(paneChecks(checks, true).map((f) => f.kind)).toEqual(["links"]);
+    expect(paneChecks(checks, false)).toEqual(checks);
   });
 });

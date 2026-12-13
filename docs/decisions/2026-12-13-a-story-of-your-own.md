@@ -167,6 +167,9 @@ store       Story.Own, StateRemoved, ActAddStory
   nothing. Back on this build, the story is the user's own again.
 - Buys: any post, read or not, in a brief in a few seconds, with the
   four drafts and the user's own words.
+- Remove, on the pane of a story of the user's own in place of Reject,
+  takes it away to `StateRemoved` as an act of its own, `remove_story`,
+  since a story they wrote is no verdict on what the app found.
 - The links of a note as suggested sources are the next change, in
   `internal/discover/`, after the engine's pull request on it merges.
 - It was wrong if the user's story needs the judging after all, for

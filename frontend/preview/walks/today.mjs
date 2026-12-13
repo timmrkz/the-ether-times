@@ -530,7 +530,7 @@ try {
   await until(() => document.querySelectorAll(".pane .card").length === 2);
   expect(await page.evaluate(() => !document.querySelector(".pane .asked")), "the redraft says what was asked over the cards");
 
-  say("A story of your own: C adds it under the tab shown, its note is its prompt, R drafts it and its links are its sources, New story under the list shows on hover, and one left empty goes");
+  say("A story of your own: C adds it under the tab shown, its note is its prompt, R drafts it and its links are its sources, New story under the list shows with the pointer on it, Remove takes one away, and one left empty goes");
   const wallet = await open();
   const undecided = await page.evaluate(() => Number(document.querySelector('.today .tabs [data-tab="undecided"] .count')?.textContent));
   await press("c");
@@ -544,11 +544,27 @@ try {
   await press("r");
   await until(() => document.querySelectorAll(".pane .card").length === 2);
   await until(() => document.querySelector(".pane .sources .link")?.textContent === "example.org");
-  // New story waits out of sight under the list until the pointer is
-  // over it, and a click on it adds a story as C does.
-  await page.mouse.move(1200, 700);
-  await until(() => getComputedStyle(document.querySelector(".today .slot")).opacity === "0");
+  // A story of your own is removed, not rejected: its pane says Remove,
+  // X takes it away to no list, and Z brings it back.
+  expect(
+    await page.evaluate(() => [...document.querySelectorAll(".pane .head button")].map((b) => b.textContent.trim()).join() === "Remove,Draft,Done,"),
+    "the pane of a story of your own does not read Remove, Draft, Done",
+  );
+  const rejected = await page.evaluate(() => document.querySelector('.today .tabs [data-tab="left out"] .count')?.textContent);
+  await press("x");
+  await countIs("undecided", undecided);
+  expect(
+    (await page.evaluate(() => document.querySelector('.today .tabs [data-tab="left out"] .count')?.textContent)) === rejected,
+    "the story of your own went to Rejected",
+  );
+  await press("z");
+  await countIs("undecided", undecided + 1);
+  // New story waits out of sight under the list, the pointer over the
+  // list too, until the pointer is on it, and a click on it adds a story
+  // as C does.
   await page.mouse.move(300, 300);
+  await until(() => getComputedStyle(document.querySelector(".today .slot")).opacity === "0");
+  await page.locator(".today .slot").hover();
   await until(() => getComputedStyle(document.querySelector(".today .slot")).opacity === "1");
   await page.locator(".today .slot").click();
   await settled();

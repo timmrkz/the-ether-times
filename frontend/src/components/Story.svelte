@@ -2,7 +2,7 @@
   import { saysKey } from "../lib/keymap.svelte";
   import { onMount, untrack } from "svelte";
   import { api, errorText } from "../lib/api";
-  import { findingWords } from "../lib/brief";
+  import { findingWords, paneChecks } from "../lib/brief";
   import { today } from "../lib/today.svelte";
   import { rowOf, sourceNames } from "../lib/today";
   import { toasts } from "../lib/toast.svelte";
@@ -97,6 +97,7 @@
   // from yet, so Draft waits for its first words.
   let blank = $state(true);
   const empty = $derived(own && blank);
+  const checks = $derived(paneChecks(story?.checks ?? [], own));
   $effect(() => {
     if (today.fresh === id && story) {
       today.fresh = null;
@@ -112,14 +113,23 @@
 <div class="head">
   <span class="status">{story?.status ?? row?.status ?? ""}</span>
   {#if row && !readOnly}
-    <button
-      class:on={row.rejected}
-      aria-pressed={row.rejected}
-      onclick={() => today.act(row.rejected ? "reopen" : "reject", id)}
-      title={row.rejected
-        ? `Rejected by you. Press again to leave it to the editors' votes.${saysKey("undo", "undoes it too")}`
-        : `Reject this story: it goes to the top of Rejected.${saysKey("reject")}${saysKey("undo", "undoes it")}`}>Reject</button
-    >
+    {#if own}
+      <!-- A story of Tim's own is removed, not rejected: it is no verdict
+           on what the app found, as he asked on 13 December 2026. -->
+      <button
+        onclick={() => today.act("remove", id)}
+        title={`Remove this story of your own.${saysKey("reject")}${saysKey("undo", "brings it back")}`}>Remove</button
+      >
+    {:else}
+      <button
+        class:on={row.rejected}
+        aria-pressed={row.rejected}
+        onclick={() => today.act(row.rejected ? "reopen" : "reject", id)}
+        title={row.rejected
+          ? `Rejected by you. Press again to leave it to the editors' votes.${saysKey("undo", "undoes it too")}`
+          : `Reject this story: it goes to the top of Rejected.${saysKey("reject")}${saysKey("undo", "undoes it")}`}>Reject</button
+      >
+    {/if}
     <button
       disabled={redrafting || empty}
       onclick={redraft}
@@ -185,11 +195,11 @@
   {:else}
     <h2 class="headline">{story?.headline ?? row?.headline ?? ""}</h2>
   {/if}
-  {#if story && story.checks.length > 0 && !readOnly}
+  {#if checks.length > 0 && !readOnly}
     <!-- The checks of a story in the brief, where the story is: what is
          wrong in red, a check still running in the muted ink. -->
     <ul class="checks" aria-label="Checks">
-      {#each story.checks as f, i (i)}
+      {#each checks as f, i (i)}
         <li class:waiting={f.waiting}>{findingWords(f)}</li>
       {/each}
     </ul>

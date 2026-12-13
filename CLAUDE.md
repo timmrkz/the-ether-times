@@ -637,7 +637,8 @@ messages, pull request text, code comments and chat replies.
   leaves it in the brief, not done. A story dropped on Brief's tab, or
   taken in with A, is in the brief and not done. New story, at the end
   of Brief and of Undecided, or C, adds a story of the user's own: its
-  note is what Draft writes it from, and its links are its sources. M held dictates into its note, and
+  note is what Draft writes it from, its links are its sources, and
+  Remove on its pane, or X, takes it away rather than rejecting it. M held dictates into its note, and
   the slash puts the keyboard in the search, on Sources too. Those are
   the keys they came with: Settings lists every shortcut on a tile of
   its own, and each one there takes the key the user gives it. Done and

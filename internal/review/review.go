@@ -421,6 +421,22 @@ func (r *Review) Reject(brief, id string) error {
 	})
 }
 
+// Remove takes a story of Tim's own away, to no list: Remove on its
+// pane, in place of Reject, since a story he wrote is no verdict on what
+// the app found, as he asked on 13 December 2026. Z brings it back as it
+// was, with its note and drafts.
+func (r *Review) Remove(brief, id string) error {
+	return r.act(brief, id, ptr(store.ActRemoveStory), func(b *store.Brief, s *store.Story) (mark, mark, error) {
+		if !s.Own() {
+			return mark{}, mark{}, errors.New("only a story of your own is removed, the others are rejected")
+		}
+		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
+		s.State = store.StateRemoved
+		stories.Order(b)
+		return before, mark{State: ptr(s.State), At: ptr(-1)}, nil
+	})
+}
+
 // Move moves a story of the brief up, by -1, or down, by 1, past the
 // next story. A story at the edge of the brief stays.
 func (r *Review) Move(brief, id string, by int) error {
@@ -536,7 +552,7 @@ func noteLogged(done []store.Decision, id string) string {
 func isAct(act string) bool {
 	switch act {
 	case store.ActAccept, store.ActReject, store.ActPullIn, store.ActTakeIn, store.ActUndecide, store.ActReopen, store.ActMain,
-		store.ActMove, store.ActNote, store.ActVariant, store.ActHandEdit, store.ActRedraft, store.ActAddStory:
+		store.ActMove, store.ActNote, store.ActVariant, store.ActHandEdit, store.ActRedraft, store.ActAddStory, store.ActRemoveStory:
 		return true
 	}
 	return false
