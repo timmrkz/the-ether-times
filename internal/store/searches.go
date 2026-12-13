@@ -45,17 +45,17 @@ type Search struct {
 	// its brief keeps, for as long as it keeps them, so Searches reads
 	// them there. With the language model there, Exa is asked Opening in
 	// place of Words.
-	Words string    `json:"words,omitempty"`
+	Words string `json:"words,omitempty"`
 	// Opening is what Exa was asked the last time, when the model wrote
 	// it from Words, the opening of the page that would have told the
 	// news first, empty when Exa was asked Words, see
 	// docs/decisions/2026-12-13-the-model-in-find-sources.md. Searches
 	// shows it as what was asked. It goes with the search, a month after
 	// it was last asked.
-	Opening string `json:"opening,omitempty"`
-	Way   SearchWay `json:"way"`
-	From  string    `json:"from,omitempty"`
-	Added time.Time `json:"added"`
+	Opening string    `json:"opening,omitempty"`
+	Way     SearchWay `json:"way"`
+	From    string    `json:"from,omitempty"`
+	Added   time.Time `json:"added"`
 	// Pages is how many pages Exa gave it the last time it was asked,
 	// and Failed why that asking failed, empty when it did not.
 	Pages  int    `json:"pages,omitempty"`
