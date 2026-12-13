@@ -231,6 +231,11 @@ func TestWhereAStoryStartedIsSuggested(t *testing.T) {
 	if end == nil || end.Spent != 14_000 || spent != 14_000 {
 		t.Errorf("the run ended %+v with the month at %d, want 14000 kept in both", end, spent)
 	}
+	// How many searches the money bought is kept with the end, so the
+	// line under Find sources says it.
+	if end.Searched != 2 {
+		t.Errorf("the run ended with %d searches kept, want 2", end.Searched)
+	}
 	// The fixture's forum topic is where its story started, read by the
 	// app itself, and that is kept with the end.
 	if res.Traced < 1 || res.Yours < 1 || end.Traced != res.Traced || end.Yours != res.Yours {

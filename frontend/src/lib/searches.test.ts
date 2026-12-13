@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { SearchesPage, SearchRow } from "./api";
-import { added, groupOf, madeSaid, offers, searchLine, shownSearches, siteTyped, summary } from "./searches";
+import { added, groupOf, madeSaid, offers, searchLine, sections, shownSearches, siteTyped, summary } from "./searches";
 
 const row = (r: Partial<SearchRow>): SearchRow => ({
   key: "s1",
@@ -28,15 +28,17 @@ describe("Searches", () => {
     expect(madeSaid(row({ way: "built", from: "Prop AMMs" }))).toBe("Built in: Prop AMMs");
   });
 
-  test("the line says the next run, or when it was asked and what it gave", () => {
-    expect(searchLine(row({ next: true }), now)).toBe("Where “Blob streaming” started · Next run");
+  test("the line says when it was asked and what it gave, never the list it stands in", () => {
+    // Next and Paused are the lists, so the line does not say them again,
+    // as Tim asked on 13 December 2026.
+    expect(searchLine(row({ next: true }), now)).toBe("Where “Blob streaming” started");
     const at = new Date(2026, 11, 12, 9, 30).toISOString();
     expect(searchLine(row({ asked: at, pages: 4, found: 2 }), now)).toBe("Where “Blob streaming” started · asked 09:30 · 4 pages · 2 found");
     expect(searchLine(row({ asked: at, pages: 1 }), now)).toBe("Where “Blob streaming” started · asked 09:30 · 1 page");
     // Why it failed is a line of its own under the row, so this line only
     // leaves out the pages it did not get.
     expect(searchLine(row({ asked: at, failed: "Exa answered 500" }), now)).toBe("Where “Blob streaming” started · asked 09:30");
-    expect(searchLine(row({ way: "yours", paused: true }), now)).toBe("Yours · Paused");
+    expect(searchLine(row({ way: "yours", paused: true }), now)).toBe("Yours");
   });
 
   test("how many finds were added leads in green, only when some were", () => {
@@ -60,6 +62,21 @@ describe("Searches", () => {
     expect(groupOf(row({ asked: at }))).toBe("asked");
     expect(groupOf(row({ way: "built" }))).toBe("waiting");
     expect(groupOf(row({ paused: true, next: true, asked: at }))).toBe("paused");
+  });
+
+  test("each list is a card of its own, in Go's order, and Next stands for what the field adds", () => {
+    const at = new Date(2026, 11, 12, 9, 30).toISOString();
+    const rows = [row({ key: "a", next: true }), row({ key: "b", next: true }), row({ key: "c", asked: at }), row({ key: "d", paused: true })];
+    expect(sections(rows, false).map((s) => [s.group, s.rows.map((r) => r.key)])).toEqual([
+      ["next", ["a", "b"]],
+      ["asked", ["c"]],
+      ["paused", ["d"]],
+    ]);
+    expect(sections([row({ key: "c", asked: at })], true).map((s) => [s.group, s.rows.length])).toEqual([
+      ["next", 0],
+      ["asked", 1],
+    ]);
+    expect(sections([], false)).toEqual([]);
   });
 
   test("typing narrows by the words and by what made a search", () => {

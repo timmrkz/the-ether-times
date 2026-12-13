@@ -761,7 +761,7 @@ try {
   expect(said.first === "Stop", `pressed, Find sources said ${JSON.stringify(said)}`);
   // The walk's app has no brief and no key, so the run has nothing to
   // ask, and says that rather than None found.
-  await until(() => /^Nothing new to ask at \d\d:\d\d(\. \d+ of \d+ stories started at your sources)?$/.test(document.querySelector('[aria-label="Sources"] .run-line .status')?.textContent.trim() ?? ""));
+  await until(() => /^Nothing new to ask at \d\d:\d\d$/.test(document.querySelector('[aria-label="Sources"] .run-line .status')?.textContent.trim() ?? ""));
   await find.waitFor();
 
   say("Searches, a page of its own, finds and adds a search from its one field, heads its groups, pauses and resumes it, removes it with Undo, and leaves a site out from the same field");
@@ -783,6 +783,17 @@ try {
   await field.fill("release notes of Ethereum consensus clients");
   await until(() => document.querySelector('[aria-label="Searches"] .summary')?.textContent.startsWith("0 of 1 search"));
   expect((await offerRows())[0]?.startsWith("Add “release notes of Ethereum consensus clients” as a search"), `the field offers ${await offerRows()}`);
+  // The row that adds stands in Next, under its head, where the search
+  // goes, and its highlight is its cell's, from the card's inner edge,
+  // with no strip of the card over it, as Tim found on 13 December 2026.
+  const offerAt = await page.evaluate(() => {
+    const list = document.querySelector('[aria-label="Searches"] .list');
+    const cell = list?.querySelector(".offer.on td");
+    const table = list?.querySelector("table");
+    if (!cell || !table) return null;
+    return { head: list.querySelector("h2").textContent.trim(), gap: cell.getBoundingClientRect().top - table.getBoundingClientRect().top, painted: getComputedStyle(cell).backgroundColor };
+  });
+  expect(offerAt?.head === "Next" && offerAt.gap === 0 && offerAt.painted !== "rgba(0, 0, 0, 0)", `the add row stands ${JSON.stringify(offerAt)}`);
   await press("Enter");
   await summaryIs(2);
   expect((await field.inputValue()) === "", `the field kept ${await field.inputValue()}`);
@@ -799,20 +810,21 @@ try {
   const row = page.locator(`${S} tbody tr`, { hasText: "release notes of Ethereum consensus clients" });
   const line = () => row.locator(".line.muted").textContent().then((t) => t.trim());
   const firstSearch = () => page.evaluate(() => document.querySelector('[aria-label="Searches"] tbody tr .words')?.textContent);
-  const groupHeads = () => page.evaluate(() => [...document.querySelectorAll('[aria-label="Searches"] tbody th')].map((h) => h.textContent.trim()));
+  const groupHeads = () => page.evaluate(() => [...document.querySelectorAll('[aria-label="Searches"] .list h2')].map((h) => h.textContent.trim()));
   await row.waitFor();
-  expect((await line()) === "Yours · Next run", `the row says ${await line()}`);
+  // The list says Next, so the row does not say it again.
+  expect((await line()) === "Yours", `the row says ${await line()}`);
   expect((await firstSearch()) === "release notes of Ethereum consensus clients", `the first row is ${await firstSearch()}`);
-  expect((await groupHeads())[0] === "Next run", `the heads are ${await groupHeads()}`);
+  expect((await groupHeads())[0] === "Next", `the heads are ${await groupHeads()}`);
   // Pause stands in the row without a hover, turns the row over in the
   // frame of the click, and the paused search goes to the end of the
   // list.
   await row.getByRole("button", { name: /^Pause / }).click();
   await row.getByRole("button", { name: /^Resume / }).waitFor();
-  await until(() => [...document.querySelectorAll('[aria-label="Searches"] tbody tr .line.muted')].at(-1)?.textContent.trim() === "Yours · Paused");
+  await until(() => document.querySelector('[aria-label="Searches"] .list:last-child')?.textContent.includes("release notes of Ethereum consensus clients"));
   expect((await groupHeads()).at(-1) === "Paused", `the heads are ${await groupHeads()}`);
   await row.getByRole("button", { name: /^Resume / }).click();
-  await until(() => document.querySelector('[aria-label="Searches"] tbody tr .line.muted')?.textContent.trim() === "Yours · Next run");
+  await until(() => document.querySelector('[aria-label="Searches"] .list tbody tr .words')?.textContent.trim() === "release notes of Ethereum consensus clients");
   await row.hover();
   await row.locator(".bin").click();
   await until(() => !!document.querySelector('[aria-label="Searches"] td.gone'));

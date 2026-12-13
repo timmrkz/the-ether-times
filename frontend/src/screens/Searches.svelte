@@ -28,7 +28,7 @@
   import { asleep, findKey, keysElsewhere } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { newsShows } from "../lib/removed";
-  import { added, groupOf, groups, offers, searchLine, shownSearches, summary, type Offer } from "../lib/searches";
+  import { added, groups, offers, searchLine, sections, shownSearches, summary, type Offer } from "../lib/searches";
   import { toasts } from "../lib/toast.svelte";
 
   let page = $state<SearchesPage | null>(null);
@@ -120,6 +120,7 @@
     return list;
   });
   const visible = $derived(rows.filter((r) => gone.some((g) => g.row.key === r.key) || shownSearches([r], typed).length > 0));
+  const lists = $derived(sections(visible, offered.length > 0));
   const matched = $derived(visible.filter((r) => !gone.some((g) => g.row.key === r.key)).length);
 
   // What went wrong on a row has no place of its own, so a toast.
@@ -196,80 +197,81 @@
           {page.all === 0 && !typed.trim() ? "No searches yet. Type words in the field above, like release notes of Ethereum consensus clients, and press Return." : "No search matches. Try another word."}
         </p>
       {:else}
-        <div class="table">
-          <table>
-            <tbody>
-              {#each offered as o, i (o.kind)}
-                {@const on = i === Math.min(picked, offered.length - 1)}
-                {@const busy = doing?.kind === o.kind}
-                <tr class="offer">
-                  <td colspan="2">
-                    <button class="offer-act" class:on disabled={!!doing} onclick={() => take(o)}>
-                      {#if o.kind === "add"}
-                        <Icon name="plus" size={14} />
-                        <span class="offer-words">{busy ? "Adding" : "Add"} <b>“{o.words}”</b> as a search</span>
-                      {:else}
-                        <Icon name="leave" size={14} />
-                        <span class="offer-words">{busy ? "Leaving out" : "Leave out"} <b>{o.site}</b> in every search</span>
-                      {/if}
-                      {#if on}<span class="key muted"><Icon name="return" size={12} />Return</span>{/if}
-                    </button>
-                  </td>
-                </tr>
-              {/each}
-              {#each visible as r, i (r.key)}
-                {@const left = gone.find((g) => g.row.key === r.key)}
-                {@const group = groupOf(r)}
-                {#if i === 0 || groupOf(visible[i - 1]) !== group}
-                  <tr class="head">
-                    <th colspan="2" title={groups[group].title}>{groups[group].label}</th>
-                  </tr>
-                {/if}
-                {#if left}
-                  <tr>
-                    <td class="gone" colspan="2">
-                      <Removed drain={newsShows} onputback={() => putBack(r.key)} onend={() => (gone = gone.filter((g) => g.row.key !== r.key))} />
-                    </td>
-                  </tr>
-                {:else}
-                  <tr class:paused={r.paused}>
-                    <td class="what">
-                      <span class="line words" data-private={r.way === "story" ? true : undefined}>{r.words || "A story of a past brief"}</span>
-                      <span class="line muted" data-private={r.way === "story" ? true : undefined}
-                        >{#if added(r)}<span class="good">{added(r)}</span>{" · "}{/if}{searchLine(r, now)}</span
-                      >
-                      {#if r.failed}<span class="line note bad" title={r.failed}>{r.failed}</span>{/if}
-                    </td>
-                    <td class="act">
-                      <div class="acts">
-                        <button
-                          class="replies toggle"
-                          title={r.paused ? "Runs take this search again" : "Runs leave this search out until you resume it"}
-                          aria-label="{r.paused ? 'Resume' : 'Pause'} {r.words}"
-                          onclick={() => pause(r)}>{r.paused ? "Resume" : "Pause"}</button
-                        >
-                        {#if r.way === "yours" || r.way === "built"}
-                          <button
-                            class="quiet danger bin"
-                            title={r.way === "yours" ? "Remove your search. Runs no longer ask it" : "Remove this search the app comes with. Runs no longer ask it"}
-                            aria-label="Remove {r.words}"
-                            onclick={() => remove(r)}
-                          >
-                            <Icon name="trash" />
+        {#each lists as list (list.group)}
+          <section class="list" aria-label={groups[list.group].label}>
+            <h2 title={groups[list.group].title}>{groups[list.group].label}</h2>
+            <div class="table">
+              <table>
+                <tbody>
+                  {#if list.group === "next"}
+                    {#each offered as o, i (o.kind)}
+                      {@const on = i === Math.min(picked, offered.length - 1)}
+                      {@const busy = doing?.kind === o.kind}
+                      <tr class="offer" class:on>
+                        <td colspan="2">
+                          <button class="offer-act item" disabled={!!doing} onclick={() => take(o)}>
+                            {#if o.kind === "add"}
+                              <Icon name="plus" size={14} />
+                              <span class="offer-words">{busy ? "Adding" : "Add"} <b>“{o.words}”</b> as a search</span>
+                            {:else}
+                              <Icon name="leave" size={14} />
+                              <span class="offer-words">{busy ? "Leaving out" : "Leave out"} <b>{o.site}</b> in every search</span>
+                            {/if}
+                            {#if on}<span class="key muted"><Icon name="return" size={12} />Return</span>{/if}
                           </button>
-                        {:else}
-                          <!-- The room of a trash can, so every Pause
-                               stands in one column. -->
-                          <span class="bin-room"></span>
-                        {/if}
-                      </div>
-                    </td>
-                  </tr>
-                {/if}
-              {/each}
-            </tbody>
-          </table>
-        </div>
+                        </td>
+                      </tr>
+                    {/each}
+                  {/if}
+                  {#each list.rows as r (r.key)}
+                    {@const left = gone.find((g) => g.row.key === r.key)}
+                    {#if left}
+                      <tr>
+                        <td class="gone" colspan="2">
+                          <Removed drain={newsShows} onputback={() => putBack(r.key)} onend={() => (gone = gone.filter((g) => g.row.key !== r.key))} />
+                        </td>
+                      </tr>
+                    {:else}
+                      <tr class:paused={r.paused}>
+                        <td class="what">
+                          <span class="line words" data-private={r.way === "story" ? true : undefined}>{r.words || "A story of a past brief"}</span>
+                          <span class="line muted" data-private={r.way === "story" ? true : undefined}
+                            >{#if added(r)}<span class="good">{added(r)}</span>{" · "}{/if}{searchLine(r, now)}</span
+                          >
+                          {#if r.failed}<span class="line note bad" title={r.failed}>{r.failed}</span>{/if}
+                        </td>
+                        <td class="act">
+                          <div class="acts">
+                            <button
+                              class="replies toggle"
+                              title={r.paused ? "Runs take this search again" : "Runs leave this search out until you resume it"}
+                              aria-label="{r.paused ? 'Resume' : 'Pause'} {r.words}"
+                              onclick={() => pause(r)}>{r.paused ? "Resume" : "Pause"}</button
+                            >
+                            {#if r.way === "yours" || r.way === "built"}
+                              <button
+                                class="quiet danger bin"
+                                title={r.way === "yours" ? "Remove your search. Runs no longer ask it" : "Remove this search the app comes with. Runs no longer ask it"}
+                                aria-label="Remove {r.words}"
+                                onclick={() => remove(r)}
+                              >
+                                <Icon name="trash" />
+                              </button>
+                            {:else}
+                              <!-- The room of a trash can, so every Pause
+                                   stands in one column. -->
+                              <span class="bin-room"></span>
+                            {/if}
+                          </div>
+                        </td>
+                      </tr>
+                    {/if}
+                  {/each}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        {/each}
       {/if}
     </div>
   {/if}
@@ -317,10 +319,6 @@
     flex: none;
   }
 
-  .under :global(.status) {
-    margin-left: auto;
-  }
-
   /* What the field offers for what is typed, rows over the list on its
      card, each one click, the one Return takes highlighted as a picked
      row is, --ink-3. */
@@ -345,8 +343,11 @@
     font-weight: 400;
   }
 
-  .offer-act:hover:not(:disabled),
-  .offer-act.on {
+  /* The highlight is the cell's, so it fills the row to the card's edge
+     and the line over it, with no strip of the card between, which Tim
+     found on 13 December 2026. */
+  .offer.on td,
+  .offer:hover td {
     background: var(--ink-3);
   }
 
@@ -374,21 +375,26 @@
     font-size: var(--size-s);
   }
 
-  /* The head of a group, as small as the line under a search, over its
-     rows on the card. */
-  .head th {
-    height: 32px;
-    box-sizing: border-box;
-    padding: var(--line-w) 16px 0;
-    text-align: left;
-    font-weight: 600;
-    font-size: var(--size-s);
-    color: var(--muted);
-    box-shadow: inset 0 var(--line-w) var(--line);
+  /* Each list is a card of its own under its head, as a group of
+     Settings is, so Next and Asked read apart, as Tim asked on 13
+     December 2026. Two lists stand --edge apart, further than a head
+     from its card, as Settings' groups do. */
+  .list {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap);
   }
 
-  tr:first-child th {
-    box-shadow: none;
+  .list + .list {
+    margin-top: calc(var(--edge) - var(--gap));
+  }
+
+  h2 {
+    margin: 0;
+    font-size: var(--size-l);
+    line-height: 23px;
+    font-weight: 600;
   }
 
   .body {

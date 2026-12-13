@@ -253,3 +253,16 @@ the button at the right of the row under the bar, `line` on
 answer, a New search row as Today's New story, kept two fields, if
 only one at a time.
 
+Trying it, the user asked for the lists apart: each group is a card of
+its own under its head, as a group of Settings is, `sections` in
+`frontend/src/lib/searches.ts`, and Next run is Next. A row no longer
+says Next run or Paused, since its list says it. The row that adds
+stands in Next, under its head, where the search goes, and its
+highlight is its cell's, with no strip of the card over it. The run's
+line said "9 of 9 stories started at your sources", which read as
+nothing the user could place, beside "None found" and what Exa cost.
+The line now says how many searches the money bought,
+`FindEnd.Searched`, "None found from 5 searches, Exa $0.06", and the
+share of stories that began at a source the user reads is said on
+hover, in words that say what it means.
+

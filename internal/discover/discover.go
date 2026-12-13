@@ -292,7 +292,7 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 			d.Sources = append(d.Sources, &src)
 			res.Suggested = append(res.Suggested, src)
 		}
-		d.Found = &store.FindEnd{At: now, Suggested: len(res.Suggested), Spent: res.Spent, Stopped: stopped, Unasked: res.Unasked, Failed: res.Failed, Took: laps.End(f.Store.Now()),
+		d.Found = &store.FindEnd{At: now, Suggested: len(res.Suggested), Spent: res.Spent, Searched: res.Searched, Stopped: stopped, Unasked: res.Unasked, Failed: res.Failed, Took: laps.End(f.Store.Now()),
 			Traced: res.Traced, Yours: res.Yours, Left: res.Left,
 			Nothing: !stopped && res.Searched+res.Asked+res.Related+res.Read == 0 && res.Unasked == "" && len(res.Failed) == 0}
 		if len(res.Errors) > 0 {

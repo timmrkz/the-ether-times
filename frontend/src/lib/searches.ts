@@ -20,16 +20,15 @@ export function madeSaid(r: SearchRow): string {
   }
 }
 
-// The line under a search's words: what made it, then the next run or
-// when it was last asked, then the pages Exa gave and the sources it
-// found. How many of those the user added leads the line on its own, in
-// green, as Speaker Trail says a search's connections, see added.
+// The line under a search's words: what made it, then when it was last
+// asked, the pages Exa gave and the sources it found. That the next run
+// asks it, or that it is paused, is the list it stands in, so the line
+// does not say it again, as Tim asked on 13 December 2026. How many of
+// those the user added leads the line on its own, in green, as Speaker
+// Trail says a search's connections, see added.
 export function searchLine(r: SearchRow, now: Date): string {
   const parts = [madeSaid(r)];
-  if (r.paused) parts.push("Paused");
-  else if (r.next) parts.push("Next run");
   if (r.asked) parts.push(`asked ${lastCollected(r.asked, now)}`);
-  else if (!r.next && !r.paused) parts.push("Not asked yet");
   if (r.asked && !r.failed) parts.push(plural(r.pages, "page"));
   if (r.found) parts.push(`${r.found} found`);
   return parts.join(" · ");
@@ -59,7 +58,7 @@ export function summary(p: SearchesPage, typed = "", matched = p.all): string {
 // hover.
 export type Group = "next" | "asked" | "waiting" | "paused";
 export const groups: Record<Group, { label: string; title: string }> = {
-  next: { label: "Next run", title: "The next Find sources asks these, in this order: yours, the app's, the stories, then sites like those you read" },
+  next: { label: "Next", title: "The next Find sources asks these, in this order: yours, the app's, the stories, then sites like those you read" },
   asked: { label: "Asked", title: "Asked before, the newest first. Yours, the app's and sites like yours are asked again once 20 briefs have gone out" },
   waiting: { label: "Waiting", title: "Not asked yet. A run asks at most 12 searches, so these wait for a run with room" },
   paused: { label: "Paused", title: "Runs leave these out until you resume them" },
@@ -68,6 +67,21 @@ export function groupOf(r: SearchRow): Group {
   if (r.paused) return "paused";
   if (r.next) return "next";
   return r.asked ? "asked" : "waiting";
+}
+
+// The rows in their lists, each list a card of its own under its head,
+// as Tim asked on 13 December 2026, in the order Go sends them. With
+// offers, Next is there even when no row of it matches, since what is
+// added goes there first.
+export function sections(rows: SearchRow[], offering: boolean): { group: Group; rows: SearchRow[] }[] {
+  const out: { group: Group; rows: SearchRow[] }[] = [];
+  for (const r of rows) {
+    const g = groupOf(r);
+    if (out.at(-1)?.group === g) out.at(-1)!.rows.push(r);
+    else out.push({ group: g, rows: [r] });
+  }
+  if (offering && out[0]?.group !== "next") out.unshift({ group: "next", rows: [] });
+  return out;
 }
 
 // The rows whose words or what made them hold what was typed.

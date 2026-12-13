@@ -21,7 +21,12 @@
 {/if}
 
 <style>
+  /* The line takes the room the row leaves and stands at its right end,
+     so its box is never a hair narrower than its words, which clipped
+     the last letter on Tim's Mac on 13 December 2026. */
   .status {
+    flex: 1;
+    text-align: right;
     font-size: var(--size-s);
     white-space: nowrap;
     overflow: hidden;

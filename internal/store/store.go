@@ -121,8 +121,11 @@ type FindEnd struct {
 	// Suggested is how many sources it suggested.
 	Suggested int `json:"suggested"`
 	// Spent is what it cost, in millionths of a dollar, the app's count
-	// against the paid APIs' price lists.
-	Spent int64 `json:"spent,omitempty"`
+	// against the paid APIs' price lists, and Searched how many Exa
+	// searches it paid for, so the line under Find sources says what the
+	// money bought even when nothing was found.
+	Spent    int64 `json:"spent,omitempty"`
+	Searched int   `json:"searched,omitempty"`
 	// Stopped is a run stopped by hand, which kept what it found.
 	Stopped bool `json:"stopped,omitempty"`
 	// Unasked is why stories that wanted asking where they started were

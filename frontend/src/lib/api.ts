@@ -764,6 +764,8 @@ export interface SourceFindingEnd {
   // What it cost, in millionths of a dollar, the app's count against the
   // price lists. Absent when it cost nothing.
   spent?: number;
+  // How many Exa searches it paid for. Absent when none.
+  searched?: number;
   // Stopped by hand. What it found is kept.
   stopped?: boolean;
   // Why Exa was not asked where the stories started, absent when it was
