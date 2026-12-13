@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -61,12 +62,19 @@ func sectionEnum() string {
 }
 
 // judgeSchema is the judge's answer when the last briefs ran ran
-// stories: first which of them it repeats, then whether it adds
-// something new, the section, the score, and why last, so it writes why
-// once it decided. As the spec's Judging has it, with repeats added on
-// 12 December 2026, when Tim saw yesterday's news suggested again.
+// stories: first the other chain it is about, if it is not news of
+// Ethereum, then which of
+// them it repeats, whether it adds something new, the section, the
+// score, and why last, so it writes why once it decided. As the spec's
+// Judging has it, with repeats added on 12 December 2026, when Tim saw
+// yesterday's news suggested again, and chain on 13 December 2026,
+// when a story of a protocol on Solana reached the brief. Chain is a
+// name, not a yes or no: asked yes or no first, the model said no
+// Ethereum to 94 of 118 stories on Tim's Mac, most of them news of
+// Ethereum that never said the word, see Elsewhere.
 func judgeSchema(ran int) string {
-	return `{"type":"object","additionalProperties":false,"required":["repeats","update","section","score","why"],"properties":{` +
+	return `{"type":"object","additionalProperties":false,"required":["chain","repeats","update","section","score","why"],"properties":{` +
+		`"chain":{"type":"string","maxLength":` + strconv.Itoa(chainMost) + `},` +
 		`"repeats":{"type":"integer","minimum":0,"maximum":` + strconv.Itoa(ran) + `},"update":{"type":"boolean"},` +
 		`"section":{"enum":` + sectionEnum() + `},"score":{"type":"integer","minimum":1,"maximum":5},` +
 		`"why":{"type":"string","minLength":5,"maxLength":160}}}`
@@ -82,6 +90,8 @@ const whyMost = 160
 var judgeFormat = func() string {
 	var b strings.Builder
 	b.WriteString("You judge one story for today's brief: the items several sources posted about one piece of news. Answer:\n\n")
+	b.WriteString("chain: the one other chain the story is about alone, as its items name it, like Solana, Bitcoin, Cosmos or Hyperliquid. The brief is only about Ethereum. " +
+		"Empty when the news is on Ethereum, one of its test networks or one of its layer 2s, or about a protocol, app, token, company or person working on them, when it is news of several chains with Ethereum among them, and when the items name no other chain.\n")
 	b.WriteString("repeats: the number of the story under What the last briefs ran that this story is the same news as, the same event, release, proposal, incident or debate, also when other sources tell it in other words. 0 when it is none of them, and 0 when no story is listed.\n")
 	b.WriteString("update: true only when this story repeats one the last briefs ran and these items add something new to it, a release, a date, a number, a decision. Talk about it, opinions on it and the same facts again are nothing new. Otherwise false.\n")
 	b.WriteString("section: the part of the brief it belongs in, one of ")
@@ -98,6 +108,9 @@ var judgeFormat = func() string {
 
 // Judgement is the judge's verdict on one story.
 type Judgement struct {
+	// Chain is the other chain the judge says the story is about alone,
+	// empty for news of Ethereum. See Elsewhere for what it decides.
+	Chain string
 	// Repeats is the number of the story the last briefs ran that this
 	// one is the same news as, from 1, 0 for none, see Ran.
 	Repeats int
@@ -112,6 +125,7 @@ type Judgement struct {
 // text.
 func ParseJudgement(answer string) (Judgement, error) {
 	var raw struct {
+		Chain   *string `json:"chain"`
 		Repeats *int    `json:"repeats"`
 		Section *string `json:"section"`
 		Score   *int    `json:"score"`
@@ -122,7 +136,7 @@ func ParseJudgement(answer string) (Judgement, error) {
 		return Judgement{}, err
 	}
 	switch {
-	case raw.Repeats == nil || raw.Section == nil || raw.Score == nil || raw.Update == nil || raw.Why == nil:
+	case raw.Chain == nil || raw.Repeats == nil || raw.Section == nil || raw.Score == nil || raw.Update == nil || raw.Why == nil:
 		return Judgement{}, errors.New("it left out a part of the answer")
 	case *raw.Repeats < 0:
 		return Judgement{}, errors.New("its repeats is below 0")
@@ -138,15 +152,62 @@ func ParseJudgement(answer string) (Judgement, error) {
 		return Judgement{}, errors.New("its why is too short")
 	case written >= whyMost:
 		return Judgement{}, errors.New("its why was cut off at the letters the schema allows")
+	case utf8.RuneCountInString(*raw.Chain) > chainMost:
+		return Judgement{}, errors.New("its chain is longer than the schema allows")
 	}
-	return Judgement{Repeats: *raw.Repeats, Section: *raw.Section, Score: *raw.Score, Update: *raw.Update, Why: why}, nil
+	return Judgement{Chain: oneLine(*raw.Chain), Repeats: *raw.Repeats, Section: *raw.Section, Score: *raw.Score, Update: *raw.Update, Why: why}, nil
+}
+
+// chainMost is the most letters the name of a chain may have.
+const chainMost = 40
+
+// notChains are answers to chain that name no other chain: Ethereum's
+// own names, its test networks, its largest layer 2s and the words a
+// model puts for nothing. The format tells the model all of them are
+// empty, this is the guard for when it does not listen.
+var notChains = []string{
+	"ethereum", "eth", "ether", "mainnet", "beacon chain", "sepolia", "holesky", "hoodi",
+	"layer 2", "l2", "arbitrum", "optimism", "op mainnet", "base", "zksync", "starknet", "linea", "scroll", "taiko", "unichain",
+	"none", "n/a", "na", "no", "null", "empty",
+}
+
+// Elsewhere says a story is not news of Ethereum: the judge named the
+// one other chain it is about, and its items name that chain too. A
+// story whose items never name the chain stays in, since its sources
+// are Ethereum's own, and the judge only guessed. So a post on a
+// change to Ethereum that never says Ethereum is never out, and a
+// lender on Solana whose post says Solana is.
+func Elsewhere(chain string, s store.Story, items map[string]store.Item) bool {
+	c := strings.ToLower(strings.TrimSpace(chain))
+	if c == "" || slices.Contains(notChains, c) || strings.Contains(c, "ethereum") {
+		return false
+	}
+	word, err := regexp.Compile(`(?i)\b` + regexp.QuoteMeta(c) + `\b`)
+	if err != nil {
+		return false
+	}
+	for _, id := range s.Items {
+		it, ok := items[id]
+		if !ok {
+			continue
+		}
+		if word.MatchString(textOf(it)) {
+			return true
+		}
+		for _, l := range it.Linked {
+			if word.MatchString(l.Title) || word.MatchString(l.Text) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // judgeVersion is how the judge is asked. A change to judgeFormat or to
 // the story's text raises it, so every story is judged again. A change
 // only stories of a new kind of item read, like a finding's series,
 // leaves it, since no story judged before reads any different.
-const judgeVersion = "3"
+const judgeVersion = "5"
 
 // Judged is the fingerprint of what the judge reads of s with brief and
 // ran, the stories the last briefs ran, see Ran: the way it is asked,

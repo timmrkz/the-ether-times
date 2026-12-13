@@ -15,6 +15,13 @@ package main
 // The browser side is frontend/preview/wails-bridge.ts, which takes the
 // place of the Wails runtime: a call is a POST to /call, and what the Go
 // side tells the interface comes as server-sent events on /events.
+// It stands in for what reaches outside the app: the microphone, which
+// hears one sentence, the browser, Report a Problem and the updates. The
+// walks reach it by a few more addresses. POST /menu/undo and
+// /menu/redo are the Edit menu. POST /brief/new opens a brief after the
+// newest, with the stories of the one before, so the newest is an
+// earlier brief that never went out. GET /outside lists what was asked
+// of the outside.
 
 import (
 	"context"
@@ -279,6 +286,8 @@ func walkModel(_ context.Context, a stories.Ask) (string, error) {
 		return `{"picks":[` + strings.Join(picks, ",") + `]}`, nil
 	case strings.Contains(a.Schema, `"same"`):
 		return `{"same":false}`, nil
+	case strings.Contains(a.Schema, `"groups"`):
+		return `{"groups":[]}`, nil
 	case strings.Contains(a.Schema, `"drafts"`):
 		return walkDrafts(a), nil
 	}
@@ -286,7 +295,7 @@ func walkModel(_ context.Context, a stories.Ask) (string, error) {
 	if strings.Contains(a.User, "Rollup") {
 		section = "layer2"
 	}
-	return fmt.Sprintf(`{"repeats":0,"section":%q,"score":4,"update":false,"why":"It matters to builders today."}`, section), nil
+	return fmt.Sprintf(`{"chain":"","repeats":0,"section":%q,"score":4,"update":false,"why":"It matters to builders today."}`, section), nil
 }
 
 // walkDrafts are the drafts of the story asked about: the first keeps

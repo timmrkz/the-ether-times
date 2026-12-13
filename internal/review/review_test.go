@@ -1,6 +1,7 @@
 package review
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1032,5 +1033,116 @@ func TestASentBriefKeepsItsCap(t *testing.T) {
 	}
 	if got := today(t, r, next.ID).Cap; got != 240 {
 		t.Errorf("Today of the brief being made says the cap %d, want 240", got)
+	}
+}
+
+// A story the judge found is not about Ethereum waits in Rejected and
+// its pane says why, also before the votes are counted, and Tim can still
+// take it into the brief by hand.
+func TestAStoryNotAboutEthereumWaitsInRejected(t *testing.T) {
+	t.Parallel()
+	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := st.OpenBrief(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
+		b.Items = []store.Item{{ID: "s", URL: "https://a.example/s", Title: "Lender opens on Solana", At: now}}
+		b.Stories = []store.Story{{ID: "s", Items: []string{"s"}, Headline: "Lender opens on Solana", Judged: "j", Score: 5, Elsewhere: true, Default: store.DefaultOpen}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r := &Review{Store: st}
+	s, err := r.Story(b.ID, "s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Group != GroupLeftOut || s.Status != "Not about Ethereum" {
+		t.Errorf("group %q, status %q, want Rejected and Not about Ethereum", s.Group, s.Status)
+	}
+	if err := r.Accept(b.ID, "s"); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := r.Story(b.ID, "s"); s.Group != GroupBrief {
+		t.Errorf("taken in by hand, it is in %q, want the brief", s.Group)
+	}
+	// The log keeps what the judge said, so how often it was wrong can
+	// be counted later.
+	lines, err := st.Decisions().All()
+	if err != nil || len(lines) != 1 {
+		t.Fatalf("log %v, err %v", lines, err)
+	}
+	var prop proposed
+	if err := json.Unmarshal(lines[0].Proposed, &prop); err != nil || !prop.Elsewhere {
+		t.Errorf("the accept proposed %s, want elsewhere", lines[0].Proposed)
+	}
+}
+
+// A story Tim picked a draft of is never joined away when the model
+// finds it tells the same news as another: the other joins it, and Undo
+// takes the pick back, as the review of 13 December 2026 found it could
+// not when the picked story went.
+func TestAJoinKeepsTheStoryTimActedOn(t *testing.T) {
+	t.Parallel()
+	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := st.OpenBrief(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	drafts := []store.Draft{{Headline: "Fluid opens", Blurb: "One."}, {Headline: "Fluid on Arbitrum", Blurb: "Two."}}
+	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
+		b.Items = []store.Item{
+			{ID: "a", URL: "https://a.example/a", Title: "Fluid DEX v2 is live on Arbitrum", At: now, Kind: "post"},
+			{ID: "b", URL: "https://b.example/b", Title: "Instadapp brings its new exchange to Arbitrum", At: now.Add(time.Minute), Kind: "post"},
+		}
+		b.Stories = []store.Story{
+			{ID: "fresh", Items: []string{"b"}, Headline: "Instadapp brings its new exchange to Arbitrum", Default: store.DefaultPicked, Drafts: drafts},
+			{ID: "picked", Items: []string{"a"}, Headline: "Fluid DEX v2 is live on Arbitrum", Default: store.DefaultPicked, Drafts: drafts},
+		}
+		b.Order = []string{"fresh", "picked"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r := &Review{Store: st}
+	if err := r.Pick(b.ID, "picked", 1); err != nil {
+		t.Fatal(err)
+	}
+	model := func(_ context.Context, a stories.Ask) (string, error) {
+		switch {
+		case strings.Contains(a.Schema, `"groups"`):
+			return `{"groups":[[1,2]]}`, nil
+		case strings.Contains(a.Schema, `"same"`):
+			return `{"same":true}`, nil
+		case strings.Contains(a.Schema, `"picks"`):
+			return `{"picks":[{"story":1,"section":"defi","why":"it matters"}]}`, nil
+		case strings.Contains(a.Schema, `"drafts"`):
+			return `{"drafts":[]}`, nil
+		}
+		return `{"chain":"","repeats":0,"section":"defi","score":4,"update":false,"why":"It matters today."}`, nil
+	}
+	res, err := (&stories.Editor{Store: st, Model: model}).Run(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Joins) != 1 || res.Joins[0] != (stories.Joined{Story: "fresh", Into: "picked"}) {
+		t.Fatalf("joins %v, want the fresh story into the one Tim picked a draft of", res.Joins)
+	}
+	got, _ := st.Brief(b.ID)
+	if len(got.Stories) != 1 || got.Stories[0].Picked != 1 || !slices.Equal(got.Stories[0].Items, []string{"a", "b"}) {
+		t.Errorf("stories %+v", got.Stories)
+	}
+	if ok, err := r.Undo(b.ID); err != nil || !ok {
+		t.Fatalf("Undo of the pick: %v, %v", ok, err)
+	}
+	if got, _ := st.Brief(b.ID); got.Stories[0].Picked != 0 {
+		t.Errorf("after Undo the story shows draft %d, want the first", got.Stories[0].Picked)
 	}
 }

@@ -138,7 +138,9 @@ type Story struct {
 	Default string `json:"default,omitempty"`
 	State   string `json:"state,omitempty"`
 	// Drafts is every draft the model wrote of the story, round after
-	// round, only ever added to, see stories.Draft.
+	// round, only ever added to, see stories.Draft, but for a story
+	// nobody touched that took another in, whose drafts are written
+	// afresh from all its items, see stories.Join.
 	Drafts []Draft `json:"drafts,omitempty"`
 	// Round is the round of drafts the story shows, Picked the draft of
 	// Drafts that goes into the brief, and Mine says Tim's own wording,
@@ -166,6 +168,33 @@ type Story struct {
 	// Covered kinds below, so a repeat can be understood afterwards, as
 	// Tim asked on 12 December 2026. Empty for one marked before.
 	CoveredBy string `json:"covered_by,omitempty"`
+	// Elsewhere is a story the judge found is not news of Ethereum or
+	// its layer 2s, like one of a protocol on Solana: no editor reads it
+	// and it waits in Rejected, as Tim asked on 13 December 2026. See
+	// stories.Elsewhere for when the judge's answer takes a story out.
+	Elsewhere bool `json:"elsewhere,omitempty"`
+}
+
+// Touched says Tim acted on the story id of b, by what Tim's acts on
+// Today leave in the brief: a decision, a note, a wording of Tim's own, a
+// draft or a round picked, a redraft, a main item chosen, a place in a
+// list ordered by hand, or a story Tim added. Every act is also a line of
+// the decision log, see Log.Named, which says the same once the line is
+// written. A story nobody touched is the model's alone.
+func (b *Brief) Touched(id string) bool {
+	for _, ids := range b.Hand {
+		if slices.Contains(ids, id) {
+			return true
+		}
+	}
+	for i := range b.Stories {
+		s := &b.Stories[i]
+		if s.ID == id {
+			return s.State != "" || s.Own() || s.Note != "" || s.HandEdit != nil || s.EditOf != nil || s.Main != "" ||
+				s.Picked != 0 || s.Round != 0 || s.Mine
+		}
+	}
+	return false
 }
 
 // OwnPrefix starts the ID of a story Tim added himself on Today, see
@@ -265,6 +294,10 @@ type Brief struct {
 	// Voted is the pool the stories' votes were counted from, empty
 	// before the first vote, see stories.Pool.
 	Voted string `json:"voted,omitempty"`
+	// Joined is the pool the model was last asked of which stories
+	// tell the same news, empty before the first time, see stories.Pool
+	// and stories.JoinAsk.
+	Joined string `json:"joined,omitempty"`
 	// Post is the ID of the brief's broadcast in the newsletter service,
 	// and Step how far publishing got, one of the Step constants,
 	// written before each call so a retry never sends twice, with

@@ -2,8 +2,7 @@
 // ffmpeg, ffprobe, the frames decoder, llama-server and the programs of
 // the system. It knows a path, its arguments, a context and how to stop,
 // and nothing of episodes, plans or clips, so it sits under every area of
-// the engine, see
-// docs/decisions/2026-10-31-running-programs-and-what-outlives-a-job.md.
+// the engine, as the video app this one began as decided.
 package tool
 
 import (

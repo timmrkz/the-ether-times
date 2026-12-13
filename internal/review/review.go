@@ -9,6 +9,18 @@
 //
 // It also says how Today shows the brief, Today and Story, so the window
 // shows what Go sends and decides nothing of its own.
+//
+// The acts are adding and removing a story of the user's own, accept,
+// reject, move, place and note a story, pick a draft, word it by hand,
+// ask for a redraft and retitle the brief, each logged with what the
+// model proposed. Undo and Redo are read back from the log. Today shows
+// the brief with the briefs before and after it, Story a story with its
+// checks, Preview the email, and Days the calendar in the head of Today.
+// A story of the user's own, Add, has no items and its links are those
+// of its note, and it is taken back when it is left empty, Leave. The
+// rule of the order is stories.Order, which a vote applies too, only
+// adding at the end and taking out. See
+// docs/decisions/2026-12-13-a-story-of-your-own.md.
 package review
 
 import (
@@ -117,9 +129,17 @@ type proposed struct {
 	Votes       int    `json:"votes"`
 	Simulations int    `json:"simulations"`
 	Score       int    `json:"score,omitempty"`
+	// Elsewhere says the judge found the story is not about Ethereum,
+	// so an act that takes it in can later be counted against the judge.
+	Elsewhere bool `json:"elsewhere,omitempty"`
 	// Draft is the model's draft that was picked when Tim worded a story
 	// by hand, what his own wording took the place of.
 	Draft *store.Draft `json:"draft,omitempty"`
+}
+
+// proposalOf is what the app proposed of s in b.
+func proposalOf(b *store.Brief, s *store.Story) proposed {
+	return proposed{Default: s.Default, Votes: s.Votes, Simulations: simulations(b), Score: s.Score, Elsewhere: s.Elsewhere}
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -202,7 +222,7 @@ func (r *Review) act(brief, id string, act *string, change func(b *store.Brief, 
 		if err != nil {
 			return err
 		}
-		prop = proposed{Default: s.Default, Votes: s.Votes, Simulations: simulations(b), Score: s.Score}
+		prop = proposalOf(b, s)
 		note = s.Note
 		was, _ := json.Marshal(b)
 		hands := cloneHands(b.Hand)
@@ -534,7 +554,7 @@ func (r *Review) NoteDone(brief, id string) error {
 	if err != nil {
 		return err
 	}
-	return r.noteDone(brief, id, s.Note, proposed{Default: s.Default, Votes: s.Votes, Simulations: simulations(&b), Score: s.Score})
+	return r.noteDone(brief, id, s.Note, proposalOf(&b, s))
 }
 
 // noteDone logs note as the note on the story id, unless the log has it

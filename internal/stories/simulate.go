@@ -45,11 +45,11 @@ func Lenses(text string) []Lens {
 const PoolMost = 150
 
 // leftOut says a story is out of every simulation: judged below 2,
-// covered, or not judged yet. A story a recent brief ran is never
+// covered, not about Ethereum, or not judged yet. A story a recent brief ran is never
 // suggested again, as Tim chose on 12 December 2026: one with something
 // new waits in Undecided for him, see Vote.
 func leftOut(s store.Story) bool {
-	return s.Judged == "" || s.Score < 2 || s.Covered
+	return s.Judged == "" || s.Score < 2 || s.Covered || s.Elsewhere
 }
 
 // Pool is the stories of b the simulations pick from, the best judged
@@ -133,27 +133,40 @@ func SimulationAsk(order []store.Story, lens Lens, brief, decisions string, leas
 	user.WriteString("Today is " + today.Format("2 January 2006") + ".\n\nThe stories:\n\n")
 	for i, s := range order {
 		fmt.Fprintf(&user, "%d. %s [%s, %d]", i+1, cut(s.Headline, 160), s.Section, s.Score)
-		if len(s.Items) > 0 {
-			if it, ok := items[s.Items[0]]; ok {
-				line := ""
-				if it.Text != "" && oneLine(it.Text) != oneLine(s.Headline) {
-					line = oneLine(it.Text)
-				}
-				// A post that is little more than a link is read by the
-				// page it links to.
-				if pages := pagesOf(it); len(pages) > 0 {
-					line = strings.TrimSpace(line + " (links to: " + oneLine(pages[0].Title) + ")")
-				}
-				if line != "" {
-					user.WriteString(" " + cut(line, simulationLine))
-				}
-			}
+		if line := firstLine(s, items); line != "" {
+			user.WriteString(" " + line)
 		}
 		user.WriteString("\n")
 	}
 	t := temperature
 	return Ask{System: system.String(), User: user.String(), Schema: simulationSchema(len(order), most),
 		MaxTokens: 60 * (most + 2), Seed: seed, Temperature: &t}
+}
+
+// firstLine is what a list of stories reads of a story beside its
+// headline: the start of its first item, "" when that says no more than
+// the headline.
+func firstLine(s store.Story, items map[string]store.Item) string {
+	if len(s.Items) == 0 {
+		return ""
+	}
+	it, ok := items[s.Items[0]]
+	if !ok {
+		return ""
+	}
+	line := ""
+	if it.Text != "" && oneLine(it.Text) != oneLine(s.Headline) {
+		line = oneLine(it.Text)
+	}
+	// A post that is little more than a link is read by the page it
+	// links to.
+	if pages := pagesOf(it); len(pages) > 0 {
+		line = strings.TrimSpace(line + " (links to: " + oneLine(pages[0].Title) + ")")
+	}
+	if line == "" {
+		return ""
+	}
+	return cut(line, simulationLine)
 }
 
 // ParsePicks reads an editor's answer against the stories in the order
