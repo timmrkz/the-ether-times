@@ -15,6 +15,7 @@ import (
 	ikeys "ethertimes/internal/keys"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // keyring has the keys it was given.
@@ -108,7 +109,7 @@ func started(t *testing.T, e *exaStandIn, budget string) (*Finder, *store.Store,
 		if d.Looked == nil {
 			d.Looked = map[string]time.Time{}
 		}
-		for _, a := range f.likeAsk(have, nil, nil, nil, now, len(have)) {
+		for _, a := range f.likeAsk(have, nil, nil, nil, nil, now, len(have)) {
 			d.Looked[originKey(a.story)] = now
 		}
 		// The fixture's first story, one post with one link, was asked
@@ -604,7 +605,7 @@ func TestWhatExaFoundIsNeverCutByTheCapsOfARun(t *testing.T) {
 			probed[n] = now
 		}
 	}
-	keep, _ := f.readFound(context.Background(), found, probed, nil)
+	keep, _ := f.readFound(context.Background(), new(stories.Model), found, probed, &Result{}, nil)
 	paid := 0
 	for _, s := range keep {
 		if s.By == ByExa {

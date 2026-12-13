@@ -126,18 +126,18 @@ the model and its asking helpers, so 2's package and its refactoring
 are dropped: it buys a name, at the cost of a pull request. 5 is 1
 with one function where 1 has three: the app already makes that
 function for the Editor, so it hands the same one, and a test builds
-one model. 3 is kept because the design promised evidence on every
-suggestion, and a verdict nobody keeps is a model call paid again
-every run, but only what a person reads: the verdict, who wrote it and
-its sentence, never the page's text. 4 is dropped: it slows Collect,
-which the user waits on.
+one model. 3 is kept only in part. The design promised evidence on every
+suggestion, so who wrote the page goes into the suggestion's why. The
+verdicts themselves are not kept: a story is searched once, so a
+verdict is never asked for again, and a list of verdicts nobody reads
+is machinery, not a feature. 4 is dropped: it slows Collect, which the
+user waits on.
 
 ```
 cmd/ethertimes-app   Finder.Model = the model the Editor uses, or nil
 internal/discover    Find: opening -> Exa -> each page judged -> site judged -> suggested
-                     keeps each verdict on its search, Data.Asked
-internal/stories     OpeningAsk, OriginAsk, FitAsk, their schemas, parsers, fuzz targets
-internal/store       Search.Judged: link, verdict, by, sentence
+internal/stories     OpeningAsk, LikeAsk, OriginAsk, FitAsk, their schemas, parsers, fuzz targets
+internal/store       FindEnd.Unjudged: a run with no model there
 ```
 
 ## The decision
@@ -149,20 +149,28 @@ internal/store       Search.Judged: link, verdict, by, sentence
 - `stories.OriginAsk` reads one page Exa gave, its address, title, date
   and first 1,500 characters, beside the story's headline, and answers
   origin, retelling or unrelated, who wrote it and the sentence that
-  shows it. Of the pages judged origin, the earliest is the start. Only
-  an origin's site is suggested. A retelling's site is left out of that
+  shows it, which must be the page's own, so a page cannot talk the
+  model into a verdict. The pages are read earliest first, and the
+  first origin is the start, said with who wrote it. Only an origin's
+  site is suggested. A retelling's site is left out of that
   search's suggestions, never added to `sources.Retold` by itself: what
   the user leaves out stays the user's.
 - `stories.FitAsk` reads a site the run would suggest, its newest titles
-  from the reader that read it once, and answers the five tests, each
-  yes or no with the title that shows it. A site that fails first-hand
-  or about Ethereum is not suggested. Its why is put together from the
-  verdicts, never written freely by the model.
-- The wider search asks with an opening written the same way, for the
-  kind of page a source like the one it starts from publishes.
-- With no model, a run asks as it does today, and says so where the
-  run's end is said.
-- Each verdict is kept on its search. The page's text is not.
+  from the reader that read it once, and answers two of the five tests,
+  first-hand and about Ethereum, with the title that shows it, which
+  must be one of the site's. The other three the code knows: the reader
+  read it, so it is free and readable, it gave items, so it is alive,
+  and the app does not read it, so it is new. A site that fails is not
+  suggested. A source the run cannot read for want of a key is taken
+  unjudged, as before.
+- The wider search asks with an opening written by `stories.LikeAsk`
+  from the titles the source gave in the briefs, for a page another
+  maker like it would publish.
+- With no model, a run asks as it does today, and says "no model" on
+  the line under Find sources, `FindEnd.Unjudged`. A model that fails
+  is named once, and the run asks the rest without it, so a search Exa
+  was paid for still suggests.
+- No verdict is kept. The page's text is never kept.
 
 ## The comparison
 
@@ -175,11 +183,12 @@ each way.
 
 ## What follows
 
-- A run asks the model up to 1 + 10 + 1 times a search, at most 12
-  searches: about 144 questions, a few minutes on the user's Mac, timed
+- A run asks the model once for each search's opening, then reads its
+  pages earliest first until one is an origin, at most 10, and once
+  for each site it would suggest: at most about 150 questions, a few minutes on the user's Mac, timed
   there by the run's own steps, `Took`, since the cloud has no model.
 - Money stays the same: as many searches as before, the page texts in
   their price.
-- A prompt can be wrong in ways no test shows. The verdicts kept and
-  the comparison are where that is seen, and a prompt is one file to
-  change.
+- A prompt can be wrong in ways no test shows. The comparison, and the
+  share of suggestions the user adds, are where that is seen, and a
+  prompt is one file to change.

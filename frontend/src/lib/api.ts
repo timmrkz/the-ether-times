@@ -756,6 +756,7 @@ export interface SourceFindingEnd {
   spent?: number;
   // How many Exa searches it paid for. Absent when none.
   searched?: number;
+  unjudged?: boolean;
   // Stopped by hand. What it found is kept.
   stopped?: boolean;
   // Why Exa was not asked where the stories started, absent when it was

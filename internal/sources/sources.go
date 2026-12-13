@@ -130,4 +130,7 @@ type Origin struct {
 	Link  string
 	Title string
 	At    time.Time
+	// Text is the first letters of the page's text, plain, which the
+	// local model judges the page by, empty when the search gave none.
+	Text string
 }

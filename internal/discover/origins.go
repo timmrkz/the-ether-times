@@ -10,6 +10,7 @@ import (
 	"ethertimes/internal/collect"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // MaxOrigins is how many stories one run asks where they started, the
@@ -41,6 +42,9 @@ type asking struct {
 	// pages it takes, one for a story, its earliest.
 	why  string
 	many int
+	// opening is the question that writes what a story's search asks
+	// with, when the run has a model, see stories.OpeningAsk.
+	opening *stories.Ask
 }
 
 // search is a as Searches keeps it.
@@ -58,9 +62,9 @@ func originKey(story string) string { return store.LookedKey(story) }
 // Searches. So every collection brings stories to ask, not only a brief
 // sent, as the user asked on 12 December 2026, and Exa is asked only
 // where the links run out.
-func toAsk(stories []keptStory, looked map[string]time.Time, traced, paused map[string]bool, room int) []asking {
+func toAsk(ks []keptStory, looked map[string]time.Time, traced, paused map[string]bool, room int) []asking {
 	var out []asking
-	for _, k := range stories {
+	for _, k := range ks {
 		if len(out) >= room {
 			break
 		}
@@ -73,8 +77,9 @@ func toAsk(stories []keptStory, looked map[string]time.Time, traced, paused map[
 			continue
 		}
 		headline := headlineOf(st, k.first)
+		opening := stories.OpeningAsk(*st, k.items)
 		out = append(out, asking{story: st.ID, brief: k.brief, words: words, made: headline, way: store.SearchStory,
-			from: k.first.At.Add(-originBefore), to: k.first.At.Add(originAfter), out: k.out, why: startedAt(k.brief, headline, k.out)})
+			from: k.first.At.Add(-originBefore), to: k.first.At.Add(originAfter), out: k.out, why: startedAt(k.brief, headline, k.out), opening: &opening})
 	}
 	return out
 }
@@ -115,6 +120,7 @@ func startedAt(brief, headline string, out bool) string {
 }
 
 // origins asks each search of ask, through the kinds that can tell,
+// with what m writes for a story when there is a model, see opening,
 // outside the sites of leave, and gives what the pages it takes point
 // at: a source a kind knows from its link, or a site to ask, each
 // pointed at enough to suggest, and named with the search's key. A
@@ -122,7 +128,7 @@ func startedAt(brief, headline string, out bool) string {
 // res.searches with what it gave, failed or not. It stops at the first
 // search the month or a missing key refuses, and counts what it
 // searched and spent in res.
-func (f *Finder) origins(ctx context.Context, ask []asking, have []store.Source, leave []string, probed map[string]time.Time, res *Result, told func(Progress)) Found {
+func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, have []store.Source, leave []string, probed map[string]time.Time, res *Result, told func(Progress)) Found {
 	var out Found
 	if f.Keys == nil || f.Budgets == nil || len(ask) == 0 {
 		return out
@@ -137,7 +143,11 @@ func (f *Finder) origins(ctx context.Context, ask []asking, have []store.Source,
 		if told != nil {
 			told(Progress{Step: StepExa, Done: i, Total: len(ask)})
 		}
-		got, cost, err := f.Kinds.Origins(ctx, f.Keys, f.Budgets, a.words, a.from, a.to, leave)
+		words := f.opening(ctx, m, a, res)
+		if ctx.Err() != nil {
+			break
+		}
+		got, cost, err := f.Kinds.Origins(ctx, f.Keys, f.Budgets, words, a.from, a.to, leave)
 		res.Spent += cost
 		switch {
 		case errors.Is(err, collect.ErrNoOrigins):
@@ -161,10 +171,20 @@ func (f *Finder) origins(ctx context.Context, ask []asking, have []store.Source,
 		res.searches = append(res.searches, kept)
 		res.Searched++
 		probed[originKey(a.story)] = f.Store.Now()
+		why := a.why
+		if *m != nil && a.way == store.SearchStory {
+			// Only a page the model reads as written by whoever made the
+			// news is where the story started, the earliest of them.
+			var by string
+			got, by = f.started(ctx, m, a.made, got, res)
+			if by != "" {
+				why += ", by " + by
+			}
+		}
 		for _, page := range pages(got, a.many, func(o sources.Origin) string { return siteOf(o.Link) }) {
 			// Exa was paid for the page, so what it points at is asked
 			// at once, at the weight the pickiest kind needs.
-			start, ok := k.start(page.Link, a.why, ByExa, page.At, enough)
+			start, ok := k.start(page.Link, why, ByExa, page.At, enough)
 			switch {
 			case !ok:
 			case start.source != nil:

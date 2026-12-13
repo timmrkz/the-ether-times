@@ -61,6 +61,15 @@ describe("Find sources", () => {
     const partly = findView(idle(end({ suggested: 0, failed: ["GitHub"], why: "GitHub did not answer" })), now);
     expect(partly.status).toBe("None found at 14:02, GitHub failed");
     expect(partly.info).toBe("GitHub failed: GitHub did not answer. The next run asks again.");
+    // With no language model there the run searched by headlines and
+    // says so, and a model that failed is named in words that start a
+    // sentence behind the mark.
+    const unread = findView(idle(end({ suggested: 1, spent: 12000, searched: 1, unjudged: true })), now);
+    expect(unread.status).toBe("1 found from 1 search at 14:02, Exa $0.01, no model");
+    expect(unread.info).toMatch(/^No language model was there, so each story was searched by its headline/);
+    const lost = findView(idle(end({ suggested: 0, failed: ["the language model"], why: "llama-server is not running" })), now);
+    expect(lost.status).toBe("None found at 14:02, the language model failed");
+    expect(lost.info).toBe("The language model failed: llama-server is not running. The next run asks again.");
     expect(findView(idle(end({ suggested: 1, at: new Date(2026, 11, 9, 9, 0).toISOString() })), now).status).toBe("1 found on 9 Dec");
     const failed = findView(idle(end({ error: "Exa answered 401" })), now);
     expect(failed).toMatchObject({ button: "Find sources", press: "find", status: expect.stringMatching(/^Failed at /) });

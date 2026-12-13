@@ -102,23 +102,23 @@ const Read = 90 * 24 * time.Hour
 // gives its newest item, and whether it is worth suggesting: it gave an
 // item, or it cannot be read here, a kind without its key, which the
 // person adding it then gives.
-func (f *Finder) newest(ctx context.Context, src store.Source) (*store.Newest, bool) {
+func (f *Finder) newest(ctx context.Context, src store.Source) (*store.Newest, []string, bool) {
 	table := f.Reading
 	if table == nil {
 		table = collect.Readers(f.Client)
 	}
 	k := table[src.Kind]
 	if k.Reader == nil || k.Paid != "" {
-		return nil, k.Paid == ""
+		return nil, nil, k.Paid == ""
 	}
 	req := sources.Request{Source: src, Since: f.Store.Now().Add(-Read)}
 	if k.Key != "" {
 		if f.Keys == nil {
-			return nil, true
+			return nil, nil, true
 		}
 		key, err := f.Keys.Get(k.Key)
 		if err != nil {
-			return nil, true
+			return nil, nil, true
 		}
 		req.Key = key
 	}
@@ -126,17 +126,20 @@ func (f *Finder) newest(ctx context.Context, src store.Source) (*store.Newest, b
 	defer cancel()
 	res, err := read(rctx, k.Reader, req)
 	if err != nil || len(res.Items) == 0 {
-		return nil, false
+		return nil, nil, false
 	}
-	last := res.Items[0]
-	for _, it := range res.Items[1:] {
-		if it.At.After(last.At) {
-			last = it
+	items := slices.Clone(res.Items)
+	slices.SortStableFunc(items, func(a, b store.Item) int { return b.At.Compare(a.At) })
+	var titles []string
+	for _, it := range items {
+		if t := strings.TrimSpace(it.Title); t != "" {
+			titles = append(titles, t)
 		}
 	}
+	last := items[0]
 	// Only its title, never a post's text, which is a person's words
 	// kept as long as the source.
-	return &store.Newest{Title: last.Title, At: last.At, URL: last.URL}, true
+	return &store.Newest{Title: last.Title, At: last.At, URL: last.URL}, titles, true
 }
 
 // read asks a reader behind a recover, so a reader's fault leaves its

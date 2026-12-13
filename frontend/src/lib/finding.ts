@@ -60,10 +60,16 @@ export function findView(f: SourceFinding | null, now: Date = new Date()): FindV
   // A way in that failed is said too, with its reason behind the info
   // mark, and is asked again by the next run.
   const failed = last.failed?.length ? `, ${last.failed.join(" and ")} failed` : "";
-  const cost = (last.spent ? `, Exa ${dollars(last.spent)}` : last.unasked ? ", Exa not asked" : "") + failed;
+  // A run with no language model there searched as Find sources did
+  // before the model judged what Exa gives, and says so, see
+  // docs/decisions/2026-12-13-the-model-in-find-sources.md.
+  const unjudged = last.unjudged ? ", no model" : "";
+  const cost = (last.spent ? `, Exa ${dollars(last.spent)}` : last.unasked ? ", Exa not asked" : "") + unjudged + failed;
+  const fails = last.failed?.join(" and ") ?? "";
   const why =
     (last.unasked === "no key" ? "Exa was not asked: no Exa key is saved in Settings. " : last.unasked === "spent" ? "Exa was not asked: this month's Exa budget is spent. " : "") +
-    (failed ? `${last.failed!.join(" and ")} failed: ${last.why || "no reason given"}. The next run asks again. ` : "");
+    (unjudged ? "No language model was there, so each story was searched by its headline and the earliest page was taken unread. Settings fetches the model. " : "") +
+    (failed ? `${fails.charAt(0).toUpperCase()}${fails.slice(1)} failed: ${last.why || "no reason given"}. The next run asks again. ` : "");
   if (last.error) return { button: "Find sources", press: "find", busy: false, fraction: -1, status: `Failed ${when}`, info: `${last.error}.` };
   // How many searches the money bought is said with what was found, so
   // a run that cost something and found nothing says what it paid for,

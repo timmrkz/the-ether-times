@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // MaxLike is how many sites one search for sites like a source suggests
@@ -20,7 +21,7 @@ const MaxLike = 3
 // source asked is noted like a story, and takes its turn again once
 // store.ProbationBriefs briefs went out since, see again. Each asks for
 // the pages of the last Pushed, so what it finds is still being written.
-func (f *Finder) likeAsk(have []store.Source, looked map[string]time.Time, sent []time.Time, paused map[string]bool, now time.Time, room int) []asking {
+func (f *Finder) likeAsk(have []store.Source, titles map[int64][]string, looked map[string]time.Time, sent []time.Time, paused map[string]bool, now time.Time, room int) []asking {
 	var out []asking
 	for _, s := range have {
 		if len(out) >= room {
@@ -40,8 +41,17 @@ func (f *Finder) likeAsk(have []store.Source, looked map[string]time.Time, sent 
 			continue
 		}
 		title := f.Kinds.Title(s)
-		out = append(out, asking{story: key, words: "Ethereum sources that publish first-hand news, like " + page, made: title, way: store.SearchLike,
-			from: now.Add(-Pushed), to: now, why: likeWhy(title), many: MaxLike})
+		a := asking{story: key, words: "Ethereum sources that publish first-hand news, like " + page, made: title, way: store.SearchLike,
+			from: now.Add(-Pushed), to: now, why: likeWhy(title), many: MaxLike}
+		// With a model, it asks with the opening of a page another maker
+		// like the source would publish, written from what the source
+		// published, since a search that describes a source finds lists
+		// of sources.
+		if t := titles[s.ID]; len(t) > 0 {
+			opening := stories.LikeAsk(title, t)
+			a.opening = &opening
+		}
+		out = append(out, a)
 	}
 	return out
 }
@@ -104,3 +114,29 @@ func pages[T any](got []T, many int, site func(T) string) []T {
 	}
 	return out
 }
+
+// titlesOf is the titles of the items each source gave in briefs, the
+// newest first, at most a site's question's worth each, for the wider
+// search, see stories.LikeAsk.
+func titlesOf(briefs []store.Brief) map[int64][]string {
+	var items []store.Item
+	for _, b := range briefs {
+		for _, it := range b.Items {
+			if strings.TrimSpace(it.Title) != "" {
+				items = append(items, it)
+			}
+		}
+	}
+	slices.SortStableFunc(items, func(a, b store.Item) int { return b.At.Compare(a.At) })
+	out := map[int64][]string{}
+	for _, it := range items {
+		if t := out[it.Source]; len(t) < likeTitles && !slices.Contains(t, it.Title) {
+			out[it.Source] = append(t, it.Title)
+		}
+	}
+	return out
+}
+
+// likeTitles is how many titles of a source the wider search's opening
+// is written from.
+const likeTitles = 20
