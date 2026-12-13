@@ -16,6 +16,7 @@ export type Act =
   | "newest"
   | "search"
   | "preview"
+  | "add"
   | "done"
   | "takeIn"
   | "reject"
@@ -52,6 +53,7 @@ export const SHORTCUTS: Shortcut[] = [
   { act: "newest", area: "News list", name: "Today", does: "Today's brief, the newest, as Today in the sidebar", key: "t" },
   { act: "search", area: "News list", name: "Search", does: "Puts the keyboard in the search over the list", key: "/", also: ["⌘ F"] },
   { act: "preview", area: "News list", name: "Preview the email", does: "The brief as it goes out, and back to the list", key: "p" },
+  { act: "add", area: "News list", name: "New story", does: "A story of your own, in the list shown", key: "c", also: ["⌘ N"] },
   { act: "done", area: "Details page", name: "Done", does: "Into the brief by your hand, or Done taken back", key: "space" },
   { act: "takeIn", area: "Details page", name: "Into the brief", does: "Takes the story in, not done yet", key: "a" },
   { act: "reject", area: "Details page", name: "Reject", does: "To the top of Rejected", key: "x" },

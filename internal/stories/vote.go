@@ -213,9 +213,16 @@ func Agree(briefs []store.Brief) Agreement {
 			continue
 		}
 		a.Briefs++
+		// A story of Tim's own was never the votes' to pick, so it is not
+		// counted as one they missed.
 		published := map[string]bool{}
 		for _, id := range b.Order {
 			published[id] = true
+		}
+		for _, s := range b.Stories {
+			if s.Own() {
+				delete(published, s.ID)
+			}
 		}
 		for _, s := range b.Stories {
 			def := s.Default == store.DefaultPicked

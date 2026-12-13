@@ -219,6 +219,11 @@ func (s *EtherTimes) Reject(id string) (review.Today, error) {
 	return s.acted(s.review.Reject(s.shown(), id))
 }
 
+// RemoveStory takes a story of Tim's own away, see review.Remove.
+func (s *EtherTimes) RemoveStory(id string) (review.Today, error) {
+	return s.acted(s.review.Remove(s.shown(), id))
+}
+
 // Undecide puts a story in Undecided, as a drag onto its tab does.
 func (s *EtherTimes) Undecide(id string) (review.Today, error) {
 	return s.acted(s.review.Undecide(s.shown(), id))
@@ -243,6 +248,28 @@ func (s *EtherTimes) Move(id string, by int) (review.Today, error) {
 // drag let go of it.
 func (s *EtherTimes) Place(id, before string) (review.Today, error) {
 	return s.acted(s.review.Place(s.shown(), id, before))
+}
+
+// AddStory adds a story of Tim's own under group, Brief or Undecided,
+// and gives its ID, for the window to open it, see review.Add.
+func (s *EtherTimes) AddStory(group string) (string, error) {
+	id, err := s.review.Add(s.shown(), group)
+	if _, err := s.acted(err); err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+// LeaveStory is said when the pane of a story closes or gives its place
+// to another: a story of Tim's own left as it came is taken back, see
+// review.Leave, and the window is told Today only then.
+func (s *EtherTimes) LeaveStory(id string) error {
+	gone, err := s.review.Leave(s.shown(), id)
+	if err != nil || !gone {
+		return err
+	}
+	_, err = s.acted(nil)
+	return err
 }
 
 // Note keeps the note on a story as it is typed or dictated.

@@ -337,8 +337,8 @@ func TestANoteIsLoggedOnceItIsDone(t *testing.T) {
 	}
 }
 
-// Acts, undos and the votes from several goroutines at once lose nothing
-// and break no line of the log.
+// Acts, undos, stories of Tim's own added and left, and the votes from
+// several goroutines at once lose nothing and break no line of the log.
 func TestActsFromSeveralGoroutines(t *testing.T) {
 	t.Parallel()
 	var ss []store.Story
@@ -362,6 +362,10 @@ func TestActsFromSeveralGoroutines(t *testing.T) {
 				case 8:
 					_, _ = r.Story(brief, id)
 					_, _ = r.Preview(brief)
+					// New story pressed and left, as the pane does.
+					if own, err := r.Add(brief, GroupBrief); err == nil {
+						_, _ = r.Leave(brief, own)
+					}
 				case 0:
 					_ = r.Reject(brief, id)
 				case 1:
@@ -388,6 +392,17 @@ func TestActsFromSeveralGoroutines(t *testing.T) {
 	}
 	if _, err := r.Store.Decisions().All(); err != nil {
 		t.Error(err)
+	}
+	// Each one added was left empty, so it went, unless another act
+	// named it first: none other does, so none is listed.
+	td, err := r.Today(brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range slices.Concat(td.InBrief, td.Undecided, td.LeftOut) {
+		if row.Own {
+			t.Errorf("a story of Tim's own left empty is still listed: %+v", row)
+		}
 	}
 }
 
