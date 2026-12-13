@@ -1,7 +1,7 @@
 <script lang="ts">
   import { saysKey } from "../lib/keymap.svelte";
   import { onMount, untrack } from "svelte";
-  import { api, errorText } from "../lib/api";
+  import { api, errorText, type StoryRow } from "../lib/api";
   import { findingWords, paneChecks } from "../lib/brief";
   import { today } from "../lib/today.svelte";
   import { rowOf, sourceNames } from "../lib/today";
@@ -37,7 +37,12 @@
   // not be saved there.
   const id = untrack(() => given);
 
-  const row = $derived(rowOf(today.now, id));
+  // The row keeps what it last said once the story has left the list, a
+  // story of Tim's own removed, while the pane stands until the next story
+  // has come, see today.shown, so its head and its note do not change
+  // for the moment it gives way.
+  let kept: StoryRow | undefined;
+  const row = $derived.by(() => (kept = rowOf(today.now, id) ?? kept));
   const story = $derived(today.story?.id === id ? today.story : null);
   const inBrief = $derived(row?.group === "brief");
   const cards = $derived(story?.cards ?? []);

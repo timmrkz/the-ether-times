@@ -72,7 +72,13 @@ function expect(ok, what) {
 }
 
 try {
-  await page.addInitScript(() => localStorage.setItem("sidebar", "closed"));
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem("sidebar", "closed");
+    } catch {
+      // The email's frame has no storage.
+    }
+  });
   await page.goto(url);
   await page.evaluate(() => window.__listening);
 
@@ -159,46 +165,78 @@ try {
   expect(heads[0] === heads[1], `the head of the list ends at ${heads[0]} px and the story's at ${heads[1]} px`);
 
   say("J and K change the pane from one story whole to the next in one frame, never its title alone with nothing under it");
-  // Every frame from the key on, what the pane draws: its cards, its
-  // line of sources and a headline of its own, which only a story drawn
-  // from its row alone shows among drafted stories. Tim saw that title
-  // flash for a frame, 13 December 2026.
-  const frames = async (key, headline) => {
-    await page.evaluate(() => {
-      const read = () => {
-        const p = document.querySelector(".pane");
-        return {
-          cards: p?.querySelectorAll(".card").length ?? 0,
-          sources: !!p?.querySelector(".sources"),
-          title: p?.querySelector("h2.headline")?.textContent ?? null,
-          headline: p?.querySelector(".card.on .headline")?.textContent ?? null,
-        };
+  // Every frame from a key on, what the pane draws: its cards, its line
+  // of sources, a headline of its own, which only a story drawn from its
+  // row alone shows among drafted stories, the buttons in its head, and
+  // whether it shows the preview. Tim saw that title flash for a frame,
+  // 13 December 2026.
+  await page.evaluate(() => {
+    window.__pane = () => {
+      const p = document.querySelector(".pane");
+      return {
+        preview: p?.getAttribute("aria-label") === "Preview",
+        cards: p?.querySelectorAll(".card").length ?? 0,
+        sources: !!p?.querySelector(".sources"),
+        title: p?.querySelector("h2.headline")?.textContent ?? null,
+        headline: p?.querySelector(".card.on .headline")?.textContent ?? null,
+        buttons: p ? [...p.querySelectorAll(".head button:not(.close)")].map((b) => b.textContent.trim()).join() : null,
       };
-      window.__frames = [read()];
+    };
+  });
+  const watch = () =>
+    page.evaluate(() => {
+      window.__frames = [window.__pane()];
       const tick = () => {
-        window.__frames.push(read());
+        window.__frames.push(window.__pane());
         window.__framing = requestAnimationFrame(tick);
       };
       window.__framing = requestAnimationFrame(tick);
     });
-    await page.keyboard.press(key);
-    await until((h) => window.__frames.at(-1).headline === h, headline);
+  const watched = async () => {
     await settled();
     return page.evaluate(() => (cancelAnimationFrame(window.__framing), window.__frames));
   };
-  const cardOn = () => page.evaluate(() => document.querySelector(".pane .card.on .headline")?.textContent);
-  const firstCard = await cardOn();
+  // The story asked for is held on its way for a few frames of the page,
+  // as long as a read may take on a busy Mac, and then let go.
+  const held = async (act) => {
+    await page.evaluate(() => window.__hold("Story"));
+    await act();
+    await until(() => window.__calls.at(-1)?.name === "Story");
+    await until((n) => window.__frames.length >= n, (await page.evaluate(() => window.__frames.length)) + 5);
+    await page.evaluate(() => window.__release("Story"));
+  };
+  const cardOn = (not) =>
+    until((not) => {
+      const h = document.querySelector(".pane .card.on .headline")?.textContent;
+      return h && h !== not ? h : null;
+    }, not).then((h) => h.jsonValue());
+  const firstCard = await cardOn(null);
   await page.keyboard.press("j");
   await openIs(first[1]);
-  const secondCard = await cardOn();
+  const secondCard = await cardOn(firstCard);
   await press("k");
+  await cardOn(secondCard);
   for (const [key, headline] of [["j", secondCard], ["k", firstCard]]) {
-    const seen = await frames(key, headline);
+    await watch();
+    await held(() => page.keyboard.press(key));
+    await until((h) => window.__frames.at(-1).headline === h, headline);
+    const seen = await watched();
     const torn = seen.filter((f) => f.cards === 0 || !f.sources || f.title !== null);
     expect(torn.length === 0, `after ${key.toUpperCase()} the pane drew ${JSON.stringify(torn[0])} in ${torn.length} of ${seen.length} frames`);
     const went = [...new Set(seen.map((f) => f.headline))];
     expect(went.length === 2, `after ${key.toUpperCase()} the pane showed ${JSON.stringify(went)}`);
   }
+
+  say("J from the preview gives way to the next story whole, never to the story shown before the preview");
+  await press("p");
+  await until(() => window.__pane().preview);
+  await watch();
+  await held(() => page.keyboard.press("j"));
+  await until((h) => !window.__frames.at(-1).preview && window.__frames.at(-1).headline === h, secondCard);
+  const fromPreview = (await watched()).filter((f) => !f.preview && f.headline !== secondCard);
+  expect(fromPreview.length === 0, `after J from the preview the pane drew ${JSON.stringify(fromPreview[0])} in ${fromPreview.length} frames`);
+  await press("k");
+  await openIs(first[0]);
 
   say("A headline too long for the list stays on one line and fades at its end, so every row is one height, and no row has a grip");
   // A copy of the first row with a headline longer than any list is
@@ -698,8 +736,15 @@ try {
     "the pane of a story of your own does not read Remove, Draft, Done",
   );
   const rejected = await page.evaluate(() => document.querySelector('.today .tabs [data-tab="left out"] .count')?.textContent);
-  await press("x");
+  // The pane keeps its head as it gives way to the next story, every
+  // frame of it.
+  await watch();
+  await held(() => page.keyboard.press("x"));
   await countIs("undecided", undecided);
+  const xs = await watched();
+  const headless = xs.filter((f) => f.buttons === "");
+  expect(headless.length === 0, `as X removed the story of your own the pane drew ${JSON.stringify(headless[0])} in ${headless.length} frames`);
+  expect(xs.at(-1).buttons === "Reject,Draft,Done", `after X the pane shows ${JSON.stringify(xs.at(-1))}, not the story that took its place`);
   expect(
     (await page.evaluate(() => document.querySelector('.today .tabs [data-tab="left out"] .count')?.textContent)) === rejected,
     "the story of your own went to Rejected",
@@ -721,6 +766,16 @@ try {
   await page.keyboard.press("Escape");
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
   await press("Escape");
+  await countIs("undecided", undecided + 1);
+  // One chosen and left before it came, its pane never shown, goes too.
+  await page.evaluate(() => window.__hold("Story"));
+  await page.keyboard.press("c");
+  await countIs("undecided", undecided + 2);
+  await until(() => window.__calls.at(-1)?.name === "Story");
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => window.__release("Story"));
+  await settled();
+  // Taken back, Undecided counts one fewer once Today is told so.
   await countIs("undecided", undecided + 1);
   await page.locator(".today .row", { hasText: wallet }).click();
   await openIs(wallet);
