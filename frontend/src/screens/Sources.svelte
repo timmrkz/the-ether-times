@@ -351,7 +351,7 @@
                         aria-expanded={mapped === r.id}
                         title={cannotRead(r.places).length > 0
                           ? "Some places of this site could not be read. A click opens its places"
-                          : "The places of this site the collections walk, and what no reader reads yet"}
+                          : "The places of this site the collections visit, and what the app cannot read yet"}
                         onclick={() => (mapped = mapped === r.id ? null : r.id)}>Places</button
                       >
                     {/if}
@@ -398,7 +398,7 @@
                     <td colspan={columns.length + 1}>
                       <p>{placesSaid(r.places)}</p>
                       {#if r.places.failed.length > 0}
-                        <p class="head">Could not read on the last visit</p>
+                        <p class="head">Could not be read on the last visit</p>
                         <ul>
                           {#each r.places.failed as f (f.name)}
                             <li><span class="selectable">{f.name}</span> <span class="muted selectable">{f.why}</span></li>
@@ -406,7 +406,7 @@
                         </ul>
                       {/if}
                       {#if r.places.unread.length > 0}
-                        <p class="head">On the site, but no reader reads it yet</p>
+                        <p class="head">On the site, but the app cannot read these yet</p>
                         <ul>
                           {#each r.places.unread as u (u)}
                             <li class="selectable">{u}</li>

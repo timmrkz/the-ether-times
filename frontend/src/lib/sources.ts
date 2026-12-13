@@ -221,13 +221,13 @@ export function sorted(rows: SourceRow[], s: Sort): SourceRow[] {
   });
 }
 
-// How a site's map is said under its row: how many places it holds and
-// how many the walks visited, before the first walk that it is not
-// mapped yet.
+// How a site's map is said under its row: how many places it holds, that
+// each collection visits only a few of them, and how many it visited so
+// far, before the first walk that it is not mapped yet.
 export function placesSaid(p: SourcePlaces): string {
   if (p.count === 0) return "Not mapped yet. The next collection reads the site's index";
   const places = p.count === 1 ? "1 place" : `${p.count.toLocaleString("en-GB")} places`;
-  return `${places} on the map, ${p.seen.toLocaleString("en-GB")} visited so far`;
+  return `${places} on the site. Each collection visits a few of them, ${p.seen.toLocaleString("en-GB")} so far`;
 }
 
 // What a site's walk could not read on its last visits: the places that
