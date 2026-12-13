@@ -1,0 +1,87 @@
+package store
+
+import (
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"path/filepath"
+	"strconv"
+
+	"github.com/spf13/afero"
+)
+
+// MapsDir is the folder of the maps of the sites the app reads numbers
+// from, one file a source, maps/<source id>.json.
+const MapsDir = "maps"
+
+// Map is the places of a site, what one source of a kind that walks
+// knows of it: every chart and list it can visit, when it was last
+// visited, and what the reader could not read. See the decision record
+// 2026-12-12-stories-told-by-numbers.md. Briefs counts the briefs that
+// went out, so every wait is counted in briefs, never in days.
+type Map struct {
+	// Mapped is the briefs that had gone out when the site's index was
+	// last read, -1 before the first time.
+	Mapped int     `json:"mapped"`
+	Places []Place `json:"places"`
+	// Unread are the parts of the site its index names that no kind of
+	// place reads, for the user to see.
+	Unread []string `json:"unread,omitempty"`
+	// Unmapped is why the site's index could not be read the last time
+	// it was asked, empty when it could. The map is then the one before.
+	Unmapped string `json:"unmapped,omitempty"`
+}
+
+// Place is one chart or list of a site. Kind is the kind of place, which
+// says how it is read, Subject what it is about, a protocol's slug, and
+// Name how a finding names it.
+type Place struct {
+	Kind    string `json:"kind"`
+	Subject string `json:"subject,omitempty"`
+	Name    string `json:"name"`
+	// Seen is the briefs that had gone out when it was last visited,
+	// and Visited says it was visited at all.
+	Seen    int  `json:"seen,omitempty"`
+	Visited bool `json:"visited,omitempty"`
+	// Failed is why its last visit could not read it, empty when it
+	// could.
+	Failed string `json:"failed,omitempty"`
+}
+
+// Key is the place's one name on its map.
+func (p Place) Key() string { return p.Kind + "/" + p.Subject }
+
+func (s *Store) mapPath(source int64) string {
+	return filepath.Join(s.dir, MapsDir, strconv.FormatInt(source, 10)+".json")
+}
+
+// Map reads the map of the source, an empty one, Mapped -1, when it has
+// none yet or one that cannot be read.
+func (s *Store) Map(source int64) (Map, error) {
+	s.maps.Lock()
+	defer s.maps.Unlock()
+	raw, err := afero.ReadFile(s.files, s.mapPath(source))
+	if errors.Is(err, fs.ErrNotExist) {
+		return Map{Mapped: -1}, nil
+	}
+	if err != nil {
+		return Map{}, err
+	}
+	// A map that cannot be read is no map: the walk reads the site's
+	// index again and starts over, rather than fail the source for good.
+	var m Map
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return Map{Mapped: -1}, nil
+	}
+	return m, nil
+}
+
+// WriteMap writes the map of the source whole.
+func (s *Store) WriteMap(source int64, m Map) error {
+	s.maps.Lock()
+	defer s.maps.Unlock()
+	if err := s.files.MkdirAll(filepath.Join(s.dir, MapsDir), 0o700); err != nil {
+		return err
+	}
+	return write(s.files, s.mapPath(source), m)
+}

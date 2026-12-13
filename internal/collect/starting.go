@@ -1,6 +1,8 @@
 package collect
 
 import (
+	"maps"
+	"slices"
 	"time"
 
 	"ethertimes/internal/store"
@@ -25,17 +27,37 @@ var Starting = []store.Source{
 }
 
 // AddStarting adds the starting sources once, as at, before anything
-// else Tim has. One he removed later does not come back.
-func AddStarting(st *store.Store, at time.Time) error {
+// else Tim has, and the starting sources of each kind, Kind.Starting,
+// whenever the app has none of them in any state, so a folder made before
+// a kind came reads them too, and one Tim removed stays removed. It
+// removes a source whose kind's reader no longer knows its address,
+// Kind.Knows, which an older build added.
+func AddStarting(st *store.Store, kinds Kinds, at time.Time) error {
 	return st.Update(func(d *store.Data) error {
-		if d.Started {
-			return nil
+		if !d.Started {
+			d.Started = true
+			addEach(d, Starting, at)
 		}
-		d.Started = true
-		for _, src := range Starting {
-			src.ID, src.State, src.Added = d.NewID(), store.Active, at
-			d.Sources = append(d.Sources, &src)
+		for _, k := range slices.Sorted(maps.Keys(kinds)) {
+			addEach(d, kinds[k].Starting, at)
+		}
+		for _, s := range d.Sources {
+			if k, ok := kinds[s.Kind]; ok && k.Knows != nil && s.State != store.Removed && !k.Knows(s.Address) {
+				s.Was, s.State = s.State, store.Removed
+			}
 		}
 		return nil
 	})
+}
+
+// addEach adds each of srcs as an active source, as at, but for one the app
+// has already, of any state.
+func addEach(d *store.Data, srcs []store.Source, at time.Time) {
+	for _, src := range srcs {
+		if slices.ContainsFunc(d.Sources, func(s *store.Source) bool { return s.Kind == src.Kind && s.Address == src.Address }) {
+			continue
+		}
+		src.ID, src.State, src.Added = d.NewID(), store.Active, at
+		d.Sources = append(d.Sources, &src)
+	}
 }

@@ -164,6 +164,8 @@ type Store struct {
 	index  map[string]*briefIndex
 	// log is the decision log, see decisions.go.
 	log *Log
+	// maps keeps one site's map read or written at a time, see Map.
+	maps sync.Mutex
 }
 
 // Open reads the app's folder dir on files, or starts a new one there.

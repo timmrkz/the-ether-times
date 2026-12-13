@@ -2,7 +2,7 @@
 // through, and what the kinds share: one call to a source, Fetch, that
 // costs nothing when nothing changed, the budget of a paid API, text
 // made plain, and Follower, which reads what a link leads to. Each kind is a package of its
-// own under it, feed, forum, github, x, farcaster and exa, see the
+// own under it, feed, forum, github, x, farcaster, exa and data, see the
 // decision record 2026-12-09-sources-read-through-one-interface.md.
 //
 // A reader writes nothing. It takes a source as it stands and gives what
@@ -39,6 +39,20 @@ type Request struct {
 	// Budget is the month's money of a paid API, nil for a kind that
 	// costs nothing.
 	Budget Budget
+	// Map is the source's map of places, for a kind that walks a site,
+	// nil for every other, see store.Map. Briefs is how many briefs went
+	// out before this collection, what its waits are counted in.
+	Map    *store.Map
+	Briefs int
+	// Ran is, for a kind that walks a site, how each kind of place of the
+	// source fared in the last briefs that went out, by the kind's name:
+	// how many findings of it were offered, and how many ran. The walk
+	// draws more often from the kinds whose findings Tim kept.
+	Ran map[string]store.PlaceCount
+	// Seen says the collection has an item already, by its ID, for a
+	// kind that walks a site: what the walk brings when nothing stands
+	// out is then a number not brought before. Nil for every other kind.
+	Seen func(id string) bool
 }
 
 // Budget is the month's money of a paid API, in millionths of a dollar.
@@ -73,6 +87,25 @@ type Result struct {
 	// Unchanged says the source answered that nothing changed since the
 	// cursor, a 304, which costs nothing.
 	Unchanged bool
+	// Map is the source's map as the read left it, its places visited
+	// marked, the ones that failed too, for the collection to keep, also
+	// when the read failed. Nil for a kind that walks no site.
+	Map *store.Map
+	// Walk is the places the read visited, in the order it visited them,
+	// and what each gave, for the log to say why a walk found what it
+	// found. Nil for a kind that walks no site.
+	Walk []Visit
+}
+
+// Visit is one place a walk visited: its key and name, how many findings
+// it gave, and why it gave none when it could not be read or the site
+// said it is not there.
+type Visit struct {
+	Place    string
+	Name     string
+	Findings int
+	Failed   string
+	Gone     bool
 }
 
 // Follower reads what a link leads to, for the links on a site its kind

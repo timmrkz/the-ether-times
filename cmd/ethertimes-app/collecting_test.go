@@ -492,3 +492,33 @@ func apiStages(t *testing.T) []string {
 	}
 	return out
 }
+
+// A dashboard's walk puts in the log what each source gave and had seen
+// before, and every place it visited with what it gave or why it gave
+// nothing, so a collection with no new data story says where it looked.
+// It uses the app's one log, so this test runs alone.
+func TestTheLogSaysWhereAWalkLooked(t *testing.T) {
+	_, read := testLog(t)
+	logRead(collect.Outcome{Source: 7, Kind: istore.KindData, Address: "https://ethbeat.org", Given: 2, Seen: 2,
+		Walk: []sources.Visit{
+			{Place: "project-tvs/starknet", Name: "Starknet", Findings: 2},
+			{Place: "project-tvs/zora", Name: "Zora", Failed: "502 Bad Gateway"},
+			{Place: "project-activity/doma", Name: "Doma", Gone: true},
+		}})
+	got := map[string]map[string]any{}
+	for _, l := range read() {
+		got[l["msg"].(string)] = l
+	}
+	if l := got["a source was read"]; l == nil || l["given"] != 2.0 || l["seen_before"] != 2.0 || l["found"] != 0.0 {
+		t.Errorf("the source read says %v", l)
+	}
+	if l := got["a place of a dashboard was visited"]; l == nil || l["place"] != "project-tvs/starknet" || l["name"] != "Starknet" || l["findings"] != 2.0 || l["source"] != 7.0 {
+		t.Errorf("the place visited says %v", l)
+	}
+	if l := got["a place of a dashboard could not be read"]; l == nil || l["why"] != "502 Bad Gateway" {
+		t.Errorf("the place that failed says %v", l)
+	}
+	if l := got["a place of a dashboard is not there any more"]; l == nil || l["place"] != "project-activity/doma" {
+		t.Errorf("the place gone says %v", l)
+	}
+}

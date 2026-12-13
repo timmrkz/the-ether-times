@@ -39,7 +39,7 @@
   import { asleep, findKey, keysElsewhere } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { newsShows } from "../lib/removed";
-  import { actSaid, columnsOf, counts, dollars, keptSort, lastCollected, lifeAct, agoSaid, foundSaid, nextSort, shown, sortOn, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
+  import { actSaid, cannotRead, columnsOf, placesSaid, counts, dollars, keptSort, lastCollected, lifeAct, agoSaid, foundSaid, nextSort, shown, sortOn, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
   import { sourcesShow } from "../lib/sources.svelte";
   import Tabs from "../components/Tabs.svelte";
   import { toasts } from "../lib/toast.svelte";
@@ -203,6 +203,12 @@
     });
   }
 
+  // The site whose map is open under its row, one at a time: its places,
+  // what its walk could not read, which the row's Places offers on its
+  // own while there is any, so Tim sees what the readers miss, and the
+  // parts of the site no reader reads.
+  let mapped = $state<number | null>(null);
+
   // The source whose note is open under its row, one at a time. The note
   // is kept as it is typed and logged once the field is left, through
   // the source of its own row, and the row keeps the words it was given.
@@ -343,6 +349,15 @@
                         onclick={() => toggleReplies(r)}>Replies</button
                       >
                     {/if}
+                    {#if r.places}
+                      <button
+                        class="replies"
+                        class:on={mapped === r.id}
+                        class:shown={mapped === r.id || cannotRead(r.places).length > 0}
+                        aria-expanded={mapped === r.id}
+                        onclick={() => (mapped = mapped === r.id ? null : r.id)}>Places</button
+                      >
+                    {/if}
                     <button
                       class="replies"
                       class:on={noted === r.id}
@@ -374,6 +389,29 @@
                     </div>
                   </td>
                 </tr>
+                {#if mapped === r.id && r.places}
+                  <tr class="noted mapped">
+                    <td colspan={columns.length + 1}>
+                      <p>{placesSaid(r.places)}</p>
+                      {#if r.places.failed.length > 0}
+                        <p class="head">Could not be read on the last visit</p>
+                        <ul>
+                          {#each r.places.failed as f (f.name)}
+                            <li><span class="selectable">{f.name}</span> <span class="muted selectable">{f.why}</span></li>
+                          {/each}
+                        </ul>
+                      {/if}
+                      {#if r.places.unread.length > 0}
+                        <p class="head">On the site, but the app cannot read these yet</p>
+                        <ul>
+                          {#each r.places.unread as u (u)}
+                            <li class="selectable">{u}</li>
+                          {/each}
+                        </ul>
+                      {/if}
+                    </td>
+                  </tr>
+                {/if}
                 {#if noted === r.id}
                   <tr class="noted" data-private>
                     <td colspan={columns.length + 1}>
@@ -677,6 +715,19 @@
     padding: 0 16px 12px;
     white-space: normal;
     box-shadow: none;
+  }
+
+  /* A site's map under its row: plain lines of the row's text, a head
+     for each list, the lists without marks. */
+  .mapped p,
+  .mapped ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .mapped .head {
+    margin-top: var(--gap);
+    font-weight: 600;
   }
 
   .gone {

@@ -143,7 +143,9 @@ func ParseJudgement(answer string) (Judgement, error) {
 }
 
 // judgeVersion is how the judge is asked. A change to judgeFormat or to
-// the story's text raises it, so every story is judged again.
+// the story's text raises it, so every story is judged again. A change
+// only stories of a new kind of item read, like a finding's series,
+// leaves it, since no story judged before reads any different.
 const judgeVersion = "3"
 
 // Judged is the fingerprint of what the judge reads of s with brief and
@@ -335,12 +337,106 @@ func JudgeAsk(s store.Story, brief, decisions string, ran Ran, covered string, t
 	if covered != "" {
 		user.WriteString("This story was in a recent brief, as: " + cut(covered, 200) + ". Say whether these items add something new to it.\n\n")
 	}
+	series := newestSeries(s, items)
+	if hasFinding(s, items) {
+		user.WriteString(findingAsk + "\n\n")
+	}
 	user.WriteString("The story's items:\n\n" + storyText(s, items, names))
+	if series != nil {
+		user.WriteString("\nThe series of the newest finding. " + weekly(*series) + "\n")
+	}
 	system := strings.TrimSpace(brief) + "\n\n" + judgeFormat
 	if ran.Text != "" {
 		system += "\n\n" + strings.TrimSpace(ran.Text)
 	}
 	return Ask{System: system, User: user.String(), Schema: judgeSchema(len(ran.Stories)), MaxTokens: 200}
+}
+
+// findingAsk is what the judge is asked of a story with a finding in it,
+// a number that stands out in a dashboard's series, or the largest move
+// of a walk that found nothing standing out, see
+// docs/decisions/2026-12-12-stories-told-by-numbers.md. It is in the
+// user's turn, not in judgeFormat, so the stories without one read as
+// they did and are not judged again.
+const findingAsk = "One of the items is a number from a dashboard: one that stands out in a series of its history or in a ranking, " +
+	"or the largest move of a week among the charts looked at today, which need not stand out at all. " +
+	"Judge it as news about Ethereum as a network and its own history: a high score only when it is a turn in that history, " +
+	"a first, a record that ends a long trend, or a change today's news explains. The usual drift of a market is a 1."
+
+// hasFinding says s holds a finding, a number that stands out in a
+// dashboard, with its series or, from a ranking, without one.
+func hasFinding(s store.Story, items map[string]store.Item) bool {
+	for _, id := range s.Items {
+		if it, ok := items[id]; ok && it.Kind == "finding" {
+			return true
+		}
+	}
+	return false
+}
+
+// newestSeries is the series of the newest finding of s, nil for a story
+// without one. Findings of one place share a story, see stories.keys,
+// and the newest one's series holds the others' days, so the judge reads
+// it once. Only the judge reads it: the drafts word what Go found and
+// never work a number out of their own.
+func newestSeries(s store.Story, items map[string]store.Item) *store.Series {
+	var newest *store.Item
+	for _, id := range s.Items {
+		it, ok := items[id]
+		if ok && it.Series != nil && (newest == nil || it.At.After(newest.At)) {
+			newest = &it
+		}
+	}
+	if newest == nil {
+		return nil
+	}
+	return newest.Series
+}
+
+// weekly is a finding's series as the judge reads it: one value a week,
+// oldest first, up to the finding's day, in short numbers, so a year is
+// about 53 of them and a few hundred tokens.
+func weekly(s store.Series) string {
+	var vals []string
+	for i := len(s.Values) - 1; i >= 0; i -= 7 {
+		vals = append(vals, short(s.Values[i], s.Unit))
+	}
+	if len(vals) == 0 {
+		return ""
+	}
+	slices.Reverse(vals)
+	first := s.Day((len(s.Values) - 1) % 7)
+	return "Its value each week from " + first.Format("2 January 2006") + ": " + strings.Join(vals, ", ") + "."
+}
+
+// short is v in three figures and a letter for its size, 71.2B, with a
+// dollar sign for unit usd.
+func short(v float64, unit string) string {
+	sign := ""
+	if v < 0 {
+		sign, v = "-", -v
+	}
+	if unit == "usd" {
+		sign += "$"
+	}
+	letter := ""
+	for _, size := range []struct {
+		at     float64
+		letter string
+	}{{1e12, "T"}, {1e9, "B"}, {1e6, "M"}, {1e3, "K"}} {
+		if v >= size.at {
+			v, letter = v/size.at, size.letter
+			break
+		}
+	}
+	digits := 0
+	switch {
+	case v < 10:
+		digits = 2
+	case v < 100:
+		digits = 1
+	}
+	return sign + strconv.FormatFloat(v, 'f', digits, 64) + letter
 }
 
 // ranMost is the most letters of a blurb that ran the judge reads.
