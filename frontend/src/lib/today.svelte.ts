@@ -10,8 +10,16 @@ export type Act = "accept" | "takeIn" | "reject" | "remove" | "undecide" | "reop
 
 class TodayState {
   now = $state<Today | null>(null);
-  // The story open in the pane, and what the pane shows of it.
+  // The story open, the one its row and the keys stand for, the story
+  // the pane shows, and what the pane shows of it. The pane changes to a
+  // story only once what it shows of it has come, so it goes from one
+  // story whole to the next whole in one frame, and never draws a story
+  // from its row alone for the frames its read takes, a title with
+  // nothing under it, which Tim saw flash on 13 December 2026. Until
+  // then the pane keeps the story before, and the row says at once which
+  // story was chosen.
   open = $state<string | null>(null);
+  shown = $state<string | null>(null);
   story = $state<StoryView | null>(null);
   // The list shown, under its tab, and what the search over the lists
   // holds, see lib/today.ts.
@@ -103,7 +111,11 @@ class TodayState {
   private follow(before: Today | null, t: Today) {
     if (!this.open) return;
     const id = sameRow(before, t, this.open, this.tab, this.query);
+    // The story before belongs to the brief before, and drawn against the
+    // brief now shown it would lose its row, so the pane stands empty
+    // until the story at its place has come.
     this.story = null;
+    this.shown = null;
     this.open = id;
     if (id) this.read(id);
   }
@@ -113,12 +125,12 @@ class TodayState {
     this.previewing = false;
     if (id === this.open) return;
     this.open = id;
-    this.story = null;
     this.read(id);
   }
 
   close() {
     this.open = null;
+    this.shown = null;
     this.story = null;
     this.previewing = false;
   }
@@ -133,9 +145,18 @@ class TodayState {
     api
       .story(id)
       .then((s) => {
-        if (ticket === this.storyAsked && this.open === id) this.story = s;
+        if (ticket !== this.storyAsked || this.open !== id) return;
+        this.story = s;
+        this.shown = id;
       })
-      .catch(() => {});
+      // A story that cannot be read is still shown, from its row, as
+      // much as the row knows of it, and one shown already stays as it
+      // was last read.
+      .catch(() => {
+        if (ticket !== this.storyAsked || this.open !== id || this.shown === id) return;
+        this.story = null;
+        this.shown = id;
+      });
   }
 
   // act does an act on a story and shows Today as it is after it. A

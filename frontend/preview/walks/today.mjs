@@ -158,6 +158,48 @@ try {
   const heads = await page.evaluate(() => [".today .list .bar", ".pane .head"].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().bottom)));
   expect(heads[0] === heads[1], `the head of the list ends at ${heads[0]} px and the story's at ${heads[1]} px`);
 
+  say("J and K change the pane from one story whole to the next in one frame, never its title alone with nothing under it");
+  // Every frame from the key on, what the pane draws: its cards, its
+  // line of sources and a headline of its own, which only a story drawn
+  // from its row alone shows among drafted stories. Tim saw that title
+  // flash for a frame, 13 December 2026.
+  const frames = async (key, headline) => {
+    await page.evaluate(() => {
+      const read = () => {
+        const p = document.querySelector(".pane");
+        return {
+          cards: p?.querySelectorAll(".card").length ?? 0,
+          sources: !!p?.querySelector(".sources"),
+          title: p?.querySelector("h2.headline")?.textContent ?? null,
+          headline: p?.querySelector(".card.on .headline")?.textContent ?? null,
+        };
+      };
+      window.__frames = [read()];
+      const tick = () => {
+        window.__frames.push(read());
+        window.__framing = requestAnimationFrame(tick);
+      };
+      window.__framing = requestAnimationFrame(tick);
+    });
+    await page.keyboard.press(key);
+    await until((h) => window.__frames.at(-1).headline === h, headline);
+    await settled();
+    return page.evaluate(() => (cancelAnimationFrame(window.__framing), window.__frames));
+  };
+  const cardOn = () => page.evaluate(() => document.querySelector(".pane .card.on .headline")?.textContent);
+  const firstCard = await cardOn();
+  await page.keyboard.press("j");
+  await openIs(first[1]);
+  const secondCard = await cardOn();
+  await press("k");
+  for (const [key, headline] of [["j", secondCard], ["k", firstCard]]) {
+    const seen = await frames(key, headline);
+    const torn = seen.filter((f) => f.cards === 0 || !f.sources || f.title !== null);
+    expect(torn.length === 0, `after ${key.toUpperCase()} the pane drew ${JSON.stringify(torn[0])} in ${torn.length} of ${seen.length} frames`);
+    const went = [...new Set(seen.map((f) => f.headline))];
+    expect(went.length === 2, `after ${key.toUpperCase()} the pane showed ${JSON.stringify(went)}`);
+  }
+
   say("A headline too long for the list stays on one line and fades at its end, so every row is one height, and no row has a grip");
   // A copy of the first row with a headline longer than any list is
   // wide, put second and drawn by the same rules, measured beside the row
@@ -277,7 +319,9 @@ try {
   await until(() => document.querySelectorAll(".today .rows .row .mark.done").length === 1);
 
   say("The space bar on it takes its Done back, and it stays in the brief, not done");
+  const checked = await page.locator(".today .rows .row:has(.mark.done) .headline").textContent();
   await page.locator(".today .rows .row:has(.mark.done)").click();
+  await openIs(checked);
   await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "true");
   await press(" ");
   await until(() => document.querySelectorAll(".today .rows .row .mark.done").length === 0);
@@ -492,6 +536,7 @@ try {
   say("V puts the next draft of a story in the brief, and Z takes it back");
   const second = first[1];
   await page.locator(".today .row", { hasText: second }).click();
+  await openIs(second);
   await until(() => document.querySelectorAll(".pane .card").length === 2);
   const picked = () => page.evaluate(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") ?? null);
   expect((await picked()) === "Draft 1", `the story opens on ${await picked()}`);
@@ -606,6 +651,7 @@ try {
   say("A story not in the brief is drafted with R too, and its sources are links over its cards");
   await tab("undecided");
   await page.locator(".today .row", { hasText: "Close call: wallet" }).click();
+  await openIs("Close call: wallet adds passkeys");
   await until(() => document.querySelector(".pane .sources .link")?.textContent === "example.org");
   expect(await page.evaluate(() => !!document.querySelector(".pane h2.headline .link")), "the headline of a story with no drafts is no link");
   // What the story's mark goes through, seen as it happens: it drafts,
