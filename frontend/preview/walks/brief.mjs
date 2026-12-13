@@ -182,15 +182,28 @@ try {
   await until((h) => window.__calls.some((c) => c.name === "OpenLink" && c.args?.[0] === h), href);
   expect((await frame.locator("body").textContent()).includes(headlines[0]), "the email left the preview after a click on its link");
 
-  say("In the dark theme the email is drawn dark on the dark pane, as Mail draws one, and light again in the light theme");
-  const paper = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--ink-0").trim());
+  say("In the dark theme the email is drawn dark on the dark pane, as Mail draws one, and light again in the light theme, its words in the app's ink, since the email names no colour of its own");
+  const theme = () =>
+    page.evaluate(() => {
+      const root = getComputedStyle(document.documentElement);
+      return { paper: root.getPropertyValue("--ink-0").trim(), ink: root.getPropertyValue("--text").trim() };
+    });
+  const wears = (t) => until((t) => document.querySelector(".pane iframe.email")?.srcdoc.includes(`background:${t.paper}!important;color:${t.ink}`), t);
   await page.emulateMedia({ colorScheme: "dark" });
-  const night = await paper();
-  await until((c) => document.querySelector(".pane iframe.email")?.srcdoc.includes(`background:${c}!important`) && document.querySelector(".pane iframe.email").srcdoc.includes("color:#e6e6e3"), night);
+  const night = await theme();
+  await wears(night);
   await page.emulateMedia({ colorScheme: "light" });
-  const day = await paper();
-  expect(day !== night, "the pane is the same colour in both themes");
-  await until((c) => document.querySelector(".pane iframe.email")?.srcdoc.includes(`background:${c}!important`) && !document.querySelector(".pane iframe.email").srcdoc.includes("color:#e6e6e3"), day);
+  const day = await theme();
+  expect(day.paper !== night.paper && day.ink !== night.ink, "the pane is the same colour in both themes");
+  await wears(day);
+  // What the frame draws: the headline in the app's ink, with no colour
+  // of the email's own over it, once the frame holds the light page.
+  const app = await page.evaluate(() => getComputedStyle(document.body).color);
+  const drawn = await (await page.$(".pane iframe.email")).contentFrame();
+  await drawn.waitForFunction((app) => {
+    const a = document.querySelector("h3 a");
+    return a && getComputedStyle(a).color === app;
+  }, app);
 
   say("The subject is the text itself, typed into where it stands, and the email takes it");
   const subject = await page.getByLabel("Subject").inputValue();
