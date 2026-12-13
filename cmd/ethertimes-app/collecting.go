@@ -289,7 +289,7 @@ func (c *collecting) collect(ctx context.Context) CollectionEnd {
 		end.Error = "What was collected could not be saved. " + err.Error()
 	}
 	theLog.line(zerolog.InfoLevel, "collect").Int("sources", res.Sources).Int("found", res.Found).
-		Int("failed", res.Failed).Int("followed", res.Followed.Read).
+		Int("carried", res.Carried).Int("failed", res.Failed).Int("followed", res.Followed.Read).
 		Int("follow_unread", res.Followed.Unread).Int("follow_left", res.Followed.Left).Int("follow_unknown", res.Followed.Unknown).Bool("stopped", res.Stopped).Int64("ms", time.Since(started).Milliseconds()).
 		Msg("the collection ended")
 	return end
@@ -352,7 +352,7 @@ func logRead(o collect.Outcome) {
 		level = zerolog.WarnLevel
 	}
 	ev := theLog.line(level, "collect").Int64("source", o.Source).Str("kind", string(o.Kind)).Str("address", o.Address).
-		Int("found", o.Found).Int64("ms", o.Took.Milliseconds())
+		Int("found", o.Found).Int("given", o.Given).Int("seen_before", o.Seen).Int64("ms", o.Took.Milliseconds())
 	if o.Cost > 0 {
 		ev = ev.Int64("cost", o.Cost)
 	}
@@ -363,6 +363,26 @@ func logRead(o collect.Outcome) {
 		ev.Str("why", o.Skipped).Msg("a source was not read")
 	default:
 		ev.Msg("a source was read")
+	}
+	logWalk(o)
+}
+
+// logWalk puts each place a walk of a dashboard visited in the log, by
+// its key and name, with how many findings it gave or why it gave none,
+// so a collection whose dashboards found nothing new says where they
+// looked, as Tim asked on 13 December 2026. A place's name is the
+// site's public name of a chart or a list, never an item's text.
+func logWalk(o collect.Outcome) {
+	for _, v := range o.Walk {
+		ev := theLog.line(zerolog.InfoLevel, "collect").Int64("source", o.Source).Str("place", v.Place).Str("name", v.Name).Int("findings", v.Findings)
+		switch {
+		case v.Failed != "":
+			ev.Str("why", v.Failed).Msg("a place of a dashboard could not be read")
+		case v.Gone:
+			ev.Msg("a place of a dashboard is not there any more")
+		default:
+			ev.Msg("a place of a dashboard was visited")
+		}
 	}
 }
 

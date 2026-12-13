@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/http"
 	"reflect"
 	"slices"
 	"strings"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/spf13/afero"
 
+	"ethertimes/internal/collect"
 	"ethertimes/internal/review"
 	istore "ethertimes/internal/store"
 )
@@ -34,6 +36,19 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 		t.Fatal(err)
 	}
 	sent = append(sent, licences, page)
+	// A dashboard's row, with its map before the first walk.
+	s.kinds = collect.Readers(http.DefaultClient)
+	if err := s.store.data.Update(func(d *istore.Data) error {
+		d.Sources = append(d.Sources, &istore.Source{ID: d.NewID(), Kind: istore.KindData, Address: "https://defillama.com", State: istore.Active})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	dashboards, err := s.Sources()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent = append(sent, dashboards)
 	s.review = &review.Review{Store: s.store.data}
 	empty, err := s.Today()
 	if err != nil {

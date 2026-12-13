@@ -83,6 +83,28 @@ type Kind struct {
 	// this kind, read since a time, with the kind's Key: the same owner's
 	// repositories. Nil for a kind that cannot tell, see Kinds.Related.
 	Related func(ctx context.Context, key, address string, since time.Time) ([]string, error)
+	// Quiet says a source of this kind gives nothing most days and is
+	// well all the same: a series of numbers gives an item only when
+	// something stands out in it. A read that worked counts as found for
+	// its health, so it is never Empty for being quiet.
+	Quiet bool
+	// Walks says a source of this kind is a site the reader walks, a few
+	// of its places at a time, by a map of them it keeps between
+	// collections, see store.Map and internal/sources/data.
+	Walks bool
+	// Starting are the sources of this kind the app adds once by itself,
+	// see AddStarting, and Knows says whether its reader can read a
+	// source at an address, nil for a kind whose reader reads any it was
+	// given. A source of the kind it no longer knows is removed.
+	Starting []store.Source
+	Knows    func(address string) bool
+	// PlaceName is how Sources names a place of a site of this kind, nil
+	// for a kind that walks none.
+	PlaceName func(address string, p store.Place) string
+	// Most is the most new items one read of a source of this kind keeps,
+	// the reader's first, 0 for no limit: a site walked gives the few
+	// that stand out most, not a page of numbers.
+	Most int
 	// Candidate is the source of this kind a link points into, the one
 	// the app suggests for it, "" for none. Nil for a kind whose
 	// Recognise says it.
@@ -129,6 +151,12 @@ type Outcome struct {
 	Kind    store.SourceKind
 	Address string
 	store.Collection
+	// Given is how many items the source gave, and Seen how many of them
+	// the collection had already, so the log says why a read found
+	// nothing new. Walk is the places a walk visited, see sources.Visit.
+	Given int
+	Seen  int
+	Walk  []sources.Visit
 }
 
 // Result is what a collection did.
@@ -138,6 +166,9 @@ type Result struct {
 	Found   int    `json:"found"`
 	// Failed is how many sources failed, each said in its health.
 	Failed int `json:"failed"`
+	// Carried is how many findings of the last briefs no brief ran were
+	// offered again, see carry.
+	Carried int `json:"carried"`
 	// Followed is what became of the links of the new items, see
 	// follow.go.
 	Followed Following `json:"followed"`
@@ -164,6 +195,25 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	if err != nil {
 		return Result{}, err
 	}
+	carried, err := c.carry(brief)
+	if err != nil {
+		return Result{}, err
+	}
+	if carried > 0 {
+		if brief, err = c.Store.Brief(brief.ID); err != nil {
+			return Result{}, err
+		}
+	}
+	// What a walk learns from: how the findings of each kind of place
+	// fared in the briefs a source's probation counts.
+	sent, err := c.Store.Sent()
+	if err != nil {
+		return Result{}, err
+	}
+	ran, err := c.Store.PlaceCounts(store.Proven(sent))
+	if err != nil {
+		return Result{}, err
+	}
 	seen, err := c.Store.ItemIDs(now.Add(-Kept))
 	if err != nil {
 		return Result{}, err
@@ -176,9 +226,9 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 			}
 		}
 	})
-	w := &writer{c: c, brief: brief.ID, seen: seen, told: told, total: len(due)}
+	w := &writer{c: c, brief: brief.ID, seen: seen, linked: linked(brief), told: told, total: len(due)}
 	fl := newFollower(c, brief)
-	w.result.Brief, w.result.Sources = brief.ID, len(due)
+	w.result.Brief, w.result.Sources, w.result.Carried = brief.ID, len(due), carried
 	budgets := c.Budgets
 	if budgets == nil {
 		budgets = &Budgets{Store: c.Store}
@@ -193,7 +243,7 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	for range min(parallel, max(len(due), 1)) {
 		wg.Go(func() {
 			for src := range work {
-				r := c.read(ctx, src, brief.Window.From, budgets)
+				r := c.read(ctx, src, brief.Window.From, budgets, len(sent), ran[src.ID], w.isSeen)
 				if r.err == nil && r.skipped == "" {
 					fl.follow(ctx, r.res.Items, w.isSeen)
 				}
@@ -240,7 +290,7 @@ type read struct {
 
 // read asks one source, behind a recover, so a reader's fault fails its
 // source and not the collection.
-func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, budgets *Budgets) (r read) {
+func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, budgets *Budgets, briefs int, ran map[string]store.PlaceCount, seen func(string) bool) (r read) {
 	kind := c.Kinds[src.Kind]
 	start := c.Store.Now()
 	defer func() {
@@ -254,6 +304,13 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 	// added an hour ago too: the brief covers its window, and an account
 	// added today brings today's news to it.
 	req := sources.Request{Source: src, Since: from}
+	if kind.Walks {
+		m, err := c.Store.Map(src.ID)
+		if err != nil {
+			return read{err: err}
+		}
+		req.Map, req.Briefs, req.Ran, req.Seen = &m, briefs, ran, seen
+	}
 	if kind.Key != "" {
 		key, err := c.Keys.Get(kind.Key)
 		if errors.Is(err, keys.ErrNoKey) {
@@ -285,12 +342,14 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 
 // writer writes what each source gave, one source at a time.
 type writer struct {
-	c      *Collector
-	brief  string
-	told   func(Progress)
-	total  int
-	mu     sync.Mutex
-	seen   map[string]bool
+	c     *Collector
+	brief string
+	told  func(Progress)
+	total int
+	mu    sync.Mutex
+	seen  map[string]bool
+	// linked is where each finding of the open brief links to, by ID.
+	linked map[string]string
 	done   int
 	result Result
 	err    error
@@ -307,11 +366,33 @@ func (w *writer) write(ctx context.Context, src store.Source, r read) {
 		return
 	}
 	var fresh []store.Item
+	var moved map[string]string
+	seen := 0
 	if r.err == nil && r.skipped == "" {
 		fresh = w.fresh(src, r)
+		moved = w.moved(src, r)
+		for _, it := range r.res.Items {
+			if w.seen[it.ID] {
+				seen++
+			}
+		}
 	}
-	if len(fresh) > 0 {
+	// A walk's map keeps the places it visited, the ones that failed
+	// too, so the next walk goes elsewhere and Sources says why.
+	if r.res.Map != nil && w.c.Kinds[src.Kind].Walks {
+		if err := w.c.Store.WriteMap(src.ID, *r.res.Map); err != nil {
+			w.failed(err)
+			return
+		}
+	}
+	if len(fresh) > 0 || len(moved) > 0 {
 		err := w.c.Store.UpdateBrief(w.brief, func(b *store.Brief) error {
+			for i, it := range b.Items {
+				if url, ok := moved[it.ID]; ok && it.Source == src.ID {
+					b.Items[i].URL = url
+					w.linked[it.ID] = url
+				}
+			}
 			b.Items = append(b.Items, fresh...)
 			if r.at.After(b.Window.To) {
 				b.Window.To = r.at
@@ -339,6 +420,9 @@ func (w *writer) write(ctx context.Context, src store.Source, r read) {
 				s.Cursor = r.res.Cursor
 			}
 			s.Collected(health)
+			if w.c.Kinds[src.Kind].Quiet && r.err == nil && r.skipped == "" {
+				s.Found = r.at
+			}
 		}
 		return nil
 	})
@@ -353,7 +437,8 @@ func (w *writer) write(ctx context.Context, src store.Source, r read) {
 	}
 	if w.told != nil {
 		w.told(Progress{Done: w.done, Total: w.total, Found: w.result.Found,
-			Last: Outcome{Source: src.ID, Kind: src.Kind, Address: src.Address, Collection: health}})
+			Last: Outcome{Source: src.ID, Kind: src.Kind, Address: src.Address, Collection: health,
+				Given: len(r.res.Items), Seen: seen, Walk: r.res.Walk}})
 	}
 }
 
@@ -363,7 +448,11 @@ func (w *writer) write(ctx context.Context, src store.Source, r read) {
 func (w *writer) fresh(src store.Source, r read) []store.Item {
 	var out []store.Item
 	once := map[string]bool{}
+	most := w.c.Kinds[src.Kind].Most
 	for _, it := range r.res.Items {
+		if most > 0 && len(out) == most {
+			break
+		}
 		if it.ID == "" || w.seen[it.ID] || once[it.ID] {
 			continue
 		}
@@ -375,6 +464,36 @@ func (w *writer) fresh(src store.Source, r read) []store.Item {
 		it.Links = slices.Clone(it.Links)
 		it.Linked = slices.Clone(it.Linked)
 		out = append(out, it)
+	}
+	return out
+}
+
+// moved is the findings of the open brief whose page the reader now
+// gives another, by ID, so a finding an earlier build linked to a site's
+// front page links to the page of what it is about once it is read
+// again. Only a finding: what any other item links to is where it was
+// posted.
+func (w *writer) moved(src store.Source, r read) map[string]string {
+	var out map[string]string
+	for _, it := range r.res.Items {
+		if was, ok := w.linked[it.ID]; it.Kind != "finding" || it.URL == "" || !ok || was == it.URL {
+			continue
+		}
+		if out == nil {
+			out = map[string]string{}
+		}
+		out[it.ID] = it.URL
+	}
+	return out
+}
+
+// linked is where each finding of b links to, by ID.
+func linked(b store.Brief) map[string]string {
+	out := map[string]string{}
+	for _, it := range b.Items {
+		if it.Kind == "finding" {
+			out[it.ID] = it.URL
+		}
 	}
 	return out
 }
