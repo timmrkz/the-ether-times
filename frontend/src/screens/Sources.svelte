@@ -1,8 +1,7 @@
 <script lang="ts">
   // Sources, where the news is read from, see the spec's Sources and the
   // mockup's sources page, which this draws as it is: a bar with All,
-  // Suggested and Failing, and Searches since 12 December 2026, the field
-  // that searches or adds, and Collect,
+  // Suggested and Failing, the field that searches or adds, and Collect,
   // then the cost and the health on top and a row for every source. The
   // mockup's Sync is Collect, the one collection there is.
   //
@@ -25,10 +24,6 @@
   // and start a source, and Bring back reads a retired one again. Add,
   // Bring back and Keep move a row out of where it was, so it says so in
   // its place with Undo, as a removed row does.
-  //
-  // Searches shows every search Find sources asks Exa, see
-  // Searches.svelte. There the field narrows the searches, and Enter adds
-  // what was typed as a search of the user's, which the next run asks.
   import Collect from "../components/Collect.svelte";
   import Empty from "../components/Empty.svelte";
   import Find from "../components/Find.svelte";
@@ -36,8 +31,7 @@
   import Note from "../components/Note.svelte";
   import Removed from "../components/Removed.svelte";
   import SearchField from "../components/SearchField.svelte";
-  import Searches from "../components/Searches.svelte";
-  import { api, errorText, type SearchesPage, type SourceRow, type SourcesPage } from "../lib/api";
+  import { api, errorText, type SourceRow, type SourcesPage } from "../lib/api";
   import { collecting } from "../lib/collecting.svelte";
   import { finding } from "../lib/finding.svelte";
   import { asleep, findKey, keysElsewhere } from "../lib/keys";
@@ -95,40 +89,6 @@
     load();
   });
 
-  // The searches, read as the page opens, as a collection starts and
-  // ends, which brings stories to ask about, and as Find sources starts
-  // and ends, which asks them. Each read works out what the next run
-  // asks, so it is not read as each source is collected.
-  // A read that fails says why in the tab's place, where the searches
-  // would have been.
-  let searches = $state<SearchesPage | null>(null);
-  let searchesProblem = $state("");
-  let askedSearches = 0;
-  function loadSearches(): Promise<void> {
-    const ticket = ++askedSearches;
-    return api
-      .searches()
-      .then((p) => {
-        if (ticket !== askedSearches) return;
-        searches = p;
-        searchesProblem = "";
-      })
-      .catch((e) => {
-        if (ticket !== askedSearches) return;
-        searches = null;
-        searchesProblem = errorText(e);
-      });
-  }
-  // Only a start or an end: every job event replaces the job, so the
-  // effect reads two booleans that change only then, never the job.
-  const collectingNow = $derived(!!collecting.now?.running);
-  const findingNow = $derived(!!finding.now?.running);
-  $effect(() => {
-    void collectingNow;
-    void findingNow;
-    loadSearches();
-  });
-
   // The column the rows are sorted by, kept on this Mac as the sidebar's
   // state is, so Sources opens as it was left.
   let sort = $state<Sort>(keptSort(localStorage.getItem("sources-sort")));
@@ -141,7 +101,6 @@
   const columns = $derived(columnsOf(sourcesShow.tab));
   const shownSort = $derived(sortOn(columns, sort));
   const suggesting = $derived(sourcesShow.tab === "suggested");
-  const searching = $derived(sourcesShow.tab === "searches");
 
   // The rows on screen, sorted, the removed ones among them: a removed
   // row keeps what it had, so it sorts into the place it had.
@@ -149,7 +108,7 @@
     const list = [...(page?.sources ?? [])].filter((r) => !gone.some((g) => g.row.id === r.id));
     return sorted([...list, ...gone.map((g) => g.row)], shownSort);
   });
-  const tabs = $derived(page ? counts(page, searches?.all) : { all: 0, suggested: 0, failing: 0, searches: searches?.all ?? 0 });
+  const tabs = $derived(page ? counts(page) : { all: 0, suggested: 0, failing: 0 });
   const isGone = (id: number) => gone.some((g) => g.row.id === id);
   // A removed row stays in whatever tab and search it was removed from.
   const visible = $derived(rows.filter((r) => isGone(r.id) || shown([r], sourcesShow.tab, typed).length > 0));
@@ -159,17 +118,6 @@
     if (!text || adding) return;
     adding = true;
     problem = "";
-    if (searching) {
-      api
-        .addSearch(text)
-        .then(() => {
-          typed = "";
-          return loadSearches();
-        })
-        .catch((e) => (problem = errorText(e)))
-        .finally(() => (adding = false));
-      return;
-    }
     api
       .addSource(text)
       .then(() => {
@@ -266,7 +214,6 @@
     ["all", "All"],
     ["suggested", "Suggested"],
     ["failing", "Failing"],
-    ["searches", "Searches"],
   ];
 </script>
 
@@ -282,11 +229,9 @@
         framed
         bind:value={typed}
         bind:field={search}
-        aria-label={searching ? "Search searches" : "Search sources"}
-        placeholder={searching ? "Search, or type a search to add" : "Search or paste a link to add"}
-        title={searching
-          ? "Narrows the searches. Enter adds what you typed as a search of your own, which the next Find sources asks Exa"
-          : "Narrows the list. Enter adds an @account, a /channel, a link, or search: and words, which Exa searches at a cost"}
+        aria-label="Search sources"
+        placeholder="Search or paste a link to add"
+        title="Narrows the list. Enter adds an @account, a /channel, a link, or search: and words, which Exa searches at a cost"
         disabled={adding}
         oninput={() => (problem = "")}
         onkeydown={(e: KeyboardEvent) => e.key === "Enter" && add()}
@@ -296,16 +241,10 @@
     </span>
     <!-- Find sources stands in Collect's place on Suggested, where what
          it finds lands, as Tim picked on 12 December 2026. -->
-    {#if suggesting || searching}<Find />{:else}<Collect />{/if}
+    {#if suggesting}<Find />{:else}<Collect />{/if}
   </div>
 
-  {#if searching}
-    {#if searches}
-      <Searches page={searches} {typed} onchange={loadSearches} onproblem={(text) => (problem = text)} />
-    {:else if searchesProblem}
-      <Empty head="Could not read the searches" line={searchesProblem} />
-    {/if}
-  {:else if page && page.sources.length === 0 && gone.length === 0}
+  {#if page && page.sources.length === 0 && gone.length === 0}
     <Empty head="No sources yet" line="Paste a link, an @account, a /channel, or search: and words into the field above, and press Enter." />
   {:else if page}
     <div class="body">
@@ -481,12 +420,12 @@
     padding: 0 var(--edge);
   }
 
-  /* All, Suggested, Failing and Searches, one of them on: the mockup's
-     switch, its parts sharing a well as tall as a control. */
+  /* All, Suggested and Failing, one of them on: the mockup's switch, its
+     three parts sharing a well as tall as a control. */
   .tabs {
     flex: none;
     display: flex;
-    width: 440px;
+    width: 340px;
   }
 
   /* The search takes all the room between the tabs and the buttons, as

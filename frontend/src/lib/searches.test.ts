@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { SearchesPage, SearchRow } from "./api";
-import { added, madeSaid, searchLine, shownSearches, summary } from "./searches";
+import { added, groupOf, madeSaid, searchLine, shownSearches, summary } from "./searches";
 
 const row = (r: Partial<SearchRow>): SearchRow => ({
   key: "s1",
@@ -25,6 +25,7 @@ describe("Searches", () => {
     expect(madeSaid(row({}))).toBe("Where “Blob streaming” started");
     expect(madeSaid(row({ way: "like", from: "ethresear.ch" }))).toBe("Sites like ethresear.ch");
     expect(madeSaid(row({ way: "yours", from: "" }))).toBe("Yours");
+    expect(madeSaid(row({ way: "built", from: "Prop AMMs" }))).toBe("Built in: Prop AMMs");
   });
 
   test("the line says the next run, or when it was asked and what it gave", () => {
@@ -47,6 +48,18 @@ describe("Searches", () => {
     const page = (p: Partial<SearchesPage>): SearchesPage => ({ searches: [], all: 0, added: 0, paused: 0, excluded: [], ...p });
     expect(summary(page({ all: 1 }))).toBe("1 search");
     expect(summary(page({ all: 12, added: 2, paused: 1 }))).toBe("12 searches, 2 led to sources you added, 1 paused");
+    // A search typed that finds nothing says so, never the whole count
+    // over an empty list.
+    expect(summary(page({ all: 11 }), "prop amm", 0)).toBe("0 of 11 searches");
+    expect(summary(page({ all: 11 }), "  ", 0)).toBe("11 searches");
+  });
+
+  test("each row falls in the group its head names", () => {
+    const at = new Date(2026, 11, 12, 9, 30).toISOString();
+    expect(groupOf(row({ next: true }))).toBe("next");
+    expect(groupOf(row({ asked: at }))).toBe("asked");
+    expect(groupOf(row({ way: "built" }))).toBe("waiting");
+    expect(groupOf(row({ paused: true, next: true, asked: at }))).toBe("paused");
   });
 
   test("typing narrows by the words and by what made a search", () => {

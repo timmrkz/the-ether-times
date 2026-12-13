@@ -615,53 +615,55 @@ try {
   await until(() => /^Nothing new to ask at \d\d:\d\d(\. \d+ of \d+ stories started at your sources)?$/.test(document.querySelector('[aria-label="Sources"] .bar .status')?.textContent.trim() ?? ""));
   await find.waitFor();
 
-  say("Searches lists a search typed in the field, pauses and resumes it, removes it with Undo, and keeps the sites left out behind one click");
-  await page.locator('[aria-label="Sources"] .tabs [data-tab="searches"]').click();
-  const searchesCount = (n) => until((n) => Number(document.querySelector('[aria-label="Sources"] .tabs [data-tab="searches"] .count')?.textContent) === n, n);
+  say("Searches, a page of its own, adds a search typed at the top, heads its groups, pauses and resumes it, removes it with Undo, and keeps the sites left out behind one click");
+  await page.locator('nav.pages button[title^="Searches"]').click();
+  const S = '[aria-label="Searches"]';
+  const summaryIs = (n) => until((n) => document.querySelector('[aria-label="Searches"] .summary')?.textContent.trim().split(",")[0] === `${n} ${n === 1 ? "search" : "searches"}`, n);
   // The walk's app reads one free source, so the next run would ask for
   // sites like it, and that search is there before any is typed.
-  await searchesCount(1);
-  const field = page.getByRole("searchbox", { name: "Search searches" }).or(page.getByLabel("Search searches"));
-  await field.first().fill("release notes of Ethereum consensus clients");
+  await summaryIs(1);
+  await page.getByLabel("New search", { exact: true }).fill("release notes of Ethereum consensus clients");
   await press("Enter");
-  await searchesCount(2);
-  // The search of the user's is asked first, before the stories and the
-  // sites like those read, and a paused one goes to the end.
-  const row = page.locator('[aria-label="Sources"] tbody tr', { hasText: "release notes of Ethereum consensus clients" });
+  await summaryIs(2);
+  // The search of the user's is asked first, under the head of the next
+  // run, and a paused one goes to the end, under the head Paused.
+  const row = page.locator(`${S} tbody tr`, { hasText: "release notes of Ethereum consensus clients" });
   const line = () => row.locator(".line.muted").textContent().then((t) => t.trim());
-  const firstSearch = () => page.evaluate(() => document.querySelector('[aria-label="Sources"] tbody tr .words')?.textContent);
+  const firstSearch = () => page.evaluate(() => document.querySelector('[aria-label="Searches"] tbody tr .words')?.textContent);
+  const groupHeads = () => page.evaluate(() => [...document.querySelectorAll('[aria-label="Searches"] tbody th')].map((h) => h.textContent.trim()));
   await row.waitFor();
   expect((await line()) === "Yours · Next run", `the row says ${await line()}`);
   expect((await firstSearch()) === "release notes of Ethereum consensus clients", `the first row is ${await firstSearch()}`);
+  expect((await groupHeads())[0] === "Next run", `the heads are ${await groupHeads()}`);
   // Pause stands in the row without a hover, turns the row over in the
   // frame of the click, and the paused search goes to the end of the
   // list.
   await row.getByRole("button", { name: /^Pause / }).click();
   await row.getByRole("button", { name: /^Resume / }).waitFor();
-  await until(() => [...document.querySelectorAll('[aria-label="Sources"] tbody tr .line.muted')].at(-1)?.textContent.trim() === "Yours · Paused");
+  await until(() => [...document.querySelectorAll('[aria-label="Searches"] tbody tr .line.muted')].at(-1)?.textContent.trim() === "Yours · Paused");
+  expect((await groupHeads()).at(-1) === "Paused", `the heads are ${await groupHeads()}`);
   await row.getByRole("button", { name: /^Resume / }).click();
-  await until(() => document.querySelector('[aria-label="Sources"] tbody tr .line.muted')?.textContent.trim() === "Yours · Next run");
+  await until(() => document.querySelector('[aria-label="Searches"] tbody tr .line.muted')?.textContent.trim() === "Yours · Next run");
   await row.hover();
   await row.locator(".bin").click();
-  await until(() => !!document.querySelector('[aria-label="Sources"] td.gone'));
-  await searchesCount(1);
-  await page.locator('[aria-label="Sources"] td.gone .back').click();
-  await searchesCount(2);
-  await until(() => !document.querySelector('[aria-label="Sources"] td.gone'));
+  await until(() => !!document.querySelector('[aria-label="Searches"] td.gone'));
+  await summaryIs(1);
+  await page.locator(`${S} td.gone .back`).click();
+  await summaryIs(2);
+  await until(() => !document.querySelector('[aria-label="Searches"] td.gone'));
   // A site removed from those left out says so in its place with Undo,
   // and Undo puts it back where it stood, first.
   await page.getByText("Sites left out", { exact: true }).click();
-  const firstSite = () => page.evaluate(() => document.querySelector('[aria-label="Sources"] .exclusions .site .name')?.textContent);
+  const firstSite = () => page.evaluate(() => document.querySelector('[aria-label="Searches"] .exclusions .site .name')?.textContent);
   expect((await firstSite()) === "x.com", `the first site left out is ${await firstSite()}`);
   await page.getByRole("button", { name: "Remove x.com", exact: true }).click();
-  await until(() => document.querySelector('[aria-label="Sources"] .exclusions .site.gone .name')?.textContent === "x.com");
-  await page.locator('[aria-label="Sources"] .exclusions .site.gone .back').click();
+  await until(() => document.querySelector('[aria-label="Searches"] .exclusions .site.gone .name')?.textContent === "x.com");
+  await page.locator(`${S} .exclusions .site.gone .back`).click();
   await page.getByRole("button", { name: "Remove x.com", exact: true }).waitFor();
-  await until(() => !document.querySelector('[aria-label="Sources"] .exclusions .site.gone'));
+  await until(() => !document.querySelector('[aria-label="Searches"] .exclusions .site.gone'));
   expect((await firstSite()) === "x.com", `x.com came back as ${await firstSite()}`);
-  await field.first().fill("");
-  await page.locator('[aria-label="Sources"] .tabs [data-tab="all"]').click();
-  await page.getByRole("button", { name: "Collect", exact: true }).waitFor();
+  await page.locator('nav.pages button[title^="Sources"]').click();
+  await page.getByRole("button", { name: "Collect", exact: true }).or(page.getByRole("button", { name: "Find sources", exact: true })).first().waitFor();
 
   const failed = await page.evaluate(() => window.__calls.filter((c) => c.failed && !["Updates", "Chrome"].includes(c.name)).map((c) => `${c.name}: ${c.failed}`));
   expect(failed.length === 0, `calls failed: ${failed.join("; ")}`);

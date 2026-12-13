@@ -12,6 +12,7 @@
   import { reporting } from "./lib/reporting.svelte";
   import Today from "./screens/Today.svelte";
   import Sources from "./screens/Sources.svelte";
+  import Searches from "./screens/Searches.svelte";
   import SettingsScreen from "./screens/Settings.svelte";
   import Acknowledgements from "./screens/Acknowledgements.svelte";
   import UpdatesScreen from "./screens/Updates.svelte";
@@ -166,6 +167,7 @@
   const pages = [
     { name: "today", label: "Today", title: "Today, the stories of the day and the brief they make" },
     { name: "sources", label: "Sources", title: "Sources, where the news is read from" },
+    { name: "searches", label: "Searches", title: "Searches, what Find sources asks Exa to find new sources" },
   ] as const;
 
   // Where the app's updates stand, which the rail marks on Updates with
@@ -379,6 +381,8 @@
       <Today />
     {:else if nav.view.name === "sources"}
       <Sources />
+    {:else if nav.view.name === "searches"}
+      <Searches />
     {:else if nav.view.name === "updates"}
       <UpdatesScreen />
     {:else if nav.view.name === "settings"}

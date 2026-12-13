@@ -158,7 +158,7 @@ func read(ctx context.Context, r sources.Reader, req sources.Request) (res sourc
 func forget(looked map[string]time.Time, now time.Time) {
 	for k, at := range looked {
 		switch {
-		case strings.HasPrefix(k, originKey("like ")) || strings.HasPrefix(k, originKey("yours ")):
+		case strings.HasPrefix(k, originKey("like ")) || strings.HasPrefix(k, originKey("yours ")) || strings.HasPrefix(k, originKey("built ")):
 		case strings.HasPrefix(k, "origin ") && now.Sub(at) > Accepted,
 			strings.HasPrefix(k, "related ") && now.Sub(at) >= Asked:
 			delete(looked, k)

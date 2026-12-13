@@ -10,7 +10,7 @@ import (
 )
 
 // SearchWay is how a search of Find sources came to be, as the Searches
-// tab of Sources names it.
+// page names it.
 type SearchWay string
 
 // The ways a search comes to be, see internal/discover.
@@ -21,13 +21,17 @@ const (
 	SearchLike SearchWay = "like"
 	// SearchYours is a search the user added on Searches.
 	SearchYours SearchWay = "yours"
+	// SearchBuilt is a search the app comes with, on a subject the user
+	// asked the briefs to follow, see internal/discover's BuiltIn. It is
+	// kept here once asked, paused or removed.
+	SearchBuilt SearchWay = "built"
 )
 
 // MaxSearchWords is how long a search the user adds may be, in runes,
 // the longest Exa is asked, exa.MaxQuery.
 const MaxSearchWords = 500
 
-// Search is one search Find sources asks Exa, kept so the Searches tab
+// Search is one search Find sources asks Exa, kept so the Searches page
 // shows it with what it found, see internal/discover and
 // docs/decisions/2026-12-12-an-engine-for-primary-sources.md. When it was
 // last asked is Data.Looked's, under LookedKey, its one home.
@@ -135,15 +139,22 @@ func (d *Data) PauseSearch(s Search, paused bool, now time.Time) (before, after 
 	return before, *had, nil
 }
 
-// RemoveSearch takes a search of the user's away, and gives it as it
-// was. The runs made the others, and Pause is what leaves them out.
-func (d *Data) RemoveSearch(key string) (Search, error) {
-	s := d.Search(key)
-	if s == nil || s.Removed || s.Way != SearchYours {
-		return Search{}, fmt.Errorf("there is no search of yours %q to remove", key)
+// RemoveSearch takes a search of the user's or a built-in one away, and
+// gives it as it was. A built-in search not kept yet is kept from now
+// on, so it stays removed. The runs made the others, and Pause is what
+// leaves them out.
+func (d *Data) RemoveSearch(s Search, now time.Time) (Search, error) {
+	had := d.Search(s.Key)
+	if had == nil && s.Way == SearchBuilt {
+		s.Added = now
+		had = &s
+		d.Searches = append(d.Searches, had)
 	}
-	before := *s
-	s.Removed = true
+	if had == nil || had.Removed || (had.Way != SearchYours && had.Way != SearchBuilt) {
+		return Search{}, fmt.Errorf("there is no search %q to remove", s.Key)
+	}
+	before := *had
+	had.Removed = true
 	return before, nil
 }
 
@@ -162,11 +173,11 @@ func (d *Data) PutBackSearch(key string) (Search, error) {
 // list is a month of searches, as Looked is. One that failed stays, to
 // say why until it is asked again, and a story's paused, while its story
 // is still read, but neither past before. gone says a wider search's
-// source is gone, so its search goes too, paused or not. The user's
-// stay.
+// source is gone, so its search goes too, paused or not. The user's and
+// the built-in ones stay.
 func (d *Data) ForgetSearches(before time.Time, gone func(Search) bool) {
 	d.Searches = slices.DeleteFunc(d.Searches, func(s *Search) bool {
-		if s.Way == SearchYours {
+		if s.Way == SearchYours || s.Way == SearchBuilt {
 			return false
 		}
 		if s.Way == SearchLike && gone(*s) {

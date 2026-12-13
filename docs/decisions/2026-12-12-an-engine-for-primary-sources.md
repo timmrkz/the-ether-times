@@ -146,7 +146,7 @@ Built in four pull requests, this record in the first:
    as the posts pointing at it, and joins the briefs' sites by weight.
    `kinds.start` turns a start into a source or a site, for Exa's finds
    and the trace alike.
-2. The Searches tab, ported from Speaker Trail, showing every search
+2. The Searches page, ported from Speaker Trail, showing every search
    and what it found.
 3. The model writes the searches and judges pages and sites, shipped
    after a comparison on 20 of the user's stories.
@@ -165,7 +165,7 @@ Built in four pull requests, this record in the first:
   retells it on a site not in the list. The model's judgement of a page,
   the third step, is where that is caught.
 
-## Later: the Searches tab
+## Later: the Searches page
 
 The second step, ported from Speaker Trail's Searches screen as the
 user asks of a screen that is already there. A search is kept in
@@ -183,9 +183,9 @@ gone. A paused or failed one stays a month after it was first kept,
 and the user's own stay until they remove them,
 `store.Data.ForgetSearches`.
 
-The tab is `Finder.Searches`, worked out by the same plan a run uses,
-so the tab's order cannot drift from the run's. The user's own
-searches are asked first, then the stories, then the sites like those
+The page is `Finder.Searches`, worked out by the same plan a run uses,
+so the page's order cannot drift from the run's. The user's own
+searches are asked first, then the app's own, then the stories, then the sites like those
 read: what the user asked for comes before what the app guessed, and
 a search of theirs never waits on a month of stories. A search of the
 user's and a wider one are asked again once 20 briefs went out since,
@@ -208,8 +208,27 @@ what it left out is never seen. What a site left out is counted where
 the app sees it, in the stories of the run whose own posts link to
 it, once a story, and kept with how the run ended, `FindEnd.Left`.
 
-Where the tab differs from Speaker Trail's: a search is added in
-Sources' one field and Enter, as a source is, not in a field of its
-own, the trash can of a search of the user's shows on hover as on
-Sources, and the number beside a site counts stories, not Exa's
-results, since Exa never shows what it left out.
+Searches was first a tab of Sources. On 13 December 2026 the user
+asked for it as a page of its own in the sidebar, as in Speaker Trail,
+since it is a thing of its own: four tabs, a field and Find crowded
+Sources' bar until its buttons were cut off. The page has Speaker
+Trail's field and Add at the top, the field that finds a search past
+eight of them, and "0 of 11 searches" over a search that finds none.
+The rows come in groups, each under its head, Next run, Asked,
+Waiting and Paused, so the order says itself: the user did not
+understand it when a run moved the rows while another tab was open.
+
+The app comes with searches of its own, `discover.BuiltIn`, on the
+subjects the user asked the briefs to follow on 12 and 13 December
+2026: prop AMMs, a security researcher's own disclosure, the clients'
+releases, data dashboards, real-world assets and protocol research.
+They are asked after the user's own and before the stories, ten of
+them, so a first run keeps room for two stories, and once asked each
+waits 20 briefs. Like the sites left out, only what the user changes
+is kept, a pause or a removal, so the words may be bettered in a later
+version and reach them.
+
+Where the page differs from Speaker Trail's: the trash can of a
+search of the user's or the app's shows on hover as on Sources, and
+the number beside a site counts stories, not Exa's results, since Exa
+never shows what it left out.

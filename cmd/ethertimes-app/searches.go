@@ -13,7 +13,7 @@ import (
 	istore "ethertimes/internal/store"
 )
 
-// SearchesPage is what the Searches tab of Sources shows, ported from
+// SearchesPage is what the Searches page shows, ported from
 // Speaker Trail's Searches screen: every search Find sources asks Exa,
 // in the order the next run takes them, with the counts over the list,
 // and the sites the searches leave out, see discover.Listed and
@@ -58,7 +58,7 @@ type ExcludedSite struct {
 	Left int    `json:"left"`
 }
 
-// listed is the Searches tab as discover.Finder works it out, an empty
+// listed is the Searches page as discover.Finder works it out, an empty
 // one when the app has no finder.
 func (s *EtherTimes) listed() (discover.Listed, error) {
 	if s.searches == nil {
@@ -67,7 +67,7 @@ func (s *EtherTimes) listed() (discover.Listed, error) {
 	return s.searches()
 }
 
-// Searches is the Searches tab, see discover.Finder.Searches.
+// Searches is the Searches page, see discover.Finder.Searches.
 func (s *EtherTimes) Searches() (SearchesPage, error) {
 	l, err := s.listed()
 	if err != nil {
@@ -109,20 +109,12 @@ func (s *EtherTimes) AddSearch(words string) (SearchRow, error) {
 // logs it. A search the runs have not asked yet is taken as the tab
 // lists it, so the pause holds for a story the next run would ask.
 func (s *EtherTimes) PauseSearch(key string, paused bool) error {
-	target := istore.Search{Key: key}
-	var kept bool
-	s.store.data.Read(func(d *istore.Data) { kept = d.Search(key) != nil })
-	if !kept {
-		l, err := s.listed()
-		if err != nil {
-			return err
-		}
-		if i := slices.IndexFunc(l.Rows, func(r discover.Row) bool { return r.Key == key }); i >= 0 {
-			target = l.Rows[i].Search
-		}
+	target, err := s.listedSearch(key)
+	if err != nil {
+		return err
 	}
 	var before, after istore.Search
-	err := s.store.data.Update(func(d *istore.Data) (err error) {
+	err = s.store.data.Update(func(d *istore.Data) (err error) {
 		before, after, err = d.PauseSearch(target, paused, s.store.data.Now())
 		return err
 	})
@@ -133,11 +125,16 @@ func (s *EtherTimes) PauseSearch(key string, paused bool) error {
 	return nil
 }
 
-// RemoveSearch removes a search of the user's, and logs it.
+// RemoveSearch removes a search of the user's or a built-in one, and
+// logs it.
 func (s *EtherTimes) RemoveSearch(key string) error {
+	target, err := s.listedSearch(key)
+	if err != nil {
+		return err
+	}
 	var before istore.Search
-	err := s.store.data.Update(func(d *istore.Data) (err error) {
-		before, err = d.RemoveSearch(key)
+	err = s.store.data.Update(func(d *istore.Data) (err error) {
+		before, err = d.RemoveSearch(target, s.store.data.Now())
 		return err
 	})
 	if err != nil {
@@ -145,6 +142,26 @@ func (s *EtherTimes) RemoveSearch(key string) error {
 	}
 	s.logSearch(&before, nil)
 	return nil
+}
+
+// listedSearch is the search of key as the store keeps it, or as the tab
+// lists it when the store keeps none yet, a story the next run asks or a
+// built-in search.
+func (s *EtherTimes) listedSearch(key string) (istore.Search, error) {
+	target := istore.Search{Key: key}
+	var kept bool
+	s.store.data.Read(func(d *istore.Data) { kept = d.Search(key) != nil })
+	if kept {
+		return target, nil
+	}
+	l, err := s.listed()
+	if err != nil {
+		return target, err
+	}
+	if i := slices.IndexFunc(l.Rows, func(r discover.Row) bool { return r.Key == key }); i >= 0 {
+		target = l.Rows[i].Search
+	}
+	return target, nil
 }
 
 // PutBackSearch brings a removed search of the user's back, and logs it

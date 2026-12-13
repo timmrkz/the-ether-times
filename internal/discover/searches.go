@@ -8,7 +8,7 @@ import (
 	"ethertimes/internal/store"
 )
 
-// Listed is the Searches tab of Sources, ported from Speaker Trail's
+// Listed is the Searches page, ported from Speaker Trail's
 // Searches screen: every search, in the order the next run takes them,
 // then the others by when they were last asked, the newest first, then
 // the paused ones, with the counts over the list and the sites left out.
@@ -37,7 +37,7 @@ type Excluded struct {
 	Left int
 }
 
-// Searches is the Searches tab, see Listed. The next run's searches are
+// Searches is the Searches page, see Listed. The next run's searches are
 // worked out by the plan a run uses, so the tab cannot say another
 // order. A story's search shows the story's words, read from its brief,
 // since the store keeps none, see store.Search. It asks nothing.
@@ -66,6 +66,9 @@ func (f *Finder) Searches() (Listed, error) {
 			if s.Way == store.SearchStory && s.Words == "" {
 				s.Words, s.From = said[s.Key].Words, said[s.Key].From
 			}
+			if b, ok := f.builtIn(s.Key); ok {
+				s.Words, s.From = b.Words, b.From
+			}
 			y := yields[s.Key]
 			return Row{Search: s, Next: next, Asked: d.Looked[store.LookedKey(s.Key)], Found: y.Found, Added: y.Added}
 		}
@@ -82,6 +85,14 @@ func (f *Finder) Searches() (Listed, error) {
 		for _, s := range d.Searches {
 			if !s.Removed && !taken[s.Key] {
 				rest = append(rest, row(*s, false))
+			}
+			taken[s.Key] = true
+		}
+		// A built-in search the runs have not asked yet, nor the user
+		// paused or removed, waits for the room of a run.
+		for _, b := range f.BuiltIn {
+			if !taken[b.Key] {
+				rest = append(rest, row(b, false))
 			}
 		}
 		slices.SortStableFunc(rest, func(a, b Row) int {

@@ -283,3 +283,52 @@ func TestASearchAskedAgainWaitsTwentyBriefs(t *testing.T) {
 		t.Error("a wider search waits the same 20 briefs")
 	}
 }
+
+// The searches the app comes with are asked after the user's and before
+// the stories, the words of this version, but one the user removed, and
+// they are listed, those removed not. Once asked, a built-in search
+// waits store.ProbationBriefs briefs, as the user's do, and a run made
+// no more of it: it stays listed with what it gave.
+func TestTheBuiltInSearchesAreAskedAfterTheUsers(t *testing.T) {
+	t.Parallel()
+	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	f, st, _ := started(t, e, "40")
+	f.BuiltIn = []store.Search{
+		{Key: "built prop-amms", Words: "A proprietary AMM on Ethereum", From: "Prop AMMs", Way: store.SearchBuilt},
+		{Key: "built gone", Words: "Removed by the user", From: "Gone", Way: store.SearchBuilt},
+	}
+	err := st.Update(func(d *store.Data) error {
+		if _, err := d.RemoveSearch(f.BuiltIn[1], now); err != nil {
+			return err
+		}
+		_, err := d.AddSearch("release notes of Ethereum consensus clients", now)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(e.asked, []string{"release notes of Ethereum consensus clients", "A proprietary AMM on Ethereum", "Blob streaming", "New client"}) {
+		t.Errorf("the run asked %q, want the user's, the built-in one, then the stories", e.asked)
+	}
+	list, err := f.Searches()
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(list.Rows, func(r Row) bool { return r.Key == "built prop-amms" })
+	if i < 0 || list.Rows[i].Next || list.Rows[i].Asked.IsZero() || list.Rows[i].From != "Prop AMMs" {
+		t.Fatalf("Searches lists %+v, want the built-in search asked and not next", list.Rows)
+	}
+	if slices.ContainsFunc(list.Rows, func(r Row) bool { return r.Key == "built gone" }) {
+		t.Error("a built-in search the user removed is listed")
+	}
+	e.asked = nil
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(e.asked, "A proprietary AMM on Ethereum") {
+		t.Errorf("the next run asked %q, want the built-in search to wait its briefs", e.asked)
+	}
+}

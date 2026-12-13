@@ -346,7 +346,7 @@ export const api = {
   // is left, see sources.go.
   sourceNote: (id: number, text: string) => call<void>("SourceNote", id, text),
   sourceNoteDone: (id: number) => call<void>("SourceNoteDone", id),
-  // The Searches tab, see searches.go: every search Find sources asks,
+  // The Searches page, see searches.go: every search Find sources asks,
   // the user's own added, paused or resumed, removed and put back, and
   // the sites the searches leave out.
   searches: () => call<SearchesPage>("Searches"),
@@ -789,7 +789,7 @@ export function onFinding(fn: (f: SourceFinding) => void): () => void {
 
 // Sources: the money and the health on top, and a row for every source.
 // Money is in millionths of a dollar.
-// The Searches tab, see searches.go: the searches in the order the next
+// The Searches page, see searches.go: the searches in the order the next
 // run takes them, the counts over the list, and the sites left out.
 export interface SearchesPage {
   searches: SearchRow[];
@@ -806,7 +806,7 @@ export interface SearchesPage {
 export interface SearchRow {
   key: string;
   words: string;
-  way: "story" | "like" | "yours";
+  way: "story" | "like" | "yours" | "built";
   from: string;
   next: boolean;
   asked: string | null;

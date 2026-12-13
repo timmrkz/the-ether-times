@@ -120,7 +120,7 @@ func main() {
 	// internet, since the links come from other people's posts, see
 	// finding.go. The collection moves the sources on by their yield
 	// through the same finder.
-	finder := &discover.Finder{Store: st.data, Kinds: svc.kinds, Client: sources.PublicClient(20 * time.Second), Keys: st.keys, Budgets: budgets}
+	finder := &discover.Finder{Store: st.data, Kinds: svc.kinds, Client: sources.PublicClient(20 * time.Second), Keys: st.keys, Budgets: budgets, BuiltIn: discover.BuiltIn}
 	svc.finding.finder = finder
 	svc.searches = finder.Searches
 	// The links of Tim's note are read for a redraft by the kind that
@@ -314,7 +314,7 @@ type EtherTimes struct {
 	// collecting runs the collections, see collecting.go.
 	collecting collecting
 	// finding runs Find sources, see finding.go, and searches lists what
-	// its runs ask Exa, discover.Finder.Searches, for the Searches tab.
+	// its runs ask Exa, discover.Finder.Searches, for the Searches page.
 	finding  finding
 	searches func() (discover.Listed, error)
 	// viewing is the earlier brief chosen by the arrows or the calendar, see

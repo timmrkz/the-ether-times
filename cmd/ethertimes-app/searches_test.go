@@ -11,7 +11,7 @@ import (
 	istore "ethertimes/internal/store"
 )
 
-// searchesApp is the app in memory, its Searches tab worked out by Find
+// searchesApp is the app in memory, its Searches page worked out by Find
 // sources as in the app, with a client that reaches nothing.
 func searchesApp() *EtherTimes {
 	s := sourcesApp()

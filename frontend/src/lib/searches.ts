@@ -1,7 +1,7 @@
-// How the Searches tab of Sources says each search, ported from Speaker
-// Trail's Searches screen: the words asked in bold, and under them the
-// line of what made it, when it was asked or that the next run asks it,
-// and what it found, see Searches.svelte.
+// How the Searches page says each search, ported from Speaker Trail's
+// Searches screen: the words asked in bold, and under them the line of
+// what made it, when it was asked or that the next run asks it, and what
+// it found, under the head of its group, see screens/Searches.svelte.
 
 import type { SearchesPage, SearchRow } from "./api";
 import { lastCollected } from "./sources";
@@ -13,6 +13,8 @@ export function madeSaid(r: SearchRow): string {
       return `Where “${r.from}” started`;
     case "like":
       return `Sites like ${r.from}`;
+    case "built":
+      return `Built in: ${r.from}`;
     default:
       return "Yours";
   }
@@ -41,11 +43,31 @@ export function added(r: SearchRow): string {
 
 // The line over the list, as Speaker Trail's: how many searches, how
 // many led to a source the user added, how many are paused.
-export function summary(p: SearchesPage): string {
-  const parts = [plural(p.all, "search", "searches")];
+// While a search is typed, the line counts what it holds of all, 0 of
+// 11 searches, so it never says 11 over an empty list.
+export function summary(p: SearchesPage, typed = "", matched = p.all): string {
+  const parts = [typed.trim() ? `${matched} of ${plural(p.all, "search", "searches")}` : plural(p.all, "search", "searches")];
   if (p.added) parts.push(`${p.added} led to sources you added`);
   if (p.paused) parts.push(`${p.paused} paused`);
   return parts.join(", ");
+}
+
+// The groups the rows come in, in the order Go sends them: what the next
+// run asks, in its order, then those asked before, the newest first,
+// then those no run had room for yet, then the paused. Each group has a
+// head over its rows, so the order says itself, and title says more on
+// hover.
+export type Group = "next" | "asked" | "waiting" | "paused";
+export const groups: Record<Group, { label: string; title: string }> = {
+  next: { label: "Next run", title: "The next Find sources asks these, in this order: yours, the app's, the stories, then sites like those you read" },
+  asked: { label: "Asked", title: "Asked before, the newest first. Yours, the app's and sites like yours are asked again once 20 briefs have gone out" },
+  waiting: { label: "Waiting", title: "Not asked yet. A run asks at most 12 searches, so these wait for a run with room" },
+  paused: { label: "Paused", title: "Runs leave these out until you resume them" },
+};
+export function groupOf(r: SearchRow): Group {
+  if (r.paused) return "paused";
+  if (r.next) return "next";
+  return r.asked ? "asked" : "waiting";
 }
 
 // The rows whose words or what made them hold what was typed.

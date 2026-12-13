@@ -70,6 +70,9 @@ type Finder struct {
 	// started, see Kinds.Origins. Without them a run asks no search.
 	Keys    collect.Keys
 	Budgets *collect.Budgets
+	// BuiltIn is the searches the app comes with, BuiltIn in the app,
+	// none when nil, so a test asks only what it sets up.
+	BuiltIn []store.Search
 }
 
 // Progress is how far a run has come: the step it is at, Done of Total
@@ -347,6 +350,7 @@ func (f *Finder) plan(briefs []store.Brief, in held, now time.Time) (Traced, []a
 	stories := kept(briefs, now)
 	traced := kinds{f.Kinds}.trace(stories, in.have, in.leave)
 	ask := yoursAsk(in.searches, in.looked, in.sent, now, MaxOrigins)
+	ask = append(ask, builtAsk(f.BuiltIn, in.searches, in.looked, in.sent, now, MaxOrigins-len(ask))...)
 	ask = append(ask, toAsk(stories, in.looked, traced.ids, paused, MaxOrigins-len(ask))...)
 	ask = append(ask, f.likeAsk(in.have, in.looked, in.sent, paused, now, MaxOrigins-len(ask))...)
 	return traced, ask

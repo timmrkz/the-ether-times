@@ -26,7 +26,7 @@ func TestASearchTheUserAddsIsTheirWords(t *testing.T) {
 			t.Errorf("%q was added", words)
 		}
 	}
-	if _, err := d.RemoveSearch(s.Key); err != nil {
+	if _, err := d.RemoveSearch(Search{Key: s.Key}, now); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := d.PauseSearch(*d.Search(s.Key), true, now); err == nil {
@@ -41,13 +41,14 @@ func TestASearchTheUserAddsIsTheirWords(t *testing.T) {
 	}
 }
 
-// Only the user's searches are removed: the runs made the others, and
-// Pause is what leaves them out. A search the runs have not asked yet
-// is kept once it is paused, and one of the user's must be there.
-func TestOnlyTheUsersSearchesAreRemoved(t *testing.T) {
+// Only the user's searches and the built-in ones are removed: the runs
+// made the others, and Pause is what leaves them out. A search the runs
+// have not asked yet is kept once it is paused, a built-in one once it
+// is removed too, and one of the user's must be there.
+func TestOnlyTheUsersAndTheBuiltInSearchesAreRemoved(t *testing.T) {
 	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
 	d := &Data{}
-	if _, err := d.RemoveSearch("s1"); err == nil {
+	if _, err := d.RemoveSearch(Search{Key: "s1"}, now); err == nil {
 		t.Error("a search that is not there was removed")
 	}
 	before, after, err := d.PauseSearch(Search{Key: "s1", Words: "Blob streaming", From: "Blob streaming", Way: SearchStory}, true, now)
@@ -58,8 +59,18 @@ func TestOnlyTheUsersSearchesAreRemoved(t *testing.T) {
 	if s := d.Search("s1"); s == nil || !s.Paused || s.Words != "" || s.From != "" || !s.Added.Equal(now) {
 		t.Errorf("kept %+v", s)
 	}
-	if _, err := d.RemoveSearch("s1"); err == nil {
+	if _, err := d.RemoveSearch(Search{Key: "s1", Way: SearchStory}, now); err == nil {
 		t.Error("a search the runs made was removed")
+	}
+	built := Search{Key: "built prop-amms", Words: "prop AMMs", Way: SearchBuilt, From: "Prop AMMs"}
+	if _, err := d.RemoveSearch(built, now); err != nil {
+		t.Fatal(err)
+	}
+	if s := d.Search(built.Key); s == nil || !s.Removed || s.Words != "prop AMMs" || !s.Added.Equal(now) {
+		t.Errorf("kept %+v, want the built-in search removed", s)
+	}
+	if _, err := d.PutBackSearch(built.Key); err != nil || d.Search(built.Key).Removed {
+		t.Errorf("put back: %v", err)
 	}
 	if _, _, err := d.PauseSearch(Search{Key: "yours 9", Words: "w", Way: SearchYours}, true, now); err == nil {
 		t.Error("a search of the user's that is not there was paused")
