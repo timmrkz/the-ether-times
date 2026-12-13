@@ -234,7 +234,7 @@ func BenchmarkSearches(b *testing.B) {
 				id := fmt.Sprintf("%d-%d", day, s)
 				var ids []string
 				for p := range 5 {
-					it := store.Item{ID: fmt.Sprintf("%s-%d", id, p), URL: fmt.Sprintf("https://x.com/a/status/%s%d", id, p), At: at, Kind: "post",
+					it := store.Item{ID: fmt.Sprintf("%s-%d", id, p), Title: fmt.Sprintf("Post %s-%d", id, p), URL: fmt.Sprintf("https://x.com/a/status/%s%d", id, p), At: at, Kind: "post",
 						Links: []string{fmt.Sprintf("https://blog%d.org/p/%s", s%90, id), fmt.Sprintf("https://github.com/o%d/r/pull/%d", p, s), "https://www.coindesk.com/a"}}
 					br.Items = append(br.Items, it)
 					ids = append(ids, it.ID)

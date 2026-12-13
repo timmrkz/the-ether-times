@@ -119,19 +119,24 @@ func pages[T any](got []T, many int, site func(T) string) []T {
 // newest first, at most a site's question's worth each, for the wider
 // search, see stories.LikeAsk.
 func titlesOf(briefs []store.Brief) map[int64][]string {
-	var items []store.Item
+	type titled struct {
+		source int64
+		at     time.Time
+		title  string
+	}
+	var all []titled
 	for _, b := range briefs {
 		for _, it := range b.Items {
 			if strings.TrimSpace(it.Title) != "" {
-				items = append(items, it)
+				all = append(all, titled{it.Source, it.At, it.Title})
 			}
 		}
 	}
-	slices.SortStableFunc(items, func(a, b store.Item) int { return b.At.Compare(a.At) })
+	slices.SortStableFunc(all, func(a, b titled) int { return b.at.Compare(a.at) })
 	out := map[int64][]string{}
-	for _, it := range items {
-		if t := out[it.Source]; len(t) < likeTitles && !slices.Contains(t, it.Title) {
-			out[it.Source] = append(t, it.Title)
+	for _, t := range all {
+		if have := out[t.source]; len(have) < likeTitles && !slices.Contains(have, t.title) {
+			out[t.source] = append(have, t.title)
 		}
 	}
 	return out
