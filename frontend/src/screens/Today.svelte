@@ -52,7 +52,9 @@
   // A story dragged: from its tab, where the pointer went, and the tab it
   // is over, if any. In the brief, with no search, the rows make room for
   // it as the pointer passes them.
-  type Drag = { id: string; from: Group; x: number; y: number; to: number; moved: boolean; row: HTMLElement; over: Group | null };
+  // dy is where in the row it was held, and top where the lifted story
+  // stands in the list, read as the pointer moves.
+  type Drag = { id: string; from: Group; x: number; y: number; dy: number; top: number; to: number; moved: boolean; row: HTMLElement; over: Group | null };
   let drag = $state<Drag | null>(null);
   // Every list is sorted by a drag, Undecided and Rejected as the brief,
   // Tim's ask, 13 December 2026.
@@ -248,6 +250,8 @@
       from: today.tab,
       x: e.clientX,
       y: e.clientY,
+      dy: e.clientY - (e.currentTarget as HTMLElement).getBoundingClientRect().top,
+      top: 0,
       to: shown.findIndex((r) => r.id === row.id),
       moved: false,
       row: e.currentTarget as HTMLElement,
@@ -269,7 +273,9 @@
     const tab = (under?.dataset.tab as Group | undefined) ?? null;
     drag.over = tab && dropAct(drag.from, tab) ? tab : null;
     if (drag.over || today.query) return;
-    const rows = [...(page?.querySelectorAll<HTMLElement>(".rows .row") ?? [])];
+    const stack = page?.querySelector<HTMLElement>(".rows .stack");
+    if (stack) drag.top = e.clientY - drag.dy - stack.getBoundingClientRect().top;
+    const rows = [...(page?.querySelectorAll<HTMLElement>(".rows .row[data-id]") ?? [])];
     let to = 0;
     for (const [i, r] of rows.entries()) {
       const box = r.getBoundingClientRect();
@@ -408,7 +414,7 @@
     {:else}
       <div class="rows" class:sorting={!!drag?.moved} data-private onscroll={(e) => (under = e.currentTarget.scrollTop > 0)}>
         <div class="lane">
-          {#if shown.length > 0}<div class="card">
+          {#if shown.length > 0}<div class="stack"><div class="card">
             {#each shown as row (row.id)}
               {@const busy = working(row)}
               <button
@@ -434,7 +440,17 @@
                 </span>
               </button>
             {/each}
-          </div>{/if}
+          </div>
+          {#if dragging && !drag?.over && !today.query}
+            <!-- The story held, lifted under the pointer while the rows
+                 make room for it. -->
+            <div class="card float" style:translate="0 {Math.round(drag?.top ?? 0)}px" aria-hidden="true">
+              <div class="item row">
+                <Mark done={dragging.accepted} busy={working(dragging)} title="" />
+                <span class="words"><span class="headline" class:untitled={!dragging.headline}>{dragging.headline || "New story"}</span></span>
+              </div>
+            </div>
+          {/if}</div>{/if}
           {#if canAdd}
             <!-- New story, a slot the size of a row under the card, as a
                  place to drop into: drawn while the pointer is on it, or
@@ -599,26 +615,62 @@
     border-top: 0;
   }
 
-  /* Under the pointer a row is a step lighter, and the story open wears
-     --rail-on, the chosen page of the sidebar, since --ink-3 on the card
-     was too faint for Tim in light. The open row is named
+  /* The app's own grey steps, Tim's pick A, 13 December 2026: under the
+     pointer a row takes --lift, a shade darker in light and lighter in
+     dark, and the story open the grey of the page chosen in the sidebar,
+     --rail-on. The lines over and under the open row give way to it, so
+     its fill never meets a line of another grey. The open row is named
      open, not on: button.on in app.css is a pressed toggle, whose edge
      drew a dark line over the row under the pointer, found by Tim, 13
      December 2026. */
   .row:hover {
-    background: var(--ink-2);
+    background: var(--lift);
   }
 
   .row.open {
     background: var(--rail-on);
   }
 
-  /* The story being dragged, lifted off the list while it moves. */
+  .row.open,
+  .row.open + .row {
+    border-top-color: transparent;
+  }
+
+  /* The story being dragged leaves its room in the list, tinted with
+     --accent-wash, where it lands when let go of, and the rows make room
+     for it as it passes. Tim's pick 3, 13 December 2026. */
   .row.held {
-    background: var(--ink-3);
-    box-shadow: 0 4px 16px var(--shade);
+    background: var(--accent-wash);
+  }
+
+  .row.held > :global(*) {
+    visibility: hidden;
+  }
+
+  /* The story itself, lifted off the list as a card of one row under
+     the pointer: the raised surface of a list or a menu, its corners and
+     the float shadow. It keeps to the list's column, 6 px wider than the
+     card on either side, its words in line with the rows', and lets the
+     pointer through. */
+  .stack {
     position: relative;
-    z-index: 1;
+  }
+
+  .float {
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    left: -6px;
+    right: -6px;
+    border-color: transparent;
+    background: var(--raised);
+    box-shadow: var(--float);
+    opacity: 0.96;
+    pointer-events: none;
+  }
+
+  .float .row {
+    padding-inline: 22px;
   }
 
   .words {

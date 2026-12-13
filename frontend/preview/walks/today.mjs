@@ -188,19 +188,26 @@ try {
   await press("k");
   await openIs(first[0]);
 
-  say("The story open stands apart from the rest, and the row under the pointer has no dark line over it");
+  say("The story open stands apart from the rest, the line under it gives way, and the row under the pointer has no dark line over it");
   const tone = await page.evaluate(() => {
     const open = document.querySelector(".today .rows .row.open");
     const other = document.querySelector(".today .rows .row:not(.open)");
     return { open: getComputedStyle(open).backgroundColor, other: getComputedStyle(other).backgroundColor, on: !!document.querySelector(".today .rows .row.on") };
   });
   expect(tone.open !== tone.other && !tone.on, `the open row is ${tone.open} beside ${tone.other}`);
-  await page.locator(".today .rows .row.open").hover();
-  const top = await page.evaluate(() => {
-    const [a, b] = [...document.querySelectorAll(".today .rows .row")].slice(1, 3);
-    return [getComputedStyle(a).borderTopColor, getComputedStyle(b).borderTopColor];
+  const gives = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll(".today .rows .row")];
+    const next = rows[rows.findIndex((r) => r.classList.contains("open")) + 1];
+    return next && getComputedStyle(next).borderTopColor;
   });
-  expect(top[0] === top[1], `the lines over two rows are ${top}`);
+  expect(gives === "rgba(0, 0, 0, 0)", `the line under the open row is ${gives}`);
+  const last = page.locator(".today .rows .row").last();
+  const look = () => last.evaluate((r) => ({ line: getComputedStyle(r).borderTopColor, fill: getComputedStyle(r).backgroundColor }));
+  await page.mouse.move(4, 4);
+  const rest = await look();
+  await last.hover();
+  const hover = await look();
+  expect(!(await last.evaluate((r) => r.classList.contains("open"))) && hover.line === rest.line && hover.fill !== rest.fill, `the row under the pointer went from ${JSON.stringify(rest)} to ${JSON.stringify(hover)}`);
 
   say("While the list is scrolled under the tabs a line keeps them apart, and it goes once the list is back at its top");
   await page.setViewportSize({ width: 1280, height: 320 });
@@ -326,6 +333,18 @@ try {
   await page.mouse.move(from.x + 200, from.y + from.height / 2);
   await page.mouse.down();
   for (let y = from.y + from.height / 2; y > to.y + 4; y -= 8) await page.mouse.move(from.x + 200, y);
+  const lifted = await page.evaluate(() => {
+    const float = document.querySelector(".today .rows .float");
+    const held = document.querySelector(".today .rows .row.held");
+    return {
+      float: float?.textContent.trim(),
+      shadow: float && getComputedStyle(float).boxShadow !== "none",
+      tint: held && getComputedStyle(held).backgroundColor,
+      hidden: held && getComputedStyle(held.querySelector(".words")).visibility,
+      ghost: !!document.querySelector(".today .ghost"),
+    };
+  });
+  expect(lifted.float === first[2] && lifted.shadow && lifted.tint !== "rgba(0, 0, 0, 0)" && lifted.hidden === "hidden" && !lifted.ghost, `the story held stands as ${JSON.stringify(lifted)}`);
   await page.mouse.up();
   await settled();
   await briefIs([first[2], first[0], first[1]]);
