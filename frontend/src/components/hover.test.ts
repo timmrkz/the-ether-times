@@ -1,3 +1,4 @@
+import { parse } from "svelte/compiler";
 import { describe, expect, it } from "vitest";
 
 // No hover text, see CLAUDE.md. A title on an element is the system's
@@ -9,10 +10,10 @@ import { describe, expect, it } from "vitest";
 // it stands. So no element of the interface has a title, no SVG has a
 // <title>, and no script sets one.
 //
-// A Svelte file is read as text, since what it renders is only known once
-// it runs. Its markup is read tag by tag, every attribute by its name,
-// with what is between braces or quotes skipped, so a title inside an
-// expression or a string is no attribute.
+// Each Svelte file is read by Svelte's own parser, so an attribute is
+// found however it is written, title=, TITLE=, {title} or spread from
+// an object written in place, and a title inside an expression or a
+// string is no attribute.
 const files = import.meta.glob(["../**/*.svelte", "../**/*.ts", "!../**/*.test.ts"], {
   query: "?raw",
   import: "default",
@@ -25,110 +26,67 @@ const files = import.meta.glob(["../**/*.svelte", "../**/*.ts", "!../**/*.test.t
 // their head, which they draw.
 const allowed = new Set(["iframe", "Confirm", "Bar"]);
 
-// Where a quoted string or a template starting at i ends, past its
-// closing quote. A template's ${...} is read as braces.
-function pastString(text: string, i: number): number {
-  const quote = text[i];
-  for (let j = i + 1; j < text.length; j++) {
-    if (text[j] === "\\") j++;
-    else if (text[j] === quote) return j + 1;
-    else if (quote === "`" && text[j] === "$" && text[j + 1] === "{") j = pastBraces(text, j + 1) - 1;
+type Node = { type?: string; name?: string; attributes?: Node[]; expression?: Node; properties?: Node[]; key?: Node; value?: unknown };
+
+// Whether an attribute is a title: by its name, or a spread of an object
+// written in place that has one.
+function isTitle(a: Node): boolean {
+  if (a.type === "Attribute") return a.name?.toLowerCase() === "title";
+  if (a.type === "SpreadAttribute" && a.expression?.type === "ObjectExpression") {
+    return (a.expression.properties ?? []).some((p) => p.key?.name === "title" || p.key?.value === "title");
   }
-  return text.length;
+  return false;
 }
 
-// Where the braces opening at i close, past the closing one, with the
-// strings inside them skipped.
-function pastBraces(text: string, i: number): number {
-  let depth = 0;
-  for (let j = i; j < text.length; j++) {
-    const c = text[j];
-    if (c === '"' || c === "'" || c === "`") j = pastString(text, j) - 1;
-    else if (c === "{") depth++;
-    else if (c === "}" && --depth === 0) return j + 1;
-  }
-  return text.length;
-}
-
-// The markup of a Svelte file: what is left once its scripts, its style
-// and its comments are taken out.
-function markup(source: string): string {
-  return source
-    .replace(/<script\b[\s\S]*?<\/script>/g, "")
-    .replace(/<style\b[\s\S]*?<\/style>/g, "")
-    .replace(/<!--[\s\S]*?-->/g, "");
-}
-
-// Every tag of the markup with the names of its attributes: name= or
-// name alone, and {name}, the shorthand of name={name}.
-function tags(source: string): { tag: string; attributes: string[] }[] {
-  const text = markup(source);
-  const found: { tag: string; attributes: string[] }[] = [];
-  for (let i = 0; i < text.length; i++) {
-    if (text[i] === "{") {
-      i = pastBraces(text, i) - 1;
-      continue;
+// Every element and component of a file's markup that has a title, and
+// every <title>, as file: <tag>.
+function titled(file: string, source: string): string[] {
+  const found: string[] = [];
+  const walk = (node: unknown) => {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) return node.forEach(walk);
+    const n = node as Node;
+    if (n.attributes && n.name) {
+      if (n.name === "title" || (n.attributes.some(isTitle) && !allowed.has(n.name))) found.push(`${file}: <${n.name}>`);
     }
-    const open = /^<([A-Za-z][\w.:-]*)/.exec(text.slice(i, i + 80));
-    if (!open) continue;
-    const attributes: string[] = [];
-    let j = i + open[0].length;
-    while (j < text.length && text[j] !== ">") {
-      const c = text[j];
-      if (c === "{") {
-        // {name} alone is the shorthand of name={name}, and after an =
-        // it is a value.
-        const end = pastBraces(text, j);
-        const inside = text.slice(j + 1, end - 1).trim();
-        const value = /=\s*$/.test(text.slice(i, j));
-        if (!value && /^[A-Za-z_$][\w$]*$/.test(inside)) attributes.push(inside);
-        j = end;
-      } else if (c === '"' || c === "'") {
-        j = pastString(text, j);
-      } else if (/[A-Za-z:_@-]/.test(c)) {
-        const name = /^[A-Za-z:_@-][\w:.|-]*/.exec(text.slice(j))![0];
-        attributes.push(name);
-        j += name.length;
-      } else {
-        j++;
-      }
-    }
-    found.push({ tag: open[1], attributes });
-    i = j;
-  }
+    for (const value of Object.values(n)) walk(value);
+  };
+  walk(parse(source, { modern: true }).fragment);
   return found;
 }
 
+// A script that sets a title on an element by its name.
+const setsTitle = /setAttribute(?:NS)?\(\s*(?:[^,()]+,\s*)?["'`]title["'`]|createElement(?:NS)?\(\s*(?:[^,()]+,\s*)?["'`]title["'`]/;
+
 describe("no hover text", () => {
-  it("reads the attributes of a tag, and nothing in an expression or a string", () => {
-    expect(tags(`<button title="Go" onclick={() => go()}>Go</button>`)).toEqual([{ tag: "button", attributes: ["title", "onclick"] }]);
-    expect(tags(`<span {title} class:on={a > b}>x</span>`)).toEqual([{ tag: "span", attributes: ["title", "class:on"] }]);
-    expect(tags(`<input bind:this={title} />`)).toEqual([{ tag: "input", attributes: ["bind:this"] }]);
-    expect(tags(`<b aria-label={\`\${n} titles\`} data-x="title=no">{a < b ? "<i title=1>" : ""}</b>`)).toEqual([
-      { tag: "b", attributes: ["aria-label", "data-x"] },
+  it("finds a title however it is written, and none in an expression or a string", () => {
+    expect(titled("a", `<button title="Go">Go</button><span {title}></span><b TITLE="x"></b><i {...{ title: "x" }}></i>`)).toEqual([
+      "a: <button>",
+      "a: <span>",
+      "a: <b>",
+      "a: <i>",
     ]);
-    expect(tags(`<script>const a = "<p title='x'>";</script><Mark label="Done" />`)).toEqual([{ tag: "Mark", attributes: ["label"] }]);
+    expect(titled("a", `<svg><title>x</title></svg><svelte:element this="p" title="x" />`)).toEqual(["a: <title>", "a: <svelte:element>"]);
+    expect(titled("a", `<script>const a = "<p title='x'>";</script><input bind:this={title} aria-label={\`\${n} titles\`} />{a ? "<i title=1>" : ""}`)).toEqual([]);
+    expect(titled("a", `<iframe title="The email"></iframe><Confirm title="Remove it?" /><Mark title="x" />`)).toEqual(["a: <Mark>"]);
+    expect(setsTitle.test(`el.setAttribute("title", "x")`)).toBe(true);
+    expect(setsTitle.test(`el.setAttributeNS(null, 'title', "x")`)).toBe(true);
+    expect(setsTitle.test(`document.createElementNS(svg, "title")`)).toBe(true);
+    expect(setsTitle.test(`document.title = "x"; brief.title = t`)).toBe(false);
   });
 
-  it("finds the app's tags, so it reads them at all", () => {
-    const all = Object.entries(files).filter(([file]) => file.endsWith(".svelte"));
-    expect(all.length).toBeGreaterThan(20);
-    expect(all.flatMap(([, text]) => tags(text)).length).toBeGreaterThan(500);
+  it("reads the app's files at all", () => {
+    expect(Object.keys(files).filter((file) => file.endsWith(".svelte")).length).toBeGreaterThan(20);
   });
 
   it("puts a title on no element", () => {
-    const titled = Object.entries(files)
+    const found = Object.entries(files)
       .filter(([file]) => file.endsWith(".svelte"))
-      .flatMap(([file, text]) =>
-        tags(text)
-          .filter((t) => t.tag === "title" || (t.attributes.includes("title") && !allowed.has(t.tag)))
-          .map((t) => `${file}: <${t.tag}>`),
-      );
-    expect(titled).toEqual([]);
+      .flatMap(([file, text]) => titled(file, text));
+    expect(found).toEqual([]);
   });
 
   it("sets a title from no script", () => {
-    const set = Object.entries(files).filter(([, text]) => /\.title\s*=(?!=)|setAttribute\(\s*["'`]title["'`]|createElement\(\s*["'`]title["'`]/.test(text));
-    expect(set.map(([file]) => file)).toEqual([]);
+    expect(Object.entries(files).filter(([, text]) => setsTitle.test(text)).map(([file]) => file)).toEqual([]);
   });
 });

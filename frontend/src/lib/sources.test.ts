@@ -96,6 +96,10 @@ describe("Sources", () => {
   // suggested and why it might go are only behind its info mark.
   test("says where a source stands", () => {
     expect(standing(row({ health: "bad", says: "Failed 1 of last 4" }))).toEqual({ tone: "err", words: "Failed 1 of last 4", more: "" });
+    // Why it failed is behind the info mark, after where it is in its life.
+    expect(standing(row({ state: "probation", health: "bad", says: "Failed 1 of last 4", life: "On probation, 12 briefs left", why: "X answered 503" })).more).toBe(
+      "On probation, 12 briefs left. X answered 503",
+    );
     expect(standing(row({ state: "probation", says: "OK", life: "On probation, 12 briefs left" }))).toEqual({ tone: "", words: "OK", more: "On probation, 12 briefs left" });
     expect(standing(row({ state: "suggested", health: "new", says: "Not collected yet", why: "", life: "Linked from 2 stories in briefs" }))).toEqual({
       tone: "off",

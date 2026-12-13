@@ -158,6 +158,12 @@
     text-overflow: ellipsis;
   }
 
+  /* Why a download failed is read whole, so it wraps. It comes once the
+     work is over, when no button arrives beside it. */
+  .line.error {
+    white-space: normal;
+  }
+
   .warn {
     color: var(--warn);
   }

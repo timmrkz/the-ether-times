@@ -237,7 +237,7 @@
         oninput={() => (problem = "")}
         onkeydown={(e: KeyboardEvent) => e.key === "Enter" && add()}
       >
-        {#if adding}<span class="muted">Adding</span>{:else if problem}<span class="problem">{problem}</span>{/if}
+        {#if adding}<span class="muted">Adding</span>{:else if problem}<span class="problem">{problem}</span><Info label="Why it was not added" side="left">{problem}</Info>{/if}
       </SearchField>
     </span>
     <!-- Find sources stands in Collect's place on Suggested, where what

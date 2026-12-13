@@ -219,7 +219,7 @@ is before picking an instrument:
   listener.** Keep it in a local. **A timer in a reactive effect on often
   replaced data never fires,** as the effect is rebuilt. Start it once,
   on mount, and let it ask when it fires.
-- **Nothing opens under a resting pointer.** A `title` attribute, or an
+- **The system's tooltip never opens.** A `title` attribute, or an
   SVG `<title>`, makes the system open a tooltip over whatever the
   pointer rests on for a moment: the words being read, the field being
   typed in, the screenshot being taken. Put on every control to explain

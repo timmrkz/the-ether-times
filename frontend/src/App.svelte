@@ -306,6 +306,7 @@
         <button
           class="quiet nav"
           class:current={nav.view.name === page.name}
+          aria-label={page.label}
           onclick={() => {
             nav.go({ name: page.name });
             // Today brings back the newest brief, after the arrows or the
@@ -326,6 +327,7 @@
       <button
         class="quiet nav"
         class:current={nav.view.name === "settings"}
+        aria-label="Settings"
         onclick={() => nav.go({ name: "settings" })}
       >
         <span class="mark">
@@ -339,7 +341,7 @@
       <!-- Report a Problem, in a window of its own, one at a time, so a
            person can talk about a problem while going through it here.
            Lit while that window is open. -->
-      <button class="quiet nav bugs" class:current={reporting.open} onclick={() => api.openReport("bugs").catch(() => {})}>
+      <button class="quiet nav bugs" class:current={reporting.open} aria-label="Bugs" onclick={() => api.openReport("bugs").catch(() => {})}>
         <Icon name="report" />
         <span class="label">Bugs</span>
       </button>
@@ -349,6 +351,7 @@
       <button
         class="quiet nav"
         class:current={nav.view.name === "updates"}
+        aria-label="Updates"
         onclick={() => nav.go({ name: "updates" })}
       >
         <span class="mark">
@@ -483,7 +486,7 @@
      An icon on the rail has to be exactly where its row is when the
      sidebar opens, or the sidebar opens and moves it out from under the
      pointer that came for it. So a row keeps its height and only its
-     words go. */
+     words go, and each button keeps its name in its aria-label. */
   aside:not(.open) .label {
     display: none;
   }

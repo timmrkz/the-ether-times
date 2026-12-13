@@ -451,24 +451,18 @@
     {#each [{ name: "brief", head: "The brief" }, { name: "editor", head: "The editor" }, { name: "simulations", head: "Simulations" }] as g (g.name)}
       {@const rows = group(g.name as EditorSetting["group"])}
       {#if rows.length}
-        <!-- What each setting does is in the group's own info mark, not
-             on hover, see No hover text in CLAUDE.md. -->
-        <div class="group asks">
-          <div class="headrow">
-            <h2>{g.head}</h2>
-            <span class="ask">
-              <Info label="About {g.head.toLowerCase()}" side="left">
-                {#each rows as s, i (s.key)}{#if i > 0}<br />{/if}<b>{nameOf(s)}</b>: {s.description}.{/each}
-                {#if g.name === "simulations" && agreement}<br /><b>Agreement</b>: how the default selection compares
-                  with the briefs you published.{/if}
-              </Info>
-            </span>
-          </div>
+        <div class="group">
+          <h2>{g.head}</h2>
           <div class="card">
             {#each rows as s (s.key)}
-              <div class="item" class:tall={long(s) || line(s)}>
+              <!-- What the setting does is behind the info mark after its
+                   name, which shows while the pointer is on its row, never
+                   on hover, see No hover text in CLAUDE.md. -->
+              <div class="item asks" class:tall={long(s) || line(s)}>
                 <div class="words">
-                  <span class="head">{nameOf(s)}</span>
+                  <span class="head"
+                    >{nameOf(s)}<span class="ask after"><Info label="About {nameOf(s)}" side="left">{s.description}.</Info></span></span
+                  >
                   {#if fieldError[s.key]}
                     <span class="small error">{fieldError[s.key]}</span>
                   {:else if s.key === "simulations" && sims && timingSays(sims.timing)}
@@ -508,9 +502,13 @@
               <!-- How often the default agreed with what went out, over
                    the last briefs and for each editor, see the spec's
                    Agreement. Counted, never set. -->
-              <div class="item">
+              <div class="item asks">
                 <div class="words">
-                  <span class="head">Agreement</span>
+                  <span class="head"
+                    >Agreement<span class="ask after"
+                      ><Info label="About Agreement" side="left">How the default selection compares with the briefs you published.</Info></span
+                    ></span
+                  >
                   <span class="small muted num">{agreement.all}</span>
                   {#each agreement.lenses as line (line)}
                     <span class="small muted num">{line}</span>
@@ -790,6 +788,15 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+  }
+
+  /* An info mark after a setting's name. It stands where the name ends
+     but out of the flow, since a mark of 20 pixels in a line of 19 made
+     the name, and its row, a fraction of a pixel taller. */
+  .ask.after {
+    position: absolute;
+    display: inline-flex;
+    margin-left: 4px;
   }
 
   .headrow .ask {

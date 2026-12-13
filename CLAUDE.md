@@ -435,9 +435,8 @@ messages, pull request text, code comments and chat replies.
   `Info.svelte`, that opens a bubble when the pointer is on the mark or
   on a click. Text that is always there is text nobody reads, and it
   moves the controls around as it comes and goes.
-- **No hover text.** Nothing opens because the pointer rested somewhere.
-  No element has a `title` and no SVG a `<title>`: macOS opens its
-  tooltip over whatever the pointer rests on for a moment, the words being
+- **No hover text.** The system's tooltip never opens. No element has a
+  `title` and no SVG a `<title>`: macOS opens its tooltip over whatever the pointer rests on for a moment, the words being
   read, the field being typed in, the screenshot being taken, and the user
   found it everywhere and of no use. A control says what it does in its
   words, an icon alone in its `aria-label`, and a picture keeps its
