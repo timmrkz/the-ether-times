@@ -194,33 +194,32 @@ func (k kinds) trace(stories []keptStory, have []store.Source, leave []string) T
 	}
 	p := pointing{known: k.known(have), knownSite: k.followed(have), seen: map[string]int{}}
 	out := Traced{ids: map[string]bool{}, Left: map[string]int{}}
+	counted := map[string]bool{}
 	for _, s := range stories {
 		left := map[string]bool{}
 		o, ok := originOf(s, func(id int64) bool { return read[id] }, leave, left)
 		for site := range left {
 			out.Left[site]++
 		}
-		started := ok && o.sure()
-		if k.noted(s, leave, &p, &out, started && !o.own, o.link) {
+		clear(counted)
+		if ok && o.sure() {
 			out.ids[s.story.ID] = true
-		}
-		if !started {
-			continue
-		}
-		out.ids[s.story.ID] = true
-		if s.out || s.chosen {
-			out.Stories++
-			if o.own {
-				out.Yours++
+			if s.out || s.chosen {
+				out.Stories++
+				if o.own {
+					out.Yours++
+				}
+			}
+			if !o.own {
+				why := startedAt(s.brief, headlineOf(s.story, s.first), s.out) + cited(o.cites)
+				if start, ok := k.start(o.link, why, ByBriefs, o.at, o.cites); ok {
+					key := start.key()
+					counted[key] = true
+					p.add(&out, start, key, o.cites)
+				}
 			}
 		}
-		if o.own {
-			continue
-		}
-		why := startedAt(s.brief, headlineOf(s.story, s.first), s.out) + cited(o.cites)
-		if start, ok := k.start(o.link, why, ByBriefs, o.at, o.cites); ok {
-			p.add(&out, start, o.cites)
-		}
+		k.noted(s, leave, &p, &out, counted)
 	}
 	return out
 }
@@ -230,27 +229,30 @@ func (k kinds) trace(stories []keptStory, have []store.Source, leave []string) T
 // for a story of their own, and a link put to any other. Each weighs
 // enough, the pickiest kind's Suggest, so it is suggested, or its site
 // asked, on the user's word alone. A link to a site of leave is no
-// source, like a start, see originOf, and neither is the start the
-// story's posts already point at, traced, which would count it twice.
-// The why says the story by its headline and the note links here,
-// never what the note says, which stays on the machine. It says
-// whether the note had a link that points at anything.
-func (k kinds) noted(s keptStory, leave []string, p *pointing, out *Traced, traced bool, start string) bool {
+// source, like a start, see originOf. A story counts once for a source
+// or a site, counted, which holds the start its posts point at too, so
+// a note that links where the posts do, or twice to one site, does not
+// weigh it again. A note is no start: Exa is still asked where the
+// story started. The why says the story by its headline and the note
+// links here, never what the note says, which stays on the machine.
+func (k kinds) noted(s keptStory, leave []string, p *pointing, out *Traced, counted map[string]bool) {
 	if s.story.Note == "" {
-		return false
+		return
 	}
-	found := false
 	why := notedIn(s.brief, headlineOf(s.story, s.first))
 	for _, link := range stories.NoteLinks(s.story.Note) {
-		if _, retold := sources.Retold(link, leave); retold || (traced && link == start) {
+		if _, retold := sources.Retold(link, leave); retold {
 			continue
 		}
-		if at, ok := k.start(link, why, ByNote, s.first.At, k.enough()); ok {
-			p.add(out, at, k.enough())
-			found = true
+		start, ok := k.start(link, why, ByNote, s.first.At, k.enough())
+		if !ok {
+			continue
+		}
+		if key := start.key(); !counted[key] {
+			counted[key] = true
+			p.add(out, start, key, k.enough())
 		}
 	}
-	return found
 }
 
 // notedIn is why a link of a note is suggested: the story by its
@@ -271,12 +273,20 @@ type pointing struct {
 	seen             map[string]int
 }
 
-// add puts start into out with weight, or adds the weight to the source
-// or site already there, a site counting one story more.
-func (p *pointing) add(out *Traced, start pointed, weight int) {
+// key names what start points at, the same for a source or a site
+// however its link was written.
+func (start pointed) key() string {
+	if start.source != nil {
+		return keyOf(start.source.Source.Kind, start.source.Source.Address)
+	}
+	return "site\x00" + start.site.Site
+}
+
+// add puts start, named key, into out with weight, or adds the weight
+// to the source or site already there, a site counting one story more.
+func (p *pointing) add(out *Traced, start pointed, key string, weight int) {
 	switch {
 	case start.source != nil:
-		key := keyOf(start.source.Source.Kind, start.source.Source.Address)
 		if p.known[key] {
 			return
 		}
@@ -287,7 +297,6 @@ func (p *pointing) add(out *Traced, start pointed, weight int) {
 		p.seen[key] = len(out.Sources)
 		out.Sources = append(out.Sources, *start.source)
 	case !p.knownSite[start.site.Site]:
-		key := "site\x00" + start.site.Site
 		if i, ok := p.seen[key]; ok {
 			out.Sites[i].Weight += weight
 			out.Sites[i].Stories++
@@ -300,8 +309,8 @@ func (p *pointing) add(out *Traced, start pointed, weight int) {
 
 // merge adds the sites the stories started at to those the briefs'
 // links point at, by weight, the most pointed at first. A site both
-// count weighs both, and says the story it started, which tells more
-// than how often it is linked.
+// count weighs both, and says the story it started and how it was
+// found, which tells more than how often it is linked.
 func (t Traced) merge(sites []Site) []Site {
 	out := slices.Clone(sites)
 	for _, s := range t.Sites {
@@ -311,7 +320,7 @@ func (t Traced) merge(sites []Site) []Site {
 			continue
 		}
 		out[i].Weight += s.Weight
-		out[i].Why, out[i].Link, out[i].at = s.Why, s.Link, s.at
+		out[i].Why, out[i].Link, out[i].By, out[i].at = s.Why, s.Link, s.By, s.at
 	}
 	slices.SortStableFunc(out, func(a, b Site) int {
 		if a.Weight != b.Weight {

@@ -139,11 +139,13 @@ func TestTheStoriesThatStartedAtASourceReadAreCounted(t *testing.T) {
 // A link in the user's note on a story they kept is their word that it
 // is where to read such news: a story of their own, written from its
 // note, or any other. It is suggested, or its site asked, on that word
-// alone, found in your notes, and the story is not asked of Exa. A page
-// that retells news, X too, a source the app has and the start the
-// story's posts already point at are not suggested from a note. The
-// why says the story, or its day before it has a headline, and never
-// what the note says.
+// alone, found in your notes. A note is no start, so Exa is still asked
+// where the story started. A page that retells news, X too, and a
+// source the app has are not suggested from a note, and a story counts
+// once for a site: two links of its note there, or the start its posts
+// already point at, however written, weigh it once. The why says the
+// story, or its day before it has a headline, and never what the note
+// says.
 func TestTheLinksOfANoteArePossibleSources(t *testing.T) {
 	t.Parallel()
 	at := now.Add(-time.Hour)
@@ -151,14 +153,15 @@ func TestTheLinksOfANoteArePossibleSources(t *testing.T) {
 	have := []store.Source{{ID: 1, Kind: store.KindFeed, Address: "https://blog.read.org/feed.xml", State: store.Active}}
 	own := keptStory{brief: "2026-12-13", story: &store.Story{ID: store.OwnPrefix + "1",
 		Note: "Secret plans. Staking moves https://research.newteam.dev/p/0x02 and https://github.com/newteam/staking/pull/7 " +
+			"https://research.newteam.dev/p/0x01 " +
 			"https://x.com/donnoh/status/1 https://blog.read.org/posts/z (see https://www.coindesk.com/a)."}, items: map[string]store.Item{}}
-	collected := story("Collected", post(at, "1", "https://started.example.org/a"), post(at, "2", "https://started.example.org/a"))
-	collected.story.Note = "Same as https://started.example.org/a, more at https://research.newteam.dev/q"
+	collected := story("Collected", post(at, "1", "http://started.example.org/a"), post(at, "2", "http://started.example.org/a"))
+	collected.story.Note = "Same as https://started.example.org/b, more at https://research.newteam.dev/q"
 	traced := k.trace([]keptStory{own, collected}, have, sources.Retellers)
 
 	if len(traced.Sources) != 1 || traced.Sources[0].Source.Address != "https://github.com/newteam/staking" ||
 		traced.Sources[0].Source.By != ByNote || traced.Sources[0].Weight != k.enough() {
-		t.Errorf("sources %+v, want the repository, found in the note, weighing enough", traced.Sources)
+		t.Fatalf("sources %+v, want the repository, found in the note, weighing enough", traced.Sources)
 	}
 	sites := map[string]Site{}
 	for _, s := range traced.Sites {
@@ -182,8 +185,8 @@ func TestTheLinksOfANoteArePossibleSources(t *testing.T) {
 			t.Errorf("why %q says what the note says", s.Why)
 		}
 	}
-	if !traced.ids[own.story.ID] || !traced.ids["Collected"] {
-		t.Errorf("stories not asked of Exa %v, want both", traced.ids)
+	if traced.ids[own.story.ID] || !traced.ids["Collected"] {
+		t.Errorf("stories not asked of Exa %v, want only the one its posts tell", traced.ids)
 	}
 	if traced.Stories != 1 || traced.Yours != 0 {
 		t.Errorf("traced %d, yours %d: a note is no start the posts show", traced.Stories, traced.Yours)
@@ -204,20 +207,50 @@ func post(at time.Time, id string, links ...string) store.Item {
 // weights and says the story.
 func TestStartsJoinTheBriefsSitesByWeight(t *testing.T) {
 	t.Parallel()
-	traced := Traced{Sites: []Site{{Site: "start.org", Weight: 2, Why: "started"}, {Site: "both.org", Weight: 2, Why: "started too"}}}
+	traced := Traced{Sites: []Site{{Site: "start.org", Weight: 2, Why: "started"}, {Site: "both.org", Weight: 2, Why: "started too", By: ByNote}}}
 	got := traced.merge([]Site{{Site: "linked.org", Weight: 5}, {Site: "both.org", Weight: 2}, {Site: "once.org", Weight: 1}})
 	var order []string
 	for _, s := range got {
 		order = append(order, s.Site)
 	}
-	if !slices.Equal(order, []string{"linked.org", "both.org", "start.org", "once.org"}) || got[1].Weight != 4 || got[1].Why != "started too" {
+	if !slices.Equal(order, []string{"linked.org", "both.org", "start.org", "once.org"}) || got[1].Weight != 4 || got[1].Why != "started too" || got[1].By != ByNote {
 		t.Errorf("sites %+v", got)
 	}
 }
 
-// BenchmarkTrace traces a month of stories the user kept: 30 briefs of
-// 20 stories, each of 5 posts with 3 links, against 60 sources.
+// BenchmarkTrace traces a month of stories the user kept, see month.
 func BenchmarkTrace(b *testing.B) {
+	k, have, stories := month()
+	b.ReportAllocs()
+	for b.Loop() {
+		k.trace(stories, have, sources.Retellers)
+	}
+}
+
+// BenchmarkTraceWithNotes is BenchmarkTrace with a note of two links on
+// one story of each brief, and one story of the user's own with such a
+// note in each.
+func BenchmarkTraceWithNotes(b *testing.B) {
+	k, have, stories := month()
+	for i := range stories {
+		if i%20 == 0 {
+			stories[i].story.Note = fmt.Sprintf("Seen at https://team%d.dev/post and https://github.com/team%d/repo/pull/1", i, i)
+		}
+	}
+	for d := range 30 {
+		own := keptStory{brief: "2026-12-09", story: &store.Story{ID: fmt.Sprintf("%s%d", store.OwnPrefix, d),
+			Note: fmt.Sprintf("Mine https://own%d.dev/a and https://github.com/own%d/repo", d, d)}, items: map[string]store.Item{}}
+		stories = append(stories, own)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		k.trace(stories, have, sources.Retellers)
+	}
+}
+
+// month is a month of stories the user kept: 30 briefs of 20 stories,
+// each of 5 posts with 3 links, against 60 sources.
+func month() (kinds, []store.Source, []keptStory) {
 	k := kinds{collect.Readers(http.DefaultClient)}
 	var have []store.Source
 	for i := range 60 {
@@ -232,8 +265,5 @@ func BenchmarkTrace(b *testing.B) {
 		}
 		stories = append(stories, story(fmt.Sprint(s), items...))
 	}
-	b.ReportAllocs()
-	for b.Loop() {
-		k.trace(stories, have, sources.Retellers)
-	}
+	return k, have, stories
 }
