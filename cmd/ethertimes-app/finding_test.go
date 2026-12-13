@@ -47,7 +47,7 @@ func over(t *testing.T, s *EtherTimes, idle chan SourceFinding) SourceFinding {
 	}
 }
 
-// waiting is a finder that says it began, tells a step, and finds two
+// waiting is a finder that tells a step, says it began, and finds two
 // sources once let goes, or stops when its run is stopped, and says so.
 type waiting struct {
 	began chan struct{}
@@ -60,8 +60,11 @@ func newWaiting() waiting {
 }
 
 func (w waiting) Find(ctx context.Context, told func(discover.Progress)) (discover.Result, error) {
-	w.began <- struct{}{}
+	// The step is told before the run says it began, so a test that hears
+	// it begin reads the step: the other order raced, and failed on CI
+	// on 13 December 2026 with the step not yet told.
 	told(discover.Progress{Step: discover.StepSites, Done: 0, Total: 2})
+	w.began <- struct{}{}
 	select {
 	case <-w.let:
 		return discover.Result{Suggested: []istore.Source{{ID: 1}, {ID: 2}}, Asked: 2, Spent: 14_000}, nil
