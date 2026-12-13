@@ -139,6 +139,10 @@ func TestTheEmailTakesItsColourFromThePage(t *testing.T) {
 	if n, links := len(regexp.MustCompile(`<a [^>]*style="color:inherit`).FindAllString(mail, -1)), strings.Count(mail, "<a "); n != links || links == 0 {
 		t.Errorf("%d of %d links take the colour of their words:\n%s", n, links, mail)
 	}
+	// A rule, too: the browser's own style would make it grey.
+	if n, rules := len(regexp.MustCompile(`<hr style="[^"]*color:inherit`).FindAllString(mail, -1)), strings.Count(mail, "<hr"); n != rules || rules != 2 {
+		t.Errorf("%d of %d rules take the colour of the words:\n%s", n, rules, mail)
+	}
 }
 
 // The email names the newsletter nowhere, since the sender does: Tim

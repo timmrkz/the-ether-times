@@ -140,13 +140,14 @@ func HTML(md string) string {
 // found on 13 December 2026. What is quieter, the line under the heading
 // and the footer, is the same colour, fainter, and a rule is the colour
 // of the words, fainter still: a border given no colour takes the
-// element's own.
+// element's own, and a rule says its colour is the words', since the
+// browser's own style gives a rule grey, which all but vanished on black.
 const (
 	headStyle  = `font-family:'Libre Caslon Text',Georgia,'Times New Roman',serif;font-weight:700;`
 	sansStyle  = `font-family:Inter,-apple-system,'Helvetica Neue',Arial,sans-serif;`
 	textStyle  = sansStyle + `font-size:16px;line-height:1.6;margin:0`
 	smallStyle = sansStyle + `font-size:13px;line-height:1.5;opacity:.65;`
-	ruleStyle  = `border:0;border-top:1px solid;opacity:.18;`
+	ruleStyle  = `border:0;border-top:1px solid;color:inherit;opacity:.18;`
 )
 
 // The style of a link: the colour of the words around it, which a mail

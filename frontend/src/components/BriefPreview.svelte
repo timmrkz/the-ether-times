@@ -174,8 +174,8 @@
   // The email names no colour of its own, see internal/brief. A brief that
   // went out before 13 December 2026 still has the dark greys it went out
   // with, so in the dark theme its words, too, take the page's colour, as
-  // Mail shows an email in dark mode.
-  const darkStyle = `<style>body *{color:inherit!important}</style>`;
+  // Mail shows an email in dark mode, and its light grey lines turn dark.
+  const darkStyle = `<style>body *{color:inherit!important}body [style*="#e3e3df"]{border-color:#34353a!important}</style>`;
   const page = (html: string, dark: boolean, paper: string, ink: string, faces: string, edge: string) =>
     `<!doctype html><html><head><meta charset="utf-8">${policy}${catcher}${fit(paper, ink, faces, edge)}${dark ? darkStyle : ""}</head><body>${html}</body></html>`;
 
