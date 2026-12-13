@@ -22,6 +22,12 @@ const (
 // lead it anywhere but a protocol's page of the same API.
 var slug = regexp.MustCompile(`^[a-z0-9][a-z0-9.+()_-]{0,79}$`)
 
+// llamaProtocolPage is DefiLlama's page of one protocol, by its slug,
+// which a place of the protocol and a finding about it on a list link to.
+func llamaProtocolPage(slug string) string {
+	return "https://defillama.com/protocol/" + url.PathEscape(slug)
+}
+
 // protocolAddress is the address of a protocol's chart of the kind, fees
 // or dexs.
 func protocolAddress(kind, subject string) string {
@@ -57,10 +63,10 @@ var llama = site{
 		"stablecoin-list": {address: fixedAddress(llamaStableList), boards: llamaStablecoins,
 			board: func(string) string { return "llama-stablecoins" }},
 		"protocol-fees": {address: func(s string) string { return protocolAddress("fees", s) },
-			page: func(s string) string { return "https://defillama.com/protocol/" + url.PathEscape(s) },
+			page: llamaProtocolPage,
 			name: func(n string) string { return "Weekly fees paid to " + n }, unit: USD, flow: Sum, parse: parseLlamaOverview},
 		"protocol-volume": {address: func(s string) string { return protocolAddress("dexs", s) },
-			page: func(s string) string { return "https://defillama.com/protocol/" + url.PathEscape(s) },
+			page: llamaProtocolPage,
 			name: func(n string) string { return "Weekly volume on " + n }, unit: USD, flow: Sum, parse: parseLlamaOverview},
 	},
 	fixed: []store.Place{
@@ -175,7 +181,7 @@ func llamaFees(doc []byte) ([]board, error) {
 		return nil, err
 	}
 	name := "fees paid on Ethereum"
-	out := []board{{Key: "llama-fees", Name: name, Of: "protocols", Page: llamaFeesPage, Unit: USD, Flow: true, Rows: rows}}
+	out := []board{{Key: "llama-fees", Name: name, Of: "protocols", Page: llamaFeesPage, RowPage: llamaProtocolPage, Unit: USD, Flow: true, Rows: rows}}
 	sums := map[string]*row{}
 	var order []string
 	byCat := map[string][]row{}
@@ -204,7 +210,7 @@ func llamaFees(doc []byte) ([]board, error) {
 	}
 	for _, c := range order {
 		if len(byCat[c]) >= categoryLeast {
-			out = append(out, board{Key: "llama-fees:" + c, Name: name + " in " + c, Of: "protocols", Page: llamaFeesPage, Unit: USD, Flow: true, Rows: byCat[c]})
+			out = append(out, board{Key: "llama-fees:" + c, Name: name + " in " + c, Of: "protocols", Page: llamaFeesPage, RowPage: llamaProtocolPage, Unit: USD, Flow: true, Rows: byCat[c]})
 		}
 	}
 	return out, nil
@@ -216,7 +222,7 @@ func llamaDexs(doc []byte) ([]board, error) {
 	if err != nil {
 		return nil, err
 	}
-	return []board{{Key: "llama-dexs", Name: "DEX volume on Ethereum", Of: "DEXs", Page: llamaDexsPage, Unit: USD, Flow: true, Rows: rows}}, nil
+	return []board{{Key: "llama-dexs", Name: "DEX volume on Ethereum", Of: "DEXs", Page: llamaDexsPage, RowPage: llamaProtocolPage, Unit: USD, Flow: true, Rows: rows}}, nil
 }
 
 // llamaStablecoins is the board of DefiLlama's /stablecoins: each dollar

@@ -935,6 +935,8 @@ export interface StoryRow {
   find: string;
   // A story Tim added himself: its sources are the links of its note.
   own: boolean;
+  // A story told from a dashboard's numbers, whose mark is blue.
+  data: boolean;
 }
 
 // One story as its pane shows it.

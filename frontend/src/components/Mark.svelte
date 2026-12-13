@@ -29,12 +29,12 @@
   // Reduce Motion no stroke runs and nothing grows or bounces: a drafting
   // mark has its edge in the full green, and Done stands at once.
   //
-  // The disc is green for every story for now. The blue of a story told
-  // from a dashboard's numbers is a colour set on --mark, from the
-  // story's kind.
+  // The disc is green, and blue for a story told from a dashboard's
+  // numbers, data, Tim's pick of 12 December 2026: the one colour set on
+  // --mark, so every state of the mark changes with it.
   // What the mark says on hover comes from where it stands, Today's to
   // word.
-  let { done, busy, title }: { done: boolean; busy: boolean; title: string } = $props();
+  let { done, busy, data = false, title }: { done: boolean; busy: boolean; data?: boolean; title: string } = $props();
 
   // Where the mark stands, see next in lib/ring.ts, and what the frame
   // loop and the end of the bounce know, kept apart from the props, since
@@ -108,6 +108,7 @@
 <span
   class="mark"
   class:done={shows}
+  class:data
   class:working={phase !== "rest"}
   class:bounce={phase === "finishing"}
   {title}
@@ -133,6 +134,10 @@
 <style>
   .mark {
     --mark: var(--ok);
+  }
+
+  .mark.data {
+    --mark: var(--data);
   }
 
   svg {

@@ -122,14 +122,19 @@ func growthepieMap(doc []byte) (listed, error) {
 	return out, nil
 }
 
-// The addresses of ETHBEAT's answers the reader reads. Its pages are not
-// reachable from where the app was built, so every place links to the
-// front page.
+// The addresses of ETHBEAT's answers the reader reads, and its front
+// page, which the places of all layer 2s together link to.
 const (
 	ethbeatProjects = "https://api.ethbeat.org/v1/projects"
 	ethbeatAPI      = "https://api.ethbeat.org/openapi"
 	ethbeatPage     = "https://ethbeat.org"
 )
+
+// ethbeatProjectPage is ETHBEAT's page of one layer 2 or 3, by its ID,
+// where L2BEAT kept it before it was named ETHBEAT.
+func ethbeatProjectPage(id string) string {
+	return ethbeatPage + "/scaling/projects/" + url.PathEscape(id)
+}
 
 // ethbeatProject is the address of a project's chart of the kind, tvs
 // or activity.
@@ -150,9 +155,9 @@ var ethbeat = site{
 			name: named("Value secured by layer 2s"), unit: USD, parse: parseEthbeatTVS},
 		"activity": {address: fixedAddress("https://api.ethbeat.org/v1/activity?range=max"), page: fixedAddress(ethbeatPage),
 			name: named("Weekly operations on layer 2s"), unit: Count, flow: Sum, parse: parseEthbeatActivity},
-		"project-tvs": {address: ethbeatProject("tvs"), page: fixedAddress(ethbeatPage),
+		"project-tvs": {address: ethbeatProject("tvs"), page: ethbeatProjectPage,
 			name: func(n string) string { return "Value secured by " + n }, unit: USD, parse: parseEthbeatTVS},
-		"project-activity": {address: ethbeatProject("activity"), page: fixedAddress(ethbeatPage),
+		"project-activity": {address: ethbeatProject("activity"), page: ethbeatProjectPage,
 			name: func(n string) string { return "Weekly operations on " + n }, unit: Count, flow: Sum, parse: parseEthbeatActivity},
 		"projects": {address: fixedAddress(ethbeatProjects), boards: ethbeatBoards,
 			board: func(layer string) string { return "ethbeat:" + layer }},
@@ -226,7 +231,7 @@ func ethbeatBoards(doc []byte) ([]board, error) {
 	}
 	var out []board
 	for _, layer := range []struct{ key, name, of string }{{"layer2", "value secured by layer 2s", "layer 2s"}, {"layer3", "value secured by layer 3s", "layer 3s"}} {
-		b := board{Key: "ethbeat:" + layer.key, Name: layer.name, Of: layer.of, Page: ethbeatPage, Unit: USD, Week: true}
+		b := board{Key: "ethbeat:" + layer.key, Name: layer.name, Of: layer.of, Page: ethbeatPage, RowPage: ethbeatProjectPage, Unit: USD, Week: true}
 		for _, p := range v {
 			if p.IsArchived || p.Layer != layer.key || p.TVS == nil || p.TVS.Change7d <= -1 {
 				continue

@@ -75,3 +75,30 @@ func TestTheLeadersRulesFindWhatMovedAndNothingElse(t *testing.T) {
 		t.Errorf("a week of small numbers gave %s", got)
 	}
 }
+
+// A finding about one row of a list links to that row's own page on the
+// site, the layer 2 a story is about rather than ETHBEAT's front page,
+// and a row the site has no page for links to the list.
+func TestAFindingLinksToThePageOfWhatItIsAbout(t *testing.T) {
+	b := steady(30)
+	b.Page = "https://defillama.com/fees/chain/ethereum"
+	b.RowPage = llamaProtocolPage
+	b.Rows[12].Slug = "fermi swap"
+	b.Rows[12].Month, b.Rows[12].MonthBefore = 300e6, 40e6
+	got := map[string]string{}
+	for _, f := range b.Leaders("https://defillama.com", firstDay) {
+		got[f.about] = f.item.URL
+	}
+	if got["P13"] != "https://defillama.com/protocol/fermi%20swap" {
+		t.Errorf("the finding about P13 links to %q, of %v", got["P13"], got)
+	}
+	b.Rows[12].Slug = ""
+	for _, f := range b.Leaders("https://defillama.com", firstDay) {
+		if f.about == "P13" && f.item.URL != b.Page {
+			t.Errorf("a row with no page links to %q, not the list", f.item.URL)
+		}
+	}
+	if p := ethbeatProjectPage("arbitrum"); p != "https://ethbeat.org/scaling/projects/arbitrum" {
+		t.Errorf("ETHBEAT's page of Arbitrum is %q", p)
+	}
+}

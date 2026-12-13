@@ -430,7 +430,7 @@
                 <!-- How the story stands, first on the row, as Reminders
                      puts its check, on every tab so every headline starts
                      in one column: Tim chose it, 12 December 2026. -->
-                <Mark done={row.accepted} {busy} title={busy ? "Drafting" : row.accepted ? "Done" : today.tab === "brief" ? "Not done yet" : ""} />
+                <Mark done={row.accepted} {busy} data={row.data} title={busy ? "Drafting" : row.accepted ? "Done" : today.tab === "brief" ? "Not done yet" : ""} />
                 <span class="words">
                   {#if row.headline}
                     <span class="headline">{row.headline}</span>
@@ -446,7 +446,7 @@
                  make room for it. -->
             <div class="card float" style:translate="0 {Math.round(drag?.top ?? 0)}px" aria-hidden="true">
               <div class="item row">
-                <Mark done={dragging.accepted} busy={working(dragging)} title="" />
+                <Mark done={dragging.accepted} busy={working(dragging)} data={dragging.data} title="" />
                 <span class="words"><span class="headline" class:untitled={!dragging.headline}>{dragging.headline || "New story"}</span></span>
               </div>
             </div>

@@ -19,6 +19,7 @@ const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryR
   drafted: false,
   find: id,
   own: false,
+  data: false,
 });
 
 const today = (brief: string[], undecided: string[], left: string[]): Today => ({

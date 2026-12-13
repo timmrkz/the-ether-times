@@ -358,6 +358,8 @@ type StubStory = {
   votes: number;
   state: string;
   update?: boolean;
+  // Told from a dashboard's numbers, as the validator count is.
+  data?: boolean;
   note: string;
   why: string;
   // The drafts of the round shown, the one picked, and Tim's own wording.
@@ -392,6 +394,7 @@ const stubStories: StubStory[] = location.search.includes("nostories")
       votes: votes as number,
       state: "",
       update: i === 3,
+      data: i === 9,
       note: "",
       why: "Every node operator has to act before the fork, so it leads.",
       drafts: (votes as number) / SIMS >= 0.7 ? stubDraftsOf(headline as string) : [],
@@ -469,6 +472,7 @@ function stubRow(s: StubStory) {
     seconds: chosen ? stubWords(chosen) : 0,
     drafted: !!chosen,
     own: stubOwn(s),
+    data: !!s.data,
     find: [chosen?.headline ?? s.headline, s.headline, stubOwn(s) ? stubFirstLine(s.note) : "", ...stubItems(s).flatMap((it) => [it.title, it.source]), chosen?.blurb ?? ""].join(" · "),
   };
 }

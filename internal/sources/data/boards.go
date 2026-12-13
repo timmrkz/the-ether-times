@@ -24,7 +24,10 @@ type board struct {
 	Name string
 	Of   string
 	Page string
-	Unit string
+	// RowPage is the site's own page of one row, by its Slug, which a
+	// finding about that row links to, nil where the site has none.
+	RowPage func(slug string) string
+	Unit    string
 	// Flow says a row's number is counted over a span, fees over 30
 	// days, rather than a level, like a stablecoin's supply.
 	Flow bool
@@ -187,7 +190,8 @@ func (b board) rule(s standing, then []row, mid, spread float64) (standout, bool
 }
 
 // item is what s stands out by, o, as an item: its numbers and the top
-// five now and a month before in its text, the board's page as its link.
+// five now and a month before in its text, the row's own page as its
+// link, or the board's where the row has none.
 // Its ID is the dashboard, the board, the rule, the row, its place and
 // the way it went, so the same news is one item while it holds.
 func (b board) item(dashboard string, day time.Time, o standout, s standing, now, then []row) store.Item {
@@ -213,11 +217,15 @@ func (b board) item(dashboard string, day time.Time, o standout, s standing, now
 	fmt.Fprintf(&t, " Its share of the top %d: %s.", top, percent(s.share))
 	fmt.Fprintf(&t, " The top 5 now: %s.", leaders(now, b.Unit, func(r row) float64 { return r.Month }))
 	fmt.Fprintf(&t, " The top 5 %s: %s.", then5, leaders(then, b.Unit, func(r row) float64 { return r.MonthBefore }))
+	page := b.Page
+	if b.RowPage != nil && r.Slug != "" {
+		page = b.RowPage(r.Slug)
+	}
 	return store.Item{
 		ID:     "data:" + hex.EncodeToString(sum[:12]),
 		Author: upper(b.Name),
 		At:     day,
-		URL:    b.Page,
+		URL:    page,
 		Title:  o.title,
 		Text:   t.String(),
 		Kind:   "finding",

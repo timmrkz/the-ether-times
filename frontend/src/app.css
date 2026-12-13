@@ -56,6 +56,9 @@
      washed the way any clip is, only green. */
   --ok-hi: #0a8a4f;
   --ok-wash: rgba(8, 112, 64, 0.12);
+  /* The blue of a story told from a dashboard's numbers, on its mark on
+     Today, where every other story's mark is the green above. */
+  --data: #1d5fc4;
   --warn: #9a5200;
   /* A red that reads as red on paper: the old #c42318 read as a dark
      brown beside the dark theme's coral, found by Tim. It keeps 4.5 to 1
@@ -266,6 +269,7 @@
     --ok: #3dd68c;
     --ok-hi: #6ee2aa;
     --ok-wash: rgba(61, 214, 140, 0.16);
+    --data: #5ea3ff;
     --warn: #ffb224;
     --err: #ff5a4f;
     /* The deep red at 45 % on the raised surface, white words: the red
@@ -306,6 +310,7 @@
   --ok: #3dd68c;
   --ok-hi: #6ee2aa;
   --ok-wash: rgba(61, 214, 140, 0.16);
+  --data: #5ea3ff;
   --warn: #ffb224;
   --err: #ff5a4f;
   /* The deep red at 45 % on the raised surface, white words: the red
