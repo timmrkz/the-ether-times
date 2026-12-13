@@ -353,11 +353,13 @@ func JudgeAsk(s store.Story, brief, decisions string, ran Ran, covered string, t
 }
 
 // findingAsk is what the judge is asked of a story with a finding in it,
-// a number that stands out in a dashboard's series, see
+// a number that stands out in a dashboard's series, or the largest move
+// of a walk that found nothing standing out, see
 // docs/decisions/2026-12-12-stories-told-by-numbers.md. It is in the
 // user's turn, not in judgeFormat, so the stories without one read as
 // they did and are not judged again.
-const findingAsk = "One of the items is a number that stands out in a dashboard, in a series of its history or in a ranking. " +
+const findingAsk = "One of the items is a number from a dashboard: one that stands out in a series of its history or in a ranking, " +
+	"or the largest move of a week among the charts looked at today, which need not stand out at all. " +
 	"Judge it as news about Ethereum as a network and its own history: a high score only when it is a turn in that history, " +
 	"a first, a record that ends a long trend, or a change today's news explains. The usual drift of a market is a 1."
 

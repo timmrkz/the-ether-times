@@ -79,6 +79,11 @@ const (
 	RuleRecord    = "record"
 	RuleMove      = "move"
 	RuleYear      = "year"
+	// RuleWeek is no rule a series breaks: the move of its last week, the
+	// largest of a walk that found nothing standing out, which the walk
+	// brings so every collection has a number for the judge to weigh, as
+	// Tim chose on 13 December 2026.
+	RuleWeek = "week"
 )
 
 // The numbers the rules go by, see the decision record
@@ -238,6 +243,21 @@ func moveIn(v []float64, i int, f Finding) bool {
 	return false
 }
 
+// weekLeast is the least move of a week a walk brings, as a share, so
+// no title says a number went up 0 %.
+const weekLeast = 0.01
+
+// weekMove is the move of s over its last week, to its last day but one,
+// since a dashboard still revises its newest day, and whether it has one.
+func weekMove(s store.Series) (Finding, bool) {
+	i := len(s.Values) - 2
+	c, ok := change(s.Values, i, week)
+	if !ok || math.Abs(c) < weekLeast {
+		return Finding{}, false
+	}
+	return Finding{Rule: RuleWeek, At: i, Day: s.Day(i), Up: c > 0, Change: c, Days: week, Series: s}, true
+}
+
 // change is the change of v from days before i to i, as a share of the
 // value it started at, and whether there is one.
 func change(v []float64, i, days int) (float64, bool) {
@@ -331,7 +351,7 @@ func (f Finding) title(name string) string {
 			return fmt.Sprintf("%s at a record %s", name, amount(v, unit))
 		}
 		return fmt.Sprintf("%s at a record low of %s", name, amount(v, unit))
-	case RuleMove:
+	case RuleMove, RuleWeek:
 		way := "up"
 		if !f.Up {
 			way = "down"
@@ -366,7 +386,7 @@ func (f Finding) text(name string) string {
 	}
 	top := slices.Index(v[:i+1], slices.Max(v[:i+1]))
 	fmt.Fprintf(&b, " Its record: %s on %s.", amount(v[top], unit), f.Series.Day(top).Format("2 January 2006"))
-	if f.Rule == RuleMove {
+	if f.Rule == RuleMove || f.Rule == RuleWeek {
 		n, of := 0, 0
 		for j := max(i-moveBack, f.Days); j < i; j++ {
 			if c, ok := change(v, j, f.Days); ok {

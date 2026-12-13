@@ -243,7 +243,7 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	for range min(parallel, max(len(due), 1)) {
 		wg.Go(func() {
 			for src := range work {
-				r := c.read(ctx, src, brief.Window.From, budgets, len(sent), ran[src.ID])
+				r := c.read(ctx, src, brief.Window.From, budgets, len(sent), ran[src.ID], w.isSeen)
 				if r.err == nil && r.skipped == "" {
 					fl.follow(ctx, r.res.Items, w.isSeen)
 				}
@@ -290,7 +290,7 @@ type read struct {
 
 // read asks one source, behind a recover, so a reader's fault fails its
 // source and not the collection.
-func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, budgets *Budgets, briefs int, ran map[string]store.PlaceCount) (r read) {
+func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, budgets *Budgets, briefs int, ran map[string]store.PlaceCount, seen func(string) bool) (r read) {
 	kind := c.Kinds[src.Kind]
 	start := c.Store.Now()
 	defer func() {
@@ -309,7 +309,7 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 		if err != nil {
 			return read{err: err}
 		}
-		req.Map, req.Briefs, req.Ran = &m, briefs, ran
+		req.Map, req.Briefs, req.Ran, req.Seen = &m, briefs, ran, seen
 	}
 	if kind.Key != "" {
 		key, err := c.Keys.Get(kind.Key)

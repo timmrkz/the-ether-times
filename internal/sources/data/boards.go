@@ -105,11 +105,60 @@ type standing struct {
 // top that moved, and one whose week is far from the others'. Each row
 // gives its strongest at most.
 func (b board) Leaders(dashboard string, day time.Time) []found {
+	st, now, then, weeks := b.standings()
+	if st == nil {
+		return nil
+	}
+	mid, spread := middle(weeks)
+	var out []found
+	for _, s := range st {
+		if o, ok := b.rule(s, then, mid, spread); ok {
+			out = append(out, found{item: b.item(dashboard, day, o, s, now, then), about: s.row.Name, weight: o.weight})
+		}
+	}
+	return out
+}
+
+// Mover is the leader of b that moved most in its last week, whether it
+// stands out or not, which a walk brings when nothing it visited stands
+// out, see RuleWeek, nil when none moved at least weekLeast. On a board
+// that compares with a week before, its week is its whole span.
+func (b board) Mover(dashboard string, day time.Time) *mover {
+	st, now, then, _ := b.standings()
+	best, change := -1, 0.0
+	for i, s := range st {
+		c, ok := s.weekChange, s.weekKnown
+		if b.Week {
+			c, ok = s.row.Month/s.row.MonthBefore-1, s.then > 0
+		}
+		if ok && math.Abs(c) >= weekLeast && math.Abs(c) > math.Abs(change) {
+			best, change = i, c
+		}
+	}
+	if best < 0 {
+		return nil
+	}
+	return &mover{move: math.Abs(change), bring: func() found {
+		s := st[best]
+		way := "up"
+		if change < 0 {
+			way = "down"
+		}
+		o := standout{rule: RuleWeek, way: way, weight: ruleWeight[RuleWeek],
+			title: fmt.Sprintf("%s %s %s in a week in %s", s.row.Name, way, percent(math.Abs(change)), b.Name)}
+		return found{item: b.item(dashboard, day, o, s, now, then), about: s.row.Name, weight: o.weight}
+	}}
+}
+
+// standings is where each of b's leaders stands, the rows ranked now and
+// a month before, and the week changes of the leaders that have one, nil
+// for a board with nothing on it now or then.
+func (b board) standings() ([]standing, []row, []row, []float64) {
 	floor, weekFloor := b.least()
 	now := ranked(b.Rows, floor, func(r row) float64 { return r.Month })
 	then := ranked(b.Rows, floor, func(r row) float64 { return r.MonthBefore })
 	if len(now) == 0 || len(then) == 0 {
-		return nil
+		return nil, nil, nil, nil
 	}
 	place := map[string]int{}
 	for i, r := range then {
@@ -136,14 +185,7 @@ func (b board) Leaders(dashboard string, day time.Time) []found {
 		}
 		st = append(st, s)
 	}
-	mid, spread := middle(weeks)
-	var out []found
-	for _, s := range st {
-		if o, ok := b.rule(s, then, mid, spread); ok {
-			out = append(out, found{item: b.item(dashboard, day, o, s, now, then), about: s.row.Name, weight: o.weight})
-		}
-	}
-	return out
+	return st, now, then, weeks
 }
 
 // standout is what one row of a board stands out by: the rule, the way

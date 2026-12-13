@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"net/http"
 	"slices"
@@ -258,9 +259,13 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	}
 	picks := walk(m.Places, req.Briefs, req.Ran, r.rand())
 	visits := make([]sources.Visit, 0, len(picks))
+	// The largest move of the last week of each place visited, of which
+	// the largest not brought before is brought when nothing new stands
+	// out.
+	var moves []placed
 	for _, i := range picks {
 		p := &m.Places[i]
-		got, err := st.visit(fetch, *p, from, now)
+		got, mv, err := st.visit(fetch, *p, from, now)
 		p.Seen, p.Visited, p.Failed = req.Briefs, true, ""
 		v := sources.Visit{Place: p.Key(), Name: p.Name}
 		switch {
@@ -284,6 +289,9 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		}
 		v.Findings = len(got)
 		visits = append(visits, v)
+		if mv != nil {
+			moves = append(moves, placed{mover: *mv, place: p.Key(), visit: len(visits) - 1})
+		}
 		for _, f := range got {
 			f.item.Place = p.Key()
 			if f.about != "" {
@@ -303,6 +311,25 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	}
 	if len(failed) > 0 && len(failed) == len(picks)-len(gone) {
 		return sources.Result{Map: &m, Walk: visits}, errors.Join(failed...)
+	}
+	// What stands out and was brought before is dropped by the
+	// collection, so a walk whose findings are all known brings a move.
+	known := func(f found) bool { return req.Seen != nil && req.Seen(f.item.ID) }
+	if !slices.ContainsFunc(all, func(f found) bool { return !known(f) }) {
+		slices.SortStableFunc(moves, func(a, b placed) int { return cmp.Compare(b.move, a.move) })
+		for _, mv := range moves {
+			f := mv.bring()
+			if known(f) {
+				continue
+			}
+			f.item.Place = mv.place
+			if f.about != "" {
+				f.item.Place += "/" + f.about
+			}
+			all = append(all, f)
+			visits[mv.visit].Findings++
+			break
+		}
 	}
 	slices.SortStableFunc(all, func(a, b found) int { return cmp.Compare(b.weight, a.weight) })
 	res := sources.Result{Map: &m, Walk: visits}
@@ -402,29 +429,30 @@ func (ix index) fetch(ctx context.Context, client *http.Client) (listed, error) 
 // visit reads the place p and gives what stands out in it: in a chart
 // the newest finding from the day from on, among a list's leaders what
 // stands out on the day of now. It asks for answers through fetch.
-func (st site) visit(fetch func(address string) ([]byte, error), p store.Place, from, now time.Time) ([]found, error) {
+func (st site) visit(fetch func(address string) ([]byte, error), p store.Place, from, now time.Time) ([]found, *mover, error) {
 	k := st.kinds[p.Kind]
 	body, err := fetch(k.address(p.Subject))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !k.chart() {
 		boards, err := k.boards(body)
 		if err != nil {
-			return nil, fmt.Errorf("%s answered with no list the app can read: %w", p.Name, err)
+			return nil, nil, fmt.Errorf("%s answered with no list the app can read: %w", p.Name, err)
 		}
 		key := k.board(p.Subject)
 		for _, b := range boards {
 			if b.Key == key {
-				return b.Leaders(st.Address, now.UTC().Truncate(24*time.Hour)), nil
+				day := now.UTC().Truncate(24 * time.Hour)
+				return b.Leaders(st.Address, day), b.Mover(st.Address, day), nil
 			}
 		}
-		return nil, fmt.Errorf("%s is no longer on %s", p.Name, st.Name)
+		return nil, nil, fmt.Errorf("%s is no longer on %s", p.Name, st.Name)
 	}
 	s := series{Address: k.address(p.Subject), Name: k.name(p.Name), Page: k.page(p.Subject), Unit: k.unit, Flow: k.flow, parse: k.parse}
 	points, err := s.parse(body)
 	if err != nil {
-		return nil, fmt.Errorf("%s answered with no series the app can read: %w", s.Name, err)
+		return nil, nil, fmt.Errorf("%s answered with no series the app can read: %w", s.Name, err)
 	}
 	// One value dated in the future would stretch the series to its day,
 	// copies of the last value up to it, and nothing would ever stand
@@ -432,14 +460,37 @@ func (st site) visit(fetch func(address string) ([]byte, error), p store.Place, 
 	latest := now.Add(ahead)
 	for _, pt := range points {
 		if pt.At.After(latest) {
-			return nil, fmt.Errorf("%s answered with a value dated %s, after today", s.Name, pt.At.Format("2 January 2006"))
+			return nil, nil, fmt.Errorf("%s answered with a value dated %s, after today", s.Name, pt.At.Format("2 January 2006"))
 		}
 	}
-	f, ok := Notable(s.series(points), from)
-	if !ok || f.Series.Values[f.At] < least(k.unit, k.flow) {
-		return nil, nil
+	whole := s.series(points)
+	// The move of its last week, which the walk brings when nothing it
+	// visited stands out, see RuleWeek.
+	var mv *mover
+	if f, ok := weekMove(whole); ok && f.Series.Values[f.At] >= least(k.unit, k.flow) {
+		mv = &mover{move: math.Abs(f.Change), bring: func() found {
+			return found{item: f.Item(s), weight: ruleWeight[RuleWeek]}
+		}}
 	}
-	return []found{{item: f.Item(s), weight: ruleWeight[f.Rule]}}, nil
+	f, ok := Notable(whole, from)
+	if !ok || f.Series.Values[f.At] < least(k.unit, k.flow) {
+		return nil, mv, nil
+	}
+	return []found{{item: f.Item(s), weight: ruleWeight[f.Rule]}}, mv, nil
+}
+
+// A mover is the largest move of a place's last week, a share, and how
+// to make it a finding, which is only done for the one a walk brings.
+type mover struct {
+	move  float64
+	bring func() found
+}
+
+// placed is a mover, the place it was seen at, and its visit's index.
+type placed struct {
+	mover
+	place string
+	visit int
 }
 
 // least is the smallest number a finding in a chart may be about, by its
@@ -457,7 +508,7 @@ func least(unit, flow string) float64 {
 
 // ruleWeight is how strongly a finding in a chart stands out, beside the
 // leaders' rules, see board.rule.
-var ruleWeight = map[string]float64{RuleMilestone: 3, RuleRecord: 3.5, RuleMove: 2.5, RuleYear: 2}
+var ruleWeight = map[string]float64{RuleMilestone: 3, RuleRecord: 3.5, RuleMove: 2.5, RuleYear: 2, RuleWeek: 1}
 
 // walk draws the places a collection visits, by their index in places,
 // briefs having gone out: one by pure chance, then the rest from the

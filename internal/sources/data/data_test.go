@@ -5,11 +5,13 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -149,10 +151,14 @@ var recordedAt = time.Date(2026, 12, 12, 21, 0, 0, 0, time.UTC)
 // 8 December 2026, so a finding about a day from 5 December on is its own.
 var since = time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
 
-func read(t testing.TB, r Reader, address string, m *store.Map, briefs int) (sources.Result, error) {
+func read(t testing.TB, r Reader, address string, m *store.Map, briefs int, seen ...func(string) bool) (sources.Result, error) {
 	t.Helper()
 	src := store.Source{Kind: store.KindData, Address: address}
-	return r.Read(context.Background(), sources.Request{Source: src, Since: since, Map: m, Briefs: briefs})
+	req := sources.Request{Source: src, Since: since, Map: m, Briefs: briefs}
+	if len(seen) > 0 {
+		req.Seen = seen[0]
+	}
+	return r.Read(context.Background(), req)
 }
 
 // A site read for the first time is mapped from its index: its fixed
@@ -363,9 +369,10 @@ func TestAMapIsReadAgainEveryRemapBriefs(t *testing.T) {
 	}
 }
 
-// A map of no more places than a walk is walked whole each time, and
-// gives what a person reading its charts on 8 December 2026 would see:
-// nothing that stands out.
+// A map of no more places than a walk is walked whole each time. On 8
+// December 2026 nothing in its charts stands out, so the walk brings the
+// largest move of a week of what it visited, as Tim chose, for the judge
+// to weigh, and nothing once that move was brought before.
 func TestASmallMapIsWalkedWhole(t *testing.T) {
 	a := serve(t)
 	for _, tc := range []struct {
@@ -384,10 +391,50 @@ func TestASmallMapIsWalkedWhole(t *testing.T) {
 				t.Errorf("%s: %+v", tc.site.Name, p)
 			}
 		}
-		if len(res.Items) != 0 {
-			t.Errorf("%s found %v", tc.site.Name, res.Items)
+		if len(res.Items) != 1 || !strings.Contains(res.Items[0].Title, "in a week") || res.Items[0].Place == "" {
+			t.Fatalf("%s found %v, want the week's largest move", tc.site.Name, res.Items)
+		}
+		// The largest of the moves of the places visited.
+		top := res.Items[0]
+		for _, p := range tc.places {
+			kind := tc.site.kinds[p.Kind]
+			s := series{Address: kind.address(p.Subject), Name: kind.name(p.Name), Unit: kind.unit, Flow: kind.flow, parse: kind.parse}
+			body := fixture(t, kind.address(p.Subject))
+			points, err := s.parse(body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if f, ok := weekMove(s.series(points)); ok && math.Abs(f.Change) > math.Abs(moveOf(t, top)) {
+				t.Errorf("%s brought %q, but %s moved %s", tc.site.Name, top.Title, s.Name, signed(f.Change))
+			}
+		}
+		res, err = read(t, a.reader(5), tc.site.Address, &store.Map{Mapped: 0, Places: tc.places}, 1, func(id string) bool { return id == top.ID })
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, it := range res.Items {
+			if it.ID == top.ID {
+				t.Errorf("%s brought the move it brought before", tc.site.Name)
+			}
 		}
 	}
+}
+
+// moveOf is the move a week's finding says, from its text's "A week
+// before: …, +7 %.".
+func moveOf(t *testing.T, it store.Item) float64 {
+	t.Helper()
+	_, after, ok := strings.Cut(it.Text, "A week before: ")
+	if !ok {
+		t.Fatalf("no week before in %q", it.Text)
+	}
+	_, pc, _ := strings.Cut(after, ", ")
+	pc, _, _ = strings.Cut(pc, " %")
+	v, err := strconv.ParseFloat(strings.TrimPrefix(pc, "+"), 64)
+	if err != nil {
+		t.Fatalf("%q: %v", it.Text, err)
+	}
+	return v / 100
 }
 
 // A place that cannot be read says why on the map, and the source fails
@@ -609,7 +656,7 @@ func TestASmallNumberIsNoNews(t *testing.T) {
 			ans, err := sources.Fetch(context.Background(), c, sources.Call{Address: address})
 			return ans.Body, err
 		}
-		got, err := llama.visit(fetch, store.Place{Kind: "protocol-fees", Subject: "small", Name: "Small"}, since, recordedAt)
+		got, _, err := llama.visit(fetch, store.Place{Kind: "protocol-fees", Subject: "small", Name: "Small"}, since, recordedAt)
 		srv.Close()
 		if err != nil || (len(got) > 0) != tc.news {
 			t.Errorf("$%g a day at a record gave %v, %v", 50*tc.scale, got, err)
@@ -694,5 +741,40 @@ func TestAnIndexThatCannotBeReadLeavesTheMapAsItWas(t *testing.T) {
 	res, err = read(t, a.reader(4), ethbeat.Address, first.Map, remap)
 	if err != nil || res.Map.Mapped != remap || res.Map.Unmapped != "" || !slices.Equal(res.Map.Unread, first.Map.Unread) {
 		t.Errorf("with its API's list down, the map is %d, %q, %v, %v", res.Map.Mapped, res.Map.Unmapped, res.Map.Unread, err)
+	}
+}
+
+// A walk whose findings were all brought before brings the largest move
+// of the week it saw instead, since the collection drops what it has,
+// and the move is about the row of the list that moved.
+func TestAWalkOfKnownFindingsBringsAMove(t *testing.T) {
+	a := serve(t)
+	places := []store.Place{{Kind: "fees-list", Name: "Fees on Ethereum by protocol"}}
+	first, err := read(t, a.reader(5), llama.Address, &store.Map{Mapped: 0, Places: places}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	brought := map[string]bool{}
+	for _, it := range first.Items {
+		brought[it.ID] = true
+		if strings.Contains(it.Title, "in a week in") && !strings.Contains(it.Title, "while") {
+			t.Fatalf("the first walk had news and still brought a move: %q", it.Title)
+		}
+	}
+	if len(brought) == 0 {
+		t.Fatal("the fixture's list has nothing standing out to start from")
+	}
+	again, err := read(t, a.reader(5), llama.Address, &store.Map{Mapped: 0, Places: places}, 1, func(id string) bool { return brought[id] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fresh []store.Item
+	for _, it := range again.Items {
+		if !brought[it.ID] {
+			fresh = append(fresh, it)
+		}
+	}
+	if len(fresh) != 1 || !strings.Contains(fresh[0].Title, "in a week in") || !strings.HasPrefix(fresh[0].Place, "fees-list//") {
+		t.Errorf("the second walk brought %+v", fresh)
 	}
 }

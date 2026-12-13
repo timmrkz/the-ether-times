@@ -49,6 +49,10 @@ type Request struct {
 	// how many findings of it were offered, and how many ran. The walk
 	// draws more often from the kinds whose findings Tim kept.
 	Ran map[string]store.PlaceCount
+	// Seen says the collection has an item already, by its ID, for a
+	// kind that walks a site: what the walk brings when nothing stands
+	// out is then a number not brought before. Nil for every other kind.
+	Seen func(id string) bool
 }
 
 // Budget is the month's money of a paid API, in millionths of a dollar.

@@ -2,6 +2,7 @@ package data
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 )
@@ -100,5 +101,39 @@ func TestAFindingLinksToThePageOfWhatItIsAbout(t *testing.T) {
 	}
 	if p := ethbeatProjectPage("arbitrum"); p != "https://ethbeat.org/scaling/projects/arbitrum" {
 		t.Errorf("ETHBEAT's page of Arbitrum is %q", p)
+	}
+}
+
+// A list's mover is the leader whose last week moved most, up or down,
+// though nothing on the list stands out. A week under 1 % is no move, and
+// a list that compares with a week before moves over its whole span.
+func TestAListsMoverIsTheLeaderThatMovedMostInAWeek(t *testing.T) {
+	b := steady(30)
+	b.Rows[6].Week = b.Rows[6].WeekBefore * 0.9
+	mv := b.Mover("https://defillama.com", firstDay)
+	if mv == nil {
+		t.Fatal("no mover")
+	}
+	if f := mv.bring(); f.about != "P07" || f.item.Title != "P07 down 10 % in a week in fees paid on Ethereum" || math.Abs(mv.move-0.1) > 1e-9 {
+		t.Errorf("the mover is %q about %q, a move of %v", f.item.Title, f.about, mv.move)
+	}
+	if len(b.Leaders("https://defillama.com", firstDay)) != 0 {
+		t.Errorf("a 10 %% week among moves of 2 %% stands out")
+	}
+	still := steady(30)
+	for i := range still.Rows {
+		still.Rows[i].WeekBefore = still.Rows[i].Week * 1.005
+	}
+	if mv := still.Mover("https://defillama.com", firstDay); mv != nil {
+		t.Errorf("a list moving half a percent gave %q", mv.bring().item.Title)
+	}
+	week := board{Key: "l2", Name: "layer 2s by value secured", Of: "layer 2s", Unit: USD, Week: true}
+	for i := range 12 {
+		v := float64(100-i) * 1e8
+		week.Rows = append(week.Rows, row{Name: fmt.Sprintf("L%02d", i+1), Month: v, MonthBefore: v})
+	}
+	week.Rows[3].Month *= 1.06
+	if mv := week.Mover("https://ethbeat.org", firstDay); mv == nil || mv.bring().item.Title != "L04 up 6 % in a week in layer 2s by value secured" {
+		t.Errorf("the mover of a week's list is %+v", mv)
 	}
 }

@@ -446,8 +446,23 @@ internal/store                 maps/<source id>.json: Map, Place. PlaceCounts fr
   sections, from a list in the code, since it has no index of them.
   Sources shows a site's map under Places on its row, which stays in
   sight while a place or the index could not be read.
-- Every place of ETHBEAT links to its front page, since none of its
-  pages could be checked.
+- A finding about one protocol, layer 2 or row links to the site's own
+  page of it, DefiLlama's `/protocol/<slug>`, ETHBEAT's
+  `/scaling/projects/<id>`, which the user found leads to its layer 2's
+  page. A finding read again takes the page its reader gives now.
+- A walk that finds nothing new, nothing standing out or only findings
+  the collection already has, brings the largest move of a week it saw:
+  the move of a chart over its last 7 days, to its last day but one,
+  and among a list's top 20 the row whose week moved most, `RuleWeek`.
+  A move under 1 % is none, and a move is held to the same floors. The
+  judge is told such a number need not stand out and judges it as news
+  or not. The user chose it on 13 December 2026, since walks that found
+  nothing gave about 6 collections in 10 with no data story at all.
+- The log says, for each place a walk visited, its name and what it
+  gave, or why it could not be read, and for every source how many
+  items it gave and how many of them the app had already, so a
+  collection that brought nothing new can be told apart from one that
+  read nothing.
 
 ### What follows
 
@@ -458,6 +473,9 @@ internal/store                 maps/<source id>.json: Map, Place. PlaceCounts fr
   reads are in sight, for the next change to read.
 - What the walk learns is counted from the store's index of the briefs,
   which it keeps in memory, not from the briefs read again.
+- Each site brings at least one item a collection while any place it
+  visited moved 1 % in a week, so every collection has a number or
+  three for the judge.
 - A walk keeps up to 3 findings, so a collection up to 9, and each one
   no brief ran is offered again for 7 briefs. If that fills the judge
   with data stories, the floor and the rules are where to look.
