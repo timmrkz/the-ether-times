@@ -17,7 +17,7 @@ import (
 // reads the list the editors pick from, as one editor does, and says
 // which of them tell the same news. Each pair it names is asked once
 // more, item against item, the way grouping asks of a pair in between,
-// and a story Tim has not touched joins the other. See
+// and a story nobody touched joins the other, see store.Brief.Touched. See
 // docs/decisions/2026-12-13-stories-that-tell-the-same-news.md.
 
 // joinSystem is what the question of which stories tell the same news
@@ -33,11 +33,19 @@ const joinSystem = "You read the stories found today for a brief about Ethereum,
 func joinSchema(stories int) string {
 	return fmt.Sprintf(`{"type":"object","additionalProperties":false,"required":["groups"],"properties":{"groups":{"type":"array","maxItems":%d,`+
 		`"items":{"type":"array","minItems":2,"maxItems":%d,"items":{"type":"integer","minimum":1,"maximum":%d}}}}}`,
-		max(stories/2, 1), joinMost, max(stories, 1))
+		max(min(stories/2, joinGroups), 1), joinMost, max(stories, 1))
 }
 
-// joinMost is the most stories one group of the answer may name.
-const joinMost = 8
+// joinMost is the most stories one group of the answer may name, and
+// joinGroups the most groups an answer may have, so the longest answer
+// fits in joinTokens: a story's number and what stands between two
+// takes the model at most about four tokens, and a group's brackets
+// and space a few more.
+const (
+	joinMost   = 8
+	joinGroups = 24
+	joinTokens = joinGroups*(4*joinMost+4) + 20
+)
 
 // JoinAsk is the question which stories of pool tell the same news:
 // each with its headline and the start of its first item, as an editor
@@ -52,7 +60,7 @@ func JoinAsk(pool []store.Story, items map[string]store.Item) Ask {
 		}
 		user.WriteString("\n")
 	}
-	return Ask{System: joinSystem, User: user.String(), Schema: joinSchema(len(pool)), MaxTokens: 200}
+	return Ask{System: joinSystem, User: user.String(), Schema: joinSchema(len(pool)), MaxTokens: joinTokens}
 }
 
 // ParseJoins reads the answer to JoinAsk against the stories in the
@@ -71,8 +79,8 @@ func ParseJoins(answer string, pool []store.Story) ([][]string, error) {
 	seen := map[int]bool{}
 	var out [][]string
 	for _, g := range *raw.Groups {
-		if len(g) < 2 || len(g) > joinMost {
-			return nil, errors.New("a group is not of two to eight stories")
+		if len(g) < 2 || len(g) > joinMost || len(out) == joinGroups {
+			return nil, errors.New("a group is not of two to eight stories, or there are too many")
 		}
 		var ids []string
 		for _, n := range g {
@@ -90,17 +98,11 @@ func ParseJoins(answer string, pool []store.Story) ([][]string, error) {
 	return out, nil
 }
 
-// joinable says s may join another story: Tim has not touched it. A
-// story Tim decided on, wrote a note on, edited a draft of, chose the
-// main item of or added keeps its ID, its items and what Tim did, so it
-// only takes others in.
-func joinable(s store.Story) bool {
-	return s.State == "" && !s.Own() && s.Note == "" && s.HandEdit == nil && s.Main == ""
-}
-
-// keeper is the story of a group the others join: the one Tim touched,
-// else the one with the most items, else the first of the brief.
-func keeper(b *store.Brief, group []string) int {
+// keeper is the story of a group the others join: one Tim touched, else
+// the one with the most items, else the first of the brief. named is
+// every story a line of the log names, see store.Log.Named.
+func keeper(b *store.Brief, group []string, named map[string]bool) int {
+	touched := func(s *store.Story) bool { return named[s.ID] || b.Touched(s.ID) }
 	best := -1
 	for i := range b.Stories {
 		s := &b.Stories[i]
@@ -112,7 +114,7 @@ func keeper(b *store.Brief, group []string) int {
 			continue
 		}
 		k := &b.Stories[best]
-		if joinable(*k) && (!joinable(*s) || len(s.Items) > len(k.Items)) {
+		if !touched(k) && (touched(s) || len(s.Items) > len(k.Items)) {
 			best = i
 		}
 	}
@@ -120,13 +122,17 @@ func keeper(b *store.Brief, group []string) int {
 }
 
 // Join puts the items of the story gone into the story keep and takes
-// gone out of the brief, its order and Tim's lists, and says whether it
-// did: not when either is gone already or gone is no longer joinable.
-// keep is then judged again, since its items changed, see Judged.
-func Join(b *store.Brief, keep, gone string) bool {
+// gone out of the brief and its order, and says whether it did: only
+// when both are there and nobody touched gone, by what the brief and
+// the log, named, say, see store.Brief.Touched. A story Tim acted on
+// keeps its ID, its items and what Tim did, so Undo always finds it, and
+// it only ever takes others in. keep is judged again, since its items
+// changed, see Judged, and when nobody touched it either, its drafts go,
+// so the drafting writes it afresh from all its items, see ToDraft.
+func Join(b *store.Brief, keep, gone string, named map[string]bool) bool {
 	k := slices.IndexFunc(b.Stories, func(s store.Story) bool { return s.ID == keep })
 	g := slices.IndexFunc(b.Stories, func(s store.Story) bool { return s.ID == gone })
-	if k < 0 || g < 0 || k == g || !joinable(b.Stories[g]) {
+	if k < 0 || g < 0 || k == g || named[gone] || b.Touched(gone) {
 		return false
 	}
 	for _, id := range b.Stories[g].Items {
@@ -134,12 +140,20 @@ func Join(b *store.Brief, keep, gone string) bool {
 			b.Stories[k].Items = append(b.Stories[k].Items, id)
 		}
 	}
+	if !named[keep] && !b.Touched(keep) {
+		b.Stories[k].Drafts = nil
+	}
 	b.Stories = slices.Delete(b.Stories, g, g+1)
 	b.Order = slices.DeleteFunc(b.Order, func(id string) bool { return id == gone })
-	for list, ids := range b.Hand {
-		b.Hand[list] = slices.DeleteFunc(ids, func(id string) bool { return id == gone })
-	}
 	return true
+}
+
+// Joined is a story joined to another that tells the same news, for the
+// log: the story that went and the one it went into. Only IDs, so a
+// wrong join can be traced in a report, as a repeat can.
+type Joined struct {
+	Story string `json:"story"`
+	Into  string `json:"into"`
 }
 
 // sameText is what the model reads of a story when it is asked whether
@@ -185,6 +199,10 @@ func (e *Editor) join(ctx context.Context, id string, set settings, r *Result, t
 		case err != nil:
 			return err
 		}
+		named, err := e.Store.Decisions().Named(id)
+		if err != nil {
+			return err
+		}
 		same := Same(e.Model)
 		byID := map[string]store.Story{}
 		for _, s := range b.Stories {
@@ -192,14 +210,14 @@ func (e *Editor) join(ctx context.Context, id string, set settings, r *Result, t
 		}
 		joined := 0
 		for _, g := range groups {
-			k := keeper(&b, g)
+			k := keeper(&b, g, named)
 			if k < 0 {
 				continue
 			}
 			keep := b.Stories[k]
 			for _, other := range g {
 				s := byID[other]
-				if other == keep.ID || !joinable(s) {
+				if other == keep.ID || named[other] || b.Touched(other) {
 					continue
 				}
 				yes, err := same(ctx, sameText(keep, items), sameText(s, items))
@@ -215,17 +233,17 @@ func (e *Editor) join(ctx context.Context, id string, set settings, r *Result, t
 				}
 				done := false
 				if err := e.Store.UpdateOpen(id, func(b *store.Brief) error {
-					done = Join(b, keep.ID, other)
+					done = Join(b, keep.ID, other, named)
 					return nil
 				}); err != nil {
 					return err
 				}
 				if done {
 					joined++
+					r.Joins = append(r.Joins, Joined{Story: other, Into: keep.ID})
 				}
 			}
 		}
-		r.Joined += joined
 		if joined > 0 {
 			// The stories that took others in are judged again, and the
 			// pool is what it is after that.

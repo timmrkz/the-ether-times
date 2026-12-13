@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -660,5 +661,29 @@ func TestABriefsDayIsItsLatestCollection(t *testing.T) {
 		if got := b.Day().Format("2006-01-02"); got != c.want {
 			t.Errorf("%s: day %s, want %s", c.name, got, c.want)
 		}
+	}
+}
+
+// Named is every story of one brief a line of the log names, whatever
+// the act, and nothing of another brief or of an act on a source.
+func TestTheLogNamesTheStoriesActedOn(t *testing.T) {
+	s, _, _ := open(t)
+	log := s.Decisions()
+	for _, d := range []Decision{
+		{Act: ActVariant, Brief: "2026-12-13", Story: "picked"},
+		{Act: ActMove, Brief: "2026-12-13", Story: "moved"},
+		{Act: ActAccept, Brief: "2026-12-12", Story: "yesterday"},
+		{Act: ActSource, Source: 4},
+	} {
+		if _, err := log.Append(d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	named, err := log.Named("2026-12-13")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]bool{"picked": true, "moved": true}; !maps.Equal(named, want) {
+		t.Errorf("named %v, want %v", named, want)
 	}
 }

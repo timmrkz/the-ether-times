@@ -62,10 +62,10 @@ type Result struct {
 	// ran, and how, for the log.
 	Repeats []Repeat `json:"repeats,omitempty"`
 	// Elsewhere is how many stories this run's judge found are not about
-	// Ethereum, and Joined how many stories it joined to another that
-	// tells the same news, for the log.
-	Elsewhere int `json:"elsewhere"`
-	Joined    int `json:"joined"`
+	// Ethereum, and Joins the stories it joined to another that tells
+	// the same news, for the log.
+	Elsewhere int      `json:"elsewhere"`
+	Joins     []Joined `json:"joins,omitempty"`
 	// NoModel says no language model is there to ask: the items were
 	// grouped by what they share, and nothing was judged.
 	NoModel bool `json:"no_model"`

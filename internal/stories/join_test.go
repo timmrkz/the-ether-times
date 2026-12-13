@@ -3,6 +3,7 @@ package stories
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -89,8 +90,8 @@ func TestTheSameNewsInOtherWordsBecomesOneStory(t *testing.T) {
 	if fluid.Judged != Judged(fluid, store.DefaultEditorialBrief, "") {
 		t.Error("the story that took the other in was not judged again with both items")
 	}
-	if r.Joined != 1 || r.Judged != 4 || m.asked["join"] != 1 || m.asked["same"] != 1 {
-		t.Errorf("joined %d, judged %d, asked %v, want 1 joined, 3 judged and then 1 again, one question each", r.Joined, r.Judged, m.asked)
+	if len(r.Joins) != 1 || r.Joins[0].Into != fluid.ID || r.Judged != 4 || m.asked["join"] != 1 || m.asked["same"] != 1 {
+		t.Errorf("joins %v, judged %d, asked %v, want 1 joined, 3 judged and then 1 again, one question each", r.Joins, r.Judged, m.asked)
 	}
 	if len(read) == 0 {
 		t.Fatal("no editor read the stories")
@@ -132,8 +133,8 @@ func TestStoriesStayApartUnlessTheModelSaysSoTwice(t *testing.T) {
 			t.Fatal(err)
 		}
 		b, _ := st.Brief(id)
-		if len(b.Stories) != 2 || r.Joined != 0 {
-			t.Errorf("%s: %d stories, %d joined, want two apart", name, len(b.Stories), r.Joined)
+		if len(b.Stories) != 2 || len(r.Joins) != 0 {
+			t.Errorf("%s: %d stories, joins %v, want two apart", name, len(b.Stories), r.Joins)
 		}
 		if name == "no fit" && (r.Unfit != 1 || m.asked["join"] != 2) {
 			t.Errorf("%s: unfit %d, asked %v, want it asked twice and counted once", name, r.Unfit, m.asked)
@@ -141,38 +142,89 @@ func TestStoriesStayApartUnlessTheModelSaysSoTwice(t *testing.T) {
 	}
 }
 
-// A story Tim touched keeps its ID, its items and what Tim did: one
-// nobody touched joins it, and two Tim touched stay apart, whichever the
-// list names first.
+// A story Tim touched keeps its ID, its items and what Tim did, so Undo
+// always finds it: one nobody touched joins it, two Tim touched stay
+// apart, and a story only the log names, its act written a moment
+// after the brief, counts as touched too. Every act on Today leaves its
+// mark, the review found on 13 December 2026: a pick, a redraft and a
+// place in a list ordered by hand among them.
 func TestAStoryTimTouchedTakesOthersIn(t *testing.T) {
 	t.Parallel()
-	b := store.Brief{
-		Stories: []store.Story{
-			{ID: "fresh", Items: []string{"a", "b"}},
-			{ID: "noted", Items: []string{"c"}, Note: "keep this"},
-			{ID: "accepted", Items: []string{"d"}, State: store.StateAccept},
-			{ID: "rejected", Items: []string{"e"}, State: store.StateReject},
-		},
-		Order: []string{"accepted", "fresh"},
-		Hand:  map[string][]string{"undecided": {"fresh", "noted"}},
+	edit := 0
+	for _, c := range []struct {
+		name    string
+		touched store.Story
+		hand    bool
+	}{
+		{name: "noted", touched: store.Story{Note: "keep this"}},
+		{name: "accepted", touched: store.Story{State: store.StateAccept}},
+		{name: "rejected", touched: store.Story{State: store.StateReject}},
+		{name: "a draft picked", touched: store.Story{Picked: 2}},
+		{name: "a round picked", touched: store.Story{Round: 1}},
+		{name: "worded by hand", touched: store.Story{Mine: true, HandEdit: &store.Draft{Headline: "Mine"}, EditOf: &edit}},
+		{name: "a main item chosen", touched: store.Story{Main: "c"}},
+		{name: "placed by hand", hand: true},
+		{name: "named in the log"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			touched := c.touched
+			touched.ID, touched.Items = "touched", []string{"c"}
+			b := store.Brief{
+				Stories: []store.Story{
+					{ID: "fresh", Items: []string{"a", "b"}, Default: store.DefaultPicked, Drafts: []store.Draft{{Headline: "Half the news"}}},
+					touched,
+					{ID: "other", Items: []string{"d"}, State: store.StateAccept},
+				},
+				Order: []string{"other", "fresh"},
+			}
+			named := map[string]bool{"other": true}
+			if c.hand {
+				b.Hand = map[string][]string{"undecided": {"touched"}}
+			}
+			if c.name == "named in the log" {
+				named["touched"] = true
+			}
+			if k := keeper(&b, []string{"fresh", "touched"}, named); b.Stories[k].ID != "touched" {
+				t.Errorf("keeper %q, want the story Tim touched", b.Stories[k].ID)
+			}
+			if Join(&b, "fresh", "touched", named) || Join(&b, "other", "touched", named) || Join(&b, "touched", "other", named) {
+				t.Fatalf("a story Tim touched was joined away: %v", headlinesByID(b))
+			}
+			if !Join(&b, "touched", "fresh", named) {
+				t.Fatal("the story nobody touched did not join the one Tim touched")
+			}
+			got := headlinesByID(b)
+			if len(got) != 2 || !slices.Equal(got["touched"], []string{"c", "a", "b"}) {
+				t.Errorf("stories %v, want the fresh story's items in Tim's", got)
+			}
+			if !slices.Equal(b.Order, []string{"other"}) {
+				t.Errorf("order %v, want the fresh story gone from it", b.Order)
+			}
+			if !reflect.DeepEqual(b.Stories[slices.IndexFunc(b.Stories, func(s store.Story) bool { return s.ID == "touched" })].Drafts, touched.Drafts) {
+				t.Error("the drafts of a story Tim touched changed")
+			}
+		})
 	}
-	if k := keeper(&b, []string{"fresh", "noted"}); b.Stories[k].ID != "noted" {
-		t.Errorf("keeper %q, want the story with Tim's note", b.Stories[k].ID)
-	}
-	if !Join(&b, "noted", "fresh") {
-		t.Fatal("the fresh story did not join the noted one")
-	}
-	if got := headlinesByID(b); !slices.Equal(got["noted"], []string{"c", "a", "b"}) || len(got) != 3 {
-		t.Errorf("stories %v", got)
-	}
-	if !slices.Equal(b.Order, []string{"accepted"}) || !slices.Equal(b.Hand["undecided"], []string{"noted"}) {
-		t.Errorf("order %v, hand %v, want the story gone from both", b.Order, b.Hand)
-	}
-	if Join(&b, "accepted", "rejected") || Join(&b, "rejected", "noted") || len(b.Stories) != 3 {
-		t.Errorf("two stories Tim touched were joined: %v", headlinesByID(b))
-	}
-	if Join(&b, "noted", "noted") || Join(&b, "gone", "accepted") {
+}
+
+// A story nobody touched that takes another in is drafted afresh from
+// all its items, and a join of a story with itself, or into none, is
+// none.
+func TestAStoryNobodyTouchedIsDraftedAfreshOnceJoined(t *testing.T) {
+	t.Parallel()
+	b := store.Brief{Stories: []store.Story{
+		{ID: "keep", Items: []string{"a"}, Default: store.DefaultPicked, Drafts: []store.Draft{{Headline: "Half the news"}}},
+		{ID: "gone", Items: []string{"b"}},
+	}}
+	if Join(&b, "keep", "keep", nil) || Join(&b, "none", "gone", nil) {
 		t.Error("a join of a story with itself, or into none, was made")
+	}
+	if !Join(&b, "keep", "gone", nil) {
+		t.Fatal("not joined")
+	}
+	if s := b.Stories[0]; len(b.Stories) != 1 || !slices.Equal(s.Items, []string{"a", "b"}) || !ToDraft(s) {
+		t.Errorf("stories %+v, want one with both items, to be drafted again", b.Stories)
 	}
 }
 

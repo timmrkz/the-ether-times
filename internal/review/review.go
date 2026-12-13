@@ -117,9 +117,17 @@ type proposed struct {
 	Votes       int    `json:"votes"`
 	Simulations int    `json:"simulations"`
 	Score       int    `json:"score,omitempty"`
+	// Elsewhere says the judge found the story is not about Ethereum,
+	// so an act that takes it in can later be counted against the judge.
+	Elsewhere bool `json:"elsewhere,omitempty"`
 	// Draft is the model's draft that was picked when Tim worded a story
 	// by hand, what his own wording took the place of.
 	Draft *store.Draft `json:"draft,omitempty"`
+}
+
+// proposalOf is what the app proposed of s in b.
+func proposalOf(b *store.Brief, s *store.Story) proposed {
+	return proposed{Default: s.Default, Votes: s.Votes, Simulations: simulations(b), Score: s.Score, Elsewhere: s.Elsewhere}
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -202,7 +210,7 @@ func (r *Review) act(brief, id string, act *string, change func(b *store.Brief, 
 		if err != nil {
 			return err
 		}
-		prop = proposed{Default: s.Default, Votes: s.Votes, Simulations: simulations(b), Score: s.Score}
+		prop = proposalOf(b, s)
 		note = s.Note
 		was, _ := json.Marshal(b)
 		hands := cloneHands(b.Hand)
@@ -534,7 +542,7 @@ func (r *Review) NoteDone(brief, id string) error {
 	if err != nil {
 		return err
 	}
-	return r.noteDone(brief, id, s.Note, proposed{Default: s.Default, Votes: s.Votes, Simulations: simulations(&b), Score: s.Score})
+	return r.noteDone(brief, id, s.Note, proposalOf(&b, s))
 }
 
 // noteDone logs note as the note on the story id, unless the log has it

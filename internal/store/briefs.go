@@ -138,7 +138,9 @@ type Story struct {
 	Default string `json:"default,omitempty"`
 	State   string `json:"state,omitempty"`
 	// Drafts is every draft the model wrote of the story, round after
-	// round, only ever added to, see stories.Draft.
+	// round, only ever added to, see stories.Draft, but for a story
+	// nobody touched that took another in, whose drafts are written
+	// afresh from all its items, see stories.Join.
 	Drafts []Draft `json:"drafts,omitempty"`
 	// Round is the round of drafts the story shows, Picked the draft of
 	// Drafts that goes into the brief, and Mine says Tim's own wording,
@@ -170,6 +172,28 @@ type Story struct {
 	// its layer 2s, like one of a protocol on Solana: no editor reads it
 	// and it waits in Rejected, as Tim asked on 13 December 2026.
 	Elsewhere bool `json:"elsewhere,omitempty"`
+}
+
+// Touched says Tim acted on the story id of b, by what Tim's acts on
+// Today leave in the brief: a decision, a note, a wording of Tim's own, a
+// draft or a round picked, a redraft, a main item chosen, a place in a
+// list ordered by hand, or a story Tim added. Every act is also a line of
+// the decision log, see Log.Named, which says the same once the line is
+// written. A story nobody touched is the model's alone.
+func (b *Brief) Touched(id string) bool {
+	for _, ids := range b.Hand {
+		if slices.Contains(ids, id) {
+			return true
+		}
+	}
+	for i := range b.Stories {
+		s := &b.Stories[i]
+		if s.ID == id {
+			return s.State != "" || s.Own() || s.Note != "" || s.HandEdit != nil || s.EditOf != nil || s.Main != "" ||
+				s.Picked != 0 || s.Round != 0 || s.Mine
+		}
+	}
+	return false
 }
 
 // OwnPrefix starts the ID of a story Tim added himself on Today, see

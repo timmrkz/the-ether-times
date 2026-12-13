@@ -30,33 +30,44 @@ Measured on main at 33b330e:
 
 ## Five simulations
 
-### 1. What a test has to build: lower the bars of the words
+### 1. What a test has to build: a better measure of words
 
-Ask the model from 15 % of words in common, and allow more questions.
+Lower the bar of words in common, or weigh each word by how few of the
+day's items have it, so a name like Fluid weighs much and Ethereum
+nothing, and ask the model when the weight two items share is large.
 
-- Layers: none new, two numbers in `group.go`.
+- Layers: none new, two numbers or a weighting in `group.go`.
 - Names that cross: none.
-- Next changes: every new kind of source moves the numbers again.
-- Cost: one line. The pair above still shares 13 %, and a bar low
-  enough for it asks of every two posts about Arbitrum. Dropped: no bar
-  of shared words tells news told in other words from other news.
+- Next changes: every new kind of source moves the numbers again, and a
+  weighting needs a day's items to mean anything.
+- Cost: one line to about 80. The pair above shares 13 % of its words.
+  Weighed against a day of 22 items, its shared words are 29 % of the
+  lighter text, and the words each side has alone weigh as much as the
+  names. Any bar that takes this pair asks of many pairs per item, and
+  the questions, a second each, crowd out the late items of a
+  collection. Dropped: no measure of words tells news told in other
+  words from other news.
 
-### 2. Who may know about whom: weigh the words by how rare they are
+### 2. What the app already has: mark the copy as covered by today's story
 
-Weigh each word by how few of the day's items have it, so a name like
-Fluid weighs much and Ethereum nothing, and ask the model when the
-weight two items share is large.
+The model reads the list once, as in 4 below, and a story it names as
+the same news as another is marked with the fields a story of a recent
+brief already has, `Covered`, `Covers` and `CoveredBy`, naming a story
+of today instead of a brief's. It stays in the brief, out of the
+editors' list, in Rejected with "Same news as …".
 
-- Layers: none new, a weighting in `group.go` over the brief's items.
-- Names that cross: none.
-- Next changes: the weights need a day's items to mean anything, so a
-  first small collection groups as before.
-- Cost: about 80 lines. Worked through on the pair above: its shared
-  words weigh 29 % of the lighter text against a day of 22 items, and
-  the unrelated words each side has weigh as much as the names. Any bar
-  that takes this pair asks of many pairs per item, and the questions,
-  a second each, crowd out the late items of a collection. Dropped: it
-  is still a measure of words.
+- Layers: as 4, with no story taken out.
+- Names that cross: `JoinAsk`, `ParseJoins`, and `Covers` read two ways,
+  brief/story or story.
+- Next changes: every reader of `Covers` learns the second form: the
+  pane, the checks before publishing, `coveredHeadlines`, and the vote,
+  which opens an update of a recent brief's story in Undecided. The kept
+  story's drafts, its judge and Find sources read the items of the
+  stories that cover it, or read half the news.
+- Cost: nothing is deleted, so Undo and every act keep their story, and
+  grouping still only adds. But two rows of one piece of news stay on
+  Today, and four readers of a story's items learn to follow a mark.
+  Dropped for 4 with a rule that never takes a story the user acted on.
 
 ### 3. Where state lives: the judge names what a story is about
 
@@ -89,8 +100,8 @@ touched joins the other. The one that took it in is judged again.
   the same, through `firstLine`, which the simulations now share.
 - Cost: one question a run with new stories, about the length of one of
   the eight simulations, and one short question for each pair it names.
-  It breaks "never joined afterwards", for a story the user has not
-  touched only.
+  It breaks "never joined afterwards", for a story nobody touched only,
+  and a story that goes takes nothing of the user's with it.
 
 ### 5. What a person sees: tell the editors
 
@@ -108,30 +119,45 @@ and leave the stories apart.
 
 ## What converges
 
-Every simulation but 3 keeps grouping by keys and words as it is: it is
-quick, and it is right for what it joins. Simulations 1 and 2 show that
-words alone cannot tell the same news in other words, and 3 and 4 that
-the model can, once it sees the stories side by side rather than one at
-a time. 4 and 5 both act on the list the editors read, which is where a
+Every simulation keeps grouping by keys and words as it is: it is
+quick, and it is right for what it joins. Simulation 1 shows that words
+alone cannot tell the same news in other words, and 2, 3 and 4 that the
+model can, once it sees the stories side by side rather than one at a
+time. 2, 4 and 5 all act on the list the editors read, which is where a
 duplicate costs the user something: a story in it can reach the brief.
-Only 4 makes one story of the two, so the drafts read every source.
+2 and 4 differ in what becomes of the copy. 2 keeps it and teaches four
+readers to follow a mark, 4 makes one story of the two, so the judge,
+the drafts and Find sources read every source with no change of their
+own. What 2 gets right, that nothing the user did can go, 4 takes as its
+rule.
 
 ## The decision
 
 Simulation 4. The model reads the pool once a run, the stories judged 2
 or more, not covered and about Ethereum, and names the groups. Each pair
 is asked again with `Same`, story against story, so it takes two yeses
-to join. The story that stays is the one the user touched, else the one with
-the most items, else the first. One the user touched never joins another:
-two stories the user touched stay apart.
+to join.
+
+A story the user touched never goes. Touched is what every act on Today
+leaves in the brief, `store.Brief.Touched`: a decision, a note, a
+wording, a draft or round picked, a redraft, a main item, a place in a
+list ordered by hand, a story of the user's own, or a line of the
+decision log that names it, `store.Log.Named`, which every act writes a
+moment after the brief. So Undo always finds the story its act was on.
+A story the user touched takes the others in, and two they touched stay
+apart. Otherwise the story with the most items stays, else the first.
+A story that stays and that nobody touched loses its drafts, which were
+the model's alone, so the drafting writes it afresh from all its items.
+One the user touched keeps its drafts, and Redraft reads the new items.
+The log has a line for each join, with the two IDs.
 
 ```
-cmd/ethertimes-app      collecting, the log line with joined
+cmd/ethertimes-app      collecting, the log lines with joins
         │
 internal/stories        Editor.Run: group, judge, join, simulate, draft
         │                  join.go: JoinAsk, ParseJoins, Join
         │
-internal/store          Brief.Joined, Story
+internal/store          Brief.Joined, Brief.Touched, Log.Named, Story
 ```
 
 ## What follows
@@ -139,10 +165,11 @@ internal/store          Brief.Joined, Story
 - A run with new stories asks one question more, about as long as one
   simulation. A run that joins judges the stories that took others in
   again.
-- A story that joins another leaves the list and the brief. Its drafts
-  go with it, and the one that took it in is drafted again when it is in
-  the brief.
+- A story that joins another leaves the list and the brief, with the
+  model's drafts of it. The one that took it in is drafted afresh when
+  nobody touched it and it is in the brief.
 - Wrong would look like two pieces of news in one story on Today, two
-  sources that tell different things. The log line "the work on the
-  stories ended" says how many were joined, so a run that joins many is
-  seen.
+  sources that tell different things. Each join is a log line, "a story
+  was joined to another that tells the same news", with both IDs, so a
+  wrong one can be traced in a report. A join cannot be taken back on
+  Today: rejecting the story is the way out.
