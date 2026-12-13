@@ -782,3 +782,31 @@ func TestAWalkKeepsItsMapAndItsStrongestFindings(t *testing.T) {
 		t.Errorf("the map after a failed walk is %+v", m)
 	}
 }
+
+// A finding an earlier build linked to the site's front page links to
+// the page of what it is about once a walk gives it again, and the
+// finding is not written twice.
+func TestAFindingReadAgainTakesItsNewPage(t *testing.T) {
+	st, _ := open(t)
+	add(t, st, store.KindData, "site")
+	page := "https://ethbeat.org"
+	walker := reader(func(context.Context, sources.Request) (sources.Result, error) {
+		return sources.Result{Items: []store.Item{{ID: "data:a", Kind: "finding", Title: "Starknet", URL: page, At: start}}}, nil
+	})
+	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindData: {Reader: walker, Quiet: true, Walks: true, Most: 3}}}
+	res, err := col.Collect(context.Background(), nil)
+	if err != nil || res.Found != 1 {
+		t.Fatalf("first walk found %d, %v", res.Found, err)
+	}
+	page = "https://ethbeat.org/scaling/projects/starknet"
+	if res, err = col.Collect(context.Background(), nil); err != nil || res.Found != 0 {
+		t.Fatalf("second walk found %d, %v", res.Found, err)
+	}
+	b, err := st.Brief(res.Brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Items) != 1 || b.Items[0].URL != page {
+		t.Errorf("the brief's items are %+v, want one, linking to %s", b.Items, page)
+	}
+}

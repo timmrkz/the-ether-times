@@ -193,6 +193,11 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	if err != nil {
 		return Result{}, err
 	}
+	if carried > 0 {
+		if brief, err = c.Store.Brief(brief.ID); err != nil {
+			return Result{}, err
+		}
+	}
 	// What a walk learns from: how the findings of each kind of place
 	// fared in the briefs a source's probation counts.
 	sent, err := c.Store.Sent()
@@ -215,7 +220,7 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 			}
 		}
 	})
-	w := &writer{c: c, brief: brief.ID, seen: seen, told: told, total: len(due)}
+	w := &writer{c: c, brief: brief.ID, seen: seen, linked: linked(brief), told: told, total: len(due)}
 	fl := newFollower(c, brief)
 	w.result.Brief, w.result.Sources, w.result.Carried = brief.ID, len(due), carried
 	budgets := c.Budgets
@@ -331,12 +336,14 @@ func (c *Collector) read(ctx context.Context, src store.Source, from time.Time, 
 
 // writer writes what each source gave, one source at a time.
 type writer struct {
-	c      *Collector
-	brief  string
-	told   func(Progress)
-	total  int
-	mu     sync.Mutex
-	seen   map[string]bool
+	c     *Collector
+	brief string
+	told  func(Progress)
+	total int
+	mu    sync.Mutex
+	seen  map[string]bool
+	// linked is where each finding of the open brief links to, by ID.
+	linked map[string]string
 	done   int
 	result Result
 	err    error
@@ -353,8 +360,10 @@ func (w *writer) write(ctx context.Context, src store.Source, r read) {
 		return
 	}
 	var fresh []store.Item
+	var moved map[string]string
 	if r.err == nil && r.skipped == "" {
 		fresh = w.fresh(src, r)
+		moved = w.moved(src, r)
 	}
 	// A walk's map keeps the places it visited, the ones that failed
 	// too, so the next walk goes elsewhere and Sources says why.
@@ -364,8 +373,14 @@ func (w *writer) write(ctx context.Context, src store.Source, r read) {
 			return
 		}
 	}
-	if len(fresh) > 0 {
+	if len(fresh) > 0 || len(moved) > 0 {
 		err := w.c.Store.UpdateBrief(w.brief, func(b *store.Brief) error {
+			for i, it := range b.Items {
+				if url, ok := moved[it.ID]; ok && it.Source == src.ID {
+					b.Items[i].URL = url
+					w.linked[it.ID] = url
+				}
+			}
 			b.Items = append(b.Items, fresh...)
 			if r.at.After(b.Window.To) {
 				b.Window.To = r.at
@@ -436,6 +451,36 @@ func (w *writer) fresh(src store.Source, r read) []store.Item {
 		it.Links = slices.Clone(it.Links)
 		it.Linked = slices.Clone(it.Linked)
 		out = append(out, it)
+	}
+	return out
+}
+
+// moved is the findings of the open brief whose page the reader now
+// gives another, by ID, so a finding an earlier build linked to a site's
+// front page links to the page of what it is about once it is read
+// again. Only a finding: what any other item links to is where it was
+// posted.
+func (w *writer) moved(src store.Source, r read) map[string]string {
+	var out map[string]string
+	for _, it := range r.res.Items {
+		if was, ok := w.linked[it.ID]; it.Kind != "finding" || it.URL == "" || !ok || was == it.URL {
+			continue
+		}
+		if out == nil {
+			out = map[string]string{}
+		}
+		out[it.ID] = it.URL
+	}
+	return out
+}
+
+// linked is where each finding of b links to, by ID.
+func linked(b store.Brief) map[string]string {
+	out := map[string]string{}
+	for _, it := range b.Items {
+		if it.Kind == "finding" {
+			out[it.ID] = it.URL
+		}
 	}
 	return out
 }
