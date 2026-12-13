@@ -127,16 +127,14 @@
     {@const mine = running?.name === model.name ? running : undefined}
     {@const failed = !mine && download?.name === model.name && download.state === "failed"}
     <li class="item">
-      <span class="head name" title={model.about}>{model.title}</span>
+      <span class="head name">{model.title}</span>
       <span class="small muted cell">{model.maker}</span>
       {#if mine}
         {@const far = said(mine)}
         <span class="small muted num cell"><Count text={far} /></span>
         <span class="small muted num size cell"><Count text={left(mine)} /></span>
       {:else}
-        <span class="small cell" class:muted={!model.warn} class:warn={model.warn} title={model.note || undefined}
-          >{model.memory}</span
-        >
+        <span class="small cell" class:muted={!model.warn} class:warn={model.warn}>{model.memory}</span>
         <span class="small muted num size cell">{model.size}</span>
       {/if}
       <span class="end">
@@ -144,7 +142,6 @@
           {#if mine}
             <button
               class="act"
-              title="Stop the download. What has arrived stays, and Download carries on from it"
               disabled={cancelling}
               onclick={cancel}
             >
@@ -156,7 +153,6 @@
           {:else}
             <button
               class="act"
-              title="Download it and keep it on this machine"
               disabled={asked === model.name || !!running}
               onclick={() => install(model.name)}
             >
@@ -169,7 +165,6 @@
                the way the trash can on a clip is. -->
           <button
             class="quiet danger bin"
-            title="Remove it from this machine, to give its room back"
             aria-label="Remove {model.title}"
             aria-haspopup="dialog"
             disabled={!!running}

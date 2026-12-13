@@ -212,8 +212,6 @@ export interface ModelRow {
   // the row shows may say more, like who made it.
   label: string;
   title: string;
-  // What it is, for whoever asks: the title of its name.
-  about: string;
   // The columns of its row: who made it, the memory it needs where that is
   // known, and its size, the download before it is here and the room it
   // takes once it is.
@@ -226,11 +224,8 @@ export interface ModelRow {
   inUse?: boolean;
   // The room it takes on the disk, said when it is removed.
   room: string;
-  // A word about this model on this machine, where there is one, the
-  // title of the memory it needs.
-  note?: string;
-  // Whether that word is a warning rather than a fact, which the memory
-  // it needs then wears.
+  // Whether the memory it needs is tight or too much for this machine,
+  // which the memory it needs then wears in the colour of a warning.
   warn?: boolean;
 }
 
@@ -577,16 +572,13 @@ export function fitNote(
 }
 
 // A model as a row of a list, in the words the setup and the settings
-// both use, so one fact is never worded two ways. What a model is made of,
-// how it was quantised and how many parameters it has, is for whoever asks:
-// it goes in the row's title with the languages a speech model hears, and
-// the row itself says who made it, what it needs and how big it is.
+// both use, so one fact is never worded two ways. The row says who made
+// it, what it needs and how big it is.
 export function speechRow(m: SpeechModel): ModelRow {
   return {
     name: m.name,
     label: m.title,
     title: m.title,
-    about: `${m.about} ${m.languages}.`,
     maker: m.maker,
     memory: "",
     size: size(m.installed ? m.unpacked : m.download),
@@ -596,20 +588,18 @@ export function speechRow(m: SpeechModel): ModelRow {
 }
 
 export function languageRow(m: LanguageModel, pickable = false): ModelRow {
-  const { note, warn } = fitNote(m.fit, m.recommended);
+  const { warn } = fitNote(m.fit, m.recommended);
   const needs = memorySize(m.needs);
   return {
     name: m.name,
     label: m.title,
     title: m.title,
-    about: m.about,
     maker: m.maker,
     memory: `needs ${needs} of memory`,
     size: size(m.download),
     room: size(m.download),
     inUse: pickable ? m.inUse : undefined,
     installed: m.installed,
-    note,
     warn,
   };
 }

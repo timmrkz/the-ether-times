@@ -205,6 +205,16 @@ moves runs in Playwright's WebKit too.
 - A drag starting on a word does not refuse the pointer, and lets the word
   go once the hand moves, or the caret never lands where the word was
   clicked.
+- Nearly every control had a `title`, about a hundred of them, so a
+  tooltip opened wherever the pointer rested: over the story being read,
+  the note being typed and the screenshot being taken. They were taken
+  out on 13 December 2026, and `frontend/src/components/hover.test.ts`
+  fails on a new one. What they said that still mattered is behind an
+  info mark: why the last run of Collect or Find sources failed and
+  what its count means, at the end of its line, why a source fails, in
+  its Health on Sources, what each setting of the brief, the editor and
+  the simulations does, and where each key is made, in their group's
+  mark.
 
 ### Layout and pixels
 

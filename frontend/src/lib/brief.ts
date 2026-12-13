@@ -79,7 +79,7 @@ export function sendWords(at: string, now: Date, short = false): string {
 
 // wentWords says how the brief went out: Sent at a time, Sending, or
 // Scheduled for when it goes, see sendWords, in the head of the
-// preview and in the title of Publish, which says only Sent. Its time
+// preview, and Publish says only Sent. Its time
 // on the button made it wider than the bar had room for and squeezed
 // the search, Tim found on 12 December 2026.
 export function wentWords(step: Step, at: string | undefined, now: Date): string {
@@ -130,8 +130,7 @@ export function findingWords(f: Finding): string {
 
 // The checks that failed, one line for each story, as the box Publish
 // asks in lists them: the story's headline and what is wrong with it,
-// in a few words, and the whole of what each check found, for the
-// line's title. A check of the whole brief, its length, has a line of
+// in a few words. A check of the whole brief, its length, has a line of
 // its own named The brief, as internal/brief's Says names it, with what
 // it found, since that is short and is the point. What a check of a
 // story found in full, a link and its answer, is in the story's pane.
@@ -140,12 +139,12 @@ export function findingWords(f: Finding): string {
 // A repeat says under its line which story of which brief it repeats,
 // as Go words it, Ran as “…” on 11 December, since "A repeat" alone
 // named nothing to look at, Tim found on 12 December 2026.
-export function failedStories(failed: Finding[]): { headline: string; wrong: string; all: string; ran?: string }[] {
-  const lines: { headline: string; wrong: string; all: string; ran?: string }[] = [];
+export function failedStories(failed: Finding[]): { headline: string; wrong: string; ran?: string }[] {
+  const lines: { headline: string; wrong: string; ran?: string }[] = [];
   const by = new Map<string, Finding[]>();
   for (const f of failed) {
     if (!f.story) {
-      lines.push({ headline: "The brief", wrong: f.says || kindWords(f.kind), all: findingWords(f) });
+      lines.push({ headline: "The brief", wrong: f.says || kindWords(f.kind) });
       continue;
     }
     by.set(f.story, [...(by.get(f.story) ?? []), f]);
@@ -153,7 +152,7 @@ export function failedStories(failed: Finding[]): { headline: string; wrong: str
   for (const fs of by.values()) {
     const wrong = [...new Set(fs.map((f) => kindWords(f.kind)))].join(", ");
     const ran = fs.find((f) => f.kind === "repeat" && f.says)?.says;
-    const line = { headline: fs[0].headline ?? "", wrong, all: fs.map(findingWords).join("\n") };
+    const line = { headline: fs[0].headline ?? "", wrong };
     lines.push(ran ? { ...line, ran: ran[0].toUpperCase() + ran.slice(1) } : line);
   }
   return lines;

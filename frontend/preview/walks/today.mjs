@@ -765,7 +765,7 @@ try {
   await find.waitFor();
 
   say("Searches, a page of its own, finds and adds a search from its one field, heads its groups, pauses and resumes it, removes it with Undo, and leaves a site out from the same field");
-  await page.locator('nav.pages button[title^="Searches"]').click();
+  await page.locator('nav.pages button[aria-label="Searches"]').click();
   const S = '[aria-label="Searches"]';
   const summaryIs = (n) => until((n) => document.querySelector('[aria-label="Searches"] .summary')?.textContent.trim().split(",")[0] === `${n} ${n === 1 ? "search" : "searches"}`, n);
   // The walk's app reads one free source, so the next run would ask for
@@ -851,7 +851,7 @@ try {
   await press("Enter");
   await until((n) => document.querySelectorAll('[aria-label="Searches"] .exclusions .site').length === n, before + 1);
   expect((await field.inputValue()) === "", `the field kept ${await field.inputValue()}`);
-  await page.locator('nav.pages button[title^="Sources"]').click();
+  await page.locator('nav.pages button[aria-label="Sources"]').click();
   await page.getByRole("button", { name: "Collect", exact: true }).or(page.getByRole("button", { name: "Find sources", exact: true })).first().waitFor();
 
   const failed = await page.evaluate(() => window.__calls.filter((c) => c.failed && !["Updates", "Chrome"].includes(c.name)).map((c) => `${c.name}: ${c.failed}`));

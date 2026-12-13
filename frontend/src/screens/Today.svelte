@@ -27,7 +27,7 @@
   import Tabs from "../components/Tabs.svelte";
   import { collecting } from "../lib/collecting.svelte";
   import { asleep, keysElsewhere } from "../lib/keys";
-  import { keymap, saysKey } from "../lib/keymap.svelte";
+  import { keymap } from "../lib/keymap.svelte";
   import { isHeld } from "../lib/shortcuts";
   import { counts, dragged, drafting, dropAct, dropBefore, LEAST, MOST, rowOf, snapShare, STEP, stepTo, TABS, todayKey, walked, type Group } from "../lib/today";
   import { today } from "../lib/today.svelte";
@@ -45,7 +45,6 @@
       value,
       label,
       count: held[value],
-      title: today.query ? `${held[value]} of what you searched for is under ${label}` : undefined,
     })),
   );
 
@@ -378,7 +377,6 @@
             bind:field={search}
             aria-label="Search the stories"
             placeholder="Search the stories, their drafts and sources"
-            title={`Narrows the list to the stories that say it, in their headlines, drafts, sources or authors. Each tab counts what it holds of it. Cmd+F does the same.${saysKey("search", "does it too")}`}
           />
         {:else}
           <span class="grow"></span>
@@ -387,7 +385,6 @@
           class:on={today.previewing}
           aria-pressed={today.previewing}
           disabled={!t?.brief}
-          title={today.previewing ? `Close the preview of the email.${saysKey("preview")}` : `Show the email as it goes out, with its checks.${saysKey("preview")}`}
           onclick={() => today.preview(!today.previewing)}>Preview</button
         >
         <Publish />
@@ -430,7 +427,7 @@
                 <!-- How the story stands, first on the row, as Reminders
                      puts its check, on every tab so every headline starts
                      in one column: Tim chose it, 12 December 2026. -->
-                <Mark done={row.accepted} {busy} data={row.data} title={busy ? "Drafting" : row.accepted ? "Done" : today.tab === "brief" ? "Not done yet" : ""} />
+                <Mark done={row.accepted} {busy} data={row.data} label={busy ? "Drafting" : row.accepted ? "Done" : today.tab === "brief" ? "Not done yet" : ""} />
                 <span class="words">
                   {#if row.headline}
                     <span class="headline">{row.headline}</span>
@@ -446,7 +443,7 @@
                  make room for it. -->
             <div class="card float" style:translate="0 {Math.round(drag?.top ?? 0)}px" aria-hidden="true">
               <div class="item row">
-                <Mark done={dragging.accepted} busy={working(dragging)} data={dragging.data} title="" />
+                <Mark done={dragging.accepted} busy={working(dragging)} data={dragging.data} label="" />
                 <span class="words"><span class="headline" class:untitled={!dragging.headline}>{dragging.headline || "New story"}</span></span>
               </div>
             </div>
@@ -459,7 +456,6 @@
             <button
               class="quiet slot"
               class:alone={shown.length === 0}
-              title={`A story of your own, in ${today.tab === "brief" ? "the brief" : "Undecided"}: paste, type or say what it is in its note, with its links, then press Draft.${saysKey("add")}`}
               onclick={() => today.add(today.tab)}
             >
               <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" /></svg>New story
@@ -490,7 +486,6 @@
         aria-valuenow={percent}
         aria-valuetext="{percent} % of the window"
         tabindex="0"
-        title="Drag to make the story wider or narrower, in steps of 5 %. Double-click for half the window"
         onpointerdown={startSizing}
         onkeydown={edgeKey}
         ondblclick={() => setShare(MOST)}

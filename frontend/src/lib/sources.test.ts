@@ -94,35 +94,39 @@ describe("Sources", () => {
 
   // Health says a source's health alone, and Paused or Retired for one
   // the app does not read. Where it is in its life, why it was
-  // suggested and why it might go are only in the title.
+  // suggested and why it might go are only behind its info mark.
   test("says where a source stands", () => {
-    expect(standing(row({ health: "bad", says: "Failed 1 of last 4" }))).toEqual({ tone: "err", words: "Failed 1 of last 4", title: "" });
-    expect(standing(row({ state: "probation", says: "OK", life: "On probation, 12 briefs left" }))).toEqual({ tone: "", words: "OK", title: "On probation, 12 briefs left" });
+    expect(standing(row({ health: "bad", says: "Failed 1 of last 4" }))).toEqual({ tone: "err", words: "Failed 1 of last 4", more: "" });
+    // Why it failed is behind the info mark, after where it is in its life.
+    expect(standing(row({ state: "probation", health: "bad", says: "Failed 1 of last 4", life: "On probation, 12 briefs left", why: "X answered 503" })).more).toBe(
+      "On probation, 12 briefs left. X answered 503",
+    );
+    expect(standing(row({ state: "probation", says: "OK", life: "On probation, 12 briefs left" }))).toEqual({ tone: "", words: "OK", more: "On probation, 12 briefs left" });
     expect(standing(row({ state: "suggested", health: "new", says: "Not collected yet", why: "", life: "Linked from 2 stories in briefs" }))).toEqual({
       tone: "off",
       words: "Not collected yet",
-      title: "Linked from 2 stories in briefs",
+      more: "Linked from 2 stories in briefs",
     });
     expect(standing(row({ state: "retired", life: "Retired. In none of its 20 briefs on probation" })).words).toBe("Retired");
-    expect(standing(row({ state: "paused", life: "Paused", health: "bad", says: "Failed 3 of last 10" }))).toEqual({ tone: "off", words: "Paused", title: "" });
+    expect(standing(row({ state: "paused", life: "Paused", health: "bad", says: "Failed 3 of last 10" }))).toEqual({ tone: "off", words: "Paused", more: "" });
     expect(standing(row({ costly: true, says: "OK", life: "Costs $3.20 this month, in none of the last 20 briefs" }))).toEqual({
       tone: "",
       words: "OK",
-      title: "Costs $3.20 this month, in none of the last 20 briefs",
+      more: "Costs $3.20 this month, in none of the last 20 briefs",
     });
   });
 
   // Each state offers the one act that moves it on, and Add and Bring
   // back say what they did in the row's place.
   test("offers the act that moves a source on", () => {
-    expect(lifeAct(row({ state: "suggested" }), false, 20)?.label).toBe("Add");
-    expect(lifeAct(row({ state: "active" }), false, 20)?.label).toBe("Pause");
-    expect(lifeAct(row({ state: "probation" }), false, 20)?.label).toBe("Pause");
-    expect(lifeAct(row({ state: "paused" }), false, 20)?.label).toBe("Resume");
-    expect(lifeAct(row({ state: "retired" }), false, 20)?.label).toBe("Bring back");
-    expect(lifeAct(row({ state: "removed" }), false, 20)).toBeNull();
-    expect(lifeAct(row({ state: "active", costly: true }), true, 20)).toBeNull();
-    expect(lifeAct(row({ state: "active", costly: true }), false, 20)?.label).toBe("Pause");
+    expect(lifeAct(row({ state: "suggested" }), false)?.label).toBe("Add");
+    expect(lifeAct(row({ state: "active" }), false)?.label).toBe("Pause");
+    expect(lifeAct(row({ state: "probation" }), false)?.label).toBe("Pause");
+    expect(lifeAct(row({ state: "paused" }), false)?.label).toBe("Resume");
+    expect(lifeAct(row({ state: "retired" }), false)?.label).toBe("Bring back");
+    expect(lifeAct(row({ state: "removed" }), false)).toBeNull();
+    expect(lifeAct(row({ state: "active", costly: true }), true)).toBeNull();
+    expect(lifeAct(row({ state: "active", costly: true }), false)?.label).toBe("Pause");
     expect(actSaid("keep", 12)).toBe("Removed from Suggested for 12 briefs");
     expect(actSaid("accept", 20)).toBe("Added, on probation for 20 briefs");
   });

@@ -14,7 +14,7 @@
     label = "Show",
     over = null,
   }: {
-    tabs: { value: T; label: string; count: number; title?: string }[];
+    tabs: { value: T; label: string; count: number }[];
     value: T;
     onpick: (value: T) => void;
     label?: string;
@@ -29,7 +29,6 @@
       class:over={over === t.value}
       aria-pressed={value === t.value}
       data-tab={t.value}
-      title={t.title}
       onclick={() => onpick(t.value)}>{t.label} <span class="count num">{t.count}</span></button
     >
   {/each}

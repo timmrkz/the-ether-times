@@ -6,18 +6,24 @@
   // the right of the row under the bar, as Tim picked on 13 December
   // 2026, so the bar keeps its room for the field. One component, so the
   // two never come to look different, see CLAUDE.md's Work in hand looks
-  // the same wherever it is.
+  // the same wherever it is. What the line cannot say in a few words, why
+  // the last run failed, is behind an info mark at its end, which shows
+  // while the pointer is on the line, never in hover text, see No hover
+  // text in CLAUDE.md.
   import type { Snippet } from "svelte";
+  import Info from "./Info.svelte";
   import Rule from "./Rule.svelte";
 
-  type View = { button: string; press: string; busy: boolean; fraction: number; title: string };
+  type View = { button: string; press: string; busy: boolean; fraction: number; info: string };
   let { view, onpress, line = false, children }: { view: View; onpress: () => void; line?: boolean; children: Snippet } = $props();
 </script>
 
 {#if line}
-  <span class="status muted num">{@render children()}</span>
+  <span class="status muted num asks"
+    ><span class="said">{@render children()}</span>{#if view.info}<span class="ask"><Info label="About the last run" side="left">{view.info}</Info></span>{/if}</span
+  >
 {:else}
-  <button title={view.title} disabled={!view.press} onclick={onpress}>{view.button}<Rule on={view.busy} fraction={view.fraction} /></button>
+  <button disabled={!view.press} onclick={onpress}>{view.button}<Rule on={view.busy} fraction={view.fraction} /></button>
 {/if}
 
 <style>
@@ -26,8 +32,15 @@
      the last letter on Tim's Mac on 13 December 2026. */
   .status {
     flex: 1;
-    text-align: right;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
     font-size: var(--size-s);
+  }
+
+  .said {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

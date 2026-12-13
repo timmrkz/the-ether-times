@@ -32,9 +32,10 @@
   // The disc is green, and blue for a story told from a dashboard's
   // numbers, data, Tim's pick of 12 December 2026: the one colour set on
   // --mark, so every state of the mark changes with it.
-  // What the mark says on hover comes from where it stands, Today's to
-  // word.
-  let { done, busy, data = false, title }: { done: boolean; busy: boolean; data?: boolean; title: string } = $props();
+  // What the mark says to a screen reader comes from where it stands,
+  // Today's to word. It shows no hover text, see No hover text in
+  // CLAUDE.md.
+  let { done, busy, data = false, label }: { done: boolean; busy: boolean; data?: boolean; label: string } = $props();
 
   // Where the mark stands, see next in lib/ring.ts, and what the frame
   // loop and the end of the bounce know, kept apart from the props, since
@@ -111,7 +112,8 @@
   class:data
   class:working={phase !== "rest"}
   class:bounce={phase === "finishing"}
-  {title}
+  role={label ? "img" : undefined}
+  aria-label={label || undefined}
   {@attach ends}
 >
   <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
@@ -251,7 +253,7 @@
   }
 
   /* Under Reduce Motion nothing grows, draws or bounces. A mark that
-     drafts shows an edge in the full green, and the title says
+     drafts shows an edge in the full green, and its name says
      Drafting. */
   @media (prefers-reduced-motion: reduce) {
     .disc,

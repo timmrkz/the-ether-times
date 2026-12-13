@@ -9,7 +9,8 @@
   // a Farcaster /channel, a link, or search: and words for the Exa scout.
   // Words alone only narrow the rows, since a search costs money each
   // time it runs. What cannot be added says why at the field. Why a
-  // source failed is in the title of its health. A row's trash can removes the source,
+  // source failed is behind the info mark in its health, which shows
+  // while the pointer is on its row. A row's trash can removes the source,
   // and the row says so in its place with Put it back. A row's Note opens
   // the note on the source under it, with Dictate in its corner, see the
   // spec's Notes everywhere.
@@ -28,6 +29,7 @@
   import Empty from "../components/Empty.svelte";
   import Find from "../components/Find.svelte";
   import Icon from "../components/Icon.svelte";
+  import Info from "../components/Info.svelte";
   import Note from "../components/Note.svelte";
   import Removed from "../components/Removed.svelte";
   import SearchField from "../components/SearchField.svelte";
@@ -236,13 +238,12 @@
         bind:value={typed}
         bind:field={search}
         aria-label="Search sources"
-        placeholder="Search or paste a link to add"
-        title="Narrows the list. Enter adds an @account, a /channel, a link, or search: and words, which Exa searches at a cost"
+        placeholder="Search, or add an @account, a link or search: words"
         disabled={adding}
         oninput={() => (problem = "")}
         onkeydown={(e: KeyboardEvent) => e.key === "Enter" && add()}
       >
-        {#if adding}<span class="muted">Adding</span>{:else if problem}<span class="problem" title={problem}>{problem}</span>{/if}
+        {#if adding}<span class="muted">Adding</span>{:else if problem}<span class="problem">{problem}</span><Info label="Why it was not added" side="left">{problem}</Info>{/if}
       </SearchField>
     </span>
     <!-- Find sources stands in Collect's place on Suggested, where what
@@ -272,7 +273,7 @@
             <tr>
               {#each columns as c (c.key)}
                 <th class:n={c.n} aria-sort={shownSort.key === c.key ? (shownSort.down ? "descending" : "ascending") : undefined}
-                  ><button class="sort" class:on={shownSort.key === c.key} title={c.title ?? `Sort by ${c.label.split(",")[0].toLowerCase()}`} onclick={() => sortBy(c.key)}
+                  ><button class="sort" class:on={shownSort.key === c.key} onclick={() => sortBy(c.key)}
                     >{c.label}<span class="way"><Icon name={shownSort.key === c.key && shownSort.down ? "descending" : "ascending"} size={12} /></span></button
                   ></th
                 >
@@ -301,12 +302,12 @@
                 </tr>
               {:else}
                 {@const stands = standing(r)}
-                {@const life = lifeAct(r, suggesting, page.probation)}
+                {@const life = lifeAct(r, suggesting)}
                 {@const asked = r.costly && suggesting}
-                <tr>
-                  <td class="name" title={r.page ? undefined : r.address}>
+                <tr class:asks={!!stands.more && !suggesting}>
+                  <td class="name">
                     <span class="line"
-                      >{#if r.page}<button class="link" title={`${r.page}. Opens in the browser`} onclick={() => openSource(r)}>{r.name}</button
+                      >{#if r.page}<button class="link" onclick={() => openSource(r)}>{r.name}</button
                         >{:else}<span class="selectable">{r.name}</span>{/if}</span
                     >
                     {#if suggesting}<span class="line muted">{foundSaid(r)}</span>{/if}
@@ -314,11 +315,11 @@
                   {#if suggesting}
                     <!-- Why it is suggested, said whole over two lines, and
                          the post it last wrote, which opens to be read. -->
-                    <td class="why" title={r.life || undefined}><span class="lines">{r.life}</span></td>
+                    <td class="why"><span class="lines">{r.life}</span></td>
                     <td class="newest" data-private>
                       {#if r.newest}
                         <span class="line"
-                          >{#if r.newest.url}<button class="link" title="Opens the post in the browser" onclick={() => openNewest(r)}>{r.newest.title || "Untitled"}</button
+                          >{#if r.newest.url}<button class="link" onclick={() => openNewest(r)}>{r.newest.title || "Untitled"}</button
                             >{:else}{r.newest.title || "Untitled"}{/if}</span
                         >
                         <span class="line muted num">{agoSaid(r.newest.at, now)}</span>
@@ -326,8 +327,14 @@
                     </td>
                   {:else}
                     <td class="muted">{r.kind}</td>
-                    <td class="health {stands.tone}" title={stands.title || undefined}
-                      ><span class="dot {stands.tone || 'ok'}"></span>{stands.words}</td
+                    <!-- Where the source is in its life and why it failed,
+                         behind an info mark that shows while the pointer
+                         is on the row, never on hover of the words, see
+                         No hover text in CLAUDE.md. -->
+                    <td class="health {stands.tone}"
+                      ><span class="dot {stands.tone || 'ok'}"></span>{stands.words}{#if stands.more}<span class="ask"
+                          ><Info label="About {r.name}" side="left">{stands.more}.</Info></span
+                        >{/if}</td
                     >
                     <td class="muted num">{lastCollected(r.checked, now)}</td>
                     <td class="n num">{r.items}</td>
@@ -342,7 +349,6 @@
                         class:on={r.replies}
                         class:shown={r.replies}
                         aria-pressed={r.replies}
-                        title={r.replies ? "Replies are let in. Reposts stay out" : "Let this account's replies in. Reposts stay out"}
                         onclick={() => toggleReplies(r)}>Replies</button
                       >
                     {/if}
@@ -360,31 +366,24 @@
                       class:on={noted === r.id}
                       class:shown={noted === r.id || r.note !== ""}
                       aria-expanded={noted === r.id}
-                      title={r.note ? "Your note on this source. A click opens it" : "Write or say a note on this source"}
                       onclick={() => (noted = noted === r.id ? null : r.id)}>Note</button
                     >
                     {#if life}
                       <button
                         class="replies"
                         class:shown={life.act !== "pause"}
-                        title={life.title}
                         aria-label="{life.label} {r.name}"
                         onclick={() => live(r, life.act)}>{life.label}</button
                       >
                     {/if}
                     {#if asked}
-                      <button class="replies shown" title="Remove the source. Collections leave it out" aria-label="Remove {r.name}" onclick={() => remove(r)}
+                      <button class="replies shown" aria-label="Remove {r.name}" onclick={() => remove(r)}
                         >Remove</button
                       >
                     {/if}
                     <button
                       class="quiet danger bin"
                       class:shown={r.state === "suggested" || asked}
-                      title={asked
-                        ? `Remove the suggestion. The source stays, and is not suggested for removal again for ${page.probation} briefs`
-                        : r.state === "suggested"
-                          ? "Remove the suggestion. It is not suggested again"
-                          : "Remove the source. Collections leave it out"}
                       aria-label={asked ? `Remove the suggestion to remove ${r.name}` : `Remove ${r.name}`}
                       onclick={() => (asked ? live(r, "keep") : remove(r))}
                     >
@@ -659,6 +658,14 @@
     margin-right: 8px;
     width: 7px;
     height: 7px;
+  }
+
+  /* The info mark after the words, which keeps its room whether it shows
+     or not, so a row the pointer reaches moves nothing. */
+  .health .ask {
+    display: inline-flex;
+    margin-left: 4px;
+    vertical-align: middle;
   }
 
   .health.warn {
