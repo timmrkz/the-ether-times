@@ -15,6 +15,9 @@
   // test sends the email to the test tag in Kit only, at once and as
   // often as he likes, exactly the email Send now would send, a sent
   // brief as it went. Publish sends to every subscriber and asks first.
+  // The rule of its work runs along the foot of both halves, since the
+  // two are one button, and stopping at the arrow read as broken, Tim
+  // found on 12 December 2026.
   import Pick from "./Pick.svelte";
   import Confirm from "./Confirm.svelte";
   import Rule from "./Rule.svelte";
@@ -82,19 +85,21 @@
       title={gone
         ? "Send the email as it went out to the test tag in Kit only, again, not to the subscribers. The tag is in Settings"
         : "Send the email as Send now would send it to the test tag in Kit only, not to the subscribers. The tag is in Settings"}
-      onclick={() => preview.test()}>{preview.testing ? "Sending a test" : "Send a test"}<Rule on={preview.testing} /></button
+      onclick={() => preview.test()}>{preview.testing ? "Sending a test" : "Send a test"}</button
     >
   {:else if gone && t?.brief}
     <!-- Sent, the brief stays on Today, read only, and Publish gives way
-         to how it went out, Sent and its time, as Tim picked on 11
-         December 2026, see review.Today's Went. -->
-    <button disabled title="The brief went out">{wentWords(step, t.sent_at, now())}</button>
+         to how it went out, as Tim picked on 11 December 2026, see
+         review.Today's Went. Its time is in the head of the preview and
+         in the title, as Tim asked on 12 December 2026: on the button it
+         squeezed the search. -->
+    <button disabled title={wentWords(step, t.sent_at, now())}>{publishWords(step, link, false)}</button>
   {:else}
     <button
       class="primary"
       disabled={busy || !t?.brief || (t?.in_brief.length ?? 0) === 0}
       title="Send the brief to every subscriber through Kit, now or at the send time. It asks first"
-      onclick={ask}>{publishWords(step, link, busy)}<Rule on={busy} /></button
+      onclick={ask}>{publishWords(step, link, busy)}</button
     >
   {/if}
   <Pick
@@ -109,6 +114,7 @@
     disabled={!t?.brief || (t?.earlier && !gone)}
     title="Pick what the button does: Send a test, to the test tag in Kit only, or Publish, to every subscriber. The pick is kept"
   />
+  <Rule on={testing ? preview.testing : busy} />
 </span>
 {#if !testing && gone && link}
   <!-- Its page on Kit once Kit gives it. -->
@@ -142,7 +148,10 @@
       <p>{checks.failed.length === 1 ? "A check fails:" : "Checks that fail:"}</p>
       <ul class="failed" data-private>
         {#each stories as s, i (i)}
-          <li title={s.all}><span class="headline">{s.headline}</span><span class="wrong">&nbsp;· {s.wrong}</span></li>
+          <li title={s.all}>
+            <span class="line"><span class="headline">{s.headline}</span><span class="wrong">&nbsp;· {s.wrong}</span></span>
+            {#if s.ran}<span class="ran">{s.ran}</span>{/if}
+          </li>
         {/each}
       </ul>
     {:else if checks.waiting.length > 0}
@@ -171,6 +180,7 @@
      them, the arrow's side in Pick.svelte. */
   .split {
     display: flex;
+    border-radius: var(--radius-s);
   }
 
   .split > button {
@@ -189,10 +199,20 @@
     color: var(--err);
   }
 
-  .failed li {
+  .failed .line {
     display: flex;
     overflow: hidden;
     white-space: nowrap;
+  }
+
+  /* Which story of which brief a repeat repeats, on a line of its own
+     under it, in the muted ink of what explains. */
+  .ran {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--muted);
   }
 
   .headline {

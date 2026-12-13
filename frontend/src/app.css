@@ -455,12 +455,13 @@ button:not(.quiet, .link, .item, .mark) {
    the whole of it: ink 3 keeps 4.5 to 1 on its face. A button whose own
    work runs is not this: it says so in its word, Checking, stands at
    rest, and its work is the rule along its foot, see Rule.svelte, as Tim
-   asked. */
+   asked. The rule of a split button lies beside its halves, along both,
+   see Publish.svelte. */
 button:disabled {
   cursor: default;
 }
 
-button:disabled:not(:has(> .rule-frame)) {
+button:disabled:not(:has(> .rule-frame)):not(.split > :has(~ .rule-frame)) {
   color: var(--faint);
 }
 
@@ -519,8 +520,8 @@ button > .rule-frame {
   inset: calc(-1 * var(--line-w));
 }
 
-button.primary:disabled:not(:has(> .rule-frame)),
-button.danger:not(.quiet):disabled:not(:has(> .rule-frame)) {
+button.primary:disabled:not(:has(> .rule-frame)):not(.split > :has(~ .rule-frame)),
+button.danger:not(.quiet):disabled:not(:has(> .rule-frame)):not(.split > :has(~ .rule-frame)) {
   background: var(--btn);
   border-color: var(--btn-line);
   color: var(--faint);
