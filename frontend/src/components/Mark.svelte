@@ -15,8 +15,8 @@
   // check, picked by Tim on the canvas of the story rows, 12 December
   // 2026.
   //
-  //   not done   a disc tinted the green of what is settled, with a soft
-  //              edge of the same green
+  //   not done   a disc tinted the green of what is settled, with no
+  //              edge, Tim's pick, 13 December 2026
   //   done       the disc in the full green grows in, and its tick draws
   //   drafting   the strokes of the rule run round the ring while the
   //              language model drafts the story, see lib/ring.ts, and
@@ -117,11 +117,11 @@
     <g>
       <circle cx="9" cy="9" r="8" class="wash" class:off={shows} />
       <g transform="rotate(-90 9 9)">
-        <circle cx="9" cy="9" r="7.5" pathLength="100" class="ring" class:off={shows || (phase !== "rest" && !still)} />
+        <circle cx="9" cy="9" r="7.35" pathLength="100" class="ring" />
         {#if phase === "waiting" || phase === "leaving"}
-          {#each { length: 3 }, i (i)}<circle cx="9" cy="9" r="7.5" pathLength="100" class="stroke" bind:this={els[i]} />{/each}
+          {#each { length: 3 }, i (i)}<circle cx="9" cy="9" r="7.35" pathLength="100" class="stroke" bind:this={els[i]} />{/each}
         {:else if phase === "finishing"}
-          <circle cx="9" cy="9" r="7.5" pathLength="100" class="fill" />
+          <circle cx="9" cy="9" r="7.35" pathLength="100" class="fill" />
         {/if}
       </g>
       <circle cx="9" cy="9" r="8" class="disc" class:off={!shows} />
@@ -145,17 +145,20 @@
     transition: opacity 200ms ease;
   }
 
+  /* An edge only shows under Reduce Motion, on a mark that drafts. The
+     strokes, the fill and that edge are one width, and end where the
+     disc ends. */
   .ring {
     fill: none;
-    stroke: color-mix(in srgb, var(--mark) 50%, transparent);
+    stroke: var(--mark);
     stroke-width: 1.3;
-    transition: opacity 300ms ease;
+    opacity: 0;
   }
 
   .stroke {
     fill: none;
     stroke: var(--mark);
-    stroke-width: 1.8;
+    stroke-width: 1.3;
     opacity: 0;
   }
 
@@ -193,8 +196,7 @@
     transition: stroke-dashoffset 120ms ease-in;
   }
 
-  .wash.off,
-  .ring.off {
+  .wash.off {
     opacity: 0;
   }
 
@@ -204,7 +206,7 @@
   .fill {
     fill: none;
     stroke: var(--mark);
-    stroke-width: 1.8;
+    stroke-width: 1.3;
     stroke-dasharray: 100 100;
     animation: fill 360ms cubic-bezier(0.3, 0, 0.2, 1) both, fade 420ms ease-out 400ms both;
   }
@@ -244,7 +246,7 @@
   }
 
   /* Under Reduce Motion nothing grows, draws or bounces. A mark that
-     drafts keeps its edge, in the full green, and the title says
+     drafts shows an edge in the full green, and the title says
      Drafting. */
   @media (prefers-reduced-motion: reduce) {
     .disc,
@@ -257,7 +259,7 @@
     }
 
     .mark.working .ring {
-      stroke: var(--mark);
+      opacity: 1;
     }
   }
 </style>

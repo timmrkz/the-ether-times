@@ -67,6 +67,10 @@
   // see lib/today.ts.
   const working = (row: StoryRow) => drafting(row, today.redrafting, !!collecting.now?.running);
 
+  // Whether the list is scrolled under the tabs, read from the list as it
+  // scrolls. It only puts on the line under them.
+  let under = $state(false);
+
   // Whether the words of a lifted headline are cut, read once as it
   // comes. Nothing is laid out from it, it only puts on the fade.
   function cut(node: HTMLElement) {
@@ -361,7 +365,7 @@
       </div>
     </div>
     {#if t?.brief}
-      <div class="tabs">
+      <div class="tabs" class:under>
         <div class="lane">
           <Tabs {tabs} value={today.tab} onpick={(v) => (today.tab = v)} over={drag?.over ?? null} />
         </div>
@@ -379,7 +383,7 @@
         />
       {/if}
     {:else}
-      <div class="rows" data-private>
+      <div class="rows" data-private onscroll={(e) => (under = e.currentTarget.scrollTop > 0)}>
         <div class="lane">
           <div class="card">
             {#each shown as row (row.id)}
@@ -387,7 +391,7 @@
               <button
                 id="story-{row.id}"
                 class="item row"
-                class:on={today.open === row.id}
+                class:open={today.open === row.id}
                 class:held={drag?.moved && drag.id === row.id}
                 data-id={row.id}
                 data-drafted={row.drafted}
@@ -503,6 +507,15 @@
     padding-top: var(--under-head);
   }
 
+  /* No line under a head, but while the list is scrolled under the tabs
+     a line keeps the two apart, as a Mac window does where its content
+     slides under the toolbar, found by Tim, 13 December 2026. */
+  .tabs.under {
+    box-shadow: 0 var(--line-w) 0 var(--line);
+    position: relative;
+    z-index: 1;
+  }
+
   .tabs .lane {
     display: flex;
   }
@@ -545,12 +558,18 @@
     border-top: 0;
   }
 
+  /* Under the pointer a row is a step lighter, and the story open wears
+     --rail-on, the chosen page of the sidebar, since --ink-3 on the card
+     was too faint for Tim in light. The open row is named
+     open, not on: button.on in app.css is a pressed toggle, whose edge
+     drew a dark line over the row under the pointer, found by Tim, 13
+     December 2026. */
   .row:hover {
-    background: var(--ink-1);
+    background: var(--ink-2);
   }
 
-  .row.on {
-    background: var(--ink-3);
+  .row.open {
+    background: var(--rail-on);
   }
 
   /* The story being dragged, lifted off the list while it moves. */

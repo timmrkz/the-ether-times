@@ -188,6 +188,28 @@ try {
   await press("k");
   await openIs(first[0]);
 
+  say("The story open stands apart from the rest, and the row under the pointer has no dark line over it");
+  const tone = await page.evaluate(() => {
+    const open = document.querySelector(".today .rows .row.open");
+    const other = document.querySelector(".today .rows .row:not(.open)");
+    return { open: getComputedStyle(open).backgroundColor, other: getComputedStyle(other).backgroundColor, on: !!document.querySelector(".today .rows .row.on") };
+  });
+  expect(tone.open !== tone.other && !tone.on, `the open row is ${tone.open} beside ${tone.other}`);
+  await page.locator(".today .rows .row.open").hover();
+  const top = await page.evaluate(() => {
+    const [a, b] = [...document.querySelectorAll(".today .rows .row")].slice(1, 3);
+    return [getComputedStyle(a).borderTopColor, getComputedStyle(b).borderTopColor];
+  });
+  expect(top[0] === top[1], `the lines over two rows are ${top}`);
+
+  say("While the list is scrolled under the tabs a line keeps them apart, and it goes once the list is back at its top");
+  await page.setViewportSize({ width: 1280, height: 320 });
+  await page.evaluate(() => document.querySelector(".today .rows").scrollTo(0, 24));
+  await until(() => document.querySelector(".today .tabs.under"));
+  await page.evaluate(() => document.querySelector(".today .rows").scrollTo(0, 0));
+  await until(() => !document.querySelector(".today .tabs.under"));
+  await page.setViewportSize({ width: 1280, height: 800 });
+
   say("Shift J moves the story down, Z takes it back, Shift Z does it again");
   await press("Shift+J");
   await briefIs([first[1], first[0], first[2]]);
@@ -555,7 +577,7 @@ try {
   // What the story's mark goes through, seen as it happens: it drafts,
   // its ring fills, the mark bounces, and it is back at rest.
   await page.evaluate(() => {
-    const mark = document.querySelector(".today .row.on .mark");
+    const mark = document.querySelector(".today .row.open .mark");
     window.__mark = [];
     const note = () => {
       const fill = mark.querySelector(".fill");
