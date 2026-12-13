@@ -217,6 +217,22 @@ func (l *Log) count() error {
 	return nil
 }
 
+// Named is every story of brief a line of the log names: every story
+// Tim acted on, see Brief.Touched.
+func (l *Log) Named(brief string) (map[string]bool, error) {
+	all, err := l.All()
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, d := range all {
+		if d.Brief == brief && d.Story != "" {
+			out[d.Story] = true
+		}
+	}
+	return out, nil
+}
+
 // All reads every line of the log, oldest first.
 func (l *Log) All() ([]Decision, error) {
 	l.mu.Lock()
