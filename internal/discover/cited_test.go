@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -133,6 +134,68 @@ func TestTheStoriesThatStartedAtASourceReadAreCounted(t *testing.T) {
 	if len(traced.Sources) != 1 || traced.Sources[0].Source.Address != "https://github.com/new/repo" || traced.Sources[0].Weight != 2 {
 		t.Errorf("sources %+v", traced.Sources)
 	}
+}
+
+// A link in the user's note on a story they kept is their word that it
+// is where to read such news: a story of their own, written from its
+// note, or any other. It is suggested, or its site asked, on that word
+// alone, found in your notes, and the story is not asked of Exa. A page
+// that retells news, X too, a source the app has and the start the
+// story's posts already point at are not suggested from a note. The
+// why says the story, or its day before it has a headline, and never
+// what the note says.
+func TestTheLinksOfANoteArePossibleSources(t *testing.T) {
+	t.Parallel()
+	at := now.Add(-time.Hour)
+	k := kinds{collect.Readers(http.DefaultClient)}
+	have := []store.Source{{ID: 1, Kind: store.KindFeed, Address: "https://blog.read.org/feed.xml", State: store.Active}}
+	own := keptStory{brief: "2026-12-13", story: &store.Story{ID: store.OwnPrefix + "1",
+		Note: "Secret plans. Staking moves https://research.newteam.dev/p/0x02 and https://github.com/newteam/staking/pull/7 " +
+			"https://x.com/donnoh/status/1 https://blog.read.org/posts/z (see https://www.coindesk.com/a)."}, items: map[string]store.Item{}}
+	collected := story("Collected", post(at, "1", "https://started.example.org/a"), post(at, "2", "https://started.example.org/a"))
+	collected.story.Note = "Same as https://started.example.org/a, more at https://research.newteam.dev/q"
+	traced := k.trace([]keptStory{own, collected}, have, sources.Retellers)
+
+	if len(traced.Sources) != 1 || traced.Sources[0].Source.Address != "https://github.com/newteam/staking" ||
+		traced.Sources[0].Source.By != ByNote || traced.Sources[0].Weight != k.enough() {
+		t.Errorf("sources %+v, want the repository, found in the note, weighing enough", traced.Sources)
+	}
+	sites := map[string]Site{}
+	for _, s := range traced.Sites {
+		sites[s.Site] = s
+	}
+	if len(sites) != 2 {
+		t.Errorf("sites %+v, want the note's new site and the posts' start", traced.Sites)
+	}
+	noted := sites["research.newteam.dev"]
+	if noted.By != ByNote || noted.Weight != 2*k.enough() || noted.Stories != 2 || noted.Link != "https://research.newteam.dev/p/0x02" {
+		t.Errorf("noted site %+v, want found in notes, from both stories", noted)
+	}
+	if noted.Why != "Your note on a story of 13 December links here" {
+		t.Errorf("why %q", noted.Why)
+	}
+	if started := sites["started.example.org"]; started.Weight != 2 || started.By != ByBriefs {
+		t.Errorf("start %+v, want only its two posts, not the note's link again", started)
+	}
+	for _, s := range append(slices.Clone(traced.Sites), Site{Why: traced.Sources[0].Source.Why}) {
+		if strings.Contains(s.Why, "Secret") || strings.Contains(s.Why, "Same as") {
+			t.Errorf("why %q says what the note says", s.Why)
+		}
+	}
+	if !traced.ids[own.story.ID] || !traced.ids["Collected"] {
+		t.Errorf("stories not asked of Exa %v, want both", traced.ids)
+	}
+	if traced.Stories != 1 || traced.Yours != 0 {
+		t.Errorf("traced %d, yours %d: a note is no start the posts show", traced.Stories, traced.Yours)
+	}
+	if got := notedIn("2026-12-09", "Collected"); got != "Your note on “Collected” links here" {
+		t.Errorf("why %q", got)
+	}
+}
+
+// post is a post on X at at linking to links.
+func post(at time.Time, id string, links ...string) store.Item {
+	return store.Item{ID: id, Source: 9, URL: "https://x.com/someone/status/" + id, At: at, Links: links}
 }
 
 // The sites the stories started at join those the briefs' links point

@@ -93,6 +93,8 @@ const (
 	// ByExa is where a story of a brief that went out started, the
 	// earliest page Exa knows about it.
 	ByExa = "Exa"
+	// ByNote is a link in the user's note on a story they kept.
+	ByNote = "Note"
 )
 
 // The steps of a run: StepExa asks Exa where the stories of the briefs

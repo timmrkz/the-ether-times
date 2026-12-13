@@ -179,6 +179,7 @@ describe("Sources", () => {
     expect(foundSaid(row({ kind: "Feed", by: "Exa" }))).toBe("Feed, found by Exa");
     expect(foundSaid(row({ kind: "GitHub", by: "GitHub" }))).toBe("GitHub, found among the team's repositories");
     expect(foundSaid(row({ kind: "Feed", by: "Briefs" }))).toBe("Feed, found in your briefs");
+    expect(foundSaid(row({ kind: "GitHub", by: "Note" }))).toBe("GitHub, found in your notes");
     expect(foundSaid(row({ kind: "X", by: "" }))).toBe("X");
     const now = new Date(2026, 11, 12, 15, 0);
     const at = (days: number) => new Date(now.getTime() - days * 24 * 3600 * 1000).toISOString();

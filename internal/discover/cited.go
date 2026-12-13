@@ -9,6 +9,7 @@ import (
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // keptStory is a story Find sources works from, with its brief, its
@@ -182,7 +183,8 @@ type Traced struct {
 // the app did not read is pointed at by its citations, like a link of a
 // brief, see Candidates, and asked once, why says the story. A story
 // whose start is not sure is left to Exa. A link to a site of leave is
-// no start, see originOf.
+// no start, see originOf. The links of the user's note on a story are
+// pointed at too, see noted.
 func (k kinds) trace(stories []keptStory, have []store.Source, leave []string) Traced {
 	read := map[int64]bool{}
 	for _, s := range have {
@@ -190,16 +192,19 @@ func (k kinds) trace(stories []keptStory, have []store.Source, leave []string) T
 			read[s.ID] = true
 		}
 	}
-	known, knownSite := k.known(have), k.followed(have)
+	p := pointing{known: k.known(have), knownSite: k.followed(have), seen: map[string]int{}}
 	out := Traced{ids: map[string]bool{}, Left: map[string]int{}}
-	seen := map[string]int{}
 	for _, s := range stories {
 		left := map[string]bool{}
 		o, ok := originOf(s, func(id int64) bool { return read[id] }, leave, left)
 		for site := range left {
 			out.Left[site]++
 		}
-		if !ok || !o.sure() {
+		started := ok && o.sure()
+		if k.noted(s, leave, &p, &out, started && !o.own, o.link) {
+			out.ids[s.story.ID] = true
+		}
+		if !started {
 			continue
 		}
 		out.ids[s.story.ID] = true
@@ -213,32 +218,84 @@ func (k kinds) trace(stories []keptStory, have []store.Source, leave []string) T
 			continue
 		}
 		why := startedAt(s.brief, headlineOf(s.story, s.first), s.out) + cited(o.cites)
-		start, ok := k.start(o.link, why, ByBriefs, o.at, o.cites)
-		switch {
-		case !ok:
-		case start.source != nil:
-			key := keyOf(start.source.Source.Kind, start.source.Source.Address)
-			if known[key] {
-				continue
-			}
-			if i, ok := seen[key]; ok {
-				out.Sources[i].Weight += o.cites
-				continue
-			}
-			seen[key] = len(out.Sources)
-			out.Sources = append(out.Sources, *start.source)
-		case !knownSite[start.site.Site]:
-			key := "site\x00" + start.site.Site
-			if i, ok := seen[key]; ok {
-				out.Sites[i].Weight += o.cites
-				out.Sites[i].Stories++
-				continue
-			}
-			seen[key] = len(out.Sites)
-			out.Sites = append(out.Sites, *start.site)
+		if start, ok := k.start(o.link, why, ByBriefs, o.at, o.cites); ok {
+			p.add(&out, start, o.cites)
 		}
 	}
 	return out
+}
+
+// noted points at the links of the user's note on a story, as the
+// user's own word that it is where to read such news: what Draft reads
+// for a story of their own, and a link put to any other. Each weighs
+// enough, the pickiest kind's Suggest, so it is suggested, or its site
+// asked, on the user's word alone. A link to a site of leave is no
+// source, like a start, see originOf, and neither is the start the
+// story's posts already point at, traced, which would count it twice.
+// The why says the story by its headline and the note links here,
+// never what the note says, which stays on the machine. It says
+// whether the note had a link that points at anything.
+func (k kinds) noted(s keptStory, leave []string, p *pointing, out *Traced, traced bool, start string) bool {
+	if s.story.Note == "" {
+		return false
+	}
+	found := false
+	why := notedIn(s.brief, headlineOf(s.story, s.first))
+	for _, link := range stories.NoteLinks(s.story.Note) {
+		if _, retold := sources.Retold(link, leave); retold || (traced && link == start) {
+			continue
+		}
+		if at, ok := k.start(link, why, ByNote, s.first.At, k.enough()); ok {
+			p.add(out, at, k.enough())
+			found = true
+		}
+	}
+	return found
+}
+
+// notedIn is why a link of a note is suggested: the story by its
+// headline, or the day of its brief for one not drafted yet.
+func notedIn(brief, headline string) string {
+	if headline == "" {
+		return "Your note on a story of " + dayOf(brief) + " links here"
+	}
+	return "Your note on “" + headline + "” links here"
+}
+
+// pointing is what the trace has pointed at so far: the sources and
+// sites the app has, which are not suggested again, and where each
+// source or site found sits in Traced, so one pointed at twice weighs
+// both.
+type pointing struct {
+	known, knownSite map[string]bool
+	seen             map[string]int
+}
+
+// add puts start into out with weight, or adds the weight to the source
+// or site already there, a site counting one story more.
+func (p *pointing) add(out *Traced, start pointed, weight int) {
+	switch {
+	case start.source != nil:
+		key := keyOf(start.source.Source.Kind, start.source.Source.Address)
+		if p.known[key] {
+			return
+		}
+		if i, ok := p.seen[key]; ok {
+			out.Sources[i].Weight += weight
+			return
+		}
+		p.seen[key] = len(out.Sources)
+		out.Sources = append(out.Sources, *start.source)
+	case !p.knownSite[start.site.Site]:
+		key := "site\x00" + start.site.Site
+		if i, ok := p.seen[key]; ok {
+			out.Sites[i].Weight += weight
+			out.Sites[i].Stories++
+			return
+		}
+		p.seen[key] = len(out.Sites)
+		out.Sites = append(out.Sites, *start.site)
+	}
 }
 
 // merge adds the sites the stories started at to those the briefs'
