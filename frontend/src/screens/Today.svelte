@@ -54,7 +54,9 @@
   // it as the pointer passes them.
   type Drag = { id: string; from: Group; x: number; y: number; to: number; moved: boolean; row: HTMLElement; over: Group | null };
   let drag = $state<Drag | null>(null);
-  const sorting = $derived(!!drag?.moved && drag.from === "brief" && !drag.over && !today.query);
+  // Every list is sorted by a drag, Undecided and Rejected as the brief,
+  // Tim's ask, 13 December 2026.
+  const sorting = $derived(!!drag?.moved && !drag.over && !today.query);
   // The rows of the tab chosen that answer the search, in the order a
   // drag shows them while it lasts.
   const shown = $derived.by(() => {
@@ -246,7 +248,7 @@
     const under = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-tab]");
     const tab = (under?.dataset.tab as Group | undefined) ?? null;
     drag.over = tab && dropAct(drag.from, tab) ? tab : null;
-    if (drag.from !== "brief" || drag.over || today.query) return;
+    if (drag.over || today.query) return;
     const rows = [...(page?.querySelectorAll<HTMLElement>(".rows .row") ?? [])];
     let to = 0;
     for (const [i, r] of rows.entries()) {
@@ -267,9 +269,10 @@
       if (act) void today.act(act, d.id);
       return;
     }
-    if (d.from !== "brief" || today.query) return;
-    const order = dragged(t.in_brief, d.id, d.to);
-    if (order.map((r) => r.id).join() === t.in_brief.map((r) => r.id).join()) return;
+    if (today.query) return;
+    const list = walked(t, d.from);
+    const order = dragged(list, d.id, d.to);
+    if (order.map((r) => r.id).join() === list.map((r) => r.id).join()) return;
     void today.place(d.id, dropBefore(order, d.id));
   }
 

@@ -166,8 +166,8 @@ class TodayState {
     }
   }
 
-  // place puts a story of the brief before another, or last for "",
-  // where a drag let go of it.
+  // place puts a story before another of its list, or last for "",
+  // where a drag let go of it, in the brief, Undecided or Rejected.
   async place(id: string, before: string) {
     if (this.readOnly) return;
     try {

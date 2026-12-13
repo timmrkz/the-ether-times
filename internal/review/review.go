@@ -87,6 +87,16 @@ type mark struct {
 	// Main is the item the headline links to, chosen by hand, "" for
 	// the one brief.Main picks.
 	Main *string `json:"main,omitempty"`
+	// Hand is the order of a list outside the brief as Tim dragged it,
+	// see store.Brief's Hand.
+	Hand *handMark `json:"hand,omitempty"`
+}
+
+// handMark is the order of the list Group, by ID, empty for the order
+// its list gives it.
+type handMark struct {
+	Group string   `json:"group"`
+	Order []string `json:"order"`
 }
 
 // editMark is Tim's own wording of a story, D, nil for none, and the
@@ -127,6 +137,9 @@ func story(b *store.Brief, id string) (*store.Story, error) {
 
 // apply puts m on the story id of b, or on the brief itself for "".
 func apply(b *store.Brief, id string, m mark) error {
+	if m.Hand != nil {
+		setHand(b, m.Hand.Group, m.Hand.Order)
+	}
 	if id == "" {
 		if m.Note != nil {
 			b.Note = *m.Note
@@ -190,9 +203,11 @@ func (r *Review) act(brief, id string, act *string, change func(b *store.Brief, 
 		prop = proposed{Default: s.Default, Votes: s.Votes, Simulations: simulations(b), Score: s.Score}
 		note = s.Note
 		was, _ := json.Marshal(b)
+		hands := cloneHands(b.Hand)
 		if before, after, err = change(b, s); err != nil {
 			return err
 		}
+		before, after = pruned(b, hands, before, after)
 		stories.Order(b)
 		now, _ := json.Marshal(b)
 		changed = string(was) != string(now)
@@ -370,13 +385,19 @@ func (r *Review) Move(brief, id string, by int) error {
 	})
 }
 
-// Place puts a story of the brief before the story before in the
-// brief's order, or at its end for "", as a drag puts it.
+// Place puts a story before the story before in its list, or at the
+// list's end for "", as a drag puts it: in the brief's order for a story
+// of the brief, and in the hand order of Undecided or Rejected for one
+// of those, Tim's ask, 13 December 2026.
 func (r *Review) Place(brief, id, before string) error {
+	when, err := r.rejected(brief)
+	if err != nil {
+		return err
+	}
 	return r.act(brief, id, ptr(store.ActMove), func(b *store.Brief, s *store.Story) (mark, mark, error) {
 		from := place(b, id)
 		if from < 0 {
-			return mark{}, mark{}, errors.New("only a story in the brief moves")
+			return placeInList(b, *s, before, when)
 		}
 		b.Order = slices.Delete(b.Order, from, from+1)
 		to := len(b.Order)
@@ -566,4 +587,70 @@ func (r *Review) rejected(brief string) (map[string]int64, error) {
 		}
 	}
 	return out, nil
+}
+
+// placeInList puts the story s before the story before in the list
+// outside the brief it is in, or at its end for "", and keeps the list's
+// order as Tim's hand order.
+func placeInList(b *store.Brief, s store.Story, before string, when map[string]int64) (mark, mark, error) {
+	g := Group(s)
+	if g == GroupBrief {
+		return mark{}, mark{}, errors.New("a story of the brief moves in the brief's order")
+	}
+	list := listIDs(listed(b, g, when))
+	list = slices.DeleteFunc(list, func(o string) bool { return o == s.ID })
+	to := len(list)
+	if before != "" {
+		if to = slices.Index(list, before); to < 0 {
+			return mark{}, mark{}, fmt.Errorf("%s is not in the list of %s", before, s.ID)
+		}
+	}
+	list = slices.Insert(list, to, s.ID)
+	was := slices.Clone(b.Hand[g])
+	setHand(b, g, list)
+	return mark{Hand: &handMark{Group: g, Order: was}}, mark{Hand: &handMark{Group: g, Order: list}}, nil
+}
+
+// setHand keeps order as the hand order of the list g, and forgets it
+// for an empty one.
+func setHand(b *store.Brief, g string, order []string) {
+	if len(order) == 0 {
+		delete(b.Hand, g)
+		return
+	}
+	if b.Hand == nil {
+		b.Hand = map[string][]string{}
+	}
+	b.Hand[g] = slices.Clone(order)
+}
+
+// pruned takes the stories an act moved out of a list out of that
+// list's hand order, so one rejected again goes to the top of Rejected,
+// and has the act's marks carry the order as it was, so Z puts it back.
+// An act moves one story, so at most one list loses one.
+func pruned(b *store.Brief, was map[string][]string, before, after mark) (mark, mark) {
+	for g, order := range b.Hand {
+		kept := slices.DeleteFunc(slices.Clone(order), func(id string) bool {
+			s, err := story(b, id)
+			return err != nil || Group(*s) != g
+		})
+		if len(kept) == len(order) {
+			continue
+		}
+		setHand(b, g, kept)
+		if before.Hand == nil {
+			before.Hand = &handMark{Group: g, Order: was[g]}
+			after.Hand = &handMark{Group: g, Order: kept}
+		}
+	}
+	return before, after
+}
+
+// cloneHands is a copy of hands that changes to b leave as it is.
+func cloneHands(hands map[string][]string) map[string][]string {
+	out := make(map[string][]string, len(hands))
+	for g, order := range hands {
+		out[g] = slices.Clone(order)
+	}
+	return out
 }

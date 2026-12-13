@@ -332,6 +332,21 @@ try {
   await press("z");
   await briefIs(first);
 
+  say("Undecided is sorted by a drag too, and Z puts it back");
+  await tab("undecided");
+  const open2 = await shownRows();
+  const lower = await rows.nth(1).boundingBox();
+  const upper = await rows.nth(0).boundingBox();
+  await page.mouse.move(lower.x + 200, lower.y + lower.height / 2);
+  await page.mouse.down();
+  for (let y = lower.y + lower.height / 2; y > upper.y + 4; y -= 8) await page.mouse.move(lower.x + 200, y);
+  await page.mouse.up();
+  await settled();
+  await listIs([open2[1], open2[0]]);
+  await press("z");
+  await listIs(open2);
+  await tab("brief");
+
   say("A story dragged onto a tab moves to that list: Undecided, then Rejected, then back to Brief");
   async function dropOn(headline, name) {
     const box = await page.locator(".today .rows .row", { hasText: headline }).boundingBox();
