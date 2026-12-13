@@ -1,6 +1,7 @@
 package naming_test
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -86,5 +87,51 @@ func TestTheDrawingsNameWhatIsThere(t *testing.T) {
 	}
 	if checked == 0 {
 		t.Fatal("no drawing names a path, so this test reads them wrong")
+	}
+}
+
+// The details of a package are in its own comment, and the decision
+// record it names is where a session goes to learn why. A record named in
+// a comment of the Go code has to be in docs/decisions/, or the reader
+// is sent to look for a file that was never there.
+//
+// On the real disk: what is read is the repository's own source.
+func TestTheCodeNamesRecordsThatAreThere(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join("..", "..")
+	record := regexp.MustCompile(`docs/decisions/[a-z0-9-]+\.md`)
+	named := 0
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			switch d.Name() {
+			case ".git", ".build", "node_modules", "testdata", "bin":
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") {
+			return nil
+		}
+		src, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		for _, m := range record.FindAllString(string(src), -1) {
+			named++
+			if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(m))); err != nil {
+				rel, _ := filepath.Rel(root, path)
+				t.Errorf("%s names %s, which is not in the repository", filepath.ToSlash(rel), m)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if named == 0 {
+		t.Fatal("no Go file names a decision record, so this test reads it wrong")
 	}
 }

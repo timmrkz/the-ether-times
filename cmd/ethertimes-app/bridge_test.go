@@ -15,6 +15,13 @@ package main
 // The browser side is frontend/preview/wails-bridge.ts, which takes the
 // place of the Wails runtime: a call is a POST to /call, and what the Go
 // side tells the interface comes as server-sent events on /events.
+// It stands in for what reaches outside the app: the microphone, which
+// hears one sentence, the browser, Report a Problem and the updates. The
+// walks reach it by a few more addresses. POST /menu/undo and
+// /menu/redo are the Edit menu. POST /brief/new opens a brief after the
+// newest, with the stories of the one before, so the newest is an
+// earlier brief that never went out. GET /outside lists what was asked
+// of the outside.
 
 import (
 	"context"
