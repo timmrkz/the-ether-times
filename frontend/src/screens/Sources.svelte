@@ -349,9 +349,6 @@
                         class:on={mapped === r.id}
                         class:shown={mapped === r.id || cannotRead(r.places).length > 0}
                         aria-expanded={mapped === r.id}
-                        title={cannotRead(r.places).length > 0
-                          ? "Some places of this site could not be read. A click opens its places"
-                          : "The places of this site the collections visit, and what the app cannot read yet"}
                         onclick={() => (mapped = mapped === r.id ? null : r.id)}>Places</button
                       >
                     {/if}
