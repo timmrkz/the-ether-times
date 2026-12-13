@@ -54,7 +54,11 @@ type model struct {
 	picks func(lens string, stories []string) []string
 	// drafts answers a drafting, n drafts of one wording when nil.
 	drafts func(a Ask) string
-	asked  map[string]int
+	// joins answers which stories tell the same news, none when nil, and
+	// same whether two texts are the same news, no when nil.
+	joins func(user string) string
+	same  func(user string) bool
+	asked map[string]int
 }
 
 var numbered = regexp.MustCompile(`(?m)^(\d+)\. (.*?) \[`)
@@ -71,7 +75,16 @@ func (m *model) ask(ctx context.Context, a Ask) (string, error) {
 	switch {
 	case strings.Contains(a.Schema, `"same"`):
 		m.asked["same"]++
+		if m.same != nil && m.same(a.User) {
+			return `{"same": true}`, nil
+		}
 		return `{"same": false}`, nil
+	case strings.Contains(a.Schema, `"groups"`):
+		m.asked["join"]++
+		if m.joins != nil {
+			return m.joins(a.User), nil
+		}
+		return `{"groups": []}`, nil
 	case strings.Contains(a.Schema, `"drafts"`):
 		m.asked["draft"]++
 		if m.drafts != nil {
@@ -104,7 +117,7 @@ func (m *model) ask(ctx context.Context, a Ask) (string, error) {
 }
 
 func judgement(section string, score int, update bool) string {
-	b, _ := json.Marshal(map[string]any{"repeats": 0, "section": section, "score": score, "update": update, "why": "Because it matters today."})
+	b, _ := json.Marshal(map[string]any{"chain": "", "repeats": 0, "section": section, "score": score, "update": update, "why": "Because it matters today."})
 	return string(b)
 }
 
@@ -338,7 +351,7 @@ func TestYesterdaysStoryIsNeverSuggestedAgain(t *testing.T) {
 // repeating is the judge's answer that the story repeats story n of what
 // the last briefs ran, with something new or not.
 func repeating(n int, update bool) string {
-	b, _ := json.Marshal(map[string]any{"repeats": n, "section": "protocol", "score": 4, "update": update, "why": "Because it matters today."})
+	b, _ := json.Marshal(map[string]any{"chain": "", "repeats": n, "section": "protocol", "score": 4, "update": update, "why": "Because it matters today."})
 	return string(b)
 }
 
@@ -613,6 +626,7 @@ func FuzzParseJudgement(f *testing.F) {
 	f.Add(judgement("protocol", 4, false))
 	f.Add(`{"section":"x","score":0}`)
 	f.Add(`{"repeats":-1,"section":"protocol","score":3,"update":true,"why":"Old news again."}`)
+	f.Add(elsewhere())
 	f.Fuzz(func(t *testing.T, s string) {
 		j, err := ParseJudgement(s)
 		if err == nil && (SectionName(j.Section) == "" || j.Score < 1 || j.Score > 5 || j.Repeats < 0 || strings.ContainsAny(j.Why, "\n\r")) {
@@ -812,4 +826,131 @@ func TestANoteOnASourceSteersTheJudge(t *testing.T) {
 		t.Errorf("a source with no note was noted:\n%s", ask.User)
 	}
 
+}
+
+// elsewhere is the judge's answer that the story is not about Ethereum,
+// with a score high enough that only that keeps it out.
+func elsewhere() string {
+	b, _ := json.Marshal(map[string]any{"chain": "Solana", "repeats": 0, "section": "defi", "score": 5, "update": false, "why": "A lender on Solana."})
+	return string(b)
+}
+
+// A story the judge finds is not about Ethereum is read by no editor,
+// fills no place in the brief and waits in Rejected, however high its
+// score, as Tim asked on 13 December 2026 of a protocol on Solana. The
+// run says how many it found, and a story judged again as Ethereum's
+// comes back.
+func TestAStoryNotAboutEthereumStaysOutOfTheBrief(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)
+	st := openStore(t, now)
+	id := withItems(t, st, now,
+		item("a", "https://a.example/1", "Clients ship the fork", ""),
+		item("b", "https://b.example/2", "Lender opens on Solana", ""))
+	onEthereum := false
+	m := &model{
+		judge: func(user string) string {
+			if strings.Contains(user, "Lender opens") && !onEthereum {
+				return elsewhere()
+			}
+			return judgement("protocol", 4, false)
+		},
+		picks: func(lens string, stories []string) []string {
+			for _, s := range stories {
+				if strings.Contains(s, "Solana") && !onEthereum {
+					t.Errorf("%s read the story not about Ethereum", lens)
+				}
+			}
+			return stories
+		},
+	}
+	e := &Editor{Store: st, Model: m.ask}
+	r, err := e.Run(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Judged != 2 || r.Elsewhere != 1 {
+		t.Errorf("judged %d, elsewhere %d, want 2 and 1", r.Judged, r.Elsewhere)
+	}
+	b, _ := st.Brief(id)
+	solana := slices.IndexFunc(b.Stories, func(s store.Story) bool { return s.Headline == "Lender opens on Solana" })
+	fork := slices.IndexFunc(b.Stories, func(s store.Story) bool { return s.Headline == "Clients ship the fork" })
+	if solana < 0 || fork < 0 {
+		t.Fatalf("stories %+v", b.Stories)
+	}
+	if s := b.Stories[solana]; !s.Elsewhere || s.Default != store.DefaultLeftOut || s.Votes != 0 || slices.Contains(b.Order, s.ID) {
+		t.Errorf("the story on Solana: elsewhere %v, default %q, votes %d, order %v", s.Elsewhere, s.Default, s.Votes, b.Order)
+	}
+	if s := b.Stories[fork]; s.Elsewhere || s.Default != store.DefaultPicked {
+		t.Errorf("the fork: elsewhere %v, default %q, want it picked", s.Elsewhere, s.Default)
+	}
+
+	// Judged again, as when an item joins it, and found Ethereum's, it is
+	// suggested like any other.
+	onEthereum = true
+	if err := st.UpdateBrief(id, func(b *store.Brief) error {
+		b.Items = append(b.Items, item("c", "https://b.example/2/", "", "Now on mainnet too"))
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Run(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	b, _ = st.Brief(id)
+	if s := b.Stories[solana]; s.Elsewhere || len(s.Items) != 2 || s.Default != store.DefaultPicked {
+		t.Errorf("judged again as Ethereum's: elsewhere %v, items %v, default %q", s.Elsewhere, s.Items, s.Default)
+	}
+}
+
+// An update of a story a recent brief ran waits in Undecided only when it
+// is about Ethereum.
+func TestAnUpdateNotAboutEthereumIsLeftOut(t *testing.T) {
+	t.Parallel()
+	b := store.Brief{Stories: []store.Story{
+		{ID: "update", Judged: "x", Score: 4, Covered: true, Update: true},
+		{ID: "elsewhere", Judged: "x", Score: 4, Covered: true, Update: true, Elsewhere: true},
+	}}
+	Vote(&b, "", 8)
+	if b.Stories[0].Default != store.DefaultOpen || b.Stories[1].Default != store.DefaultLeftOut {
+		t.Errorf("defaults %q and %q, want open and left out", b.Stories[0].Default, b.Stories[1].Default)
+	}
+}
+
+// A story is out only when the judge names the other chain it is about
+// and its items name that chain too. Asked yes or no, the model said
+// no Ethereum to 94 of 118 stories on Tim's Mac on 13 December 2026, most
+// of them Ethereum's own news that never said the word. A chain the
+// items never name, Ethereum's test networks and layer 2s, and a word
+// put for nothing keep a story in.
+func TestOnlyAChainTheItemsNameTakesAStoryOut(t *testing.T) {
+	t.Parallel()
+	items := map[string]store.Item{
+		"solana": item("solana", "https://a.example/1", "Lender opens on Solana", ""),
+		"proofs": item("proofs", "https://b.example/2", "", "We checked how fast proofs reach the network on Hoodi"),
+		"linked": {ID: "linked", URL: "https://c.example/3", Text: "Big day", Linked: []store.Linked{{URL: "https://d.example", Title: "Bitcoin miners vote", Followed: true}}},
+		"mixed":  item("mixed", "https://e.example/4", "", "The bridge moves funds from Base to Ethereum mainnet"),
+	}
+	for _, c := range []struct {
+		chain string
+		items []string
+		out   bool
+	}{
+		{"Solana", []string{"solana"}, true},
+		{"solana", []string{"solana"}, true},
+		{"Bitcoin", []string{"linked"}, true},
+		{"", []string{"solana"}, false},
+		{"Solana", []string{"proofs"}, false},
+		{"Hoodi", []string{"proofs"}, false},
+		{"Base", []string{"mixed"}, false},
+		{"Ethereum mainnet", []string{"mixed"}, false},
+		{"None", []string{"proofs"}, false},
+		{"Sol", []string{"solana"}, false},
+		{"Solana", []string{"missing"}, false},
+		{"(", []string{"solana"}, false},
+	} {
+		if got := Elsewhere(c.chain, store.Story{Items: c.items}, items); got != c.out {
+			t.Errorf("chain %q of %v: out %v, want %v", c.chain, c.items, got, c.out)
+		}
+	}
 }

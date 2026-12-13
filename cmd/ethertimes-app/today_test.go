@@ -41,10 +41,12 @@ func standInModel(_ context.Context, a stories.Ask) (string, error) {
 		return `{"picks":[]}`, nil
 	case strings.Contains(a.Schema, `"same"`):
 		return `{"same":false}`, nil
+	case strings.Contains(a.Schema, `"groups"`):
+		return `{"groups":[]}`, nil
 	case strings.Contains(a.Schema, `"drafts"`):
 		return `{"drafts":[{"headline":"Devnet date set","blurb":"The core developers set the date of the first devnet of the next fork, where every client team runs the upgrade together on a short-lived network to find bugs in how they agree before any public testnet sees the change."}]}`, nil
 	}
-	return `{"repeats":0,"section":"protocol","score":4,"update":false,"why":"It matters to builders today."}`, nil
+	return `{"chain":"","repeats":0,"section":"protocol","score":4,"update":false,"why":"It matters to builders today."}`, nil
 }
 
 // todayWith is the app with the two posts to collect and the stand-in

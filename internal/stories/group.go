@@ -21,9 +21,11 @@ import (
 // join one story, and so do items whose words are nearly the same. For a
 // pair in between the model answers one question, same news or not.
 //
-// Grouping only ever adds: an item joins a story or starts one, and two
-// stories are never joined afterwards, so a story Tim decided on keeps
-// its ID, its items and his decision.
+// Grouping only ever adds: an item joins a story or starts one, so a
+// story Tim decided on keeps its ID, its items and his decision. Two
+// stories that tell the same news in words too far apart to be compared
+// here are joined after judging, and only one Tim has not touched joins
+// another, see join.go.
 
 // The shares of words two texts have in common, see similarity, above
 // which they are one story, and above which the model is asked.

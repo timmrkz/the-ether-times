@@ -189,7 +189,7 @@ func (r *Review) typed(brief, id string, prop proposed) error {
 			return nil
 		}
 		if prop == (proposed{}) {
-			prop = proposed{Default: s.Default, Votes: s.Votes, Simulations: simulations(&b), Score: s.Score}
+			prop = proposalOf(&b, s)
 		}
 		if s.Picked >= 0 && s.Picked < len(s.Drafts) {
 			prop.Draft = &s.Drafts[s.Picked]

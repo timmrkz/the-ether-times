@@ -61,6 +61,18 @@ type Result struct {
 	// Repeats are the stories this run found to be news a recent brief
 	// ran, and how, for the log.
 	Repeats []Repeat `json:"repeats,omitempty"`
+	// Elsewhere is how many stories this run's judge found are not about
+	// Ethereum, and Joins the stories it joined to another that tells
+	// the same news, for the log.
+	Elsewhere int      `json:"elsewhere"`
+	Joins     []Joined `json:"joins,omitempty"`
+	// Paired is how many pairs the question which stories tell the same
+	// news named, Apart how many of them the second question found to
+	// be different news, and Held how many stayed apart because Tim
+	// acted on both, so a report shows why two stories were not joined.
+	Paired int `json:"paired"`
+	Apart  int `json:"apart"`
+	Held   int `json:"held"`
 	// NoModel says no language model is there to ask: the items were
 	// grouped by what they share, and nothing was judged.
 	NoModel bool `json:"no_model"`
@@ -77,7 +89,7 @@ const Recent = 7
 const decisionBriefs = 14
 
 // Editor is the work after a collection on the open brief: group, judge,
-// simulate and vote, and draft what the brief holds, each step written before the next starts, so a quit
+// join the stories that tell the same news, simulate and vote, and draft what the brief holds, each step written before the next starts, so a quit
 // or a crash loses nothing and a step can run again.
 type Editor struct {
 	Store *store.Store
@@ -213,6 +225,9 @@ func (e *Editor) Run(ctx context.Context, told func(Progress)) (Result, error) {
 	if err := e.judge(ctx, id, set, &r, tell); err != nil {
 		return e.ended(ctx, r, err)
 	}
+	if err := e.join(ctx, id, set, &r, tell); err != nil {
+		return e.ended(ctx, r, err)
+	}
 	if err := e.simulate(ctx, id, set, &r, tell); err != nil {
 		return e.ended(ctx, r, err)
 	}
@@ -341,6 +356,7 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 		case err != nil:
 			return err
 		default:
+			out := Elsewhere(j.Chain, s, items)
 			fp := Judged(s, set.brief, ran.Text)
 			var marked *Repeat
 			err := e.Store.UpdateOpen(id, func(b *store.Brief) error {
@@ -348,6 +364,7 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 				for k := range b.Stories {
 					if st := &b.Stories[k]; st.ID == s.ID && Judged(*st, set.brief, ran.Text) == fp {
 						st.Section, st.Score, st.Why = j.Section, j.Score, j.Why
+						st.Elsewhere = out
 						// What grouping found by a link stays: a link is
 						// surer than the model.
 						if j.Repeats > 0 && !st.Covered {
@@ -368,6 +385,9 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 			}
 			if marked != nil {
 				r.Repeats = append(r.Repeats, *marked)
+			}
+			if out {
+				r.Elsewhere++
 			}
 			r.Judged++
 		}

@@ -78,7 +78,7 @@ func Vote(b *store.Brief, fp string, least int) {
 		s := &b.Stories[i]
 		s.Votes, s.Rank, s.Support = 0, 0, nil
 		c := counts[s.ID]
-		if s.Covered && s.Update && s.Score >= 2 {
+		if s.Covered && s.Update && s.Score >= 2 && !s.Elsewhere {
 			// An update of a story a recent brief ran is Tim's to take
 			// in: it waits in Undecided, and nothing fills the brief
 			// with it.

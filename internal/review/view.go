@@ -27,8 +27,8 @@ const (
 
 // Group is the group of Today's list a story is in: the brief, when Tim
 // accepted it or the votes picked it and he has not decided, left out,
-// when he rejected it, the votes left it out or it is covered with
-// nothing new, and undecided for the rest, the close calls and whatever
+// when he rejected it, the votes left it out, it is covered with
+// nothing new or it is not about Ethereum, and undecided for the rest, the close calls and whatever
 // the votes have not counted yet.
 func Group(s store.Story) string {
 	switch {
@@ -39,7 +39,7 @@ func Group(s store.Story) string {
 	case s.State == store.StateUndecided:
 		return GroupUndecided
 	case s.State == store.StateReject, s.State == "" && s.Default == store.DefaultLeftOut,
-		s.State == "" && s.Covered && !s.Update && s.Judged != "":
+		s.State == "" && s.Covered && !s.Update && s.Judged != "", s.State == "" && s.Elsewhere:
 		return GroupLeftOut
 	}
 	return GroupUndecided
@@ -318,6 +318,8 @@ func status(s store.Story, sims int) string {
 		parts = append(parts, "Your own story")
 	case s.Judged == "":
 		parts = append(parts, "Not judged yet")
+	case s.Elsewhere:
+		parts = append(parts, "Not about Ethereum")
 	case s.Covered && !s.Update:
 		parts = append(parts, "In a recent brief, nothing new")
 	case s.Covered:

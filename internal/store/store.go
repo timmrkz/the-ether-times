@@ -53,6 +53,10 @@
 //     wording, a story of the user's own, and the brief's title, note
 //     and order: only internal/review, but for a vote adding to the
 //     order at its end and taking out what is in the brief no more.
+//   - Taking a story out of the brief because it joined another that
+//     tells the same news: only internal/stories, and only a story no
+//     act of the user's names, Brief.Touched and Log.Named, so Undo
+//     always finds the story it takes back.
 //   - The checks: only internal/brief.
 //   - The post in the newsletter service, how far publishing got, the
 //     link, when it goes out and the email as it went out, with the
