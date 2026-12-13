@@ -53,14 +53,11 @@ describe("Find sources", () => {
     // asked on 13 December 2026.
     expect(findView(idle(end({ suggested: 0, spent: 60000, searched: 5 })), now).status).toBe("None found from 5 searches at 14:02, Exa $0.06");
     expect(findView(idle(end({ suggested: 1, spent: 12000, searched: 1 })), now).status).toBe("1 found from 1 search at 14:02, Exa $0.01");
-    // How many stories started at a source the app reads is said on
-    // hover only, in words that say what it means.
+    // How many stories started at a source the app reads is not said:
+    // Tim could not place it, and wants no hover text, 13 December 2026.
     const counted = findView(idle(end({ suggested: 2, traced: 12, yours: 7 })), now);
     expect(counted.status).toBe("2 found at 14:02");
-    expect(counted.title).toMatch(/^7 of the 12 stories you chose in the last 30 days began at a source you read, as far as their posts show\. /);
-    const all = findView(idle(end({ suggested: 0, nothing: true, traced: 9, yours: 9 })), now);
-    expect(all.status).toBe("Nothing new to ask at 14:02");
-    expect(all.title).toMatch(/^All 9 stories you chose in the last 30 days began at a source you read, as far as their posts show\. None of them needed a search\. /);
+    expect(counted.title).not.toMatch(/began at a source you read|started at your sources/);
     const partly = findView(idle(end({ suggested: 0, failed: ["GitHub"], why: "GitHub did not answer" })), now);
     expect(partly.status).toBe("None found at 14:02, GitHub failed");
     expect(partly.title).toMatch(/^GitHub failed: GitHub did not answer\. The next run asks again\. /);

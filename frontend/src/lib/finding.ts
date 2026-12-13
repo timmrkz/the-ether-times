@@ -80,22 +80,10 @@ export function findView(f: SourceFinding | null, now: Date = new Date()): FindV
       busy: false,
       fraction: -1,
       status: `Nothing new to ask ${when}`,
-      title: firstHandTitle(last) + "Every story was asked where it started, and every site and team this month. Collect brings new stories to ask",
+      title: "Every story was asked where it started, and every site and team this month. Collect brings new stories to ask",
     };
   }
-  return { button: "Find sources", press: "find", busy: false, fraction: -1, status: `${found(last.suggested)}${bought} ${when}${cost}`, title: why + firstHandTitle(last) + findTitle };
-}
-
-// How many of the stories whose start their posts show started at a
-// source the app read itself, the share of news it reads first-hand,
-// which says whether finding sources works, see the record of 12
-// December 2026, an engine for primary sources. It is said on hover
-// only: on the line, "9 of 9 stories started at your sources" read as
-// nothing Tim could place, on 13 December 2026.
-function firstHandTitle(last: { traced?: number; yours?: number }): string {
-  if (!last.traced) return "";
-  const all = last.yours === last.traced;
-  return `${all ? `All ${last.traced}` : `${last.yours ?? 0} of the ${last.traced}`} stories you chose in the last 30 days began at a source you read, as far as their posts show. ${all ? "None of them needed a search. " : ""}`;
+  return { button: "Find sources", press: "find", busy: false, fraction: -1, status: `${found(last.suggested)}${bought} ${when}${cost}`, title: why + findTitle };
 }
 
 function fraction(f: SourceFinding): number {

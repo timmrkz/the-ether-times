@@ -262,7 +262,13 @@ highlight is its cell's, with no strip of the card over it. The run's
 line said "9 of 9 stories started at your sources", which read as
 nothing the user could place, beside "None found" and what Exa cost.
 The line now says how many searches the money bought,
-`FindEnd.Searched`, "None found from 5 searches, Exa $0.06", and the
-share of stories that began at a source the user reads is said on
-hover, in words that say what it means.
+`FindEnd.Searched`, "None found from 5 searches, Exa $0.06". The
+share of stories that began at a source the user reads is no longer
+shown, only kept with how the run ended, since the user wants no hover
+text: nothing on the page explains itself on hover. Next stands even
+when nothing is due, and says so in its card, so it never seems gone.
+A build that does not know the searches, main and the other pull
+requests until this one is merged, drops them when it writes
+`ethertimes.json`, so the searches it kept, with their pages, start
+again from the built-in list.
 

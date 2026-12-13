@@ -1,8 +1,7 @@
 <script lang="ts">
   // The sites the searches leave out, ported from Speaker Trail's
-  // Exclusions: behind one click, each a chip with how many stories of
-  // the last run had a post that linked to it, so a site that no longer
-  // earns its place shows it. A site is added from the one field at the
+  // Exclusions: behind one click, each a chip. No hover text, as Tim
+  // asked on 13 December 2026. A site is added from the one field at the
   // top of Searches, as Tim picked on 13 December 2026. They are the
   // built-in sites that retell news, sources.Retellers, but those the
   // user removed, and the user's own, see store.Exclusions. A site
@@ -55,7 +54,7 @@
 </script>
 
 <details class="exclusions" bind:open>
-  <summary title="Sites the searches and the stories' own links leave out, because news there is retold, not where it started. Type a site in the field at the top to leave it out too">
+  <summary>
     <span class="turn"><Icon name="chevron" size={12} /></span>
     <span class="title">Sites left out</span>
     <span class="muted num">{sites.length}</span>
@@ -66,11 +65,10 @@
       <li class="site" class:gone={isGone}>
         <span class="name">{s.site}</span>
         {#if isGone}
-          <button class="quiet back" title="Leave it out again" onclick={() => putBack(s)}>Undo</button>
+          <button class="quiet back" onclick={() => putBack(s)}>Undo</button>
           <RunDown drain={newsShows} onend={() => (gone = gone.filter((g) => g.site.site !== s.site))} />
         {:else}
-          {#if s.left}<span class="muted num" title="Stories of the last run with a post that linked to it">{s.left}</span>{/if}
-          <button class="quiet x" aria-label="Remove {s.site}" title="Remove it from the sites left out. Searches find it again, and Undo leaves it out again" onclick={() => remove(s)}
+          <button class="quiet x" aria-label="Remove {s.site}" onclick={() => remove(s)}
             ><Icon name="close" size={12} /></button
           >
         {/if}

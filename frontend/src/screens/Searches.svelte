@@ -120,7 +120,7 @@
     return list;
   });
   const visible = $derived(rows.filter((r) => gone.some((g) => g.row.key === r.key) || shownSearches([r], typed).length > 0));
-  const lists = $derived(sections(visible, offered.length > 0));
+  const lists = $derived(sections(visible, offered.length > 0 || !typed.trim()));
   const matched = $derived(visible.filter((r) => !gone.some((g) => g.row.key === r.key)).length);
 
   // What went wrong on a row has no place of its own, so a toast.
@@ -174,7 +174,6 @@
         bind:field={search}
         aria-label="Find or add a search"
         placeholder="Find or add a search"
-        title="Narrows the list. Return adds the words as a search of yours, or leaves a site out of every search"
         autocomplete="off"
         oninput={() => (picked = 0)}
         onkeydown={fieldKey}
@@ -199,7 +198,7 @@
       {:else}
         {#each lists as list (list.group)}
           <section class="list" aria-label={groups[list.group].label}>
-            <h2 title={groups[list.group].title}>{groups[list.group].label}</h2>
+            <h2>{groups[list.group].label}</h2>
             <div class="table">
               <table>
                 <tbody>
@@ -222,6 +221,11 @@
                         </td>
                       </tr>
                     {/each}
+                    {#if list.rows.length === 0 && offered.length === 0}
+                      <tr class="none">
+                        <td colspan="2" class="muted">Nothing is due. A search asked comes back once 20 briefs have gone out.</td>
+                      </tr>
+                    {/if}
                   {/if}
                   {#each list.rows as r (r.key)}
                     {@const left = gone.find((g) => g.row.key === r.key)}
@@ -238,20 +242,18 @@
                           <span class="line muted" data-private={r.way === "story" ? true : undefined}
                             >{#if added(r)}<span class="good">{added(r)}</span>{" · "}{/if}{searchLine(r, now)}</span
                           >
-                          {#if r.failed}<span class="line note bad" title={r.failed}>{r.failed}</span>{/if}
+                          {#if r.failed}<span class="line note bad">{r.failed}</span>{/if}
                         </td>
                         <td class="act">
                           <div class="acts">
                             <button
                               class="replies toggle"
-                              title={r.paused ? "Runs take this search again" : "Runs leave this search out until you resume it"}
                               aria-label="{r.paused ? 'Resume' : 'Pause'} {r.words}"
                               onclick={() => pause(r)}>{r.paused ? "Resume" : "Pause"}</button
                             >
                             {#if r.way === "yours" || r.way === "built"}
                               <button
                                 class="quiet danger bin"
-                                title={r.way === "yours" ? "Remove your search. Runs no longer ask it" : "Remove this search the app comes with. Runs no longer ask it"}
                                 aria-label="Remove {r.words}"
                                 onclick={() => remove(r)}
                               >
@@ -322,6 +324,11 @@
   /* What the field offers for what is typed, rows over the list on its
      card, each one click, the one Return takes highlighted as a picked
      row is, --ink-3. */
+  .none td {
+    height: 40px;
+    font-size: var(--size-s);
+  }
+
   .offer td {
     max-width: 0;
     height: 40px;
@@ -467,9 +474,11 @@
   }
 
   /* Why the last search failed, a line of its own under the row, as
-     Speaker Trail says it, which makes the row a line taller. */
+     Speaker Trail says it, which makes the row a line taller. It wraps
+     to say all of it, since nothing says it on hover. */
   .note {
     font-size: var(--size-s);
+    white-space: normal;
   }
 
   .bad {

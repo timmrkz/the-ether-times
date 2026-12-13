@@ -53,15 +53,15 @@ export function summary(p: SearchesPage, typed = "", matched = p.all): string {
 
 // The groups the rows come in, in the order Go sends them: what the next
 // run asks, in its order, then those asked before, the newest first,
-// then those no run had room for yet, then the paused. Each group has a
-// head over its rows, so the order says itself, and title says more on
-// hover.
+// then those no run had room for yet, then the paused. Each group is a
+// list under its head, so the order says itself, with no hover text, as
+// Tim asked on 13 December 2026.
 export type Group = "next" | "asked" | "waiting" | "paused";
-export const groups: Record<Group, { label: string; title: string }> = {
-  next: { label: "Next", title: "The next Find sources asks these, in this order: yours, the app's, the stories, then sites like those you read" },
-  asked: { label: "Asked", title: "Asked before, the newest first. Yours, the app's and sites like yours are asked again once 20 briefs have gone out" },
-  waiting: { label: "Waiting", title: "Not asked yet. A run asks at most 12 searches, so these wait for a run with room" },
-  paused: { label: "Paused", title: "Runs leave these out until you resume them" },
+export const groups: Record<Group, { label: string }> = {
+  next: { label: "Next" },
+  asked: { label: "Asked" },
+  waiting: { label: "Waiting" },
+  paused: { label: "Paused" },
 };
 export function groupOf(r: SearchRow): Group {
   if (r.paused) return "paused";
@@ -71,17 +71,17 @@ export function groupOf(r: SearchRow): Group {
 
 // The rows in their lists, each list a card of its own under its head,
 // as Tim asked on 13 December 2026, in the order Go sends them. With
-// offers, Next is there even when no row of it matches, since what is
-// added goes there first.
-export function sections(rows: SearchRow[], offering: boolean): { group: Group; rows: SearchRow[] }[] {
-  const out: { group: Group; rows: SearchRow[] }[] = [];
-  for (const r of rows) {
-    const g = groupOf(r);
-    if (out.at(-1)?.group === g) out.at(-1)!.rows.push(r);
-    else out.push({ group: g, rows: [r] });
-  }
-  if (offering && out[0]?.group !== "next") out.unshift({ group: "next", rows: [] });
-  return out;
+// withNext, Next is there even with no row in it, so it never seems
+// gone, as Tim asked the same day: while nothing is typed, and while the
+// field offers to add, since what is added goes there first.
+export function sections(rows: SearchRow[], withNext: boolean): { group: Group; rows: SearchRow[] }[] {
+  // Each row goes to its group's list, keeping its place among the
+  // others there, so a row paused this frame, before the page is read
+  // again, moves to Paused at once and no list is ever there twice.
+  const order: Group[] = ["next", "asked", "waiting", "paused"];
+  const by = new Map<Group, SearchRow[]>(order.map((g) => [g, []]));
+  for (const r of rows) by.get(groupOf(r))!.push(r);
+  return order.filter((g) => by.get(g)!.length > 0 || (g === "next" && withNext)).map((g) => ({ group: g, rows: by.get(g)! }));
 }
 
 // The rows whose words or what made them hold what was typed.

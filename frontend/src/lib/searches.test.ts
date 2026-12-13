@@ -64,7 +64,7 @@ describe("Searches", () => {
     expect(groupOf(row({ paused: true, next: true, asked: at }))).toBe("paused");
   });
 
-  test("each list is a card of its own, in Go's order, and Next stands for what the field adds", () => {
+  test("each list is a card of its own, in Go's order, and Next is there even when empty", () => {
     const at = new Date(2026, 11, 12, 9, 30).toISOString();
     const rows = [row({ key: "a", next: true }), row({ key: "b", next: true }), row({ key: "c", asked: at }), row({ key: "d", paused: true })];
     expect(sections(rows, false).map((s) => [s.group, s.rows.map((r) => r.key)])).toEqual([
@@ -77,6 +77,15 @@ describe("Searches", () => {
       ["asked", 1],
     ]);
     expect(sections([], false)).toEqual([]);
+    // A row paused in the frame of the click, before the page is read
+    // again, goes to Paused, and no list is there twice.
+    const mid = [row({ key: "a", next: true }), row({ key: "b", next: true, paused: true }), row({ key: "c", next: true })];
+    expect(sections(mid, false).map((s) => [s.group, s.rows.map((r) => r.key)])).toEqual([
+      ["next", ["a", "c"]],
+      ["paused", ["b"]],
+    ]);
+    // Next never seems gone while nothing is typed, even with nothing due.
+    expect(sections([row({ key: "c", asked: at })], true).map((s) => s.group)).toEqual(["next", "asked"]);
   });
 
   test("typing narrows by the words and by what made a search", () => {

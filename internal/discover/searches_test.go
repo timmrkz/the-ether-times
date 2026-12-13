@@ -291,7 +291,9 @@ func TestASearchAskedAgainWaitsTwentyBriefs(t *testing.T) {
 // no more of it: it stays listed with what it gave.
 func TestTheBuiltInSearchesAreAskedAfterTheUsers(t *testing.T) {
 	t.Parallel()
-	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	e := &exaStandIn{answers: map[string][]sources.Origin{
+		"A proprietary AMM on Ethereum": {{Link: "https://propamm.example/blog/one", At: now.Add(-48 * time.Hour)}, {Link: "https://other.example/two", At: now.Add(-24 * time.Hour)}},
+	}}
 	f, st, _ := started(t, e, "40")
 	f.BuiltIn = []store.Search{
 		{Key: "built prop-amms", Words: "A proprietary AMM on Ethereum", From: "Prop AMMs", Way: store.SearchBuilt},
@@ -320,6 +322,9 @@ func TestTheBuiltInSearchesAreAskedAfterTheUsers(t *testing.T) {
 	i := slices.IndexFunc(list.Rows, func(r Row) bool { return r.Key == "built prop-amms" })
 	if i < 0 || list.Rows[i].Next || list.Rows[i].Asked.IsZero() || list.Rows[i].From != "Prop AMMs" {
 		t.Fatalf("Searches lists %+v, want the built-in search asked and not next", list.Rows)
+	}
+	if list.Rows[i].Pages != 2 {
+		t.Errorf("the built-in search lists %d pages, want the 2 Exa gave", list.Rows[i].Pages)
 	}
 	if slices.ContainsFunc(list.Rows, func(r Row) bool { return r.Key == "built gone" }) {
 		t.Error("a built-in search the user removed is listed")
