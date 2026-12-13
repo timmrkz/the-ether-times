@@ -177,6 +177,11 @@ func Decisions(briefs []store.Brief) string {
 	for _, b := range briefs {
 		for _, s := range b.Stories {
 			n++
+			// A story of Tim's own is no verdict on what the app found,
+			// and its note is the story itself, not his reason.
+			if s.Own() {
+				continue
+			}
 			switch s.State {
 			case store.StateAccept:
 				accepted = append(accepted, decided{s, n})

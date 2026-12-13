@@ -168,6 +168,18 @@ type Story struct {
 	CoveredBy string `json:"covered_by,omitempty"`
 }
 
+// OwnPrefix starts the ID of a story Tim added himself on Today, see
+// Story.Own.
+const OwnPrefix = "own-"
+
+// Own says the story is one Tim added himself on Today, with no items:
+// what it is about is his note and the pages its links lead to, see
+// review.Add. Nothing judges it, votes on it, counts it or drafts it but
+// his Draft, and its links are its sources, see stories.NoteLinks. The
+// mark is its ID, which every build keeps, so a brief written whole by
+// an older build after Updates went back keeps it too.
+func (s *Story) Own() bool { return strings.HasPrefix(s.ID, OwnPrefix) }
+
 // How a story was found to be the news of a story a recent brief ran,
 // Story.CoveredBy: a link both share, words nearly the same, the model
 // saying two texts whose words are only somewhat alike are the same
@@ -195,6 +207,10 @@ const (
 	// It stays where it was, as the user expects of a toggle, report of
 	// 11 December 2026, 17:14.
 	StateBrief = "brief"
+	// StateRemoved is a story of Tim's own taken back, its add undone:
+	// in no list and in no brief, and back as it was when the add is
+	// done again, see Story.Own.
+	StateRemoved = "removed"
 )
 
 // Pick is one story a simulated editor picked, with its section and why.

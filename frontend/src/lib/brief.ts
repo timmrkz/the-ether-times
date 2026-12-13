@@ -110,6 +110,14 @@ const kinds: Record<Finding["kind"], string> = {
   credits: "No source to link",
 };
 
+// paneChecks are the checks a story's pane lists. A story of Tim's own
+// leaves out that it has no wording or no source to link yet: he is
+// writing it, and Draft and the links of its note give both, which he
+// found no use to be told in red, 13 December 2026. Publish still asks.
+export function paneChecks(checks: Finding[], own: boolean): Finding[] {
+  return own ? checks.filter((f) => f.kind !== "drafts" && f.kind !== "credits") : checks;
+}
+
 export function kindWords(k: Finding["kind"]): string {
   return kinds[k] ?? k;
 }
