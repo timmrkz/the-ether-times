@@ -20,6 +20,47 @@
 // It is safe to use from several goroutines. Read and Update hand out the
 // data under one lock, and nothing handed out may be kept after they
 // return.
+//
+// Who writes what in ethertimes.json, one writer for each part:
+//
+//   - A source's cursor and health and how the last collection ended:
+//     only the collection, internal/collect.
+//   - How long the steps of a run took, Took: the app's run, as its
+//     stages end.
+//   - What a paid API spent: only collect.Budgets.
+//   - A suggested source, the app's own moves of a source's life, the
+//     sites asked and how the last search for sources ended: only
+//     internal/discover.
+//   - The starting sources added, and a source its reader no longer
+//     knows removed: collect.AddStarting, as the app opens.
+//   - The user's acts on a source: only the bindings, through Data.Live,
+//     Store.UndoLife and Data.RemoveSource, which hold the rules.
+//   - A search as it was asked: only internal/discover, Data.Asked.
+//   - The user's acts on a search and on the sites left out: only the
+//     bindings, cmd/ethertimes-app/searches.go, through Data.AddSearch,
+//     PauseSearch, RemoveSearch, PutBackSearch, AddExcluded,
+//     RemoveExcluded and PutBackExcluded, which hold the rules.
+//   - Letting go of the searches the runs made: Data.ForgetSearches.
+//
+// Who writes what in a brief, through Store.UpdateBrief and
+// Store.UpdateOpen, with Store.Newest for an act logged without a
+// change:
+//
+//   - Its items: only the collection, internal/collect.
+//   - What the model said of a story, its drafts and the simulations:
+//     only internal/stories.
+//   - A story's state, its note, the draft picked, the user's own
+//     wording, a story of the user's own, and the brief's title, note
+//     and order: only internal/review, but for a vote adding to the
+//     order at its end and taking out what is in the brief no more.
+//   - Taking a story out of the brief because it joined another that
+//     tells the same news: only internal/stories, and only a story no
+//     act of the user's names, Brief.Touched and Log.Named, so Undo
+//     always finds the story it takes back.
+//   - The checks: only internal/brief.
+//   - The post in the newsletter service, how far publishing got, the
+//     link, when it goes out and the email as it went out, with the
+//     reading time cap it went out under: only internal/publish.
 package store
 
 import (

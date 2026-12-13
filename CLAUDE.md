@@ -417,6 +417,13 @@ messages, pull request text, code comments and chat replies.
   - The table says what was measured, where, and how many times, in a
     sentence above it, and a number that came from one run says so.
 - Docs live in `docs/`. Only `README.md` and this file sit at the top.
+- **A row of a table says what a thing is, in a sentence or two.** Git
+  merges a file line by line, and a row is one line, so a row that lists
+  everything a part does is changed by every pull request and conflicts
+  with all of them. The details go where they wrap: the package's own
+  comment, the comment over a make target, a walk step's `say` line, or
+  prose under the table. `internal/naming` fails on a line of the docs
+  over 500 characters.
 - When behaviour changes, update the matching doc in the same change, and
   close the issue it finishes with `Fixes #N` in the pull request.
 

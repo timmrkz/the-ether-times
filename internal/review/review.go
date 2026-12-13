@@ -9,6 +9,18 @@
 //
 // It also says how Today shows the brief, Today and Story, so the window
 // shows what Go sends and decides nothing of its own.
+//
+// The acts are adding and removing a story of the user's own, accept,
+// reject, move, place and note a story, pick a draft, word it by hand,
+// ask for a redraft and retitle the brief, each logged with what the
+// model proposed. Undo and Redo are read back from the log. Today shows
+// the brief with the briefs before and after it, Story a story with its
+// checks, Preview the email, and Days the calendar in the head of Today.
+// A story of the user's own, Add, has no items and its links are those
+// of its note, and it is taken back when it is left empty, Leave. The
+// rule of the order is stories.Order, which a vote applies too, only
+// adding at the end and taking out. See
+// docs/decisions/2026-12-13-a-story-of-your-own.md.
 package review
 
 import (

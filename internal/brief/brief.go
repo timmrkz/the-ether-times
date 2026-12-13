@@ -1,11 +1,17 @@
 // Package brief is the brief as it goes out, see the spec's Drafting the
-// brief: its title, its opening line, its stories in their sections,
-// each with the wording that goes in and its links, the first source
-// first and credited, and how long it takes to read. It writes the brief
+// brief, worked out from the stored brief: its subject, the day's brief,
+// and a heading at the top and the line under it when Settings has them,
+// all three from Settings, and its entries in the user's order, each
+// with the wording that goes in and its headline linking to the story's
+// main source, Main, its links the first source first and credited, and
+// how long it takes to read. It writes the brief
 // as Markdown and the Markdown as the email's HTML, one function each,
 // so the preview, the checks and publishing all read the same brief.
-// The checks before publishing are here too, see check.go, and they are
-// the one thing of a brief it writes.
+// The email, Email, is one centred column, so the preview shows the
+// email Kit sends, drawn to fit the pane, with the version that names
+// what it says. The checks before publishing are here too, see check.go,
+// with the brief's links asked for on the internet only, LinkWorks, and
+// they are the one thing of a brief it writes.
 //
 // What goes in is decided elsewhere: the drafts by internal/stories,
 // which draft and Tim's own wording by internal/review.
