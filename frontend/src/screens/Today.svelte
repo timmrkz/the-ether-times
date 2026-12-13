@@ -133,6 +133,9 @@
     // closing are all its keys do.
     if (today.readOnly && !["next", "previous", "dayBefore", "dayAfter", "newest", "search", "preview", "close"].includes(k)) return;
     const id = today.open;
+    // The keys that reach into the pane wait for it to show the story
+    // open: for the moment its read takes it still shows the one before.
+    const inPane = !!id && today.shown === id && !today.previewing;
     switch (k) {
       case "next":
       case "previous": {
@@ -179,7 +182,7 @@
         search?.select();
         break;
       case "dictate":
-        if (!id || today.previewing) return;
+        if (!inPane) return;
         talking = true;
         pane?.talk(true);
         break;
@@ -192,15 +195,15 @@
         if (id) void today.act(k, id);
         break;
       case "note":
-        if (!id || today.previewing) return;
+        if (!inPane) return;
         pane?.focusNote();
         break;
       case "edit":
-        if (!id || today.previewing) return;
+        if (!inPane) return;
         pane?.edit();
         break;
       case "draft":
-        if (!id || today.previewing) return;
+        if (!inPane) return;
         pane?.redraft();
         break;
       case "variant":
@@ -495,9 +498,11 @@
       </div>
       {#if today.previewing}
         <BriefPreview />
-      {:else if today.open}
-        {#key today.open}
-          <Story id={today.open} bind:this={pane} />
+      {:else if today.shown}
+        <!-- The story shown, which is the story open once what the pane
+             shows of it has come, see today.shown. -->
+        {#key today.shown}
+          <Story id={today.shown} bind:this={pane} />
         {/key}
       {/if}
     </section>

@@ -35,12 +35,25 @@ let out = 0;
 let idle: (() => void)[] = [];
 (window as any).__settled = () => new Promise<void>((done) => (out === 0 ? done() : idle.push(done)));
 
+// The calls a walk holds back, by name, so it can read what the page
+// draws while an answer is still on its way, in every frame of it, and
+// then let them go. A call held is out, so __settled waits for it.
+const held = new Map<string, (() => void)[]>();
+(window as any).__hold = (name: string) => held.set(name, held.get(name) ?? []);
+(window as any).__release = (name: string) => {
+  const waiting = held.get(name) ?? [];
+  held.delete(name);
+  waiting.forEach((go) => go());
+};
+
 export const Call = {
   async ByName(name: string, ...args: unknown[]): Promise<unknown> {
     const call: (typeof calls)[number] = { name: name.split(".").pop() ?? name, args };
     calls.push(call);
     out++;
     try {
+      const waiting = held.get(call.name);
+      if (waiting) await new Promise<void>((go) => waiting.push(go));
       const answer = await fetch("/call", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
