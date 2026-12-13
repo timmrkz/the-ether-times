@@ -561,6 +561,52 @@ func TestARejectedStoryGoesToTheTopOfRejected(t *testing.T) {
 	}
 }
 
+// Undecided and Rejected are sorted by a drag like the brief, Tim's ask,
+// 13 December 2026: the order he gives them stays, a story that comes
+// into the list shows first, one that leaves it leaves his order, and Z
+// takes back each step, the order with it.
+func TestAListOutsideTheBriefKeepsTheOrderTimDraggedItInto(t *testing.T) {
+	t.Parallel()
+	open := func(id string, votes int) store.Story {
+		return store.Story{ID: id, Default: store.DefaultOpen, Votes: votes}
+	}
+	r, brief := briefOf(t, picked("a", "protocol"), open("u1", 3), open("u2", 2), open("u3", 1),
+		store.Story{ID: "x", Default: store.DefaultLeftOut}, store.Story{ID: "y", Default: store.DefaultLeftOut})
+	undecided := func() []string { return ids(today(t, r, brief).Undecided) }
+	rejected := func() []string { return ids(today(t, r, brief).LeftOut) }
+	step := func(name string, err error, list func() []string, want ...string) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := list(); !slices.Equal(got, want) {
+			t.Fatalf("%s: the list is %v, want %v", name, got, want)
+		}
+	}
+	undo := func() error { _, err := r.Undo(brief); return err }
+	redo := func() error { _, err := r.Redo(brief); return err }
+
+	step("the votes' order", nil, undecided, "u1", "u2", "u3")
+	step("u3 dragged above u1", r.Place(brief, "u3", "u1"), undecided, "u3", "u1", "u2")
+	step("u1 dragged to the end", r.Place(brief, "u1", ""), undecided, "u3", "u2", "u1")
+	step("Z", undo(), undecided, "u3", "u1", "u2")
+	step("Shift Z", redo(), undecided, "u3", "u2", "u1")
+	step("a story undecided by hand comes in first", r.Undecide(brief, "a"), undecided, "a", "u3", "u2", "u1")
+	step("a story rejected leaves the order", r.Reject(brief, "u2"), undecided, "a", "u3", "u1")
+	step("and stands on top of Rejected", nil, rejected, "u2", "x", "y")
+	step("Z puts it back where Tim had it", undo(), undecided, "a", "u3", "u2", "u1")
+
+	step("Rejected is sorted too", r.Place(brief, "y", "x"), rejected, "y", "x")
+	step("one rejected later still comes in on top", r.Reject(brief, "u1"), rejected, "u1", "y", "x")
+	if err := r.Place(brief, "u3", "x"); err == nil {
+		t.Error("a story was placed before one of another list")
+	}
+	all := acts(t, r)
+	if last := all[len(all)-1]; last.Act != store.ActReject {
+		t.Errorf("a failed place was logged: %+v", last)
+	}
+}
+
 // Done pressed again, or Reject, takes back what was decided, and the
 // story goes where the votes put it. A story dragged onto Undecided
 // stays there whatever the votes say. Each is undone by Z.

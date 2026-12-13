@@ -17,7 +17,7 @@ here. How the tests of the interface run is in [TESTING.md](TESTING.md).
 | the stub and its modes | `frontend/preview/wails-stub.ts`, see [The modes](#the-modes) |
 | a bench page for a shared component | `make motion`, see [The motion bench](#the-motion-bench) |
 | a test of the boundary typed on one side | `cmd/ethertimes-app/bindings_test.go` and `cmd/ethertimes-app/channel_test.go` |
-| one component for each mark of work in hand | `Rule.svelte`, `Count.svelte` and `RunDown.svelte` |
+| one component for each mark of work in hand | `Rule.svelte`, `Count.svelte` and `RunDown.svelte`, and on Today's rows `Mark.svelte`, whose strokes are the rule's |
 | one list to pick from | `Pick.svelte` |
 | the type check and the unit tests | `make interface` |
 | the rules of the layout | Interface rules in `CLAUDE.md` |
@@ -78,7 +78,7 @@ with every test green.
 `make motion` shows the Controls and motion artboard,
 `docs/mockups/motion.py`, built from the app's own buttons and marks on
 one page: the buttons in every state, the rule waiting and working, the
-count and the run-down, with work landing as unevenly as the
+count, the run-down and the mark of a story on Today, with work landing as unevenly as the
 artboard's own. It is built from `frontend/preview/motion/` by
 `frontend/preview/motion.config.ts` with the app's own `app.css` and
 components. For a probe:

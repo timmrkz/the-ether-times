@@ -131,14 +131,14 @@ try {
   await countIs("left out", 1);
   await onTab("brief");
   // The stories in the brief are drafted after the simulations. Their
-  // rows show no number, no section and no reading time, and a dashed
-  // ring until they are done.
+  // rows show no number, no section and no reading time, and the ring of
+  // a tinted disc until they are done.
   await until(() => document.querySelectorAll('.today .rows .row[data-drafted="true"]').length === 3);
   const first = await shownRows();
   expect(first.length === 3, `the brief has ${first}`);
   expect(
     await page.evaluate(() => document.querySelectorAll(".today .rows .row .mark .ring").length === 3 && !document.querySelector(".today .rows .num, .today .rows .secs")),
-    "the rows of the brief show more than a dashed ring each",
+    "the rows of the brief show more than a tinted disc each",
   );
 
   say("With no story open the list stands in the middle, and fills its side when one opens, its head level with the story's");
@@ -157,10 +157,65 @@ try {
   expect(side.left === 0 && side.right === 0, `beside the story the list stands at ${JSON.stringify(side)}`);
   const heads = await page.evaluate(() => [".today .list .bar", ".pane .head"].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().bottom)));
   expect(heads[0] === heads[1], `the head of the list ends at ${heads[0]} px and the story's at ${heads[1]} px`);
+
+  say("A headline too long for the list stays on one line and fades at its end, so every row is one height, and no row has a grip");
+  // A copy of the first row with a headline longer than any list is
+  // wide, put second and drawn by the same rules, measured beside the row
+  // that was second, which carries the same line over it, and taken away
+  // again.
+  const long = await page.evaluate(() => {
+    const [row, second] = document.querySelectorAll(".today .rows .row");
+    const copy = row.cloneNode(true);
+    copy.querySelector(".headline").textContent = "A headline far longer than the list beside the story is wide, ".repeat(3);
+    row.after(copy);
+    const h = copy.querySelector(".headline");
+    const seen = {
+      high: Math.round(copy.getBoundingClientRect().height),
+      other: Math.round(second.getBoundingClientRect().height),
+      // Where the words start, which lands on a whole pixel.
+      top: h.getBoundingClientRect().top - copy.getBoundingClientRect().top,
+      lines: Math.round(h.getBoundingClientRect().height / parseFloat(getComputedStyle(h).lineHeight)),
+      cut: h.scrollWidth > h.clientWidth,
+      fades: getComputedStyle(h).maskImage.includes("gradient"),
+      grips: document.querySelectorAll(".today .rows .handle").length,
+    };
+    copy.remove();
+    return seen;
+  });
+  expect(long.lines === 1 && long.cut && long.fades && long.high === long.other && Number.isInteger(long.top) && long.grips === 0, `the long row stands as ${JSON.stringify(long)}`);
   await press("j");
   await openIs(first[1]);
   await press("k");
   await openIs(first[0]);
+
+  say("The story open stands apart from the rest, the line under it gives way, and the row under the pointer has no dark line over it");
+  const tone = await page.evaluate(() => {
+    const open = document.querySelector(".today .rows .row.open");
+    const other = document.querySelector(".today .rows .row:not(.open)");
+    return { open: getComputedStyle(open).backgroundColor, other: getComputedStyle(other).backgroundColor, on: !!document.querySelector(".today .rows .row.on") };
+  });
+  expect(tone.open !== tone.other && !tone.on, `the open row is ${tone.open} beside ${tone.other}`);
+  const gives = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll(".today .rows .row")];
+    const next = rows[rows.findIndex((r) => r.classList.contains("open")) + 1];
+    return next && getComputedStyle(next).borderTopColor;
+  });
+  expect(gives === "rgba(0, 0, 0, 0)", `the line under the open row is ${gives}`);
+  const last = page.locator(".today .rows .row").last();
+  const look = () => last.evaluate((r) => ({ line: getComputedStyle(r).borderTopColor, fill: getComputedStyle(r).backgroundColor }));
+  await page.mouse.move(4, 4);
+  const rest = await look();
+  await last.hover();
+  const hover = await look();
+  expect(!(await last.evaluate((r) => r.classList.contains("open"))) && hover.line === rest.line && hover.fill !== rest.fill, `the row under the pointer went from ${JSON.stringify(rest)} to ${JSON.stringify(hover)}`);
+
+  say("While the list is scrolled under the tabs a line keeps them apart, and it goes once the list is back at its top");
+  await page.setViewportSize({ width: 1280, height: 320 });
+  await page.evaluate(() => document.querySelector(".today .rows").scrollTo(0, 24));
+  await until(() => document.querySelector(".today .tabs.under"));
+  await page.evaluate(() => document.querySelector(".today .rows").scrollTo(0, 0));
+  await until(() => !document.querySelector(".today .tabs.under"));
+  await page.setViewportSize({ width: 1280, height: 800 });
 
   say("Shift J moves the story down, Z takes it back, Shift Z does it again");
   await press("Shift+J");
@@ -278,11 +333,38 @@ try {
   await page.mouse.move(from.x + 200, from.y + from.height / 2);
   await page.mouse.down();
   for (let y = from.y + from.height / 2; y > to.y + 4; y -= 8) await page.mouse.move(from.x + 200, y);
+  const lifted = await page.evaluate(() => {
+    const float = document.querySelector(".today .rows .float");
+    const held = document.querySelector(".today .rows .row.held");
+    return {
+      float: float?.textContent.trim(),
+      shadow: float && getComputedStyle(float).boxShadow !== "none",
+      tint: held && getComputedStyle(held).backgroundColor,
+      hidden: held && getComputedStyle(held.querySelector(".words")).visibility,
+      ghost: !!document.querySelector(".today .ghost"),
+    };
+  });
+  expect(lifted.float === first[2] && lifted.shadow && lifted.tint !== "rgba(0, 0, 0, 0)" && lifted.hidden === "hidden" && !lifted.ghost, `the story held stands as ${JSON.stringify(lifted)}`);
   await page.mouse.up();
   await settled();
   await briefIs([first[2], first[0], first[1]]);
   await press("z");
   await briefIs(first);
+
+  say("Undecided is sorted by a drag too, and Z puts it back");
+  await tab("undecided");
+  const open2 = await shownRows();
+  const lower = await rows.nth(1).boundingBox();
+  const upper = await rows.nth(0).boundingBox();
+  await page.mouse.move(lower.x + 200, lower.y + lower.height / 2);
+  await page.mouse.down();
+  for (let y = lower.y + lower.height / 2; y > upper.y + 4; y -= 8) await page.mouse.move(lower.x + 200, y);
+  await page.mouse.up();
+  await settled();
+  await listIs([open2[1], open2[0]]);
+  await press("z");
+  await listIs(open2);
+  await tab("brief");
 
   say("A story dragged onto a tab moves to that list: Undecided, then Rejected, then back to Brief");
   async function dropOn(headline, name) {
@@ -526,8 +608,27 @@ try {
   await page.locator(".today .row", { hasText: "Close call: wallet" }).click();
   await until(() => document.querySelector(".pane .sources .link")?.textContent === "example.org");
   expect(await page.evaluate(() => !!document.querySelector(".pane h2.headline .link")), "the headline of a story with no drafts is no link");
+  // What the story's mark goes through, seen as it happens: it drafts,
+  // its ring fills, the mark bounces, and it is back at rest.
+  await page.evaluate(() => {
+    const mark = document.querySelector(".today .row.open .mark");
+    window.__mark = [];
+    const note = () => {
+      const fill = mark.querySelector(".fill");
+      const bounce = mark.classList.contains("bounce");
+      const now = !mark.classList.contains("working") ? "rest" : fill && bounce ? "fill and bounce" : fill || bounce ? "half" : "drafting";
+      if (window.__mark.at(-1) !== now) window.__mark.push(now);
+    };
+    window.__marking = new MutationObserver(note);
+    window.__marking.observe(mark, { subtree: true, attributes: true, childList: true });
+  });
   await press("r");
   await until(() => document.querySelectorAll(".pane .card").length === 2);
+
+  say("Its mark showed the drafting, filled, gave its little bounce, and is at rest again");
+  await until(() => window.__mark.at(-1) === "rest");
+  const went = await page.evaluate(() => (window.__marking.disconnect(), window.__mark.join()));
+  expect(went === "drafting,fill and bounce,rest", `the mark went ${went}`);
   expect(await page.evaluate(() => !document.querySelector(".pane .asked")), "the redraft says what was asked over the cards");
 
   say("A story of your own: C adds it under the tab shown, its note is its prompt, R drafts it and its links are its sources, New story under the list shows with the pointer on it, Remove takes one away, and one left empty goes");
