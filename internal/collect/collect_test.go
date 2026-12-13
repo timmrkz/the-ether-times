@@ -799,8 +799,13 @@ func TestAFindingReadAgainTakesItsNewPage(t *testing.T) {
 		t.Fatalf("first walk found %d, %v", res.Found, err)
 	}
 	page = "https://ethbeat.org/scaling/projects/starknet"
-	if res, err = col.Collect(context.Background(), nil); err != nil || res.Found != 0 {
+	var told Outcome
+	if res, err = col.Collect(context.Background(), func(p Progress) { told = p.Last }); err != nil || res.Found != 0 {
 		t.Fatalf("second walk found %d, %v", res.Found, err)
+	}
+	// What the log says of it: one item given, seen before, none new.
+	if told.Given != 1 || told.Seen != 1 || told.Found != 0 {
+		t.Errorf("the source's outcome is given %d, seen %d, found %d", told.Given, told.Seen, told.Found)
 	}
 	b, err := st.Brief(res.Brief)
 	if err != nil {

@@ -655,6 +655,18 @@ func TestOnePlaceThatFailsFailsOnlyItself(t *testing.T) {
 			t.Errorf("asked %s", asked)
 		}
 	}
+	// The walk says where it looked and what each place gave, for the
+	// log: the place gone, the one that failed and why, the one read.
+	walked := map[string]sources.Visit{}
+	findings := 0
+	for _, v := range res.Walk {
+		walked[v.Place] = v
+		findings += v.Findings
+	}
+	if len(walked) != 3 || !walked["project-activity/doma"].Gone || !strings.Contains(walked["project-tvs/zora"].Failed, "502") ||
+		walked["tvs/"].Name != "Value secured by layer 2s" || walked["tvs/"].Failed != "" || findings != len(res.Items) {
+		t.Errorf("the walk says %+v, with %d items", res.Walk, len(res.Items))
+	}
 }
 
 // A map's index that cannot be read leaves the map as it was, says why

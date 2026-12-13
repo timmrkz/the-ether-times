@@ -257,10 +257,12 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		return ans.Body, nil
 	}
 	picks := walk(m.Places, req.Briefs, req.Ran, r.rand())
+	visits := make([]sources.Visit, 0, len(picks))
 	for _, i := range picks {
 		p := &m.Places[i]
 		got, err := st.visit(fetch, *p, from, now)
 		p.Seen, p.Visited, p.Failed = req.Briefs, true, ""
+		v := sources.Visit{Place: p.Key(), Name: p.Name}
 		switch {
 		case err == nil:
 		case ctx.Err() != nil:
@@ -270,12 +272,18 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 			// ETHBEAT lists but serves no activity of: no place to read,
 			// and no failure to show.
 			gone[i] = true
+			v.Gone = true
+			visits = append(visits, v)
 			continue
 		default:
 			p.Failed = short(err.Error())
 			failed = append(failed, err)
+			v.Failed = p.Failed
+			visits = append(visits, v)
 			continue
 		}
+		v.Findings = len(got)
+		visits = append(visits, v)
 		for _, f := range got {
 			f.item.Place = p.Key()
 			if f.about != "" {
@@ -294,10 +302,10 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		m.Places = kept
 	}
 	if len(failed) > 0 && len(failed) == len(picks)-len(gone) {
-		return sources.Result{Map: &m}, errors.Join(failed...)
+		return sources.Result{Map: &m, Walk: visits}, errors.Join(failed...)
 	}
 	slices.SortStableFunc(all, func(a, b found) int { return cmp.Compare(b.weight, a.weight) })
-	res := sources.Result{Map: &m}
+	res := sources.Result{Map: &m, Walk: visits}
 	for _, f := range all {
 		res.Items = append(res.Items, f.item)
 	}

@@ -87,6 +87,21 @@ type Result struct {
 	// marked, the ones that failed too, for the collection to keep, also
 	// when the read failed. Nil for a kind that walks no site.
 	Map *store.Map
+	// Walk is the places the read visited, in the order it visited them,
+	// and what each gave, for the log to say why a walk found what it
+	// found. Nil for a kind that walks no site.
+	Walk []Visit
+}
+
+// Visit is one place a walk visited: its key and name, how many findings
+// it gave, and why it gave none when it could not be read or the site
+// said it is not there.
+type Visit struct {
+	Place    string
+	Name     string
+	Findings int
+	Failed   string
+	Gone     bool
 }
 
 // Follower reads what a link leads to, for the links on a site its kind

@@ -151,6 +151,12 @@ type Outcome struct {
 	Kind    store.SourceKind
 	Address string
 	store.Collection
+	// Given is how many items the source gave, and Seen how many of them
+	// the collection had already, so the log says why a read found
+	// nothing new. Walk is the places a walk visited, see sources.Visit.
+	Given int
+	Seen  int
+	Walk  []sources.Visit
 }
 
 // Result is what a collection did.
@@ -361,9 +367,15 @@ func (w *writer) write(ctx context.Context, src store.Source, r read) {
 	}
 	var fresh []store.Item
 	var moved map[string]string
+	seen := 0
 	if r.err == nil && r.skipped == "" {
 		fresh = w.fresh(src, r)
 		moved = w.moved(src, r)
+		for _, it := range r.res.Items {
+			if w.seen[it.ID] {
+				seen++
+			}
+		}
 	}
 	// A walk's map keeps the places it visited, the ones that failed
 	// too, so the next walk goes elsewhere and Sources says why.
@@ -425,7 +437,8 @@ func (w *writer) write(ctx context.Context, src store.Source, r read) {
 	}
 	if w.told != nil {
 		w.told(Progress{Done: w.done, Total: w.total, Found: w.result.Found,
-			Last: Outcome{Source: src.ID, Kind: src.Kind, Address: src.Address, Collection: health}})
+			Last: Outcome{Source: src.ID, Kind: src.Kind, Address: src.Address, Collection: health,
+				Given: len(r.res.Items), Seen: seen, Walk: r.res.Walk}})
 	}
 }
 
