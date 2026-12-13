@@ -41,7 +41,9 @@ written from the top of the repository.
 
 ## Code map
 
-One row for each box of the drawing that holds code, from the top.
+One row for each box of the drawing that holds code, from the top. A
+row says what the code owns, and the package's own comment says the
+rest.
 
 | Layer | Code | Owns | Never holds |
 | --- | --- | --- | --- |
