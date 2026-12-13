@@ -1,5 +1,6 @@
 // How Find sources says itself on Suggested: its button, the line beside
-// it and its title, from the one state the Go side tells, see finding.go.
+// it and what is behind the info mark at the line's end, from the one
+// state the Go side tells, see finding.go.
 // It runs only when pressed, as Tim asked on 12 December 2026.
 
 import type { SourceFinding } from "./api";
@@ -18,10 +19,11 @@ export type FindView = {
   // How far the run came, -1 while that is not known yet.
   fraction: number;
   status: string;
-  title: string;
+  // What the line cannot say in a few words, behind its info mark: why
+  // Exa was not asked, why a way in failed, what the count of stories
+  // means. Empty for no mark.
+  info: string;
 };
-
-const findTitle = "Look for new sources where the stories of your briefs started. It runs only when pressed";
 
 // What a run is doing, in words, as it goes, and which of its steps that
 // is, so the line says how many there are and the rule how far the
@@ -42,29 +44,33 @@ const found = (n: number) => (n === 0 ? "None found" : `${n} found`);
 
 export function findView(f: SourceFinding | null, now: Date = new Date()): FindView {
   if (f?.running && f.stopping) {
-    return { button: "Stopping", press: "", busy: true, fraction: fraction(f), status: "Stopping", title: "Stopping. What was found is kept" };
+    return { button: "Stopping", press: "", busy: true, fraction: fraction(f), status: "Stopping", info: "" };
   }
   if (f?.running) {
-    return { button: "Stop", press: "stop", busy: true, fraction: fraction(f), status: doing(f), title: "Stop. What was found is kept" };
+    return { button: "Stop", press: "stop", busy: true, fraction: fraction(f), status: doing(f), info: "" };
   }
   const last = f?.last;
-  if (!last) return { button: "Find sources", press: "find", busy: false, fraction: -1, status: "", title: findTitle };
+  if (!last) return { button: "Find sources", press: "find", busy: false, fraction: -1, status: "", info: "" };
   // The last run is kept over a restart, so one from another day says
   // its day rather than a time that reads as today.
   const at = new Date(last.at);
   const when = at.toDateString() === now.toDateString() ? `at ${clock(at)}` : `on ${at.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
   // What it cost is the app's count against the price list, said only
   // when it cost something, and Exa not asked is said with why.
-  // A way in that failed is said too, with its reason in the title, and
-  // is asked again by the next run.
+  // A way in that failed is said too, with its reason behind the info
+  // mark, and is asked again by the next run.
   const failed = last.failed?.length ? `, ${last.failed.join(" and ")} failed` : "";
   const cost = (last.spent ? `, Exa ${dollars(last.spent)}` : last.unasked ? ", Exa not asked" : "") + failed;
   const why =
     (last.unasked === "no key" ? "Exa was not asked: no Exa key is saved in Settings. " : last.unasked === "spent" ? "Exa was not asked: this month's Exa budget is spent. " : "") +
     (failed ? `${last.failed!.join(" and ")} failed: ${last.why || "no reason given"}. The next run asks again. ` : "");
-  if (last.error) return { button: "Find sources", press: "find", busy: false, fraction: -1, status: `Failed ${when}`, title: `${last.error}. ${findTitle}` };
+  if (last.error) return { button: "Find sources", press: "find", busy: false, fraction: -1, status: `Failed ${when}`, info: `${last.error}.` };
+  // How many searches the money bought is said with what was found, so
+  // a run that cost something and found nothing says what it paid for,
+  // as Tim asked on 13 December 2026.
+  const bought = last.searched ? ` from ${last.searched === 1 ? "1 search" : `${last.searched} searches`}` : "";
   if (last.stopped) {
-    return { button: "Continue", press: "find", busy: false, fraction: -1, status: `Stopped, ${found(last.suggested).toLowerCase()}${cost}`, title: "Carry on looking. What was asked already is not asked again" };
+    return { button: "Continue", press: "find", busy: false, fraction: -1, status: `Stopped, ${found(last.suggested).toLowerCase()}${bought}${cost}`, info: "" };
   }
   // A run with nothing new to ask says so, not None found, which read as
   // a search of the whole web that came back empty, as Tim found on 12
@@ -75,24 +81,15 @@ export function findView(f: SourceFinding | null, now: Date = new Date()): FindV
       press: "find",
       busy: false,
       fraction: -1,
-      status: `Nothing new to ask ${when}${firstHand(last)}`,
-      title: firstHandTitle(last) + "Every story was asked where it started, and every site and team this month. Collect brings new stories to ask",
+      status: `Nothing new to ask ${when}`,
+      info: "Every story was asked where it started, and every site and team this month. Collect brings new stories to ask.",
     };
   }
-  return { button: "Find sources", press: "find", busy: false, fraction: -1, status: `${found(last.suggested)} ${when}${cost}${firstHand(last)}`, title: why + firstHandTitle(last) + findTitle };
-}
-
-// How many of the stories whose start their posts show started at a
-// source the app read itself, the share of news it reads first-hand,
-// which says whether finding sources works, see the record of 12
-// December 2026, an engine for primary sources. The title says what
-// is counted.
-function firstHand(last: { traced?: number; yours?: number }): string {
-  return last.traced ? `. ${last.yours ?? 0} of ${last.traced} stories started at your sources` : "";
-}
-function firstHandTitle(last: { traced?: number; yours?: number }): string {
-  if (!last.traced) return "";
-  return `Of the ${last.traced} stories you chose in the last 30 days whose posts point at where they started, the app read that start itself in ${last.yours ?? 0}. Stories whose posts point nowhere are not counted. `;
+  // How many stories started at a source the app read is not said, as
+  // Tim did not find it clear on 13 December 2026. The count stays in
+  // the run's end, FindEnd.Traced and FindEnd.Yours, for the engine's
+  // measures.
+  return { button: "Find sources", press: "find", busy: false, fraction: -1, status: `${found(last.suggested)}${bought} ${when}${cost}`, info: why.trim() };
 }
 
 function fraction(f: SourceFinding): number {

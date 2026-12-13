@@ -11,7 +11,7 @@
   const parts = $derived(pieces(text));
 </script>
 
-<span class="count" title={text}
+<span class="count"
   ><span class="said">{text}</span><span class="drawn" aria-hidden="true"
     >{#each parts as p (p.key)}{#if p.digit >= 0}<span class="window"
           ><span class="column" style="transform: translateY({-p.digit * 1.25}em); transition-delay: {p.wait}ms"

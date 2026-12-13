@@ -862,10 +862,98 @@ try {
   expect(said.first === "Stop", `pressed, Find sources said ${JSON.stringify(said)}`);
   // The walk's app has no brief and no key, so the run has nothing to
   // ask, and says that rather than None found.
-  await until(() => /^Nothing new to ask at \d\d:\d\d(\. \d+ of \d+ stories started at your sources)?$/.test(document.querySelector('[aria-label="Sources"] .bar .status')?.textContent.trim() ?? ""));
+  await until(() => /^Nothing new to ask at \d\d:\d\d$/.test(document.querySelector('[aria-label="Sources"] .run-line .status')?.textContent.trim() ?? ""));
   await find.waitFor();
-  await page.locator('[aria-label="Sources"] .tabs [data-tab="all"]').click();
-  await page.getByRole("button", { name: "Collect", exact: true }).waitFor();
+
+  say("Searches, a page of its own, finds and adds a search from its one field, heads its groups, pauses and resumes it, removes it with Undo, and leaves a site out from the same field");
+  await page.locator('nav.pages button[aria-label="Searches"]').click();
+  const S = '[aria-label="Searches"]';
+  const summaryIs = (n) => until((n) => document.querySelector('[aria-label="Searches"] .summary')?.textContent.trim().split(",")[0] === `${n} ${n === 1 ? "search" : "searches"}`, n);
+  // The walk's app reads one free source, so the next run would ask for
+  // sites like it, and that search is there before any is typed.
+  await summaryIs(1);
+  // Return in the empty field adds nothing and says nothing, as Tim found
+  // on 13 December 2026: an empty field offers nothing.
+  const field = page.getByLabel("Find or add a search", { exact: true });
+  const offerRows = () => page.evaluate(() => [...document.querySelectorAll('[aria-label="Searches"] .offer-act')].map((b) => b.textContent.replace(/\s+/g, " ").trim()));
+  await field.focus();
+  await press("Enter");
+  expect((await offerRows()).length === 0, `the empty field offers ${await offerRows()}`);
+  await summaryIs(1);
+  // Words typed narrow the list, 0 of 1, and the row over it adds them.
+  await field.fill("release notes of Ethereum consensus clients");
+  await until(() => document.querySelector('[aria-label="Searches"] .summary')?.textContent.startsWith("0 of 1 search"));
+  expect((await offerRows())[0]?.startsWith("Add “release notes of Ethereum consensus clients” as a search"), `the field offers ${await offerRows()}`);
+  // The row that adds stands in Next, under its head, where the search
+  // goes, and its highlight is its cell's, from the card's inner edge,
+  // with no strip of the card over it, as Tim found on 13 December 2026.
+  const offerAt = await page.evaluate(() => {
+    const list = document.querySelector('[aria-label="Searches"] .list');
+    const cell = list?.querySelector(".offer.on td");
+    const table = list?.querySelector("table");
+    if (!cell || !table) return null;
+    return { head: list.querySelector("h2").textContent.trim(), gap: cell.getBoundingClientRect().top - table.getBoundingClientRect().top, painted: getComputedStyle(cell).backgroundColor };
+  });
+  expect(offerAt?.head === "Next" && offerAt.gap === 0 && offerAt.painted !== "rgba(0, 0, 0, 0)", `the add row stands ${JSON.stringify(offerAt)}`);
+  await press("Enter");
+  await summaryIs(2);
+  expect((await field.inputValue()) === "", `the field kept ${await field.inputValue()}`);
+  // The same words again offer nothing to add: the search shows instead.
+  await field.fill("Release notes of ethereum consensus clients");
+  await until(() => document.querySelector('[aria-label="Searches"] .summary')?.textContent.startsWith("1 of 2 searches"));
+  expect((await offerRows()).length === 0, `words there already offer ${await offerRows()}`);
+  // Escape empties the field, and the list is whole again.
+  await press("Escape");
+  await summaryIs(2);
+  expect((await field.inputValue()) === "", `Escape left ${await field.inputValue()}`);
+  // The search of the user's is asked first, under the head of the next
+  // run, and a paused one goes to the end, under the head Paused.
+  const row = page.locator(`${S} tbody tr`, { hasText: "release notes of Ethereum consensus clients" });
+  const line = () => row.locator(".line.muted").textContent().then((t) => t.trim());
+  const firstSearch = () => page.evaluate(() => document.querySelector('[aria-label="Searches"] tbody tr .words')?.textContent);
+  const groupHeads = () => page.evaluate(() => [...document.querySelectorAll('[aria-label="Searches"] .list h2')].map((h) => h.textContent.trim()));
+  await row.waitFor();
+  // The list says Next, so the row does not say it again.
+  expect((await line()) === "Yours", `the row says ${await line()}`);
+  expect((await firstSearch()) === "release notes of Ethereum consensus clients", `the first row is ${await firstSearch()}`);
+  expect((await groupHeads())[0] === "Next", `the heads are ${await groupHeads()}`);
+  // Pause stands in the row without a hover, turns the row over in the
+  // frame of the click, and the paused search goes to the end of the
+  // list.
+  await row.getByRole("button", { name: /^Pause / }).click();
+  await row.getByRole("button", { name: /^Resume / }).waitFor();
+  await until(() => document.querySelector('[aria-label="Searches"] .list:last-child')?.textContent.includes("release notes of Ethereum consensus clients"));
+  expect((await groupHeads()).at(-1) === "Paused", `the heads are ${await groupHeads()}`);
+  await row.getByRole("button", { name: /^Resume / }).click();
+  await until(() => document.querySelector('[aria-label="Searches"] .list tbody tr .words')?.textContent.trim() === "release notes of Ethereum consensus clients");
+  await row.hover();
+  await row.locator(".bin").click();
+  await until(() => !!document.querySelector('[aria-label="Searches"] td.gone'));
+  await summaryIs(1);
+  await page.locator(`${S} td.gone .back`).click();
+  await summaryIs(2);
+  await until(() => !document.querySelector('[aria-label="Searches"] td.gone'));
+  // A site removed from those left out says so in its place with Undo,
+  // and Undo puts it back where it stood, first.
+  await page.getByText("Sites left out", { exact: true }).click();
+  const firstSite = () => page.evaluate(() => document.querySelector('[aria-label="Searches"] .exclusions .site .name')?.textContent);
+  expect((await firstSite()) === "x.com", `the first site left out is ${await firstSite()}`);
+  await page.getByRole("button", { name: "Remove x.com", exact: true }).click();
+  await until(() => document.querySelector('[aria-label="Searches"] .exclusions .site.gone .name')?.textContent === "x.com");
+  await page.locator(`${S} .exclusions .site.gone .back`).click();
+  await page.getByRole("button", { name: "Remove x.com", exact: true }).waitFor();
+  await until(() => !document.querySelector('[aria-label="Searches"] .exclusions .site.gone'));
+  expect((await firstSite()) === "x.com", `x.com came back as ${await firstSite()}`);
+  // A site typed in the same field is offered first to leave out.
+  const sitesLeft = () => page.evaluate(() => document.querySelectorAll('[aria-label="Searches"] .exclusions .site').length);
+  const before = await sitesLeft();
+  await field.fill("https://www.CoinDesk-news.com/markets");
+  await until(() => document.querySelector('[aria-label="Searches"] .offer-act')?.textContent.replace(/\s+/g, " ").trim().startsWith("Leave out coindesk-news.com in every search"));
+  await press("Enter");
+  await until((n) => document.querySelectorAll('[aria-label="Searches"] .exclusions .site').length === n, before + 1);
+  expect((await field.inputValue()) === "", `the field kept ${await field.inputValue()}`);
+  await page.locator('nav.pages button[aria-label="Sources"]').click();
+  await page.getByRole("button", { name: "Collect", exact: true }).or(page.getByRole("button", { name: "Find sources", exact: true })).first().waitFor();
 
   const failed = await page.evaluate(() => window.__calls.filter((c) => c.failed && !["Updates", "Chrome"].includes(c.name)).map((c) => `${c.name}: ${c.failed}`));
   expect(failed.length === 0, `calls failed: ${failed.join("; ")}`);

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { saysKey } from "../lib/keymap.svelte";
   import { untrack } from "svelte";
   import { api, errorText, type DraftCard } from "../lib/api";
   import { cardNames, live } from "../lib/brief";
@@ -133,7 +132,6 @@
       aria-checked={on}
       aria-label={names[i]}
       tabindex={on ? -1 : 0}
-      title={on ? `In the brief. Click the headline or the blurb to change the words.${saysKey("edit")}` : `Put this draft in the brief.${saysKey("variant", "goes to the next")}`}
       onclick={() => pick(c)}
       onkeydown={(e) => !on && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), pick(c))}
       onfocusout={on ? left : undefined}
@@ -144,7 +142,6 @@
           {#if c.edited}
             <button
               class="swap"
-              title={c.n === -1 ? "Put the model's draft back in the brief. Your words are kept" : "Put your words back in the brief"}
               onclick={(e) => swap(e, c)}>{c.n === -1 ? "Original" : "Yours"}</button
             >
           {/if}

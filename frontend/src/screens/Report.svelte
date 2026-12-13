@@ -420,14 +420,13 @@
     <div class="item">
       <!-- The microphone, the one every field that takes dictation has,
            see components/Dictate.svelte. -->
-      <DictateButton {d} class="act" what="Say what happened." disabled={making} onmousedown={stay} />
+      <DictateButton {d} class="act" disabled={making} onmousedown={stay} />
       <button
         class="act square attach"
         onmousedown={stay}
         onclick={attach}
         disabled={attaching || making}
         aria-label="Attach screenshots or recordings"
-        title="Attach screenshots or screen recordings. You can also drop them on this window or paste them"
       >
         <Icon name="attach" />
         <Rule on={attaching} />
@@ -466,11 +465,10 @@
         class="act danger clear"
         onclick={() => (clearing = true)}
         disabled={nothing || making || d.listening || d.hearing || attaching}
-        title="Empties this report, what you wrote and everything attached, after asking"
       >
         Clear
       </button>
-      <button bind:this={report} class="act primary report" onclick={make} disabled={nothing || making || d.listening || attaching} title="Saves the report on the Desktop, shows it in Finder and closes this window">
+      <button bind:this={report} class="act primary report" onclick={make} disabled={nothing || making || d.listening || attaching}>
         {making ? "Making" : "Report"}
         <Rule on={making} />
       </button>
@@ -498,7 +496,6 @@
             <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
             <figure
               tabindex="0"
-              title={t.p.name}
               aria-label={t.p.recording ? `${t.p.name}, a recording of ${clock(t.p.seconds ?? 0)}` : `${t.p.name}, ${t.p.width} by ${t.p.height}`}
               onkeydown={(e) => tileKey(e, t.p)}
             >
@@ -509,7 +506,7 @@
                 <span class="length">{clock(t.p.seconds ?? 0)}</span>
               {/if}
             </figure>
-            <button class="glyph small quiet danger bin" title="Remove" aria-label="Remove {t.p.name}" onclick={() => removePicture(t.p)}>
+            <button class="glyph small quiet danger bin" aria-label="Remove {t.p.name}" onclick={() => removePicture(t.p)}>
               <Icon name="trash" />
             </button>
           {/if}

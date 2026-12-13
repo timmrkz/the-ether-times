@@ -104,7 +104,7 @@ line at `info` with a short id of its own, named by the control it was
 on: a button by its label or its words, a row of a list by its label
 alone. Whatever shows what a story, an item or a note says is marked
 `data-private`, and a control inside it is named by its label alone,
-never by its words or its title, so the log, and every report that
+never by its words, so the log, and every report that
 carries it, holds none of them. Only a press on a control is an act. A
 click on the background, on a line of text or between two cards does
 nothing, so it is not written. Nor is anything nobody did: the sidebar

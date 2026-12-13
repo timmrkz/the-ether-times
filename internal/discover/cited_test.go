@@ -2,12 +2,14 @@ package discover
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"testing"
 	"time"
 
 	"ethertimes/internal/collect"
+	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
 
@@ -58,7 +60,7 @@ func TestAStoryStartedWhereMostOfItsPostsPoint(t *testing.T) {
 			tweet("3", at, "https://z-once.org/p")), "https://z-once.org/p", 2},
 		{"only retold", story("e", tweet("1", at, "https://x.com/other/status/9", "https://cointelegraph.com/a")), "", 0},
 	} {
-		got, ok := originOf(c.story, func(id int64) bool { return id == 2 })
+		got, ok := originOf(c.story, func(id int64) bool { return id == 2 }, sources.Retellers, map[string]bool{})
 		if ok != (c.want != "") || got.link != c.want || got.cites != c.cites {
 			t.Errorf("%s: started at %q cited %d (%v), want %q cited %d", c.name, got.link, got.cites, ok, c.want, c.cites)
 		}
@@ -100,9 +102,15 @@ func TestTheStoriesThatStartedAtASourceReadAreCounted(t *testing.T) {
 		story("In a new repository", post("7", "https://github.com/new/repo/releases/tag/v1"), post("8", "https://github.com/new/repo/releases/tag/v1")),
 		story("At a site suggested already", post("9", "https://blog.suggested.org/posts/x"), post("10", "https://blog.suggested.org/posts/x")),
 		story("One link of one post", post("11", "https://etherscan.io/tx/0x1")),
+		story("Retold", post("13", "https://www.coindesk.com/a"), post("14", "https://coindesk.com/b")),
 		story("Unknown", post("12")),
 		undecided,
-	}, have)
+	}, have, sources.Retellers)
+	// A post's own address on X is not a link left out, and a story
+	// whose two posts link to a site left out counts once.
+	if !maps.Equal(traced.Left, map[string]int{"coindesk.com": 1}) {
+		t.Errorf("left out %v, want the one story that linked to CoinDesk", traced.Left)
+	}
 	if traced.Stories != 7 || traced.Yours != 2 {
 		t.Errorf("traced %d, %d of them read first-hand, want 7 and 2", traced.Stories, traced.Yours)
 	}
@@ -163,6 +171,6 @@ func BenchmarkTrace(b *testing.B) {
 	}
 	b.ReportAllocs()
 	for b.Loop() {
-		k.trace(stories, have)
+		k.trace(stories, have, sources.Retellers)
 	}
 }

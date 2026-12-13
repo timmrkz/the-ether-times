@@ -3,7 +3,7 @@
   import { keymap } from "./lib/keymap.svelte";
   import { api, onAcknowledgements, onUndo, onShowUpdates, onQuit } from "./lib/api";
   import { nav, shell } from "./lib/state.svelte";
-  import { railDot, standing, updates } from "./lib/updates.svelte";
+  import { railDot, updates } from "./lib/updates.svelte";
   import { models, settingsDot } from "./lib/downloads.svelte";
   import Icon from "./components/Icon.svelte";
   import Bar from "./components/Bar.svelte";
@@ -12,6 +12,7 @@
   import { reporting } from "./lib/reporting.svelte";
   import Today from "./screens/Today.svelte";
   import Sources from "./screens/Sources.svelte";
+  import Searches from "./screens/Searches.svelte";
   import SettingsScreen from "./screens/Settings.svelte";
   import Acknowledgements from "./screens/Acknowledgements.svelte";
   import UpdatesScreen from "./screens/Updates.svelte";
@@ -164,8 +165,9 @@
 
   // The pages at the top of the sidebar, in the order of the day's work.
   const pages = [
-    { name: "today", label: "Today", title: "Today, the stories of the day and the brief they make" },
-    { name: "sources", label: "Sources", title: "Sources, where the news is read from" },
+    { name: "today", label: "Today" },
+    { name: "sources", label: "Sources" },
+    { name: "searches", label: "Searches" },
   ] as const;
 
   // Where the app's updates stand, which the rail marks on Updates with
@@ -179,8 +181,6 @@
   // does while a model downloads.
   const sourcesMark = $derived(collecting.now?.running || finding.now?.running ? "busy" : "");
 
-  const updateStanding = $derived(standing(update));
-  const updateReady = $derived(update?.phase === "ready");
   // Cmd+Q heard: the app dims at once and says what happens next. See
   // quit.go for why the first press only asks while work runs.
   let leaving = $state<"ask" | "going" | null>(null);
@@ -297,7 +297,7 @@
         class="quiet glyph"
         onclick={toggleBar}
         aria-pressed={shell.pinned}
-        title={shell.pinned ? "Close the sidebar" : "Keep the sidebar open"}
+        aria-label={shell.pinned ? "Close the sidebar" : "Keep the sidebar open"}
       >
         <Icon name={shell.pinned ? "sidebar-close" : "sidebar-keep"} />
       </button>
@@ -308,6 +308,7 @@
         <button
           class="quiet nav"
           class:current={nav.view.name === page.name}
+          aria-label={page.label}
           onclick={() => {
             nav.go({ name: page.name });
             // Today brings back the newest brief, after the arrows or the
@@ -315,7 +316,6 @@
             // December 2026.
             if (page.name === "today" && today.now?.earlier) void today.go("");
           }}
-          title={page.name === "sources" && sourcesMark ? `${page.title}. ${collecting.now?.running ? "A collection runs" : "Finding sources runs"}` : page.name === "today" && today.now?.earlier ? `${page.title}. Back to the newest brief` : page.title}
         >
           <span class="mark">
             <Icon name={page.name} />
@@ -329,8 +329,8 @@
       <button
         class="quiet nav"
         class:current={nav.view.name === "settings"}
+        aria-label="Settings"
         onclick={() => nav.go({ name: "settings" })}
-        title={settingsMark ? "Settings. A model is downloading" : "Settings"}
       >
         <span class="mark">
           <Icon name="sliders" />
@@ -343,7 +343,7 @@
       <!-- Report a Problem, in a window of its own, one at a time, so a
            person can talk about a problem while going through it here.
            Lit while that window is open. -->
-      <button class="quiet nav bugs" class:current={reporting.open} onclick={() => api.openReport("bugs").catch(() => {})} title="Report a problem">
+      <button class="quiet nav bugs" class:current={reporting.open} aria-label="Bugs" onclick={() => api.openReport("bugs").catch(() => {})}>
         <Icon name="report" />
         <span class="label">Bugs</span>
       </button>
@@ -353,12 +353,8 @@
       <button
         class="quiet nav"
         class:current={nav.view.name === "updates"}
+        aria-label="Updates"
         onclick={() => nav.go({ name: "updates" })}
-        title={updateReady
-          ? `Updates. ${update?.nextName || update?.next} is ready, relaunch to finish updating`
-          : updateDot
-            ? `Updates. This is ${update?.version ?? "the app"}. ${updateStanding.head}. ${updateStanding.more}`.trim()
-            : `Updates. This is ${update?.version ?? "the app"}`}
       >
         <span class="mark">
           <Icon name="update" />
@@ -379,6 +375,8 @@
       <Today />
     {:else if nav.view.name === "sources"}
       <Sources />
+    {:else if nav.view.name === "searches"}
+      <Searches />
     {:else if nav.view.name === "updates"}
       <UpdatesScreen />
     {:else if nav.view.name === "settings"}
@@ -492,7 +490,7 @@
      An icon on the rail has to be exactly where its row is when the
      sidebar opens, or the sidebar opens and moves it out from under the
      pointer that came for it. So a row keeps its height and only its
-     words go. */
+     words go, and each button keeps its name in its aria-label. */
   aside:not(.open) .label {
     display: none;
   }

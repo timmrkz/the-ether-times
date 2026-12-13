@@ -121,7 +121,7 @@
       <div class="head">
         <h3>{area}</h3>
         {#if says.length > 0}
-          <p class="says" title={says.map((x) => x.text).join(" ")}>
+          <p class="says">
             {#each says as x, i (i)}<span class={x.tone} role={x.tone === "muted" ? undefined : "status"}>{x.text}</span>{/each}
           </p>
         {/if}
@@ -131,13 +131,12 @@
           {@const key = keymap.now[s.act]}
           <!-- A shortcut left with no key, which another took, stays in the
                colour of a warning until it has one again, after a restart too. -->
-          <div class="tile" class:warn={!key} class:err={wrong === s.act} title={s.does}>
+          <div class="tile" class:warn={!key} class:err={wrong === s.act}>
             {#if !key}<span class="mark" aria-hidden="true"><Icon name="warn" /></span>{/if}
             <span class="name">{s.name}</span>
             {#if key !== s.key}
               <button
                 class="quiet undo-mark"
-                title="Back to {label(s.key)}, the one it came with"
                 aria-label="{s.name} back to {label(s.key)}"
                 onclick={() => back(s.act)}><Icon name="back" /></button
               >
@@ -147,13 +146,12 @@
                 class="cap"
                 class:waiting={waiting === s.act}
                 class:none={!key && waiting !== s.act}
-                title={waiting === s.act ? "Press the new key. Esc keeps this one" : "Click, then press the new key"}
                 aria-label="{s.name}: {waiting === s.act ? 'press the new key' : label(key)}"
                 aria-pressed={waiting === s.act}
                 onclick={() => wait(s.act)}>{waiting === s.act ? "Press the new key" : label(key)}</button
               >
               {#each s.also ?? [] as k (k)}
-                <span class="cap fixed" title="The same on every Mac, and it does not change">{k}</span>
+                <span class="cap fixed">{k}</span>
               {/each}
             </span>
           </div>
@@ -166,7 +164,7 @@
     <div class="head"><h3>Mac defaults</h3></div>
     <div class="tiles">
       {#each FIXED as f (f.name)}
-        <div class="tile fixed" title={f.does}>
+        <div class="tile fixed">
           <span class="name">{f.name}</span>
           <span class="caps">
             {#each f.keys as k (k)}<span class="cap fixed">{k}</span>{/each}
@@ -193,7 +191,7 @@
   }
 
   /* The name of an area and what its last change did, on one line of a
-     height of its own, the words cut short with the whole in the title. */
+     height of its own, the words cut short. */
   .head {
     display: flex;
     align-items: baseline;

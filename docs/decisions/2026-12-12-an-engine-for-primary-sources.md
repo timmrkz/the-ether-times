@@ -146,7 +146,7 @@ Built in four pull requests, this record in the first:
    as the posts pointing at it, and joins the briefs' sites by weight.
    `kinds.start` turns a start into a source or a site, for Exa's finds
    and the trace alike.
-2. The Searches tab, ported from Speaker Trail, showing every search
+2. The Searches page, ported from Speaker Trail, showing every search
    and what it found.
 3. The model writes the searches and judges pages and sites, shipped
    after a comparison on 20 of the user's stories.
@@ -164,3 +164,111 @@ Built in four pull requests, this record in the first:
 - It would be wrong if a story's most cited link is mostly a page that
   retells it on a site not in the list. The model's judgement of a page,
   the third step, is where that is caught.
+
+## Later: the Searches page
+
+The second step, ported from Speaker Trail's Searches screen as the
+user asks of a screen that is already there. A search is kept in
+`ethertimes.json`, `store.Search`, keyed as `Data.Looked` names it,
+`store.LookedKey`, so when it was last asked has one home, Looked. A
+story's search keeps no words: the story's brief keeps them, and the
+tab reads them from there, so a story's text is kept in one place and
+goes when its brief goes. A source a search found names it,
+`store.Source.Search`, so what each search found and how many of
+those the user added are counted from the sources, never kept twice.
+
+A row the runs made goes once nothing would ask it again: a story's
+when Looked forgets it, a wider one when the source it was like is
+gone. A paused or failed one stays a month after it was first kept,
+and the user's own stay until they remove them,
+`store.Data.ForgetSearches`.
+
+The page is `Finder.Searches`, worked out by the same plan a run uses,
+so the page's order cannot drift from the run's. The user's own
+searches are asked first, then the app's own, then the stories, then the sites like those
+read: what the user asked for comes before what the app guessed, and
+a search of theirs never waits on a month of stories. A search of the
+user's and a wider one are asked again once 20 briefs went out since,
+`again`, never by the days gone, since every wait in the app counts in
+briefs, as the user asked. The wider search waited a month before.
+Looked keeps when they were asked, however long ago, so the briefs
+decide.
+
+Only the user's own searches are removed. The runs made the others,
+and Pause is what leaves one out, a story the next run would ask
+included, which is then kept so the pause holds.
+
+The sites left out are the built-in `sources.Retellers`, but those
+the user removed, and the user's own, `store.Exclusions`. Keeping only
+the changes, never a copy of the whole list, lets a site a later
+version adds to the built-in list reach the user too. A site removed
+and put back with Undo stands where it stood, and the putting back is
+logged as the undo of the removal. Exa is told to leave them out, so
+what it left out is never seen. What a site left out is counted where
+the app sees it, in the stories of the run whose own posts link to
+it, once a story, and kept with how the run ended, `FindEnd.Left`.
+
+Searches was first a tab of Sources. On 13 December 2026 the user
+asked for it as a page of its own in the sidebar, as in Speaker Trail,
+since it is a thing of its own: four tabs, a field and Find crowded
+Sources' bar until its buttons were cut off. The page has Speaker
+Trail's field and Add at the top, the field that finds a search past
+eight of them, and "0 of 11 searches" over a search that finds none.
+The rows come in groups, each under its head, Next run, Asked,
+Waiting and Paused, so the order says itself: the user did not
+understand it when a run moved the rows while another tab was open.
+
+The app comes with searches of its own, `discover.BuiltIn`, on the
+subjects the user asked the briefs to follow on 12 and 13 December
+2026: prop AMMs, a security researcher's own disclosure, the clients'
+releases, data dashboards, real-world assets and protocol research.
+They are asked after the user's own and before the stories, ten of
+them, so a first run keeps room for two stories, and once asked each
+waits 20 briefs. Like the sites left out, only what the user changes
+is kept, a pause or a removal, so the words may be bettered in a later
+version and reach them.
+
+Where the page differs from Speaker Trail's: the trash can of a
+search of the user's or the app's shows on hover as on Sources, and
+the number beside a site counts stories, not Exa's results, since Exa
+never shows what it left out.
+
+The user then tried Add on an empty field, got an error under the bar
+they could not leave, and asked for one field in place of two, and for
+the run's words out of the bar. Of the mockup's two answers they
+picked one field that finds and adds,
+[the canvas](https://claude.ai/artifact/MTakZiqm7S2h8NWb3JqAs4), as
+Sources' field both searches and adds. What is typed narrows the
+list, and the rows over it act on it, `offers` in
+`frontend/src/lib/searches.ts`: a site is offered first to leave out,
+then the words as a search of the user's, unless a search asks them
+already, which then shows in the list. Return takes the row picked,
+the arrow keys pick another. Nothing typed offers nothing, so there is
+no empty search to refuse and no error to leave, and the sites left
+out lose their own field. What fails has no place of its own, so it is
+a toast. Escape empties the field, and the next leaves it. The words
+of a run, Find's here and Collect's or Find's on Sources, stand under
+the button at the right of the row under the bar, `line` on
+`Run.svelte`, so the bar keeps its room for the field. The other
+answer, a New search row as Today's New story, kept two fields, if
+only one at a time.
+
+Trying it, the user asked for the lists apart: each group is a card of
+its own under its head, as a group of Settings is, `sections` in
+`frontend/src/lib/searches.ts`, and Next run is Next. A row no longer
+says Next run or Paused, since its list says it. The row that adds
+stands in Next, under its head, where the search goes, and its
+highlight is its cell's, with no strip of the card over it. The run's
+line said "9 of 9 stories started at your sources", which read as
+nothing the user could place, beside "None found" and what Exa cost.
+The line now says how many searches the money bought,
+`FindEnd.Searched`, "None found from 5 searches, Exa $0.06". The
+share of stories that began at a source the user reads is no longer
+shown, only kept with how the run ended, since the user wants no hover
+text: nothing on the page explains itself on hover. Next stands even
+when nothing is due, and says so in its card, so it never seems gone.
+A build that does not know the searches, main and the other pull
+requests until this one is merged, drops them when it writes
+`ethertimes.json`, so the searches it kept, with their pages, start
+again from the built-in list.
+
