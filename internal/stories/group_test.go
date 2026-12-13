@@ -148,11 +148,12 @@ func TestTheSameNewsInOtherWordsIsCovered(t *testing.T) {
 		name, text string
 		same       bool
 		want       bool
+		by         string
 	}{
-		{"nearly the same words", "The new devnet for the coming fork launched today with all client teams running nodes again", false, true},
-		{"in between, the model says same", "Developers say client teams run nodes on the devnet launched for the fork", true, true},
-		{"in between, the model says other", "Developers say client teams run nodes on the devnet launched for the fork", false, false},
-		{"other news", "A lending protocol lost funds to an exploit in its price oracle this morning, auditors say", true, false},
+		{"nearly the same words", "The new devnet for the coming fork launched today with all client teams running nodes again", false, true, store.CoveredWords},
+		{"in between, the model says same", "Developers say client teams run nodes on the devnet launched for the fork", true, true, store.CoveredModel},
+		{"in between, the model says other", "Developers say client teams run nodes on the devnet launched for the fork", false, false, ""},
+		{"other news", "A lending protocol lost funds to an exploit in its price oracle this morning, auditors say", true, false, ""},
 	} {
 		br := &store.Brief{Items: []store.Item{item("a", "https://x.com/z/status/9", "", c.text)}}
 		plan, _ := Plan(context.Background(), br, nil)
@@ -160,6 +161,10 @@ func TestTheSameNewsInOtherWordsIsCovered(t *testing.T) {
 		covered(t, br, []store.Brief{yesterday}, func(context.Context, string, string) (bool, error) { return c.same, nil })
 		if br.Stories[0].Covered != c.want {
 			t.Errorf("%s: covered %v, want %v", c.name, br.Stories[0].Covered, c.want)
+		}
+		// How it was found is kept, so a repeat can be understood later.
+		if br.Stories[0].CoveredBy != c.by {
+			t.Errorf("%s: found by %q, want %q", c.name, br.Stories[0].CoveredBy, c.by)
 		}
 	}
 }
@@ -175,8 +180,8 @@ func TestAStoryOfARecentBriefIsCovered(t *testing.T) {
 	plan, _ := Plan(context.Background(), br, nil)
 	Apply(br, plan)
 	covered(t, br, []store.Brief{yesterday}, nil)
-	if !br.Stories[0].Covered || br.Stories[0].Covers != "2026-12-09/"+yesterday.Order[0] {
-		t.Errorf("story %+v, want it covered by yesterday's", br.Stories[0])
+	if !br.Stories[0].Covered || br.Stories[0].Covers != "2026-12-09/"+yesterday.Order[0] || br.Stories[0].CoveredBy != store.CoveredLink {
+		t.Errorf("story %+v, want it covered by yesterday's, found by the link both share", br.Stories[0])
 	}
 	if br.Stories[1].Covered {
 		t.Errorf("story %+v is covered, and no brief had it", br.Stories[1])
