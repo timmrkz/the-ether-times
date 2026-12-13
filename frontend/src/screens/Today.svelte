@@ -20,6 +20,7 @@
   import BriefPreview from "../components/BriefPreview.svelte";
   import DayStep from "../components/DayStep.svelte";
   import Empty from "../components/Empty.svelte";
+  import Mark from "../components/Mark.svelte";
   import Publish from "../components/Publish.svelte";
   import SearchField from "../components/SearchField.svelte";
   import Story from "../components/Story.svelte";
@@ -51,9 +52,13 @@
   // A story dragged: from its tab, where the pointer went, and the tab it
   // is over, if any. In the brief, with no search, the rows make room for
   // it as the pointer passes them.
-  type Drag = { id: string; from: Group; x: number; y: number; to: number; moved: boolean; row: HTMLElement; over: Group | null };
+  // dy is where in the row it was held, and top where the lifted story
+  // stands in the list, read as the pointer moves.
+  type Drag = { id: string; from: Group; x: number; y: number; dy: number; top: number; to: number; moved: boolean; row: HTMLElement; over: Group | null };
   let drag = $state<Drag | null>(null);
-  const sorting = $derived(!!drag?.moved && drag.from === "brief" && !drag.over && !today.query);
+  // Every list is sorted by a drag, Undecided and Rejected as the brief,
+  // Tim's ask, 13 December 2026.
+  const sorting = $derived(!!drag?.moved && !drag.over && !today.query);
   // The rows of the tab chosen that answer the search, in the order a
   // drag shows them while it lasts.
   const shown = $derived.by(() => {
@@ -71,6 +76,16 @@
   // A story the language model drafts now, whose row's mark says so,
   // see lib/today.ts.
   const working = (row: StoryRow) => drafting(row, today.redrafting, !!collecting.now?.running);
+
+  // Whether the list is scrolled under the tabs, read from the list as it
+  // scrolls. It only puts on the line under them.
+  let under = $state(false);
+
+  // Whether the words of a lifted headline are cut, read once as it
+  // comes. Nothing is laid out from it, it only puts on the fade.
+  function cut(node: HTMLElement) {
+    node.classList.toggle("cut", node.scrollWidth > node.clientWidth);
+  }
 
   function choose(row: StoryRow) {
     if (justDragged) return;
@@ -235,6 +250,8 @@
       from: today.tab,
       x: e.clientX,
       y: e.clientY,
+      dy: e.clientY - (e.currentTarget as HTMLElement).getBoundingClientRect().top,
+      top: 0,
       to: shown.findIndex((r) => r.id === row.id),
       moved: false,
       row: e.currentTarget as HTMLElement,
@@ -255,8 +272,10 @@
     const under = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-tab]");
     const tab = (under?.dataset.tab as Group | undefined) ?? null;
     drag.over = tab && dropAct(drag.from, tab) ? tab : null;
-    if (drag.from !== "brief" || drag.over || today.query) return;
-    const rows = [...(page?.querySelectorAll<HTMLElement>(".rows .row") ?? [])];
+    if (drag.over || today.query) return;
+    const stack = page?.querySelector<HTMLElement>(".rows .stack");
+    if (stack) drag.top = e.clientY - drag.dy - stack.getBoundingClientRect().top;
+    const rows = [...(page?.querySelectorAll<HTMLElement>(".rows .row[data-id]") ?? [])];
     let to = 0;
     for (const [i, r] of rows.entries()) {
       const box = r.getBoundingClientRect();
@@ -276,9 +295,10 @@
       if (act) void today.act(act, d.id);
       return;
     }
-    if (d.from !== "brief" || today.query) return;
-    const order = dragged(t.in_brief, d.id, d.to);
-    if (order.map((r) => r.id).join() === t.in_brief.map((r) => r.id).join()) return;
+    if (today.query) return;
+    const list = walked(t, d.from);
+    const order = dragged(list, d.id, d.to);
+    if (order.map((r) => r.id).join() === list.map((r) => r.id).join()) return;
     void today.place(d.id, dropBefore(order, d.id));
   }
 
@@ -374,7 +394,7 @@
       </div>
     </div>
     {#if t?.brief}
-      <div class="tabs">
+      <div class="tabs" class:under>
         <div class="lane">
           <Tabs {tabs} value={today.tab} onpick={(v) => (today.tab = v)} over={drag?.over ?? null} />
         </div>
@@ -392,30 +412,25 @@
         />
       {/if}
     {:else}
-      <div class="rows" class:sorting={!!drag?.moved} data-private>
+      <div class="rows" class:sorting={!!drag?.moved} data-private onscroll={(e) => (under = e.currentTarget.scrollTop > 0)}>
         <div class="lane">
-          {#if shown.length > 0}<div class="card">
+          {#if shown.length > 0}<div class="stack"><div class="card">
             {#each shown as row (row.id)}
               {@const busy = working(row)}
               <button
                 id="story-{row.id}"
                 class="item row"
-                class:on={today.open === row.id}
+                class:open={today.open === row.id}
                 class:held={drag?.moved && drag.id === row.id}
                 data-id={row.id}
                 data-drafted={row.drafted}
                 onclick={() => choose(row)}
                 onpointerdown={(e) => grab(e, row)}
               >
-                <span class="handle" class:still={today.readOnly} aria-hidden="true">
-                  <svg width="10" height="16" viewBox="0 0 10 16"
-                    ><circle cx="3" cy="4" r="1.2" /><circle cx="7" cy="4" r="1.2" /><circle cx="3" cy="8" r="1.2" /><circle cx="7" cy="8" r="1.2" /><circle
-                      cx="3"
-                      cy="12"
-                      r="1.2"
-                    /><circle cx="7" cy="12" r="1.2" /></svg
-                  >
-                </span>
+                <!-- How the story stands, first on the row, as Reminders
+                     puts its check, on every tab so every headline starts
+                     in one column: Tim chose it, 12 December 2026. -->
+                <Mark done={row.accepted} {busy} title={busy ? "Drafting" : row.accepted ? "Done" : today.tab === "brief" ? "Not done yet" : ""} />
                 <span class="words">
                   {#if row.headline}
                     <span class="headline">{row.headline}</span>
@@ -423,31 +438,19 @@
                     <span class="headline untitled">New story</span>
                   {/if}
                 </span>
-                {#if busy || today.tab === "brief"}
-                  <!-- Done, a green disc with a tick: Tim decided it. A
-                       dashed ring: the editors put it in and Tim has not
-                       decided yet. Its dashes running round: the language
-                       model drafts it now. -->
-                  <span
-                    class="mark"
-                    class:done={row.accepted && !busy}
-                    class:working={busy}
-                    title={busy ? "Drafting" : row.accepted ? "Done" : "In the brief, not done yet"}
-                  >
-                    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-                      {#if busy}
-                        <circle cx="9" cy="9" r="7.5" class="ring going" />
-                      {:else if row.accepted}
-                        <circle cx="9" cy="9" r="8" class="disc" /><path d="M5.2 9.3l2.4 2.4 5-5.2" class="tick" />
-                      {:else}
-                        <circle cx="9" cy="9" r="7.5" class="ring" />
-                      {/if}
-                    </svg>
-                  </span>
-                {/if}
               </button>
             {/each}
-          </div>{/if}
+          </div>
+          {#if dragging && !drag?.over && !today.query}
+            <!-- The story held, lifted under the pointer while the rows
+                 make room for it. -->
+            <div class="card float" style:translate="0 {Math.round(drag?.top ?? 0)}px" aria-hidden="true">
+              <div class="item row">
+                <Mark done={dragging.accepted} busy={working(dragging)} title="" />
+                <span class="words"><span class="headline" class:untitled={!dragging.headline}>{dragging.headline || "New story"}</span></span>
+              </div>
+            </div>
+          {/if}</div>{/if}
           {#if canAdd}
             <!-- New story, a slot the size of a row under the card, as a
                  place to drop into: drawn while the pointer is on it, or
@@ -466,10 +469,12 @@
       </div>
     {/if}
   </section>
-  {#if dragging && (drag?.from !== "brief" || drag?.over || today.query)}
+  {#if dragging && (drag?.over || today.query)}
     <!-- The story dragged, raised off the list under the pointer, on its
          way to a tab. -->
-    <div class="ghost" data-private style:translate="{Math.round(drag?.x ?? 0)}px {Math.round(drag?.y ?? 0)}px" aria-hidden="true">{dragging.headline}</div>
+    <div class="ghost" data-private style:translate="{Math.round(drag?.x ?? 0)}px {Math.round(drag?.y ?? 0)}px" aria-hidden="true"
+      ><span class="lifted" {@attach cut}>{dragging.headline}</span></div
+    >
   {/if}
 
   {#if today.open || today.previewing}
@@ -559,6 +564,15 @@
     padding-top: var(--under-head);
   }
 
+  /* No line under a head, but while the list is scrolled under the tabs
+     a line keeps the two apart, as a Mac window does where its content
+     slides under the toolbar, found by Tim, 13 December 2026. */
+  .tabs.under {
+    box-shadow: 0 var(--line-w) 0 var(--line);
+    position: relative;
+    z-index: 1;
+  }
+
   .tabs .lane {
     display: flex;
   }
@@ -575,9 +589,11 @@
     padding: var(--gap) 0 var(--edge);
   }
 
-  /* A story: a grip to drag it by, the headline in the face of the
-     headlines, and whether it is done or being drafted. Nothing under the
-     headline, so every row of every brief is as high as its headline:
+  /* A story: whether it is done or being drafted, then the headline in
+     the face of the headlines. No grip: the whole row is held to drag it,
+     and lifts as it moves, as in Reminders and Mail, Tim chose it, 12
+     December 2026. Nothing under the headline, so every row of every
+     brief is as high as its headline:
      no number and no section, as Tim asked, 11 December 2026, and no
      Update or Rejected by you either, 12 December. */
   /* The stories stand on the app's one card, .card and .item in app.css,
@@ -599,36 +615,62 @@
     border-top: 0;
   }
 
+  /* The app's own grey steps, Tim's pick A, 13 December 2026: under the
+     pointer a row takes --lift, a shade darker in light and lighter in
+     dark, and the story open the grey of the page chosen in the sidebar,
+     --rail-on. The lines over and under the open row give way to it, so
+     its fill never meets a line of another grey. The open row is named
+     open, not on: button.on in app.css is a pressed toggle, whose edge
+     drew a dark line over the row under the pointer, found by Tim, 13
+     December 2026. */
   .row:hover {
-    background: var(--ink-1);
+    background: var(--lift);
   }
 
-  .row.on {
-    background: var(--ink-3);
+  .row.open {
+    background: var(--rail-on);
   }
 
-  /* The story being dragged, lifted off the list while it moves. */
+  .row.open,
+  .row.open + .row {
+    border-top-color: transparent;
+  }
+
+  /* The story being dragged leaves its room in the list, tinted with
+     --accent-wash, where it lands when let go of, and the rows make room
+     for it as it passes. Tim's pick 3, 13 December 2026. */
   .row.held {
-    background: var(--ink-3);
-    box-shadow: 0 4px 16px var(--shade);
-    position: relative;
-    z-index: 1;
+    background: var(--accent-wash);
   }
 
-  .handle {
-    flex: none;
-    display: flex;
-    width: 12px;
-    justify-content: center;
-    fill: var(--faint);
-    cursor: grab;
-  }
-
-  /* A brief that went out is not moved: its rows keep their place and
-     show no grip. */
-  .handle.still {
+  .row.held > :global(*) {
     visibility: hidden;
-    cursor: default;
+  }
+
+  /* The story itself, lifted off the list as a card of one row under
+     the pointer: the raised surface of a list or a menu, its corners and
+     the float shadow. It keeps to the list's column, 6 px wider than the
+     card on either side, its words in line with the rows', and lets the
+     pointer through. */
+  .stack {
+    position: relative;
+  }
+
+  .float {
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    left: -6px;
+    right: -6px;
+    border-color: transparent;
+    background: var(--raised);
+    box-shadow: var(--float);
+    opacity: 0.96;
+    pointer-events: none;
+  }
+
+  .float .row {
+    padding-inline: 22px;
   }
 
   .words {
@@ -639,15 +681,22 @@
     min-width: 0;
   }
 
-  /* A headline breaks onto as many lines as the list's width needs, and
-     keeps --edge from the story beside it like everything else. */
+  /* A headline stays on one line, so every row is one height whatever
+     it says, and one too long for the list fades out over its last 48 px,
+     as Safari ends the title of a tab: Tim chose it, 12 December 2026.
+     The fade is the list's, not the headline's, so a short headline is
+     untouched and only one that reaches into the last 48 px of the row
+     fades there. A 22 px line keeps the words on a whole pixel in the
+     row's 36 px. The whole of it is in the story pane. */
   .headline {
-    white-space: normal;
-    overflow-wrap: anywhere;
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
     font-family: var(--serif);
     font-size: var(--size-l);
     font-weight: 700;
-    line-height: 21px;
+    line-height: 22px;
   }
 
   /* A story of Tim's own with nothing in its note yet is called New
@@ -657,9 +706,6 @@
     font-weight: 400;
   }
 
-  /* New story, the last row of the list: a plus in a ring where a
-     story's mark is, and the words in the muted ink, as Reminders ends a
-     list with New Reminder. It is no story, so it is not dragged. */
   /* New story: a slot as tall as a row and as wide as the card, a
      place to drop a story of one's own into. It keeps its room under the
      card at all times, so nothing moves when it comes. It shows only
@@ -716,56 +762,6 @@
     opacity: 0;
   }
 
-  /* Done or not, on the right of a row of the brief, as the mockup draws
-     it: a solid disc with a tick, or a dashed ring. */
-
-  /* Done is the one colour on the row, the green of what is settled. */
-  .disc {
-    fill: var(--ok);
-  }
-
-  .tick {
-    fill: none;
-    stroke: var(--on-ink);
-    stroke-width: 1.7;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-
-  .ring {
-    fill: none;
-    stroke: var(--faint);
-    stroke-width: 1.3;
-    stroke-dasharray: 2.4 2;
-  }
-
-  /* The language model drafts the story: the ring's dashes run round it,
-     forward only and evenly, as the strokes of the rule run along a
-     button, see Rule.svelte. Tim asked for it here, where the row says
-     how the story stands, 11 December 2026. The one other motion in the
-     list. */
-  .ring.going {
-    stroke: var(--text);
-    stroke-width: 1.6;
-    stroke-dasharray: 3.5 2.4;
-    transform-origin: 9px 9px;
-    animation: round 1.6s linear infinite;
-  }
-
-  @keyframes round {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
-  /* Under Reduce Motion the dashes stand still, darker than a ring at
-     rest, and the title says Drafting. */
-  @media (prefers-reduced-motion: reduce) {
-    .ring.going {
-      animation: none;
-    }
-  }
-
   /* The story on its way to a tab: its headline on a raised layer under
      the pointer, which it lets through. */
   .ghost {
@@ -783,9 +779,19 @@
     font-weight: 700;
     line-height: 18px;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
     pointer-events: none;
+  }
+
+  /* A lifted headline too long for it fades out at its end as the row's
+     does. The layer is as wide as its words, so the fade is put on only
+     when the words are cut, read once as the layer comes. */
+  .lifted {
+    display: block;
+    overflow: hidden;
+  }
+
+  .lifted:global(.cut) {
+    mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
   }
 
   /* The story beside the list takes its share of the room beside the

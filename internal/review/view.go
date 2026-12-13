@@ -166,38 +166,68 @@ func (r *Review) Today(brief string) (Today, error) {
 		t.Seconds += row.Seconds
 		t.InBrief = append(t.InBrief, row)
 	}
-	var undecided, left []store.Story
-	for _, s := range b.Stories {
-		switch Group(s) {
-		case GroupUndecided:
-			undecided = append(undecided, s)
-		case GroupLeftOut:
-			left = append(left, s)
-		}
-	}
-	// The close calls, the most votes first, then the judge's score, and
-	// the newest story first on a tie.
-	slices.SortStableFunc(undecided, func(a, b store.Story) int {
-		return cmp.Or(cmp.Compare(b.Votes, a.Votes), cmp.Compare(b.Score, a.Score))
-	})
-	// Rejected: what was rejected by hand on top, the latest first, so a
-	// story rejected is seen arriving there, then the rest by the judge's
-	// score, see the spec's The vote.
 	when, err := r.rejected(brief)
 	if err != nil {
 		return Today{}, err
 	}
-	slices.SortStableFunc(left, func(a, b store.Story) int {
-		return cmp.Or(cmp.Compare(when[b.ID], when[a.ID]),
-			cmp.Compare(boolInt(a.Covered && !a.Update), boolInt(b.Covered && !b.Update)), cmp.Compare(b.Score, a.Score))
-	})
-	for _, s := range undecided {
+	for _, s := range listed(&b, GroupUndecided, when) {
 		t.Undecided = append(t.Undecided, rowOf(&b, s, sims, names))
 	}
-	for _, s := range left {
+	for _, s := range listed(&b, GroupLeftOut, when) {
 		t.LeftOut = append(t.LeftOut, rowOf(&b, s, sims, names))
 	}
 	return t, nil
+}
+
+// listed is the stories of the list g outside the brief, in the order
+// Today shows them. when is the place in the log of each story's last
+// reject.
+//
+// Undecided: the close calls, the most votes first, then the judge's
+// score, and the newest story first on a tie. Rejected: what was
+// rejected by hand on top, the latest first, so a story rejected is seen
+// arriving there, then the rest by the judge's score, see the spec's The
+// vote. Then Tim's own order, where he dragged the list: a story it does
+// not hold yet stays first, where the list put it, so what arrives is
+// seen arriving, and the rest follow in the order he gave them.
+func listed(b *store.Brief, g string, when map[string]int64) []store.Story {
+	var out []store.Story
+	for _, s := range b.Stories {
+		if Group(s) == g {
+			out = append(out, s)
+		}
+	}
+	if g == GroupUndecided {
+		slices.SortStableFunc(out, func(a, b store.Story) int {
+			return cmp.Or(cmp.Compare(b.Votes, a.Votes), cmp.Compare(b.Score, a.Score))
+		})
+	} else {
+		slices.SortStableFunc(out, func(a, b store.Story) int {
+			return cmp.Or(cmp.Compare(when[b.ID], when[a.ID]),
+				cmp.Compare(boolInt(a.Covered && !a.Update), boolInt(b.Covered && !b.Update)), cmp.Compare(b.Score, a.Score))
+		})
+	}
+	hand := b.Hand[g]
+	if len(hand) == 0 {
+		return out
+	}
+	at := func(s store.Story) int {
+		if i := slices.Index(hand, s.ID); i >= 0 {
+			return i
+		}
+		return -1
+	}
+	slices.SortStableFunc(out, func(a, b store.Story) int { return cmp.Compare(at(a), at(b)) })
+	return out
+}
+
+// listIDs is the IDs of ss, in order.
+func listIDs(ss []store.Story) []string {
+	out := make([]string, len(ss))
+	for i, s := range ss {
+		out[i] = s.ID
+	}
+	return out
 }
 
 func boolInt(b bool) int {

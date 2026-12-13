@@ -17,6 +17,12 @@
 //
 // Nothing here keeps time or draws: step is handed the time and a source
 // of chance, so a test steps it by hand.
+//
+// The mark of a story on Today runs the same strokes round its ring,
+// see lib/ring.ts, fewer of them on a shorter loop. Where two strokes
+// pull together and where they merge are shares of the loop, so they
+// feel alike on either. How fast a stroke goes and how long it is stay
+// as they are, in hundredths of what they run along.
 
 export const LOOP = 230;
 // The window shows the part of the loop from 60 to 160.
@@ -25,6 +31,9 @@ const WINDOW = 60;
 export interface Stroke {
   // Where its head is on the loop, how fast it goes and how long it is.
   x: number;
+  // How far its head has gone in all, never wrapped, so the ring knows
+  // which lap a stroke is on.
+  run: number;
   v: number;
   len: number;
   // The speed it drifts towards, before the waves.
@@ -43,17 +52,22 @@ export interface Stroke {
 
 export interface Strokes {
   strokes: Stroke[];
+  // How long the loop is, LOOP on the rule.
+  loop: number;
   // How far each pair has come back to feeling the pull, 0 right after a
   // split and 1 again after 5 s, by "back:front".
   bond: Map<string, number>;
 }
 
-// Five strokes. The waiting rule starts at seed 0, the strokes inside
-// what is done at 17, so the two never move alike.
-export function strokes(seed: number): Strokes {
+// Five strokes on the rule's loop, unless asked for others, spread evenly
+// round it. The waiting rule starts at seed 0, the strokes inside what is
+// done at 17, so the two never move alike.
+export function strokes(seed: number, count = 5, loop = LOOP): Strokes {
   return {
-    strokes: Array.from({ length: 5 }, (_, i) => ({
-      x: (seed + i * 46) % LOOP,
+    loop,
+    strokes: Array.from({ length: count }, (_, i) => ({
+      x: (seed + (i * loop) / count) % loop,
+      run: (seed + (i * loop) / count) % loop,
       v: 40,
       len: 6,
       base: 40 + ((i * 37 + seed) % 5) * 6,
@@ -73,15 +87,18 @@ export function strokes(seed: number): Strokes {
 // chance gives a number from 0 to 1, Math.random in the app.
 export function step(s: Strokes, dt: number, t: number, chance: () => number): void {
   const between = (a: number, b: number) => a + chance() * (b - a);
+  const loop = s.loop;
+  const pull = (50 * loop) / LOOP;
+  const merge = (2.5 * loop) / LOOP;
   for (const [k, b] of s.bond) s.bond.set(k, Math.min(1, b + dt / 5));
   const group = s.strokes;
   for (const [i, me] of group.entries()) {
     // The nearest stroke ahead, and how far.
     let ahead = -1;
-    let gap = LOOP;
+    let gap = loop;
     for (const [j, o] of group.entries()) {
       if (j === i) continue;
-      const d = (((o.x - me.x) % LOOP) + LOOP) % LOOP;
+      const d = (((o.x - me.x) % loop) + loop) % loop;
       if (d < gap) {
         gap = d;
         ahead = j;
@@ -93,9 +110,9 @@ export function step(s: Strokes, dt: number, t: number, chance: () => number): v
     const target = 26 + 0.85 * Math.log(1 + Math.exp(me.base * wave - 26));
     let acc = (target - me.v) * 1.4;
     // Drawn to the one ahead, more strongly the closer it is.
-    if (gap < 50) acc += 70 * (1 - gap / 50) * bond * bond;
+    if (gap < pull) acc += 70 * (1 - gap / pull) * bond * bond;
     // Riding merged: the pair holds together, then splits.
-    if (gap < 2.5 && bond > 0.9) {
+    if (gap < merge && bond > 0.9) {
       me.ride += dt;
       if (me.hold === 0) me.hold = between(0.5, 1.4);
       if (me.ride > me.hold) {
@@ -116,7 +133,8 @@ export function step(s: Strokes, dt: number, t: number, chance: () => number): v
   }
   for (const me of group) {
     me.v = Math.max(18, me.v + me.a * dt);
-    me.x = (me.x + me.v * dt) % LOOP;
+    me.x = (me.x + me.v * dt) % loop;
+    me.run += me.v * dt;
     const want = Math.max(3, Math.min(28, 2 + me.v * 0.16 + 3 * Math.sin(me.crawl * t + me.ph[0])));
     const grow = Math.min((want - me.len) * 3, me.v * 0.7);
     me.len = Math.max(2.5, me.len + grow * dt);

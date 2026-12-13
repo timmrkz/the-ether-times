@@ -13,7 +13,8 @@
   --ink-3: #ebebe7;
   /* The page on screen in the sidebar, a step darker than a chosen row,
      since the rail it sits on is a step darker than the paper. Tim found
-     --ink-3 too faint there in light, 11 December 2026. */
+     --ink-3 too faint there in light, 11 December 2026, and on the story
+     open on Today too, whose row on the card wears it, 13 December. */
   --rail-on: #dadad6;
   --line: #e3e3df;
   /* The floor of a track, a step below the paper. */

@@ -227,10 +227,15 @@ type Brief struct {
 	// gives itself, see brief.Title.
 	Title string `json:"title,omitempty"`
 	// Order is the stories in the brief, in order, by ID.
-	Order       []string     `json:"order"`
-	Items       []Item       `json:"items"`
-	Stories     []Story      `json:"stories"`
-	Simulations []Simulation `json:"simulations"`
+	Order []string `json:"order"`
+	// Hand is the order Tim dragged the stories of a list outside the
+	// brief into, by ID, for each list by its group, "undecided" and
+	// "left out". A story of the list that is not in it shows first,
+	// where its list would put it.
+	Hand        map[string][]string `json:"hand,omitempty"`
+	Items       []Item              `json:"items"`
+	Stories     []Story             `json:"stories"`
+	Simulations []Simulation        `json:"simulations"`
 	// Voted is the pool the stories' votes were counted from, empty
 	// before the first vote, see stories.Pool.
 	Voted string `json:"voted,omitempty"`
