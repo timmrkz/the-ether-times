@@ -22,7 +22,7 @@
   import Confirm from "./Confirm.svelte";
   import Rule from "./Rule.svelte";
   import { api, errorText } from "../lib/api";
-  import { failedStories, failing, later, out, publishWords, sendWords, wentWords } from "../lib/brief";
+  import { failedStories, failing, later, out, publishWords, sendWords } from "../lib/brief";
   import { toasts } from "../lib/toast.svelte";
   import { preview } from "../lib/preview.svelte";
   import { today } from "../lib/today.svelte";
@@ -77,28 +77,24 @@
   {#if t?.earlier && !gone}
     <!-- An earlier brief that never went out, chosen by the arrows or the calendar:
          only the newest is published or tested, so the button says so. -->
-    <button disabled title="An earlier brief that never went out. Only the newest brief is sent, go to it with the arrow beside the date">Not sent</button>
+    <button disabled>Not sent</button>
   {:else if testing}
     <button
       class="primary"
       disabled={preview.testing || !t?.brief}
-      title={gone
-        ? "Send the email as it went out to the test tag in Kit only, again, not to the subscribers. The tag is in Settings"
-        : "Send the email as Send now would send it to the test tag in Kit only, not to the subscribers. The tag is in Settings"}
       onclick={() => preview.test()}>{preview.testing ? "Sending a test" : "Send a test"}</button
     >
   {:else if gone && t?.brief}
     <!-- Sent, the brief stays on Today, read only, and Publish gives way
          to how it went out, as Tim picked on 11 December 2026, see
-         review.Today's Went. Its time is in the head of the preview and
-         in the title, as Tim asked on 12 December 2026: on the button it
-         squeezed the search. -->
-    <button disabled title={wentWords(step, t.sent_at, now())}>{publishWords(step, link, false)}</button>
+         review.Today's Went. Its time is in the head of the preview, as
+         Tim asked on 12 December 2026: on the button it squeezed the
+         search. -->
+    <button disabled>{publishWords(step, link, false)}</button>
   {:else}
     <button
       class="primary"
       disabled={busy || !t?.brief || (t?.in_brief.length ?? 0) === 0}
-      title="Send the brief to every subscriber through Kit, now or at the send time. It asks first"
       onclick={ask}>{publishWords(step, link, busy)}</button
     >
   {/if}
@@ -112,14 +108,12 @@
     split={(!testing && gone) || (t?.earlier && !gone) ? "plain" : "ink"}
     align="right"
     disabled={!t?.brief || (t?.earlier && !gone)}
-    title="Pick what the button does: Send a test, to the test tag in Kit only, or Publish, to every subscriber. The pick is kept"
   />
   <Rule on={testing ? preview.testing : busy} />
 </span>
 {#if !testing && gone && link}
   <!-- Its page on Kit once Kit gives it. -->
   <button
-    title="Open the brief on Kit's page of past briefs, in the browser"
     onclick={() => api.openBriefLink(t!.brief).catch((e) => toasts.say("today", errorText(e), { report: true }))}>On the web</button
   >
 {/if}
@@ -148,7 +142,7 @@
       <p>{checks.failed.length === 1 ? "A check fails:" : "Checks that fail:"}</p>
       <ul class="failed" data-private>
         {#each stories as s, i (i)}
-          <li title={s.all}>
+          <li>
             <span class="line"><span class="headline">{s.headline}</span><span class="wrong">&nbsp;· {s.wrong}</span></span>
             {#if s.ran}<span class="ran">{s.ran}</span>{/if}
           </li>

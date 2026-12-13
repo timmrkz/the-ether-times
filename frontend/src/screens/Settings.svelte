@@ -30,7 +30,7 @@
   import { languageOptions, languageStanding, speechOptions, speechStanding } from "../lib/standing";
   import { models } from "../lib/downloads.svelte";
   import { shownFolder, shownPath } from "../lib/paths";
-  import { reporting, reportTitle } from "../lib/reporting.svelte";
+  import { reporting } from "../lib/reporting.svelte";
   import { afterRest } from "../lib/rest";
   import { agreementSays, timingSays } from "../lib/simulations";
   import { readTheme, setTheme, type Theme } from "../lib/theme";
@@ -365,6 +365,7 @@
             Each key is kept in a file of its own beside the app's settings, which only you can
             read, and is never shown again once saved. A key in the environment counts as well,
             until one is saved here.
+            {#each keys as k (k.kind)}<br /><b>{k.title}</b>: made at {k.where}.{/each}
           </Info>
         </span>
       </div>
@@ -381,13 +382,12 @@
               {#if refused[k.kind]}
                 <span class="small error selectable">{refused[k.kind]}</span>
               {:else}
-                <span class="small muted line" title={k.saved ? undefined : `From ${k.where}`}>{k.saved ? "Saved" : "Not saved"}</span>
+                <span class="small muted line">{k.saved ? "Saved" : "Not saved"}</span>
               {/if}
             </div>
             {#if k.saved}
               <button
                 class="quiet danger bin"
-                title="Remove the key from this Mac"
                 aria-label="Remove the {k.title}"
                 aria-haspopup="dialog"
                 onclick={() => (removingKey = k)}
@@ -451,13 +451,24 @@
     {#each [{ name: "brief", head: "The brief" }, { name: "editor", head: "The editor" }, { name: "simulations", head: "Simulations" }] as g (g.name)}
       {@const rows = group(g.name as EditorSetting["group"])}
       {#if rows.length}
-        <div class="group">
-          <h2>{g.head}</h2>
+        <!-- What each setting does is in the group's own info mark, not
+             on hover, see No hover text in CLAUDE.md. -->
+        <div class="group asks">
+          <div class="headrow">
+            <h2>{g.head}</h2>
+            <span class="ask">
+              <Info label="About {g.head.toLowerCase()}" side="left">
+                {#each rows as s, i (s.key)}{#if i > 0}<br />{/if}<b>{nameOf(s)}</b>: {s.description}.{/each}
+                {#if g.name === "simulations" && agreement}<br /><b>Agreement</b>: how the default selection compares
+                  with the briefs you published.{/if}
+              </Info>
+            </span>
+          </div>
           <div class="card">
             {#each rows as s (s.key)}
               <div class="item" class:tall={long(s) || line(s)}>
                 <div class="words">
-                  <span class="head" title={s.description}>{nameOf(s)}</span>
+                  <span class="head">{nameOf(s)}</span>
                   {#if fieldError[s.key]}
                     <span class="small error">{fieldError[s.key]}</span>
                   {:else if s.key === "simulations" && sims && timingSays(sims.timing)}
@@ -499,7 +510,7 @@
                    Agreement. Counted, never set. -->
               <div class="item">
                 <div class="words">
-                  <span class="head" title="How the default selection compares with the briefs you published">Agreement</span>
+                  <span class="head">Agreement</span>
                   <span class="small muted num">{agreement.all}</span>
                   {#each agreement.lenses as line (line)}
                     <span class="small muted num">{line}</span>
@@ -529,7 +540,7 @@
         line={languageLine}
         install={languageInstall}
         download={inUse && !inUse.installed
-          ? { title: `Fetch ${inUse.title}, ${size(inUse.download)}. It judges and drafts once it is here`, onclick: downloadLanguage }
+          ? { onclick: downloadLanguage }
           : undefined}
         oncancel={() => languageInstall.cancel((why) => (problem = why))}
         pick={{
@@ -538,7 +549,6 @@
           onpick: pickLanguage,
           label: "Judge and draft with",
           placeholder: "Choose a model",
-          title: "What judges every story, runs the simulations and drafts the brief",
         }}
         rows={languageRows}
         room={languageRoom}
@@ -557,11 +567,7 @@
             <span class="mark err" aria-hidden="true"><Icon name="warn" /></span>
             <div class="words">
               <span class="head">llama-server</span>
-              <span
-                class="small error line"
-                title="What runs a model on this Mac is missing. Installing the app again brings it back."
-                >Missing. Installing the app again brings it back.</span
-              >
+              <span class="small error line">Missing. Installing the app again brings it back.</span>
             </div>
           </div>
         {/if}
@@ -583,7 +589,7 @@
         line={speechLine}
         install={speechInstall}
         download={speechInUse && !speechInUse.installed
-          ? { title: `Fetch ${speechInUse.title}, ${size(speechInUse.download)}. Dictate hears with it once it is here`, onclick: downloadSpeech }
+          ? { onclick: downloadSpeech }
           : undefined}
         oncancel={() => speechInstall.cancel((why) => (problem = why))}
         pick={{
@@ -592,7 +598,6 @@
           onpick: pickSpeech,
           label: "Dictate with",
           placeholder: "Choose a model",
-          title: "What hears what you say and writes it down",
         }}
         rows={speechRows}
         room={speechRoom}
@@ -618,7 +623,6 @@
             value={theme}
             options={themes}
             label="Theme"
-            title="Light, dark, or as the system is"
             align="right"
             fit
             onpick={(v) => {
@@ -636,8 +640,8 @@
         <span class="ask">
           <Info label="About the shortcuts" side="left">
             Click a key, then press the new one. Esc keeps the key it had. A key another shortcut had
-            leaves that one with none. The arrow beside a key gives back the one it came with. What
-            each one does shows when the pointer rests on it.
+            leaves that one with none. The arrow beside a key gives back the one it came with. A key
+            in grey is the same on every Mac and does not change.
           </Info>
         </span>
       </div>
@@ -661,7 +665,6 @@
             value={linksChosen(links)}
             options={linksOptions(links)}
             label="Links open in"
-            title="The browser profile every link opens in, a source, an item, a link in the email"
             placeholder={profiles ? "Choose a profile" : "No browser profiles"}
             disabled={!profiles}
             tone={links && !links.known && links.folder ? "warn" : undefined}
@@ -693,7 +696,6 @@
           <button
             class="quiet bin"
             disabled={!appLog.path}
-            title="Show in folder"
             aria-label="Show the app's log in folder"
             onclick={showLog}
           >
@@ -702,7 +704,6 @@
           <button
             class="quiet danger bin"
             disabled={!appLog.path}
-            title="Remove the log, the older files too"
             aria-label="Remove the app's log"
             aria-haspopup="dialog"
             onclick={() => (removingLog = true)}
@@ -720,7 +721,6 @@
             <button
               class="act report"
               disabled={reporting.open}
-              title={reportTitle()}
               onclick={() => api.reportAbout(t.text).catch((err) => (problem = errorText(err)))}>Report</button
             >
           </div>
@@ -811,8 +811,8 @@
     overflow-wrap: anywhere;
   }
 
-  /* A line under a name is one line, cut short with the whole of it in
-     its title, so a card does not move as a button arrives beside it. */
+  /* A line under a name is one line, cut short, so a card does not move
+     as a button arrives beside it. */
   .line {
     overflow: hidden;
     white-space: nowrap;

@@ -7,18 +7,16 @@
 
   // Dictate's microphone, the one of Report a Problem and of the note on a
   // story, see lib/dictate.svelte.ts. Square, the microphone alone, the
-  // way a toolbar shows it: what it does is in its title. Its name says
-  // what a press does now, Dictate, Stop or Writing, for the keyboard and
-  // a screen reader. what is what to say, for its title.
+  // way a toolbar shows it. Its name says what a press does now,
+  // Dictate, Stop or Writing, for the keyboard and a screen reader. It
+  // shows no hover text, see No hover text in CLAUDE.md.
   let {
     d,
-    what,
     disabled = false,
     class: kind = "",
     onmousedown,
   }: {
     d: Dictate;
-    what: string;
     disabled?: boolean;
     class?: string;
     onmousedown?: (e: MouseEvent) => void;
@@ -60,11 +58,6 @@
   disabled={d.hearing || disabled}
   data-loud={d.loud}
   aria-label={d.listening ? "Stop" : d.hearing ? "Writing" : "Dictate"}
-  title={d.listening
-    ? "Stop. Keeps what you said, and Enter or Escape does the same. Cmd+Z undoes it"
-    : d.hearing
-      ? "Writing down what you said"
-      : `Dictate. ${what} The speech model on this computer writes it into the field as you talk, and you can correct it while it does`}
 >
   <!-- Listening, the microphone moves with the voice, and the speech
        model writes down what is said as it comes, work of unknown length,

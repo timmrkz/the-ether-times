@@ -431,10 +431,22 @@ messages, pull request text, code comments and chat replies.
   click has to be undoable as easily. A control that fails either test does
   not go in, and comes out again if it is already in.
 - **Help waits until it is asked for.** No line of instructions sits on
-  screen for good. What a control is for goes in its `title`, and anything
-  longer goes behind a small info mark that opens a bubble on hover or on a
-  click. Text that is always there is text nobody reads, and it moves the
-  controls around as it comes and goes.
+  screen for good. What needs explaining goes behind a small info mark,
+  `Info.svelte`, that opens a bubble when the pointer is on the mark or
+  on a click. Text that is always there is text nobody reads, and it
+  moves the controls around as it comes and goes.
+- **No hover text.** Nothing opens because the pointer rested somewhere.
+  No element has a `title` and no SVG a `<title>`: macOS opens its
+  tooltip over whatever the pointer rests on for a moment, the words being
+  read, the field being typed in, the screenshot being taken, and the user
+  found it everywhere and of no use. A control says what it does in its
+  words, an icon alone in its `aria-label`, and a picture keeps its
+  `alt`, which shows nothing. What needs more goes behind an info mark,
+  and only where it earns its place on that one thing, like why a run
+  failed or what a count means. Nothing is said in hover alone: it is on
+  screen or behind a mark. `frontend/src/components/hover.test.ts` fails
+  on a new `title`, and allows only a frame's own, which shows nothing,
+  and the head of `Confirm.svelte` and `Bar.svelte`, which they draw.
 - **A button fits the words it shows.** It is as wide as its words and
   `--control-pad` on either side, from `frontend/src/app.css`, never a
   width of its own. When its words change, Check again to Checking, its
@@ -533,8 +545,9 @@ messages, pull request text, code comments and chat replies.
   is saved at the end. A number that only catches up when you let go is a
   number that was wrong for as long as you were looking at it.
 - **One mark explains one thing, where that thing is.** An area that needs
-  explaining carries its own info mark in its top right corner, and the
-  mark only appears while the pointer is on that area. No mark explains
+  explaining carries its own info mark in its top right corner, or at
+  the end of the line it explains, and the mark only appears while the
+  pointer is on that area. No mark explains
   two areas, and nothing explains itself in a bubble that belongs to
   something else.
 - **Work in hand looks the same wherever it is.** There is one way of

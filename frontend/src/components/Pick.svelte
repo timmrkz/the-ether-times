@@ -35,7 +35,6 @@
     options,
     onpick,
     label,
-    title = "",
     id = undefined,
     // Which way the trigger reads. The settings column ends every row in
     // the same place, so the face ends where the numbers do, on the right.
@@ -134,7 +133,7 @@
       warn?: boolean;
       group?: string;
       icon?: string;
-      mark?: { icon: string; title: string; faint?: boolean };
+      mark?: { icon: string; label: string; faint?: boolean };
       font?: string;
       weight?: number;
     }[];
@@ -144,7 +143,6 @@
     onpick?: (value: string) => void;
     // What the list is for, said out loud for anything reading the screen.
     label: string;
-    title?: string;
     id?: string;
     align?: "left" | "right";
     disabled?: boolean;
@@ -324,7 +322,6 @@
     class:warn={tone === "warn"}
     class:err={tone === "err"}
     aria-label={label}
-    {title}
     {id}
     data-private={secret ? "" : undefined}
   >
@@ -349,7 +346,7 @@
      with it. The name is drawn in its own face where it has one. -->
 {#snippet row(option: (typeof options)[number], selected: boolean)}
   {#if option.mark}
-    <span class="tick marked" class:faint={option.mark.faint} title={option.mark.title}>
+    <span class="tick marked" class:faint={option.mark.faint} role="img" aria-label={option.mark.label}>
       <Icon name={option.mark.icon} size={12} />
     </span>
   {:else}
@@ -442,7 +439,6 @@
                                                         {...item}
                                                         class="pick-row"
                                                         data-chosen={option.value === value ? "" : undefined}
-                                                        title={option.label}
                                                       >
                                                         {@render row(option, option.value === value)}
                                                       </div>
@@ -514,7 +510,6 @@
                       class="pick-row"
                       class:right={fromRight}
                       data-chosen={selected ? "" : undefined}
-                      title={option.label}
                     >
                       {#if fromRight}
                         <span class="what">{option.label}</span>
@@ -712,8 +707,7 @@
 
      The most is what the placement says there is room for, so a name
      longer than the room that is left cannot push the list off the side
-     of the app. That is the one case a name is still cut short, and the
-     whole of it is in the row's title. */
+     of the app. That is the one case a name is still cut short. */
   .pick-list {
     /* The row under the hand, a step darker than the raised list in light
        and lighter in dark, so it shows on the list in both. */
@@ -884,7 +878,7 @@
   /* A list hung under a pane is exactly as wide as the pane's text, the
      width bits-ui measured of the element it hangs under, so both its
      edges stand in one line with what is under it. A name longer than
-     that is cut short, and the whole of it is in the row's title. */
+     that is cut short. */
   .pick-list.under {
     width: var(--bits-floating-anchor-width);
     min-width: 0;

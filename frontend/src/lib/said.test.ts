@@ -20,7 +20,6 @@ import { controlOf, pressed, type LogElement } from "./said";
 function el(tag: string, inside: LogElement | null, attrs: Record<string, string> = {}, text = "", over: Partial<LogElement> = {}): LogElement {
   return {
     tagName: tag.toUpperCase(),
-    title: attrs.title ?? "",
     className: attrs.class ?? "",
     textContent: text,
     isContentEditable: false,
@@ -49,8 +48,8 @@ describe("what a press is an act on", () => {
     expect(acted).toEqual([]);
   });
 
-  test("a press on a line of text with a title is no act", () => {
-    expect(pressed(el("span", card, { title: "Saved", class: "small muted" }, "Saved"))).toBeNull();
+  test("a press on a line of text is no act", () => {
+    expect(pressed(el("span", card, { class: "small muted" }, "Saved"))).toBeNull();
     expect(acted).toEqual([]);
   });
 
@@ -77,10 +76,10 @@ describe("what a press is an act on", () => {
 
   // A report of a problem carries the log and never what a story, an item
   // or a note says.
-  test("a control inside what shows a story is named by its label alone, never by its words or its title", () => {
+  test("a control inside what shows a story is named by its label alone, never by its words", () => {
     const story = el("article", card, { "data-private": "", class: "story" });
     const headline = "Vitalik proposes a new EIP for blobs";
-    expect(controlOf(el("button", story, { title: headline, class: "open" }, headline))).toBe("button.open");
+    expect(controlOf(el("button", story, { class: "open" }, headline))).toBe("button.open");
     expect(controlOf(el("span", el("button", story, { class: "open", "aria-label": "Open the story" }, headline), {}, headline))).toBe(
       'button.open "Open the story"',
     );

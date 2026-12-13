@@ -58,15 +58,16 @@ export function stats(p: SourcesPage): { label: string; value: string; sub: stri
 
 // standing is what a source's Health says: its health alone, as for every
 // source, and Paused or Retired for one the app does not read. Where it
-// is in its life, and why the app suggested it, are in title, asked for
-// by hovering, not in the column, so the column stays as narrow as its
-// words.
-export function standing(r: SourceRow): { tone: "" | "warn" | "err" | "off"; words: string; title: string } {
+// is in its life, why the app suggested it and why it failed are in
+// more, which the row's info mark opens when asked, not in the column,
+// so the column stays as narrow as its words. Never on hover, see No
+// hover text in CLAUDE.md.
+export function standing(r: SourceRow): { tone: "" | "warn" | "err" | "off"; words: string; more: string } {
   const tone = { good: "", warn: "warn", bad: "err", new: "off", wait: "warn" } as const;
   const why = r.why || "";
-  if (r.state === "paused") return { tone: "off", words: "Paused", title: "" };
-  if (r.state === "retired") return { tone: "off", words: "Retired", title: r.life };
-  return { tone: tone[r.health], words: r.says, title: [r.life, why].filter(Boolean).join(". ") };
+  if (r.state === "paused") return { tone: "off", words: "Paused", more: "" };
+  if (r.state === "retired") return { tone: "off", words: "Retired", more: r.life };
+  return { tone: tone[r.health], words: r.says, more: [r.life, why].filter(Boolean).join(". ") };
 }
 
 // The act a row offers on the source's life, in the words of its button:
@@ -74,7 +75,7 @@ export function standing(r: SourceRow): { tone: "" | "warn" | "err" | "off"; wor
 // Bring back puts a retired one on probation. Keep, the trash can on a
 // source the app suggests removing for its cost, has no button of its own.
 export type LifeAct = "accept" | "pause" | "resume" | "bring back" | "keep";
-export function lifeAct(r: SourceRow, suggesting: boolean, briefs: number): { act: LifeAct; label: string; title: string } | null {
+export function lifeAct(r: SourceRow, suggesting: boolean): { act: LifeAct; label: string } | null {
   // On Suggested, one the app suggests removing for its cost offers
   // Remove in words instead, and its trash can removes the suggestion,
   // Keep, as on every suggestion, as Tim asked on 12 December 2026. On
@@ -82,14 +83,14 @@ export function lifeAct(r: SourceRow, suggesting: boolean, briefs: number): { ac
   if (r.costly && suggesting) return null;
   switch (r.state) {
     case "suggested":
-      return { act: "accept", label: "Add", title: `Read it from the next collection, on probation for ${briefs} briefs` };
+      return { act: "accept", label: "Add" };
     case "paused":
-      return { act: "resume", label: "Resume", title: "Read it again from the next collection" };
+      return { act: "resume", label: "Resume" };
     case "retired":
-      return { act: "bring back", label: "Bring back", title: `Read it again, on probation for ${briefs} briefs` };
+      return { act: "bring back", label: "Bring back" };
     case "active":
     case "probation":
-      return { act: "pause", label: "Pause", title: "Leave it out of collections until you resume it" };
+      return { act: "pause", label: "Pause" };
   }
   return null;
 }
@@ -167,14 +168,14 @@ function compare(a: SourceRow, b: SourceRow, key: SortKey): number {
 // Tim asked on 12 December 2026: the source with its kind and who found
 // it, why, said whole, and its latest post, and no cost, since nothing
 // suggested has been read yet. The others show how each source is read.
-export type Column = { key: SortKey; label: string; n?: boolean; title?: string };
-const costColumn: Column = { key: "cost", label: "Cost this month", n: true, title: "What its calls cost this month so far, counted at the API's price list" };
+export type Column = { key: SortKey; label: string; n?: boolean };
+const costColumn: Column = { key: "cost", label: "Cost this month", n: true };
 export function columnsOf(tab: Tab): Column[] {
   if (tab === "suggested") {
     return [
       { key: "name", label: "Source" },
-      { key: "life", label: "Why it is suggested", title: "Sort by why it is suggested" },
-      { key: "newest", label: "Latest post", title: "Sort by its latest post, the newest first" },
+      { key: "life", label: "Why it is suggested" },
+      { key: "newest", label: "Latest post" },
     ];
   }
   return [

@@ -20,11 +20,3 @@ class Reporting {
 }
 
 export const reporting = new Reporting();
-
-// What a Report button says on hover, which says why it is greyed out
-// while a report is being written.
-export function reportTitle(): string {
-  return reporting.open
-    ? "Report a Problem is open already. Finish that report first"
-    : "Opens Report a Problem with this message written in it";
-}
