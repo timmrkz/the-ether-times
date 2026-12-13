@@ -46,6 +46,11 @@ const (
 	ActUndecide = "undecide"
 	ActReopen   = "reopen"
 	ActMain     = "main"
+	// ActSearch is an act on a search of Find sources on Searches, its
+	// Before and After the search, and ActExcluded on a site the searches
+	// leave out, its Before and After the site, see searches.go.
+	ActSearch   = "search"
+	ActExcluded = "excluded"
 	// ActAddStory adds a story of Tim's own, see Story.Own, and
 	// ActRemoveStory takes one away, to no list, StateRemoved.
 	ActAddStory    = "add_story"

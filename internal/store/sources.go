@@ -93,6 +93,9 @@ type Source struct {
 	// again for ProbationBriefs briefs, the time a source has on
 	// probation.
 	Kept time.Time `json:"kept,omitzero"`
+	// Search is the key of the search that found it, see Search, empty
+	// for one no search found.
+	Search string `json:"search,omitempty"`
 }
 
 // Newest is a source's newest item as Suggested shows it: its title,

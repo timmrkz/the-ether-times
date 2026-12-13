@@ -27,6 +27,9 @@
   import Undo2 from "@lucide/svelte/icons/undo-2";
   import Send from "@lucide/svelte/icons/send";
   import Globe from "@lucide/svelte/icons/globe";
+  import Plus from "@lucide/svelte/icons/plus";
+  import Ban from "@lucide/svelte/icons/ban";
+  import CornerDownLeft from "@lucide/svelte/icons/corner-down-left";
   import type { Component } from "svelte";
 
   const glyphs: Record<string, Component<any>> = {
@@ -41,12 +44,17 @@
     // news is read from.
     today: Send,
     sources: Globe,
+    // Searches, the magnifier, as Speaker Trail's sidebar has it.
+    searches: Search,
     // The brief before and after, beside the date in the head of Today, the
     // chevrons of Calendar's own toolbar on the Mac.
     "back-day": ChevronLeft,
     "next-day": ChevronRight,
     folder: Folder,
     trash: Trash2,
+    plus: Plus,
+    leave: Ban,
+    return: CornerDownLeft,
     info: Info,
     close: X,
     back: Undo2,

@@ -24,47 +24,57 @@ const (
 	originAfter  = 24 * time.Hour
 )
 
-// asking is a story a run asks where it started: its brief, the words it
-// asks with and the window it looks in.
+// asking is a search a run asks Exa: its key, store.Search.Key, the
+// words it asks with and the window it looks in. For a story it is where
+// the story started, for a wider search sites like a source, see likeAsk,
+// and for one of the user's what they typed, see yoursAsk.
 type asking struct {
 	story, brief string
-	// words are what it is asked about, headline what Sources names it.
-	words, headline string
-	from, to        time.Time
+	// words are what it is asked about, made what it was made from as
+	// Searches names it, the story's headline or the source's title.
+	words, made string
+	way         store.SearchWay
+	from, to    time.Time
 	// out is a story of a brief that went out, not one still on Today.
 	out bool
-	// like is the title of the source a wider search asks for sites
-	// like, see likeAsk, and many how many of its pages it takes, one
-	// for a story, its earliest.
-	like string
+	// why is why what it finds is suggested, and many how many of its
+	// pages it takes, one for a story, its earliest.
+	why  string
 	many int
+}
+
+// search is a as Searches keeps it.
+func (a asking) search() store.Search {
+	return store.Search{Key: a.story, Words: a.words, Way: a.way, From: a.made}
 }
 
 // originKey is how Data.Looked names a story asked where it started. A
 // story is asked once, ever.
-func originKey(story string) string { return "origin " + story }
+func originKey(story string) string { return store.LookedKey(story) }
 
 // toAsk is the kept stories, see kept, that were never asked where they
 // started and whose own links do not tell it, see traced, the newest
-// brief first, at most MaxOrigins. So every collection brings stories to
-// ask, not only a brief sent, as the user asked on 12 December 2026, and
-// Exa is asked only where the links run out.
-func toAsk(stories []keptStory, looked map[string]time.Time, traced map[string]bool) []asking {
+// brief first, at most room, but those the user paused on
+// Searches. So every collection brings stories to ask, not only a brief
+// sent, as the user asked on 12 December 2026, and Exa is asked only
+// where the links run out.
+func toAsk(stories []keptStory, looked map[string]time.Time, traced, paused map[string]bool, room int) []asking {
 	var out []asking
 	for _, k := range stories {
-		if len(out) == MaxOrigins {
+		if len(out) >= room {
 			break
 		}
 		st := k.story
-		if _, ok := looked[originKey(st.ID)]; ok || traced[st.ID] {
+		if _, ok := looked[originKey(st.ID)]; ok || traced[st.ID] || paused[st.ID] {
 			continue
 		}
 		words := wordsOf(st, k.first)
 		if k.first.ID == "" || words == "" {
 			continue
 		}
-		out = append(out, asking{story: st.ID, brief: k.brief, words: words, headline: headlineOf(st, k.first),
-			from: k.first.At.Add(-originBefore), to: k.first.At.Add(originAfter), out: k.out})
+		headline := headlineOf(st, k.first)
+		out = append(out, asking{story: st.ID, brief: k.brief, words: words, made: headline, way: store.SearchStory,
+			from: k.first.At.Add(-originBefore), to: k.first.At.Add(originAfter), out: k.out, why: startedAt(k.brief, headline, k.out)})
 	}
 	return out
 }
@@ -104,13 +114,15 @@ func startedAt(brief, headline string, out bool) string {
 	return "“" + headline + "” started here, in the brief of " + dayOf(brief)
 }
 
-// origins asks where each story of ask started, through the kinds that
-// can tell, and gives what the earliest page of each points at: a source
-// a kind knows from its link, or a site to ask, each pointed at enough
-// to suggest. A story is noted in probed as asked once it was answered.
-// It stops at the first search the month or a missing key refuses, and
-// counts what it searched and spent in res.
-func (f *Finder) origins(ctx context.Context, ask []asking, have []store.Source, probed map[string]time.Time, res *Result, told func(Progress)) Found {
+// origins asks each search of ask, through the kinds that can tell,
+// outside the sites of leave, and gives what the pages it takes point
+// at: a source a kind knows from its link, or a site to ask, each
+// pointed at enough to suggest, and named with the search's key. A
+// search is noted in probed as asked once it was answered, and kept in
+// res.searches with what it gave, failed or not. It stops at the first
+// search the month or a missing key refuses, and counts what it
+// searched and spent in res.
+func (f *Finder) origins(ctx context.Context, ask []asking, have []store.Source, leave []string, probed map[string]time.Time, res *Result, told func(Progress)) Found {
 	var out Found
 	if f.Keys == nil || f.Budgets == nil || len(ask) == 0 {
 		return out
@@ -125,7 +137,7 @@ func (f *Finder) origins(ctx context.Context, ask []asking, have []store.Source,
 		if told != nil {
 			told(Progress{Step: StepExa, Done: i, Total: len(ask)})
 		}
-		got, cost, err := f.Kinds.Origins(ctx, f.Keys, f.Budgets, a.words, a.from, a.to)
+		got, cost, err := f.Kinds.Origins(ctx, f.Keys, f.Budgets, a.words, a.from, a.to, leave)
 		res.Spent += cost
 		switch {
 		case errors.Is(err, collect.ErrNoOrigins):
@@ -136,31 +148,32 @@ func (f *Finder) origins(ctx context.Context, ask []asking, have []store.Source,
 		if res.Unasked != "" || ctx.Err() != nil {
 			break
 		}
+		kept := a.search()
+		kept.Pages = len(got)
 		if err != nil {
-			// A search that failed is asked again by the next run.
+			// A search that failed is asked again by the next run, and
+			// Searches says why it failed.
 			res.fail(ByExa, err)
+			kept.Pages, kept.Failed = 0, err.Error()
+			res.searches = append(res.searches, kept)
 			continue
 		}
+		res.searches = append(res.searches, kept)
 		res.Searched++
 		probed[originKey(a.story)] = f.Store.Now()
-		if len(got) == 0 {
-			continue
-		}
-		why := startedAt(a.brief, a.headline, a.out)
-		if a.like != "" {
-			why = likeWhy(a.like)
-		}
 		for _, page := range pages(got, a.many, func(o sources.Origin) string { return siteOf(o.Link) }) {
 			// Exa was paid for the page, so what it points at is asked
 			// at once, at the weight the pickiest kind needs.
-			start, ok := k.start(page.Link, why, ByExa, page.At, enough)
+			start, ok := k.start(page.Link, a.why, ByExa, page.At, enough)
 			switch {
 			case !ok:
 			case start.source != nil:
 				start.source.Weight = f.Kinds[start.source.Source.Kind].Suggest
+				start.source.Source.Search = a.story
 				start.source.noted = []string{originKey(a.story)}
 				out.Sources = append(out.Sources, *start.source)
 			case !followed[start.site.Site] && !slices.ContainsFunc(out.Sites, func(s Site) bool { return s.Site == start.site.Site }):
+				start.site.search = a.story
 				start.site.noted = []string{originKey(a.story)}
 				out.Sites = append(out.Sites, *start.site)
 			}

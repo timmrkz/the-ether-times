@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Collect, and beside it where the collection stands: running with how
+  // Collect, or, with line, where the collection stands, under it: running with how
   // far it came, or how the last one ended, with the sources that failed.
   // Sources shows it with where it stands, since how a collection ended
   // is said where it was started. It is one component,
@@ -11,10 +11,11 @@
   import { nav } from "../lib/state.svelte";
   import { sourcesShow } from "../lib/sources.svelte";
 
+  let { line = false }: { line?: boolean } = $props();
   const view = $derived(collecting.view);
 </script>
 
-<Run {view} onpress={() => collecting.press()}
+<Run {view} {line} onpress={() => collecting.press()}
   >{view.status}{#if view.failed > 0}, <button
       class="link"
       onclick={() => {

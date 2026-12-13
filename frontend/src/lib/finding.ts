@@ -65,8 +65,12 @@ export function findView(f: SourceFinding | null, now: Date = new Date()): FindV
     (last.unasked === "no key" ? "Exa was not asked: no Exa key is saved in Settings. " : last.unasked === "spent" ? "Exa was not asked: this month's Exa budget is spent. " : "") +
     (failed ? `${last.failed!.join(" and ")} failed: ${last.why || "no reason given"}. The next run asks again. ` : "");
   if (last.error) return { button: "Find sources", press: "find", busy: false, fraction: -1, status: `Failed ${when}`, info: `${last.error}.` };
+  // How many searches the money bought is said with what was found, so
+  // a run that cost something and found nothing says what it paid for,
+  // as Tim asked on 13 December 2026.
+  const bought = last.searched ? ` from ${last.searched === 1 ? "1 search" : `${last.searched} searches`}` : "";
   if (last.stopped) {
-    return { button: "Continue", press: "find", busy: false, fraction: -1, status: `Stopped, ${found(last.suggested).toLowerCase()}${cost}`, info: "" };
+    return { button: "Continue", press: "find", busy: false, fraction: -1, status: `Stopped, ${found(last.suggested).toLowerCase()}${bought}${cost}`, info: "" };
   }
   // A run with nothing new to ask says so, not None found, which read as
   // a search of the whole web that came back empty, as Tim found on 12
@@ -77,24 +81,15 @@ export function findView(f: SourceFinding | null, now: Date = new Date()): FindV
       press: "find",
       busy: false,
       fraction: -1,
-      status: `Nothing new to ask ${when}${firstHand(last)}`,
-      info: firstHandWhy(last) + "Every story was asked where it started, and every site and team this month. Collect brings new stories to ask.",
+      status: `Nothing new to ask ${when}`,
+      info: "Every story was asked where it started, and every site and team this month. Collect brings new stories to ask.",
     };
   }
-  return { button: "Find sources", press: "find", busy: false, fraction: -1, status: `${found(last.suggested)} ${when}${cost}${firstHand(last)}`, info: (why + firstHandWhy(last)).trim() };
-}
-
-// How many of the stories whose start their posts show started at a
-// source the app read itself, the share of news it reads first-hand,
-// which says whether finding sources works, see the record of 12
-// December 2026, an engine for primary sources. The info mark says
-// what is counted.
-function firstHand(last: { traced?: number; yours?: number }): string {
-  return last.traced ? `. ${last.yours ?? 0} of ${last.traced} stories started at your sources` : "";
-}
-function firstHandWhy(last: { traced?: number; yours?: number }): string {
-  if (!last.traced) return "";
-  return `Of the ${last.traced} stories you chose in the last 30 days whose posts point at where they started, the app read that start itself in ${last.yours ?? 0}. Stories whose posts point nowhere are not counted. `;
+  // How many stories started at a source the app read is not said, as
+  // Tim did not find it clear on 13 December 2026. The count stays in
+  // the run's end, FindEnd.Traced and FindEnd.Yours, for the engine's
+  // measures.
+  return { button: "Find sources", press: "find", busy: false, fraction: -1, status: `${found(last.suggested)}${bought} ${when}${cost}`, info: why.trim() };
 }
 
 function fraction(f: SourceFinding): number {

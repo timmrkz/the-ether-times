@@ -49,12 +49,15 @@ describe("Find sources", () => {
     expect(unasked.status).toBe("1 found at 14:02, Exa not asked");
     expect(unasked.info).toBe("Exa was not asked: no Exa key is saved in Settings.");
     expect(findView(idle(end({ suggested: 0, nothing: true })), now).status).toBe("Nothing new to ask at 14:02");
-    // How many stories started at a source the app reads, when their
-    // links tell any start, is said after the run's own words.
+    // A run that paid and found nothing says what it paid for, as Tim
+    // asked on 13 December 2026.
+    expect(findView(idle(end({ suggested: 0, spent: 60000, searched: 5 })), now).status).toBe("None found from 5 searches at 14:02, Exa $0.06");
+    expect(findView(idle(end({ suggested: 1, spent: 12000, searched: 1 })), now).status).toBe("1 found from 1 search at 14:02, Exa $0.01");
+    // How many stories started at a source the app reads is not said:
+    // Tim could not place it, and wants no hover text, 13 December 2026.
     const counted = findView(idle(end({ suggested: 2, traced: 12, yours: 7 })), now);
-    expect(counted.status).toBe("2 found at 14:02. 7 of 12 stories started at your sources");
-    expect(counted.info).toMatch(/^Of the 12 stories you chose in the last 30 days whose posts point at where they started, the app read that start itself in 7\. /);
-    expect(findView(idle(end({ suggested: 0, nothing: true, traced: 3 })), now).status).toBe("Nothing new to ask at 14:02. 0 of 3 stories started at your sources");
+    expect(counted.status).toBe("2 found at 14:02");
+    expect(counted.info).not.toMatch(/started at your sources|stories you chose/);
     const partly = findView(idle(end({ suggested: 0, failed: ["GitHub"], why: "GitHub did not answer" })), now);
     expect(partly.status).toBe("None found at 14:02, GitHub failed");
     expect(partly.info).toBe("GitHub failed: GitHub did not answer. The next run asks again.");

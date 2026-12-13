@@ -28,16 +28,19 @@ func (k keyring) Get(kind ikeys.Kind) (string, error) {
 }
 
 // exaStandIn is Exa as a run asks it where a story started: an answer
-// for each story's words, each search costing 0.7 cents, and the words
-// and windows it was asked.
+// for each story's words, or an error, each search costing 0.7 cents,
+// and the words and windows it was asked, and the sites it was told to
+// leave out last.
 type exaStandIn struct {
 	mu      sync.Mutex
 	answers map[string][]sources.Origin
+	fails   map[string]error
 	asked   []string
 	windows [][2]time.Time
+	left    []string
 }
 
-func (e *exaStandIn) origins(ctx context.Context, key string, b sources.Budget, words string, from, to time.Time) ([]sources.Origin, error) {
+func (e *exaStandIn) origins(ctx context.Context, key string, b sources.Budget, words string, from, to time.Time, leave []string) ([]sources.Origin, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -54,6 +57,10 @@ func (e *exaStandIn) origins(ctx context.Context, key string, b sources.Budget, 
 	defer e.mu.Unlock()
 	e.asked = append(e.asked, words)
 	e.windows = append(e.windows, [2]time.Time{from, to})
+	e.left = leave
+	if err := e.fails[words]; err != nil {
+		return nil, err
+	}
 	return e.answers[words], nil
 }
 
@@ -101,7 +108,7 @@ func started(t *testing.T, e *exaStandIn, budget string) (*Finder, *store.Store,
 		if d.Looked == nil {
 			d.Looked = map[string]time.Time{}
 		}
-		for _, a := range f.likeAsk(have, nil, now, len(have)) {
+		for _, a := range f.likeAsk(have, nil, nil, nil, now, len(have)) {
 			d.Looked[originKey(a.story)] = now
 		}
 		// The fixture's first story, one post with one link, was asked
@@ -118,7 +125,7 @@ func started(t *testing.T, e *exaStandIn, budget string) (*Finder, *store.Store,
 // A run that has room left after the stories asks Exa for sites like
 // the free sources the app reads, one search each, and suggests up to
 // MaxLike sites of each answer that the app does not read, said as like
-// the source. A source asked takes its turn again a month later, and an
+// the source. A source asked takes its turn again 20 briefs later, and an
 // X account, a paid kind, is never asked about.
 func TestTheRoomLeftGoesToSitesLikeThoseRead(t *testing.T) {
 	t.Parallel()
@@ -161,7 +168,7 @@ func TestTheRoomLeftGoesToSitesLikeThoseRead(t *testing.T) {
 	if res.End == nil || res.End.Nothing {
 		t.Errorf("the run ended %+v, want it had something to ask", res.End)
 	}
-	// Asked once a month: the next run asks nothing again.
+	// Asked once in 20 briefs: the next run asks nothing again.
 	e.asked = nil
 	if _, err := f.Find(context.Background(), nil); err != nil {
 		t.Fatal(err)
@@ -223,6 +230,11 @@ func TestWhereAStoryStartedIsSuggested(t *testing.T) {
 	st.Read(func(d *store.Data) { end, spent = d.Found, d.SpentIn(store.PaidExa, now) })
 	if end == nil || end.Spent != 14_000 || spent != 14_000 {
 		t.Errorf("the run ended %+v with the month at %d, want 14000 kept in both", end, spent)
+	}
+	// How many searches the money bought is kept with the end, so the
+	// line under Find sources says it.
+	if end.Searched != 2 {
+		t.Errorf("the run ended with %d searches kept, want 2", end.Searched)
 	}
 	// The fixture's forum topic is where its story started, read by the
 	// app itself, and that is kept with the end.
@@ -634,7 +646,7 @@ func TestTodaysStoriesAreAskedTooButNotThoseRejected(t *testing.T) {
 	today.Order = []string{"picked"}
 	looked := map[string]time.Time{originKey("asked"): now}
 	var got []string
-	for _, a := range toAsk(kept([]store.Brief{sent, today}, now), looked, nil) {
+	for _, a := range toAsk(kept([]store.Brief{sent, today}, now), looked, nil, nil, MaxOrigins) {
 		got = append(got, a.words)
 		if a.out != (a.brief == sent.ID) {
 			t.Errorf("%s is said as out %v", a.words, a.out)
