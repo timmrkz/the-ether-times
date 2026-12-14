@@ -12,7 +12,10 @@
 // teams behind those the app reads, see related.go, and the links in
 // those stories and the posts in them of sources nobody follows yet.
 // How many of the stories started at a source the app read is kept
-// with how the run ended. Each is read
+// with how the run ended. The links of the user's note on such a
+// story, a story of their own too, are pointed at on their word alone,
+// ByNote, found in your notes, and the note itself is never said, see
+// noted in cited.go. Each is read
 // through the table of kinds,
 // collect.Kinds, so this package names no kind of source: a kind's
 // Recognise or Candidate says what a link is, and its Probe asks a site
@@ -144,6 +147,8 @@ const (
 	// ByExa is where a story of a brief that went out started, the
 	// earliest page Exa knows about it.
 	ByExa = "Exa"
+	// ByNote is a link in the user's note on a story they kept.
+	ByNote = "Note"
 	// ByModel is the local language model, named when asking it failed.
 	ByModel = "the language model"
 )

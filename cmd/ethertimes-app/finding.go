@@ -105,8 +105,13 @@ func (f *finding) run(ctx context.Context, cancel context.CancelFunc) {
 		theLog.line(zerolog.WarnLevel, "sources").Str("by", by).Err(res.Errors[i]).Msg("asking for new sources failed")
 	}
 	for _, src := range res.Suggested {
-		theLog.line(zerolog.InfoLevel, "sources").Int64("source", src.ID).Str("kind", string(src.Kind)).Str("address", src.Address).
-			Str("why", src.Why).Msg("a source was suggested")
+		line := theLog.line(zerolog.InfoLevel, "sources").Int64("source", src.ID).Str("kind", string(src.Kind)).Str("by", src.By)
+		// A source found in a note says where the note linked and the
+		// story it is on, which stay out of the log, like the note.
+		if src.By != discover.ByNote {
+			line = line.Str("address", src.Address).Str("why", src.Why)
+		}
+		line.Msg("a source was suggested")
 	}
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "sources").Err(err).Msg("new sources could not be found")
