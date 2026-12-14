@@ -311,10 +311,21 @@ try {
   const hover = await look();
   expect(!(await last.evaluate((r) => r.classList.contains("open"))) && hover.line === rest.line && hover.fill !== rest.fill, `the row under the pointer went from ${JSON.stringify(rest)} to ${JSON.stringify(hover)}`);
 
-  say("While the list is scrolled under the tabs a line keeps them apart, and it goes once the list is back at its top");
+  say("While the list is scrolled under the tabs it fades out under them over a button's padding, with no line, and the fade goes once the list is back at its top");
   await page.setViewportSize({ width: 1280, height: 320 });
   await page.evaluate(() => document.querySelector(".today .rows").scrollTo(0, 24));
   await until(() => document.querySelector(".today .tabs.under"));
+  const fade = await page.evaluate(() => {
+    const tabs = document.querySelector(".today .tabs");
+    const after = getComputedStyle(tabs, "::after");
+    return {
+      line: getComputedStyle(tabs).boxShadow,
+      high: after.height,
+      pad: getComputedStyle(document.documentElement).getPropertyValue("--control-pad").trim(),
+      fades: after.backgroundImage.includes("gradient"),
+    };
+  });
+  expect(fade.line === "none" && fade.fades && fade.high === fade.pad, `under the tabs ${JSON.stringify(fade)}`);
   await page.evaluate(() => document.querySelector(".today .rows").scrollTo(0, 0));
   await until(() => !document.querySelector(".today .tabs.under"));
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -328,6 +339,18 @@ try {
   await briefIs([first[1], first[0], first[2]]);
   await press("z");
   await briefIs(first);
+
+  say("Shift K on the first story takes it round to the foot of the brief, and Shift J brings it back to the top");
+  await press("Shift+K");
+  await briefIs([first[1], first[2], first[0]]);
+  await press("Shift+J");
+  await briefIs(first);
+
+  say("K on the first story goes round to the last, and J from there back to the first");
+  await press("k");
+  await openIs(first[2]);
+  await press("j");
+  await openIs(first[0]);
 
   say("Shift K moves the second story up, and Undo in the Edit menu takes it back");
   await press("j");
@@ -596,6 +619,33 @@ try {
   await page.keyboard.press("Escape");
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Search the stories");
   await briefIs(first);
+
+  say("Beside an open story the search, while it has the keyboard, slides over Preview and Publish to the end of the row, and gives them back when it lets go");
+  await page.locator(".today .row", { hasText: first[0] }).click();
+  await openIs(first[0]);
+  // How far the search's right edge stands from the end of the row, and
+  // whether Preview and Publish are there to be pressed.
+  const reach = () =>
+    page.evaluate(() => {
+      const lane = document.querySelector(".today .bar .lane");
+      const end = lane.getBoundingClientRect().right - parseFloat(getComputedStyle(lane).paddingRight);
+      return {
+        short: Math.round(end - document.querySelector(".today .bar .search").getBoundingClientRect().right),
+        acts: getComputedStyle(document.querySelector(".today .bar .acts")).visibility,
+      };
+    });
+  const narrow = await reach();
+  expect(narrow.short > 0 && narrow.acts === "visible", `at rest the search stands ${JSON.stringify(narrow)}`);
+  await page.locator(".today .list .bar").click({ position: { x: 4, y: 4 } });
+  await press("/");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Search the stories");
+  await until(() => getComputedStyle(document.querySelector(".today .bar .acts")).visibility === "hidden");
+  const over = await reach();
+  expect(over.short === 0, `with the keyboard in it the search stands ${JSON.stringify(over)}`);
+  await page.keyboard.press("Escape");
+  await until(() => document.activeElement?.getAttribute("aria-label") !== "Search the stories");
+  const back = await reach();
+  expect(back.short === narrow.short && back.acts === "visible", `the search let go and stands ${JSON.stringify(back)}`);
 
   say("The main source is picked from the story's sources, and Z takes it back");
   await page.locator(".today .row", { hasText: first[0] }).click();
