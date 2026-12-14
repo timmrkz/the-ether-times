@@ -60,6 +60,9 @@ type Result struct {
 	// Copies is how many drafts were left out as copies of others, see
 	// copied.
 	Copies int `json:"copies"`
+	// Echoes is how many drafts were left out for sharing phrases with
+	// another of their round, see echoed.
+	Echoes int `json:"echoes"`
 	Unfit  int `json:"unfit"`
 	// Repeats are the stories this run found to be news a recent brief
 	// ran, and how, for the log.

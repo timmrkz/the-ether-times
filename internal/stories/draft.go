@@ -673,6 +673,19 @@ func closest(near, has []store.Draft, words, n int) []store.Draft {
 
 func abs(n int) int { return max(n, -n) }
 
+// echoing says whether d echoes a draft of round, see echoed, and adds
+// the phrase they share to echo, at most echoNamed of them.
+func echoing(d store.Draft, round []store.Draft, echo *[]string) bool {
+	yes, phrase := echoed(d, round)
+	if yes && phrase != "" && len(*echo) < echoNamed && !slices.Contains(*echo, phrase) {
+		*echo = append(*echo, phrase)
+	}
+	return yes
+}
+
+// echoNamed is how many shared phrases an ask again names at most.
+const echoNamed = 3
+
 // round asks the model for want drafts, as many as Settings asks or one
 // fewer beside Tim's own card, and asks again for those the rules left
 // out, a blurb off its length, a headline too long or a word of hype, so
@@ -700,6 +713,8 @@ func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, b
 		off    []int
 		last   error
 		asked  int
+		echo   []string
+		echoes []store.Draft
 	)
 	for range draftAsks {
 		if len(drafts) >= want {
@@ -721,6 +736,9 @@ func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, b
 		}
 		if len(copies) > 0 {
 			a.User += repeated
+		}
+		if len(echo) > 0 {
+			a.User += echoesSaid(echo)
 		}
 		text, err := e.Model(ctx, a)
 		if err != nil {
@@ -749,6 +767,9 @@ func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, b
 			case copied(d, drafts) || copied(d, before):
 				copies = append(copies, d)
 				r.Copies++
+			case echoing(d, drafts, &echo):
+				echoes = append(echoes, d)
+				r.Echoes++
 			default:
 				drafts = append(drafts, d)
 				fresh++
@@ -770,7 +791,9 @@ func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, b
 		drafts = append(drafts, closest(fresh, drafts, set.words, want-len(drafts))...)
 	}
 	if len(drafts) < want {
-		drafts = append(drafts, leastAlike(copies, drafts, before, want-len(drafts))...)
+		// An echo may still stand in, as a copy does, for a place
+		// nothing else fills.
+		drafts = append(drafts, leastAlike(append(copies, echoes...), drafts, before, want-len(drafts))...)
 	}
 	if len(drafts) == 0 {
 		return nil, fmt.Errorf("%w: %w", ErrNoFit, last)

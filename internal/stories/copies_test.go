@@ -144,3 +144,55 @@ func TestANearBlurbThatCopiesNeverStandsIn(t *testing.T) {
 		t.Errorf("the round is %+v, want the fresh draft and the near one in its own words", drafts)
 	}
 }
+
+// A draft that shares a third of its phrases with another of its round
+// is no take of its own: it is left out, the model is asked again with
+// the phrase they share, and the round fills with a draft of its own
+// words. Tim found the same phrases in all four drafts, 14 December
+// 2026.
+func TestADraftThatEchoesAnotherOfItsRoundIsAskedAgain(t *testing.T) {
+	t.Parallel()
+	first := told(aBlurb, "first")
+	w := strings.Fields(first)
+	// Half its words are the first draft's, from its start.
+	echo := strings.Join(append(w[:len(w)/2:len(w)/2], strings.Fields(told(aBlurb, "echo"))[len(w)/2:]...), " ")
+	if a := alike(echo, first); a < echoShare || a >= copyShare {
+		t.Fatalf("the echo is %d %% alike, want an echo and no copy", a)
+	}
+	answers := []string{
+		`{"drafts":[{"angle":"change","headline":"Fork date set","blurb":"` + first + `"},{"angle":"how","headline":"Devnet first","blurb":"` + echo + `"}]}`,
+		`{"drafts":[{"angle":"how","headline":"How devnets work","blurb":"` + told(aBlurb, "own") + `"}]}`,
+	}
+	var asks []string
+	e := &Editor{Model: func(_ context.Context, a Ask) (string, error) {
+		asks = append(asks, a.User)
+		return answers[min(len(asks), len(answers))-1], nil
+	}}
+	r := &Result{}
+	drafts, err := e.round(context.Background(), settings{words: 40}, 2, r, nil, func([]Angle) Ask { return Ask{} })
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, d := range drafts {
+		got = append(got, d.Headline)
+	}
+	if strings.Join(got, "|") != "Fork date set|How devnets work" || r.Echoes != 1 || r.Copies != 0 {
+		t.Errorf("the round is %v with %d echoes and %d copies, want the echo left out for a draft of its own", got, r.Echoes, r.Copies)
+	}
+	if want := "shared phrases with another draft were left out, like “" + strings.Join(w[:5], " "); len(asks) != 2 || !strings.Contains(asks[1], want) || strings.Contains(asks[1], "repeated the sentences") {
+		t.Errorf("the ask again does not name the phrase both drafts share, %q:\n%v", want, asks)
+	}
+}
+
+// The phrase two drafts share is said as the first wrote it, its marks
+// kept, and nothing under three words is one.
+func TestTheSharedPhraseIsTheLongestRun(t *testing.T) {
+	t.Parallel()
+	if got := sharedRun("The fork, set for March, moves blobs.", "Clients said the fork set for March is near."); got != "The fork, set for March," {
+		t.Errorf("shared %q", got)
+	}
+	if got := sharedRun("The fork moves blobs.", "A fork moves fees."); got != "" {
+		t.Errorf("two words shared are %q, want none", got)
+	}
+}

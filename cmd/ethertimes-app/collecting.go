@@ -327,7 +327,7 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 		end.Error = "The stories could not be judged. " + err.Error()
 	}
 	theLog.line(zerolog.InfoLevel, "stories").Int("stories", res.Stories).Int("judged", res.Judged).
-		Int("simulated", res.Simulated).Int("drafted", res.Drafted).Int("drafts", res.Drafts).Int("draft_asks", res.DraftAsks).Int("off_words", res.OffWords).Int("copies", res.Copies).Int("elsewhere", res.Elsewhere).Int("joined", len(res.Joins)).Int("join_paired", res.Paired).Int("join_apart", res.Apart).Int("join_held", res.Held).Int("unfit", res.Unfit).Bool("no_model", res.NoModel).Bool("stopped", res.Stopped).
+		Int("simulated", res.Simulated).Int("drafted", res.Drafted).Int("drafts", res.Drafts).Int("draft_asks", res.DraftAsks).Int("off_words", res.OffWords).Int("copies", res.Copies).Int("echoes", res.Echoes).Int("elsewhere", res.Elsewhere).Int("joined", len(res.Joins)).Int("join_paired", res.Paired).Int("join_apart", res.Apart).Int("join_held", res.Held).Int("unfit", res.Unfit).Bool("no_model", res.NoModel).Bool("stopped", res.Stopped).
 		Int64("ms", time.Since(started).Milliseconds()).Msg("the work on the stories ended")
 	logRepeats(res)
 	logJoins(res)

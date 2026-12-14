@@ -94,3 +94,78 @@ func leastAlike(copies, round, before []store.Draft, n int) []store.Draft {
 // repeated is what an ask again adds to its question when drafts were
 // left out as copies of the story's drafts.
 const repeated = "\n\nDrafts that repeated the sentences of earlier ones were left out. Write each new draft in sentences of its own, from what the items and Tim's note say, never an earlier draft reworded."
+
+// A draft of a round that shares its phrases with another draft of the
+// same round echoes it, and is no take of its own either: of four drafts
+// to choose from, Tim found the same phrases in all four, report of 14
+// December 2026. In his briefs of 10 to 14 December, two drafts of one
+// round shared 11 % of their runs of three words at the median, and a
+// pair at echoShare or more stood in 58 of 125 rounds, each pair
+// telling one sentence twice with a clause added.
+
+// echoShare is how much of a blurb may run in the words of another
+// draft of its round before it echoes it, in percent of its runs of
+// three words, see alike.
+const echoShare = 30
+
+// echoed says whether d shares echoShare of its words with a draft of
+// round, and gives the longest run of words they share, to name in the
+// ask again.
+func echoed(d store.Draft, round []store.Draft) (bool, string) {
+	for _, r := range round {
+		if alike(d.Blurb, r.Blurb) >= echoShare {
+			return true, sharedRun(d.Blurb, r.Blurb)
+		}
+	}
+	return false, ""
+}
+
+// sharedRun is the longest run of words a and b both have, in a's
+// words, as a reader would quote it, "" when they share no three.
+func sharedRun(a, b string) string {
+	key := func(w string) string {
+		return strings.ToLower(strings.TrimFunc(w, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }))
+	}
+	wa, wb := strings.Fields(a), strings.Fields(b)
+	ka, kb := make([]string, len(wa)), make([]string, len(wb))
+	for i, w := range wa {
+		ka[i] = key(w)
+	}
+	for i, w := range wb {
+		kb[i] = key(w)
+	}
+	at, most := 0, 0
+	for i := range ka {
+		for j := range kb {
+			n := 0
+			for i+n < len(ka) && j+n < len(kb) && ka[i+n] != "" && ka[i+n] == kb[j+n] {
+				n++
+			}
+			if n > most {
+				at, most = i, n
+			}
+		}
+	}
+	if most < 3 {
+		return ""
+	}
+	return strings.Join(wa[at:at+most], " ")
+}
+
+// echoesSaid is what an ask again adds to its question when drafts were
+// left out for echoing others of the round, with the phrases they
+// shared, so the model knows what not to write twice.
+func echoesSaid(phrases []string) string {
+	var b strings.Builder
+	b.WriteString("\n\nDrafts that shared phrases with another draft were left out")
+	for i, p := range phrases {
+		if i == 0 {
+			b.WriteString(", like")
+		} else {
+			b.WriteString(",")
+		}
+		b.WriteString(" “" + cut(p, 120) + "”")
+	}
+	b.WriteString(". Each draft is its own take, from its angle: never a phrase of more than three words of another, but for names.")
+	return b.String()
+}
