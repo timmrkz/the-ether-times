@@ -66,7 +66,8 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 		return review.Today{}, errors.New("there is no brief yet")
 	}
 	theLog.line(zerolog.InfoLevel, "today").Msg("a redraft starts")
-	round, unread, err := s.editor().Redraft(context.Background(), brief, id, asked)
+	round, unread, took, err := s.editor().Redraft(context.Background(), brief, id, asked)
+	theLog.line(zerolog.InfoLevel, "today").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Msg("the redraft's asks ended")
 	if len(unread) > 0 {
 		// How many, never which: a link is what the note says, which the
 		// log never holds. The story's pane says which, see

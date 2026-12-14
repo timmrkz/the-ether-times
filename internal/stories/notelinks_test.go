@@ -67,7 +67,7 @@ func TestARedraftReadsThePagesItsNoteLinksTo(t *testing.T) {
 	}
 	b, _ := st.Brief(id)
 	note := "Lead with the date. https://a.example/post https://b.example/gone https://c.example/bad https://d.example/x https://e.example/y"
-	_, unread, err := e.Redraft(context.Background(), id, b.Stories[0].ID, note)
+	_, unread, _, err := e.Redraft(context.Background(), id, b.Stories[0].ID, note)
 	if err != nil {
 		t.Fatal(err)
 	}

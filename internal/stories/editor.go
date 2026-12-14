@@ -57,7 +57,10 @@ type Result struct {
 	// costs.
 	DraftAsks int `json:"draft_asks"`
 	OffWords  int `json:"off_words"`
-	Unfit     int `json:"unfit"`
+	// Copies is how many drafts were left out as copies of others, see
+	// copied.
+	Copies int `json:"copies"`
+	Unfit  int `json:"unfit"`
 	// Repeats are the stories this run found to be news a recent brief
 	// ran, and how, for the log.
 	Repeats []Repeat `json:"repeats,omitempty"`
