@@ -13,18 +13,18 @@ const end = (e: Partial<SourceFindingEnd>): SourceFindingEnd => ({
 const idle = (last: SourceFindingEnd | null): SourceFinding => ({ running: false, stopping: false, step: "", done: 0, total: 0, last });
 
 describe("Find sources", () => {
-  // Find sources pressed says Stop in the same frame, as Collect does,
+  // Find sources pressed says Finding in the same frame, as Collect does,
   // pressed again says Stopping, and a run told as stopped offers
   // Continue, as CLAUDE.md's A click shows at once has it.
   test("shows each press at once, and Continue after a stop", () => {
     let f: SourceFinding | null = null;
     expect(findView(f, now)).toMatchObject({ button: "Find sources", press: "find", busy: false, status: "" });
     f = pressed(f, findView(f, now).press);
-    expect(findView(f, now)).toMatchObject({ button: "Stop", press: "stop", busy: true, fraction: 0, status: "Asking Exa, step 1 of 4" });
+    expect(findView(f, now)).toMatchObject({ button: "Finding", press: "stop", busy: true, fraction: 0, status: "Asking Exa, step 1 of 4" });
     // The rule fills once over the whole run, each of its four steps a
     // quarter, and the line says which step it is at.
     f = { ...f!, step: "exa", done: 6, total: 12 };
-    expect(findView(f, now)).toMatchObject({ button: "Stop", fraction: 0.125, status: "Asking Exa, step 1 of 4" });
+    expect(findView(f, now)).toMatchObject({ button: "Finding", fraction: 0.125, status: "Asking Exa, step 1 of 4" });
     f = { ...f!, step: "github", done: 0, total: 0 };
     expect(findView(f, now)).toMatchObject({ fraction: 0.25, status: "Asking GitHub, step 2 of 4" });
     f = { ...f!, step: "sites", done: 2, total: 4 };
