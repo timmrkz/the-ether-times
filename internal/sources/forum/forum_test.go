@@ -213,7 +213,9 @@ func FuzzParseLatest(f *testing.F) {
 		for _, tp := range topics {
 			it := tp.Item
 			u, err := url.Parse(it.URL)
-			if err != nil || u.Host != "ethresear.ch" || !strings.HasPrefix(u.Path, "/t/") || len(it.URL) > sources.MaxLink {
+			// A topic's page is /t/slug/id: a slug of dots would climb
+			// out of /t/ or drop a part.
+			if err != nil || u.Host != "ethresear.ch" || !strings.HasPrefix(u.Path, "/t/") || strings.Count(u.Path, "/") != 3 || len(it.URL) > sources.MaxLink {
 				t.Fatalf("link %q is no topic of the forum", it.URL)
 			}
 			if !it.At.After(since) || it.Title == "" || !utf8.ValidString(it.Title+it.Author+it.Text) {
