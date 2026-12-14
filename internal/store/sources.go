@@ -17,6 +17,9 @@ const (
 	KindFeed      SourceKind = "feed"
 	KindFarcaster SourceKind = "farcaster"
 	KindData      SourceKind = "data"
+	// KindSite is a site with no feed, read from the page that lists
+	// its articles, see internal/sources/site.
+	KindSite SourceKind = "site"
 )
 
 // SourceState is where a source is in its life, see the spec's Finding
