@@ -91,6 +91,19 @@
   // see lib/today.ts.
   const working = (row: StoryRow) => drafting(row, today.redrafting, !!collecting.now?.running);
 
+  // Whether Preview and Publish slide back in over the search that let
+  // the keyboard go, still out of the row, until their slide ends, so
+  // the search narrows only under them. Only beside an open story, and
+  // only where there is a slide, since with Reduce Motion none ends.
+  let back = $state(false);
+  const still = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function searchLetGo(e: FocusEvent) {
+    if (!still && page?.classList.contains("open") && (e.target as Element | null)?.closest(".search")) back = true;
+  }
+  function slid(e: TransitionEvent) {
+    if (e.target === e.currentTarget && e.propertyName === "transform") back = false;
+  }
+
   // Whether the list is scrolled under the tabs, read from the list as it
   // scrolls. It only puts on the fade under them.
   let under = $state(false);
@@ -397,7 +410,7 @@
              search, while it has the keyboard, slides over Preview and
              Publish to the end of the row, as Tim asked on 14 December
              2026, and gives them back when it lets the keyboard go. -->
-        <div class="find">
+        <div class="find" onfocusout={searchLetGo}>
           {#if t?.brief}
             <SearchField
               framed
@@ -409,7 +422,7 @@
           {:else}
             <span class="grow"></span>
           {/if}
-          <div class="acts">
+          <div class="acts" class:back ontransitionend={slid} ontransitioncancel={slid}>
             <button
               class:on={today.previewing}
               aria-pressed={today.previewing}
@@ -575,9 +588,11 @@
 
   /* The search and the buttons after it. While the search has the
      keyboard beside an open story, the buttons leave the row and lie over
-     its end, on the ground of the bar, and slide out to the right as they
-     fade: the search under them already reaches the end of the row, so
-     it shows more of itself as they go. Nothing is measured, and the
+     its end, on the ground of the bar, and slide out to the right: the
+     search under them already reaches the end of the row, so it shows
+     more of itself as they go. When it lets go they slide back in over
+     it, still out of the row, back, and only once they cover its end
+     again does it narrow, under them. Nothing is measured, and the
      slide is a share of the buttons' own width. A width that comes from
      the words in it cannot be eased in this webview, and a grid track of
      0fr folded the track but not the buttons' room in a row. Hidden, the
@@ -602,28 +617,28 @@
     background: var(--ink-0);
   }
 
-  .today.open .find:has(:global(.search:focus-within)) .acts {
+  .today.open .find:has(:global(.search:focus-within)) .acts,
+  .acts.back {
     position: absolute;
     top: 0;
     right: 0;
     bottom: 0;
+  }
+
+  .today.open .find:has(:global(.search:focus-within)) .acts {
     transform: translateX(100%);
-    opacity: 0;
     visibility: hidden;
     pointer-events: none;
   }
 
   @media (prefers-reduced-motion: no-preference) {
     .acts {
-      transition:
-        transform 180ms cubic-bezier(0.2, 0, 0, 1),
-        opacity 180ms cubic-bezier(0.2, 0, 0, 1);
+      transition: transform 180ms cubic-bezier(0.2, 0, 0, 1);
     }
 
     .today.open .find:has(:global(.search:focus-within)) .acts {
       transition:
         transform 180ms cubic-bezier(0.2, 0, 0, 1),
-        opacity 180ms cubic-bezier(0.2, 0, 0, 1),
         visibility 0s linear 180ms;
     }
   }

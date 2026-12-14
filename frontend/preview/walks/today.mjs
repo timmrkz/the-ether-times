@@ -644,6 +644,24 @@ try {
   expect(over.short === 0, `with the keyboard in it the search stands ${JSON.stringify(over)}`);
   await page.keyboard.press("Escape");
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Search the stories");
+  // The buttons slide back in over the search, and only then does it
+  // narrow, under them: never a strip of empty bar beside a narrow search.
+  const gap = await page.evaluate(
+    () =>
+      new Promise((done) => {
+        let worst = 0;
+        const tick = () => {
+          const acts = document.querySelector(".today .bar .acts");
+          const search = document.querySelector(".today .bar .search").getBoundingClientRect();
+          // The buttons' own ground starts a gap before Preview.
+          worst = Math.max(worst, Math.round(acts.getBoundingClientRect().left - search.right));
+          if (acts.classList.contains("back") || getComputedStyle(acts).position === "absolute") requestAnimationFrame(tick);
+          else done(worst);
+        };
+        tick();
+      }),
+  );
+  expect(gap <= 0, `on the way back the bar showed ${gap} px of nothing between the search and the buttons' ground`);
   const back = await reach();
   expect(back.short === narrow.short && back.acts === "visible", `the search let go and stands ${JSON.stringify(back)}`);
 
