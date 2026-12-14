@@ -33,7 +33,7 @@
 // docs/decisions/2026-12-13-the-model-in-find-sources.md.
 //
 // A run looks at the stories of the last month's briefs, those a brief
-// ran and those still in the brief or Undecided of one that did not go
+// ran and those still in the brief or Queued of one that did not go
 // out, by Today's groups, review.Group. How many of the stories the user
 // chose started at a source the app read itself is FindEnd.Yours. Sites
 // like the free sources the app reads are asked of the kinds that can

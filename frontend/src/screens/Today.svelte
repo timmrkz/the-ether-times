@@ -1,6 +1,6 @@
 <script lang="ts">
   // Today, where the daily work happens: the stories of the day, one list
-  // at a time under its tab, Brief, Undecided and Rejected, and the story
+  // at a time under its tab, Brief, Queued and Rejected, and the story
   // chosen beside them. Tim chose this layout, A on the mockup, on 11
   // December 2026: the tabs and the search in the bar with Preview and
   // Publish, only the list of the tab chosen shown, and while a search
@@ -39,7 +39,7 @@
   let search = $state<HTMLInputElement>();
 
   const t = $derived(today.now);
-  const empty = $derived(!!t && t.in_brief.length + t.undecided.length + t.left_out.length === 0);
+  const empty = $derived(!!t && t.in_brief.length + t.queued.length + t.left_out.length === 0);
   const held = $derived(counts(t, today.query));
   const tabs = $derived(
     TABS.map(([value, label]) => ({
@@ -56,9 +56,10 @@
   // stands in the list, read as the pointer moves.
   type Drag = { id: string; from: Group; x: number; y: number; dy: number; top: number; to: number; moved: boolean; row: HTMLElement; over: Group | null };
   let drag = $state<Drag | null>(null);
-  // Every list is sorted by a drag, Undecided and Rejected as the brief,
-  // Tim's ask, 13 December 2026.
-  const sorting = $derived(!!drag?.moved && !drag.over && !today.query);
+  // Brief and Queued are sorted by a drag, Tim's ask, 13 December 2026.
+  // Rejected is in score order, as he asked on 14 December 2026, so a
+  // story there is dragged only onto a tab.
+  const sorting = $derived(!!drag?.moved && !drag.over && !today.query && drag.from !== "left out");
   // The rows of the tab chosen that answer the search, in the order a
   // drag shows them while it lasts.
   const shown = $derived.by(() => {
@@ -67,11 +68,11 @@
   });
   const dragging = $derived(drag?.moved ? rowOf(t, drag.id) : undefined);
 
-  // New story, the last row of Brief and of Undecided, adds a story of
+  // New story, the last row of Brief and of Queued, adds a story of
   // Tim's own to the list shown, as he asked on 13 December 2026, "a
   // little plus or add thingy under every list". Not under Rejected, where nothing is added, not while a
   // search narrows the list, and not on a brief that is only read.
-  const canAdd = $derived(!!t?.brief && !today.readOnly && !today.query && (today.tab === "brief" || today.tab === "undecided"));
+  const canAdd = $derived(!!t?.brief && !today.readOnly && !today.query && (today.tab === "brief" || today.tab === "queued"));
 
   // New story shows while the hand has the pointer on it and goes when it
   // leaves, as Tim asked on 14 December 2026. Not :hover: while another
@@ -189,6 +190,11 @@
         // A takes the story into the brief, not done: Done is the space bar's.
         if (id) void today.act("takeIn", id);
         break;
+      case "queue":
+        // Q queues the story for the next brief, and on a queued story
+        // takes the queue back, as the pane's Queue does.
+        if (id) void today.act(rowOf(t, id)?.queued ? "reopen" : "queue", id);
+        break;
       case "search":
         // The slash puts the keyboard in the search, see findKey.
         if (!t?.brief) return;
@@ -256,8 +262,8 @@
   // A story dragged: in the brief the rows make room for it as the
   // pointer passes them, and it is placed where it is let go of. Over a
   // tab it goes to that list once let go of, as Tim asked, 11 December
-  // 2026: Brief takes it in, Undecided leaves it to be decided, Rejected
-  // rejects it. A press that does not move is a click.
+  // 2026: Brief takes it in, Queued queues it for the next brief,
+  // Rejected rejects it. A press that does not move is a click.
   let justDragged = false;
   function grab(e: PointerEvent, row: StoryRow) {
     if (e.button !== 0 || today.readOnly) return;
@@ -311,7 +317,7 @@
       if (act) void today.act(act, d.id);
       return;
     }
-    if (today.query) return;
+    if (today.query || d.from === "left out") return;
     const list = walked(t, d.from);
     const order = dragged(list, d.id, d.to);
     if (order.map((r) => r.id).join() === list.map((r) => r.id).join()) return;
@@ -421,7 +427,7 @@
         <Empty head="Nothing here says that" line="The tabs say how many stories under each of them do." />
       {:else}
         <Empty
-          head={today.tab === "brief" ? "No story in the brief yet" : today.tab === "undecided" ? "Nothing undecided" : "Nothing rejected"}
+          head={today.tab === "brief" ? "No story in the brief yet" : today.tab === "queued" ? "Nothing queued" : "Nothing rejected"}
           line={today.tab === "brief" ? "Drag a story onto Brief, or press Done on it." : "Drag a story onto this tab to move it here."}
         />
       {/if}

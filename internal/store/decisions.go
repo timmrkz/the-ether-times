@@ -38,14 +38,20 @@ const (
 	ActRedo      = "redo"
 	ActDismissed = "dismissed"
 	ActPaused    = "paused"
-	// ActUndecide puts a story in Undecided, ActReopen takes back what
-	// was decided of it, a Done or a Reject pressed again, ActMain
-	// chooses the item its headline links to, and ActTakeIn takes a
-	// story into the brief, not done, as a drop on Brief's tab and A do.
-	ActTakeIn   = "take_in"
+	// ActQueue puts a story in Queued, to wait there and come along
+	// into the next brief, where a build from before Queued wrote
+	// "undecide" for the Undecided it replaced. ActReopen takes back what
+	// was decided of it, a Done, a Reject or a Queue pressed again,
+	// ActMain chooses the item its headline links to, and ActTakeIn
+	// takes a story into the brief, not done, as a drop on Brief's tab
+	// and A do.
+	ActTakeIn = "take_in"
+	ActQueue  = "queue"
+	ActReopen = "reopen"
+	ActMain   = "main"
+	// ActUndecide is a story put in Undecided by a build from before
+	// Queued, which Undo still takes back.
 	ActUndecide = "undecide"
-	ActReopen   = "reopen"
-	ActMain     = "main"
 	// ActSearch is an act on a search of Find sources on Searches, its
 	// Before and After the search, and ActExcluded on a site the searches
 	// leave out, its Before and After the site, see searches.go.

@@ -357,16 +357,17 @@ export const api = {
   reject: (id: string) => call<Today>("Reject", id),
   // A story of Tim's own taken away, to no list, which Z brings back.
   remove: (id: string) => call<Today>("RemoveStory", id),
-  // A story put in Undecided by hand, as a drop on its tab does, and a
-  // Done or a Reject taken back, so the votes place it again.
-  undecide: (id: string) => call<Today>("Undecide", id),
+  // A story queued for the next brief, as Q, the Queue button and a drop
+  // on its tab do, and a Done, a Reject or a Queue taken back, so the
+  // votes place it again.
+  queue: (id: string) => call<Today>("Queue", id),
   reopen: (id: string) => call<Today>("Reopen", id),
   // The item a story's headline links to, in the pane and in the email.
   setMain: (id: string, item: string) => call<Today>("SetMain", id, item),
   move: (id: string, by: number) => call<Today>("Move", id, by),
   place: (id: string, before: string) => call<Today>("Place", id, before),
   note: (id: string, text: string) => call<void>("Note", id, text),
-  // A story of Tim's own, under Brief or Undecided, and its ID, and the
+  // A story of Tim's own, under Brief or Queued, and its ID, and the
   // pane of a story left, which takes back one of his own left empty,
   // see review.Add and review.Leave.
   addStory: (group: string) => call<string>("AddStory", group),
@@ -917,14 +918,14 @@ export function onShowUpdates(fn: () => void): () => void {
 }
 
 // The brief as Today shows it, see internal/review/view.go. The stories
-// are grouped by Go: in the brief in the order it runs them, undecided
-// with the close calls first, and left out by the judge's score.
+// are grouped by Go: in the brief in the order it runs them, queued in
+// the order Tim gave them, and rejected by score, the close calls first.
 export interface Today {
   // The brief's ID, empty while there is none, and the day it goes out.
   brief: string;
   date: string;
   in_brief: StoryRow[];
-  undecided: StoryRow[];
+  queued: StoryRow[];
   left_out: StoryRow[];
   // An act to undo, and one to do again.
   undo: boolean;
@@ -970,11 +971,13 @@ export interface StoryRow {
   // The section's name, empty before the story is judged.
   section: string;
   sources: number;
-  group: "brief" | "undecided" | "left out";
+  group: "brief" | "queued" | "left out";
   // Its place in the brief from 1, 0 out of it.
   number: number;
   accepted: boolean;
   rejected: boolean;
+  // Tim queued it for the next brief.
+  queued: boolean;
   // Its reading time in seconds, and whether it has a draft yet.
   seconds: number;
   drafted: boolean;

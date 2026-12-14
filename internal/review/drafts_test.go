@@ -431,7 +431,7 @@ func TestThePaneSaysWhichLinksOfTheNoteWereNotRead(t *testing.T) {
 	}
 }
 
-// Draft on a story in Undecided or Rejected takes it into the brief with
+// Draft on a story in Queued or Rejected takes it into the brief with
 // its drafts, not done, as Tim asked on 14 December 2026, and one Z
 // takes back the drafts and the move together. A story in the brief
 // stays where it stands.
@@ -451,8 +451,8 @@ func TestADraftTakesTheStoryIntoTheBrief(t *testing.T) {
 		story store.Story
 		was   string
 	}{
-		{"undecided by the votes", store.Story{ID: "s", Default: store.DefaultOpen, Votes: 4}, GroupUndecided},
-		{"put in Undecided by hand", store.Story{ID: "s", Default: store.DefaultPicked, Votes: 8, State: store.StateUndecided}, GroupUndecided},
+		{"a close call of the votes", store.Story{ID: "s", Default: store.DefaultOpen, Votes: 4}, GroupLeftOut},
+		{"queued by hand", store.Story{ID: "s", Default: store.DefaultPicked, Votes: 8, State: store.StateQueued}, GroupQueued},
 		{"rejected by hand", store.Story{ID: "s", Default: store.DefaultPicked, Votes: 8, State: store.StateReject}, GroupLeftOut},
 		{"left out by the votes", store.Story{ID: "s", Default: store.DefaultLeftOut}, GroupLeftOut},
 		{"in the brief", picked("s", "protocol"), GroupBrief},
@@ -463,7 +463,7 @@ func TestADraftTakesTheStoryIntoTheBrief(t *testing.T) {
 			where := func() (string, Row) {
 				t.Helper()
 				td := today(t, r, brief)
-				for g, rows := range map[string][]Row{GroupBrief: td.InBrief, GroupUndecided: td.Undecided, GroupLeftOut: td.LeftOut} {
+				for g, rows := range map[string][]Row{GroupBrief: td.InBrief, GroupQueued: td.Queued, GroupLeftOut: td.LeftOut} {
 					for _, row := range rows {
 						if row.ID == "s" {
 							return g, row
@@ -521,7 +521,7 @@ func TestADraftTakesTheStoryIntoTheBrief(t *testing.T) {
 }
 
 // An act on a story while the model drafts it stands: a story rejected,
-// or dragged to Undecided, after Draft was pressed is not taken into the
+// or queued, after Draft was pressed is not taken into the
 // brief when its drafts come, wherever it was when Draft was pressed.
 func TestADraftLeavesAnActMeanwhile(t *testing.T) {
 	t.Parallel()
@@ -529,9 +529,9 @@ func TestADraftLeavesAnActMeanwhile(t *testing.T) {
 		name, from, want string
 		meanwhile        func(r *Review, brief string) error
 	}{
-		{"rejected from Undecided", GroupUndecided, GroupLeftOut, func(r *Review, brief string) error { return r.Reject(brief, "s") }},
+		{"rejected from Queued", GroupQueued, GroupLeftOut, func(r *Review, brief string) error { return r.Reject(brief, "s") }},
 		{"rejected from the brief", GroupBrief, GroupLeftOut, func(r *Review, brief string) error { return r.Reject(brief, "s") }},
-		{"put in Undecided from Rejected", GroupLeftOut, GroupUndecided, func(r *Review, brief string) error { return r.Undecide(brief, "s") }},
+		{"queued from Rejected", GroupLeftOut, GroupQueued, func(r *Review, brief string) error { return r.Queue(brief, "s") }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()

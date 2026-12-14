@@ -522,7 +522,7 @@ var filledWhereBuilt = map[string]bool{
 	"main.SourcePlaces.unread":   true,
 	"notices.Notice.texts":       true,
 	"review.Today.in_brief":      true,
-	"review.Today.undecided":     true,
+	"review.Today.queued":        true,
 	"review.Today.left_out":      true,
 	"review.Story.items":         true,
 	"review.Story.cards":         true,

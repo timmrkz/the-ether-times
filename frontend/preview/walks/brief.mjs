@@ -129,7 +129,7 @@ try {
   await capTo(90);
   await meterSays(90);
   const asked = await page.evaluate((from) => window.__calls.slice(from).map((c) => c.name), beforeCap);
-  expect(!asked.some((n) => ["Accept", "TakeIn", "Reject", "Undecide", "Reopen", "Place", "UndoAct", "RedoAct"].includes(n)), `Today asked ${asked.join(", ")} to show the new cap`);
+  expect(!asked.some((n) => ["Accept", "TakeIn", "Reject", "Queue", "Reopen", "Place", "UndoAct", "RedoAct"].includes(n)), `Today asked ${asked.join(", ")} to show the new cap`);
 
   say("The email is a page of the pane, not a box in it: no edge round it, the pane's colour under it, its words starting where the subject's do, and its headlines in the app's face at the size of the rows'");
   const box = await page.evaluate(() => {
@@ -402,7 +402,7 @@ try {
       (n) =>
         window.__calls
           .slice(n)
-          .filter((c) => ["Accept", "Reject", "TakeIn", "Reopen", "Undecide", "UndoAct", "Note", "NoteDone", "PickDraft", "NextDraft", "Redraft"].includes(c.name))
+          .filter((c) => ["Accept", "Reject", "TakeIn", "Reopen", "Queue", "UndoAct", "Note", "NoteDone", "PickDraft", "NextDraft", "Redraft"].includes(c.name))
           .map((c) => c.name),
       n,
     );

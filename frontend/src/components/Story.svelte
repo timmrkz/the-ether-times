@@ -13,12 +13,13 @@
 
   // The story chosen on Today, in the pane beside the list, see the
   // spec's Story and the mockup's story pane. Its head is level with the
-  // bar over the list: Reject, Draft and Done on the left, in the order
-  // Tim gave on the mockup, 11 December 2026, and the cross on the right.
+  // bar over the list: Queue, Reject, Draft and Done on the left, in the
+  // order Tim gave on the mockups of 11 and 14 December 2026, and the
+  // cross on the right. Queue keeps the story for the next brief.
   // No line of what the model made of the story stands beside them, how
   // many editors picked it or that it is not about Ethereum: Tim found
   // those judgements of no use and mostly wrong, and had them taken out
-  // on 14 December 2026. Reject and Done stay pressed
+  // on 14 December 2026. Queue, Reject and Done stay pressed
   // for a story Tim decided, and pressed again leave it to the votes.
   // Under the head the sources: the main one, which the headline links
   // to, in the email too, picked from a list, and the others each a
@@ -119,6 +120,11 @@
 
 <div class="head">
   {#if row && !readOnly}
+    <button
+      class:on={row.queued}
+      aria-pressed={row.queued}
+      onclick={() => today.act(row.queued ? "reopen" : "queue", id)}>Queue</button
+    >
     {#if own}
       <!-- A story of Tim's own is removed, not rejected: it is no verdict
            on what the app found, as he asked on 13 December 2026. -->

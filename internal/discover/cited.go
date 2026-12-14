@@ -17,7 +17,7 @@ import (
 type keptStory struct {
 	brief string
 	// out is a story of a brief that went out, not one still on Today,
-	// and chosen one the user put in a brief, not one still Undecided.
+	// and chosen one the user put in a brief, not one still Queued.
 	out, chosen bool
 	story       *store.Story
 	items       map[string]store.Item
@@ -27,7 +27,7 @@ type keptStory struct {
 // kept is the stories of the briefs of the last Accepted the user kept,
 // the newest brief first: of a brief that went out the stories it ran,
 // in its order, and of one that did not, like Today's, every story in
-// the brief or in Undecided, the brief's first. A story rejected or left
+// the brief or in Queued, the brief's first. A story rejected or left
 // out is not one.
 func kept(briefs []store.Brief, now time.Time) []keptStory {
 	var out []keptStory
@@ -40,7 +40,7 @@ func kept(briefs []store.Brief, now time.Time) []keptStory {
 		order := slices.Clone(b.Order)
 		if !sent {
 			for _, st := range b.Stories {
-				if !slices.Contains(order, st.ID) && review.Group(st) == review.GroupUndecided {
+				if !slices.Contains(order, st.ID) && review.Group(st) == review.GroupQueued {
 					order = append(order, st.ID)
 				}
 			}

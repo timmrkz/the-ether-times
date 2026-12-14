@@ -76,8 +76,8 @@ func todayWith(t *testing.T) (*EtherTimes, chan Collecting, func() []review.Toda
 }
 
 // After a collection the stories are grouped, judged and simulated, and
-// Today shows the picked story in the brief and the other undecided or
-// left out, told to the window as it goes.
+// Today shows the picked story in the brief and the others in Rejected,
+// told to the window as it goes.
 func TestAfterACollectionTodayShowsTheStoriesDecided(t *testing.T) {
 	s, idle, told := todayWith(t)
 	var stages []string
@@ -371,7 +371,7 @@ func TestAnEarlierBriefIsShownAndTakesNoAct(t *testing.T) {
 		"Accept":    func() error { _, err := s.Accept(story); return err },
 		"TakeIn":    func() error { _, err := s.TakeIn(story); return err },
 		"Reject":    func() error { _, err := s.Reject(other); return err },
-		"Undecide":  func() error { _, err := s.Undecide(story); return err },
+		"Queue":     func() error { _, err := s.Queue(story); return err },
 		"Reopen":    func() error { _, err := s.Reopen(story); return err },
 		"SetMain":   func() error { _, err := s.SetMain(story, "an item"); return err },
 		"Move":      func() error { _, err := s.Move(story, 1); return err },

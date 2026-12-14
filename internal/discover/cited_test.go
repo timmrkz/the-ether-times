@@ -77,7 +77,7 @@ func TestAStoryStartedWhereMostOfItsPostsPoint(t *testing.T) {
 // knows it, with the story as why, weighed by how many posts point at
 // it. A source the app has in any state is not suggested again. One
 // link of one post is not sure enough to keep Exa from asking, and the
-// stories still Undecided are not counted, only those chosen.
+// stories still Queued are not counted, only those chosen.
 func TestTheStoriesThatStartedAtASourceReadAreCounted(t *testing.T) {
 	t.Parallel()
 	at := now.Add(-time.Hour)
@@ -92,8 +92,8 @@ func TestTheStoriesThatStartedAtASourceReadAreCounted(t *testing.T) {
 	post := func(id string, links ...string) store.Item {
 		return store.Item{ID: id, Source: 5, URL: "https://x.com/someone/status/" + id, At: at, Links: links}
 	}
-	undecided := story("Undecided", store.Item{ID: "u", Source: 1, URL: "https://ethresear.ch/t/u/1", At: at})
-	undecided.out = false
+	queued := story("Queued", store.Item{ID: "u", Source: 1, URL: "https://ethresear.ch/t/u/1", At: at})
+	queued.out = false
 	traced := k.trace([]keptStory{
 		story("Read itself", store.Item{ID: "own", Source: 1, URL: "https://ethresear.ch/t/x/1", At: at}),
 		story("Read on the blog", post("1", "https://blog.read.org/posts/x"), store.Item{ID: "b", Source: 2, URL: "https://blog.read.org/posts/x", At: at}),
@@ -105,7 +105,7 @@ func TestTheStoriesThatStartedAtASourceReadAreCounted(t *testing.T) {
 		story("One link of one post", post("11", "https://etherscan.io/tx/0x1")),
 		story("Retold", post("13", "https://www.coindesk.com/a"), post("14", "https://coindesk.com/b")),
 		story("Unknown", post("12")),
-		undecided,
+		queued,
 	}, have, sources.Retellers)
 	// A post's own address on X is not a link left out, and a story
 	// whose two posts link to a site left out counts once.
@@ -115,7 +115,7 @@ func TestTheStoriesThatStartedAtASourceReadAreCounted(t *testing.T) {
 	if traced.Stories != 7 || traced.Yours != 2 {
 		t.Errorf("traced %d, %d of them read first-hand, want 7 and 2", traced.Stories, traced.Yours)
 	}
-	if traced.ids["Unknown"] || traced.ids["One link of one post"] || !traced.ids["Elsewhere"] || !traced.ids["Undecided"] {
+	if traced.ids["Unknown"] || traced.ids["One link of one post"] || !traced.ids["Elsewhere"] || !traced.ids["Queued"] {
 		t.Errorf("stories sure %v, want all but Unknown and One link of one post", traced.ids)
 	}
 	var sites []string

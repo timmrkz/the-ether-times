@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"math"
 	"net/url"
 	"slices"
 	"strings"
@@ -17,31 +18,33 @@ import (
 
 // The groups of Today's list, in the order it shows them.
 const (
-	GroupBrief     = "brief"
-	GroupUndecided = "undecided"
-	GroupLeftOut   = "left out"
+	GroupBrief  = "brief"
+	GroupQueued = "queued"
+	// GroupLeftOut is Rejected: whatever is neither in the brief nor
+	// queued.
+	GroupLeftOut = "left out"
 	// GroupNone is no group: a story of Tim's own he took back, see
 	// store.StateRemoved.
 	GroupNone = ""
 )
 
 // Group is the group of Today's list a story is in: the brief, when Tim
-// accepted it or the votes picked it and he has not decided, left out,
-// when he rejected it, the votes left it out or it is not about
-// Ethereum, and undecided for the rest, the close calls and whatever
-// the votes have not counted yet.
+// accepted it or the votes picked it and he has not decided, queued,
+// when he queued it, and left out, Rejected, for the rest: what he
+// rejected, what the votes left out or left open, and whatever they
+// have not counted yet. The close calls were a list of their own,
+// Undecided, until Tim had Queued take its place on 14 December 2026:
+// now they head Rejected, see listed.
 func Group(s store.Story) string {
 	switch {
 	case s.State == store.StateRemoved:
 		return GroupNone
 	case stories.InBrief(s):
 		return GroupBrief
-	case s.State == store.StateUndecided:
-		return GroupUndecided
-	case s.State == store.StateReject, s.State == "" && s.Default == store.DefaultLeftOut, s.State == "" && s.Elsewhere:
-		return GroupLeftOut
+	case s.State == store.StateQueued:
+		return GroupQueued
 	}
-	return GroupUndecided
+	return GroupLeftOut
 }
 
 // InOrder is the stories of the brief in the order it runs them.
@@ -54,9 +57,9 @@ type Today struct {
 	Brief string `json:"brief"`
 	Date  string `json:"date"`
 	// The groups of the list, each in the order it shows them.
-	InBrief   []Row `json:"in_brief"`
-	Undecided []Row `json:"undecided"`
-	LeftOut   []Row `json:"left_out"`
+	InBrief []Row `json:"in_brief"`
+	Queued  []Row `json:"queued"`
+	LeftOut []Row `json:"left_out"`
 	// Undo and Redo say there is an act to take back and one to do again.
 	Undo bool `json:"undo"`
 	Redo bool `json:"redo"`
@@ -100,10 +103,11 @@ type Row struct {
 	Group   string `json:"group"`
 	// Number is its place in the brief, from 1, 0 out of it.
 	Number int `json:"number"`
-	// Accepted and Rejected say Tim decided it, against the default or
-	// with it.
+	// Accepted, Rejected and Queued say Tim decided it, against the
+	// default or with it.
 	Accepted bool `json:"accepted"`
 	Rejected bool `json:"rejected"`
+	Queued   bool `json:"queued"`
 	// Seconds is how long its wording takes to read, 0 before it is
 	// drafted, and Drafted says it has a wording.
 	Seconds int `json:"seconds"`
@@ -125,14 +129,14 @@ type Row struct {
 // Today says how Today shows brief, or an empty Today for "".
 func (r *Review) Today(brief string) (Today, error) {
 	if brief == "" {
-		return Today{InBrief: []Row{}, Undecided: []Row{}, LeftOut: []Row{}}, nil
+		return Today{InBrief: []Row{}, Queued: []Row{}, LeftOut: []Row{}}, nil
 	}
 	b, err := r.Store.Brief(brief)
 	if err != nil {
 		return Today{}, err
 	}
 	t := Today{Brief: brief, Date: b.Day().Format("2 January 2006"), Voted: b.Voted, Step: b.Step, Link: b.Link,
-		InBrief: []Row{}, Undecided: []Row{}, LeftOut: []Row{}}
+		InBrief: []Row{}, Queued: []Row{}, LeftOut: []Row{}}
 	if b.Out() {
 		t.Went, t.SentAt = brief, b.SendAt
 	}
@@ -160,46 +164,45 @@ func (r *Review) Today(brief string) (Today, error) {
 		t.Seconds += row.Seconds
 		t.InBrief = append(t.InBrief, row)
 	}
-	when, err := r.rejected(brief)
-	if err != nil {
-		return Today{}, err
+	for _, s := range listed(&b, GroupQueued) {
+		t.Queued = append(t.Queued, rowOf(&b, s, names))
 	}
-	for _, s := range listed(&b, GroupUndecided, when) {
-		t.Undecided = append(t.Undecided, rowOf(&b, s, names))
-	}
-	for _, s := range listed(&b, GroupLeftOut, when) {
+	for _, s := range listed(&b, GroupLeftOut) {
 		t.LeftOut = append(t.LeftOut, rowOf(&b, s, names))
 	}
 	return t, nil
 }
 
 // listed is the stories of the list g outside the brief, in the order
-// Today shows them. when is the place in the log of each story's last
-// reject.
+// Today shows them.
 //
-// Undecided: the close calls, the most votes first, then the judge's
-// score, and the newest story first on a tie. Rejected: what was
-// rejected by hand on top, the latest first, so a story rejected is seen
-// arriving there, then the rest by the judge's score, see the spec's The
-// vote. Then Tim's own order, where he dragged the list: a story it does
-// not hold yet stays first, where the list put it, so what arrives is
-// seen arriving, and the rest follow in the order he gave them.
-func listed(b *store.Brief, g string, when map[string]int64) []store.Story {
+// Queued: the most votes first, then the judge's score, then Tim's own
+// order, where he dragged the list: a story it does not hold yet stays
+// first, where the list put it, so what arrives is seen arriving, and
+// the rest follow in the order he gave them.
+//
+// Rejected: by score, from the best to the worst, as Tim asked on 14
+// December 2026: the most editors first, so the close calls head it,
+// then the better place they gave it, then the judge's score, and a
+// story not about Ethereum last. A story he rejects takes its place by
+// score too. It keeps no hand order, since its order is the score.
+func listed(b *store.Brief, g string) []store.Story {
 	var out []store.Story
 	for _, s := range b.Stories {
 		if Group(s) == g {
 			out = append(out, s)
 		}
 	}
-	if g == GroupUndecided {
+	if g == GroupLeftOut {
 		slices.SortStableFunc(out, func(a, b store.Story) int {
-			return cmp.Or(cmp.Compare(b.Votes, a.Votes), cmp.Compare(b.Score, a.Score))
+			return cmp.Or(cmp.Compare(boolInt(a.Elsewhere), boolInt(b.Elsewhere)), cmp.Compare(b.Votes, a.Votes),
+				cmp.Compare(rankOf(a), rankOf(b)), cmp.Compare(b.Score, a.Score))
 		})
-	} else {
-		slices.SortStableFunc(out, func(a, b store.Story) int {
-			return cmp.Or(cmp.Compare(when[b.ID], when[a.ID]), cmp.Compare(b.Score, a.Score))
-		})
+		return out
 	}
+	slices.SortStableFunc(out, func(a, b store.Story) int {
+		return cmp.Or(cmp.Compare(b.Votes, a.Votes), cmp.Compare(b.Score, a.Score))
+	})
 	hand := b.Hand[g]
 	if len(hand) == 0 {
 		return out
@@ -212,6 +215,22 @@ func listed(b *store.Brief, g string, when map[string]int64) []store.Story {
 	}
 	slices.SortStableFunc(out, func(a, b store.Story) int { return cmp.Compare(at(a), at(b)) })
 	return out
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// rankOf is the average place the editors gave a story they picked, 1
+// the first, and none for a story no editor picked.
+func rankOf(s store.Story) float64 {
+	if s.Votes == 0 {
+		return math.Inf(1)
+	}
+	return s.Rank
 }
 
 // listIDs is the IDs of ss, in order.
@@ -235,7 +254,7 @@ func rowOf(b *store.Brief, s store.Story, names map[int64]string) Row {
 		}
 	}
 	row := Row{ID: s.ID, Headline: s.Headline, Section: stories.SectionName(s.Section), Sources: len(from), Group: Group(s),
-		Accepted: s.State == store.StateAccept, Rejected: s.State == store.StateReject, Own: s.Own(), Data: data, ToDraft: stories.ToDraft(s)}
+		Accepted: s.State == store.StateAccept, Rejected: s.State == store.StateReject, Queued: s.State == store.StateQueued, Own: s.Own(), Data: data, ToDraft: stories.ToDraft(s)}
 	if d, ok := s.Wording(); ok {
 		row.Headline, row.Seconds, row.Drafted = d.Headline, thebrief.Seconds(d), true
 		find = append(find, d.Headline, d.Blurb)

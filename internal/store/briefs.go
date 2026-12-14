@@ -215,9 +215,16 @@ const (
 	DefaultLeftOut = "left out"
 	StateAccept    = "accept"
 	StateReject    = "reject"
-	// StateUndecided is a story put in Undecided by hand, by a drag onto
-	// its tab, whatever the votes say of it.
-	StateUndecided = "undecided"
+	// StateQueued is a story Tim queued, with Q, the Queue button or a
+	// drop on Queued's tab, whatever the votes say of it: it waits in
+	// Queued, and when the brief goes out the next brief starts with it,
+	// see OpenBrief. Tim asked for it on 14 December 2026, in place of
+	// Undecided, see
+	// docs/decisions/2026-12-14-a-queued-story-carries-into-the-next-brief.md.
+	StateQueued = "queued"
+	// stateUndecided is a story put in Undecided by hand, as a build
+	// before Queued wrote it, read as queued, see Brief.fill.
+	stateUndecided = "undecided"
 	// StateBrief is a story in the brief by hand and not done: Done
 	// pressed again on a story the votes would not keep in the brief.
 	// It stays where it was, as the user expects of a toggle, report of
@@ -269,10 +276,12 @@ type Brief struct {
 	Title string `json:"title,omitempty"`
 	// Order is the stories in the brief, in order, by ID.
 	Order []string `json:"order"`
-	// Hand is the order Tim dragged the stories of a list outside the
-	// brief into, by ID, for each list by its group, "undecided" and
-	// "left out". A story of the list that is not in it shows first,
-	// where its list would put it.
+	// Hand is the order Tim dragged the stories of Queued into, by ID,
+	// under the key "queued", "undecided" in a brief from before Queued.
+	// A story of the list that is not in it shows first, where its list
+	// would put it. Rejected is in score order and keeps none, though a
+	// brief from before Queued may have one under "left out", which
+	// nothing reads.
 	Hand        map[string][]string `json:"hand,omitempty"`
 	Items       []Item              `json:"items"`
 	Stories     []Story             `json:"stories"`
@@ -358,6 +367,18 @@ func (b *Brief) fill() {
 	}
 	if b.Simulations == nil {
 		b.Simulations = []Simulation{}
+	}
+	// What Undecided by hand was is queued now, and so is its order.
+	for i := range b.Stories {
+		if b.Stories[i].State == stateUndecided {
+			b.Stories[i].State = StateQueued
+		}
+	}
+	if old, ok := b.Hand[stateUndecided]; ok {
+		if _, has := b.Hand[StateQueued]; !has {
+			b.Hand[StateQueued] = old
+		}
+		delete(b.Hand, stateUndecided)
 	}
 }
 
@@ -653,6 +674,8 @@ const FirstWindow = 24 * time.Hour
 // OpenBrief is the brief a collection at now adds to: the newest that
 // has not started going out, or else a new one, whose window starts
 // where the last one's ended, or FirstWindow before now for the first.
+// A new brief starts with the stories queued in the one before, see
+// Queued.
 func (s *Store) OpenBrief(now time.Time) (Brief, error) {
 	s.briefs.Lock()
 	defer s.briefs.Unlock()
@@ -661,9 +684,10 @@ func (s *Store) OpenBrief(now time.Time) (Brief, error) {
 		return Brief{}, err
 	}
 	from := now.Add(-FirstWindow)
+	var last Brief
 	if len(ids) > 0 {
-		last, err := s.readBrief(ids[len(ids)-1])
-		if err != nil {
+		var err error
+		if last, err = s.readBrief(ids[len(ids)-1]); err != nil {
 			return Brief{}, err
 		}
 		if !last.Out() {
@@ -673,7 +697,65 @@ func (s *Store) OpenBrief(now time.Time) (Brief, error) {
 			from = last.Window.To
 		}
 	}
-	return s.newBrief(ids, now, from)
+	b, err := s.newBrief(ids, now, from)
+	if err != nil {
+		return Brief{}, err
+	}
+	if !Queued(&last, &b) {
+		return b, nil
+	}
+	if err := s.writeBrief(b); err != nil {
+		return Brief{}, err
+	}
+	return b, nil
+}
+
+// Queued starts next with the stories queued in last, whole: the items
+// they have, the note, the drafts, the draft picked and Tim's own
+// wording, each still queued, in Queued's order, and says whether there
+// were any. What the votes said of them in last is left behind, since
+// the votes of next count them again. The same news keeps one story ID
+// across briefs, so grouping joins the new items of a queued story's
+// news to it. Only the store writes it, as it starts next: nothing above
+// it knows a story came from the brief before, as Tim asked on 14
+// December 2026, see
+// docs/decisions/2026-12-14-a-queued-story-carries-into-the-next-brief.md.
+func Queued(last, next *Brief) bool {
+	var queued []Story
+	need := map[string]bool{}
+	for _, st := range last.Stories {
+		if st.State != StateQueued {
+			continue
+		}
+		st.Items = slices.Clone(st.Items)
+		st.Drafts = slices.Clone(st.Drafts)
+		st.Votes, st.Rank, st.Support, st.Default = 0, 0, nil, ""
+		queued = append(queued, st)
+		for _, id := range st.Items {
+			need[id] = true
+		}
+	}
+	if len(queued) == 0 {
+		return false
+	}
+	have := map[string]bool{}
+	for _, it := range next.Items {
+		have[it.ID] = true
+	}
+	for _, it := range last.Items {
+		if need[it.ID] && !have[it.ID] {
+			next.Items = append(next.Items, it)
+			have[it.ID] = true
+		}
+	}
+	next.Stories = append(next.Stories, queued...)
+	if hand := last.Hand[StateQueued]; len(hand) > 0 {
+		if next.Hand == nil {
+			next.Hand = map[string][]string{}
+		}
+		next.Hand[StateQueued] = slices.Clone(hand)
+	}
+	return true
 }
 
 // briefsSince hands fn the index of every brief of a day from the day

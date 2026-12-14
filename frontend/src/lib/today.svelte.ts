@@ -6,7 +6,7 @@ import { api, errorText, onPreview, onToday, type StoryView, type Today } from "
 import { after, groupOf, rowOf, sameRow, walked, type Group } from "./today";
 import { toasts } from "./toast.svelte";
 
-export type Act = "accept" | "takeIn" | "reject" | "remove" | "undecide" | "reopen" | "up" | "down";
+export type Act = "accept" | "takeIn" | "reject" | "remove" | "queue" | "reopen" | "up" | "down";
 
 class TodayState {
   now = $state<Today | null>(null);
@@ -206,8 +206,9 @@ class TodayState {
   }
 
   // act does an act on a story and shows Today as it is after it. A
-  // story that left its group goes at once, a rejected one to the top of
-  // Rejected, with no card left in its place: Z brings it back. The pane
+  // story that left its group goes at once, a rejected one to its place
+  // by score in Rejected, with no card left in its place: Z brings it
+  // back. The pane
   // goes on to the story that took its place, so the next is a key away.
   async act(what: Act, id: string) {
     const before = this.now;
@@ -227,7 +228,7 @@ class TodayState {
   // keyboard in its note as it opens.
   fresh = $state<string | null>(null);
 
-  // add adds a story of Tim's own to the list group, Brief or Undecided,
+  // add adds a story of Tim's own to the list group, Brief or Queued,
   // and opens it with the keyboard in its note, as New story under the
   // list and C do, which Tim asked for on 13 December 2026.
   async add(group: Group) {
@@ -257,7 +258,8 @@ class TodayState {
   }
 
   // place puts a story before another of its list, or last for "",
-  // where a drag let go of it, in the brief, Undecided or Rejected.
+  // where a drag let go of it, in the brief or Queued. Rejected is in
+  // score order and takes no drag within it.
   async place(id: string, before: string) {
     if (this.readOnly) return;
     try {

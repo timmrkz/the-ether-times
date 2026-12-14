@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -503,6 +504,98 @@ func TestTheOpenBriefIsTheOneNotSentYet(t *testing.T) {
 	}
 	if next.ID == first.ID || !next.Window.From.Equal(end) {
 		t.Errorf("after it went out: %s from %v, want a new brief from %v", next.ID, next.Window.From, end)
+	}
+}
+
+// A story Tim queued is in the next brief whole, still queued, with its
+// items, note, drafts and Queued's order, and the votes of the brief it
+// came from left behind. The rest of the brief that went out stays
+// there.
+func TestTheNextBriefStartsWithTheQueuedStories(t *testing.T) {
+	s, _, c := open(t)
+	first, err := s.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := c.now()
+	if err := s.UpdateBrief(first.ID, func(b *Brief) error {
+		b.Items = []Item{{ID: "a", Title: "Fork date set", At: at}, {ID: "b", Title: "Fork date set, the call", At: at}, {ID: "c", At: at}, {ID: "d", At: at}}
+		b.Stories = []Story{
+			{ID: "q1", Items: []string{"a", "b"}, Headline: "Fork date set", State: StateQueued, Note: "Wait for the client's advisory", Score: 4,
+				Drafts: []Draft{{Headline: "The fork has a date"}}, Picked: 1, Votes: 3, Default: DefaultOpen, Support: map[string]float64{"Builder": 0.5}},
+			{ID: "q2", Items: []string{"c"}, State: StateQueued},
+			{ID: "ran", Items: []string{"d"}, State: StateAccept},
+			{ID: "no", State: StateReject},
+		}
+		b.Order = []string{"ran"}
+		b.Hand = map[string][]string{StateQueued: {"q2", "q1"}}
+		b.Window.To = at
+		b.Link = "https://paragraph.com/@x/1"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	next, err := s.OpenBrief(c.now().Add(20 * time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next.ID == first.ID {
+		t.Fatal("no new brief")
+	}
+	read, err := s.Brief(next.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range []Brief{next, read} {
+		ids := []string{}
+		for _, st := range b.Stories {
+			ids = append(ids, st.ID)
+		}
+		items := []string{}
+		for _, it := range b.Items {
+			items = append(items, it.ID)
+		}
+		if !slices.Equal(ids, []string{"q1", "q2"}) || !slices.Equal(items, []string{"a", "b", "c"}) || len(b.Order) != 0 {
+			t.Fatalf("the next brief has stories %v, items %v, order %v: want the queued ones alone, with their items", ids, items, b.Order)
+		}
+		q := b.Stories[0]
+		if q.State != StateQueued || q.Note != "Wait for the client's advisory" || len(q.Drafts) != 1 || q.Picked != 1 || q.Score != 4 || q.Headline != "Fork date set" {
+			t.Errorf("the queued story came as %+v, want it whole and still queued", q)
+		}
+		if q.Votes != 0 || q.Default != "" || q.Support != nil {
+			t.Errorf("the votes of the brief before came along: %+v", q)
+		}
+		if !slices.Equal(b.Hand[StateQueued], []string{"q2", "q1"}) {
+			t.Errorf("Queued's order %v", b.Hand)
+		}
+	}
+	gone, _ := s.Brief(first.ID)
+	if len(gone.Stories) != 4 || gone.Stories[0].State != StateQueued {
+		t.Errorf("the brief that went out changed: %+v", gone.Stories)
+	}
+}
+
+// A story put in Undecided by hand, by a build from before Queued, is
+// queued, and so is its order.
+func TestUndecidedByHandIsQueued(t *testing.T) {
+	s, _, c := open(t)
+	b, err := s.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateBrief(b.ID, func(b *Brief) error {
+		b.Stories = []Story{{ID: "u", State: stateUndecided}, {ID: "r", State: StateReject}}
+		b.Hand = map[string][]string{stateUndecided: {"u"}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	read, err := s.Brief(b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if read.Stories[0].State != StateQueued || read.Stories[1].State != StateReject || !slices.Equal(read.Hand[StateQueued], []string{"u"}) || read.Hand[stateUndecided] != nil {
+		t.Errorf("read back %+v, hand %v", read.Stories, read.Hand)
 	}
 }
 

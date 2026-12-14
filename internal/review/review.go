@@ -286,12 +286,12 @@ func simulations(b *store.Brief) int {
 }
 
 // Accept marks the story done, in the brief, where its rank puts it. A
-// story pulled in from Left out is logged as a pull in, since the source
-// behind a missed story counts double.
+// story the votes left out or Tim rejected is logged as a pull in, since
+// the source behind a missed story counts double, see missed.
 func (r *Review) Accept(brief, id string) error {
 	act := store.ActAccept
 	return r.act(brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
-		if Group(*s) == GroupLeftOut {
+		if missed(*s) {
 			act = store.ActPullIn
 		}
 		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
@@ -304,8 +304,8 @@ func (r *Review) Accept(brief, id string) error {
 // TakeIn takes the story into the brief, not done, as a drop on Brief's
 // tab and A do. Done stays Tim's own mark that the work on a story is
 // done, so a story just taken in is not done until he says so. A story
-// in the brief already stays as it is, and one taken in from Rejected or
-// Left out is logged as a pull in, since the source behind a missed
+// in the brief already stays as it is, and one the votes left out or
+// Tim rejected is logged as a pull in, since the source behind a missed
 // story counts double.
 func (r *Review) TakeIn(brief, id string) error {
 	act := store.ActTakeIn
@@ -323,12 +323,20 @@ func (r *Review) TakeIn(brief, id string) error {
 
 // takeIn puts the story into the brief, not done, the one way A, a drop
 // on Brief's tab and a Draft on a story outside the brief take one in,
-// and says whether it came from Rejected or Left out, a pull in.
+// and says whether it was missed, a pull in.
 func takeIn(b *store.Brief, s *store.Story) (pulled bool) {
-	pulled = Group(*s) == GroupLeftOut
+	pulled = missed(*s)
 	s.State = store.StateBrief
 	stories.Order(b)
 	return pulled
+}
+
+// missed says the votes left the story out, or Tim rejected it: what a
+// pull in takes in. A close call, which the votes left open, is not
+// missed, though it heads Rejected since Queued took Undecided's place,
+// nor is a story Tim queued.
+func missed(s store.Story) bool {
+	return s.State == store.StateReject || s.State == "" && (s.Default == store.DefaultLeftOut || s.Elsewhere)
 }
 
 // GroupOf is the group of Today's list the story id of brief is in now,
@@ -347,14 +355,16 @@ func (r *Review) GroupOf(brief, id string) (string, error) {
 	return Group(*s), nil
 }
 
-// Undecide puts the story in Undecided, out of the brief, as a drag onto
-// Undecided's tab does, whatever the votes say of it.
-func (r *Review) Undecide(brief, id string) error {
-	return r.settle(brief, id, store.ActUndecide, store.StateUndecided)
+// Queue puts the story in Queued, out of the brief, as Q, the Queue
+// button and a drop on Queued's tab do, whatever the votes say of it.
+// It waits there, and the next brief starts with it once this one went
+// out, see store.Queued. Queue pressed again takes it back, Reopen.
+func (r *Review) Queue(brief, id string) error {
+	return r.settle(brief, id, store.ActQueue, store.StateQueued)
 }
 
-// Reopen takes back what was decided of the story, a Done or a Reject
-// pressed again: it goes where the votes put it. Done pressed again
+// Reopen takes back what was decided of the story, a Done, a Reject or
+// a Queue pressed again: it goes where the votes put it. Done pressed again
 // leaves the story in the brief, not done: the votes keep it there, or
 // else it stays there by hand. Done had sent it to Undecided or Rejected
 // when the user had taken it in from there, so the space bar seemed to
@@ -368,9 +378,9 @@ func (r *Review) Reopen(brief, id string) error {
 			s.State = store.StateBrief
 		}
 		if s.Own() && s.State == "" {
-			// No vote counts a story of Tim's own: Reject pressed again
-			// leaves it in Undecided, for him to decide.
-			s.State = store.StateUndecided
+			// No vote counts a story of Tim's own: Reject or Queue pressed
+			// again leaves it in Queued, where he keeps it.
+			s.State = store.StateQueued
 		}
 		stories.Order(b)
 		return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil
@@ -388,7 +398,7 @@ func (r *Review) settle(brief, id, act, state string) error {
 }
 
 // Add makes a story of Tim's own in the group of Today's list he added
-// it under, the brief, at its end, or Undecided, and gives its ID. It
+// it under, the brief, at its end, or Queued, and gives its ID. It
 // has no items and nothing but its note says what it is: Draft drafts
 // it from the note and the pages its links lead to, as Tim asked on 13
 // December 2026, see store.Story.Own. Undo takes it back, a story
@@ -397,10 +407,10 @@ func (r *Review) Add(brief, group string) (string, error) {
 	state := store.StateBrief
 	switch group {
 	case GroupBrief:
-	case GroupUndecided:
-		state = store.StateUndecided
+	case GroupQueued:
+		state = store.StateQueued
 	default:
-		return "", fmt.Errorf("a story of your own goes in the brief or in Undecided, not in %q", group)
+		return "", fmt.Errorf("a story of your own goes in the brief or in Queued, not in %q", group)
 	}
 	var key [6]byte
 	if _, err := rand.Read(key[:]); err != nil {
@@ -524,17 +534,13 @@ func (r *Review) Move(brief, id string, by int) error {
 
 // Place puts a story before the story before in its list, or at the
 // list's end for "", as a drag puts it: in the brief's order for a story
-// of the brief, and in the hand order of Undecided or Rejected for one
-// of those, Tim's ask, 13 December 2026.
+// of the brief, and in the hand order of Queued for one of Queued, Tim's
+// ask, 13 December 2026. Rejected is in score order and takes no place.
 func (r *Review) Place(brief, id, before string) error {
-	when, err := r.rejected(brief)
-	if err != nil {
-		return err
-	}
 	return r.act(brief, id, ptr(store.ActMove), func(b *store.Brief, s *store.Story) (mark, mark, error) {
 		from := place(b, id)
 		if from < 0 {
-			return placeInList(b, *s, before, when)
+			return placeInList(b, *s, before)
 		}
 		b.Order = slices.Delete(b.Order, from, from+1)
 		to := len(b.Order)
@@ -616,7 +622,7 @@ func noteLogged(done []store.Decision, id string) string {
 // isAct says the line is an act of the review, which Undo takes back.
 func isAct(act string) bool {
 	switch act {
-	case store.ActAccept, store.ActReject, store.ActPullIn, store.ActTakeIn, store.ActUndecide, store.ActReopen, store.ActMain,
+	case store.ActAccept, store.ActReject, store.ActPullIn, store.ActTakeIn, store.ActQueue, store.ActUndecide, store.ActReopen, store.ActMain,
 		store.ActMove, store.ActNote, store.ActVariant, store.ActHandEdit, store.ActRedraft, store.ActAddStory, store.ActRemoveStory:
 		return true
 	}
@@ -726,33 +732,18 @@ func (r *Review) Steps(brief string) (undo, redo bool, err error) {
 	return len(bk.done) > 0, len(bk.undone) > 0, nil
 }
 
-// rejected is when each story of brief was last left out by hand, by the
-// number of its line, for Rejected to list the latest first.
-func (r *Review) rejected(brief string) (map[string]int64, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	bk, err := r.bookOf(brief)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]int64{}
-	for _, d := range bk.done {
-		if d.Act == store.ActReject && d.Story != "" {
-			out[d.Story] = d.Seq
-		}
-	}
-	return out, nil
-}
-
 // placeInList puts the story s before the story before in the list
 // outside the brief it is in, or at its end for "", and keeps the list's
 // order as Tim's hand order.
-func placeInList(b *store.Brief, s store.Story, before string, when map[string]int64) (mark, mark, error) {
+func placeInList(b *store.Brief, s store.Story, before string) (mark, mark, error) {
 	g := Group(s)
-	if g == GroupBrief {
+	switch g {
+	case GroupBrief:
 		return mark{}, mark{}, errors.New("a story of the brief moves in the brief's order")
+	case GroupLeftOut:
+		return mark{}, mark{}, errors.New("a story in Rejected keeps its place by score")
 	}
-	list := listIDs(listed(b, g, when))
+	list := listIDs(listed(b, g))
 	list = slices.DeleteFunc(list, func(o string) bool { return o == s.ID })
 	to := len(list)
 	if before != "" {
@@ -780,8 +771,8 @@ func setHand(b *store.Brief, g string, order []string) {
 }
 
 // pruned takes the stories an act moved out of a list out of that
-// list's hand order, so one rejected again goes to the top of Rejected,
-// and has the act's marks carry the order as it was, so Z puts it back.
+// list's hand order, so one queued again shows first in Queued, and
+// has the act's marks carry the order as it was, so Z puts it back.
 // An act moves one story, so at most one list loses one.
 func pruned(b *store.Brief, was map[string][]string, before, after mark) (mark, mark) {
 	for g, order := range b.Hand {

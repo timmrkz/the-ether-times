@@ -65,7 +65,7 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 	if brief == "" {
 		return review.Today{}, errors.New("there is no brief yet")
 	}
-	// Where the story is as Draft is pressed: a story in Undecided or
+	// Where the story is as Draft is pressed: a story in Queued or
 	// Rejected goes into the brief with its drafts, unless an act moved
 	// it meanwhile, see review.Redrafted.
 	from, err := s.review.GroupOf(brief, id)

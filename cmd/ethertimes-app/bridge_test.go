@@ -263,8 +263,8 @@ func (walkItems) Read(_ context.Context, req sources.Request) (sources.Result, e
 // walkModel answers as the local model would: a rollup is layer 2 and
 // the rest protocol, every editor picks the first three, the researcher,
 // the developer and the DeFi user the close calls too, five of eight, and
-// none the validator count, so Today has stories in the brief, undecided
-// and left out.
+// none the validator count, so Today has stories in the brief, and close
+// calls at the top of Rejected over the stories left out.
 func walkModel(_ context.Context, a stories.Ask) (string, error) {
 	switch {
 	case strings.Contains(a.Schema, `"picks"`):
@@ -400,7 +400,7 @@ func TestWalks(t *testing.T) {
 			s := bridgeService(t)
 			if name == "today" {
 				// Today's brief aims for the three stories most editors
-				// pick, so its close calls stay undecided for the walk to
+				// pick, so its close calls head Rejected for the walk to
 				// decide by hand. The brief walk keeps the default, and the
 				// close calls fill its brief up.
 				if err := s.store.data.Update(func(d *istore.Data) error {
