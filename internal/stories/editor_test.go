@@ -58,7 +58,10 @@ type model struct {
 	// same whether two texts are the same news, no when nil.
 	joins func(user string) string
 	same  func(user string) bool
-	asked map[string]int
+	// backed answers the check of a round against its sources, every
+	// draft backed when nil.
+	backed func(a Ask) string
+	asked  map[string]int
 }
 
 var numbered = regexp.MustCompile(`(?m)^(\d+)\. (.*?) \[`)
@@ -85,6 +88,12 @@ func (m *model) ask(ctx context.Context, a Ask) (string, error) {
 			return m.joins(a.User), nil
 		}
 		return `{"groups": []}`, nil
+	case strings.Contains(a.Schema, `"unbacked"`):
+		m.asked["backed"]++
+		if m.backed != nil {
+			return m.backed(a), nil
+		}
+		return `{"unbacked": []}`, nil
 	case strings.Contains(a.Schema, `"drafts"`):
 		m.asked["draft"]++
 		if m.drafts != nil {

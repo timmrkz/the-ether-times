@@ -460,8 +460,10 @@ func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, 
 			// written in Undecided went unheard until he pressed Draft,
 			// report of 13 December 2026. The pages it links to are read
 			// only by his Draft.
-			drafts, err := e.round(ctx, set, set.variants, r, nil, func(angles []Angle) Ask {
+			drafts, err := e.checked(ctx, set, set.variants, r, nil, func(angles []Angle) Ask {
 				return DraftAsk(s, set.brief, set.style, in.blurbs, angles, set.words, in.today, in.items, in.names, s.Note, nil)
+			}, func(drafts []store.Draft) Ask {
+				return BackedAsk(s, drafts, in.items, in.names, s.Note, nil)
 			})
 			switch {
 			case errors.Is(err, ErrNoFit):
@@ -582,6 +584,7 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 		return 0, nil, Result{}, ErrNothingYet
 	}
 	pages, unread := readNote(ctx, e.Pages, asked)
+	note := asked
 	if strings.TrimSpace(asked) == "" {
 		asked = "other words"
 	}
@@ -598,8 +601,10 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 		want = max(want-1, 1)
 	}
 	var r Result
-	drafts, err := e.round(ctx, set, want, &r, s.Drafts, func(angles []Angle) Ask {
+	drafts, err := e.checked(ctx, set, want, &r, s.Drafts, func(angles []Angle) Ask {
 		return DraftAsk(*s, set.brief, set.style, in.blurbs, angles, set.words, in.today, in.items, in.names, asked, pages)
+	}, func(drafts []store.Draft) Ask {
+		return BackedAsk(*s, drafts, in.items, in.names, note, pages)
 	})
 	if err != nil {
 		return 0, unread, r, err
@@ -706,8 +711,15 @@ const echoNamed = 3
 // all does not fit, and the story is drafted at the next run or Draft.
 // r counts the asks, the blurbs left out for their words and the copies.
 func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, before []store.Draft, ask func(angles []Angle) Ask) ([]store.Draft, error) {
+	return e.roundFrom(ctx, set, want, r, before, nil, ask)
+}
+
+// roundFrom is round that starts from the drafts of start, written
+// already, and asks for the rest: the check of a round asks again this
+// way for the drafts it left out, see checked.
+func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Result, before, start []store.Draft, ask func(angles []Angle) Ask) ([]store.Draft, error) {
 	var (
-		drafts []store.Draft
+		drafts = slices.Clone(start)
 		near   []store.Draft
 		copies []store.Draft
 		off    []int
