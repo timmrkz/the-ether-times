@@ -3,7 +3,7 @@
 // state the Go side tells, see finding.go.
 // It runs only when pressed, as Tim asked on 12 December 2026.
 
-import type { SourceFinding } from "./api";
+import type { Comparison, SourceFinding } from "./api";
 import { clock } from "./collecting";
 import { stepOf, wholeRun } from "./rule";
 import { dollars } from "./sources";
@@ -42,7 +42,9 @@ function doing(f: SourceFinding): string {
 // sources in words, 1 source, 6 sources, none.
 const found = (n: number) => (n === 0 ? "None found" : `${n} found`);
 
-export function findView(f: SourceFinding | null, now: Date = new Date()): FindView {
+// compared is what the user added of each search of the comparison, on
+// Suggested, where its suggestions are, null elsewhere.
+export function findView(f: SourceFinding | null, now: Date = new Date(), compared: Comparison | null = null): FindView {
   if (f?.running && f.stopping) {
     return { button: "Stopping", press: "", busy: true, fraction: fraction(f), status: "Stopping", info: "" };
   }
@@ -60,10 +62,16 @@ export function findView(f: SourceFinding | null, now: Date = new Date()): FindV
   // A way in that failed is said too, with its reason behind the info
   // mark, and is asked again by the next run.
   const failed = last.failed?.length ? `, ${last.failed.join(" and ")} failed` : "";
-  const cost = (last.spent ? `, Exa ${dollars(last.spent)}` : last.unasked ? ", Exa not asked" : "") + failed;
+  // A run with no language model there searched as Find sources did
+  // before the model judged what Exa gives, and says so, see
+  // docs/decisions/2026-12-13-the-model-in-find-sources.md.
+  const unjudged = last.unjudged ? ", no model" : "";
+  const cost = (last.spent ? `, Exa ${dollars(last.spent)}` : last.unasked ? ", Exa not asked" : "") + unjudged + failed;
+  const fails = last.failed?.join(" and ") ?? "";
   const why =
     (last.unasked === "no key" ? "Exa was not asked: no Exa key is saved in Settings. " : last.unasked === "spent" ? "Exa was not asked: this month's Exa budget is spent. " : "") +
-    (failed ? `${last.failed!.join(" and ")} failed: ${last.why || "no reason given"}. The next run asks again. ` : "");
+    (unjudged ? "No language model was there, so each story was searched by its headline and the earliest page was taken unread. Settings fetches the model. " : "") +
+    (failed ? `${fails.charAt(0).toUpperCase()}${fails.slice(1)} failed: ${last.why || "no reason given"}. The next run asks again. ` : "");
   if (last.error) return { button: "Find sources", press: "find", busy: false, fraction: -1, status: `Failed ${when}`, info: `${last.error}.` };
   // How many searches the money bought is said with what was found, so
   // a run that cost something and found nothing says what it paid for,
@@ -83,6 +91,24 @@ export function findView(f: SourceFinding | null, now: Date = new Date()): FindV
       fraction: -1,
       status: `Nothing new to ask ${when}`,
       info: "Every story was asked where it started, and every site and team this month. Collect brings new stories to ask.",
+    };
+  }
+  // The run that asked stories both ways says what the user added of
+  // each search, as they add and remove, and the rest of the run behind
+  // its mark, see docs/decisions/2026-12-13-the-model-in-find-sources.md.
+  if (last.compared && compared) {
+    const { model, headline } = compared;
+    const stories = last.compared === 1 ? "1 story" : `${last.compared} stories`;
+    return {
+      button: "Find sources",
+      press: "find",
+      busy: false,
+      fraction: -1,
+      status: `Comparison ${when}: you added ${model.added} of ${model.found} by the model, ${headline.added} of ${headline.found} by the headline`,
+      info: (
+        `This run asked ${stories} twice. Once with the opening the model wrote, keeping the page it read as where the story started and only a site it read as first-hand. Once with the headline, keeping the earliest page unread, as before. ` +
+        `Suggested does not say which search found a source, so each is judged on its own. Add or remove each, and these counts follow. ${found(last.suggested)}${bought}${cost}. ${why}`
+      ).trim(),
     };
   }
   // How many stories started at a source the app read is not said, as

@@ -19,7 +19,9 @@ import (
 const OriginCost = SearchCost
 
 // originsRequest is what a search for where a story started sends: any
-// kind of page, no texts, from and to when it was published.
+// kind of page, from and to when it was published, with the first
+// PageText letters of each page's text, which the price includes, for
+// the local model to judge the page by.
 type originsRequest struct {
 	Query              string   `json:"query"`
 	Type               string   `json:"type"`
@@ -27,7 +29,19 @@ type originsRequest struct {
 	StartPublishedDate string   `json:"startPublishedDate"`
 	EndPublishedDate   string   `json:"endPublishedDate"`
 	ExcludeDomains     []string `json:"excludeDomains"`
+	Contents           contents `json:"contents"`
 }
+
+// contents asks for the first letters of each page's text.
+type contents struct {
+	Text struct {
+		MaxCharacters int `json:"maxCharacters"`
+	} `json:"text"`
+}
+
+// PageText is the most letters of a page's text a search for where a
+// story started asks for, what the model reads of it.
+const PageText = 1500
 
 // Origins searches Exa for the pages published about words between
 // from and to, outside the sites of leave, and gives them earliest first. It
@@ -50,6 +64,7 @@ func (r Reader) Origins(ctx context.Context, key string, budget sources.Budget, 
 		StartPublishedDate: from.UTC().Format("2006-01-02T15:04:05.000Z"),
 		EndPublishedDate:   to.UTC().Format("2006-01-02T15:04:05.000Z"),
 		ExcludeDomains:     leave,
+		Contents:           pageText(),
 	})
 	if err != nil {
 		return nil, err
@@ -89,6 +104,7 @@ func ParseOrigins(doc []byte, from, to time.Time, leave []string) ([]sources.Ori
 			URL           string `json:"url"`
 			Title         string `json:"title"`
 			PublishedDate string `json:"publishedDate"`
+			Text          string `json:"text"`
 		} `json:"results"`
 		CostDollars *struct {
 			Total float64 `json:"total"`
@@ -115,8 +131,15 @@ func ParseOrigins(doc []byte, from, to time.Time, leave []string) ([]sources.Ori
 		if err != nil || at.Before(from) || at.After(to) {
 			continue
 		}
-		out = append(out, sources.Origin{Link: link, Title: sources.Plain(r.Title, sources.MaxTitle), At: at.UTC()})
+		out = append(out, sources.Origin{Link: link, Title: sources.Plain(r.Title, sources.MaxTitle), At: at.UTC(), Text: sources.Plain(r.Text, PageText)})
 	}
 	slices.SortStableFunc(out, func(a, b sources.Origin) int { return a.At.Compare(b.At) })
 	return out, cost, nil
+}
+
+// pageText asks for PageText letters of each page.
+func pageText() contents {
+	var c contents
+	c.Text.MaxCharacters = PageText
+	return c
 }

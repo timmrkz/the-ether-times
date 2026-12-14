@@ -121,6 +121,9 @@ func main() {
 	// finding.go. The collection moves the sources on by their yield
 	// through the same finder.
 	finder := &discover.Finder{Store: st.data, Kinds: svc.kinds, Client: sources.PublicClient(20 * time.Second), Keys: st.keys, Budgets: budgets, BuiltIn: discover.BuiltIn}
+	// The run asks the language model the Editor asks, when there is
+	// one as it starts, see docs/decisions/2026-12-13-the-model-in-find-sources.md.
+	finder.Model = func() stories.Model { return svc.editor().Model }
 	svc.finding.finder = finder
 	svc.searches = finder.Searches
 	// The links of Tim's note are read for a redraft by the kind that

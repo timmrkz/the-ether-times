@@ -253,7 +253,7 @@
 
   <!-- How the run in the bar goes or how it ended, under its button, as
        on Searches, so the bar keeps its room for the field. -->
-  <p class="run-line">{#if suggesting}<Find line />{:else}<Collect line />{/if}</p>
+  <p class="run-line">{#if suggesting}<Find line compared={page?.compared} />{:else}<Collect line />{/if}</p>
   {#if page && page.sources.length === 0 && gone.length === 0}
     <Empty head="No sources yet" line="Paste a link, an @account, a /channel, or search: and words into the field above, and press Enter." />
   {:else if page}

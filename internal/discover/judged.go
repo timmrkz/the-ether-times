@@ -1,0 +1,94 @@
+package discover
+
+import (
+	"context"
+	"errors"
+
+	"ethertimes/internal/sources"
+	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
+)
+
+// What the local model does in a run of Find sources, see
+// docs/decisions/2026-12-13-the-model-in-find-sources.md. Each takes the
+// run's model by its address: when asking it fails, not an answer that
+// did not fit but the model itself, the run says so once and asks the
+// rest as it would with no model, so a model that went away never
+// fails the search it was only there to sharpen.
+
+// opening is what a's search asks Exa with: for a story, the opening
+// of the page that would have told it first, as the model writes it,
+// and otherwise, or with no model, a's words.
+func (f *Finder) opening(ctx context.Context, m *stories.Model, a asking, res *Result) string {
+	if *m == nil || a.opening == nil {
+		return a.words
+	}
+	o, err := stories.WriteOpening(ctx, *m, *a.opening)
+	if err != nil {
+		f.gone(m, err, res)
+		return a.words
+	}
+	return o.Lines
+}
+
+// started is the pages of got the model reads as where the news of
+// headline started, earliest first as got is, and who wrote the first.
+// It reads them earliest first and stops at the first origin, since a
+// story's search takes one page. A page whose answer does not fit is
+// passed over. With the model gone halfway, the pages not read are
+// taken as before, unread.
+func (f *Finder) started(ctx context.Context, m *stories.Model, headline string, got []sources.Origin, res *Result) ([]sources.Origin, string) {
+	for i, o := range got {
+		if *m == nil {
+			return got[i:], ""
+		}
+		j, err := stories.JudgePage(ctx, *m, headline, stories.Page{Link: o.Link, Title: o.Title, At: o.At, Text: o.Text})
+		if ctx.Err() != nil {
+			return nil, ""
+		}
+		if err != nil {
+			if f.gone(m, err, res) {
+				return got[i:], ""
+			}
+			continue
+		}
+		if j.Verdict == stories.Origin {
+			return []sources.Origin{o}, j.By
+		}
+	}
+	return nil, ""
+}
+
+// fits says whether the model reads src as a good source by its newest
+// titles: first-hand and about Ethereum. A source the run could not read
+// for want of a key gave no titles, and is taken as before, unjudged. A
+// site whose answer does not fit is left out, since the run cannot say
+// why it would be worth reading.
+func (f *Finder) fits(ctx context.Context, m *stories.Model, src store.Source, titles []string, res *Result) bool {
+	if len(titles) == 0 {
+		return true
+	}
+	fit, err := stories.JudgeSite(ctx, *m, f.Kinds.Page(src), titles)
+	if err != nil {
+		if f.gone(m, err, res) {
+			return true
+		}
+		return false
+	}
+	return fit.FirstHand && fit.Ethereum
+}
+
+// gone notes err from asking the model. An answer that did not fit is
+// that page's or site's alone, and a stop is the run's. Any other error
+// is the model's: the run says so once, and asks the rest with no
+// model. It says whether the model went.
+func (f *Finder) gone(m *stories.Model, err error, res *Result) bool {
+	// A run stopped by hand stops the question too: the model did not
+	// fail, and the run ends as stopped.
+	if errors.Is(err, stories.ErrNoFit) || errors.Is(err, context.Canceled) {
+		return false
+	}
+	res.fail(ByModel, err)
+	*m = nil
+	return true
+}

@@ -61,6 +61,15 @@ describe("Find sources", () => {
     const partly = findView(idle(end({ suggested: 0, failed: ["GitHub"], why: "GitHub did not answer" })), now);
     expect(partly.status).toBe("None found at 14:02, GitHub failed");
     expect(partly.info).toBe("GitHub failed: GitHub did not answer. The next run asks again.");
+    // With no language model there the run searched by headlines and
+    // says so, and a model that failed is named in words that start a
+    // sentence behind the mark.
+    const unread = findView(idle(end({ suggested: 1, spent: 12000, searched: 1, unjudged: true })), now);
+    expect(unread.status).toBe("1 found from 1 search at 14:02, Exa $0.01, no model");
+    expect(unread.info).toMatch(/^No language model was there, so each story was searched by its headline/);
+    const lost = findView(idle(end({ suggested: 0, failed: ["the language model"], why: "llama-server is not running" })), now);
+    expect(lost.status).toBe("None found at 14:02, the language model failed");
+    expect(lost.info).toBe("The language model failed: llama-server is not running. The next run asks again.");
     expect(findView(idle(end({ suggested: 1, at: new Date(2026, 11, 9, 9, 0).toISOString() })), now).status).toBe("1 found on 9 Dec");
     const failed = findView(idle(end({ error: "Exa answered 401" })), now);
     expect(failed).toMatchObject({ button: "Find sources", press: "find", status: expect.stringMatching(/^Failed at /) });
@@ -75,5 +84,20 @@ describe("Find sources", () => {
     expect(ended(running, idle(end({ suggested: 2 })))).toBe("");
     expect(ended(idle(end({ error: "Exa answered 401" })), idle(end({ error: "Exa answered 401" })))).toBe("");
     expect(ended(null, idle(end({ error: "x" })))).toBe("");
+  });
+
+  // The run that asked stories both ways, the comparison Tim asked for
+  // on 13 December 2026, says on Suggested what he added of each search
+  // as he adds and removes, and the run itself behind the mark. Where
+  // the counts are not at hand the line is the run's as ever.
+  test("says what was added of each search after the comparison", () => {
+    const last = idle(end({ suggested: 9, spent: 400000, searched: 40, compared: 20 }));
+    const compared = { model: { found: 7, added: 5, removed: 1 }, headline: { found: 9, added: 2, removed: 4 } };
+    const view = findView(last, now, compared);
+    expect(view.status).toBe("Comparison at 14:02: you added 5 of 7 by the model, 2 of 9 by the headline");
+    expect(view.info).toMatch(/^This run asked 20 stories twice\./);
+    expect(view.info).toMatch(/9 found from 40 searches, Exa \$0\.40\.$/);
+    expect(findView(last, now).status).toBe("9 found from 40 searches at 14:02, Exa $0.40");
+    expect(findView(idle(end({ suggested: 2 })), now, compared).status).toBe("2 found at 14:02");
   });
 });

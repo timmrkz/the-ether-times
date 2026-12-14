@@ -38,8 +38,11 @@ type SourceFindingEnd struct {
 }
 
 // finding runs one search for new sources at a time and says how it
-// goes. It runs beside a collection and the work on the stories: a draft
-// asked for on Today never waits for it, and never stops it.
+// goes. It runs beside a collection and the work on the stories, and
+// never stops them. With the language model there it asks the one
+// llama-server Today asks, which answers one question at a time, so a
+// draft asked for on Today waits for the question Find is asking, see
+// docs/decisions/2026-12-13-the-model-in-find-sources.md.
 type finding struct {
 	runner[SourceFinding]
 	// finder finds the sources, discover.Finder in the app.

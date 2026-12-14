@@ -39,15 +39,23 @@ type Search struct {
 	// Key names it: a story's id, "like " and the kind and address of the
 	// source it looks for sites like, or "yours " and an id.
 	Key string `json:"key"`
-	// Words are what Exa is asked, and From what the search was made
+	// Words are what the search is made of, and From what it was made
 	// from, the name of the source a wider search looks for sites like.
 	// A story's search keeps neither: they are the story's words, which
 	// its brief keeps, for as long as it keeps them, so Searches reads
-	// them there.
-	Words string    `json:"words,omitempty"`
-	Way   SearchWay `json:"way"`
-	From  string    `json:"from,omitempty"`
-	Added time.Time `json:"added"`
+	// them there. With the language model there, Exa is asked Opening in
+	// place of Words.
+	Words string `json:"words,omitempty"`
+	// Opening is what Exa was asked the last time, when the model wrote
+	// it from Words, the opening of the page that would have told the
+	// news first, empty when Exa was asked Words, see
+	// docs/decisions/2026-12-13-the-model-in-find-sources.md. Searches
+	// shows it as what was asked. It goes with the search, a month after
+	// it was last asked.
+	Opening string    `json:"opening,omitempty"`
+	Way     SearchWay `json:"way"`
+	From    string    `json:"from,omitempty"`
+	Added   time.Time `json:"added"`
 	// Pages is how many pages Exa gave it the last time it was asked,
 	// and Failed why that asking failed, empty when it did not.
 	Pages  int    `json:"pages,omitempty"`
@@ -90,7 +98,7 @@ func (d *Data) Search(key string) *Search {
 func (d *Data) Asked(s Search, now time.Time) {
 	s = s.kept()
 	if had := d.Search(s.Key); had != nil {
-		had.Words, had.From, had.Pages, had.Failed = s.Words, s.From, s.Pages, s.Failed
+		had.Words, had.From, had.Opening, had.Pages, had.Failed = s.Words, s.From, s.Opening, s.Pages, s.Failed
 		return
 	}
 	s.Added = now
@@ -292,4 +300,60 @@ func (d *Data) PutBackExcluded(site string, at int, defaults []string) error {
 	}
 	d.Excluded.Added = slices.Insert(d.Excluded.Added, min(at, len(d.Excluded.Added)), site)
 	return nil
+}
+
+// The searches of the one comparison of Find sources, Source.Compared:
+// a story asked with the opening the model wrote, the earliest page it
+// read as where the story started, and the site judged, and the same
+// story asked with its headline, the earliest page taken unread, as
+// before the model, see
+// docs/decisions/2026-12-13-the-model-in-find-sources.md.
+const (
+	CompareModel    = "model"
+	CompareHeadline = "headline"
+	CompareBoth     = "both"
+)
+
+// Compared is what one search of the comparison suggested: Found
+// sources, of which the user Added and Removed some, the rest waiting.
+type Compared struct {
+	Found   int `json:"found"`
+	Added   int `json:"added"`
+	Removed int `json:"removed"`
+}
+
+// Comparison is what each search of the comparison suggested, a source
+// both found counted in both, nil before it ran.
+type Comparison struct {
+	Model    Compared `json:"model"`
+	Headline Compared `json:"headline"`
+}
+
+// Comparison is how the comparison stands, nil before it ran.
+func (d *Data) Comparison() *Comparison {
+	if d.Compared.IsZero() {
+		return nil
+	}
+	c := &Comparison{}
+	for _, src := range d.Sources {
+		var ways []*Compared
+		switch src.Compared {
+		case CompareModel:
+			ways = []*Compared{&c.Model}
+		case CompareHeadline:
+			ways = []*Compared{&c.Headline}
+		case CompareBoth:
+			ways = []*Compared{&c.Model, &c.Headline}
+		}
+		for _, w := range ways {
+			w.Found++
+			switch {
+			case src.Taken():
+				w.Added++
+			case src.State == Removed:
+				w.Removed++
+			}
+		}
+	}
+	return c
 }

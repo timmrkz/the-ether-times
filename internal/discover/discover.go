@@ -26,6 +26,12 @@
 // suggested, its kind's Suggest is 0: it costs money to read, and mostly
 // retells what started elsewhere.
 //
+// With the local model, Finder.Model, a story's search asks Exa with the
+// opening of the page that would have told it first, the pages Exa
+// gives are read earliest first until one is where the story started,
+// and a site is read before it is suggested, see judged.go and
+// docs/decisions/2026-12-13-the-model-in-find-sources.md.
+//
 // A run looks at the stories of the last month's briefs, those a brief
 // ran and those still in the brief or Undecided of one that did not go
 // out, by Today's groups, review.Group. How many of the stories the user
@@ -68,6 +74,7 @@ import (
 	"ethertimes/internal/collect"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // Accepted is how far back the stories of briefs that went out point at
@@ -104,6 +111,22 @@ type Finder struct {
 	// BuiltIn is the searches the app comes with, BuiltIn in the app,
 	// none when nil, so a test asks only what it sets up.
 	BuiltIn []store.Search
+	// Model gives the local language model as a run starts, the one the
+	// Editor asks, nil when there is none. With it a story is searched
+	// with the opening of the page that would have told it first, every
+	// page Exa gives is judged, and a site is judged before it is
+	// suggested. Without it a run asks as it did before, with the
+	// story's headline, and takes the earliest page. See
+	// docs/decisions/2026-12-13-the-model-in-find-sources.md.
+	Model func() stories.Model
+}
+
+// model is the language model for a run, nil when there is none.
+func (f *Finder) model() stories.Model {
+	if f.Model == nil {
+		return nil
+	}
+	return f.Model()
 }
 
 // Progress is how far a run has come: the step it is at, Done of Total
@@ -126,6 +149,8 @@ const (
 	ByExa = "Exa"
 	// ByNote is a link in the user's note on a story they kept.
 	ByNote = "Note"
+	// ByModel is the local language model, named when asking it failed.
+	ByModel = "the language model"
 )
 
 // The steps of a run: StepExa asks Exa where the stories of the briefs
@@ -172,8 +197,10 @@ type Result struct {
 	// home.
 	End *store.FindEnd
 	// searches are the searches it asked Exa, with what each gave, which
-	// it keeps for Searches, see store.Data.Asked.
+	// it keeps for Searches, see store.Data.Asked, and compared how many
+	// stories it asked both ways, see compareAsk.
 	searches []store.Search
+	compared int
 }
 
 // fail notes that asking by the way in by failed with err, once for each
@@ -232,9 +259,11 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 	have, looked := in.have, in.looked
 	found := Candidates(f.Kinds, have, briefs, now)
 	probed := map[string]time.Time{}
-	traced, ask := f.plan(briefs, in, now)
+	m := f.model()
+	judged := m != nil
+	traced, ask := f.plan(briefs, in, now, judged && in.compared.IsZero())
 	res.Traced, res.Yours, res.Left = traced.Stories, traced.Yours, traced.Left
-	started := f.origins(ctx, ask, have, in.leave, probed, &res, told)
+	started := f.origins(ctx, &m, ask, have, in.leave, probed, &res, told)
 	found.Sources = append(found.Sources, traced.Sources...)
 	found.Sources = append(found.Sources, started.Sources...)
 	found.Sites = traced.merge(found.Sites)
@@ -288,7 +317,7 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 			}
 		}
 	}
-	keep, read := f.readFound(ctx, found.Sources, probed, told)
+	keep, read := f.readFound(ctx, &m, found.Sources, probed, &res, told)
 	res.Read = read
 	stopped := ctx.Err() != nil
 	err = f.Store.Update(func(d *store.Data) error {
@@ -309,6 +338,19 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 		for _, s := range res.searches {
 			d.Asked(s, now)
 		}
+		// The comparison counts only from a run that asked it whole: one
+		// stopped, cut by Exa or left by the model is asked again by the
+		// next run, and what it found is suggested as any run's.
+		whole := !stopped && res.Unasked == "" && !slices.Contains(res.Failed, ByModel)
+		if !whole {
+			res.compared = 0
+			for i := range keep {
+				keep[i].Compared = ""
+			}
+		}
+		if res.compared > 0 {
+			d.Compared = now
+		}
 		d.ForgetSearches(now.Add(-Accepted), func(s store.Search) bool { return gone(d.Sources, s.Key) })
 		var all []store.Source
 		for _, s := range d.Sources {
@@ -326,7 +368,7 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 			res.Suggested = append(res.Suggested, src)
 		}
 		d.Found = &store.FindEnd{At: now, Suggested: len(res.Suggested), Spent: res.Spent, Searched: res.Searched, Stopped: stopped, Unasked: res.Unasked, Failed: res.Failed, Took: laps.End(f.Store.Now()),
-			Traced: res.Traced, Yours: res.Yours, Left: res.Left,
+			Traced: res.Traced, Yours: res.Yours, Left: res.Left, Unjudged: res.Searched > 0 && !judged, Compared: res.compared,
 			Nothing: !stopped && res.Searched+res.Asked+res.Related+res.Read == 0 && res.Unasked == "" && len(res.Failed) == 0}
 		if len(res.Errors) > 0 {
 			d.Found.Why = res.Errors[0].Error()
@@ -347,6 +389,8 @@ type held struct {
 	sent     []time.Time
 	searches []store.Search
 	leave    []string
+	// compared is when the comparison ran, see compareAsk.
+	compared time.Time
 }
 
 // read is what the store holds for a run, see held, with the briefs
@@ -362,6 +406,7 @@ func (f *Finder) read(sent []time.Time) held {
 			in.searches = append(in.searches, *s)
 		}
 		in.leave = d.Excluded.Leave(sources.Retellers)
+		in.compared = d.Compared
 	})
 	return in
 }
@@ -372,8 +417,9 @@ func (f *Finder) read(sent []time.Time) held {
 // which is free, then by Exa for those whose links do not tell it, and
 // the room left of the run's MaxOrigins to the wider search for sites
 // like those read. A search paused on Searches is left out. It gives the
-// trace with the searches.
-func (f *Finder) plan(briefs []store.Brief, in held, now time.Time) (Traced, []asking) {
+// trace with the searches. The run of the comparison, compare, asks only
+// stories, MaxCompared of them, each both ways, see compareAsk.
+func (f *Finder) plan(briefs []store.Brief, in held, now time.Time, compare bool) (Traced, []asking) {
 	paused := map[string]bool{}
 	for _, s := range in.searches {
 		if s.Paused {
@@ -382,10 +428,13 @@ func (f *Finder) plan(briefs []store.Brief, in held, now time.Time) (Traced, []a
 	}
 	stories := kept(briefs, now)
 	traced := kinds{f.Kinds}.trace(stories, in.have, in.leave)
+	if compare {
+		return traced, compareAsk(toAsk(stories, in.looked, traced.ids, paused, MaxCompared))
+	}
 	ask := yoursAsk(in.searches, in.looked, in.sent, now, MaxOrigins)
 	ask = append(ask, builtAsk(f.BuiltIn, in.searches, in.looked, in.sent, now, MaxOrigins-len(ask))...)
 	ask = append(ask, toAsk(stories, in.looked, traced.ids, paused, MaxOrigins-len(ask))...)
-	ask = append(ask, f.likeAsk(in.have, in.looked, in.sent, paused, now, MaxOrigins-len(ask))...)
+	ask = append(ask, f.likeAsk(in.have, titlesOf(briefs), in.looked, in.sent, paused, now, MaxOrigins-len(ask))...)
 	return traced, ask
 }
 
@@ -397,7 +446,7 @@ const MaxRead = 2 * MaxNew
 // most pointed at first, and gives those worth suggesting, at most
 // MaxNew, each with its newest item, see newest. What it leaves unread
 // is taken out of probed, so the next run finds it again.
-func (f *Finder) readFound(ctx context.Context, found []Candidate, probed map[string]time.Time, told func(Progress)) ([]store.Source, int) {
+func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candidate, probed map[string]time.Time, res *Result, told func(Progress)) ([]store.Source, int) {
 	var all []store.Source
 	f.Store.Read(func(d *store.Data) {
 		for _, s := range d.Sources {
@@ -409,6 +458,10 @@ func (f *Finder) readFound(ctx context.Context, found []Candidate, probed map[st
 	for _, c := range ranked(found) {
 		key := keyOf(c.Source.Kind, c.Source.Address)
 		if known[key] {
+			// Found by both searches of the comparison, it says so.
+			if i := slices.IndexFunc(todo, func(t Candidate) bool { return keyOf(t.Source.Kind, t.Source.Address) == key }); i >= 0 {
+				todo[i].Source.Compared = bothWays(todo[i].Source.Compared, c.Source.Compared)
+			}
 			continue
 		}
 		known[key] = true
@@ -436,15 +489,28 @@ func (f *Finder) readFound(ctx context.Context, found []Candidate, probed map[st
 		if told != nil {
 			told(Progress{Step: StepRead, Done: i, Total: total})
 		}
-		newest, worth := f.newest(ctx, c.Source)
+		newest, titles, worth := f.newest(ctx, c.Source)
 		if ctx.Err() != nil {
 			break
+		}
+		src := c.Source
+		if worth && *m != nil && src.Compared != store.CompareHeadline {
+			// The model reads what the site published before it is
+			// suggested, and a site that is not first-hand or not about
+			// Ethereum is left out, see FitAsk. The headline's search of
+			// the comparison suggests as before the model, unread.
+			worth = f.fits(ctx, m, src, titles, res)
+			if ctx.Err() != nil {
+				break
+			}
+			if !worth && src.Compared == store.CompareBoth {
+				src.Compared, worth = store.CompareHeadline, true
+			}
 		}
 		reached = i + 1
 		if !worth {
 			continue
 		}
-		src := c.Source
 		if src.By == "" {
 			src.By = ByBriefs
 		}
@@ -510,7 +576,7 @@ func (f *Finder) ask(ctx context.Context, site Site) (*store.Source, []store.Sou
 			failed = err
 		}
 		if address != "" {
-			return &store.Source{Kind: kind, Address: address, Why: site.why(), By: site.By, Search: site.search}, asked, nil
+			return &store.Source{Kind: kind, Address: address, Why: site.why(), By: site.By, Search: site.search, Compared: site.compared}, asked, nil
 		}
 	}
 	return nil, asked, failed
@@ -548,8 +614,9 @@ type Site struct {
 	at    time.Time
 	noted []string
 	// search is the key of the search that found it, see
-	// store.Source.Search.
-	search string
+	// store.Source.Search, and compared which search of the comparison
+	// did, see store.Source.Compared.
+	search, compared string
 }
 
 func (s Site) why() string {
