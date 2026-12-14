@@ -3,7 +3,7 @@
 // page in them, so each is tested on its own. Today.svelte draws it.
 
 import { actOf, NONE_CHOSEN, type Act } from "./shortcuts";
-import type { StoryItem, StoryRow, Today } from "./api";
+import type { Collecting, StoryItem, StoryRow, Today } from "./api";
 import { matches } from "./match";
 
 export type Group = StoryRow["group"];
@@ -149,13 +149,41 @@ export function dropBefore(order: StoryRow[], id: string): string {
   return order[at + 1]?.id ?? "";
 }
 
-// Whether the language model drafts a story now: one Tim asked to draft,
-// or one in the brief with no drafts yet while the work after a
-// collection runs, which drafts it. Its row's mark says so while it
-// lasts, so Tim can move on and see where work goes on, as he asked, 11
-// December 2026.
-export function drafting(r: StoryRow, asked: string[], running: boolean): boolean {
-  return asked.includes(r.id) || (running && r.group === "brief" && !r.drafted);
+// What the language model does with a story now, in the word its row's
+// mark says it with, or "" for nothing: drafting one Tim asked to draft,
+// or whatever the work after a collection does with the stories it
+// names, judging, simulating or drafting them. The mark runs while it
+// lasts, so Tim can move on and see where work goes on, as he asked on
+// 11 and 14 December 2026. busy is the stories the work names, see
+// Collecting's working in api.ts.
+export type Work = "" | "Judging" | "Simulating" | "Drafting";
+
+const doing: Record<Collecting["stage"], Work> = { "": "", group: "", judge: "Judging", simulate: "Simulating", draft: "Drafting" };
+
+export function workOn(r: StoryRow, asked: string[], c: Collecting | null, busy: ReadonlySet<string>): Work {
+  if (asked.includes(r.id)) return "Drafting";
+  return c?.running && busy.has(r.id) ? doing[c.stage] : "";
+}
+
+// The stories the work after a collection names now, see workOn.
+export function busyIn(c: Collecting | null): Set<string> {
+  return new Set(c?.running ? (c.working ?? []) : []);
+}
+
+// What each tab shows of the work on its stories: the rule along its
+// foot while the language model works on a story in it, filled as far as
+// the whole run came, as Collect's is, or waiting while only a draft Tim
+// asked for runs there, which says no share. -1 is waiting, as Rule
+// takes it, and off is a tab with nothing worked on.
+export function tabWork(t: Today | null, asked: string[], c: Collecting | null, busy: ReadonlySet<string>, fraction: number): Record<Group, { on: boolean; fraction: number }> {
+  const out = {} as Record<Group, { on: boolean; fraction: number }>;
+  for (const [g] of TABS) {
+    const rows = rowsIn(t, g);
+    const run = !!c?.running && rows.some((r) => busy.has(r.id) && doing[c.stage] !== "");
+    const own = rows.some((r) => asked.includes(r.id));
+    out[g] = { on: run || own, fraction: run ? fraction : -1 };
+  }
+  return out;
 }
 
 // What a drop on a tab does to a story from another: Brief takes it in,

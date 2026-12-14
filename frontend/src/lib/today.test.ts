@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-import type { StoryRow, Today } from "./api";
-import { after, counts, dragged, drafting, dropAct, dropBefore, found, groupOf, sameRow, snapShare, sourceNames, stepTo, todayKey, walked } from "./today";
+import type { Collecting, StoryRow, Today } from "./api";
+import { after, busyIn, counts, dragged, dropAct, dropBefore, found, groupOf, sameRow, snapShare, sourceNames, stepTo, tabWork, todayKey, walked, workOn } from "./today";
 
 const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryRow => ({
   id,
@@ -109,18 +109,52 @@ describe("Today", () => {
     expect(counts(t, "")).toEqual({ brief: 1, queued: 1, "left out": 2 });
   });
 
-  // A row says the model drafts its story: one Tim asked to draft,
-  // anywhere, and one in the brief with no drafts while the work after a
-  // collection runs, never one already drafted or out of the brief then.
-  test("a row says while its story is drafted", () => {
+  // A row says what the model does with its story: drafting one Tim
+  // asked to draft, anywhere, and judging, simulating or drafting each
+  // story the work after a collection names, only while that runs, and
+  // never one it does not name, like a story in the brief already judged.
+  test("a row says while the model works on its story", () => {
     const brief = row("b", "brief");
-    const done = { ...row("d", "brief"), drafted: true };
     const close = row("c", "queued");
-    expect(drafting(close, ["c"], false)).toBe(true);
-    expect(drafting(brief, [], true)).toBe(true);
-    expect(drafting(brief, [], false)).toBe(false);
-    expect(drafting(done, [], true)).toBe(false);
-    expect(drafting(close, [], true)).toBe(false);
+    const run = (stage: Collecting["stage"], working: string[] | null): Collecting => ({
+      running: true,
+      stopping: false,
+      done: 3,
+      total: 3,
+      found: 2,
+      stage,
+      stage_done: 0,
+      stage_total: 2,
+      working,
+      last: null,
+    });
+    const judging = run("judge", ["c"]);
+    expect(workOn(close, ["c"], null, busyIn(null))).toBe("Drafting");
+    expect(workOn(close, [], judging, busyIn(judging))).toBe("Judging");
+    expect(workOn(brief, [], judging, busyIn(judging))).toBe("");
+    const simulating = run("simulate", ["b", "c"]);
+    expect(workOn(brief, [], simulating, busyIn(simulating))).toBe("Simulating");
+    const drafting = run("draft", ["b"]);
+    expect(workOn(brief, [], drafting, busyIn(drafting))).toBe("Drafting");
+    // Reading the sources and grouping name no story, and Go may say so
+    // with null. A run that ended names none, whatever it said last.
+    expect(busyIn(run("", null)).size).toBe(0);
+    expect(busyIn({ ...drafting, running: false }).size).toBe(0);
+  });
+
+  // A tab wears the rule while the model works on a story in it, as far
+  // as the whole run came, and waits while only a draft Tim asked for runs
+  // there. A tab with nothing worked on shows none.
+  test("a tab shows the work on its stories", () => {
+    const t = today(["a", "b"], ["q"], ["r", "s"]);
+    const c: Collecting = { running: true, stopping: false, done: 3, total: 3, found: 2, stage: "judge", stage_done: 1, stage_total: 3, working: ["r", "s"], last: null };
+    expect(tabWork(t, ["q"], c, busyIn(c), 0.4)).toEqual({
+      brief: { on: false, fraction: -1 },
+      queued: { on: true, fraction: -1 },
+      "left out": { on: true, fraction: 0.4 },
+    });
+    const ended = { ...c, running: false };
+    expect(tabWork(t, [], ended, busyIn(ended), 1)["left out"].on).toBe(false);
   });
 
   // A story dropped on a tab goes to that list: Brief takes it in, not

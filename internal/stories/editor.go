@@ -30,11 +30,29 @@ const (
 )
 
 // Progress is how far the work after a collection has come: the stage,
-// and Done of Total in it, 0 of 0 for grouping, which is quick.
+// and Done of Total in it, 0 of 0 for grouping, which is quick. Stories
+// are the IDs of the stories the stage still works on: those still to be
+// judged or drafted, and every story the simulations read, so Today runs
+// the mark of each until its turn is over, as Tim asked on 14 December
+// 2026. Grouping names none, since the stories come out of it.
 type Progress struct {
-	Stage string `json:"stage"`
-	Done  int    `json:"done"`
-	Total int    `json:"total"`
+	Stage   string   `json:"stage"`
+	Done    int      `json:"done"`
+	Total   int      `json:"total"`
+	Stories []string `json:"stories,omitempty"`
+}
+
+// ids is the IDs of ss, in a slice of their own, since the progress is
+// read on another goroutine.
+func ids(ss []store.Story) []string {
+	if len(ss) == 0 {
+		return nil
+	}
+	out := make([]string, len(ss))
+	for i, s := range ss {
+		out[i] = s.ID
+	}
+	return out
 }
 
 // Result is what the work did.
@@ -313,7 +331,7 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 	}
 	names := e.sourceNames()
 	today := e.Store.Now()
-	tell(Progress{Stage: StageJudge, Total: len(todo)})
+	tell(Progress{Stage: StageJudge, Total: len(todo), Stories: ids(todo)})
 	for i, s := range todo {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -346,7 +364,7 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 			}
 			r.Judged++
 		}
-		tell(Progress{Stage: StageJudge, Done: i + 1, Total: len(todo)})
+		tell(Progress{Stage: StageJudge, Done: i + 1, Total: len(todo), Stories: ids(todo[i+1:])})
 	}
 	return nil
 }
@@ -399,7 +417,8 @@ func (e *Editor) simulate(ctx context.Context, id string, set settings, r *Resul
 			items[it.ID] = it
 		}
 		today := e.Store.Now()
-		tell(Progress{Stage: StageSimulate, Done: have, Total: set.sims})
+		reads := ids(pool)
+		tell(Progress{Stage: StageSimulate, Done: have, Total: set.sims, Stories: reads})
 		for k := have; k < set.sims; k++ {
 			if err := ctx.Err(); err != nil {
 				return err
@@ -437,7 +456,13 @@ func (e *Editor) simulate(ctx context.Context, id string, set settings, r *Resul
 				}
 				r.Simulated++
 			}
-			tell(Progress{Stage: StageSimulate, Done: k + 1, Total: set.sims})
+			// Every simulation reads the whole pool, so its stories are
+			// worked on until the last is made.
+			p := Progress{Stage: StageSimulate, Done: k + 1, Total: set.sims}
+			if k+1 < set.sims {
+				p.Stories = reads
+			}
+			tell(p)
 		}
 	}
 	return e.Store.UpdateOpen(id, func(b *store.Brief) error {

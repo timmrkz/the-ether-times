@@ -1,7 +1,7 @@
 import { advance, strokes, type Strokes } from "./strokes";
 
 // The strokes that run round the mark of a story on Today while the
-// language model drafts it, see Mark.svelte. They are the strokes of the
+// language model works on it, see Mark.svelte. They are the strokes of the
 // rule, lib/strokes.ts, three of them on a loop as long as the ring, as
 // Tim picked them on the canvas of the story rows, 12 December 2026.
 //
@@ -89,7 +89,7 @@ export function dashes(r: Ring): ({ from: number; length: number } | null)[] {
 export type Phase = "rest" | "waiting" | "leaving" | "finishing";
 
 // What the mark knows when it asks where to go next: whether the model
-// drafts the story now, whether Reduce Motion is on, whether every stroke
+// works on the story now, whether Reduce Motion is on, whether every stroke
 // has left, and whether the bounce has ended.
 export interface Now {
   busy: boolean;

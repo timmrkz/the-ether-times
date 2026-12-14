@@ -1,4 +1,6 @@
 <script lang="ts" generics="T extends string">
+  import Rule from "./Rule.svelte";
+
   // A choice of the list a page shows, each tab with how many it holds,
   // the chosen one raised from the well around them, the way a segmented
   // control on the Mac shows it. Sources and Today both have one, so it is
@@ -7,6 +9,10 @@
   // over names a tab something dragged is over, so it shows it would take
   // it, see Today. Every tab says its value as data-tab, so a drag finds
   // the tab under the pointer.
+  //
+  // A tab whose stories the language model works on wears the rule along
+  // its foot, on, filled to fraction, as Tim asked on 14 December 2026,
+  // so the work shows on Today too, see tabWork in lib/today.ts.
   let {
     tabs,
     value,
@@ -14,7 +20,7 @@
     label = "Show",
     over = null,
   }: {
-    tabs: { value: T; label: string; count: number }[];
+    tabs: { value: T; label: string; count: number; on?: boolean; fraction?: number }[];
     value: T;
     onpick: (value: T) => void;
     label?: string;
@@ -29,7 +35,8 @@
       class:over={over === t.value}
       aria-pressed={value === t.value}
       data-tab={t.value}
-      onclick={() => onpick(t.value)}>{t.label} <span class="count num">{t.count}</span></button
+      onclick={() => onpick(t.value)}
+      >{t.label} <span class="count num">{t.count}</span><Rule on={!!t.on} fraction={t.fraction ?? -1} /></button
     >
   {/each}
 </div>
@@ -78,6 +85,12 @@
     box-shadow:
       0 0 0 var(--line-w) var(--muted),
       0 0 0 3px var(--accent-wash);
+  }
+
+  /* A tab has no edge, so the rule lies along its own foot, clipped to
+     its corners. */
+  .switch button > :global(.rule-frame) {
+    inset: 0;
   }
 
   .count {

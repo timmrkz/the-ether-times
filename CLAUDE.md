@@ -581,12 +581,14 @@ messages, pull request text, code comments and chat replies.
   asked for. One is the dot in the sidebar on a page with work running
   out of sight, Updates, Settings or Sources, `.dot.busy` in `app.css`,
   whose ring widens and fades. The other is the mark of a story on
-  Today, `Mark.svelte`: while the language model drafts the story, the
-  rule's own strokes run round its ring, `lib/ring.ts` on
-  `lib/strokes.ts`, forward only, so drafts asked for on several
-  stories show where they still run. When the drafts are in, the
+  Today, `Mark.svelte`: while the language model judges, simulates or
+  drafts the story, the rule's own strokes run round its ring,
+  `lib/ring.ts` on `lib/strokes.ts`, forward only, so the work on
+  several stories shows where it still runs. When its turn is over, the
   strokes run off at the top, the ring fills once, and the mark gives
-  one small bounce as it fades back to rest.
+  one small bounce as it fades back to rest. A tab of Today holding a
+  story worked on wears the rule along its foot, filled as far as the
+  run came.
   Work that is paused keeps what is done and
   stops moving, it does not disappear. **An animation used in two places is one component, used, never
   copied**: a copy made to look alike drifts the day either is changed,

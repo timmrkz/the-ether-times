@@ -396,13 +396,26 @@ try {
   await countIs("brief", 3);
   await countIs("left out", 3);
 
-  say("A pulls a rejected story in, not done, which Z takes back");
+  say("A pulls a rejected story in, not done, Brief's tab wears the rule while the story is drafted, and Z takes it back");
   await tab("left out");
   await page.locator(".today .row", { hasText: "Validator" }).click();
   await openIs("Validator count passes a new high");
+  // The rule on Brief's tab, seen as it comes, since the stand-in drafts
+  // in a moment.
+  await page.evaluate(() => {
+    const brief = document.querySelector('.today .tabs [data-tab="brief"]');
+    window.__tabRule = !!brief.querySelector(".rule-frame");
+    window.__tabbing = new MutationObserver(() => {
+      if (brief.querySelector(".rule-frame")) window.__tabRule = true;
+    });
+    window.__tabbing.observe(brief, { subtree: true, childList: true });
+  });
+  expect(!(await page.evaluate(() => window.__tabRule)), "Brief's tab wore the rule with nothing drafted");
   await press("a");
   await countIs("brief", 4);
   await countIs("left out", 2);
+  await until(() => window.__tabRule);
+  await page.evaluate(() => window.__tabbing.disconnect());
   await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "false");
   await press("z");
   await countIs("left out", 3);

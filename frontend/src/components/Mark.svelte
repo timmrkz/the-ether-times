@@ -18,15 +18,15 @@
   //   not done   a disc tinted the green of what is settled, with no
   //              edge, Tim's pick, 13 December 2026
   //   done       the disc in the full green grows in, and its tick draws
-  //   drafting   the strokes of the rule run round the ring while the
-  //              language model drafts the story, see lib/ring.ts, and
-  //              when it has done they run off at the top, the ring fills
-  //              once and gives a little bounce as it fades, and the mark
-  //              is back at rest
+  //   working    the strokes of the rule run round the ring while the
+  //              language model judges, simulates or drafts the story,
+  //              see lib/ring.ts, and when its turn is over they run off
+  //              at the top, the ring fills once and gives a little
+  //              bounce as it fades, and the mark is back at rest
   //
   // The strokes move on the one frame loop, see lib/frames.ts, and only
   // while there are strokes to move, so a list at rest runs nothing. Under
-  // Reduce Motion no stroke runs and nothing grows or bounces: a drafting
+  // Reduce Motion no stroke runs and nothing grows or bounces: a working
   // mark has its edge in the full green, and Done stands at once.
   //
   // The disc is green, and blue for a story told from a dashboard's
@@ -47,7 +47,9 @@
   // Moves to the phase that follows, and does what entering it takes: a
   // new set of strokes for waiting, the strokes sent off for leaving.
   function go(left: boolean, ended: boolean) {
-    const to = next(phase, { busy: busyNow, still, left, ended });
+    // Out of sight, the work ends as it does under Reduce Motion, at
+    // once, since no frame would move the strokes off.
+    const to = next(phase, { busy: busyNow, still: still || !seenNow, left, ended });
     if (to === phase) return;
     if (to === "waiting") r = ring(seeds++ % 23);
     else if (to === "leaving") leave(r!, performance.now() / 1000);
@@ -55,15 +57,40 @@
     phase = to;
   }
 
+  // Whether the mark is on screen. Today builds every row, and the work
+  // after a collection can name a hundred stories at once, so a mark out
+  // of sight moves no stroke, and one that goes out of sight while its
+  // strokes run off or it bounces is at rest at once. Only the marks in
+  // view cost a frame.
+  let seen = $state(true);
+  let seenNow = true;
+  function watch(node: HTMLElement) {
+    if (typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver((es) => (seen = es[es.length - 1].isIntersecting));
+    io.observe(node);
+    return () => io.disconnect();
+  }
+
   $effect.pre(() => {
     busyNow = busy;
-    untrack(() => go(false, false));
+    seenNow = seen;
+    const out = !seen;
+    untrack(() => {
+      if (out && (phase === "leaving" || phase === "finishing")) {
+        r = null;
+        phase = "rest";
+      }
+      go(false, false);
+    });
   });
 
-  const runs = $derived(!still && (phase === "waiting" || phase === "leaving"));
+  const runs = $derived(!still && seen && (phase === "waiting" || phase === "leaving"));
   const els: SVGCircleElement[] = [];
   $effect(() => {
     if (!runs) return;
+    // Strokes that stood while the mark was out of sight go on from
+    // where they stood, with no leap for the time away.
+    if (r) r.last = -1;
     return onFrame((now) => {
       const at = r;
       if (!at) return;
@@ -115,6 +142,7 @@
   role={label ? "img" : undefined}
   aria-label={label || undefined}
   {@attach ends}
+  {@attach watch}
 >
   <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
     <g>
@@ -253,8 +281,8 @@
   }
 
   /* Under Reduce Motion nothing grows, draws or bounces. A mark that
-     drafts shows an edge in the full green, and its name says
-     Drafting. */
+     works shows an edge in the full green, and its name says what the
+     model does, Judging, Simulating or Drafting. */
   @media (prefers-reduced-motion: reduce) {
     .disc,
     .disc.off,
