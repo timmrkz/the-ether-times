@@ -23,7 +23,6 @@ import (
 const (
 	CheckDrafts  = "drafts"
 	CheckLinks   = "links"
-	CheckRepeat  = "repeat"
 	CheckLength  = "length"
 	CheckCredits = "credits"
 )
@@ -72,9 +71,11 @@ func Findings(b *store.Brief, out Brief, bounds Bounds) []Finding {
 		if !e.Drafted {
 			say(CheckDrafts, "")
 		}
-		if s != nil && s.Covered && !s.Update {
-			say(CheckRepeat, "in a recent brief, with nothing new")
-		}
+		// The check that a story repeats news a recent brief ran was
+		// taken out on 14 December 2026: the marks it read were wrong
+		// both ways, false alarms and misses, and Tim found it useless.
+		// Whether a story is news a brief ran stays the vote's, see
+		// stories.Covers, and its pane's status line.
 		if len(e.Links) == 0 {
 			say(CheckCredits, "")
 		}

@@ -871,11 +871,12 @@ func TestAStoryARecentBriefRanSaysHowItWentOut(t *testing.T) {
 	}
 }
 
-// A story Tim keeps in the brief though a recent brief ran it with
-// nothing new fails its check before publishing, and the check says
-// which story it repeats and when that went out, as the pane does: "A
-// repeat" alone named nothing to look at, Tim found on 12 December 2026.
-func TestARepeatSaysWhatItRepeats(t *testing.T) {
+// A story Tim keeps in the brief though it was taken for news a recent
+// brief ran fails no check, in the box Publish asks in or in its pane:
+// the warning was wrong both ways, and Tim had it taken out on 14
+// December 2026. Its pane's status line still says what it was taken
+// for, once.
+func TestARepeatFailsNoCheck(t *testing.T) {
 	t.Parallel()
 	yesterday := now.Add(-24 * time.Hour)
 	at := yesterday
@@ -916,23 +917,22 @@ func TestARepeatSaysWhatItRepeats(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var says []string
 	for _, f := range p.Findings {
-		if f.Kind == thebrief.CheckRepeat {
-			says = append(says, f.Says)
+		if f.Kind == "repeat" || strings.Contains(f.Says, "Ran as") || strings.Contains(f.Says, "recent brief") {
+			t.Errorf("Publish is told of a repeat: %+v", f)
 		}
 	}
-	if want := []string{"Ran as “Aztec ships a skill” on 9 December, found by a link both share"}; !slices.Equal(says, want) {
-		t.Errorf("the repeat says %q, want %q", says, want)
-	}
-	// The pane says it once, in its status line, and reads no other
-	// brief for its checks.
 	pane, err := r.Story(b.ID, "a")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := strings.Count(pane.Status+fmt.Sprint(pane.Checks), "Ran as"); n != 1 {
+	if n := strings.Count(pane.Status+fmt.Sprint(pane.Checks), "Ran as"); n != 1 || !strings.Contains(pane.Status, "Ran as “Aztec ships a skill” on 9 December, found by a link both share") {
 		t.Errorf("the pane says Ran as %d times: %q %v", n, pane.Status, pane.Checks)
+	}
+	for _, c := range pane.Checks {
+		if c.Kind == "repeat" {
+			t.Errorf("the pane lists a repeat in red: %+v", c)
+		}
 	}
 }
 

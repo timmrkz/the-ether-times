@@ -518,7 +518,6 @@ func (r *Review) Preview(brief string) (Preview, error) {
 			Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
 			Findings: []thebrief.Finding{}, SendAt: is.Day, Step: b.Step, Link: b.Link}, nil
 	}
-	r.nameRepeats(&b, found)
 	html := thebrief.Email(out)
 	// Sent now, the email carries today's date, which is not the send
 	// day's after a collection past the send time: Send now holds to
@@ -571,29 +570,8 @@ func foundBy(by string) string {
 	return ""
 }
 
-// nameRepeats says in each repeat of found which story of which brief
-// it repeats, the way the story's pane does, for the box Publish asks
-// in: "A repeat" alone named nothing to look at, Tim found on 12
-// December 2026. Only the preview does it, so a story's pane reads no
-// other brief for its checks, and each brief it names is read once.
-func (r *Review) nameRepeats(b *store.Brief, found []thebrief.Finding) {
-	covers := map[string]store.Story{}
-	for _, s := range b.Stories {
-		covers[s.ID] = s
-	}
-	read := map[string]*store.Brief{}
-	for i, f := range found {
-		if f.Kind != thebrief.CheckRepeat {
-			continue
-		}
-		if ran := r.ranAs(covers[f.Story].Covers, read); ran != "" {
-			found[i].Says = ran + foundBy(covers[f.Story].CoveredBy)
-		}
-	}
-}
-
 // ranAs says how the story covers, a brief/story, went out, for the
-// pane's status line and the check of a repeat, so a story the judge
+// pane's status line, so a story the judge
 // took for news a brief ran is seen to be that news, or not: "" when
 // that brief is gone. read keeps the briefs read so far, nil for none.
 func (r *Review) ranAs(covers string, read map[string]*store.Brief) string {

@@ -144,7 +144,6 @@
         {#each stories as s, i (i)}
           <li>
             <span class="line"><span class="headline">{s.headline}</span><span class="wrong">&nbsp;· {s.wrong}</span></span>
-            {#if s.ran}<span class="ran">{s.ran}</span>{/if}
           </li>
         {/each}
       </ul>
@@ -197,16 +196,6 @@
     display: flex;
     overflow: hidden;
     white-space: nowrap;
-  }
-
-  /* Which story of which brief a repeat repeats, on a line of its own
-     under it, in the muted ink of what explains. */
-  .ran {
-    display: block;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    color: var(--muted);
   }
 
   .headline {
