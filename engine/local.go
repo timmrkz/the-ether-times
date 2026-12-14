@@ -42,9 +42,6 @@ type LocalModel struct {
 	Model string
 	// URL is an already running llama-server. When set, nothing is started.
 	URL string
-	// Think is the most the model may think before it answers, in tokens.
-	// Negative is no limit and 0 is no thinking at all.
-	Think int
 	// Keep is how long a model this ask loaded stays loaded after it, for
 	// an ask that follows at once and shares the start of this one. Zero
 	// lets it go the moment the answer is in.
@@ -53,14 +50,6 @@ type LocalModel struct {
 	Seed        int
 	Temperature *float64
 }
-
-// DefaultThink is how much the local model may think before it answers.
-//
-// Left to itself, Gemma 4 thinks about a half hour window for 12,000 tokens
-// or more, which on an M2 Max is four minutes before the first clip is
-// written, and most of every search. 2,048 tokens is 45 seconds. When the
-// budget runs out the model is told so and writes its answer.
-const DefaultThink = 2048
 
 // serverToRun is the llama-server an ask runs: the one named on the command
 // line with --llm-server, which is somebody's own choice, or else the

@@ -358,7 +358,6 @@ type StubStory = {
   sources: number;
   votes: number;
   state: string;
-  update?: boolean;
   // Told from a dashboard's numbers, as the validator count is.
   data?: boolean;
   note: string;
@@ -394,7 +393,6 @@ const stubStories: StubStory[] = location.search.includes("nostories")
       sources: sources as number,
       votes: votes as number,
       state: "",
-      update: i === 3,
       data: i === 9,
       note: "",
       why: "Every node operator has to act before the fork, so it leads.",
@@ -465,9 +463,7 @@ function stubRow(s: StubStory) {
     sources: s.sources,
     group: stubGroup(s),
     number,
-    update: !!s.update,
-    covered: false,
-    status: stubOwn(s) ? (chosen ? "Your own story" : "Your own story, not drafted yet") : `Picked by ${s.votes} of ${SIMS} editors${s.update ? " · Update" : ""}`,
+    status: stubOwn(s) ? (chosen ? "Your own story" : "Your own story, not drafted yet") : `Picked by ${s.votes} of ${SIMS} editors`,
     accepted: s.state === "accept",
     rejected: s.state === "reject",
     seconds: chosen ? stubWords(chosen) : 0,

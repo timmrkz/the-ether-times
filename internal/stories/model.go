@@ -17,6 +17,11 @@ type Ask struct {
 	System, User string
 	Schema       string
 	MaxTokens    int
+	// Think is the most tokens the model may think for before its
+	// answer, 0 for none. Only the few asks that decide what Tim reads
+	// think: thinking costs about a second for every 60 tokens on his
+	// Mac, too much for a question asked of every story.
+	Think int
 	// Seed and Temperature sample the answer, the model's own when Seed
 	// is 0 and Temperature nil.
 	Seed        int64

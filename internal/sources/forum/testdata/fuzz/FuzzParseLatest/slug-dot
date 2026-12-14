@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"topic_list\":{\"topics\":[{\"id\":1,\"title\":\"a\",\"slug\":\".\",\"created_at\":\"2026-12-09T00:00:00Z\"}]}}")

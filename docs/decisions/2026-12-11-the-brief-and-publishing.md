@@ -500,3 +500,32 @@ The heading of this section keeps its name, for the links to it.
 note on the brief as a whole went with the page. A note already kept
 stays in the brief and the log for the briefs that have one.
 
+
+## Later: no check of repeats, and a fact check of the model's drafts
+
+On 14 December 2026 the user had the check of a repeat taken out of a
+story's pane and of the box Publish asks in: the marks it read were
+wrong both ways, false alarms and misses, "always wrong". The checks
+before publishing are now wording, length, a source to link and links
+that answer.
+
+The marks went the same day. Grouping took a story that shares a link
+or near words with one a recent brief ran for that story, and the
+judge, told what the last seven briefs ran, named a story it repeats.
+Every mark in the user's logs came from the judge, 42 of 42, and the
+ones the user looked at were wrong, like a test of privacy tools taken
+for an Aztec skill. A marked story waited in Rejected or Undecided
+and its pane said "Ran as". The user does not want the guesses: news a
+recent brief ran is now a story like any other, which the user rejects
+on Today when it is old. What has to be right is that one piece of
+news is one story, which joining does, see
+`2026-12-13-stories-that-tell-the-same-news.md`. Briefs written before
+keep their marks in their files, and nothing reads them. The judge
+reads no list of what ran, so each story is judged once again.
+
+The same day the user asked for a review of the drafts against their
+sources, since drafts made up what no source said. It is not the check
+taken out on 11 December. It runs on the model's drafts before the user
+sees them, never on the user's own wording, it takes the facts of the
+user's note as sources, and it shows nothing: a draft it cannot back is
+written again, see `checked` in `internal/stories/backed.go`.

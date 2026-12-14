@@ -164,7 +164,10 @@ func ParseLatest(doc []byte, base *url.URL, after time.Time) ([]Topic, error) {
 			continue
 		}
 		slug := t.Slug
-		if slug == "" || strings.ContainsAny(slug, "/?#%\\") {
+		// A slug of dots alone would be read as a step up or none, and
+		// lead to another page of the forum, as fuzzing in CI
+		// found on 14 December 2026.
+		if strings.Trim(slug, ".") == "" || strings.ContainsAny(slug, "/?#%\\") {
 			slug = "topic"
 		}
 		link, ok := sources.Page(base, "/t/"+url.PathEscape(slug)+"/"+strconv.FormatInt(t.ID, 10))

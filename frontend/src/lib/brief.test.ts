@@ -114,21 +114,17 @@ describe("the brief", () => {
     expect(paneChecks(checks, false)).toEqual(checks);
   });
 
-  // A repeat says under its line which story of which brief it repeats,
-  // since "A repeat" alone named nothing to look at.
-  test("says what a repeat repeats", () => {
+  // Each story that fails says what is wrong with it on one line, its
+  // checks together.
+  test("says each story's failed checks on one line", () => {
     const failed = [
-      { kind: "repeat", story: "a", headline: "Aztec releases app building skill", says: "Ran as “Aztec ships a skill” on 11 December" },
+      { kind: "credits", story: "a", headline: "Aztec releases app building skill", says: "" },
       { kind: "drafts", story: "a", headline: "Aztec releases app building skill", says: "" },
-      { kind: "repeat", story: "b", headline: "Fork date set", says: "in a recent brief, with nothing new" },
+      { kind: "drafts", story: "b", headline: "Fork date set", says: "" },
     ] as Finding[];
     expect(failedStories(failed)).toEqual([
-      {
-        headline: "Aztec releases app building skill",
-        wrong: "A repeat, No wording yet",
-        ran: "Ran as “Aztec ships a skill” on 11 December",
-      },
-      { headline: "Fork date set", wrong: "A repeat", ran: "In a recent brief, with nothing new" },
+      { headline: "Aztec releases app building skill", wrong: "No source to link, No wording yet" },
+      { headline: "Fork date set", wrong: "No wording yet" },
     ]);
   });
 });

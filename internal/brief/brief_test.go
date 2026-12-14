@@ -220,7 +220,6 @@ func TestEachCheckFailsOnAFixtureMadeToFailIt(t *testing.T) {
 		break_ func(b *store.Brief, is *Issue)
 	}{
 		{CheckDrafts, func(b *store.Brief, _ *Issue) { b.Stories[0].Drafts = nil }},
-		{CheckRepeat, func(b *store.Brief, _ *Issue) { b.Stories[0].Covered = true }},
 		{CheckLength, func(b *store.Brief, is *Issue) { is.Cap = 5 }},
 		{CheckCredits, func(b *store.Brief, _ *Issue) { b.Stories[1].Items = nil }},
 	} {

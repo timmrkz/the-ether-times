@@ -30,7 +30,7 @@ func TestAStoryOfYourOwnIsDraftedOnlyFromItsNote(t *testing.T) {
 			if strings.Contains(user, "0x02") {
 				t.Error("the judge was asked about a story of Tim's own")
 			}
-			return judgement("protocol", 4, false)
+			return judgement("protocol", 4)
 		},
 		picks: func(_ string, stories []string) []string { return []string{"Picked"} },
 		drafts: func(a Ask) string {

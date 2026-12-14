@@ -64,7 +64,7 @@ func TestTheSameNewsInOtherWordsBecomesOneStory(t *testing.T) {
 	}
 	var read [][]string
 	m := &model{
-		judge: func(string) string { return judgement("defi", 4, false) },
+		judge: func(string) string { return judgement("defi", 4) },
 		joins: joinsBy([]string{"Fluid", "Instadapp"}),
 		same: func(user string) bool {
 			return strings.Contains(user, "Fluid DEX") && strings.Contains(user, "Instadapp")
@@ -87,7 +87,7 @@ func TestTheSameNewsInOtherWordsBecomesOneStory(t *testing.T) {
 	if !slices.Equal(fluid.Items, []string{"a", "b"}) {
 		t.Errorf("the story of Fluid holds %v, want both items, the first first", fluid.Items)
 	}
-	if fluid.Judged != Judged(fluid, store.DefaultEditorialBrief, "") {
+	if fluid.Judged != Judged(fluid, store.DefaultEditorialBrief) {
 		t.Error("the story that took the other in was not judged again with both items")
 	}
 	if len(r.Joins) != 1 || r.Joins[0].Into != fluid.ID || r.Judged != 4 || m.asked["join"] != 1 || m.asked["same"] != 1 {
@@ -126,7 +126,7 @@ func TestStoriesStayApartUnlessTheModelSaysSoTwice(t *testing.T) {
 		id := withItems(t, st, now,
 			item("a", "https://a.example/1", "Fluid opens on Arbitrum", ""),
 			item("b", "https://b.example/2", "Instadapp raises a round", ""))
-		m := &model{judge: func(string) string { return judgement("defi", 4, false) }, joins: joins,
+		m := &model{judge: func(string) string { return judgement("defi", 4) }, joins: joins,
 			picks: func(_ string, stories []string) []string { return stories }}
 		r, err := (&Editor{Store: st, Model: m.ask}).Run(context.Background(), nil)
 		if err != nil {
@@ -156,7 +156,7 @@ func TestTwoStoriesTimActedOnAreHeldApart(t *testing.T) {
 	id := withItems(t, st, now,
 		item("a", "https://a.example/1", "Hoodi checks proof speed", ""),
 		item("b", "https://b.example/2", "Ethereum checks proof delivery speed", ""))
-	m := &model{judge: func(string) string { return judgement("protocol", 4, false) },
+	m := &model{judge: func(string) string { return judgement("protocol", 4) },
 		same:  func(string) bool { return true },
 		picks: func(_ string, stories []string) []string { return stories }}
 	e := &Editor{Store: st, Model: m.ask}

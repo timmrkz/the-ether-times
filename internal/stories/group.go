@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"ethertimes/internal/store"
 )
@@ -139,9 +138,7 @@ func init() {
 // three letters or more.
 func wordsOf(text string) map[string]bool {
 	out := map[string]bool{}
-	for _, w := range strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
-	}) {
+	for _, w := range words(text) {
 		if len(w) >= 3 && !stopWords[w] {
 			out[w] = true
 		}
@@ -268,7 +265,7 @@ func Plan(ctx context.Context, b *store.Brief, same func(ctx context.Context, a,
 		join := joinByKey(groups, it)
 		if join == nil {
 			var err error
-			join, _, err = joinByWords(ctx, groups, it, same, &asks)
+			join, err = joinByWords(ctx, groups, it, same, &asks)
 			if err != nil {
 				return out, err
 			}
@@ -306,10 +303,7 @@ func joinByKey(groups []*group, it store.Item) *group {
 
 // joinByWords is the story whose items read most like it, when they read
 // alike enough, or the model says so for a pair in between, nil for none.
-//
-// It also says how it joined: by words nearly the same, or by the
-// model's answer, store.CoveredWords or store.CoveredModel.
-func joinByWords(ctx context.Context, groups []*group, it store.Item, same func(ctx context.Context, a, b string) (bool, error), asks *int) (*group, string, error) {
+func joinByWords(ctx context.Context, groups []*group, it store.Item, same func(ctx context.Context, a, b string) (bool, error), asks *int) (*group, error) {
 	w := itemWords(it)
 	type near struct {
 		g     *group
@@ -331,21 +325,21 @@ func joinByWords(ctx context.Context, groups []*group, it store.Item, same func(
 	slices.SortStableFunc(nears, func(a, b near) int { return cmp.Compare(b.share, a.share) })
 	for _, n := range nears {
 		if n.share >= sameWords {
-			return n.g, store.CoveredWords, nil
+			return n.g, nil
 		}
 		if same == nil || *asks >= maxSameAsks {
-			return nil, "", nil
+			return nil, nil
 		}
 		*asks++
 		yes, err := same(ctx, textOf(it), n.text)
 		if err != nil {
-			return nil, "", err
+			return nil, err
 		}
 		if yes {
-			return n.g, store.CoveredModel, nil
+			return n.g, nil
 		}
 	}
-	return nil, "", nil
+	return nil, nil
 }
 
 // Apply puts the joinings into b: each item still in no story into its
@@ -385,117 +379,4 @@ func Apply(b *store.Brief, joinings []Joining) (changed []string) {
 		}
 	}
 	return changed
-}
-
-// Covers is the story of recent, the briefs that went out last, that
-// each story of b not yet covered is the news of, by brief/story: one
-// that shares a key with it, else one whose items read alike enough, or
-// that same says is the same news for a pair in between, as grouping
-// joins items. A story that is covered is never suggested again: the
-// judge is told what it covers and says whether what is new adds
-// something, and with something new it waits in Undecided, see Vote. It changes nothing, so the model is asked without the
-// brief held: MarkCovered puts the answer into b.
-func Covers(ctx context.Context, b *store.Brief, recent []store.Brief, same func(ctx context.Context, a, b string) (bool, error)) (map[string]Cover, error) {
-	sent := map[string]string{}
-	var told []*group
-	for _, r := range recent {
-		items := map[string]store.Item{}
-		for _, it := range r.Items {
-			items[it.ID] = it
-		}
-		inBrief := map[string]bool{}
-		for _, id := range r.Order {
-			inBrief[id] = true
-		}
-		for _, s := range r.Stories {
-			if !inBrief[s.ID] {
-				continue
-			}
-			g := &group{id: r.ID + "/" + s.ID, keys: map[string]bool{}}
-			for _, id := range s.Items {
-				it := items[id]
-				for _, k := range keys(it) {
-					g.keys[k] = true
-					if _, ok := sent[k]; !ok {
-						sent[k] = g.id
-					}
-				}
-				g.words = append(g.words, itemWords(it))
-				g.texts = append(g.texts, textOf(it))
-			}
-			told = append(told, g)
-		}
-	}
-	out := map[string]Cover{}
-	if len(told) == 0 {
-		return out, nil
-	}
-	items := map[string]store.Item{}
-	for _, it := range b.Items {
-		items[it.ID] = it
-	}
-	asks := 0
-	for _, s := range b.Stories {
-		if s.Covered {
-			continue
-		}
-	look:
-		for _, id := range s.Items {
-			for _, k := range keys(items[id]) {
-				if covers, ok := sent[k]; ok {
-					out[s.ID] = Cover{Story: covers, By: store.CoveredLink}
-					break look
-				}
-			}
-		}
-		if _, ok := out[s.ID]; ok {
-			continue
-		}
-		for _, id := range s.Items {
-			if err := ctx.Err(); err != nil {
-				return out, err
-			}
-			g, by, err := joinByWords(ctx, told, items[id], same, &asks)
-			if err != nil {
-				return out, err
-			}
-			if g != nil {
-				out[s.ID] = Cover{Story: g.id, By: by}
-				break
-			}
-		}
-	}
-	return out, nil
-}
-
-// Cover is the story of a recent brief a story covers, as
-// brief/story, and how that was found, a store.Covered kind.
-type Cover struct {
-	Story string
-	By    string
-}
-
-// Repeat is a story found to be the news of one a recent brief ran, for
-// the log: the story, the one it covers as brief/story, and how it was
-// found, so a repeat can be understood afterwards, as Tim asked on 12
-// December 2026. Only names, no text of the story.
-type Repeat struct {
-	Story  string `json:"story"`
-	Covers string `json:"covers"`
-	By     string `json:"by"`
-}
-
-// MarkCovered marks the stories of b covers names as covered, each with
-// the story it covers and how it was found, see Covers, and says which
-// it marked.
-func MarkCovered(b *store.Brief, covers map[string]Cover) []Repeat {
-	var marked []Repeat
-	for i := range b.Stories {
-		s := &b.Stories[i]
-		if c, ok := covers[s.ID]; ok && !s.Covered {
-			s.Covered, s.Covers, s.CoveredBy = true, c.Story, c.By
-			marked = append(marked, Repeat{Story: s.ID, Covers: c.Story, By: c.By})
-		}
-	}
-	return marked
 }
