@@ -47,7 +47,7 @@ func TestTheJudgeReadsAFindingWithItsSeries(t *testing.T) {
 
 	// The drafts word what Go found and read no series to work a
 	// number out of.
-	draft := DraftAsk(store.Story{ID: "s", Items: []string{"f"}}, "", "", "", 2, 50, today, items, nil, "", nil)
+	draft := DraftAsk(store.Story{ID: "s", Items: []string{"f"}}, "", "", "", Angles[:2], 50, today, items, nil, "", nil)
 	if strings.Contains(draft.User+draft.System, "each week") {
 		t.Errorf("the drafts read the series:\n%s", draft.User)
 	}

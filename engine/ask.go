@@ -31,7 +31,8 @@ import (
 // The answer is streamed, so a server that hangs is seen: it speaks all
 // the time while it works, and two minutes of nothing is a server that
 // stopped. Frame Fairy's askLocal and Speaker Trail's AskFor, for an
-// answer in JSON with no thinking before it.
+// answer in JSON, with no thinking before it unless the question asks
+// for some, Question.Think.
 // ---------------------------------------------------------------------------
 
 // Message is one turn of a conversation with the model.
@@ -45,8 +46,12 @@ type Question struct {
 	Messages []Message
 	// Schema is the JSON Schema the answer is held to.
 	Schema json.RawMessage
-	// MaxTokens is the most the answer may take.
+	// MaxTokens is the most the answer may take, after the thinking.
 	MaxTokens int
+	// Think is the most tokens the model may think for before it
+	// answers, 0 for no thinking. The server ends the thinking there, and
+	// the answer's grammar starts after it, so the schema still holds.
+	Think int
 	// Seed and Temperature sample the answer, the server's own when Seed
 	// is 0 and Temperature nil.
 	Seed        int64
@@ -86,7 +91,7 @@ func askContext(q Question) int {
 	for _, m := range q.Messages {
 		chars += runes.Len(m.Content)
 	}
-	need := int(float64(chars)/charsPerToken) + q.MaxTokens + 512
+	need := int(float64(chars)/charsPerToken) + q.MaxTokens + q.Think + 512
 	size := warmContext
 	for size < need && size < contextCeiling {
 		size *= 2
@@ -128,11 +133,15 @@ func (e *Engine) askLocal(ctx context.Context, m LocalModel, q Question) (Answer
 // askAt asks the server at url.
 func (e *Engine) askAt(ctx context.Context, url string, q Question) (Answer, error) {
 	ask := map[string]any{
-		"messages":   q.Messages,
-		"max_tokens": max(q.MaxTokens, 1),
-		// No thinking before the answer. Gemma 4 thinks for minutes when
-		// it is let, and a verdict on one story needs none.
-		"reasoning_budget_tokens": 0,
+		"messages": q.Messages,
+		// What it thinks counts against the most it may write, so the
+		// answer keeps its own room.
+		"max_tokens": max(q.MaxTokens, 1) + max(q.Think, 0),
+		// Thinking only as long as the question allows, none by default.
+		// Gemma 4 thinks for minutes when it is let, and a verdict on one
+		// story needs none. A model whose template cannot think ignores
+		// it.
+		"reasoning_budget_tokens": max(q.Think, 0),
 		"stream":                  true,
 		"stream_options":          map[string]any{"include_usage": true},
 	}

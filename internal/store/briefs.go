@@ -108,6 +108,11 @@ type Draft struct {
 	// the story's pane says them. Kept on every draft of the round, as
 	// Asked is, and text, so a draft is still compared with ==.
 	Unread string `json:"unread,omitempty"`
+	// Angle is the way the model told the story in it, a key of
+	// stories.Angles, empty for a draft from before angles, 14 December
+	// 2026. Nothing shows it: it is kept so which way of telling Tim
+	// picks can be measured from his briefs.
+	Angle string `json:"angle,omitempty"`
 }
 
 // Story is the items about the same news, with what the model and Tim

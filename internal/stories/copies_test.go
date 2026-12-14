@@ -109,7 +109,7 @@ func TestARoundOfCopiesTakesTheLeastAlike(t *testing.T) {
 	}
 	e := &Editor{Model: func(context.Context, Ask) (string, error) { return answer, nil }}
 	r := &Result{}
-	drafts, err := e.round(context.Background(), settings{words: 40}, 3, r, before, func(int) Ask { return Ask{} })
+	drafts, err := e.round(context.Background(), settings{words: 40}, 3, r, before, func([]Angle) Ask { return Ask{} })
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -116,7 +116,7 @@ func TestANoteWithoutLinksReadsNothing(t *testing.T) {
 	if got, unread := readNote(context.Background(), nil, "see https://a.example/"); got != nil || unread != nil {
 		t.Errorf("no reader read %v %v", got, unread)
 	}
-	if a := DraftAsk(store.Story{}, "Brief.", "Style.", "", 4, 50, time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC), nil, nil, "shorter", nil); strings.Contains(a.User, "The pages Tim's note") {
+	if a := DraftAsk(store.Story{}, "Brief.", "Style.", "", Angles[:4], 50, time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC), nil, nil, "shorter", nil); strings.Contains(a.User, "The pages Tim's note") {
 		t.Errorf("an ask with no pages speaks of them:\n%s", a.User)
 	}
 }

@@ -181,14 +181,14 @@ func TestARedraftReadsTheWholeNote(t *testing.T) {
 	t.Parallel()
 	page := strings.Repeat("The page says the fork moves to March because a client found a bug. ", 40)
 	note := "Explain why the date moved. " + page + "End of the page."
-	a := DraftAsk(store.Story{}, "Brief.", "Style.", "", 4, 50, time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC), nil, nil, note, nil)
+	a := DraftAsk(store.Story{}, "Brief.", "Style.", "", Angles[:4], 50, time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC), nil, nil, note, nil)
 	if !strings.Contains(a.User, "Tim asks for new drafts: Explain why the date moved.") || !strings.Contains(a.User, "End of the page.") {
 		t.Errorf("the note did not reach the model whole, %d letters of %d:\n%s", len(a.User), len(note), a.User)
 	}
 	if !strings.Contains(a.System, "His note, after \"Tim asks for new drafts\", comes first") {
 		t.Errorf("the system turn does not put the note first:\n%s", a.System)
 	}
-	if a := DraftAsk(store.Story{}, "Brief.", "Style.", "", 4, 50, time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC), nil, nil, "", nil); strings.Contains(a.System, "His note") {
+	if a := DraftAsk(store.Story{}, "Brief.", "Style.", "", Angles[:4], 50, time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC), nil, nil, "", nil); strings.Contains(a.System, "His note") {
 		t.Errorf("a drafting with no note speaks of one:\n%s", a.System)
 	}
 }
@@ -329,7 +329,7 @@ func TestTheBandIsATenthEitherSide(t *testing.T) {
 // longest blurb the band lets through.
 func TestTheDraftingAsksForTheWords(t *testing.T) {
 	t.Parallel()
-	a := DraftAsk(store.Story{}, "Brief.", "Style.", "", 4, 50, time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC), nil, nil, "", nil)
+	a := DraftAsk(store.Story{}, "Brief.", "Style.", "", Angles[:4], 50, time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC), nil, nil, "", nil)
 	if want := "blurb: 50 words, never fewer than 45 and never more than 55, in about 3 sentences."; !strings.Contains(a.System, want) {
 		t.Errorf("the system turn does not ask for %q:\n%s", want, a.System)
 	}
@@ -338,7 +338,7 @@ func TestTheDraftingAsksForTheWords(t *testing.T) {
 	}
 	// Four blurbs of up to 88 words of 80, two tokens a word, more than
 	// the 120 tokens a draft it had when blurbs were 40 words at most.
-	if a := DraftAsk(store.Story{}, "Brief.", "Style.", "", 4, 80, time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC), nil, nil, "", nil); a.MaxTokens < 4*2*88 {
+	if a := DraftAsk(store.Story{}, "Brief.", "Style.", "", Angles[:4], 80, time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC), nil, nil, "", nil); a.MaxTokens < 4*2*88 {
 		t.Errorf("%d tokens for four blurbs of up to 88 words", a.MaxTokens)
 	}
 }
@@ -353,7 +353,7 @@ func TestTheDraftingAsksForTheWords(t *testing.T) {
 func TestTheDraftingWritesForAReaderOutside(t *testing.T) {
 	t.Parallel()
 	ask := func(words int) string {
-		return DraftAsk(store.Story{}, "Brief.", "Style.", "", 4, words, time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC), nil, nil, "", nil).System
+		return DraftAsk(store.Story{}, "Brief.", "Style.", "", Angles[:4], words, time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC), nil, nil, "", nil).System
 	}
 	long := ask(50)
 	for _, want := range []string{
@@ -566,7 +566,7 @@ func TestARedraftEndsWithTheNote(t *testing.T) {
 	s := store.Story{Items: []string{"a"}, Drafts: []store.Draft{{Headline: "Validators consolidate", Blurb: "An important step for staking."}}}
 	pages := []store.Linked{{URL: "https://b.example/2", Title: "Why pools wait", Text: "Pools keep 0x01 for their exit tooling."}}
 	note := "Explain 0x01 and 0x02, and lead with the 4 %."
-	a := DraftAsk(s, "Brief.", "Style.", "", 4, 40, time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC), items, nil, note, pages)
+	a := DraftAsk(s, "Brief.", "Style.", "", Angles[:4], 40, time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC), items, nil, note, pages)
 	order := []string{"Only 4 % of validators", "Pools keep 0x01", "which Tim wants changed. Do not copy them", "- Validators consolidate: ", "Tim asks for new drafts: " + note}
 	at := -1
 	for _, want := range order {
@@ -590,7 +590,7 @@ func TestARedraftEndsWithTheNote(t *testing.T) {
 // without it.
 func TestTheModelSaysItsAimBeforeTheDrafts(t *testing.T) {
 	t.Parallel()
-	a := DraftAsk(store.Story{}, "Brief.", "Style.", "", 4, 40, time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC), nil, nil, "", nil)
+	a := DraftAsk(store.Story{}, "Brief.", "Style.", "", Angles[:4], 40, time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC), nil, nil, "", nil)
 	var schema struct {
 		Required   []string `json:"required"`
 		Properties map[string]struct {
@@ -686,5 +686,77 @@ func TestADraftingReadsAShareOfALongStory(t *testing.T) {
 		if got := strings.Count(text, "x"); got != min(c.items, judgeItems)*want || got > draftedMost {
 			t.Errorf("a story of %d long items reads %d letters of them, want %d of each", c.items, got, c.each)
 		}
+	}
+}
+
+// Each draft of a round tells the story from an angle of its own, the
+// news first, then how it works, why now and so on, and the model
+// thinks before it writes them, as Tim asked on 14 December 2026, when
+// four drafts shared their phrases. An ask again asks for the angles
+// the round still lacks, and a draft keeps the angle it was written
+// from, so which way Tim picks can be measured.
+func TestEachDraftTellsTheStoryFromAnAngleOfItsOwn(t *testing.T) {
+	t.Parallel()
+	a := DraftAsk(store.Story{}, "Brief.", "Style.", "", Angles[1:3], 40, time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC), nil, nil, "", nil)
+	if !strings.Contains(a.System, "in 2 drafts, one from each of these angles, in this order:\n1. how: how the thing works") || !strings.Contains(a.System, "2. why: why it happens now") {
+		t.Errorf("the system turn does not list the angles in order:\n%s", a.System)
+	}
+	if strings.Contains(a.System, "change:") {
+		t.Errorf("the system turn lists an angle it does not ask for:\n%s", a.System)
+	}
+	var schema struct {
+		Properties struct {
+			Drafts struct {
+				Items struct {
+					Properties struct {
+						Angle struct {
+							Enum []string `json:"enum"`
+						} `json:"angle"`
+					} `json:"properties"`
+				} `json:"items"`
+			} `json:"drafts"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal([]byte(a.Schema), &schema); err != nil {
+		t.Fatalf("the schema is not JSON: %v", err)
+	}
+	if got := strings.Join(schema.Properties.Drafts.Items.Properties.Angle.Enum, ","); got != "how,why" {
+		t.Errorf("the schema lets a draft be told %s, want how and why", got)
+	}
+	if a.Think != draftThink {
+		t.Errorf("a drafting thinks for %d tokens, want %d", a.Think, draftThink)
+	}
+
+	answers := []string{
+		`{"drafts":[{"angle":"change","headline":"Fork date set","blurb":"` + told(aBlurb, "change") + `"},{"angle":"how","headline":"How devnets work","blurb":"` + told(aBlurb, "how") + `"}]}`,
+		`{"drafts":[{"angle":"why","headline":"Why a devnet now","blurb":"` + told(aBlurb, "why") + `"},{"angle":"sideways","headline":"Clients meet","blurb":"` + told(aBlurb, "sideways") + `"}]}`,
+	}
+	var asked [][]string
+	calls := 0
+	e := &Editor{Model: func(context.Context, Ask) (string, error) {
+		calls++
+		return answers[min(calls, len(answers))-1], nil
+	}}
+	drafts, err := e.round(context.Background(), settings{words: 40}, 4, &Result{}, nil, func(angles []Angle) Ask {
+		var keys []string
+		for _, a := range angles {
+			keys = append(keys, a.Key)
+		}
+		asked = append(asked, keys)
+		return Ask{}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(asked) != 2 || strings.Join(asked[0], ",") != "change,how,why,fact" || strings.Join(asked[1], ",") != "why,fact" {
+		t.Errorf("the round asked for the angles %v, want the first four, then the two it lacked", asked)
+	}
+	var got []string
+	for _, d := range drafts {
+		got = append(got, d.Angle)
+	}
+	// An angle the model made up is kept as none.
+	if strings.Join(got, ",") != "change,how,why," {
+		t.Errorf("the drafts were told %q, want change, how, why and none", got)
 	}
 }
