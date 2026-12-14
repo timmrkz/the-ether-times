@@ -56,13 +56,13 @@ func TestAStoryOfYourOwnIsDraftedOnlyFromItsNote(t *testing.T) {
 		t.Fatalf("Tim's own story after a run %+v, want it as he left it", s)
 	}
 
-	if _, _, err := e.Redraft(context.Background(), id, "own-1", "  "); err != ErrNothingYet {
+	if _, _, _, err := e.Redraft(context.Background(), id, "own-1", "  "); err != ErrNothingYet {
 		t.Errorf("Draft with an empty note: %v, want %v", err, ErrNothingYet)
 	}
 	e.Pages = func(_ context.Context, link string) (store.Linked, error) {
 		return store.Linked{URL: link, Title: "The post", Text: "Compounding pays."}, nil
 	}
-	if _, _, err := e.Redraft(context.Background(), id, "own-1", note); err != nil {
+	if _, _, _, err := e.Redraft(context.Background(), id, "own-1", note); err != nil {
 		t.Fatal(err)
 	}
 	got := asked[len(asked)-1]
