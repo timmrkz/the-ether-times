@@ -126,9 +126,9 @@ func anglesList(angles []Angle) string {
 	return b.String()
 }
 
-// anglesLeft is the first n of Angles that no draft of has takes, and
-// as many again from the start when there are fewer left, so an ask
-// again asks for the angles the round still lacks.
+// anglesLeft is the first n angles that no draft of has was written
+// from. When fewer than n are left, the rest start again from the first
+// angle. So an ask again asks for the angles the round still lacks.
 func anglesLeft(has []store.Draft, n int) []Angle {
 	var out []Angle
 	for _, a := range Angles {
@@ -715,7 +715,7 @@ func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, b
 }
 
 // roundFrom is round that starts from the drafts of start, written
-// already, and asks for the rest: the check of a round asks again this
+// already, and asks for the rest: the fact check of a round asks again this
 // way for the drafts it left out, see checked.
 func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Result, before, start []store.Draft, ask func(angles []Angle) Ask) ([]store.Draft, error) {
 	var (

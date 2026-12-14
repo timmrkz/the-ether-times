@@ -229,4 +229,15 @@ func TestAskLetsTheModelThinkAsLongAsTheQuestionAllows(t *testing.T) {
 	if askContext(Question{Messages: []Message{{"user", "a story"}}, MaxTokens: 300, Think: 512}) != warmContext {
 		t.Error("a short question that thinks a little takes more than the context the model is kept with")
 	}
+	// A question that fits the context the model is kept with only
+	// without its thinking is given more room: the thinking is written
+	// into the context too.
+	near := Question{Messages: []Message{{"user", strings.Repeat("word ", 9800)}}, MaxTokens: 1000}
+	if askContext(near) != warmContext {
+		t.Fatalf("the question takes %d without thinking, want %d", askContext(near), warmContext)
+	}
+	near.Think = 2048
+	if askContext(near) != 2*warmContext {
+		t.Errorf("the question that thinks takes %d, want %d", askContext(near), 2*warmContext)
+	}
 }

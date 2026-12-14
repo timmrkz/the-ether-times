@@ -63,12 +63,14 @@ type Result struct {
 	// Echoes is how many drafts were left out for sharing phrases with
 	// another of their round, see echoed.
 	Echoes int `json:"echoes"`
-	// Checks is how often the second reader was asked to check a round against its
-	// sources, and Unbacked how many drafts it left out for a claim no
-	// source states, see checked.
-	Checks   int `json:"checks"`
-	Unbacked int `json:"unbacked"`
-	Unfit    int `json:"unfit"`
+	// FactChecks is how often the fact check was asked of drafts,
+	// FactCheckFails how often its answer did not come or did not read,
+	// so the drafts went unchecked, and Unbacked how many drafts it found
+	// to claim what no source states, see checked.
+	FactChecks     int `json:"fact_checks"`
+	FactCheckFails int `json:"fact_check_fails"`
+	Unbacked       int `json:"unbacked"`
+	Unfit          int `json:"unfit"`
 	// Repeats are the stories this run found to be news a recent brief
 	// ran, and how, for the log.
 	Repeats []Repeat `json:"repeats,omitempty"`

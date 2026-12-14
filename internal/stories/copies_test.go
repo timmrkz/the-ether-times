@@ -196,3 +196,17 @@ func TestTheSharedPhraseIsTheLongestRun(t *testing.T) {
 		t.Errorf("two words shared are %q, want none", got)
 	}
 }
+
+// A headline said again whole, or with words added, echoes another of
+// its round, and one that shares a run but goes on its own way does
+// not.
+func TestAHeadlineSaidAgainEchoes(t *testing.T) {
+	t.Parallel()
+	round := []store.Draft{{Headline: "Fork date set", Blurb: told(aBlurb, "a")}}
+	if yes, phrase := echoed(store.Draft{Headline: "Fork date set for March", Blurb: told(aBlurb, "b")}, round); !yes || phrase != "Fork date set" {
+		t.Errorf("a headline with words added echoes %v, %q", yes, phrase)
+	}
+	if yes, _ := echoed(store.Draft{Headline: "Fork date set 2", Blurb: told(aBlurb, "c")}, []store.Draft{{Headline: "Fork date set 1", Blurb: told(aBlurb, "d")}}); yes {
+		t.Error("two headlines that each go on their own way echo")
+	}
+}

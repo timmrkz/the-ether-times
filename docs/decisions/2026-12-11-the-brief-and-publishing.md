@@ -500,3 +500,19 @@ The heading of this section keeps its name, for the links to it.
 note on the brief as a whole went with the page. A note already kept
 stays in the brief and the log for the briefs that have one.
 
+
+## Later: no check of repeats, and a fact check of the model's drafts
+
+On 14 December 2026 the user had the check of a repeat taken out of a
+story's pane and of the box Publish asks in: the marks it read were
+wrong both ways, false alarms and misses, "always wrong". The checks
+before publishing are now wording, length, a source to link and links
+that answer. A story's pane still says in its status line what the
+story was taken for.
+
+The same day the user asked for a review of the drafts against their
+sources, since drafts made up what no source said. It is not the check
+taken out on 11 December. It runs on the model's drafts before the user
+sees them, never on the user's own wording, it takes the facts of the
+user's note as sources, and it shows nothing: a draft it cannot back is
+written again, see `checked` in `internal/stories/backed.go`.

@@ -20,7 +20,22 @@ import (
 // 60 % were the same sentences with a word or two changed.
 const copyShare = 60
 
-// alike is how much of the shorter of two blurbs runs in the words of
+// How alike two drafts read is measured one way, here, for every use:
+// alike, the share of the runs of three words of the shorter text that
+// the other has too, over words as words splits them. A copy of a draft
+// before, copied, and an echo of another of the round, echoed, are two
+// bars of it, and sharedRun names the words two texts share by the same
+// words. Grouping compares items by the words they have, not by how they
+// run, see similarity, since two sources tell one news in words of
+// their own.
+
+// words is s split into its words for comparing, in lower case and
+// without marks, the one way the drafts are compared by.
+func words(s string) []string {
+	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+}
+
+// alike is how much of the shorter of two texts runs in the words of
 // the other, in percent: the runs of three words both have.
 func alike(a, b string) int {
 	ra, rb := runsOf(a), runsOf(b)
@@ -42,7 +57,7 @@ func alike(a, b string) int {
 // runsOf is the runs of three words of s, in lower case, without its
 // marks.
 func runsOf(s string) map[string]bool {
-	w := strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	w := words(s)
 	runs := map[string]bool{}
 	for i := 0; i+3 <= len(w); i++ {
 		runs[strings.Join(w[i:i+3], " ")] = true
@@ -108,24 +123,34 @@ const repeated = "\n\nDrafts that repeated the sentences of earlier ones were le
 // three words, see alike.
 const echoShare = 30
 
-// echoed says whether d shares echoShare of its words with a draft of
-// round, and gives the longest run of words they share, to name in the
-// ask again.
+// headlineEcho is how much of a headline may run in the words of
+// another of its round before it echoes it, in percent of its runs of
+// three words: all of them, a headline said again whole or with words
+// added, like "Fork date set" and "Fork date set for March". Headlines
+// are a few words, so two that share one run and each go on in words of
+// their own still tell it their own way.
+const headlineEcho = 100
+
+// echoed says whether d echoes a draft of round, its blurb sharing
+// echoShare of its words or its headline headlineEcho, and gives the
+// longest run of words they share, to name in the ask again.
 func echoed(d store.Draft, round []store.Draft) (bool, string) {
 	for _, r := range round {
-		if alike(d.Blurb, r.Blurb) >= echoShare {
+		switch {
+		case alike(d.Blurb, r.Blurb) >= echoShare:
 			return true, sharedRun(d.Blurb, r.Blurb)
+		case alike(d.Headline, r.Headline) >= headlineEcho:
+			return true, sharedRun(d.Headline, r.Headline)
 		}
 	}
 	return false, ""
 }
 
-// sharedRun is the longest run of words a and b both have, in a's
-// words, as a reader would quote it, "" when they share no three.
+// sharedRun is the longest run of words a and b both have, as a wrote
+// them, so a reader would quote it, "" when they share no three. A word
+// is compared as words has it.
 func sharedRun(a, b string) string {
-	key := func(w string) string {
-		return strings.ToLower(strings.TrimFunc(w, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }))
-	}
+	key := func(w string) string { return strings.Join(words(w), " ") }
 	wa, wb := strings.Fields(a), strings.Fields(b)
 	ka, kb := make([]string, len(wa)), make([]string, len(wb))
 	for i, w := range wa {

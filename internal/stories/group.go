@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"ethertimes/internal/store"
 )
@@ -139,9 +138,7 @@ func init() {
 // three letters or more.
 func wordsOf(text string) map[string]bool {
 	out := map[string]bool{}
-	for _, w := range strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
-	}) {
+	for _, w := range words(text) {
 		if len(w) >= 3 && !stopWords[w] {
 			out[w] = true
 		}
