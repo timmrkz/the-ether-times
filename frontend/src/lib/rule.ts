@@ -16,11 +16,23 @@ export interface Shown {
   waited: boolean;
 }
 
-export function follow(): (fraction: number) => Shown {
+//
+// A rule that is off waits for nothing: a button at rest says -1 because
+// no work is known, not because work waits. So what came before a rule
+// is turned on is forgotten, and work that starts with its share known
+// slides in from nothing at once. Taken for waiting, Collect and Find
+// sources started with strokes leaving that had never been drawn, so
+// they never left, and the rule showed strokes all through the run and
+// never what was done, found by Tim on 14 December 2026.
+export function follow(): (fraction: number, on?: boolean) => Shown {
   let last: number | undefined;
   let lap = 0;
   let waited = false;
-  return (fraction) => {
+  return (fraction, on = true) => {
+    if (!on) {
+      last = undefined;
+      return { phase: fraction < 0 ? "waiting" : fraction >= 1 ? "full" : "working", lap, waited };
+    }
     if (fraction >= 0 && (last === undefined || last < 0 || fraction < last)) {
       lap++;
       waited = last !== undefined && last < 0;

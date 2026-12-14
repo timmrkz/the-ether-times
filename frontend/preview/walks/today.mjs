@@ -67,6 +67,26 @@ async function collect() {
   await page.mouse.move(700, 300);
 }
 
+// Presses the button of a run, Collect or Find sources, and says what it
+// showed in the frame of the press, before the Go side said anything:
+// its words, and whether its rule drew what is done from the button's
+// left edge rather than strokes waiting. A run starts with its share
+// known, so strokes there waited for nothing and never left, found by
+// Tim on 14 December 2026.
+const pressRun = (name) =>
+  page.evaluate(async (name) => {
+    const button = [...document.querySelectorAll('[aria-label="Sources"] button')].find((b) => b.textContent.trim() === name);
+    button.click();
+    await new Promise((done) => queueMicrotask(done));
+    const frame = button.querySelector(".rule-frame");
+    const done = frame?.querySelector(".done");
+    return {
+      words: button.textContent.trim(),
+      waiting: !!frame?.querySelector(".ahead"),
+      done: !!done && done.getBoundingClientRect().left === frame.getBoundingClientRect().left,
+    };
+  }, name);
+
 function expect(ok, what) {
   if (!ok) throw new Error(what);
 }
@@ -130,8 +150,15 @@ try {
   await page.locator(".name .link", { hasText: "example.org" }).first().click();
   await until(() => window.__calls.some((c) => c.name === "OpenSource"));
 
-  say("Collect, on Sources, reads the source, and the stories are grouped, judged and simulated");
-  await collect();
+  say("Collect, on Sources, says Collecting with what is done on its rule from its left edge, reads the source, and the stories are grouped, judged and simulated");
+  await page.mouse.move(4, 120);
+  await page.getByRole("button", { name: "Sources", exact: true }).click();
+  await page.getByRole("button", { name: "Collect", exact: true }).waitFor();
+  const collected = await pressRun("Collect");
+  expect(collected.words === "Collecting" && collected.done && !collected.waiting, `pressed, Collect showed ${JSON.stringify(collected)}`);
+  await page.mouse.move(4, 120);
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await page.mouse.move(700, 300);
   await countIs("brief", 3);
   await countIs("undecided", 2);
   await countIs("left out", 1);
@@ -844,22 +871,13 @@ try {
   await settled();
   expect(!(await page.evaluate(() => (window.__watching.disconnect(), window.__emptied))), "the list went empty for a moment after Undo");
 
-  say("Find sources stands in Collect's place on Suggested, says Stop in the frame it is pressed in, and says how it ended beside it");
+  say("Find sources stands in Collect's place on Suggested, says Finding with what is done on its rule in the frame it is pressed in, and says how it ended beside it");
   await page.locator('[aria-label="Sources"] .tabs [data-tab="suggested"]').click();
   const find = page.getByRole("button", { name: "Find sources", exact: true });
   await find.waitFor();
   expect((await page.getByRole("button", { name: "Collect", exact: true }).count()) === 0, "Collect is still on Suggested");
-  // Every wording the button takes, in order, from the press on: the
-  // first is what the press drew, before the Go side said anything.
-  const said = await page.evaluate(async () => {
-    const button = [...document.querySelectorAll('[aria-label="Sources"] button')].find((b) => b.textContent.trim() === "Find sources");
-    const words = [];
-    new MutationObserver(() => words.push(button.textContent.trim())).observe(button, { childList: true, subtree: true, characterData: true });
-    button.click();
-    await new Promise((done) => queueMicrotask(done));
-    return { first: button.textContent.trim(), words };
-  });
-  expect(said.first === "Stop", `pressed, Find sources said ${JSON.stringify(said)}`);
+  const finding = await pressRun("Find sources");
+  expect(finding.words === "Finding" && finding.done && !finding.waiting, `pressed, Find sources showed ${JSON.stringify(finding)}`);
   // The walk's app has no brief and no key, so the run has nothing to
   // ask, and says that rather than None found.
   await until(() => /^Nothing new to ask at \d\d:\d\d$/.test(document.querySelector('[aria-label="Sources"] .run-line .status')?.textContent.trim() ?? ""));

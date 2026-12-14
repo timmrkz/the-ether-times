@@ -140,6 +140,12 @@ are not.
   follows the work. A bounce past it read as going backwards.
   Changing straight over looked like a stutter to the user. See
   `leaving` in `lib/rule.ts`.
+- A rule that is off waits for nothing. A run's button rests at -1,
+  Collect and Find sources, and its run starts with its share known, so
+  what is done slides in from the button's left edge at once. Taken for
+  waiting, Collect showed strokes for the whole run, waiting for strokes
+  to leave that were never drawn, found by the user. See `follow` in
+  `lib/rule.ts`.
 - A run of several steps fills its rule once, from the start of the
   run to its end, and its line says which step it is on, Asking GitHub,
   step 2 of 4. Each step takes the share of the time it took the last

@@ -48,7 +48,7 @@
 
   const still = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const see = follow();
-  const shown = $derived(see(fraction));
+  const shown = $derived(see(fraction, on));
 
   // How a lap comes in, found by Tim: the strokes that waited run off to
   // the right, then what is done slides in from nothing to where the work

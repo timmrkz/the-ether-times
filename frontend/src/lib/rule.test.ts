@@ -80,6 +80,33 @@ describe("the rule of work in hand", () => {
     expect(leaving(again, begun.lap, false)).toBe(false);
   });
 
+  // Collect and Find sources rest at -1 with their rule off, and start
+  // with their share known. Taken for waiting, the rule waited for
+  // strokes to leave that were never drawn, and showed strokes for the
+  // whole run, found by Tim on 14 December 2026.
+  test("starts with what is done when it is turned on with the share known", () => {
+    const see = follow();
+    see(-1, false);
+    const begun = see(0, true);
+    expect(begun.phase).toBe("working");
+    expect(begun.waited).toBe(false);
+    expect(leaving(begun, -1, false)).toBe(false);
+    // The next run after one that ended starts the same way.
+    see(0.4, true);
+    see(-1, false);
+    const next = see(0, true);
+    expect(next.lap).not.toBe(begun.lap);
+    expect(leaving(next, begun.lap, false)).toBe(false);
+  });
+
+  test("still lets strokes leave that waited while it was on", () => {
+    const see = follow();
+    see(-1, false);
+    see(-1, true);
+    const begun = see(0.1, true);
+    expect(leaving(begun, -1, false)).toBe(true);
+  });
+
   test("leaves from waiting straight to full too", () => {
     const see = follow();
     see(-1);
