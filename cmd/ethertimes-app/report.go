@@ -22,11 +22,12 @@ import (
 
 // A report of a problem: one zip on the Desktop that a customer sends us,
 // with what they say happened, the app's log and what we need to read it.
-// It holds the brief Today shows, whole, brief.json, and the newest as
-// newest-brief.json when an earlier one is shown: their stories and
-// items, Tim's notes and every draft with what each Draft was asked, as
-// he chose on 14 December 2026, since a fault in drafting cannot be read
-// from the log, which never holds them. It never holds a video, its
+// It holds every brief, whole, in briefs/, and about.json names the one
+// Today shows: their stories and items, Tim's notes and every draft with
+// what each Draft was asked, as he chose on 14 December 2026, since a
+// fault in drafting cannot be read from the log, which never holds them.
+// Every brief, since his notes were on yesterday's when today's had
+// just been opened. It never holds a video, its
 // transcript or its captions, and paths under the home folder are
 // written as ~, so the Mac's user name does not travel. Bugs in the
 // sidebar, bugs.go and docs/LOGGING.md.
@@ -63,6 +64,8 @@ type aboutMachine struct {
 	Chip      string `json:"chip,omitempty"`
 	MemoryGB  int64  `json:"memoryGB,omitempty"`
 	Video     string `json:"video,omitempty"`
+	// Brief is the brief Today showed, of those in briefs/.
+	Brief string `json:"brief,omitempty"`
 }
 
 func machine(video string) aboutMachine {
@@ -113,7 +116,16 @@ func (f *EtherTimes) ReportProblem(what, video string) (string, error) {
 			return "", err
 		}
 	}
-	about, _ := json.MarshalIndent(machine(video), "", "  ")
+	m := machine(video)
+	var briefs []string
+	if f.store != nil {
+		m.Brief = f.shown()
+		var err error
+		if briefs, err = f.store.data.Briefs(); err != nil {
+			theLog.line(zerolog.WarnLevel, "report").Err(err).Msg("the report goes without the briefs, which could not be listed")
+		}
+	}
+	about, _ := json.MarshalIndent(m, "", "  ")
 	if err := add("about.json", about); err != nil {
 		return "", err
 	}
@@ -122,13 +134,13 @@ func (f *EtherTimes) ReportProblem(what, video string) (string, error) {
 		if err := add("settings.json", settings); err != nil {
 			return "", err
 		}
-		for _, b := range f.reportBriefs() {
-			data, err := f.store.data.BriefBytes(b.id)
+		for _, id := range briefs {
+			data, err := f.store.data.BriefBytes(id)
 			if err != nil {
-				theLog.line(zerolog.WarnLevel, "report").Err(err).Str("brief", b.id).Msg("the report goes without a brief, which could not be read")
+				theLog.line(zerolog.WarnLevel, "report").Err(err).Str("brief", id).Msg("the report goes without a brief, which could not be read")
 				continue
 			}
-			if err := add(b.name, data); err != nil {
+			if err := add("briefs/"+id+".json", data); err != nil {
 				return "", err
 			}
 		}
@@ -192,22 +204,6 @@ func (f *EtherTimes) ReportProblem(what, video string) (string, error) {
 	// its work, as Tim asked.
 	f.report.closeWindow("report")
 	return path, nil
-}
-
-// reportBriefs is the briefs a report carries, with their names in it:
-// the brief Today shows, and the newest, where collecting and drafting
-// run, when an earlier one is shown. None before the first brief.
-func (f *EtherTimes) reportBriefs() []struct{ name, id string } {
-	newest := f.newest()
-	shown, _ := f.shownOf(newest)
-	var briefs []struct{ name, id string }
-	if shown != "" {
-		briefs = append(briefs, struct{ name, id string }{"brief.json", shown})
-	}
-	if newest != "" && newest != shown {
-		briefs = append(briefs, struct{ name, id string }{"newest-brief.json", newest})
-	}
-	return briefs
 }
 
 // readLog reads one of the log's files, the older ones unpacked.

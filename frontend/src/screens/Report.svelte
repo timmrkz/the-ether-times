@@ -454,7 +454,7 @@
           to ten of 10 MB each.
           What you write and attach stays here when you close the window, and Clear empties it all after asking, which Cmd+Z undoes. Report saves one zip file on the Desktop,
           shows it in Finder and closes this window. It holds what you wrote, the pictures and recordings without what
-          else their files hold, like a place or a device, the app's log, which build this is, what Mac it runs on, your settings and the brief Today shows, with its
+          else their files hold, like a place or a device, the app's log, which build this is, what Mac it runs on, your settings and every brief, with its
           stories, their items, your notes and every draft. Never a video, its
           words or its captions, and your home folder is written as ~. You can look inside before you send it.
         </Info>

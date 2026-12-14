@@ -40,11 +40,11 @@ shown in Finder:
 - the log and its older files, unpacked, in `logs/`
 - the trace lines of the last while, which are kept in memory, see
   Levels below, `logs/recent-frames.log`
-- the build, the macOS version, the chip, the memory and the run of the
-  app, `about.json`
+- the build, the macOS version, the chip, the memory, the run of the
+  app and the brief Today shows, `about.json`
 - the settings, which hold no keys, `settings.json`
-- the brief Today shows, as the store keeps it, `brief.json`, and the
-  newest beside it, `newest-brief.json`, when an earlier one is shown
+- every brief, as the store keeps it, `briefs/2026-12-14.json` and on,
+  and `about.json` names the one Today shows
 
 Every name inside the zip is written one way, in small letters with a
 hyphen between words. Only the zip and the folder in it are called
