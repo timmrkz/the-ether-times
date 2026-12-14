@@ -22,6 +22,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/url"
 	"slices"
@@ -97,9 +98,10 @@ var ErrNoArticles = errors.New("the page lists no articles under it any more")
 // req.Since: a site's list is mostly older news. So is a read where
 // none of the articles listed were listed before. A later read takes
 // every article new to the list, dated as it says, or at req.Since when
-// it does not say, and one dated before req.Since is old news newly
+// it does not say, and one published before req.Since is old news newly
 // listed. An article that cannot be read is given as its link and the
-// words it was listed with.
+// headline it was listed with. Articles left over, past MaxRead or
+// after a site that stopped answering, wait for the next read.
 func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
 	cur := readCursor(req.Source.Cursor)
 	ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: req.Source.Address, Validators: cur.Validators})
@@ -123,61 +125,105 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	first := req.Source.Checked.IsZero() || !slices.ContainsFunc(links, func(l Link) bool { return seen[l.URL] })
 	reader := page.Reader{Client: r.Client}
 	var (
-		items []store.Item
-		next  []string
-		asked int
+		items   []store.Item
+		next    []string
+		asked   int
+		stopped bool
 	)
 	for _, l := range links {
 		if seen[l.URL] {
 			next = append(next, l.URL)
 			continue
 		}
-		if asked == MaxRead {
+		if asked == MaxRead || stopped {
 			if first {
 				next = append(next, l.URL)
 			}
 			continue
 		}
 		asked++
+		it, err := r.article(ctx, reader, l, req.Since, first)
+		if ctx.Err() != nil {
+			// Stopped: what was not read stays unseen, and the
+			// collection keeps none of this read, as with any source.
+			return sources.Result{}, ctx.Err()
+		}
+		if timedOut(err) {
+			// A site that does not answer one article in time is not
+			// asked for the rest now, so it holds the collection for
+			// one wait and not ten.
+			stopped = true
+			if first {
+				next = append(next, l.URL)
+			}
+			continue
+		}
 		next = append(next, l.URL)
-		it, ok := r.article(ctx, reader, l, req.Since, first)
-		if ok {
+		if it.ID != "" {
 			it.Source = req.Source.ID
 			items = append(items, it)
 		}
 	}
-	return sources.Result{Items: items, Cursor: cursor{Validators: ans.Validators, Seen: next}.String()}, nil
+	validators := ans.Validators
+	if len(next) < len(links) {
+		// Articles are left over, so the next read must look at the
+		// list again even if it did not change.
+		validators = sources.Validators{}
+	}
+	return sources.Result{Items: items, Cursor: cursor{Validators: validators, Seen: next}.String()}, nil
 }
 
-// article reads the article l leads to as an item, or says it is none:
-// one published before since, or on a first read one that does not say
-// when it was published.
-func (r Reader) article(ctx context.Context, reader page.Reader, l Link, since time.Time, first bool) (store.Item, bool) {
+// timedOut says err is an article the site did not answer in time.
+func timedOut(err error) bool {
+	var ne net.Error
+	return errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout())
+}
+
+// article reads the article l leads to as an item, with the error that
+// kept it from being read, or gives none: one published before since,
+// or on a first read one that does not say when it was published or
+// could not be read. Its headline is the one it was listed with, which
+// is the article's own, where its page's title often names the site
+// too, or the page's title when the list gave a word or two.
+func (r Reader) article(ctx context.Context, reader page.Reader, l Link, since time.Time, first bool) (store.Item, error) {
 	it := store.Item{ID: sources.ItemID("site", l.URL), URL: l.URL, Kind: "article"}
 	got, at, err := reader.Article(ctx, l.URL)
-	if err != nil {
-		if ctx.Err() != nil || first {
-			return store.Item{}, false
-		}
-		it.Title = sources.Plain(l.Words, sources.MaxTitle)
-	} else {
-		it.Title = sources.Plain(got.Title, sources.MaxTitle)
-		it.Text = sources.Plain(got.Text, sources.MaxText)
+	if err != nil && first {
+		return store.Item{}, err
 	}
+	it.Title = sources.Plain(got.Title, sources.MaxTitle)
+	if words := sources.Plain(l.Words, sources.MaxTitle); len(strings.Fields(words)) >= headline || it.Title == "" {
+		it.Title = words
+	}
+	it.Text = sources.Plain(got.Text, sources.MaxText)
 	if it.Title == "" && it.Text == "" {
-		return store.Item{}, false
+		return store.Item{}, err
 	}
-	if at.IsZero() {
+	switch {
+	case at.IsZero():
 		if first {
-			return store.Item{}, false
+			return store.Item{}, err
 		}
-		at = since
+		it.At = since
+	case at.Day:
+		// A day alone may be any time of it: the article is news when
+		// its day ends after since, and it came out no earlier than
+		// since for all the app knows.
+		if !at.At.AddDate(0, 0, 1).After(since) {
+			return store.Item{}, err
+		}
+		it.At = at.At
+		if it.At.Before(since) {
+			it.At = since
+		}
+	default:
+		if at.At.Before(since) {
+			return store.Item{}, err
+		}
+		it.At = at.At
 	}
-	if at.Before(since) {
-		return store.Item{}, false
-	}
-	it.At = at.UTC()
-	return it, true
+	it.At = it.At.UTC()
+	return it, err
 }
 
 // Links are the links to articles on the listing doc, read from

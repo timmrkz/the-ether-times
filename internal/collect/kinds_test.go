@@ -59,7 +59,7 @@ func aSite(t *testing.T) *httptest.Server {
 		case "/feed.xml":
 			_, _ = w.Write([]byte(`<?xml version="1.0"?><rss version="2.0"><channel><title>Blog</title></channel></rss>`))
 		case "/blog":
-			_, _ = w.Write([]byte(`<!doctype html><html><head><title>Blog</title><link rel="alternate" type="application/rss+xml" href="/feed.xml"></head><body><a href="/blog/a">A</a><a href="/blog/b">B</a><a href="/blog/c">C</a></body></html>`))
+			_, _ = w.Write([]byte(`<!doctype html><html><head><title>Blog</title><link rel="alternate" type="application/rss+xml" href="/feed.xml"></head><body><a href="/blog/a">Glamsterdam keeps its date</a><a href="/blog/b">Hoodi forks on 15 December</a><a href="/blog/c">A briefing for institutions</a></body></html>`))
 
 		case "/latest.json":
 			_, _ = w.Write([]byte(`{"users":[],"topic_list":{"topics":[]}}`))
@@ -109,6 +109,21 @@ func TestALinkIsToldApartByAskingIt(t *testing.T) {
 	c.Transport = none.Client().Transport
 	if got, err := kinds.Probe(context.Background(), c, none.URL+"/about"); err == nil || !strings.Contains(err.Error(), "no feed") {
 		t.Errorf("a page with no feed gave %+v, %v", got, err)
+	}
+}
+
+// A kind that says ProbeLast is asked only once every other kind said
+// no, whatever its name, so a blog's feed is read rather than its list.
+func TestAKindAskedLastIsAskedAfterTheOthers(t *testing.T) {
+	says := func(address string) func(context.Context, *http.Client, string) (string, error) {
+		return func(context.Context, *http.Client, string) (string, error) { return address, nil }
+	}
+	k := Kinds{
+		"a-list": {Probe: says("list"), ProbeLast: true},
+		"z-feed": {Probe: says("feed")},
+	}
+	if got, err := k.Probe(context.Background(), http.DefaultClient, "https://example.org/blog"); err != nil || got.Kind != "z-feed" {
+		t.Errorf("got %+v, %v, want the kind not asked last", got, err)
 	}
 }
 

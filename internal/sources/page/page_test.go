@@ -135,20 +135,24 @@ func TestAPageOnThisMacIsNotAskedFor(t *testing.T) {
 }
 
 // A page says when it was published in its meta tags or in its
-// structured data, and a page that says neither, or says something that
-// is no date, was published at no known time.
+// structured data, article:published_time trusted most and a bare date
+// least, and a page that says none, or says something that is no date,
+// was published at no known time. A day with no time of day is said to
+// be one.
 func TestAPageSaysWhenItWasPublished(t *testing.T) {
 	t.Parallel()
-	for doc, want := range map[string]time.Time{
-		`<meta property="article:published_time" content="2026-12-11T09:30:00+01:00">`:                        time.Date(2026, 12, 11, 8, 30, 0, 0, time.UTC),
-		`<script type="application/ld+json">{"@type":"Article","datePublished":"2026-11-27"}</script>`:        time.Date(2026, 11, 27, 0, 0, 0, 0, time.UTC),
-		`<script type="application/ld+json">{"@graph":[{"datePublished" : "2026-12-01T10:00:00Z"}]}</script>`: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC),
-		`<meta name="date" content="yesterday"><time datetime="2026-12-15">Hoodi</time>`:                      {},
-		`<script>var x = {"datePublished":"2026-01-01"}</script>`:                                             {},
+	for doc, want := range map[string]Date{
+		`<meta property="article:published_time" content="2026-12-11T09:30:00+01:00">`:                                      {At: time.Date(2026, 12, 11, 8, 30, 0, 0, time.UTC)},
+		`<meta name="date" content="2026-12-13"><meta property="article:published_time" content="2026-12-11T09:30:00Z">`:    {At: time.Date(2026, 12, 11, 9, 30, 0, 0, time.UTC)},
+		`<meta name="date" content="2026-12-13"><script type="application/ld+json">{"datePublished":"2026-11-27"}</script>`: {At: time.Date(2026, 11, 27, 0, 0, 0, 0, time.UTC), Day: true},
+		`<script type="application/ld+json">{"@graph":[{"datePublished" : "2026-12-01T10:00:00Z"}]}</script>`:               {At: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)},
+		`<meta name="date" content="2026-12-13">`:                                                                           {At: time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC), Day: true},
+		`<meta name="date" content="yesterday"><time datetime="2026-12-15">Hoodi</time>`:                                    {},
+		`<script>var x = {"datePublished":"2026-01-01"}</script>`:                                                           {},
 		`<p>Nothing</p>`: {},
 	} {
-		if got := Published([]byte(doc)); !got.Equal(want) {
-			t.Errorf("%s gave %v, want %v", doc, got, want)
+		if got := Published([]byte(doc)); !got.At.Equal(want.At) || got.Day != want.Day {
+			t.Errorf("%s gave %+v, want %+v", doc, got, want)
 		}
 	}
 }
@@ -166,7 +170,7 @@ func FuzzParse(f *testing.F) {
 		if strings.ContainsAny(l.Title+l.Text, "\n\r\x00") {
 			t.Fatalf("not one line: %q %q", l.Title, l.Text)
 		}
-		if at := Published([]byte(doc)); !at.IsZero() && at.Location() != time.UTC {
+		if at := Published([]byte(doc)); !at.IsZero() && at.At.Location() != time.UTC {
 			t.Fatalf("published %v, not in UTC", at)
 		}
 	})

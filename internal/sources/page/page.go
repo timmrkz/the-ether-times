@@ -7,8 +7,10 @@
 // from its own API first, see collect.Looker.
 //
 // A page is untrusted. It is asked for only through the client it is
-// handed, sources.PublicClient in the app, so a link never reaches this
-// Mac or its network, and its text is made plain and fuzzed.
+// handed. For a note's links that is sources.PublicClient, so a link a
+// note holds never reaches this Mac or its network. The kind site hands
+// it the collection's client, and asks it only for pages on the site
+// Tim added, under the page he gave. Its text is made plain and fuzzed.
 package page
 
 import (
@@ -58,19 +60,19 @@ func (r Reader) Follow(ctx context.Context, link, _ string) (store.Linked, error
 
 // Article reads the page link leads to as Follow does, and gives when
 // it was published too, as the page says it, Published, or the zero
-// time for a page that does not say.
-func (r Reader) Article(ctx context.Context, link string) (store.Linked, time.Time, error) {
+// Date for a page that does not say.
+func (r Reader) Article(ctx context.Context, link string) (store.Linked, Date, error) {
 	if !r.Follows(link) {
-		return store.Linked{}, time.Time{}, sources.ErrNotFollowed
+		return store.Linked{}, Date{}, sources.ErrNotFollowed
 	}
 	ans, err := sources.Fetch(ctx, httpsOnly(r.Client), sources.Call{Address: link})
 	if err != nil {
-		return store.Linked{}, time.Time{}, err
+		return store.Linked{}, Date{}, err
 	}
 	kind := http.DetectContentType(ans.Body)
 	var (
 		l  store.Linked
-		at time.Time
+		at Date
 	)
 	switch {
 	case strings.HasPrefix(kind, "text/html"):
@@ -78,10 +80,10 @@ func (r Reader) Article(ctx context.Context, link string) (store.Linked, time.Ti
 	case strings.HasPrefix(kind, "text/plain"):
 		l = store.Linked{Text: sources.Plain(string(ans.Body), MaxText)}
 	default:
-		return store.Linked{}, time.Time{}, fmt.Errorf("it is %s, which the app does not read", strings.TrimSpace(strings.Split(kind, ";")[0]))
+		return store.Linked{}, Date{}, fmt.Errorf("it is %s, which the app does not read", strings.TrimSpace(strings.Split(kind, ";")[0]))
 	}
 	if l.Title == "" && l.Text == "" {
-		return store.Linked{}, time.Time{}, ErrNoText
+		return store.Linked{}, Date{}, ErrNoText
 	}
 	return l, at, nil
 }
@@ -248,37 +250,42 @@ func joined(desc, text string) string {
 	return sources.Plain(desc+" "+text, MaxText)
 }
 
-// published are the meta tags a page says when it was published in, by
-// their name or property, in lower case.
-var published = map[string]bool{
-	"article:published_time": true,
-	"og:published_time":      true,
-	"datepublished":          true,
-	"date":                   true,
+// Date is when a page says it was published. Day says the page gave
+// the day alone, with no time of day: At is then the day's start in
+// UTC, and the page may have come out at any time of it.
+type Date struct {
+	At  time.Time
+	Day bool
 }
+
+// IsZero says the page did not say when it was published.
+func (d Date) IsZero() bool { return d.At.IsZero() }
+
+// published are the meta tags a page says when it was published in, by
+// their name or property in lower case, the one trusted most first.
+// schema.org's datePublished in structured data stands after them, and
+// a bare "date" last, which some pages use for when they were changed.
+var published = []string{"article:published_time", "og:published_time", "datepublished"}
 
 // datePublished is the date of publishing in a page's structured data,
 // schema.org's datePublished, which a script of type
 // application/ld+json holds.
 var datePublished = regexp.MustCompile(`"datePublished"\s*:\s*"([^"]{1,64})"`)
 
-// Published is when a page says it was published: in its meta tags,
-// article:published_time first, or in its structured data,
-// datePublished. A page that says neither, or says it in a way that is
-// no date, gives the zero time. A date with no time of day is midnight
-// UTC.
-func Published(doc []byte) time.Time {
+// Published is when a page says it was published: in its meta tags in
+// the order of published, then in its structured data, datePublished,
+// then in a meta tag named date. A page that says none of them, or says
+// it in a way that is no date, gives the zero Date.
+func Published(doc []byte) Date {
 	var data strings.Builder
 	inData := false
+	metas := map[string]Date{}
 	z := xhtml.NewTokenizer(strings.NewReader(string(doc)))
-	for {
+	for done := false; !done; {
 		tt := z.Next()
 		switch tt {
 		case xhtml.ErrorToken:
-			if m := datePublished.FindStringSubmatch(data.String()); m != nil {
-				return date(m[1])
-			}
-			return time.Time{}
+			done = true
 		case xhtml.TextToken:
 			if inData && data.Len() < sources.MaxAnswer/4 {
 				data.Write(z.Text())
@@ -303,9 +310,9 @@ func Published(doc []byte) time.Time {
 						content = string(v)
 					}
 				}
-				if published[key] {
-					if at := date(content); !at.IsZero() {
-						return at
+				if _, ok := metas[key]; !ok {
+					if d := date(content); !d.IsZero() {
+						metas[key] = d
 					}
 				}
 			case atom.Script:
@@ -319,16 +326,30 @@ func Published(doc []byte) time.Time {
 			}
 		}
 	}
+	for _, key := range published {
+		if d, ok := metas[key]; ok {
+			return d
+		}
+	}
+	if m := datePublished.FindStringSubmatch(data.String()); m != nil {
+		if d := date(m[1]); !d.IsZero() {
+			return d
+		}
+	}
+	return metas["date"]
 }
 
 // date reads a date as pages write it, with its time and zone or as a
-// day alone, in UTC, or gives the zero time.
-func date(s string) time.Time {
+// day alone, in UTC, or gives the zero Date.
+func date(s string) Date {
 	s = strings.TrimSpace(s)
-	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05Z0700", "2006-01-02T15:04Z07:00", "2006-01-02T15:04:05", "2006-01-02"} {
+	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05Z0700", "2006-01-02T15:04Z07:00", "2006-01-02T15:04:05"} {
 		if at, err := time.Parse(layout, s); err == nil {
-			return at.UTC()
+			return Date{At: at.UTC()}
 		}
 	}
-	return time.Time{}
+	if at, err := time.Parse(time.DateOnly, s); err == nil {
+		return Date{At: at, Day: true}
+	}
+	return Date{}
 }

@@ -2,6 +2,7 @@ package site
 
 import (
 	"context"
+	"crypto/sha256"
 	"embed"
 	"errors"
 	"fmt"
@@ -89,6 +90,10 @@ type site struct {
 	list     string
 	articles map[string][]byte
 	asked    []string
+	// stop, when set, is called as stopAt is asked for, as Stop is
+	// pressed while that article is read.
+	stopAt string
+	stop   func()
 }
 
 func newSite(t *testing.T, list string, articles map[string][]byte) *site {
@@ -98,8 +103,19 @@ func newSite(t *testing.T, list string, articles map[string][]byte) *site {
 		s.mu.Lock()
 		s.asked = append(s.asked, r.URL.Path)
 		list := s.list
+		if s.stop != nil && r.URL.Path == s.stopAt {
+			s.stop()
+		}
 		s.mu.Unlock()
 		if r.URL.Path == "/insights" {
+			// The list says which version it is, as many sites do, and
+			// answers 304 when asked for the one the app has.
+			tag := fmt.Sprintf(`"%x"`, sha256.Sum256([]byte(list)))
+			if r.Header.Get("If-None-Match") == tag {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+			w.Header().Set("ETag", tag)
 			_, _ = w.Write([]byte(list))
 			return
 		}
@@ -132,7 +148,9 @@ var since = time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
 
 // A first read takes the articles published since the window opened,
 // and leaves out one that does not say when, which is as likely a year
-// old. Every article listed is seen from then on.
+// old. Every article listed is seen from then on. An article's headline
+// is the one it was listed with, where its page's title names the site
+// too.
 func TestAFirstReadTakesOnlyWhatIsDatedNew(t *testing.T) {
 	s := newSite(t, string(fixture(t, "insights.html")), map[string][]byte{
 		"/insights/glamsterdam-keeps-january-target": fixture(t, "glamsterdam-keeps-january-target.html"),
@@ -144,7 +162,7 @@ func TestAFirstReadTakesOnlyWhatIsDatedNew(t *testing.T) {
 	}
 	it := got.Items[0]
 	if it.Source != 7 || it.Kind != "article" || it.URL != s.URL+"/insights/glamsterdam-keeps-january-target" ||
-		!it.At.Equal(time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC)) || !strings.Contains(it.Title, "Glamsterdam") || it.Text == "" {
+		!it.At.Equal(time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC)) || it.Title != "Glamsterdam keeps 26 January mainnet target" || it.Text == "" {
 		t.Errorf("the article was read as %+v", it)
 	}
 	if n := len(readCursor(got.Cursor).Seen); n != 10 {
@@ -182,7 +200,8 @@ func TestALaterReadTakesWhatIsNewToTheList(t *testing.T) {
 }
 
 // A list that changed a lot is read over collections: each read asks
-// for at most MaxRead articles, and the rest wait for the next.
+// for at most MaxRead articles, and the rest wait for the next, also
+// when the list itself did not change since.
 func TestALongListOfNewArticlesIsReadOverCollections(t *testing.T) {
 	var list strings.Builder
 	list.WriteString(`<a href="/insights/known">Known</a>`)
@@ -204,6 +223,88 @@ func TestALongListOfNewArticlesIsReadOverCollections(t *testing.T) {
 	third := s.read(t, src, since)
 	if len(third.Items) != 5 || third.Items[0].Title != fmt.Sprintf("New %d", MaxRead) {
 		t.Errorf("the next read gave %+v, want the 5 left over", third.Items)
+	}
+}
+
+// An article dated by its day alone came out at some time of that day.
+// On the day the window opens it is news, dated no earlier than the
+// window, though its day began before it.
+func TestAnArticleDatedByItsDayIsNewsAllThatDay(t *testing.T) {
+	s := newSite(t, `<a href="/insights/old">An older article of the site</a>`, map[string][]byte{
+		"/insights/glamsterdam-keeps-january-target": fixture(t, "glamsterdam-keeps-january-target.html"),
+	})
+	src := store.Source{Kind: store.KindSite, Address: s.URL + "/insights"}
+	first := s.read(t, src, since)
+	s.mu.Lock()
+	s.list = `<a href="/insights/glamsterdam-keeps-january-target">Glamsterdam keeps 26 January mainnet target</a>` + s.list
+	s.mu.Unlock()
+	noon := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	src.Cursor, src.Checked = first.Cursor, noon
+	got := s.read(t, src, noon)
+	if len(got.Items) != 1 || !got.Items[0].At.Equal(noon) {
+		t.Errorf("got %+v, want the article of 11 December at the window's start", got.Items)
+	}
+	next := time.Date(2026, 12, 12, 0, 0, 0, 0, time.UTC)
+	if late := s.read(t, store.Source{Kind: store.KindSite, Address: src.Address, Cursor: first.Cursor, Checked: next}, next); len(late.Items) != 0 {
+		t.Errorf("a window from the next day took %+v", late.Items)
+	}
+}
+
+// Stop during a read keeps nothing of it: the read fails as stopped,
+// so the collection keeps the cursor it had, and Continue reads the
+// new articles again.
+func TestAStoppedReadSeesNothing(t *testing.T) {
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	s := newSite(t, `<a href="/insights/old">An older article of the site</a>`, nil)
+	src := store.Source{Kind: store.KindSite, Address: s.URL + "/insights"}
+	first := s.read(t, src, since)
+	s.mu.Lock()
+	s.list = `<a href="/insights/new">A new article of the site</a>` + s.list
+	s.stopAt, s.stop = "/insights/new", stop
+	s.mu.Unlock()
+	src.Cursor, src.Checked = first.Cursor, since
+	got, err := Reader{Client: s.Client()}.Read(ctx, sources.Request{Source: src, Since: since})
+	if !errors.Is(err, context.Canceled) || got.Cursor != "" || len(got.Items) != 0 {
+		t.Errorf("a stopped read gave %+v, %v, want it to fail as stopped", got, err)
+	}
+}
+
+// timeouts is a client that cannot reach the paths in slow in time, as
+// a site that stops answering, and reaches the rest through next.
+type timeouts struct {
+	next http.RoundTripper
+	slow map[string]bool
+}
+
+func (t timeouts) RoundTrip(r *http.Request) (*http.Response, error) {
+	if t.slow[r.URL.Path] {
+		return nil, fmt.Errorf("asking %s: %w", r.URL.Path, context.DeadlineExceeded)
+	}
+	return t.next.RoundTrip(r)
+}
+
+// A site that does not answer an article in time is asked for no more
+// articles in that read, and the ones not read wait for the next.
+func TestASiteThatStopsAnsweringIsAskedNoMore(t *testing.T) {
+	s := newSite(t, `<a href="/insights/old">An older article of the site</a>`, nil)
+	src := store.Source{Kind: store.KindSite, Address: s.URL + "/insights"}
+	first := s.read(t, src, since)
+	s.mu.Lock()
+	s.list = `<a href="/insights/a">The first new article here</a><a href="/insights/b">The second new article here</a>` + s.list
+	s.asked = nil
+	s.mu.Unlock()
+	client := *s.Client()
+	client.Transport = timeouts{next: client.Transport, slow: map[string]bool{"/insights/a": true}}
+	src.Cursor, src.Checked = first.Cursor, since
+	got, err := Reader{Client: &client}.Read(context.Background(), sources.Request{Source: src, Since: since})
+	if err != nil || len(got.Items) != 0 || len(s.articlesAsked()) != 0 {
+		t.Fatalf("got %+v, %v, asked %v: want nothing asked after the article that timed out", got.Items, err, s.articlesAsked())
+	}
+	src.Cursor = got.Cursor
+	again := s.read(t, src, since)
+	if len(again.Items) != 2 {
+		t.Errorf("the next read gave %+v, want both new articles", again.Items)
 	}
 }
 
