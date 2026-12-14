@@ -733,6 +733,9 @@ try {
   const tabCount = (name) => page.evaluate((name) => Number(document.querySelector(`.today .tabs [data-tab="${name}"] .count`)?.textContent), name);
   const inUndecided = await tabCount("undecided");
   const inBrief = await tabCount("brief");
+  const stood = await shownRows();
+  const at = stood.findIndex((h) => h.startsWith("Close call: wallet"));
+  const tookItsPlace = stood[at + 1] ?? stood[at - 1];
   await press("r");
   await until(() => document.querySelectorAll(".pane .card").length === 2);
   await countIs("undecided", inUndecided - 1);
@@ -743,10 +746,16 @@ try {
   expect(await page.evaluate(() => !document.querySelector(".today .rows .row.open")), "the story drafted is still listed in Undecided");
   expect(await page.evaluate(() => !document.querySelector(".pane .head button[aria-pressed='true']")), "the story drafted into the brief is marked done or rejected");
   expect(await page.evaluate(() => !document.querySelector(".pane .asked")), "the redraft says what was asked over the cards");
+  // J goes on from where it stood in Undecided, to the story that took
+  // its place, not back to the top of the list.
+  await press("j");
+  await until((h) => document.querySelector(".today .rows .row.open .headline")?.textContent === h, tookItsPlace);
   await press("z");
   await countIs("undecided", inUndecided);
   await countIs("brief", inBrief);
-  await until(() => !!document.querySelector(".today .rows .row.open"));
+  // Back in Undecided, the story drafted is opened again.
+  await page.locator(".today .rows .row:not(.open)").first().click();
+  await until((h) => !!document.querySelector(".today .rows .row.open") && document.querySelector(".today .rows .row.open .headline")?.textContent !== h, tookItsPlace);
 
   say("A story of your own: C adds it under the tab shown, its note is its prompt, R drafts it into the brief and its links are its sources, New story under the list shows with the pointer on it, Remove takes one away, and one left empty goes");
   const wallet = await open();

@@ -3,7 +3,7 @@
 // open in the pane, see lib/today.ts.
 
 import { api, errorText, onPreview, onToday, type StoryView, type Today } from "./api";
-import { after, groupOf, rowOf, sameRow, type Group } from "./today";
+import { after, groupOf, rowOf, sameRow, walked, type Group } from "./today";
 import { toasts } from "./toast.svelte";
 
 export type Act = "accept" | "takeIn" | "reject" | "remove" | "undecide" | "reopen" | "up" | "down";
@@ -31,6 +31,10 @@ class TodayState {
   // The stories a Redraft runs for, which their Redraft says while the
   // model drafts, wherever the pane went meanwhile.
   redrafting = $state<string[]>([]);
+  // The story open that a Draft took into the brief from the list shown,
+  // and that list as it stood, so J and K go on from its place, see
+  // stepTo.
+  stood = $state<{ id: string; rows: string[] } | null>(null);
 
   // The note of the pane as it is saved and logged, which every act
   // waits for, so the log has the note before the act and Z takes back
@@ -293,9 +297,16 @@ class TodayState {
   async redraft(id: string, asked: string) {
     if (this.redrafting.includes(id) || this.readOnly) return;
     this.redrafting = [...this.redrafting, id];
+    // The list as it stood when Draft was pressed, since Today told of
+    // the move may come before the answer does.
+    const before = this.now;
+    const tab = this.tab;
+    const rows = walked(before, tab, this.query).map((r) => r.id);
     try {
       await this.notes;
-      this.take(await api.redraft(id, asked));
+      const t = await api.redraft(id, asked);
+      if (this.open === id && rows.includes(id) && groupOf(t, id) !== tab) this.stood = { id, rows };
+      this.take(t);
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
     } finally {
