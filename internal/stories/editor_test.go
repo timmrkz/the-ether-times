@@ -678,26 +678,6 @@ func TestNoVoteOnAPoolThatChanged(t *testing.T) {
 	}
 }
 
-// The user's note on a source steers the judge: it is read once with
-// each story whose items came from it, and a source with no note says
-// nothing.
-func TestANoteOnASourceSteersTheJudge(t *testing.T) {
-	items := map[string]store.Item{
-		"a": {ID: "a", Source: 1, Kind: "post", Title: "Glamsterdam is set"},
-		"b": {ID: "b", Source: 2, Kind: "post", Title: "Glamsterdam, the date"},
-		"c": {ID: "c", Source: 1, Kind: "post", Title: "And again"},
-	}
-	names := map[int64]Source{1: {Name: "@client", Note: "Too early, often wrong"}, 2: {Name: "EF blog"}}
-	ask := JudgeAsk(store.Story{Items: []string{"a", "b", "c"}}, "The brief.", "", time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC), items, names)
-	if strings.Count(ask.User, "Too early, often wrong") != 1 || !strings.Contains(ask.User, "- @client: Too early, often wrong") {
-		t.Errorf("the judge reads the source's note as\n%s", ask.User)
-	}
-	if strings.Contains(ask.User, "- EF blog") {
-		t.Errorf("a source with no note was noted:\n%s", ask.User)
-	}
-
-}
-
 // elsewhere is the judge's answer that the story is not about Ethereum,
 // with a score high enough that only that keeps it out.
 func elsewhere() string {

@@ -55,8 +55,7 @@ type Source struct {
 	Added   time.Time `json:"added"`
 	Checked time.Time `json:"checked,omitzero"`
 	// Errors is how many collections in a row failed on it.
-	Errors int    `json:"errors,omitempty"`
-	Note   string `json:"note,omitempty"`
+	Errors int `json:"errors,omitempty"`
 	// Health is what its last collections made of it, the newest last,
 	// at most KeptCollections of them.
 	Health []Collection `json:"health,omitempty"`
@@ -67,9 +66,6 @@ type Source struct {
 	Was SourceState `json:"was,omitempty"`
 	// Spent is what it cost this month, for a source of a paid API.
 	Spent Spend `json:"spent,omitzero"`
-	// Replies lets an X account's replies in, for an account that
-	// answers with substance. Reposts stay out.
-	Replies bool `json:"replies,omitempty"`
 	// Since is when it came into its state, the start of its probation
 	// or of its time as active, zero for a source from before 11
 	// December 2026, whose Added stands in.

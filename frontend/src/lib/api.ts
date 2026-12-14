@@ -327,7 +327,6 @@ export const api = {
   addSource: (text: string) => call<SourceRow>("AddSource", text),
   removeSource: (id: number) => call<void>("RemoveSource", id),
   putBackSource: (id: number) => call<void>("PutBackSource", id),
-  setReplies: (id: number, on: boolean) => call<void>("SetReplies", id, on),
   // A source's life, see sources.go: a suggested source added, one read
   // paused or resumed, a retired one brought back, and the last of these
   // taken back.
@@ -337,10 +336,6 @@ export const api = {
   bringBackSource: (id: number) => call<void>("BringBackSource", id),
   keepSource: (id: number) => call<void>("KeepSource", id),
   undoSource: (id: number) => call<void>("UndoSource", id),
-  // The note on a source, kept as it is typed and logged once its field
-  // is left, see sources.go.
-  sourceNote: (id: number, text: string) => call<void>("SourceNote", id, text),
-  sourceNoteDone: (id: number) => call<void>("SourceNoteDone", id),
   // The Searches page, see searches.go: every search Find sources asks,
   // the user's own added, paused or resumed, removed and put back, and
   // the sites the searches leave out.
@@ -886,15 +881,11 @@ export interface SourceRow {
   // Items in the last 30 days, and stories of briefs that went out.
   items: number;
   in_briefs: number;
-  // Whether its replies are let in, null for a kind that has none.
-  replies: boolean | null;
   // Where its name opens it on the web, "" for none.
   page: string;
   // What it cost this month so far, -1 for a source that costs
   // nothing.
   cost: number;
-  // The user's note on it.
-  note: string;
   // Where it is in its life, in words, "" for an active source: why the
   // app suggested it, its days of probation left, why it retired, or
   // that it is paused.

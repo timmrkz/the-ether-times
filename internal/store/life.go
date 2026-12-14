@@ -235,9 +235,9 @@ func (d *Data) Costly(now time.Time, counts map[int64]SourceCount, sent []time.T
 }
 
 // Logged is the source as the decision log keeps it for an act on it:
-// what it is and its life, never its health, cost or note.
+// what it is and its life, never its health or cost.
 func (s Source) Logged() json.RawMessage {
-	b, _ := json.Marshal(logged{s.Kind, s.Address, s.State, s.Replies, s.Since, s.Why, s.Resumes, s.Paused, s.Kept})
+	b, _ := json.Marshal(logged{s.Kind, s.Address, s.State, s.Since, s.Why, s.Resumes, s.Paused, s.Kept})
 	return b
 }
 
@@ -245,7 +245,6 @@ type logged struct {
 	Kind    SourceKind  `json:"kind"`
 	Address string      `json:"address"`
 	State   SourceState `json:"state"`
-	Replies bool        `json:"replies,omitempty"`
 	Since   time.Time   `json:"since,omitzero"`
 	Why     string      `json:"why,omitempty"`
 	Resumes SourceState `json:"resumes,omitempty"`
@@ -258,7 +257,7 @@ func unlogged(raw json.RawMessage) (Source, error) {
 	if err := json.Unmarshal(raw, &l); err != nil {
 		return Source{}, err
 	}
-	return Source{Kind: l.Kind, Address: l.Address, State: l.State, Replies: l.Replies, Since: l.Since, Why: l.Why, Resumes: l.Resumes, Paused: l.Paused, Kept: l.Kept}, nil
+	return Source{Kind: l.Kind, Address: l.Address, State: l.State, Since: l.Since, Why: l.Why, Resumes: l.Resumes, Paused: l.Paused, Kept: l.Kept}, nil
 }
 
 // UndoLife takes back the last act on the life of source id that is not

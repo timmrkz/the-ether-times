@@ -191,18 +191,6 @@ func TestTheBudgetStopsCalls(t *testing.T) {
 	}
 }
 
-func TestRepliesCanBeLetIn(t *testing.T) {
-	a := serve(t)
-	src := account(`{"user":"1491234567890123456"}`)
-	src.Replies = true
-	if _, err := a.read(src, &budget{room: store.Micros}); err != nil {
-		t.Fatal(err)
-	}
-	if got := a.asked[0].URL.Query().Get("exclude"); got != "retweets" {
-		t.Errorf("exclude %q", got)
-	}
-}
-
 func TestTheTokenIsNeverInAnError(t *testing.T) {
 	a := serve(t)
 	c := sources.Client()

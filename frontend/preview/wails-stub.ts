@@ -200,9 +200,7 @@ const srcRow = (id: number, name: string, kind: string, health: string, says: st
   checked: at630(),
   items,
   in_briefs: inBriefs,
-  replies: kind === "X" ? false : (null as boolean | null),
   cost,
-  note: "",
   page: kind === "Search" ? "" : kind === "X" ? `https://x.com/${name.slice(1)}` : `https://${name.includes(".") ? name : `github.com/${name}`}`,
   life: "",
   costly: false,
@@ -990,14 +988,6 @@ const Answers = {
       case "NoteDone":
         (window as any).__noted = ((window as any).__noted ?? 0) + 1;
         return null;
-      case "SourceNote": {
-        const r = srcRows.find((o) => o.id === args[0]);
-        if (!r) throw new Error(`there is no source ${args[0]}`);
-        r.note = String(args[1]);
-        return null;
-      }
-      case "SourceNoteDone":
-        return null;
       case "UndoAct":
         return stubStep(stubDone, stubUndone);
       case "RedoAct":
@@ -1058,12 +1048,6 @@ const Answers = {
         if (i < 0) throw new Error(`there is no source ${args[0]}`);
         srcRemoved.set(srcRows[i].id, { row: srcRows[i], at: i });
         srcRows.splice(i, 1);
-        return null;
-      }
-      case "SetReplies": {
-        const r = srcRows.find((o) => o.id === args[0]);
-        if (!r || r.replies === null) throw new Error(`there is no account ${args[0]}`);
-        r.replies = Boolean(args[1]);
         return null;
       }
       case "AcceptSource":

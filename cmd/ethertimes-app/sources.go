@@ -61,17 +61,12 @@ type SourceRow struct {
 	// many stories of briefs that went out it was in.
 	Items    int `json:"items"`
 	InBriefs int `json:"in_briefs"`
-	// Replies says whether its replies are let in, null for a kind that
-	// has none, see the spec's X accounts.
-	Replies *bool `json:"replies"`
 	// Page is where its name opens it on the web, "" for none, see
 	// collect.Kinds.Page.
 	Page string `json:"page"`
 	// Cost is what it cost this month so far, in millionths of a dollar,
 	// as the app counted its calls, -1 for a source that costs nothing.
 	Cost int64 `json:"cost"`
-	// Note is the user's note on the source.
-	Note string `json:"note"`
 	// Life is where the source is in its life, in words, empty for an
 	// active one: why the app suggested it, how long its probation has
 	// left, why it retired, or that it is paused, see store.Data.Age.
@@ -195,17 +190,13 @@ func (s *EtherTimes) Sources() (SourcesPage, error) {
 
 func (s *EtherTimes) row(src istore.Source, c istore.SourceCount, now time.Time) SourceRow {
 	r := SourceRow{ID: src.ID, Name: s.kinds.Title(src), Kind: s.kinds[src.Kind].Name, Address: src.Address,
-		State: string(src.State), Items: c.Items, InBriefs: c.InBriefs, Cost: -1, Note: src.Note, Page: s.kinds.Page(src),
+		State: string(src.State), Items: c.Items, InBriefs: c.InBriefs, Cost: -1, Page: s.kinds.Page(src),
 		By: src.By, Newest: src.Newest}
 	r.Health, r.Says, r.Why = src.HealthAt(now)
 	r.Look = src.NeedsLook(now)
 	if !src.Checked.IsZero() {
 		at := src.Checked
 		r.Checked = &at
-	}
-	if s.kinds[src.Kind].Replies {
-		on := src.Replies
-		r.Replies = &on
 	}
 	if s.kinds.Paid(src.Kind) {
 		r.Cost = src.SpentIn(now)
@@ -399,17 +390,6 @@ func (s *EtherTimes) removal(id int64) int64 {
 	return 0
 }
 
-// SetReplies lets a source's replies in, or leaves them out again, see
-// collect.Kinds.SetReplies, and logs it.
-func (s *EtherTimes) SetReplies(id int64, on bool) error {
-	before, after, err := s.kinds.SetReplies(s.store.data, id, on)
-	if err != nil {
-		return err
-	}
-	s.logSource(id, &before, &after, "")
-	return nil
-}
-
 // logSource writes an act on a source in the decision log, what it was
 // before and after, see store.Source.Logged, and gives the line's number, 0
 // when it could not be written.
@@ -444,47 +424,4 @@ func (s *EtherTimes) logSource(id int64, before, after *istore.Source, asked str
 		return 0
 	}
 	return d.Seq
-}
-
-// SourceNote keeps the user's note on a source as it is typed or
-// dictated, and logs nothing, as a story's note on Today does.
-func (s *EtherTimes) SourceNote(id int64, text string) error {
-	return s.store.data.Update(func(d *istore.Data) error {
-		src := d.Source(id)
-		if src == nil {
-			return fmt.Errorf("there is no source %d", id)
-		}
-		src.Note = text
-		return nil
-	})
-}
-
-// SourceNoteDone logs the note on a source as it stands, once the field
-// is left, when it differs from the note the log last has for it.
-func (s *EtherTimes) SourceNoteDone(id int64) error {
-	note := ""
-	found := false
-	s.store.data.Read(func(d *istore.Data) {
-		if src := d.Source(id); src != nil {
-			note, found = src.Note, true
-		}
-	})
-	if !found {
-		return fmt.Errorf("there is no source %d", id)
-	}
-	all, err := s.store.data.Decisions().All()
-	if err != nil {
-		return err
-	}
-	logged := ""
-	for _, d := range all {
-		if d.Act == istore.ActNote && d.Source == id {
-			logged = d.Note
-		}
-	}
-	if note == logged {
-		return nil
-	}
-	_, err = s.store.data.Decisions().Append(istore.Decision{Act: istore.ActNote, Source: id, Note: note})
-	return err
 }

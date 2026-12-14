@@ -30,6 +30,8 @@
   import Plus from "@lucide/svelte/icons/plus";
   import Ban from "@lucide/svelte/icons/ban";
   import CornerDownLeft from "@lucide/svelte/icons/corner-down-left";
+  import Pause from "@lucide/svelte/icons/pause";
+  import Play from "@lucide/svelte/icons/play";
   import type { Component } from "svelte";
 
   const glyphs: Record<string, Component<any>> = {
@@ -85,10 +87,14 @@
     // The field over a list long enough to search, the magnifier of
     // Spotlight and of every search field on the Mac.
     search: Search,
+    // Pause and Resume on a source or a search, the marks of every
+    // player, filled as Frame Fairy drew them.
+    pause: Pause,
+    play: Play,
   };
 
-  // No mark is solid yet. Play and pause were, in Frame Fairy.
-  const solid = new Set<string>();
+  // The marks drawn filled, as Frame Fairy drew play and pause.
+  const solid = new Set<string>(["pause", "play"]);
 </script>
 <script lang="ts">
   // They take the colour of the text around them, and a line one and a

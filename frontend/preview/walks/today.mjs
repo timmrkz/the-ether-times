@@ -871,7 +871,7 @@ try {
   // Its trash can shows while the pointer is on the row, as a person's
   // hand brings it.
   await page.locator('[aria-label="Sources"] tbody tr').first().hover();
-  await page.locator('[aria-label="Sources"] .bin').first().click();
+  await page.locator('[aria-label="Sources"] tbody .bin.danger').first().click();
   await until(() => !!document.querySelector('[aria-label="Sources"] td.gone'));
   await all(0);
   // The row stays on the page through Undo: it says Removed until the
@@ -886,9 +886,35 @@ try {
   });
   await page.locator('[aria-label="Sources"] td.gone .back').click();
   await all(1);
-  await until(() => !document.querySelector('[aria-label="Sources"] td.gone') && !!document.querySelector('[aria-label="Sources"] .bin'));
+  await until(() => !document.querySelector('[aria-label="Sources"] td.gone') && !!document.querySelector('[aria-label="Sources"] tbody .bin.danger'));
   await settled();
   expect(!(await page.evaluate(() => (window.__watching.disconnect(), window.__emptied))), "the list went empty for a moment after Undo");
+
+  say("On a narrow window every column of Sources keeps its share and the row's buttons stay in the table, and a click on a source's kind shows that kind alone, kind:feed in the search, and a second click every kind again");
+  const wide = page.viewportSize();
+  await page.setViewportSize({ width: 700, height: wide.height });
+  await page.locator('[aria-label="Sources"] tbody tr').first().hover();
+  const past = await page.evaluate(() => {
+    const table = document.querySelector('[aria-label="Sources"] .table').getBoundingClientRect();
+    const buttons = [...document.querySelectorAll('[aria-label="Sources"] tbody .act button')].filter((b) => getComputedStyle(b).visibility === "visible");
+    return Math.max(...buttons.map((b) => b.getBoundingClientRect().right)) - table.right;
+  });
+  expect(past <= 0, `the row's buttons end ${past} px past the table's edge`);
+  await page.setViewportSize(wide);
+  const kind = page.locator('[aria-label="Sources"] tbody button.kind').first();
+  const its = (await kind.textContent()).trim().toLowerCase();
+  const sought = page.getByLabel("Search sources");
+  await kind.click();
+  expect((await sought.inputValue()) === `kind:${its}`, `the search says ${await sought.inputValue()}`);
+  await until(() => document.querySelector('[aria-label="Sources"] tbody button.kind')?.getAttribute("aria-pressed") === "true");
+  await page.locator('[aria-label="Sources"] tbody button.kind').first().click();
+  expect((await sought.inputValue()) === "", `the search still says ${await sought.inputValue()}`);
+  // Escape outside the field shows every kind again too.
+  await page.locator('[aria-label="Sources"] tbody button.kind').first().click();
+  await until(() => document.querySelector('[aria-label="Sources"] tbody button.kind')?.getAttribute("aria-pressed") === "true");
+  await page.keyboard.press("Escape");
+  await until(() => document.querySelector('[aria-label="Sources"] tbody button.kind')?.getAttribute("aria-pressed") === "false");
+  expect((await sought.inputValue()) === "", `Escape left the search saying ${await sought.inputValue()}`);
 
   say("Find sources stands in Collect's place on Suggested, says Finding with what is done on its rule in the frame it is pressed in, and says how it ended beside it");
   await page.locator('[aria-label="Sources"] .tabs [data-tab="suggested"]').click();
@@ -964,7 +990,7 @@ try {
   await row.getByRole("button", { name: /^Resume / }).click();
   await until(() => document.querySelector('[aria-label="Searches"] .list tbody tr .words')?.textContent.trim() === "release notes of Ethereum consensus clients");
   await row.hover();
-  await row.locator(".bin").click();
+  await row.locator(".bin.danger").click();
   await until(() => !!document.querySelector('[aria-label="Searches"] td.gone'));
   await summaryIs(1);
   await page.locator(`${S} td.gone .back`).click();

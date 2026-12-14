@@ -504,7 +504,7 @@ func TestCollectionsAtTheSameTime(t *testing.T) {
 		for i := range 10 {
 			_ = st.Update(func(d *store.Data) error {
 				d.Sources = append(d.Sources, &store.Source{ID: d.NewID(), Kind: store.KindFeed, Address: fmt.Sprintf("late%d", i), State: store.Paused})
-				d.Sources[i].Note = "read while collecting"
+				d.Sources[i].Why = "written while collecting"
 				return nil
 			})
 			if ids, err := st.Briefs(); err == nil && len(ids) > 0 {

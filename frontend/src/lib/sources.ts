@@ -25,15 +25,34 @@ const whole = (micros: number) => `$${Math.round(micros / 1_000_000)}`;
 
 export type Tab = "all" | "suggested" | "failing";
 
-// The rows of a tab whose name, kind or address holds what was typed.
-// Which source is under Failing or Suggested is Go's to say, look, state
-// and costly, so this only filters. Suggested holds what the app found,
-// to add or remove, and the paid sources it suggests removing.
+// A kind asked for in the search, kind:forum, the way Finder's search
+// reads kind:pdf, and the words around it.
+const kindWord = /(?:^|\s)kind:(\S*)/i;
+const around = (typed: string) => typed.replace(new RegExp(kindWord, "gi"), " ").trim().replace(/\s+/g, " ");
+export function asked(typed: string): { kind: string; words: string } {
+  return { kind: (typed.match(kindWord)?.[1] ?? "").toLowerCase(), words: around(typed).toLowerCase() };
+}
+
+// What a click on a kind makes of the search: the rows of that kind
+// alone, with the words typed kept, and all kinds again when it is the
+// kind asked for already, as Tim asked on 14 December 2026.
+export function withKind(typed: string, kind: string): string {
+  const rest = around(typed);
+  if (asked(typed).kind === kind.toLowerCase()) return rest;
+  return [`kind:${kind.toLowerCase()}`, rest].filter(Boolean).join(" ");
+}
+
+// The rows of a tab whose name, kind or address holds what was typed,
+// of the kind asked for. Which source is under Failing or Suggested is
+// Go's to say, look, state and costly, so this only filters. Suggested
+// holds what the app found, to add or remove, and the paid sources it
+// suggests removing.
 export function shown(rows: SourceRow[], tab: Tab, typed: string): SourceRow[] {
-  const q = typed.trim().toLowerCase();
+  const { kind, words: q } = asked(typed);
   return rows.filter(
     (r) =>
       (tab === "all" || (tab === "suggested" ? r.state === "suggested" || r.costly : r.look)) &&
+      (!kind || r.kind.toLowerCase() === kind) &&
       (!q || r.name.toLowerCase().includes(q) || r.kind.toLowerCase().includes(q) || r.address.toLowerCase().includes(q)),
   );
 }
@@ -93,6 +112,25 @@ export function lifeAct(r: SourceRow, suggesting: boolean): { act: LifeAct; labe
       return { act: "pause", label: "Pause" };
   }
   return null;
+}
+
+// The room the column of buttons keeps, whichever rows are shown: Places
+// when any source on the page has a map, the widest button in words any
+// of them offers, or else the mark of Pause, and the trash can. The
+// column is as wide as this, so narrowing the rows to a kind or a search
+// moves no column, as Tim asked on 14 December 2026. The words are
+// listed widest first.
+const widest: string[] = ["Bring back", "Remove", "Add"];
+export function buttonRoom(rows: SourceRow[], suggesting: boolean): { places: boolean; word: string; mark: boolean } {
+  const words = new Set<string>();
+  let mark = false;
+  for (const r of rows) {
+    if (r.costly && suggesting) words.add("Remove");
+    const life = lifeAct(r, suggesting);
+    if (life?.act === "pause" || life?.act === "resume") mark = true;
+    else if (life) words.add(life.label);
+  }
+  return { places: rows.some((r) => r.places), word: widest.find((w) => words.has(w)) ?? "", mark };
 }
 
 // What a row that left its tab by an act says in its place, the way a
@@ -168,25 +206,43 @@ function compare(a: SourceRow, b: SourceRow, key: SortKey): number {
 // Tim asked on 12 December 2026: the source with its kind and who found
 // it, why, said whole, and its latest post, and no cost, since nothing
 // suggested has been read yet. The others show how each source is read.
-export type Column = { key: SortKey; label: string; n?: boolean };
-const costColumn: Column = { key: "cost", label: "Cost this month", n: true };
+//
+// Each column has its share of the width the row's buttons leave, out
+// of 100, given once, so a long name or a long health ends in an
+// ellipsis in its own column and moves no other, and never pushes the
+// buttons out of the table, as Tim asked on 14 December 2026.
+//
+// A column of a time, a count or a sum is never narrower than its
+// floor, least, while the window has room for it, since a number cut
+// short reads as another number. Words give way first.
+export type Column = { key: SortKey; label: string; share: number; least?: number; n?: boolean };
 export function columnsOf(tab: Tab): Column[] {
   if (tab === "suggested") {
     return [
-      { key: "name", label: "Source" },
-      { key: "life", label: "Why it is suggested" },
-      { key: "newest", label: "Latest post" },
+      { key: "name", label: "Source", share: 30 },
+      { key: "life", label: "Why it is suggested", share: 40 },
+      { key: "newest", label: "Latest post", share: 30 },
     ];
   }
   return [
-    { key: "name", label: "Source" },
-    { key: "kind", label: "Kind" },
-    { key: "health", label: "Health" },
-    { key: "checked", label: "Last collected" },
-    { key: "items", label: "Items, 30 days", n: true },
-    { key: "in_briefs", label: "In briefs, 30 days", n: true },
-    costColumn,
+    { key: "name", label: "Source", share: 24 },
+    { key: "kind", label: "Kind", share: 10 },
+    { key: "health", label: "Health", share: 18 },
+    { key: "checked", label: "Last collected", share: 11, least: 72 },
+    { key: "items", label: "Items, 30 days", share: 11, least: 64, n: true },
+    { key: "in_briefs", label: "In briefs, 30 days", share: 14, least: 64, n: true },
+    { key: "cost", label: "Cost this month", share: 12, least: 72, n: true },
   ];
+}
+
+// The table's columns as the stylesheet lays them out: each its share
+// of what is left, and never more than its share whatever it holds, and
+// last the buttons, as wide as the widest row of them needs, so they
+// always fit. A floor is at most 7 % of the table, so the floors give
+// way on a narrow window before the buttons would.
+export function tracks(columns: Column[]): string {
+  const floor = (c: Column) => (c.least ? `min(${c.least}px, 7%)` : "0");
+  return [...columns.map((c) => `minmax(${floor(c)}, ${c.share}fr)`), "max-content"].join(" ");
 }
 
 // How Find sources found a source, said under its name with its kind.
