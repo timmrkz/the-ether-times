@@ -62,7 +62,7 @@
 //     always finds the story it takes back.
 //   - The stories a new brief starts with, those queued in the brief
 //     before it, whole: only the store, as Store.OpenBrief starts it,
-//     see Queued.
+//     see carryQueued.
 //   - The checks: only internal/brief.
 //   - The post in the newsletter service, how far publishing got, the
 //     link, when it goes out and the email as it went out, with the

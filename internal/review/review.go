@@ -358,7 +358,7 @@ func (r *Review) GroupOf(brief, id string) (string, error) {
 // Queue puts the story in Queued, out of the brief, as Q, the Queue
 // button and a drop on Queued's tab do, whatever the votes say of it.
 // It waits there, and the next brief starts with it once this one went
-// out, see store.Queued. Queue pressed again takes it back, Reopen.
+// out, see store.Store.OpenBrief. Queue pressed again takes it back, Reopen.
 func (r *Review) Queue(brief, id string) error {
 	return r.settle(brief, id, store.ActQueue, store.StateQueued)
 }
@@ -378,9 +378,13 @@ func (r *Review) Reopen(brief, id string) error {
 			s.State = store.StateBrief
 		}
 		if s.Own() && s.State == "" {
-			// No vote counts a story of Tim's own: Reject or Queue pressed
-			// again leaves it in Queued, where he keeps it.
+			// No vote counts a story of Tim's own: Queue pressed again
+			// takes it into the brief, and Reject pressed again leaves it
+			// in Queued, where he keeps it.
 			s.State = store.StateQueued
+			if *before.State == store.StateQueued {
+				s.State = store.StateBrief
+			}
 		}
 		stories.Order(b)
 		return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil

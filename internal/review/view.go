@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"html"
-	"math"
 	"net/url"
 	"slices"
 	"strings"
@@ -183,9 +182,8 @@ func (r *Review) Today(brief string) (Today, error) {
 // the rest follow in the order he gave them.
 //
 // Rejected: by score, from the best to the worst, as Tim asked on 14
-// December 2026: the most editors first, so the close calls head it,
-// then the better place they gave it, then the judge's score, and a
-// story not about Ethereum last. A story he rejects takes its place by
+// December 2026, in the order close calls fill the brief, stories.Better,
+// so the close calls head it, and a story not about Ethereum last. A story he rejects takes its place by
 // score too. It keeps no hand order, since its order is the score.
 func listed(b *store.Brief, g string) []store.Story {
 	var out []store.Story
@@ -196,8 +194,7 @@ func listed(b *store.Brief, g string) []store.Story {
 	}
 	if g == GroupLeftOut {
 		slices.SortStableFunc(out, func(a, b store.Story) int {
-			return cmp.Or(cmp.Compare(boolInt(a.Elsewhere), boolInt(b.Elsewhere)), cmp.Compare(b.Votes, a.Votes),
-				cmp.Compare(rankOf(a), rankOf(b)), cmp.Compare(b.Score, a.Score))
+			return cmp.Or(cmp.Compare(boolInt(a.Elsewhere), boolInt(b.Elsewhere)), stories.Better(&a, &b))
 		})
 		return out
 	}
@@ -223,15 +220,6 @@ func boolInt(b bool) int {
 		return 1
 	}
 	return 0
-}
-
-// rankOf is the average place the editors gave a story they picked, 1
-// the first, and none for a story no editor picked.
-func rankOf(s store.Story) float64 {
-	if s.Votes == 0 {
-		return math.Inf(1)
-	}
-	return s.Rank
 }
 
 // listIDs is the IDs of ss, in order.

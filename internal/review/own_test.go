@@ -88,7 +88,8 @@ func TestAStoryOfYourOwnIsAddedUndoneAndDoneAgain(t *testing.T) {
 	}
 }
 
-// Under Queued it waits there, and it goes nowhere else.
+// Under Queued it waits there until Queue is pressed again, which takes
+// it into the brief.
 func TestAStoryOfYourOwnUnderQueued(t *testing.T) {
 	t.Parallel()
 	r, brief := briefOf(t, picked("a", "protocol"))
@@ -111,6 +112,15 @@ func TestAStoryOfYourOwnUnderQueued(t *testing.T) {
 	}
 	if got := ids(today(t, r, brief).Queued); !slices.Equal(got, []string{id}) {
 		t.Errorf("queued %v after Reject pressed again, want it there", got)
+	}
+	// Queue pressed again on it, in Queued, takes it into the brief, as
+	// no vote would.
+	if err := r.Reopen(brief, id); err != nil {
+		t.Fatal(err)
+	}
+	td := today(t, r, brief)
+	if got := ids(td.InBrief); !slices.Equal(got, []string{"a", id}) || len(td.Queued) != 0 {
+		t.Errorf("in the brief %v, queued %v after Queue pressed again, want it in the brief", got, ids(td.Queued))
 	}
 }
 

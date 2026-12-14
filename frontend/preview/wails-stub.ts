@@ -930,10 +930,12 @@ const Answers = {
           // Done pressed again keeps the story in the brief, as
           // review.Reopen does.
           const wasIn = st.state === "accept" || st.state === "brief";
+          const wasQueued = st.state === "queued";
           st.state = "";
           if (wasIn && st.votes / SIMS < 0.7) st.state = "brief";
-          // No vote counts a story of Tim's own: it goes back to Queued.
-          if (stubOwn(st) && st.state === "") st.state = "queued";
+          // No vote counts a story of Tim's own: Queue pressed again takes
+          // it into the brief, Reject pressed again back to Queued.
+          if (stubOwn(st) && st.state === "") st.state = wasQueued ? "brief" : "queued";
           const inBrief = st.state === "brief" || st.votes / SIMS >= 0.7;
           if (inBrief && !stubOrder.includes(st.id)) stubOrder.push(st.id);
           if (!inBrief) stubOrder = stubOrder.filter((o) => o !== st.id);

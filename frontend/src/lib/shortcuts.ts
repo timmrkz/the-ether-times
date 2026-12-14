@@ -55,7 +55,7 @@ export const SHORTCUTS: Shortcut[] = [
   { act: "add", area: "News list", name: "New story", key: "c", also: ["⌘ N"] },
   { act: "done", area: "Details page", name: "Done", key: "space" },
   { act: "takeIn", area: "Details page", name: "Into the brief", key: "a" },
-  { act: "queue", area: "Details page", name: "Queue for the next brief", key: "q" },
+  { act: "queue", area: "Details page", name: "Queue", key: "q" },
   { act: "reject", area: "Details page", name: "Reject", key: "x" },
   { act: "draft", area: "Details page", name: "Draft", key: "r" },
   { act: "variant", area: "Details page", name: "Next draft", key: "v" },

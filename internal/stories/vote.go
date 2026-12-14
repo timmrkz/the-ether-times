@@ -115,9 +115,7 @@ func fill(b *store.Brief, least int) {
 			open = append(open, s)
 		}
 	}
-	slices.SortStableFunc(open, func(a, b *store.Story) int {
-		return cmp.Or(cmp.Compare(b.Votes, a.Votes), cmp.Compare(a.Rank, b.Rank), cmp.Compare(b.Score, a.Score))
-	})
+	slices.SortStableFunc(open, func(a, b *store.Story) int { return Better(a, b) })
 	for _, s := range open {
 		if in >= least {
 			return
@@ -125,6 +123,15 @@ func fill(b *store.Brief, least int) {
 		s.Default = store.DefaultPicked
 		in++
 	}
+}
+
+// Better orders two stories the votes left out of the brief, the better
+// first: the most editors, then the better place they gave it, then the
+// judge's score. It is the order the close calls fill the brief in, and
+// the order of Rejected on Today, so the top of Rejected is what would
+// fill the brief next.
+func Better(a, b *store.Story) int {
+	return cmp.Or(cmp.Compare(b.Votes, a.Votes), cmp.Compare(a.Rank, b.Rank), cmp.Compare(b.Score, a.Score))
 }
 
 // Order keeps the brief's order to the stories in the brief: what is in

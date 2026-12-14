@@ -621,9 +621,10 @@ func TestWhatExaFoundIsNeverCutByTheCapsOfARun(t *testing.T) {
 }
 
 // Of a brief that did not go out, like Today's, every story in the brief
-// or in Queued is asked where it started, the brief's first, so each
-// collection brings stories to ask. A story in Rejected, rejected, left
-// out or left open by the votes, is not asked, nor one asked before.
+// or in Queued, and every close call the votes left open, is asked
+// where it started, the brief's first, so each collection brings stories
+// to ask. A story rejected or left out is not asked, nor one asked
+// before.
 // Of a brief that went out, only the stories it ran.
 func TestTodaysStoriesAreAskedTooButNotThoseRejected(t *testing.T) {
 	at := now.Add(-time.Hour)
@@ -654,7 +655,7 @@ func TestTodaysStoriesAreAskedTooButNotThoseRejected(t *testing.T) {
 			t.Errorf("%s is said as out %v", a.words, a.out)
 		}
 	}
-	if want := []string{"picked", "queued", "ran"}; !slices.Equal(got, want) {
+	if want := []string{"picked", "open", "queued", "ran"}; !slices.Equal(got, want) {
 		t.Errorf("asked %q, want %q", got, want)
 	}
 	if why := startedAt(today.ID, "Blob streaming", false); why != "“Blob streaming” started here, in the stories of 11 December" {

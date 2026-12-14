@@ -103,30 +103,49 @@ before in, before it groups.
   its queued stories until the next run, so Today shows them missing.
 - Cost: as 1, a writer rule broken and an order to keep.
 
-### 5. What a test has to build: whatever needs least to prove it
+### 5. What is never written twice: the story stays where it was made
 
-The test that matters: a brief with a queued story goes out, a
-collection starts the next one, and the story is there, in Queued, with
-its note and drafts, and new items of its news join it. With 1 that is
-a store in memory and two calls, `OpenBrief` before and after the
+Nothing is copied. A queued story stays in the brief it was made in,
+and Today of the newest brief lists, under Queued, the queued stories
+of every brief before it that went out. An act on one writes the brief
+it lives in.
+
+- Layers: none new, but review reads several briefs for one Today, and
+  writes a brief that went out, which the store refuses today,
+  `ErrOut` and `ErrEarlier`, so that what was sent stays as it was
+  sent.
+- Names that cross: the same 5, and an act names its brief as well as
+  its story, through every binding, the undo of the log and Draft.
+- Next changes: every reader of the newest brief, the votes, grouping,
+  the email, the checks, Find sources, must look at older briefs too,
+  and a story taken into the brief must move between two files at once.
+- Cost: several pull requests, and the rule that a brief that went out
+  never changes is broken.
+
+The test that matters, a brief with a queued story goes out and the
+next one shows it in Queued with its note and drafts, is smallest with
+1: a store in memory and two calls, `OpenBrief` before and after the
 brief is out. With 2 and 4 it needs a collector or an editor and their
-stand-ins. With 3 it needs the queue and Today.
+stand-ins, with 3 the queue and Today, with 5 several briefs and Today.
 
 ## What converges
 
-Four of the five keep the story where every story is, in the brief, and
-carry it whole with the items it has, so its note, its drafts and the
+Four of the five keep the story where every story is, in a brief. 1, 2
+and 4 carry it whole with the items it has, so its note, its drafts and the
 user's own wording come along and grouping joins new news to it. Three
 of them, 1, 2 and 4, make the copy when the new brief starts. Only 1
 copies it in the place that owns the brief's file and breaks no writer
 rule, and its test is the smallest. The queue of its own, 3, is
-dropped: two homes for one story.
+dropped: two homes for one story. Leaving it where it was made, 5, is
+dropped: a brief that went out would change.
 
 What the rest decides, the same in all five:
 
 - Queued is a state the user gives, `StateQueued`, as Undecided by hand was.
-  A story in the newest brief that was put in Undecided by hand is read
-  as queued. An older build reads `queued` as a state it does not know,
+  A story put in Undecided by hand in a brief that has not gone out is
+  read as queued. In a brief that went out it stays behind, read as
+  Rejected, so the next brief never starts with a story the user did
+  not queue. An older build reads `queued` as a state it does not know,
   which its `Group` puts in Undecided, so going back on Updates loses
   nothing.
 - The votes never move a queued story. It stays until the user takes it in,
@@ -138,8 +157,9 @@ What the rest decides, the same in all five:
   Brief and Queued keep theirs.
 - What the votes leave open still fills the brief to the count in
   Settings first, `stories.fill`, as before.
-- Find sources looks at the stories in the brief and in Queued of a
-  brief that did not go out, as it looked at Undecided.
+- Find sources looks at the stories in the brief, in Queued and the
+  close calls the votes left open, of a brief that did not go out, as
+  it looked at those in Undecided.
 
 ## The decision
 
@@ -157,7 +177,9 @@ store       StateQueued. OpenBrief starts a brief with the queued stories of the
 ```
 
 The store's comment gains the writer: the stories a new brief starts
-with, only the store, as it starts it.
+with, only the store, as it starts it. They are in the new brief's
+first and only write, so a brief never stands on the disk without
+them.
 
 ## What follows
 
@@ -167,6 +189,9 @@ with, only the store, as it starts it.
   the work on it, and a Rejected list that reads from best to worst.
 - A queued story ages: its items keep their days, and the judge reads
   them as the news of then. Nothing ends a queue but the user.
+- Each queued story is judged again in every new brief, one ask of
+  the judge, and takes a place in the editors' pool. A few queued
+  stories cost a few seconds a collection.
 - It would be wrong if the user finds stories in Queued he did not put
   there, or misses a close call he used to see in Undecided. The second
   is the top of Rejected now.

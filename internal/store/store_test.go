@@ -599,6 +599,39 @@ func TestUndecidedByHandIsQueued(t *testing.T) {
 	}
 }
 
+// A story put in Undecided by hand in a brief that went out before the
+// update stays behind: Tim never queued it, so the next brief does not
+// start with it.
+func TestUndecidedInABriefThatWentOutIsNotCarried(t *testing.T) {
+	s, _, c := open(t)
+	first, err := s.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateBrief(first.ID, func(b *Brief) error {
+		b.Stories = []Story{{ID: "u", State: stateUndecided}}
+		b.Window.To = c.now()
+		b.Link = "https://paragraph.com/@x/1"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	next, err := s.OpenBrief(c.now().Add(20 * time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next.ID == first.ID || len(next.Stories) != 0 {
+		t.Errorf("the next brief %s starts with %+v, want a new one with no story", next.ID, next.Stories)
+	}
+	sent, err := s.Brief(first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sent.Stories[0].State != stateUndecided {
+		t.Errorf("the brief that went out reads its story as %q, want it as it went out", sent.Stories[0].State)
+	}
+}
+
 // What Sources counts: the items of each source in the stretch, and the
 // stories of briefs that went out, once a story for each source.
 func TestSourceCounts(t *testing.T) {
