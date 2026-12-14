@@ -457,7 +457,7 @@ func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, 
 			}
 			// A note Tim wrote on the story before it came into the
 			// brief steers its first drafts too: it read none, so a note
-			// written in Undecided went unheard until he pressed Draft,
+			// written outside the brief went unheard until he pressed Draft,
 			// report of 13 December 2026. The pages it links to are read
 			// only by his Draft.
 			drafts, err := e.checked(ctx, set, set.variants, r, nil, func(angles []Angle) Ask {

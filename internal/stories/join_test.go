@@ -260,7 +260,7 @@ func TestAStoryTimTouchedTakesOthersIn(t *testing.T) {
 			}
 			named := map[string]bool{"other": true}
 			if c.hand {
-				b.Hand = map[string][]string{"undecided": {"touched"}}
+				b.Hand = map[string][]string{"queued": {"touched"}}
 			}
 			if c.name == "named in the log" {
 				named["touched"] = true

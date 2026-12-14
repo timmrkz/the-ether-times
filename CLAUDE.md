@@ -482,7 +482,8 @@ messages, pull request text, code comments and chat replies.
   only then does the list close over it. Nothing vanishes under the
   pointer. Something undoable never asks first, it shows what it did.
   Today is the one exception, as the user asked: a story rejected goes
-  at once to the top of Rejected, and Z brings it back.
+  at once to its place in Rejected, by the editors' votes, and Z brings
+  it back.
 - **An outcome stays where its work was.** How a piece of work ended is
   said where it was started and where its result would have appeared, and
   it stays there until it is acted on, after a restart too. A collection
@@ -650,7 +651,7 @@ messages, pull request text, code comments and chat replies.
   last of a shorter one. How long the
   brief takes to read is in the head of the preview of the email.
 - Today is where the daily work happens, in two columns: the list of
-  stories, Brief, Undecided and Rejected, and the story chosen on
+  stories, Brief, Queued and Rejected, and the story chosen on
   the right, whose left edge is dragged to change its width. The list
   is laid out as People in Speaker Trail: the date with its arrows, the
   search, Preview and Publish, one split button whose arrow picks Send a test or Publish,
@@ -661,8 +662,14 @@ messages, pull request text, code comments and chat replies.
   cards. The space bar marks the story open done, and pressed again
   leaves it in the brief, not done. A story dropped on Brief's tab, or
   taken in with A, is in the brief and not done, and so is one drafted
-  from Undecided or Rejected, once its drafts come. New story, at the end
-  of Brief and of Undecided, or C, adds a story of the user's own: its
+  from Queued or Rejected, once its drafts come. Queue on the pane, or
+  Q, keeps a story in Queued, where it stays as the brief goes out and
+  the next brief starts with it, note and drafts and all, until the
+  user acts on it. Rejected holds the rest in the order of the editors'
+  votes, the close calls on top and the worst at the foot, and takes no
+  drag. The pane shows nothing of what the model made of a story, as
+  the user asked on 14 December 2026. New story, at the end
+  of Brief and of Queued, or C, adds a story of the user's own: its
   note is what Draft writes it from, its links are its sources, and
   Remove on its pane, or X, takes it away rather than rejecting it. M held dictates into its note, and
   the slash puts the keyboard in the search, on Sources too. Those are

@@ -10,9 +10,9 @@ const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryR
   sources: 2,
   group,
   number: 0,
-  status: "",
   accepted: false,
   rejected: false,
+  queued: false,
   seconds: 0,
   drafted: false,
   find: id,
@@ -20,11 +20,11 @@ const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryR
   data: false,
 });
 
-const today = (brief: string[], undecided: string[], left: string[]): Today => ({
+const today = (brief: string[], queued: string[], left: string[]): Today => ({
   brief: "b",
   date: "10 December 2026",
   in_brief: brief.map((id) => row(id, "brief")),
-  undecided: undecided.map((id) => row(id, "undecided")),
+  queued: queued.map((id) => row(id, "queued")),
   left_out: left.map((id) => row(id, "left out")),
   undo: false,
   redo: false,
@@ -51,7 +51,7 @@ describe("Today", () => {
     expect(sameRow(eleventh, twelfth, "e", "brief")).toBe("t");
     expect(sameRow(twelfth, eleventh, "w", "brief")).toBe("e");
     expect(sameRow(eleventh, twelfth, "y", "left out")).toBe("z");
-    expect(sameRow(eleventh, twelfth, "u", "undecided")).toBeNull();
+    expect(sameRow(eleventh, twelfth, "u", "queued")).toBeNull();
     // A story not in the list shown, or a search that leaves the list
     // empty, opens none.
     expect(sameRow(eleventh, twelfth, "u", "brief")).toBeNull();
@@ -63,7 +63,7 @@ describe("Today", () => {
   test("J and K walk the rows shown", () => {
     const t = today(["a", "b"], ["c"], ["d"]);
     expect(ids(walked(t, "brief"))).toEqual(["a", "b"]);
-    expect(ids(walked(t, "undecided"))).toEqual(["c"]);
+    expect(ids(walked(t, "queued"))).toEqual(["c"]);
     expect(ids(walked(t, "left out"))).toEqual(["d"]);
     expect(ids(walked(t, "brief", "b"))).toEqual(["b"]);
     const rows = walked(t, "brief");
@@ -77,7 +77,7 @@ describe("Today", () => {
   });
 
   test("J and K go on from where a story drafted into the brief stood in its list", () => {
-    const rows = walked(today([], ["a", "c", "d"], []), "undecided");
+    const rows = walked(today([], ["a", "c", "d"], []), "queued");
     const stood = ["a", "b", "c", "d"];
     expect(stepTo(rows, "b", 1, stood)).toBe("c");
     expect(stepTo(rows, "b", -1, stood)).toBe("a");
@@ -92,7 +92,7 @@ describe("Today", () => {
   // by its letters in order, and each tab counts what it holds of it.
   test("the search finds a story by any word it says, and the tabs count where", () => {
     const saying = (id: string, group: StoryRow["group"], find: string) => ({ ...row(id, group), find });
-    const lido = saying("l", "undecided", "Lido v3 vaults open on mainnet · forum.lido.fi · @hasufl");
+    const lido = saying("l", "queued", "Lido v3 vaults open on mainnet · forum.lido.fi · @hasufl");
     expect(found(lido, "")).toBe(true);
     expect(found(lido, "lido")).toBe(true);
     expect(found(lido, "LIDO V3")).toBe(true);
@@ -103,10 +103,10 @@ describe("Today", () => {
     // vaults, a from open, m from mainnet.
     expect(found(lido, "vam")).toBe(false);
     const t = today(["a"], [], ["d"]);
-    t.undecided = [lido];
+    t.queued = [lido];
     t.left_out.push(saying("e", "left out", "Lido DAO grants round"));
-    expect(counts(t, "lido")).toEqual({ brief: 0, undecided: 1, "left out": 1 });
-    expect(counts(t, "")).toEqual({ brief: 1, undecided: 1, "left out": 2 });
+    expect(counts(t, "lido")).toEqual({ brief: 0, queued: 1, "left out": 1 });
+    expect(counts(t, "")).toEqual({ brief: 1, queued: 1, "left out": 2 });
   });
 
   // A row says the model drafts its story: one Tim asked to draft,
@@ -115,7 +115,7 @@ describe("Today", () => {
   test("a row says while its story is drafted", () => {
     const brief = row("b", "brief");
     const done = { ...row("d", "brief"), drafted: true };
-    const close = row("c", "undecided");
+    const close = row("c", "queued");
     expect(drafting(close, ["c"], false)).toBe(true);
     expect(drafting(brief, [], true)).toBe(true);
     expect(drafting(brief, [], false)).toBe(false);
@@ -124,11 +124,11 @@ describe("Today", () => {
   });
 
   // A story dropped on a tab goes to that list: Brief takes it in, not
-  // done, Undecided leaves it to be decided, Rejected rejects it, and its own
-  // tab does nothing.
+  // done, Queued queues it for the next brief, Rejected rejects it, and
+  // its own tab does nothing.
   test("a drop on a tab moves the story to that list", () => {
-    expect(dropAct("undecided", "brief")).toBe("takeIn");
-    expect(dropAct("brief", "undecided")).toBe("undecide");
+    expect(dropAct("queued", "brief")).toBe("takeIn");
+    expect(dropAct("brief", "queued")).toBe("queue");
     expect(dropAct("brief", "left out")).toBe("reject");
     expect(dropAct("left out", "brief")).toBe("takeIn");
     expect(dropAct("brief", "brief")).toBeNull();
@@ -139,10 +139,11 @@ describe("Today", () => {
   test("knows its keys", () => {
     const key = (k: string, more: Partial<KeyboardEvent> = {}) =>
       todayKey({ key: k, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, ...more });
-    expect(["j", "k", "a", " ", "x", "K", "J", "n", "e", "r", "v", "p", "z", "m", "/", "c", "Escape"].map((k) => key(k, { shiftKey: k === "K" || k === "J" }))).toEqual([
+    expect(["j", "k", "a", "q", " ", "x", "K", "J", "n", "e", "r", "v", "p", "z", "m", "/", "c", "Escape"].map((k) => key(k, { shiftKey: k === "K" || k === "J" }))).toEqual([
       "next",
       "previous",
       "takeIn",
+      "queue",
       "done",
       "reject",
       "up",
@@ -161,7 +162,7 @@ describe("Today", () => {
     expect(key("Z", { shiftKey: true })).toBe("redo");
     expect(key("A", { shiftKey: true })).toBeNull();
     expect(key("z", { metaKey: true })).toBeNull();
-    expect(key("q")).toBeNull();
+    expect(key("w")).toBeNull();
     expect(key("Escape", { shiftKey: true })).toBeNull();
   });
 
@@ -182,7 +183,7 @@ describe("Today", () => {
   test("the pane goes on to the story that took the place of one that left", () => {
     const before = today(["a"], ["c", "e", "f"], []);
     const now = today(["a", "e"], ["c", "f"], []);
-    expect(groupOf(before, "e")).toBe("undecided");
+    expect(groupOf(before, "e")).toBe("queued");
     expect(groupOf(now, "e")).toBe("brief");
     expect(after(before, now, "e")).toBe("f");
     expect(after(today([], ["c", "e"], []), today(["e"], ["c"], []), "e")).toBe("c");

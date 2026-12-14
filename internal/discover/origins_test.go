@@ -621,9 +621,10 @@ func TestWhatExaFoundIsNeverCutByTheCapsOfARun(t *testing.T) {
 }
 
 // Of a brief that did not go out, like Today's, every story in the brief
-// or in Undecided is asked where it started, the brief's first, so each
-// collection brings stories to ask. A story rejected, left out by the
-// votes or a repeat with nothing new is not asked, nor one asked before.
+// or in Queued, and every close call the votes left open, is asked
+// where it started, the brief's first, so each collection brings stories
+// to ask. A story rejected or left out is not asked, nor one asked
+// before.
 // Of a brief that went out, only the stories it ran.
 func TestTodaysStoriesAreAskedTooButNotThoseRejected(t *testing.T) {
 	at := now.Add(-time.Hour)
@@ -640,10 +641,11 @@ func TestTodaysStoriesAreAskedTooButNotThoseRejected(t *testing.T) {
 	sent.Order = []string{"ran"}
 	today := day("2026-12-11", "",
 		store.Story{ID: "open", Default: store.DefaultOpen},
+		store.Story{ID: "queued", Default: store.DefaultLeftOut, State: store.StateQueued},
 		store.Story{ID: "picked", Default: store.DefaultPicked},
 		store.Story{ID: "rejected", Default: store.DefaultPicked, State: store.StateReject},
 		store.Story{ID: "left out", Default: store.DefaultLeftOut},
-		store.Story{ID: "asked", Default: store.DefaultOpen})
+		store.Story{ID: "asked", Default: store.DefaultOpen, State: store.StateQueued})
 	today.Order = []string{"picked"}
 	looked := map[string]time.Time{originKey("asked"): now}
 	var got []string
@@ -653,7 +655,7 @@ func TestTodaysStoriesAreAskedTooButNotThoseRejected(t *testing.T) {
 			t.Errorf("%s is said as out %v", a.words, a.out)
 		}
 	}
-	if want := []string{"picked", "open", "ran"}; !slices.Equal(got, want) {
+	if want := []string{"picked", "open", "queued", "ran"}; !slices.Equal(got, want) {
 		t.Errorf("asked %q, want %q", got, want)
 	}
 	if why := startedAt(today.ID, "Blob streaming", false); why != "“Blob streaming” started here, in the stories of 11 December" {

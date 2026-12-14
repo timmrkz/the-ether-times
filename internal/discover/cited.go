@@ -17,7 +17,7 @@ import (
 type keptStory struct {
 	brief string
 	// out is a story of a brief that went out, not one still on Today,
-	// and chosen one the user put in a brief, not one still Undecided.
+	// and chosen one the user put in a brief, not one still Queued.
 	out, chosen bool
 	story       *store.Story
 	items       map[string]store.Item
@@ -27,8 +27,8 @@ type keptStory struct {
 // kept is the stories of the briefs of the last Accepted the user kept,
 // the newest brief first: of a brief that went out the stories it ran,
 // in its order, and of one that did not, like Today's, every story in
-// the brief or in Undecided, the brief's first. A story rejected or left
-// out is not one.
+// the brief, in Queued or a close call the votes left open, the brief's
+// first. A story rejected or left out is not one.
 func kept(briefs []store.Brief, now time.Time) []keptStory {
 	var out []keptStory
 	for i := len(briefs) - 1; i >= 0; i-- {
@@ -40,7 +40,7 @@ func kept(briefs []store.Brief, now time.Time) []keptStory {
 		order := slices.Clone(b.Order)
 		if !sent {
 			for _, st := range b.Stories {
-				if !slices.Contains(order, st.ID) && review.Group(st) == review.GroupUndecided {
+				if !slices.Contains(order, st.ID) && (review.Group(st) == review.GroupQueued || closeCall(st)) {
 					order = append(order, st.ID)
 				}
 			}
@@ -55,7 +55,7 @@ func kept(briefs []store.Brief, now time.Time) []keptStory {
 		}
 		for _, id := range order {
 			st := stories[id]
-			if st == nil || (!sent && review.Group(*st) == review.GroupLeftOut) {
+			if st == nil || (!sent && review.Group(*st) == review.GroupLeftOut && !closeCall(*st)) {
 				continue
 			}
 			k := keptStory{brief: b.ID, out: sent, chosen: slices.Contains(b.Order, id), story: st, items: items}
@@ -68,6 +68,14 @@ func kept(briefs []store.Brief, now time.Time) []keptStory {
 		}
 	}
 	return out
+}
+
+// closeCall is a story the votes left open and Tim has not acted on,
+// shown at the top of Rejected since Queued took Undecided's place. Find
+// sources still asks where it started, as it did in Undecided, see
+// docs/decisions/2026-12-12-finding-sources-on-demand.md.
+func closeCall(st store.Story) bool {
+	return st.State == "" && st.Default == store.DefaultOpen && !st.Elsewhere
 }
 
 // origin is where a story started as its own items show it, with no

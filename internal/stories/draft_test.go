@@ -619,7 +619,7 @@ func TestTheModelSaysItsAimBeforeTheDrafts(t *testing.T) {
 // A note Tim wrote on a story before it came into the brief steers its
 // first drafts, and the drafting reads each item whole, as the
 // collection kept it, where the judge reads its first lines. A note
-// written in Undecided went unheard until he pressed Draft, and drafts
+// written outside the brief went unheard until he pressed Draft, and drafts
 // of 600 letters of a post could not say what its thing is, report of
 // 13 December 2026.
 func TestTheFirstDraftsReadTheNoteAndTheWholeItem(t *testing.T) {

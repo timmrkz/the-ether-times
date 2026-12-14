@@ -9,18 +9,19 @@ import { matches } from "./match";
 export type Group = StoryRow["group"];
 
 // The lists of Today, one shown at a time under its tab, the way People
-// in Speaker Trail shows one list: the brief, the undecided and the
-// rejected. Tim chose the tabs on the mockup, 11 December 2026.
+// in Speaker Trail shows one list: the brief, the queued and the
+// rejected. Tim chose the tabs on the mockup, 11 December 2026, and
+// Queued in place of Undecided on 14 December 2026.
 export const TABS: [Group, string][] = [
   ["brief", "Brief"],
-  ["undecided", "Undecided"],
+  ["queued", "Queued"],
   ["left out", "Rejected"],
 ];
 
 // The rows of one list, all of them.
 export function rowsIn(t: Today | null, tab: Group): StoryRow[] {
   if (!t) return [];
-  return tab === "brief" ? t.in_brief : tab === "undecided" ? t.undecided : t.left_out;
+  return tab === "brief" ? t.in_brief : tab === "queued" ? t.queued : t.left_out;
 }
 
 // Whether a story answers what was typed in the search: the whole of it
@@ -58,7 +59,7 @@ export function sameRow(before: Today | null, now: Today | null, id: string, tab
 export function counts(t: Today | null, typed = ""): Record<Group, number> {
   return {
     brief: walked(t, "brief", typed).length,
-    undecided: walked(t, "undecided", typed).length,
+    queued: walked(t, "queued", typed).length,
     "left out": walked(t, "left out", typed).length,
   };
 }
@@ -66,13 +67,13 @@ export function counts(t: Today | null, typed = ""): Record<Group, number> {
 // The row of a story, wherever it is in Today.
 export function rowOf(t: Today | null, id: string | null): StoryRow | undefined {
   if (!t || !id) return undefined;
-  return [...t.in_brief, ...t.undecided, ...t.left_out].find((r) => r.id === id);
+  return [...t.in_brief, ...t.queued, ...t.left_out].find((r) => r.id === id);
 }
 
 // The story J or K goes to from id: the next or the one before in the
 // rows walked, the first or the last from nothing, and nothing past
 // either end. A story open that left the list, drafted into the brief
-// from Undecided, goes on from where it stood, by stood, the list it
+// from Queued, goes on from where it stood, by stood, the list it
 // was in: J to the story that took its place and K to the one above,
 // or else the nearest still there the other way, as an act goes on.
 export function stepTo(rows: StoryRow[], id: string | null, by: 1 | -1, stood: string[] = []): string | null {
@@ -106,7 +107,7 @@ export function todayKey(e: Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey" |
 
 const groups = (t: Today): [Group, StoryRow[]][] => [
   ["brief", t.in_brief],
-  ["undecided", t.undecided],
+  ["queued", t.queued],
   ["left out", t.left_out],
 ];
 
@@ -158,11 +159,11 @@ export function drafting(r: StoryRow, asked: string[], running: boolean): boolea
 }
 
 // What a drop on a tab does to a story from another: Brief takes it in,
-// not done, since Done is Tim's own mark, Undecided leaves it to be
-// decided, Rejected rejects it. A drop on its own tab does nothing.
-export function dropAct(from: Group, on: Group): "takeIn" | "undecide" | "reject" | null {
+// not done, since Done is Tim's own mark, Queued queues it for the next
+// brief, Rejected rejects it. A drop on its own tab does nothing.
+export function dropAct(from: Group, on: Group): "takeIn" | "queue" | "reject" | null {
   if (from === on) return null;
-  return on === "brief" ? "takeIn" : on === "undecided" ? "undecide" : "reject";
+  return on === "brief" ? "takeIn" : on === "queued" ? "queue" : "reject";
 }
 
 // The story pane takes a share of the window that Tim sets by dragging its

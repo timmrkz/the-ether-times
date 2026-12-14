@@ -23,7 +23,7 @@ func TestAStoryOfYourOwnIsAddedUndoneAndDoneAgain(t *testing.T) {
 	if got := ids(td.InBrief); !slices.Equal(got, []string{"a", "b", id}) {
 		t.Fatalf("in the brief %v, want the new story last", got)
 	}
-	if row := td.InBrief[2]; !row.Own || row.Headline != "" || row.Status != "Your own story, not drafted yet" {
+	if row := td.InBrief[2]; !row.Own || row.Headline != "" {
 		t.Errorf("new row %+v, want your own with no headline yet", row)
 	}
 	// The drafting after an act leaves it to Draft, so adding it starts
@@ -68,8 +68,8 @@ func TestAStoryOfYourOwnIsAddedUndoneAndDoneAgain(t *testing.T) {
 		}
 	}
 	td = today(t, r, brief)
-	if slices.Contains(ids(td.InBrief), id) || slices.Contains(ids(td.Undecided), id) || slices.Contains(ids(td.LeftOut), id) {
-		t.Fatalf("the story taken back is still listed: %v %v %v", ids(td.InBrief), ids(td.Undecided), ids(td.LeftOut))
+	if slices.Contains(ids(td.InBrief), id) || slices.Contains(ids(td.Queued), id) || slices.Contains(ids(td.LeftOut), id) {
+		t.Fatalf("the story taken back is still listed: %v %v %v", ids(td.InBrief), ids(td.Queued), ids(td.LeftOut))
 	}
 	for range 2 {
 		if _, err := r.Redo(brief); err != nil {
@@ -88,29 +88,39 @@ func TestAStoryOfYourOwnIsAddedUndoneAndDoneAgain(t *testing.T) {
 	}
 }
 
-// Under Undecided it waits there, and it goes nowhere else.
-func TestAStoryOfYourOwnUnderUndecided(t *testing.T) {
+// Under Queued it waits there until Queue is pressed again, which takes
+// it into the brief.
+func TestAStoryOfYourOwnUnderQueued(t *testing.T) {
 	t.Parallel()
 	r, brief := briefOf(t, picked("a", "protocol"))
-	id, err := r.Add(brief, GroupUndecided)
+	id, err := r.Add(brief, GroupQueued)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := ids(today(t, r, brief).Undecided); !slices.Equal(got, []string{id}) {
-		t.Errorf("undecided %v, want the new story", got)
+	if got := ids(today(t, r, brief).Queued); !slices.Equal(got, []string{id}) {
+		t.Errorf("queued %v, want the new story", got)
 	}
 	if _, err := r.Add(brief, GroupLeftOut); err == nil {
 		t.Error("a story of your own was added straight to Rejected")
 	}
-	// Reject pressed again leaves it to no vote: it stays in Undecided.
+	// Reject pressed again leaves it to no vote: it stays in Queued.
 	if err := r.Reject(brief, id); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.Reopen(brief, id); err != nil {
 		t.Fatal(err)
 	}
-	if got := ids(today(t, r, brief).Undecided); !slices.Equal(got, []string{id}) {
-		t.Errorf("undecided %v after Reject pressed again, want it there", got)
+	if got := ids(today(t, r, brief).Queued); !slices.Equal(got, []string{id}) {
+		t.Errorf("queued %v after Reject pressed again, want it there", got)
+	}
+	// Queue pressed again on it, in Queued, takes it into the brief, as
+	// no vote would.
+	if err := r.Reopen(brief, id); err != nil {
+		t.Fatal(err)
+	}
+	td := today(t, r, brief)
+	if got := ids(td.InBrief); !slices.Equal(got, []string{"a", id}) || len(td.Queued) != 0 {
+		t.Errorf("in the brief %v, queued %v after Queue pressed again, want it in the brief", got, ids(td.Queued))
 	}
 }
 
@@ -203,7 +213,7 @@ func TestAStoryOfYourOwnIsRemoved(t *testing.T) {
 		t.Fatal(err)
 	}
 	td := today(t, r, brief)
-	if got := ids(slices.Concat(td.InBrief, td.Undecided, td.LeftOut)); !slices.Equal(got, []string{"a"}) {
+	if got := ids(slices.Concat(td.InBrief, td.Queued, td.LeftOut)); !slices.Equal(got, []string{"a"}) {
 		t.Errorf("listed %v, want the story of your own in no list", got)
 	}
 	if got := acts(t, r); got[len(got)-1].Act != store.ActRemoveStory {

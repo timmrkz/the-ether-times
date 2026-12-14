@@ -93,19 +93,20 @@ func TestTodayGroupsTheStories(t *testing.T) {
 	r, brief := briefOf(t,
 		picked("p2", "security"), picked("p1", "protocol"),
 		store.Story{ID: "open", Default: store.DefaultOpen, Votes: 4},
-		store.Story{ID: "out", Default: store.DefaultLeftOut})
+		store.Story{ID: "out", Default: store.DefaultLeftOut},
+		store.Story{ID: "q", Default: store.DefaultPicked, Votes: 8, State: store.StateQueued})
 	td := today(t, r, brief)
 	if got := ids(td.InBrief); !slices.Equal(got, []string{"p2", "p1"}) {
 		t.Errorf("in the brief %v, want the order the votes put, whatever the sections", got)
 	}
-	if td.InBrief[0].Number != 1 || td.InBrief[0].Status != "Picked by 1 of 1 editors" {
+	if td.InBrief[0].Number != 1 {
 		t.Errorf("row %+v", td.InBrief[0])
 	}
-	if got := ids(td.Undecided); !slices.Equal(got, []string{"open"}) {
-		t.Errorf("undecided %v", got)
+	if got := ids(td.Queued); !slices.Equal(got, []string{"q"}) || !td.Queued[0].Queued {
+		t.Errorf("queued %v, want the story Tim queued, whatever the votes say", got)
 	}
-	if got := ids(td.LeftOut); !slices.Equal(got, []string{"out"}) {
-		t.Errorf("left out %v", got)
+	if got := ids(td.LeftOut); !slices.Equal(got, []string{"open", "out"}) {
+		t.Errorf("rejected %v, want the close call on top", got)
 	}
 	if td.Undo || td.Redo {
 		t.Error("nothing to undo yet")
@@ -359,7 +360,7 @@ func TestActsFromSeveralGoroutines(t *testing.T) {
 					_ = r.Edit(brief, id, "Mine", "As typed.")
 					_ = r.EditDone(brief, id)
 				case 7:
-					_ = r.Redrafted(brief, id, 1, "shorter", GroupUndecided)
+					_ = r.Redrafted(brief, id, 1, "shorter", GroupQueued)
 				case 8:
 					_, _ = r.Story(brief, id)
 					_, _ = r.Preview(brief)
@@ -400,7 +401,7 @@ func TestActsFromSeveralGoroutines(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, row := range slices.Concat(td.InBrief, td.Undecided, td.LeftOut) {
+	for _, row := range slices.Concat(td.InBrief, td.Queued, td.LeftOut) {
 		if row.Own {
 			t.Errorf("a story of Tim's own left empty is still listed: %+v", row)
 		}
@@ -539,41 +540,61 @@ func BenchmarkPreviewAndBriefs(b *testing.B) {
 	})
 }
 
-// A story rejected goes to the top of Rejected, the latest first, over
-// the stories the votes left out, and Z puts it back where it was.
-func TestARejectedStoryGoesToTheTopOfRejected(t *testing.T) {
+// Rejected is in score order, from the best to the worst, as Tim asked
+// on 14 December 2026: the most editors first, then the better place
+// they gave, then the judge's score, and a story not about Ethereum
+// last. A story Tim rejects takes its place by score, and Z takes it
+// back into the brief.
+func TestRejectedIsInScoreOrder(t *testing.T) {
 	t.Parallel()
-	left := store.Story{ID: "z", Section: "protocol", Default: store.DefaultLeftOut}
-	r, brief := briefOf(t, picked("a", "protocol"), picked("b", "protocol"), left)
-	for _, id := range []string{"a", "b"} {
-		if err := r.Reject(brief, id); err != nil {
-			t.Fatal(err)
+	r, brief := briefOf(t,
+		store.Story{ID: "a", Section: "protocol", Default: store.DefaultPicked, Votes: 6, Rank: 1, Score: 4},
+		store.Story{ID: "low", Default: store.DefaultLeftOut, Score: 2},
+		store.Story{ID: "chain", Default: store.DefaultLeftOut, Score: 5, Elsewhere: true},
+		store.Story{ID: "close", Default: store.DefaultOpen, Votes: 3, Rank: 2, Score: 3},
+		store.Story{ID: "new"},
+		store.Story{ID: "high", Default: store.DefaultLeftOut, Score: 4},
+		store.Story{ID: "closer", Default: store.DefaultOpen, Votes: 3, Rank: 1.5, Score: 3})
+	scores := map[string]int{"a": 4, "low": 2, "chain": 5, "close": 3, "new": 0, "high": 4, "closer": 3}
+	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+		for i := range b.Stories {
+			b.Stories[i].Score = scores[b.Stories[i].ID]
 		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
-	if got := ids(today(t, r, brief).LeftOut); !slices.Equal(got, []string{"b", "a", "z"}) {
-		t.Fatalf("Rejected lists %v, want the latest rejected first", got)
+	if got := ids(today(t, r, brief).LeftOut); !slices.Equal(got, []string{"closer", "close", "high", "low", "new", "chain"}) {
+		t.Fatalf("Rejected lists %v, want the close calls first and the worst last", got)
+	}
+	if err := r.Reject(brief, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(today(t, r, brief).LeftOut); !slices.Equal(got, []string{"a", "closer", "close", "high", "low", "new", "chain"}) {
+		t.Fatalf("after a is rejected Rejected lists %v, want it where its votes put it", got)
 	}
 	if ok, err := r.Undo(brief); !ok || err != nil {
 		t.Fatalf("undo: %v %v", ok, err)
 	}
 	td := today(t, r, brief)
-	if got := ids(td.LeftOut); !slices.Equal(got, []string{"a", "z"}) || !slices.Contains(ids(td.InBrief), "b") {
+	if got := ids(td.LeftOut); slices.Contains(got, "a") || !slices.Contains(ids(td.InBrief), "a") {
 		t.Fatalf("after Z, Rejected lists %v and the brief %v", got, ids(td.InBrief))
 	}
 }
 
-// Undecided and Rejected are sorted by a drag like the brief, Tim's ask,
-// 13 December 2026: the order he gives them stays, a story that comes
-// into the list shows first, one that leaves it leaves his order, and Z
-// takes back each step, the order with it.
-func TestAListOutsideTheBriefKeepsTheOrderTimDraggedItInto(t *testing.T) {
+// Queued is sorted by a drag like the brief, Tim's ask, 13 December
+// 2026: the order he gives it stays, a story that comes into the list
+// shows first, one that leaves it leaves his order, and Z takes back
+// each step, the order with it. Rejected is in score order and takes no
+// drag.
+func TestQueuedKeepsTheOrderTimDraggedItInto(t *testing.T) {
 	t.Parallel()
-	open := func(id string, votes int) store.Story {
-		return store.Story{ID: id, Default: store.DefaultOpen, Votes: votes}
+	queued := func(id string, votes int) store.Story {
+		return store.Story{ID: id, Default: store.DefaultOpen, Votes: votes, State: store.StateQueued}
 	}
-	r, brief := briefOf(t, picked("a", "protocol"), open("u1", 3), open("u2", 2), open("u3", 1),
+	r, brief := briefOf(t, picked("a", "protocol"), queued("u1", 3), queued("u2", 2), queued("u3", 1),
 		store.Story{ID: "x", Default: store.DefaultLeftOut}, store.Story{ID: "y", Default: store.DefaultLeftOut})
-	undecided := func() []string { return ids(today(t, r, brief).Undecided) }
+	inQueue := func() []string { return ids(today(t, r, brief).Queued) }
 	rejected := func() []string { return ids(today(t, r, brief).LeftOut) }
 	step := func(name string, err error, list func() []string, want ...string) {
 		t.Helper()
@@ -587,18 +608,23 @@ func TestAListOutsideTheBriefKeepsTheOrderTimDraggedItInto(t *testing.T) {
 	undo := func() error { _, err := r.Undo(brief); return err }
 	redo := func() error { _, err := r.Redo(brief); return err }
 
-	step("the votes' order", nil, undecided, "u1", "u2", "u3")
-	step("u3 dragged above u1", r.Place(brief, "u3", "u1"), undecided, "u3", "u1", "u2")
-	step("u1 dragged to the end", r.Place(brief, "u1", ""), undecided, "u3", "u2", "u1")
-	step("Z", undo(), undecided, "u3", "u1", "u2")
-	step("Shift Z", redo(), undecided, "u3", "u2", "u1")
-	step("a story undecided by hand comes in first", r.Undecide(brief, "a"), undecided, "a", "u3", "u2", "u1")
-	step("a story rejected leaves the order", r.Reject(brief, "u2"), undecided, "a", "u3", "u1")
-	step("and stands on top of Rejected", nil, rejected, "u2", "x", "y")
-	step("Z puts it back where Tim had it", undo(), undecided, "a", "u3", "u2", "u1")
+	step("the votes' order", nil, inQueue, "u1", "u2", "u3")
+	step("u3 dragged above u1", r.Place(brief, "u3", "u1"), inQueue, "u3", "u1", "u2")
+	step("u1 dragged to the end", r.Place(brief, "u1", ""), inQueue, "u3", "u2", "u1")
+	step("Z", undo(), inQueue, "u3", "u1", "u2")
+	step("Shift Z", redo(), inQueue, "u3", "u2", "u1")
+	step("a story queued comes in first", r.Queue(brief, "a"), inQueue, "a", "u3", "u2", "u1")
+	step("a story rejected leaves the order", r.Reject(brief, "u2"), inQueue, "a", "u3", "u1")
+	step("and takes its place by score in Rejected", nil, rejected, "u2", "x", "y")
+	step("Z puts it back where Tim had it", undo(), inQueue, "a", "u3", "u2", "u1")
 
-	step("Rejected is sorted too", r.Place(brief, "y", "x"), rejected, "y", "x")
-	step("one rejected later still comes in on top", r.Reject(brief, "u1"), rejected, "u1", "y", "x")
+	if err := r.Reject(brief, "u1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Place(brief, "y", "x"); err == nil {
+		t.Error("a story of Rejected was dragged out of its score order")
+	}
+	step("Rejected stays in score order", nil, rejected, "u1", "x", "y")
 	if err := r.Place(brief, "u3", "x"); err == nil {
 		t.Error("a story was placed before one of another list")
 	}
@@ -609,9 +635,9 @@ func TestAListOutsideTheBriefKeepsTheOrderTimDraggedItInto(t *testing.T) {
 }
 
 // Done pressed again, or Reject, takes back what was decided, and the
-// story goes where the votes put it. A story dragged onto Undecided
-// stays there whatever the votes say. Each is undone by Z.
-func TestDecidedAndUndecidedByHand(t *testing.T) {
+// story goes where the votes put it. A story queued stays in Queued
+// whatever the votes say. Each is undone by Z.
+func TestDecidedAndQueuedByHand(t *testing.T) {
 	t.Parallel()
 	r, brief := briefOf(t, picked("a", "protocol"), picked("b", "protocol"))
 	if err := r.Accept(brief, "a"); err != nil {
@@ -626,14 +652,14 @@ func TestDecidedAndUndecidedByHand(t *testing.T) {
 	if td := today(t, r, brief); td.InBrief[0].Accepted || !slices.Contains(ids(td.InBrief), "a") {
 		t.Fatalf("after Done again a is %+v", td.InBrief)
 	}
-	if err := r.Undecide(brief, "b"); err != nil {
+	if err := r.Queue(brief, "b"); err != nil {
 		t.Fatal(err)
 	}
 	td := today(t, r, brief)
-	if !slices.Equal(ids(td.Undecided), []string{"b"}) || slices.Contains(ids(td.InBrief), "b") {
-		t.Fatalf("b dragged to Undecided is in %v / %v", ids(td.InBrief), ids(td.Undecided))
+	if !slices.Equal(ids(td.Queued), []string{"b"}) || slices.Contains(ids(td.InBrief), "b") {
+		t.Fatalf("b queued is in %v / %v", ids(td.InBrief), ids(td.Queued))
 	}
-	if all := acts(t, r); all[len(all)-1].Act != store.ActUndecide || all[len(all)-2].Act != store.ActReopen {
+	if all := acts(t, r); all[len(all)-1].Act != store.ActQueue || all[len(all)-2].Act != store.ActReopen {
 		t.Errorf("logged %+v", all)
 	}
 	if ok, err := r.Undo(brief); !ok || err != nil {
@@ -865,8 +891,8 @@ func TestAStoryMarkedARepeatBeforeIsAStoryLikeAnyOther(t *testing.T) {
 	if got := ids(td.InBrief); !slices.Equal(got, []string{"a"}) {
 		t.Errorf("in the brief %v, want the story Tim accepted", got)
 	}
-	if got := ids(td.Undecided); !slices.Equal(got, []string{"o"}) {
-		t.Errorf("undecided %v, want the open story, whatever its old mark", got)
+	if got := ids(td.LeftOut); !slices.Contains(got, "o") {
+		t.Errorf("rejected %v, want the open story, whatever its old mark", got)
 	}
 	p, err := r.Preview(b.ID)
 	if err != nil {
@@ -882,8 +908,8 @@ func TestAStoryMarkedARepeatBeforeIsAStoryLikeAnyOther(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(pane.Status+fmt.Sprint(pane.Checks), "Ran as") || strings.Contains(pane.Status, "recent brief") {
-			t.Errorf("the pane of %s says %q %v", id, pane.Status, pane.Checks)
+		if strings.Contains(fmt.Sprint(pane.Checks), "Ran as") || strings.Contains(fmt.Sprint(pane.Checks), "recent brief") {
+			t.Errorf("the pane of %s says %v", id, pane.Checks)
 		}
 	}
 }
@@ -984,9 +1010,9 @@ func TestASentBriefKeepsItsCap(t *testing.T) {
 	}
 }
 
-// A story the judge found is not about Ethereum waits in Rejected and
-// its pane says why, also before the votes are counted, and Tim can still
-// take it into the brief by hand.
+// A story the judge found is not about Ethereum waits in Rejected, also
+// before the votes are counted, and Tim can still take it into the brief
+// by hand.
 func TestAStoryNotAboutEthereumWaitsInRejected(t *testing.T) {
 	t.Parallel()
 	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
@@ -1009,8 +1035,8 @@ func TestAStoryNotAboutEthereumWaitsInRejected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Group != GroupLeftOut || s.Status != "Not about Ethereum" {
-		t.Errorf("group %q, status %q, want Rejected and Not about Ethereum", s.Group, s.Status)
+	if s.Group != GroupLeftOut {
+		t.Errorf("group %q, want Rejected", s.Group)
 	}
 	if err := r.Accept(b.ID, "s"); err != nil {
 		t.Fatal(err)
@@ -1070,11 +1096,11 @@ func TestAJoinKeepsTheStoryTimActedOn(t *testing.T) {
 		case strings.Contains(a.Schema, `"same"`):
 			return `{"same":true}`, nil
 		case strings.Contains(a.Schema, `"picks"`):
-			return `{"picks":[{"story":1,"section":"defi","why":"it matters"}]}`, nil
+			return `{"picks":[{"story":1,"section":"defi"}]}`, nil
 		case strings.Contains(a.Schema, `"drafts"`):
 			return `{"drafts":[]}`, nil
 		}
-		return `{"chain":"","section":"defi","score":4,"why":"It matters today."}`, nil
+		return `{"chain":"","section":"defi","score":4}`, nil
 	}
 	res, err := (&stories.Editor{Store: st, Model: model}).Run(context.Background(), nil)
 	if err != nil {

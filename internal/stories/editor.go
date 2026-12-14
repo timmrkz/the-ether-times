@@ -331,7 +331,7 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 			err := e.Store.UpdateOpen(id, func(b *store.Brief) error {
 				for k := range b.Stories {
 					if st := &b.Stories[k]; st.ID == s.ID && Judged(*st, set.brief) == fp {
-						st.Section, st.Score, st.Why = j.Section, j.Score, j.Why
+						st.Section, st.Score = j.Section, j.Score
 						st.Elsewhere = out
 						st.Judged = fp
 					}

@@ -164,7 +164,7 @@ func (s *EtherTimes) ShowBrief(id string) (review.Today, error) {
 }
 
 // Today is the brief as Today shows it: the stories in the brief, the
-// undecided ones and those left out, and whether there is an act to undo.
+// queued ones and the rejected, and whether there is an act to undo.
 func (s *EtherTimes) Today() (review.Today, error) {
 	id, view := s.shownOf(s.newest())
 	t, err := s.review.Today(id)
@@ -224,12 +224,14 @@ func (s *EtherTimes) RemoveStory(id string) (review.Today, error) {
 	return s.acted(s.review.Remove(s.shown(), id))
 }
 
-// Undecide puts a story in Undecided, as a drag onto its tab does.
-func (s *EtherTimes) Undecide(id string) (review.Today, error) {
-	return s.acted(s.review.Undecide(s.shown(), id))
+// Queue puts a story in Queued, for the next brief to start with, as Q,
+// the Queue button and a drag onto its tab do.
+func (s *EtherTimes) Queue(id string) (review.Today, error) {
+	return s.acted(s.review.Queue(s.shown(), id))
 }
 
-// Reopen takes back a Done or a Reject, so the votes place the story.
+// Reopen takes back a Done, a Reject or a Queue, so the votes place the
+// story.
 func (s *EtherTimes) Reopen(id string) (review.Today, error) {
 	return s.acted(s.review.Reopen(s.shown(), id))
 }
@@ -245,12 +247,12 @@ func (s *EtherTimes) Move(id string, by int) (review.Today, error) {
 }
 
 // Place puts a story before another of its list, or last for "", where a
-// drag let go of it: the brief, Undecided or Rejected.
+// drag let go of it: the brief or Queued. Rejected is in score order.
 func (s *EtherTimes) Place(id, before string) (review.Today, error) {
 	return s.acted(s.review.Place(s.shown(), id, before))
 }
 
-// AddStory adds a story of Tim's own under group, Brief or Undecided,
+// AddStory adds a story of Tim's own under group, Brief or Queued,
 // and gives its ID, for the window to open it, see review.Add.
 func (s *EtherTimes) AddStory(group string) (string, error) {
 	id, err := s.review.Add(s.shown(), group)
