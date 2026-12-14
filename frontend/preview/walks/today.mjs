@@ -882,6 +882,12 @@ try {
   await until(() => document.querySelector('[aria-label="Sources"] tbody button.kind')?.getAttribute("aria-pressed") === "true");
   await page.locator('[aria-label="Sources"] tbody button.kind').first().click();
   expect((await sought.inputValue()) === "", `the search still says ${await sought.inputValue()}`);
+  // Escape outside the field shows every kind again too.
+  await page.locator('[aria-label="Sources"] tbody button.kind').first().click();
+  await until(() => document.querySelector('[aria-label="Sources"] tbody button.kind')?.getAttribute("aria-pressed") === "true");
+  await page.keyboard.press("Escape");
+  await until(() => document.querySelector('[aria-label="Sources"] tbody button.kind')?.getAttribute("aria-pressed") === "false");
+  expect((await sought.inputValue()) === "", `Escape left the search saying ${await sought.inputValue()}`);
 
   say("Find sources stands in Collect's place on Suggested, says Finding with what is done on its rule in the frame it is pressed in, and says how it ended beside it");
   await page.locator('[aria-label="Sources"] .tabs [data-tab="suggested"]').click();

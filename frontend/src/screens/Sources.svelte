@@ -40,7 +40,7 @@
   import { api, errorText, type SourceRow, type SourcesPage } from "../lib/api";
   import { collecting } from "../lib/collecting.svelte";
   import { finding } from "../lib/finding.svelte";
-  import { asleep, findKey, keysElsewhere } from "../lib/keys";
+  import { asleep, findKey, keysElsewhere, pressedAlone } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { newsShows } from "../lib/removed";
   import { actSaid, asked as askedOf, cannotRead, columnsOf, tracks, withKind, placesSaid, counts, dollars, keptSort, lastCollected, lifeAct, agoSaid, foundSaid, nextSort, shown, sortOn, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
@@ -57,9 +57,19 @@
   let search = $state<HTMLInputElement>();
 
   // The slash puts the keyboard in the search, as on Today, or the key
-  // Settings gave Search, see findKey.
+  // Settings gave Search, see findKey. Escape outside the field shows
+  // every kind again while one kind is shown, and keeps the words typed,
+  // as Tim asked on 14 December 2026. In the field Escape empties it, as
+  // it does everywhere.
   function key(e: KeyboardEvent) {
-    if (!findKey(e, keymap.chosen) || e.defaultPrevented || keysElsewhere() || asleep(here)) return;
+    if (e.defaultPrevented || keysElsewhere() || asleep(here)) return;
+    const kind = askedOf(typed).kind;
+    if (e.key === "Escape" && kind && pressedAlone(e)) {
+      e.preventDefault();
+      typed = withKind(typed, kind);
+      return;
+    }
+    if (!findKey(e, keymap.chosen)) return;
     e.preventDefault();
     search?.focus();
     search?.select();
@@ -314,7 +324,7 @@
                     </td>
                   {:else}
                     <td class="muted"
-                      ><button class="link kind" class:on={askedOf(typed).kind === r.kind.toLowerCase()} aria-pressed={askedOf(typed).kind === r.kind.toLowerCase()} onclick={() => (typed = withKind(typed, r.kind))}
+                      ><button class="quiet kind" class:on={askedOf(typed).kind === r.kind.toLowerCase()} aria-pressed={askedOf(typed).kind === r.kind.toLowerCase()} onclick={() => (typed = withKind(typed, r.kind))}
                         >{r.kind}</button
                       ></td
                     >
@@ -706,15 +716,25 @@
     color: var(--faint);
   }
 
-  /* A source's kind is a button that shows that kind alone. It is
-     pressed as a link is, in the words and the colour of the column,
-     underlined under the hand, and in the words' own colour while it is
-     the kind shown. */
-  button.link.kind {
+  /* A source's kind is a button that shows that kind alone: a pill
+     round its words, faint under the hand and filled with the selected
+     row's --ink-3 while it is the kind shown, as Tim asked on 14
+     December 2026. The pill stands in the cell's padding, so its words
+     stay where the column's words start, and it is as tall as the line
+     and a pixel over and under it, so the row keeps its height. */
+  button.quiet.kind {
+    display: inline-block;
+    height: auto;
+    padding: 1px 8px;
+    margin: -1px -8px;
+    border: 0;
+    border-radius: 11px;
+    line-height: 20px;
     color: inherit;
   }
 
-  button.link.kind.on {
+  button.quiet.kind.on {
+    background: var(--ink-3);
     color: var(--text);
   }
 
@@ -793,6 +813,11 @@
     th,
     td {
       padding-inline: 4px;
+    }
+
+    button.quiet.kind {
+      padding-inline: 4px;
+      margin-inline: -4px;
     }
   }
 </style>
