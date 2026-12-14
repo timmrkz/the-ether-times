@@ -18,17 +18,46 @@ import (
 
 // opening is what a's search asks Exa with: for a story, the opening
 // of the page that would have told it first, as the model writes it,
-// and otherwise, or with no model, a's words.
-func (f *Finder) opening(ctx context.Context, m *stories.Model, a asking, res *Result) string {
+// with who the model says made it, and otherwise, or with no model, a's
+// words and no maker.
+func (f *Finder) opening(ctx context.Context, m *stories.Model, a asking, res *Result) (string, string) {
 	if *m == nil || a.opening == nil {
-		return a.words
+		return a.words, ""
 	}
 	o, err := stories.WriteOpening(ctx, *m, *a.opening)
 	if err != nil {
 		f.gone(m, err, res)
-		return a.words
+		return a.words, ""
 	}
-	return o.Lines
+	return o.Lines, o.Maker
+}
+
+// home is the pages of got the model reads as maker's own site, the
+// first of them, in Exa's order, the closest first, since a maker's
+// search takes one page. A page of a site the app reads already, skip,
+// is passed over unread. With the model gone halfway, none: only the
+// model tells a maker's own page from a page about it.
+func (f *Finder) home(ctx context.Context, m *stories.Model, maker string, got []sources.Origin, skip func(link string) bool, res *Result) []sources.Origin {
+	for _, o := range got {
+		if *m == nil {
+			return nil
+		}
+		if skip(o.Link) {
+			continue
+		}
+		h, err := stories.JudgeHome(ctx, *m, maker, stories.Page{Link: o.Link, Title: o.Title, At: o.At, Text: o.Text})
+		if ctx.Err() != nil {
+			return nil
+		}
+		if err != nil {
+			f.gone(m, err, res)
+			continue
+		}
+		if h.Own {
+			return []sources.Origin{o}
+		}
+	}
+	return nil
 }
 
 // started is the pages of got the model reads as where the news of

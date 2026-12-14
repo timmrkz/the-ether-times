@@ -24,7 +24,7 @@ func answers(list ...string) (Model, *int) {
 }
 
 func TestTheSchemasOfFindSourcesAreJSON(t *testing.T) {
-	for name, s := range map[string]string{"opening": openingSchema, "origin": originSchema, "fit": fitSchema} {
+	for name, s := range map[string]string{"opening": openingSchema, "origin": originSchema, "fit": fitSchema, "home": homeSchema} {
 		if !json.Valid([]byte(s)) {
 			t.Errorf("the %s schema is not JSON: %s", name, s)
 		}

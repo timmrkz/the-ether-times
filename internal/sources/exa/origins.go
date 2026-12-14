@@ -26,8 +26,8 @@ type originsRequest struct {
 	Query              string   `json:"query"`
 	Type               string   `json:"type"`
 	NumResults         int      `json:"numResults"`
-	StartPublishedDate string   `json:"startPublishedDate"`
-	EndPublishedDate   string   `json:"endPublishedDate"`
+	StartPublishedDate string   `json:"startPublishedDate,omitempty"`
+	EndPublishedDate   string   `json:"endPublishedDate,omitempty"`
 	ExcludeDomains     []string `json:"excludeDomains"`
 	Contents           contents `json:"contents"`
 }
@@ -44,7 +44,10 @@ type contents struct {
 const PageText = 1500
 
 // Origins searches Exa for the pages published about words between
-// from and to, outside the sites of leave, and gives them earliest first. It
+// from and to, outside the sites of leave, and gives them earliest first.
+// With from and to both zero it asks for any page, dated or not, and
+// gives them in Exa's order, the closest to words first, as a search for
+// a maker's own site wants, whose home page has no date. It
 // spends from budget and answers store.ErrOverBudget when the month has
 // no room for a search.
 func (r Reader) Origins(ctx context.Context, key string, budget sources.Budget, words string, from, to time.Time, leave []string) ([]sources.Origin, error) {
@@ -59,13 +62,12 @@ func (r Reader) Origins(ctx context.Context, key string, budget sources.Budget, 
 	if api == "" {
 		api = API
 	}
-	send, err := json.Marshal(originsRequest{
-		Query: words, Type: "auto", NumResults: Results,
-		StartPublishedDate: from.UTC().Format("2006-01-02T15:04:05.000Z"),
-		EndPublishedDate:   to.UTC().Format("2006-01-02T15:04:05.000Z"),
-		ExcludeDomains:     leave,
-		Contents:           pageText(),
-	})
+	req := originsRequest{Query: words, Type: "auto", NumResults: Results, ExcludeDomains: leave, Contents: pageText()}
+	if !anyTime(from, to) {
+		req.StartPublishedDate = from.UTC().Format("2006-01-02T15:04:05.000Z")
+		req.EndPublishedDate = to.UTC().Format("2006-01-02T15:04:05.000Z")
+	}
+	send, err := json.Marshal(req)
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +96,8 @@ func (r Reader) Origins(ctx context.Context, key string, budget sources.Budget, 
 }
 
 // ParseOrigins reads Exa's answer to a search for where a story started
-// and gives the pages published from from to to, earliest first, with
+// and gives the pages published from from to to, earliest first, or with
+// both zero every page, dated or not, in Exa's order, with
 // what Exa said the search cost, in millionths of a dollar, or 0 when it
 // did not say. A page of a site of leave is left out, whatever Exa
 // let through.
@@ -128,14 +131,25 @@ func ParseOrigins(doc []byte, from, to time.Time, leave []string) ([]sources.Ori
 			continue
 		}
 		at, err := time.Parse(time.RFC3339, strings.TrimSpace(r.PublishedDate))
-		if err != nil || at.Before(from) || at.After(to) {
+		switch {
+		case anyTime(from, to):
+			if err != nil {
+				at = time.Time{}
+			}
+		case err != nil || at.Before(from) || at.After(to):
 			continue
 		}
 		out = append(out, sources.Origin{Link: link, Title: sources.Plain(r.Title, sources.MaxTitle), At: at.UTC(), Text: sources.Plain(r.Text, PageText)})
 	}
-	slices.SortStableFunc(out, func(a, b sources.Origin) int { return a.At.Compare(b.At) })
+	if !anyTime(from, to) {
+		slices.SortStableFunc(out, func(a, b sources.Origin) int { return a.At.Compare(b.At) })
+	}
 	return out, cost, nil
 }
+
+// anyTime says a search asks for pages of any time, from and to both
+// zero.
+func anyTime(from, to time.Time) bool { return from.IsZero() && to.IsZero() }
 
 // pageText asks for PageText letters of each page.
 func pageText() contents {

@@ -805,7 +805,7 @@ export interface SearchesPage {
 export interface SearchRow {
   key: string;
   words: string;
-  way: "story" | "like" | "yours" | "built";
+  way: "story" | "like" | "yours" | "built" | "home";
   from: string;
   next: boolean;
   asked: string | null;

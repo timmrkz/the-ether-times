@@ -23,6 +23,12 @@ var (
 
 func origins(t *testing.T, b sources.Budget) ([]sources.Origin, []originsRequest) {
 	t.Helper()
+	return originsIn(t, b, originFrom, originTo)
+}
+
+// originsIn is origins asked between from and to.
+func originsIn(t *testing.T, b sources.Budget, from, to time.Time) ([]sources.Origin, []originsRequest) {
+	t.Helper()
 	var sent []originsRequest
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || r.URL.Path != "/search" || r.Header.Get("X-Api-Key") != "exa-secret" {
@@ -34,6 +40,9 @@ func origins(t *testing.T, b sources.Budget) ([]sources.Origin, []originsRequest
 		if err := json.Unmarshal(raw, &body); err != nil {
 			t.Errorf("the search sent %s", raw)
 		}
+		if from.IsZero() && strings.Contains(string(raw), "PublishedDate") {
+			t.Errorf("a search of any time asked for dates: %s", raw)
+		}
 		if strings.Contains(string(raw), `"category"`) {
 			t.Errorf("the search asked for a category: %s", raw)
 		}
@@ -43,7 +52,7 @@ func origins(t *testing.T, b sources.Budget) ([]sources.Origin, []originsRequest
 	t.Cleanup(srv.Close)
 	c := sources.Client()
 	c.Transport = srv.Client().Transport
-	got, err := Reader{Client: c, API: srv.URL}.Origins(context.Background(), "exa-secret", b, "Example Client v2.3. What changes for node operators", originFrom, originTo, sources.Retellers)
+	got, err := Reader{Client: c, API: srv.URL}.Origins(context.Background(), "exa-secret", b, "Example Client v2.3. What changes for node operators", from, to, sources.Retellers)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,6 +94,21 @@ func TestWhereAStoryStartedIsTheEarliestPageOfItsWindow(t *testing.T) {
 	}
 }
 
+// A search of any time, a maker's own site, asks for no dates, and
+// gives every page, the undated one too, in Exa's order, the closest
+// first, still without the sites that retell news.
+func TestASearchOfAnyTimeGivesEveryPageInExasOrder(t *testing.T) {
+	got, _ := originsIn(t, &budget{room: store.Micros}, time.Time{}, time.Time{})
+	var links []string
+	for _, o := range got {
+		links = append(links, o.Link)
+	}
+	want := []string{"https://blog.example-client.dev/posts/v2-3", "https://github.com/example/client/releases/tag/v2.3.0", "https://example.org/old", "https://example.org/undated"}
+	if !slices.Equal(links, want) || !got[3].At.IsZero() {
+		t.Errorf("origins %v, want %v, the last undated", links, want)
+	}
+}
+
 func TestTheBudgetStopsSearchesForWhereAStoryStarted(t *testing.T) {
 	b := &budget{room: OriginCost - 1}
 	_, err := Reader{API: "https://127.0.0.1:1"}.Origins(context.Background(), "exa-secret", b, "words", originFrom, originTo, sources.Retellers)
@@ -117,6 +141,17 @@ func FuzzParseOrigins(f *testing.F) {
 			}
 			if !utf8.ValidString(o.Title) || utf8.RuneCountInString(o.Title) > sources.MaxTitle || strings.ContainsAny(o.Title, "\n\r\t") {
 				t.Fatalf("origin %+v", o)
+			}
+		}
+		// A search of any time gives as many pages or more, each a page
+		// outside the sites left out, whatever its date.
+		all, _, err := ParseOrigins(doc, time.Time{}, time.Time{}, sources.Retellers)
+		if err != nil || len(all) < len(got) {
+			t.Fatalf("any time gave %d pages, %v, and the window %d", len(all), err, len(got))
+		}
+		for _, o := range all {
+			if !(strings.HasPrefix(o.Link, "https://") || strings.HasPrefix(o.Link, "http://")) || len(o.Link) > sources.MaxLink || retold(o.Link) {
+				t.Fatalf("origin of any time %+v", o)
 			}
 		}
 	})

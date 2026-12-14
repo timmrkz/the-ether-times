@@ -15,6 +15,8 @@ export function madeSaid(r: SearchRow): string {
       return `Sites like ${r.from}`;
     case "built":
       return `Built in: ${r.from}`;
+    case "home":
+      return `Home of ${r.from}`;
     default:
       return "Yours";
   }

@@ -43,6 +43,9 @@ shown in Finder:
 - the build, the macOS version, the chip, the memory, the run of the
   app and the brief Today shows, `about.json`
 - the settings, which hold no keys, `settings.json`
+- what Find sources works from and found: the sources, the searches,
+  the sites left out, how its last run ended and how the comparison
+  stands, `sources.json`
 - every brief, as the store keeps it, `briefs/2026-12-14.json` and on,
   and `about.json` names the one Today shows
 

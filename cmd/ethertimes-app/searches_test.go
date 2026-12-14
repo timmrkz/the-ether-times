@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -68,7 +69,7 @@ func TestSearchesShowWhatFindSourcesLists(t *testing.T) {
 func TestASearchTheNextRunAsksIsPaused(t *testing.T) {
 	s := sourcesApp()
 	s.searches = func() (discover.Listed, error) {
-		return discover.Listed{Rows: []discover.Row{{Search: istore.Search{Key: "s9", Words: "New client", Way: istore.SearchStory, From: "New client"}, Next: true}}}, nil
+		return discover.Listed{Rows: []discover.Row{{Search: istore.Search{Key: "s9", Words: "New client", Way: istore.SearchStory, From: "New client", Opening: "We ship a new client.", Maker: "Newclient"}, Next: true}}}, nil
 	}
 	if err := s.PauseSearch("s9", true); err != nil {
 		t.Fatal(err)
@@ -95,6 +96,13 @@ func TestASearchTheNextRunAsksIsPaused(t *testing.T) {
 	}
 	if len(decisions) != 2 || decisions[0].Act != istore.ActSearch || decisions[0].Before == nil || decisions[0].After == nil {
 		t.Errorf("the log says %+v", decisions)
+	}
+	// The log holds what the user acted on, never what the model wrote
+	// of a story, its opening or its maker.
+	for _, d := range decisions {
+		if line := string(d.Before) + string(d.After); strings.Contains(line, "new client") || strings.Contains(line, "Newclient") || !strings.Contains(line, `"s9"`) {
+			t.Errorf("the log holds %s", line)
+		}
 	}
 }
 

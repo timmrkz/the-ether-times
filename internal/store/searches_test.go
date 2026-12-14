@@ -157,3 +157,14 @@ func TestTheComparisonCountsWhatTheUserAddedOfEachSearch(t *testing.T) {
 		t.Errorf("the comparison stands %+v, want %+v", got, want)
 	}
 }
+
+// A maker's search stays, paused or not, as the user's own do, since it
+// waits in briefs and not in days.
+func TestAMakersSearchIsNotForgotten(t *testing.T) {
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	d := &Data{Searches: []*Search{{Key: "home gattaca", Way: SearchHome, Maker: "Gattaca", Paused: true, Added: now.AddDate(0, -3, 0)}}}
+	d.ForgetSearches(now.AddDate(0, -1, 0), func(Search) bool { return false })
+	if len(d.Searches) != 1 {
+		t.Errorf("a maker's paused search was forgotten: %+v", d.Searches)
+	}
+}
