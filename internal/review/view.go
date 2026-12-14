@@ -154,21 +154,22 @@ func (r *Review) Today(brief string) (Today, error) {
 		t.Undo, t.Redo = false, false
 	}
 	names := r.sourceNames()
+	at := itemsAt(&b)
 	byID := map[string]store.Story{}
 	for _, s := range b.Stories {
 		byID[s.ID] = s
 	}
 	for n, id := range InOrder(&b) {
-		row := rowOf(&b, byID[id], names)
+		row := rowOf(&b, byID[id], names, at)
 		row.Number = n + 1
 		t.Seconds += row.Seconds
 		t.InBrief = append(t.InBrief, row)
 	}
 	for _, s := range listed(&b, GroupQueued) {
-		t.Queued = append(t.Queued, rowOf(&b, s, names))
+		t.Queued = append(t.Queued, rowOf(&b, s, names, at))
 	}
 	for _, s := range listed(&b, GroupLeftOut) {
-		t.LeftOut = append(t.LeftOut, rowOf(&b, s, names))
+		t.LeftOut = append(t.LeftOut, rowOf(&b, s, names, at))
 	}
 	return t, nil
 }
@@ -242,16 +243,24 @@ func listIDs(ss []store.Story) []string {
 	return out
 }
 
-func rowOf(b *store.Brief, s store.Story, names map[int64]string) Row {
+func rowOf(b *store.Brief, s store.Story, names map[int64]string, at map[string]int) Row {
 	from := map[int64]bool{}
 	data := false
 	find := []string{s.Headline}
-	for _, it := range b.Items {
-		if slices.Contains(s.Items, it.ID) {
-			from[it.Source] = true
-			data = data || it.Kind == "finding"
-			find = append(find, it.Title, it.Author, names[it.Source], siteOf(it.URL))
+	// The story's items in the brief's order, found by where each is
+	// rather than by reading every item of the brief for every row.
+	var its []int
+	for _, id := range s.Items {
+		if i, ok := at[id]; ok {
+			its = append(its, i)
 		}
+	}
+	slices.Sort(its)
+	for _, i := range slices.Compact(its) {
+		it := &b.Items[i]
+		from[it.Source] = true
+		data = data || it.Kind == "finding"
+		find = append(find, it.Title, it.Author, names[it.Source], siteOf(it.URL))
 	}
 	row := Row{ID: s.ID, Headline: s.Headline, Section: stories.SectionName(s.Section), Sources: len(from), Group: Group(s),
 		Accepted: s.State == store.StateAccept, Rejected: s.State == store.StateReject, Queued: s.State == store.StateQueued, Own: s.Own(), Data: data, ToDraft: stories.ToDraft(s)}
@@ -271,6 +280,18 @@ func rowOf(b *store.Brief, s store.Story, names map[int64]string) Row {
 	}
 	row.Find = strings.Join(slices.DeleteFunc(find, func(w string) bool { return w == "" }), " · ")
 	return row
+}
+
+// itemsAt is where each item of b is in b.Items, by its ID, the first
+// where two share one.
+func itemsAt(b *store.Brief) map[string]int {
+	at := make(map[string]int, len(b.Items))
+	for i, it := range b.Items {
+		if _, ok := at[it.ID]; !ok {
+			at[it.ID] = i
+		}
+	}
+	return at
 }
 
 // firstLine is what a story of Tim's own is called in the list before
@@ -352,7 +373,7 @@ func (r *Review) Story(brief, id string) (Story, error) {
 		return Story{}, err
 	}
 	names := r.sourceNames()
-	out := Story{Row: rowOf(&b, *s, names), Note: s.Note, Items: []Item{}, Cards: Cards(s), Checks: []thebrief.Finding{}, Unread: []string{}}
+	out := Story{Row: rowOf(&b, *s, names, itemsAt(&b)), Note: s.Note, Items: []Item{}, Cards: Cards(s), Checks: []thebrief.Finding{}, Unread: []string{}}
 	if shown := s.Shown(); len(shown) > 0 && s.Drafts[shown[0]].Unread != "" {
 		out.Unread = strings.Split(s.Drafts[shown[0]].Unread, "\n")
 	}
