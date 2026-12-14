@@ -192,7 +192,11 @@ function compare(a: SourceRow, b: SourceRow, key: SortKey): number {
 // of 100, given once, so a long name or a long health ends in an
 // ellipsis in its own column and moves no other, and never pushes the
 // buttons out of the table, as Tim asked on 14 December 2026.
-export type Column = { key: SortKey; label: string; share: number; n?: boolean };
+//
+// A column of a time, a count or a sum is never narrower than its
+// floor, least, while the window has room for it, since a number cut
+// short reads as another number. Words give way first.
+export type Column = { key: SortKey; label: string; share: number; least?: number; n?: boolean };
 export function columnsOf(tab: Tab): Column[] {
   if (tab === "suggested") {
     return [
@@ -204,20 +208,22 @@ export function columnsOf(tab: Tab): Column[] {
   return [
     { key: "name", label: "Source", share: 24 },
     { key: "kind", label: "Kind", share: 10 },
-    { key: "health", label: "Health", share: 16 },
-    { key: "checked", label: "Last collected", share: 12 },
-    { key: "items", label: "Items, 30 days", share: 12, n: true },
-    { key: "in_briefs", label: "In briefs, 30 days", share: 13, n: true },
-    { key: "cost", label: "Cost this month", share: 13, n: true },
+    { key: "health", label: "Health", share: 18 },
+    { key: "checked", label: "Last collected", share: 11, least: 72 },
+    { key: "items", label: "Items, 30 days", share: 11, least: 64, n: true },
+    { key: "in_briefs", label: "In briefs, 30 days", share: 14, least: 64, n: true },
+    { key: "cost", label: "Cost this month", share: 12, least: 72, n: true },
   ];
 }
 
 // The table's columns as the stylesheet lays them out: each its share
 // of what is left, and never more than its share whatever it holds, and
 // last the buttons, as wide as the widest row of them needs, so they
-// always fit.
+// always fit. A floor is at most 7 % of the table, so the floors give
+// way on a narrow window before the buttons would.
 export function tracks(columns: Column[]): string {
-  return [...columns.map((c) => `minmax(0, ${c.share}fr)`), "max-content"].join(" ");
+  const floor = (c: Column) => (c.least ? `min(${c.least}px, 7%)` : "0");
+  return [...columns.map((c) => `minmax(${floor(c)}, ${c.share}fr)`), "max-content"].join(" ");
 }
 
 // How Find sources found a source, said under its name with its kind.

@@ -314,7 +314,7 @@
                     </td>
                   {:else}
                     <td class="muted"
-                      ><button class="kind" class:on={askedOf(typed).kind === r.kind.toLowerCase()} aria-pressed={askedOf(typed).kind === r.kind.toLowerCase()} onclick={() => (typed = withKind(typed, r.kind))}
+                      ><button class="link kind" class:on={askedOf(typed).kind === r.kind.toLowerCase()} aria-pressed={askedOf(typed).kind === r.kind.toLowerCase()} onclick={() => (typed = withKind(typed, r.kind))}
                         >{r.kind}</button
                       ></td
                     >
@@ -513,6 +513,7 @@
   }
 
   .table {
+    container-type: inline-size;
     flex: none;
     background: var(--ink-2);
     border: var(--line-w) solid var(--line);
@@ -607,7 +608,7 @@
   /* Every row is its line and 42 px under it, so a removed source keeps
      exactly the place it had, and what stands in a row is centred on the
      42 px under the line: a line of text of 20 px 11 px from each, a
-     control of 32 px 5 px from each, on whole pixels. The line was once
+     control of 28 px 7 px from each, on whole pixels. The line was once
      inside the 42 px, which put every trash can half a pixel low. */
   td {
     height: 43px;
@@ -705,25 +706,16 @@
     color: var(--faint);
   }
 
-  /* A source's kind is a button that shows that kind alone, in the
-     words and the colour of the column, underlined under the hand as a
-     link is, and in the words' own colour while it is the kind shown. */
-  button.kind {
-    all: unset;
-    cursor: pointer;
+  /* A source's kind is a button that shows that kind alone. It is
+     pressed as a link is, in the words and the colour of the column,
+     underlined under the hand, and in the words' own colour while it is
+     the kind shown. */
+  button.link.kind {
+    color: inherit;
   }
 
-  button.kind:hover {
-    text-decoration: underline;
-  }
-
-  button.kind.on {
+  button.link.kind.on {
     color: var(--text);
-  }
-
-  button.kind:focus-visible {
-    outline: 2px solid var(--text);
-    outline-offset: 2px;
   }
 
   /* The row's own controls, Pause and the trash can, only show on the
@@ -737,7 +729,7 @@
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    padding: var(--line-w) 5px 0;
+    padding: var(--line-w) 7px 0;
     overflow: visible;
   }
 
@@ -791,5 +783,16 @@
   .gone {
     padding: var(--line-w) 0 0;
     --card-h: 42px;
+  }
+
+  /* On a narrow window 16 px on either side of every column leaves too
+     little for a time or a sum, and at the narrowest a cell would spill
+     into the next, so the room round the words shrinks there. Last in
+     the sheet, so it wins over the room th and td give. */
+  @container (width < 800px) {
+    th,
+    td {
+      padding-inline: 4px;
+    }
   }
 </style>

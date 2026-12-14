@@ -620,8 +620,9 @@ button.link:hover {
   background: none;
 }
 
-/* The trash can: square at the height of every control, on a model and
-   on a key alike. */
+/* A mark alone on a button, square at the height of every control: the
+   trash can on a model and on a key alike, Pause and Resume, a toast's
+   cross. */
 button.bin {
   display: inline-flex;
   align-items: center;
