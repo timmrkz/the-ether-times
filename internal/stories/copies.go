@@ -67,9 +67,10 @@ func copied(d store.Draft, has []store.Draft) bool {
 
 // leastAlike is the copies that may stand in the places a round could
 // fill with nothing else, at most n: none in the words of a draft the
-// round wrote itself, no blurb twice, and the least alike to the drafts
-// of before first, so a story shows as many cards as Settings asks, as
-// Tim chose on 12 December 2026.
+// round wrote itself, and the least alike to the drafts of before
+// first, so a story shows as many cards as Settings asks, as Tim chose
+// on 12 December 2026. Copies of one another come after every other,
+// and never the same blurb twice.
 func leastAlike(copies, round, before []store.Draft, n int) []store.Draft {
 	var out []store.Draft
 	for _, d := range copies {
@@ -78,6 +79,15 @@ func leastAlike(copies, round, before []store.Draft, n int) []store.Draft {
 		}
 	}
 	slices.SortStableFunc(out, func(a, b store.Draft) int { return likest(a, before) - likest(b, before) })
+	var apart, alikeToo []store.Draft
+	for _, d := range out {
+		if copied(d, apart) {
+			alikeToo = append(alikeToo, d)
+		} else {
+			apart = append(apart, d)
+		}
+	}
+	out = append(apart, alikeToo...)
 	return out[:min(len(out), n)]
 }
 

@@ -472,8 +472,9 @@ var ErrNothingYet = errors.New("write what the story is in its note first, then 
 var ErrNoModel = errors.New("there is no language model to draft with. Choose one in Settings")
 
 // Redraft writes a new round of drafts of the story id of the brief, as
-// Tim asked with asked, and gives the round and the links of his note
-// that could not be read, which the round keeps for the story's pane.
+// Tim asked with asked, and gives the round, the links of his note that
+// could not be read, which the round keeps for the story's pane, and
+// what the round took, its asks and the copies left out, for the log.
 // The pages the others lead to are read for the model, through Pages,
 // as he asked on 12 December 2026. It shows nothing by itself:
 // review.Redrafted makes the round the one shown, as Tim's act, which Z
@@ -483,13 +484,13 @@ var ErrNoModel = errors.New("there is no language model to draft with. Choose on
 // Settings asks and his card moves onto it, see review.Redrafted, as he
 // asked on 12 December 2026, when a redraft after his edit gave five
 // cards of four.
-func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []Unread, error) {
+func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []Unread, Result, error) {
 	if e.Model == nil {
-		return 0, nil, ErrNoModel
+		return 0, nil, Result{}, ErrNoModel
 	}
 	b, err := e.Store.Brief(id)
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, Result{}, err
 	}
 	var s *store.Story
 	for i := range b.Stories {
@@ -498,15 +499,15 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 		}
 	}
 	if s == nil {
-		return 0, nil, fmt.Errorf("%s: the brief has no such story", story)
+		return 0, nil, Result{}, fmt.Errorf("%s: the brief has no such story", story)
 	}
 	set := e.settings()
 	in, err := e.reading(id, b)
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, Result{}, err
 	}
 	if s.Own() && strings.TrimSpace(asked) == "" {
-		return 0, nil, ErrNothingYet
+		return 0, nil, Result{}, ErrNothingYet
 	}
 	pages, unread := readNote(ctx, e.Pages, asked)
 	if strings.TrimSpace(asked) == "" {
@@ -524,11 +525,12 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 		}
 		want = max(want-1, 1)
 	}
-	drafts, err := e.round(ctx, set, want, &Result{}, s.Drafts, func(n int) Ask {
+	var r Result
+	drafts, err := e.round(ctx, set, want, &r, s.Drafts, func(n int) Ask {
 		return DraftAsk(*s, set.brief, set.style, in.blurbs, n, set.words, in.today, in.items, in.names, asked, pages)
 	})
 	if err != nil {
-		return 0, unread, err
+		return 0, unread, r, err
 	}
 	if at >= 0 {
 		drafts = slices.Insert(drafts, min(at, len(drafts)), store.Draft{Headline: under.Headline, Blurb: under.Blurb, Kept: true})
@@ -543,7 +545,7 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 		}
 	}
 	round, err := e.addRound(id, story, drafts, oneLine(asked), false)
-	return round, unread, err
+	return round, unread, r, err
 }
 
 // kept is what an ask again adds to its question: the drafts the round
@@ -614,7 +616,8 @@ func abs(n int) int { return max(n, -n) }
 // empty. A draft that repeats the words of one the round has, or of one
 // of before, the story's drafts so far, is a copy, see copied: it is
 // left out and asked for again, and the round takes it only for a place
-// nothing else can fill, the least alike first. A round with no draft at
+// nothing else can fill, the least alike first. An ask again that brings
+// only copies, after the model was told of them, is the last. A round with no draft at
 // all does not fit, and the story is drafted at the next run or Draft.
 // r counts the asks, the blurbs left out for their words and the copies.
 func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, before []store.Draft, ask func(n int) Ask) ([]store.Draft, error) {
@@ -659,6 +662,7 @@ func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, b
 			last = err
 			continue
 		}
+		told, fresh := len(copies) > 0, 0
 		for _, d := range more {
 			switch {
 			case slices.Contains(drafts, d):
@@ -667,7 +671,13 @@ func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, b
 				r.Copies++
 			default:
 				drafts = append(drafts, d)
+				fresh++
 			}
+		}
+		if told && fresh == 0 {
+			// Told of its copies, the model wrote only copies again:
+			// another ask would cost its seconds for more of them.
+			break
 		}
 	}
 	if len(drafts) < want {
