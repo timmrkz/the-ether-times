@@ -81,18 +81,24 @@ func TestAReportHoldsTheLogAndNothingOfTheVideo(t *testing.T) {
 	// Before there is a brief the report has none, after it holds the
 	// brief Today shows, whole: its items, Tim's note and every draft
 	// with what its Draft was asked, as Tim chose on 14 December 2026.
+	// An earlier brief is shown, so the newest comes beside it.
 	b, err := st.data.NewBrief(st.data.Now(), st.data.Now().Add(-24*time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := st.data.UpdateOpen(b.ID, func(b *istore.Brief) error {
 		b.Items = append(b.Items, istore.Item{ID: "x1", Kind: "post", URL: "https://x.com/a/status/1", Text: "Glamsterdam ships ePBS"})
-		b.Stories = append(b.Stories, istore.Story{ID: "s1", Items: []string{"x1"}, Note: "Say what ePBS changes for builders",
+		b.Stories = append(b.Stories, istore.Story{ID: "s1", Items: []string{"x1"}, Note: "Say what ePBS changes for builders, as " + video + " shows",
 			Drafts: []istore.Draft{{Headline: "ePBS ships", Blurb: "Builders bid in the protocol.", Round: 1, Asked: "Shorter, and name the fork"}}})
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
+	newer, err := st.data.NewBrief(st.data.Now().Add(48*time.Hour), st.data.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.viewing.id, f.viewing.newest = b.ID, newer.ID
 	second, err := f.ReportProblem("", video)
 	if err != nil {
 		t.Fatal(err)
@@ -152,13 +158,26 @@ func TestAReportHoldsTheLogAndNothingOfTheVideo(t *testing.T) {
 	if _, ok := later["what-happened.txt"]; ok {
 		t.Error("a report with nothing written holds an empty what-happened.txt")
 	}
-	var got istore.Brief
+	var got, newest istore.Brief
 	if err := json.Unmarshal([]byte(later["brief.json"]), &got); err != nil {
 		t.Fatalf("the report's brief.json cannot be read: %v\n%s", err, later["brief.json"])
 	}
-	if got.ID != b.ID || len(got.Items) != 1 || got.Items[0].Text != "Glamsterdam ships ePBS" || len(got.Stories) != 1 ||
-		got.Stories[0].Note != "Say what ePBS changes for builders" || len(got.Stories[0].Drafts) != 1 ||
+	if len(got.Items) != 1 || got.Items[0].Text != "Glamsterdam ships ePBS" || len(got.Stories) != 1 ||
+		got.Stories[0].Note != "Say what ePBS changes for builders, as ~/Movies/start.mp4 shows" || len(got.Stories[0].Drafts) != 1 ||
 		got.Stories[0].Drafts[0].Asked != "Shorter, and name the fork" {
 		t.Errorf("the report's brief is not the brief Today shows, with its item, note and draft:\n%s", later["brief.json"])
+	}
+	if err := json.Unmarshal([]byte(later["newest-brief.json"]), &newest); err != nil || !newest.Window.To.Equal(newer.Window.To) {
+		t.Errorf("the report does not hold the newest brief beside the one shown, err %v:\n%s", err, later["newest-brief.json"])
+	}
+	for name, text := range later {
+		for _, part := range strings.Split(name, "/") {
+			if !oneWay.MatchString(part) {
+				t.Errorf("%s in the report is not written in small letters with hyphens", name)
+			}
+		}
+		if strings.Contains(text, home) {
+			t.Errorf("%s names the home folder", name)
+		}
 	}
 }

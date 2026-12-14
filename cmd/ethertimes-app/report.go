@@ -22,7 +22,8 @@ import (
 
 // A report of a problem: one zip on the Desktop that a customer sends us,
 // with what they say happened, the app's log and what we need to read it.
-// It holds the brief Today shows, whole, brief.json: its stories, their
+// It holds the brief Today shows, whole, brief.json, and the newest as
+// newest-brief.json when an earlier one is shown: their stories and
 // items, Tim's notes and every draft with what each Draft was asked, as
 // he chose on 14 December 2026, since a fault in drafting cannot be read
 // from the log, which never holds them. It never holds a video, its
@@ -121,12 +122,13 @@ func (f *EtherTimes) ReportProblem(what, video string) (string, error) {
 		if err := add("settings.json", settings); err != nil {
 			return "", err
 		}
-		brief, err := f.reportBrief()
-		if err != nil {
-			theLog.line(zerolog.WarnLevel, "report").Err(err).Msg("the report goes without the brief, which could not be read")
-		}
-		if brief != nil {
-			if err := add("brief.json", brief); err != nil {
+		for _, b := range f.reportBriefs() {
+			data, err := f.store.data.BriefBytes(b.id)
+			if err != nil {
+				theLog.line(zerolog.WarnLevel, "report").Err(err).Str("brief", b.id).Msg("the report goes without a brief, which could not be read")
+				continue
+			}
+			if err := add(b.name, data); err != nil {
 				return "", err
 			}
 		}
@@ -192,20 +194,20 @@ func (f *EtherTimes) ReportProblem(what, video string) (string, error) {
 	return path, nil
 }
 
-// reportBrief is the brief Today shows, as the store keeps it, nil when
-// there is none yet. It is read through the store, which holds the lock
-// a brief is written under, so a report made while drafting runs gets a
-// whole file.
-func (f *EtherTimes) reportBrief() ([]byte, error) {
-	id := f.shown()
-	if id == "" {
-		return nil, nil
+// reportBriefs is the briefs a report carries, with their names in it:
+// the brief Today shows, and the newest, where collecting and drafting
+// run, when an earlier one is shown. None before the first brief.
+func (f *EtherTimes) reportBriefs() []struct{ name, id string } {
+	newest := f.newest()
+	shown, _ := f.shownOf(newest)
+	var briefs []struct{ name, id string }
+	if shown != "" {
+		briefs = append(briefs, struct{ name, id string }{"brief.json", shown})
 	}
-	b, err := f.store.data.Brief(id)
-	if err != nil {
-		return nil, err
+	if newest != "" && newest != shown {
+		briefs = append(briefs, struct{ name, id string }{"newest-brief.json", newest})
 	}
-	return json.MarshalIndent(b, "", "  ")
+	return briefs
 }
 
 // readLog reads one of the log's files, the older ones unpacked.
