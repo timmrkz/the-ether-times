@@ -210,6 +210,13 @@ pointer for two rounds, as WebKit plays a paused animation on from its
 timeline's last frame and Chromium from now. A probe of anything that
 moves runs in Playwright's WebKit too.
 
+New story under Today's list stayed in sight after the pointer had left
+it, as WebKit on a Mac can keep `:hover` on what the pointer's last move
+landed on once the pointer leaves the window or the app goes to the
+back. What shows only while the pointer is on it reads the hand's moves,
+`lib/hand.ts`, and goes on any leave and when the window loses the
+focus, as the sidebar and New story do, never on `:hover` alone.
+
 ### What a hand feels
 
 - Continue left a Stopped row empty for six frames, and Cancel said

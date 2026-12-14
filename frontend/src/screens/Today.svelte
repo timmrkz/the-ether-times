@@ -26,6 +26,7 @@
   import Story from "../components/Story.svelte";
   import Tabs from "../components/Tabs.svelte";
   import { collecting } from "../lib/collecting.svelte";
+  import { hand } from "../lib/hand";
   import { asleep, keysElsewhere } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { isHeld } from "../lib/shortcuts";
@@ -71,6 +72,21 @@
   // little plus or add thingy under every list". Not under Rejected, where nothing is added, not while a
   // search narrows the list, and not on a brief that is only read.
   const canAdd = $derived(!!t?.brief && !today.readOnly && !today.query && (today.tab === "brief" || today.tab === "undecided"));
+
+  // New story shows while the hand has the pointer on it and goes when it
+  // leaves, as Tim asked on 14 December 2026. Not :hover: WebKit on a Mac
+  // can keep the slot under the pointer's last move as hovered after the
+  // pointer has left the window or the app has gone to the back, and the
+  // slot sits just over the window's foot, where the pointer passes on
+  // its way down to the Dock. So it is the hand's last move that says,
+  // see lib/hand.ts, and a leave of any kind, or the app going to the
+  // back, puts it away.
+  let onSlot = $state(false);
+  const handMoved = hand();
+  function pointerMoved(e: PointerEvent) {
+    dragMove(e);
+    if (handMoved(e)) onSlot = !!(e.target as Element | null)?.closest?.(".slot");
+  }
 
   // A story the language model drafts now, whose row's mark says so,
   // see lib/today.ts.
@@ -361,7 +377,7 @@
 <!-- A drag is followed on the window: the row held moves in the list as
      the others make room, which lets go of the pointer it captured, and
      it is let go of over a tab, outside the list. -->
-<svelte:window onkeydown={key} onkeyup={keyUp} onpointermove={dragMove} onpointerup={letGo} onpointercancel={() => (drag = null)} />
+<svelte:window onkeydown={key} onkeyup={keyUp} onpointermove={pointerMoved} onblur={() => (onSlot = false)} onpointerup={letGo} onpointercancel={() => (drag = null)} />
 
 <div class="today" class:sizing class:open={!!today.open || today.previewing} style:--share={share} bind:this={page}>
   <section class="list" aria-label="Stories">
@@ -459,6 +475,8 @@
             <button
               class="quiet slot"
               class:alone={shown.length === 0}
+              class:on={onSlot}
+              onpointerleave={() => (onSlot = false)}
               onclick={() => today.add(today.tab)}
             >
               <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" /></svg>New story
@@ -709,10 +727,10 @@
   /* New story: a slot as tall as a row and as wide as the card, a
      place to drop a story of one's own into. It keeps its room under the
      card at all times, so nothing moves when it comes. It shows only
-     with the pointer on it, its words in the faded colour of its dashed
-     edge, as Tim asked on 13 December 2026, and in full ink with the
-     keyboard on it or while pressed. On a list with nothing in it, it
-     always shows. */
+     with the hand's pointer on it, .on and never :hover, see onSlot, its
+     words in the faded colour of its dashed edge, as Tim asked on 13
+     December 2026, and in full ink with the keyboard on it or while
+     pressed. On a list with nothing in it, it always shows. */
   .slot {
     display: flex;
     align-items: center;
@@ -741,7 +759,7 @@
     stroke-linecap: round;
   }
 
-  .slot:hover,
+  .slot.on,
   .slot:focus-visible,
   .slot.alone {
     opacity: 1;

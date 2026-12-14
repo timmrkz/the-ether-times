@@ -757,7 +757,7 @@ try {
   await page.locator(".today .rows .row:not(.open)").first().click();
   await until((h) => !!document.querySelector(".today .rows .row.open") && document.querySelector(".today .rows .row.open .headline")?.textContent !== h, tookItsPlace);
 
-  say("A story of your own: C adds it under the tab shown, its note is its prompt, R drafts it into the brief and its links are its sources, New story under the list shows with the pointer on it, Remove takes one away, and one left empty goes");
+  say("A story of your own: C adds it under the tab shown, its note is its prompt, R drafts it into the brief and its links are its sources, New story under the list shows with the pointer on it and goes when it leaves, Remove takes one away, and one left empty goes");
   const wallet = await open();
   const undecided = await page.evaluate(() => Number(document.querySelector('.today .tabs [data-tab="undecided"] .count')?.textContent));
   await press("c");
@@ -802,9 +802,35 @@ try {
   // as C does.
   await page.mouse.move(300, 300);
   await until(() => getComputedStyle(document.querySelector(".today .slot")).opacity === "0");
-  await page.locator(".today .slot").hover();
+  const slot = await page.locator(".today .slot").boundingBox();
+  const onSlot = [Math.round(slot.x + slot.width / 2), Math.round(slot.y + slot.height / 2)];
+  await page.mouse.move(...onSlot);
   await until(() => getComputedStyle(document.querySelector(".today .slot")).opacity === "1");
-  await page.locator(".today .slot").click();
+  // It goes when the pointer leaves, also where WebKit on a Mac keeps it
+  // hovered, as Tim saw on 14 December 2026: the app going to the back
+  // with the pointer on it, and the pointer leaving the window over its
+  // foot, a leave to nothing at a point under the app, with WebKit's move
+  // for it landing where the last move did. The real pointer stays on the
+  // slot here, so :hover would keep it.
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await until(() => getComputedStyle(document.querySelector(".today .slot")).opacity === "0");
+  await page.mouse.move(300, 300);
+  await page.mouse.move(...onSlot);
+  await until(() => getComputedStyle(document.querySelector(".today .slot")).opacity === "1");
+  await page.evaluate(([x, y]) => {
+    const slot = document.querySelector(".today .slot");
+    slot.dispatchEvent(new PointerEvent("pointerleave", { clientX: x, clientY: innerHeight + 4 }));
+    slot.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: x, clientY: y }));
+  }, onSlot);
+  await until(() => getComputedStyle(document.querySelector(".today .slot")).opacity === "0");
+  expect(
+    await page.evaluate(() => !document.querySelector(".today .slot").classList.contains("on")),
+    "New story came back with the pointer gone",
+  );
+  await page.mouse.move(300, 300);
+  await page.mouse.move(...onSlot);
+  await until(() => getComputedStyle(document.querySelector(".today .slot")).opacity === "1");
+  await page.mouse.click(...onSlot);
   await settled();
   await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
   await countIs("undecided", undecided + 1);
