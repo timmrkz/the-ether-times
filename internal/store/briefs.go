@@ -163,16 +163,10 @@ type Story struct {
 	// empty for the one brief.Main picks: the original before posts
 	// about it.
 	Main string `json:"main,omitempty"`
-	// Covered is a story of a recent brief, Update one that came back
-	// with something new. Covers names the story it covers, as the
-	// brief's ID and the story's, brief/story.
-	Covered bool   `json:"covered,omitempty"`
-	Update  bool   `json:"update,omitempty"`
-	Covers  string `json:"covers,omitempty"`
-	// CoveredBy says how it was found to be that story, one of the
-	// Covered kinds below, so a repeat can be understood afterwards, as
-	// Tim asked on 12 December 2026. Empty for one marked before.
-	CoveredBy string `json:"covered_by,omitempty"`
+	// A story is never marked news a recent brief ran: Tim had those
+	// marks taken out on 14 December 2026, since the guesses were wrong
+	// every time he looked. Briefs written before keep covered, update,
+	// covers and covered_by in their file, and nothing reads them.
 	// Elsewhere is a story the judge found is not news of Ethereum or
 	// its layer 2s, like one of a protocol on Solana: no editor reads it
 	// and it waits in Rejected, as Tim asked on 13 December 2026. See
@@ -213,17 +207,6 @@ const OwnPrefix = "own-"
 // mark is its ID, which every build keeps, so a brief written whole by
 // an older build after Updates went back keeps it too.
 func (s *Story) Own() bool { return strings.HasPrefix(s.ID, OwnPrefix) }
-
-// How a story was found to be the news of a story a recent brief ran,
-// Story.CoveredBy: a link both share, words nearly the same, the model
-// saying two texts whose words are only somewhat alike are the same
-// news, or the judge naming it.
-const (
-	CoveredLink  = "link"
-	CoveredWords = "words"
-	CoveredModel = "model"
-	CoveredJudge = "judge"
-)
 
 // What the votes decide of a story, Story.Default, and what Tim decides,
 // Story.State.
@@ -644,14 +627,13 @@ func (b *Brief) Out() bool {
 	return b.Link != ""
 }
 
-// Used is the items b is done with: those of the stories it ran, those
-// Tim rejected, and those of a story that covers one that ran and adds
-// nothing new. What a brief that went out did not use is still news,
+// Used is the items b is done with: those of the stories it ran and
+// those Tim rejected. What a brief that went out did not use is still news,
 // see collect's carry.
 func (b *Brief) Used() map[string]bool {
 	used := map[string]bool{}
 	for _, s := range b.Stories {
-		if slices.Contains(b.Order, s.ID) || s.State == StateReject || (s.Covered && !s.Update) {
+		if slices.Contains(b.Order, s.ID) || s.State == StateReject {
 			for _, id := range s.Items {
 				used[id] = true
 			}

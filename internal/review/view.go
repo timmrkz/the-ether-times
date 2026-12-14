@@ -27,8 +27,8 @@ const (
 
 // Group is the group of Today's list a story is in: the brief, when Tim
 // accepted it or the votes picked it and he has not decided, left out,
-// when he rejected it, the votes left it out, it is covered with
-// nothing new or it is not about Ethereum, and undecided for the rest, the close calls and whatever
+// when he rejected it, the votes left it out or it is not about
+// Ethereum, and undecided for the rest, the close calls and whatever
 // the votes have not counted yet.
 func Group(s store.Story) string {
 	switch {
@@ -38,8 +38,7 @@ func Group(s store.Story) string {
 		return GroupBrief
 	case s.State == store.StateUndecided:
 		return GroupUndecided
-	case s.State == store.StateReject, s.State == "" && s.Default == store.DefaultLeftOut,
-		s.State == "" && s.Covered && !s.Update && s.Judged != "", s.State == "" && s.Elsewhere:
+	case s.State == store.StateReject, s.State == "" && s.Default == store.DefaultLeftOut, s.State == "" && s.Elsewhere:
 		return GroupLeftOut
 	}
 	return GroupUndecided
@@ -101,10 +100,6 @@ type Row struct {
 	Group   string `json:"group"`
 	// Number is its place in the brief, from 1, 0 out of it.
 	Number int `json:"number"`
-	// Update and Covered say it was in a recent brief, and came back
-	// with something new or did not.
-	Update  bool `json:"update"`
-	Covered bool `json:"covered"`
 	// Status is the one line the story's pane opens with: its section and
 	// how many editors picked it.
 	Status string `json:"status"`
@@ -206,8 +201,7 @@ func listed(b *store.Brief, g string, when map[string]int64) []store.Story {
 		})
 	} else {
 		slices.SortStableFunc(out, func(a, b store.Story) int {
-			return cmp.Or(cmp.Compare(when[b.ID], when[a.ID]),
-				cmp.Compare(boolInt(a.Covered && !a.Update), boolInt(b.Covered && !b.Update)), cmp.Compare(b.Score, a.Score))
+			return cmp.Or(cmp.Compare(when[b.ID], when[a.ID]), cmp.Compare(b.Score, a.Score))
 		})
 	}
 	hand := b.Hand[g]
@@ -233,13 +227,6 @@ func listIDs(ss []store.Story) []string {
 	return out
 }
 
-func boolInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
-}
-
 func rowOf(b *store.Brief, s store.Story, sims int, names map[int64]string) Row {
 	from := map[int64]bool{}
 	data := false
@@ -252,7 +239,7 @@ func rowOf(b *store.Brief, s store.Story, sims int, names map[int64]string) Row 
 		}
 	}
 	row := Row{ID: s.ID, Headline: s.Headline, Section: stories.SectionName(s.Section), Sources: len(from), Group: Group(s),
-		Update: s.Update, Covered: s.Covered && !s.Update, Status: status(s, sims),
+		Status:   status(s, sims),
 		Accepted: s.State == store.StateAccept, Rejected: s.State == store.StateReject, Own: s.Own(), Data: data, ToDraft: stories.ToDraft(s)}
 	if d, ok := s.Wording(); ok {
 		row.Headline, row.Seconds, row.Drafted = d.Headline, thebrief.Seconds(d), true
@@ -320,17 +307,10 @@ func status(s store.Story, sims int) string {
 		parts = append(parts, "Not judged yet")
 	case s.Elsewhere:
 		parts = append(parts, "Not about Ethereum")
-	case s.Covered && !s.Update:
-		parts = append(parts, "In a recent brief, nothing new")
-	case s.Covered:
-		parts = append(parts, "In a recent brief")
 	case sims == 0:
 		parts = append(parts, "Not picked by any editor yet")
 	default:
 		parts = append(parts, fmt.Sprintf("Picked by %d of %d editors", s.Votes, sims))
-	}
-	if s.Update {
-		parts = append(parts, "Update")
 	}
 	return strings.Join(parts, " · ")
 }
@@ -383,11 +363,6 @@ func (r *Review) Story(brief, id string) (Story, error) {
 	out := Story{Row: rowOf(&b, *s, simulations(&b), names), Why: s.Why, Note: s.Note, Items: []Item{}, Cards: Cards(s), Checks: []thebrief.Finding{}, Unread: []string{}}
 	if shown := s.Shown(); len(shown) > 0 && s.Drafts[shown[0]].Unread != "" {
 		out.Unread = strings.Split(s.Drafts[shown[0]].Unread, "\n")
-	}
-	if s.Covered {
-		if ran := r.ranAs(s.Covers, nil); ran != "" {
-			out.Status += " · " + ran + foundBy(s.CoveredBy)
-		}
 	}
 	if out.Group == GroupBrief {
 		out.Number = slices.Index(InOrder(&b), id) + 1
@@ -551,56 +526,4 @@ func (r *Review) checked(b *store.Brief) (thebrief.Brief, thebrief.Issue, []theb
 		bounds = thebrief.Bounds{Least: d.Int(stories.StoryCountMin), Most: d.Int(stories.StoryCountMax)}
 	})
 	return out, is, thebrief.Findings(b, out, bounds), nil
-}
-
-// foundBy says how a story was found to be news a recent brief ran, for
-// the pane's status line after Ran as, so Tim can tell a link both
-// share from the model's reading, as he asked on 12 December 2026.
-func foundBy(by string) string {
-	switch by {
-	case store.CoveredLink:
-		return ", found by a link both share"
-	case store.CoveredWords:
-		return ", found by words nearly the same"
-	case store.CoveredModel:
-		return ", found by the model reading both"
-	case store.CoveredJudge:
-		return ", found by the judge"
-	}
-	return ""
-}
-
-// ranAs says how the story covers, a brief/story, went out, for the
-// pane's status line, so a story the judge
-// took for news a brief ran is seen to be that news, or not: "" when
-// that brief is gone. read keeps the briefs read so far, nil for none.
-func (r *Review) ranAs(covers string, read map[string]*store.Brief) string {
-	from, id, ok := strings.Cut(covers, "/")
-	if !ok {
-		return ""
-	}
-	b, ok := read[from]
-	if !ok {
-		got, err := r.Store.Brief(from)
-		if err == nil {
-			b = &got
-		}
-		if read != nil {
-			read[from] = b
-		}
-	}
-	if b == nil {
-		return ""
-	}
-	for i := range b.Stories {
-		if s := &b.Stories[i]; s.ID == id {
-			d, _ := s.Wording()
-			out := "Ran as “" + d.Headline + "”"
-			if !b.SendAt.IsZero() {
-				out += " on " + b.SendAt.In(store.Berlin).Format("2 January")
-			}
-			return out
-		}
-	}
-	return ""
 }

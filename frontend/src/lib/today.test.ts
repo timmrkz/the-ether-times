@@ -10,8 +10,6 @@ const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryR
   sources: 2,
   group,
   number: 0,
-  update: false,
-  covered: false,
   status: "",
   accepted: false,
   rejected: false,

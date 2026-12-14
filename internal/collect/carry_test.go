@@ -12,11 +12,10 @@ import (
 
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
-	"ethertimes/internal/stories"
 )
 
 // A finding no brief ran and Tim did not reject is offered again in the
-// briefs after it, in stories.Recent briefs at most, and one a brief ran
+// briefs after it, in Carried briefs at most, and one a brief ran
 // or Tim rejected is not, see
 // docs/decisions/2026-12-12-stories-told-by-numbers.md.
 func TestAFindingNoBriefRanIsOfferedForAWeek(t *testing.T) {
@@ -31,15 +30,14 @@ func TestAFindingNoBriefRanIsOfferedForAWeek(t *testing.T) {
 		if asked > 1 {
 			return sources.Result{Unchanged: true}, nil
 		}
-		return sources.Result{Items: []store.Item{finding("waits"), finding("ran"), finding("rejected"), finding("repeats"), finding("updates"),
+		return sources.Result{Items: []store.Item{finding("waits"), finding("ran"), finding("rejected"),
 			{ID: "news", Kind: "post", URL: "https://example.org/news", At: start}}}, nil
 	})
 	add(t, st, store.KindData, "series")
 	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindData: {Reader: once, Quiet: true}}}
 
 	// collect collects into the next brief, and sends the one before
-	// it with the story of each item, ran in it, rejected or covering a
-	// story that ran.
+	// it with the story of each item, ran in it or rejected.
 	collect := func() store.Brief {
 		t.Helper()
 		res, err := col.Collect(context.Background(), nil)
@@ -64,10 +62,6 @@ func TestAFindingNoBriefRanIsOfferedForAWeek(t *testing.T) {
 					b.Order = append(b.Order, s.ID)
 				case "rejected":
 					s.State = store.StateReject
-				case "repeats":
-					s.Covered = true
-				case "updates":
-					s.Covered, s.Update = true, true
 				}
 				b.Stories = append(b.Stories, s)
 			}
@@ -87,18 +81,18 @@ func TestAFindingNoBriefRanIsOfferedForAWeek(t *testing.T) {
 	}
 
 	first := collect()
-	if got := ids(first); len(got) != 6 {
+	if got := ids(first); len(got) != 4 {
 		t.Fatalf("the first brief has %v", got)
 	}
 	// A second collection into the same brief offers nothing twice.
-	if got := ids(collect()); len(got) != 6 {
+	if got := ids(collect()); len(got) != 4 {
 		t.Fatalf("a second collection into the brief makes it %v", got)
 	}
 	send(first)
 	for n := 2; n <= Carried; n++ {
 		b := collect()
-		if got := ids(b); !slices.Equal(got, []string{"waits", "updates"}) {
-			t.Fatalf("brief %d has %v, want the finding no brief ran and the one that updates a story that ran", n, got)
+		if got := ids(b); !slices.Equal(got, []string{"waits"}) {
+			t.Fatalf("brief %d has %v, want the finding no brief ran", n, got)
 		}
 		send(b)
 	}
@@ -112,17 +106,9 @@ func TestAFindingNoBriefRanIsOfferedForAWeek(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range counts {
-		if c.Items != 6 {
-			t.Errorf("Sources counts %d items of the series, want the 6 it gave", c.Items)
+		if c.Items != 4 {
+			t.Errorf("Sources counts %d items of the series, want the 4 it gave", c.Items)
 		}
-	}
-}
-
-// A finding is offered for as many briefs as a story that ran covers the
-// news after it.
-func TestAFindingIsOfferedAsLongAsAStoryCovers(t *testing.T) {
-	if Carried != stories.Recent {
-		t.Errorf("a finding is offered in %d briefs, a story covers %d", Carried, stories.Recent)
 	}
 }
 

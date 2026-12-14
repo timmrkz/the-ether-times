@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -92,8 +93,7 @@ func TestTodayGroupsTheStories(t *testing.T) {
 	r, brief := briefOf(t,
 		picked("p2", "security"), picked("p1", "protocol"),
 		store.Story{ID: "open", Default: store.DefaultOpen, Votes: 4},
-		store.Story{ID: "out", Default: store.DefaultLeftOut},
-		store.Story{ID: "old", Covered: true, Default: store.DefaultLeftOut})
+		store.Story{ID: "out", Default: store.DefaultLeftOut})
 	td := today(t, r, brief)
 	if got := ids(td.InBrief); !slices.Equal(got, []string{"p2", "p1"}) {
 		t.Errorf("in the brief %v, want the order the votes put, whatever the sections", got)
@@ -104,8 +104,8 @@ func TestTodayGroupsTheStories(t *testing.T) {
 	if got := ids(td.Undecided); !slices.Equal(got, []string{"open"}) {
 		t.Errorf("undecided %v", got)
 	}
-	if got := ids(td.LeftOut); !slices.Equal(got, []string{"out", "old"}) {
-		t.Errorf("left out %v, want the covered one last", got)
+	if got := ids(td.LeftOut); !slices.Equal(got, []string{"out"}) {
+		t.Errorf("left out %v", got)
 	}
 	if td.Undo || td.Redo {
 		t.Error("nothing to undo yet")
@@ -817,137 +817,88 @@ func TestASentBriefTakesNoChange(t *testing.T) {
 	}
 }
 
-// The pane of a story a recent brief ran says how that story went out,
-// in the words of the brief, so a story taken for old news by mistake is
-// seen to be one. A story no brief ran says nothing of the kind.
-func TestAStoryARecentBriefRanSaysHowItWentOut(t *testing.T) {
+// A story an older build marked as news a recent brief ran, as its file
+// still says, is a story like any other: Today shows it where its votes
+// put it, its pane says nothing of a recent brief, and Publish and the
+// pane fail no check for it. Tim had the repeat marks taken out on 14
+// December 2026, since every one he looked at was wrong.
+func TestAStoryMarkedARepeatBeforeIsAStoryLikeAnyOther(t *testing.T) {
 	t.Parallel()
-	yesterday := now.Add(-24 * time.Hour)
-	at := yesterday
-	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return at })
+	fs := afero.NewMemMapFs()
+	st, err := store.Open(fs, "/app", func() time.Time { return now })
 	if err != nil {
 		t.Fatal(err)
 	}
-	old, err := st.OpenBrief(yesterday)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := st.UpdateBrief(old.ID, func(b *store.Brief) error {
-		b.Items = []store.Item{{ID: "y", URL: "https://a.example/fork", Title: "ACD call 201", At: yesterday}}
-		b.Stories = []store.Story{{ID: "x", Items: []string{"y"}, Headline: "ACD call 201", Drafts: []store.Draft{{Headline: "Fork in March", Blurb: "Teams agreed."}}}}
-		b.Order, b.SendAt, b.Step = []string{"x"}, yesterday, store.StepSent
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	at = now
 	b, err := st.OpenBrief(now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
-		b.Items = []store.Item{{ID: "a", URL: "https://a.example/a", Title: "Mainnet upgrade mid spring", At: now}, {ID: "f", URL: "https://a.example/f", Title: "Fresh", At: now}}
+		b.Items = []store.Item{{ID: "ia", URL: "https://a.example/skill", Title: "Aztec skill", At: now}, {ID: "io", URL: "https://a.example/o", Title: "Open", At: now}}
 		b.Stories = []store.Story{
-			{ID: "a", Items: []string{"a"}, Headline: "Mainnet upgrade mid spring", Judged: "j", Score: 4, Covered: true, Update: true, Covers: old.ID + "/x", CoveredBy: store.CoveredJudge, Default: store.DefaultOpen},
-			{ID: "f", Items: []string{"f"}, Headline: "Fresh", Judged: "j", Score: 4, Default: store.DefaultOpen},
+			{ID: "a", Items: []string{"ia"}, Headline: "Aztec skill", Judged: "j", Score: 4, State: store.StateAccept,
+				Drafts: []store.Draft{{Headline: "Aztec releases a skill", Blurb: "Build apps."}}},
+			{ID: "o", Items: []string{"io"}, Headline: "Open", Judged: "j", Score: 4, Default: store.DefaultOpen},
 		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	r := &Review{Store: st}
-	s, err := r.Story(b.ID, "a")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := "In a recent brief · Update · Ran as “Fork in March” on 9 December, found by the judge"; s.Status != want {
-		t.Errorf("status %q, want %q", s.Status, want)
-	}
-	if s.Group != GroupUndecided {
-		t.Errorf("an update is in %q, want Undecided", s.Group)
-	}
-	if s, _ := r.Story(b.ID, "f"); strings.Contains(s.Status, "Ran as") {
-		t.Errorf("a story no brief ran says %q", s.Status)
-	}
-}
-
-// A story Tim keeps in the brief though it was taken for news a recent
-// brief ran fails no check, in the box Publish asks in or in its pane:
-// the warning was wrong both ways, and Tim had it taken out on 14
-// December 2026. Its pane's status line still says what it was taken
-// for, once.
-func TestARepeatFailsNoCheck(t *testing.T) {
-	t.Parallel()
-	yesterday := now.Add(-24 * time.Hour)
-	at := yesterday
-	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return at })
-	if err != nil {
-		t.Fatal(err)
-	}
-	old, err := st.OpenBrief(yesterday)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := st.UpdateBrief(old.ID, func(b *store.Brief) error {
-		b.Items = []store.Item{{ID: "y", URL: "https://a.example/skill", Title: "Aztec skill", At: yesterday}}
-		b.Stories = []store.Story{{ID: "x", Items: []string{"y"}, Headline: "Aztec skill", Drafts: []store.Draft{{Headline: "Aztec ships a skill", Blurb: "Build apps."}}}}
-		b.Order, b.SendAt, b.Step = []string{"x"}, yesterday, store.StepSent
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	at = now
-	b, err := st.OpenBrief(now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
-		b.Items = []store.Item{{ID: "a", URL: "https://a.example/skill", Title: "Aztec skill", At: now}}
-		b.Stories = []store.Story{{
-			ID: "a", Items: []string{"a"}, Headline: "Aztec skill", Judged: "j", Score: 4, State: store.StateAccept,
-			Covered: true, Covers: old.ID + "/x", CoveredBy: store.CoveredLink, Drafts: []store.Draft{{Headline: "Aztec releases a skill", Blurb: "Build apps."}},
-		}}
 		b.Order = []string{"a"}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
+	// The file as a build before 14 December 2026 wrote it, with both
+	// stories marked as news a brief ran the day before.
+	path := filepath.Join("/app", store.BriefsDir, b.ID, store.BriefFile)
+	raw, err := afero.ReadFile(fs, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	marked := strings.NewReplacer(`"id": "a",`, `"id": "a", "covered": true, "covers": "2026-12-09/x", "covered_by": "link",`,
+		`"id": "o",`, `"id": "o", "covered": true, "covers": "2026-12-09/x", "covered_by": "judge",`).Replace(string(raw))
+	if strings.Count(marked, `"covered": true`) != 2 {
+		t.Fatalf("the file did not take the old marks:\n%s", marked)
+	}
+	if err := afero.WriteFile(fs, path, []byte(marked), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	r := &Review{Store: st}
+	td := today(t, r, b.ID)
+	if got := ids(td.InBrief); !slices.Equal(got, []string{"a"}) {
+		t.Errorf("in the brief %v, want the story Tim accepted", got)
+	}
+	if got := ids(td.Undecided); !slices.Equal(got, []string{"o"}) {
+		t.Errorf("undecided %v, want the open story, whatever its old mark", got)
+	}
 	p, err := r.Preview(b.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, f := range p.Findings {
-		if f.Kind == "repeat" || strings.Contains(f.Says, "Ran as") || strings.Contains(f.Says, "recent brief") {
+		if strings.Contains(f.Says, "Ran as") || strings.Contains(f.Says, "recent brief") {
 			t.Errorf("Publish is told of a repeat: %+v", f)
 		}
 	}
-	pane, err := r.Story(b.ID, "a")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n := strings.Count(pane.Status+fmt.Sprint(pane.Checks), "Ran as"); n != 1 || !strings.Contains(pane.Status, "Ran as “Aztec ships a skill” on 9 December, found by a link both share") {
-		t.Errorf("the pane says Ran as %d times: %q %v", n, pane.Status, pane.Checks)
-	}
-	for _, c := range pane.Checks {
-		if c.Kind == "repeat" {
-			t.Errorf("the pane lists a repeat in red: %+v", c)
+	for _, id := range []string{"a", "o"} {
+		pane, err := r.Story(b.ID, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(pane.Status+fmt.Sprint(pane.Checks), "Ran as") || strings.Contains(pane.Status, "recent brief") {
+			t.Errorf("the pane of %s says %q %v", id, pane.Status, pane.Checks)
 		}
 	}
 }
 
-// BenchmarkPreviewWithARepeat times the preview and a story's pane of a
-// brief of 150 stories that keeps one a brief of 150 ran, the size of a
-// day's brief with its left out, so naming the repeat is timed against
-// the rest of the work.
-func BenchmarkPreviewWithARepeat(bm *testing.B) {
+// BenchmarkPreview times the preview and a story's pane of a brief of
+// 150 stories, the size of a day's brief with its left out, after a
+// brief of 150 went out.
+func BenchmarkPreview(bm *testing.B) {
 	yesterday := now.Add(-24 * time.Hour)
 	at := yesterday
 	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return at })
 	if err != nil {
 		bm.Fatal(err)
 	}
-	day := func(b *store.Brief, when time.Time, covers string) {
+	day := func(b *store.Brief, when time.Time) {
 		for i := range 150 {
 			id := fmt.Sprint("s", i)
 			b.Items = append(b.Items, store.Item{ID: id, URL: "https://a.example/" + id, Title: "An item about " + id, Text: strings.Repeat("words of the item ", 40), At: when})
@@ -957,9 +908,6 @@ func BenchmarkPreviewWithARepeat(bm *testing.B) {
 				st.State = store.StateAccept
 				b.Order = append(b.Order, id)
 			}
-			if i == 0 && covers != "" {
-				st.Covered, st.Covers = true, covers
-			}
 			b.Stories = append(b.Stories, st)
 		}
 	}
@@ -968,7 +916,7 @@ func BenchmarkPreviewWithARepeat(bm *testing.B) {
 		bm.Fatal(err)
 	}
 	if err := st.UpdateBrief(old.ID, func(b *store.Brief) error {
-		day(b, yesterday, "")
+		day(b, yesterday)
 		b.SendAt, b.Step = yesterday, store.StepSent
 		return nil
 	}); err != nil {
@@ -980,7 +928,7 @@ func BenchmarkPreviewWithARepeat(bm *testing.B) {
 		bm.Fatal(err)
 	}
 	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
-		day(b, now, old.ID+"/s0")
+		day(b, now)
 		return nil
 	}); err != nil {
 		bm.Fatal(err)
@@ -1126,7 +1074,7 @@ func TestAJoinKeepsTheStoryTimActedOn(t *testing.T) {
 		case strings.Contains(a.Schema, `"drafts"`):
 			return `{"drafts":[]}`, nil
 		}
-		return `{"chain":"","repeats":0,"section":"defi","score":4,"update":false,"why":"It matters today."}`, nil
+		return `{"chain":"","section":"defi","score":4,"why":"It matters today."}`, nil
 	}
 	res, err := (&stories.Editor{Store: st, Model: model}).Run(context.Background(), nil)
 	if err != nil {

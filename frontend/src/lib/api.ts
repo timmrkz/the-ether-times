@@ -982,8 +982,6 @@ export interface StoryRow {
   group: "brief" | "undecided" | "left out";
   // Its place in the brief from 1, 0 out of it.
   number: number;
-  update: boolean;
-  covered: boolean;
   // The line its pane opens with.
   status: string;
   accepted: boolean;

@@ -45,7 +45,7 @@ func TestARedraftReadsThePagesItsNoteLinksTo(t *testing.T) {
 	id := withItems(t, st, now, item("a", "https://a.example/1", "Picked", ""))
 	var asked string
 	m := &model{
-		judge: func(string) string { return judgement("protocol", 4, false) },
+		judge: func(string) string { return judgement("protocol", 4) },
 		picks: func(string, []string) []string { return []string{"Picked"} },
 		drafts: func(a Ask) string {
 			asked = a.User

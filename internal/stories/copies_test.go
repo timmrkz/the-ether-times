@@ -42,7 +42,7 @@ func TestARedraftLeavesOutCopiesOfTheDraftsBefore(t *testing.T) {
 	id := withItems(t, st, now, item("a", "https://a.example/1", "Picked", ""))
 	var asks []string
 	m := &model{
-		judge: func(string) string { return judgement("protocol", 4, false) },
+		judge: func(string) string { return judgement("protocol", 4) },
 		picks: func(string, []string) []string { return []string{"Picked"} },
 		drafts: func(a Ask) string {
 			asks = append(asks, a.User)

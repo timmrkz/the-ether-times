@@ -7,8 +7,7 @@ import (
 )
 
 // Carried is how many briefs a finding is offered in at most, the one it
-// came in counted: a week of briefs, as many as a story that ran covers
-// the news after it, stories.Recent.
+// came in counted: a week of briefs.
 const Carried = 7
 
 // carry offers the findings of the last briefs again in the open brief,

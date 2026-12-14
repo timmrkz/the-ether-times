@@ -64,7 +64,7 @@ func TestTheStoriesInTheBriefAreDrafted(t *testing.T) {
 	st := openStore(t, now)
 	id := withItems(t, st, now, item("a", "https://a.example/1", "Picked", ""), item("b", "https://b.example/2", "Never", ""))
 	m := &model{
-		judge: func(string) string { return judgement("protocol", 4, false) },
+		judge: func(string) string { return judgement("protocol", 4) },
 		picks: func(string, []string) []string { return []string{"Picked"} },
 	}
 	e := &Editor{Store: st, Model: m.ask}
@@ -111,7 +111,7 @@ func TestAHandEditSurvivesARedraft(t *testing.T) {
 	id := withItems(t, st, now, item("a", "https://a.example/1", "Picked", ""))
 	var asked, wanted string
 	m := &model{
-		judge: func(string) string { return judgement("protocol", 4, false) },
+		judge: func(string) string { return judgement("protocol", 4) },
 		picks: func(string, []string) []string { return []string{"Picked"} },
 		drafts: func(a Ask) string {
 			asked = a.User
@@ -204,7 +204,7 @@ func TestARoundHasAsManyDraftsAsAsked(t *testing.T) {
 	blurb := aBlurb
 	calls := 0
 	m := &model{
-		judge: func(string) string { return judgement("protocol", 4, false) },
+		judge: func(string) string { return judgement("protocol", 4) },
 		picks: func(string, []string) []string { return []string{"Picked"} },
 		drafts: func(a Ask) string {
 			calls++
@@ -248,7 +248,7 @@ func TestARoundIsFilledWithTheClosestBlurbs(t *testing.T) {
 	id := withItems(t, st, now, item("a", "https://a.example/1", "Picked", ""))
 	calls := 0
 	m := &model{
-		judge: func(string) string { return judgement("protocol", 4, false) },
+		judge: func(string) string { return judgement("protocol", 4) },
 		picks: func(string, []string) []string { return []string{"Picked"} },
 		drafts: func(Ask) string {
 			calls++
@@ -390,7 +390,7 @@ func TestARoundAsksAgainWithTheWordsItMissed(t *testing.T) {
 	id := withItems(t, st, now, item("a", "https://a.example/1", "Picked", ""))
 	var asks []string
 	m := &model{
-		judge: func(string) string { return judgement("protocol", 4, false) },
+		judge: func(string) string { return judgement("protocol", 4) },
 		picks: func(string, []string) []string { return []string{"Picked"} },
 		drafts: func(a Ask) string {
 			asks = append(asks, a.User)
@@ -503,7 +503,7 @@ func TestARedraftAfterTheSendWritesNothing(t *testing.T) {
 	st := openStore(t, now)
 	id := withItems(t, st, now, item("a", "https://a.example/1", "Picked", ""))
 	m := &model{
-		judge: func(string) string { return judgement("protocol", 4, false) },
+		judge: func(string) string { return judgement("protocol", 4) },
 		picks: func(string, []string) []string { return []string{"Picked"} },
 	}
 	if _, err := (&Editor{Store: st, Model: m.ask}).Run(context.Background(), nil); err != nil {
@@ -639,7 +639,7 @@ func TestTheFirstDraftsReadTheNoteAndTheWholeItem(t *testing.T) {
 	m := &model{
 		judge: func(user string) string {
 			judged.User = user
-			return judgement("protocol", 4, false)
+			return judgement("protocol", 4)
 		},
 		picks: func(string, []string) []string { return []string{"Picked"} },
 		drafts: func(a Ask) string {
