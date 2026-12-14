@@ -571,22 +571,19 @@
   }
 
   /* The arrow half of a split button, a plain button like the one it
-     belongs to, whose edge it shares. */
+     belongs to, whose edge it shares: the face, the edge and the hover
+     are a button's own, from app.css. */
   .pick.face.split {
     width: auto;
     margin-left: calc(-1 * var(--line-w));
     padding: 0 6px;
-    background: var(--btn);
-    border-color: var(--btn-line);
     border-top-left-radius: 0;
     border-bottom-left-radius: 0;
     color: var(--text);
   }
 
-  .pick.face.split:hover:not(:disabled),
   .pick.face.split[aria-expanded="true"] {
     background: var(--ink-3);
-    color: var(--text);
   }
 
   .pick.face.split:disabled {
