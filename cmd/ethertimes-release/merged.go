@@ -113,7 +113,7 @@ func unbuiltMark(head, base string) string {
 
 // unbuiltComment says what is so and asks nothing, like conflictComment.
 func unbuiltComment(head, base, job string) string {
-	return fmt.Sprintf("This pull request at %s merges into main at %s, but the merge does not build: go build or go vet failed, see [the job](%s). Main moved since its CI ran.\n\n%s",
+	return fmt.Sprintf("This pull request at %s merges into main at %s in its text, but the job that builds the merge, go build and go vet, failed. It may be the two changes together, the pull request alone, or the job itself: see [the job](%s).\n\n%s",
 		shortCommit(head), shortCommit(base), job, unbuiltMark(head, base))
 }
 

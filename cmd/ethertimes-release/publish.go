@@ -69,10 +69,8 @@ func publish(gh gitHub, zipPath, zipName, packed, entryPath, channel, commit str
 	}
 	// This workflow runs from main, so its checks show on main's commit
 	// and not on the pull request. The pull request learns its build is
-	// ready from a status on the commit that was built.
-	if channel == "main" {
-		return nil
-	}
+	// ready from a status on the commit that was built. main's commit is
+	// marked too, since plan marked it Being published.
 	return gh.setReady(commit, "success", "On the Updates page as "+channel, "")
 }
 

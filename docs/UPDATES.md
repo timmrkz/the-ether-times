@@ -707,7 +707,8 @@ newest commit and cancelled it before any step ran, nothing marked the commit,
 and the page said it was being built for good. A publish in hand marks
 its commit Being published, from `plan` and again from `publish`, so a
 publish run again is read as coming, not as the failure of the try
-before it. `list` marks a commit whose publish was cancelled, and
+before it, and an hour of Being published counts from the mark. The
+job `ended` marks a commit whose publish was cancelled, and
 `publish-again.yml` runs a publish that found no machine once more,
 see `cmd/ethertimes-release/publishing.go`. The
   list is written again whenever a build ends, however it ended, so the

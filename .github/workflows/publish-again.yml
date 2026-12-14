@@ -4,7 +4,7 @@
 # waited for good: on 14 December the newest commit of PR 86 was built
 # and never published. A run can only be run again once it has ended, so
 # this is a workflow of its own, started when a run of publish.yml ends
-# as failure. ethertimes-release publish-again decides, in Go, see
+# as failure, or as cancelled when unstick cancelled it. ethertimes-release publish-again decides, in Go, see
 # cmd/ethertimes-release/publishing.go: only a publish that started no
 # step, and only on its first attempt, so a run is tried twice at most.
 # The run again is publish.yml's own, from main, with its own checks.
@@ -25,7 +25,8 @@ permissions: {}
 jobs:
   again:
     if: >-
-      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.event == 'workflow_run' &&
+      (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled') &&
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 5

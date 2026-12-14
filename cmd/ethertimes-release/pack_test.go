@@ -102,7 +102,7 @@ func TestAPublishUploadsOnlyThePiecesTheReleaseLacks(t *testing.T) {
 		up = append(up, strings.TrimPrefix(d, "upload "))
 	}
 	slices.Sort(up[:2])
-	want := append(pieces, "app-main-1.zip", "app-main-1.zip.zst", "app-main-1.parts.json", "channel-main.json")
+	want := append(pieces, "app-main-1.zip", "app-main-1.zip.zst", "app-main-1.parts.json", "channel-main.json", "mark c1 success: On the Updates page as main ")
 	if !slices.Equal(up, want) {
 		t.Errorf("the first build uploaded\n  %s\nwant\n  %s", strings.Join(up, "\n  "), strings.Join(want, "\n  "))
 	}
@@ -112,7 +112,7 @@ func TestAPublishUploadsOnlyThePiecesTheReleaseLacks(t *testing.T) {
 		t.Fatal(err)
 	}
 	p2 := partsIn(t, second)
-	want = []string{"upload " + pieceOf(t, p2, appFile), "upload app-main-2.zip", "upload app-main-2.zip.zst", "upload app-main-2.parts.json", "upload channel-main.json"}
+	want = []string{"upload " + pieceOf(t, p2, appFile), "upload app-main-2.zip", "upload app-main-2.zip.zst", "upload app-main-2.parts.json", "upload channel-main.json", "mark c2 success: On the Updates page as main "}
 	if !slices.Equal(gh.did, want) {
 		t.Errorf("the second build uploaded\n  %s\nwant\n  %s", strings.Join(gh.did, "\n  "), strings.Join(want, "\n  "))
 	}

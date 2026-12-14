@@ -256,7 +256,10 @@ with the new `main`, `go build` and `go vet` on Linux, one job each, and
 `ethertimes-release unbuilt` comments on each one whose merge does not
 build, once for each pair of commits, the way it tells of a conflict.
 Those jobs build a pull request's code, so their token only reads and
-they save no cache. The job that comments builds nothing.
+they save no build cache. The module cache they may save is keyed on
+the merge's own `go.sum`, which Go checks every module against. The job
+that comments builds nothing, and a failed job may be the pull request
+alone or the machine, so its comment says so.
 
 It comments, so it needs a token that writes, and it gets one only from
 `main`'s own copy of the file, the way `publish.yml` does. A push to

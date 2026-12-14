@@ -26,6 +26,7 @@ type fakeGitHub struct {
 	runs      map[string][2]string // a commit's newest build: status, conclusion
 	runsAt    map[string]time.Time // when a commit's newest build last changed
 	readies   map[string]string    // a commit's Ready to update to
+	readiesAt map[string]time.Time // when it was set
 	open      []pull
 	ended     []endedPull
 	dirty     map[int]bool
@@ -79,7 +80,9 @@ func (f *fakeGitHub) buildRun(commit string) (string, string, time.Time, error) 
 	return r[0], r[1], f.runsAt[commit], f.failing()
 }
 
-func (f *fakeGitHub) ready(commit string) (string, error) { return f.readies[commit], f.failing() }
+func (f *fakeGitHub) ready(commit string) (string, time.Time, error) {
+	return f.readies[commit], f.readiesAt[commit], f.failing()
+}
 
 func (f *fakeGitHub) setReady(commit, state, description, target string) error {
 	f.mu.Lock()
@@ -285,40 +288,47 @@ func TestABuildThatEndedIsNotComing(t *testing.T) {
 		run   [2]string
 		ready string
 		ended bool
-		// ago is how long ago the build last changed, none when 0.
-		ago time.Duration
+		// ago is how long ago the build last changed, and marked how
+		// long ago Ready to update to was set, none when 0.
+		ago, marked time.Duration
 	}{
-		{"a build that failed", [2]string{"completed", "failure"}, "", true, 0},
-		{"a build cancelled by hand", [2]string{"completed", "cancelled"}, "", true, 0},
-		{"a build that timed out", [2]string{"completed", "timed_out"}, "", true, 0},
-		{"a build whose publishing failed", [2]string{"completed", "success"}, "failure", true, 0},
-		{"a build still running", [2]string{"in_progress", ""}, "", false, 0},
-		{"a build waiting for a runner", [2]string{"queued", ""}, "", false, 0},
-		{"a build that ended well, being published", [2]string{"completed", "success"}, "", false, 0},
-		{"a pull request's build already up", [2]string{"completed", "success"}, "success", false, 0},
-		{"a commit with no build yet", [2]string{}, "", false, 0},
+		{"a build that failed", [2]string{"completed", "failure"}, "", true, 0, 0},
+		{"a build cancelled by hand", [2]string{"completed", "cancelled"}, "", true, 0, 0},
+		{"a build that timed out", [2]string{"completed", "timed_out"}, "", true, 0, 0},
+		{"a build whose publishing failed", [2]string{"completed", "success"}, "failure", true, 0, 0},
+		{"a build still running", [2]string{"in_progress", ""}, "", false, 0, 0},
+		{"a build waiting for a runner", [2]string{"queued", ""}, "", false, 0, 0},
+		{"a build that ended well, being published", [2]string{"completed", "success"}, "", false, 0, 0},
+		{"a pull request's build already up", [2]string{"completed", "success"}, "success", false, 0, 0},
+		{"a commit with no build yet", [2]string{}, "", false, 0, 0},
 		// A build run again keeps its run, whose newest attempt is what
 		// GitHub answers with. Its publishing failed before, and the
 		// commit still says so, but a new build is on its way.
-		{"a build run again after its publishing failed", [2]string{"in_progress", ""}, "failure", false, 0},
-		{"a build run again, waiting for a runner", [2]string{"queued", ""}, "failure", false, 0},
-		{"a build run again that failed in turn", [2]string{"completed", "failure"}, "failure", true, 0},
+		{"a build run again after its publishing failed", [2]string{"in_progress", ""}, "failure", false, 0, 0},
+		{"a build run again, waiting for a runner", [2]string{"queued", ""}, "failure", false, 0, 0},
+		{"a build run again that failed in turn", [2]string{"completed", "failure"}, "failure", true, 0, 0},
 		// A publish in hand marks its commit, so a failure before it is
 		// not read while it runs (issue 42).
-		{"a build being published again after its publishing failed", [2]string{"completed", "success"}, "pending", false, 10 * time.Minute},
+		{"a build being published again after its publishing failed", [2]string{"completed", "success"}, "pending", false, 10 * time.Minute, 5 * time.Minute},
+		// The hour counts from the mark, so a publish run again long after
+		// its build is still coming.
+		{"a publish run again three hours after its build", [2]string{"completed", "success"}, "pending", false, 3 * time.Hour, 5 * time.Minute},
 		// GitHub found no Mac for the publish and cancelled it before any
 		// step ran, so nothing marked the commit (14 December, PR 86).
-		{"a build whose publish never ran", [2]string{"completed", "success"}, "", true, 2 * time.Hour},
-		{"a build still marked Being published an hour on", [2]string{"completed", "success"}, "pending", true, 61 * time.Minute},
-		{"a build that ended well a while ago, being published", [2]string{"completed", "success"}, "", false, 59 * time.Minute},
-		{"a pull request's build that was published long ago", [2]string{"completed", "success"}, "success", false, 5 * time.Hour},
-		{"a build running for hours", [2]string{"in_progress", ""}, "", false, 2 * time.Hour},
+		{"a build whose publish never ran", [2]string{"completed", "success"}, "", true, 2 * time.Hour, 0},
+		{"a build still marked Being published an hour on", [2]string{"completed", "success"}, "pending", true, 70 * time.Minute, 61 * time.Minute},
+		{"a build that ended well a while ago, not marked yet", [2]string{"completed", "success"}, "", false, 59 * time.Minute, 0},
+		{"a pull request's build that was published long ago", [2]string{"completed", "success"}, "success", false, 5 * time.Hour, 5 * time.Hour},
+		{"a build running for hours", [2]string{"in_progress", ""}, "", false, 2 * time.Hour, 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			gh := &fakeGitHub{runs: map[string][2]string{"c": c.run}, readies: map[string]string{"c": c.ready}}
 			if c.ago > 0 {
 				gh.runsAt = map[string]time.Time{"c": now.Add(-c.ago)}
+			}
+			if c.marked > 0 {
+				gh.readiesAt = map[string]time.Time{"c": now.Add(-c.marked)}
 			}
 			if got, why := ended(gh, "c", now); got != c.ended {
 				t.Errorf("said %v, %s, want %v", got, why, c.ended)
@@ -351,7 +361,7 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 			"/repos/o/r/git/ref/heads/main":                `{"object":{"sha":"m2"}}`,
 			"/repos/o/r/commits/abc":                       `{"sha":"abcdef"}`,
 			"/repos/o/r/compare/m1...m2":                   `{"status":"ahead"}`,
-			"/repos/o/r/commits/c/status":                  `{"statuses":[{"context":"build","state":"success"},{"context":"Ready to update to","state":"failure"}]}`,
+			"/repos/o/r/commits/c/status":                  `{"statuses":[{"context":"build","state":"success"},{"context":"Ready to update to","state":"failure","updated_at":"2026-11-14T10:06:00Z"}]}`,
 			"/repos/o/r/actions/workflows/builds.yml/runs": `{"workflow_runs":[{"status":"completed","conclusion":"cancelled","updated_at":"2026-11-14T10:05:00Z"}]}`,
 			"/repos/o/r/pulls": `[{"number":7,"title":"T","created_at":"2026-11-14T10:00:00Z","base":{"ref":"main"},"head":{"ref":"b","sha":"h","repo":{"full_name":"o/r"}}},` +
 				`{"number":8,"title":"F","head":{"ref":"b","sha":"f","repo":{"full_name":"fork/r"}}},` +
@@ -405,8 +415,8 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 	check("a shortened commit", c, "abcdef", err)
 	s, err := gh.compare("m1", "m2")
 	check("the compare", s, "ahead", err)
-	s, err = gh.ready("c")
-	check("Ready to update to", s, "failure", err)
+	s, set, err := gh.ready("c")
+	check("Ready to update to", s+" "+set.Format(time.RFC3339), "failure 2026-11-14T10:06:00Z", err)
 	st, con, at, err := gh.buildRun("c")
 	check("the build", st+" "+con+" "+at.Format(time.RFC3339), "completed cancelled 2026-11-14T10:05:00Z", err)
 	ps, err := gh.pulls()

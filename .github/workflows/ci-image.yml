@@ -4,7 +4,7 @@
 # checkers, the same with the checkers make lint and security.yml run,
 # for those two jobs, and walks, ref with Playwright's Chromium, for the
 # walks. Called by every workflow with a job in one, ci.yml,
-# fuzz-nightly.yml and security.yml.
+# conflicts.yml, fuzz-nightly.yml and security.yml.
 #
 # It is kept in GitHub's container registry under a sum of what goes into
 # it, the Dockerfile and the Playwright version frontend/package-lock.json

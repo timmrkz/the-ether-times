@@ -27,8 +27,9 @@ import (
 // A publish marks its commit Being published while it is in hand, so a
 // mark of failure from the try before it is not read then.
 //
-// A build that ended well and whose commit was never marked published
-// within unpublished of its end is not coming either. On 14 December
+// A publish that has said Being published for longer than unpublished,
+// and a build that ended well that long ago whose commit was never
+// marked at all, are not coming either. On 14 December
 // GitHub found no Mac for the publish of PR 86's newest commit and
 // cancelled it before any step ran, so nothing marked the commit, and
 // the list said for good that it was being built.
@@ -44,21 +45,25 @@ func ended(gh gitHub, commit string, now time.Time) (bool, string) {
 	case conclusion != "success":
 		return true, "the build of " + commit + " ended as " + strings.ReplaceAll(conclusion, "_", " ")
 	}
-	state, err := gh.ready(commit)
+	state, set, err := gh.ready(commit)
 	switch {
 	case err != nil:
 		return false, fmt.Sprintf("the statuses of %s cannot be read: %v", commit, err)
 	case state == "failure":
 		return true, commit + " was not published, see its Ready to update to"
-	case state != "success" && !at.IsZero() && now.Sub(at) > unpublished:
+	case state == "pending" && !set.IsZero() && now.Sub(set) > unpublished:
+		return true, fmt.Sprintf("%s has said Being published since %s", commit, set.UTC().Format(time.RFC3339))
+	case state == "" && !at.IsZero() && now.Sub(at) > unpublished:
 		return true, fmt.Sprintf("the build of %s ended at %s and was never published", commit, at.UTC().Format(time.RFC3339))
 	default:
 		return false, "the build of " + commit + " ended well and is being published"
 	}
 }
 
-// unpublished is how long after its build ended a commit's publish may
-// take before the list stops saying a build is coming. A publish takes a
+// unpublished is how long a commit may say Being published, or a build
+// that ended well wait for a mark at all, before the list stops saying a
+// build is coming. It counts from the mark, so a publish run again later
+// starts it again. A publish takes a
 // few minutes, GitHub gives up waiting for a Mac after about 15 and
 // publish-again tries once more, and unstick cancels a wait for the
 // environment after 30.

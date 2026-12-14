@@ -158,8 +158,9 @@ func TestAPublishedBuildIsMarkedOnceItsEntryIsUp(t *testing.T) {
 	}
 	want := []string{
 		"upload app-pr-7-v.zip", "upload channel-pr-7.json", "mark c7 success: On the Updates page as pr-7 ",
-		// main's commits carry no mark: main is followed, not tested.
-		"upload app-main-v.zip", "upload channel-main.json",
+		// main's commit is marked too, since plan marked it Being
+		// published and the list reads that mark.
+		"upload app-main-v.zip", "upload channel-main.json", "mark cm success: On the Updates page as main ",
 	}
 	if !slices.Equal(gh.did, want) {
 		t.Errorf("did\n  %s\nwant\n  %s", strings.Join(gh.did, "\n  "), strings.Join(want, "\n  "))

@@ -93,7 +93,8 @@ jobs:
   # ran against main as it was at its last push, so two that meet in no
   # line of text passed alone and broke main together (issue 78). These
   # jobs build a pull request's code, so their token only reads and they
-  # save no cache. unbuilt, which builds nothing, comments. See
+  # save no build cache, only the module cache of the merge's own go.sum,
+  # which Go checks every module against. unbuilt, which builds nothing, comments. See
   # cmd/ethertimes-release/merged.go.
   pulls:
     if: github.event_name == 'push'

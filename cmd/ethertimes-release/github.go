@@ -33,8 +33,8 @@ type gitHub interface {
 	// when it ended.
 	buildRun(commit string) (status, conclusion string, changed time.Time, err error)
 	// ready is the state of the commit's Ready to update to, empty when
-	// it has none.
-	ready(commit string) (string, error)
+	// it has none, and when it was set.
+	ready(commit string) (state string, set time.Time, err error)
 	// setReady sets the commit's Ready to update to.
 	setReady(commit, state, description, target string) error
 	// pulls are the open pull requests from this repository's own
@@ -296,19 +296,22 @@ func (g *restGitHub) buildRun(commit string) (string, string, time.Time, error) 
 	return r.Status, *r.Conclusion, r.Updated, nil
 }
 
-func (g *restGitHub) ready(commit string) (string, error) {
+func (g *restGitHub) ready(commit string) (string, time.Time, error) {
 	var s struct {
-		Statuses []struct{ Context, State string }
+		Statuses []struct {
+			Context, State string
+			Updated        time.Time `json:"updated_at"`
+		}
 	}
 	if err := g.get("commits/"+url.PathEscape(commit)+"/status", &s); err != nil {
-		return "", err
+		return "", time.Time{}, err
 	}
 	for _, st := range s.Statuses {
 		if st.Context == readyContext {
-			return st.State, nil
+			return st.State, st.Updated, nil
 		}
 	}
-	return "", nil
+	return "", time.Time{}, nil
 }
 
 // readyContext is the name of the status a pull request reads to know

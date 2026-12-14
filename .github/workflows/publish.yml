@@ -31,7 +31,7 @@
 # and only a commit that main's history holds, or the history of the pull
 # request's newest commit.
 #
-# Four jobs, each step one command of cmd/ethertimes-release, which
+# Five jobs, each step one command of cmd/ethertimes-release, which
 # makes every decision in Go, see
 # docs/decisions/2026-11-14-update-decisions-in-go.md:
 #
@@ -53,8 +53,10 @@
 #    publish says why on its commit.
 #    plan and publish mark the commit Being published, so the list reads
 #    a publish in hand as coming, see publishing.go.
-# 4. list, whenever a build ends, however it ended, marks a commit whose
-#    publish was cancelled, then writes the list again
+# 4. ended, after publish, marks a commit whose publish was cancelled,
+#    which marked nothing itself. It is a job of its own, outside the
+#    queue of announce and list, where GitHub cancels a waiting job.
+# 5. list, whenever a build ends, however it ended, writes the list again
 #    from every entry. It takes away the entry of any pull request that is
 #    not open any more, which is how a closed pull request leaves the
 #    list, and stops saying a build is coming once it ended without one.
@@ -364,6 +366,41 @@ jobs:
   # refused it: a build that ended without one is a build no longer to
   # come, and the list stops saying it is. A pull request that is closed
   # builds nothing and leaves the list this way too.
+  # A publish GitHub cancelled before any step ran, because no Mac came,
+  # marked nothing itself, and the list said for good that a build was
+  # coming. On its first try publish-again.yml runs it again once this
+  # run ends, so it stays Being published. Not in list, whose queue
+  # GitHub cancels jobs in, see the head of this file.
+  ended:
+    needs: [plan, publish]
+    if: >-
+      always() &&
+      needs.plan.outputs.run == 'true' &&
+      github.event.action == 'completed' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # To read how the publish ended.
+      actions: read
+      statuses: write
+      # To check the release tool's signature.
+      attestations: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/release-tool
+      - name: Mark the commit if its publish was cancelled
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: ethertimes-release publish-ended -commit "$SHA" -run "$RUN"
+
   list:
     needs: [plan, publish]
     if: >-
@@ -380,8 +417,7 @@ jobs:
       pull-requests: read
       # What became of a commit's build, and the publish runs that wait.
       actions: write
-      # To mark a commit whose publish was cancelled.
-      statuses: write
+      statuses: read
       # To check the release tool's signature.
       attestations: read
     env:
@@ -394,16 +430,6 @@ jobs:
       # main's own build of the tool, signed, from no cache anybody else
       # wrote, see .github/actions/release-tool.
       - uses: ./.github/actions/release-tool
-      # A publish GitHub cancelled before any step ran, because no Mac
-      # came, marked nothing itself, and the list said for good that a
-      # build was coming. On its first try publish-again.yml runs it
-      # again once this run ends, so it stays Being published.
-      - name: Mark the commit if its publish was cancelled
-        if: needs.plan.outputs.run == 'true'
-        env:
-          SHA: ${{ github.event.workflow_run.head_sha }}
-          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: ethertimes-release publish-ended -commit "$SHA" -run "$RUN"
       - name: Write the channel list from every entry
         run: ethertimes-release channels
       # Whatever the list did: a list that failed to write is no reason
