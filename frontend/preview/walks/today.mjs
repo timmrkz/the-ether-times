@@ -808,10 +808,9 @@ try {
   await until(() => getComputedStyle(document.querySelector(".today .slot")).opacity === "1");
   // It goes when the pointer leaves, also where WebKit on a Mac keeps it
   // hovered, as Tim saw on 14 December 2026: the app going to the back
-  // with the pointer on it, and the pointer leaving the window over its
-  // foot, a leave to nothing at a point under the app, with WebKit's move
-  // for it landing where the last move did. The real pointer stays on the
-  // slot here, so :hover would keep it.
+  // with the pointer on it. And a leave puts it away, with a move landing
+  // where the last one did bringing nothing back, as no hand made it. The
+  // real pointer stays on the slot here, so :hover would keep it.
   await page.evaluate(() => window.dispatchEvent(new Event("blur")));
   await until(() => getComputedStyle(document.querySelector(".today .slot")).opacity === "0");
   await page.mouse.move(300, 300);

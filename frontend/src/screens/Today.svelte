@@ -74,13 +74,11 @@
   const canAdd = $derived(!!t?.brief && !today.readOnly && !today.query && (today.tab === "brief" || today.tab === "undecided"));
 
   // New story shows while the hand has the pointer on it and goes when it
-  // leaves, as Tim asked on 14 December 2026. Not :hover: WebKit on a Mac
-  // can keep the slot under the pointer's last move as hovered after the
-  // pointer has left the window or the app has gone to the back, and the
-  // slot sits just over the window's foot, where the pointer passes on
-  // its way down to the Dock. So it is the hand's last move that says,
-  // see lib/hand.ts, and a leave of any kind, or the app going to the
-  // back, puts it away.
+  // leaves, as Tim asked on 14 December 2026. Not :hover: while another
+  // app is in front, WebKit on a Mac takes no move of the pointer, so the
+  // slot the pointer was on when the app went to the back stays hovered.
+  // So it is the hand's last move that says, see lib/hand.ts, and the app
+  // going to the back, or a leave of any kind, puts it away.
   let onSlot = $state(false);
   const handMoved = hand();
   function pointerMoved(e: PointerEvent) {
