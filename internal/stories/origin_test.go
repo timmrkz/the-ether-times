@@ -49,6 +49,18 @@ func TestAnOpeningIsWrittenFromTheStorysPostsInItsMakersVoice(t *testing.T) {
 	}
 }
 
+// The opening is written from the posts as the judge reads them, each
+// cut where the judge cuts it, not whole as a draft reads them, so a
+// search costs the model what it cost when it was measured.
+func TestAnOpeningReadsEachPostAsTheJudgeDoes(t *testing.T) {
+	long := strings.Repeat("blob ", judgeItemWords/5) + "the tail a draft would read"
+	items := map[string]store.Item{"a": {ID: "a", Kind: "post", Author: "lodestar", Text: long, At: time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)}}
+	s := store.Story{ID: "s", Items: []string{"a"}}
+	if ask := OpeningAsk(s, items); strings.Contains(ask.User, "the tail a draft would read") || ask.User != "The posts:\n\n"+storyText(s, items, nil, judged) {
+		t.Errorf("the opening question reads the post as %q, want it cut as the judge cuts it", ask.User)
+	}
+}
+
 func TestAnOpeningThatDoesNotFitIsAskedOnceMore(t *testing.T) {
 	m, asked := answers(`{"maker":"Lodestar","kind":"tweet","opening":"x"}`, `{"maker":"","kind":"blog post","opening":"We found a flaw in the driver."}`)
 	got, err := WriteOpening(context.Background(), m, Ask{})
