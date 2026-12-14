@@ -58,7 +58,7 @@ const openingSystem = `You read what Ethereum news sources posted about one piec
 // OpeningAsk is the question that writes the opening of s from its
 // items, as the judge reads them.
 func OpeningAsk(s store.Story, items map[string]store.Item) Ask {
-	return Ask{System: openingSystem, User: "The posts:\n\n" + storyText(s, items, nil), Schema: openingSchema, MaxTokens: 200}
+	return Ask{System: openingSystem, User: "The posts:\n\n" + storyText(s, items, nil, judged), Schema: openingSchema, MaxTokens: 200}
 }
 
 // LikeAsk is the question that writes the opening of a page a source
