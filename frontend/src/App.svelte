@@ -17,6 +17,7 @@
   import Acknowledgements from "./screens/Acknowledgements.svelte";
   import UpdatesScreen from "./screens/Updates.svelte";
   import { typing } from "./lib/keys";
+  import { hand } from "./lib/hand";
   import { followTheme } from "./lib/theme";
   import { today } from "./lib/today.svelte";
   import { collecting } from "./lib/collecting.svelte";
@@ -85,32 +86,20 @@
   // The sidebar opens when the hand moves the pointer onto it, and for
   // nothing else. Tim had the pointer on the sidebar, swiped up for
   // Mission Control, and saw it open and close over and over until they
-  // clicked back into the app. WebKit hands on every mouse entered and
-  // exited macOS sends as a move of the pointer, and a sidebar that opens
-  // and closes under a still pointer can have the system send another, so
-  // the sidebar answered itself. Those moves move nothing: they land
-  // where the move before them did. A move is the hand's when it lands
-  // somewhere else, which every engine can tell. The movement a move
-  // reports cannot be relied on for it: the moves of Playwright's WebKit
-  // report none, and the sidebar never opened there. MDN gives the
-  // same advice. Only the very first move is taken as it comes, since
-  // the pointer had no place before it to have moved from. And the sidebar
-  // only answers the pointer while the app is in front, the way the Mac's
-  // own windows do: a move while another app is in front is not taken
-  // in at all, or the sidebar took the pointer for already there and
-  // stayed a rail when the app came back to the front. WebKit hands the
-  // app such moves only on a Mac that shows scroll bars always, see
+  // clicked back into the app: the moves WebKit made of the system's mouse
+  // entered and exited answered the sidebar opening and closing under a
+  // still pointer. Only a move of the hand counts, see lib/hand.ts, and
+  // the sidebar only answers the pointer while the app is in front, or it
+  // took the pointer for already there and stayed a rail when the app came
+  // back to the front. WebKit hands the app moves while another app is in
+  // front only on a Mac that shows scroll bars always, see
   // trackingAreaOptions in WebKit's WebViewImpl.mm. Where the pointer was
   // at its last real move, so it opens on the way in and not again while
   // it stays, and closes on the way out.
   let inside = false;
-  let moved = false;
-  let lastAt = [0, 0];
+  const handMoved = hand();
   function pointerMoved(e: PointerEvent) {
-    if (moved && e.clientX === lastAt[0] && e.clientY === lastAt[1]) return;
-    if (!document.hasFocus()) return;
-    moved = true;
-    lastAt = [e.clientX, e.clientY];
+    if (!handMoved(e)) return;
     const now = !!aside?.contains(e.target as Node);
     const came = now && !inside;
     const went = !now && inside;
