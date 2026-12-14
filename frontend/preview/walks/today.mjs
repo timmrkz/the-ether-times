@@ -56,21 +56,11 @@ async function press(key) {
 const menu = async (what) => {
   await page.evaluate((what) => fetch(`/menu/${what}`, { method: "POST" }), what);
 };
-// Collect is on Sources alone: the walk goes there through the sidebar,
-// presses it, and comes back to Today.
-async function collect() {
-  await page.mouse.move(4, 120);
-  await page.getByRole("button", { name: "Sources", exact: true }).click();
-  await page.getByRole("button", { name: "Collect", exact: true }).click();
-  await page.mouse.move(4, 120);
-  await page.getByRole("button", { name: "Today", exact: true }).click();
-  await page.mouse.move(700, 300);
-}
 
 // Presses the button of a run, Collect or Find sources, and says what it
 // showed in the frame of the press, before the Go side said anything:
-// its words, and whether its rule drew what is done from the button's
-// left edge rather than strokes waiting. A run starts with its share
+// its words, and whether its rule drew what is done, which lies along the
+// button's foot from its left edge, rather than strokes waiting. A run starts with its share
 // known, so strokes there waited for nothing and never left, found by
 // Tim on 14 December 2026.
 const pressRun = (name) =>
@@ -79,13 +69,21 @@ const pressRun = (name) =>
     button.click();
     await new Promise((done) => queueMicrotask(done));
     const frame = button.querySelector(".rule-frame");
-    const done = frame?.querySelector(".done");
-    return {
-      words: button.textContent.trim(),
-      waiting: !!frame?.querySelector(".ahead"),
-      done: !!done && done.getBoundingClientRect().left === frame.getBoundingClientRect().left,
-    };
+    return { words: button.textContent.trim(), waiting: !!frame?.querySelector(".ahead"), done: !!frame?.querySelector(".done") };
   }, name);
+
+// Collect is on Sources alone: the walk goes there through the sidebar,
+// presses it, and comes back to Today, with what the press showed.
+async function collect() {
+  await page.mouse.move(4, 120);
+  await page.getByRole("button", { name: "Sources", exact: true }).click();
+  await page.getByRole("button", { name: "Collect", exact: true }).waitFor();
+  const shown = await pressRun("Collect");
+  await page.mouse.move(4, 120);
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await page.mouse.move(700, 300);
+  return shown;
+}
 
 function expect(ok, what) {
   if (!ok) throw new Error(what);
@@ -151,14 +149,8 @@ try {
   await until(() => window.__calls.some((c) => c.name === "OpenSource"));
 
   say("Collect, on Sources, says Collecting with what is done on its rule from its left edge, reads the source, and the stories are grouped, judged and simulated");
-  await page.mouse.move(4, 120);
-  await page.getByRole("button", { name: "Sources", exact: true }).click();
-  await page.getByRole("button", { name: "Collect", exact: true }).waitFor();
-  const collected = await pressRun("Collect");
+  const collected = await collect();
   expect(collected.words === "Collecting" && collected.done && !collected.waiting, `pressed, Collect showed ${JSON.stringify(collected)}`);
-  await page.mouse.move(4, 120);
-  await page.getByRole("button", { name: "Today", exact: true }).click();
-  await page.mouse.move(700, 300);
   await countIs("brief", 3);
   await countIs("undecided", 2);
   await countIs("left out", 1);

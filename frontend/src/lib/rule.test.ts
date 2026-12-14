@@ -99,6 +99,29 @@ describe("the rule of work in hand", () => {
     expect(leaving(next, begun.lap, false)).toBe(false);
   });
 
+  test("forgets strokes that waited before it was turned off", () => {
+    const see = follow();
+    see(-1, true);
+    see(-1, false);
+    const begun = see(0.3, true);
+    expect(begun.waited).toBe(false);
+    expect(leaving(begun, -1, false)).toBe(false);
+  });
+
+  // Collect goes back to -1 the moment its run ends, as the rule is
+  // turned off. What is done stays where it stood and fades with the
+  // line, and a full rule drains to its end, never gone in one frame.
+  test("keeps what is done as it runs out", () => {
+    const see = follow();
+    see(-1, false);
+    const working = see(0.83, true);
+    const ending = see(-1, false);
+    expect(ending).toMatchObject({ phase: "working", share: 0.83, lap: working.lap });
+    expect(leaving(ending, -1, false)).toBe(false);
+    const full = see(1, true);
+    expect(see(-1, false)).toMatchObject({ phase: "full", share: 1, lap: full.lap });
+  });
+
   test("still lets strokes leave that waited while it was on", () => {
     const see = follow();
     see(-1, false);

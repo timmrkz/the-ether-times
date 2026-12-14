@@ -14,6 +14,9 @@ export interface Shown {
   // Whether this lap came out of waiting, so the strokes that waited are
   // still on show and have to leave before what is done comes in.
   waited: boolean;
+  // The share of the work the rule draws: the one given while the rule
+  // is on, and the last of those while it runs out, see follow.
+  share: number;
 }
 
 //
@@ -24,21 +27,30 @@ export interface Shown {
 // sources started with strokes leaving that had never been drawn, so
 // they never left, and the rule showed strokes all through the run and
 // never what was done, found by Tim on 14 December 2026.
+//
+// The same button goes back to -1 the moment its run ends. So a rule
+// turned off keeps drawing the last share it was given while on, and
+// what is done fades out with the line, and a drain that began runs to
+// its end, rather than blinking out in one frame.
 export function follow(): (fraction: number, on?: boolean) => Shown {
   let last: number | undefined;
   let lap = 0;
   let waited = false;
+  let drawn: number | undefined;
+  const phase = (share: number): Phase => (share < 0 ? "waiting" : share >= 1 ? "full" : "working");
   return (fraction, on = true) => {
     if (!on) {
       last = undefined;
-      return { phase: fraction < 0 ? "waiting" : fraction >= 1 ? "full" : "working", lap, waited };
+      const share = drawn ?? fraction;
+      return { phase: phase(share), lap, waited, share };
     }
     if (fraction >= 0 && (last === undefined || last < 0 || fraction < last)) {
       lap++;
       waited = last !== undefined && last < 0;
     }
     last = fraction;
-    return { phase: fraction < 0 ? "waiting" : fraction >= 1 ? "full" : "working", lap, waited };
+    drawn = fraction;
+    return { phase: phase(fraction), lap, waited, share: fraction };
   };
 }
 

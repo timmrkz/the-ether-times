@@ -144,8 +144,10 @@ are not.
   Collect and Find sources, and its run starts with its share known, so
   what is done slides in from the button's left edge at once. Taken for
   waiting, Collect showed strokes for the whole run, waiting for strokes
-  to leave that were never drawn, found by the user. See `follow` in
-  `lib/rule.ts`.
+  to leave that were never drawn, found by the user. The same button
+  goes back to -1 as its run ends, so a rule turned off keeps the last
+  share it was given and what is done fades out with the line. See
+  `follow` in `lib/rule.ts`.
 - A run of several steps fills its rule once, from the start of the
   run to its end, and its line says which step it is on, Asking GitHub,
   step 2 of 4. Each step takes the share of the time it took the last

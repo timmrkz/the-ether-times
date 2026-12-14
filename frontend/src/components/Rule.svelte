@@ -64,7 +64,7 @@
   let drainedLap = $state(-1);
   const away = $derived(gone(shown, drainedLap));
   const going = $derived(leaving(shown, leftLap, still));
-  const width = $derived(armedLap === shown.lap ? reach(fraction) : "0%");
+  const width = $derived(armedLap === shown.lap ? reach(shown.share) : "0%");
   const entering = $derived(settledLap !== shown.lap);
   // A lap that comes up full slides in first and then drains.
   const draining = $derived(shown.phase === "full" && (still || settledLap === shown.lap));
