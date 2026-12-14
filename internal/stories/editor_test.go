@@ -78,10 +78,13 @@ func (m *model) ask(ctx context.Context, a Ask) (string, error) {
 	switch {
 	case strings.Contains(a.Schema, `"same"`):
 		m.asked["same"]++
-		if m.same != nil && m.same(a.User) {
-			return `{"same": true}`, nil
+		same := m.same != nil && m.same(a.User)
+		if strings.Contains(a.Schema, `"first"`) {
+			// The answer the schema asks for, whole: what each story
+			// reports, then whether that is one piece of news.
+			return fmt.Sprintf(`{"first": "A rollup ships fault proofs.", "second": "The same rollup ships fault proofs.", "same": %t}`, same), nil
 		}
-		return `{"same": false}`, nil
+		return fmt.Sprintf(`{"same": %t}`, same), nil
 	case strings.Contains(a.Schema, `"groups"`):
 		m.asked["join"]++
 		if m.joins != nil {
@@ -661,6 +664,12 @@ func FuzzParsePicks(f *testing.F) {
 			seen[p.Story] = true
 		}
 	})
+}
+
+func FuzzParseAlike(f *testing.F) {
+	f.Add(`{"first": "a", "second": "b", "same": true}`)
+	f.Add(`{"same": true}`)
+	f.Fuzz(func(t *testing.T, s string) { _, _ = parseAlike(s) })
 }
 
 func FuzzParseSame(f *testing.F) {

@@ -177,6 +177,27 @@ const alikeSystem = "You read two stories from Ethereum news sources, each with 
 const alikeSchema = `{"type":"object","additionalProperties":false,"required":["first","second","same"],"properties":{` +
 	`"first":{"type":"string","maxLength":120},"second":{"type":"string","maxLength":120},"same":{"type":"boolean"}}}`
 
+// parseAlike reads the answer to AlikeAsk, the whole of what its schema
+// asks for, and gives whether the two stories are the same news. It
+// reads first and second too, because a reader that knows only same
+// takes the two for fields it does not know and reads no answer at
+// all, which is how every pair stayed apart on Tim's Mac on 14 December
+// 2026.
+func parseAlike(answer string) (bool, error) {
+	var v struct {
+		First  *string `json:"first"`
+		Second *string `json:"second"`
+		Same   *bool   `json:"same"`
+	}
+	if err := decode(answer, &v); err != nil {
+		return false, err
+	}
+	if v.Same == nil {
+		return false, errors.New("it left out whether they are the same")
+	}
+	return *v.Same, nil
+}
+
 // alikeItems is how many items of a story the second question reads,
 // alikeLine the most letters of each, and alikeMost the most of a whole
 // story, so two stories fit well inside the context.
@@ -273,7 +294,7 @@ func (e *Editor) join(ctx context.Context, id string, set settings, r *Result, t
 					r.Held++
 					continue
 				}
-				yes, err := askFor(ctx, e.Model, AlikeAsk(keep, s, items), parseSame, tries)
+				yes, err := askFor(ctx, e.Model, AlikeAsk(keep, s, items), parseAlike, tries)
 				if errors.Is(err, ErrNoFit) {
 					r.Unfit++
 					continue
