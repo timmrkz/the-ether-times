@@ -66,7 +66,7 @@ func TestARedraftLeavesOutCopiesOfTheDraftsBefore(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := st.Brief(id)
-	round, _, err := e.Redraft(context.Background(), id, b.Stories[0].ID, "lead with the date")
+	round, _, r, err := e.Redraft(context.Background(), id, b.Stories[0].ID, "lead with the date")
 	if err != nil || round != 1 {
 		t.Fatalf("round %d, err %v", round, err)
 	}
@@ -82,6 +82,9 @@ func TestARedraftLeavesOutCopiesOfTheDraftsBefore(t *testing.T) {
 	}
 	if len(asks) != 3 || !strings.Contains(asks[2], "repeated the sentences of earlier ones were left out") {
 		t.Errorf("%d asks, the last does not say copies were left out:\n%s", len(asks), asks[len(asks)-1])
+	}
+	if r.Copies != 3 || r.DraftAsks != 2 {
+		t.Errorf("the redraft says %d copies in %d asks, want 3 in 2", r.Copies, r.DraftAsks)
 	}
 }
 
@@ -117,7 +120,27 @@ func TestARoundOfCopiesTakesTheLeastAlike(t *testing.T) {
 	for _, d := range drafts {
 		got = append(got, d.Headline)
 	}
-	if strings.Join(got, "|") != "Some|Most|Same" || r.Copies != 4*draftAsks || r.DraftAsks != draftAsks {
-		t.Errorf("the round is %v after %d asks and %d copies, want the copies least alike first, none twice", got, r.DraftAsks, r.Copies)
+	if strings.Join(got, "|") != "Some|Most|Same" || r.Copies != 8 || r.DraftAsks != 2 {
+		t.Errorf("the round is %v after %d asks and %d copies, want the copies least alike first, none twice, and no ask after a second of only copies", got, r.DraftAsks, r.Copies)
+	}
+}
+
+// A blurb off its words that copies a draft before never stands in for
+// a missing draft, however near its words: the one in words of its own
+// does.
+func TestANearBlurbThatCopiesNeverStandsIn(t *testing.T) {
+	t.Parallel()
+	before := []store.Draft{{Headline: "Before", Blurb: told(aBlurb, "Before")}}
+	near := strings.Join(strings.Fields(before[0].Blurb)[:35], " ")
+	own := told(blurbOf(33), "Own")
+	answer := `{"drafts":[{"headline":"Fresh","blurb":"` + told(aBlurb, "Fresh") + `"},{"headline":"Near copy","blurb":"` + near + `"},` +
+		`{"headline":"Own words","blurb":"` + own + `"}]}`
+	e := &Editor{Model: func(context.Context, Ask) (string, error) { return answer, nil }}
+	drafts, err := e.round(context.Background(), settings{words: 40}, 2, &Result{}, before, func([]Angle) Ask { return Ask{} })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(drafts) != 2 || drafts[0].Headline != "Fresh" || drafts[1].Headline != "Own words" {
+		t.Errorf("the round is %+v, want the fresh draft and the near one in its own words", drafts)
 	}
 }

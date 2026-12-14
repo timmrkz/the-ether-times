@@ -136,7 +136,7 @@ func TestAHandEditSurvivesARedraft(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	round, _, err := e.Redraft(context.Background(), id, story, "shorter")
+	round, _, _, err := e.Redraft(context.Background(), id, story, "shorter")
 	if err != nil || round != 1 {
 		t.Fatalf("round %d, err %v", round, err)
 	}
@@ -488,7 +488,7 @@ func TestBlurbsAreTimsOwn(t *testing.T) {
 func TestARedraftNeedsAModel(t *testing.T) {
 	t.Parallel()
 	st := openStore(t, time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC))
-	if _, _, err := (&Editor{Store: st}).Redraft(context.Background(), "2026-12-10", "x", ""); err != ErrNoModel {
+	if _, _, _, err := (&Editor{Store: st}).Redraft(context.Background(), "2026-12-10", "x", ""); err != ErrNoModel {
 		t.Errorf("err %v", err)
 	}
 }
@@ -514,7 +514,7 @@ func TestARedraftAfterTheSendWritesNothing(t *testing.T) {
 	ask, asked, release := held(m, "draft")
 	done := make(chan error, 1)
 	go func() {
-		_, _, err := (&Editor{Store: st, Model: ask}).Redraft(context.Background(), id, story, "")
+		_, _, _, err := (&Editor{Store: st, Model: ask}).Redraft(context.Background(), id, story, "")
 		done <- err
 	}()
 	<-asked
