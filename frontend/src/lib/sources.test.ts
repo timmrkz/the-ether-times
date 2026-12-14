@@ -225,10 +225,12 @@ describe("Sources", () => {
       expect(columnsOf(tab).reduce((sum, c) => sum + c.share, 0)).toBe(100);
     }
     expect(tracks(columnsOf("suggested"))).toBe("minmax(0, 30fr) minmax(0, 40fr) minmax(0, 30fr) max-content");
-    // Only times, counts and sums have a floor, each at most 7 % of the
+    // Times, counts and sums have a floor, each at most 9 % of the
     // table, so with the buttons they never take the whole of it.
-    expect(columnsOf("all").filter((c) => c.least).map((c) => c.key)).toEqual(["checked", "items", "in_briefs", "cost"]);
-    expect(tracks(columnsOf("all"))).toContain("minmax(min(64px, 7%), 11fr)");
+    expect(columnsOf("all").filter((c) => c.least && !c.whole).map((c) => c.key)).toEqual(["checked", "items", "in_briefs", "cost"]);
+    expect(tracks(columnsOf("all"))).toContain("minmax(min(64px, 9%), 11fr)");
+    // Health keeps room for its one word whole, never its first letter.
+    expect(tracks(columnsOf("all"))).toContain("minmax(128px, 15fr)");
   });
 
   // Under a suggestion's name, its kind and who found it, and under its

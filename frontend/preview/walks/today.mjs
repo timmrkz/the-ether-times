@@ -993,7 +993,7 @@ try {
   await settled();
   expect(!(await page.evaluate(() => (window.__watching.disconnect(), window.__emptied))), "the list went empty for a moment after Undo");
 
-  say("On a narrow window every column of Sources keeps its share and the row's buttons stay in the table, and a click on a source's kind shows that kind alone, kind:feed in the search, and a second click every kind again");
+  say("On a narrow window every column of Sources keeps its share, Health its one word whole, and the row's buttons stay in the table, and a click on a source's kind shows that kind alone, kind:feed in the search, and a second click every kind again");
   const wide = page.viewportSize();
   await page.setViewportSize({ width: 700, height: wide.height });
   await page.locator('[aria-label="Sources"] tbody tr').first().hover();
@@ -1003,6 +1003,9 @@ try {
     return Math.max(...buttons.map((b) => b.getBoundingClientRect().right)) - table.right;
   });
   expect(past <= 0, `the row's buttons end ${past} px past the table's edge`);
+  // Health keeps its one word whole on a narrow window too.
+  const cutHealth = await page.$$eval('[aria-label="Sources"] td.health .words', (words) => words.filter((w) => w.scrollWidth > w.clientWidth).map((w) => w.textContent));
+  expect(cutHealth.length === 0, `Health is cut short at 700 px: ${cutHealth.join(", ")}`);
   await page.setViewportSize(wide);
   const kind = page.locator('[aria-label="Sources"] tbody button.kind').first();
   const its = (await kind.textContent()).trim().toLowerCase();
@@ -1019,11 +1022,9 @@ try {
   await until(() => document.querySelector('[aria-label="Sources"] tbody button.kind')?.getAttribute("aria-pressed") === "false");
   expect((await sought.inputValue()) === "", `Escape left the search saying ${await sought.inputValue()}`);
 
-  say("The heads of Sources are a word each, Health says one word that fits its column, and the mark in the table's corner, shown with the pointer on the table, says the numbers count the last 30 days");
+  say("The heads of Sources are a word each, and the mark in the table's corner, shown with the pointer on the table, says the numbers count the last 30 days");
   const sourceHeads = await page.$$eval('[aria-label="Sources"] thead th .words', (words) => words.map((w) => w.textContent.trim()));
   expect(!sourceHeads.some((h) => /30 days|this month/.test(h)), `the heads say ${sourceHeads.join(", ")}`);
-  const cut = await page.$$eval('[aria-label="Sources"] td.health .words', (words) => words.filter((w) => w.scrollWidth > w.clientWidth).map((w) => w.textContent));
-  expect(cut.length === 0, `Health is cut short in its column: ${cut.join(", ")}`);
   await page.locator('[aria-label="Sources"] .table').hover({ position: { x: 40, y: 18 } });
   await page.getByRole("button", { name: "About the numbers" }).click();
   await page.getByText("count the last 30 days").waitFor();
