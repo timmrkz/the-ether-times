@@ -78,6 +78,18 @@ describe("Today", () => {
     expect(stepTo([], null, 1)).toBeNull();
   });
 
+  test("J and K go on from where a story drafted into the brief stood in its list", () => {
+    const rows = walked(today([], ["a", "c", "d"], []), "undecided");
+    const stood = ["a", "b", "c", "d"];
+    expect(stepTo(rows, "b", 1, stood)).toBe("c");
+    expect(stepTo(rows, "b", -1, stood)).toBe("a");
+    // At an end of its list it goes to the nearest the other way.
+    expect(stepTo(rows, "e", 1, [...stood, "e"])).toBe("d");
+    expect(stepTo(rows, "z", -1, ["z", ...stood])).toBe("a");
+    // One that was never in the list starts at an end, as before.
+    expect(stepTo(rows, "b", 1)).toBe("a");
+  });
+
   // The search looks in everything a story says, a word typed at a time
   // by its letters in order, and each tab counts what it holds of it.
   test("the search finds a story by any word it says, and the tabs count where", () => {

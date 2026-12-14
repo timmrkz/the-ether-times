@@ -71,11 +71,24 @@ export function rowOf(t: Today | null, id: string | null): StoryRow | undefined 
 
 // The story J or K goes to from id: the next or the one before in the
 // rows walked, the first or the last from nothing, and nothing past
-// either end.
-export function stepTo(rows: StoryRow[], id: string | null, by: 1 | -1): string | null {
+// either end. A story open that left the list, drafted into the brief
+// from Undecided, goes on from where it stood, by stood, the list it
+// was in: J to the story that took its place and K to the one above,
+// or else the nearest still there the other way, as an act goes on.
+export function stepTo(rows: StoryRow[], id: string | null, by: 1 | -1, stood: string[] = []): string | null {
   if (rows.length === 0) return null;
   const at = rows.findIndex((r) => r.id === id);
-  if (at < 0) return (by > 0 ? rows[0] : rows[rows.length - 1]).id;
+  if (at < 0) {
+    const was = id ? stood.indexOf(id) : -1;
+    if (was >= 0) {
+      const here = new Set(rows.map((r) => r.id));
+      const below = stood.slice(was + 1);
+      const above = stood.slice(0, was).reverse();
+      const near = (by > 0 ? [...below, ...above] : [...above, ...below]).find((s) => here.has(s));
+      if (near) return near;
+    }
+    return (by > 0 ? rows[0] : rows[rows.length - 1]).id;
+  }
   return rows[Math.max(0, Math.min(rows.length - 1, at + by))].id;
 }
 

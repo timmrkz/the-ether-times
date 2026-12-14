@@ -860,6 +860,13 @@ const Answers = {
           (window as any).__redrafted = [args[0], args[1]];
           st.drafts = stubDraftsOf(stubOwn(st) ? stubFirstLine(st.note) || "Your story" : st.headline, String(args[1]) || "other words");
           if (!st.mine) st.picked = 0;
+          // A story drafted from Undecided or Rejected goes into the
+          // brief, not done, as review.Redrafted takes it in.
+          const group = stubGroup(st);
+          if (group === "undecided" || group === "left out") {
+            st.state = "brief";
+            if (!stubOrder.includes(st.id)) stubOrder.push(st.id);
+          }
         });
       case "Retitle":
         stubBrief.title = String(args[0]);

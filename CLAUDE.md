@@ -660,7 +660,8 @@ messages, pull request text, code comments and chat replies.
   heads the story pane start level, and so do the first row and the
   cards. The space bar marks the story open done, and pressed again
   leaves it in the brief, not done. A story dropped on Brief's tab, or
-  taken in with A, is in the brief and not done. New story, at the end
+  taken in with A, is in the brief and not done, and so is one drafted
+  from Undecided or Rejected, once its drafts come. New story, at the end
   of Brief and of Undecided, or C, adds a story of the user's own: its
   note is what Draft writes it from, its links are its sources, and
   Remove on its pane, or X, takes it away rather than rejecting it. M held dictates into its note, and
