@@ -98,7 +98,7 @@ func TestTodayGroupsTheStories(t *testing.T) {
 	if got := ids(td.InBrief); !slices.Equal(got, []string{"p2", "p1"}) {
 		t.Errorf("in the brief %v, want the order the votes put, whatever the sections", got)
 	}
-	if td.InBrief[0].Number != 1 || td.InBrief[0].Status != "Picked by 1 of 1 editors" {
+	if td.InBrief[0].Number != 1 {
 		t.Errorf("row %+v", td.InBrief[0])
 	}
 	if got := ids(td.Undecided); !slices.Equal(got, []string{"open"}) {
@@ -882,8 +882,8 @@ func TestAStoryMarkedARepeatBeforeIsAStoryLikeAnyOther(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(pane.Status+fmt.Sprint(pane.Checks), "Ran as") || strings.Contains(pane.Status, "recent brief") {
-			t.Errorf("the pane of %s says %q %v", id, pane.Status, pane.Checks)
+		if strings.Contains(fmt.Sprint(pane.Checks), "Ran as") || strings.Contains(fmt.Sprint(pane.Checks), "recent brief") {
+			t.Errorf("the pane of %s says %v", id, pane.Checks)
 		}
 	}
 }
@@ -984,9 +984,9 @@ func TestASentBriefKeepsItsCap(t *testing.T) {
 	}
 }
 
-// A story the judge found is not about Ethereum waits in Rejected and
-// its pane says why, also before the votes are counted, and Tim can still
-// take it into the brief by hand.
+// A story the judge found is not about Ethereum waits in Rejected, also
+// before the votes are counted, and Tim can still take it into the brief
+// by hand.
 func TestAStoryNotAboutEthereumWaitsInRejected(t *testing.T) {
 	t.Parallel()
 	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
@@ -1009,8 +1009,8 @@ func TestAStoryNotAboutEthereumWaitsInRejected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Group != GroupLeftOut || s.Status != "Not about Ethereum" {
-		t.Errorf("group %q, status %q, want Rejected and Not about Ethereum", s.Group, s.Status)
+	if s.Group != GroupLeftOut {
+		t.Errorf("group %q, want Rejected", s.Group)
 	}
 	if err := r.Accept(b.ID, "s"); err != nil {
 		t.Fatal(err)
@@ -1070,11 +1070,11 @@ func TestAJoinKeepsTheStoryTimActedOn(t *testing.T) {
 		case strings.Contains(a.Schema, `"same"`):
 			return `{"same":true}`, nil
 		case strings.Contains(a.Schema, `"picks"`):
-			return `{"picks":[{"story":1,"section":"defi","why":"it matters"}]}`, nil
+			return `{"picks":[{"story":1,"section":"defi"}]}`, nil
 		case strings.Contains(a.Schema, `"drafts"`):
 			return `{"drafts":[]}`, nil
 		}
-		return `{"chain":"","section":"defi","score":4,"why":"It matters today."}`, nil
+		return `{"chain":"","section":"defi","score":4}`, nil
 	}
 	res, err := (&stories.Editor{Store: st, Model: model}).Run(context.Background(), nil)
 	if err != nil {

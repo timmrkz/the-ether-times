@@ -100,9 +100,6 @@ type Row struct {
 	Group   string `json:"group"`
 	// Number is its place in the brief, from 1, 0 out of it.
 	Number int `json:"number"`
-	// Status is the one line the story's pane opens with: its section and
-	// how many editors picked it.
-	Status string `json:"status"`
 	// Accepted and Rejected say Tim decided it, against the default or
 	// with it.
 	Accepted bool `json:"accepted"`
@@ -152,14 +149,13 @@ func (r *Review) Today(brief string) (Today, error) {
 		// taken back.
 		t.Undo, t.Redo = false, false
 	}
-	sims := simulations(&b)
 	names := r.sourceNames()
 	byID := map[string]store.Story{}
 	for _, s := range b.Stories {
 		byID[s.ID] = s
 	}
 	for n, id := range InOrder(&b) {
-		row := rowOf(&b, byID[id], sims, names)
+		row := rowOf(&b, byID[id], names)
 		row.Number = n + 1
 		t.Seconds += row.Seconds
 		t.InBrief = append(t.InBrief, row)
@@ -169,10 +165,10 @@ func (r *Review) Today(brief string) (Today, error) {
 		return Today{}, err
 	}
 	for _, s := range listed(&b, GroupUndecided, when) {
-		t.Undecided = append(t.Undecided, rowOf(&b, s, sims, names))
+		t.Undecided = append(t.Undecided, rowOf(&b, s, names))
 	}
 	for _, s := range listed(&b, GroupLeftOut, when) {
-		t.LeftOut = append(t.LeftOut, rowOf(&b, s, sims, names))
+		t.LeftOut = append(t.LeftOut, rowOf(&b, s, names))
 	}
 	return t, nil
 }
@@ -227,7 +223,7 @@ func listIDs(ss []store.Story) []string {
 	return out
 }
 
-func rowOf(b *store.Brief, s store.Story, sims int, names map[int64]string) Row {
+func rowOf(b *store.Brief, s store.Story, names map[int64]string) Row {
 	from := map[int64]bool{}
 	data := false
 	find := []string{s.Headline}
@@ -239,7 +235,6 @@ func rowOf(b *store.Brief, s store.Story, sims int, names map[int64]string) Row 
 		}
 	}
 	row := Row{ID: s.ID, Headline: s.Headline, Section: stories.SectionName(s.Section), Sources: len(from), Group: Group(s),
-		Status:   status(s, sims),
 		Accepted: s.State == store.StateAccept, Rejected: s.State == store.StateReject, Own: s.Own(), Data: data, ToDraft: stories.ToDraft(s)}
 	if d, ok := s.Wording(); ok {
 		row.Headline, row.Seconds, row.Drafted = d.Headline, thebrief.Seconds(d), true
@@ -295,31 +290,9 @@ func (r *Review) sourceNames() map[int64]string {
 	return names
 }
 
-// status is the line a story's pane opens with.
-func status(s store.Story, sims int) string {
-	var parts []string
-	switch {
-	case s.Own() && len(s.Drafts) == 0:
-		parts = append(parts, "Your own story, not drafted yet")
-	case s.Own():
-		parts = append(parts, "Your own story")
-	case s.Judged == "":
-		parts = append(parts, "Not judged yet")
-	case s.Elsewhere:
-		parts = append(parts, "Not about Ethereum")
-	case sims == 0:
-		parts = append(parts, "Not picked by any editor yet")
-	default:
-		parts = append(parts, fmt.Sprintf("Picked by %d of %d editors", s.Votes, sims))
-	}
-	return strings.Join(parts, " · ")
-}
-
 // Story is one story as its pane shows it.
 type Story struct {
 	Row
-	// Why is the judge's one line.
-	Why  string `json:"why"`
 	Note string `json:"note"`
 	// Items are what it was built from, the first first.
 	Items []Item `json:"items"`
@@ -360,7 +333,7 @@ func (r *Review) Story(brief, id string) (Story, error) {
 		return Story{}, err
 	}
 	names := r.sourceNames()
-	out := Story{Row: rowOf(&b, *s, simulations(&b), names), Why: s.Why, Note: s.Note, Items: []Item{}, Cards: Cards(s), Checks: []thebrief.Finding{}, Unread: []string{}}
+	out := Story{Row: rowOf(&b, *s, names), Note: s.Note, Items: []Item{}, Cards: Cards(s), Checks: []thebrief.Finding{}, Unread: []string{}}
 	if shown := s.Shown(); len(shown) > 0 && s.Drafts[shown[0]].Unread != "" {
 		out.Unread = strings.Split(s.Drafts[shown[0]].Unread, "\n")
 	}

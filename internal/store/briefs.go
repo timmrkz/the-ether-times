@@ -124,9 +124,8 @@ type Story struct {
 	Items    []string `json:"items"`
 	Headline string   `json:"headline,omitempty"`
 	Section  string   `json:"section,omitempty"`
-	// Score is the judge's, from 1 to 5, and Why its one line.
-	Score int    `json:"score,omitempty"`
-	Why   string `json:"why,omitempty"`
+	// Score is the judge's, from 1 to 5.
+	Score int `json:"score,omitempty"`
 	// Judged says what the judge read, see stories.Judged, so a story is
 	// judged again when an item joins it or the brief changes. Empty
 	// before its first judgement.
@@ -230,11 +229,10 @@ const (
 	StateRemoved = "removed"
 )
 
-// Pick is one story a simulated editor picked, with its section and why.
+// Pick is one story a simulated editor picked, with its section.
 type Pick struct {
 	Story   string `json:"story"`
 	Section string `json:"section"`
-	Why     string `json:"why"`
 }
 
 // Simulation is one simulated editor picking the brief.

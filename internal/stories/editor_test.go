@@ -115,7 +115,7 @@ func (m *model) ask(ctx context.Context, a Ask) (string, error) {
 		for _, h := range m.picks(lens, stories) {
 			for i, s := range stories {
 				if s == h {
-					picks = append(picks, fmt.Sprintf(`{"story": %d, "section": "protocol", "why": "it matters"}`, i+1))
+					picks = append(picks, fmt.Sprintf(`{"story": %d, "section": "protocol"}`, i+1))
 				}
 			}
 		}
@@ -127,7 +127,7 @@ func (m *model) ask(ctx context.Context, a Ask) (string, error) {
 }
 
 func judgement(section string, score int) string {
-	b, _ := json.Marshal(map[string]any{"chain": "", "section": section, "score": score, "why": "Because it matters today."})
+	b, _ := json.Marshal(map[string]any{"chain": "", "section": section, "score": score})
 	return string(b)
 }
 
@@ -484,24 +484,47 @@ func TestLenses(t *testing.T) {
 	}
 }
 
+// Neither the judge nor an editor is asked why: its line showed nowhere
+// and decided nothing, and Tim had the model's judgements taken off the
+// story's pane on 14 December 2026, with the asks for them.
+func TestTheJudgeAndTheEditorsAreNotAskedWhy(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)
+	s := store.Story{ID: "a", Items: []string{"i"}, Headline: "Fork date set"}
+	items := map[string]store.Item{"i": {ID: "i", Title: "Fork date set", At: now}}
+	judge := JudgeAsk(s, "The brief.", "", now, items, nil)
+	editor := SimulationAsk([]store.Story{s}, Lens{Name: "Builder"}, "The brief.", "", 1, 3, now, items, 1, 0.7)
+	for _, ask := range []Ask{judge, editor} {
+		if strings.Contains(ask.Schema, `"why"`) || strings.Contains(strings.ToLower(ask.System), "why") {
+			t.Errorf("an ask still asks why:\n%s\n%s", ask.System, ask.Schema)
+		}
+	}
+	if _, err := ParseJudgement(`{"chain":"","section":"protocol","score":3,"why":"It matters."}`); err == nil {
+		t.Error("a judgement with a why fits, though the schema no longer has one")
+	}
+}
+
 func FuzzParseJudgement(f *testing.F) {
 	f.Add(judgement("protocol", 4))
 	f.Add(`{"section":"x","score":0}`)
 	// An answer of the judge from before 14 December 2026, when it
 	// still named repeats, no longer fits.
-	f.Add(`{"chain":"","repeats":1,"section":"protocol","score":3,"update":true,"why":"Old news again."}`)
+	f.Add(`{"chain":"","repeats":1,"section":"protocol","score":3,"update":true}`)
+	// Nor does one from before the judge stopped saying why, the same
+	// day: the grammar never writes it, so it is no answer to this ask.
+	f.Add(`{"chain":"","section":"protocol","score":3,"why":"It matters."}`)
 	f.Add(elsewhere())
 	f.Fuzz(func(t *testing.T, s string) {
 		j, err := ParseJudgement(s)
-		if err == nil && (SectionName(j.Section) == "" || j.Score < 1 || j.Score > 5 || strings.ContainsAny(j.Why, "\n\r")) {
+		if err == nil && (SectionName(j.Section) == "" || j.Score < 1 || j.Score > 5 || strings.ContainsAny(j.Chain, "\n\r")) {
 			t.Errorf("a judgement that does not fit: %+v", j)
 		}
 	})
 }
 
 func FuzzParsePicks(f *testing.F) {
-	f.Add(`{"picks":[{"story":1,"section":"protocol","why":"yes"}]}`)
-	f.Add(`{"picks":[{"story":3,"section":"defi","why":"no"},{"story":3,"section":"defi","why":"no"}]}`)
+	f.Add(`{"picks":[{"story":1,"section":"protocol"}]}`)
+	f.Add(`{"picks":[{"story":3,"section":"defi"},{"story":3,"section":"defi"}]}`)
 	order := []store.Story{{ID: "a"}, {ID: "b"}}
 	f.Fuzz(func(t *testing.T, s string) {
 		picks, err := ParsePicks(s, order)
@@ -681,7 +704,7 @@ func TestNoVoteOnAPoolThatChanged(t *testing.T) {
 // elsewhere is the judge's answer that the story is not about Ethereum,
 // with a score high enough that only that keeps it out.
 func elsewhere() string {
-	b, _ := json.Marshal(map[string]any{"chain": "Solana", "section": "defi", "score": 5, "why": "A lender on Solana."})
+	b, _ := json.Marshal(map[string]any{"chain": "Solana", "section": "defi", "score": 5})
 	return string(b)
 }
 

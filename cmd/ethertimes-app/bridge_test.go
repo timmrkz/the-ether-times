@@ -280,7 +280,7 @@ func walkModel(_ context.Context, a stories.Ask) (string, error) {
 				if strings.HasPrefix(rest, "Rollup") {
 					section = "layer2"
 				}
-				picks = append(picks, fmt.Sprintf(`{"story":%s,"section":%q,"why":"it matters"}`, n, section))
+				picks = append(picks, fmt.Sprintf(`{"story":%s,"section":%q}`, n, section))
 			}
 		}
 		return `{"picks":[` + strings.Join(picks, ",") + `]}`, nil
@@ -295,7 +295,7 @@ func walkModel(_ context.Context, a stories.Ask) (string, error) {
 	if strings.Contains(a.User, "Rollup") {
 		section = "layer2"
 	}
-	return fmt.Sprintf(`{"chain":"","section":%q,"score":4,"why":"It matters to builders today."}`, section), nil
+	return fmt.Sprintf(`{"chain":"","section":%q,"score":4}`, section), nil
 }
 
 // walkDrafts are the drafts of the story asked about: the first keeps

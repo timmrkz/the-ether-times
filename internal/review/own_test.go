@@ -23,7 +23,7 @@ func TestAStoryOfYourOwnIsAddedUndoneAndDoneAgain(t *testing.T) {
 	if got := ids(td.InBrief); !slices.Equal(got, []string{"a", "b", id}) {
 		t.Fatalf("in the brief %v, want the new story last", got)
 	}
-	if row := td.InBrief[2]; !row.Own || row.Headline != "" || row.Status != "Your own story, not drafted yet" {
+	if row := td.InBrief[2]; !row.Own || row.Headline != "" {
 		t.Errorf("new row %+v, want your own with no headline yet", row)
 	}
 	// The drafting after an act leaves it to Draft, so adding it starts

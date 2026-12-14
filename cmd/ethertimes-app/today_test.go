@@ -35,7 +35,7 @@ func standInModel(_ context.Context, a stories.Ask) (string, error) {
 	case strings.Contains(a.Schema, `"picks"`):
 		for line := range strings.SplitSeq(a.User, "\n") {
 			if n, rest, ok := strings.Cut(line, ". "); ok && strings.HasPrefix(rest, "Devnet") {
-				return fmt.Sprintf(`{"picks":[{"story":%s,"section":"protocol","why":"the fork"}]}`, n), nil
+				return fmt.Sprintf(`{"picks":[{"story":%s,"section":"protocol"}]}`, n), nil
 			}
 		}
 		return `{"picks":[]}`, nil
@@ -46,7 +46,7 @@ func standInModel(_ context.Context, a stories.Ask) (string, error) {
 	case strings.Contains(a.Schema, `"drafts"`):
 		return `{"drafts":[{"headline":"Devnet date set","blurb":"The core developers set the date of the first devnet of the next fork, where every client team runs the upgrade together on a short-lived network to find bugs in how they agree before any public testnet sees the change."}]}`, nil
 	}
-	return `{"chain":"","section":"protocol","score":4,"why":"It matters to builders today."}`, nil
+	return `{"chain":"","section":"protocol","score":4}`, nil
 }
 
 // todayWith is the app with the two posts to collect and the stand-in

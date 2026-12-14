@@ -13,9 +13,12 @@
 
   // The story chosen on Today, in the pane beside the list, see the
   // spec's Story and the mockup's story pane. Its head is level with the
-  // bar over the list and works the same way: the status on the left,
-  // and Reject, Draft, Done and the cross on the right, in the order Tim
-  // gave on the mockup, 11 December 2026. Reject and Done stay pressed
+  // bar over the list: Reject, Draft and Done on the left, in the order
+  // Tim gave on the mockup, 11 December 2026, and the cross on the right.
+  // No line of what the model made of the story stands beside them, how
+  // many editors picked it or that it is not about Ethereum: Tim found
+  // those judgements of no use and mostly wrong, and had them taken out
+  // on 14 December 2026. Reject and Done stay pressed
   // for a story Tim decided, and pressed again leave it to the votes.
   // Under the head the sources: the main one, which the headline links
   // to, in the email too, picked from a list, and the others each a
@@ -115,7 +118,6 @@
 </script>
 
 <div class="head">
-  <span class="status">{story?.status ?? row?.status ?? ""}</span>
   {#if row && !readOnly}
     {#if own}
       <!-- A story of Tim's own is removed, not rejected: it is no verdict
@@ -222,8 +224,9 @@
 
 <style>
   /* Level with the bar over the list, --head-h with no line at its foot:
-     the status in one line on the left, the controls on the right, the
-     cross last, its stroke over the right edge of the cards under it.
+     the controls on the left, where the text under them starts, and the
+     cross on the right, its stroke over the right edge of the cards
+     under it.
      What is under the head starts level with the list's tabs, and the
      cards level with the list's first row. */
   .head {
@@ -234,16 +237,6 @@
     align-items: center;
     gap: 8px;
     padding: 0 var(--close-in) 0 var(--edge);
-  }
-
-  .status {
-    flex: 1;
-    min-width: 0;
-    font-size: var(--size-s);
-    color: var(--muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .done {
@@ -272,6 +265,7 @@
   }
 
   .close {
+    margin-left: auto;
     width: var(--control-h);
     padding: 0;
     display: inline-flex;

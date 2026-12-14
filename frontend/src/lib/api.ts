@@ -973,8 +973,6 @@ export interface StoryRow {
   group: "brief" | "undecided" | "left out";
   // Its place in the brief from 1, 0 out of it.
   number: number;
-  // The line its pane opens with.
-  status: string;
   accepted: boolean;
   rejected: boolean;
   // Its reading time in seconds, and whether it has a draft yet.
@@ -991,7 +989,6 @@ export interface StoryRow {
 
 // One story as its pane shows it.
 export interface StoryView extends StoryRow {
-  why: string;
   note: string;
   items: StoryItem[];
   // Its drafts as cards, Tim's own wording first.

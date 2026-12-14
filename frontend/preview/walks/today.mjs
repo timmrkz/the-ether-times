@@ -402,12 +402,20 @@ try {
   await countIs("left out", 1);
   await countIs("brief", 3);
 
-  say("The pane's head reads Reject, Draft, Done, and Reject and Done stay pressed and are pressed again to take them back");
+  say("The pane's head reads Reject, Draft, Done from its left edge, where the text under it starts, with no line of what the model made of the story, and Reject and Done stay pressed and are pressed again to take them back");
   await tab("brief");
   await page.locator(".today .row", { hasText: first[2] }).click();
   await openIs(first[2]);
   const named = await page.evaluate(() => [...document.querySelectorAll(".pane .head button:not(.close)")].map((b) => b.textContent.trim()));
   expect(named.join() === "Reject,Draft,Done", `the pane's head reads ${named}`);
+  const head = await page.evaluate(() => {
+    const words = document.querySelector(".pane .head").textContent.replace(/\s+/g, " ").trim();
+    const first = document.querySelector(".pane .head button").getBoundingClientRect().left;
+    const text = document.querySelector(".pane .body").getBoundingClientRect().left + parseFloat(getComputedStyle(document.querySelector(".pane .body")).paddingLeft);
+    return { words, first: Math.round(first), text: Math.round(text) };
+  });
+  expect(head.words === "Reject Draft Done", `the pane's head says ${head.words}`);
+  expect(head.first === head.text, `the pane's first button starts at ${head.first}, the text under it at ${head.text}`);
   await page.locator(".pane .head button", { hasText: "Done" }).click();
   await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "true");
   await page.locator(".pane .head button", { hasText: "Done" }).click();
@@ -763,7 +771,7 @@ try {
   await press("c");
   await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
   await countIs("undecided", undecided + 1);
-  expect(await page.evaluate(() => document.querySelector(".pane .status")?.textContent?.includes("Your own story")), "the new story does not say it is your own");
+  expect(await page.evaluate(() => !!document.querySelector(".pane .head button") && [...document.querySelectorAll(".pane .head button")].some((b) => b.textContent.trim() === "Remove")), "the new story offers no Remove");
   await page.keyboard.type("Wanted: https://example.org/yours");
   await page.keyboard.press("Escape");
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");

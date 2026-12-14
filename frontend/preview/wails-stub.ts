@@ -359,7 +359,6 @@ type StubStory = {
   // Told from a dashboard's numbers, as the validator count is.
   data?: boolean;
   note: string;
-  why: string;
   // The drafts of the round shown, the one picked, and Tim's own wording.
   drafts: StubDraft[];
   picked: number;
@@ -393,7 +392,6 @@ const stubStories: StubStory[] = location.search.includes("nostories")
       state: "",
       data: i === 9,
       note: "",
-      why: "Every node operator has to act before the fork, so it leads.",
       drafts: (votes as number) / SIMS >= 0.7 ? stubDraftsOf(headline as string) : [],
       picked: 0,
       own: null,
@@ -461,7 +459,6 @@ function stubRow(s: StubStory) {
     sources: s.sources,
     group: stubGroup(s),
     number,
-    status: stubOwn(s) ? (chosen ? "Your own story" : "Your own story, not drafted yet") : `Picked by ${s.votes} of ${SIMS} editors`,
     accepted: s.state === "accept",
     rejected: s.state === "reject",
     seconds: chosen ? stubWords(chosen) : 0,
@@ -811,7 +808,6 @@ const Answers = {
             location.search.includes("failing") && stubRow(st).group === "brief"
               ? [{ kind: "links", story: st.id, headline: st.headline, says: "example.org: 404 Not Found" }]
               : [],
-          why: st.why,
           note: st.note,
           items: stubItems(st),
           unread: location.search.includes("unread") ? ["https://x.com/example/status/1: X gave no text of the post"] : [],
@@ -966,7 +962,7 @@ const Answers = {
         if (group !== "brief" && group !== "undecided") throw new Error(`a story of your own goes in the brief or in Undecided, not in "${group}"`);
         const id = `own-${stubStories.length + 1}`;
         stubAct(() => {
-          stubStories.push({ id, headline: "", section: "", sources: 0, votes: 0, state: group, note: "", why: "", drafts: [], picked: 0, own: null, mine: false });
+          stubStories.push({ id, headline: "", section: "", sources: 0, votes: 0, state: group, note: "", drafts: [], picked: 0, own: null, mine: false });
           if (group === "brief") stubOrder.push(id);
         });
         (window as any).__added = id;
