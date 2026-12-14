@@ -74,8 +74,8 @@ describe("what a press is an act on", () => {
     expect(controlOf(el("div", card, { role: "option", class: "row", "aria-label": "Dark" }))).toBe('div.row "Dark"');
   });
 
-  // A report of a problem carries the log and never what a story, an item
-  // or a note says.
+  // The log never holds what a story, an item or a note says. A report
+  // carries those in its briefs, apart from the log.
   test("a control inside what shows a story is named by its label alone, never by its words", () => {
     const story = el("article", card, { "data-private": "", class: "story" });
     const headline = "Vitalik proposes a new EIP for blobs";
