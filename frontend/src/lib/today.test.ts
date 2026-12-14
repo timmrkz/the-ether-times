@@ -10,8 +10,6 @@ const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryR
   sources: 2,
   group,
   number: 0,
-  update: false,
-  covered: false,
   status: "",
   accepted: false,
   rejected: false,
@@ -76,6 +74,18 @@ describe("Today", () => {
     expect(stepTo(rows, "a", -1)).toBe("a");
     expect(stepTo(rows, "c", 1)).toBe("a");
     expect(stepTo([], null, 1)).toBeNull();
+  });
+
+  test("J and K go on from where a story drafted into the brief stood in its list", () => {
+    const rows = walked(today([], ["a", "c", "d"], []), "undecided");
+    const stood = ["a", "b", "c", "d"];
+    expect(stepTo(rows, "b", 1, stood)).toBe("c");
+    expect(stepTo(rows, "b", -1, stood)).toBe("a");
+    // At an end of its list it goes to the nearest the other way.
+    expect(stepTo(rows, "e", 1, [...stood, "e"])).toBe("d");
+    expect(stepTo(rows, "z", -1, ["z", ...stood])).toBe("a");
+    // One that was never in the list starts at an end, as before.
+    expect(stepTo(rows, "b", 1)).toBe("a");
   });
 
   // The search looks in everything a story says, a word typed at a time

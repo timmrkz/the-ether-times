@@ -139,7 +139,7 @@
     switch (k) {
       case "next":
       case "previous": {
-        const to = stepTo(shown, id, k === "next" ? 1 : -1);
+        const to = stepTo(shown, id, k === "next" ? 1 : -1, today.stood?.id === id ? today.stood.rows : []);
         if (to) show(to);
         break;
       }

@@ -120,8 +120,8 @@ type Options struct {
 	LLMServer, LLMModel, LLMURL string
 	// MaxTokens is the most a model may answer.
 	MaxTokens int
-	// Think, Seed and Temperature are as LocalModel has them.
-	Think       int
+	// Seed and Temperature are as LocalModel has them. How long a model
+	// thinks is each question's, Question.Think.
 	Seed        int
 	Temperature *float64
 }
@@ -138,7 +138,7 @@ func speechModel(opts Options) string {
 // server are there.
 func (e *Engine) resolveLocal(opts Options) (*LocalModel, error) {
 	m := &LocalModel{Server: opts.LLMServer, Model: opts.LLMModel, URL: opts.LLMURL,
-		Think: opts.Think, Seed: opts.Seed, Temperature: opts.Temperature}
+		Seed: opts.Seed, Temperature: opts.Temperature}
 	if m.URL != "" {
 		return m, nil
 	}

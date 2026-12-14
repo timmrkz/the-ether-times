@@ -973,8 +973,6 @@ export interface StoryRow {
   group: "brief" | "undecided" | "left out";
   // Its place in the brief from 1, 0 out of it.
   number: number;
-  update: boolean;
-  covered: boolean;
   // The line its pane opens with.
   status: string;
   accepted: boolean;
@@ -1049,7 +1047,7 @@ export interface Preview {
 
 // A check that failed, or has not run on the brief as it is yet.
 export interface Finding {
-  kind: "drafts" | "links" | "repeat" | "length" | "credits";
+  kind: "drafts" | "links" | "length" | "credits";
   story?: string;
   headline?: string;
   says: string;

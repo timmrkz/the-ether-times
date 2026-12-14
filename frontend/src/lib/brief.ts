@@ -105,7 +105,6 @@ export function later(at: string, now: Date): boolean {
 const kinds: Record<Finding["kind"], string> = {
   drafts: "No wording yet",
   links: "A link does not work",
-  repeat: "A repeat",
   length: "Length",
   credits: "No source to link",
 };
@@ -134,13 +133,11 @@ export function findingWords(f: Finding): string {
 // its own named The brief, as internal/brief's Says names it, with what
 // it found, since that is short and is the point. What a check of a
 // story found in full, a link and its answer, is in the story's pane.
-// Listed in full in the box, every check ran to a wall of red.
-//
-// A repeat says under its line which story of which brief it repeats,
-// as Go words it, Ran as “…” on 11 December, since "A repeat" alone
-// named nothing to look at, Tim found on 12 December 2026.
-export function failedStories(failed: Finding[]): { headline: string; wrong: string; ran?: string }[] {
-  const lines: { headline: string; wrong: string; ran?: string }[] = [];
+// Listed in full in the box, every check ran to a wall of red. There is
+// no check of a repeat: Tim had it taken out on 14 December 2026, as
+// wrong both ways.
+export function failedStories(failed: Finding[]): { headline: string; wrong: string }[] {
+  const lines: { headline: string; wrong: string }[] = [];
   const by = new Map<string, Finding[]>();
   for (const f of failed) {
     if (!f.story) {
@@ -151,9 +148,7 @@ export function failedStories(failed: Finding[]): { headline: string; wrong: str
   }
   for (const fs of by.values()) {
     const wrong = [...new Set(fs.map((f) => kindWords(f.kind)))].join(", ");
-    const ran = fs.find((f) => f.kind === "repeat" && f.says)?.says;
-    const line = { headline: fs[0].headline ?? "", wrong };
-    lines.push(ran ? { ...line, ran: ran[0].toUpperCase() + ran.slice(1) } : line);
+    lines.push({ headline: fs[0].headline ?? "", wrong });
   }
   return lines;
 }

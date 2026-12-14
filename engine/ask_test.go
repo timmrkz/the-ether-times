@@ -201,3 +201,43 @@ func TestAModelAskedStaysForTheNextQuestion(t *testing.T) {
 		t.Errorf("kept for %s, %d started, %d running, want %s, one and one", kept, s.started.Load(), s.running.Load(), askKeep)
 	}
 }
+
+func TestAskLetsTheModelThinkAsLongAsTheQuestionAllows(t *testing.T) {
+	t.Parallel()
+	var asked map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&asked)
+		// The thinking comes as its own part of the stream, and is no
+		// part of the answer.
+		chunk, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"delta": map[string]any{"reasoning_content": "Tim's note asks for the date first."}}}})
+		fmt.Fprintf(w, "data: %s\n\n", chunk)
+		streamed(w, `{"drafts":[]}`)
+	}))
+	defer server.Close()
+	a, err := askEngine().Ask(context.Background(), Options{LLMURL: server.URL}, Question{
+		Messages: []Message{{"user", "Draft."}}, MaxTokens: 300, Think: 512,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Text != `{"drafts":[]}` {
+		t.Errorf("answer %q, want the JSON alone, without the thinking", a.Text)
+	}
+	if asked["reasoning_budget_tokens"] != 512.0 || asked["max_tokens"] != 812.0 {
+		t.Errorf("asked to think %v and write %v, want 512 and 812, the answer's room after the thinking", asked["reasoning_budget_tokens"], asked["max_tokens"])
+	}
+	if askContext(Question{Messages: []Message{{"user", "a story"}}, MaxTokens: 300, Think: 512}) != warmContext {
+		t.Error("a short question that thinks a little takes more than the context the model is kept with")
+	}
+	// A question that fits the context the model is kept with only
+	// without its thinking is given more room: the thinking is written
+	// into the context too.
+	near := Question{Messages: []Message{{"user", strings.Repeat("word ", 9800)}}, MaxTokens: 1000}
+	if askContext(near) != warmContext {
+		t.Fatalf("the question takes %d without thinking, want %d", askContext(near), warmContext)
+	}
+	near.Think = 2048
+	if askContext(near) != 2*warmContext {
+		t.Errorf("the question that thinks takes %d, want %d", askContext(near), 2*warmContext)
+	}
+}
