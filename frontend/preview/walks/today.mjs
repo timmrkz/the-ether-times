@@ -844,7 +844,7 @@ try {
   // Its trash can shows while the pointer is on the row, as a person's
   // hand brings it.
   await page.locator('[aria-label="Sources"] tbody tr').first().hover();
-  await page.locator('[aria-label="Sources"] .bin.danger').first().click();
+  await page.locator('[aria-label="Sources"] tbody .bin.danger').first().click();
   await until(() => !!document.querySelector('[aria-label="Sources"] td.gone'));
   await all(0);
   // The row stays on the page through Undo: it says Removed until the
@@ -859,7 +859,7 @@ try {
   });
   await page.locator('[aria-label="Sources"] td.gone .back').click();
   await all(1);
-  await until(() => !document.querySelector('[aria-label="Sources"] td.gone') && !!document.querySelector('[aria-label="Sources"] .bin.danger'));
+  await until(() => !document.querySelector('[aria-label="Sources"] td.gone') && !!document.querySelector('[aria-label="Sources"] tbody .bin.danger'));
   await settled();
   expect(!(await page.evaluate(() => (window.__watching.disconnect(), window.__emptied))), "the list went empty for a moment after Undo");
 
