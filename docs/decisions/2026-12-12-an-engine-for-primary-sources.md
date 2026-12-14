@@ -151,6 +151,11 @@ Built in four pull requests, this record in the first:
 3. The model writes the searches and judges pages and sites, shipped
    after a comparison on 20 of the user's stories.
 4. Actors' homes, and runs that rank the searches by what was added.
+   A search asked again and again, the user's own, a built-in one, a
+   maker's home or a search for sites like a source, goes before the
+   others of its kind by the share of its finds the user added, one
+   more than it added of two more than it found, so one that found
+   nothing yet stands at a half, `discover.byYield`.
 
 ## What follows
 

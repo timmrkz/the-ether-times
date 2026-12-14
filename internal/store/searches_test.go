@@ -134,30 +134,6 @@ func TestTheSitesLeftOutAreTheUsersChangesOverTheBuiltInOnes(t *testing.T) {
 	}
 }
 
-// The comparison counts each search's suggestions by what the user did
-// with them: added, still read or removed after it was, removed as a
-// suggestion, or waiting. A source both searches found counts in both,
-// and before the comparison ran there is nothing to count.
-func TestTheComparisonCountsWhatTheUserAddedOfEachSearch(t *testing.T) {
-	d := &Data{Sources: []*Source{
-		{ID: 1, State: Probation, Compared: CompareModel},
-		{ID: 2, State: Removed, Was: Suggested, Compared: CompareModel},
-		{ID: 3, State: Suggested, Compared: CompareBoth},
-		{ID: 4, State: Removed, Was: Probation, Compared: CompareHeadline},
-		{ID: 5, State: Removed, Was: Suggested, Compared: CompareHeadline},
-		{ID: 6, State: Active},
-	}}
-	if c := d.Comparison(); c != nil {
-		t.Errorf("before it ran the comparison stands %+v", c)
-	}
-	d.Compared = time.Date(2026, 12, 13, 22, 0, 0, 0, time.UTC)
-	got := d.Comparison()
-	want := Comparison{Model: Compared{Found: 3, Added: 1, Removed: 1}, Headline: Compared{Found: 3, Added: 1, Removed: 1}}
-	if got == nil || *got != want {
-		t.Errorf("the comparison stands %+v, want %+v", got, want)
-	}
-}
-
 // A maker's search stays, paused or not, as the user's own do, since it
 // waits in briefs and not in days.
 func TestAMakersSearchIsNotForgotten(t *testing.T) {

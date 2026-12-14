@@ -65,6 +65,7 @@
 package discover
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -200,10 +201,8 @@ type Result struct {
 	// home.
 	End *store.FindEnd
 	// searches are the searches it asked Exa, with what each gave, which
-	// it keeps for Searches, see store.Data.Asked, and compared how many
-	// stories it asked both ways, see compareAsk.
+	// it keeps for Searches, see store.Data.Asked.
 	searches []store.Search
-	compared int
 }
 
 // fail notes that asking by the way in by failed with err, once for each
@@ -264,7 +263,7 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 	probed := map[string]time.Time{}
 	m := f.model()
 	judged := m != nil
-	traced, ask := f.plan(briefs, in, now, judged, judged && in.compared.IsZero())
+	traced, ask := f.plan(briefs, in, now, judged)
 	res.Traced, res.Yours, res.Left = traced.Stories, traced.Yours, traced.Left
 	started := f.origins(ctx, &m, ask, have, in.leave, probed, &res, told)
 	found.Sources = append(found.Sources, traced.Sources...)
@@ -341,19 +340,6 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 		for _, s := range res.searches {
 			d.Asked(s, now)
 		}
-		// The comparison counts only from a run that asked it whole: one
-		// stopped, cut by Exa or left by the model is asked again by the
-		// next run, and what it found is suggested as any run's.
-		whole := !stopped && res.Unasked == "" && !slices.Contains(res.Failed, ByModel)
-		if !whole {
-			res.compared = 0
-			for i := range keep {
-				keep[i].Compared = ""
-			}
-		}
-		if res.compared > 0 {
-			d.Compared = now
-		}
 		d.ForgetSearches(now.Add(-Accepted), func(s store.Search) bool { return gone(d.Sources, s.Key) })
 		var all []store.Source
 		for _, s := range d.Sources {
@@ -371,7 +357,7 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 			res.Suggested = append(res.Suggested, src)
 		}
 		d.Found = &store.FindEnd{At: now, Suggested: len(res.Suggested), Spent: res.Spent, Searched: res.Searched, Stopped: stopped, Unasked: res.Unasked, Failed: res.Failed, Took: laps.End(f.Store.Now()),
-			Traced: res.Traced, Yours: res.Yours, Left: res.Left, Unjudged: res.Searched > 0 && !judged, Compared: res.compared,
+			Traced: res.Traced, Yours: res.Yours, Left: res.Left, Unjudged: res.Searched > 0 && !judged,
 			Nothing: !stopped && res.Searched+res.Asked+res.Related+res.Read == 0 && res.Unasked == "" && len(res.Failed) == 0}
 		if len(res.Errors) > 0 {
 			d.Found.Why = res.Errors[0].Error()
@@ -392,8 +378,9 @@ type held struct {
 	sent     []time.Time
 	searches []store.Search
 	leave    []string
-	// compared is when the comparison ran, see compareAsk.
-	compared time.Time
+	// yields is what each search found and the user added of it, by
+	// its key, see byYield.
+	yields map[string]store.SearchYield
 }
 
 // read is what the store holds for a run, see held, with the briefs
@@ -409,7 +396,7 @@ func (f *Finder) read(sent []time.Time) held {
 			in.searches = append(in.searches, *s)
 		}
 		in.leave = d.Excluded.Leave(sources.Retellers)
-		in.compared = d.Compared
+		in.yields = d.SearchYields()
 	})
 	return in
 }
@@ -420,12 +407,12 @@ func (f *Finder) read(sent []time.Time) held {
 // which is free, then by Exa for those whose links do not tell it, and
 // the room left of the run's MaxOrigins to the wider search for sites
 // like those read. A search paused on Searches is left out. It gives the
-// trace with the searches. The run of the comparison, compare, asks only
-// stories, MaxCompared of them, each both ways, see compareAsk. A run
-// with the model, judged, asks the makers' homes too, one before the
-// stories, so a month of many stories still asks one, and the rest
-// after them, see homeAsk.
-func (f *Finder) plan(briefs []store.Brief, in held, now time.Time, judged, compare bool) (Traced, []asking) {
+// trace with the searches. A run with the model, judged, asks the
+// makers' homes too, one before the stories, so a month of many stories
+// still asks one, and the rest after them, see homeAsk. Within each
+// kind but the stories, the searches whose finds the user added go
+// first, see byYield.
+func (f *Finder) plan(briefs []store.Brief, in held, now time.Time, judged bool) (Traced, []asking) {
 	paused := map[string]bool{}
 	for _, s := range in.searches {
 		if s.Paused {
@@ -434,22 +421,42 @@ func (f *Finder) plan(briefs []store.Brief, in held, now time.Time, judged, comp
 	}
 	stories := kept(briefs, now)
 	traced := kinds{f.Kinds}.trace(stories, in.have, in.leave)
-	if compare {
-		return traced, compareAsk(toAsk(stories, in.looked, traced.ids, paused, MaxCompared))
-	}
-	ask := yoursAsk(in.searches, in.looked, in.sent, now, MaxOrigins)
-	ask = append(ask, builtAsk(f.BuiltIn, in.searches, in.looked, in.sent, now, MaxOrigins-len(ask))...)
+	// Of the searches asked again and again, those whose finds the user
+	// added go first, see byYield: each kind takes the room it has from
+	// all of its own that are due.
+	ask := byYield(yoursAsk(in.searches, in.looked, in.sent, now, len(in.searches)), in.yields, MaxOrigins)
+	ask = append(ask, byYield(builtAsk(f.BuiltIn, in.searches, in.looked, in.sent, now, len(f.BuiltIn)), in.yields, MaxOrigins-len(ask))...)
 	var homes []asking
 	if judged {
-		homes = homeAsk(in.searches, in.have, in.looked, in.sent, paused, MaxOrigins-len(ask))
+		homes = byYield(homeAsk(in.searches, in.have, in.looked, in.sent, paused, len(in.searches)), in.yields, MaxOrigins-len(ask))
 	}
 	if len(homes) > 0 && len(ask) < MaxOrigins {
 		ask, homes = append(ask, homes[0]), homes[1:]
 	}
 	ask = append(ask, toAsk(stories, in.looked, traced.ids, paused, MaxOrigins-len(ask))...)
 	ask = append(ask, homes[:min(len(homes), max(MaxOrigins-len(ask), 0))]...)
-	ask = append(ask, f.likeAsk(in.have, titlesOf(briefs), in.looked, in.sent, paused, now, MaxOrigins-len(ask))...)
+	ask = append(ask, byYield(f.likeAsk(in.have, titlesOf(briefs), in.looked, in.sent, paused, now, len(in.have)), in.yields, MaxOrigins-len(ask))...)
 	return traced, ask
+}
+
+// share is the part of what a search found that the user added, as
+// byYield ranks it: one more than it added, of two more than it found,
+// so a search that found nothing yet stands at a half, under one whose
+// finds the user added and over one whose finds they did not, and one
+// find counts for less than ten.
+func share(y store.SearchYield) float64 {
+	return float64(y.Added+1) / float64(y.Found+2)
+}
+
+// byYield is the first room of ask, the searches whose finds the user
+// added first, by share, as the engine's record says runs take them,
+// see docs/decisions/2026-12-12-an-engine-for-primary-sources.md. Those
+// of one share keep the order ask has them in.
+func byYield(ask []asking, yields map[string]store.SearchYield, room int) []asking {
+	slices.SortStableFunc(ask, func(a, b asking) int {
+		return cmp.Compare(share(yields[b.story]), share(yields[a.story]))
+	})
+	return ask[:min(len(ask), max(room, 0))]
 }
 
 // MaxRead is how many sources found one run reads at most, the most
@@ -472,10 +479,6 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 	for _, c := range ranked(found) {
 		key := keyOf(c.Source.Kind, c.Source.Address)
 		if known[key] {
-			// Found by both searches of the comparison, it says so.
-			if i := slices.IndexFunc(todo, func(t Candidate) bool { return keyOf(t.Source.Kind, t.Source.Address) == key }); i >= 0 {
-				todo[i].Source.Compared = bothWays(todo[i].Source.Compared, c.Source.Compared)
-			}
 			continue
 		}
 		known[key] = true
@@ -508,17 +511,13 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 			break
 		}
 		src := c.Source
-		if worth && *m != nil && src.Compared != store.CompareHeadline {
+		if worth && *m != nil {
 			// The model reads what the site published before it is
 			// suggested, and a site that is not first-hand or not about
-			// Ethereum is left out, see FitAsk. The headline's search of
-			// the comparison suggests as before the model, unread.
+			// Ethereum is left out, see FitAsk.
 			worth = f.fits(ctx, m, src, titles, res)
 			if ctx.Err() != nil {
 				break
-			}
-			if !worth && src.Compared == store.CompareBoth {
-				src.Compared, worth = store.CompareHeadline, true
 			}
 		}
 		reached = i + 1
@@ -590,7 +589,7 @@ func (f *Finder) ask(ctx context.Context, site Site) (*store.Source, []store.Sou
 			failed = err
 		}
 		if address != "" {
-			return &store.Source{Kind: kind, Address: address, Why: site.why(), By: site.By, Search: site.search, Compared: site.compared}, asked, nil
+			return &store.Source{Kind: kind, Address: address, Why: site.why(), By: site.By, Search: site.search}, asked, nil
 		}
 	}
 	return nil, asked, failed
@@ -628,9 +627,8 @@ type Site struct {
 	at    time.Time
 	noted []string
 	// search is the key of the search that found it, see
-	// store.Source.Search, and compared which search of the comparison
-	// did, see store.Source.Compared.
-	search, compared string
+	// store.Source.Search.
+	search string
 }
 
 func (s Site) why() string {

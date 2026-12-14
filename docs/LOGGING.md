@@ -44,8 +44,7 @@ shown in Finder:
   app and the brief Today shows, `about.json`
 - the settings, which hold no keys, `settings.json`
 - what Find sources works from and found: the sources, the searches,
-  the sites left out, how its last run ended and how the comparison
-  stands, `sources.json`
+  the sites left out and how its last run ended, `sources.json`
 - every brief, as the store keeps it, `briefs/2026-12-14.json` and on,
   and `about.json` names the one Today shows
 

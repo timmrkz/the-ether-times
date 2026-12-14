@@ -57,7 +57,7 @@ describe("Sources", () => {
     expect(ids(shown(rows, "suggested", ""))).toEqual([4]);
     expect(ids(shown(rows, "all", " FORUM "))).toEqual([2]);
     expect(ids(shown(rows, "failing", "blog"))).toEqual([3]);
-    const page = { spent: 0, budget: 0, on_course: 0, read: 3, healthy: 1, failing: 1, empty: 1, look: 2, suggested: 1, sources: rows, probation: 20, compared: null };
+    const page = { spent: 0, budget: 0, on_course: 0, read: 3, healthy: 1, failing: 1, empty: 1, look: 2, suggested: 1, sources: rows, probation: 20 };
     expect(counts(page)).toEqual({ all: 4, suggested: 1, failing: 2 });
   });
 
@@ -114,7 +114,6 @@ describe("Sources", () => {
       suggested: 0,
       sources: [row({}), row({ health: "bad" }), row({ state: "suggested" })],
       probation: 20,
-      compared: null,
     };
     expect(stats(page)).toEqual([
       { label: "Cost this month", value: "$13.40", sub: "of $50 · about $46 by month's end" },

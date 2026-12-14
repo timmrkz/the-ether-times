@@ -198,6 +198,14 @@ it, whatever the counts say: if the headline's search does better, the
 next step of the engine turns the model's off, and its code goes
 there either way, once the user has judged it.
 
+It ran on 14 December 2026 with only 3 stories left that had never been
+asked, and found one site, by the headline's search, which the user
+added. Three stories say nothing of either search, so the model's
+search stays, and the comparison's code went in the next step of the
+engine, which ranks the searches asked again and again by the share of
+their finds the user added. That share is the comparison's measure,
+kept for every search and every run.
+
 ## What follows
 
 - A run asks the model once for each search's opening, then reads its

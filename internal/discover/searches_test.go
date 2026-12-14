@@ -337,3 +337,60 @@ func TestTheBuiltInSearchesAreAskedAfterTheUsers(t *testing.T) {
 		t.Errorf("the next run asked %q, want the built-in search to wait its briefs", e.asked)
 	}
 }
+
+// The searches asked again and again go by what the user added of
+// their finds: a built-in search whose site they added first, one that
+// found nothing yet next, and one whose site they removed last, in the
+// run and in Next on Searches alike. Those of one share keep their
+// order.
+func TestTheSearchesWhoseFindsTheUserAddedAreAskedFirst(t *testing.T) {
+	t.Parallel()
+	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	f, st, _ := started(t, e, "40")
+	f.BuiltIn = []store.Search{
+		{Key: "built removed", Words: "Its site was removed", From: "Removed", Way: store.SearchBuilt},
+		{Key: "built new", Words: "Never found a site", From: "New", Way: store.SearchBuilt},
+		{Key: "built new too", Words: "Never found one either", From: "New too", Way: store.SearchBuilt},
+		{Key: "built added", Words: "Its site was added", From: "Added", Way: store.SearchBuilt},
+	}
+	err := st.Update(func(d *store.Data) error {
+		d.Sources = append(d.Sources,
+			&store.Source{ID: d.NewID(), Kind: "feed", Address: "https://removed.example/feed", State: store.Removed, Was: store.Suggested, Search: "built removed"},
+			&store.Source{ID: d.NewID(), Kind: "feed", Address: "https://added.example/feed", State: store.Probation, Search: "built added"})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"Its site was added", "Never found a site", "Never found one either", "Its site was removed"}
+	list, err := f.Searches()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var next []string
+	for _, r := range list.Rows {
+		if r.Next && r.Way == store.SearchBuilt {
+			next = append(next, r.Words)
+		}
+	}
+	if !slices.Equal(next, want) {
+		t.Errorf("Next lists %q, want %q", next, want)
+	}
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(e.asked[:len(want)], want) {
+		t.Errorf("the run asked %q, want %q first", e.asked, want)
+	}
+}
+
+// A search whose one find the user added stands over one that found
+// nothing yet, which stands over one whose one find they did not add,
+// and one that found ten and was added one stands under all three.
+func TestAShareWeighsWhatWasAddedAgainstWhatWasFound(t *testing.T) {
+	t.Parallel()
+	one, ten, none, missed := share(store.SearchYield{Found: 1, Added: 1}), share(store.SearchYield{Found: 10, Added: 1}), share(store.SearchYield{}), share(store.SearchYield{Found: 1})
+	if one <= none || none <= missed || ten >= missed {
+		t.Errorf("shares: one of one %.2f, one of ten %.2f, none %.2f, none of one %.2f", one, ten, none, missed)
+	}
+}
