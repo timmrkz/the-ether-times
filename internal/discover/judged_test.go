@@ -24,8 +24,10 @@ type modelStandIn struct {
 	openings  map[string]string
 	verdicts  map[string]stories.Verdict
 	firstHand bool
-	err       error
-	asked     []string
+	// homes are the pages that are their maker's own site, by address.
+	homes map[string]bool
+	err   error
+	asked []string
 }
 
 func (m *modelStandIn) ask(_ context.Context, a stories.Ask) (string, error) {
@@ -51,6 +53,10 @@ func (m *modelStandIn) ask(_ context.Context, a stories.Ask) (string, error) {
 		link := line(a.User, "Address: ")
 		m.asked = append(m.asked, "page "+link)
 		return answer(map[string]string{"verdict": string(m.verdicts[link]), "by": "the Newclient team", "sentence": line(a.User, "Title: ")})
+	case strings.Contains(a.Schema, `"own"`):
+		link := line(a.User, "Address: ")
+		m.asked = append(m.asked, "home "+link)
+		return answer(map[string]any{"sentence": line(a.User, "Title: "), "own": m.homes[link]})
 	default:
 		m.asked = append(m.asked, "site")
 		return answer(map[string]any{"firsthand": m.firstHand, "ethereum": true, "shows": line(a.User, "- ")})
@@ -422,5 +428,80 @@ func TestSearchesShowsTheOpeningExaWasAsked(t *testing.T) {
 	i := slices.IndexFunc(list.Rows, func(r Row) bool { return r.Key == "sy0" })
 	if i < 0 || list.Rows[i].Words != "Today we turn on blob streaming in our node." || list.Rows[i].From != "Blob streaming" {
 		t.Errorf("Searches shows %+v, want the opening asked, made from the headline", list.Rows)
+	}
+}
+
+// homes is judging with two stories searched before whose maker the
+// model named as Gattaca, and one as Lambda, and Exa's answer for
+// Gattaca's own site: a news page about it first, then its blog.
+func homes(t *testing.T, m *modelStandIn) (*Finder, *store.Store, *exaStandIn, string) {
+	t.Helper()
+	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	f, st, blog := judging(t, e, m)
+	err := st.Update(func(d *store.Data) error {
+		for _, s := range []store.Search{{Key: "old1", Way: store.SearchStory, Maker: "Gattaca"}, {Key: "old2", Way: store.SearchStory, Maker: "the Gattaca team"}, {Key: "old3", Way: store.SearchStory, Maker: "Lambda"}} {
+			d.Asked(s, now.Add(-24*time.Hour))
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	news, own := "https://news.example.org/gattaca", blog+"/posts/about"
+	e.answers[homeWords("Gattaca")] = []sources.Origin{
+		{Link: news, Title: "What Gattaca is building", At: now.Add(-4 * 24 * time.Hour)},
+		{Link: own, Title: "We are Gattaca, block builders", At: now.Add(-3 * 24 * time.Hour)},
+	}
+	if m != nil {
+		m.homes = map[string]bool{own: true}
+	}
+	return f, st, e, blog
+}
+
+// A maker the model named for two stories gets a search for its own
+// site, however its name was written, and the page the model reads as
+// its own is suggested, a page about it passed over. A maker of one
+// story is not searched for. The model's maker of each story searched
+// is kept with its search.
+func TestAMakerOfTwoStoriesHasItsOwnSiteSearchedFor(t *testing.T) {
+	t.Parallel()
+	m := &modelStandIn{openings: map[string]string{"Blob streaming": "We stream blobs."}, verdicts: map[string]stories.Verdict{}, firstHand: true}
+	f, st, e, blog := homes(t, m)
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(e.asked, homeWords("Gattaca")) || slices.Contains(e.asked, homeWords("Lambda")) {
+		t.Errorf("Exa was asked %q, want Gattaca's site, not Lambda's", e.asked)
+	}
+	if i, j := slices.Index(m.asked, "home https://news.example.org/gattaca"), slices.Index(m.asked, "home "+blog+"/posts/about"); i < 0 || j < i {
+		t.Errorf("the model was asked %q, want the news page read before the blog", m.asked)
+	}
+	feed := suggested(st)["feed "+strings.ToLower(blog)+"/feed.xml"]
+	if feed.Why != "Home of Gattaca, who made 2 stories you kept" || feed.Search != "home gattaca" {
+		t.Errorf("the blog was suggested as %+v, want Gattaca's home", feed)
+	}
+	var kept *store.Search
+	st.Read(func(d *store.Data) {
+		if s := d.Search("sy0"); s != nil {
+			c := *s
+			kept = &c
+		}
+	})
+	if kept == nil || kept.Maker != "the team" {
+		t.Errorf("the story's search was kept as %+v, want the maker the model named", kept)
+	}
+}
+
+// With no model no maker's site is searched for: only the model tells
+// a maker's own page from a page about it.
+func TestWithNoModelNoMakersSiteIsSearchedFor(t *testing.T) {
+	t.Parallel()
+	f, _, e, _ := homes(t, nil)
+	f.Model = func() stories.Model { return nil }
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(e.asked, homeWords("Gattaca")) {
+		t.Errorf("Exa was asked %q with no model there", e.asked)
 	}
 }
