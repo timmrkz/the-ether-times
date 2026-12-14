@@ -43,7 +43,7 @@
   import { asleep, findKey, keysElsewhere, pressedAlone } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { newsShows } from "../lib/removed";
-  import { actSaid, asked as askedOf, cannotRead, columnsOf, tracks, withKind, placesSaid, counts, dollars, keptSort, lastCollected, lifeAct, agoSaid, foundSaid, nextSort, shown, sortOn, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
+  import { actSaid, asked as askedOf, buttonRoom, cannotRead, columnsOf, tracks, withKind, placesSaid, counts, dollars, keptSort, lastCollected, lifeAct, agoSaid, foundSaid, nextSort, shown, sortOn, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
   import { sourcesShow } from "../lib/sources.svelte";
   import Tabs from "../components/Tabs.svelte";
   import { toasts } from "../lib/toast.svelte";
@@ -125,6 +125,8 @@
     return sorted([...list, ...gone.map((g) => g.row)], shownSort);
   });
   const tabs = $derived(page ? counts(page) : { all: 0, suggested: 0, failing: 0 });
+  // The room of the buttons of every source on the page, see buttonRoom.
+  const room = $derived(buttonRoom(page?.sources ?? [], suggesting));
   const isGone = (id: number) => gone.some((g) => g.row.id === id);
   // A removed row stays in whatever tab and search it was removed from.
   const visible = $derived(rows.filter((r) => isGone(r.id) || shown([r], sourcesShow.tab, typed).length > 0));
@@ -276,6 +278,18 @@
                 >
               {/each}
               <th class="act"><span class="hidden">Remove</span></th>
+            </tr>
+            <!-- The buttons every source on the page offers, none of them
+                 shown, so their column keeps its width whichever rows are
+                 shown, and picking a kind moves no column. -->
+            <tr class="room" aria-hidden="true" inert>
+              <td class="act">
+                <div class="acts">
+                  {#if room.places}<button class="word" tabindex="-1">Places</button>{/if}
+                  {#if room.word}<button class="word" tabindex="-1">{room.word}</button>{:else if room.mark}<button class="quiet bin" tabindex="-1"><Icon name="pause" /></button>{/if}
+                  <button class="quiet danger bin" tabindex="-1"><Icon name="trash" /></button>
+                </div>
+              </td>
             </tr>
           </thead>
           <tbody>
@@ -561,6 +575,17 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* The row that keeps the room of the buttons takes none of its own: no
+     height and nothing to see, in the last column alone. */
+  tr.room td.act {
+    grid-column: -2;
+    height: 0;
+    padding-block: 0;
+    overflow: hidden;
+    visibility: hidden;
+    box-shadow: none;
   }
 
   /* A row that stands for its source, a removed one or a site's map,

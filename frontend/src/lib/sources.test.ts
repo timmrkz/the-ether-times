@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { SourceRow, SourcesPage } from "./api";
-import { actSaid, agoSaid, asked, cannotRead, placesSaid, columnsOf, tracks, withKind, counts, dollars, keptSort, lastCollected, lifeAct, foundSaid, nextSort, shown, sortOn, sorted, standing, startSort, stats } from "./sources";
+import { actSaid, agoSaid, asked, buttonRoom, cannotRead, placesSaid, columnsOf, tracks, withKind, counts, dollars, keptSort, lastCollected, lifeAct, foundSaid, nextSort, shown, sortOn, sorted, standing, startSort, stats } from "./sources";
 
 const row = (r: Partial<SourceRow>): SourceRow => ({
   id: 1,
@@ -59,6 +59,18 @@ describe("Sources", () => {
     expect(ids(shown(rows, "failing", "blog"))).toEqual([3]);
     const page = { spent: 0, budget: 0, on_course: 0, read: 3, healthy: 1, failing: 1, empty: 1, look: 2, suggested: 1, sources: rows, probation: 20, compared: null };
     expect(counts(page)).toEqual({ all: 4, suggested: 1, failing: 2 });
+  });
+
+  // The column of buttons keeps the room of every source on the page,
+  // not of the rows shown, so picking a kind moves no column.
+  test("keeps the room of the widest buttons any source on the page offers", () => {
+    const site = row({ id: 1, kind: "Site", places: { count: 0, seen: 0, failed: [], unread: [] } });
+    const feed = row({ id: 2, kind: "Feed" });
+    const retired = row({ id: 3, kind: "Forum", state: "retired" });
+    const costly = row({ id: 4, costly: true });
+    expect(buttonRoom([feed], false)).toEqual({ places: false, word: "", mark: true });
+    expect(buttonRoom([site, feed, retired], false)).toEqual({ places: true, word: "Bring back", mark: true });
+    expect(buttonRoom([costly, row({ id: 5, state: "suggested" })], true)).toEqual({ places: false, word: "Remove", mark: false });
   });
 
   // A click on a kind shows the sources of that kind alone, kind:forum in

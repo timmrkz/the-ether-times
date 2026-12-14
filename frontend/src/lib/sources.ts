@@ -114,6 +114,25 @@ export function lifeAct(r: SourceRow, suggesting: boolean): { act: LifeAct; labe
   return null;
 }
 
+// The room the column of buttons keeps, whichever rows are shown: Places
+// when any source on the page has a map, the widest button in words any
+// of them offers, or else the mark of Pause, and the trash can. The
+// column is as wide as this, so narrowing the rows to a kind or a search
+// moves no column, as Tim asked on 14 December 2026. The words are
+// listed widest first.
+const widest: string[] = ["Bring back", "Remove", "Add"];
+export function buttonRoom(rows: SourceRow[], suggesting: boolean): { places: boolean; word: string; mark: boolean } {
+  const words = new Set<string>();
+  let mark = false;
+  for (const r of rows) {
+    if (r.costly && suggesting) words.add("Remove");
+    const life = lifeAct(r, suggesting);
+    if (life?.act === "pause" || life?.act === "resume") mark = true;
+    else if (life) words.add(life.label);
+  }
+  return { places: rows.some((r) => r.places), word: widest.find((w) => words.has(w)) ?? "", mark };
+}
+
 // What a row that left its tab by an act says in its place, the way a
 // removed row says Removed, with Undo.
 export function actSaid(act: LifeAct, briefs: number): string {
