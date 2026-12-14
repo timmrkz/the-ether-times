@@ -218,3 +218,44 @@ func TestARunEndsAsItWasKept(t *testing.T) {
 		t.Errorf("it ended %+v, want Exa not asked and GitHub failed, as kept", end.Last)
 	}
 }
+
+// suggesting is a finder that suggests a source found in a brief and
+// one found in a note.
+type suggesting struct{}
+
+func (suggesting) Find(context.Context, func(discover.Progress)) (discover.Result, error) {
+	return discover.Result{Suggested: []istore.Source{
+		{ID: 1, Kind: istore.KindFeed, Address: "https://briefs.example.org/feed.xml", Why: "“Out” started here", By: discover.ByBriefs},
+		{ID: 2, Kind: istore.KindGitHub, Address: "https://github.com/noted/repo", Why: "Your note on “Mine” links here", By: discover.ByNote},
+	}}, nil
+}
+
+// A source found in a note is logged by its kind and how it was found,
+// never where the note linked or the story it is on: a report carries
+// the log, and it never carries a note. One found otherwise says both.
+//
+// On the real disk: lumberjack writes the log and knows only the disk.
+// Not parallel: the app's log is one for the whole process.
+func TestASourceFoundInANoteKeepsTheNoteOutOfTheLog(t *testing.T) {
+	_, read := testLog(t)
+	s, idle := findingWith(t, suggesting{})
+	s.FindSources()
+	over(t, s, idle)
+	var said []map[string]any
+	for _, l := range read() {
+		if l["msg"] == "a source was suggested" {
+			said = append(said, l)
+		}
+	}
+	if len(said) != 2 {
+		t.Fatalf("suggested lines %v, want two", said)
+	}
+	has(t, said[0], map[string]any{"by": discover.ByBriefs, "address": "https://briefs.example.org/feed.xml", "why": "“Out” started here"})
+	has(t, said[1], map[string]any{"by": discover.ByNote, "kind": "github"})
+	if _, ok := said[1]["address"]; ok {
+		t.Errorf("the note's link is logged: %v", said[1])
+	}
+	if _, ok := said[1]["why"]; ok {
+		t.Errorf("the note's story is logged: %v", said[1])
+	}
+}
