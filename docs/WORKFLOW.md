@@ -247,6 +247,17 @@ pushes to `main` come close together, the newest run stops the older
 ones, and a hidden mark in the comment, both commits, keeps a run
 stopped halfway from telling a pull request twice about the same pair.
 
+A pull request that still merges in its text can still break `main`:
+its CI ran against `main` as it was at its last push, and on 14
+December two pull requests that each passed alone broke `main`
+together, one adding an argument the other's new call left out. So after a
+push to `main` the same workflow builds each open pull request merged
+with the new `main`, `go build` and `go vet` on Linux, one job each, and
+`ethertimes-release unbuilt` comments on each one whose merge does not
+build, once for each pair of commits, the way it tells of a conflict.
+Those jobs build a pull request's code, so their token only reads and
+they save no cache. The job that comments builds nothing.
+
 It comments, so it needs a token that writes, and it gets one only from
 `main`'s own copy of the file, the way `publish.yml` does. A push to
 `main` starts it, and a push to any other branch starts it through

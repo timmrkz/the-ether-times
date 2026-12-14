@@ -152,6 +152,11 @@ func buildPlan(gh gitHub, t trees, r trigger) (plan, error) {
 	}
 	commit := r.commit
 	channel, number := "main", ""
+	if r.branch == "main" && !opening {
+		if head, err := gh.mainCommit(); err == nil && movedPast(gh, commit, head) {
+			return no(fmt.Sprintf("main has moved on to %s, which its own push builds.", shortCommit(head)))
+		}
+	}
 	if r.branch != "main" || opening {
 		pr, ok, err := pullOf(gh, r.branch)
 		if err != nil {
@@ -170,6 +175,14 @@ func buildPlan(gh gitHub, t trees, r trigger) (plan, error) {
 		// the older commit to be published.
 		if opening && pr.head != "" && pr.head != commit {
 			return no(fmt.Sprintf("Pull request %s has a newer commit, %s, which its push builds.", number, pr.head))
+		}
+		// A push the branch has moved past stands down, so its build
+		// never enters the build's queue after the newer one's and
+		// cancels it, as on #7, where two pushes nine seconds apart left
+		// the older commit published (issue 9). A head GitHub has not
+		// caught up on yet is older than the commit, so a doubt builds.
+		if !opening && movedPast(gh, commit, pr.head) {
+			return no(fmt.Sprintf("Pull request %s has moved on to %s, which its own push builds.", number, shortCommit(pr.head)))
 		}
 		// main is always built. A pull request's commit that is built
 		// already, or only changes the docs, tests or code the app does
@@ -211,6 +224,16 @@ func buildPlan(gh gitHub, t trees, r trigger) (plan, error) {
 	p.set("version", versionOf(engine, channel, commit))
 	p.set("commit", commit[:min(len(commit), 12)])
 	return p, nil
+}
+
+// movedPast says whether head is a newer commit than commit on the same
+// line, so commit's build is no longer wanted. Every doubt says no.
+func movedPast(gh gitHub, commit, head string) bool {
+	if head == "" || head == commit {
+		return false
+	}
+	status, err := gh.compare(commit, head)
+	return err == nil && status == "ahead"
 }
 
 // publishPlan says what a finished build is, for publish.yml, from

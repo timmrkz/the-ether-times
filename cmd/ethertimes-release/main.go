@@ -44,6 +44,16 @@
 //	    and mark a pull request's commit Ready to update to
 //	ethertimes-release not-published -commit X -run URL [-refusal F]
 //	    mark a commit whose build was not published, and why
+//	ethertimes-release publishing -commit X -run URL
+//	    mark a commit Being published, from plan and from publish, so a
+//	    publish run again is not read as the failure before it, see
+//	    publishing.go
+//	ethertimes-release publish-ended -commit X -run URL
+//	    for the job list: mark a commit whose publish was cancelled, or
+//	    leave it Being published when publish-again tries it once more
+//	ethertimes-release publish-again -run URL
+//	    for publish-again.yml: run a publish that found no machine once
+//	    more
 //	ethertimes-release channels
 //	    write the channel list again from every entry, and take away what
 //	    nobody can reach any more
@@ -74,6 +84,12 @@
 //	ethertimes-release conflicts [-branch B -pushed X]
 //	    for conflicts.yml: comment on each pull request that no longer
 //	    merges into main, in a checkout of main, see conflicts.go
+//	ethertimes-release main-pulls
+//	    for conflicts.yml: the open pull requests into main, for a job
+//	    each that builds it merged with main, see merged.go
+//	ethertimes-release unbuilt -run URL
+//	    for conflicts.yml: comment on each pull request whose merge with
+//	    main did not build in that run, see merged.go
 //	ethertimes-release toolchain [-running | -all]
 //	    for make: what this machine is missing for building, or with
 //	    -running for running, and how to get it, see internal/appbuild
@@ -163,6 +179,10 @@ func main() {
 		err = keepCommand(args, toolReleaseFromEnv(), os.Stdout)
 	case "conflicts":
 		err = conflictsCommand(args, gitHubFromEnv(), os.Stdout)
+	case "publishing", "publish-ended", "publish-again":
+		err = publishingCommand(os.Args[1], args, gitHubFromEnv(), os.Stdout)
+	case "main-pulls", "unbuilt":
+		err = mergedCommand(os.Args[1], args, gitHubFromEnv(), os.Stdout)
 	default:
 		step, ok := appbuild.Steps[os.Args[1]]
 		if !ok {
@@ -177,7 +197,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: ethertimes-release key | build-plan | publish-plan | pack | check | sign | publish | not-published | channels | unstick | failed | behind | walks | fits | self | keep | conflicts | toolchain | carry-libs | bundle, see the head of main.go")
+	fmt.Fprintln(os.Stderr, "usage: ethertimes-release key | build-plan | publish-plan | pack | check | sign | publish | not-published | publishing | publish-ended | publish-again | channels | unstick | failed | behind | walks | fits | self | keep | conflicts | main-pulls | unbuilt | toolchain | carry-libs | bundle, see the head of main.go")
 	os.Exit(2)
 }
 

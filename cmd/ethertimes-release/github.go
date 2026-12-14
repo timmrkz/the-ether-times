@@ -28,8 +28,10 @@ type gitHub interface {
 	// mergeBase is the commit of main a commit branched from.
 	mergeBase(head string) (string, error)
 	// buildRun is the status and the conclusion of the newest run of
-	// builds.yml on a push of the commit, both empty when it has none.
-	buildRun(commit string) (status, conclusion string, err error)
+	// builds.yml on a push of the commit, both empty when it has none,
+	// and when GitHub last changed it, which for a run that ended is
+	// when it ended.
+	buildRun(commit string) (status, conclusion string, changed time.Time, err error)
 	// ready is the state of the commit's Ready to update to, empty when
 	// it has none.
 	ready(commit string) (string, error)
@@ -67,6 +69,12 @@ type gitHub interface {
 	waiting() ([]waitingRun, error)
 	// cancel stops a run of a workflow.
 	cancel(run int64) error
+	// runJobs are the jobs of a run as they stand in its newest attempt,
+	// and the number of that attempt.
+	runJobs(run int64) (jobs []runJob, attempt int, err error)
+	// rerunFailed runs the jobs of a run that failed or were cancelled
+	// again, and the jobs that need them.
+	rerunFailed(run int64) error
 	// failedJobs are the jobs of a run that failed or ran out of time.
 	failedJobs(run int64) ([]job, error)
 	// openIssue is the number of the open issue with exactly this title
@@ -87,6 +95,14 @@ type gitHub interface {
 
 type job struct {
 	name, url string
+}
+
+// runJob is a job of a run as publish-ended and publish-again read it.
+type runJob struct {
+	name, conclusion string
+	// steps is how many of its steps started. A job GitHub found no
+	// machine for has none.
+	steps int
 }
 
 type pull struct {
@@ -255,11 +271,12 @@ func (g *restGitHub) mergeBase(head string) (string, error) {
 	return c.MergeBase.SHA, nil
 }
 
-func (g *restGitHub) buildRun(commit string) (string, string, error) {
+func (g *restGitHub) buildRun(commit string) (string, string, time.Time, error) {
 	var runs struct {
 		Runs []struct {
-			Status     string  `json:"status"`
-			Conclusion *string `json:"conclusion"`
+			Status     string    `json:"status"`
+			Conclusion *string   `json:"conclusion"`
+			Updated    time.Time `json:"updated_at"`
 		} `json:"workflow_runs"`
 	}
 	// GitHub lists the newest run first, and a run run again is still
@@ -267,16 +284,16 @@ func (g *restGitHub) buildRun(commit string) (string, string, error) {
 	// pull request, so the run of either event counts.
 	q := url.Values{"head_sha": {commit}, "per_page": {"1"}}
 	if err := g.get("actions/workflows/builds.yml/runs?"+q.Encode(), &runs); err != nil {
-		return "", "", err
+		return "", "", time.Time{}, err
 	}
 	if len(runs.Runs) == 0 {
-		return "", "", nil
+		return "", "", time.Time{}, nil
 	}
 	r := runs.Runs[0]
 	if r.Conclusion == nil {
-		return r.Status, "", nil
+		return r.Status, "", r.Updated, nil
 	}
-	return r.Status, *r.Conclusion, nil
+	return r.Status, *r.Conclusion, r.Updated, nil
 }
 
 func (g *restGitHub) ready(commit string) (string, error) {
@@ -526,6 +543,43 @@ func (g *restGitHub) waiting() ([]waitingRun, error) {
 
 func (g *restGitHub) cancel(run int64) error {
 	return g.call(http.MethodPost, "actions/runs/"+strconv.FormatInt(run, 10)+"/cancel", nil, "", nil)
+}
+
+func (g *restGitHub) runJobs(run int64) ([]runJob, int, error) {
+	var jobs struct {
+		Jobs []struct {
+			Name       string  `json:"name"`
+			Conclusion *string `json:"conclusion"`
+			Attempt    int     `json:"run_attempt"`
+			Steps      []struct {
+				Status string `json:"status"`
+			} `json:"steps"`
+		} `json:"jobs"`
+	}
+	// latest is the newest attempt of each job, and the attempt the run
+	// is on is the newest of theirs.
+	if err := g.get("actions/runs/"+strconv.FormatInt(run, 10)+"/jobs?filter=latest&per_page=100", &jobs); err != nil {
+		return nil, 0, err
+	}
+	all, attempt := make([]runJob, 0, len(jobs.Jobs)), 0
+	for _, j := range jobs.Jobs {
+		r := runJob{name: j.Name}
+		if j.Conclusion != nil {
+			r.conclusion = *j.Conclusion
+		}
+		for _, s := range j.Steps {
+			if s.Status != "queued" && s.Status != "pending" {
+				r.steps++
+			}
+		}
+		attempt = max(attempt, j.Attempt)
+		all = append(all, r)
+	}
+	return all, attempt, nil
+}
+
+func (g *restGitHub) rerunFailed(run int64) error {
+	return g.call(http.MethodPost, "actions/runs/"+strconv.FormatInt(run, 10)+"/rerun-failed-jobs", nil, "", nil)
 }
 
 func (g *restGitHub) failedJobs(run int64) ([]job, error) {

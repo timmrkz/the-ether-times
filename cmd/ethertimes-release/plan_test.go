@@ -114,6 +114,37 @@ func TestWhatAPushBuilds(t *testing.T) {
 	if p, err := buildPlan(moved, trees, trigger{event: "pull_request", action: "opened", branch: "b", commit: commit}); err != nil || outputs(p)["build"] != "false" || p.notice == "" {
 		t.Errorf("an opening behind a newer push planned %v, %q, %v, want no build and why", outputs(p), p.notice, err)
 	}
+	// A push the branch has moved past stands down, so its build never
+	// cancels the newer push's build (issue 9). A head GitHub has not
+	// caught up on, older than the push, and a compare that cannot be
+	// read, build.
+	for _, c := range []struct {
+		name, branch, head, compare string
+		build                       bool
+	}{
+		{"a push to a pull request's branch that moved on", "b", "newer", "ahead", false},
+		{"a push to main that moved on", "main", "newer", "ahead", false},
+		{"a push whose pull request still shows the commit before", "b", "older", "behind", true},
+		{"a push to main that GitHub has not caught up on", "main", "older", "behind", true},
+		{"a push whose newer head cannot be compared", "b", "newer", "", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			gh := &fakeGitHub{
+				main:     c.head,
+				open:     []pull{{number: 7, title: "T", head: c.head, branch: "b", created: now.Add(-time.Minute)}},
+				files:    atCommit(commit),
+				compares: map[string]string{commit + "..." + c.head: c.compare},
+			}
+			gh.put("channel-pr-7.json", []byte(`{"commit":"builtcommit1"}`), now)
+			p, err := buildPlan(gh, trees, trigger{event: "push", branch: c.branch, commit: commit, pushed: now.Unix()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := outputs(p)["build"] == "true"; got != c.build || (!got && !strings.Contains(p.notice, "moved on to")) {
+				t.Errorf("planned %v, %q, want build %v", outputs(p), p.notice, c.build)
+			}
+		})
+	}
 	// Until the key is made, nothing is built.
 	if err := os.WriteFile(filepath.Join(publicKeyFile), nil, 0o644); err != nil {
 		t.Fatal(err)

@@ -18,25 +18,28 @@ import (
 // dev in memory. A commit missing from a map is one GitHub has nothing
 // on. down makes every call fail, the way they do when GitHub is down.
 type fakeGitHub struct {
-	mu       sync.Mutex
-	main     string
-	shorts   map[string]string    // a shortened commit to its whole name
-	compares map[string]string    // base...head to GitHub's word
-	bases    map[string]string    // a commit to main's commit it branched from
-	runs     map[string][2]string // a commit's newest build: status, conclusion
-	readies  map[string]string    // a commit's Ready to update to
-	open     []pull
-	ended    []endedPull
-	dirty    map[int]bool
-	zips     map[string]int // a run of builds.yml to the builds it left
-	files    map[string]string
-	release  map[string]asset
-	data     map[string][]byte
-	stuck    []waitingRun
-	jobs     map[int64][]job // a run to its jobs that failed
-	issues   map[string]int  // the open issues a workflow opened, by title
-	said     map[int]string  // the comments of an issue or a pull request
-	down     bool
+	mu        sync.Mutex
+	main      string
+	shorts    map[string]string    // a shortened commit to its whole name
+	compares  map[string]string    // base...head to GitHub's word
+	bases     map[string]string    // a commit to main's commit it branched from
+	runs      map[string][2]string // a commit's newest build: status, conclusion
+	runsAt    map[string]time.Time // when a commit's newest build last changed
+	readies   map[string]string    // a commit's Ready to update to
+	open      []pull
+	ended     []endedPull
+	dirty     map[int]bool
+	zips      map[string]int // a run of builds.yml to the builds it left
+	files     map[string]string
+	release   map[string]asset
+	data      map[string][]byte
+	stuck     []waitingRun
+	jobs      map[int64][]job    // a run to its jobs that failed
+	runJobsOf map[int64][]runJob // a run to every job of its newest attempt
+	attempts  map[int64]int      // a run to its newest attempt
+	issues    map[string]int     // the open issues a workflow opened, by title
+	said      map[int]string     // the comments of an issue or a pull request
+	down      bool
 	// What was done, in order, for the tests to read.
 	did []string
 	ids int64
@@ -71,9 +74,9 @@ func (f *fakeGitHub) mergeBase(head string) (string, error) {
 	return "", errNotFound
 }
 
-func (f *fakeGitHub) buildRun(commit string) (string, string, error) {
+func (f *fakeGitHub) buildRun(commit string) (string, string, time.Time, error) {
 	r := f.runs[commit]
-	return r[0], r[1], f.failing()
+	return r[0], r[1], f.runsAt[commit], f.failing()
 }
 
 func (f *fakeGitHub) ready(commit string) (string, error) { return f.readies[commit], f.failing() }
@@ -175,6 +178,17 @@ func (f *fakeGitHub) cancel(run int64) error {
 
 func (f *fakeGitHub) failedJobs(run int64) ([]job, error) { return f.jobs[run], f.failing() }
 
+func (f *fakeGitHub) runJobs(run int64) ([]runJob, int, error) {
+	return f.runJobsOf[run], f.attempts[run], f.failing()
+}
+
+func (f *fakeGitHub) rerunFailed(run int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.did = append(f.did, fmt.Sprintf("rerun %d", run))
+	return f.failing()
+}
+
 func (f *fakeGitHub) openIssue(title string) (int, error) { return f.issues[title], f.failing() }
 
 func (f *fakeGitHub) newIssue(title, body string, labels []string) (int, error) {
@@ -271,32 +285,47 @@ func TestABuildThatEndedIsNotComing(t *testing.T) {
 		run   [2]string
 		ready string
 		ended bool
+		// ago is how long ago the build last changed, none when 0.
+		ago time.Duration
 	}{
-		{"a build that failed", [2]string{"completed", "failure"}, "", true},
-		{"a build cancelled by hand", [2]string{"completed", "cancelled"}, "", true},
-		{"a build that timed out", [2]string{"completed", "timed_out"}, "", true},
-		{"a build whose publishing failed", [2]string{"completed", "success"}, "failure", true},
-		{"a build still running", [2]string{"in_progress", ""}, "", false},
-		{"a build waiting for a runner", [2]string{"queued", ""}, "", false},
-		{"a build that ended well, being published", [2]string{"completed", "success"}, "", false},
-		{"a pull request's build already up", [2]string{"completed", "success"}, "success", false},
-		{"a commit with no build yet", [2]string{}, "", false},
+		{"a build that failed", [2]string{"completed", "failure"}, "", true, 0},
+		{"a build cancelled by hand", [2]string{"completed", "cancelled"}, "", true, 0},
+		{"a build that timed out", [2]string{"completed", "timed_out"}, "", true, 0},
+		{"a build whose publishing failed", [2]string{"completed", "success"}, "failure", true, 0},
+		{"a build still running", [2]string{"in_progress", ""}, "", false, 0},
+		{"a build waiting for a runner", [2]string{"queued", ""}, "", false, 0},
+		{"a build that ended well, being published", [2]string{"completed", "success"}, "", false, 0},
+		{"a pull request's build already up", [2]string{"completed", "success"}, "success", false, 0},
+		{"a commit with no build yet", [2]string{}, "", false, 0},
 		// A build run again keeps its run, whose newest attempt is what
 		// GitHub answers with. Its publishing failed before, and the
 		// commit still says so, but a new build is on its way.
-		{"a build run again after its publishing failed", [2]string{"in_progress", ""}, "failure", false},
-		{"a build run again, waiting for a runner", [2]string{"queued", ""}, "failure", false},
-		{"a build run again that failed in turn", [2]string{"completed", "failure"}, "failure", true},
+		{"a build run again after its publishing failed", [2]string{"in_progress", ""}, "failure", false, 0},
+		{"a build run again, waiting for a runner", [2]string{"queued", ""}, "failure", false, 0},
+		{"a build run again that failed in turn", [2]string{"completed", "failure"}, "failure", true, 0},
+		// A publish in hand marks its commit, so a failure before it is
+		// not read while it runs (issue 42).
+		{"a build being published again after its publishing failed", [2]string{"completed", "success"}, "pending", false, 10 * time.Minute},
+		// GitHub found no Mac for the publish and cancelled it before any
+		// step ran, so nothing marked the commit (14 December, PR 86).
+		{"a build whose publish never ran", [2]string{"completed", "success"}, "", true, 2 * time.Hour},
+		{"a build still marked Being published an hour on", [2]string{"completed", "success"}, "pending", true, 61 * time.Minute},
+		{"a build that ended well a while ago, being published", [2]string{"completed", "success"}, "", false, 59 * time.Minute},
+		{"a pull request's build that was published long ago", [2]string{"completed", "success"}, "success", false, 5 * time.Hour},
+		{"a build running for hours", [2]string{"in_progress", ""}, "", false, 2 * time.Hour},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			gh := &fakeGitHub{runs: map[string][2]string{"c": c.run}, readies: map[string]string{"c": c.ready}}
-			if got, why := ended(gh, "c"); got != c.ended {
+			if c.ago > 0 {
+				gh.runsAt = map[string]time.Time{"c": now.Add(-c.ago)}
+			}
+			if got, why := ended(gh, "c", now); got != c.ended {
 				t.Errorf("said %v, %s, want %v", got, why, c.ended)
 			}
 		})
 	}
-	if got, _ := ended(&fakeGitHub{down: true}, "c"); got {
+	if got, _ := ended(&fakeGitHub{down: true}, "c", now); got {
 		t.Error("with GitHub down, a build was said to have ended")
 	}
 }
@@ -323,7 +352,7 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 			"/repos/o/r/commits/abc":                       `{"sha":"abcdef"}`,
 			"/repos/o/r/compare/m1...m2":                   `{"status":"ahead"}`,
 			"/repos/o/r/commits/c/status":                  `{"statuses":[{"context":"build","state":"success"},{"context":"Ready to update to","state":"failure"}]}`,
-			"/repos/o/r/actions/workflows/builds.yml/runs": `{"workflow_runs":[{"status":"completed","conclusion":"cancelled"}]}`,
+			"/repos/o/r/actions/workflows/builds.yml/runs": `{"workflow_runs":[{"status":"completed","conclusion":"cancelled","updated_at":"2026-11-14T10:05:00Z"}]}`,
 			"/repos/o/r/pulls": `[{"number":7,"title":"T","created_at":"2026-11-14T10:00:00Z","base":{"ref":"main"},"head":{"ref":"b","sha":"h","repo":{"full_name":"o/r"}}},` +
 				`{"number":8,"title":"F","head":{"ref":"b","sha":"f","repo":{"full_name":"fork/r"}}},` +
 				`{"number":9,"title":"G","head":{"ref":"g","sha":"g","repo":null}}]`,
@@ -334,6 +363,10 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 			"/repos/o/r/actions/workflows/publish.yml/runs": `{"workflow_runs":[{"id":44,"created_at":"2026-11-14T10:00:00Z"}]}`,
 			"/repos/o/r/actions/runs/6/jobs": `{"jobs":[{"name":"unit","conclusion":"failure","html_url":"u"},{"name":"outside","conclusion":"timed_out","html_url":"o"},` +
 				`{"name":"image","conclusion":"success","html_url":"i"},{"name":"late","conclusion":null,"html_url":"l"},{"name":"stopped","conclusion":"cancelled","html_url":"s"}]}`,
+			// A publish GitHub found no machine for has no step, and its
+			// list, run again, is on its second attempt.
+			"/repos/o/r/actions/runs/7/jobs": `{"jobs":[{"name":"plan","conclusion":"success","run_attempt":1,"steps":[{"status":"completed"},{"status":"completed"}]},` +
+				`{"name":"publish","conclusion":"cancelled","run_attempt":1,"steps":[]},{"name":"list","conclusion":null,"run_attempt":2,"steps":[{"status":"in_progress"},{"status":"queued"}]}]}`,
 			"/repos/o/r/issues": `[{"number":20,"title":"Nightly on a Mac failed on main","pull_request":{}},{"number":21,"title":"Nightly on a Mac failed"},` +
 				`{"number":22,"title":"Nightly on a Mac failed on main"}]`,
 			"/repos/o/r/issues/7/comments": `[{"body":"first"},{"body":"<!-- conflicts h m2 -->"}]`,
@@ -374,8 +407,8 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 	check("the compare", s, "ahead", err)
 	s, err = gh.ready("c")
 	check("Ready to update to", s, "failure", err)
-	st, con, err := gh.buildRun("c")
-	check("the build", st+" "+con, "completed cancelled", err)
+	st, con, at, err := gh.buildRun("c")
+	check("the build", st+" "+con+" "+at.Format(time.RFC3339), "completed cancelled 2026-11-14T10:05:00Z", err)
 	ps, err := gh.pulls()
 	check("the open pull requests of this repository", ps, []pull{{number: 7, title: "T", head: "h", branch: "b", base: "main", created: time.Date(2026, 11, 14, 10, 0, 0, 0, time.UTC)}}, err)
 	es, err := gh.endedPulls()
@@ -396,6 +429,9 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 	check("the publish runs that wait", len(w), 1, err)
 	js, err := gh.failedJobs(6)
 	check("the jobs of a run that failed or ran out of time", js, []job{{name: "unit", url: "u"}, {name: "outside", url: "o"}}, err)
+	rj, attempt, err := gh.runJobs(7)
+	check("every job of a run, with the steps that started", fmt.Sprint(rj, attempt),
+		fmt.Sprint([]runJob{{name: "plan", conclusion: "success", steps: 2}, {name: "publish", conclusion: "cancelled"}, {name: "list", steps: 1}}, 2), err)
 	// A pull request of the same title is no issue, and nor is one whose
 	// title only starts the same.
 	i, err := gh.openIssue("Nightly on a Mac failed on main")
@@ -416,6 +452,7 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 		gh.upload("channels.json", []byte("new")),
 		gh.rename(as[0], "channels-a.json"),
 		gh.cancel(44),
+		gh.rerunFailed(44),
 		gh.comment(22, "Failed again"),
 		gh.editIssue(22, "Now"),
 		gh.closeIssue(22, "Done"),
@@ -433,6 +470,7 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 		`POST /uploads/1/assets?name=channels.json application/json new`,
 		`PATCH /repos/o/r/releases/assets/3 application/json {"name":"channels-a.json"}`,
 		`POST /repos/o/r/actions/runs/44/cancel`,
+		`POST /repos/o/r/actions/runs/44/rerun-failed-jobs`,
 		`POST /repos/o/r/issues/22/comments application/json {"body":"Failed again"}`,
 		`PATCH /repos/o/r/issues/22 application/json {"body":"Now"}`,
 		`POST /repos/o/r/issues/22/comments application/json {"body":"Done"}`,

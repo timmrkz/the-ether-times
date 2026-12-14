@@ -1,0 +1,51 @@
+# Runs a publish of publish.yml once more when GitHub found no Mac for it.
+# GitHub gives up on a job it cannot find a machine for after about a
+# quarter of an hour and cancels it before any step runs, so the build
+# waited for good: on 14 December the newest commit of PR 86 was built
+# and never published. A run can only be run again once it has ended, so
+# this is a workflow of its own, started when a run of publish.yml ends
+# as failure. ethertimes-release publish-again decides, in Go, see
+# cmd/ethertimes-release/publishing.go: only a publish that started no
+# step, and only on its first attempt, so a run is tried twice at most.
+# The run again is publish.yml's own, from main, with its own checks.
+#
+# GitHub always runs this from main, as it does publish.yml, and it only
+# asks GitHub to run that run again: it reads no branch and runs no
+# branch's code.
+name: Publish again
+
+on:
+  # zizmor: ignore[dangerous-triggers] on purpose, see the head of this file, it runs nothing of a branch
+  workflow_run:
+    workflows: ["Publish builds"]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  again:
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # To read the run's jobs and run it again.
+      actions: write
+      # To check the release tool's signature.
+      attestations: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # main's own build of the tool, signed, from no cache anybody else
+      # wrote, see .github/actions/release-tool.
+      - uses: ./.github/actions/release-tool
+      - name: Run a publish that found no machine once more
+        env:
+          RUN: ${{ github.event.workflow_run.html_url }}
+        run: ethertimes-release publish-again -run "$RUN"

@@ -700,7 +700,16 @@ with its newest build, so one fetch is the whole check:
   changes the docs has no build coming and is never named. A commit
   whose build already ended without one, because it failed, was
   cancelled or was refused by the signer, is named as `failed` instead
-  of `newest`, see `ended` in `cmd/ethertimes-release/channels.go`. The
+  of `newest`, see `ended` in `cmd/ethertimes-release/channels.go`. So is
+one whose build ended well an hour ago and was never published:
+on 14 December GitHub found no Mac for the publish of a pull request's
+newest commit and cancelled it before any step ran, nothing marked the commit,
+and the page said it was being built for good. A publish in hand marks
+its commit Being published, from `plan` and again from `publish`, so a
+publish run again is read as coming, not as the failure of the try
+before it. `list` marks a commit whose publish was cancelled, and
+`publish-again.yml` runs a publish that found no machine once more,
+see `cmd/ethertimes-release/publishing.go`. The
   list is written again whenever a build ends, however it ended, so the
   page stops saying a build is coming as soon as it is known that none
   is, and says **The build of** it **failed** in red, rather than Up to
@@ -1043,7 +1052,9 @@ minutes. Once a channel is picked, another channel is what follows it.
   app's, `publish` uploads the pieces and patches the release lacks, the
   zip, the stored zip packed, its parts, then its entry, then marks the
   commit, `not-published` marks a commit whose publishing failed and
-  says why, `channels` writes the channel list and names a newest commit
+  says why, `publishing` marks a commit Being published, `publish-ended`
+  marks one whose publish was cancelled, `publish-again` runs a publish
+  that found no machine once more, `channels` writes the channel list and names a newest commit
   whose build ended without one as `failed`, not as `newest`, and
   `unstick` cancels a publish stuck before its environment. What they
   ask GitHub is in `github.go`, behind an interface the tests replace. A
@@ -1057,7 +1068,9 @@ minutes. Once a channel is picked, another channel is what follows it.
   holds is the `updates` environment and the history check in
   `publish.yml`. A commit built already, or one that only changes docs
   against the build there is, gets no build, decided by `needsBuild` in
-  `cmd/ethertimes-release`.
+  `cmd/ethertimes-release`. Nor does a push its branch has moved past,
+  so its build never cancels the newer one's, which once left the older
+  of two pushes nine seconds apart published.
 - **The publishing**, `.github/workflows/publish.yml`: runs from main
   whenever a build starts or ends. It works out which channel, commit
   and version a build is from GitHub's record of the run, packs the zip
@@ -1068,6 +1081,10 @@ minutes. Once a channel is picked, another channel is what follows it.
   the builds a new build is patched against, writes the list at the
   start of a push and when its build is done, and marks a pull request's
   commit Ready to update to the moment its entry is up.
+- **Publishing again**, `.github/workflows/publish-again.yml`: when a
+  run of `publish.yml` ends as failure because GitHub found no Mac for
+  its publish, runs it once more. It only asks GitHub to run that run
+  again, and runs no branch's code.
 - **The make targets**, `make install`, `make update-key`: the app into
   `/Applications`, and the key.
 

@@ -24,8 +24,16 @@ import (
 // is the same run, so its newest attempt is what counts: one that runs
 // is coming, whatever the attempt before it ended as, and the commit's
 // mark from a publish that failed counts only once the build is done.
-func ended(gh gitHub, commit string) (bool, string) {
-	status, conclusion, err := gh.buildRun(commit)
+// A publish marks its commit Being published while it is in hand, so a
+// mark of failure from the try before it is not read then.
+//
+// A build that ended well and whose commit was never marked published
+// within unpublished of its end is not coming either. On 14 December
+// GitHub found no Mac for the publish of PR 86's newest commit and
+// cancelled it before any step ran, so nothing marked the commit, and
+// the list said for good that it was being built.
+func ended(gh gitHub, commit string, now time.Time) (bool, string) {
+	status, conclusion, at, err := gh.buildRun(commit)
 	switch {
 	case err != nil:
 		return false, fmt.Sprintf("the builds of %s cannot be read: %v", commit, err)
@@ -42,10 +50,19 @@ func ended(gh gitHub, commit string) (bool, string) {
 		return false, fmt.Sprintf("the statuses of %s cannot be read: %v", commit, err)
 	case state == "failure":
 		return true, commit + " was not published, see its Ready to update to"
+	case state != "success" && !at.IsZero() && now.Sub(at) > unpublished:
+		return true, fmt.Sprintf("the build of %s ended at %s and was never published", commit, at.UTC().Format(time.RFC3339))
 	default:
 		return false, "the build of " + commit + " ended well and is being published"
 	}
 }
+
+// unpublished is how long after its build ended a commit's publish may
+// take before the list stops saying a build is coming. A publish takes a
+// few minutes, GitHub gives up waiting for a Mac after about 15 and
+// publish-again tries once more, and unstick cancels a wait for the
+// environment after 30.
+const unpublished = time.Hour
 
 // makeList is the channel list from every channel's entry. Each entry is
 // read with the same rules as the app reads the list, and checked against
@@ -207,7 +224,7 @@ func writeChannels(gh gitHub, t trees, public ed25519.PublicKey, now time.Time, 
 			// the same rule the build goes by, unless its build already
 			// ended without one.
 			if answer, _ := needsBuild(t, builtFrom(a.name), p.head); answer == needed {
-				if gone, why := ended(gh, p.head); gone {
+				if gone, why := ended(gh, p.head, now); gone {
 					fmt.Fprintf(log, "%s: %s\n", channel, why)
 					failed[channel] = p.head
 				} else {
@@ -225,7 +242,7 @@ func writeChannels(gh gitHub, t trees, public ed25519.PublicKey, now time.Time, 
 	if _, ok := entries["channel-main.json"]; ok {
 		if head, err := gh.mainCommit(); err == nil {
 			if from := builtFrom("channel-main.json"); from == "" || !strings.HasPrefix(head, from) {
-				if gone, why := ended(gh, head); gone {
+				if gone, why := ended(gh, head, now); gone {
 					fmt.Fprintf(log, "main: %s\n", why)
 					failed["main"] = head
 				} else {
