@@ -65,6 +65,13 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 	if brief == "" {
 		return review.Today{}, errors.New("there is no brief yet")
 	}
+	// Where the story is as Draft is pressed: a story in Undecided or
+	// Rejected goes into the brief with its drafts, unless an act moved
+	// it meanwhile, see review.Redrafted.
+	from, err := s.review.GroupOf(brief, id)
+	if err != nil {
+		return review.Today{}, err
+	}
 	theLog.line(zerolog.InfoLevel, "today").Msg("a redraft starts")
 	round, unread, took, err := s.editor().Redraft(context.Background(), brief, id, asked)
 	theLog.line(zerolog.InfoLevel, "today").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Msg("the redraft's asks ended")
@@ -81,7 +88,7 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 		}
 		return review.Today{}, err
 	}
-	return s.acted(s.review.Redrafted(brief, id, round, asked))
+	return s.acted(s.review.Redrafted(brief, id, round, asked, from))
 }
 
 // Retitle keeps the brief's title, the email's subject, as Tim types

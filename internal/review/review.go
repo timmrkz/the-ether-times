@@ -314,13 +314,37 @@ func (r *Review) TakeIn(brief, id string) error {
 		if stories.InBrief(*s) {
 			return before, before, nil
 		}
-		if Group(*s) == GroupLeftOut {
+		if takeIn(b, s) {
 			act = store.ActPullIn
 		}
-		s.State = store.StateBrief
-		stories.Order(b)
 		return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil
 	})
+}
+
+// takeIn puts the story into the brief, not done, the one way A, a drop
+// on Brief's tab and a Draft on a story outside the brief take one in,
+// and says whether it came from Rejected or Left out, a pull in.
+func takeIn(b *store.Brief, s *store.Story) (pulled bool) {
+	pulled = Group(*s) == GroupLeftOut
+	s.State = store.StateBrief
+	stories.Order(b)
+	return pulled
+}
+
+// GroupOf is the group of Today's list the story id of brief is in now,
+// as Draft reads it when it is pressed, see Redrafted.
+func (r *Review) GroupOf(brief, id string) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	b, err := r.Store.Brief(brief)
+	if err != nil {
+		return "", err
+	}
+	s, err := story(&b, id)
+	if err != nil {
+		return "", err
+	}
+	return Group(*s), nil
 }
 
 // Undecide puts the story in Undecided, out of the brief, as a drag onto
