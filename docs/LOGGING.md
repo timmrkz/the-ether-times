@@ -104,8 +104,8 @@ line at `info` with a short id of its own, named by the control it was
 on: a button by its label or its words, a row of a list by its label
 alone. Whatever shows what a story, an item or a note says is marked
 `data-private`, and a control inside it is named by its label alone,
-never by its words, so the log, and every report that
-carries it, holds none of them. Only a press on a control is an act. A
+never by its words, so the log holds none of them. A report
+carries them beside the log, in `brief.json`, see What each part says. Only a press on a control is an act. A
 click on the background, on a line of text or between two cards does
 nothing, so it is not written. Nor is anything nobody did: the sidebar
 opening as the pointer passes over the rail, a list closing, or a
@@ -165,7 +165,13 @@ jq -c 'select(.act == "a41")' app.log
 - **Report a Problem**, `report`: the window opening, brought forward and
   closed, with how it closed, each picture or recording attached or left
   out with the reason, a draft kept from before, and the report made
-  with how many characters and pictures, never what was written.
+  with how many characters and pictures, never what was written. Beside
+  the log, a report holds `brief.json`, the brief Today shows as the
+  store keeps it: its items, stories, notes, every draft with what its
+  Draft was asked, and the simulations, so a fault in judging or
+  drafting can be read, as the user chose on 14 December 2026. It is the
+  only place the text of a note, an item or a draft leaves the app's
+  folder, and only when the user sends the report.
 - **Dictation**, `listen`: with the number of the `recording` and, like a
   job, the act that started it. How long it was, how many words, how
   many passes of the speech model and the slowest, never what was said.

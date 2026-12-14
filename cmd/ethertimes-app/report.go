@@ -22,10 +22,13 @@ import (
 
 // A report of a problem: one zip on the Desktop that a customer sends us,
 // with what they say happened, the app's log and what we need to read it.
-// It never holds a video, its transcript or its captions, and paths under
-// the home folder are written as ~, so the Mac's user name does not
-// travel. Bugs in the sidebar, bugs.go and
-// docs/LOGGING.md.
+// It holds the brief Today shows, whole, brief.json: its stories, their
+// items, Tim's notes and every draft with what each Draft was asked, as
+// he chose on 14 December 2026, since a fault in drafting cannot be read
+// from the log, which never holds them. It never holds a video, its
+// transcript or its captions, and paths under the home folder are
+// written as ~, so the Mac's user name does not travel. Bugs in the
+// sidebar, bugs.go and docs/LOGGING.md.
 
 // What the person may write, a few pages at most.
 const reportWordsMax = 20000
@@ -118,6 +121,15 @@ func (f *EtherTimes) ReportProblem(what, video string) (string, error) {
 		if err := add("settings.json", settings); err != nil {
 			return "", err
 		}
+		brief, err := f.reportBrief()
+		if err != nil {
+			theLog.line(zerolog.WarnLevel, "report").Err(err).Msg("the report goes without the brief, which could not be read")
+		}
+		if brief != nil {
+			if err := add("brief.json", brief); err != nil {
+				return "", err
+			}
+		}
 	}
 	for _, path := range theLog.files() {
 		data, err := readLog(path)
@@ -178,6 +190,22 @@ func (f *EtherTimes) ReportProblem(what, video string) (string, error) {
 	// its work, as Tim asked.
 	f.report.closeWindow("report")
 	return path, nil
+}
+
+// reportBrief is the brief Today shows, as the store keeps it, nil when
+// there is none yet. It is read through the store, which holds the lock
+// a brief is written under, so a report made while drafting runs gets a
+// whole file.
+func (f *EtherTimes) reportBrief() ([]byte, error) {
+	id := f.shown()
+	if id == "" {
+		return nil, nil
+	}
+	b, err := f.store.data.Brief(id)
+	if err != nil {
+		return nil, err
+	}
+	return json.MarshalIndent(b, "", "  ")
 }
 
 // readLog reads one of the log's files, the older ones unpacked.

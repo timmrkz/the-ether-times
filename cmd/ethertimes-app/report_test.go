@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"compress/gzip"
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -10,9 +11,12 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rs/zerolog"
 	"github.com/spf13/afero"
+
+	istore "ethertimes/internal/store"
 )
 
 // oneWay is how every name in a report is written.
@@ -74,6 +78,21 @@ func TestAReportHoldsTheLogAndNothingOfTheVideo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Before there is a brief the report has none, after it holds the
+	// brief Today shows, whole: its items, Tim's note and every draft
+	// with what its Draft was asked, as Tim chose on 14 December 2026.
+	b, err := st.data.NewBrief(st.data.Now(), st.data.Now().Add(-24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.data.UpdateOpen(b.ID, func(b *istore.Brief) error {
+		b.Items = append(b.Items, istore.Item{ID: "x1", Kind: "post", URL: "https://x.com/a/status/1", Text: "Glamsterdam ships ePBS"})
+		b.Stories = append(b.Stories, istore.Story{ID: "s1", Items: []string{"x1"}, Note: "Say what ePBS changes for builders",
+			Drafts: []istore.Draft{{Headline: "ePBS ships", Blurb: "Builders bid in the protocol.", Round: 1, Asked: "Shorter, and name the fork"}}})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	second, err := f.ReportProblem("", video)
 	if err != nil {
 		t.Fatal(err)
@@ -129,7 +148,17 @@ func TestAReportHoldsTheLogAndNothingOfTheVideo(t *testing.T) {
 			t.Errorf("%s names the home folder", name)
 		}
 	}
-	if _, ok := unzipped(t, second)["what-happened.txt"]; ok {
+	later := unzipped(t, second)
+	if _, ok := later["what-happened.txt"]; ok {
 		t.Error("a report with nothing written holds an empty what-happened.txt")
+	}
+	var got istore.Brief
+	if err := json.Unmarshal([]byte(later["brief.json"]), &got); err != nil {
+		t.Fatalf("the report's brief.json cannot be read: %v\n%s", err, later["brief.json"])
+	}
+	if got.ID != b.ID || len(got.Items) != 1 || got.Items[0].Text != "Glamsterdam ships ePBS" || len(got.Stories) != 1 ||
+		got.Stories[0].Note != "Say what ePBS changes for builders" || len(got.Stories[0].Drafts) != 1 ||
+		got.Stories[0].Drafts[0].Asked != "Shorter, and name the fork" {
+		t.Errorf("the report's brief is not the brief Today shows, with its item, note and draft:\n%s", later["brief.json"])
 	}
 }

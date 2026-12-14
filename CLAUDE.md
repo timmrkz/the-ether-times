@@ -36,7 +36,10 @@ What the product has to be:
   first, and nothing is sent twice.
 - **Careful with people.** Posts are public, but their authors are
   people. Item texts are kept 60 days, then only what a brief used.
-  Report a Problem never includes items or notes.
+  The app's log never holds the text of an item, a note or a draft.
+  Report a Problem holds the brief Today shows, whole, so a report can
+  show what Draft was given and wrote, as the user chose on 14 December
+  2026. It is a file on the Mac until the user sends it.
 - **Learning from the user.** Every decision is logged with its note in
   `decisions.jsonl`, so the selection can be measured now and trained
   later, by a tool outside the app.
