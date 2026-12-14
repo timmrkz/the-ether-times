@@ -1019,6 +1019,16 @@ try {
   await until(() => document.querySelector('[aria-label="Sources"] tbody button.kind')?.getAttribute("aria-pressed") === "false");
   expect((await sought.inputValue()) === "", `Escape left the search saying ${await sought.inputValue()}`);
 
+  say("The heads of Sources are a word each, Health says one word that fits its column, and the mark in the table's corner, shown with the pointer on the table, says the numbers count the last 30 days");
+  const sourceHeads = await page.$$eval('[aria-label="Sources"] thead th .words', (words) => words.map((w) => w.textContent.trim()));
+  expect(!sourceHeads.some((h) => /30 days|this month/.test(h)), `the heads say ${sourceHeads.join(", ")}`);
+  const cut = await page.$$eval('[aria-label="Sources"] td.health .words', (words) => words.filter((w) => w.scrollWidth > w.clientWidth).map((w) => w.textContent));
+  expect(cut.length === 0, `Health is cut short in its column: ${cut.join(", ")}`);
+  await page.locator('[aria-label="Sources"] .table').hover({ position: { x: 40, y: 18 } });
+  await page.getByRole("button", { name: "About the numbers" }).click();
+  await page.getByText("count the last 30 days").waitFor();
+  await page.keyboard.press("Escape");
+
   say("Find sources stands in Collect's place on Suggested, says Finding with what is done on its rule in the frame it is pressed in, and says how it ended beside it");
   await page.locator('[aria-label="Sources"] .tabs [data-tab="suggested"]').click();
   const find = page.getByRole("button", { name: "Find sources", exact: true });

@@ -215,6 +215,12 @@ function compare(a: SourceRow, b: SourceRow, key: SortKey): number {
 // A column of a time, a count or a sum is never narrower than its
 // floor, least, while the window has room for it, since a number cut
 // short reads as another number. Words give way first.
+//
+// The heads are a word or two. That Items and In briefs count the last
+// 30 days and Cost this month is said once, by the info mark in the
+// table's corner, numbersSaid, and Health is one word, see
+// store.Source.HealthAt, so the columns of numbers and the source's name
+// keep the room, as Tim asked on 14 December 2026.
 export type Column = { key: SortKey; label: string; share: number; least?: number; n?: boolean };
 export function columnsOf(tab: Tab): Column[] {
   if (tab === "suggested") {
@@ -225,15 +231,18 @@ export function columnsOf(tab: Tab): Column[] {
     ];
   }
   return [
-    { key: "name", label: "Source", share: 24 },
+    { key: "name", label: "Source", share: 30 },
     { key: "kind", label: "Kind", share: 10 },
-    { key: "health", label: "Health", share: 18 },
-    { key: "checked", label: "Last collected", share: 11, least: 72 },
-    { key: "items", label: "Items, 30 days", share: 11, least: 64, n: true },
-    { key: "in_briefs", label: "In briefs, 30 days", share: 14, least: 64, n: true },
-    { key: "cost", label: "Cost this month", share: 12, least: 72, n: true },
+    { key: "health", label: "Health", share: 15 },
+    { key: "checked", label: "Collected", share: 12, least: 72 },
+    { key: "items", label: "Items", share: 10, least: 64, n: true },
+    { key: "in_briefs", label: "In briefs", share: 11, least: 64, n: true },
+    { key: "cost", label: "Cost", share: 12, least: 72, n: true },
   ];
 }
+
+// What the info mark in the corner of the table says about its numbers.
+export const numbersSaid = "Items and In briefs count the last 30 days. Cost is what the source cost this month so far.";
 
 // The table's columns as the stylesheet lays them out: each its share
 // of what is left, and never more than its share whatever it holds, and

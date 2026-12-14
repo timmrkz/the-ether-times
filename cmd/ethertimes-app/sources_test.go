@@ -27,7 +27,7 @@ func TestASourceTypedInSourcesIsAdded(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%q: %v", typed, err)
 		}
-		if r.ID == 0 || r.Health != istore.HealthNew || r.Says != "Not collected yet" || r.Checked != nil {
+		if r.ID == 0 || r.Health != istore.HealthNew || r.Says != "New" || r.Checked != nil {
 			t.Fatalf("%q was added as %+v", typed, r)
 		}
 	}

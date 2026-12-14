@@ -48,8 +48,9 @@ type SourceRow struct {
 	Kind    string `json:"kind"`
 	Address string `json:"address"`
 	State   string `json:"state"`
-	// Health is new, good, warn, bad or wait, Says the words of it, and
-	// Why what the last failure said, empty when there is none.
+	// Health is new, good, warn, bad or wait, Says the word or two of it,
+	// and Why the rest, what the last failure said, empty when there is
+	// nothing more, see store.Source.HealthAt.
 	Health string `json:"health"`
 	Says   string `json:"says"`
 	Why    string `json:"why"`
