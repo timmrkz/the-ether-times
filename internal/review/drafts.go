@@ -8,6 +8,7 @@ import (
 
 	thebrief "ethertimes/internal/brief"
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // Tim's acts on the drafts of a story and on the brief as a whole, see
@@ -80,6 +81,15 @@ func (r *Review) Next(brief, id string) error {
 // he asked on 12 December 2026: the round carries the draft he typed
 // into at its place, see stories.Redraft, and his wording moves onto
 // it, picked if it was, with its switch to the Original.
+//
+// A story drafted from Undecided or Rejected goes into the brief with
+// its drafts, not done, as A takes it in, since a story Tim drafts is one
+// he means to run, as he asked on 14 December 2026. It goes in with the
+// drafts and not when Draft is pressed, so a draft that fails leaves it
+// where it was, and the drafting after an act, which drafts a story
+// taken in with none, does not draft it a second time. The move is part
+// of the redraft's line, its state before and after, so one Z takes
+// both back.
 func (r *Review) Redrafted(brief, id string, round int, asked string) error {
 	// The line says what Tim asked, so the log keeps the instruction with
 	// the redraft, see the spec's Redraft.
@@ -100,6 +110,10 @@ func (r *Review) Redrafted(brief, id string, round int, asked string) error {
 			return mark{}, mark{}, fmt.Errorf("the story has no round %d of drafts", round)
 		}
 		before := mark{Round: ptr(s.Round), Picked: ptr(s.Picked), Mine: ptr(s.Mine)}
+		takenIn := Group(*s) == GroupUndecided || Group(*s) == GroupLeftOut
+		if takenIn {
+			before.State, before.At = ptr(s.State), ptr(place(b, id))
+		}
 		picked := first
 		if kept >= 0 {
 			before.Edit = &editMark{D: s.HandEdit, Of: s.EditOf}
@@ -110,6 +124,11 @@ func (r *Review) Redrafted(brief, id string, round int, asked string) error {
 		}
 		s.Round, s.Picked = round, picked
 		after := mark{Round: ptr(s.Round), Picked: ptr(s.Picked), Mine: ptr(s.Mine)}
+		if takenIn {
+			s.State = store.StateBrief
+			stories.Order(b)
+			after.State, after.At = ptr(s.State), ptr(place(b, id))
+		}
 		if kept >= 0 {
 			after.Edit = &editMark{D: s.HandEdit, Of: s.EditOf}
 		}
