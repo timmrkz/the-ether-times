@@ -30,7 +30,10 @@
 // opening of the page that would have told it first, the pages Exa
 // gives are read earliest first until one is where the story started,
 // and a site is read before it is suggested, see judged.go and
-// docs/decisions/2026-12-13-the-model-in-find-sources.md.
+// docs/decisions/2026-12-13-the-model-in-find-sources.md. Who the model
+// says made each story is kept with its search, and a maker of two
+// stories or more has its own site searched for, see homes.go and
+// docs/decisions/2026-12-14-the-homes-of-those-who-make-the-news.md.
 //
 // A run looks at the stories of the last month's briefs, those a brief
 // ran and those still in the brief or Undecided of one that did not go
@@ -434,6 +437,7 @@ func (f *Finder) plan(briefs []store.Brief, in held, now time.Time, compare bool
 	ask := yoursAsk(in.searches, in.looked, in.sent, now, MaxOrigins)
 	ask = append(ask, builtAsk(f.BuiltIn, in.searches, in.looked, in.sent, now, MaxOrigins-len(ask))...)
 	ask = append(ask, toAsk(stories, in.looked, traced.ids, paused, MaxOrigins-len(ask))...)
+	ask = append(ask, homeAsk(in.searches, in.looked, paused, now, MaxOrigins-len(ask))...)
 	ask = append(ask, f.likeAsk(in.have, titlesOf(briefs), in.looked, in.sent, paused, now, MaxOrigins-len(ask))...)
 	return traced, ask
 }

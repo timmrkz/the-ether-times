@@ -51,7 +51,11 @@ type asking struct {
 
 // search is a as Searches keeps it.
 func (a asking) search() store.Search {
-	return store.Search{Key: a.story, Words: a.words, Way: a.way, From: a.made}
+	s := store.Search{Key: a.story, Words: a.words, Way: a.way, From: a.made}
+	if a.way == store.SearchHome {
+		s.Maker = a.made
+	}
+	return s
 }
 
 // originKey is how Data.Looked names a story asked where it started. A
@@ -186,7 +190,12 @@ func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, ha
 		if told != nil {
 			told(Progress{Step: StepExa, Done: i, Total: len(ask)})
 		}
-		words := f.opening(ctx, m, a, res)
+		// A maker's search is asked only with the model, which alone
+		// tells the maker's own page from a page about it.
+		if a.way == store.SearchHome && *m == nil {
+			continue
+		}
+		words, maker := f.opening(ctx, m, a, res)
 		if ctx.Err() != nil {
 			break
 		}
@@ -202,6 +211,9 @@ func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, ha
 		if words != a.words {
 			kept.Opening = words
 		}
+		if maker != "" {
+			kept.Maker = maker
+		}
 		if err != nil {
 			// A search that failed is asked again by the next run, and
 			// Searches says why it failed.
@@ -214,6 +226,9 @@ func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, ha
 		res.Searched++
 		probed[originKey(a.story)] = f.Store.Now()
 		why := a.why
+		if a.way == store.SearchHome {
+			got = f.home(ctx, m, a.made, got, res)
+		}
 		if *m != nil && a.way == store.SearchStory {
 			// Only a page the model reads as written by whoever made the
 			// news is where the story started, the earliest of them.

@@ -26,6 +26,8 @@ describe("Searches", () => {
     expect(madeSaid(row({ way: "like", from: "ethresear.ch" }))).toBe("Sites like ethresear.ch");
     expect(madeSaid(row({ way: "yours", from: "" }))).toBe("Yours");
     expect(madeSaid(row({ way: "built", from: "Prop AMMs" }))).toBe("Built in: Prop AMMs");
+    // The own site of a maker of several stories, as the model named it.
+    expect(madeSaid(row({ way: "home", from: "Gattaca" }))).toBe("Home of Gattaca");
   });
 
   test("the line says when it was asked and what it gave, never the list it stands in", () => {

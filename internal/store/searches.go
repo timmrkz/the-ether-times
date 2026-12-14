@@ -25,6 +25,10 @@ const (
 	// asked the briefs to follow, see internal/discover's BuiltIn. It is
 	// kept here once asked, paused or removed.
 	SearchBuilt SearchWay = "built"
+	// SearchHome asks for the own site of whoever made two or more of
+	// the stories searched, its Maker, see
+	// docs/decisions/2026-12-14-the-homes-of-those-who-make-the-news.md.
+	SearchHome SearchWay = "home"
 )
 
 // MaxSearchWords is how long a search the user adds may be, in runes,
@@ -52,10 +56,14 @@ type Search struct {
 	// docs/decisions/2026-12-13-the-model-in-find-sources.md. Searches
 	// shows it as what was asked. It goes with the search, a month after
 	// it was last asked.
-	Opening string    `json:"opening,omitempty"`
-	Way     SearchWay `json:"way"`
-	From    string    `json:"from,omitempty"`
-	Added   time.Time `json:"added"`
+	Opening string `json:"opening,omitempty"`
+	// Maker is who the model said made the story a story's search asks
+	// about, a name and no words of the story, or whose site a maker's
+	// search asks for, empty when no model named one.
+	Maker string    `json:"maker,omitempty"`
+	Way   SearchWay `json:"way"`
+	From  string    `json:"from,omitempty"`
+	Added time.Time `json:"added"`
 	// Pages is how many pages Exa gave it the last time it was asked,
 	// and Failed why that asking failed, empty when it did not.
 	Pages  int    `json:"pages,omitempty"`
@@ -98,7 +106,7 @@ func (d *Data) Search(key string) *Search {
 func (d *Data) Asked(s Search, now time.Time) {
 	s = s.kept()
 	if had := d.Search(s.Key); had != nil {
-		had.Words, had.From, had.Opening, had.Pages, had.Failed = s.Words, s.From, s.Opening, s.Pages, s.Failed
+		had.Words, had.From, had.Opening, had.Maker, had.Pages, had.Failed = s.Words, s.From, s.Opening, s.Maker, s.Pages, s.Failed
 		return
 	}
 	s.Added = now

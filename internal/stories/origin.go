@@ -157,8 +157,14 @@ const originSystem = `You read one web page found while looking for where a piec
 // OriginAsk is the question that judges page against the news it was
 // found for, named by its headline.
 func OriginAsk(headline string, page Page) Ask {
+	return Ask{System: originSystem, User: "The news: " + cut(headline, 300) + "\n\n" + pageSaid(page), Schema: originSchema, MaxTokens: 200}
+}
+
+// pageSaid is page as a question gives it to the model: its address,
+// title, date and the first pageMost letters of its text.
+func pageSaid(page Page) string {
 	var user strings.Builder
-	user.WriteString("The news: " + cut(headline, 300) + "\n\nThe page\n")
+	user.WriteString("The page\n")
 	user.WriteString("Address: " + cut(page.Link, 300) + "\n")
 	if t := cut(page.Title, 200); t != "" {
 		user.WriteString("Title: " + t + "\n")
@@ -167,7 +173,7 @@ func OriginAsk(headline string, page Page) Ask {
 		user.WriteString("Published: " + page.At.UTC().Format("2 January 2006") + "\n")
 	}
 	user.WriteString("\n" + cut(page.Text, pageMost))
-	return Ask{System: originSystem, User: user.String(), Schema: originSchema, MaxTokens: 200}
+	return user.String()
 }
 
 // ParseOrigin reads the model's answer to OriginAsk of page. The

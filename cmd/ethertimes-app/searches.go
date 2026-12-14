@@ -33,8 +33,8 @@ type SearchesPage struct {
 type SearchRow struct {
 	Key   string `json:"key"`
 	Words string `json:"words"`
-	// Way is how it came to be, story, like or yours, and From what it
-	// was made from, see store.Search.
+	// Way is how it came to be, story, like, yours, built or home, and
+	// From what it was made from, see store.Search.
 	Way  string `json:"way"`
 	From string `json:"from"`
 	// Next says the next run asks it.
