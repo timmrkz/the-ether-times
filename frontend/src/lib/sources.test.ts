@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { SourceRow, SourcesPage } from "./api";
-import { actSaid, agoSaid, cannotRead, placesSaid, columnsOf, counts, dollars, keptSort, lastCollected, lifeAct, foundSaid, nextSort, shown, sortOn, sorted, standing, startSort, stats } from "./sources";
+import { actSaid, agoSaid, asked, cannotRead, placesSaid, columnsOf, tracks, withKind, counts, dollars, keptSort, lastCollected, lifeAct, foundSaid, nextSort, shown, sortOn, sorted, standing, startSort, stats } from "./sources";
 
 const row = (r: Partial<SourceRow>): SourceRow => ({
   id: 1,
@@ -13,13 +13,11 @@ const row = (r: Partial<SourceRow>): SourceRow => ({
   says: "OK",
   why: "",
   look: false,
-  replies: null,
   checked: null,
   items: 0,
   in_briefs: 0,
   cost: 0,
   page: "",
-  note: "",
   life: "",
   costly: false,
   by: "",
@@ -61,6 +59,34 @@ describe("Sources", () => {
     expect(ids(shown(rows, "failing", "blog"))).toEqual([3]);
     const page = { spent: 0, budget: 0, on_course: 0, read: 3, healthy: 1, failing: 1, empty: 1, look: 2, suggested: 1, sources: rows, probation: 20, compared: null };
     expect(counts(page)).toEqual({ all: 4, suggested: 1, failing: 2 });
+  });
+
+  // A click on a kind shows the sources of that kind alone, kind:forum in
+  // the search as Finder writes it, keeps the words typed, and a second
+  // click on it shows every kind again. Kind matches whole: kind:x is X,
+  // not every kind with an x in it.
+  test("a click on a kind shows that kind alone, and again every kind", () => {
+    const rows = [
+      row({ id: 1, name: "@a" }),
+      row({ id: 2, name: "ethresear.ch", kind: "Forum" }),
+      row({ id: 3, name: "ethereum-magicians.org", kind: "Forum" }),
+      row({ id: 4, name: "EF blog", kind: "Feed" }),
+      row({ id: 5, name: "rwa.xyz", kind: "Data" }),
+    ];
+    const ids = (rs: SourceRow[]) => rs.map((r) => r.id);
+    const forum = withKind("", "Forum");
+    expect(forum).toBe("kind:forum");
+    expect(ids(shown(rows, "all", forum))).toEqual([2, 3]);
+    expect(ids(shown(rows, "all", withKind("magicians", "Forum")))).toEqual([3]);
+    expect(withKind("magicians", "Forum")).toBe("kind:forum magicians");
+    expect(withKind("kind:forum magicians", "Forum")).toBe("magicians");
+    expect(withKind("kind:forum magicians", "Feed")).toBe("kind:feed magicians");
+    expect(ids(shown(rows, "all", "kind:x"))).toEqual([1]);
+    expect(ids(shown(rows, "all", "KIND:Data"))).toEqual([5]);
+    // A kind still being typed narrows nothing yet.
+    expect(ids(shown(rows, "all", "kind:"))).toEqual([1, 2, 3, 4, 5]);
+    expect(asked("blog kind:feed")).toEqual({ kind: "feed", words: "blog" });
+    expect(asked("ethresear.ch")).toEqual({ kind: "", words: "ethresear.ch" });
   });
 
   test("says the three numbers on top as the mockup does", () => {
@@ -172,6 +198,16 @@ describe("Sources", () => {
     expect(keys("all")).toEqual(["name", "kind", "health", "checked", "items", "in_briefs", "cost"]);
     expect(keys("failing")).toEqual(keys("all"));
     expect(columnsOf("suggested").map((c) => c.label)).toEqual(["Source", "Why it is suggested", "Latest post"]);
+  });
+
+  // Every column has its share of the width, out of 100, given once, and
+  // never more whatever it holds, so a long name cannot push the buttons,
+  // which are last and as wide as they need, out of the table.
+  test("gives every column its share and the buttons their room", () => {
+    for (const tab of ["all", "suggested", "failing"] as const) {
+      expect(columnsOf(tab).reduce((sum, c) => sum + c.share, 0)).toBe(100);
+    }
+    expect(tracks(columnsOf("suggested"))).toBe("minmax(0, 30fr) minmax(0, 40fr) minmax(0, 30fr) max-content");
   });
 
   // Under a suggestion's name, its kind and who found it, and under its

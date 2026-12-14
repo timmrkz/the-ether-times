@@ -77,9 +77,6 @@ type Kind struct {
 	// Page is where a person looks at a source of this kind on the web,
 	// which its name in Sources opens, see Kinds.Page.
 	Page func(address string) string
-	// Replies says a source of this kind can let its replies in, see
-	// store.Source.Replies.
-	Replies bool
 	// Follow reads what a link on a site the kind knows leads to, with
 	// the kind's Key, nil for a kind that follows none.
 	Follow sources.Follower

@@ -318,17 +318,3 @@ func TestASuggestedSourceTypedInIsTakenIn(t *testing.T) {
 		}
 	})
 }
-
-// Replies are let in on an X account and on nothing without replies.
-func TestRepliesAreLetInOnlyWhereThereAreSome(t *testing.T) {
-	st, _ := open(t)
-	acct, _, _ := kinds.Add(context.Background(), nil, st, "@a", start)
-	repo, _, _ := kinds.Add(context.Background(), nil, st, "github.com/ethereum/pm", start)
-	before, after, err := kinds.SetReplies(st, acct.ID, true)
-	if err != nil || before.Replies || !after.Replies || !source(st, acct.ID).Replies {
-		t.Fatalf("replies on the account: %v, %v, %v", before.Replies, after.Replies, err)
-	}
-	if _, _, err := kinds.SetReplies(st, repo.ID, true); err == nil {
-		t.Fatal("a repository let its replies in")
-	}
-}

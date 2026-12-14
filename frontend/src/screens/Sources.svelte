@@ -11,9 +11,14 @@
   // time it runs. What cannot be added says why at the field. Why a
   // source failed is behind the info mark in its health, which shows
   // while the pointer is on its row. A row's trash can removes the source,
-  // and the row says so in its place with Put it back. A row's Note opens
-  // the note on the source under it, with Dictate in its corner, see the
-  // spec's Notes everywhere.
+  // and the row says so in its place with Put it back. A click on a
+  // source's kind shows the sources of that kind alone, kind:forum in the
+  // search, the way Finder searches by kind, and a second click shows
+  // every kind again.
+  //
+  // Every column has its share of the width, given once, see columnsOf,
+  // so nothing a source says moves another column or pushes the row's
+  // buttons out of the table.
   //
   // A source lives by its yield, see the spec's Finding new sources: the
   // app suggests sources it found, listed under Suggested with why, and a
@@ -21,8 +26,8 @@
   // for good. On every suggestion the trash can removes the suggestion
   // and the button in words acts on the source: Add, or Remove on one
   // the app suggests removing for its cost, whose trash can keeps it for
-  // the 20 briefs of a probation, as Tim asked. Pause and Resume stop
-  // and start a source, and Bring back reads a retired one again. Add,
+  // the 20 briefs of a probation, as Tim asked. Pause and Resume, the
+  // marks of a player, stop and start a source, and Bring back reads a retired one again. Add,
   // Bring back and Keep move a row out of where it was, so it says so in
   // its place with Undo, as a removed row does.
   import Collect from "../components/Collect.svelte";
@@ -30,7 +35,6 @@
   import Find from "../components/Find.svelte";
   import Icon from "../components/Icon.svelte";
   import Info from "../components/Info.svelte";
-  import Note from "../components/Note.svelte";
   import Removed from "../components/Removed.svelte";
   import SearchField from "../components/SearchField.svelte";
   import { api, errorText, type SourceRow, type SourcesPage } from "../lib/api";
@@ -39,7 +43,7 @@
   import { asleep, findKey, keysElsewhere } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { newsShows } from "../lib/removed";
-  import { actSaid, cannotRead, columnsOf, placesSaid, counts, dollars, keptSort, lastCollected, lifeAct, agoSaid, foundSaid, nextSort, shown, sortOn, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
+  import { actSaid, asked as askedOf, cannotRead, columnsOf, tracks, withKind, placesSaid, counts, dollars, keptSort, lastCollected, lifeAct, agoSaid, foundSaid, nextSort, shown, sortOn, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
   import { sourcesShow } from "../lib/sources.svelte";
   import Tabs from "../components/Tabs.svelte";
   import { toasts } from "../lib/toast.svelte";
@@ -115,9 +119,11 @@
   // A removed row stays in whatever tab and search it was removed from.
   const visible = $derived(rows.filter((r) => isGone(r.id) || shown([r], sourcesShow.tab, typed).length > 0));
 
+  // A search for a kind, kind:forum, only narrows the rows, as words do,
+  // and adds nothing.
   function add() {
     const text = typed.trim();
-    if (!text || adding) return;
+    if (!text || adding || askedOf(text).kind) return;
     adding = true;
     problem = "";
     api
@@ -193,30 +199,11 @@
     api.openNewest(r.id).catch((e) => toasts.say("sources", errorText(e), { report: true }));
   }
 
-  // An X account's replies let in or left out again, shown at once.
-  function toggleReplies(r: SourceRow) {
-    const on = !r.replies;
-    r.replies = on;
-    api.setReplies(r.id, on).catch((e) => {
-      r.replies = !on;
-      problem = errorText(e);
-    });
-  }
-
   // The site whose map is open under its row, one at a time: its places,
   // what its walk could not read, which the row's Places offers on its
   // own while there is any, so Tim sees what the readers miss, and the
   // parts of the site no reader reads.
   let mapped = $state<number | null>(null);
-
-  // The source whose note is open under its row, one at a time. The note
-  // is kept as it is typed and logged once the field is left, through
-  // the source of its own row, and the row keeps the words it was given.
-  let noted = $state<number | null>(null);
-  function keepNote(r: SourceRow, text: string) {
-    r.note = text;
-    return api.sourceNote(r.id, text);
-  }
 
   const names: [Tab, string][] = [
     ["all", "All"],
@@ -268,13 +255,13 @@
         {/each}
       </div>
       <div class="table">
-        <table class:tall={suggesting}>
+        <table class:tall={suggesting} style:--cols={tracks(columns)}>
           <thead>
             <tr>
               {#each columns as c (c.key)}
                 <th class:n={c.n} aria-sort={shownSort.key === c.key ? (shownSort.down ? "descending" : "ascending") : undefined}
                   ><button class="sort" class:on={shownSort.key === c.key} onclick={() => sortBy(c.key)}
-                    >{c.label}<span class="way"><Icon name={shownSort.key === c.key && shownSort.down ? "descending" : "ascending"} size={12} /></span></button
+                    ><span class="words">{c.label}</span><span class="way"><Icon name={shownSort.key === c.key && shownSort.down ? "descending" : "ascending"} size={12} /></span></button
                   ></th
                 >
               {/each}
@@ -326,15 +313,21 @@
                       {:else}<span class="muted">—</span>{/if}
                     </td>
                   {:else}
-                    <td class="muted">{r.kind}</td>
+                    <td class="muted"
+                      ><button class="kind" class:on={askedOf(typed).kind === r.kind.toLowerCase()} aria-pressed={askedOf(typed).kind === r.kind.toLowerCase()} onclick={() => (typed = withKind(typed, r.kind))}
+                        >{r.kind}</button
+                      ></td
+                    >
                     <!-- Where the source is in its life and why it failed,
                          behind an info mark that shows while the pointer
                          is on the row, never on hover of the words, see
                          No hover text in CLAUDE.md. -->
                     <td class="health {stands.tone}"
-                      ><span class="dot {stands.tone || 'ok'}"></span>{stands.words}{#if stands.more}<span class="ask"
-                          ><Info label="About {r.name}" side="left">{stands.more}.</Info></span
-                        >{/if}</td
+                      ><span class="says"
+                        ><span class="dot {stands.tone || 'ok'}"></span><span class="words">{stands.words}</span>{#if stands.more}<span class="ask"
+                            ><Info label="About {r.name}" side="left">{stands.more}.</Info></span
+                          >{/if}</span
+                      ></td
                     >
                     <td class="muted num">{lastCollected(r.checked, now)}</td>
                     <td class="n num">{r.items}</td>
@@ -343,41 +336,34 @@
                   {/if}
                   <td class="act">
                     <div class="acts">
-                    {#if r.replies !== null}
-                      <button
-                        class="replies"
-                        class:on={r.replies}
-                        class:shown={r.replies}
-                        aria-pressed={r.replies}
-                        onclick={() => toggleReplies(r)}>Replies</button
-                      >
-                    {/if}
                     {#if r.places}
                       <button
-                        class="replies"
+                        class="word"
                         class:on={mapped === r.id}
                         class:shown={mapped === r.id || cannotRead(r.places).length > 0}
                         aria-expanded={mapped === r.id}
                         onclick={() => (mapped = mapped === r.id ? null : r.id)}>Places</button
                       >
                     {/if}
-                    <button
-                      class="replies"
-                      class:on={noted === r.id}
-                      class:shown={noted === r.id || r.note !== ""}
-                      aria-expanded={noted === r.id}
-                      onclick={() => (noted = noted === r.id ? null : r.id)}>Note</button
-                    >
-                    {#if life}
+                    {#if life && (life.act === "pause" || life.act === "resume")}
+                      <!-- Pause and Resume are the marks of a player, as
+                           Tim asked on 14 December 2026, with their words
+                           for the keyboard and VoiceOver. -->
                       <button
-                        class="replies"
-                        class:shown={life.act !== "pause"}
+                        class="quiet bin"
+                        class:shown={life.act === "resume"}
+                        aria-label="{life.label} {r.name}"
+                        onclick={() => live(r, life.act)}><Icon name={life.act === "pause" ? "pause" : "play"} /></button
+                      >
+                    {:else if life}
+                      <button
+                        class="word shown"
                         aria-label="{life.label} {r.name}"
                         onclick={() => live(r, life.act)}>{life.label}</button
                       >
                     {/if}
                     {#if asked}
-                      <button class="replies shown" aria-label="Remove {r.name}" onclick={() => remove(r)}
+                      <button class="word shown" aria-label="Remove {r.name}" onclick={() => remove(r)}
                         >Remove</button
                       >
                     {/if}
@@ -393,7 +379,7 @@
                   </td>
                 </tr>
                 {#if mapped === r.id && r.places}
-                  <tr class="noted mapped">
+                  <tr class="under mapped">
                     <td colspan={columns.length + 1}>
                       <p>{placesSaid(r.places)}</p>
                       {#if r.places.failed.length > 0}
@@ -412,19 +398,6 @@
                           {/each}
                         </ul>
                       {/if}
-                    </td>
-                  </tr>
-                {/if}
-                {#if noted === r.id}
-                  <tr class="noted" data-private>
-                    <td colspan={columns.length + 1}>
-                      <Note
-                        value={r.note}
-                        label="Note on {r.name}"
-                        placeholder="Note on this source. Say or type what it is worth to the brief"
-                        save={(text) => keepNote(r, text)}
-                        done={() => api.sourceNoteDone(r.id)}
-                      />
                     </td>
                   </tr>
                 {/if}
@@ -547,9 +520,42 @@
     overflow: hidden;
   }
 
+  /* The table is a grid whose rows share its columns, --cols, each
+     column its share of the width the buttons leave, see tracks. A table
+     laid out by the browser's own rules gives a column what its longest
+     words need, and on a narrow window that pushed the buttons past the
+     table's edge, where they were cut off, as Tim found on 14 December
+     2026. */
   table {
+    display: grid;
+    grid-template-columns: var(--cols);
     width: 100%;
-    border-collapse: collapse;
+  }
+
+  thead,
+  tbody {
+    display: contents;
+  }
+
+  tr {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+
+  /* What does not fit its column ends in an ellipsis there. */
+  th,
+  td {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* A row that stands for its source, a removed one or a site's map,
+     runs across every column. */
+  td[colspan] {
+    grid-column: 1 / -1;
   }
 
   /* A column head is a button that sorts by it, plain as the head was,
@@ -561,8 +567,16 @@
     all: unset;
     position: relative;
     display: inline-block;
+    max-width: 100%;
+    vertical-align: top;
     cursor: default;
     color: inherit;
+  }
+
+  .sort .words {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .sort.on {
@@ -592,16 +606,15 @@
 
   /* Every row is its line and 42 px under it, so a removed source keeps
      exactly the place it had, and what stands in a row is centred on the
-     42 px under the line, a control of 32 px 5 px from each, on whole
-     pixels. The line was once inside the 42 px, which put every trash can
-     half a pixel low. */
+     42 px under the line: a line of text of 20 px 11 px from each, a
+     control of 32 px 5 px from each, on whole pixels. The line was once
+     inside the 42 px, which put every trash can half a pixel low. */
   td {
     height: 43px;
     box-sizing: border-box;
-    padding: var(--line-w) 16px 0;
+    padding: calc(var(--line-w) + 11px) 16px 0;
     line-height: 20px;
     box-shadow: inset 0 var(--line-w) var(--line);
-    white-space: nowrap;
   }
 
   .n {
@@ -610,9 +623,6 @@
 
   .name {
     font-weight: 500;
-    max-width: 320px;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   /* Suggested is two lines a row: a source's name over its kind and who
@@ -639,7 +649,6 @@
 
   .why {
     white-space: normal;
-    min-width: 240px;
   }
 
   .why .lines {
@@ -650,11 +659,23 @@
     overflow: hidden;
   }
 
-  .newest {
-    max-width: 360px;
+  /* The dot, the words and the info mark in a line, where only the words
+     end in an ellipsis, so the mark that says the rest stays in reach
+     in a narrow column. */
+  .health .says {
+    display: flex;
+    align-items: center;
+    height: 20px;
+  }
+
+  .health .words {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .health .dot {
+    flex: none;
     margin-right: 8px;
     width: 7px;
     height: 7px;
@@ -663,9 +684,9 @@
   /* The info mark after the words, which keeps its room whether it shows
      or not, so a row the pointer reaches moves nothing. */
   .health .ask {
+    flex: none;
     display: inline-flex;
     margin-left: 4px;
-    vertical-align: middle;
   }
 
   .health.warn {
@@ -684,19 +705,42 @@
     color: var(--faint);
   }
 
-  /* The row's own controls, Replies on an X account and the trash can,
-     only show on the row the pointer is on, or that has the keyboard, so
-     the list is not a column of marks. Replies let in stays, since it is
-     a state of the account. */
-  .act {
-    width: 1%;
-    /* As far from the right as from the line over it and the foot. */
-    padding: var(--line-w) 5px 0 0;
+  /* A source's kind is a button that shows that kind alone, in the
+     words and the colour of the column, underlined under the hand as a
+     link is, and in the words' own colour while it is the kind shown. */
+  button.kind {
+    all: unset;
+    cursor: pointer;
   }
 
-  /* The controls stand side by side in a box of their own, centred on
-     the row, never on the line of text a button sits on, which put
-     Replies and the trash can at two heights. */
+  button.kind:hover {
+    text-decoration: underline;
+  }
+
+  button.kind.on {
+    color: var(--text);
+  }
+
+  button.kind:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+  }
+
+  /* The row's own controls, Pause and the trash can, only show on the
+     row the pointer is on, or that has the keyboard, so the list is not
+     a column of marks. What waits on Tim, Resume, Add or Bring back,
+     stays. Their column is as wide as the widest row of them, and they
+     stand centred on the row under its line, as far from the right as
+     from the line and the foot, and never cut off, since a focus ring
+     goes past the button. */
+  td.act {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding: var(--line-w) 5px 0;
+    overflow: visible;
+  }
+
   .acts {
     display: flex;
     align-items: center;
@@ -722,9 +766,9 @@
     clip-path: inset(50%);
   }
 
-  /* The note open under its row, the width of the table and no line
-     between them, so the two read as one. Its field is a story's. */
-  .noted td {
+  /* A site's map open under its row, the width of the table and no line
+     between them, so the two read as one. */
+  .under td {
     height: auto;
     padding: 0 16px 12px;
     white-space: normal;

@@ -421,7 +421,7 @@ func (e *Editor) sourceNames() map[int64]Source {
 	names := map[int64]Source{}
 	e.Store.Read(func(d *store.Data) {
 		for _, s := range d.Sources {
-			names[s.ID] = Source{Name: cmp.Or(s.Name, s.Address), Note: s.Note}
+			names[s.ID] = Source{Name: cmp.Or(s.Name, s.Address)}
 		}
 	})
 	return names

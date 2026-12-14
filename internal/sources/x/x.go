@@ -186,13 +186,9 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		// The lookup is kept, so it is never paid for twice.
 		return sources.Result{Cursor: cur.String()}, store.ErrOverBudget
 	}
-	exclude := "replies,retweets"
-	if req.Source.Replies {
-		exclude = "retweets"
-	}
 	q := url.Values{
 		"max_results":  {strconv.FormatInt(most, 10)},
-		"exclude":      {exclude},
+		"exclude":      {"replies,retweets"},
 		"tweet.fields": {"created_at,entities,note_tweet"},
 	}
 	if cur.Since != "" {

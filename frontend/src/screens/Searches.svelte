@@ -246,10 +246,12 @@
                         </td>
                         <td class="act">
                           <div class="acts">
+                            <!-- Pause and Resume, the marks of a player,
+                                 as on Sources. -->
                             <button
-                              class="replies toggle"
+                              class="quiet bin toggle"
                               aria-label="{r.paused ? 'Resume' : 'Pause'} {r.words}"
-                              onclick={() => pause(r)}>{r.paused ? "Resume" : "Pause"}</button
+                              onclick={() => pause(r)}><Icon name={r.paused ? "play" : "pause"} /></button
                             >
                             {#if r.way === "yours" || r.way === "built"}
                               <button

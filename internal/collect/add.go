@@ -68,23 +68,3 @@ func (k Kinds) Add(ctx context.Context, client *http.Client, st *store.Store, te
 	}
 	return src, suggested, nil
 }
-
-// SetReplies lets the replies of source id in, or leaves them out again,
-// from the next collection on, and gives the source before and after. A
-// source of a kind without replies refuses.
-func (k Kinds) SetReplies(st *store.Store, id int64, on bool) (before, after store.Source, err error) {
-	err = st.Update(func(d *store.Data) error {
-		src := d.Source(id)
-		if src == nil || src.State == store.Removed {
-			return fmt.Errorf("there is no source %d", id)
-		}
-		if !k[src.Kind].Replies {
-			return fmt.Errorf("%s has no replies to let in", k.Title(*src))
-		}
-		before = *src
-		src.Replies = on
-		after = *src
-		return nil
-	})
-	return before, after, err
-}

@@ -340,19 +340,15 @@ func pagesOf(it store.Item) []store.Linked {
 	return out
 }
 
-// Source is a source as the judge names it: its name, and the user's
-// note on it, which says what it is worth to the brief.
+// Source is a source as the judge names it.
 type Source struct {
 	Name string
-	Note string
 }
 
 // storyText is a story as the model reads it: its items, oldest first,
-// each with where it came from and what its links lead to, and below
-// them what the user noted on those sources.
+// each with where it came from and what its links lead to.
 func storyText(s store.Story, items map[string]store.Item, names map[int64]Source, r reach) string {
 	var b strings.Builder
-	var noted []int64
 	told := map[string]bool{}
 	for i, id := range s.Items {
 		if i == judgeItems {
@@ -363,11 +359,7 @@ func storyText(s store.Story, items map[string]store.Item, names map[int64]Sourc
 		if !ok {
 			continue
 		}
-		src := names[it.Source]
-		if src.Note != "" && !slices.Contains(noted, it.Source) {
-			noted = append(noted, it.Source)
-		}
-		from := src.Name
+		from := names[it.Source].Name
 		if u, err := url.Parse(it.URL); err == nil && from == "" {
 			from = u.Host
 		}
@@ -396,12 +388,6 @@ func storyText(s store.Story, items map[string]store.Item, names map[int64]Sourc
 			told[l.URL] = true
 		}
 		b.WriteString("\n")
-	}
-	for i, id := range noted {
-		if i == 0 {
-			b.WriteString("\nTim's notes on these sources:\n")
-		}
-		fmt.Fprintf(&b, "- %s: %s\n", cut(names[id].Name, 80), cut(names[id].Note, exampleMost))
 	}
 	return b.String()
 }
