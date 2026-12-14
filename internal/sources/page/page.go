@@ -1,7 +1,8 @@
 // Package page reads what any web page says, with no model: its title,
-// its description and its readable text, for the links Tim gives in a
-// story's note, see the decision record
-// 2026-12-12-the-pages-a-note-links-to.md. It is the last of the
+// its description, its readable text and when it was published, for
+// the links Tim gives in a story's note, see the decision record
+// 2026-12-12-the-pages-a-note-links-to.md, and for the articles of a
+// site with no feed, internal/sources/site. It is the last of the
 // readers a link is given to: a kind that knows a site reads its links
 // from its own API first, see collect.Looker.
 //
@@ -16,7 +17,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
+	"time"
 
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
@@ -49,27 +52,38 @@ var ErrNoText = errors.New("the page has no text the app can read, it may be dra
 // text, a PDF or a picture, is not read. The key is not used: a page
 // is asked for with none.
 func (r Reader) Follow(ctx context.Context, link, _ string) (store.Linked, error) {
+	l, _, err := r.Article(ctx, link)
+	return l, err
+}
+
+// Article reads the page link leads to as Follow does, and gives when
+// it was published too, as the page says it, Published, or the zero
+// time for a page that does not say.
+func (r Reader) Article(ctx context.Context, link string) (store.Linked, time.Time, error) {
 	if !r.Follows(link) {
-		return store.Linked{}, sources.ErrNotFollowed
+		return store.Linked{}, time.Time{}, sources.ErrNotFollowed
 	}
 	ans, err := sources.Fetch(ctx, httpsOnly(r.Client), sources.Call{Address: link})
 	if err != nil {
-		return store.Linked{}, err
+		return store.Linked{}, time.Time{}, err
 	}
 	kind := http.DetectContentType(ans.Body)
-	var l store.Linked
+	var (
+		l  store.Linked
+		at time.Time
+	)
 	switch {
 	case strings.HasPrefix(kind, "text/html"):
-		l = Parse(ans.Body)
+		l, at = Parse(ans.Body), Published(ans.Body)
 	case strings.HasPrefix(kind, "text/plain"):
 		l = store.Linked{Text: sources.Plain(string(ans.Body), MaxText)}
 	default:
-		return store.Linked{}, fmt.Errorf("it is %s, which the app does not read", strings.TrimSpace(strings.Split(kind, ";")[0]))
+		return store.Linked{}, time.Time{}, fmt.Errorf("it is %s, which the app does not read", strings.TrimSpace(strings.Split(kind, ";")[0]))
 	}
 	if l.Title == "" && l.Text == "" {
-		return store.Linked{}, ErrNoText
+		return store.Linked{}, time.Time{}, ErrNoText
 	}
-	return l, nil
+	return l, at, nil
 }
 
 // httpsOnly is c, sending a request on only to https, as every link the
@@ -232,4 +246,89 @@ func joined(desc, text string) string {
 		return desc
 	}
 	return sources.Plain(desc+" "+text, MaxText)
+}
+
+// published are the meta tags a page says when it was published in, by
+// their name or property, in lower case.
+var published = map[string]bool{
+	"article:published_time": true,
+	"og:published_time":      true,
+	"datepublished":          true,
+	"date":                   true,
+}
+
+// datePublished is the date of publishing in a page's structured data,
+// schema.org's datePublished, which a script of type
+// application/ld+json holds.
+var datePublished = regexp.MustCompile(`"datePublished"\s*:\s*"([^"]{1,64})"`)
+
+// Published is when a page says it was published: in its meta tags,
+// article:published_time first, or in its structured data,
+// datePublished. A page that says neither, or says it in a way that is
+// no date, gives the zero time. A date with no time of day is midnight
+// UTC.
+func Published(doc []byte) time.Time {
+	var data strings.Builder
+	inData := false
+	z := xhtml.NewTokenizer(strings.NewReader(string(doc)))
+	for {
+		tt := z.Next()
+		switch tt {
+		case xhtml.ErrorToken:
+			if m := datePublished.FindStringSubmatch(data.String()); m != nil {
+				return date(m[1])
+			}
+			return time.Time{}
+		case xhtml.TextToken:
+			if inData && data.Len() < sources.MaxAnswer/4 {
+				data.Write(z.Text())
+			}
+		case xhtml.EndTagToken:
+			inData = false
+		case xhtml.StartTagToken, xhtml.SelfClosingTagToken:
+			name, hasAttr := z.TagName()
+			if !hasAttr {
+				continue
+			}
+			switch atom.Lookup(name) {
+			case atom.Meta:
+				var key, content string
+				for more := true; more; {
+					var k, v []byte
+					k, v, more = z.TagAttr()
+					switch string(k) {
+					case "name", "property", "itemprop":
+						key = strings.ToLower(string(v))
+					case "content":
+						content = string(v)
+					}
+				}
+				if published[key] {
+					if at := date(content); !at.IsZero() {
+						return at
+					}
+				}
+			case atom.Script:
+				for more := true; more; {
+					var k, v []byte
+					k, v, more = z.TagAttr()
+					if string(k) == "type" && strings.EqualFold(strings.TrimSpace(string(v)), "application/ld+json") {
+						inData = tt == xhtml.StartTagToken
+					}
+				}
+			}
+		}
+	}
+}
+
+// date reads a date as pages write it, with its time and zone or as a
+// day alone, in UTC, or gives the zero time.
+func date(s string) time.Time {
+	s = strings.TrimSpace(s)
+	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05Z0700", "2006-01-02T15:04Z07:00", "2006-01-02T15:04:05", "2006-01-02"} {
+		if at, err := time.Parse(layout, s); err == nil {
+			return at.UTC()
+		}
+	}
+	return time.Time{}
 }

@@ -50,16 +50,17 @@ func TestWhatIsTypedToAddASource(t *testing.T) {
 	}
 }
 
-// A site to add by its link: a feed, a page that names its feed, and a
-// forum, each told apart by asking it.
-func site(t *testing.T) *httptest.Server {
+// A site to add by its link: a feed, a page that names its feed and
+// lists its articles, and a forum, each told apart by asking it.
+func aSite(t *testing.T) *httptest.Server {
 	t.Helper()
 	s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/feed.xml":
 			_, _ = w.Write([]byte(`<?xml version="1.0"?><rss version="2.0"><channel><title>Blog</title></channel></rss>`))
 		case "/blog":
-			_, _ = w.Write([]byte(`<!doctype html><html><head><title>Blog</title><link rel="alternate" type="application/rss+xml" href="/feed.xml"></head><body>Hi</body></html>`))
+			_, _ = w.Write([]byte(`<!doctype html><html><head><title>Blog</title><link rel="alternate" type="application/rss+xml" href="/feed.xml"></head><body><a href="/blog/a">A</a><a href="/blog/b">B</a><a href="/blog/c">C</a></body></html>`))
+
 		case "/latest.json":
 			_, _ = w.Write([]byte(`{"users":[],"topic_list":{"topics":[]}}`))
 		case "/":
@@ -73,7 +74,7 @@ func site(t *testing.T) *httptest.Server {
 }
 
 func TestALinkIsToldApartByAskingIt(t *testing.T) {
-	s := site(t)
+	s := aSite(t)
 	c := sources.Client()
 	c.Transport = s.Client().Transport
 	for path, want := range map[string]store.Source{
@@ -85,6 +86,21 @@ func TestALinkIsToldApartByAskingIt(t *testing.T) {
 		if err != nil || got.Kind != want.Kind || got.Address != want.Address {
 			t.Errorf("%s gave %+v, %v: want %+v", path, got, err, want)
 		}
+	}
+	// A page that lists a site's articles and names no feed is read as
+	// the site's list of them. The blog above lists its articles too,
+	// and its feed is read instead.
+	list := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/insights" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`<!doctype html><html><body><a href="/insights/a">Glamsterdam keeps its date</a><a href="/insights/b">Hoodi forks on 15 December</a><a href="/insights/c">A briefing for institutions</a></body></html>`))
+	}))
+	defer list.Close()
+	c.Transport = list.Client().Transport
+	if got, err := kinds.Probe(context.Background(), c, list.URL+"/insights"); err != nil || got.Kind != store.KindSite || got.Address != list.URL+"/insights" {
+		t.Errorf("a list of articles gave %+v, %v", got, err)
 	}
 	none := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`<!doctype html><html><head></head><body>Nothing</body></html>`))
@@ -105,6 +121,7 @@ func TestTitle(t *testing.T) {
 		{store.Source{Kind: store.KindGitHub, Address: "https://github.com/ethereum/go-ethereum"}, "ethereum/go-ethereum"},
 		{store.Source{Kind: store.KindFeed, Address: "https://blog.ethereum.org/en/feed.xml"}, "blog.ethereum.org/en"},
 		{store.Source{Kind: store.KindForum, Address: "https://ethresear.ch"}, "ethresear.ch"},
+		{store.Source{Kind: store.KindSite, Address: "https://www.ethereuminstitutional.org/insights"}, "ethereuminstitutional.org/insights"},
 		{store.Source{Kind: store.KindFarcaster, Address: "/ethereum"}, "Farcaster /ethereum"},
 		{store.Source{Kind: store.KindX, Address: "@example_client"}, "@example_client"},
 		{store.Source{Kind: store.KindFeed, Address: "https://a.org/f", Name: "EF blog"}, "EF blog"},
@@ -130,6 +147,7 @@ func TestEachSourceHasItsPageOnTheWeb(t *testing.T) {
 		{store.Source{Kind: store.KindFarcaster, Address: "@vitalik.eth"}, "https://farcaster.xyz/vitalik.eth"},
 		{store.Source{Kind: store.KindFeed, Address: "https://blog.ethereum.org/en/feed.xml"}, "https://blog.ethereum.org/en"},
 		{store.Source{Kind: store.KindForum, Address: "https://ethresear.ch"}, "https://ethresear.ch"},
+		{store.Source{Kind: store.KindSite, Address: "https://www.ethereuminstitutional.org/insights"}, "https://www.ethereuminstitutional.org/insights"},
 		{store.Source{Kind: store.KindExa, Address: "search: blob fees"}, ""},
 		{store.Source{Kind: store.KindFeed, Address: "javascript:alert(1)"}, ""},
 	} {
