@@ -374,6 +374,29 @@ func TestABriefIDNeverLeadsOutOfItsFolder(t *testing.T) {
 		if err := s.UpdateBrief(id, func(*Brief) error { return nil }); !errors.Is(err, ErrNoBrief) {
 			t.Errorf("UpdateBrief(%q) gave %v, want ErrNoBrief", id, err)
 		}
+		if _, err := s.BriefBytes(id); !errors.Is(err, ErrNoBrief) {
+			t.Errorf("BriefBytes(%q) gave %v, want ErrNoBrief", id, err)
+		}
+	}
+}
+
+// A report of a problem carries a brief this build cannot read, since
+// that may be the fault being reported.
+func TestABriefThatCannotBeReadIsStillGivenAsItIs(t *testing.T) {
+	s, files, c := open(t)
+	b, err := s.NewBrief(c.now(), c.now().Add(-24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	broken := []byte(`{"version": 999, "stories": [`)
+	if err := afero.WriteFile(files, filepath.Join("/app", BriefsDir, b.ID, BriefFile), broken, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Brief(b.ID); err == nil {
+		t.Fatal("a broken brief was read")
+	}
+	if got, err := s.BriefBytes(b.ID); err != nil || string(got) != string(broken) {
+		t.Errorf("BriefBytes gave %q, err %v, want the file as it is", got, err)
 	}
 }
 

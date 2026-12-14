@@ -1,6 +1,7 @@
 package collect
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -19,6 +20,7 @@ import (
 	"ethertimes/internal/sources/feed"
 	"ethertimes/internal/sources/forum"
 	"ethertimes/internal/sources/github"
+	"ethertimes/internal/sources/site"
 	"ethertimes/internal/sources/x"
 	"ethertimes/internal/store"
 )
@@ -39,6 +41,7 @@ func Readers(client *http.Client) Kinds {
 			Recognise: farcaster.Recognise, Title: farcaster.Title, Page: farcaster.Page},
 		store.KindData: {Name: "Data", Reader: data.Reader{Client: client}, Title: data.Title, Page: data.Page, Quiet: true, Walks: true, Most: 3, PlaceName: data.PlaceName,
 			Starting: data.Starting(), Knows: data.Known},
+		store.KindSite: {Name: "Site", Reader: site.Reader{Client: client}, Probe: site.Probe, ProbeLast: true, Title: site.Title, Page: site.Page},
 		store.KindExa: {Name: "Search", Reader: exa.Reader{Client: client}, Key: keys.Exa, Paid: store.PaidExa, Recognise: exa.Recognise,
 			Origins: exa.Reader{Client: client}.Origins},
 	}
@@ -200,17 +203,31 @@ func looksLikeLink(t string) bool {
 	return strings.Contains(host, ".") && !strings.HasPrefix(host, ".") && !strings.HasSuffix(host, ".") && !strings.Contains(host, ":")
 }
 
+func b2i(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
 // probeTime bounds how long adding a link may ask it.
 const probeTime = 20 * time.Second
 
 // Probe asks a link Recognise could not place which kind it is, through
-// each kind's own Probe: a feed, a page that names its feed, a forum. It
-// gives the source to add, or says the link is none of them.
+// each kind's own Probe: a feed, a page that names its feed, a forum, a
+// page that lists a site's articles. It gives the source to add, or
+// says the link is none of them. A kind that says ProbeLast is asked
+// after the others, so a site's feed is read rather than its list of
+// articles.
 func (k Kinds) Probe(ctx context.Context, client *http.Client, link string) (store.Source, error) {
 	ctx, cancel := context.WithTimeout(ctx, probeTime)
 	defer cancel()
 	var failed error
-	for _, kind := range k.sorted() {
+	order := k.sorted()
+	slices.SortStableFunc(order, func(a, b store.SourceKind) int {
+		return cmp.Compare(b2i(k[a].ProbeLast), b2i(k[b].ProbeLast))
+	})
+	for _, kind := range order {
 		if k[kind].Probe == nil {
 			continue
 		}
@@ -229,5 +246,5 @@ func (k Kinds) Probe(ctx context.Context, client *http.Client, link string) (sto
 	if failed != nil {
 		return store.Source{}, fmt.Errorf("%s could not be read: %w", host, failed)
 	}
-	return store.Source{}, fmt.Errorf("%s has no feed and is no forum the app can read", host)
+	return store.Source{}, fmt.Errorf("%s has no feed, is no forum and lists no articles the app can read. Give the page that lists them, like its blog", host)
 }

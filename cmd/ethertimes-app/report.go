@@ -22,10 +22,15 @@ import (
 
 // A report of a problem: one zip on the Desktop that a customer sends us,
 // with what they say happened, the app's log and what we need to read it.
-// It never holds a video, its transcript or its captions, and paths under
-// the home folder are written as ~, so the Mac's user name does not
-// travel. Bugs in the sidebar, bugs.go and
-// docs/LOGGING.md.
+// It holds every brief, whole, in briefs/, and about.json names the one
+// Today shows: their stories and items, Tim's notes and every draft with
+// what each Draft was asked, as he chose on 14 December 2026, since a
+// fault in drafting cannot be read from the log, which never holds them.
+// Every brief, since his notes were on yesterday's when today's had
+// just been opened. It never holds a video, its
+// transcript or its captions, and paths under the home folder are
+// written as ~, so the Mac's user name does not travel. Bugs in the
+// sidebar, bugs.go and docs/LOGGING.md.
 
 // What the person may write, a few pages at most.
 const reportWordsMax = 20000
@@ -59,6 +64,8 @@ type aboutMachine struct {
 	Chip      string `json:"chip,omitempty"`
 	MemoryGB  int64  `json:"memoryGB,omitempty"`
 	Video     string `json:"video,omitempty"`
+	// Brief is the brief Today showed, of those in briefs/.
+	Brief string `json:"brief,omitempty"`
 }
 
 func machine(video string) aboutMachine {
@@ -109,7 +116,16 @@ func (f *EtherTimes) ReportProblem(what, video string) (string, error) {
 			return "", err
 		}
 	}
-	about, _ := json.MarshalIndent(machine(video), "", "  ")
+	m := machine(video)
+	var briefs []string
+	if f.store != nil {
+		m.Brief = f.shown()
+		var err error
+		if briefs, err = f.store.data.Briefs(); err != nil {
+			theLog.line(zerolog.WarnLevel, "report").Err(err).Msg("the report goes without the briefs, which could not be listed")
+		}
+	}
+	about, _ := json.MarshalIndent(m, "", "  ")
 	if err := add("about.json", about); err != nil {
 		return "", err
 	}
@@ -117,6 +133,16 @@ func (f *EtherTimes) ReportProblem(what, video string) (string, error) {
 		settings, _ := json.MarshalIndent(f.store.Settings(), "", "  ")
 		if err := add("settings.json", settings); err != nil {
 			return "", err
+		}
+		for _, id := range briefs {
+			data, err := f.store.data.BriefBytes(id)
+			if err != nil {
+				theLog.line(zerolog.WarnLevel, "report").Err(err).Str("brief", id).Msg("the report goes without a brief, which could not be read")
+				continue
+			}
+			if err := add("briefs/"+id+".json", data); err != nil {
+				return "", err
+			}
 		}
 	}
 	for _, path := range theLog.files() {

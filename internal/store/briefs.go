@@ -432,6 +432,20 @@ func (s *Store) briefIDs() ([]string, error) {
 	return ids, nil
 }
 
+// BriefBytes is the file of the brief id as it is on the disk, read
+// under the lock a brief is written under, so it is always whole. A
+// report of a problem carries it, and a brief this build cannot read is
+// carried too, since it may be the fault.
+func (s *Store) BriefBytes(id string) ([]byte, error) {
+	path, err := s.briefPath(id)
+	if err != nil {
+		return nil, err
+	}
+	s.briefs.Lock()
+	defer s.briefs.Unlock()
+	return afero.ReadFile(s.files, path)
+}
+
 // Brief reads the brief id.
 func (s *Store) Brief(id string) (Brief, error) {
 	s.briefs.Lock()

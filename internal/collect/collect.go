@@ -68,6 +68,10 @@ type Kind struct {
 	// Probe asks a link whether it is a source of this kind and gives its
 	// address, or "". Nil for a kind Recognise tells.
 	Probe func(ctx context.Context, client *http.Client, link string) (string, error)
+	// ProbeLast says Probe asks a link whether it is of this kind only
+	// once every other kind said it is not: a site's list of articles,
+	// which a blog with a feed has too, and its feed is read instead.
+	ProbeLast bool
 	// Title names a source of this kind in Sources, its address when nil.
 	Title func(address string) string
 	// Page is where a person looks at a source of this kind on the web,

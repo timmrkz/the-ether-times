@@ -7,8 +7,8 @@
 // person to try again: every act on a control, every call to the Go side
 // that fails or is slow, and every act slow to reach the screen. A click
 // on nothing a person can use is no act and is not written, and nor is
-// anything a story, an item or a note says, since a report of a problem
-// carries the log. See docs/LOGGING.md.
+// anything a story, an item or a note says, which a report carries in its
+// briefs and never in the log. See docs/LOGGING.md.
 
 import { api, tellTo } from "./api";
 
@@ -142,8 +142,8 @@ const ownWordRoles = new Set(["button", "tab", "checkbox", "switch"]);
 // space between two cards. Tim found every such click in the log, 9
 // December 2026, and a click that does nothing is not an act.
 //
-// Never by what a story, an item or a note says, since a report of a
-// problem carries the log and never holds those. Whatever shows their
+// Never by what a story, an item or a note says, since the log never
+// holds those, only a report's briefs do. Whatever shows their
 // words is marked data-private, on itself or round it, and a control in
 // it is named by its aria-label alone, which the app writes.
 export function controlOf(target: LogElement | null): string | null {
