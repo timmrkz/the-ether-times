@@ -160,9 +160,13 @@ export type Work = "" | "Judging" | "Simulating" | "Drafting";
 
 const doing: Record<Collecting["stage"], Work> = { "": "", group: "", judge: "Judging", simulate: "Simulating", draft: "Drafting" };
 
+// A story Tim marked done is passed over while it is judged or
+// simulated, so its green tick stays: those only rank it, and his Done
+// stands over any rank.
 export function workOn(r: StoryRow, asked: string[], c: Collecting | null, busy: ReadonlySet<string>): Work {
   if (asked.includes(r.id)) return "Drafting";
-  return c?.running && busy.has(r.id) ? doing[c.stage] : "";
+  if (!c?.running || !busy.has(r.id)) return "";
+  return r.accepted && c.stage !== "draft" ? "" : doing[c.stage];
 }
 
 // The stories the work after a collection names now, see workOn.
@@ -179,7 +183,7 @@ export function tabWork(t: Today | null, asked: string[], c: Collecting | null, 
   const out = {} as Record<Group, { on: boolean; fraction: number }>;
   for (const [g] of TABS) {
     const rows = rowsIn(t, g);
-    const run = !!c?.running && rows.some((r) => busy.has(r.id) && doing[c.stage] !== "");
+    const run = rows.some((r) => workOn(r, [], c, busy) !== "");
     const own = rows.some((r) => asked.includes(r.id));
     out[g] = { on: run || own, fraction: run ? fraction : -1 };
   }

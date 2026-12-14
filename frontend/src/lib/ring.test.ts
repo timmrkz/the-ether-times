@@ -148,7 +148,7 @@ describe("the strokes round the mark of a story", () => {
 });
 
 describe("the phases of the mark of a story", () => {
-  const at = (busy: boolean, still = false, left = false, ended = false) => ({ busy, still, left, ended });
+  const at = (busy: boolean, still = false, left = false, ended = false, seen = true) => ({ busy, still, seen, left, ended });
 
   test("drafting starts the strokes, and its end lets them leave", () => {
     expect(next("rest", at(false))).toBe("rest");
@@ -174,5 +174,16 @@ describe("the phases of the mark of a story", () => {
   test("under Reduce Motion the mark is back at rest as soon as the work ends", () => {
     expect(next("rest", at(true, true))).toBe("waiting");
     expect(next("waiting", at(false, true))).toBe("rest");
+  });
+
+  test("out of sight the work ends at once, and what had begun is done with", () => {
+    const unseen = (busy: boolean) => at(busy, false, false, false, false);
+    expect(next("rest", unseen(true))).toBe("waiting");
+    expect(next("waiting", unseen(true))).toBe("waiting");
+    expect(next("waiting", unseen(false))).toBe("rest");
+    expect(next("leaving", unseen(false))).toBe("rest");
+    expect(next("leaving", unseen(true))).toBe("waiting");
+    expect(next("finishing", unseen(false))).toBe("rest");
+    expect(next("finishing", unseen(true))).toBe("waiting");
   });
 });

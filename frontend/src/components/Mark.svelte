@@ -9,6 +9,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { onFrame } from "../lib/frames";
+  import { inView } from "../lib/inview";
   import { dashes, leave, left, next, ring, turn, type Phase, type Ring } from "../lib/ring";
 
   // How a story stands, first on its row on Today, as Reminders puts its
@@ -47,9 +48,7 @@
   // Moves to the phase that follows, and does what entering it takes: a
   // new set of strokes for waiting, the strokes sent off for leaving.
   function go(left: boolean, ended: boolean) {
-    // Out of sight, the work ends as it does under Reduce Motion, at
-    // once, since no frame would move the strokes off.
-    const to = next(phase, { busy: busyNow, still: still || !seenNow, left, ended });
+    const to = next(phase, { busy: busyNow, still, seen: seenNow, left, ended });
     if (to === phase) return;
     if (to === "waiting") r = ring(seeds++ % 23);
     else if (to === "leaving") leave(r!, performance.now() / 1000);
@@ -57,31 +56,17 @@
     phase = to;
   }
 
-  // Whether the mark is on screen. Today builds every row, and the work
-  // after a collection can name a hundred stories at once, so a mark out
-  // of sight moves no stroke, and one that goes out of sight while its
-  // strokes run off or it bounces is at rest at once. Only the marks in
+  // Whether the mark is on screen, see lib/inview.ts. A mark out of
+  // sight moves no stroke, see next in lib/ring.ts, so only the marks in
   // view cost a frame.
   let seen = $state(true);
   let seenNow = true;
-  function watch(node: HTMLElement) {
-    if (typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver((es) => (seen = es[es.length - 1].isIntersecting));
-    io.observe(node);
-    return () => io.disconnect();
-  }
+  const watch = (node: HTMLElement) => inView(node, (v) => (seen = v));
 
   $effect.pre(() => {
     busyNow = busy;
     seenNow = seen;
-    const out = !seen;
-    untrack(() => {
-      if (out && (phase === "leaving" || phase === "finishing")) {
-        r = null;
-        phase = "rest";
-      }
-      go(false, false);
-    });
+    untrack(() => go(false, false));
   });
 
   const runs = $derived(!still && seen && (phase === "waiting" || phase === "leaving"));
@@ -180,7 +165,7 @@
     transition: opacity 200ms ease;
   }
 
-  /* An edge only shows under Reduce Motion, on a mark that drafts. The
+  /* An edge only shows under Reduce Motion, on a mark that works. The
      strokes, the fill and that edge are one width, and end where the
      disc ends. */
   .ring {

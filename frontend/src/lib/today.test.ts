@@ -136,6 +136,10 @@ describe("Today", () => {
     expect(workOn(brief, [], simulating, busyIn(simulating))).toBe("Simulating");
     const drafting = run("draft", ["b"]);
     expect(workOn(brief, [], drafting, busyIn(drafting))).toBe("Drafting");
+    // A story Tim marked done keeps its tick while it is only ranked.
+    const done = { ...brief, accepted: true };
+    expect(workOn(done, [], simulating, busyIn(simulating))).toBe("");
+    expect(workOn(done, [], run("judge", ["b"]), busyIn(run("judge", ["b"])))).toBe("");
     // Reading the sources and grouping name no story, and Go may say so
     // with null. A run that ended names none, whatever it said last.
     expect(busyIn(run("", null)).size).toBe(0);
