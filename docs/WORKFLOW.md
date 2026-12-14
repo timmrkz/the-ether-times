@@ -173,7 +173,7 @@ names nothing of ours. This is where its words meet this repository.
 | The skill says | Here it is |
 | --- | --- |
 | the user | you |
-| the people using the product | the people who make shorts with the app |
+| the people using the product | the people who make the brief with the app, and those who read it |
 | the product's goals as the project writes them | The project in CLAUDE.md, and the issue the pull request names |
 | the user's own words | your messages in the thread of the session, and your report files in the project files |
 | the place the project names for the review | a file in `/mnt/project-files/reviews/`, named after the pull request, never committed |
