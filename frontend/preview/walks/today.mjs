@@ -219,8 +219,11 @@ try {
   // as long as a read may take on a busy Mac, and then let go.
   const held = async (act) => {
     await page.evaluate(() => window.__hold("Story"));
+    // The Story the act asks for, never one asked before it that still
+    // stands last in the calls.
+    const before = await page.evaluate(() => window.__calls.length);
     await act();
-    await until(() => window.__calls.at(-1)?.name === "Story");
+    await until((n) => window.__calls.slice(n).some((c) => c.name === "Story"), before);
     await until((n) => window.__frames.length >= n, (await page.evaluate(() => window.__frames.length)) + 5);
     await page.evaluate(() => window.__release("Story"));
   };
