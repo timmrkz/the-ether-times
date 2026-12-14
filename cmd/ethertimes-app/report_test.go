@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -73,6 +74,17 @@ func TestAReportHoldsTheLogAndNothingOfTheVideo(t *testing.T) {
 	if err := st.UpdateSettings(func(s *Settings) { s.ASRModel = filepath.Join(home, "speech") }); err != nil {
 		t.Fatal(err)
 	}
+	// A site the comparison's model search found, which Tim added: the
+	// report says how the comparison went, which his report of 14
+	// December 2026 could not.
+	compared := time.Date(2026, 12, 14, 12, 17, 0, 0, time.UTC)
+	if err := st.data.Update(func(d *istore.Data) error {
+		d.Sources = append(d.Sources, &istore.Source{ID: 900, Kind: "feed", Address: "https://blog.example.org/feed", State: istore.Probation, By: "Exa", Compared: istore.CompareModel})
+		d.Compared = compared
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	f := &EtherTimes{store: st, showReport: func(p string) error { shown = append(shown, p); return nil }}
 	first, err := f.ReportProblem("  The picture stopped at 46 s in "+video+".  ", video)
 	if err != nil {
@@ -116,7 +128,7 @@ func TestAReportHoldsTheLogAndNothingOfTheVideo(t *testing.T) {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	want := []string{"about.json", "logs/app-2026-10-09-10-00-00.000.log", "logs/app.log", "logs/recent-frames.log", "settings.json", "what-happened.txt"}
+	want := []string{"about.json", "logs/app-2026-10-09-10-00-00.000.log", "logs/app.log", "logs/recent-frames.log", "settings.json", "sources.json", "what-happened.txt"}
 	sort.Strings(want)
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Errorf("the report holds %v, want %v", names, want)
@@ -145,6 +157,14 @@ func TestAReportHoldsTheLogAndNothingOfTheVideo(t *testing.T) {
 	}
 	if !strings.Contains(files["settings.json"], `"asrModel": "~/speech"`) {
 		t.Errorf("the settings in the report do not write the home folder as ~:\n%s", files["settings.json"])
+	}
+	var found foundInReport
+	if err := json.Unmarshal([]byte(files["sources.json"]), &found); err != nil {
+		t.Fatalf("the report's sources.json cannot be read: %v\n%s", err, files["sources.json"])
+	}
+	if !found.Compared.Equal(compared) || found.Comparison == nil || found.Comparison.Model != (istore.Compared{Found: 1, Added: 1}) ||
+		!slices.ContainsFunc(found.Sources, func(s *istore.Source) bool { return s.Address == "https://blog.example.org/feed" }) {
+		t.Errorf("sources.json does not hold the sources and how the comparison went:\n%s", files["sources.json"])
 	}
 	if !strings.Contains(files["about.json"], `"video": "start.mp4"`) || !strings.Contains(files["about.json"], `"run": "`+theLog.run+`"`) {
 		t.Errorf("about.json does not name the video and the run:\n%s", files["about.json"])

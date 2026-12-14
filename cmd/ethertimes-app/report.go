@@ -18,6 +18,7 @@ import (
 
 	"ethertimes/engine"
 	"ethertimes/engine/fileio"
+	istore "ethertimes/internal/store"
 )
 
 // A report of a problem: one zip on the Desktop that a customer sends us,
@@ -27,7 +28,10 @@ import (
 // what each Draft was asked, as he chose on 14 December 2026, since a
 // fault in drafting cannot be read from the log, which never holds them.
 // Every brief, since his notes were on yesterday's when today's had
-// just been opened. It never holds a video, its
+// just been opened. sources.json holds what Find sources works from and
+// what it found: the sources, the searches, how its last run ended and
+// the comparison, since Tim's report of that day could not say how the
+// comparison went. It never holds a video, its
 // transcript or its captions, and paths under the home folder are
 // written as ~, so the Mac's user name does not travel. Bugs in the
 // sidebar, bugs.go and docs/LOGGING.md.
@@ -134,6 +138,9 @@ func (f *EtherTimes) ReportProblem(what, video string) (string, error) {
 		if err := add("settings.json", settings); err != nil {
 			return "", err
 		}
+		if err := add("sources.json", reportSources(f.store.data)); err != nil {
+			return "", err
+		}
 		for _, id := range briefs {
 			data, err := f.store.data.BriefBytes(id)
 			if err != nil {
@@ -204,6 +211,30 @@ func (f *EtherTimes) ReportProblem(what, video string) (string, error) {
 	// its work, as Tim asked.
 	f.report.closeWindow("report")
 	return path, nil
+}
+
+// foundInReport is what a report says of Find sources.
+type foundInReport struct {
+	Sources    []*istore.Source   `json:"sources"`
+	Searches   []*istore.Search   `json:"searches"`
+	Excluded   istore.Exclusions  `json:"excluded,omitzero"`
+	Found      *istore.FindEnd    `json:"found,omitempty"`
+	Compared   time.Time          `json:"compared,omitzero"`
+	Comparison *istore.Comparison `json:"comparison,omitempty"`
+}
+
+// reportSources is sources.json: the sources and searches as they are,
+// how the last run of Find sources ended, and how the comparison
+// stands, the counts its line on Suggested shows.
+func reportSources(st *istore.Store) []byte {
+	var b []byte
+	st.Read(func(d *istore.Data) {
+		b, _ = json.MarshalIndent(foundInReport{
+			Sources: d.Sources, Searches: d.Searches, Excluded: d.Excluded,
+			Found: d.Found, Compared: d.Compared, Comparison: d.Comparison(),
+		}, "", "  ")
+	})
+	return b
 }
 
 // readLog reads one of the log's files, the older ones unpacked.
