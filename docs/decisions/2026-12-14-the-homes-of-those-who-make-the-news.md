@@ -90,7 +90,7 @@ source.
 ## What converges
 
 The maker comes from the question the run asks already (1). A maker of
-two stories or more gets one Exa search a month, asked like the user's
+two stories or more gets one Exa search every 20 briefs, asked like the user's
 own searches and kept like them, so the Searches page shows it with
 what it found (not 3). The page is the maker's own only when the model
 reads it so, with a sentence it quotes, like a story's origin (not 4).
@@ -109,13 +109,27 @@ a forum and a GitHub are found the same way (5 in part).
   "home", is a maker's search.
 - `discover.homeAsk` counts the makers of the month's story searches by
   their name, lower case, without "the" and "team", and asks each maker
-  of two stories or more, `MinStories`, whose search was not asked in
-  the last month, as a story's: `Data.Looked` lets go of it after
-  `Accepted`, and the search goes from Searches with it. It asks after
-  the stories and before the
-  wider search, in the room of `MaxOrigins`, with the words "The
-  official site of", the maker, "with its blog, announcements, research
-  and releases", for the pages of the last `Pushed`.
+  of two stories or more, `MinStories`, whose search is due as one of
+  the user's own is: never asked, or asked before the last
+  `store.ProbationBriefs` briefs went out, since every wait in the app
+  counts in briefs. A maker's search stays on Searches like the user's
+  own, and is not asked once it found a source, suggested, added or
+  removed, since the maker's home is known then. A paused one waits.
+- One maker's search goes before the stories, so a month of many
+  stories still asks one, and the rest after them and before the wider
+  search, in the room of `MaxOrigins`.
+- It asks in the page's own voice, as an opening does: "We are", the
+  maker, "This is our own site, with our blog, announcements, research
+  and releases." It asks for pages of any time, dated or not, since a
+  home page, a documentation site or an organisation on GitHub has no
+  date, and Exa gives them closest first. The model reads them in that
+  order, passing over a site the app reads already, until one is the
+  maker's own.
+- The opening question leaves the maker empty when the posts do not
+  name one, so "Ethereum" or "the community" never counts as a maker.
+- The decision log never holds a maker or an opening: an act on a
+  search is logged with its key, its way, whether it is paused or
+  removed, and the words only of one of the user's own.
 - Without the model it asks no maker's search: a maker is only named
   by the model, and only the model tells the maker's page from another.
 - The why of a home is "Home of", the maker, "who made", the count,
@@ -126,8 +140,9 @@ a forum and a GitHub are found the same way (5 in part).
 
 ## What follows
 
-- At most one Exa search a maker a month, in the room the stories
-  leave, so a run costs no more than its 12 searches.
+- At most one Exa search a maker every 20 briefs, inside the run's 12
+  searches, so a run costs no more than before. The model reads up to
+  10 pages a maker's search, while Today's drafts wait their turn.
 - A maker's name differs between stories, "Sigma Prime" and "the
   Lighthouse team". Those count apart, and a maker is asked late or not
   at all. A name made one by hand is not worth a control on screen

@@ -227,7 +227,7 @@ func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, ha
 		probed[originKey(a.story)] = f.Store.Now()
 		why := a.why
 		if a.way == store.SearchHome {
-			got = f.home(ctx, m, a.made, got, res)
+			got = f.home(ctx, m, a.made, got, func(link string) bool { return followed[siteOf(link)] }, res)
 		}
 		if *m != nil && a.way == store.SearchStory {
 			// Only a page the model reads as written by whoever made the

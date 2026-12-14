@@ -49,7 +49,8 @@ var openingSchema = `{"type":"object","additionalProperties":false,"required":["
 // page's own voice, since Exa matches pages by meaning and a summary
 // finds summaries.
 const openingSystem = `You read what Ethereum news sources posted about one piece of news. ` +
-	`Say who made the news: the team, project, company or person whose work, release, finding or decision it is, never who reported it. ` +
+	`Say who made the news: the team, project, company or person whose work, release, finding or decision it is, by its name, never who reported it. ` +
+	`When the posts do not name who made it, leave the maker empty rather than guess, and never answer with "Ethereum" or "the community". ` +
 	`Say what kind of page would have told it first. ` +
 	`Then write the first two sentences of that page as its maker would open it, in their own voice, with the names, versions and numbers the posts give, ` +
 	`such as "Today we are releasing Lodestar v1.30, which adds ..." for release notes. Never write as a reporter, never say "announced" or "reportedly". ` +

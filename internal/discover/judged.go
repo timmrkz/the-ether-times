@@ -33,13 +33,17 @@ func (f *Finder) opening(ctx context.Context, m *stories.Model, a asking, res *R
 }
 
 // home is the pages of got the model reads as maker's own site, the
-// first of them, in Exa's order, since a maker's search takes one page.
-// With the model gone halfway, none: only the model tells a maker's own
-// page from a page about it.
-func (f *Finder) home(ctx context.Context, m *stories.Model, maker string, got []sources.Origin, res *Result) []sources.Origin {
+// first of them, in Exa's order, the closest first, since a maker's
+// search takes one page. A page of a site the app reads already, skip,
+// is passed over unread. With the model gone halfway, none: only the
+// model tells a maker's own page from a page about it.
+func (f *Finder) home(ctx context.Context, m *stories.Model, maker string, got []sources.Origin, skip func(link string) bool, res *Result) []sources.Origin {
 	for _, o := range got {
 		if *m == nil {
 			return nil
+		}
+		if skip(o.Link) {
+			continue
 		}
 		h, err := stories.JudgeHome(ctx, *m, maker, stories.Page{Link: o.Link, Title: o.Title, At: o.At, Text: o.Text})
 		if ctx.Err() != nil {

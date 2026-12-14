@@ -264,7 +264,7 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 	probed := map[string]time.Time{}
 	m := f.model()
 	judged := m != nil
-	traced, ask := f.plan(briefs, in, now, judged && in.compared.IsZero())
+	traced, ask := f.plan(briefs, in, now, judged, judged && in.compared.IsZero())
 	res.Traced, res.Yours, res.Left = traced.Stories, traced.Yours, traced.Left
 	started := f.origins(ctx, &m, ask, have, in.leave, probed, &res, told)
 	found.Sources = append(found.Sources, traced.Sources...)
@@ -421,8 +421,11 @@ func (f *Finder) read(sent []time.Time) held {
 // the room left of the run's MaxOrigins to the wider search for sites
 // like those read. A search paused on Searches is left out. It gives the
 // trace with the searches. The run of the comparison, compare, asks only
-// stories, MaxCompared of them, each both ways, see compareAsk.
-func (f *Finder) plan(briefs []store.Brief, in held, now time.Time, compare bool) (Traced, []asking) {
+// stories, MaxCompared of them, each both ways, see compareAsk. A run
+// with the model, judged, asks the makers' homes too, one before the
+// stories, so a month of many stories still asks one, and the rest
+// after them, see homeAsk.
+func (f *Finder) plan(briefs []store.Brief, in held, now time.Time, judged, compare bool) (Traced, []asking) {
 	paused := map[string]bool{}
 	for _, s := range in.searches {
 		if s.Paused {
@@ -436,8 +439,15 @@ func (f *Finder) plan(briefs []store.Brief, in held, now time.Time, compare bool
 	}
 	ask := yoursAsk(in.searches, in.looked, in.sent, now, MaxOrigins)
 	ask = append(ask, builtAsk(f.BuiltIn, in.searches, in.looked, in.sent, now, MaxOrigins-len(ask))...)
+	var homes []asking
+	if judged {
+		homes = homeAsk(in.searches, in.have, in.looked, in.sent, paused, MaxOrigins-len(ask))
+	}
+	if len(homes) > 0 && len(ask) < MaxOrigins {
+		ask, homes = append(ask, homes[0]), homes[1:]
+	}
 	ask = append(ask, toAsk(stories, in.looked, traced.ids, paused, MaxOrigins-len(ask))...)
-	ask = append(ask, homeAsk(in.searches, in.looked, paused, now, MaxOrigins-len(ask))...)
+	ask = append(ask, homes[:min(len(homes), max(MaxOrigins-len(ask), 0))]...)
 	ask = append(ask, f.likeAsk(in.have, titlesOf(briefs), in.looked, in.sent, paused, now, MaxOrigins-len(ask))...)
 	return traced, ask
 }

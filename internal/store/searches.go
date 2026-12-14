@@ -190,10 +190,11 @@ func (d *Data) PutBackSearch(key string) (Search, error) {
 // say why until it is asked again, and a story's paused, while its story
 // is still read, but neither past before. gone says a wider search's
 // source is gone, so its search goes too, paused or not. The user's and
-// the built-in ones stay.
+// the built-in ones stay, and a maker's, which waits in briefs like
+// theirs, see internal/discover's homeAsk.
 func (d *Data) ForgetSearches(before time.Time, gone func(Search) bool) {
 	d.Searches = slices.DeleteFunc(d.Searches, func(s *Search) bool {
-		if s.Way == SearchYours || s.Way == SearchBuilt {
+		if s.Way == SearchYours || s.Way == SearchBuilt || s.Way == SearchHome {
 			return false
 		}
 		if s.Way == SearchLike && gone(*s) {

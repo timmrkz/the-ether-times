@@ -41,12 +41,14 @@ func makerKey(name string) string {
 
 // homeAsk is a search for the own site of each maker of MinStories or
 // more of the stories searched, as searches keeps them, the maker of
-// the most stories first, then by name, each not asked in the last
-// month, as a story's search, since Looked lets go of it after Accepted,
-// and not paused, at most room. Each asks for the pages of the last
-// Pushed and takes the one page the model reads as the maker's own, see
-// Finder.home.
-func homeAsk(searches []store.Search, looked map[string]time.Time, paused map[string]bool, now time.Time, room int) []asking {
+// the most stories first, then by name, at most room. One is asked when
+// it is due as one of the user's own is, see again, once
+// store.ProbationBriefs briefs went out since, and not paused, and not
+// once it found a source, suggested, added or removed, since the
+// maker's home is then known. Each asks for pages of any time, since a
+// maker's home page has no date, in Exa's order, and takes the one
+// page the model reads as the maker's own, see Finder.home.
+func homeAsk(searches []store.Search, have []store.Source, looked map[string]time.Time, sent []time.Time, paused map[string]bool, room int) []asking {
 	makers := map[string]*maker{}
 	for _, s := range searches {
 		k := makerKey(s.Maker)
@@ -76,14 +78,21 @@ func homeAsk(searches []store.Search, looked map[string]time.Time, paused map[st
 			break
 		}
 		key := "home " + k
-		if _, asked := looked[originKey(key)]; asked || paused[key] {
+		if !again(looked, sent, key) || paused[key] || slices.ContainsFunc(have, func(s store.Source) bool { return s.Search == key }) {
 			continue
 		}
 		m := makers[k]
-		out = append(out, asking{story: key, words: "The official site of " + m.name + ", with its blog, announcements, research and releases", made: m.name,
-			way: store.SearchHome, from: now.Add(-Pushed), to: now, why: homeWhy(m.name, m.stories), many: 1})
+		out = append(out, asking{story: key, words: homeWords(m.name), made: m.name,
+			way: store.SearchHome, why: homeWhy(m.name, m.stories), many: 1})
 	}
 	return out
+}
+
+// homeWords is what Exa is asked for the own site of name, in the voice
+// of the page itself, as an opening is, since Exa matches pages by
+// meaning and a description of a site finds directories of sites.
+func homeWords(name string) string {
+	return "We are " + name + ". This is our own site, with our blog, announcements, research and releases."
 }
 
 // homeWhy is why a maker's own site is suggested.

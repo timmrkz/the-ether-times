@@ -458,11 +458,6 @@ func homes(t *testing.T, m *modelStandIn) (*Finder, *store.Store, *exaStandIn, s
 	return f, st, e, blog
 }
 
-// homeWords is what Exa is asked for the own site of name.
-func homeWords(name string) string {
-	return "The official site of " + name + ", with its blog, announcements, research and releases"
-}
-
 // A maker the model named for two stories gets a search for its own
 // site, however its name was written, and the page the model reads as
 // its own is suggested, a page about it passed over. A maker of one

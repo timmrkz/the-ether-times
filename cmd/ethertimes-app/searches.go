@@ -251,13 +251,20 @@ func (s *EtherTimes) undoRemoval(act string, is func(before json.RawMessage) boo
 }
 
 // logSearch writes an act on a search in the decision log, the search
-// before and after.
+// before and after, as the user acted on it: its key, its way, whether
+// it is paused or removed, and the words only of one of their own. What
+// the model wrote of a story, its opening and its maker, is never in the
+// log, see CLAUDE.md's Careful with people.
 func (s *EtherTimes) logSearch(before, after *istore.Search) {
 	plain := func(x *istore.Search) json.RawMessage {
 		if x == nil {
 			return nil
 		}
-		b, _ := json.Marshal(x)
+		l := istore.Search{Key: x.Key, Way: x.Way, Paused: x.Paused, Removed: x.Removed}
+		if x.Way == istore.SearchYours {
+			l.Words = x.Words
+		}
+		b, _ := json.Marshal(l)
 		return b
 	}
 	if _, err := s.store.data.Decisions().Append(istore.Decision{Act: istore.ActSearch, Before: plain(before), After: plain(after)}); err != nil {
