@@ -651,9 +651,28 @@ try {
   await page.keyboard.type("shorter");
   await page.keyboard.press("Escape");
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
+  // What the story's mark goes through, seen as it happens: it drafts,
+  // its ring fills, the mark bounces, and it is back at rest.
+  await page.evaluate(() => {
+    const mark = document.querySelector(".today .row.open .mark");
+    window.__mark = [];
+    const note = () => {
+      const fill = mark.querySelector(".fill");
+      const bounce = mark.classList.contains("bounce");
+      const now = !mark.classList.contains("working") ? "rest" : fill && bounce ? "fill and bounce" : fill || bounce ? "half" : "drafting";
+      if (window.__mark.at(-1) !== now) window.__mark.push(now);
+    };
+    window.__marking = new MutationObserver(note);
+    window.__marking.observe(mark, { subtree: true, attributes: true, childList: true });
+  });
   await press("r");
   await until(() => document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Shorter: "));
   expect(await page.evaluate(() => window.__calls.some((c) => c.name === "Redraft" && c.args?.[1] === "shorter")), "Redraft was not asked with the note");
+
+  say("Its mark showed the drafting, filled, gave its little bounce, and is at rest again");
+  await until(() => window.__mark.at(-1) === "rest");
+  const went = await page.evaluate(() => (window.__marking.disconnect(), window.__mark.join()));
+  expect(went === "drafting,fill and bounce,rest", `the mark went ${went}`);
   await press("z");
   await until(() => !document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Shorter: "));
   await briefIs(first);
@@ -705,36 +724,31 @@ try {
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
   await briefIs(first);
 
-  say("A story not in the brief is drafted with R too, and its sources are links over its cards");
+  say("A story in Undecided drafted with R goes into the brief with its drafts, not done, the pane stays on it, and one Z takes both back");
   await tab("undecided");
   await page.locator(".today .row", { hasText: "Close call: wallet" }).click();
   await openIs("Close call: wallet adds passkeys");
   await until(() => document.querySelector(".pane .sources .link")?.textContent === "example.org");
   expect(await page.evaluate(() => !!document.querySelector(".pane h2.headline .link")), "the headline of a story with no drafts is no link");
-  // What the story's mark goes through, seen as it happens: it drafts,
-  // its ring fills, the mark bounces, and it is back at rest.
-  await page.evaluate(() => {
-    const mark = document.querySelector(".today .row.open .mark");
-    window.__mark = [];
-    const note = () => {
-      const fill = mark.querySelector(".fill");
-      const bounce = mark.classList.contains("bounce");
-      const now = !mark.classList.contains("working") ? "rest" : fill && bounce ? "fill and bounce" : fill || bounce ? "half" : "drafting";
-      if (window.__mark.at(-1) !== now) window.__mark.push(now);
-    };
-    window.__marking = new MutationObserver(note);
-    window.__marking.observe(mark, { subtree: true, attributes: true, childList: true });
-  });
+  const tabCount = (name) => page.evaluate((name) => Number(document.querySelector(`.today .tabs [data-tab="${name}"] .count`)?.textContent), name);
+  const inUndecided = await tabCount("undecided");
+  const inBrief = await tabCount("brief");
   await press("r");
   await until(() => document.querySelectorAll(".pane .card").length === 2);
-
-  say("Its mark showed the drafting, filled, gave its little bounce, and is at rest again");
-  await until(() => window.__mark.at(-1) === "rest");
-  const went = await page.evaluate(() => (window.__marking.disconnect(), window.__mark.join()));
-  expect(went === "drafting,fill and bounce,rest", `the mark went ${went}`);
+  await countIs("undecided", inUndecided - 1);
+  await countIs("brief", inBrief + 1);
+  // The pane stays on the story, now headed by its first draft, and its
+  // row has left Undecided.
+  await until(() => document.querySelector(".pane .headline")?.textContent.startsWith("Other words: Close call"));
+  expect(await page.evaluate(() => !document.querySelector(".today .rows .row.open")), "the story drafted is still listed in Undecided");
+  expect(await page.evaluate(() => !document.querySelector(".pane .head button[aria-pressed='true']")), "the story drafted into the brief is marked done or rejected");
   expect(await page.evaluate(() => !document.querySelector(".pane .asked")), "the redraft says what was asked over the cards");
+  await press("z");
+  await countIs("undecided", inUndecided);
+  await countIs("brief", inBrief);
+  await until(() => !!document.querySelector(".today .rows .row.open"));
 
-  say("A story of your own: C adds it under the tab shown, its note is its prompt, R drafts it and its links are its sources, New story under the list shows with the pointer on it, Remove takes one away, and one left empty goes");
+  say("A story of your own: C adds it under the tab shown, its note is its prompt, R drafts it into the brief and its links are its sources, New story under the list shows with the pointer on it, Remove takes one away, and one left empty goes");
   const wallet = await open();
   const undecided = await page.evaluate(() => Number(document.querySelector('.today .tabs [data-tab="undecided"] .count')?.textContent));
   await press("c");
@@ -748,6 +762,10 @@ try {
   await press("r");
   await until(() => document.querySelectorAll(".pane .card").length === 2);
   await until(() => document.querySelector(".pane .sources .link")?.textContent === "example.org");
+  // Drafted, it left Undecided for the brief, as every story drafted
+  // from Undecided does.
+  await countIs("undecided", undecided);
+  await countIs("brief", inBrief + 1);
   // A story of your own is removed, not rejected: its pane says Remove,
   // X takes it away to no list, and Z brings it back.
   expect(
@@ -759,7 +777,7 @@ try {
   // frame of it.
   await watch();
   await held(() => page.keyboard.press("x"));
-  await countIs("undecided", undecided);
+  await countIs("brief", inBrief);
   const xs = await watched();
   const headless = xs.filter((f) => f.buttons === "");
   expect(headless.length === 0, `as X removed the story of your own the pane drew ${JSON.stringify(headless[0])} in ${headless.length} frames`);
@@ -769,7 +787,7 @@ try {
     "the story of your own went to Rejected",
   );
   await press("z");
-  await countIs("undecided", undecided + 1);
+  await countIs("brief", inBrief + 1);
   // New story waits out of sight under the list, the pointer over the
   // list too, until the pointer is on it, and a click on it adds a story
   // as C does.
@@ -780,22 +798,22 @@ try {
   await page.locator(".today .slot").click();
   await settled();
   await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
-  await countIs("undecided", undecided + 2);
+  await countIs("undecided", undecided + 1);
   await page.mouse.move(700, 300);
   await page.keyboard.press("Escape");
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
   await press("Escape");
-  await countIs("undecided", undecided + 1);
+  await countIs("undecided", undecided);
   // One chosen and left before it came, its pane never shown, goes too.
   await page.evaluate(() => window.__hold("Story"));
   await page.keyboard.press("c");
-  await countIs("undecided", undecided + 2);
+  await countIs("undecided", undecided + 1);
   await until(() => window.__calls.at(-1)?.name === "Story");
   await page.keyboard.press("Escape");
   await page.evaluate(() => window.__release("Story"));
   await settled();
   // Taken back, Undecided counts one fewer once Today is told so.
-  await countIs("undecided", undecided + 1);
+  await countIs("undecided", undecided);
   await page.locator(".today .row", { hasText: wallet }).click();
   await openIs(wallet);
 
