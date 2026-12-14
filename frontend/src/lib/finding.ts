@@ -49,7 +49,7 @@ export function findView(f: SourceFinding | null, now: Date = new Date(), compar
     return { button: "Stopping", press: "", busy: true, fraction: fraction(f), status: "Stopping", info: "" };
   }
   if (f?.running) {
-    return { button: "Stop", press: "stop", busy: true, fraction: fraction(f), status: doing(f), info: "" };
+    return { button: "Finding", press: "stop", busy: true, fraction: fraction(f), status: doing(f), info: "" };
   }
   const last = f?.last;
   if (!last) return { button: "Find sources", press: "find", busy: false, fraction: -1, status: "", info: "" };
@@ -122,7 +122,7 @@ function fraction(f: SourceFinding): number {
   return wholeRun(steps, f.step, f.done, f.total, f.last?.took);
 }
 
-// What the window shows the moment Find sources or Stop is pressed,
+// What the window shows the moment Find sources or Finding is pressed,
 // before the Go side answers, so the press shows in the frame it lands in.
 export function pressed(f: SourceFinding | null, press: FindView["press"]): SourceFinding | null {
   if (press === "stop" && f?.running) return { ...f, stopping: true };

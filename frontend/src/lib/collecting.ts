@@ -5,8 +5,11 @@ import type { Collecting } from "./api";
 import { stepOf, wholeRun } from "./rule";
 
 export type CollectView = {
-  // The words on the button, and what a press does.
-  button: "Collect" | "Stop" | "Stopping" | "Continue";
+  // The words on the button, and what a press does. While a collection
+  // runs the button says what it is doing, Collecting, as every button
+  // with work in hand does, and a press stops it, as Tim asked on 14
+  // December 2026.
+  button: "Collect" | "Collecting" | "Stopping" | "Continue";
   press: "collect" | "stop" | "";
   // Running work wears the rule along Collect's foot, with how far it
   // came, -1 when not known.
@@ -75,7 +78,7 @@ export function collectView(c: Collecting | null, now: Date = new Date()): Colle
   }
   if (c?.running) {
     return {
-      button: "Stop",
+      button: "Collecting",
       press: "stop",
       busy: true,
       fraction: fraction(c),
@@ -128,7 +131,7 @@ export function collectView(c: Collecting | null, now: Date = new Date()): Colle
   };
 }
 
-// What the window shows the moment Collect or Stop is pressed, before the
+// What the window shows the moment Collect or Collecting is pressed, before the
 // Go side answers, so the press shows in the frame it lands in.
 export function pressed(c: Collecting | null, press: CollectView["press"]): Collecting | null {
   if (press === "stop" && c?.running) return { ...c, stopping: true };
