@@ -21,7 +21,7 @@ func TestTheModelReadsWhatAnItemsLinksLeadTo(t *testing.T) {
 		}}
 	items := map[string]store.Item{"p": it}
 	s := store.Story{ID: "s", Headline: "wow", Items: []string{"p"}}
-	text := storyText(s, items, nil)
+	text := storyText(s, items, nil, judged)
 	want := "1. x.com, a post by @a: wow https://t.co/x The page it links to: a/b: a wallet. readme readme"
 	if !strings.HasPrefix(text, want) || !strings.HasSuffix(text, "… It links to: A card\n") {
 		t.Errorf("the judge reads\n%q\nwant the followed page first, its text cut, then the card's title", text)
@@ -36,7 +36,7 @@ func TestTheModelReadsWhatAnItemsLinksLeadTo(t *testing.T) {
 	again.ID, again.Text = "q", "same here"
 	items["q"] = again
 	s.Items = []string{"p", "q"}
-	if text := storyText(s, items, nil); strings.Count(text, "The page it links to") != 1 || !strings.Contains(text, "same here It links to: a/b: a wallet It links to: A card\n") {
+	if text := storyText(s, items, nil, judged); strings.Count(text, "The page it links to") != 1 || !strings.Contains(text, "same here It links to: a/b: a wallet It links to: A card\n") {
 		t.Errorf("a page two items link to is read\n%s", text)
 	}
 	s.Items = []string{"p"}

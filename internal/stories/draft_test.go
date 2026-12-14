@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
 
@@ -535,4 +536,138 @@ func FuzzParseDrafts(f *testing.F) {
 			}
 		}
 	})
+}
+
+// Tim's note is the last the model reads before it writes, after the
+// items, the pages it links to and the drafts so far, which are named
+// as what he wants changed, never as drafts to write by. Listed as the
+// drafts so far right before his note, they were what the model wrote
+// again, report of 13 December 2026.
+func TestARedraftEndsWithTheNote(t *testing.T) {
+	t.Parallel()
+	items := map[string]store.Item{"a": {ID: "a", URL: "https://a.example/1", Kind: "post", Text: "Only 4 % of validators moved to 0x02."}}
+	s := store.Story{Items: []string{"a"}, Drafts: []store.Draft{{Headline: "Validators consolidate", Blurb: "An important step for staking."}}}
+	pages := []store.Linked{{URL: "https://b.example/2", Title: "Why pools wait", Text: "Pools keep 0x01 for their exit tooling."}}
+	note := "Explain 0x01 and 0x02, and lead with the 4 %."
+	a := DraftAsk(s, "Brief.", "Style.", "", 4, 40, time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC), items, nil, note, pages)
+	order := []string{"Only 4 % of validators", "Pools keep 0x01", "which Tim wants changed. Do not copy them", "- Validators consolidate: ", "Tim asks for new drafts: " + note}
+	at := -1
+	for _, want := range order {
+		i := strings.Index(a.User, want)
+		if i <= at {
+			t.Fatalf("%q is not after what comes before it in the ask:\n%s", want, a.User)
+		}
+		at = i
+	}
+	if !strings.HasSuffix(a.User, "Do what he asks. Say in aim what that means for the drafts, then write them.\n") {
+		t.Errorf("the ask does not end with Tim's note:\n%s", a.User)
+	}
+	if !strings.Contains(a.System, noteRule+pagesRule) {
+		t.Errorf("the system turn does not speak of the pages read:\n%s", a.System)
+	}
+}
+
+// The model says what the drafts are to do before it writes them, its
+// aim, since it thinks before none of its answers: the schema asks for
+// the aim first and keeps it short. An answer is read with its aim or
+// without it.
+func TestTheModelSaysItsAimBeforeTheDrafts(t *testing.T) {
+	t.Parallel()
+	a := DraftAsk(store.Story{}, "Brief.", "Style.", "", 4, 40, time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC), nil, nil, "", nil)
+	var schema struct {
+		Required   []string `json:"required"`
+		Properties map[string]struct {
+			MaxLength int `json:"maxLength"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal([]byte(a.Schema), &schema); err != nil {
+		t.Fatal(err)
+	}
+	// The grammar asks for the properties in the order the schema
+	// writes them.
+	if aim, drafts := strings.Index(a.Schema, `"aim":`), strings.Index(a.Schema, `"drafts":`); aim < 0 || aim > drafts {
+		t.Errorf("the schema does not write aim before drafts: %s", a.Schema)
+	}
+	if strings.Join(schema.Required, ",") != "aim,drafts" || schema.Properties["aim"].MaxLength != aimMost || !strings.Contains(a.System, "aim first") {
+		t.Errorf("the drafting does not ask for its aim first: %s\n%s", a.Schema, a.System)
+	}
+	with := `{"aim":"Say what 0x02 is.","drafts":[{"headline":"Fork date set","blurb":"` + aBlurb + `"}]}`
+	for _, answer := range []string{with, draftsOf(1, "Fork date set", aBlurb)} {
+		if d, _, err := ParseDrafts(answer, 40); err != nil || len(d) != 1 {
+			t.Errorf("%s read as %+v, %v", answer, d, err)
+		}
+	}
+}
+
+// A note Tim wrote on a story before it came into the brief steers its
+// first drafts, and the drafting reads each item whole, as the
+// collection kept it, where the judge reads its first lines. A note
+// written in Undecided went unheard until he pressed Draft, and drafts
+// of 600 letters of a post could not say what its thing is, report of
+// 13 December 2026.
+func TestTheFirstDraftsReadTheNoteAndTheWholeItem(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)
+	st := openStore(t, now)
+	long := strings.Repeat("Pools keep 0x01 for their exit tooling. ", 40) + "The end of the post."
+	id := withItems(t, st, now, item("a", "https://a.example/1", "Picked", long))
+	note := "Explain why pools have not moved to 0x02."
+	if err := st.UpdateBrief(id, func(b *store.Brief) error {
+		b.Stories = append(b.Stories, store.Story{ID: "s-1", Items: []string{"a"}, State: store.StateBrief, Note: note})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var judged, drafted Ask
+	m := &model{
+		judge: func(user string) string {
+			judged.User = user
+			return judgement("protocol", 4, false)
+		},
+		picks: func(string, []string) []string { return []string{"Picked"} },
+		drafts: func(a Ask) string {
+			drafted = a
+			return draftsOf(4, "Pools wait", aBlurb)
+		},
+	}
+	e := &Editor{Store: st, Model: m.ask}
+	if _, err := e.Run(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(drafted.User, "Tim asks for new drafts: "+note) || !strings.Contains(drafted.System, noteRule) || strings.Contains(drafted.System, pagesRule) {
+		t.Errorf("the first drafts did not read the story's note:\n%s", drafted.User)
+	}
+	if !strings.Contains(drafted.User, "The end of the post.") {
+		t.Errorf("the drafting did not read the item whole:\n%s", drafted.User)
+	}
+	if judged.User == "" || strings.Contains(judged.User, "The end of the post.") {
+		t.Errorf("the judge read more than the first lines of the item, or nothing:\n%s", judged.User)
+	}
+}
+
+// A drafting reads each item of a short story whole, as the collection
+// kept it, and of a long story a share of draftedMost, never less than
+// the judge reads, so a story of many long items adds no more than a
+// few hundred tokens to the ask it made before, and its largest ask
+// stays near the context the model is kept loaded with, issue 72.
+func TestADraftingReadsAShareOfALongStory(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ items, each int }{{1, sources.MaxText}, {3, sources.MaxText}, {5, draftedMost / 5}, {8, draftedMost / 8}, {20, draftedMost / judgeItems}} {
+		items := map[string]store.Item{}
+		var s store.Story
+		for i := range c.items {
+			id := fmt.Sprint(i)
+			items[id] = store.Item{ID: id, Kind: "post", Text: strings.Repeat("x", sources.MaxText)}
+			s.Items = append(s.Items, id)
+		}
+		text := storyText(s, items, nil, drafted(len(s.Items)))
+		// A cut item ends in an ellipsis in place of its last letter.
+		want := c.each
+		if want < sources.MaxText {
+			want--
+		}
+		if got := strings.Count(text, "x"); got != min(c.items, judgeItems)*want || got > draftedMost {
+			t.Errorf("a story of %d long items reads %d letters of them, want %d of each", c.items, got, c.each)
+		}
+	}
 }

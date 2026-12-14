@@ -310,6 +310,7 @@ func walkDrafts(a stories.Ask) string {
 	}
 	first := title
 	if _, asked, ok := strings.Cut(a.User, "Tim asks for new drafts: "); ok {
+		asked, _, _ = strings.Cut(asked, "\n")
 		first = strings.ToUpper(asked[:1]) + strings.TrimSpace(asked[1:]) + ": " + firstWords(title, 2)
 	}
 	// Both blurbs have 40 words, the words Settings asks for, so the
