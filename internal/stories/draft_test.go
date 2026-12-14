@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +20,20 @@ import (
 const aBlurb = "The core developers set the date of the first devnet of the next fork, where every client team runs the upgrade together " +
 	"on a short-lived network to find bugs in how they agree before any public testnet sees the change."
 
+// told is blurb in words of its own, each word marked with two letters
+// that stand for how, so it has the words blurb has and no run of
+// three words of another way of telling it, see copied.
+func told(blurb, how string) string {
+	h := fnv.New32a()
+	h.Write([]byte(how))
+	mark := strconv.FormatUint(uint64(h.Sum32()%(36*36)+36), 36)
+	w := strings.Fields(blurb)
+	for i := range w {
+		w[i] += mark
+	}
+	return strings.Join(w, " ")
+}
+
 // blurbOf is a blurb of n words.
 func blurbOf(n int) string {
 	var w []string
@@ -27,11 +43,12 @@ func blurbOf(n int) string {
 	return strings.Join(w[:n], " ")
 }
 
-// draftsOf is a drafting's answer of n drafts, numbered.
+// draftsOf is a drafting's answer of n drafts, numbered, each blurb
+// told in words of its own, see told, so none is a copy of another.
 func draftsOf(n int, headline, blurb string) string {
 	var ds []map[string]string
 	for i := range n {
-		ds = append(ds, map[string]string{"headline": fmt.Sprintf("%s %d", headline, i+1), "blurb": blurb})
+		ds = append(ds, map[string]string{"headline": fmt.Sprintf("%s %d", headline, i+1), "blurb": told(blurb, headline+fmt.Sprint(i+1))})
 	}
 	b, _ := json.Marshal(map[string]any{"drafts": ds})
 	return string(b)
@@ -195,13 +212,13 @@ func TestARoundHasAsManyDraftsAsAsked(t *testing.T) {
 				t.Errorf("ask %d does not name the drafts the round has: %q", calls, a.User)
 			}
 			if calls == 1 {
-				return `{"drafts":[{"headline":"Fork date set","blurb":"` + blurb + `"},{"headline":"Major fork news","blurb":"` + blurb + `"},` +
-					`{"headline":"Fork day","blurb":"` + blurb + `"},{"headline":"A huge day","blurb":"` + blurb + `"}]}`
+				return `{"drafts":[{"headline":"Fork date set","blurb":"` + told(blurb, "Fork date set") + `"},{"headline":"Major fork news","blurb":"` + told(blurb, "Major fork news") + `"},` +
+					`{"headline":"Fork day","blurb":"` + told(blurb, "Fork day") + `"},{"headline":"A huge day","blurb":"` + told(blurb, "A huge day") + `"}]}`
 			}
 			if calls == 2 {
-				return `{"drafts":[{"headline":"Fork date set","blurb":"` + blurb + `"},{"headline":"Clients agree","blurb":"` + blurb + `"}]}`
+				return `{"drafts":[{"headline":"Fork date set","blurb":"` + told(blurb, "Fork date set") + `"},{"headline":"Clients agree","blurb":"` + told(blurb, "Clients agree") + `"}]}`
 			}
-			return `{"drafts":[{"headline":"Date agreed","blurb":"` + blurb + `"}]}`
+			return `{"drafts":[{"headline":"Date agreed","blurb":"` + told(blurb, "Date agreed") + `"}]}`
 		},
 	}
 	e := &Editor{Store: st, Model: m.ask}
@@ -236,11 +253,11 @@ func TestARoundIsFilledWithTheClosestBlurbs(t *testing.T) {
 		drafts: func(Ask) string {
 			calls++
 			if calls == 1 {
-				return `{"drafts":[{"headline":"In band","blurb":"` + aBlurb + `"},{"headline":"Far short","blurb":"` + blurbOf(31) + `"},` +
-					`{"headline":"Half","blurb":"` + blurbOf(20) + `"},{"headline":"A huge fork","blurb":"` + blurbOf(41) + `"},` +
-					`{"headline":"Near short","blurb":"` + blurbOf(34) + `"},{"headline":"Fork","blurb":"Huge news. ` + blurbOf(43) + `"}]}`
+				return `{"drafts":[{"headline":"In band","blurb":"` + told(aBlurb, "In band") + `"},{"headline":"Far short","blurb":"` + told(blurbOf(31), "Far short") + `"},` +
+					`{"headline":"Half","blurb":"` + told(blurbOf(20), "Half") + `"},{"headline":"A huge fork","blurb":"` + told(blurbOf(41), "A huge fork") + `"},` +
+					`{"headline":"Near short","blurb":"` + told(blurbOf(34), "Near short") + `"},{"headline":"Fork","blurb":"Huge news. ` + blurbOf(43) + `"}]}`
 			}
-			return `{"drafts":[{"headline":"Long","blurb":"` + blurbOf(47) + `"}]}`
+			return `{"drafts":[{"headline":"Long","blurb":"` + told(blurbOf(47), "Long") + `"}]}`
 		},
 	}
 	e := &Editor{Store: st, Model: m.ask}
@@ -378,10 +395,10 @@ func TestARoundAsksAgainWithTheWordsItMissed(t *testing.T) {
 		drafts: func(a Ask) string {
 			asks = append(asks, a.User)
 			if len(asks) == 1 {
-				return `{"drafts":[{"headline":"Fork date","blurb":"` + blurbOf(20) + `"},{"headline":"Fork day","blurb":"` + blurbOf(22) + `"},` +
-					`{"headline":"Devnet set","blurb":"` + aBlurb + `"},{"headline":"Devnet day","blurb":"` + blurbOf(43) + `"}]}`
+				return `{"drafts":[{"headline":"Fork date","blurb":"` + told(blurbOf(20), "Fork date") + `"},{"headline":"Fork day","blurb":"` + told(blurbOf(22), "Fork day") + `"},` +
+					`{"headline":"Devnet set","blurb":"` + told(aBlurb, "Devnet set") + `"},{"headline":"Devnet day","blurb":"` + told(blurbOf(43), "Devnet day") + `"}]}`
 			}
-			return `{"drafts":[{"headline":"Date agreed","blurb":"` + blurbOf(37) + `"},{"headline":"Clients agree","blurb":"` + blurbOf(41) + `"}]}`
+			return `{"drafts":[{"headline":"Date agreed","blurb":"` + told(blurbOf(37), "Date agreed") + `"},{"headline":"Clients agree","blurb":"` + told(blurbOf(41), "Clients agree") + `"}]}`
 		},
 	}
 	e := &Editor{Store: st, Model: m.ask}

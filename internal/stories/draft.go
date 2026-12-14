@@ -388,7 +388,7 @@ func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, 
 			// written in Undecided went unheard until he pressed Draft,
 			// report of 13 December 2026. The pages it links to are read
 			// only by his Draft.
-			drafts, err := e.round(ctx, set, set.variants, r, func(n int) Ask {
+			drafts, err := e.round(ctx, set, set.variants, r, nil, func(n int) Ask {
 				return DraftAsk(s, set.brief, set.style, in.blurbs, n, set.words, in.today, in.items, in.names, s.Note, nil)
 			})
 			switch {
@@ -524,7 +524,7 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 		}
 		want = max(want-1, 1)
 	}
-	drafts, err := e.round(ctx, set, want, &Result{}, func(n int) Ask {
+	drafts, err := e.round(ctx, set, want, &Result{}, s.Drafts, func(n int) Ask {
 		return DraftAsk(*s, set.brief, set.style, in.blurbs, n, set.words, in.today, in.items, in.names, asked, pages)
 	})
 	if err != nil {
@@ -611,14 +611,17 @@ func abs(n int) int { return max(n, -n) }
 // than nearBand off, as Tim chose on 12 December 2026, when stories
 // showed two or three cards of four. Only a model whose blurbs all miss
 // by more than that, or break another rule, still leaves a place
-// empty. A draft
-// that repeats one the round has is left out. A round with no draft at
+// empty. A draft that repeats the words of one the round has, or of one
+// of before, the story's drafts so far, is a copy, see copied: it is
+// left out and asked for again, and the round takes it only for a place
+// nothing else can fill, the least alike first. A round with no draft at
 // all does not fit, and the story is drafted at the next run or Draft.
-// r counts the asks and the blurbs left out for their words.
-func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, ask func(n int) Ask) ([]store.Draft, error) {
+// r counts the asks, the blurbs left out for their words and the copies.
+func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, before []store.Draft, ask func(n int) Ask) ([]store.Draft, error) {
 	var (
 		drafts []store.Draft
 		near   []store.Draft
+		copies []store.Draft
 		off    []int
 		last   error
 	)
@@ -632,6 +635,9 @@ func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, a
 		}
 		if len(off) > 0 {
 			a.User += missed(off, set.words)
+		}
+		if len(copies) > 0 {
+			a.User += repeated
 		}
 		text, err := e.Model(ctx, a)
 		if err != nil {
@@ -654,13 +660,27 @@ func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, a
 			continue
 		}
 		for _, d := range more {
-			if !slices.Contains(drafts, d) {
+			switch {
+			case slices.Contains(drafts, d):
+			case copied(d, drafts) || copied(d, before):
+				copies = append(copies, d)
+				r.Copies++
+			default:
 				drafts = append(drafts, d)
 			}
 		}
 	}
 	if len(drafts) < want {
-		drafts = append(drafts, closest(near, drafts, set.words, want-len(drafts))...)
+		var fresh []store.Draft
+		for _, d := range near {
+			if !copied(d, drafts) && !copied(d, before) {
+				fresh = append(fresh, d)
+			}
+		}
+		drafts = append(drafts, closest(fresh, drafts, set.words, want-len(drafts))...)
+	}
+	if len(drafts) < want {
+		drafts = append(drafts, leastAlike(copies, drafts, before, want-len(drafts))...)
 	}
 	if len(drafts) == 0 {
 		return nil, fmt.Errorf("%w: %w", ErrNoFit, last)
