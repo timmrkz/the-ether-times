@@ -732,9 +732,11 @@ func TestEachDraftTellsTheStoryFromAnAngleOfItsOwn(t *testing.T) {
 		`{"drafts":[{"angle":"why","headline":"Why a devnet now","blurb":"` + told(aBlurb, "why") + `"},{"angle":"sideways","headline":"Clients meet","blurb":"` + told(aBlurb, "sideways") + `"}]}`,
 	}
 	var asked [][]string
+	var thought []int
 	calls := 0
-	e := &Editor{Model: func(context.Context, Ask) (string, error) {
+	e := &Editor{Model: func(_ context.Context, a Ask) (string, error) {
 		calls++
+		thought = append(thought, a.Think)
 		return answers[min(calls, len(answers))-1], nil
 	}}
 	drafts, err := e.round(context.Background(), settings{words: 40}, 4, &Result{}, nil, func(angles []Angle) Ask {
@@ -743,13 +745,18 @@ func TestEachDraftTellsTheStoryFromAnAngleOfItsOwn(t *testing.T) {
 			keys = append(keys, a.Key)
 		}
 		asked = append(asked, keys)
-		return Ask{}
+		return Ask{Think: draftThink}
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(asked) != 2 || strings.Join(asked[0], ",") != "change,how,why,fact" || strings.Join(asked[1], ",") != "why,fact" {
 		t.Errorf("the round asked for the angles %v, want the first four, then the two it lacked", asked)
+	}
+	// Only the first ask thinks: an ask again mends what the rules left
+	// out.
+	if len(thought) != 2 || thought[0] != draftThink || thought[1] != 0 {
+		t.Errorf("the asks thought for %v tokens, want %d, then none", thought, draftThink)
 	}
 	var got []string
 	for _, d := range drafts {

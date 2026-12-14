@@ -696,13 +696,20 @@ func (e *Editor) round(ctx context.Context, set settings, want int, r *Result, b
 		copies []store.Draft
 		off    []int
 		last   error
+		asked  int
 	)
 	for range draftAsks {
 		if len(drafts) >= want {
 			break
 		}
-		// Each ask again asks for the angles the round still lacks.
+		// Each ask again asks for the angles the round still lacks, and
+		// only the first thinks: it works out what the items say, and
+		// an ask again only mends what the rules left out.
 		a := ask(anglesLeft(drafts, want-len(drafts)))
+		if asked > 0 {
+			a.Think = 0
+		}
+		asked++
 		if len(drafts) > 0 {
 			a.User += kept(drafts)
 		}
