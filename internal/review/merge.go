@@ -26,11 +26,12 @@ type mergeMark struct {
 	Index int          `json:"index,omitempty"`
 	// Items is the items the story that went gave the one that kept them.
 	Items []string `json:"items,omitempty"`
-	// State, Note, Apart, Score and Judged are the story that kept them,
-	// before.
+	// State, Note, Apart, Merged, Score and Judged are the story that
+	// kept them, before.
 	State  string   `json:"state,omitempty"`
 	Note   string   `json:"note,omitempty"`
 	Apart  []string `json:"apart,omitempty"`
+	Merged []string `json:"merged,omitempty"`
 	Score  int      `json:"score,omitempty"`
 	Judged string   `json:"judged,omitempty"`
 	// Order and Hand are the brief's order and its lists' hand orders,
@@ -121,7 +122,7 @@ func (r *Review) Merge(brief, keep, gone string) error {
 		}
 		before = mark{Merge: &mergeMark{
 			Gone: gone, Story: &was, Index: i, Items: gave,
-			State: k.State, Note: k.Note, Apart: slices.Clone(k.Apart), Score: k.Score, Judged: k.Judged,
+			State: k.State, Note: k.Note, Apart: slices.Clone(k.Apart), Merged: slices.Clone(k.Merged), Score: k.Score, Judged: k.Judged,
 			Order: slices.Clone(b.Order), Hand: cloneHands(b.Hand),
 		}}
 		return merge(b, keep, gone)
@@ -157,6 +158,11 @@ func merge(b *store.Brief, keep, gone string) error {
 		}
 	}
 	k.Apart = slices.DeleteFunc(k.Apart, func(id string) bool { return id == keep || id == gone })
+	// The mark the brief keeps of the merge, so grouping counts keep as
+	// touched however the log was read, see store.Brief.Touched.
+	if !slices.Contains(k.Merged, gone) {
+		k.Merged = append(k.Merged, gone)
+	}
 	from, to := Group(*k), Group(*g)
 	// keep takes the place gone had, in the brief's order or in its
 	// list's hand order, when gone's list is the better one.
@@ -185,6 +191,8 @@ func merge(b *store.Brief, keep, gone string) error {
 
 // unmerge takes the story of m back out of the story keep of b, as it
 // was, see Review.Merge. Items grouping put into keep since stay there.
+// Undo takes back the acts after the merge first, so keep's main item is
+// none of the merged story's.
 func unmerge(b *store.Brief, keep string, m mergeMark) error {
 	if m.Story == nil {
 		return errors.New("the merge keeps no story to give back")
@@ -197,10 +205,7 @@ func unmerge(b *store.Brief, keep string, m mergeMark) error {
 		return err
 	}
 	k.Items = slices.DeleteFunc(k.Items, func(id string) bool { return slices.Contains(m.Items, id) })
-	if slices.Contains(m.Items, k.Main) {
-		k.Main = ""
-	}
-	k.State, k.Note, k.Apart, k.Score, k.Judged = m.State, m.Note, slices.Clone(m.Apart), m.Score, m.Judged
+	k.State, k.Note, k.Apart, k.Merged, k.Score, k.Judged = m.State, m.Note, slices.Clone(m.Apart), slices.Clone(m.Merged), m.Score, m.Judged
 	g := *m.Story
 	g.Items = slices.Clone(g.Items)
 	if g.Headline == "" && len(g.Items) > 0 {

@@ -277,3 +277,71 @@ func TestWhatCannotBeMerged(t *testing.T) {
 		}
 	}
 }
+
+// A merge of two stories nobody touched leaves its mark in the brief, so
+// grouping that read the log before the merge, as a collection running
+// at that moment does, never joins the merged story into another, and
+// Undo still finds it.
+func TestAMergedStoryIsTouched(t *testing.T) {
+	t.Parallel()
+	r, brief := mergeBrief(t,
+		[]store.Item{{ID: "a", At: now}, {ID: "b", At: now}, {ID: "c", At: now}},
+		[]store.Story{
+			{ID: "open", Items: []string{"a"}},
+			{ID: "dropped", Items: []string{"b"}},
+			{ID: "big", Items: []string{"c"}},
+		}, nil)
+	named, err := r.Store.Decisions().Named(brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Merge(brief, "open", "dropped"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Store.UpdateOpen(brief, func(b *store.Brief) error {
+		if stories.Join(b, "big", "open", named) {
+			t.Error("grouping joined the merged story into another")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := r.Undo(brief); !ok || err != nil {
+		t.Fatalf("undo: %v %v", ok, err)
+	}
+	got, _ := r.Store.Brief(brief)
+	if len(got.Stories) != 3 || got.Touched("open") {
+		t.Errorf("undone: stories %+v, want all three, open untouched again", got.Stories)
+	}
+}
+
+// A story of Queued merged with one of the brief goes into the brief and
+// leaves Queued's hand order, and an item both stories had stays with
+// the story that kept it when the merge is undone.
+func TestAMergeLeavesTheWorseList(t *testing.T) {
+	t.Parallel()
+	r, brief := mergeBrief(t,
+		[]store.Item{{ID: "a", At: now}, {ID: "b", At: now}, {ID: "s", At: now}, {ID: "q", At: now}},
+		[]store.Story{
+			{ID: "open", Items: []string{"a", "s"}, State: store.StateQueued},
+			{ID: "dropped", Items: []string{"b", "s"}, State: store.StateBrief},
+			{ID: "other", Items: []string{"q"}, State: store.StateQueued},
+		},
+		map[string][]string{GroupQueued: {"open", "other"}})
+	if err := r.Merge(brief, "open", "dropped"); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := r.Store.Brief(brief)
+	if o, _ := story(&got, "open"); o.State != store.StateBrief || !slices.Equal(o.Items, []string{"a", "s", "b"}) || !slices.Equal(got.Hand[GroupQueued], []string{"other"}) {
+		t.Errorf("open %+v, Queued's hand %v, want in the brief with three sources and [other]", o, got.Hand[GroupQueued])
+	}
+	if ok, err := r.Undo(brief); !ok || err != nil {
+		t.Fatalf("undo: %v %v", ok, err)
+	}
+	got, _ = r.Store.Brief(brief)
+	o, _ := story(&got, "open")
+	d, _ := story(&got, "dropped")
+	if !slices.Equal(o.Items, []string{"a", "s"}) || !slices.Equal(d.Items, []string{"b", "s"}) || !slices.Equal(got.Hand[GroupQueued], []string{"open", "other"}) {
+		t.Errorf("undone: open %+v, dropped %+v, Queued's hand %v", o, d, got.Hand[GroupQueued])
+	}
+}
