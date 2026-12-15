@@ -655,3 +655,30 @@ func TestResearchSetAsideStartsAfresh(t *testing.T) {
 		t.Errorf("research again is run %d with %d facts, aside %v, want a fresh first run", res.Runs, len(res.Facts), res.Aside)
 	}
 }
+
+// An item kept without links is read from its page on the web, so the
+// report the article cites is a link research can follow.
+func TestAnItemIsReadFromItsPageForItsLinks(t *testing.T) {
+	t.Parallel()
+	it := store.Item{ID: "a", URL: "https://wire.example/hacks", Title: "Hacks hit a record", Text: "Hack losses hit a record."}
+	s := store.Story{ID: "s", Items: []string{"a"}, Headline: "Hacks hit a record"}
+	report := "https://auditor.example/report-2026"
+	read := pages{
+		"https://wire.example/hacks": {Title: "Hacks hit a record", Text: "Hack losses hit a record of 9.6 billion dollars in 2026, the auditor's report says.", Links: []string{report}},
+		report:                       {Text: "Losses reached 9.6 billion dollars across 700 incidents."},
+	}
+	m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
+		if strings.Contains(user, report) && !strings.Contains(user, "700 incidents") {
+			return `{"facts":[{"says":"Losses hit 9.6 billion dollars","quote":"9.6 billion dollars","answers":[1]}],"links":[{"n":1,"why":"the report itself","for":[1]}],"note":"x"}`
+		}
+		return `{"facts":[{"says":"700 incidents","quote":"700 incidents","answers":[1]}],"links":[],"note":"x"}`
+	}}
+	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?"}}
+	res, _, err := run.Research(context.Background(), s, []store.Item{it})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(res.Trail, func(r store.Read) bool { return r.Link == report }) {
+		t.Errorf("trail %+v, want the report the item's page links to read", res.Trail)
+	}
+}

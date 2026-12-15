@@ -215,7 +215,7 @@ func (st *state) drop(link string) {
 // page is what link leads to: the item's own, or the page read.
 func (st *state) page(ctx context.Context, read Read, link string) (Page, error) {
 	if p, ok := st.items[link]; ok {
-		return p, nil
+		return st.itemPage(ctx, read, p), nil
 	}
 	p, err := read(ctx, link)
 	if err != nil {
@@ -223,6 +223,32 @@ func (st *state) page(ctx context.Context, read Read, link string) (Page, error)
 	}
 	p.Link = link
 	return p, nil
+}
+
+// itemPage is the page of an item: the page on the web, read for its
+// links, since the item as the app kept it rarely has them, a feed's
+// article without the report it cites, a site's page without its links.
+// The longer of the two texts is read, so a summary in a feed gives
+// way to the article and a finding keeps what its numbers say. The item
+// as it was kept stands in for a page that cannot be read.
+func (st *state) itemPage(ctx context.Context, read Read, item Page) Page {
+	web, err := read(ctx, item.Link)
+	if err != nil {
+		return item
+	}
+	web.Link = item.Link
+	if web.Title == "" {
+		web.Title = item.Title
+	}
+	if len(stories.Words(web.Text)) < len(stories.Words(item.Text)) {
+		web.Text = item.Text
+	}
+	for _, l := range item.Links {
+		if !slices.Contains(web.Links, l) {
+			web.Links = append(web.Links, l)
+		}
+	}
+	return web
 }
 
 // pick is a lead chosen to read, and the question it is read for.
