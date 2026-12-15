@@ -837,6 +837,29 @@ try {
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
   await briefIs(first);
 
+  say("2 puts Draft 2 in the brief, 3 with no third card does nothing, Z takes it back, and a 2 typed in the note stays text");
+  await press("2");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 2");
+  await until(() => [...document.querySelectorAll(".today .rows .row .headline")].some((h) => h.textContent.startsWith("Also: ")));
+  const picks = await page.evaluate(() => window.__calls.filter((c) => c.name === "PickDraft").length);
+  await press("2");
+  await press("3");
+  await settled();
+  expect(
+    (await page.evaluate(() => window.__calls.filter((c) => c.name === "PickDraft").length)) === picks,
+    "a card already picked, or a number with no card, asked for a pick",
+  );
+  await press("z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
+  await briefIs(first);
+  await press("n");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
+  await page.keyboard.type("2");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Escape");
+  await settled();
+  expect((await picked()) === "Draft 1", `a 2 typed in the note picked ${await picked()}`);
+
   say("A click on a card picks it, and the picked card is typed into: E puts the keyboard there, and Z takes the words back");
   await page.locator(".pane .card", { hasText: "Draft 2" }).click();
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 2");

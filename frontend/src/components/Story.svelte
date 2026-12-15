@@ -168,6 +168,11 @@
   export function edit() {
     drafts?.edit();
   }
+  // pickAt puts the draft of number n into the brief, as the number key
+  // does.
+  export function pickAt(n: number) {
+    drafts?.pickAt(n);
+  }
 
   // A story of Tim's own opens with the keyboard in its note, once, as
   // it is added. Left as it came, with nothing in its note and no draft,

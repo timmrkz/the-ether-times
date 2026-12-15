@@ -201,6 +201,20 @@ describe("Today", () => {
     expect(key("Escape", { shiftKey: true })).toBeNull();
   });
 
+  // A number key on its own picks a draft, and comes before a digit an
+  // act was given before digits picked a draft. With Shift a digit is
+  // another character, and Cmd or Option with one is no key of Today's.
+  test("a number key picks a draft", () => {
+    const key = (k: string, more: Partial<KeyboardEvent> = {}, chosen: Record<string, string> = {}) =>
+      todayKey({ key: k, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, ...more }, chosen);
+    for (const k of ["1", "2", "5", "9"]) expect(key(k)).toBe("pickDraft");
+    expect(key("0")).toBeNull();
+    expect(key("2", { metaKey: true })).toBeNull();
+    expect(key("2", { altKey: true })).toBeNull();
+    expect(key("\"", { shiftKey: true })).toBeNull();
+    expect(key("2", {}, { reject: "2" })).toBe("pickDraft");
+  });
+
   // A key chosen in Settings does its act, and the key the act came with
   // does nothing any more, see lib/shortcuts.ts.
   test("follows the keys chosen in Settings", () => {

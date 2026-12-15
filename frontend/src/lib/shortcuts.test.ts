@@ -53,6 +53,12 @@ describe("refused", () => {
     expect(refused("Enter")).toBe("Return works the same on every Mac. Pick another");
     expect(refused("ArrowLeft")).not.toBe("");
   });
+  test("a digit picks a draft, and with Cmd is free", () => {
+    expect(refused("2")).toBe("2 picks a draft. Pick another");
+    expect(refused("9")).not.toBe("");
+    expect(refused("cmd+2")).toBe("");
+    expect(refused("0")).toBe("");
+  });
   test.each(["j", "space", "shift+z", "cmd+k", "/", "ö"])("%s can be a shortcut", (key) => {
     expect(refused(key)).toBe("");
   });
@@ -134,6 +140,10 @@ describe("recorded", () => {
     });
     expect(recorded(press("Enter"), "draft", {}).kind).toBe("refused");
     expect(recorded(press("o", { altKey: true }), "draft", {}).kind).toBe("refused");
+  });
+
+  test("a digit is refused, since it picks a draft", () => {
+    expect(recorded(press("3"), "draft", {})).toEqual({ kind: "refused", says: "3 picks a draft. Pick another for Draft." });
   });
 
   test("a free key is the act's from then on", () => {

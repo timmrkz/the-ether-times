@@ -248,6 +248,12 @@
         if (!id || today.previewing || !rowOf(t, id)?.drafted) return;
         void today.pick(id, "next");
         break;
+      case "pickDraft":
+        // 2 picks Draft 2, with the guards of V, in the pane, which knows
+        // the cards and the one typed into.
+        if (!inPane || !rowOf(t, id)?.drafted) return;
+        pane?.pickAt(Number(e.key));
+        break;
       case "preview":
         if (!t?.brief) return;
         today.preview(!today.previewing);
