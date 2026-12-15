@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -279,6 +280,16 @@ func TestEveryRuleOfParse(t *testing.T) {
 		return items[0]
 	}
 
+	t.Run("an article keeps the links of its text that lead off its site, once each", func(t *testing.T) {
+		content := `<description><![CDATA[<p>As <a href="https://www.github.com/client/node/releases/tag/v2?utm_source=x">the release</a> says,
+<a href="/tag/eth">ETH</a> <a href="https://blog.example.org/older">before</a> <a href="https://github.com/client/node/releases/tag/v2">again</a>
+<a href="mailto:a@b.c">mail</a> <a href="https://ethresear.ch/t/1">the post</a></p>]]></description>`
+		it := one(t, rssOf("<title>A</title><link>https://blog.example.org/a</link>"+dated+content))
+		want := []string{"https://github.com/client/node/releases/tag/v2", "https://ethresear.ch/t/1"}
+		if !slices.Equal(it.Links, want) {
+			t.Errorf("links %q, want %q", it.Links, want)
+		}
+	})
 	t.Run("a post whose link changes keeps the ID its guid gives", func(t *testing.T) {
 		a := one(t, rssOf("<title>A</title><guid>post-7</guid><link>https://blog.example.org/a</link>"+dated))
 		b := one(t, rssOf("<title>A</title><guid>post-7</guid><link>https://blog.example.org/a?utm=x</link>"+dated))

@@ -268,7 +268,10 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 		wg.Go(func() {
 			for src := range work {
 				r := c.read(ctx, src, brief.Window.From, budgets, len(sent), ran[src.ID], w.isSeen)
-				if r.err == nil && r.skipped == "" {
+				// A wire's items make no story, so what their links
+				// lead to is never read here, and leaves the links a
+				// collection reads to the sources that make them.
+				if r.err == nil && r.skipped == "" && src.State != store.Wire {
 					fl.follow(ctx, r.res.Items, w.isSeen)
 				}
 				w.write(ctx, src, r)

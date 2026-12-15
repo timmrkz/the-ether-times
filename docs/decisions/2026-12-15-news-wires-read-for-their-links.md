@@ -130,6 +130,14 @@ one job.
   half of a link from a story the user took in. What only wires point
   at needs two of their items, `WireItems`, so one wire's aside is no
   trail. The suggestion's why says "Linked from N wire items".
+- A feed's item keeps the links of its article that lead off its site,
+  at most 20, `sources.LinksOut`. Until now a feed's item kept no link
+  at all: the user's report of 15 December 2026 had none in 1,000 items
+  of feeds, though mempoolbrief, crypto-economy and coinaconda give
+  whole articles. Links to the site's own pages, its tags and other
+  posts, are left out, so they tie none of its posts together. Every
+  feed gains them, so a primary blog's links now point Find sources at
+  what it cites, and tie its posts to the stories that link the same.
 - The model still reads every site before it is suggested, so a link
   from one wire to another is passed over.
 - Sources has a Wires tab beside Retired, with the why, since when,
@@ -147,6 +155,7 @@ one job.
   would show it. Not before the counts show it matters.
 - The user can not make a source a wire by hand. The rule does it, and
   a source the user wants read as stories is brought back.
-- A wire's items still have their links read by the collection, the
-  way every item's are. The model reads the linked pages only in Find
-  sources.
+- The collection does not read what a wire's links lead to, since its
+  items make no story, so they leave a collection's 120 links to the
+  sources that make stories. The model reads the linked pages only in
+  Find sources.

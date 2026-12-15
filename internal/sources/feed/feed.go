@@ -124,7 +124,8 @@ type entry struct {
 // feed. A post with no link that leads to a page on the web is left out,
 // and so is one older than since, and one with neither a title nor a
 // text. A post with no date it can read is dated undated, or left out
-// when undated is zero.
+// when undated is zero. An article keeps the links of its text that lead off its site, at most
+// MaxLinks, see sources.LinksOut.
 func Parse(doc []byte, base *url.URL, since, undated time.Time) ([]store.Item, error) {
 	entries, err := entriesOf(doc)
 	if err != nil {
@@ -165,6 +166,10 @@ func Parse(doc []byte, base *url.URL, since, undated time.Time) ([]store.Item, e
 		if guid := strings.TrimSpace(e.id); guid != "" {
 			id = sources.ItemID("feed", host, guid)
 		}
+		var page *url.URL
+		if u, err := url.Parse(link); err == nil {
+			page = u
+		}
 		items = append(items, store.Item{
 			ID:     id,
 			Author: sources.Author(e.author),
@@ -172,11 +177,16 @@ func Parse(doc []byte, base *url.URL, since, undated time.Time) ([]store.Item, e
 			URL:    link,
 			Title:  title,
 			Text:   text,
+			Links:  sources.LinksOut(e.text, page, MaxLinks),
 			Kind:   "article",
 		})
 	}
 	return items, nil
 }
+
+// MaxLinks is the most links of an article a feed's item keeps, those
+// that lead off its site, so a long article's links do not fill a brief.
+const MaxLinks = 20
 
 func entriesOf(doc []byte) ([]entry, error) {
 	root, err := rootOf(doc)
