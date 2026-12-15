@@ -3,6 +3,7 @@ package research
 import (
 	"cmp"
 	"context"
+	"iter"
 	"slices"
 	"strings"
 
@@ -37,6 +38,35 @@ const (
 	earlierMost = 3
 	earlierNear = 0.70
 )
+
+// EarlierBriefs is how many briefs that went out research reads for what
+// they told about a story, about six weeks of them.
+const EarlierBriefs = 30
+
+// EarlierFrom is the stories of the first EarlierBriefs briefs of briefs
+// that went out, given newest first: each story the brief ran, in its
+// order, in the words it went out in, with its research file.
+func EarlierFrom(briefs iter.Seq[store.Brief]) []Earlier {
+	var out []Earlier
+	read := 0
+	for b := range briefs {
+		if read == EarlierBriefs {
+			break
+		}
+		if !b.Out() {
+			continue
+		}
+		read++
+		for _, st := range b.Stories {
+			d, ok := st.Chosen()
+			if !ok || !slices.Contains(b.Order, st.ID) {
+				continue
+			}
+			out = append(out, Earlier{Brief: b.ID, Story: st.ID, Headline: d.Headline, Blurb: d.Blurb, File: stories.ResearchFile(st.Research)})
+		}
+	}
+	return out
+}
 
 // link is where research keeps e.
 func (e Earlier) link() string { return earlierScheme + e.Brief + "/" + e.Story }

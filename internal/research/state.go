@@ -4,7 +4,9 @@ import (
 	"cmp"
 	"context"
 	"slices"
+	"strings"
 
+	"ethertimes/internal/sources/data"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -50,7 +52,7 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 		if link == "" {
 			continue
 		}
-		st.items[link] = Page{Link: link, Title: it.Title, Text: it.Text, Links: it.Links}
+		st.items[link] = Page{Link: link, Title: it.Title, Text: itemText(it), Links: it.Links}
 		st.lead(store.Lead{Link: link, Why: "an item of the story", Step: 0})
 	}
 	for _, it := range items {
@@ -342,4 +344,19 @@ func (st *state) settle(turn int) {
 			q.State = store.QuestionUnfound
 		}
 	}
+}
+
+// itemText is the text of it as research reads it: a finding with what
+// its series says, worked out in Go, so research notes the numbers of a
+// data story and the model works out none of its own. The brief keeps
+// the item as it was.
+func itemText(it store.Item) string {
+	if it.Kind != "finding" || it.Series == nil {
+		return it.Text
+	}
+	told := data.Told(it.Author, *it.Series)
+	if told == "" {
+		return it.Text
+	}
+	return strings.TrimSpace(it.Text + "\n\n" + told)
 }

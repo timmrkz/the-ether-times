@@ -5,13 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/rs/zerolog"
 
 	"ethertimes/internal/research"
 	"ethertimes/internal/review"
-	"ethertimes/internal/sources/data"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -67,16 +65,6 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 				Int("facts", t.Facts).Int("closed", t.Closed).Bool("explore", t.Explore).Msg("a turn of research ended")
 		},
 	}
-	// A finding is read with what its series says, worked out in Go, so
-	// research notes the numbers of a data story and the model writes
-	// none of its own. The brief keeps the item as it was.
-	for i, it := range items {
-		if it.Kind == "finding" && it.Series != nil {
-			if told := data.Told(it.Author, *it.Series); told != "" {
-				items[i].Text = strings.TrimSpace(it.Text + "\n\n" + told)
-			}
-		}
-	}
 	earlier, err := s.earlierStories(brief)
 	if err != nil {
 		return review.Today{}, err
@@ -116,38 +104,29 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 	return s.acted(s.review.Redrafted(brief, id, round, ""))
 }
 
-// earlierBriefs is how many briefs that went out before research reads
-// for what they told about a story, about six weeks of them.
-const earlierBriefs = 30
-
 // earlierStories is the stories the briefs that went out before brief
-// ran, in the words they went out in, the newest brief first.
+// ran, see research.EarlierFrom, each brief read from disk only as it is
+// reached.
 func (s *EtherTimes) earlierStories(brief string) ([]research.Earlier, error) {
 	ids, err := s.store.data.Briefs()
 	if err != nil {
 		return nil, err
 	}
-	var out []research.Earlier
-	read := 0
 	at := slices.Index(ids, brief)
 	if at < 0 {
 		at = len(ids)
 	}
-	for i := at - 1; i >= 0 && read < earlierBriefs; i-- {
-		b, err := s.store.data.Brief(ids[i])
-		if err != nil || !b.Out() {
-			continue
-		}
-		read++
-		for _, st := range b.Stories {
-			d, ok := st.Chosen()
-			if !ok || !slices.Contains(b.Order, st.ID) {
+	return research.EarlierFrom(func(yield func(istore.Brief) bool) {
+		for i := at - 1; i >= 0; i-- {
+			b, err := s.store.data.Brief(ids[i])
+			if err != nil {
 				continue
 			}
-			out = append(out, research.Earlier{Brief: b.ID, Story: st.ID, Headline: d.Headline, Blurb: d.Blurb, File: stories.ResearchFile(st.Research)})
+			if !yield(b) {
+				return
+			}
 		}
-	}
-	return out, nil
+	}), nil
 }
 
 // storyOf is the story id of brief and its items.

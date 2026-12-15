@@ -505,3 +505,45 @@ func TestALinkInTheNoteIsReadFirst(t *testing.T) {
 		t.Error("the note's page gave no fact")
 	}
 }
+
+// Research reads the briefs that went out, newest first and no more than
+// EarlierBriefs of them, each story in the brief's order in the words it
+// went out in.
+func TestEarlierReadsTheBriefsThatWentOut(t *testing.T) {
+	t.Parallel()
+	ran := func(id string) store.Brief {
+		return store.Brief{ID: id, Step: store.StepSent, Order: []string{"a"}, Stories: []store.Story{
+			{ID: "a", Picked: 0, Drafts: []store.Draft{{Headline: "Fees fall " + id, Blurb: "b"}}},
+			{ID: "left", Picked: 0, Drafts: []store.Draft{{Headline: "Not run"}}},
+		}}
+	}
+	var briefs []store.Brief
+	briefs = append(briefs, store.Brief{ID: "draft", Order: []string{"a"}, Stories: ran("x").Stories})
+	for i := range EarlierBriefs + 5 {
+		briefs = append(briefs, ran(fmt.Sprintf("%02d", i)))
+	}
+	got := EarlierFrom(slices.Values(briefs))
+	if len(got) != EarlierBriefs || got[0].Brief != "00" || got[0].Headline != "Fees fall 00" {
+		t.Fatalf("%d earlier stories, first %+v, want %d, the newest sent brief's story it ran", len(got), got, EarlierBriefs)
+	}
+}
+
+// A data story's numbers reach research worked out in Go, so a fact can
+// quote them from the item.
+func TestAFindingIsReadWithWhatItsNumbersSay(t *testing.T) {
+	t.Parallel()
+	values := make([]float64, 40)
+	for i := range values {
+		values[i] = 3
+	}
+	values[39] = 1
+	it := store.Item{ID: "f", Kind: "finding", Author: "Fees", Text: "Fees fell.",
+		Series: &store.Series{Unit: "count", First: day.AddDate(0, 0, -39), Values: values}}
+	if got := itemText(it); !strings.HasPrefix(got, "Fees fell.\n\n") || !strings.Contains(got, "67 % lower than a week before") {
+		t.Errorf("finding read as %q", got)
+	}
+	it.Kind = "post"
+	if itemText(it) != "Fees fell." {
+		t.Error("a post was read with numbers")
+	}
+}
