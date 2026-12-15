@@ -72,15 +72,16 @@ or costs minutes. 4 and 5 lose what a shared link says for certain. So:
      ethereum/EIPs holds many of them about unrelated things
   2. one item links the other
   3. words: TF-IDF cosine of 0.35 or more over the day's items
-  4. meaning: cosine of 0.75 or more between the points the embedding
+  4. meaning: cosine of 0.70 or more between the points the embedding
      model, Qwen3 Embedding 0.6B, gives two items, through `Plan`'s
      `near`. The ties of all kinds feed one clustering, so the results
-     merge by themselves, as the user asked. The 0.75 is reasoned, not
-     measured, since the model cannot be run in the cloud: the log counts
-     the pairs of items at 0.70 to 0.90 on every run and names those at
-     0.70 or more by their items' IDs, so a report says which pairs a
-     step joins. It was 0.80 until the first run on the Mac, where news
-     one story was about stayed apart
+     merge by themselves, as the user asked. The log counts the pairs of
+     items at 0.70 to 0.90 and names those at 0.70 or more by their
+     items' IDs. On the first runs on the Mac, pairs at 0.75 and more
+     were the same news, and from 0.70 news of one theme. The user chose
+     themes, the stories wider and split by hand: on that day's brief
+     about 316 stories, the largest of 31 items, against about 349 and
+     19 at 0.75
 - **Whole chains.** A story is every item a chain of ties reaches, A
   and C joining when both are tied to B, and so on. It was at most 2
   ties from a story's first item until the first run on the Mac, 15

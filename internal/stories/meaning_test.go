@@ -103,8 +103,8 @@ func TestAFailingEmbeddingModelLeavesGroupingByWords(t *testing.T) {
 }
 
 // Two items whose points are a little under the tie of meaning stay
-// apart, and a little over it are tied, and the log names both pairs,
-// the closer first.
+// apart, and a little over it are tied, and the log names the pairs at
+// the tie or closer, the closest first.
 func TestTheTieOfMeaningStartsAtItsCosine(t *testing.T) {
 	t.Parallel()
 	at := func(c float64) []float32 { return []float32{float32(c), float32(math.Sqrt(1 - c*c))} }
@@ -115,7 +115,7 @@ func TestTheTieOfMeaningStartsAtItsCosine(t *testing.T) {
 		t.Errorf("tied a and b %t, a and c %t, want only a and b", near(0, 1), near(0, 2))
 	}
 	_, pairs := nearCounts(b, points)
-	if want := []string{"b c 1.00", "a b 0.76", "a c 0.71"}; !slices.Equal(pairs, want) {
+	if want := []string{"b c 1.00", "a b 0.71"}; !slices.Equal(pairs, want) {
 		t.Errorf("pairs %q, want %q, the closest first", pairs, want)
 	}
 }

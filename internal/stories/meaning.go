@@ -20,14 +20,13 @@ import (
 type Embed func(ctx context.Context, texts []string) ([][]float32, error)
 
 // meaningTie is the cosine of two items' points from which they are
-// tied. Reasoned, not measured: the same news retold lands near 0.8 and
-// above with models of this kind, and two items on one theme lower. It
-// was 0.80 until the first run on the Mac, 15 December 2026, where news
-// that one story was about stayed apart, like a devnet's launch and a
-// report from it, and stories may rather be too wide than too narrow,
-// as Tim asked. The log names the pairs of items around it, see
-// Result.Pairs, so a report says which pairs a step joins.
-const meaningTie = 0.75
+// tied. Measured on the first runs on the Mac, 15 December 2026: pairs
+// at 0.75 and more were the same news retold, and pairs from 0.70 news
+// of one theme, like Bitcoin's exposed coins or Ethereum's move to
+// post-quantum keys. Tim chose themes, since stories may rather be too
+// wide than too narrow and he splits them by hand. The log names the
+// pairs of items around it, see Result.Pairs.
+const meaningTie = 0.70
 
 // nearSteps are the cosines Result.Near counts the pairs of items from.
 var nearSteps = [...]float32{0.70, 0.75, 0.80, 0.85, 0.90}
