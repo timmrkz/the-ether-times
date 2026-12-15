@@ -77,8 +77,9 @@ export function stats(p: SourcesPage): { label: string; value: string; sub: stri
 
 // standing is what a source's Health says: its health alone, as for every
 // source, and Paused or Retired for one the app does not read. Where it
-// is in its life, why the app suggested it and why it failed are in
-// more, which the row's info mark opens when asked, not in the column,
+// is in its life, why the app suggested it, and the rest of its health,
+// like why it failed or that it was not collected yet, are in more,
+// which the row's info mark opens when asked, not in the column,
 // so the column stays as narrow as its words. Never on hover, see No
 // hover text in CLAUDE.md.
 export function standing(r: SourceRow): { tone: "" | "warn" | "err" | "off"; words: string; more: string } {
@@ -214,8 +215,16 @@ function compare(a: SourceRow, b: SourceRow, key: SortKey): number {
 //
 // A column of a time, a count or a sum is never narrower than its
 // floor, least, while the window has room for it, since a number cut
-// short reads as another number. Words give way first.
-export type Column = { key: SortKey; label: string; share: number; least?: number; n?: boolean };
+// short reads as another number. Words give way first, but for Health,
+// whose floor is whole, room for its longest word, its dot and its info
+// mark, since a health cut to its first letter says nothing.
+//
+// The heads are a word or two. That Items and In briefs count the last
+// 30 days and Cost this month is said once, by the info mark in the
+// table's corner, numbersSaid, and Health is one word, see
+// store.Source.HealthAt, so the columns of numbers and the source's name
+// keep the room, as Tim asked on 14 December 2026.
+export type Column = { key: SortKey; label: string; share: number; least?: number; whole?: boolean; n?: boolean };
 export function columnsOf(tab: Tab): Column[] {
   if (tab === "suggested") {
     return [
@@ -225,23 +234,29 @@ export function columnsOf(tab: Tab): Column[] {
     ];
   }
   return [
-    { key: "name", label: "Source", share: 24 },
+    { key: "name", label: "Source", share: 30 },
     { key: "kind", label: "Kind", share: 10 },
-    { key: "health", label: "Health", share: 18 },
-    { key: "checked", label: "Last collected", share: 11, least: 72 },
-    { key: "items", label: "Items, 30 days", share: 11, least: 64, n: true },
-    { key: "in_briefs", label: "In briefs, 30 days", share: 14, least: 64, n: true },
-    { key: "cost", label: "Cost this month", share: 12, least: 72, n: true },
+    { key: "health", label: "Health", share: 15, least: 128, whole: true },
+    { key: "checked", label: "Collected", share: 12, least: 72 },
+    { key: "items", label: "Items", share: 10, least: 64, n: true },
+    { key: "in_briefs", label: "In briefs", share: 11, least: 64, n: true },
+    { key: "cost", label: "Cost", share: 12, least: 72, n: true },
   ];
 }
+
+// What the info mark in the corner of the table says about its numbers.
+export const numbersSaid = "Items and In briefs count the last 30 days. Cost is what the source cost this month so far.";
 
 // The table's columns as the stylesheet lays them out: each its share
 // of what is left, and never more than its share whatever it holds, and
 // last the buttons, as wide as the widest row of them needs, so they
-// always fit. A floor is at most 7 % of the table, so the floors give
-// way on a narrow window before the buttons would.
+// always fit. A floor of a number is at most 9 % of the table, so the
+// floors give way on a narrow window before the buttons would: four of
+// them, Health's whole floor and the buttons still fit in the table of
+// a window 700 px wide, as the walk checks, and a window 900 px wide
+// holds every number whole.
 export function tracks(columns: Column[]): string {
-  const floor = (c: Column) => (c.least ? `min(${c.least}px, 7%)` : "0");
+  const floor = (c: Column) => (!c.least ? "0" : c.whole ? `${c.least}px` : `min(${c.least}px, 9%)`);
   return [...columns.map((c) => `minmax(${floor(c)}, ${c.share}fr)`), "max-content"].join(" ");
 }
 

@@ -873,7 +873,9 @@ export interface SourceRow {
   // wait is a source not read for want of a key or a budget.
   health: "new" | "good" | "warn" | "bad" | "wait";
   says: string;
-  // What the last failure said, empty when there is none.
+  // The rest of what Health says, behind the row's info mark: that it
+  // was not collected yet, how often it failed and what the last failure
+  // said, how long nothing new came, or why it was skipped. Empty for OK.
   why: string;
   // Listed under Failing, as Go judges it.
   look: boolean;

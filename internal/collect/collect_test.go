@@ -268,7 +268,7 @@ func TestAFailingSourceFailsAlone(t *testing.T) {
 		c.move(time.Hour)
 	}
 	bad := source(st, ids[1])
-	if state, words, _ := bad.HealthAt(c.now()); state != store.HealthFailed || words != "Failed 3 of last 3" {
+	if state, words, _ := bad.HealthAt(c.now()); state != store.HealthFailed || words != "Failed" {
 		t.Errorf("health %s, %q", state, words)
 	}
 	if bad.Health[0].Error == "" || bad.Cursor != "" {
@@ -313,8 +313,8 @@ func TestAKeyIsHandedOverOrItsSourceWaits(t *testing.T) {
 		t.Errorf("%+v: a missing key is no failure", res)
 	}
 	s := source(st, ids[0])
-	if state, words, _ := s.HealthAt(c.now()); state != store.HealthWaiting || words != NoKey || s.Errors != 0 {
-		t.Errorf("health %s, %q, errors %d", state, words, s.Errors)
+	if state, _, why := s.HealthAt(c.now()); state != store.HealthWaiting || why != NoKey || s.Errors != 0 {
+		t.Errorf("health %s, %q, errors %d", state, why, s.Errors)
 	}
 	ring[keys.X] = "token"
 	if _, err := col.Collect(context.Background(), nil); err != nil || got != "token" {
@@ -371,8 +371,8 @@ func TestAPaidAPIStopsWhenItsBudgetIsSpent(t *testing.T) {
 		t.Errorf("the first account cost %d, want 75000", s.SpentIn(c.now()))
 	}
 	last := source(st, ids[len(ids)-1])
-	if state, words, _ := last.HealthAt(c.now()); state != store.HealthWaiting || words != BudgetSpent || last.Errors != 0 {
-		t.Errorf("the last account is %s, %q, %d errors", state, words, last.Errors)
+	if state, _, why := last.HealthAt(c.now()); state != store.HealthWaiting || why != BudgetSpent || last.Errors != 0 {
+		t.Errorf("the last account is %s, %q, %d errors", state, why, last.Errors)
 	}
 }
 
@@ -414,7 +414,7 @@ func TestAPaidAPIReadFromSeveralAtOnceKeepsItsBudget(t *testing.T) {
 	for _, id := range ids {
 		s := source(st, id)
 		cost += s.SpentIn(c.now())
-		if _, words, _ := s.HealthAt(c.now()); words == BudgetSpent {
+		if _, _, why := s.HealthAt(c.now()); why == BudgetSpent {
 			skipped++
 		}
 	}
@@ -670,8 +670,8 @@ func TestFindingAndACollectionHoldOneMonth(t *testing.T) {
 	if spent != each {
 		t.Errorf("spent %d, want the search's %d and nothing of the collection", spent, each)
 	}
-	if _, words, _ := source(st, ids[0]).HealthAt(c.now()); words != BudgetSpent {
-		t.Errorf("the source says %q, want the month spent", words)
+	if _, _, why := source(st, ids[0]).HealthAt(c.now()); why != BudgetSpent {
+		t.Errorf("the source says %q, want the month spent", why)
 	}
 }
 

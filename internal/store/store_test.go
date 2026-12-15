@@ -666,8 +666,8 @@ func TestSourceCounts(t *testing.T) {
 func TestASourcesHealth(t *testing.T) {
 	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
 	src := Source{Added: now.Add(-30 * 24 * time.Hour)}
-	if state, _, _ := src.HealthAt(now); state != HealthNew {
-		t.Errorf("never collected: %s", state)
+	if state, words, why := src.HealthAt(now); state != HealthNew || words != "New" || why != "Not collected yet" {
+		t.Errorf("never collected: %s, %q, %q", state, words, why)
 	}
 	for i := range 12 {
 		c := Collection{At: now.Add(time.Duration(i-12) * time.Hour), Found: 1}
@@ -679,26 +679,26 @@ func TestASourcesHealth(t *testing.T) {
 	if len(src.Health) != KeptCollections {
 		t.Errorf("%d collections kept, want %d", len(src.Health), KeptCollections)
 	}
-	if state, words, why := src.HealthAt(now); state != HealthFailed || words != "Failed 3 of last 10" || why != "500" {
+	if state, words, why := src.HealthAt(now); state != HealthFailed || words != "Failed" || why != "Failed 3 of the last 10 collections: 500" {
 		t.Errorf("%s, %q, %q", state, words, why)
 	}
 	src.Collected(Collection{At: now})
 	// One failure says so at once, with what it said.
 	src.Collected(Collection{At: now, Error: "402 Payment Required"})
-	if state, words, why := src.HealthAt(now); state != HealthFailed || words != "Failed 4 of last 10" || why != "402 Payment Required" {
+	if state, words, why := src.HealthAt(now); state != HealthFailed || words != "Failed" || why != "Failed 4 of the last 10 collections: 402 Payment Required" {
 		t.Errorf("after one failure: %s, %q, %q", state, words, why)
 	}
 	// Waiting for a key is no failure of its own.
 	src.Collected(Collection{At: now, Skipped: "No key in Settings"})
-	if state, words, _ := src.HealthAt(now); state != HealthWaiting || words != "No key in Settings" {
-		t.Errorf("without its key: %s, %q", state, words)
+	if state, words, why := src.HealthAt(now); state != HealthWaiting || words != "Skipped" || why != "No key in Settings" {
+		t.Errorf("without its key: %s, %q, %q", state, words, why)
 	}
 	src.Collected(Collection{At: now})
 	if state, words, _ := src.HealthAt(now); state != HealthGood || words != "OK" {
 		t.Errorf("after a good one: %s, %q", state, words)
 	}
-	if state, words, _ := src.HealthAt(now.Add(15 * 24 * time.Hour)); state != HealthEmpty || words != "Empty for 15 days" {
-		t.Errorf("quiet: %s, %q", state, words)
+	if state, words, why := src.HealthAt(now.Add(15 * 24 * time.Hour)); state != HealthEmpty || words != "Empty" || why != "Nothing new for 15 days" {
+		t.Errorf("quiet: %s, %q, %q", state, words, why)
 	}
 	src.Collected(Collection{At: now, Cost: 5000})
 	src.Collected(Collection{At: now, Cost: 5000})

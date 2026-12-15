@@ -196,7 +196,7 @@ const srcRow = (id: number, name: string, kind: string, health: string, says: st
   health,
   says,
   look: health === "bad" || health === "warn",
-  why: health === "bad" ? "forum.example-gov.org: the source answered with an error, 502 Bad Gateway" : "",
+  why: health === "bad" ? "Failed 3 of the last 10 collections: the source answered with an error, 502 Bad Gateway" : health === "warn" ? "Nothing new for 14 days" : health === "new" ? "Not collected yet" : "",
   checked: at630(),
   items,
   in_briefs: inBriefs,
@@ -257,13 +257,13 @@ const srcRows = location.search.includes("nosources")
       srcRow(5, "@example_l2", "X", "good", "OK", 204, 4, 1_020_000),
       srcRow(6, "Ethereum Magicians", "Forum", "good", "OK", 92, 2, -1),
       srcRow(7, "EF blog", "Feed", "good", "OK", 4, 2, -1),
-      srcRow(8, "forum.example-gov.org", "Forum", "bad", "Failed 3 of last 10", 0, 0, -1),
+      srcRow(8, "forum.example-gov.org", "Forum", "bad", "Failed", 0, 0, -1),
       srcRow(9, "Farcaster ethereum channel", "Farcaster", "good", "OK", 480, 1, -1),
       srcRow(10, "@example_defi", "X", "good", "OK", 345, 0, 1_730_000),
-      srcRow(11, "example-client.dev/blog", "Feed", "warn", "Empty for 14 days", 0, 0, -1),
+      srcRow(11, "example-client.dev/blog", "Feed", "warn", "Empty", 0, 0, -1),
       srcSite(srcRow(17, "growthepie", "Data", "good", "OK", 9, 1, -1)),
-      srcFound(srcLife(srcRow(12, "blog.example-client.dev", "Feed", "new", "Not collected yet", 0, 0, -1), "suggested", "Linked from 2 stories in briefs"), "Briefs", "Example Client v2.3, the release notes", 2),
-      srcFound(srcLife(srcRow(13, "example-labs/relay", "GitHub", "new", "Not collected yet", 0, 0, -1), "suggested", "Same team as example/node, which you read"), "GitHub", "v0.4.0", 0),
+      srcFound(srcLife(srcRow(12, "blog.example-client.dev", "Feed", "new", "New", 0, 0, -1), "suggested", "Linked from 2 stories in briefs"), "Briefs", "Example Client v2.3, the release notes", 2),
+      srcFound(srcLife(srcRow(13, "example-labs/relay", "GitHub", "new", "New", 0, 0, -1), "suggested", "Same team as example/node, which you read"), "GitHub", "v0.4.0", 0),
       srcLife(srcRow(14, "example/node", "GitHub", "good", "OK", 6, 1, -1), "probation", "On probation, 12 briefs left"),
       srcLife(srcRow(15, "forum.example-dao.org", "Forum", "good", "OK", 0, 0, -1), "retired", "Retired. In no brief in its 30 days on probation"),
       srcLife(srcRow(16, "@example_paused", "X", "good", "OK", 12, 0, 40_000), "paused", "Paused"),
@@ -1037,7 +1037,7 @@ const Answers = {
                   ? "Feed"
                   : "";
         if (!kind) throw new Error("this names no source. A search is added as search: and its words");
-        const row = { ...srcRow(Math.max(0, ...srcRows.map((r) => r.id)) + 1, text, kind, "new", "Not collected yet", 0, 0, kind === "X" || kind === "Search" ? 0 : -1), checked: null as unknown as string };
+        const row = { ...srcRow(Math.max(0, ...srcRows.map((r) => r.id)) + 1, text, kind, "new", "New", 0, 0, kind === "X" || kind === "Search" ? 0 : -1), checked: null as unknown as string };
         srcRows.push(row);
         return { ...row };
       }

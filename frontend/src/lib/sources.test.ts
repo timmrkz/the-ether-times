@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { SourceRow, SourcesPage } from "./api";
-import { actSaid, agoSaid, asked, buttonRoom, cannotRead, placesSaid, columnsOf, tracks, withKind, counts, dollars, keptSort, lastCollected, lifeAct, foundSaid, nextSort, shown, sortOn, sorted, standing, startSort, stats } from "./sources";
+import { actSaid, agoSaid, asked, buttonRoom, cannotRead, placesSaid, columnsOf, tracks, withKind, counts, dollars, keptSort, lastCollected, lifeAct, foundSaid, nextSort, numbersSaid, shown, sortOn, sorted, standing, startSort, stats } from "./sources";
 
 const row = (r: Partial<SourceRow>): SourceRow => ({
   id: 1,
@@ -135,19 +135,19 @@ describe("Sources", () => {
   // the app does not read. Where it is in its life, why it was
   // suggested and why it might go are only behind its info mark.
   test("says where a source stands", () => {
-    expect(standing(row({ health: "bad", says: "Failed 1 of last 4" }))).toEqual({ tone: "err", words: "Failed 1 of last 4", more: "" });
+    expect(standing(row({ health: "bad", says: "Failed" }))).toEqual({ tone: "err", words: "Failed", more: "" });
     // Why it failed is behind the info mark, after where it is in its life.
-    expect(standing(row({ state: "probation", health: "bad", says: "Failed 1 of last 4", life: "On probation, 12 briefs left", why: "X answered 503" })).more).toBe(
-      "On probation, 12 briefs left. X answered 503",
+    expect(standing(row({ state: "probation", health: "bad", says: "Failed", life: "On probation, 12 briefs left", why: "Failed 1 of the last 4 collections: X answered 503" })).more).toBe(
+      "On probation, 12 briefs left. Failed 1 of the last 4 collections: X answered 503",
     );
     expect(standing(row({ state: "probation", says: "OK", life: "On probation, 12 briefs left" }))).toEqual({ tone: "", words: "OK", more: "On probation, 12 briefs left" });
-    expect(standing(row({ state: "suggested", health: "new", says: "Not collected yet", why: "", life: "Linked from 2 stories in briefs" }))).toEqual({
+    expect(standing(row({ state: "suggested", health: "new", says: "New", why: "Not collected yet", life: "Linked from 2 stories in briefs" }))).toEqual({
       tone: "off",
-      words: "Not collected yet",
-      more: "Linked from 2 stories in briefs",
+      words: "New",
+      more: "Linked from 2 stories in briefs. Not collected yet",
     });
     expect(standing(row({ state: "retired", life: "Retired. In none of its 20 briefs on probation" })).words).toBe("Retired");
-    expect(standing(row({ state: "paused", life: "Paused", health: "bad", says: "Failed 3 of last 10" }))).toEqual({ tone: "off", words: "Paused", more: "" });
+    expect(standing(row({ state: "paused", life: "Paused", health: "bad", says: "Failed" }))).toEqual({ tone: "off", words: "Paused", more: "" });
     expect(standing(row({ costly: true, says: "OK", life: "Costs $3.20 this month, in none of the last 20 briefs" }))).toEqual({
       tone: "",
       words: "OK",
@@ -210,6 +210,11 @@ describe("Sources", () => {
     expect(keys("all")).toEqual(["name", "kind", "health", "checked", "items", "in_briefs", "cost"]);
     expect(keys("failing")).toEqual(keys("all"));
     expect(columnsOf("suggested").map((c) => c.label)).toEqual(["Source", "Why it is suggested", "Latest post"]);
+    // The heads are a word or two: how long the numbers count is said
+    // once, by the mark in the table's corner, as Tim asked on 14
+    // December 2026.
+    expect(columnsOf("all").map((c) => c.label)).toEqual(["Source", "Kind", "Health", "Collected", "Items", "In briefs", "Cost"]);
+    expect(numbersSaid).toContain("last 30 days");
   });
 
   // Every column has its share of the width, out of 100, given once, and
@@ -220,10 +225,12 @@ describe("Sources", () => {
       expect(columnsOf(tab).reduce((sum, c) => sum + c.share, 0)).toBe(100);
     }
     expect(tracks(columnsOf("suggested"))).toBe("minmax(0, 30fr) minmax(0, 40fr) minmax(0, 30fr) max-content");
-    // Only times, counts and sums have a floor, each at most 7 % of the
+    // Times, counts and sums have a floor, each at most 9 % of the
     // table, so with the buttons they never take the whole of it.
-    expect(columnsOf("all").filter((c) => c.least).map((c) => c.key)).toEqual(["checked", "items", "in_briefs", "cost"]);
-    expect(tracks(columnsOf("all"))).toContain("minmax(min(64px, 7%), 11fr)");
+    expect(columnsOf("all").filter((c) => c.least && !c.whole).map((c) => c.key)).toEqual(["checked", "items", "in_briefs", "cost"]);
+    expect(tracks(columnsOf("all"))).toContain("minmax(min(64px, 9%), 11fr)");
+    // Health keeps room for its one word whole, never its first letter.
+    expect(tracks(columnsOf("all"))).toContain("minmax(128px, 15fr)");
   });
 
   // Under a suggestion's name, its kind and who found it, and under its

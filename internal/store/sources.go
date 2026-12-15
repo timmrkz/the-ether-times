@@ -183,17 +183,19 @@ const (
 const Empty = 14 * 24 * time.Hour
 
 // HealthAt says how the source stands at now, as a state, the words
-// Sources shows, and why: OK, Failed 1 of last 4 with what the last
-// failure said, Empty for 14 days, or why it could not be read. A source
-// whose last collection failed says so at once, in its row, so the one
-// that failed is the one Tim sees.
+// Sources shows, and why: OK, New with that it was not collected yet,
+// Failed with how often and what the last failure said, Empty with how
+// long nothing came, or Skipped with why it could not be read. The
+// words are one word, so the column of Health is narrow, and why is
+// behind the row's info mark, as Tim asked on 14 December 2026. A source whose last collection failed says so at
+// once, in its row, so the one that failed is the one Tim sees.
 func (s Source) HealthAt(now time.Time) (state, words, why string) {
 	if len(s.Health) == 0 {
-		return HealthNew, "Not collected yet", ""
+		return HealthNew, "New", "Not collected yet"
 	}
 	last := s.Health[len(s.Health)-1]
 	if last.Skipped != "" {
-		return HealthWaiting, last.Skipped, ""
+		return HealthWaiting, "Skipped", last.Skipped
 	}
 	if s.Errors > 0 {
 		failed, said := 0, ""
@@ -203,14 +205,14 @@ func (s Source) HealthAt(now time.Time) (state, words, why string) {
 				said = c.Error
 			}
 		}
-		return HealthFailed, fmt.Sprintf("Failed %d of last %d", failed, len(s.Health)), said
+		return HealthFailed, "Failed", fmt.Sprintf("Failed %d of the last %d collections: %s", failed, len(s.Health), said)
 	}
 	since := s.Found
 	if since.IsZero() {
 		since = s.Added
 	}
 	if quiet := now.Sub(since); quiet >= Empty {
-		return HealthEmpty, fmt.Sprintf("Empty for %d days", int(quiet/(24*time.Hour))), ""
+		return HealthEmpty, "Empty", fmt.Sprintf("Nothing new for %d days", int(quiet/(24*time.Hour)))
 	}
 	return HealthGood, "OK", ""
 }

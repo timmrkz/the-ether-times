@@ -43,7 +43,7 @@
   import { asleep, findKey, keysElsewhere, pressedAlone } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { newsShows } from "../lib/removed";
-  import { actSaid, asked as askedOf, buttonRoom, cannotRead, columnsOf, tracks, withKind, placesSaid, counts, dollars, keptSort, lastCollected, lifeAct, agoSaid, foundSaid, nextSort, shown, sortOn, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
+  import { actSaid, asked as askedOf, buttonRoom, cannotRead, columnsOf, numbersSaid, tracks, withKind, placesSaid, counts, dollars, keptSort, lastCollected, lifeAct, agoSaid, foundSaid, nextSort, shown, sortOn, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
   import { sourcesShow } from "../lib/sources.svelte";
   import Tabs from "../components/Tabs.svelte";
   import { toasts } from "../lib/toast.svelte";
@@ -267,6 +267,10 @@
         {/each}
       </div>
       <div class="table">
+        <!-- What the numbers count, said once in the table's corner
+             rather than in every head, while the pointer is on the table,
+             as Tim asked on 14 December 2026. Suggested has no numbers. -->
+        {#if !suggesting}<span class="ask corner"><Info label="About the numbers" side="left">{numbersSaid}</Info></span>{/if}
         <table class:tall={suggesting} style:--cols={tracks(columns)}>
           <thead>
             <tr>
@@ -537,12 +541,29 @@
   }
 
   .table {
+    position: relative;
     container-type: inline-size;
     flex: none;
     background: var(--ink-2);
     border: var(--line-w) solid var(--line);
     border-radius: 10px;
     overflow: hidden;
+  }
+
+  /* The mark about the numbers shows while the pointer is on the table,
+     and only that mark: each row's own mark waits for its row. It stands
+     in the head's last column, which holds no words, centred on the head
+     row of 36 px, 8 px from its top, and over the trash cans, 28 px wide
+     and 7 px in, 11 px in. */
+  .table:hover > .ask,
+  .table:focus-within > .ask {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .table > .ask.corner {
+    top: 8px;
+    right: 11px;
   }
 
   /* The table is a grid whose rows share its columns, --cols, each
