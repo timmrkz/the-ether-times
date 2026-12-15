@@ -195,6 +195,9 @@ func FuzzParse(f *testing.F) {
 	for i, k := range charts {
 		b := fixture(f, k.address("aave-v3"))
 		f.Add(i, b[:min(len(b), 4096)])
+		// A page's history starts far into it, so each chart is also
+		// given one that holds it at once.
+		f.Add(i, []byte(`<script>const historical_data = [{"date": "2026-01-01", "entry_queue": 5, "exit_queue": null, "staked_amount": 3e7}];</script>`))
 	}
 	f.Add(0, []byte(`[{"date":1506470400,"tvl":1e308},{"date":"1506556800","tvl":5}]`))
 	f.Fuzz(func(t *testing.T, which int, doc []byte) {
@@ -235,7 +238,12 @@ func FuzzLists(f *testing.F) {
 	for _, st := range sites {
 		for _, name := range slices.Sorted(maps.Keys(st.kinds)) {
 			if k := st.kinds[name]; !k.chart() {
-				lists = append(lists, list{address: k.address("dexs"), boards: k.boards})
+				boards := k.boards
+				if k.pair != nil {
+					// Both answers of a pair are the bytes given.
+					boards = func(doc []byte) ([]board, error) { return k.pair(doc, doc) }
+				}
+				lists = append(lists, list{address: k.address("dexs"), boards: boards})
 			}
 		}
 		for _, ix := range st.index {
@@ -245,6 +253,9 @@ func FuzzLists(f *testing.F) {
 	for i, l := range lists {
 		b := fixture(f, l.address)
 		f.Add(i, b[:min(len(b), 4096)])
+		// A page's history starts far into it, so each list is also given
+		// one that holds it at once.
+		f.Add(i, []byte(`const historical_conversion_data = [{"date": "2026-12-07", "value": {"0x00": 1e5, "0x01": 2e7, "0x02": 1e7}}, {"date": "2026-12-14", "value": {"0x00": 1e5, "0x01": 1e7, "0x02": 2e7}}];`))
 	}
 	f.Fuzz(func(t *testing.T, which int, doc []byte) {
 		l := lists[uint(which)%uint(len(lists))]

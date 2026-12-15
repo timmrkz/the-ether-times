@@ -339,7 +339,7 @@ try {
       line: getComputedStyle(tabs).boxShadow,
       high: after.height,
       // As tall as the room over the tabs, from the foot of the buttons.
-      pad: `${Math.round(document.querySelector(".today .tabs .lane").getBoundingClientRect().top - document.querySelector(".today .bar .acts button").getBoundingClientRect().bottom)}px`,
+      pad: `${Math.round(document.querySelector(".today .tabs .lane").getBoundingClientRect().top - document.querySelector(".today .bar .preview").getBoundingClientRect().bottom)}px`,
       fades: after.backgroundImage.includes("gradient"),
     };
   });
@@ -652,50 +652,26 @@ try {
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Search the stories");
   await briefIs(first);
 
-  say("Beside an open story the search, while it has the keyboard, slides over Preview and Publish to the end of the row, and gives them back when it lets go");
+  say("Beside an open story the search keeps its shape and size with the keyboard in it, Preview stays beside it, and Publish is not in the bar");
   await page.locator(".today .row", { hasText: first[0] }).click();
   await openIs(first[0]);
-  // How far the search's right edge stands from the end of the row, and
-  // whether Preview and Publish are there to be pressed.
+  // Where the search stands, and whether Preview is there to be pressed.
   const reach = () =>
     page.evaluate(() => {
-      const lane = document.querySelector(".today .bar .lane");
-      const end = lane.getBoundingClientRect().right - parseFloat(getComputedStyle(lane).paddingRight);
-      return {
-        short: Math.round(end - document.querySelector(".today .bar .search").getBoundingClientRect().right),
-        acts: getComputedStyle(document.querySelector(".today .bar .acts")).visibility,
-      };
+      const r = document.querySelector(".today .bar .search").getBoundingClientRect();
+      const preview = document.querySelector(".today .bar .preview");
+      return { left: r.left, right: r.right, height: r.height, preview: !!preview && getComputedStyle(preview).visibility === "visible" };
     });
-  const narrow = await reach();
-  expect(narrow.short > 0 && narrow.acts === "visible", `at rest the search stands ${JSON.stringify(narrow)}`);
+  const still = await reach();
+  expect(still.preview, `at rest the bar shows ${JSON.stringify(still)}`);
+  expect(!(await page.evaluate(() => !!document.querySelector(".today .bar .split"))), "Publish is still in the bar over the list");
   await page.locator(".today .list .bar").click({ position: { x: 4, y: 4 } });
   await press("/");
   await until(() => document.activeElement?.getAttribute("aria-label") === "Search the stories");
-  await until(() => getComputedStyle(document.querySelector(".today .bar .acts")).visibility === "hidden");
-  const over = await reach();
-  expect(over.short === 0, `with the keyboard in it the search stands ${JSON.stringify(over)}`);
+  const typing = await reach();
+  expect(JSON.stringify(typing) === JSON.stringify(still), `with the keyboard in it the search stands ${JSON.stringify(typing)}, at rest ${JSON.stringify(still)}`);
   await page.keyboard.press("Escape");
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Search the stories");
-  // The buttons slide back in over the search, and only then does it
-  // narrow, under them: never a strip of empty bar beside a narrow search.
-  const gap = await page.evaluate(
-    () =>
-      new Promise((done) => {
-        let worst = 0;
-        const tick = () => {
-          const acts = document.querySelector(".today .bar .acts");
-          const search = document.querySelector(".today .bar .search").getBoundingClientRect();
-          // The buttons' own ground starts a gap before Preview.
-          worst = Math.max(worst, Math.round(acts.getBoundingClientRect().left - search.right));
-          if (acts.classList.contains("back") || getComputedStyle(acts).position === "absolute") requestAnimationFrame(tick);
-          else done(worst);
-        };
-        tick();
-      }),
-  );
-  expect(gap <= 0, `on the way back the bar showed ${gap} px of nothing between the search and the buttons' ground`);
-  const back = await reach();
-  expect(back.short === narrow.short && back.acts === "visible", `the search let go and stands ${JSON.stringify(back)}`);
 
   say("The sources are pills, the main one first, a click opens one, a drag to the front makes another the main one, and Z takes it back");
   const devnet = first.find((h) => h.startsWith("Devnet"));
@@ -882,6 +858,29 @@ try {
   await press("z");
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
   await briefIs(first);
+
+  say("2 puts Draft 2 in the brief, 3 with no third card does nothing, Z takes it back, and a 2 typed in the note stays text");
+  await press("2");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 2");
+  await until(() => [...document.querySelectorAll(".today .rows .row .headline")].some((h) => h.textContent.startsWith("Also: ")));
+  const picks = await page.evaluate(() => window.__calls.filter((c) => c.name === "PickDraft").length);
+  await press("2");
+  await press("3");
+  await settled();
+  expect(
+    (await page.evaluate(() => window.__calls.filter((c) => c.name === "PickDraft").length)) === picks,
+    "a card already picked, or a number with no card, asked for a pick",
+  );
+  await press("z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
+  await briefIs(first);
+  await press("n");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
+  await page.keyboard.type("2");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Escape");
+  await settled();
+  expect((await picked()) === "Draft 1", `a 2 typed in the note picked ${await picked()}`);
 
   say("At its widest the pane shows the drafts two side by side and its acts in words. Dragged to its narrowest, 30 % of the window, the drafts stand one under the other, the whole width of the pane, and each act is its icon alone, named by its words, every one in the pane, as Tim asked on 15 December 2026");
   // What the pane shows: how many columns its cards stand in, how wide

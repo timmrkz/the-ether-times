@@ -2,7 +2,7 @@
 // side tells it, see internal/review/view.go, as plain values with no
 // page in them, so each is tested on its own. Today.svelte draws it.
 
-import { actOf, NONE_CHOSEN, type Act } from "./shortcuts";
+import { actOf, NONE_CHOSEN, numbered, type Act } from "./shortcuts";
 import type { Collecting, StoryItem, StoryRow, Today } from "./api";
 import { matches } from "./match";
 
@@ -97,11 +97,14 @@ export function stepTo(rows: StoryRow[], id: string | null, by: 1 | -1, stood: s
 // now, chosen in Settings or the ones they came with, and Escape, which
 // closes the story or the email, as on every Mac. M held dictates into
 // the note and the slash puts the keyboard in the search, which
-// Today.svelte does itself.
-export type TodayKey = Act | "close";
+// Today.svelte does itself. A number key picks the draft of its number,
+// which comes first, so a digit kept for an act before digits picked a
+// draft does not take one of them away.
+export type TodayKey = Act | "close" | "pickDraft";
 
 export function todayKey(e: Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey">, chosen: Record<string, string> = NONE_CHOSEN): TodayKey | null {
   if (e.key === "Escape") return e.metaKey || e.ctrlKey || e.altKey || e.shiftKey ? null : "close";
+  if (numbered(e)) return "pickDraft";
   return actOf(e, chosen);
 }
 
