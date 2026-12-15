@@ -274,7 +274,10 @@ in `mac-nightly.yml`, two jobs: `unit`, `make unit` as `macos` runs it,
 and `app`, `make app WERROR=1` and the tests of the hardened runtime on
 the bundle it made. It runs on any branch too, from Run workflow on its
 Actions page or through the API, and a session starts it on its branch
-when its change touches the bundle, `bundle.go` in `internal/appbuild`.
+when its change touches the bundle, `bundle.go` in `internal/appbuild`,
+or how a build is signed, `devid.go` or `rcodesign.go` in
+`cmd/ethertimes-release`, since only a Mac's codesign says that macOS
+takes what rcodesign wrote.
 See the decision record
 [2026-11-20-a-mac-only-for-mac-code.md](decisions/2026-11-20-a-mac-only-for-mac-code.md).
 
@@ -304,9 +307,9 @@ exactly what the two `-run` leave, so every test runs once.
 
 A push takes two Mac jobs at most, `macos` in `ci.yml` when the Mac's
 code changed and `build` in `builds.yml` when it changed what the app is
-built from. A build that is published then takes one more, `publish` in
-`publish.yml`, which signs it with the Developer ID, see
-[UPDATES.md](UPDATES.md#the-developer-id).
+built from. A build that is published takes none more: `publish` in
+`publish.yml` signs it with the Developer ID on Linux, with rcodesign,
+see [UPDATES.md](UPDATES.md#the-developer-id).
 
 No branch rule requires a check today. The Updates page does not read CI
 at all: it follows the builds of `builds.yml`, see

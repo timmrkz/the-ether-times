@@ -11,24 +11,28 @@ import (
 	"testing"
 )
 
-// The code directory and the entitlements are read the way codesign
-// really writes them, not only the way these tests write them. The job
-// outside of mac-nightly.yml names the bundle make outside built, signed
-// ad hoc, ADHOC_APP. This signs a copy of it with harden and a certificate made
-// for the test, since the Developer ID is a secret only main's
-// publish.yml reads, and reads both. It proves the signing, and that the
-// release tool reads what codesign wrote, not that the app opens: under
-// the hardened runtime a certificate that is not Apple's has no team, and
-// macOS would load no library of its own. Anywhere else it is skipped.
+// What rcodesign writes on Linux is what macOS takes: Apple's own
+// codesign verifies the app it signed, strict and deep, and each program
+// against the certificate it was signed with, and the release tool reads
+// the code directory and the entitlements the way rcodesign really writes
+// them, not only the way these tests write them. The job app of
+// mac-nightly.yml names the bundle make built, signed ad hoc, ADHOC_APP,
+// and rcodesign, RCODESIGN, installed as publish.yml installs it. This
+// signs a copy with harden and a certificate made for the test, since the
+// Developer ID is a secret only main's publish.yml reads. It proves the
+// signing, not that the app opens: under the hardened runtime a
+// certificate that is not Apple's has no team, and macOS would load no
+// library of its own. Anywhere else it is skipped.
 //
-// On the real disk: codesign signs files, and openssl writes the
-// certificate it signs with.
+// On the real disk: rcodesign and codesign sign and read files, and
+// openssl writes the certificate it signs with.
 func TestARealSignatureIsReadAsCodesignWroteIt(t *testing.T) {
 	adhocApp := os.Getenv("ADHOC_APP")
 	if adhocApp == "" {
 		t.Skip("needs a bundle make built on a Mac, see the job outside in mac-nightly.yml")
 	}
 	signedApp := testSigned(t, adhocApp)
+	codesign(t, "--verify", "--strict", "--deep", "--verbose=2", signedApp)
 	read := func(t *testing.T, file string) (signing, []string) {
 		t.Helper()
 		data, err := os.ReadFile(file)
@@ -63,6 +67,9 @@ func TestARealSignatureIsReadAsCodesignWroteIt(t *testing.T) {
 		}
 		others = slices.DeleteFunc(others, func(p string) bool { return p == own })
 		return slices.Concat([]string{own}, others, libs)
+	}
+	for _, file := range append(programs(t, signedApp), signedApp) {
+		codesign(t, "--verify", "--strict", "-R="+testRequirement, file)
 	}
 	for _, file := range programs(t, signedApp) {
 		s, _ := read(t, file)
@@ -103,41 +110,15 @@ func TestARealSignatureIsReadAsCodesignWroteIt(t *testing.T) {
 	}
 }
 
-// Apple's real certificates between a Developer ID and its root are taken,
-// or codesign could not build the chain on main's first real signing.
-// The job outside of mac-nightly.yml sets APPLE_CAS, since only a Mac
-// ships Apple's root, and this asks apple.com. Anywhere else it is
-// skipped.
-//
-// On the real network: apple.com, and the Mac's own roots.
-func TestApplesRealAuthorityIsTaken(t *testing.T) {
-	if os.Getenv("APPLE_CAS") == "" {
-		t.Skip("needs a Mac and apple.com, see the job outside in mac-nightly.yml")
-	}
-	d := devID{macOS: macTools}
-	roots, err := d.appleRoots()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, url := range appleCAs {
-		cer, err := d.fetch(url)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := appleCA(cer, roots); err != nil {
-			t.Errorf("%s: %v", url, err)
-		}
-	}
-}
-
-// A library signed again by real codesign, with Apple's time stamp, is
-// the same signed code as when it was signed before, so harden keeps the
-// earlier bytes and an update does not download it again. What codesign
+// A library signed again by rcodesign, with Apple's time stamp, is the
+// same signed code as when it was signed before, so harden keeps the
+// earlier bytes and an update does not download it again. What rcodesign
 // changes between two signings is only its CMS, and it reserves room for
-// the signature of the same size both times. The job outside of
-// mac-nightly.yml names the bundle, as for the test above.
+// the signature of the same size both times. And codesign takes the app
+// sealed around the kept bytes. The job app of mac-nightly.yml names the
+// bundle and rcodesign, as for the test above.
 //
-// On the real disk: codesign signs files, and harden reads the earlier
+// On the real disk: rcodesign signs files, and harden reads the earlier
 // copies from a folder, as signed-before writes them.
 func TestARealLibrarySignedAgainIsKept(t *testing.T) {
 	adhocApp := os.Getenv("ADHOC_APP")
@@ -148,9 +129,7 @@ func TestARealLibrarySignedAgainIsKept(t *testing.T) {
 	d.timestamp = true
 	copyOf := func() string {
 		app := filepath.Join(t.TempDir(), appName)
-		if _, err := macTools.run("ditto", adhocApp, app); err != nil {
-			t.Fatal(err)
-		}
+		ditto(t, adhocApp, app)
 		return app
 	}
 	first := copyOf()
@@ -181,10 +160,10 @@ func TestARealLibrarySignedAgainIsKept(t *testing.T) {
 	}
 	second := copyOf()
 	d.kept = kept
-	// signApp verifies the bundle, strict and deep, after the keeping.
 	if err := d.signApp(second); err != nil {
 		t.Fatal(err)
 	}
+	codesign(t, "--verify", "--strict", "--deep", "--verbose=2", second)
 	for _, code := range inner {
 		rel, _ := filepath.Rel(filepath.Dir(first), code)
 		before, err := os.ReadFile(code)
@@ -220,13 +199,11 @@ func TestARealLibrarySignedAgainIsKept(t *testing.T) {
 // does, with a certificate for code signing made here, which nothing
 // trusts and which lives as long as the test.
 //
-// On the real disk: codesign copies and signs files.
+// On the real disk: ditto copies files and rcodesign signs them.
 func testSigned(t *testing.T, adhocApp string) string {
 	t.Helper()
 	signedApp := filepath.Join(t.TempDir(), appName)
-	if _, err := macTools.run("ditto", adhocApp, signedApp); err != nil {
-		t.Fatal(err)
-	}
+	ditto(t, adhocApp, signedApp)
 	d := testSigner(t)
 	if err := d.signApp(signedApp); err != nil {
 		t.Fatal(err)
@@ -234,15 +211,53 @@ func testSigned(t *testing.T, adhocApp string) string {
 	return signedApp
 }
 
-// testSigner signs the way publish.yml does, with a certificate for code
-// signing made here, which nothing trusts and which lives as long as the
-// test, without Apple's time stamp.
+// testName is the certificate the tests sign with, and testRequirement
+// what codesign checks the signed code against.
+const (
+	testName        = "The Ether Times Test Signing"
+	testRequirement = `certificate leaf[subject.CN] = "` + testName + `"`
+)
+
+// ditto copies a bundle the way a Mac copies one.
+//
+// On the real disk: ditto copies files.
+func ditto(t *testing.T, from, to string) {
+	t.Helper()
+	if out, err := exec.Command("/usr/bin/ditto", from, to).CombinedOutput(); err != nil {
+		t.Fatalf("ditto: %v\n%s", err, out)
+	}
+}
+
+// codesign runs Apple's own codesign, which fails the test when it does
+// not take what it reads.
+//
+// On the real disk: codesign reads files.
+func codesign(t *testing.T, args ...string) {
+	t.Helper()
+	if out, err := exec.Command("/usr/bin/codesign", args...).CombinedOutput(); err != nil {
+		t.Errorf("codesign %q: %v\n%s", args, err, out)
+	}
+}
+
+// testSigner signs the way publish.yml does, with rcodesign and a
+// certificate for code signing made here, which nothing trusts and which
+// lives as long as the test, without Apple's time stamp. The certificate
+// is packed with the ciphers Keychain Access exports with, which are
+// what rcodesign reads.
 //
 // On the real disk: openssl writes the certificate it signs with.
 func testSigner(t *testing.T) devID {
 	t.Helper()
+	program := os.Getenv("RCODESIGN")
+	if program == "" {
+		t.Skip("needs rcodesign, see the job app in mac-nightly.yml")
+	}
+	sign, err := rcodesign(program)
+	if err != nil {
+		t.Fatal(err)
+	}
 	dir := t.TempDir()
-	const name = "The Ether Times Test Signing"
+	const name = testName
 	conf := filepath.Join(dir, "test.cnf")
 	if err := os.WriteFile(conf, []byte("[req]\ndistinguished_name=dn\nx509_extensions=ext\nprompt=no\n"+
 		"[dn]\nCN="+name+"\n[ext]\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=critical,codeSigning\n"), 0o600); err != nil {
@@ -256,13 +271,13 @@ func testSigner(t *testing.T) devID {
 	key, crt, p12 := filepath.Join(dir, "test.key"), filepath.Join(dir, "test.crt"), filepath.Join(dir, "test.p12")
 	for _, args := range [][]string{
 		{"req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-config", conf, "-keyout", key, "-out", crt},
-		{"pkcs12", "-export", "-inkey", key, "-in", crt, "-out", p12, "-passout", "pass:" + password},
+		{"pkcs12", "-export", "-certpbe", "PBE-SHA1-3DES", "-keypbe", "PBE-SHA1-3DES", "-macalg", "sha1",
+			"-inkey", key, "-in", crt, "-out", p12, "-passout", "pass:" + password},
 	} {
 		if out, err := exec.Command("/usr/bin/openssl", args...).CombinedOutput(); err != nil {
 			t.Fatalf("openssl %s: %v\n%s", args[0], err, out)
 		}
 	}
-	return devID{macOS: macTools, p12: p12, password: password, identity: name,
-		entitlements: filepath.Join("..", "..", "build", "entitlements.plist"),
-		requirement:  `certificate leaf[subject.CN] = "` + name + `"`}
+	return devID{sign: sign, p12: p12, password: password,
+		entitlements: filepath.Join("..", "..", "build", "entitlements.plist")}
 }

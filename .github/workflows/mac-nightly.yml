@@ -6,7 +6,7 @@
 # line is tested on Linux. What no file says is the Mac's is checked here:
 # the Mac's disk, which takes names in either case and has /var as a
 # link, and the app signed with the hardened runtime the way publish.yml
-# signs it.
+# signs it on Linux, checked by Apple's own codesign.
 #
 # Run workflow, on the Actions page or through the API, runs it on any
 # branch. A session starts it on its branch when its change touches what
@@ -80,16 +80,20 @@ jobs:
           key: go-v2-app-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
           save: ${{ github.ref == 'refs/heads/main' }}
       # What publish.yml does to every build before the user gets it,
-      # signed again with the hardened runtime and the microphone by
-      # ethertimes-release harden, here with a certificate the test makes,
-      # and read back by the release tool, and a library signed twice kept
-      # as it was signed the first time. See hardened_real_darwin_test.go.
-      - name: The release tool reads what codesign wrote
+      # on Linux, signed again with the hardened runtime and the
+      # microphone by ethertimes-release harden with rcodesign, here with
+      # a certificate the test makes. Apple's own codesign then checks
+      # what rcodesign wrote, the release tool reads it back, and a
+      # library signed twice is kept as it was signed the first time. See
+      # hardened_real_darwin_test.go.
+      - name: Get rcodesign
+        run: go run ./cmd/ethertimes-release get-rcodesign -out "$RUNNER_TEMP/rcodesign/rcodesign"
+      - name: codesign takes what rcodesign wrote
         env:
           # The bundle make app built and signed ad hoc.
           ADHOC_APP: ${{ github.workspace }}/bin/The Ether Times.app
-          APPLE_CAS: "1"
-        run: go test -count=1 -run 'TestARealSignatureIsReadAsCodesignWroteIt|TestARealLibrarySignedAgainIsKept|TestApplesRealAuthorityIsTaken' -v ./cmd/ethertimes-release/
+          RCODESIGN: ${{ runner.temp }}/rcodesign/rcodesign
+        run: go test -count=1 -run 'TestARealSignatureIsReadAsCodesignWroteIt|TestARealLibrarySignedAgainIsKept' -v ./cmd/ethertimes-release/
 
   # A run that fails on main tells of itself, in an issue of its own, see
   # tell.yml. A run by hand on a branch is its session's to read, and a

@@ -10,8 +10,8 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/hex"
-	"encoding/pem"
 	"errors"
+	"io"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -23,118 +23,106 @@ import (
 	"ethertimes/internal/standin"
 )
 
-// The signing with the Developer ID runs the Mac's own tools, which no
-// test here has. These hand in tools of their own: security answers and
-// does nothing, and codesign writes into each file it signs a program
-// signed the way the test says, so what harden reads back is what such a
-// codesign would have left.
+// The signing with the Developer ID runs rcodesign, which no test here
+// has. These hand in one of their own, which writes into each file it
+// signs a program signed the way the test says, so what harden reads back
+// is what such an rcodesign would have left.
 
-// fakeMac records every command and signs the way it is told.
-type fakeMac struct {
+// fakeRcodesign records every command and signs the way it is told.
+type fakeRcodesign struct {
 	commands [][]string
-	// flags and microphone are how codesign signs.
+	// flags and microphone are how it signs.
 	flags      uint32
 	microphone bool
-	// as, when set, is what codesign signs the app as, whatever it is
-	// told, and inner what it signs llama-server as, the way an
-	// Info.plist built into it would have codesign do.
+	// as, when set, is what it signs the app as, the way an Info.plist
+	// that says so would have rcodesign do, and inner what it signs
+	// llama-server as, the way a build that got around the identifier
+	// would.
 	as, inner string
-	// failOn makes the command whose last argument ends with it fail,
-	// and refuse makes codesign find code not of the requirement.
+	// failOn makes the command whose last argument ends with it fail.
 	failOn string
-	refuse bool
-	// fetched is what apple.com sends, and roots what macOS ships as
-	// Apple Root CA, in PEM.
-	fetched, roots []byte
-	// certs, when set, are the certificates codesign signs with, which
-	// puts a CMS blob in each signature, with a time that is new on each
-	// signing, as Apple's codesign does. stamps counts the signings.
+	// certs, when set, are the certificates it signs with, which puts a
+	// CMS blob in each signature, with a time that is new on each
+	// signing, as Apple's codesign and rcodesign do. stamps counts the
+	// signings.
 	certs  [][]byte
 	stamps int
 	// sealed is the app's own program as it was when the bundle was
-	// signed, which this codesign writes over.
+	// signed, which this rcodesign writes over.
 	sealed []byte
+	// passwords are what the file of the certificate's password held at
+	// each signing, and passwordFiles where it was.
+	passwords, passwordFiles []string
 }
 
-// On the real disk: harden hands codesign and ditto the paths of files,
-// so the stand-ins for them write the files where harden will read them.
-func (m *fakeMac) tools() macOS {
-	return macOS{
-		run: func(name string, args ...string) ([]byte, error) {
-			m.commands = append(m.commands, append([]string{name}, args...))
-			if m.failOn != "" && strings.HasSuffix(args[len(args)-1], m.failOn) {
-				return nil, errors.New(name + " failed")
-			}
-			if name == "codesign" && m.refuse && slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "-R=") }) {
-				return nil, errors.New("codesign: test-requirement: code failed to satisfy specified code requirement(s)")
-			}
-			// ditto packs the app again, here as an empty file.
-			if name == "ditto" && args[0] == "-c" {
-				return nil, os.WriteFile(args[len(args)-1], nil, 0o644)
-			}
-			if name == "security" && args[0] == "find-certificate" {
-				return m.roots, nil
-			}
-			if name == "security" && args[0] == "list-keychains" && len(args) == 3 {
-				return []byte("    \"/Users/runner/Library/Keychains/login.keychain-db\"\n    \"/Library/Keychains/System.keychain\"\n"), nil
-			}
-			if name == "codesign" && slices.Contains(args, "-s") {
-				target := args[len(args)-1]
-				p := speech
-				// Told nothing, codesign signs a file as its name.
-				p.ident = strings.TrimSuffix(filepath.Base(target), ".dylib")
-				if i := slices.Index(args, "--identifier"); i >= 0 {
-					p.ident = args[i+1]
-				}
-				if m.inner != "" && filepath.Base(target) == "llama-server" {
-					p.ident = m.inner
-				}
-				if strings.HasSuffix(target, ".app") {
-					p = app
-					if m.microphone {
-						p.entitled = plistHead + "<key>com.apple.security.device.audio-input</key><true/>\n</dict>\n</plist>\n"
-					}
-					target = filepath.Join(target, "Contents", "MacOS", appProgram)
-					m.sealed, _ = os.ReadFile(target)
-					// codesign signs the bundle as its Info.plist says,
-					// unless it is told what as.
-					p.ident = "com.other.app"
-					if i := slices.Index(args, "--identifier"); i >= 0 {
-						p.ident = args[i+1]
-					}
-					if m.as != "" {
-						p.ident = m.as
-					}
-				}
-				p.signed, p.flags, p.team = true, m.flags, "TEAM123456"
-				if m.certs != nil {
-					m.stamps++
-					p.cms = testCMS(m.certs, m.stamps, true)
-				}
-				return nil, standin.Write(target, p.bytes(), 0o755)
-			}
-			return nil, nil
-		},
-		fetch: func(url string) ([]byte, error) { return m.fetched, nil },
+// sign stands in for rcodesign.
+//
+// On the real disk: harden hands rcodesign the paths of files, so the
+// stand-in writes the files where harden will read them, and reads the
+// password from the file harden wrote.
+func (m *fakeRcodesign) sign(args ...string) ([]byte, error) {
+	m.commands = append(m.commands, args)
+	if i := slices.Index(args, "--p12-password-file"); i >= 0 {
+		m.passwordFiles = append(m.passwordFiles, args[i+1])
+		info, err := os.Stat(args[i+1])
+		if err != nil || info.Mode().Perm() != 0o600 {
+			return nil, errors.New("the password file is not the user's alone")
+		}
+		b, _ := os.ReadFile(args[i+1])
+		m.passwords = append(m.passwords, string(b))
 	}
-}
-
-// signedBy are the targets of codesign's signing commands, in order.
-func (m *fakeMac) signed() [][]string {
-	var out [][]string
-	for _, c := range m.commands {
-		if c[0] == "codesign" && slices.Contains(c, "-s") {
-			out = append(out, c)
+	target := args[len(args)-1]
+	if m.failOn != "" && strings.HasSuffix(target, m.failOn) {
+		return nil, errors.New("rcodesign failed")
+	}
+	p := speech
+	p.ident = strings.TrimSuffix(filepath.Base(target), ".dylib")
+	if i := slices.Index(args, "--binary-identifier"); i >= 0 {
+		p.ident = args[i+1]
+	}
+	if m.inner != "" && filepath.Base(target) == "llama-server" {
+		p.ident = m.inner
+	}
+	if strings.HasSuffix(target, ".app") {
+		p = app
+		if m.microphone && slices.Contains(args, "--entitlements-xml-file") {
+			p.entitled = plistHead + "<key>com.apple.security.device.audio-input</key><true/>\n</dict>\n</plist>\n"
+		}
+		target = filepath.Join(target, "Contents", "MacOS", appProgram)
+		m.sealed, _ = os.ReadFile(target)
+		// rcodesign signs the app's program as its Info.plist says.
+		p.ident = bundleID
+		if m.as != "" {
+			p.ident = m.as
 		}
 	}
+	p.signed, p.flags, p.team = true, m.flags, "TEAM123456"
+	if m.certs != nil {
+		m.stamps++
+		p.cms = testCMS(m.certs, m.stamps, true)
+	}
+	return nil, standin.Write(target, p.bytes(), 0o755)
+}
+
+// signed are the targets of the signing commands, in order.
+func (m *fakeRcodesign) signed() []string {
+	var out []string
+	for _, c := range m.commands {
+		out = append(out, c[len(c)-1])
+	}
 	return out
+}
+
+func signerOf(m *fakeRcodesign) devID {
+	return devID{sign: m.sign, p12: "developer-id.p12", password: "the password",
+		entitlements: "build/entitlements.plist", timestamp: true}
 }
 
 // bundle lays out the app as make builds it: the program, with the
 // SHA-256 of llama-server built in, llama-server and the speech
 // libraries, signed ad hoc.
 //
-// On the real disk: harden signs a bundle in a folder, because codesign
+// On the real disk: harden signs a bundle in a folder, because rcodesign
 // signs files, and reads them back from there.
 func bundle(t *testing.T) string {
 	t.Helper()
@@ -144,7 +132,7 @@ func bundle(t *testing.T) string {
 // bundleOf is a bundle whose program was built with sum as the SHA-256
 // of llama-server.
 //
-// On the real disk: harden signs a bundle in a folder, because codesign
+// On the real disk: harden signs a bundle in a folder, because rcodesign
 // signs files, and reads them back from there.
 func bundleOf(t *testing.T, sum string) string {
 	t.Helper()
@@ -182,12 +170,12 @@ func sha256hex(data []byte) string {
 // llama-server as signed, and no longer the one make built in, or every
 // signed build refuses its tools.
 //
-// On the real disk: codesign's stand-in writes the files it signs.
+// On the real disk: rcodesign's stand-in writes the files it signs.
 func TestTheAppIsSealedWithTheSumsOfItsSignedTools(t *testing.T) {
-	m := &fakeMac{flags: flagRuntime, microphone: true}
+	m := &fakeRcodesign{flags: flagRuntime, microphone: true}
 	app := bundle(t)
 	built := sha256hex(asMade(speech).bytes())
-	if err := signer(m).signApp(app); err != nil {
+	if err := signerOf(m).signApp(app); err != nil {
 		t.Fatal(err)
 	}
 	signed, err := os.ReadFile(filepath.Join(app, "Contents", "MacOS", "llama-server"))
@@ -211,10 +199,10 @@ func TestTheAppIsSealedWithTheSumsOfItsSignedTools(t *testing.T) {
 // An app that was not built with the SHA-256 of a tool it carries would
 // refuse that tool, so it is not signed at all.
 //
-// On the real disk: codesign's stand-in writes the files it signs.
+// On the real disk: rcodesign's stand-in writes the files it signs.
 func TestAnAppWithoutTheSumOfItsToolIsNotSigned(t *testing.T) {
-	m := &fakeMac{flags: flagRuntime, microphone: true}
-	err := signer(m).signApp(bundleOf(t, sha256hex([]byte("another llama-server"))))
+	m := &fakeRcodesign{flags: flagRuntime, microphone: true}
+	err := signerOf(m).signApp(bundleOf(t, sha256hex([]byte("another llama-server"))))
 	if err == nil || !strings.Contains(err.Error(), "SHA-256 of llama-server") {
 		t.Errorf("signing it said %v", err)
 	}
@@ -223,44 +211,42 @@ func TestAnAppWithoutTheSumOfItsToolIsNotSigned(t *testing.T) {
 	}
 }
 
-func signer(m *fakeMac) devID {
-	return devID{macOS: m.tools(), p12: "developer-id.p12", password: "the password",
-		identity: "Developer ID Application", entitlements: "build/entitlements.plist", timestamp: true}
-}
-
-// Every library and llama-server are signed before the app, each with
-// the hardened runtime, Apple's time stamp and the Developer ID from the
-// keychain made for it, and only the app with the entitlements. The
-// keychain is gone at the end, and the Mac's own list of keychains is as
-// it was.
+// Every library and llama-server are signed before the app, each as its
+// part of the app, with the hardened runtime, Apple's time stamp and the
+// Developer ID, and only the app with the entitlements. The app is signed
+// without signing again what lies in it, so a library kept as signed
+// before stays as it was.
 //
-// On the real disk: codesign's stand-in writes the files it signs.
-func TestTheAppIsSignedInsideOutInAKeychainOfItsOwn(t *testing.T) {
-	m := &fakeMac{flags: flagRuntime, microphone: true}
+// On the real disk: rcodesign's stand-in writes the files it signs.
+func TestTheAppIsSignedInsideOut(t *testing.T) {
+	m := &fakeRcodesign{flags: flagRuntime, microphone: true}
 	app := bundle(t)
-	if err := signer(m).signApp(app); err != nil {
+	if err := signerOf(m).signApp(app); err != nil {
 		t.Fatal(err)
 	}
 	var targets []string
-	signed := m.signed()
-	for i, c := range signed {
-		targets = append(targets, strings.TrimPrefix(c[len(c)-1], app))
-		for _, want := range []string{"--options", "runtime", "--timestamp", "--keychain", "Developer ID Application"} {
-			if !slices.Contains(c, want) {
-				t.Errorf("%s was signed without %s: %q", c[len(c)-1], want, c)
+	for i, c := range m.commands {
+		target := c[len(c)-1]
+		targets = append(targets, strings.TrimPrefix(target, app))
+		for _, want := range [][]string{{"--p12-file", "developer-id.p12"}, {"--code-signature-flags", "runtime"}} {
+			if i := slices.Index(c, want[0]); i < 0 || c[i+1] != want[1] {
+				t.Errorf("%s was signed without %q: %q", target, want, c)
 			}
 		}
-		last := i == len(signed)-1
-		if slices.Contains(c, "--entitlements") != last {
-			t.Errorf("%s: entitlements %v", c[len(c)-1], slices.Contains(c, "--entitlements"))
+		if slices.Contains(c, "--timestamp-url") {
+			t.Errorf("%s was signed without Apple's time stamp: %q", target, c)
 		}
-		if at := slices.Index(c, "--identifier"); last && (at < 0 || c[at+1] != bundleID) {
-			t.Errorf("the app was not signed as %s: %q", bundleID, c)
+		last := i == len(m.commands)-1
+		if slices.Contains(c, "--entitlements-xml-file") != last {
+			t.Errorf("%s: entitlements %v", target, slices.Contains(c, "--entitlements-xml-file"))
+		}
+		if at := slices.Index(c, "--exclude"); last && (at < 0 || c[at+1] != "**") {
+			t.Errorf("the app was signed so that rcodesign signs again what is in it: %q", c)
 		}
 		// Each part of the app as a part of it, never as what its name
 		// or an Info.plist built into it says.
-		if at := slices.Index(c, "--identifier"); !last && (at < 0 || c[at+1] != codeIdentifier(c[len(c)-1])) {
-			t.Errorf("%s was not signed as %s: %q", c[len(c)-1], codeIdentifier(c[len(c)-1]), c)
+		if at := slices.Index(c, "--binary-identifier"); !last && (at < 0 || c[at+1] != codeIdentifier(target)) {
+			t.Errorf("%s was not signed as %s: %q", target, codeIdentifier(target), c)
 		}
 	}
 	want := []string{
@@ -273,42 +259,47 @@ func TestTheAppIsSignedInsideOutInAKeychainOfItsOwn(t *testing.T) {
 	if !slices.Equal(targets, want) {
 		t.Errorf("signed %q, want %q", targets, want)
 	}
-	for _, c := range m.commands {
-		if c[0] == "security" && c[1] == "import" && slices.Contains(c, "pkcs12") && !slices.Contains(c, "-x") {
-			t.Errorf("the key was imported so it can be exported again: %q", c)
+}
+
+// The certificate's password reaches rcodesign in a file only the user
+// can read, never on its command line, where every process of the
+// runner can read it, and the file is gone once the signing is over,
+// also when it failed half way.
+//
+// On the real disk: harden writes the password to a file for rcodesign.
+func TestThePasswordGoesInAFileThatIsGoneAfter(t *testing.T) {
+	for _, failOn := range []string{"", "llama-server"} {
+		m := &fakeRcodesign{flags: flagRuntime, microphone: true, failOn: failOn}
+		err := signerOf(m).signApp(bundle(t))
+		if (err != nil) != (failOn != "") {
+			t.Fatalf("failing on %q said %v", failOn, err)
+		}
+		if len(m.passwords) == 0 {
+			t.Fatal("rcodesign was given no password")
+		}
+		for _, p := range m.passwords {
+			if p != "the password" {
+				t.Errorf("the password file held %q", p)
+			}
+		}
+		for _, c := range m.commands {
+			if slices.ContainsFunc(c, func(a string) bool { return strings.Contains(a, "the password") }) {
+				t.Errorf("the password is on the command line: %q", c)
+			}
+		}
+		for _, f := range m.passwordFiles {
+			if _, err := os.Stat(f); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("failing on %q left the password file %s: %v", failOn, f, err)
+			}
 		}
 	}
-	last := m.commands[len(m.commands)-2:]
-	if !slices.Equal(last[0], []string{"security", "list-keychains", "-d", "user", "-s",
-		"/Users/runner/Library/Keychains/login.keychain-db", "/Library/Keychains/System.keychain"}) {
-		t.Errorf("the list of keychains was left as %q", last[0])
-	}
-	if last[1][1] != "delete-keychain" {
-		t.Errorf("the last command was %q, not the keychain removed", last[1])
-	}
 }
 
-// A signing that fails half way leaves no keychain behind with the
-// certificate in it, and the Mac's list as it was.
-//
-// On the real disk: codesign's stand-in writes the files it signs.
-func TestAFailedSigningLeavesNoKeychainBehind(t *testing.T) {
-	m := &fakeMac{flags: flagRuntime, microphone: true, failOn: "llama-server"}
-	err := signer(m).signApp(bundle(t))
-	if err == nil {
-		t.Fatal("a signing that failed said nothing")
-	}
-	last := m.commands[len(m.commands)-2:]
-	if last[0][1] != "list-keychains" || last[1][1] != "delete-keychain" {
-		t.Errorf("after the failure it ran %q", last)
-	}
-}
-
-// What codesign left is read back as the release check reads it, so an
+// What rcodesign left is read back as the release check reads it, so an
 // app it signed without the hardened runtime, ad hoc, as another app or
 // without the microphone is refused here, before it is packed.
 //
-// On the real disk: codesign's stand-in writes the files it signs.
+// On the real disk: rcodesign's stand-in writes the files it signs.
 func TestAnAppSignedWrongIsRefused(t *testing.T) {
 	cases := []struct {
 		name       string
@@ -325,7 +316,7 @@ func TestAnAppSignedWrongIsRefused(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			err := signer(&fakeMac{flags: c.flags, microphone: c.microphone, as: c.as, inner: c.inner}).signApp(bundle(t))
+			err := signerOf(&fakeRcodesign{flags: c.flags, microphone: c.microphone, as: c.as, inner: c.inner}).signApp(bundle(t))
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("signing it said %v, want %q", err, c.want)
 			}
@@ -354,46 +345,252 @@ func TestHardenGoesByTheTeamFile(t *testing.T) {
 	}
 }
 
-// What comes back from apple.com goes into the keychain the Developer ID
-// signs from only when it is Apple's Developer ID authority, signed by
-// the Apple Root CA macOS ships. Something else, or one made to look like
-// it, is left out.
+// harden runs rcodesign only by the full path the workflow put it at
+// after checking its SHA-256, and the programs it starts never inherit
+// the secrets.
 //
-// On the real disk: harden writes what it imports to a file.
-func TestOnlyApplesAuthorityGoesInTheKeychain(t *testing.T) {
+// On the real disk: the team file and the zip are files harden is
+// handed by their paths, as the workflow hands them.
+func TestHardenKeepsItsSecretsAndToolsToItself(t *testing.T) {
+	for _, p := range []string{"rcodesign", "bin/rcodesign", ""} {
+		if _, err := rcodesign(p); err == nil || !strings.Contains(err.Error(), "no full path") {
+			t.Errorf("rcodesign at %q said %v", p, err)
+		}
+	}
+	dir := t.TempDir()
+	team := filepath.Join(dir, "team-id.txt")
+	if err := os.WriteFile(team, []byte("TEAM123456\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ETHERTIMES_DEVELOPER_ID", "c2VjcmV0")
+	t.Setenv("ETHERTIMES_DEVELOPER_ID_PASSWORD", "the password")
+	err := harden([]string{"-zip", filepath.Join(dir, "app.zip"), "-team-file", team, "-rcodesign", "rcodesign"})
+	if err == nil || !strings.Contains(err.Error(), "no full path") {
+		t.Errorf("harden with rcodesign found through PATH said %v", err)
+	}
+	for _, k := range []string{"ETHERTIMES_DEVELOPER_ID", "ETHERTIMES_DEVELOPER_ID_PASSWORD"} {
+		if _, set := os.LookupEnv(k); set {
+			t.Errorf("%s is still in the environment the tools are started with", k)
+		}
+	}
+}
+
+// The root harden checks every signature against is Apple's own, the
+// Apple Root CA of 2006 that every Developer ID certificate leads to,
+// by the SHA-256 Apple publishes for it.
+func TestTheAppleRootIsApplesOwn(t *testing.T) {
+	sum := sha256.Sum256(appleRoot)
+	if got := hex.EncodeToString(sum[:]); got != "b0b1730ecbc7ff4505142c49f1295e6eda6bcaed7e2c68c5be91b5a11001f024" {
+		t.Errorf("apple-root-ca.cer has SHA-256 %s", got)
+	}
+	roots, err := appleRoots()
+	if err != nil || roots == nil {
+		t.Fatalf("Apple's root reads as %v", err)
+	}
+}
+
+// teamChain is a root, an authority under it, and a certificate for
+// signing code under that, given to team.
+type teamChain struct {
+	root, between, leaf *x509.Certificate
+}
+
+func newTeamChain(t *testing.T, team string) teamChain {
+	t.Helper()
 	root, rootKey := certificate(t, "Apple Root CA", nil, nil)
-	genuine, _ := certificate(t, "Developer ID Certification Authority", root, rootKey)
-	lookalike, _ := certificate(t, "Developer ID Certification Authority", nil, nil)
-	otherRoot, otherKey := certificate(t, "Apple Root CA", nil, nil)
-	signedByOther, _ := certificate(t, "Developer ID Certification Authority", otherRoot, otherKey)
+	between, betweenKey := certificate(t, "Developer ID Certification Authority", root, rootKey)
+	return teamChain{root: root, between: between, leaf: leafOf(t, team, between, betweenKey)}
+}
+
+// leafOf is a certificate for signing code given to team, signed by
+// parent.
+func leafOf(t *testing.T, team string, parent *x509.Certificate, parentKey *ecdsa.PrivateKey) *x509.Certificate {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(2),
+		Subject:      pkix.Name{CommonName: "Developer ID Application: an invented developer (" + team + ")", OrganizationalUnit: []string{team}},
+		NotBefore:    time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		NotAfter:     time.Date(2036, 1, 1, 0, 0, 0, 0, time.UTC),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageCodeSigning},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, parent, &key.PublicKey, parentKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// Once everything is signed, harden reads the certificates each program
+// and the app are signed with, and takes them only when one is the
+// user's team's, for signing code, under Apple's root: not only the
+// string a code directory carries, which anybody can write.
+//
+// On the real disk: rcodesign's stand-in writes the files it signs.
+func TestEverythingSignedIsCheckedAgainstTheTeam(t *testing.T) {
+	good := newTeamChain(t, "TEAM123456")
+	otherTeam := newTeamChain(t, "OTHER12345")
+	notApples := newTeamChain(t, "TEAM123456")
 	cases := []struct {
-		name    string
-		fetched []byte
-		taken   bool
+		name  string
+		certs []*x509.Certificate
+		want  string
 	}{
-		{"Apple's authority", genuine.Raw, true},
-		{"no certificate", []byte("a certificate"), false},
-		{"a lookalike signed by itself", lookalike.Raw, false},
-		{"a lookalike signed by another Apple Root CA", signedByOther.Raw, false},
-		{"Apple's root itself", root.Raw, false},
+		{"the team's", []*x509.Certificate{good.leaf, good.between}, ""},
+		{"another team's", []*x509.Certificate{otherTeam.leaf, otherTeam.between}, "signed by no certificate of team TEAM123456"},
+		{"under another root", []*x509.Certificate{notApples.leaf, notApples.between}, "is not Apple's"},
+		{"without the authority between", []*x509.Certificate{good.leaf}, "is not Apple's"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			m := &fakeMac{flags: flagRuntime, microphone: true, fetched: c.fetched,
-				roots: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: root.Raw})}
-			if err := signer(m).signApp(bundle(t)); err != nil {
-				t.Fatal(err)
+			var ders [][]byte
+			for _, cert := range c.certs {
+				ders = append(ders, cert.Raw)
 			}
-			imported := 0
-			for _, cmd := range m.commands {
-				if cmd[0] == "security" && cmd[1] == "import" && strings.HasSuffix(cmd[2], ".cer") {
-					imported++
-				}
-			}
-			if want := map[bool]int{true: len(appleCAs), false: 0}[c.taken]; imported != want {
-				t.Errorf("imported %d of what apple.com sent, want %d", imported, want)
+			m := &fakeRcodesign{flags: flagRuntime, microphone: true, certs: ders}
+			d := signerOf(m)
+			d.team = "TEAM123456"
+			d.roots = x509.NewCertPool()
+			d.roots.AddCert(good.root)
+			err := d.signApp(bundle(t))
+			if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
+				t.Errorf("signing it said %v, want %q", err, c.want)
 			}
 		})
+	}
+	// Signed with no certificate at all, as ad hoc, it is refused too.
+	d := signerOf(&fakeRcodesign{flags: flagRuntime, microphone: true})
+	d.team, d.roots = "TEAM123456", x509.NewCertPool()
+	if err := d.signApp(bundle(t)); err == nil || !strings.Contains(err.Error(), "carries no certificate") {
+		t.Errorf("signing without a certificate said %v", err)
+	}
+}
+
+// In publish.yml, harden reads the team from build/team-id.txt and checks
+// everything against it. A file that names no team ID as Apple gives
+// them stops it before the certificate is touched.
+//
+// On the real disk: the build's zip and the team's file are files.
+func TestHardenChecksTheBuildAgainstTheTeamInTheFile(t *testing.T) {
+	dir := t.TempDir()
+	zipPath := filepath.Join(dir, "app.zip")
+	team := filepath.Join(dir, "team-id.txt")
+	chain := newTeamChain(t, "TEAM123456")
+	roots := x509.NewCertPool()
+	roots.AddCert(chain.root)
+	for _, c := range []struct{ team, want string }{
+		{"TEAM123456\n", ""},
+		{"team123456\n", `"team123456" is no team ID`},
+		{`T" or true` + "\n", `is no team ID`},
+	} {
+		if err := os.WriteFile(zipPath, zippedApp(t, bundle(t)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(team, []byte(c.team), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		m := &fakeRcodesign{flags: flagRuntime, microphone: true, certs: [][]byte{chain.leaf.Raw, chain.between.Raw}}
+		t.Setenv("ETHERTIMES_DEVELOPER_ID", "c2VjcmV0")
+		err := hardenWith(m.sign, roots, []string{"-zip", zipPath, "-team-file", team})
+		if c.want != "" {
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("team %q said %v, want %q", c.team, err, c.want)
+			}
+			if len(m.commands) > 0 {
+				t.Errorf("team %q still ran %q", c.team, m.commands[0])
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatalf("team %q said %v", c.team, err)
+		}
+		if len(m.commands) != 5 {
+			t.Errorf("signed %d times, want 4 programs and the app: %q", len(m.commands), m.signed())
+		}
+		// What is in the zip now is what was signed.
+		if err := checkHardened(zipPath, "TEAM123456"); err != nil {
+			t.Errorf("the signed zip reads as %v", err)
+		}
+	}
+}
+
+// zippedApp is the app in a zip, as builds.yml packs it.
+//
+// On the real disk: zipApp packs a folder into a file.
+func zippedApp(t *testing.T, app string) []byte {
+	t.Helper()
+	out := filepath.Join(t.TempDir(), "app.zip")
+	if err := zipApp(app, out); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// The signed app is packed again the way builds.yml packed it with
+// ditto: the .app at the top, its folders and files under it, each with
+// its mode, so the programs are still programs once the app unpacks
+// them, and with the same bytes.
+//
+// On the real disk: zipApp packs a folder, and unpack writes one.
+func TestTheSignedAppIsPackedAsTheBuildWas(t *testing.T) {
+	app := bundle(t)
+	if err := os.WriteFile(filepath.Join(app, "Contents", "Info.plist"), []byte("plist"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	packed := zippedApp(t, app)
+	z, err := zip.NewReader(bytes.NewReader(packed), int64(len(packed)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if z.File[0].Name != appName+"/" || !z.File[0].Mode().IsDir() {
+		t.Errorf("the zip starts with %q", z.File[0].Name)
+	}
+	for _, f := range z.File {
+		if !insideApp(f.Name) {
+			t.Errorf("%s lies outside the app", f.Name)
+		}
+		if f.Mode().IsDir() {
+			continue
+		}
+		want := os.FileMode(0o644)
+		if strings.Contains(f.Name, "/MacOS/") || strings.HasSuffix(f.Name, ".dylib") {
+			want = 0o755
+		}
+		if f.Mode().Perm() != want {
+			t.Errorf("%s is packed with mode %v, want %v", f.Name, f.Mode().Perm(), want)
+		}
+		r, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := io.ReadAll(r)
+		r.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		on, err := os.ReadFile(filepath.Join(filepath.Dir(app), filepath.FromSlash(f.Name)))
+		if err != nil || !bytes.Equal(got, on) {
+			t.Errorf("%s is packed with other bytes: %v", f.Name, err)
+		}
+	}
+	zipPath := filepath.Join(t.TempDir(), "app.zip")
+	if err := os.WriteFile(zipPath, packed, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := unpack(zipPath, filepath.Join(t.TempDir(), "unpacked")); err != nil {
+		t.Errorf("the packed app does not unpack: %v", err)
 	}
 }
 
@@ -428,121 +625,6 @@ func certificate(t *testing.T, name string, parent *x509.Certificate, parentKey 
 	return c, key
 }
 
-// harden runs only the Mac's own tools, by their full path, and the
-// programs it starts never inherit the secrets.
-//
-// On the real disk: the team file and the zip are files harden is
-// handed by their paths, as the workflow hands them.
-func TestHardenKeepsItsSecretsAndToolsToItself(t *testing.T) {
-	if _, err := macTools.run("sh", "-c", "true"); err == nil || !strings.Contains(err.Error(), "is no tool harden runs") {
-		t.Errorf("running sh said %v", err)
-	}
-	dir := t.TempDir()
-	t.Setenv("ETHERTIMES_DEVELOPER_ID", "c2VjcmV0")
-	t.Setenv("ETHERTIMES_DEVELOPER_ID_PASSWORD", "the password")
-	_ = harden([]string{"-zip", filepath.Join(dir, "app.zip"), "-team-file", filepath.Join(dir, "none.txt")})
-	for _, k := range []string{"ETHERTIMES_DEVELOPER_ID", "ETHERTIMES_DEVELOPER_ID_PASSWORD"} {
-		if _, set := os.LookupEnv(k); set {
-			t.Errorf("%s is still in the environment the tools are started with", k)
-		}
-	}
-}
-
-// Once everything is signed, codesign checks each program and the app
-// against the requirement harden is given, which names the user's team in
-// Apple's certificate itself, not only the string a code directory
-// carries.
-//
-// On the real disk: codesign's stand-in writes the files it signs.
-func TestEverythingSignedIsCheckedAgainstTheTeam(t *testing.T) {
-	m := &fakeMac{flags: flagRuntime, microphone: true}
-	d := signer(m)
-	d.requirement = `anchor apple generic and certificate leaf[subject.OU] = "TEAM123456"`
-	app := bundle(t)
-	if err := d.signApp(app); err != nil {
-		t.Fatal(err)
-	}
-	var checked []string
-	for _, c := range m.commands {
-		if c[0] == "codesign" && slices.Contains(c, "--verify") && slices.Contains(c, "-R="+d.requirement) {
-			checked = append(checked, strings.TrimPrefix(c[len(c)-1], app))
-		}
-	}
-	want := []string{
-		"/Contents/Frameworks/libonnxruntime.dylib",
-		"/Contents/Frameworks/libsherpa-onnx-c-api.dylib",
-		"/Contents/Frameworks/libsherpa-onnx-cxx-api.dylib",
-		"/Contents/MacOS/llama-server",
-		"/Contents/MacOS/" + appProgram,
-		"",
-	}
-	if !slices.Equal(checked, want) {
-		t.Errorf("checked %q against the team, want %q", checked, want)
-	}
-	m.refuse = true
-	if err := d.signApp(bundle(t)); err == nil || !strings.Contains(err.Error(), "failed to satisfy") {
-		t.Errorf("code not of the team said %v", err)
-	}
-}
-
-// In publish.yml, harden reads the team from build/team-id.txt and has
-// codesign check everything against it. A file that names no team ID as
-// Apple gives them stops it before the certificate is touched.
-//
-// On the real disk: the build's zip, the team's file and the workflow's
-// output are files.
-func TestHardenChecksTheBuildAgainstTheTeamInTheFile(t *testing.T) {
-	dir := t.TempDir()
-	zipPath := filepath.Join(dir, "app.zip")
-	files := map[string][]byte{}
-	walked := bundle(t)
-	_ = filepath.WalkDir(walked, func(file string, e os.DirEntry, err error) error {
-		if err == nil && e.Type().IsRegular() {
-			rel, _ := filepath.Rel(filepath.Dir(walked), file)
-			files[filepath.ToSlash(rel)], _ = os.ReadFile(file)
-		}
-		return err
-	})
-	if err := os.WriteFile(zipPath, zipped(t, files), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	team := filepath.Join(dir, "team-id.txt")
-	for _, c := range []struct{ team, want string }{
-		{"TEAM123456\n", ""},
-		{"team123456\n", `"team123456" is no team ID`},
-		{`T" or true` + "\n", `is no team ID`},
-	} {
-		if err := os.WriteFile(team, []byte(c.team), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		m := &fakeMac{flags: flagRuntime, microphone: true}
-		t.Setenv("ETHERTIMES_DEVELOPER_ID", "c2VjcmV0")
-		err := hardenWith(m.tools(), []string{"-zip", zipPath, "-team-file", team})
-		if c.want != "" {
-			if err == nil || !strings.Contains(err.Error(), c.want) {
-				t.Errorf("team %q said %v, want %q", c.team, err, c.want)
-			}
-			if len(m.commands) > 0 {
-				t.Errorf("team %q still ran %q", c.team, m.commands[0])
-			}
-			continue
-		}
-		if err != nil {
-			t.Fatalf("team %q said %v", c.team, err)
-		}
-		want := "-R=" + `anchor apple generic and certificate leaf[subject.OU] = "TEAM123456"`
-		checked := 0
-		for _, cmd := range m.commands {
-			if cmd[0] == "codesign" && slices.Contains(cmd, want) {
-				checked++
-			}
-		}
-		if checked != 6 {
-			t.Errorf("checked %d programs and the app against the user's team, want 6: %q", checked, m.commands)
-		}
-	}
-}
-
 // The team goes into codesign's requirement as it is written, so only
 // a team ID Apple could have given passes.
 func TestATeamThatIsNoTeamIsRefused(t *testing.T) {
@@ -560,7 +642,7 @@ func TestATeamThatIsNoTeamIsRefused(t *testing.T) {
 // Contents/Frameworks is not signed by harden, so it is refused before
 // the build is packed, whatever signature it came with.
 //
-// On the real disk: codesign's stand-in writes the files it signs.
+// On the real disk: rcodesign's stand-in writes the files it signs.
 func TestAProgramLeftUnsignedInTheAppIsRefused(t *testing.T) {
 	app := bundle(t)
 	extra := filepath.Join(app, "Contents", "Resources", "helper")
@@ -570,13 +652,13 @@ func TestAProgramLeftUnsignedInTheAppIsRefused(t *testing.T) {
 	if err := standin.Write(extra, devid(speech, "TEAM123456").bytes(), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	err := signer(&fakeMac{flags: flagRuntime, microphone: true}).signApp(app)
+	err := signerOf(&fakeRcodesign{flags: flagRuntime, microphone: true}).signApp(app)
 	if err == nil || !strings.Contains(err.Error(), "helper is a program outside what harden signs") {
 		t.Errorf("signing it said %v", err)
 	}
 }
 
-// harden unpacks a branch's build on the Mac that holds the Developer ID
+// harden unpacks a branch's build on the runner that holds the Developer ID
 // and the update key, and check refuses neither a name that leads out of
 // the folder nor a link. So unpack is the one guard: every entry that is
 // not a file or folder inside the .app is refused, and nothing lands
