@@ -24,6 +24,17 @@ export function cardNames(cards: DraftCard[]): string[] {
   });
 }
 
+// numberedCard is the card a number key picks: the one at that place
+// among the drafts, the number its name says, Draft 2 for 2. Where Tim
+// typed into a draft, the card at its place is his, Yours, or the
+// model's again, Original, whichever it shows. His wording on a card of
+// its own has no number, and a number with no card is null.
+export function numberedCard(cards: DraftCard[], n: number): DraftCard | null {
+  let at = 0;
+  for (const c of cards) if (c.at >= 0 && ++at === n) return c;
+  return null;
+}
+
 // live is the card that is typed into, by the draft it stands for: the
 // one being edited while that lasts, and the picked one otherwise.
 export function live(cards: DraftCard[], editing: number | null): number | null {

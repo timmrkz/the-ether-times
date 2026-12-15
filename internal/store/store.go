@@ -50,7 +50,9 @@
 // Store.UpdateOpen, with Store.Newest for an act logged without a
 // change:
 //
-//   - Its items: only the collection, internal/collect.
+//   - Its items: only the collection, internal/collect, which also has
+//     Store.Forget take the words out of the items of old briefs, see
+//     forget.go.
 //   - Which story holds an item: internal/stories, as it groups them,
 //     and internal/review, as the user splits one out of a story, see
 //     Story.Apart.
