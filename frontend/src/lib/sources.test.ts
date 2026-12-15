@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { SourceRow, SourcesPage } from "./api";
-import { actSaid, agoSaid, asked, buttonRoom, cannotRead, placesSaid, columnsOf, tracks, withKind, counts, dollars, keptSort, lastCollected, lifeAct, foundSaid, nextSort, numbersSaid, shown, sortOn, sorted, standing, startSort, stats } from "./sources";
+import { wires, actSaid, agoSaid, asked, buttonRoom, cannotRead, placesSaid, columnsOf, tracks, withKind, counts, dollars, keptSort, lastCollected, lifeAct, foundSaid, nextSort, numbersSaid, shown, sortOn, sorted, standing, startSort, stats } from "./sources";
 
 const row = (r: Partial<SourceRow>): SourceRow => ({
   id: 1,
@@ -73,9 +73,10 @@ describe("Sources", () => {
     const feed = row({ id: 2, kind: "Feed" });
     const retired = row({ id: 3, kind: "Forum", state: "retired" });
     const costly = row({ id: 4, costly: true });
-    expect(buttonRoom([feed], false)).toEqual({ places: false, word: "", mark: true });
-    expect(buttonRoom([site, feed, retired], false)).toEqual({ places: true, word: "Bring back", mark: true });
-    expect(buttonRoom([costly, row({ id: 5, state: "suggested" })], true)).toEqual({ places: false, word: "Remove", mark: false });
+    expect(buttonRoom([feed], false)).toEqual({ places: false, word: "", mark: true, wire: true });
+    expect(buttonRoom([site, feed, retired], false)).toEqual({ places: true, word: "Bring back", mark: true, wire: true });
+    expect(buttonRoom([costly, row({ id: 5, state: "suggested" })], true)).toEqual({ places: false, word: "Remove", mark: false, wire: false });
+    expect(buttonRoom([row({ id: 6, state: "wire" })], false)).toEqual({ places: false, word: "Bring back", mark: false, wire: false });
   });
 
   // A click on a kind shows the sources of that kind alone, kind:forum in
@@ -173,6 +174,15 @@ describe("Sources", () => {
     expect(lifeAct(row({ state: "active", costly: true }), false)?.label).toBe("Pause");
     expect(actSaid("keep", 12)).toBe("Removed from Suggested for 12 briefs");
     expect(actSaid("accept", 20)).toBe("Added, on probation for 20 briefs");
+  });
+
+  // Any source the user has taken in can be read for its links alone by
+  // hand, paused and retired too, but not a suggestion or a wire.
+  test("offers Wire on every source taken in that is not a wire", () => {
+    for (const state of ["active", "probation", "paused", "retired"]) expect(wires(row({ state }), false)).toBe(true);
+    for (const state of ["suggested", "wire", "removed"]) expect(wires(row({ state }), false)).toBe(false);
+    expect(wires(row({ state: "active", costly: true }), true)).toBe(false);
+    expect(actSaid("wire", 20)).toBe("Read for its links alone, under Wires");
   });
 
   // A column head sorts as Finder's do: words from A, numbers and times

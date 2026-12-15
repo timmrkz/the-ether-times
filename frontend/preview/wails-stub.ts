@@ -292,7 +292,7 @@ const srcRows = location.search.includes("nosources")
 if (srcRows[9]) Object.assign(srcRows[9], { costly: true, life: "Costs $1.73 this month, in none of the last 20 briefs" });
 // The last act on each source's life, for Undo, as Go reads it from the
 // log.
-const srcActs = new Map<number, { state: string; life: string; costly?: boolean }>();
+const srcActs = new Map<number, { state: string; life: string; costly?: boolean; moved?: string | null }>();
 const srcRemoved = new Map<number, { row: (typeof srcRows)[number]; at: number }>();
 const sourcesNow = () => ({
   spent: 13_400_000,
@@ -1091,6 +1091,15 @@ const Answers = {
         srcActs.set(r.id, { state: r.state, life: r.life });
         r.state = to[1];
         r.life = to[1] === "probation" ? "On probation, 20 briefs left" : to[1] === "paused" ? "Paused" : "";
+        return null;
+      }
+      case "WireSource": {
+        const r = srcRows.find((o) => o.id === args[0]);
+        if (!r || !["active", "probation", "paused", "retired"].includes(r.state)) throw new Error(`the source ${args[0]} cannot be made a wire`);
+        srcActs.set(r.id, { state: r.state, life: r.life, moved: r.moved });
+        r.state = "wire";
+        r.life = "Wire";
+        r.moved = new Date().toISOString();
         return null;
       }
       case "KeepSource": {

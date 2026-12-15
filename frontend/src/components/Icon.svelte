@@ -36,6 +36,7 @@
   import Eject from "@lucide/svelte/icons/eject";
   import Pencil from "@lucide/svelte/icons/pencil";
   import FlaskConical from "@lucide/svelte/icons/flask-conical";
+  import Link from "@lucide/svelte/icons/link";
   import type { Component } from "svelte";
 
   const glyphs: Record<string, Component<any>> = {
@@ -58,6 +59,8 @@
     "next-day": ChevronRight,
     folder: Folder,
     trash: Trash2,
+    // A source read for its links alone, a wire, the link of the web.
+    wire: Link,
     plus: Plus,
     leave: Ban,
     return: CornerDownLeft,

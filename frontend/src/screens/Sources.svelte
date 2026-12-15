@@ -43,7 +43,7 @@
   import { asleep, findKey, keysElsewhere, pressedAlone } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { newsShows } from "../lib/removed";
-  import { actSaid, asked as askedOf, buttonRoom, cannotRead, columnsOf, numbersSaid, tracks, withKind, placesSaid, counts, dollars, keptSort, lastCollected, lifeAct, agoSaid, foundSaid, nextSort, shown, sortOn, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
+  import { actSaid, asked as askedOf, buttonRoom, wires, cannotRead, columnsOf, numbersSaid, tracks, withKind, placesSaid, counts, dollars, keptSort, lastCollected, lifeAct, agoSaid, foundSaid, nextSort, shown, sortOn, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
   import { sourcesShow } from "../lib/sources.svelte";
   import Tabs from "../components/Tabs.svelte";
   import { toasts } from "../lib/toast.svelte";
@@ -161,14 +161,14 @@
     });
   }
 
-  // An act on a source's life. Add and Bring back leave the row saying so
-  // in its place with Undo. Pause and Resume, each the other's undo, turn
+  // An act on a source's life. Add, Bring back and Wire leave the row
+  // saying so in its place with Undo. Pause and Resume, each the other's undo, turn
   // the row's button over in the frame of the click.
   function live(r: SourceRow, act: LifeAct) {
     problem = "";
-    if (act === "accept" || act === "bring back" || act === "keep") {
+    if (act === "accept" || act === "bring back" || act === "keep" || act === "wire") {
       gone = [...gone, { row: r, at: rows.indexOf(r), act }];
-      ({ accept: api.acceptSource, "bring back": api.bringBackSource, keep: api.keepSource })[act](r.id).then(load).catch((e) => {
+      ({ accept: api.acceptSource, "bring back": api.bringBackSource, keep: api.keepSource, wire: api.wireSource })[act](r.id).then(load).catch((e) => {
         gone = gone.filter((g) => g.row.id !== r.id);
         problem = errorText(e);
       });
@@ -293,6 +293,7 @@
                 <div class="acts">
                   {#if room.places}<button class="word" tabindex="-1">Places</button>{/if}
                   {#if room.word}<button class="word" tabindex="-1">{room.word}</button>{:else if room.mark}<button class="quiet bin" tabindex="-1"><Icon name="pause" /></button>{/if}
+                  {#if room.wire}<button class="quiet bin" tabindex="-1"><Icon name="wire" /></button>{/if}
                   <button class="quiet danger bin" tabindex="-1"><Icon name="trash" /></button>
                 </div>
               </td>
@@ -396,6 +397,11 @@
                         aria-label="{life.label} {r.name}"
                         onclick={() => live(r, life.act)}>{life.label}</button
                       >
+                    {/if}
+                    {#if wires(r, suggesting)}
+                      <!-- Read for its links alone, the hand's way to what
+                           the app does with a source of weak stories. -->
+                      <button class="quiet bin" aria-label="Read {r.name} for its links alone" onclick={() => live(r, "wire")}><Icon name="wire" /></button>
                     {/if}
                     {#if asked}
                       <button class="word shown" aria-label="Remove {r.name}" onclick={() => remove(r)}

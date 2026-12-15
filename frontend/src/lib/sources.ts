@@ -93,8 +93,9 @@ export function standing(r: SourceRow): { tone: "" | "warn" | "err" | "off"; wor
 // The act a row offers on the source's life, in the words of its button:
 // Add takes a suggested source in, Pause and Resume stop and start one,
 // Bring back puts a retired one or a wire on probation. Keep, the trash can on a
-// source the app suggests removing for its cost, has no button of its own.
-export type LifeAct = "accept" | "pause" | "resume" | "bring back" | "keep";
+// source the app suggests removing for its cost, has no button of its own,
+// and nor has Wire, see wires.
+export type LifeAct = "accept" | "pause" | "resume" | "bring back" | "keep" | "wire";
 export function lifeAct(r: SourceRow, suggesting: boolean): { act: LifeAct; label: string } | null {
   // On Suggested, one the app suggests removing for its cost offers
   // Remove in words instead, and its trash can removes the suggestion,
@@ -116,6 +117,15 @@ export function lifeAct(r: SourceRow, suggesting: boolean): { act: LifeAct; labe
   return null;
 }
 
+// Whether a row offers Wire, the mark of a link, which reads the source
+// for its links alone from now, as the app does by itself with a source
+// of mostly weak stories: any source the user has taken in and is not a
+// wire yet, paused and retired too, as Tim asked on 15 December 2026,
+// "Is this just a button?".
+export function wires(r: SourceRow, suggesting: boolean): boolean {
+  return !suggesting && (r.state === "active" || r.state === "probation" || r.state === "paused" || r.state === "retired");
+}
+
 // The room the column of buttons keeps, whichever rows are shown: Places
 // when any source on the page has a map, the widest button in words any
 // of them offers, or else the mark of Pause, and the trash can. The
@@ -123,16 +133,18 @@ export function lifeAct(r: SourceRow, suggesting: boolean): { act: LifeAct; labe
 // moves no column, as Tim asked on 14 December 2026. The words are
 // listed widest first.
 const widest: string[] = ["Bring back", "Remove", "Add"];
-export function buttonRoom(rows: SourceRow[], suggesting: boolean): { places: boolean; word: string; mark: boolean } {
+export function buttonRoom(rows: SourceRow[], suggesting: boolean): { places: boolean; word: string; mark: boolean; wire: boolean } {
   const words = new Set<string>();
   let mark = false;
+  let wire = false;
   for (const r of rows) {
+    if (wires(r, suggesting)) wire = true;
     if (r.costly && suggesting) words.add("Remove");
     const life = lifeAct(r, suggesting);
     if (life?.act === "pause" || life?.act === "resume") mark = true;
     else if (life) words.add(life.label);
   }
-  return { places: rows.some((r) => r.places), word: widest.find((w) => words.has(w)) ?? "", mark };
+  return { places: rows.some((r) => r.places), word: widest.find((w) => words.has(w)) ?? "", mark, wire };
 }
 
 // What a row that left its tab by an act says in its place, the way a
@@ -144,6 +156,7 @@ export function actSaid(act: LifeAct, briefs: number): string {
     resume: "Resumed",
     "bring back": `Brought back, on probation for ${briefs} briefs`,
     keep: `Removed from Suggested for ${briefs} briefs`,
+    wire: "Read for its links alone, under Wires",
   }[act];
 }
 
