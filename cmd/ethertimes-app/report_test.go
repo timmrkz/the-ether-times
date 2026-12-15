@@ -128,7 +128,7 @@ func TestAReportHoldsTheLogAndNothingOfTheVideo(t *testing.T) {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	want := []string{"about.json", "logs/app-2026-10-09-10-00-00.000.log", "logs/app.log", "logs/recent-frames.log", "settings.json", "sources.json", "what-happened.txt"}
+	want := []string{"about.json", "goroutines.txt", "logs/app-2026-10-09-10-00-00.000.log", "logs/app.log", "logs/recent-frames.log", "settings.json", "sources.json", "what-happened.txt"}
 	sort.Strings(want)
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Errorf("the report holds %v, want %v", names, want)
@@ -168,6 +168,15 @@ func TestAReportHoldsTheLogAndNothingOfTheVideo(t *testing.T) {
 	}
 	if !strings.Contains(files["about.json"], `"video": "start.mp4"`) || !strings.Contains(files["about.json"], `"run": "`+theLog.run+`"`) {
 		t.Errorf("about.json does not name the video and the run:\n%s", files["about.json"])
+	}
+	// What the app's own process used, and where its goroutines stood,
+	// the report's own among them.
+	var about aboutMachine
+	if err := json.Unmarshal([]byte(files["about.json"]), &about); err != nil || about.Process.Goroutines < 1 || about.Process.CPUMs < 0 {
+		t.Errorf("about.json does not say what the app's process used, err %v:\n%s", err, files["about.json"])
+	}
+	if !strings.Contains(files["goroutines.txt"], "ReportProblem") {
+		t.Errorf("goroutines.txt does not show the goroutine making the report:\n%s", files["goroutines.txt"])
 	}
 	for name, text := range files {
 		if strings.Contains(text, home) {

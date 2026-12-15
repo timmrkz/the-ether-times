@@ -18,4 +18,4 @@ func backgroundOff(unsafe.Pointer) int { return backgroundLeft }
 
 // webCPU is not asked away from macOS, where nothing keeps a covered app
 // drawn.
-func webCPU(unsafe.Pointer) cpuUse { return cpuUse{web: -1, gpu: -1} }
+func webCPU(unsafe.Pointer) cpuUse { return cpuUse{web: -1, gpu: -1, app: -1} }

@@ -14,9 +14,9 @@ import (
 // named. One model is in memory at a time, never two, the same as the
 // local model: a hearing that needs another waits for the one in use to
 // be let go of, and a keep gives way to it. Loading it took about 5 s on
-// an M2 Max, four copies of it, and a part of a clip heard in well under
-// a second waited that long first, every time, Tim's report of 9
-// November.
+// an M2 Max, and a part of a clip heard in well under a second waited
+// that long first, every time, Tim's report of 9 November. It is one
+// copy of the model, see asr.Open.
 type speechHost struct {
 	mu sync.Mutex
 	// dir is the folder of the model loaded or loading, rec the model,

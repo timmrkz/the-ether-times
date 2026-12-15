@@ -41,7 +41,10 @@ shown in Finder:
 - the trace lines of the last while, which are kept in memory, see
   Levels below, `logs/recent-frames.log`
 - the build, the macOS version, the chip, the memory, the run of the
-  app and the brief Today shows, `about.json`
+  app, the brief Today shows, and what the app's own process had used,
+  its processor time, its memory and its goroutines, `about.json`
+- every goroutine the app runs, grouped by where it stands, which names
+  functions and files and never a text, `goroutines.txt`
 - the settings, which hold no keys, `settings.json`
 - what Find sources works from and found: the sources, the searches,
   the sites left out, how its last run ended and how the comparison
@@ -150,8 +153,12 @@ line `calls: ... took N ms`.
 
 When the app goes out of sight and comes back is a `window` line too,
 `the app went out of sight` and `the app came back into sight` with
-`away_ms`, and with what WebKit's processes used of the processor while
-the app was away, `web_cpu_ms` and `gpu_cpu_ms`.
+`away_ms`, and with what WebKit's processes and the app's own used of
+the processor while the app was away, `web_cpu_ms`, `gpu_cpu_ms` and
+`app_cpu_ms`. The line also says the memory the app's own process holds
+as it comes back, the number Activity Monitor shows, `app_memory_mb`,
+and its `goroutines`, so memory or goroutines that grow show from one
+line to the next.
 
 ```sh
 # what took long enough to be felt

@@ -11,12 +11,12 @@ import (
 // A glance in Mission Control at an app covered for a minute is two lines
 // in the log, out of sight and back after a minute, and macOS telling the
 // window the same twice is one. An app that starts in sight says nothing,
-// since it came back from nowhere. Coming back says what WebKit used while
-// the app was away, and nothing it cannot know: a process it does not
-// name, or one started again in between.
+// since it came back from nowhere. Coming back says what WebKit and the
+// app's own process used while the app was away, and nothing it cannot
+// know: a process it does not name, or one started again in between.
 func TestTheLogSaysHowLongTheAppWasOutOfSight(t *testing.T) {
 	start := time.Date(2026, 10, 25, 13, 47, 46, 0, time.UTC)
-	unknown := cpuUse{web: -1, gpu: -1}
+	unknown := cpuUse{web: -1, gpu: -1, app: -1}
 	steps := []struct {
 		visible bool
 		after   time.Duration
@@ -26,15 +26,15 @@ func TestTheLogSaysHowLongTheAppWasOutOfSight(t *testing.T) {
 		away    time.Duration
 		spent   cpuUse
 	}{
-		{true, 0, cpuUse{100, 50}, false, false, 0, unknown},
-		{false, 2 * time.Second, cpuUse{1200, 300}, true, false, 0, unknown},
-		{false, 3 * time.Second, cpuUse{1210, 301}, false, false, 0, unknown},
-		{true, 72 * time.Second, cpuUse{1500, 340}, true, true, 70 * time.Second, cpuUse{300, 40}},
-		{true, 73 * time.Second, cpuUse{1510, 341}, false, false, 0, unknown},
-		{false, 74 * time.Second, cpuUse{1520, -1}, true, false, 0, unknown},
-		{true, 75*time.Second + 354*time.Millisecond, cpuUse{1540, 400}, true, true, 1354 * time.Millisecond, cpuUse{20, -1}},
-		{false, 80 * time.Second, cpuUse{1600, 410}, true, false, 0, unknown},
-		{true, 90 * time.Second, cpuUse{40, 420}, true, true, 10 * time.Second, cpuUse{-1, 10}},
+		{true, 0, cpuUse{100, 50, 10}, false, false, 0, unknown},
+		{false, 2 * time.Second, cpuUse{1200, 300, 500}, true, false, 0, unknown},
+		{false, 3 * time.Second, cpuUse{1210, 301, 501}, false, false, 0, unknown},
+		{true, 72 * time.Second, cpuUse{1500, 340, 900}, true, true, 70 * time.Second, cpuUse{300, 40, 400}},
+		{true, 73 * time.Second, cpuUse{1510, 341, 901}, false, false, 0, unknown},
+		{false, 74 * time.Second, cpuUse{1520, -1, 910}, true, false, 0, unknown},
+		{true, 75*time.Second + 354*time.Millisecond, cpuUse{1540, 400, 915}, true, true, 1354 * time.Millisecond, cpuUse{20, -1, 5}},
+		{false, 80 * time.Second, cpuUse{1600, 410, -1}, true, false, 0, unknown},
+		{true, 90 * time.Second, cpuUse{40, 420, 950}, true, true, 10 * time.Second, cpuUse{-1, 10, -1}},
 	}
 	s := &sight{}
 	for i, st := range steps {
@@ -67,5 +67,22 @@ func TestTheLogSaysWhetherThePageStaysDrawnWhileCovered(t *testing.T) {
 		if level != c.level || !strings.Contains(msg, c.says) {
 			t.Errorf("done %d said %s %q, want %s with %q", c.done, level, msg, c.level, c.says)
 		}
+	}
+}
+
+// The app's own process says what it has used: processor time that only
+// grows, and the goroutines running, of which this test is one.
+func TestTheAppSaysWhatItsOwnProcessUses(t *testing.T) {
+	before := appNow()
+	sum := 0
+	for i := range 1_000_000 {
+		sum += i
+	}
+	after := appNow()
+	if before.CPUMs < 0 || after.CPUMs < before.CPUMs {
+		t.Errorf("processor time went from %d ms to %d ms (sum %d)", before.CPUMs, after.CPUMs, sum)
+	}
+	if after.Goroutines < 1 {
+		t.Errorf("%d goroutines, while this test runs in one", after.Goroutines)
 	}
 }

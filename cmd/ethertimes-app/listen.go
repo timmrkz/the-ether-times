@@ -382,7 +382,7 @@ func (r *recording) recorded() []float32 {
 // starts.
 func (st *store) speechOpener() func(dir string) (engine.Recognizer, error) {
 	if st == nil || st.machine == nil {
-		return asr.OpenOne
+		return asr.Open
 	}
 	fakes := st.standIns
 	return func(dir string) (engine.Recognizer, error) {

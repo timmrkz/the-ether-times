@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/pprof"
 	"strings"
 	"time"
 
@@ -31,7 +32,9 @@ import (
 // just been opened. sources.json holds what Find sources works from and
 // what it found: the sources, the searches, how its last run ended and
 // the comparison, since Tim's report of that day could not say how the
-// comparison went. It never holds a video, its
+// comparison went. goroutines.txt and the process in about.json say what
+// the app's own process ran and used, since his report of 15 December
+// could not say where a running fan and 4 GB came from. It never holds a video, its
 // transcript or its captions, and paths under the home folder are
 // written as ~, so the Mac's user name does not travel. Bugs in the
 // sidebar, bugs.go and docs/LOGGING.md.
@@ -70,12 +73,15 @@ type aboutMachine struct {
 	Video     string `json:"video,omitempty"`
 	// Brief is the brief Today showed, of those in briefs/.
 	Brief string `json:"brief,omitempty"`
+	// Process is what the app's own process had used by the report.
+	Process appUse `json:"process"`
 }
 
 func machine(video string) aboutMachine {
 	a := aboutMachine{
 		Made: time.Now().Format(time.RFC3339), Build: runningVersion(), Run: theLog.run,
 		OS: runtime.GOOS, Arch: runtime.GOARCH, MemoryGB: engine.MachineMemory() >> 30,
+		Process: appNow(),
 	}
 	if video != "" {
 		a.Video = filepath.Base(video)
@@ -132,6 +138,15 @@ func (f *EtherTimes) ReportProblem(what, video string) (string, error) {
 	about, _ := json.MarshalIndent(m, "", "  ")
 	if err := add("about.json", about); err != nil {
 		return "", err
+	}
+	// Every goroutine the app runs, grouped by where it stands, so a loop
+	// or a leak in a report can be read back to its code. A stack names
+	// functions and files, never the text an item, a note or a draft holds.
+	var stacks bytes.Buffer
+	if err := pprof.Lookup("goroutine").WriteTo(&stacks, 1); err == nil {
+		if err := add("goroutines.txt", stacks.Bytes()); err != nil {
+			return "", err
+		}
 	}
 	if f.store != nil {
 		settings, _ := json.MarshalIndent(f.store.Settings(), "", "  ")
