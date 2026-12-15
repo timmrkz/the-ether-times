@@ -234,12 +234,12 @@ const srcSite = (r: ReturnType<typeof srcRow>) => ({
   },
 });
 // A source in another state of its life, see the spec's Finding new
-// sources: suggested with why, on probation, a lead, retired or paused.
+// sources: suggested with why, on probation, a wire, retired or paused.
 const srcLife = (r: ReturnType<typeof srcRow>, state: string, life: string) => ({
   ...r,
   state,
   life,
-  moved: state === "retired" || state === "lead" ? new Date(Date.now() - 4 * 24 * 3600 * 1000).toISOString() : null,
+  moved: state === "retired" || state === "wire" ? new Date(Date.now() - 4 * 24 * 3600 * 1000).toISOString() : null,
 });
 // A source Find sources found, the way it found it and its newest item,
 // days ago.
@@ -284,7 +284,7 @@ const srcRows = location.search.includes("nosources")
       srcFound(srcLife(srcRow(13, "example-labs/relay", "GitHub", "new", "New", 0, 0, -1), "suggested", "Same team as example/node, which you read"), "GitHub", "v0.4.0", 0),
       srcLife(srcRow(14, "example/node", "GitHub", "good", "OK", 6, 1, -1), "probation", "On probation, 12 briefs left"),
       srcLife(srcRow(15, "forum.example-dao.org", "Forum", "good", "OK", 0, 0, -1), "retired", "Retired. In no brief in its 30 days on probation"),
-      srcLife(srcRow(18, "example-wire.news", "Feed", "good", "OK", 212, 0, -1), "lead", "Lead. 15 of its last 20 stories were not Ethereum or scored lowest, so its links are followed instead"),
+      srcLife(srcRow(18, "example-wire.news", "Feed", "good", "OK", 212, 0, -1), "wire", "Wire. 15 of its last 20 stories were not Ethereum or scored lowest, so its links are followed instead"),
       srcLife(srcRow(16, "@example_paused", "X", "good", "OK", 12, 0, 40_000), "paused", "Paused"),
     ];
 // The account that costs the most and was in no brief is suggested for
@@ -1087,7 +1087,7 @@ const Answers = {
       case "BringBackSource": {
         const r = srcRows.find((o) => o.id === args[0]);
         const to = { AcceptSource: ["suggested", "probation"], PauseSource: ["", "paused"], ResumeSource: ["paused", "active"], BringBackSource: ["retired", "probation"] }[method as string]!;
-        if (!r || (to[0] && r.state !== to[0] && !(method === "BringBackSource" && r.state === "lead")) || (!to[0] && r.state !== "active" && r.state !== "probation")) throw new Error(`the source ${args[0]} cannot be moved so`);
+        if (!r || (to[0] && r.state !== to[0] && !(method === "BringBackSource" && r.state === "wire")) || (!to[0] && r.state !== "active" && r.state !== "probation")) throw new Error(`the source ${args[0]} cannot be moved so`);
         srcActs.set(r.id, { state: r.state, life: r.life });
         r.state = to[1];
         r.life = to[1] === "probation" ? "On probation, 20 briefs left" : to[1] === "paused" ? "Paused" : "";

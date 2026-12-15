@@ -70,11 +70,11 @@ func TestASourceOfMostlyWeakStoriesIsRetired(t *testing.T) {
 }
 
 // A source of mostly weak stories whose items link to other sites is a
-// news wire: one of a free kind becomes a lead, read for its links, and
-// one that links nowhere, or costs money to read, is retired. A lead
+// news wire: one of a free kind becomes a wire, read for its links, and
+// one that links nowhere, or costs money to read, is retired. A wire
 // stays one, and Bring back puts it on probation, see
-// docs/decisions/2026-12-15-news-wires-as-leads.md.
-func TestAWeakSourceThatLinksOutBecomesALead(t *testing.T) {
+// docs/decisions/2026-12-15-news-wires-read-for-their-links.md.
+func TestAWeakSourceThatLinksOutBecomesAWire(t *testing.T) {
 	now := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
 	since := now.Add(-5 * 24 * time.Hour)
 	linking := func(judged []Judged, out int) []Judged {
@@ -89,10 +89,10 @@ func TestAWeakSourceThatLinksOutBecomesALead(t *testing.T) {
 		judged []Judged
 		want   SourceState
 	}{
-		{"a feed, 10 of 20 linking out", Source{State: Active, Kind: KindFeed, Since: since}, linking(judgedOf(since, 20, 11), 10), Lead},
+		{"a feed, 10 of 20 linking out", Source{State: Active, Kind: KindFeed, Since: since}, linking(judgedOf(since, 20, 11), 10), Wire},
 		{"a feed, 9 of 20 linking out", Source{State: Active, Kind: KindFeed, Since: since}, linking(judgedOf(since, 20, 11), 9), Retired},
 		{"an X account, 20 of 20 linking out", Source{State: Probation, Kind: KindX, Since: since}, linking(judgedOf(since, 20, 11), 20), Retired},
-		{"a lead, 20 of 20 weak", Source{State: Lead, Kind: KindFeed, Since: since}, linking(judgedOf(since, 20, 20), 20), Lead},
+		{"a wire, 20 of 20 weak", Source{State: Wire, Kind: KindFeed, Since: since}, linking(judgedOf(since, 20, 20), 20), Wire},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -104,13 +104,13 @@ func TestAWeakSourceThatLinksOutBecomesALead(t *testing.T) {
 			if src.State != c.want {
 				t.Fatalf("state %s, want %s", src.State, c.want)
 			}
-			if c.want == Lead && c.src.State != Lead && src.Why != "11 of its last 20 stories were not Ethereum or scored lowest, so its links are followed instead" {
+			if c.want == Wire && c.src.State != Wire && src.Why != "11 of its last 20 stories were not Ethereum or scored lowest, so its links are followed instead" {
 				t.Errorf("why %q", src.Why)
 			}
 		})
 	}
-	lead := Source{ID: 7, State: Lead, Since: since, Why: "a wire"}
-	d := &Data{Sources: []*Source{&lead}}
+	wire := Source{ID: 7, State: Wire, Since: since, Why: "a wire"}
+	d := &Data{Sources: []*Source{&wire}}
 	if _, after, err := d.Live(7, LifeBringBack, now); err != nil || after.State != Probation || after.Why != "" {
 		t.Errorf("brought back %+v, %v, want on probation", after, err)
 	}

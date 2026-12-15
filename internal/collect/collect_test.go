@@ -241,13 +241,13 @@ func TestACollectionForgetsTheWordsOfOldItems(t *testing.T) {
 	}
 }
 
-// A lead, a news wire, is read like any source, and each item it gives
-// is marked as a lead's, so grouping leaves it in no story.
-func TestALeadsItemsAreMarked(t *testing.T) {
+// A wire, a news wire, is read like any source, and each item it gives
+// is marked as a wire's, so grouping leaves it in no story.
+func TestAWiresItemsAreMarked(t *testing.T) {
 	st, _ := open(t)
 	ids := add(t, st, store.KindFeed, "wire", "blog")
 	if err := st.Update(func(d *store.Data) error {
-		d.Source(ids[0]).State = store.Lead
+		d.Source(ids[0]).State = store.Wire
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -260,12 +260,12 @@ func TestALeadsItemsAreMarked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lead := map[string]bool{}
+	wire := map[string]bool{}
 	for _, it := range items(t, st, res.Brief) {
-		lead[it.ID] = it.Lead
+		wire[it.ID] = it.Wire
 	}
-	if !maps.Equal(lead, map[string]bool{"wire": true, "blog": false}) {
-		t.Errorf("marked %v, want only the wire's item", lead)
+	if !maps.Equal(wire, map[string]bool{"wire": true, "blog": false}) {
+		t.Errorf("marked %v, want only the wire's item", wire)
 	}
 }
 

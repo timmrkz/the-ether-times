@@ -23,7 +23,7 @@ export function lastCollected(checked: string | null, now: Date): string {
 // A sum said in whole dollars, $46, where cents would only be noise.
 const whole = (micros: number) => `$${Math.round(micros / 1_000_000)}`;
 
-export type Tab = "all" | "suggested" | "failing" | "leads" | "retired";
+export type Tab = "all" | "suggested" | "failing" | "wires" | "retired";
 
 // A kind asked for in the search, kind:forum, the way Finder's search
 // reads kind:pdf, and the words around it.
@@ -51,7 +51,7 @@ export function shown(rows: SourceRow[], tab: Tab, typed: string): SourceRow[] {
   const { kind, words: q } = asked(typed);
   return rows.filter(
     (r) =>
-      (tab === "all" || (tab === "suggested" ? r.state === "suggested" || r.costly : tab === "retired" ? r.state === "retired" : tab === "leads" ? r.state === "lead" : r.look)) &&
+      (tab === "all" || (tab === "suggested" ? r.state === "suggested" || r.costly : tab === "retired" ? r.state === "retired" : tab === "wires" ? r.state === "wire" : r.look)) &&
       (!kind || r.kind.toLowerCase() === kind) &&
       (!q || r.name.toLowerCase().includes(q) || r.kind.toLowerCase().includes(q) || r.address.toLowerCase().includes(q)),
   );
@@ -59,7 +59,7 @@ export function shown(rows: SourceRow[], tab: Tab, typed: string): SourceRow[] {
 
 // How many rows each tab has, as Go counted them.
 export function counts(p: SourcesPage): Record<Tab, number> {
-  return { all: p.sources.length, suggested: p.suggested, failing: p.look, leads: p.sources.filter((r) => r.state === "lead").length, retired: p.sources.filter((r) => r.state === "retired").length };
+  return { all: p.sources.length, suggested: p.suggested, failing: p.look, wires: p.sources.filter((r) => r.state === "wire").length, retired: p.sources.filter((r) => r.state === "retired").length };
 }
 
 // The three numbers on top, each with its line.
@@ -92,7 +92,7 @@ export function standing(r: SourceRow): { tone: "" | "warn" | "err" | "off"; wor
 
 // The act a row offers on the source's life, in the words of its button:
 // Add takes a suggested source in, Pause and Resume stop and start one,
-// Bring back puts a retired one or a lead on probation. Keep, the trash can on a
+// Bring back puts a retired one or a wire on probation. Keep, the trash can on a
 // source the app suggests removing for its cost, has no button of its own.
 export type LifeAct = "accept" | "pause" | "resume" | "bring back" | "keep";
 export function lifeAct(r: SourceRow, suggesting: boolean): { act: LifeAct; label: string } | null {
@@ -107,7 +107,7 @@ export function lifeAct(r: SourceRow, suggesting: boolean): { act: LifeAct; labe
     case "paused":
       return { act: "resume", label: "Resume" };
     case "retired":
-    case "lead":
+    case "wire":
       return { act: "bring back", label: "Bring back" };
     case "active":
     case "probation":
@@ -230,14 +230,14 @@ function compare(a: SourceRow, b: SourceRow, key: SortKey): number {
 export type Column = { key: SortKey; label: string; share: number; least?: number; whole?: boolean; n?: boolean };
 export function columnsOf(tab: Tab): Column[] {
   // Retired keeps every retired source with why and when it retired, so
-  // one can be brought back, as Tim asked on 15 December 2026, and Leads
+  // one can be brought back, as Tim asked on 15 December 2026, and Wires
   // every news wire read for its links alone, the same way. A click on
   // the date sorts them by when.
-  if (tab === "retired" || tab === "leads") {
+  if (tab === "retired" || tab === "wires") {
     return [
       { key: "name", label: "Source", share: 30 },
-      { key: "life", label: tab === "retired" ? "Why it retired" : "Why it is a lead", share: 50 },
-      { key: "moved", label: tab === "retired" ? "Retired" : "Lead since", share: 20, least: 72 },
+      { key: "life", label: tab === "retired" ? "Why it retired" : "Why it is a wire", share: 50 },
+      { key: "moved", label: tab === "retired" ? "Retired" : "Wire since", share: 20, least: 72 },
     ];
   }
   if (tab === "suggested") {
@@ -295,7 +295,7 @@ export function agoSaid(at: string, now: Date): string {
 }
 
 // The sort a tab shows: the one chosen when its column is on the tab,
-// and otherwise the name, or the newest first on Retired and Leads once
+// and otherwise the name, or the newest first on Retired and Wires once
 // a column of its own was chosen elsewhere, so Newest chosen on Suggested
 // sorts nothing on All, which has no such column, and sorts again on
 // going back.

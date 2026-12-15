@@ -69,7 +69,7 @@ The query of the page tells the fake Go side what to pretend,
 
 Without `?nosources`, Sources lists the mockup's eleven, the costliest X
 account suggested for removal, two suggested sources, one found in the
-briefs and one on GitHub, one on probation, a lead, one retired and one paused,
+briefs and one on GitHub, one on probation, a wire, one retired and one paused,
 and a dashboard, growthepie, whose Places opens its map with a place that
 could not be read and parts of the site no reader reads. Collect reads
 one every quarter of a second, then judges four stories. Find sources asks Exa where six stories started, GitHub for

@@ -34,11 +34,11 @@ type Item struct {
 	Title  string    `json:"title,omitempty"`
 	Text   string    `json:"text,omitempty"`
 	Links  []string  `json:"links,omitempty"`
-	// Lead says the item came from a lead, a news wire, see Lead: it
+	// Wire says the item came from a wire, a news wire, see Wire: it
 	// makes no story, and Find sources follows its links. An item keeps
-	// it, so a lead brought back makes stories only of what it gives
+	// it, so a wire brought back makes stories only of what it gives
 	// from then on.
-	Lead bool `json:"lead,omitempty"`
+	Wire bool `json:"wire,omitempty"`
 	// Linked is what some of Links lead to, as far as the collection
 	// read it: what the source sent beside a link, or what the kind that
 	// knows its site read behind it. Other people's words, kept as long

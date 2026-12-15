@@ -77,8 +77,8 @@ type SourceRow struct {
 	// found, null when it was not read then, see store.Source.
 	By     string         `json:"by"`
 	Newest *istore.Newest `json:"newest"`
-	// Moved is when the app retired a source, or made it a lead, null
-	// for any other, which the Retired and Leads tabs show and sort by.
+	// Moved is when the app retired a source, or made it a wire, null
+	// for any other, which the Retired and Wires tabs show and sort by.
 	Moved *time.Time `json:"moved"`
 
 	// Places is the map of a site the app walks, null for a source of
@@ -168,7 +168,7 @@ func (s *EtherTimes) Sources() (SourcesPage, error) {
 			kinds[src.ID] = string(src.Kind)
 			r := s.row(*src, counts[src.ID], now)
 			r.Life = life(*src, sent)
-			if (src.State == istore.Retired || src.State == istore.Lead) && !src.Since.IsZero() {
+			if (src.State == istore.Retired || src.State == istore.Wire) && !src.Since.IsZero() {
 				at := src.Since
 				r.Moved = &at
 			}
@@ -226,11 +226,11 @@ func life(src istore.Source, sent []time.Time) string {
 			return "Retired. " + src.Why
 		}
 		return "Retired"
-	case istore.Lead:
+	case istore.Wire:
 		if src.Why != "" {
-			return "Lead. " + src.Why
+			return "Wire. " + src.Why
 		}
-		return "Lead"
+		return "Wire"
 	case istore.Paused:
 		return "Paused"
 	}
@@ -250,7 +250,7 @@ func (s *EtherTimes) PauseSource(id int64) error { return s.live(id, istore.Life
 // ResumeSource reads a paused source again, in the state it had.
 func (s *EtherTimes) ResumeSource(id int64) error { return s.live(id, istore.LifeResume) }
 
-// BringBackSource puts a retired source or a lead on probation from now.
+// BringBackSource puts a retired source or a wire on probation from now.
 func (s *EtherTimes) BringBackSource(id int64) error { return s.live(id, istore.LifeBringBack) }
 
 // KeepSource removes the app's suggestion to remove a source for its

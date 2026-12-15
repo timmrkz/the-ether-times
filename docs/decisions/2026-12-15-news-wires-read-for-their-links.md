@@ -1,4 +1,4 @@
-# News wires as leads
+# News wires read for their links
 
 15 December 2026, after
 [the weak-story rule of Find sources](2026-12-11-finding-new-sources.md),
@@ -43,20 +43,20 @@ Changing the architecture in [ARCHITECTURE.md](../ARCHITECTURE.md).
 ### 1. One primitive per thing: a state of a source's life
 
 A source's life is its `State`: suggested, probation, active, retired,
-paused. A lead is one more: it is read at every Collect, so `Due` takes
-it, and its items are marked as a lead's when the collection writes
-them, `Item.Lead`. Grouping leaves a lead's items in no story, so the
+paused. A wire is one more: it is read at every Collect, so `Due` takes
+it, and its items are marked as a wire's when the collection writes
+them, `Item.Wire`. Grouping leaves a wire's items in no story, so the
 judge, the drafts and Today never see them. `Candidates` counts their
 links over the same 30 days as a brief's. `Age` moves a weak source to
-lead instead of retired when its items link out, and `Bring back`
-moves a lead to probation, as it does a retired source. Sources shows
-leads on a tab of their own. One field changes meaning, none is added
+wire instead of retired when its items link out, and `Bring back`
+moves a wire to probation, as it does a retired source. Sources shows
+wires on a tab of their own. One field changes meaning, none is added
 to `Source`.
 
 ### 2. What changes together: a role beside the state
 
-A source has a state and a role, `Role: "lead"`. A lead on probation,
-or active, means nothing, since a lead's items make no stories and
+A source has a state and a role, `Role: "wire"`. A wire on probation,
+or active, means nothing, since a wire's items make no stories and
 probation counts stories. So the role takes the state's place in every
 check, and every check of a state also has to ask the role. Two fields
 that move together are one field. Rejected.
@@ -82,18 +82,18 @@ that two runs saw counts once. Rejected: one primitive per thing.
 
 ### 5. Keep nothing that is not shown: links, not items
 
-The collection reads a lead's feed but keeps only the sites its items
+The collection reads a wire's feed but keeps only the sites its items
 link to, a tally on the source, and no item. A brief is smaller by
 what a wire gave, up to 100 KB in a day of mempoolbrief. But the
 tally is a second kind of state the collection writes, the report
-shows nothing of what a lead gave, and `Candidates` gets a second input
+shows nothing of what a wire gave, and `Candidates` gets a second input
 of its own, where the first is the brief's items. Rejected for now. If
-the size of a brief comes to matter, a lead's item texts can be
+the size of a brief comes to matter, a wire's item texts can be
 dropped first, the way an item's text is after 60 days.
 
 ## What converges
 
-Simulations 1, 4 and 5 agree that a lead is read by the collection
+Simulations 1, 4 and 5 agree that a wire is read by the collection
 like any source and that its links reach Find sources through
 `Candidates`, the one path from a link to a suggestion. 2 and 3 show
 what not to do: a second field that shadows the state, and model time
@@ -102,14 +102,18 @@ one job.
 
 ## The decision
 
-- `store.Lead` is a state of a source's life. `Due` takes it, so a
-  lead is collected and its health shows as any source's does. On
-  Sources a lead offers Bring back, and its trash can removes it.
-- `Data.Age` moves a source the weak-story rule takes to `Lead` when
+- The state is called wire, the user's own word for these sites.
+  Research already calls a link it may read a lead, `store.Lead`, so
+  one name stays one thing.
+
+- `store.Wire` is a state of a source's life. `Due` takes it, so a
+  wire is collected and its health shows as any source's does. On
+  Sources a wire offers Bring back, and its trash can removes it.
+- `Data.Age` moves a source the weak-story rule takes to `Wire` when
   it is of a free kind and, in at least half of its judged stories
   since its state began, an item of it links to a site other than its
   own. Otherwise it retires it, as before. A paid kind, X, never
-  becomes a lead: a lead is read at every Collect and is never in a
+  becomes a wire: a wire is read at every Collect and is never in a
   brief, so it would cost money that no brief shows, and the user
   chose on 15 December 2026 that the rule holds for the X accounts
   they picked, with no exception. Its why says how many of its stories
@@ -117,32 +121,32 @@ one job.
   is kept in the index of its brief, `Judged.Out`, cut from the link's
   text rather than parsed, since the index is made on every brief
   written or read.
-- The collection marks each item it writes from a lead, `Item.Lead`.
+- The collection marks each item it writes from a wire, `Item.Wire`.
   Grouping leaves such an item in no story, and nothing measures its
-  meaning. An item keeps its mark, so a lead brought back makes
+  meaning. An item keeps its mark, so a wire brought back makes
   stories of what it gives from then on, not of what it gave before.
-- `Candidates` counts every link of a lead's item in a brief of the
+- `Candidates` counts every link of a wire's item in a brief of the
   last 30 days, sent or not, once per item, at weight 1, which is
-  half of a link from a story the user took in. What only leads point
-  at needs two of their items, `LeadItems`, so one wire's aside is no
-  trail. The suggestion's why says "Linked from N items of leads".
+  half of a link from a story the user took in. What only wires point
+  at needs two of their items, `WireItems`, so one wire's aside is no
+  trail. The suggestion's why says "Linked from N wire items".
 - The model still reads every site before it is suggested, so a link
   from one wire to another is passed over.
-- Sources has a Leads tab beside Retired, with the why, since when,
+- Sources has a Wires tab beside Retired, with the why, since when,
   and Bring back, which puts the source on probation. The user picks
   nothing per source: the rule decides at each Collect and Find
   sources, and Bring back is the one switch.
 - A source the user paused keeps its pause. Resumed, it is judged by
-  its stories since its state began, so a wire with enough weak
-  stories becomes a lead at the next Collect.
+  its stories since its state began, so a news wire with enough weak
+  stories becomes a wire at the next Collect.
 
 ## What follows
 
-- A lead never leaves by itself. A lead whose links lead to nothing new
+- A wire never leaves by itself. A wire whose links lead to nothing new
   is read for nothing, and the count of what it led to, by source,
   would show it. Not before the counts show it matters.
-- The user can not make a source a lead by hand. The rule does it, and
+- The user can not make a source a wire by hand. The rule does it, and
   a source the user wants read as stories is brought back.
-- A lead's items still have their links read by the collection, the
+- A wire's items still have their links read by the collection, the
   way every item's are. The model reads the linked pages only in Find
   sources.

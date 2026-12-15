@@ -84,9 +84,9 @@ import (
 // new sources.
 const Accepted = 30 * 24 * time.Hour
 
-// LeadItems is how many items of leads have to link to a source that
+// WireItems is how many wire items have to link to a source that
 // nothing else points at, so one wire's aside is not a trail.
-const LeadItems = 2
+const WireItems = 2
 
 // MaxProbes is how many sites one run asks at most, the most pointed at
 // first, so a run takes seconds, and MaxNew how many
@@ -616,8 +616,8 @@ type Site struct {
 	Link    string
 	Weight  int
 	Stories int
-	// Leads is how many items of leads link to it, see store.Lead.
-	Leads int
+	// Wires is how many wire items link to it, see store.Wire.
+	Wires int
 	// By is how it was found, "" for the briefs' links, and Why why it
 	// is suggested when that is not the stories that link to it.
 	By    string
@@ -633,7 +633,7 @@ func (s Site) why() string {
 	if s.Why != "" {
 		return s.Why
 	}
-	return linkedFrom(s.Stories, s.Leads)
+	return linkedFrom(s.Stories, s.Wires)
 }
 
 // tally is how much one source is pointed at, and how.
@@ -642,7 +642,7 @@ type tally struct {
 	address string
 	weight  int
 	stories int
-	leads   int
+	wires   int
 	posted  string
 }
 
@@ -651,10 +651,10 @@ type tally struct {
 // has, removed by hand too, is never suggested again. A story of a brief
 // that went out in the last Accepted points at the sources its items
 // link to, 2 for a story pulled in from Left out, and at the author of
-// each item, as much as its kind needs. An item of a lead, a news wire,
+// each item, as much as its kind needs. An item of a wire, a news wire,
 // in a brief of the last Accepted, sent or not, points at what it links
-// to by 1, and what only leads point at needs LeadItems of them, see
-// store.Lead.
+// to by 1, and what only wires point at needs WireItems of them, see
+// store.Wire.
 func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, now time.Time) Found {
 	k := kinds{table}
 	known := k.known(have)
@@ -681,7 +681,7 @@ func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, 
 		}
 		if !b.Window.To.Before(now.Add(-Accepted)) {
 			for _, it := range b.Items {
-				if !it.Lead {
+				if !it.Wire {
 					continue
 				}
 				once := map[string]bool{}
@@ -692,7 +692,7 @@ func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, 
 						if key := keyOf(kind, address); !once[key] {
 							once[key] = true
 							if t := point(kind, address, 1); t != nil {
-								t.leads++
+								t.wires++
 							}
 						}
 					case !mine:
@@ -766,7 +766,7 @@ func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, 
 	var out Found
 	for _, t := range tallies {
 		need := table[t.kind].Suggest
-		if need == 0 || t.weight < need || t.stories == 0 && t.posted == "" && t.leads < LeadItems {
+		if need == 0 || t.weight < need || t.stories == 0 && t.posted == "" && t.wires < WireItems {
 			continue
 		}
 		out.Sources = append(out.Sources, Candidate{Source: store.Source{Kind: t.kind, Address: t.address, Why: t.why()}, Weight: t.weight})
@@ -776,7 +776,7 @@ func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, 
 		least = table[p[0]].Suggest
 	}
 	for _, s := range sites {
-		if least > 0 && s.Weight >= least && (s.Stories > 0 || s.Leads >= LeadItems) {
+		if least > 0 && s.Weight >= least && (s.Stories > 0 || s.Wires >= WireItems) {
 			out.Sites = append(out.Sites, *s)
 		}
 	}
@@ -879,7 +879,7 @@ func (k kinds) dueSite(s Site, looked map[string]time.Time, now time.Time) bool 
 	return false
 }
 
-func pointSite(sites map[string]*Site, site, link string, at time.Time, w int, once map[string]bool, lead bool) {
+func pointSite(sites map[string]*Site, site, link string, at time.Time, w int, once map[string]bool, wire bool) {
 	key := "site\x00" + site
 	if once[key] {
 		return
@@ -891,8 +891,8 @@ func pointSite(sites map[string]*Site, site, link string, at time.Time, w int, o
 		sites[site] = s
 	}
 	s.Weight += w
-	if lead {
-		s.Leads++
+	if wire {
+		s.Wires++
 	} else {
 		s.Stories++
 	}
@@ -906,21 +906,21 @@ func (t *tally) why() string {
 	if t.posted != "" {
 		parts = append(parts, "Posted in a story of the brief of "+dayOf(t.posted))
 	}
-	if t.stories > 0 || t.leads > 0 {
-		parts = append(parts, linkedFrom(t.stories, t.leads))
+	if t.stories > 0 || t.wires > 0 {
+		parts = append(parts, linkedFrom(t.stories, t.wires))
 	}
 	return strings.Join(parts, ". ")
 }
 
 // linkedFrom says what links to a source: n stories in briefs, and
-// leads items of leads.
-func linkedFrom(n, leads int) string {
-	items := fmt.Sprintf("%d items of leads", leads)
-	if leads == 1 {
-		items = "an item of a lead"
+// wires wire items.
+func linkedFrom(n, wires int) string {
+	items := fmt.Sprintf("%d wire items", wires)
+	if wires == 1 {
+		items = "a wire item"
 	}
 	switch {
-	case leads == 0:
+	case wires == 0:
 		return linkedFromStories(n)
 	case n == 0:
 		return "Linked from " + items

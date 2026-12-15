@@ -62,9 +62,9 @@ func Plan(b *store.Brief, named map[string]bool, near func(i, j int) bool) Group
 	}
 	stories := len(units)
 	for i := range b.Items {
-		// A lead's item makes no story, see store.Lead, and ties
+		// A wire's item makes no story, see store.Wire, and ties
 		// leaves it untied.
-		if unitOf[i] < 0 && !b.Items[i].Lead {
+		if unitOf[i] < 0 && !b.Items[i].Wire {
 			unitOf[i] = len(units)
 			units = append(units, []int{i})
 		}
@@ -208,13 +208,13 @@ func freeID(taken map[string]bool, it store.Item) string {
 }
 
 // ties is, for each item, the items it is tied to: by a key both have,
-// by their words, or by their meaning when near says so. A lead's item
-// is tied to none and counts for nothing, see store.Lead.
+// by their words, or by their meaning when near says so. A wire's item
+// is tied to none and counts for nothing, see store.Wire.
 func ties(items []store.Item, near func(i, j int) bool) [][]int {
 	n := len(items)
 	told := 0
 	for _, it := range items {
-		if !it.Lead {
+		if !it.Wire {
 			told++
 		}
 	}
@@ -234,7 +234,7 @@ func ties(items []store.Item, near func(i, j int) bool) [][]int {
 	hub := max(hubLeast, int(math.Ceil(hubShare*float64(told))))
 	byKey := map[string][]int{}
 	for i, it := range items {
-		if it.Lead {
+		if it.Wire {
 			continue
 		}
 		for _, k := range keys(it) {
@@ -252,16 +252,16 @@ func ties(items []store.Item, near func(i, j int) bool) [][]int {
 		}
 	}
 	vecs := weighed(items)
-	lead := make([]bool, n)
+	wire := make([]bool, n)
 	for i, it := range items {
-		lead[i] = it.Lead
+		wire[i] = it.Wire
 	}
 	for i := range n {
-		if lead[i] {
+		if wire[i] {
 			continue
 		}
 		for j := i + 1; j < n; j++ {
-			if lead[j] {
+			if wire[j] {
 				continue
 			}
 			if cosine(vecs[i], vecs[j]) >= wordTie || (near != nil && near(i, j)) {
@@ -281,13 +281,13 @@ func ties(items []store.Item, near func(i, j int) bool) [][]int {
 
 // weighed is each item's words, each weighed by how rare it is among the
 // items, and the whole of unit length, nil for an item too short to
-// tell, a finding, see itemWords, or a lead's item.
+// tell, a finding, see itemWords, or a wire's item.
 func weighed(items []store.Item) []map[string]float64 {
 	words := make([]map[string]bool, len(items))
 	df := map[string]int{}
 	told := 0
 	for i, it := range items {
-		if it.Lead {
+		if it.Wire {
 			continue
 		}
 		told++
