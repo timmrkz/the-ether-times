@@ -9,12 +9,6 @@ import (
 	"ethertimes/internal/store"
 )
 
-// Steps is how many ties a story reaches from its first item: with 2, A
-// and C are one story when both are tied to B, even when they share
-// nothing. It is the "how many steps in the logical line" Tim asked for
-// on 15 December 2026.
-const Steps = 2
-
 // wordTie is the cosine of two items' words, weighed by how rare each
 // word is among the day's items, from which they are tied. Two items
 // that tell one piece of news in their own words share its rare words:
@@ -73,10 +67,10 @@ func Plan(b *store.Brief, named map[string]bool, near func(i, j int) bool) Group
 			units = append(units, []int{i})
 		}
 	}
-	// A unit's place is its first item, by time: a story grows from the
-	// first item of its cluster, so the same items give the same stories
-	// however often they are grouped, and in whatever order the brief
-	// holds its stories.
+	// A unit's place is its first item, by time: clusters start from the
+	// earliest, so the same items give the same stories in whatever
+	// order the brief holds its stories, and a story kept apart from
+	// another stays with the earlier of the two.
 	earlier := func(x, y int) int {
 		return cmp.Or(b.Items[x].At.Compare(b.Items[y].At), cmp.Compare(b.Items[x].ID, b.Items[y].ID))
 	}
@@ -98,13 +92,15 @@ func Plan(b *store.Brief, named map[string]bool, near func(i, j int) bool) Group
 	slices.SortStableFunc(byFirst, func(x, y int) int { return earlier(first[x], first[y]) })
 
 	// Each unit not yet in a cluster starts one, the unit with the
-	// earliest first item first. From its first item a chain of at most
-	// Steps ties reaches other items, and each item reached brings its
-	// unit, but a story kept apart from one the cluster has, see
-	// store.Story.Apart. An item a unit brings that no chain reaches
-	// counts as Steps away, so it reaches nothing further: a story's
-	// items were within Steps of its first when it was grouped, and a
-	// second grouping goes no further than the first.
+	// earliest first item first, and the cluster takes every unit a
+	// chain of ties reaches from it, through any of their items, but a
+	// story kept apart from one the cluster has, see store.Story.Apart.
+	// A chain has no length of its own: the first run on the Mac, 15
+	// December 2026, showed that a limit of 2 ties from a story's first
+	// item kept the same news apart, its other items reaching nothing,
+	// while whole chains made no story of more than 19 items. So a
+	// story is every item its ties reach, and grouping the same items
+	// again finds nothing more to join.
 	apart := map[[2]int]bool{}
 	index := map[string]int{}
 	for u, s := range b.Stories {
@@ -121,7 +117,6 @@ func Plan(b *store.Brief, named map[string]bool, near func(i, j int) bool) Group
 	for u := range cluster {
 		cluster[u] = -1
 	}
-	depth := make([]int, n)
 	var clusters [][]int
 	for _, u := range byFirst {
 		if cluster[u] >= 0 {
@@ -130,41 +125,25 @@ func Plan(b *store.Brief, named map[string]bool, near func(i, j int) bool) Group
 		c := len(clusters)
 		members := []int{}
 		held := []int{}
-		keptApart := func(v int) bool {
-			return v < stories && slices.ContainsFunc(held, func(h int) bool { return apart[[2]int{h, v}] })
-		}
+		var queue []int
 		take := func(v int) {
 			cluster[v] = c
 			members = append(members, v)
 			if v < stories {
 				held = append(held, v)
 			}
-			for _, k := range units[v] {
-				depth[k] = Steps
-			}
+			queue = append(queue, units[v]...)
 		}
 		take(u)
-		depth[first[u]] = 0
-		queue := []int{first[u]}
 		for len(queue) > 0 {
 			i := queue[0]
 			queue = queue[1:]
-			if depth[i] >= Steps {
-				continue
-			}
 			for _, j := range tied[i] {
 				v := unitOf[j]
-				switch {
-				case cluster[v] == c:
-				case cluster[v] >= 0 || keptApart(v):
+				if cluster[v] >= 0 || v < stories && slices.ContainsFunc(held, func(h int) bool { return apart[[2]int{h, v}] }) {
 					continue
-				default:
-					take(v)
 				}
-				if depth[i]+1 < depth[j] {
-					depth[j] = depth[i] + 1
-					queue = append(queue, j)
-				}
+				take(v)
 			}
 		}
 		clusters = append(clusters, members)

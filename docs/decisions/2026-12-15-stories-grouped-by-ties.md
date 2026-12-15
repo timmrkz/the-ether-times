@@ -81,17 +81,18 @@ or costs minutes. 4 and 5 lose what a shared link says for certain. So:
      0.70 or more by their items' IDs, so a report says which pairs a
      step joins. It was 0.80 until the first run on the Mac, where news
      one story was about stayed apart
-- **Steps.** A story is every item reachable from its first by at most
-  2 ties. With 2, A and C join when both are tied to B. Clusters start
-  from the earliest item not yet in one, so a story's first item is its
-  earliest.
+- **Whole chains.** A story is every item a chain of ties reaches, A
+  and C joining when both are tied to B, and so on. It was at most 2
+  ties from a story's first item until the first run on the Mac, 15
+  December 2026: there a story's later items reached nothing, so the
+  same news stayed apart at cosines of 0.85 to 0.95, while whole
+  chains over that day's 568 items made no story of more than 19.
+  Clusters start from the earliest item not yet in one.
 - **Every run, the same answer.** Grouping runs on every collection
   over all of the day's items, not only the new ones, since a new item
-  can tie two stories together. Grouping the same items again must then
-  change nothing, or every run would reach one step further. So a
-  story's items count from its first, as they did when it was grouped,
-  and an item a story brings that no chain of ties reaches counts as 2
-  steps away, reaching nothing further. With no new item, nothing is
+  can tie two stories together. Grouping the same items again changes
+  nothing, since a story already holds every item its ties reach. With
+  no new item, nothing is
   grouped at all, so a take-in that drafts waits on no grouping. The
   other design, grouping only the new items into the stories there are,
   never joins two stories a new item ties, which is the duplicates in

@@ -20,27 +20,28 @@ func planned(br *store.Brief, named map[string]bool) Grouping {
 	return g
 }
 
-// A chain of ties makes one story within Steps ties of its first item,
-// and no further: A links a page B links, B names an EIP C names, and C
-// links a repository D links.
-func TestAStoryReachesStepsTiesFromItsFirstItem(t *testing.T) {
+// A chain of ties makes one story however long it is: A links a page B
+// links, B names an EIP C names, and C links a repository D links. E
+// is tied to nothing.
+func TestAStoryIsEveryItemAChainOfTiesReaches(t *testing.T) {
 	t.Parallel()
 	a := item("a", "https://a.example/1", "", "One", "https://blog.example/fork")
 	b := item("b", "https://b.example/2", "", "Two on EIP-7928", "https://blog.example/fork")
 	c := item("c", "https://c.example/3", "", "Three on EIP-7928", "https://github.com/ethereum/go-ethereum/commit/1")
 	d := item("d", "https://d.example/4", "", "Four", "https://github.com/ethereum/go-ethereum/releases/tag/v1")
-	for i, it := range []*store.Item{&a, &b, &c, &d} {
+	e := item("e", "https://e.example/5", "", "Five", "")
+	for i, it := range []*store.Item{&a, &b, &c, &d, &e} {
 		it.At = day.Add(time.Duration(i) * time.Minute)
 	}
-	br := &store.Brief{Items: []store.Item{a, b, c, d}}
+	br := &store.Brief{Items: []store.Item{a, b, c, d, e}}
 	planned(br, nil)
-	if len(br.Stories) != 2 || len(br.Stories[0].Items) != 3 || br.Stories[1].Items[0] != "d" {
-		t.Errorf("stories %+v, want a, b and c one story and d one of its own", br.Stories)
+	if len(br.Stories) != 2 || len(br.Stories[0].Items) != 4 || br.Stories[1].Items[0] != "e" {
+		t.Errorf("stories %+v, want a to d one story and e one of its own", br.Stories)
 	}
 }
 
-// Grouping the same items again changes nothing: a story's items count
-// from its first, so a second run reaches no further than the first.
+// Grouping the same items again changes nothing: a story already holds
+// every item its ties reach.
 func TestGroupingTheSameItemsAgainChangesNothing(t *testing.T) {
 	t.Parallel()
 	a := item("a", "https://a.example/1", "", "One", "https://blog.example/fork")
@@ -173,5 +174,24 @@ func TestStoriesKeptApartAreNeverGroupedAgain(t *testing.T) {
 	}
 	if Join(br, "s1", "s2", nil) {
 		t.Error("a story kept apart was joined")
+	}
+}
+
+// An item tied to a story's later item joins that story, as the same
+// news reported again does: the report of a call ties to the call's
+// third item, not to its first.
+func TestAnItemTiedToAStorysLaterItemJoinsIt(t *testing.T) {
+	t.Parallel()
+	a := item("a", "https://a.example/1", "", "One", "")
+	b := item("b", "https://b.example/2", "", "Two", "")
+	c := item("c", "https://c.example/3", "", "Three", "https://forum.example/t/call/1")
+	d := item("d", "https://d.example/4", "", "Four", "https://forum.example/t/call/1")
+	for i, it := range []*store.Item{&a, &b, &c, &d} {
+		it.At = day.Add(time.Duration(i) * time.Minute)
+	}
+	br := &store.Brief{Items: []store.Item{a, b, c, d}, Stories: []store.Story{{ID: "s", Items: []string{"a", "b", "c"}}}}
+	planned(br, nil)
+	if len(br.Stories) != 1 || !slices.Equal(br.Stories[0].Items, []string{"a", "b", "c", "d"}) {
+		t.Errorf("stories %+v, want d in the story with c", br.Stories)
 	}
 }
