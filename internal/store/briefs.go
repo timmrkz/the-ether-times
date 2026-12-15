@@ -841,7 +841,9 @@ type SourceCount struct {
 	InBriefs int       `json:"in_briefs"`
 	Last     time.Time `json:"-"`
 	// Judged are the stories with an item of it the judge scored, each
-	// by the end of its brief's window, the oldest first, for Data.Age.
+	// by the end of its brief's window, the oldest first, for Data.Age,
+	// see Store.Judged. SourceCounts leaves them out, since Sources does
+	// not show them.
 	Judged []Judged `json:"-"`
 }
 
@@ -932,14 +934,11 @@ func (s *Store) PlaceCounts(since time.Time) (map[int64]map[string]PlaceCount, e
 }
 
 // SourceCounts counts, for every source, the items of the briefs from the
-// day of since on, the stories of those that went out, and the stories
-// the judge scored.
+// day of since on, and the stories of those that went out.
 func (s *Store) SourceCounts(since time.Time) (map[int64]SourceCount, error) {
 	counts := map[int64]SourceCount{}
 	// An item in several briefs, a finding offered again, is one item.
 	counted := map[string]bool{}
-	// A story in several briefs, one carried over, is judged once.
-	judged := map[string]bool{}
 	err := s.briefsSince(since, func(x *briefIndex) {
 		from := make(map[string]itemRef, len(x.items))
 		for _, it := range x.items {
@@ -974,25 +973,42 @@ func (s *Store) SourceCounts(since time.Time) (map[int64]SourceCount, error) {
 				counts[it.source] = c
 			}
 		}
+	})
+	return counts, err
+}
+
+// Judged gives, for every source, the stories of the briefs from the day
+// of since on that the judge scored, with an item of it from then on,
+// each once, by the end of its brief's window, the oldest first. Age
+// reads them, see SourceCount.Judged.
+func (s *Store) Judged(since time.Time) (map[int64][]Judged, error) {
+	out := map[int64][]Judged{}
+	// A story in several briefs, one carried over, is judged once.
+	seen := map[string]bool{}
+	err := s.briefsSince(since, func(x *briefIndex) {
+		from := make(map[string]int64, len(x.items))
+		for _, it := range x.items {
+			if !it.at.Before(since) {
+				from[it.id] = it.source
+			}
+		}
 		for _, story := range x.judged {
-			if judged[story.id] {
+			if seen[story.id] {
 				continue
 			}
-			judged[story.id] = true
+			seen[story.id] = true
 			once := map[int64]bool{}
 			for _, id := range story.items {
-				it, ok := from[id]
-				if !ok || once[it.source] {
+				src, ok := from[id]
+				if !ok || once[src] {
 					continue
 				}
-				once[it.source] = true
-				c := counts[it.source]
-				c.Judged = append(c.Judged, Judged{At: x.to, Weak: story.weak})
-				counts[it.source] = c
+				once[src] = true
+				out[src] = append(out[src], Judged{At: x.to, Weak: story.weak})
 			}
 		}
 	})
-	return counts, err
+	return out, err
 }
 
 // Wording is the headline and blurb s runs in: the draft chosen, see

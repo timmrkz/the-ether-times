@@ -680,17 +680,24 @@ func TestSourceCounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !reflect.DeepEqual(counts[1], SourceCount{Items: 2}) || !reflect.DeepEqual(counts[3], SourceCount{Items: 1}) {
+		t.Errorf("before it went out %+v: want items and no stories in briefs", counts)
+	}
 	// Every story the judge scored counts once for each source, by the
 	// end of its brief's window, before the brief goes out too.
 	to := b.Window.To
 	good, weak := []Judged{{At: to}}, []Judged{{At: to, Weak: true}}
-	if !reflect.DeepEqual(counts[1], SourceCount{Items: 2, Judged: good}) || !reflect.DeepEqual(counts[3], SourceCount{Items: 1, Judged: weak}) {
-		t.Errorf("before it went out %+v: want items, judged stories and no stories in briefs", counts)
+	judged, err := s.Judged(at.Add(-time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[int64][]Judged{1: good, 2: good, 3: weak}; !reflect.DeepEqual(judged, want) {
+		t.Errorf("judged %+v, want %+v", judged, want)
 	}
 	_ = s.UpdateBrief(b.ID, func(b *Brief) error { b.Link = "https://paragraph.com/@x/1"; return nil })
 	counts, _ = s.SourceCounts(at.Add(-time.Hour))
-	if !reflect.DeepEqual(counts[1], SourceCount{Items: 2, InBriefs: 1, Last: at, Judged: good}) || !reflect.DeepEqual(counts[2], SourceCount{Items: 1, InBriefs: 1, Last: at, Judged: good}) ||
-		!reflect.DeepEqual(counts[3], SourceCount{Items: 1, Judged: weak}) {
+	if !reflect.DeepEqual(counts[1], SourceCount{Items: 2, InBriefs: 1, Last: at}) || !reflect.DeepEqual(counts[2], SourceCount{Items: 1, InBriefs: 1, Last: at}) ||
+		!reflect.DeepEqual(counts[3], SourceCount{Items: 1}) {
 		t.Errorf("after %+v: want one story for 1 and 2, when it was posted, none for 3, which was left out", counts)
 	}
 	ids, _ := s.ItemIDs(at.Add(-time.Hour))
@@ -767,7 +774,8 @@ func TestTheMonthIsOnCourseForItsRate(t *testing.T) {
 }
 
 // What Sources asks of the briefs each time it is read, over 30 briefs of
-// 500 items each, in memory: the counts of the last 30 days.
+// 500 items in 100 scored stories each, in memory: the counts of the
+// last 30 days.
 func BenchmarkSourceCounts(b *testing.B) {
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	s, err := Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
@@ -783,6 +791,14 @@ func BenchmarkSourceCounts(b *testing.B) {
 		err = s.UpdateBrief(br.ID, func(br *Brief) error {
 			for i := range 500 {
 				br.Items = append(br.Items, Item{ID: fmt.Sprintf("%d-%d", day, i), Source: int64(i % 80), At: at, Title: "A title of a post", Text: strings.Repeat("words ", 200)})
+			}
+			// The items in stories of five, each scored by the judge.
+			for i := range 100 {
+				st := Story{ID: fmt.Sprintf("s%d-%d", day, i), Score: i%5 + 1}
+				for j := range 5 {
+					st.Items = append(st.Items, fmt.Sprintf("%d-%d", day, 5*i+j))
+				}
+				br.Stories = append(br.Stories, st)
 			}
 			return nil
 		})
