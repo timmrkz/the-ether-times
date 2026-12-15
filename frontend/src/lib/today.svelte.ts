@@ -2,8 +2,8 @@
 // them, on the today event and in the answer to every act, the story
 // open in the pane, see lib/today.ts.
 
-import { api, errorText, onPreview, onResearch, onToday, type Researching, type StoryView, type Today } from "./api";
-import { after, groupOf, heardResearch, rowOf, sameRow, walked, type Group, type Heard } from "./today";
+import { api, errorText, onDrafting, onPreview, onResearch, onToday, type Researching, type StoryView, type Today } from "./api";
+import { after, groupOf, heardDraft, heardResearch, rowOf, sameRow, walked, type Group, type Heard } from "./today";
 import { toasts } from "./toast.svelte";
 
 export type Act = "accept" | "takeIn" | "reject" | "remove" | "queue" | "reopen" | "up" | "down";
@@ -31,6 +31,9 @@ class TodayState {
   // The stories a Redraft runs for, which their Redraft says while the
   // model drafts, wherever the pane went meanwhile.
   redrafting = $state<string[]>([]);
+  // drafted is how far each Draft running has come, from 0 to 1, by
+  // story, see draftDone.
+  drafted = $state<Record<string, number>>({});
   // The stories Research was pressed for, the same way.
   pressed = $state<string[]>([]);
   // What the window heard of the research running, a story taken into
@@ -58,6 +61,7 @@ class TodayState {
     if (typeof window === "undefined") return;
     onToday((t) => this.take(t));
     onResearch((r) => this.heard(r));
+    onDrafting((d) => (this.drafted = heardDraft(this.drafted, this.redrafting, d.story, d.fraction)));
     // A check that lands tells the preview, and the open story shows its
     // own checks, so it is read again.
     onPreview(() => {
@@ -337,7 +341,16 @@ class TodayState {
       toasts.say("today", errorText(e), { report: true });
     } finally {
       this.redrafting = this.redrafting.filter((r) => r !== id);
+      const done = { ...this.drafted };
+      delete done[id];
+      this.drafted = done;
     }
+  }
+
+  // draftDone is how far the Draft of story has come, -1, the rule's
+  // waiting strokes, until the model first answers.
+  draftDone(story: string): number {
+    return this.drafted[story] ?? -1;
   }
 
   // research reads pages beyond a story's items and drafts it from what

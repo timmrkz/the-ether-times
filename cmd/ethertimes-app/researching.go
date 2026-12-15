@@ -135,7 +135,8 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 		return review.Today{}, err
 	}
 	tell(researchShare)
-	round, _, took, err := e.Redraft(context.Background(), brief, id, "")
+	drafting := asksTold(e, func(f float64) { tell(researchShare + (1-researchShare)*f) })
+	round, _, took, err := drafting.Redraft(context.Background(), brief, id, "")
 	theLog.line(zerolog.InfoLevel, "research").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("fact_checks", took.FactChecks).Int("fact_check_fails", took.FactCheckFails).Msg("the drafts from the research file ended")
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("the drafts from the research file failed")

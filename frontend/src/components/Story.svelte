@@ -252,7 +252,7 @@
       ><Icon name="research" /><span class="word">{researching ? "Researching" : "Research"}</span><Rule on={researching} fraction={today.researchDone(id)} /></button
     >
     <button disabled={redrafting || researching || empty} onclick={redraft}
-      ><Icon name="draft" /><span class="word">{redrafting ? "Drafting" : "Draft"}</span><Rule on={redrafting} /></button
+      ><Icon name="draft" /><span class="word">{redrafting ? "Drafting" : "Draft"}</span><Rule on={redrafting} fraction={today.draftDone(id)} /></button
     >
     <button
       class="done"
@@ -338,7 +338,7 @@
       <h2 class="headline">{story?.headline ?? row?.headline ?? ""}</h2>
     {/if}
     {#if story && !readOnly}
-      <Drafts {id} cards={[]} waiting={today.now?.drafts ?? 0} drafting={working} />
+      <Drafts {id} cards={[]} waiting={today.now?.drafts ?? 0} drafting={working} fraction={redrafting ? today.draftDone(id) : -1} />
     {/if}
   {/if}
   {#if checks.length > 0 && !readOnly}

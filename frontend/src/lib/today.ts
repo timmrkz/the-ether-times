@@ -248,6 +248,15 @@ function hostOf(url: string): string {
   }
 }
 
+// heardDraft is how far each Draft running has come once the drafting
+// of story says it is at fraction: only forward, never past 1, and only
+// for a story whose Draft runs, so a word that comes after it ended does
+// not bring its rule back.
+export function heardDraft(done: Record<string, number>, running: readonly string[], story: string, fraction: number): Record<string, number> {
+  if (!running.includes(story)) return done;
+  return { ...done, [story]: Math.max(done[story] ?? -1, Math.min(1, fraction)) };
+}
+
 // Heard is what the window heard of the research running: the stories
 // researched with no press of Research, a story taken into the brief,
 // and how far each research has come, -1 while it waits its turn.

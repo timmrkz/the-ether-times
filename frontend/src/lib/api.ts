@@ -1138,6 +1138,18 @@ export interface Researching {
   error?: string;
 }
 
+// Drafting is how far Draft has come on a story, from 0 to 1, as the
+// model answers, never full before the drafts land.
+export interface Drafting {
+  brief: string;
+  story: string;
+  fraction: number;
+}
+
+export function onDrafting(fn: (d: Drafting) => void): () => void {
+  return Events.On("drafting", (ev) => fn(ev.data as Drafting));
+}
+
 export function onResearch(fn: (r: Researching) => void): () => void {
   return Events.On("research", (ev) => fn(ev.data as Researching));
 }

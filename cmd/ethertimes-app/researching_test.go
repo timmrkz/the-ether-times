@@ -476,3 +476,35 @@ func firstOf[T any](data []any) (T, bool) {
 	v, ok := data[0].(T)
 	return v, ok
 }
+
+// Draft says how far it has come as the model answers, forward only and
+// never full before its drafts land, as Tim asked on 15 December 2026,
+// when Draft only spun.
+func TestDraftSaysHowFarItHasCome(t *testing.T) {
+	for asks := 1; asks < 8; asks++ {
+		if a, b := draftShare(asks), draftShare(asks+1); a <= 0 || b <= a || b >= 1 {
+			t.Errorf("after %d and %d answers the rule is at %v and %v, want rising, under full", asks, asks+1, a, b)
+		}
+	}
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	out := mustToday(t, s).LeftOut[0].ID
+	var mu sync.Mutex
+	var steps []float64
+	s.tell = emitterFunc(func(name string, data ...any) bool {
+		if d, ok := firstOf[Drafting](data); ok && name == string(draftingEvent) && d.Story == out {
+			mu.Lock()
+			steps = append(steps, d.Fraction)
+			mu.Unlock()
+		}
+		return true
+	})
+	if _, err := s.Redraft(out, ""); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(steps) == 0 || !slices.IsSorted(steps) || steps[0] <= 0 || steps[len(steps)-1] >= 1 {
+		t.Errorf("the window heard the drafting at %v, want rising from above 0, under full", steps)
+	}
+}

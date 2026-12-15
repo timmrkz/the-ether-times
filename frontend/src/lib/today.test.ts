@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { Collecting, StoryRow, Today } from "./api";
-import { after, busyIn, heardResearch, type Heard, counts, dragged, dropAct, dropBefore, found, groupOf, sameRow, snapShare, sourceNames, stepTo, tabWork, todayKey, walked, workOn } from "./today";
+import { after, busyIn, heardDraft, heardResearch, type Heard, counts, dragged, dropAct, dropBefore, found, groupOf, sameRow, snapShare, sourceNames, stepTo, tabWork, todayKey, walked, workOn } from "./today";
 
 const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryRow => ({
   id,
@@ -290,6 +290,18 @@ describe("sourceNames", () => {
     const at = (h: number) => new Date(2026, 11, 14, h, 16).toISOString();
     expect(names([item("@stani", "@stani", "https://x.com/1", at(17)), item("@stani", "@stani", "https://x.com/2", at(18))])).toEqual(["@stani, 17:16", "@stani, 18:16"]);
     expect(names([item("@stani", "@stani", "https://x.com/1", at(17)), item("@stani", "@stani", "https://x.com/2", at(17))])).toEqual(["@stani, 1", "@stani, 2"]);
+  });
+});
+
+describe("heardDraft", () => {
+  test("a Draft's rule only moves forward, stops at full, and only while it runs", () => {
+    let done = heardDraft({}, ["a"], "a", 0.5);
+    expect(done).toEqual({ a: 0.5 });
+    done = heardDraft(done, ["a"], "a", 0.25);
+    expect(done.a).toBe(0.5);
+    done = heardDraft(done, ["a"], "a", 1.5);
+    expect(done.a).toBe(1);
+    expect(heardDraft(done, ["a"], "b", 0.5)).toBe(done);
   });
 });
 

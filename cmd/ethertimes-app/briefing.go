@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"runtime/debug"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -82,7 +83,9 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 		s.storiesChanged()
 	}
 	theLog.line(zerolog.InfoLevel, "today").Msg("a redraft starts")
-	round, unread, took, err := s.editor().Redraft(context.Background(), brief, id, asked)
+	// Draft's rule fills as the model answers, see draftShare.
+	e := asksTold(s.editor(), func(f float64) { draftingEvent.to(s.tell, Drafting{Brief: brief, Story: id, Fraction: f}) })
+	round, unread, took, err := e.Redraft(context.Background(), brief, id, asked)
 	theLog.line(zerolog.InfoLevel, "today").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("fact_checks", took.FactChecks).Int("fact_check_fails", took.FactCheckFails).Int("unbacked", took.Unbacked).Msg("the redraft's asks ended")
 	if len(unread) > 0 {
 		// How many, never which: a link is what the note says, which the
@@ -98,6 +101,46 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 		return review.Today{}, err
 	}
 	return s.acted(s.review.Redrafted(brief, id, round, asked))
+}
+
+// Drafting is how far Draft has come on a story, from 0 to 1, what its
+// button's rule and its cards waiting show, see draftShare.
+type Drafting struct {
+	Brief    string  `json:"brief"`
+	Story    string  `json:"story"`
+	Fraction float64 `json:"fraction"`
+}
+
+// asksTold is e with its model telling how far a drafting has come after
+// each answer, by draftShare.
+func asksTold(e *stories.Editor, tell func(float64)) *stories.Editor {
+	d := *e
+	if d.Model == nil {
+		return &d
+	}
+	inner := e.Model
+	var asks atomic.Int32
+	d.Model = func(ctx context.Context, a stories.Ask) (string, error) {
+		answer, err := inner(ctx, a)
+		tell(draftShare(int(asks.Add(1))))
+		return answer, err
+	}
+	return &d
+}
+
+// draftShare is how far a drafting has come after asks answers of the
+// model. Its first ask thinks and takes about twice as long as each ask
+// after it, 16 s and 7 to 10 s in the log of 15 December 2026, and a
+// drafting usually asks once, then checks the facts once. So the first
+// answer counts two parts and each after it one, of four, and an ask
+// beyond those makes room for one more, so the rule only moves forward
+// and is full only when the drafts land.
+func draftShare(asks int) float64 {
+	if asks <= 0 {
+		return 0
+	}
+	done := asks + 1
+	return float64(done) / float64(max(4, done+1))
 }
 
 // redrafts are the stories Tim's Draft is writing now. A story Draft
