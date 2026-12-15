@@ -133,6 +133,10 @@ type Story struct {
 	// State is what Tim decided, accept or reject, empty while he has
 	// not.
 	State string `json:"state,omitempty"`
+	// Apart is the stories Tim split this one from, or split from it,
+	// with S on a source of its pane: grouping never puts them together
+	// again, see stories.Plan. A story kept apart counts as touched.
+	Apart []string `json:"apart,omitempty"`
 	// Default is what the simulations' votes decided of the story in a
 	// build before they were removed, only ever read: Brief.fill turns
 	// "picked" into the brief, so a past brief keeps the stories it ran.
@@ -163,8 +167,8 @@ type Story struct {
 	// every time he looked. Briefs written before keep covered, update,
 	// covers and covered_by in their file, and nothing reads them.
 	// Elsewhere is a story the judge found is not news of Ethereum or
-	// its layer 2s, like one of a protocol on Solana: no editor reads it
-	// and it waits in Rejected, as Tim asked on 13 December 2026. See
+	// its layer 2s, like one of a protocol on Solana: the judge does not
+	// propose it and it waits in Rejected, as Tim asked on 13 December 2026. See
 	// stories.Elsewhere for when the judge's answer takes a story out.
 	Elsewhere bool `json:"elsewhere,omitempty"`
 }
@@ -172,9 +176,9 @@ type Story struct {
 // Touched says Tim acted on the story id of b, by what Tim's acts on
 // Today leave in the brief: a decision, a note, a wording of Tim's own, a
 // draft or a round picked, a redraft, a main item chosen, a place in a
-// list ordered by hand, or a story Tim added. Every act is also a line of
-// the decision log, see Log.Named, which says the same once the line is
-// written. A story nobody touched is the model's alone.
+// list ordered by hand, a story split, or a story Tim added. Every act
+// is also a line of the decision log, see Log.Named, which says the same
+// once the line is written. A story nobody touched is the model's alone.
 func (b *Brief) Touched(id string) bool {
 	for _, ids := range b.Hand {
 		if slices.Contains(ids, id) {
@@ -185,7 +189,7 @@ func (b *Brief) Touched(id string) bool {
 		s := &b.Stories[i]
 		if s.ID == id {
 			return s.State != "" || s.Own() || s.Note != "" || s.HandEdit != nil || s.EditOf != nil || s.Main != "" ||
-				s.Picked != 0 || s.Round != 0 || s.Mine
+				s.Picked != 0 || s.Round != 0 || s.Mine || len(s.Apart) > 0
 		}
 	}
 	return false
@@ -701,6 +705,7 @@ func carryQueued(last, next *Brief) {
 		}
 		st.Items = slices.Clone(st.Items)
 		st.Drafts = slices.Clone(st.Drafts)
+		st.Apart = slices.Clone(st.Apart)
 		queued = append(queued, st)
 		for _, id := range st.Items {
 			need[id] = true

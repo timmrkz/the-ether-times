@@ -61,6 +61,9 @@ const (
 	// ActRemoveStory takes one away, to no list, StateRemoved.
 	ActAddStory    = "add_story"
 	ActRemoveStory = "remove_story"
+	// ActSplit takes one item out of a story into a story of its own,
+	// which the line names, see Story.Apart.
+	ActSplit = "split"
 )
 
 // Decision is one line of the log: one act of Tim's, with their note and

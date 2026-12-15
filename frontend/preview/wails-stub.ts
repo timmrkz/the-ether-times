@@ -342,7 +342,8 @@ type StubStory = {
   headline: string;
   section: string;
   sources: number;
-  votes: number;
+  // The judge's score, from 1 to 5.
+  score: number;
   state: string;
   // Told from a dashboard's numbers, as the validator count is.
   data?: boolean;
@@ -356,31 +357,31 @@ type StubStory = {
   // The item the headline links to, by its place, see brief.Main.
   main?: number;
 };
-const SIMS = 8;
 const stubStories: StubStory[] = location.search.includes("nostories")
   ? []
   : [
-      ["Execution clients ship fork-ready releases", "Protocol", 4, 8],
-      ["Lending market pauses after an oracle misprices collateral", "Security", 3, 7],
-      ["Research post weighs shorter slots against validator load", "Protocol", 2, 6],
-      ["Two rollups cut fees after the blob change", "Layer 2", 3, 6],
-      ["DAO votes to hold part of its treasury in stablecoins", "Governance and ecosystem", 2, 6],
-      ["Devnet for the next fork goes live", "Protocol", 2, 7],
+      // The first six Tim took into the brief, the rest wait in Rejected.
+      ["Execution clients ship fork-ready releases", "Protocol", 4, 5],
+      ["Lending market pauses after an oracle misprices collateral", "Security", 3, 5],
+      ["Research post weighs shorter slots against validator load", "Protocol", 2, 4],
+      ["Two rollups cut fees after the blob change", "Layer 2", 3, 4],
+      ["DAO votes to hold part of its treasury in stablecoins", "Governance and ecosystem", 2, 4],
+      ["Devnet for the next fork goes live", "Protocol", 2, 5],
       ["Client teams propose an earlier date for the next fork devnet", "Protocol", 4, 4],
       ["Rollup turns on permissionless fault proofs on testnet", "Layer 2", 2, 3],
-      ["A wallet adds passkeys for new accounts", "DeFi and apps", 1, 1],
-      ["Validator count passes a new high", "Protocol", 2, 0],
-      ["A bridge publishes its audit", "Security", 1, 0],
-    ].map(([headline, section, sources, votes], i) => ({
+      ["A wallet adds passkeys for new accounts", "DeFi and apps", 1, 3],
+      ["Validator count passes a new high", "Protocol", 2, 2],
+      ["A bridge publishes its audit", "Security", 1, 2],
+    ].map(([headline, section, sources, score], i) => ({
       id: `s${i + 1}`,
       headline: headline as string,
       section: section as string,
       sources: sources as number,
-      votes: votes as number,
-      state: "",
+      score: score as number,
+      state: i < 6 ? "brief" : "",
       data: i === 9,
       note: "",
-      drafts: (votes as number) / SIMS >= 0.7 ? stubDraftsOf(headline as string) : [],
+      drafts: i < 6 ? stubDraftsOf(headline as string) : [],
       picked: 0,
       own: null,
       mine: false,
@@ -401,7 +402,7 @@ function stubDraftsOf(headline: string, asked = ""): StubDraft[] {
 }
 const stubWords = (d: StubDraft) => Math.round(((d.headline + " " + d.blurb).split(/\s+/).filter(Boolean).length / 230) * 60);
 const stubChosen = (s: StubStory) => (s.mine && s.own ? s.own : s.drafts[s.picked]);
-let stubOrder = stubStories.filter((s) => s.votes / SIMS >= 0.7).map((s) => s.id);
+let stubOrder = stubStories.filter((s) => s.state === "brief").map((s) => s.id);
 const stubDone: string[] = [];
 const stubUndone: string[] = [];
 const stubSnap = () => JSON.stringify({ stories: stubStories.map((s) => ({ ...s, note: undefined })), order: stubOrder });
@@ -410,7 +411,7 @@ function stubRestore(snap: string) {
   for (const s of v.stories) Object.assign(stubStories.find((o) => o.id === s.id)!, { ...s, note: stubStories.find((o) => o.id === s.id)!.note });
   // A story of Tim's own the step goes back to before is taken back, as
   // review keeps it, removed, to bring back as it was.
-  for (const s of stubStories) if (stubOwn(s) && !v.stories.some((o: StubStory) => o.id === s.id)) s.state = "removed";
+  for (const s of stubStories) if (!v.stories.some((o: StubStory) => o.id === s.id)) s.state = "removed";
   stubOrder = v.order;
 }
 // The links of a note, as stories.NoteLinks finds them.
@@ -422,7 +423,7 @@ const stubOwn = (s: StubStory) => s.id.startsWith("own-");
 const stubGroup = (s: StubStory) =>
   s.state === "removed"
     ? ""
-    : s.state === "accept" || s.state === "brief" || (s.state === "" && s.votes / SIMS >= 0.7)
+    : s.state === "accept" || s.state === "brief"
     ? "brief"
     : s.state === "queued"
       ? "queued"
@@ -606,10 +607,10 @@ function todayNow() {
     brief: "2026-12-10",
     date: "10 December 2026",
     in_brief: stubInOrder().map((id) => stubRow(stubById(id))),
-    queued: rows.filter((r) => r.group === "queued").sort((a, b) => stubById(b.id).votes - stubById(a.id).votes),
-    // Rejected in the order of the editors' votes, the close calls on
-    // top, as review.Today lists them.
-    left_out: rows.filter((r) => r.group === "left out").sort((a, b) => stubById(b.id).votes - stubById(a.id).votes),
+    queued: rows.filter((r) => r.group === "queued").sort((a, b) => stubById(b.id).score - stubById(a.id).score),
+    // Rejected by the judge's score, the best on top, as review.Today
+    // lists them.
+    left_out: rows.filter((r) => r.group === "left out").sort((a, b) => stubById(b.id).score - stubById(a.id).score),
     seconds: stubInOrder().reduce((n, id) => n + stubRow(stubById(id)).seconds, 0),
     cap: 90,
     drafts: 4,
@@ -877,7 +878,7 @@ const Answers = {
       case "TakeIn":
         return stubAct(() => {
           const st = stubById(String(args[0]));
-          if (st.state === "accept" || st.state === "brief" || (st.state === "" && st.votes / SIMS >= 0.7)) return;
+          if (st.state === "accept" || st.state === "brief") return;
           st.state = "brief";
           if (st.drafts.length === 0) st.drafts = stubDraftsOf(st.headline);
           if (!stubOrder.includes(st.id)) stubOrder.push(st.id);
@@ -904,16 +905,13 @@ const Answers = {
       case "Reopen":
         return stubAct(() => {
           const st = stubById(String(args[0]));
-          // Done pressed again keeps the story in the brief, as
-          // review.Reopen does.
-          const wasIn = st.state === "accept" || st.state === "brief";
-          const wasQueued = st.state === "queued";
-          st.state = "";
-          if (wasIn && st.votes / SIMS < 0.7) st.state = "brief";
-          // No vote counts a story of Tim's own: Queue pressed again takes
-          // it into the brief, Reject pressed again back to Queued.
-          if (stubOwn(st) && st.state === "") st.state = wasQueued ? "brief" : "queued";
-          const inBrief = st.state === "brief" || st.votes / SIMS >= 0.7;
+          // Done or Queue pressed again takes the story into the brief,
+          // Reject pressed again leaves it in Rejected, or a story of
+          // Tim's own in Queued, as review.Reopen does.
+          const back = st.state === "accept" || st.state === "brief" || st.state === "queued";
+          st.state = back ? "brief" : stubOwn(st) ? "queued" : "";
+          if (back && st.drafts.length === 0) st.drafts = stubDraftsOf(st.headline);
+          const inBrief = st.state === "brief";
           if (inBrief && !stubOrder.includes(st.id)) stubOrder.push(st.id);
           if (!inBrief) stubOrder = stubOrder.filter((o) => o !== st.id);
         });
@@ -923,6 +921,16 @@ const Answers = {
           const at = Array.from({ length: st.sources }, (_, i) => `${st.id}-i${i}`).indexOf(String(args[1]));
           if (at < 0) throw new Error(`${args[1]} is not an item of this story`);
           st.main = at;
+        });
+      case "Split":
+        return stubAct(() => {
+          const st = stubById(String(args[0]));
+          const at = Array.from({ length: st.sources }, (_, i) => `${st.id}-i${i}`).indexOf(String(args[1]));
+          if (at < 0) throw new Error(`${args[1]} is not an item of this story`);
+          if (st.sources < 2) throw new Error("a story of one source has nothing to split from");
+          st.sources -= 1;
+          if (st.main === at) st.main = 0;
+          stubStories.push({ id: `${st.id}-split${stubStories.length}`, headline: `${st.headline}, as another source tells it`, section: st.section, sources: 1, score: 0, state: "", note: "", drafts: [], picked: 0, own: null, mine: false });
         });
       case "Move":
         return stubAct(() => stubMove(String(args[0]), Number(args[1])));
@@ -941,7 +949,7 @@ const Answers = {
         if (group !== "brief" && group !== "queued") throw new Error(`a story of your own goes in the brief or in Queued, not in "${group}"`);
         const id = `own-${stubStories.length + 1}`;
         stubAct(() => {
-          stubStories.push({ id, headline: "", section: "", sources: 0, votes: 0, state: group, note: "", drafts: [], picked: 0, own: null, mine: false });
+          stubStories.push({ id, headline: "", section: "", sources: 0, score: 0, state: group, note: "", drafts: [], picked: 0, own: null, mine: false });
           if (group === "brief") stubOrder.push(id);
         });
         (window as any).__added = id;

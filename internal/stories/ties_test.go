@@ -97,3 +97,31 @@ func BenchmarkPlan(b *testing.B) {
 		Plan(br, nil, nil)
 	}
 }
+
+// Two stories Tim split apart are never grouped again, though their
+// items are tied: a new item tied to both joins the first, and a story
+// tied to the second alone joins the second, not the first through it.
+func TestStoriesKeptApartAreNeverGroupedAgain(t *testing.T) {
+	t.Parallel()
+	page, other := "https://blog.example/fork", "https://blog.example/other"
+	a := item("a", "https://a.example/1", "", "One", page)
+	b := item("b", "https://b.example/2", "", "Two", page, other)
+	u := item("u", "https://u.example/3", "", "Three", other)
+	c := item("c", "https://c.example/4", "", "Four", page)
+	c.At = day.Add(time.Minute)
+	br := &store.Brief{Items: []store.Item{a, b, u, c}, Stories: []store.Story{
+		{ID: "s1", Items: []string{"a"}, Apart: []string{"s2"}},
+		{ID: "s2", Items: []string{"b"}, Apart: []string{"s1"}},
+		{ID: "s3", Items: []string{"u"}}}}
+	planned(br, nil)
+	got := map[string][]string{}
+	for _, s := range br.Stories {
+		got[s.ID] = s.Items
+	}
+	if len(br.Stories) != 2 || len(got["s1"]) != 2 || got["s1"][1] != "c" || len(got["s2"]) != 2 || got["s2"][1] != "u" {
+		t.Errorf("stories %v, want s1 with c and s2 with u, apart", got)
+	}
+	if Join(br, "s1", "s2", nil) {
+		t.Error("a story kept apart was joined")
+	}
+}

@@ -36,7 +36,8 @@ func keeper(b *store.Brief, group []string, named map[string]bool) int {
 
 // Join puts the items of the story gone into the story keep and takes
 // gone out of the brief and its order, and says whether it did: only
-// when both are there and nobody touched gone, by what the brief and
+// when both are there, Tim kept neither apart from the other, and nobody
+// touched gone, by what the brief and
 // the log, named, say, see store.Brief.Touched. A story Tim acted on
 // keeps its ID, its items and what Tim did, so Undo always finds it, and
 // it only ever takes others in. keep is judged again, since its items
@@ -45,7 +46,7 @@ func keeper(b *store.Brief, group []string, named map[string]bool) int {
 func Join(b *store.Brief, keep, gone string, named map[string]bool) bool {
 	k := slices.IndexFunc(b.Stories, func(s store.Story) bool { return s.ID == keep })
 	g := slices.IndexFunc(b.Stories, func(s store.Story) bool { return s.ID == gone })
-	if k < 0 || g < 0 || k == g || named[gone] || b.Touched(gone) {
+	if k < 0 || g < 0 || k == g || named[gone] || b.Touched(gone) || slices.Contains(b.Stories[k].Apart, gone) || slices.Contains(b.Stories[g].Apart, keep) {
 		return false
 	}
 	for _, id := range b.Stories[g].Items {

@@ -257,6 +257,18 @@ class TodayState {
     }
   }
 
+  // split takes a source out of a story into a story of its own, which
+  // waits in Rejected until the judge has read it.
+  async split(id: string, item: string) {
+    if (this.readOnly) return;
+    try {
+      await this.notes;
+      this.take(await api.split(id, item));
+    } catch (e) {
+      toasts.say("today", errorText(e), { report: true });
+    }
+  }
+
   // place puts a story before another of its list, or last for "",
   // where a drag let go of it, in the brief or Queued. Rejected is in
   // score order and takes no drag within it.

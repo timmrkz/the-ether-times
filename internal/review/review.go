@@ -103,6 +103,17 @@ type mark struct {
 	// Hand is the order of a list outside the brief as Tim dragged it,
 	// see store.Brief's Hand.
 	Hand *handMark `json:"hand,omitempty"`
+	// Split is an item taken out of a story into the story the act
+	// names, or put back.
+	Split *splitMark `json:"split,omitempty"`
+}
+
+// splitMark is the item Item of the story From, in a story of its own
+// when Out says so, and back in From when not, see Review.Split.
+type splitMark struct {
+	From string `json:"from"`
+	Item string `json:"item"`
+	Out  bool   `json:"out,omitempty"`
 }
 
 // handMark is the order of the list Group, by ID, empty for the order
@@ -165,6 +176,9 @@ func apply(b *store.Brief, id string, m mark) error {
 			b.Title = *m.Title
 		}
 		return nil
+	}
+	if m.Split != nil {
+		return split(b, id, *m.Split)
 	}
 	s, err := story(b, id)
 	if err != nil {
@@ -457,6 +471,95 @@ func (r *Review) Leave(brief, id string) (bool, error) {
 		return false, nil
 	}
 	return true, r.undoAt(brief, bk, at)
+}
+
+// Split takes item out of the story id into a story of its own, as a
+// source dragged out of the pills on the story's pane does, and gives
+// the new story's ID. The two are kept apart, so grouping never puts
+// them together again, as Tim asked on 15 December 2026 in place of
+// joining stories by hand: grouping joins generously, and he splits what
+// it joined wrong. The new story waits in Rejected until the judge has
+// read it. Undo puts the item back, Redo takes it out again.
+func (r *Review) Split(brief, id, item string) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var fresh, note string
+	var prop proposed
+	var before, after mark
+	err := r.Store.UpdateOpen(brief, func(b *store.Brief) error {
+		s, err := story(b, id)
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(s.Items, item) {
+			return fmt.Errorf("%s is not an item of this story", item)
+		}
+		if len(s.Items) < 2 {
+			return errors.New("a story of one source has nothing to split from")
+		}
+		at := slices.IndexFunc(b.Items, func(it store.Item) bool { return it.ID == item })
+		if at < 0 {
+			return fmt.Errorf("the brief has no item %s", item)
+		}
+		prop, note = proposalOf(s), s.Note
+		fresh = stories.FreeID(b, b.Items[at])
+		before = mark{Split: &splitMark{From: id, Item: item}}
+		after = mark{Split: &splitMark{From: id, Item: item, Out: true}}
+		return split(b, fresh, *after.Split)
+	})
+	if err != nil {
+		return "", err
+	}
+	if err := r.noteDone(brief, id, note, prop); err != nil {
+		return "", err
+	}
+	if err := r.typed(brief, id, prop); err != nil {
+		return "", err
+	}
+	return fresh, r.log(store.Decision{Act: store.ActSplit, Brief: brief, Story: fresh}, proposed{}, before, after)
+}
+
+// split puts the item of m in the story id of its own, made when it is
+// not there, and keeps it apart from the story it came from, or, when m
+// is not Out, puts the item back and takes the story id away.
+func split(b *store.Brief, id string, m splitMark) error {
+	from, err := story(b, m.From)
+	if err != nil {
+		return err
+	}
+	if !m.Out {
+		if !slices.Contains(from.Items, m.Item) {
+			from.Items = append(from.Items, m.Item)
+		}
+		from.Apart = slices.DeleteFunc(from.Apart, func(a string) bool { return a == id })
+		b.Stories = slices.DeleteFunc(b.Stories, func(s store.Story) bool { return s.ID == id })
+		b.Order = slices.DeleteFunc(b.Order, func(o string) bool { return o == id })
+		stories.Order(b)
+		return nil
+	}
+	from.Items = slices.DeleteFunc(from.Items, func(i string) bool { return i == m.Item })
+	if from.Main == m.Item {
+		from.Main = ""
+	}
+	if !slices.Contains(from.Apart, id) {
+		from.Apart = append(from.Apart, id)
+	}
+	if s, err := story(b, id); err == nil {
+		if !slices.Contains(s.Items, m.Item) {
+			s.Items = append(s.Items, m.Item)
+		}
+		if !slices.Contains(s.Apart, m.From) {
+			s.Apart = append(s.Apart, m.From)
+		}
+	} else {
+		at := slices.IndexFunc(b.Items, func(it store.Item) bool { return it.ID == m.Item })
+		if at < 0 {
+			return fmt.Errorf("the brief has no item %s", m.Item)
+		}
+		b.Stories = append(b.Stories, store.Story{ID: id, Items: []string{m.Item}, Headline: stories.Headline(b.Items[at]), Apart: []string{m.From}})
+	}
+	stories.Order(b)
+	return nil
 }
 
 // SetMain chooses the item the story's headline links to, one of its

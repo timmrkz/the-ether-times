@@ -82,8 +82,13 @@ or costs minutes. 4 and 5 lose what a shared link says for certain. So:
   one of them, by the rule `Join` and `keeper` in `join.go` already keep,
   see [the record of 13 December](2026-12-13-stories-that-tell-the-same-news.md).
 - **Split by hand.** Since grouping now errs toward too much, Today can
-  split an item off a story into a story of its own. Both are then
-  touched, so grouping never joins them again.
+  split an item off a story into a story of its own: a source pill
+  dragged out of the line on the story's pane, as a tab is dragged out of
+  a window on the Mac, or Delete on the pill. Each story then names the
+  other in `Story.Apart`, which counts as touched, so `Join` never puts
+  them together, and `Plan` keeps a story out of a cluster that holds one
+  it is kept apart from. The new story waits in Rejected until the judge
+  reads it. Undo puts the item back and takes the new story away.
 
 Layers, each using only those under it:
 

@@ -81,17 +81,24 @@
   // the click is the pill's own let go, see the interface skill's What a
   // hand feels. The hand is followed on the window, as a row's drag is,
   // so a press near a pill's edge that leaves it at once is still a drag.
-  // Home on a pill makes it the main one from the keyboard. The main
+  // Home on a pill makes it the main one from the keyboard. A pill
+  // dragged out of the line, as a tab is dragged out of a window on the
+  // Mac, or Delete on it, takes that source out of the story into a story
+  // of its own, which waits in Rejected until the judge has read it, as
+  // Tim asked on 15 December 2026: grouping joins generously, and he
+  // splits what it joined wrong. Z puts it back. The copy that follows
+  // the hand says New story while letting go would split it. The main
   // pill, a brief read only and a story of Tim's own, whose sources are
   // the links of its note, take no drag.
   const sorts = $derived(items.length > 1 && !readOnly && !row?.own);
-  type Held = { n: number; x: number; y: number; left: number; top: number; moved: boolean; front: boolean; width: number };
+  type Held = { n: number; x: number; y: number; left: number; top: number; moved: boolean; front: boolean; out: boolean; width: number; height: number };
+  let line = $state<HTMLElement>();
   let held = $state<Held | null>(null);
   let first = $state<HTMLElement>();
   function pillDown(e: PointerEvent, n: number) {
     if (e.button !== 0) return;
     const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    held = { n, x: e.clientX, y: e.clientY, left: box.left, top: box.top, moved: false, front: false, width: box.width };
+    held = { n, x: e.clientX, y: e.clientY, left: box.left, top: box.top, moved: false, front: false, out: false, width: box.width, height: box.height };
   }
   let pillEls: HTMLElement[] = $state([]);
   function pillMove(e: PointerEvent) {
@@ -105,6 +112,9 @@
     held.y = e.clientY;
     const main = first?.getBoundingClientRect();
     held.front = !!main && e.clientX < main.right && e.clientY > main.top - main.height && e.clientY < main.bottom + main.height;
+    // Out of the line: further from it than two pills are high.
+    const room = line?.getBoundingClientRect();
+    held.out = !held.front && !!room && (e.clientY > room.bottom + 2 * held.height || e.clientY < room.top - 2 * held.height);
   }
   function pillUp(n: number) {
     const was = held;
@@ -112,6 +122,11 @@
     if (!was || was.n !== n) return;
     if (!was.moved) return openItem(n);
     if (was.front) makeMain(n);
+    else if (was.out) splitOff(n);
+  }
+  function splitOff(n: number) {
+    const item = story?.items[n]?.id;
+    if (item && n > 0 && sorts) void today.split(id, item);
   }
   function makeMain(n: number) {
     const item = story?.items[n]?.id;
@@ -204,7 +219,7 @@
 </div>
 <div class="body">
   {#if items.length > 0}
-    <p class="sources asks" aria-label="Sources">
+    <p class="sources asks" aria-label="Sources" bind:this={line}>
       {#if held?.moved && held.front}
         <span class="room" style:--held-w="{held.width}px"></span>
       {/if}
@@ -228,7 +243,10 @@
             bind:this={pillEls[it.n]}
             onpointerdown={(e) => pillDown(e, it.n)}
             onpointerup={() => pillUp(it.n)}
-            onkeydown={(e) => e.key === "Home" && (e.preventDefault(), makeMain(it.n))}
+            onkeydown={(e) => {
+              if (e.key === "Home") (e.preventDefault(), makeMain(it.n));
+              else if (e.key === "Delete" || e.key === "Backspace") (e.preventDefault(), e.stopPropagation(), splitOff(it.n));
+            }}
             onpointercancel={() => (held = null)}
             onclick={(e) => e.detail === 0 && openItem(it.n)}>{it.name}</button
           >
@@ -238,15 +256,15 @@
         <span class="ask end"
           ><Info label="About the sources" side="left"
             >The filled source is the one the headline links to, in the email too. Drag another to the front, or press Home
-            on it, to make it the main one.</Info
+            on it, to make it the main one. Drag one out of the line, or press Delete on it, to make it a story of its own.</Info
           ></span
         >
       {/if}
     </p>
     {#if held?.moved}
       <!-- The copy of the pill held, which follows the hand. -->
-      <span class="pill lifted" aria-hidden="true" style:transform="translate({held.left}px, {held.top}px)"
-        >{items[held.n]?.name}</span
+      <span class="pill lifted" class:out={held.out} aria-hidden="true" style:transform="translate({held.left}px, {held.top}px)"
+        >{held.out ? `New story: ${items[held.n]?.name}` : items[held.n]?.name}</span
       >
     {/if}
   {/if}

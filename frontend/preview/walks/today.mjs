@@ -747,6 +747,32 @@ try {
   await press("z");
   await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, pillWas.item);
 
+  say("A source dragged out of the line becomes a story of its own in Rejected, the copy that follows the hand saying New story, and Z puts it back, as Delete on the pill does");
+  const rejectedCount = () => page.evaluate(() => Number(document.querySelector('.today .tabs [data-tab="left out"] .count')?.textContent));
+  const rejectedWas = await rejectedCount();
+  const outOf = await pillBox(1);
+  await page.mouse.move(outOf.x + outOf.width / 2, outOf.y + outOf.height / 2);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++) await page.mouse.move(outOf.x + outOf.width / 2, outOf.y + outOf.height / 2 + (i * outOf.height) / 2);
+  const saysOut = await page.evaluate(() => document.querySelector(".lifted")?.textContent ?? "");
+  expect(saysOut.startsWith("New story"), `the copy of the pill dragged out says "${saysOut}"`);
+  await page.mouse.up();
+  await settled();
+  await until(() => window.__calls.some((c) => c.name === "Split"));
+  await until(() => document.querySelectorAll(".pane .sources .pill").length === 1);
+  await countIs("left out", rejectedWas + 1);
+  await openIs(devnet);
+  await press("z");
+  await until(() => document.querySelectorAll(".pane .sources .pill").length === 2);
+  await countIs("left out", rejectedWas);
+  await page.locator(".pane .sources .pill").nth(1).focus();
+  await press("Delete");
+  await until(() => document.querySelectorAll(".pane .sources .pill").length === 1);
+  await countIs("left out", rejectedWas + 1);
+  await press("z");
+  await until(() => document.querySelectorAll(".pane .sources .pill").length === 2);
+  await countIs("left out", rejectedWas);
+
   say("N puts the keyboard in the note, what is typed is kept, and Z takes the note back");
   await page.locator(".today .row", { hasText: first[0] }).click();
   await openIs(first[0]);

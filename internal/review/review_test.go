@@ -374,7 +374,7 @@ func TestANoteIsLoggedOnceItIsDone(t *testing.T) {
 	}
 }
 
-// Acts, undos, stories of Tim's own added and left, and grouping from
+// Acts, splits, undos, stories of Tim's own added and left, and grouping from
 // several goroutines at once lose nothing and break no line of the log.
 func TestActsFromSeveralGoroutines(t *testing.T) {
 	t.Parallel()
@@ -383,6 +383,17 @@ func TestActsFromSeveralGoroutines(t *testing.T) {
 		ss = append(ss, drafted(fmt.Sprintf("s%d", i)))
 	}
 	r, brief := briefOf(t, ss...)
+	// A second source of each story, which a split takes out.
+	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+		for i := range b.Stories {
+			x := "x" + b.Stories[i].ID
+			b.Items = append(b.Items, store.Item{ID: x, URL: "https://x.example/" + x, Title: x, At: now})
+			b.Stories[i].Items = append(b.Stories[i].Items, x)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	var wg sync.WaitGroup
 	for g := range 4 {
 		wg.Go(func() {
@@ -410,6 +421,7 @@ func TestActsFromSeveralGoroutines(t *testing.T) {
 					_ = r.Accept(brief, id)
 				case 2:
 					_ = r.Move(brief, id, 1)
+					_, _ = r.Split(brief, id, "x"+id)
 				case 3:
 					_, _ = r.Undo(brief)
 				case 4:
@@ -1174,5 +1186,93 @@ func TestAJoinKeepsTheStoryTimActedOn(t *testing.T) {
 	}
 	if got, _ := st.Brief(b.ID); got.Stories[0].Picked != 0 {
 		t.Errorf("after Undo the story shows draft %d, want the first", got.Stories[0].Picked)
+	}
+}
+
+// A source split out of a story is a story of its own, in Rejected until
+// the judge reads it, and the two stay apart when the stories are grouped
+// again, though their items are tied. Undo puts the source back and takes
+// the new story away, Redo splits it again, and a story of one source
+// has nothing to split from.
+func TestASplitSourceIsAStoryOfItsOwn(t *testing.T) {
+	t.Parallel()
+	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := st.OpenBrief(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := "https://a.example/fork"
+	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
+		b.Items = []store.Item{
+			{ID: "a", URL: page, Title: "The fork has a date", At: now},
+			{ID: "b", URL: "https://b.example/lido", Title: "Lido changes its fees", At: now, Links: []string{page}},
+		}
+		b.Stories = []store.Story{{ID: "s", Items: []string{"a", "b"}, Headline: "The fork has a date", State: store.StateBrief, Main: "b", Judged: "j", Score: 4}}
+		stories.Order(b)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r := &Review{Store: st}
+	if _, err := r.Split(b.ID, "s", "missing"); err == nil {
+		t.Error("an item the story does not have was split")
+	}
+	fresh, err := r.Split(b.ID, "s", "b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(when string, split bool) {
+		t.Helper()
+		td := today(t, r, b.ID)
+		got, _ := st.Brief(b.ID)
+		s, _ := story(&got, "s")
+		if !split {
+			if len(got.Stories) != 1 || !slices.Equal(s.Items, []string{"a", "b"}) || len(s.Apart) != 0 {
+				t.Errorf("%s: stories %+v, want the source back in its story", when, got.Stories)
+			}
+			return
+		}
+		n, err := story(&got, fresh)
+		if err != nil || !slices.Equal(s.Items, []string{"a"}) || s.Main != "" || !slices.Equal(n.Items, []string{"b"}) ||
+			n.Headline != "Lido changes its fees" || !slices.Equal(n.Apart, []string{"s"}) || !slices.Equal(s.Apart, []string{fresh}) {
+			t.Errorf("%s: stories %+v, want b a story of its own, kept apart", when, got.Stories)
+		}
+		if !slices.Equal(ids(td.InBrief), []string{"s"}) || !slices.Equal(ids(td.LeftOut), []string{fresh}) {
+			t.Errorf("%s: brief %v, Rejected %v", when, ids(td.InBrief), ids(td.LeftOut))
+		}
+	}
+	check("split", true)
+	if all := acts(t, r); len(all) != 1 || all[0].Act != store.ActSplit || all[0].Story != fresh {
+		t.Errorf("logged %+v, want one split naming the new story", all)
+	}
+	// Grouped again, as the next collection does, the two stay apart.
+	named, err := st.Decisions().Named(b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateOpen(b.ID, func(b *store.Brief) error {
+		g := stories.Plan(b, named, nil)
+		stories.Apply(b, g.Joinings)
+		for _, j := range g.Joins {
+			stories.Join(b, j.Into, j.Story, named)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check("grouped again", true)
+	if ok, err := r.Undo(b.ID); !ok || err != nil {
+		t.Fatalf("undo: %v %v", ok, err)
+	}
+	check("undone", false)
+	if ok, err := r.Redo(b.ID); !ok || err != nil {
+		t.Fatalf("redo: %v %v", ok, err)
+	}
+	check("done again", true)
+	if _, err := r.Split(b.ID, fresh, "b"); err == nil {
+		t.Error("a story of one source was split")
 	}
 }

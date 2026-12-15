@@ -83,7 +83,20 @@ func Plan(b *store.Brief, named map[string]bool, near func(i, j int) bool) Group
 
 	// Each unit not yet in a cluster starts one, the stories first in the
 	// brief's order, then the new items by time, and takes in every unit
-	// a chain of at most Steps ties reaches.
+	// a chain of at most Steps ties reaches, but a story kept apart from
+	// one the cluster has, see store.Story.Apart.
+	apart := map[[2]int]bool{}
+	index := map[string]int{}
+	for u, s := range b.Stories {
+		index[s.ID] = u
+	}
+	for u, s := range b.Stories {
+		for _, id := range s.Apart {
+			if v, ok := index[id]; ok {
+				apart[[2]int{u, v}], apart[[2]int{v, u}] = true, true
+			}
+		}
+	}
 	cluster := make([]int, len(units))
 	for u := range cluster {
 		cluster[u] = -1
@@ -96,6 +109,13 @@ func Plan(b *store.Brief, named map[string]bool, near func(i, j int) bool) Group
 		c := len(clusters)
 		cluster[u] = c
 		members := []int{u}
+		held := []int{}
+		if u < stories {
+			held = append(held, u)
+		}
+		keptApart := func(v int) bool {
+			return v < stories && slices.ContainsFunc(held, func(h int) bool { return apart[[2]int{h, v}] })
+		}
 		type reach struct{ item, depth int }
 		queue := make([]reach, 0, len(units[u]))
 		for _, i := range units[u] {
@@ -109,11 +129,14 @@ func Plan(b *store.Brief, named map[string]bool, near func(i, j int) bool) Group
 			}
 			for _, j := range tied[r.item] {
 				v := unitOf[j]
-				if cluster[v] >= 0 {
+				if cluster[v] >= 0 || keptApart(v) {
 					continue
 				}
 				cluster[v] = c
 				members = append(members, v)
+				if v < stories {
+					held = append(held, v)
+				}
 				for _, k := range units[v] {
 					queue = append(queue, reach{k, r.depth + 1})
 				}
@@ -149,18 +172,33 @@ func Plan(b *store.Brief, named map[string]bool, near func(i, j int) bool) Group
 				}
 			}
 		} else {
-			first := b.Items[loose[0]]
-			into, isNew = StoryID(first), true
-			for k := 2; taken[into]; k++ {
-				into = fmt.Sprintf("%s-%d", StoryID(first), k)
-			}
-			taken[into] = true
+			into, isNew = freeID(taken, b.Items[loose[0]]), true
 		}
 		for k, i := range loose {
 			out.Joinings = append(out.Joinings, Joining{Item: b.Items[i].ID, Story: into, New: isNew && k == 0})
 		}
 	}
 	return out
+}
+
+// FreeID is the ID of a new story of b that starts with the item it:
+// StoryID, with a number after it when b has a story of that ID.
+func FreeID(b *store.Brief, it store.Item) string {
+	taken := map[string]bool{}
+	for _, s := range b.Stories {
+		taken[s.ID] = true
+	}
+	return freeID(taken, it)
+}
+
+// freeID is FreeID among the IDs taken, which it adds to.
+func freeID(taken map[string]bool, it store.Item) string {
+	id := StoryID(it)
+	for k := 2; taken[id]; k++ {
+		id = fmt.Sprintf("%s-%d", StoryID(it), k)
+	}
+	taken[id] = true
+	return id
 }
 
 // ties is, for each item, the items it is tied to: by a key both have,

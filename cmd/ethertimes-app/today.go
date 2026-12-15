@@ -240,6 +240,18 @@ func (s *EtherTimes) SetMain(id, item string) (review.Today, error) {
 	return s.acted(s.review.SetMain(s.shown(), id, item))
 }
 
+// Split takes a source out of a story into a story of its own, see
+// review.Split, and runs the work after a collection again, so the judge
+// reads the new story and the one it left.
+func (s *EtherTimes) Split(id, item string) (review.Today, error) {
+	_, err := s.review.Split(s.shown(), id, item)
+	t, err := s.acted(err)
+	if err == nil {
+		s.collecting.redo()
+	}
+	return t, err
+}
+
 // Move moves a story of the brief up, -1, or down, 1, in its order.
 func (s *EtherTimes) Move(id string, by int) (review.Today, error) {
 	return s.acted(s.review.Move(s.shown(), id, by))

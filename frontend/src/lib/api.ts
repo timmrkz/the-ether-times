@@ -364,6 +364,8 @@ export const api = {
   reopen: (id: string) => call<Today>("Reopen", id),
   // The item a story's headline links to, in the pane and in the email.
   setMain: (id: string, item: string) => call<Today>("SetMain", id, item),
+  // A source taken out of a story into a story of its own, see review.Split.
+  split: (id: string, item: string) => call<Today>("Split", id, item),
   move: (id: string, by: number) => call<Today>("Move", id, by),
   place: (id: string, before: string) => call<Today>("Place", id, before),
   note: (id: string, text: string) => call<void>("Note", id, text),
