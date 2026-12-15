@@ -1099,6 +1099,10 @@ try {
   await watch();
   await held(() => page.keyboard.press("x"));
   await countIs("brief", inBrief);
+  // Today told of the act comes as an event, not as the answer of a
+  // call, so the calls can be settled before the pane has heard it:
+  // the walk waits for the next story in the pane, then reads the frames.
+  await until(() => window.__frames.at(-1)?.buttons === "Queue,Reject,Draft,Done");
   const xs = await watched();
   const headless = xs.filter((f) => f.buttons === "");
   expect(headless.length === 0, `as X removed the story of your own the pane drew ${JSON.stringify(headless[0])} in ${headless.length} frames`);
