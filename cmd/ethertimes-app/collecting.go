@@ -337,7 +337,7 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 	// How close the embedding model put the day's items, by pairs at each
 	// step, so the tie of meaning can be set from the Mac's own runs.
 	if res.Near != nil {
-		theLog.line(zerolog.InfoLevel, "stories").Ints("near", res.Near).Msg("pairs of items at cosine 0.70, 0.75, 0.80, 0.85 and 0.90 or more")
+		theLog.line(zerolog.InfoLevel, "stories").Ints("near", res.Near).Strs("pairs", res.Pairs).Msg("pairs of items at cosine 0.70, 0.75, 0.80, 0.85 and 0.90 or more")
 	}
 	if res.NoMeaning != "" {
 		theLog.line(zerolog.WarnLevel, "stories").Str("error", res.NoMeaning).Msg("the items were grouped without the embedding model")

@@ -1,8 +1,11 @@
 package stories
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
+	"fmt"
+	"slices"
 	"sync"
 
 	"ethertimes/internal/store"
@@ -18,10 +21,13 @@ type Embed func(ctx context.Context, texts []string) ([][]float32, error)
 
 // meaningTie is the cosine of two items' points from which they are
 // tied. Reasoned, not measured: the same news retold lands near 0.8 and
-// above with models of this kind, and two items on one theme lower. The
-// log counts the pairs at each step around it, see Result.Near, so the
-// first runs on the Mac say where it belongs.
-const meaningTie = 0.80
+// above with models of this kind, and two items on one theme lower. It
+// was 0.80 until the first run on the Mac, 15 December 2026, where news
+// that one story was about stayed apart, like a devnet's launch and a
+// report from it, and stories may rather be too wide than too narrow,
+// as Tim asked. The log names the pairs of items around it, see
+// Result.Pairs, so a report says which pairs a step joins.
+const meaningTie = 0.75
 
 // nearSteps are the cosines Result.Near counts the pairs of items from.
 var nearSteps = [...]float32{0.70, 0.75, 0.80, 0.85, 0.90}
@@ -112,15 +118,23 @@ func nearFor(b *store.Brief, points map[string][]float32) func(i, j int) bool {
 	return func(i, j int) bool { return dot(of[i], of[j]) >= meaningTie }
 }
 
-// nearCounts counts the pairs of items of b at each of nearSteps.
-func nearCounts(b *store.Brief, points map[string][]float32) []int {
+// nearCounts counts the pairs of items of b at each of nearSteps, and
+// names those at the first step or closer, each as the IDs of its items
+// and their cosine, the closest first.
+func nearCounts(b *store.Brief, points map[string][]float32) ([]int, []string) {
 	counts := make([]int, len(nearSteps))
+	var ids []string
 	var ps [][]float32
 	for _, it := range b.Items {
 		if p := points[it.ID]; p != nil {
-			ps = append(ps, p)
+			ids, ps = append(ids, it.ID), append(ps, p)
 		}
 	}
+	type pair struct {
+		name string
+		c    float32
+	}
+	var pairs []pair
 	for i := range ps {
 		for j := i + 1; j < len(ps); j++ {
 			c := dot(ps[i], ps[j])
@@ -129,10 +143,22 @@ func nearCounts(b *store.Brief, points map[string][]float32) []int {
 					counts[k]++
 				}
 			}
+			if c >= nearSteps[0] && len(pairs) < maxPairs {
+				pairs = append(pairs, pair{fmt.Sprintf("%s %s %.2f", ids[i], ids[j], c), c})
+			}
 		}
 	}
-	return counts
+	slices.SortStableFunc(pairs, func(x, y pair) int { return cmp.Compare(y.c, x.c) })
+	names := make([]string, len(pairs))
+	for i, p := range pairs {
+		names[i] = p.name
+	}
+	return counts, names
 }
+
+// maxPairs is the most pairs one log line names, so a day of near
+// copies cannot make it huge: about 40 KB.
+const maxPairs = 1000
 
 // dot is the cosine of two points of unit length, 0 when either is
 // missing or they differ in length.

@@ -3,6 +3,7 @@ package stories
 import (
 	"context"
 	"errors"
+	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -65,6 +66,9 @@ func TestItemsOfOneMeaningAreOneStory(t *testing.T) {
 	if m.asked != 3 || len(res.Near) != len(nearSteps) || res.Near[len(nearSteps)-1] != 1 {
 		t.Errorf("asked about %d texts, near %v, want 3 and the one pair at every step", m.asked, res.Near)
 	}
+	if !slices.Equal(res.Pairs, []string{"a b 1.00"}) {
+		t.Errorf("pairs %q, want the one pair named by its items' IDs", res.Pairs)
+	}
 	if err := st.UpdateBrief(id, func(b *store.Brief) error {
 		b.Items = append(b.Items, store.Item{ID: "d", URL: "https://d.example/4", Title: "A rollup turns on proofs", At: now.Add(3 * time.Minute), Kind: "post"})
 		return nil
@@ -95,5 +99,23 @@ func TestAFailingEmbeddingModelLeavesGroupingByWords(t *testing.T) {
 	}
 	if got, _ := st.Brief(id); len(got.Stories) != 2 || res.NoMeaning == "" || res.Near != nil {
 		t.Errorf("stories %+v, no meaning %q, near %v", got.Stories, res.NoMeaning, res.Near)
+	}
+}
+
+// Two items whose points are a little under the tie of meaning stay
+// apart, and a little over it are tied, and the log names both pairs,
+// the closer first.
+func TestTheTieOfMeaningStartsAtItsCosine(t *testing.T) {
+	t.Parallel()
+	at := func(c float64) []float32 { return []float32{float32(c), float32(math.Sqrt(1 - c*c))} }
+	b := &store.Brief{Items: []store.Item{{ID: "a"}, {ID: "b"}, {ID: "c"}}}
+	points := map[string][]float32{"a": {1, 0}, "b": at(meaningTie + 0.01), "c": at(meaningTie - 0.04)}
+	near := nearFor(b, points)
+	if !near(0, 1) || near(0, 2) {
+		t.Errorf("tied a and b %t, a and c %t, want only a and b", near(0, 1), near(0, 2))
+	}
+	_, pairs := nearCounts(b, points)
+	if want := []string{"b c 1.00", "a b 0.76", "a c 0.71"}; !slices.Equal(pairs, want) {
+		t.Errorf("pairs %q, want %q, the closest first", pairs, want)
 	}
 }

@@ -62,9 +62,10 @@ const embedBatch = 16
 // texts of a pair get the same one, since neither is the question.
 const embedTask = "Instruct: Find the news items that report the same event\nQuery:"
 
-// endOfText ends every text, since the model reads its meaning off the
-// last token, and llama.cpp does not add it.
-const endOfText = "<|endoftext|>"
+// The model reads a text's meaning off its last token, the end of text.
+// llama-server adds that token itself, as the model's file asks: a text
+// ended with it too reached the model ending twice, which the server's
+// warning in a report of 15 December 2026 showed.
 
 // Embed gives each text its point, of unit length, in the order given.
 // It starts the embedding model's server, asks it, and stops it.
@@ -103,7 +104,7 @@ func (e *Engine) embedAt(ctx context.Context, url string, texts []string) ([][]f
 	for i, t := range texts {
 		// A text that spells a special token, <|endoftext|> or the
 		// like, would be read as one: the server parses them.
-		input[i] = embedTask + strings.ReplaceAll(runes.Prefix(t, embedRunes), "<|", "< |") + endOfText
+		input[i] = embedTask + strings.ReplaceAll(runes.Prefix(t, embedRunes), "<|", "< |")
 	}
 	body, err := json.Marshal(map[string]any{"input": input})
 	if err != nil {

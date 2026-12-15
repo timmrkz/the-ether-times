@@ -38,10 +38,12 @@ func TestEmbeddingsComeBackInOrderAndOfUnitLength(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(asked) != 2 || !strings.HasPrefix(asked[0], embedTask) || !strings.HasSuffix(asked[0], endOfText) {
-		t.Errorf("asked %q, want each text in the instruction and ended", asked)
+	// The server ends each text itself: one ended here too would reach
+	// the model ending twice.
+	if len(asked) != 2 || asked[0] != embedTask+"Devnet live" {
+		t.Errorf("asked %q, want each text in the instruction and not ended", asked)
 	}
-	if strings.Count(asked[1], endOfText) != 1 {
+	if strings.Contains(asked[1], "<|endoftext|>") {
 		t.Errorf("asked %q: a text that spells the end of text kept it", asked[1])
 	}
 	want := [][]float32{{1, 0, 0}, {0, 0.6, 0.8}}

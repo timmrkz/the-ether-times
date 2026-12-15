@@ -80,10 +80,13 @@ type Result struct {
 	// at each of nearSteps or closer, empty when it was not asked, so the
 	// log shows where the tie of meaning belongs. NoMeaning is why the
 	// embedding model gave nothing, when it was asked and failed: the
-	// items were then grouped without it.
-	Near      []int  `json:"near,omitempty"`
-	NoMeaning string `json:"no_meaning,omitempty"`
-	Unfit     int    `json:"unfit"`
+	// items were then grouped without it. Pairs names the pairs at the
+	// first of nearSteps or closer, by their items' IDs and cosine, so
+	// a report says which pairs a step joins: IDs, never an item's text.
+	Near      []int    `json:"near,omitempty"`
+	Pairs     []string `json:"pairs,omitempty"`
+	NoMeaning string   `json:"no_meaning,omitempty"`
+	Unfit     int      `json:"unfit"`
 	// Elsewhere is how many stories this run's judge found are not about
 	// Ethereum, and Joins the stories grouping joined to another, for
 	// the log.
@@ -279,7 +282,8 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) error {
 		case err != nil:
 			r.NoMeaning = err.Error()
 		default:
-			points, r.Near = p, nearCounts(&seen, p)
+			points = p
+			r.Near, r.Pairs = nearCounts(&seen, p)
 		}
 	}
 	g := Plan(&seen, named, nearFor(&seen, points))
