@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/rs/zerolog"
 
 	"ethertimes/internal/research"
 	"ethertimes/internal/review"
+	"ethertimes/internal/sources/data"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -64,6 +66,16 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 			theLog.line(zerolog.InfoLevel, "research").Int("turn", t.Turn).Int("pages", t.Pages).Int("dead", t.Dead).Int("failed", t.Failed).
 				Int("facts", t.Facts).Int("closed", t.Closed).Bool("explore", t.Explore).Msg("a turn of research ended")
 		},
+	}
+	// A finding is read with what its series says, worked out in Go, so
+	// research notes the numbers of a data story and the model writes
+	// none of its own. The brief keeps the item as it was.
+	for i, it := range items {
+		if it.Kind == "finding" && it.Series != nil {
+			if told := data.Told(it.Author, *it.Series); told != "" {
+				items[i].Text = strings.TrimSpace(it.Text + "\n\n" + told)
+			}
+		}
 	}
 	earlier, err := s.earlierStories(brief)
 	if err != nil {

@@ -48,6 +48,14 @@ func TestResearchKeepsWhatItFoundAndDraftsFromIt(t *testing.T) {
 		for i := range b.Items {
 			b.Items[i].Links = []string{"https://github.com/example/rollup/pull/7"}
 		}
+		// The rollup's story is also told by a dashboard's numbers.
+		b.Items = append(b.Items, istore.Item{ID: "data:fees", Kind: "finding", Author: "The rollup's fees", URL: "https://growthepie.com/chains/rollup",
+			Title: "The rollup's fees fall", Series: &istore.Series{Unit: "usd", First: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), Values: []float64{9, 9, 9, 9, 9, 9, 9, 9, 9, 3}}})
+		for i := range b.Stories {
+			if b.Stories[i].ID == out {
+				b.Stories[i].Items = append(b.Stories[i].Items, "data:fees")
+			}
+		}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -64,15 +72,18 @@ func TestResearchKeepsWhatItFoundAndDraftsFromIt(t *testing.T) {
 		return istore.Linked{Title: "Lower the fee floor", Text: "This change lowers the fee floor of the rollup to a tenth of what it was."}, nil
 	}
 	var researched string
-	var readEarlier bool
+	var readEarlier, readNumbers bool
 	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
 		switch {
 		case strings.Contains(a.Schema, `"quote"`):
+			mu.Lock()
 			if strings.Contains(a.User, "Page: brief:"+sent.ID+"/fees") {
-				mu.Lock()
 				readEarlier = true
-				mu.Unlock()
 			}
+			if strings.Contains(a.User, "That is 67 % lower than a week before") {
+				readNumbers = true
+			}
+			mu.Unlock()
 			if strings.Contains(a.User, "fee floor") {
 				return `{"facts":[{"says":"The fee floor falls to a tenth","quote":"lowers the fee floor of the rollup to a tenth","answers":[1]}],"links":[],"note":"the change itself"}`, nil
 			}
@@ -110,6 +121,9 @@ func TestResearchKeepsWhatItFoundAndDraftsFromIt(t *testing.T) {
 	mu.Lock()
 	if !readEarlier {
 		t.Error("research did not read what the earlier brief told of the rollup")
+	}
+	if !readNumbers {
+		t.Error("research did not read what the dashboard's series says, worked out in Go")
 	}
 	if !strings.Contains(researched, "fee floor falls to a tenth") {
 		t.Errorf("the drafts were asked from %q, not from the research file", researched)
