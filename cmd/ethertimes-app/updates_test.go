@@ -190,13 +190,26 @@ func newTestUpdating(t *testing.T, cs *channelServer, busy bool) (*updating, fun
 // by a run before.
 func testUpdating(t *testing.T, cs *channelServer, busy bool, own, stored string) (*updating, func(until func([]UpdateState) bool) []UpdateState) {
 	t.Helper()
+	return testUpdatingVersion(t, cs, busy, own, stored, "")
+}
+
+// testUpdatingAs is testUpdating with no work running, for the build
+// version of the channel own.
+func testUpdatingAs(t *testing.T, cs *channelServer, own, stored, version string) (*updating, func(until func([]UpdateState) bool) []UpdateState) {
+	t.Helper()
+	return testUpdatingVersion(t, cs, false, own, stored, version)
+}
+
+func testUpdatingVersion(t *testing.T, cs *channelServer, busy bool, own, stored, version string) (*updating, func(until func([]UpdateState) bool) []UpdateState) {
+	t.Helper()
 	var mu sync.Mutex
 	var sent []UpdateState
 	var told wake.Wake
 	picked := stored
 	c := &updating{
-		own:  own,
-		idle: func() (func(), bool) { return func() {}, !busy },
+		own:     own,
+		version: version,
+		idle:    func() (func(), bool) { return func() {}, !busy },
 		emit: func(s UpdateState) {
 			mu.Lock()
 			sent = append(sent, s)
@@ -516,9 +529,9 @@ func TestAListBehindTheBuildTakenIsNoFailure(t *testing.T) {
 		t.Errorf("with the list behind the build ready: %+v", s)
 	}
 
-	// After Relaunch: the build running took main.5, the list still names
+	// After Relaunch: the build running is main.5, the list still names
 	// main.4.
-	after, _ := testUpdating(t, cs, false, "main", "main")
+	after, _ := testUpdatingAs(t, cs, "main", "main", "0.3.0-main.5")
 	after.src.Order = order
 	after.after = never
 	after.check()

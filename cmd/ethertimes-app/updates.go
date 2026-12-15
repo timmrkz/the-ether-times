@@ -158,6 +158,9 @@ type updating struct {
 	// own is the channel this build came from, empty for a build made on
 	// the Mac. It never changes.
 	own string
+	// version is the build running, runningVersion() when it is empty. A
+	// test names one of its own.
+	version string
 
 	mu    sync.Mutex
 	state UpdateState
@@ -179,6 +182,9 @@ type updating struct {
 	// of this build's channel than one already taken, see
 	// updates.Source.Behind, so the check keeps a build that is ready.
 	behind bool
+	// behindSaid is the build listBehind last wrote to the log, so a list
+	// that stays behind is said once, not on every look.
+	behindSaid string
 	// changed tells whoever waits on the state of every change to it, of
 	// a check asked for while one runs, and of a check that has ended, see
 	// wake. Only the tests wait on it.
@@ -327,8 +333,11 @@ func (h quitHost) Quit() {
 // from a channel that read it.
 func (c *updating) setUp(u *updater.Updater, keyText string, src *updates.Source, exe, goos string) {
 	c.life, c.end = context.WithCancel(context.Background())
+	if c.version == "" {
+		c.version = runningVersion()
+	}
 	c.state = UpdateState{
-		Version: runningVersion(),
+		Version: c.version,
 		Commit:  buildCommit,
 		Channel: c.own,
 	}
@@ -518,12 +527,17 @@ func newerEntry(listed, entry updates.Build) {
 // found nothing newer while the list named another build, and marks the
 // check in hand so a build that is ready stays.
 func (c *updating) listBehind(listed updates.Build, newest time.Time) {
-	theLog.line(zerolog.InfoLevel, "updates").Str("channel", listed.Channel).Str("listed", listed.Version).
-		Time("made", listed.Made).Time("taken", newest).
-		Msg("the list names a build made before one this app took, so it is not installed and nothing newer is offered")
 	c.mu.Lock()
 	c.behind = true
+	said := c.behindSaid == listed.Version
+	c.behindSaid = listed.Version
 	c.mu.Unlock()
+	if said {
+		return
+	}
+	theLog.line(zerolog.InfoLevel, "updates").Str("channel", listed.Channel).Str("listed", listed.Version).
+		Time("made", listed.Made).Time("taken", newest).Str("running", c.cfg.CurrentVersion).
+		Msg("the list names a build made before one this app took, so it is not installed and nothing newer is offered")
 }
 
 // refusedEntry says in the log why the followed channel's own entry was
