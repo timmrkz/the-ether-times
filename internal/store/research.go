@@ -82,12 +82,15 @@ type Question struct {
 	Dead  int `json:"dead,omitempty"`
 }
 
-// The states of a question.
+// The states of a question. A question set aside is no longer asked: a
+// note rewritten or cleared, or a question taken out of Settings. It is
+// not served and the file does not name it, and asking it again opens it.
 const (
 	QuestionOpen     = "open"
 	QuestionAnswered = "answered"
 	QuestionUnfound  = "unfound"
 	QuestionDead     = "dead"
+	QuestionAside    = "aside"
 )
 
 // Read is a page research read, by its cleaned link and a fingerprint of

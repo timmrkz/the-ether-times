@@ -579,3 +579,57 @@ func TestAFailedRunKeepsItsWholeTurns(t *testing.T) {
 		t.Errorf("turns %d/%d, %d facts, %d pages read, want the first turn kept", c.Turns, res.Turns, len(res.Facts), len(res.Trail))
 	}
 }
+
+// A steer that is gone stops steering: the question of a note since
+// rewritten, and a question taken out of Settings, are set aside, and a
+// question put back is asked again.
+func TestAQuestionNoLongerAskedIsSetAside(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	s.Note = "Which clients are ready?"
+	m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[],"note":"x"}` }}
+	run := Run{Model: m.ask, Read: pages{}.read, Questions: []string{"What exactly happened?", "Compared to what?"}}
+	res, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := func(res store.Research, text string) string {
+		i := slices.IndexFunc(res.Questions, func(q store.Question) bool { return q.Text == text })
+		if i < 0 {
+			return "none"
+		}
+		return res.Questions[i].State
+	}
+	s.Research, s.Note = &res, "When does the fork go live?"
+	run.Questions = []string{"What exactly happened?"}
+	again, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for text, want := range map[string]string{
+		"Which clients are ready?": store.QuestionAside,
+		"Compared to what?":        store.QuestionAside,
+	} {
+		if got := state(again, text); got != want {
+			t.Errorf("%q is %s, want %s", text, got, want)
+		}
+	}
+	if got := state(again, "When does the fork go live?"); got == store.QuestionAside || got == "none" {
+		t.Errorf("the new note's question is %s", got)
+	}
+	if strings.Contains(stories.ResearchFile(&store.Research{Facts: []store.Fact{{Says: "x"}}, Questions: again.Questions}), "Compared to what?") {
+		t.Error("the file names a question set aside")
+	}
+	s.Research, s.Note = &again, "Which clients are ready?"
+	run.Questions = []string{"What exactly happened?", "Compared to what?"}
+	third, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := state(third, "Compared to what?"); got == store.QuestionAside {
+		t.Error("a question put back in Settings stays aside")
+	}
+	if got := state(third, "Which clients are ready?"); got == store.QuestionAside {
+		t.Error("a note written again stays aside")
+	}
+}

@@ -44,6 +44,20 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 			res.Questions[i].State = store.QuestionOpen
 		}
 	}
+	// The questions of Settings as they stand now: one taken out is set
+	// aside, one put back is asked again.
+	for i := range res.Questions {
+		q := &res.Questions[i]
+		if q.Own || q.Note {
+			continue
+		}
+		switch asked := slices.Contains(questions, q.Text); {
+		case !asked && q.State != store.QuestionAnswered:
+			q.State = store.QuestionAside
+		case asked && q.State == store.QuestionAside:
+			q.State = store.QuestionOpen
+		}
+	}
 	for _, text := range questions {
 		if text != "" && !slices.ContainsFunc(res.Questions, func(q store.Question) bool { return !q.Own && !q.Note && q.Text == text }) {
 			res.Questions = append(res.Questions, store.Question{ID: st.nextQuestion(), Text: text, State: store.QuestionOpen})
@@ -81,8 +95,22 @@ func (st *state) earlier(earlier []Earlier) {
 // again by asking it.
 func (st *state) note(text string) bool {
 	note := oneLine(text, 500)
-	if note == "" || slices.ContainsFunc(st.res.Questions, func(q store.Question) bool { return q.Note && q.Text == note }) {
+	// The note as it was before is no longer the steer: its question is
+	// set aside unless it was answered, whose facts still count.
+	for i := range st.res.Questions {
+		if q := &st.res.Questions[i]; q.Note && q.Text != note && q.State != store.QuestionAnswered {
+			q.State = store.QuestionAside
+		}
+	}
+	if note == "" {
 		return false
+	}
+	if i := slices.IndexFunc(st.res.Questions, func(q store.Question) bool { return q.Note && q.Text == note }); i >= 0 {
+		if st.res.Questions[i].State != store.QuestionAside {
+			return false
+		}
+		st.res.Questions[i].State = store.QuestionOpen
+		return true
 	}
 	id := st.nextQuestion()
 	st.res.Questions = slices.Insert(st.res.Questions, 0, store.Question{ID: id, Text: note, Note: true, State: store.QuestionOpen})
