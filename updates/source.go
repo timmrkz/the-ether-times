@@ -69,6 +69,14 @@ type Source struct {
 	// read or was not taken, and why. An entry of the build the list has
 	// already, the usual case, is not refused.
 	Refused func(channel string, why error)
+	// Behind is told when the list names a build of the running build's
+	// own channel made before the newest this app took of it. The publish
+	// writes the list minutes after a build's own entry, and GitHub may
+	// serve an older copy of either for a while after that, so Tim, who
+	// took a build from its entry and relaunched, saw the next check fail
+	// on 15 December. Check offers nothing then, the way it does when the
+	// list names the build running.
+	Behind func(listed Build, newest time.Time)
 	// App is the folder of the running app, The Ether Times.app, whose files
 	// a build put together from its parts takes when they are the same,
 	// see assemble.go. Nil downloads every piece.
@@ -318,6 +326,17 @@ func (s *Source) Check(ctx context.Context, req updater.CheckRequest) (*updater.
 		// Never a build of a channel made before one already taken.
 		if s.Order != nil {
 			if err := s.Order.Take(s.Key, b); err != nil {
+				// A list of the running build's own channel that names
+				// an older build has not caught up with one this app
+				// took: nothing newer is there, and the check did get
+				// through. The older build is still not installed.
+				var older *OlderError
+				if errors.As(err, &older) && b.Channel == s.Own {
+					if s.Behind != nil {
+						s.Behind(b, older.Newest)
+					}
+					return nil, nil
+				}
 				return nil, err
 			}
 		}

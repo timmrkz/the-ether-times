@@ -3,7 +3,7 @@
 // open in the pane, see lib/today.ts.
 
 import { api, errorText, onDrafting, onPreview, onResearch, onToday, type Researching, type StoryView, type Today } from "./api";
-import { after, groupOf, heardDraft, heardResearch, rowOf, sameRow, walked, type Group, type Heard } from "./today";
+import { after, groupOf, heardDraft, heardResearch, rowOf, sameRow, UNSENT, unsent, walked, type Group, type Heard } from "./today";
 import { toasts } from "./toast.svelte";
 
 export type Act = "accept" | "takeIn" | "reject" | "remove" | "queue" | "reopen" | "up" | "down";
@@ -72,7 +72,8 @@ class TodayState {
 
   // readOnly says Today shows a brief that went out, or is on its way,
   // or an earlier brief chosen by the arrows or the calendar: it is only read, and
-  // every act below does nothing, see review.Today's Went and Earlier.
+  // every act below does nothing, see review.Today's Went and Earlier,
+  // but Queue and Reject on a story the newest did not send, see unsent.
   // The Go side refuses them too, since it acts on neither.
   get readOnly(): boolean {
     return !!this.now?.went || !!this.now?.earlier;
@@ -228,7 +229,8 @@ class TodayState {
   // goes on to the story that took its place, so the next is a key away.
   async act(what: Act, id: string) {
     const before = this.now;
-    if (!before || !rowOf(before, id) || this.readOnly) return;
+    const row = rowOf(before, id);
+    if (!before || !row || (this.readOnly && !(UNSENT.includes(what) && unsent(before, row)))) return;
     try {
       await this.notes;
       const t = await (what === "up" || what === "down" ? api.move(id, what === "up" ? -1 : 1) : api[what](id));

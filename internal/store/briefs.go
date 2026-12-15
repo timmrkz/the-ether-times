@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -532,6 +533,53 @@ func (s *Store) UpdateOpen(id string, fn func(b *Brief) error) error {
 	})
 }
 
+// UpdateUnsent is UpdateOpen for an act that may also reach the stories
+// a brief that went out did not send, Queue, Reject and their take back,
+// as Tim asked on 15 December 2026: a story found in Rejected after
+// Publish is queued for the next brief, which starts with it, see
+// carryQueued. Only the newest brief takes it, and only while no
+// collection has opened the next one. What went out stays as it went:
+// a change to it, or to a story it sent, is refused with ErrOut.
+func (s *Store) UpdateUnsent(id string, fn func(b *Brief) error) error {
+	return s.UpdateBrief(id, func(b *Brief) error {
+		if err := s.newest(id); err != nil {
+			return err
+		}
+		if !b.Out() {
+			return fn(b)
+		}
+		was, err := b.sentPart()
+		if err != nil {
+			return err
+		}
+		if err := fn(b); err != nil {
+			return err
+		}
+		now, err := b.sentPart()
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(was, now) {
+			return ErrOut
+		}
+		return nil
+	})
+}
+
+// sentPart is b as it went out: everything but the stories it did not
+// send and the order Tim dragged Queued into, as bytes to compare.
+func (b *Brief) sentPart() ([]byte, error) {
+	c := *b
+	c.Hand = nil
+	c.Stories = nil
+	for _, st := range b.Stories {
+		if slices.Contains(b.Order, st.ID) {
+			c.Stories = append(c.Stories, st)
+		}
+	}
+	return json.Marshal(c)
+}
+
 // Newest refuses with ErrEarlier a brief that is not the newest, for
 // what logs an act without changing the brief, like a note done.
 func (s *Store) Newest(id string) error {
@@ -597,9 +645,19 @@ type briefIndex struct {
 	items []itemRef
 	// sent are the items of each story in a brief that went out.
 	sent [][]string
+	// judged are the stories the judge scored, in any brief.
+	judged []judgedRef
 	// words says an item holds words Forget would take out once the
 	// brief is old, see forget.go.
 	words bool
+}
+
+// judgedRef is a story the judge scored: its id, its items, and whether
+// it is weak, see Story.Weak.
+type judgedRef struct {
+	id    string
+	items []string
+	weak  bool
 }
 
 type itemRef struct {
@@ -615,6 +673,11 @@ func (s *Store) keepIndex(b *Brief) {
 	x := &briefIndex{out: b.Out(), to: b.Window.To, items: make([]itemRef, 0, len(b.Items)), words: b.unforgotten()}
 	for _, it := range b.Items {
 		x.items = append(x.items, itemRef{it.ID, it.Source, it.At, PlaceKind(it.Place)})
+	}
+	for _, st := range b.Stories {
+		if st.Score > 0 || st.Elsewhere {
+			x.judged = append(x.judged, judgedRef{st.ID, slices.Clone(st.Items), st.Weak()})
+		}
 	}
 	for _, st := range b.Ran() {
 		x.sent = append(x.sent, slices.Clone(st.Items))
@@ -827,6 +890,41 @@ type SourceCount struct {
 	// briefs.
 	InBriefs int       `json:"in_briefs"`
 	Last     time.Time `json:"-"`
+	// Judged are the stories with an item of it the judge scored, each
+	// by the end of its brief's window, the oldest first, for Data.Age,
+	// see Store.Judged. SourceCounts leaves them out, since Sources does
+	// not show them.
+	Judged []Judged `json:"-"`
+}
+
+// Judged is a story the judge scored: the end of its brief's window, and
+// whether it was weak, see Story.Weak.
+type Judged struct {
+	At   time.Time
+	Weak bool
+}
+
+// Weak says the judge found s is not news of Ethereum, or gave it the
+// lowest score. A source whose stories are mostly weak is noise in
+// Today's lists, see Data.Age.
+func (s *Story) Weak() bool { return s.Elsewhere || (s.Score > 0 && s.Score <= WeakScore) }
+
+// WeakScore is the judge's lowest score, the one a weak story has.
+const WeakScore = 1
+
+// weakIn is how many of c's judged stories since t there are, and how
+// many of them were weak.
+func (c SourceCount) weakIn(t time.Time) (judged, weak int) {
+	for _, j := range c.Judged {
+		if !j.At.After(t) {
+			continue
+		}
+		judged++
+		if j.Weak {
+			weak++
+		}
+	}
+	return judged, weak
 }
 
 // PlaceKind is the kind of place of Item.Place, "" for an item that is
@@ -927,6 +1025,40 @@ func (s *Store) SourceCounts(since time.Time) (map[int64]SourceCount, error) {
 		}
 	})
 	return counts, err
+}
+
+// Judged gives, for every source, the stories of the briefs from the day
+// of since on that the judge scored, with an item of it from then on,
+// each once, by the end of its brief's window, the oldest first. Age
+// reads them, see SourceCount.Judged.
+func (s *Store) Judged(since time.Time) (map[int64][]Judged, error) {
+	out := map[int64][]Judged{}
+	// A story in several briefs, one carried over, is judged once.
+	seen := map[string]bool{}
+	err := s.briefsSince(since, func(x *briefIndex) {
+		from := make(map[string]int64, len(x.items))
+		for _, it := range x.items {
+			if !it.at.Before(since) {
+				from[it.id] = it.source
+			}
+		}
+		for _, story := range x.judged {
+			if seen[story.id] {
+				continue
+			}
+			seen[story.id] = true
+			once := map[int64]bool{}
+			for _, id := range story.items {
+				src, ok := from[id]
+				if !ok || once[src] {
+					continue
+				}
+				once[src] = true
+				out[src] = append(out[src], Judged{At: x.to, Weak: story.weak})
+			}
+		}
+	})
+	return out, err
 }
 
 // Wording is the headline and blurb s runs in: the draft chosen, see

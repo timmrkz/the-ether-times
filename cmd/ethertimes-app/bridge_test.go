@@ -366,6 +366,9 @@ func bridgeService(t *testing.T) *EtherTimes {
 	// Find sources as in the app, with a client that reaches nothing: a
 	// walk asks the internet nothing, so a site it would ask fails.
 	finder := &discover.Finder{Store: s.store.data, Kinds: s.kinds, Client: &http.Client{Transport: nowhere{}}}
+	// It asks the stand-in model, as the app asks the Editor's, since
+	// with no model a run asks nothing.
+	finder.Model = func() stories.Model { return s.editor().Model }
 	s.finding.finder = finder
 	s.searches = finder.Searches
 	s.collecting.ager = finder

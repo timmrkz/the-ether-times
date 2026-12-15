@@ -29,7 +29,7 @@
   import { asleep, keysElsewhere } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { isHeld } from "../lib/shortcuts";
-  import { busyIn, counts, dragged, dropAct, dropBefore, lifted, LEAST, MOST, rowOf, snapShare, STEP, stepTo, TABS, tabWork, todayKey, walked, workOn, type Group } from "../lib/today";
+  import { busyIn, counts, dragged, dropAct, dropBefore, lifted, LEAST, MOST, rowOf, snapShare, STEP, stepTo, TABS, tabWork, todayKey, unsent, walked, workOn, type Group } from "../lib/today";
   import { today } from "../lib/today.svelte";
   import type { StoryRow } from "../lib/api";
 
@@ -63,7 +63,7 @@
   // Brief and Queued are sorted by a drag, Tim's ask, 13 December 2026.
   // Rejected is in score order, as he asked on 14 December 2026, so a
   // story there is dragged only onto a tab.
-  const sorting = $derived(!!drag?.moved && !drag.over && !today.query && drag.from !== "left out");
+  const sorting = $derived(!!drag?.moved && !drag.over && !today.query && drag.from !== "left out" && !today.readOnly);
   // The rows of the tab chosen that answer the search, in the order a
   // drag shows them while it lasts.
   const shown = $derived.by(() => {
@@ -149,8 +149,10 @@
     if (!k) return;
     // A brief that went out, or an earlier one, is only read: moving
     // through it and to the briefs either side, its search, preview and
-    // closing are all its keys do.
-    if (today.readOnly && !["next", "previous", "dayBefore", "dayAfter", "newest", "search", "preview", "close"].includes(k)) return;
+    // closing are all its keys do, but for Q and X on a story the newest
+    // did not send, see unsent.
+    const reads = ["next", "previous", "dayBefore", "dayAfter", "newest", "search", "preview", "close"].includes(k);
+    if (today.readOnly && !reads && !(["queue", "reject"].includes(k) && unsent(t, rowOf(t, today.open)))) return;
     const id = today.open;
     // The keys that reach into the pane wait for it to show the story
     // open: for the moment its read takes it still shows the one before.
@@ -280,7 +282,9 @@
   // Rejected rejects it. A press that does not move is a click.
   let justDragged = false;
   function grab(e: PointerEvent, row: StoryRow) {
-    if (e.button !== 0 || today.readOnly) return;
+    // On a brief that went out, a story it did not send is still dragged
+    // between Queued and Rejected, see unsent.
+    if (e.button !== 0 || (today.readOnly && !unsent(t, row))) return;
     drag = {
       id: row.id,
       from: today.tab,
@@ -307,7 +311,7 @@
     // are now. Only read, never turned into a size, see CLAUDE.md.
     const under = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-tab]");
     const tab = (under?.dataset.tab as Group | undefined) ?? null;
-    drag.over = tab && dropAct(drag.from, tab) ? tab : null;
+    drag.over = tab && dropAct(drag.from, tab) && !(today.readOnly && tab === "brief") ? tab : null;
     if (drag.over || today.query) return;
     const stack = page?.querySelector<HTMLElement>(".rows .stack");
     if (stack) drag.top = e.clientY - drag.dy - stack.getBoundingClientRect().top;
@@ -331,7 +335,7 @@
       if (act) void today.act(act, d.id);
       return;
     }
-    if (today.query || d.from === "left out") return;
+    if (today.query || d.from === "left out" || today.readOnly) return;
     const list = walked(t, d.from);
     const order = dragged(list, d.id, d.to);
     if (order.map((r) => r.id).join() === list.map((r) => r.id).join()) return;

@@ -16,10 +16,15 @@ import (
 // none of QuietBriefs briefs in a row goes back on probation. A source
 // added by hand, or one the app started with, is active from the start.
 // The life counts briefs, not days, so days with no brief, a holiday,
-// age nothing. With a brief every day they are 20 and 40 days.
+// age nothing. With a brief every day they are 20 and 40 days. A source
+// whose last WeakStories judged stories or more were mostly weak, not
+// Ethereum or scored lowest, is retired whatever its state, since it
+// fills Today with stories the user passes over, as the news wires did in
+// the user's report of 15 December 2026.
 const (
 	ProbationBriefs = 20
 	QuietBriefs     = 40
+	WeakStories     = 20
 )
 
 // Moved is a source the app moved on by itself, as it was and as it is.
@@ -46,6 +51,13 @@ func (d *Data) Age(now time.Time, counts map[int64]SourceCount, sent []time.Time
 		}
 		before := *src
 		since, last := src.since(), counts[src.ID].Last
+		if src.Due() && (quiet == nil || !quiet(src.Kind)) {
+			if judged, weak := counts[src.ID].weakIn(since); judged >= WeakStories && 2*weak > judged {
+				src.State, src.Since, src.Why = Retired, now, fmt.Sprintf("%d of its last %d stories were not Ethereum or scored lowest", weak, judged)
+				out = append(out, Moved{Before: before, After: *src})
+				continue
+			}
+		}
 		switch src.State {
 		case Probation:
 			switch {

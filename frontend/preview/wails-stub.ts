@@ -218,6 +218,7 @@ const srcRow = (id: number, name: string, kind: string, health: string, says: st
   costly: false,
   by: "",
   newest: null as { title: string; at: string; url?: string } | null,
+  retired: null as string | null,
   places: null as { count: number; seen: number; failed: { name: string; why: string }[]; unread: string[] } | null,
 });
 // A dashboard the collections walk, with its map: a place that could not
@@ -234,7 +235,12 @@ const srcSite = (r: ReturnType<typeof srcRow>) => ({
 });
 // A source in another state of its life, see the spec's Finding new
 // sources: suggested with why, on probation, retired or paused.
-const srcLife = (r: ReturnType<typeof srcRow>, state: string, life: string) => ({ ...r, state, life });
+const srcLife = (r: ReturnType<typeof srcRow>, state: string, life: string) => ({
+  ...r,
+  state,
+  life,
+  retired: state === "retired" ? new Date(Date.now() - 4 * 24 * 3600 * 1000).toISOString() : null,
+});
 // A source Find sources found, the way it found it and its newest item,
 // days ago.
 const srcFound = (r: ReturnType<typeof srcRow>, by: string, newest: string, days: number) => ({
@@ -299,7 +305,6 @@ const sourcesNow = () => ({
   suggested: srcRows.filter((r) => r.state === "suggested" || r.costly).length,
   sources: srcRows.map((r) => ({ ...r })),
   probation: 20,
-  compared: null,
 });
 const colListeners = new Set<(ev: unknown) => void>();
 let col: any = { running: false, stopping: false, done: 0, total: 0, found: 0, stage: "", stage_done: 0, stage_total: 0, last: srcRows.length ? { at: at630(), sources: srcRows.length, found: 12, failed: 1, stopped: false, stopped_in: "", error: "", no_model: false, unfit: 0 } : null };

@@ -16,6 +16,59 @@ func daily(now time.Time, days int) []time.Time {
 	return out
 }
 
+// judgedOf is n stories the judge scored after t, the first weak of
+// them weak.
+func judgedOf(t time.Time, n, weak int) []Judged {
+	var out []Judged
+	for i := range n {
+		out = append(out, Judged{At: t.Add(time.Duration(i+1) * time.Hour), Weak: i < weak})
+	}
+	return out
+}
+
+// A source whose last 20 judged stories or more were mostly weak, not
+// Ethereum or scored lowest, is retired, on probation or active, even
+// with a story in a brief, as the news wires of the user's report of 15
+// December 2026 were. Half is not most, fewer than 20 say too little, a
+// story from before its time in its state does not count, and a quiet
+// kind is never retired for it.
+func TestASourceOfMostlyWeakStoriesIsRetired(t *testing.T) {
+	now := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
+	since := now.Add(-5 * 24 * time.Hour)
+	cases := []struct {
+		name   string
+		src    Source
+		judged []Judged
+		want   SourceState
+	}{
+		{"on probation, 11 of 20 weak", Source{State: Probation, Since: since}, judgedOf(since, 20, 11), Retired},
+		{"active, 11 of 20 weak", Source{State: Active, Since: since}, judgedOf(since, 20, 11), Retired},
+		{"on probation, 10 of 20 weak, active by its brief", Source{State: Probation, Since: since}, judgedOf(since, 20, 10), Active},
+		{"active, 19 of 19 weak", Source{State: Active, Since: since}, judgedOf(since, 19, 19), Active},
+		{"active, 20 weak before its time", Source{State: Active, Since: since}, judgedOf(since.Add(-48*time.Hour), 20, 20), Active},
+		{"a quiet kind, 20 of 20 weak", Source{State: Active, Kind: KindData, Since: since}, judgedOf(since, 20, 20), Active},
+		{"paused, 20 of 20 weak", Source{State: Paused, Since: since}, judgedOf(since, 20, 20), Paused},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			src := c.src
+			src.ID = 7
+			d := &Data{Sources: []*Source{&src}}
+			counts := map[int64]SourceCount{7: {InBriefs: 1, Last: now.Add(-time.Hour), Judged: c.judged}}
+			moved := d.Age(now, counts, daily(now, 30), func(k SourceKind) bool { return k == KindData })
+			if src.State != c.want {
+				t.Fatalf("state %s, want %s", src.State, c.want)
+			}
+			if c.want != Retired {
+				return
+			}
+			if len(moved) != 1 || !src.Since.Equal(now) || src.Why != "11 of its last 20 stories were not Ethereum or scored lowest" {
+				t.Errorf("moved %d, since %v, why %q", len(moved), src.Since, src.Why)
+			}
+		})
+	}
+}
+
 // A source on probation that reaches a brief stays, one that does not is
 // retired after its 20 briefs, and an active one in none of 40 briefs
 // goes back on probation. Days with no brief age nothing. What the user

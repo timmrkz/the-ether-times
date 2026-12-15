@@ -901,6 +901,77 @@ func TestASentBriefTakesNoChange(t *testing.T) {
 	}
 }
 
+// A story the newest brief did not send is queued from it after Publish,
+// as Tim asked on 15 December 2026: he found one in Rejected he wanted
+// for the next day. Queue, Queue again and Reject reach it and are
+// logged, the next brief starts with it, and what went out stays as it
+// went: an act on a story it sent is refused with store.ErrOut, and once
+// the next brief is open the sent one takes no act at all.
+func TestAStoryNotSentIsQueuedAfterPublish(t *testing.T) {
+	t.Parallel()
+	done := drafted("a")
+	done.State = store.StateAccept
+	r, sent := briefOf(t, done, store.Story{ID: "b"}, store.Story{ID: "c"})
+	if err := r.Store.UpdateBrief(sent, func(b *store.Brief) error {
+		b.Step, b.SendAt, b.Link = store.StepSent, now, "https://example.kit.com/posts/1"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	was, _ := r.Store.Brief(sent)
+	if err := r.Queue(sent, "a"); !errors.Is(err, store.ErrOut) {
+		t.Errorf("Queue on a story the brief sent answered %v, want store.ErrOut", err)
+	}
+	if err := r.Reject(sent, "a"); !errors.Is(err, store.ErrOut) {
+		t.Errorf("Reject on a story the brief sent answered %v, want store.ErrOut", err)
+	}
+	if err := r.Reopen(sent, "a"); !errors.Is(err, store.ErrOut) {
+		t.Errorf("Reopen on a story the brief sent answered %v, want store.ErrOut", err)
+	}
+	for _, step := range []struct {
+		name string
+		do   func() error
+		want []string
+	}{
+		{"Queue b", func() error { return r.Queue(sent, "b") }, []string{"b"}},
+		{"Queue c", func() error { return r.Queue(sent, "c") }, []string{"b", "c"}},
+		{"Queue c again", func() error { return r.Reopen(sent, "c") }, []string{"b"}},
+		{"Reject c", func() error { return r.Reject(sent, "c") }, []string{"b"}},
+	} {
+		if err := step.do(); err != nil {
+			t.Fatalf("%s on the sent brief: %v", step.name, err)
+		}
+		if got := ids(today(t, r, sent).Queued); !slices.Equal(got, step.want) {
+			t.Errorf("after %s Queued holds %v, want %v", step.name, got, step.want)
+		}
+	}
+	if got := ids(today(t, r, sent).InBrief); !slices.Equal(got, []string{"a"}) {
+		t.Errorf("the sent brief holds %v, want [a]", got)
+	}
+	now2, _ := r.Store.Brief(sent)
+	if was.Step != now2.Step || was.Link != now2.Link || !slices.Equal(was.Order, now2.Order) {
+		t.Error("what the brief sent changed")
+	}
+	var logged []string
+	for _, d := range acts(t, r) {
+		logged = append(logged, d.Act+" "+d.Story)
+	}
+	want := []string{store.ActQueue + " b", store.ActQueue + " c", store.ActReopen + " c", store.ActReject + " c"}
+	if !slices.Equal(logged, want) {
+		t.Errorf("the log holds %v, want %v", logged, want)
+	}
+	next, err := r.Store.OpenBrief(now.Add(24 * time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(today(t, r, next.ID).Queued); !slices.Equal(got, []string{"b"}) {
+		t.Errorf("the next brief starts with %v queued, want [b]", got)
+	}
+	if err := r.Queue(sent, "c"); !errors.Is(err, store.ErrEarlier) {
+		t.Errorf("Queue on the sent brief once the next is open answered %v, want store.ErrEarlier", err)
+	}
+}
+
 // A story an older build marked as news a recent brief ran, as its file
 // still says, is a story like any other: Today shows it where its score
 // puts it, its pane says nothing of a recent brief, and Publish and the
