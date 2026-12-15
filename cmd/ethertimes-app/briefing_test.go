@@ -190,7 +190,7 @@ func TestABriefIsPublishedOnce(t *testing.T) {
 	if _, err := s.Reject(one); !errors.Is(err, publish.ErrOut) {
 		t.Errorf("Reject of a sent story answered %v", err)
 	}
-	if err := s.Note(one, "after the send"); !errors.Is(err, publish.ErrOut) {
+	if err := s.Note(today.Brief, one, "after the send"); !errors.Is(err, publish.ErrOut) {
 		t.Errorf("a note on a sent story answered %v", err)
 	}
 	// A test of the sent brief goes to the test tag as it went, as often

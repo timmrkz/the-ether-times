@@ -175,7 +175,8 @@ class TodayState {
   private leave() {
     const id = this.open;
     if (!id || id === this.shown || !rowOf(this.now, id)?.own) return;
-    void this.notes.then(() => api.leaveStory(id)).catch(() => {});
+    const brief = this.now?.brief ?? "";
+    void this.notes.then(() => api.leaveStory(brief, id)).catch(() => {});
   }
 
   private read(id: string) {

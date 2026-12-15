@@ -387,12 +387,12 @@ export const api = {
   split: (id: string, item: string) => call<Today>("Split", id, item),
   move: (id: string, by: number) => call<Today>("Move", id, by),
   place: (id: string, before: string) => call<Today>("Place", id, before),
-  note: (id: string, text: string) => call<void>("Note", id, text),
+  note: (brief: string, id: string, text: string) => call<void>("Note", brief, id, text),
   // A story of Tim's own, under Brief or Queued, and its ID, and the
   // pane of a story left, which takes back one of his own left empty,
   // see review.Add and review.Leave.
   addStory: (group: string) => call<string>("AddStory", group),
-  leaveStory: (id: string) => call<void>("LeaveStory", id),
+  leaveStory: (brief: string, id: string) => call<void>("LeaveStory", brief, id),
   openItem: (id: string, n: number) => call<void>("OpenItem", id, n),
   openLink: (link: string) => call<void>("OpenLink", link),
   openSource: (id: number) => call<void>("OpenSource", id),
@@ -407,7 +407,7 @@ export const api = {
   // write, and an empty map gives every act its own key back.
   shortcuts: () => call<Record<string, string> | null>("Shortcuts"),
   setShortcuts: (keys: Record<string, string>) => call<Record<string, string> | null>("SetShortcuts", keys),
-  noteDone: (id: string) => call<void>("NoteDone", id),
+  noteDone: (brief: string, id: string) => call<void>("NoteDone", brief, id),
   // The drafts of a story and Tim's own wording, see briefing.go. n is a
   // draft's place among the story's drafts, -1 for Tim's own.
   pickDraft: (id: string, n: number) => call<Today>("PickDraft", id, n),

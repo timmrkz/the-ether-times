@@ -46,6 +46,9 @@
   // already names the next story, and what is left of this note must
   // not be saved there.
   const id = untrack(() => given);
+  // The brief the story is on, which its note is kept and logged on
+  // though H or L show another brief before the pane goes, issue #77.
+  const brief = untrack(() => today.now?.brief ?? "");
 
   // The row keeps what it last said once the story has left the list, a
   // story of Tim's own removed, while the pane stands until the next story
@@ -205,7 +208,7 @@
   });
   onMount(() => () => {
     if (!untrack(() => own)) return;
-    queueMicrotask(() => void today.notes.then(() => api.leaveStory(id)).catch(() => {}));
+    queueMicrotask(() => void today.notes.then(() => api.leaveStory(brief, id)).catch(() => {}));
   });
 </script>
 
@@ -342,8 +345,8 @@
         : "Note. Say or type why, or what to change, with links to read: Draft uses it, and the judge learns from it"}
       tall={own}
       bind:blank
-      save={(text) => api.note(id, text)}
-      done={() => api.noteDone(id)}
+      save={(text) => api.note(brief, id, text)}
+      done={() => api.noteDone(brief, id)}
       {track}
     />
     {#if story && story.unread.length > 0}
