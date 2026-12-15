@@ -228,8 +228,44 @@ func (k kinds) trace(stories []keptStory, have []store.Source, leave []string) T
 			}
 		}
 		k.noted(s, leave, &p, &out, counted)
+		k.researched(s, leave, &p, &out, counted)
 	}
 	return out
+}
+
+// researchedKinds are the kinds of page research found a fact on that
+// teach Find sources where news starts: a repository, a specification,
+// a forum, a dashboard or a blog, never news retold or a post, see
+// research.KindOf.
+var researchedKinds = []string{"repository", "specification", "forum", "dashboard", "blog"}
+
+// researched points at the pages research on a kept story found facts
+// on, of the kinds close to where news starts, one point a story, so a
+// site research found facts on for two stories is suggested or asked,
+// as the design of research on a story says. What is suggested is only
+// suggested: the user adds it or not. A page of an earlier brief is the
+// briefs' own, and no source.
+func (k kinds) researched(s keptStory, leave []string, p *pointing, out *Traced, counted map[string]bool) {
+	if s.story.Research == nil {
+		return
+	}
+	why := "Research on “" + headlineOf(s.story, s.first) + "” found facts here"
+	for _, f := range s.story.Research.Facts {
+		if !slices.Contains(researchedKinds, f.Kind) {
+			continue
+		}
+		if _, retold := sources.Retold(f.Page, leave); retold {
+			continue
+		}
+		start, ok := k.start(f.Page, why, ByResearch, s.first.At, 1)
+		if !ok {
+			continue
+		}
+		if key := start.key(); !counted[key] {
+			counted[key] = true
+			p.add(out, start, key, 1)
+		}
+	}
 }
 
 // noted points at the links of the user's note on a story, as the

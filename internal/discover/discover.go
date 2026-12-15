@@ -152,6 +152,9 @@ const (
 	ByExa = "Exa"
 	// ByNote is a link in the user's note on a story they kept.
 	ByNote = "Note"
+	// ByResearch is a page research on a kept story found a fact on,
+	// close to where news starts, see researched.
+	ByResearch = "Research"
 	// ByModel is the local language model, named when asking it failed.
 	ByModel = "the language model"
 )

@@ -267,3 +267,41 @@ func month() (kinds, []store.Source, []keptStory) {
 	}
 	return k, have, stories
 }
+
+// The pages research found facts on for kept stories point at sources,
+// one point a story: a repository, a forum, a specification, a dashboard
+// or a blog, never news retold nor an earlier brief. A site research
+// found facts on for two stories weighs two.
+func TestThePagesResearchFoundFactsOnArePossibleSources(t *testing.T) {
+	t.Parallel()
+	k := kinds{collect.Readers(http.DefaultClient)}
+	a := story("Staking moves")
+	a.story.Research = &store.Research{Facts: []store.Fact{
+		{ID: 1, Page: "https://research.newteam.dev/p/1", Kind: "forum"},
+		{ID: 2, Page: "https://research.newteam.dev/p/3", Kind: "forum"},
+		{ID: 3, Page: "https://github.com/newteam/staking/pull/7", Kind: "repository"},
+		{ID: 4, Page: "https://www.coindesk.com/a", Kind: "news"},
+		{ID: 5, Page: "brief:2026-12-08/s", Kind: "earlier brief"},
+	}}
+	b := story("Staking moved")
+	b.story.Research = &store.Research{Facts: []store.Fact{{ID: 1, Page: "https://research.newteam.dev/p/2", Kind: "forum"}}}
+	traced := k.trace([]keptStory{a, b}, nil, sources.Retellers)
+
+	sites := map[string]Site{}
+	for _, s := range traced.Sites {
+		sites[s.Site] = s
+	}
+	found := sites["research.newteam.dev"]
+	if found.By != ByResearch || found.Weight != 2 || found.Stories != 2 {
+		t.Errorf("site %+v, want found by research, a point from each story", found)
+	}
+	if found.Why != "Research on “Staking moves” found facts here" {
+		t.Errorf("why %q", found.Why)
+	}
+	if _, ok := sites["coindesk.com"]; ok {
+		t.Error("news retold was suggested")
+	}
+	if len(traced.Sources) != 1 || traced.Sources[0].Source.Address != "https://github.com/newteam/staking" || traced.Sources[0].Source.By != ByResearch || traced.Sources[0].Weight != 1 {
+		t.Errorf("sources %+v, want the repository research found a fact in, one point", traced.Sources)
+	}
+}
