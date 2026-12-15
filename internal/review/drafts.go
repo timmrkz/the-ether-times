@@ -92,10 +92,9 @@ func (r *Review) Redrafted(brief, id string, round int, asked string) error {
 }
 
 // Researched keeps what research found of a story, a line of its own in
-// the log, before the drafts it writes from that, which are a redraft.
-// Z takes back the drafts and passes over this line: what research found
-// stays on the story, so Draft writes from it and Research again goes on
-// from it, see isAct.
+// the log, before the drafts it writes from that, ResearchDrafted. Undo
+// passes over this line, see isAct, and takes back the drafts, which
+// sets what research found aside.
 func (r *Review) Researched(brief, id string, found store.Research) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -111,6 +110,19 @@ func (r *Review) Researched(brief, id string, found store.Research) error {
 	}
 	_, err := r.Store.Decisions().Append(store.Decision{Act: store.ActResearch, Brief: brief, Story: id})
 	return err
+}
+
+// ResearchDrafted shows the round of drafts written from what research
+// found, as Redrafted does, Tim's act. Undo takes the drafts back and
+// sets the research aside with them, as he asked on 15 December 2026, so
+// a research that went the wrong way steers no later Draft. Redo brings
+// both back.
+func (r *Review) ResearchDrafted(brief, id string, round int) error {
+	return r.act(brief, id, ptr(store.ActRedraft), func(_ *store.Brief, s *store.Story) (mark, mark, error) {
+		before, after, err := shown(s, round)
+		before.Aside, after.Aside = ptr(true), ptr(false)
+		return before, after, err
+	})
 }
 
 // shown shows round of the story's drafts, and keeps Tim's own wording

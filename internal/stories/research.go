@@ -47,7 +47,7 @@ func ResearchFile(res *store.Research) string {
 // story's research file once research found a fact, which already holds
 // what its items say and the pages behind them, or else its items.
 func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Source) string {
-	if file := ResearchFile(s.Research); file != "" {
+	if file := ResearchFile(s.Found()); file != "" {
 		return "The story's research, each fact with the kind of page that states it and its link. Write only what it states. " +
 			"A fact from an earlier brief is what readers were told already: lead with what is new, and use it only as background:\n\n" + file
 	}

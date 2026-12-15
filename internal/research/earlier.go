@@ -62,7 +62,7 @@ func EarlierFrom(briefs iter.Seq[store.Brief]) []Earlier {
 			if !ok || !slices.Contains(b.Order, st.ID) {
 				continue
 			}
-			out = append(out, Earlier{Brief: b.ID, Story: st.ID, Headline: d.Headline, Blurb: d.Blurb, File: stories.ResearchFile(st.Research)})
+			out = append(out, Earlier{Brief: b.ID, Story: st.ID, Headline: d.Headline, Blurb: d.Blurb, File: stories.ResearchFile(st.Found())})
 		}
 	}
 	return out

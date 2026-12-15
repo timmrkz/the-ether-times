@@ -70,7 +70,7 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 		return review.Today{}, err
 	}
 	run.Earlier = research.Related(context.Background(), e.Embed, story, items, earlier)
-	theLog.line(zerolog.InfoLevel, "research").Int("items", len(items)).Bool("again", story.Research != nil).
+	theLog.line(zerolog.InfoLevel, "research").Int("items", len(items)).Bool("again", story.Found() != nil).
 		Int("earlier_stories", len(earlier)).Int("earlier_related", len(run.Earlier)).Msg("research starts")
 	res, c, err := run.Research(context.Background(), story, items)
 	if err != nil {
@@ -108,7 +108,7 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 		}
 		return review.Today{}, err
 	}
-	return s.acted(s.review.Redrafted(brief, id, round, ""))
+	return s.acted(s.review.ResearchDrafted(brief, id, round))
 }
 
 // earlierStories is the stories the briefs that went out before brief

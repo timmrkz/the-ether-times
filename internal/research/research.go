@@ -99,8 +99,8 @@ const (
 // the pages read are not read again.
 func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (store.Research, Counts, error) {
 	res := store.Research{}
-	if s.Research != nil {
-		res = clone(*s.Research)
+	if found := s.Found(); found != nil {
+		res = clone(*found)
 	}
 	res.Runs++
 	st := newState(&res, s, items, r.Questions)

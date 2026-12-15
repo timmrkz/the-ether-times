@@ -95,10 +95,10 @@ func homeAsk(searches []store.Search, have []store.Source, looked map[string]tim
 func researchedMakers(kept []keptStory, searches []store.Search) []store.Search {
 	var out []store.Search
 	for _, s := range kept {
-		if s.story.Research == nil || makerKey(s.story.Research.Maker) == "" {
+		if s.story.Found() == nil || makerKey(s.story.Found().Maker) == "" {
 			continue
 		}
-		maker := s.story.Research.Maker
+		maker := s.story.Found().Maker
 		if slices.ContainsFunc(searches, func(x store.Search) bool { return x.Key == s.story.ID && makerKey(x.Maker) == makerKey(maker) }) {
 			continue
 		}

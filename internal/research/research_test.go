@@ -633,3 +633,25 @@ func TestAQuestionNoLongerAskedIsSetAside(t *testing.T) {
 		t.Error("a note written again stays aside")
 	}
 }
+
+// Research set aside by Undo steers nothing: Research again starts
+// afresh, and the file drafts read is empty, so Draft writes from the
+// items.
+func TestResearchSetAsideStartsAfresh(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	s.Research = &store.Research{Runs: 3, Aside: true, Facts: []store.Fact{{ID: 1, Says: "A wrong turn"}},
+		Trail: []store.Read{{Link: "https://github.com/ethereum/pm/issues/1"}}}
+	if s.Found() != nil {
+		t.Fatal("research set aside is still found")
+	}
+	m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[],"note":"x"}` }}
+	run := Run{Model: m.ask, Read: pages{}.read, Questions: []string{"What exactly happened?"}}
+	res, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Aside || res.Runs != 1 || len(res.Facts) != 0 {
+		t.Errorf("research again is run %d with %d facts, aside %v, want a fresh first run", res.Runs, len(res.Facts), res.Aside)
+	}
+}

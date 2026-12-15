@@ -139,24 +139,44 @@ func TestResearchKeepsWhatItFoundAndDraftsFromIt(t *testing.T) {
 			acts = append(acts, d.Act)
 		}
 	}
-	// The story's first drafts are shown as they land, no act of their
-	// own, as after Draft.
-	if !slices.Equal(acts, []string{istore.ActPullIn, istore.ActResearch}) {
-		t.Errorf("logged %v, want a pull in and the research", acts)
+	// The drafts from research are an act of their own, so Undo reaches
+	// them even as the story's first drafts.
+	if !slices.Equal(acts, []string{istore.ActPullIn, istore.ActResearch, istore.ActRedraft}) {
+		t.Errorf("logged %v, want a pull in, the research and its drafts", acts)
 	}
 	if st, err := s.Story(out); err != nil || len(st.Cards) == 0 {
 		t.Fatalf("after Research the story has %d cards, %v", len(st.Cards), err)
 	}
-	// Z passes over the research and takes back the pull in, and what
-	// research found stays.
+	found := func() *istore.Research {
+		t.Helper()
+		b, err := s.store.data.Brief(before.Brief)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b.Stories[i].Found()
+	}
+	// Undo takes back the drafts and sets what research found aside, so
+	// the next Draft writes from the items. Redo brings it back.
+	if _, err = s.UndoAct(); err != nil {
+		t.Fatal(err)
+	}
+	if found() != nil {
+		t.Error("Undo after Research left what research found steering Draft")
+	}
+	if _, err = s.RedoAct(); err != nil {
+		t.Fatal(err)
+	}
+	if found() == nil {
+		t.Fatal("Redo did not bring back what research found")
+	}
+	// Undo again passes over the research line and takes back the pull in.
+	if _, err = s.UndoAct(); err != nil {
+		t.Fatal(err)
+	}
 	if now, err = s.UndoAct(); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.ContainsFunc(now.LeftOut, func(r review.Row) bool { return r.ID == out }) {
-		t.Error("Z did not take the story back to Rejected")
-	}
-	b, _ = s.store.data.Brief(before.Brief)
-	if b.Stories[i].Research == nil {
-		t.Error("Z took back what research found, not only its drafts")
+		t.Error("Undo did not take the story back to Rejected")
 	}
 }

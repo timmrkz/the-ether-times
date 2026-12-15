@@ -30,6 +30,20 @@ type Research struct {
 	Turns int `json:"turns,omitempty"`
 	// At is when the last run ended.
 	At time.Time `json:"at"`
+	// Aside says Undo set it aside, as Tim asked on 15 December 2026:
+	// Draft writes from the items again, Find sources learns nothing from
+	// it, Research again starts afresh, and Redo brings it back.
+	Aside bool `json:"aside,omitempty"`
+}
+
+// Found is what research found on s, nil when it found nothing yet or
+// was set aside, see Research.Aside. Everything that reads research
+// reads it through Found.
+func (s *Story) Found() *Research {
+	if s.Research == nil || s.Research.Aside {
+		return nil
+	}
+	return s.Research
 }
 
 // Fact is one thing a page states, in the model's words and in the

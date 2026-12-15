@@ -248,11 +248,11 @@ var researchedKinds = []string{"repository", "specification", "forum", "dashboar
 // suggested: the user adds it or not. A page of an earlier brief is the
 // briefs' own, and no source.
 func (k kinds) researched(s keptStory, leave []string, p *pointing, out *Traced, counted map[string]bool) {
-	if s.story.Research == nil {
+	if s.story.Found() == nil {
 		return
 	}
 	why := "Research on “" + headlineOf(s.story, s.first) + "” found facts here"
-	for _, f := range s.story.Research.Facts {
+	for _, f := range s.story.Found().Facts {
 		if !slices.Contains(researchedKinds, f.Kind) {
 			continue
 		}
@@ -334,16 +334,16 @@ const deadStories = 3
 func deadSites(stories []keptStory) map[string]bool {
 	vain := map[string]int{}
 	for _, s := range stories {
-		if s.story.Research == nil {
+		if s.story.Found() == nil {
 			continue
 		}
 		dead, gave := map[string]bool{}, map[string]bool{}
-		for _, r := range s.story.Research.Trail {
+		for _, r := range s.story.Found().Trail {
 			if site := deadKey(r.Link); site != "" && r.Dead && r.Failed == "" {
 				dead[site] = true
 			}
 		}
-		for _, f := range s.story.Research.Facts {
+		for _, f := range s.story.Found().Facts {
 			gave[deadKey(f.Page)] = true
 		}
 		for site := range dead {

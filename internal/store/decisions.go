@@ -67,7 +67,7 @@ const (
 	// ActResearch is research Tim asked for on a story, kept on it as
 	// Story.Research. It holds no note and no round: the drafts written
 	// from what it found are an ActRedraft of their own. Undo passes
-	// over it, so what research found stays.
+	// over it: undoing those drafts sets what research found aside.
 	ActResearch = "research"
 )
 
