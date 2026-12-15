@@ -177,6 +177,12 @@ one job, and 6 is the smallest rule for when it applies.
   its stories since its state began, so a news wire with enough weak
   stories becomes a wire at the next Collect.
 
+- Find sources no longer asks GitHub for the other repositories of a
+  team the app reads. The user's report of 16 December 2026 had six such
+  suggestions of eight: test suites, libraries and a Stellar project,
+  none of them news, and they chose to stop them. A client's news is in
+  its main repository's releases, which the app reads.
+
 ## What follows
 
 - The count of what a wire's links led to, by source, would show which

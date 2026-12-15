@@ -148,8 +148,8 @@ are not.
   share it was given and what is done fades out with the line. See
   `follow` in `lib/rule.ts`.
 - A run of several steps fills its rule once, from the start of the
-  run to its end, and its line says which step it is on, Asking GitHub,
-  step 2 of 4. Each step takes the share of the time it took the last
+  run to its end, and its line says which step it is on, Asking the sites,
+  step 2 of 3. Each step takes the share of the time it took the last
   run, kept with how that run ended, `store.Took`, and an equal share
   before any run was timed. A rule that filled again for each step told
   the user how far one step was and never how long the whole run would

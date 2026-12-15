@@ -775,7 +775,7 @@ export interface SourceFinding {
   stopping: boolean;
   // What the run is doing, with done of total done in it, 0 of 0 while
   // that is not known yet.
-  step: "" | "exa" | "github" | "sites" | "read";
+  step: "" | "exa" | "sites" | "read";
   done: number;
   total: number;
   last: SourceFindingEnd | null;

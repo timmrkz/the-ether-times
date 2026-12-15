@@ -281,7 +281,7 @@ const srcRows = location.search.includes("nosources")
       srcRow(11, "example-client.dev/blog", "Feed", "warn", "Empty", 0, 0, -1),
       srcSite(srcRow(17, "growthepie", "Data", "good", "OK", 9, 1, -1)),
       srcFound(srcLife(srcRow(12, "blog.example-client.dev", "Feed", "new", "New", 0, 0, -1), "suggested", "Linked from 2 stories in briefs"), "Briefs", "Example Client v2.3, the release notes", 2),
-      srcFound(srcLife(srcRow(13, "example-labs/relay", "GitHub", "new", "New", 0, 0, -1), "suggested", "Same team as example/node, which you read"), "GitHub", "v0.4.0", 0),
+      srcFound(srcLife(srcRow(13, "example-labs/relay", "GitHub", "new", "New", 0, 0, -1), "suggested", "Linked from 2 stories in briefs"), "Briefs", "v0.4.0", 0),
       srcLife(srcRow(14, "example/node", "GitHub", "good", "OK", 6, 1, -1), "probation", "On probation, 12 briefs left"),
       srcLife(srcRow(15, "forum.example-dao.org", "Forum", "good", "OK", 0, 0, -1), "retired", "Retired. In no brief in its 30 days on probation"),
       srcLife(srcRow(18, "example-wire.news", "Feed", "good", "OK", 212, 0, -1), "wire", "A wire since 15 December, read for its links alone. 15 of its last 20 stories were not Ethereum or scored lowest, so its links are followed instead"),
@@ -352,8 +352,7 @@ function findStart() {
       clearInterval(findTimer);
       found = { running: false, stopping: false, step: "", done: 0, total: 0, last: { at: new Date().toISOString(), suggested: found.stopping ? 1 : 2, spent: 42000, stopped: found.stopping, error: "" } };
     } else if (found.step === "") found = { ...found, step: "exa", done: 0, total: 6 };
-    else if (found.step === "exa" && found.done === found.total) found = { ...found, step: "github", done: 0, total: 3 };
-    else if (found.step === "github" && found.done === found.total) found = { ...found, step: "sites", done: 0, total: 4 };
+    else if (found.step === "exa" && found.done === found.total) found = { ...found, step: "sites", done: 0, total: 4 };
     else if (found.step === "sites" && found.done === found.total) found = { ...found, step: "read", done: 0, total: 5 };
     else found = { ...found, done: found.done + 1 };
     findSend();

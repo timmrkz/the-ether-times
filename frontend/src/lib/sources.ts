@@ -298,6 +298,8 @@ export function tracks(columns: Column[]): string {
 // How Find sources found a source, said under its name with its kind.
 const foundBy: Record<string, string> = {
   Exa: "found by Exa",
+  // Find sources no longer asks for a team's other repositories, as Tim
+  // chose on 16 December 2026, but those it suggested before still say so.
   GitHub: "found among the team's repositories",
   Briefs: "found in your briefs",
   Note: "found in your notes",

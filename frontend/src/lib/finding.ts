@@ -9,8 +9,8 @@ import { stepOf, wholeRun } from "./rule";
 import { dollars } from "./sources";
 
 // The steps of a run, in the order they run, see discover.Step: Exa,
-// GitHub, the sites, and reading what was found.
-const steps = ["exa", "github", "sites", "read"] as const;
+// the sites, and reading what was found.
+const steps = ["exa", "sites", "read"] as const;
 
 export type FindView = {
   button: string;
@@ -31,7 +31,6 @@ export type FindView = {
 const doings: Record<string, string> = {
   "": "Asking Exa",
   exa: "Asking Exa",
-  github: "Asking GitHub",
   sites: "Asking the sites",
   read: "Reading what was found",
 };

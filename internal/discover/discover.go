@@ -41,8 +41,9 @@
 // chose started at a source the app read itself is FindEnd.Yours. Sites
 // like the free sources the app reads are asked of the kinds that can
 // tell, collect.Kinds.Origins, Exa today, with the app's one
-// collect.Budgets. The other sources of the people behind those the app
-// reads are asked of collect.Kinds.Related, GitHub today.
+// collect.Budgets. The other repositories of a team the app reads are
+// not asked: they were test suites and libraries, not news, as Tim
+// chose on 16 December 2026.
 //
 // The sites among them are asked through sources.PublicClient once a
 // month, Data.Looked. How the run ended is Data.Found.
@@ -192,11 +193,9 @@ type Result struct {
 	// Left is how many links of those stories each site the user leaves
 	// out took, see trace.
 	Left map[string]int
-	// Related is how many sources it asked for the others of the people
-	// behind them, and Read how many sources found it read.
-	Related int
-	Read    int
-	// Failed are the ways in whose asking failed, ByExa or ByGitHub, in
+	// Read is how many sources found it read.
+	Read int
+	// Failed are the ways in whose asking failed, ByExa or ByModel, in
 	// the order they failed, and Errors the first error of each, for the
 	// app's log and the title beside the button. What failed is asked
 	// again by the next run.
@@ -295,7 +294,6 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 	found.Sources = append(found.Sources, traced.Sources...)
 	found.Sources = append(found.Sources, started.Sources...)
 	found.Sites = traced.merge(found.Sites)
-	found.Sources = append(found.Sources, f.related(ctx, have, looked, probed, &res, told)...)
 	// Where a story started is asked first: it is the site the news
 	// started at, and a link in a story mostly a page that retold it.
 	for _, s := range found.Sites {
@@ -384,7 +382,7 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 		}
 		d.Found = &store.FindEnd{At: now, Suggested: len(res.Suggested), Spent: res.Spent, Searched: res.Searched, Stopped: stopped, Unasked: res.Unasked, Failed: res.Failed, Took: laps.End(f.Store.Now()),
 			Traced: res.Traced, Yours: res.Yours, Left: res.Left,
-			Nothing: !stopped && res.Searched+res.Asked+res.Related+res.Read == 0 && res.Unasked == "" && len(res.Failed) == 0}
+			Nothing: !stopped && res.Searched+res.Asked+res.Read == 0 && res.Unasked == "" && len(res.Failed) == 0}
 		if len(res.Errors) > 0 {
 			d.Found.Why = res.Errors[0].Error()
 		}
