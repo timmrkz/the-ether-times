@@ -232,7 +232,7 @@ thing belongs. In short:
   itself while it works:
   what runs more often or less, what waits on what, what is read, drawn,
   decoded or started again. A change on a path a person waits on,
-  collecting, judging, a simulation, drafting, opening a screen, a key
+  collecting, grouping, judging, drafting, opening a screen, a key
   pressed on Today, a drag, is measured before and after, the way A measurement is written so
   a person can compare it says below, and the numbers go in Proof. A
   cloud session has no models and no window, so it times what it can

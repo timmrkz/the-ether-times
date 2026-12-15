@@ -76,8 +76,11 @@ func keys(it store.Item) []string {
 const mostEIPs = 3
 
 // repoKey is the GitHub repository link leads into, "" for none: two
-// items about one repository are about one piece of work, its release,
-// its pull request or its issue. An owner alone is no key.
+// items about one repository's code are about one piece of work, its
+// release or its commits. An owner alone is no key, and neither is a
+// link to a pull request, an issue or a discussion: one repository
+// holds many of them about unrelated things, like every EIP in
+// ethereum/EIPs, and each has a page key of its own.
 func repoKey(link string) string {
 	u, err := url.Parse(link)
 	if err != nil || !strings.EqualFold(strings.TrimPrefix(u.Host, "www."), "github.com") {
@@ -85,6 +88,9 @@ func repoKey(link string) string {
 	}
 	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
 	if len(parts) < 2 || parts[0] == "" || parts[1] == "" {
+		return ""
+	}
+	if len(parts) > 2 && slices.Contains([]string{"pull", "pulls", "issues", "discussions"}, parts[2]) {
 		return ""
 	}
 	return "repo:" + strings.ToLower(parts[0]+"/"+strings.TrimSuffix(parts[1], ".git"))

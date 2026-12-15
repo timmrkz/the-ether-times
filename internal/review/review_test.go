@@ -718,8 +718,8 @@ func TestDecidedAndQueuedByHand(t *testing.T) {
 }
 
 // Done pressed again keeps a story in the brief: it is not done any
-// more, and stays where it stands. Reject pressed again leaves the story
-// in Rejected, by its score.
+// more, and stays where it stands. Reject or Queue pressed again leaves
+// the story in Rejected, by its score.
 func TestDoneAgainKeepsTheStoryInTheBrief(t *testing.T) {
 	t.Parallel()
 	r, brief := briefOf(t, picked("a", "protocol"),
@@ -765,6 +765,17 @@ func TestDoneAgainKeepsTheStoryInTheBrief(t *testing.T) {
 	}
 	if got := ids(today(t, r, brief).LeftOut); !slices.Equal(got, []string{"out"}) {
 		t.Errorf("Z after Reject again: left out %v", got)
+	}
+	// Queue pressed again leaves the story in Rejected too, where the
+	// judge puts it, not in the brief.
+	if err := r.Queue(brief, "open"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Reopen(brief, "open"); err != nil {
+		t.Fatal(err)
+	}
+	if td := today(t, r, brief); slices.Contains(ids(td.InBrief), "open") || !slices.Contains(ids(td.LeftOut), "open") {
+		t.Errorf("Queue again put open in %v / %v", ids(td.InBrief), ids(td.LeftOut))
 	}
 }
 
@@ -1149,6 +1160,8 @@ func TestAJoinKeepsTheStoryTimActedOn(t *testing.T) {
 			{ID: "a", URL: "https://a.example/a", Title: "Fluid DEX v2 is live on Arbitrum", At: now, Kind: "post"},
 			{ID: "b", URL: "https://b.example/b", Title: "Instadapp brings its new exchange to Arbitrum", At: now.Add(time.Minute), Kind: "post",
 				Links: []string{"https://a.example/a"}},
+			// A new item, so the run groups at all.
+			{ID: "c", URL: "https://c.example/c", Title: "A validator client ships a release", At: now.Add(2 * time.Minute), Kind: "post"},
 		}
 		b.Stories = []store.Story{
 			{ID: "fresh", Items: []string{"b"}, Headline: "Instadapp brings its new exchange to Arbitrum", Drafts: drafts},
@@ -1178,14 +1191,15 @@ func TestAJoinKeepsTheStoryTimActedOn(t *testing.T) {
 		t.Fatalf("joins %v, want the fresh story into the one Tim picked a draft of", res.Joins)
 	}
 	got, _ := st.Brief(b.ID)
-	if len(got.Stories) != 1 || got.Stories[0].Picked != 1 || !slices.Equal(got.Stories[0].Items, []string{"a", "b"}) {
+	if p, err := story(&got, "picked"); len(got.Stories) != 2 || err != nil || p.Picked != 1 || !slices.Equal(p.Items, []string{"a", "b"}) {
 		t.Errorf("stories %+v", got.Stories)
 	}
 	if ok, err := r.Undo(b.ID); err != nil || !ok {
 		t.Fatalf("Undo of the pick: %v, %v", ok, err)
 	}
-	if got, _ := st.Brief(b.ID); got.Stories[0].Picked != 0 {
-		t.Errorf("after Undo the story shows draft %d, want the first", got.Stories[0].Picked)
+	got, _ = st.Brief(b.ID)
+	if p, _ := story(&got, "picked"); p.Picked != 0 {
+		t.Errorf("after Undo the story shows draft %d, want the first", p.Picked)
 	}
 }
 
@@ -1274,5 +1288,67 @@ func TestASplitSourceIsAStoryOfItsOwn(t *testing.T) {
 	check("done again", true)
 	if _, err := r.Split(b.ID, fresh, "b"); err == nil {
 		t.Error("a story of one source was split")
+	}
+}
+
+// Undoing a split loses nothing: an item grouping put in the new story
+// since stays there, and the source goes back to its place in its story
+// with the headline the story had, which its title gave.
+func TestUndoingASplitLosesNoItem(t *testing.T) {
+	t.Parallel()
+	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := st.OpenBrief(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
+		b.Items = []store.Item{
+			{ID: "a", Title: "The fork has a date", At: now},
+			{ID: "b", Title: "Lido changes its fees", At: now},
+			{ID: "c", Title: "Clients are ready", At: now},
+			{ID: "u", Title: "Lido's fee vote", At: now},
+		}
+		b.Stories = []store.Story{
+			{ID: "s", Items: []string{"a", "b", "c"}, Headline: "The fork has a date"},
+			{ID: "t", Items: []string{"u"}, Headline: "Lido's fee vote"},
+		}
+		stories.Order(b)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r := &Review{Store: st}
+	fresh, err := r.Split(b.ID, "s", "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := st.Brief(b.ID)
+	if s, _ := story(&got, "s"); s.Headline != "Lido changes its fees" {
+		t.Errorf("headline %q after its source left, want the next item's title", s.Headline)
+	}
+	// Grouping joins the untouched story t into the new one, as a tie to
+	// the split source would.
+	if err := st.UpdateOpen(b.ID, func(b *store.Brief) error {
+		if !stories.Join(b, fresh, "t", nil) {
+			t.Fatal("t was not joined")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := r.Undo(b.ID); !ok || err != nil {
+		t.Fatalf("undo: %v %v", ok, err)
+	}
+	got, _ = st.Brief(b.ID)
+	s, _ := story(&got, "s")
+	n, err := story(&got, fresh)
+	if !slices.Equal(s.Items, []string{"a", "b", "c"}) || s.Headline != "The fork has a date" || len(s.Apart) != 0 {
+		t.Errorf("story %+v, want a back first with its headline", s)
+	}
+	if err != nil || !slices.Equal(n.Items, []string{"u"}) || len(n.Apart) != 0 {
+		t.Errorf("new story %+v (%v), want it kept with u", n, err)
 	}
 }

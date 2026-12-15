@@ -50,6 +50,9 @@
 // change:
 //
 //   - Its items: only the collection, internal/collect.
+//   - Which story holds an item: internal/stories, as it groups them,
+//     and internal/review, as the user splits one out of a story, see
+//     Story.Apart.
 //   - What the model said of a story and its drafts: only
 //     internal/stories.
 //   - A story's state, its note, the draft picked, the user's own

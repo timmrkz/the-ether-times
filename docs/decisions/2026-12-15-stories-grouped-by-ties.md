@@ -67,13 +67,30 @@ or costs minutes. 4 and 5 lose what a shared link says for certain. So:
 
 - **Ties**, each a reason two items are one story:
   1. the same page, post, forum thread, EIP or repository, linked or
-     named
+     named. A pull request, an issue or a discussion ties by its own page
+     only, never by its repository, since one repository like
+     ethereum/EIPs holds many of them about unrelated things
   2. one item links the other
   3. words: TF-IDF cosine of 0.35 or more over the day's items
-  4. meaning: cosine of the embedding model's vectors, added by its own
-     commit in this pull request, so the two results merge by themselves
+  4. meaning: cosine of the embedding model's vectors, through `Plan`'s
+     `near`, which a later pull request fills and this one leaves nil.
+     The ties of all kinds feed one clustering, so the results merge by
+     themselves
 - **Steps.** A story is every item reachable from its first by at most
-  2 ties. With 2, A and C join when both are tied to B.
+  2 ties. With 2, A and C join when both are tied to B. Clusters start
+  from the earliest item not yet in one, so a story's first item is its
+  earliest.
+- **Every run, the same answer.** Grouping runs on every collection
+  over all of the day's items, not only the new ones, since a new item
+  can tie two stories together. Grouping the same items again must then
+  change nothing, or every run would reach one step further. So a
+  story's items count from its first, as they did when it was grouped,
+  and an item a story brings that no chain of ties reaches counts as 2
+  steps away, reaching nothing further. With no new item, nothing is
+  grouped at all, so a take-in that drafts waits on no grouping. The
+  other design, grouping only the new items into the stories there are,
+  never joins two stories a new item ties, which is the duplicates in
+  Rejected this record began with.
 - **The guard.** A key that more than 5 % of the day's items share, at
   least 4 items, makes no tie, so etherscan.io or one big repository does
   not tie the whole day together.
@@ -88,7 +105,9 @@ or costs minutes. 4 and 5 lose what a shared link says for certain. So:
   other in `Story.Apart`, which counts as touched, so `Join` never puts
   them together, and `Plan` keeps a story out of a cluster that holds one
   it is kept apart from. The new story waits in Rejected until the judge
-  reads it. Undo puts the item back and takes the new story away.
+  reads it. Undo puts the item back in its place, with the story's
+  headline, and takes the new story away, unless grouping put another
+  item in it since, which then stays there.
 
 Layers, each using only those under it:
 
@@ -109,15 +128,20 @@ as examples, which was what the lens named for the user was for. The
 judge stands in for the votes where something read them: a story it
 scores 4 or 5, about Ethereum, is proposed, `stories.Proposed`. Taking in
 one it does not propose is a pull in, and Find sources asks where a
-proposed story started. Queue pressed again takes a story into the
-brief, since nothing else puts one there now. A brief written by an
+proposed story started. Queue pressed again leaves a story in
+Rejected, where the judge puts it, as Reject pressed again does. A
+taken-in story still gets its drafts at once, as before: drafting moves
+into research in the pull request after this one. A brief written by an
 older build keeps the stories its votes picked, read as in the brief.
 The autopilot, spec batch 5, needs a default pick again, and can bring
 votes back then, on stories grouped this way.
 
 ## What it costs
 
-Reasoned, not measured: grouping in Go is milliseconds for a day of
-about 500 items. The run loses the join asks and 8 simulations, and has
-fewer stories to judge. The pull request measures `Plan` with a Go
-benchmark and says the rest as reasoning.
+`Plan` takes about 75 ms for 500 short items in a cloud session, by its
+Go benchmark, and about 0.5 s for 500 items of 150 words, since every
+pair of items is compared by its words. It is worked out before the
+brief is held, so a key pressed on Today waits on none of it, and runs
+only when an item is new. Reasoned, not measured: the run loses the
+join asks and 8 simulations, minutes of the model, and has fewer
+stories to judge.

@@ -21,7 +21,8 @@
   // many editors picked it or that it is not about Ethereum: Tim found
   // those judgements of no use and mostly wrong, and had them taken out
   // on 14 December 2026. Queue, Reject and Done stay pressed
-  // for a story Tim decided, and pressed again leave it to the votes.
+  // for a story Tim decided, and pressed again leave it in Rejected, by
+  // its score, or in the brief for Done.
   // Under the head the sources as pills, each a link, the first filled:
   // the main one, which the headline links to, in the email too, and
   // another is made the main one by dragging it to the front, as Tim
@@ -122,11 +123,20 @@
     if (!was || was.n !== n) return;
     if (!was.moved) return openItem(n);
     if (was.front) makeMain(n);
-    else if (was.out) splitOff(n);
+    else if (was.out) void splitOff(n);
   }
   function splitOff(n: number) {
     const item = story?.items[n]?.id;
-    if (item && n > 0 && sorts) void today.split(id, item);
+    return item && n > 0 && sorts ? today.split(id, item) : Promise.resolve();
+  }
+  // Delete on a pill splits it off and leaves the keyboard on the pills:
+  // on the one that takes its place, which is the same button, since the
+  // pills are kept by their place, or on the one before when it was the
+  // last.
+  function deletePill(n: number) {
+    const pills = line?.querySelectorAll<HTMLElement>(".pill");
+    if (pills && n === pills.length - 1) pills[n - 1]?.focus();
+    void splitOff(n);
   }
   function makeMain(n: number) {
     const item = story?.items[n]?.id;
@@ -245,7 +255,7 @@
             onpointerup={() => pillUp(it.n)}
             onkeydown={(e) => {
               if (e.key === "Home") (e.preventDefault(), makeMain(it.n));
-              else if (e.key === "Delete" || e.key === "Backspace") (e.preventDefault(), e.stopPropagation(), splitOff(it.n));
+              else if (e.key === "Delete" || e.key === "Backspace") (e.preventDefault(), e.stopPropagation(), deletePill(it.n));
             }}
             onpointercancel={() => (held = null)}
             onclick={(e) => e.detail === 0 && openItem(it.n)}>{it.name}</button

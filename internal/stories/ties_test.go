@@ -2,6 +2,7 @@ package stories
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -26,7 +27,7 @@ func TestAStoryReachesStepsTiesFromItsFirstItem(t *testing.T) {
 	t.Parallel()
 	a := item("a", "https://a.example/1", "", "One", "https://blog.example/fork")
 	b := item("b", "https://b.example/2", "", "Two on EIP-7928", "https://blog.example/fork")
-	c := item("c", "https://c.example/3", "", "Three on EIP-7928", "https://github.com/ethereum/go-ethereum/pull/1")
+	c := item("c", "https://c.example/3", "", "Three on EIP-7928", "https://github.com/ethereum/go-ethereum/commit/1")
 	d := item("d", "https://d.example/4", "", "Four", "https://github.com/ethereum/go-ethereum/releases/tag/v1")
 	for i, it := range []*store.Item{&a, &b, &c, &d} {
 		it.At = day.Add(time.Duration(i) * time.Minute)
@@ -35,6 +36,55 @@ func TestAStoryReachesStepsTiesFromItsFirstItem(t *testing.T) {
 	planned(br, nil)
 	if len(br.Stories) != 2 || len(br.Stories[0].Items) != 3 || br.Stories[1].Items[0] != "d" {
 		t.Errorf("stories %+v, want a, b and c one story and d one of its own", br.Stories)
+	}
+}
+
+// Grouping the same items again changes nothing: a story's items count
+// from its first, so a second run reaches no further than the first.
+func TestGroupingTheSameItemsAgainChangesNothing(t *testing.T) {
+	t.Parallel()
+	a := item("a", "https://a.example/1", "", "One", "https://blog.example/fork")
+	b := item("b", "https://b.example/2", "", "Two on EIP-7928", "https://blog.example/fork")
+	c := item("c", "https://c.example/3", "", "Three on EIP-7928", "https://forum.example/t/fork-day/1")
+	d := item("d", "https://d.example/4", "", "Four", "https://forum.example/t/fork-day/1")
+	e := item("e", "https://e.example/5", "", "Five", "https://d.example/4")
+	for i, it := range []*store.Item{&a, &b, &c, &d, &e} {
+		it.At = day.Add(time.Duration(i) * time.Minute)
+	}
+	br := &store.Brief{Items: []store.Item{e, d, c, b, a}}
+	planned(br, nil)
+	want := fmt.Sprint(br.Stories)
+	// The brief's order of its stories is no matter either.
+	slices.Reverse(br.Stories)
+	for run := range 3 {
+		if g := planned(br, nil); len(g.Joins) > 0 || len(g.Joinings) > 0 {
+			t.Fatalf("run %d grouped again: %+v", run+2, g)
+		}
+	}
+	slices.Reverse(br.Stories)
+	if got := fmt.Sprint(br.Stories); got != want {
+		t.Errorf("stories %s, want %s", got, want)
+	}
+}
+
+// Pull requests and issues of one repository are no tie: ethereum/EIPs
+// holds every EIP, about unrelated things. A release and a commit of one
+// repository are.
+func TestPullRequestsOfOneRepositoryAreNoTie(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		a, b string
+		tied bool
+	}{
+		{"https://github.com/ethereum/EIPs/pull/1", "https://github.com/ethereum/EIPs/pull/2", false},
+		{"https://github.com/ethereum/pm/issues/1", "https://github.com/ethereum/pm/issues/2", false},
+		{"https://github.com/ethereum/go-ethereum/releases/tag/v1", "https://github.com/ethereum/go-ethereum/commit/abc", true},
+	} {
+		br := &store.Brief{Items: []store.Item{item("a", c.a, "", "One"), item("b", c.b, "", "Two")}}
+		planned(br, nil)
+		if tied := len(br.Stories) == 1; tied != c.tied {
+			t.Errorf("%s and %s: tied %t, want %t", c.a, c.b, tied, c.tied)
+		}
 	}
 }
 

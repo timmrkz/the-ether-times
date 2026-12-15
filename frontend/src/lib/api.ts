@@ -358,8 +358,8 @@ export const api = {
   // A story of Tim's own taken away, to no list, which Z brings back.
   remove: (id: string) => call<Today>("RemoveStory", id),
   // A story queued for the next brief, as Q, the Queue button and a drop
-  // on its tab do, and a Done, a Reject or a Queue taken back, so the
-  // votes place it again.
+  // on its tab do, and a Done, a Reject or a Queue taken back, see
+  // review.Reopen.
   queue: (id: string) => call<Today>("Queue", id),
   reopen: (id: string) => call<Today>("Reopen", id),
   // The item a story's headline links to, in the pane and in the email.
@@ -923,7 +923,7 @@ export function onShowUpdates(fn: () => void): () => void {
 
 // The brief as Today shows it, see internal/review/view.go. The stories
 // are grouped by Go: in the brief in the order it runs them, queued in
-// the order Tim gave them, and rejected by score, the close calls first.
+// the order Tim gave them, and rejected by score, the best first.
 export interface Today {
   // The brief's ID, empty while there is none, and the day it goes out.
   brief: string;

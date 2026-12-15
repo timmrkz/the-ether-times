@@ -67,24 +67,44 @@ func Plan(b *store.Brief, named map[string]bool, near func(i, j int) bool) Group
 		units = append(units, members)
 	}
 	stories := len(units)
-	fresh := make([]int, 0, n)
 	for i := range b.Items {
 		if unitOf[i] < 0 {
-			fresh = append(fresh, i)
+			unitOf[i] = len(units)
+			units = append(units, []int{i})
 		}
 	}
-	slices.SortStableFunc(fresh, func(x, y int) int {
+	// A unit's place is its first item, by time: a story grows from the
+	// first item of its cluster, so the same items give the same stories
+	// however often they are grouped, and in whatever order the brief
+	// holds its stories.
+	earlier := func(x, y int) int {
 		return cmp.Or(b.Items[x].At.Compare(b.Items[y].At), cmp.Compare(b.Items[x].ID, b.Items[y].ID))
-	})
-	for _, i := range fresh {
-		unitOf[i] = len(units)
-		units = append(units, []int{i})
 	}
+	first := make([]int, len(units))
+	for u, members := range units {
+		first[u] = -1
+		for _, i := range members {
+			if first[u] < 0 || earlier(i, first[u]) < 0 {
+				first[u] = i
+			}
+		}
+	}
+	byFirst := make([]int, 0, len(units))
+	for u := range units {
+		if first[u] >= 0 {
+			byFirst = append(byFirst, u)
+		}
+	}
+	slices.SortStableFunc(byFirst, func(x, y int) int { return earlier(first[x], first[y]) })
 
-	// Each unit not yet in a cluster starts one, the stories first in the
-	// brief's order, then the new items by time, and takes in every unit
-	// a chain of at most Steps ties reaches, but a story kept apart from
-	// one the cluster has, see store.Story.Apart.
+	// Each unit not yet in a cluster starts one, the unit with the
+	// earliest first item first. From its first item a chain of at most
+	// Steps ties reaches other items, and each item reached brings its
+	// unit, but a story kept apart from one the cluster has, see
+	// store.Story.Apart. An item a unit brings that no chain reaches
+	// counts as Steps away, so it reaches nothing further: a story's
+	// items were within Steps of its first when it was grouped, and a
+	// second grouping goes no further than the first.
 	apart := map[[2]int]bool{}
 	index := map[string]int{}
 	for u, s := range b.Stories {
@@ -101,44 +121,49 @@ func Plan(b *store.Brief, named map[string]bool, near func(i, j int) bool) Group
 	for u := range cluster {
 		cluster[u] = -1
 	}
+	depth := make([]int, n)
 	var clusters [][]int
-	for u := range units {
+	for _, u := range byFirst {
 		if cluster[u] >= 0 {
 			continue
 		}
 		c := len(clusters)
-		cluster[u] = c
-		members := []int{u}
+		members := []int{}
 		held := []int{}
-		if u < stories {
-			held = append(held, u)
-		}
 		keptApart := func(v int) bool {
 			return v < stories && slices.ContainsFunc(held, func(h int) bool { return apart[[2]int{h, v}] })
 		}
-		type reach struct{ item, depth int }
-		queue := make([]reach, 0, len(units[u]))
-		for _, i := range units[u] {
-			queue = append(queue, reach{i, 0})
+		take := func(v int) {
+			cluster[v] = c
+			members = append(members, v)
+			if v < stories {
+				held = append(held, v)
+			}
+			for _, k := range units[v] {
+				depth[k] = Steps
+			}
 		}
+		take(u)
+		depth[first[u]] = 0
+		queue := []int{first[u]}
 		for len(queue) > 0 {
-			r := queue[0]
+			i := queue[0]
 			queue = queue[1:]
-			if r.depth == Steps {
+			if depth[i] >= Steps {
 				continue
 			}
-			for _, j := range tied[r.item] {
+			for _, j := range tied[i] {
 				v := unitOf[j]
-				if cluster[v] >= 0 || keptApart(v) {
+				switch {
+				case cluster[v] == c:
+				case cluster[v] >= 0 || keptApart(v):
 					continue
+				default:
+					take(v)
 				}
-				cluster[v] = c
-				members = append(members, v)
-				if v < stories {
-					held = append(held, v)
-				}
-				for _, k := range units[v] {
-					queue = append(queue, reach{k, r.depth + 1})
+				if depth[i]+1 < depth[j] {
+					depth[j] = depth[i] + 1
+					queue = append(queue, j)
 				}
 			}
 		}

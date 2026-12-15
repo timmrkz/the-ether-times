@@ -496,7 +496,7 @@ try {
   await press("z");
   await briefIs(first);
 
-  say("Q queues the story open for the next brief, the pane goes on to the next story as X does, in Queued its Queue stays pressed, Q again gives it back to the brief, and Z and Shift Z take each back");
+  say("Q queues the story open for the next brief, the pane goes on to the next story as X does, in Queued its Queue stays pressed, Q again leaves it in Rejected, and Z and Shift Z take each back");
   await page.locator(".today .row", { hasText: first[2] }).click();
   await openIs(first[2]);
   await press("q");
@@ -509,7 +509,7 @@ try {
   await until(() => document.querySelector(".pane .head button")?.getAttribute("aria-pressed") === "true");
   await press("q");
   await countIs("queued", 0);
-  await countIs("brief", 3);
+  await countIs("brief", 2);
   await until(() => document.querySelector(".pane .head button")?.getAttribute("aria-pressed") === "false");
   await press("z");
   await countIs("queued", 1);
@@ -582,7 +582,7 @@ try {
 
   say("Rejected keeps the order of the scores: a story dragged there stays where it was and asks nothing");
   await tab("left out");
-  const votes = await shownRows();
+  const scored = await shownRows();
   const placed = await page.evaluate(() => window.__calls.filter((c) => c.name === "Place").length);
   const below = await rows.nth(1).boundingBox();
   const above = await rows.nth(0).boundingBox();
@@ -591,7 +591,7 @@ try {
   for (let y = below.y + below.height / 2; y > above.y + 4; y -= 8) await page.mouse.move(below.x + 200, y);
   await page.mouse.up();
   await settled();
-  await listIs(votes);
+  await listIs(scored);
   expect((await page.evaluate(() => window.__calls.filter((c) => c.name === "Place").length)) === placed, "a drag in Rejected asked to place the story");
   await tab("brief");
 
@@ -747,7 +747,7 @@ try {
   await press("z");
   await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, pillWas.item);
 
-  say("A source dragged out of the line becomes a story of its own in Rejected, the copy that follows the hand saying New story, and Z puts it back, as Delete on the pill does");
+  say("A source dragged out of the line becomes a story of its own in Rejected, the copy that follows the hand saying New story, and Z puts it back, as Delete on the pill does, which leaves the keyboard on the pills");
   const rejectedCount = () => page.evaluate(() => Number(document.querySelector('.today .tabs [data-tab="left out"] .count')?.textContent));
   const rejectedWas = await rejectedCount();
   const outOf = await pillBox(1);
@@ -768,6 +768,7 @@ try {
   await page.locator(".pane .sources .pill").nth(1).focus();
   await press("Delete");
   await until(() => document.querySelectorAll(".pane .sources .pill").length === 1);
+  await until(() => document.activeElement?.matches(".pane .sources .pill"));
   await countIs("left out", rejectedWas + 1);
   await press("z");
   await until(() => document.querySelectorAll(".pane .sources .pill").length === 2);

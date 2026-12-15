@@ -54,7 +54,7 @@ func draftsOf(n int, headline, blurb string) string {
 	return string(b)
 }
 
-// The stories in the brief get their drafts after the vote, four each,
+// The stories in the brief get their drafts once taken in, four each,
 // the first picked, see the spec's Draft. The brief has no opening
 // line, and the model is never asked for one. A story out of the brief gets none, and a second run asks
 // nothing more.

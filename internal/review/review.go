@@ -109,11 +109,15 @@ type mark struct {
 }
 
 // splitMark is the item Item of the story From, in a story of its own
-// when Out says so, and back in From when not, see Review.Split.
+// when Out says so, and back in From when not, see Review.Split. At is
+// its place among From's items and Headline From's headline before the
+// split, both given back with the item.
 type splitMark struct {
-	From string `json:"from"`
-	Item string `json:"item"`
-	Out  bool   `json:"out,omitempty"`
+	From     string `json:"from"`
+	Item     string `json:"item"`
+	Out      bool   `json:"out,omitempty"`
+	At       int    `json:"at,omitempty"`
+	Headline string `json:"headline,omitempty"`
 }
 
 // handMark is the order of the list Group, by ID, empty for the order
@@ -370,23 +374,28 @@ func (r *Review) Queue(brief, id string) error {
 // brief, not done, as the user expects of a toggle: Done had sent it to
 // Undecided or Rejected when the user had taken it in from there, so the
 // space bar seemed to throw stories out of the brief, report of 11
-// December 2026, 17:14. Queue pressed again takes the story into the
-// brief, not done, since nothing else puts one there since the
-// simulations were removed. Reject pressed again leaves it in Rejected,
-// by its score, where nothing is decided of it, but for a story of Tim's
-// own, which stays in Queued, where he keeps it.
+// December 2026, 17:14. Queue or Reject pressed again leaves the story
+// in Rejected, by its score, where nothing is decided of it and where
+// the judge alone puts a story since the simulations were removed. Z
+// takes it back to where it was.
 func (r *Review) Reopen(brief, id string) error {
 	act := store.ActReopen
 	return r.act(brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
 		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
-		switch s.State {
-		case store.StateAccept, store.StateBrief, store.StateQueued:
+		switch {
+		case s.State == store.StateAccept || s.State == store.StateBrief:
 			s.State = store.StateBrief
-		default:
-			s.State = ""
-			if s.Own() {
+		case s.Own():
+			// A story of Tim's own is never judged: Queue pressed again
+			// takes it into the brief, Reject pressed again leaves it in
+			// Queued, where he keeps it.
+			if s.State == store.StateQueued {
+				s.State = store.StateBrief
+			} else {
 				s.State = store.StateQueued
 			}
+		default:
+			s.State = ""
 		}
 		stories.Order(b)
 		return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil
@@ -503,8 +512,9 @@ func (r *Review) Split(brief, id, item string) (string, error) {
 		}
 		prop, note = proposalOf(s), s.Note
 		fresh = stories.FreeID(b, b.Items[at])
-		before = mark{Split: &splitMark{From: id, Item: item}}
-		after = mark{Split: &splitMark{From: id, Item: item, Out: true}}
+		m := splitMark{From: id, Item: item, At: slices.Index(s.Items, item), Headline: s.Headline}
+		before = mark{Split: &m}
+		after = mark{Split: &splitMark{From: m.From, Item: m.Item, Out: true, At: m.At, Headline: m.Headline}}
 		return split(b, fresh, *after.Split)
 	})
 	if err != nil {
@@ -520,26 +530,51 @@ func (r *Review) Split(brief, id, item string) (string, error) {
 }
 
 // split puts the item of m in the story id of its own, made when it is
-// not there, and keeps it apart from the story it came from, or, when m
-// is not Out, puts the item back and takes the story id away.
+// not there, and keeps it apart from the story it came from. When m is
+// not Out it puts the item back in its place, with the headline the
+// story had, and takes the story id away when that item was all it
+// held: a story grouping joined into it since keeps its items there.
 func split(b *store.Brief, id string, m splitMark) error {
 	from, err := story(b, m.From)
 	if err != nil {
 		return err
 	}
+	at := slices.IndexFunc(b.Items, func(it store.Item) bool { return it.ID == m.Item })
+	if at < 0 {
+		return fmt.Errorf("the brief has no item %s", m.Item)
+	}
 	if !m.Out {
+		// The headline the split gave is given back, and one written
+		// since is kept.
+		if m.Headline != "" && len(from.Items) > 0 && from.Headline == headOf(b, from.Items[0]) {
+			from.Headline = m.Headline
+		}
 		if !slices.Contains(from.Items, m.Item) {
-			from.Items = append(from.Items, m.Item)
+			from.Items = slices.Insert(from.Items, min(max(m.At, 0), len(from.Items)), m.Item)
 		}
 		from.Apart = slices.DeleteFunc(from.Apart, func(a string) bool { return a == id })
-		b.Stories = slices.DeleteFunc(b.Stories, func(s store.Story) bool { return s.ID == id })
-		b.Order = slices.DeleteFunc(b.Order, func(o string) bool { return o == id })
+		if s, err := story(b, id); err == nil {
+			s.Items = slices.DeleteFunc(s.Items, func(i string) bool { return i == m.Item })
+			s.Apart = slices.DeleteFunc(s.Apart, func(a string) bool { return a == m.From })
+			if s.Main == m.Item {
+				s.Main = ""
+			}
+			if len(s.Items) == 0 {
+				b.Stories = slices.DeleteFunc(b.Stories, func(s store.Story) bool { return s.ID == id })
+				b.Order = slices.DeleteFunc(b.Order, func(o string) bool { return o == id })
+			}
+		}
 		stories.Order(b)
 		return nil
 	}
 	from.Items = slices.DeleteFunc(from.Items, func(i string) bool { return i == m.Item })
 	if from.Main == m.Item {
 		from.Main = ""
+	}
+	// A headline that was the split source's own title goes with it, and
+	// the story is headed by the title of its first item left.
+	if len(from.Items) > 0 && from.Headline == stories.Headline(b.Items[at]) {
+		from.Headline = headOf(b, from.Items[0])
 	}
 	if !slices.Contains(from.Apart, id) {
 		from.Apart = append(from.Apart, id)
@@ -552,14 +587,18 @@ func split(b *store.Brief, id string, m splitMark) error {
 			s.Apart = append(s.Apart, m.From)
 		}
 	} else {
-		at := slices.IndexFunc(b.Items, func(it store.Item) bool { return it.ID == m.Item })
-		if at < 0 {
-			return fmt.Errorf("the brief has no item %s", m.Item)
-		}
 		b.Stories = append(b.Stories, store.Story{ID: id, Items: []string{m.Item}, Headline: stories.Headline(b.Items[at]), Apart: []string{m.From}})
 	}
 	stories.Order(b)
 	return nil
+}
+
+// headOf is the headline the item id of b gives a story, "" for none.
+func headOf(b *store.Brief, id string) string {
+	if at := slices.IndexFunc(b.Items, func(it store.Item) bool { return it.ID == id }); at >= 0 {
+		return stories.Headline(b.Items[at])
+	}
+	return ""
 }
 
 // SetMain chooses the item the story's headline links to, one of its

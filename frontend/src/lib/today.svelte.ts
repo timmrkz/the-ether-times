@@ -93,7 +93,7 @@ class TodayState {
   }
 
   // take shows Today as the Go side says it is, and the open story with
-  // it, since the votes or an act may have changed what its pane says.
+  // it, since a judgement or an act may have changed what its pane says.
   take(t: Today) {
     // A Today told before the latest choice by the arrows or the calendar shows the
     // brief chosen before it, and is dropped.

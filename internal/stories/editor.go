@@ -4,6 +4,9 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
+	"slices"
+	"strings"
 
 	"ethertimes/internal/store"
 )
@@ -234,17 +237,32 @@ func (e *Editor) ended(ctx context.Context, r Result, err error) (Result, error)
 }
 
 // group puts every item in no story into one, by the ties between
-// items, and joins the stories a tie reaches, see Plan.
+// items, and joins the stories a tie reaches, see Plan. With no item in
+// no story there is nothing to group, since the same items group the
+// same, so a take-in that drafts holds nothing up. The plan is worked
+// out before the brief is held, so a key pressed on Today meanwhile
+// waits on none of it, and again under the hold only when the brief
+// changed in between.
 func (e *Editor) group(ctx context.Context, id string, r *Result) error {
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	seen, err := e.Store.Brief(id)
+	if err != nil {
+		return err
+	}
+	if !hasLoose(&seen) {
+		return nil
 	}
 	named, err := e.Store.Decisions().Named(id)
 	if err != nil {
 		return err
 	}
+	g := Plan(&seen, named, nil)
 	return e.Store.UpdateOpen(id, func(b *store.Brief) error {
-		g := Plan(b, named, nil)
+		if shape(b) != shape(&seen) {
+			g = Plan(b, named, nil)
+		}
 		Apply(b, g.Joinings)
 		for _, j := range g.Joins {
 			if Join(b, j.Into, j.Story, named) {
@@ -253,6 +271,31 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) error {
 		}
 		return nil
 	})
+}
+
+// hasLoose says whether b has an item in no story.
+func hasLoose(b *store.Brief) bool {
+	in := map[string]bool{}
+	for _, s := range b.Stories {
+		for _, id := range s.Items {
+			in[id] = true
+		}
+	}
+	return slices.ContainsFunc(b.Items, func(it store.Item) bool { return !in[it.ID] })
+}
+
+// shape is what Plan reads of b besides the items' words: which items
+// there are, which story holds them, and which stories are kept apart.
+func shape(b *store.Brief) string {
+	var w strings.Builder
+	for _, it := range b.Items {
+		w.WriteString(it.ID)
+		w.WriteByte(',')
+	}
+	for _, s := range b.Stories {
+		fmt.Fprintf(&w, "|%s:%s:%s:%t", s.ID, strings.Join(s.Items, ","), strings.Join(s.Apart, ","), b.Touched(s.ID))
+	}
+	return w.String()
 }
 
 // judge judges every story whose judgement is not of what it is now.

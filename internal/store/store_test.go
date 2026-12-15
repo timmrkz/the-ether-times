@@ -507,8 +507,7 @@ func TestTheOpenBriefIsTheOneNotSentYet(t *testing.T) {
 }
 
 // A story Tim queued is in the next brief whole, still queued, with its
-// items, note, drafts and Queued's order, and the votes of the brief it
-// came from left behind. The rest of the brief that went out stays
+// items, note, drafts and Queued's order. The rest of the brief that went out stays
 // there.
 func TestTheNextBriefStartsWithTheQueuedStories(t *testing.T) {
 	s, _, c := open(t)
