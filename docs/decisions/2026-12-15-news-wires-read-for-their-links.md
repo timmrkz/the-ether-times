@@ -132,7 +132,7 @@ one job.
   trail. The suggestion's why says "Linked from N wire items".
 - A feed's item keeps the links of its article that lead off its site,
   at most 20, `sources.LinksOut`. Until now a feed's item kept no link
-  at all: the user's report of 15 December 2026 had none in 1,000 items
+  at all: the user's report of 15 December 2026 had none in 719 items
   of feeds, though mempoolbrief, crypto-economy and coinaconda give
   whole articles. Links to the site's own pages, its tags and other
   posts, are left out, so they tie none of its posts together. Every
