@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -77,6 +78,7 @@ func (r Reader) Article(ctx context.Context, link string) (store.Linked, Date, e
 	switch {
 	case strings.HasPrefix(kind, "text/html"):
 		l, at = Parse(ans.Body), Published(ans.Body)
+		l.Links = absolute(link, l.Links)
 	case strings.HasPrefix(kind, "text/plain"):
 		l = store.Linked{Text: sources.Plain(string(ans.Body), MaxText)}
 	default:
@@ -86,6 +88,28 @@ func (r Reader) Article(ctx context.Context, link string) (store.Linked, Date, e
 		return store.Linked{}, Date{}, ErrNoText
 	}
 	return l, at, nil
+}
+
+// absolute is each of links as a whole https link, read from the page
+// at base, without the links that lead nowhere else: an anchor of the
+// page itself, a mail address or a script.
+func absolute(base string, links []string) []string {
+	b, err := url.Parse(base)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, l := range links {
+		u, err := b.Parse(l)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil {
+			continue
+		}
+		u.Scheme, u.Fragment = "https", ""
+		if s := u.String(); s != base && !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // httpsOnly is c, sending a request on only to https, as every link the
@@ -133,6 +157,8 @@ func Parse(doc []byte) store.Linked {
 		inTitle                      bool
 		skip, inArticle, inMain      int
 		article, main, body          strings.Builder
+		// The links in each part, in the order they stand.
+		articleLinks, mainLinks, bodyLinks []string
 	)
 	most := MaxText * 8
 	z := xhtml.NewTokenizer(strings.NewReader(string(doc)))
@@ -178,6 +204,22 @@ func Parse(doc []byte) store.Linked {
 			if a == atom.Title {
 				inTitle = start
 			}
+			if a == atom.A && start && hasAttr && skip == 0 {
+				if href := attr(z, "href"); href != "" {
+					add := func(to *[]string) {
+						if len(*to) < maxLinks {
+							*to = append(*to, href)
+						}
+					}
+					if inArticle > 0 {
+						add(&articleLinks)
+					}
+					if inMain > 0 {
+						add(&mainLinks)
+					}
+					add(&bodyLinks)
+				}
+			}
 			if tt != xhtml.SelfClosingTagToken {
 				count := func(n *int) {
 					if start {
@@ -200,16 +242,34 @@ func Parse(doc []byte) store.Linked {
 			}
 		}
 	}
-	text := sources.Plain(body.String(), MaxText)
-	for _, part := range []string{article.String(), main.String()} {
+	text, links := sources.Plain(body.String(), MaxText), bodyLinks
+	for i, part := range []string{article.String(), main.String()} {
 		if t := sources.Plain(part, MaxText); len([]rune(t)) >= enough {
-			text = t
+			text, links = t, [][]string{articleLinks, mainLinks}[i]
 			break
 		}
 	}
 	return store.Linked{
 		Title: sources.Plain(first(ogTitle, title), sources.MaxTitle),
 		Text:  joined(sources.Plain(first(ogDesc, desc), sources.MaxTitle), text),
+		Links: links,
+	}
+}
+
+// maxLinks is the most links of a page kept, from the part its text is
+// read from.
+const maxLinks = 200
+
+// attr is the value of the attribute key of the tag z is on.
+func attr(z *xhtml.Tokenizer, key string) string {
+	for {
+		k, v, more := z.TagAttr()
+		if string(k) == key {
+			return strings.TrimSpace(string(v))
+		}
+		if !more {
+			return ""
+		}
 	}
 }
 

@@ -59,6 +59,10 @@ type Run struct {
 	// Questions are the research questions of Settings, one each, in the
 	// order they are served.
 	Questions []string
+	// Note is the story's note as it stands now, asked before every
+	// turn, so a note Tim writes while research runs steers its next
+	// turn. nil reads the note the story had when the run started.
+	Note func() string
 	// Now is the clock, Told hears each turn's counts as it ends.
 	Now  func() time.Time
 	Told func(Turn)
@@ -99,6 +103,10 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	budget := pagesPerQuestion * max(1, st.open())
 	explore, zero := false, 0
 	for c.Turns < maxTurns {
+		if r.Note != nil && st.note(r.Note()) {
+			// A note's question brings its pages, as every question does.
+			budget += pagesPerQuestion
+		}
 		if st.open() == 0 {
 			c.Stopped = StopComplete
 			break
@@ -256,6 +264,18 @@ func oneLine(s string, n int) string {
 		return string(r[:n])
 	}
 	return s
+}
+
+// Questions are the research questions of Settings' text, one a line,
+// without the empty lines.
+func Questions(text string) []string {
+	var out []string
+	for _, line := range strings.Split(text, "\n") {
+		if line = oneLine(line, 300); line != "" && !slices.Contains(out, line) {
+			out = append(out, line)
+		}
+	}
+	return out
 }
 
 // File is the research file of res as drafting reads it: the core, the

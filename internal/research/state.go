@@ -43,10 +43,7 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 			res.Questions = append(res.Questions, store.Question{ID: st.nextQuestion(), Text: text, State: store.QuestionOpen})
 		}
 	}
-	if note := oneLine(s.Note, 500); note != "" && !slices.ContainsFunc(res.Questions, func(q store.Question) bool { return q.Note && q.Text == note }) {
-		// Tim's note goes first, and opens a question again by asking it.
-		res.Questions = slices.Insert(res.Questions, 0, store.Question{ID: st.nextQuestion(), Text: note, Note: true, State: store.QuestionOpen})
-	}
+	st.note(s.Note)
 	for _, it := range items {
 		link := clean(it.URL)
 		if link == "" {
@@ -61,6 +58,18 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 		}
 	}
 	return st
+}
+
+// note makes Tim's note the first question, unless it is one already,
+// and says whether it did: a note he wrote or changed opens a question
+// again by asking it.
+func (st *state) note(text string) bool {
+	note := oneLine(text, 500)
+	if note == "" || slices.ContainsFunc(st.res.Questions, func(q store.Question) bool { return q.Note && q.Text == note }) {
+		return false
+	}
+	st.res.Questions = slices.Insert(st.res.Questions, 0, store.Question{ID: st.nextQuestion(), Text: note, Note: true, State: store.QuestionOpen})
+	return true
 }
 
 // open is how many questions are open.

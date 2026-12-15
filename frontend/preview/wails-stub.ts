@@ -177,6 +177,13 @@ const editorSettings = [
     kind: "text",
     group: "editor",
   },
+  {
+    key: "research_questions",
+    value: "What is actually new about this?\nWhat exactly happened: who did it, with which numbers and on which date?\nCompared to what?",
+    description: "The questions research answers on a story, one a line, the first served first.",
+    kind: "text",
+    group: "editor",
+  },
 ];
 const settings = { llmModel: "", asrModel: "" };
 

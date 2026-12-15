@@ -297,3 +297,37 @@ func FuzzARunOnAnyAnswer(f *testing.F) {
 		}
 	})
 }
+
+// A note written while research runs is a question from its next turn
+// on, the first one.
+func TestANoteWrittenWhileResearchRunsSteersTheNextTurn(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	m := &model{narrow: keepAll, note: func(user string) string {
+		return `{"facts":[{"says":"Devnet 3 started on Monday","quote":"started devnet 3 on Monday","answers":[]}],"links":[],"note":"x"}`
+	}, plan: noPlan}
+	read := pages{"https://github.com/ethereum/pm/issues/1": {Text: "Client teams started devnet 3 on Monday."}}
+	for i := range 6 {
+		link := fmt.Sprintf("https://client%d.example/devnet", i)
+		read[link] = Page{Text: fmt.Sprintf("Client %d started devnet 3 on Monday.", i)}
+		items[0].Links = append(items[0].Links, link)
+	}
+	var asked []string
+	m.note = func(user string) string {
+		asked = append(asked, user)
+		return `{"facts":[{"says":"Devnet 3 started on Monday","quote":"started devnet 3 on Monday","answers":[]}],"links":[],"note":"x"}`
+	}
+	note := ""
+	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?"},
+		Note: func() string { return note }, Told: func(Turn) { note = "Which clients are ready?" }}
+	res, c, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Turns < 2 || !res.Questions[0].Note || res.Questions[0].Text != "Which clients are ready?" {
+		t.Fatalf("turns %d, first question %+v, want the note asked from the second turn", c.Turns, res.Questions[0])
+	}
+	if strings.Contains(asked[0], "Which clients are ready?") || !strings.Contains(asked[len(asked)-1], "Which clients are ready?") {
+		t.Error("the note reached the pages of the first turn, or not those of the last")
+	}
+}

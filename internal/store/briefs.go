@@ -78,6 +78,9 @@ type Linked struct {
 	// than the item's source saying it beside the link, so a later item
 	// with the same link takes it and the link is not read again.
 	Followed bool `json:"followed,omitempty"`
+	// Links is what the page links to, for research to follow, never
+	// written: a brief keeps what a page says, not where it leads.
+	Links []string `json:"-"`
 }
 
 // LinkedTo is what the item's link leads to, and whether it has it.
