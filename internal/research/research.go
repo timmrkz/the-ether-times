@@ -223,7 +223,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			if l.N < 1 || l.N > len(st.shown) {
 				continue
 			}
-			st.lead(store.Lead{Link: st.shown[l.N-1], Why: oneLine(l.Why, 200), From: p.lead.Link, Step: p.lead.Step + 1, For: st.known(l.For)})
+			st.lead(store.Lead{Link: st.shown[l.N-1], Why: oneLine(l.Why, 120), From: p.lead.Link, Step: p.lead.Step + 1, For: st.known(l.For)})
 		}
 		dead := len(facts) == 0
 		st.res.Trail = append(st.res.Trail, store.Read{Link: p.lead.Link, Print: print, Note: oneLine(note.Note, 300), Facts: len(facts), Dead: dead, Turn: st.res.Turns + n})

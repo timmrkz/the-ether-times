@@ -24,7 +24,10 @@ type state struct {
 }
 
 // maxFrontier is the most links kept to read: past it the furthest go.
-const maxFrontier = 300
+// A run reads 16 pages at most and the plan is shown 40, so 100 leave
+// room for Research again while the story's file in the brief stays
+// about 25 KB of leads.
+const maxFrontier = 100
 
 // newState readies res for a run on the story s: the research questions
 // of Settings and Tim's note open, the questions not found last time
