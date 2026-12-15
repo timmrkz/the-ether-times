@@ -529,10 +529,11 @@ func FuzzParseDrafts(f *testing.F) {
 	f.Add(draftsOf(4, "Fork date set", aBlurb))
 	f.Add(`{"drafts":[{"headline":"\u202eA","blurb":"` + strings.Repeat("x", 300) + `"}]}`)
 	f.Add(`{"drafts":null}`)
+	least, most := Band(40)
 	f.Fuzz(func(t *testing.T, answer string) {
 		ds, near, err := ParseDrafts(answer, 40)
 		for _, d := range near {
-			if n := wordsIn(d.Blurb); (n >= 36 && n <= 44) || hyped(d.Headline+" "+d.Blurb) || strings.ContainsAny(d.Headline+d.Blurb, "\n\r\t") {
+			if n := wordsIn(d.Blurb); (n >= least && n <= most) || hyped(d.Headline+" "+d.Blurb) || strings.ContainsAny(d.Headline+d.Blurb, "\n\r\t") {
 				t.Errorf("a draft left out for its length alone breaks another rule or keeps it: %+v", d)
 			}
 		}
@@ -540,7 +541,7 @@ func FuzzParseDrafts(f *testing.F) {
 			return
 		}
 		for _, d := range ds {
-			if d.Headline == "" || strings.ContainsAny(d.Headline+d.Blurb, "\n\r\t") || wordsIn(d.Blurb) < 36 || wordsIn(d.Blurb) > 44 || wordsIn(d.Headline) > draftHeadlineWords {
+			if d.Headline == "" || strings.ContainsAny(d.Headline+d.Blurb, "\n\r\t") || wordsIn(d.Blurb) < least || wordsIn(d.Blurb) > most || wordsIn(d.Headline) > draftHeadlineWords {
 				t.Errorf("a draft that breaks the rules: %+v", d)
 			}
 		}
