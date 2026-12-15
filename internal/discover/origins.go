@@ -45,8 +45,6 @@ type asking struct {
 	// opening is the question that writes what a story's search asks
 	// with, when the run has a model, see stories.OpeningAsk.
 	opening *stories.Ask
-	// compare asks the story both ways, see compareAsk.
-	compare bool
 }
 
 // search is a as Searches keeps it.
@@ -156,8 +154,8 @@ func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, ha
 		return got, err, res.Unasked == "" && ctx.Err() == nil
 	}
 	// point takes the pages of got a's search keeps, and what each points
-	// at, found by the search of the comparison named compared, if any.
-	point := func(a asking, got []sources.Origin, why, compared string) {
+	// at.
+	point := func(a asking, got []sources.Origin, why string) {
 		for _, page := range pages(got, a.many, func(o sources.Origin) string { return siteOf(o.Link) }) {
 			// Exa was paid for the page, so what it points at is asked
 			// at once, at the weight the pickiest kind needs.
@@ -167,17 +165,14 @@ func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, ha
 			case start.source != nil:
 				start.source.Weight = f.Kinds[start.source.Source.Kind].Suggest
 				start.source.Source.Search = a.story
-				start.source.Source.Compared = compared
 				start.source.noted = []string{originKey(a.story)}
 				out.Sources = append(out.Sources, *start.source)
 			case followed[start.site.Site]:
 			default:
-				if i := slices.IndexFunc(out.Sites, func(s Site) bool { return s.Site == start.site.Site }); i >= 0 {
-					out.Sites[i].compared = bothWays(out.Sites[i].compared, compared)
+				if slices.ContainsFunc(out.Sites, func(s Site) bool { return s.Site == start.site.Site }) {
 					continue
 				}
 				start.site.search = a.story
-				start.site.compared = compared
 				start.site.noted = []string{originKey(a.story)}
 				out.Sites = append(out.Sites, *start.site)
 			}
@@ -199,9 +194,6 @@ func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, ha
 		if ctx.Err() != nil {
 			break
 		}
-		// A story of the comparison is compared only while the model is
-		// there: with it gone, both searches would be the headline's.
-		compare := a.compare && *m != nil
 		got, err, goes := search(a, words)
 		if !goes {
 			break
@@ -238,24 +230,7 @@ func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, ha
 				why += ", by " + by
 			}
 		}
-		if !compare {
-			point(a, got, why, "")
-			continue
-		}
-		point(a, got, why, store.CompareModel)
-		// The same story asked as before the model, with its headline,
-		// the earliest page taken unread, see compareAsk.
-		got, err, goes = search(a, a.words)
-		if !goes {
-			break
-		}
-		if err != nil {
-			res.fail(ByExa, err)
-			continue
-		}
-		res.Searched++
-		res.compared++
-		point(a, got, a.why, store.CompareHeadline)
+		point(a, got, why)
 	}
 	if told != nil && res.Searched > 0 {
 		told(Progress{Step: StepExa, Done: len(ask), Total: len(ask)})

@@ -74,13 +74,10 @@ func TestAReportHoldsTheLogAndNothingOfTheVideo(t *testing.T) {
 	if err := st.UpdateSettings(func(s *Settings) { s.ASRModel = filepath.Join(home, "speech") }); err != nil {
 		t.Fatal(err)
 	}
-	// A site the comparison's model search found, which Tim added: the
-	// report says how the comparison went, which his report of 14
-	// December 2026 could not.
-	compared := time.Date(2026, 12, 14, 12, 17, 0, 0, time.UTC)
+	// A site Find sources suggested, which Tim added: the report says
+	// where it came from, which his report of 14 December 2026 could not.
 	if err := st.data.Update(func(d *istore.Data) error {
-		d.Sources = append(d.Sources, &istore.Source{ID: 900, Kind: "feed", Address: "https://blog.example.org/feed", State: istore.Probation, By: "Exa", Compared: istore.CompareModel})
-		d.Compared = compared
+		d.Sources = append(d.Sources, &istore.Source{ID: 900, Kind: "feed", Address: "https://blog.example.org/feed", State: istore.Probation, By: "Exa"})
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -162,9 +159,8 @@ func TestAReportHoldsTheLogAndNothingOfTheVideo(t *testing.T) {
 	if err := json.Unmarshal([]byte(files["sources.json"]), &found); err != nil {
 		t.Fatalf("the report's sources.json cannot be read: %v\n%s", err, files["sources.json"])
 	}
-	if !found.Compared.Equal(compared) || found.Comparison == nil || found.Comparison.Model != (istore.Compared{Found: 1, Added: 1}) ||
-		!slices.ContainsFunc(found.Sources, func(s *istore.Source) bool { return s.Address == "https://blog.example.org/feed" }) {
-		t.Errorf("sources.json does not hold the sources and how the comparison went:\n%s", files["sources.json"])
+	if !slices.ContainsFunc(found.Sources, func(s *istore.Source) bool { return s.Address == "https://blog.example.org/feed" && s.By == "Exa" }) {
+		t.Errorf("sources.json does not hold the sources:\n%s", files["sources.json"])
 	}
 	if !strings.Contains(files["about.json"], `"video": "start.mp4"`) || !strings.Contains(files["about.json"], `"run": "`+theLog.run+`"`) {
 		t.Errorf("about.json does not name the video and the run:\n%s", files["about.json"])

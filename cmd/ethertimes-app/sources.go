@@ -36,9 +36,6 @@ type SourcesPage struct {
 	// Probation is how many briefs a probation lasts, store.ProbationBriefs,
 	// which Sources says in its words, so the number has one home.
 	Probation int `json:"probation"`
-	// Compared is what the user added of each search of the comparison
-	// of Find sources, null before it ran, see store.Data.Comparison.
-	Compared *istore.Comparison `json:"compared"`
 }
 
 // SourceRow is one source as its row shows it.
@@ -174,7 +171,6 @@ func (s *EtherTimes) Sources() (SourcesPage, error) {
 			}
 			page.Sources = append(page.Sources, r)
 		}
-		page.Compared = d.Comparison()
 		t := d.Tally(now)
 		page.Read, page.Healthy, page.Failing, page.Empty, page.Look, page.Suggested = t.Read, t.Healthy, t.Failing, t.Empty, t.Look, t.Suggested+len(costly)
 	})
