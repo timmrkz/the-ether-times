@@ -171,8 +171,9 @@ func TestAReportHoldsTheLogAndNothingOfTheVideo(t *testing.T) {
 	}
 	// What the app's own process used, and where its goroutines stood,
 	// the report's own among them.
-	if !strings.Contains(files["about.json"], `"cpuMs": `) || !strings.Contains(files["about.json"], `"goroutines": `) {
-		t.Errorf("about.json does not say what the app's process used:\n%s", files["about.json"])
+	var about aboutMachine
+	if err := json.Unmarshal([]byte(files["about.json"]), &about); err != nil || about.Process.Goroutines < 1 || about.Process.CPUMs < 0 {
+		t.Errorf("about.json does not say what the app's process used, err %v:\n%s", err, files["about.json"])
 	}
 	if !strings.Contains(files["goroutines.txt"], "ReportProblem") {
 		t.Errorf("goroutines.txt does not show the goroutine making the report:\n%s", files["goroutines.txt"])
