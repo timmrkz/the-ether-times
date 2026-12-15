@@ -926,8 +926,11 @@
   }
 
   /* The story beside the list takes its share of the room beside the
-     rail, rounded down to a whole pixel, see CLAUDE.md. */
+     rail, rounded down to a whole pixel, see CLAUDE.md. What is in it
+     reads the pane's width, not the window's, to lay itself out: its
+     acts and its drafts, see Story and Drafts. */
   .pane {
+    container: pane / inline-size;
     position: relative;
     flex: none;
     width: round(down, calc((100dvw - var(--rail)) * var(--share)), 1px);

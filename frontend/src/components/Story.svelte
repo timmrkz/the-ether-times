@@ -199,28 +199,28 @@
     <button
       class:on={row.queued}
       aria-pressed={row.queued}
-      onclick={() => today.act(row.queued ? "reopen" : "queue", id)}>Queue</button
+      onclick={() => today.act(row.queued ? "reopen" : "queue", id)}><Icon name="queue" /><span class="word">Queue</span></button
     >
     {#if own}
       <!-- A story of Tim's own is removed, not rejected: it is no verdict
            on what the app found, as he asked on 13 December 2026. -->
-      <button onclick={() => today.act("remove", id)}>Remove</button>
+      <button onclick={() => today.act("remove", id)}><Icon name="trash" /><span class="word">Remove</span></button>
     {:else}
       <button
         class:on={row.rejected}
         aria-pressed={row.rejected}
-        onclick={() => today.act(row.rejected ? "reopen" : "reject", id)}>Reject</button
+        onclick={() => today.act(row.rejected ? "reopen" : "reject", id)}><Icon name="reject" /><span class="word">Reject</span></button
       >
     {/if}
     <button disabled={redrafting || empty} onclick={redraft}
-      >{redrafting ? "Drafting" : "Draft"}<Rule on={redrafting} /></button
+      ><Icon name="draft" /><span class="word">{redrafting ? "Drafting" : "Draft"}</span><Rule on={redrafting} /></button
     >
     <button
       class="done"
       class:on={row.accepted}
       class:data={row.data}
       aria-pressed={row.accepted}
-      onclick={() => today.act(row.accepted ? "reopen" : "accept", id)}><Icon name="check" size={14} />Done</button
+      onclick={() => today.act(row.accepted ? "reopen" : "accept", id)}><Icon name="check" size={14} /><span class="word">Done</span></button
     >
   {/if}
   <button class="quiet close" aria-label="Close" onclick={() => today.close()}>
@@ -354,12 +354,48 @@
     padding: 0 var(--close-in) 0 var(--edge);
   }
 
+  /* The acts say what they do in their words, and Done has its check
+     beside them. In a pane too narrow for the words, each act is its
+     icon alone, a square as high as every control, and its words stay
+     for the screen reader, as Tim asked on 15 December 2026: a clock
+     for Queue, for later, as Mail's Remind Me has it, eject for Reject,
+     the bin for Remove, a pencil for Draft and the check for Done. The
+     width is that of the words of every act with Research's beside
+     them, the cross and the room round them, see the walk of Today. */
+  .head > button:not(.close) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .head > button:not(.done, .close) > :global(svg) {
+    display: none;
+  }
+
+  @container pane (width < 440px) {
+    .head > button:not(.close) {
+      width: var(--control-h);
+      padding: 0;
+    }
+
+    .head > button:not(.done, .close) > :global(svg) {
+      display: block;
+    }
+
+    .word {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+
   .done {
     --tint: var(--ok);
     --tint-wash: var(--ok-wash);
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
   }
 
   /* A story told from a dashboard's numbers wears the blue of its mark. */
