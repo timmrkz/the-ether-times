@@ -26,17 +26,24 @@ import (
 // items are grouped by what they share and Today says why nothing is
 // judged.
 func (s *EtherTimes) editor() *stories.Editor {
-	e := &stories.Editor{Store: s.store.data, Pages: s.pages, Drafting: s.redrafts.has}
+	e := &stories.Editor{Store: s.store.data, Pages: s.pages, Drafting: s.redrafts.has, Points: &s.points}
 	if s.askModel != nil {
-		e.Model = s.askModel
+		e.Model, e.Embed = s.askModel, s.embed
 		return e
 	}
 	opts := s.store.Settings().options()
+	eng := engine.NewEngine(engineLog("stories", ""), s.store.machine)
+	s.store.setUp(eng, &opts)
+	// The embedding model groups by meaning when it is on this Mac, with
+	// or without the language model.
+	if engine.EmbeddingModel().Installed(engine.EmbeddingDir()) && s.store.machine.HasLlamaServer() {
+		e.Embed = func(ctx context.Context, texts []string) ([][]float32, error) {
+			return eng.Embed(ctx, opts.LLMServer, texts)
+		}
+	}
 	if !s.hasModel(opts) {
 		return e
 	}
-	eng := engine.NewEngine(engineLog("stories", ""), s.store.machine)
-	s.store.setUp(eng, &opts)
 	e.Model = func(ctx context.Context, a stories.Ask) (string, error) {
 		answer, err := eng.Ask(ctx, opts, engine.Question{
 			Messages:  []engine.Message{{Role: "system", Content: a.System}, {Role: "user", Content: a.User}},
@@ -230,8 +237,7 @@ func (s *EtherTimes) Queue(id string) (review.Today, error) {
 	return s.acted(s.review.Queue(s.shown(), id))
 }
 
-// Reopen takes back a Done, a Reject or a Queue, so the votes place the
-// story.
+// Reopen takes back a Done, a Reject or a Queue, see review.Reopen.
 func (s *EtherTimes) Reopen(id string) (review.Today, error) {
 	return s.acted(s.review.Reopen(s.shown(), id))
 }
@@ -239,6 +245,18 @@ func (s *EtherTimes) Reopen(id string) (review.Today, error) {
 // SetMain chooses the item a story's headline links to.
 func (s *EtherTimes) SetMain(id, item string) (review.Today, error) {
 	return s.acted(s.review.SetMain(s.shown(), id, item))
+}
+
+// Split takes a source out of a story into a story of its own, see
+// review.Split, and runs the work after a collection again, so the judge
+// reads the new story and the one it left.
+func (s *EtherTimes) Split(id, item string) (review.Today, error) {
+	_, err := s.review.Split(s.shown(), id, item)
+	t, err := s.acted(err)
+	if err == nil {
+		s.collecting.redo()
+	}
+	return t, err
 }
 
 // Move moves a story of the brief up, -1, or down, 1, in its order.
@@ -323,28 +341,4 @@ func (s *EtherTimes) OpenItem(id string, n int) error {
 		return err
 	}
 	return s.openWeb(u)
-}
-
-// SimulationsSay is what Settings says under Simulations: how long the
-// last simulations took, beside their number, and how often the default
-// agreed with what Tim published, over the last briefs and per lens.
-type SimulationsSay struct {
-	Timing    stories.Timing    `json:"timing"`
-	Agreement stories.Agreement `json:"agreement"`
-}
-
-// Simulations is what Settings says under Simulations.
-func (s *EtherTimes) Simulations() (SimulationsSay, error) {
-	timing, err := stories.SimulationTiming(s.store.data)
-	if err != nil {
-		return SimulationsSay{}, err
-	}
-	agreement, err := stories.AgreementOf(s.store.data)
-	if err != nil {
-		return SimulationsSay{}, err
-	}
-	if agreement.Lenses == nil {
-		agreement.Lenses = []stories.LensAgreement{}
-	}
-	return SimulationsSay{Timing: timing, Agreement: agreement}, nil
 }

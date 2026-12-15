@@ -117,10 +117,7 @@ func publishingWith(t *testing.T) (*EtherTimes, *fakeKit) {
 	kit := &fakeKit{}
 	s.service = kit
 	s.getLink = func(context.Context, string) error { return nil }
-	s.Collect()
-	if end := ended(t, s, idle); end.Last == nil || end.Last.Error != "" {
-		t.Fatalf("ended %+v", end.Last)
-	}
+	collected(t, s, idle)
 	return s, kit
 }
 

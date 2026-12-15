@@ -46,14 +46,13 @@ func TestARedraftReadsThePagesItsNoteLinksTo(t *testing.T) {
 	var asked string
 	m := &model{
 		judge: func(string) string { return judgement("protocol", 4) },
-		picks: func(string, []string) []string { return []string{"Picked"} },
 		drafts: func(a Ask) string {
 			asked = a.User
 			return draftsOf(4, "Fork day", aBlurb)
 		},
 	}
 	e := &Editor{Store: st, Model: m.ask}
-	if _, err := e.Run(context.Background(), nil); err != nil {
+	if _, err := runTaking(context.Background(), e); err != nil {
 		t.Fatal(err)
 	}
 	e.Pages = func(_ context.Context, link string) (store.Linked, error) {

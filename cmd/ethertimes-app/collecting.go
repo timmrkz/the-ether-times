@@ -17,7 +17,7 @@ import (
 // runs, how far it came, and how the last one ended, see the spec's
 // Collect. The app collects as it starts, unless it collected within the
 // hour, and again each time Collect is pressed, and never on a timer.
-// After each collection the stories are grouped, judged and simulated,
+// After each collection the stories are grouped and judged,
 // see internal/stories, and Collect shows that work too, as the rest of
 // what it started.
 type Collecting struct {
@@ -27,7 +27,7 @@ type Collecting struct {
 	Done     int  `json:"done"`
 	Total    int  `json:"total"`
 	Found    int  `json:"found"`
-	// Stage is the work after the collection, group, judge, simulate or
+	// Stage is the work after the collection, group, judge or
 	// draft, empty while it collects, with StageDone of StageTotal
 	// done in it. Collecting's stage in api.ts names each of them.
 	Stage      string `json:"stage"`
@@ -152,7 +152,7 @@ func (c *collecting) start() Collecting {
 
 // modelHere carries on the work on the stories once a language model is
 // loaded, when the last run ended for want of one. A model downloaded or
-// chosen in Settings then judges and simulates what was collected, with
+// chosen in Settings then judges what was collected, with
 // no second Collect and no source read again.
 func (c *collecting) modelHere() {
 	c.mu.Lock()
@@ -299,8 +299,8 @@ func (c *collecting) collect(ctx context.Context) CollectionEnd {
 	return end
 }
 
-// edit is the work after a collection: the stories grouped, judged and
-// simulated, see stories.Editor, said in end.
+// edit is the work after a collection: the stories grouped and judged,
+// see stories.Editor, said in end.
 func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.Laps) {
 	if c.editor == nil {
 		return
@@ -331,9 +331,17 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 		end.Error = "The stories could not be judged. " + err.Error()
 	}
 	theLog.line(zerolog.InfoLevel, "stories").Int("stories", res.Stories).Int("judged", res.Judged).
-		Int("simulated", res.Simulated).Int("drafted", res.Drafted).Int("drafts", res.Drafts).Int("draft_asks", res.DraftAsks).Int("off_words", res.OffWords).Int("copies", res.Copies).Int("echoes", res.Echoes).Int("fact_checks", res.FactChecks).Int("fact_check_fails", res.FactCheckFails).Int("unbacked", res.Unbacked).Int("elsewhere", res.Elsewhere).Int("joined", len(res.Joins)).Int("join_paired", res.Paired).Int("join_apart", res.Apart).Int("join_held", res.Held).Int("unfit", res.Unfit).Bool("no_model", res.NoModel).Bool("stopped", res.Stopped).
+		Int("drafted", res.Drafted).Int("drafts", res.Drafts).Int("draft_asks", res.DraftAsks).Int("off_words", res.OffWords).Int("copies", res.Copies).Int("echoes", res.Echoes).Int("fact_checks", res.FactChecks).Int("fact_check_fails", res.FactCheckFails).Int("unbacked", res.Unbacked).Int("elsewhere", res.Elsewhere).Int("joined", len(res.Joins)).Int("unfit", res.Unfit).Bool("no_model", res.NoModel).Bool("stopped", res.Stopped).
 		Int64("ms", time.Since(started).Milliseconds()).Msg("the work on the stories ended")
 	logJoins(res)
+	// How close the embedding model put the day's items, by pairs at each
+	// step, so the tie of meaning can be set from the Mac's own runs.
+	if res.Near != nil {
+		theLog.line(zerolog.InfoLevel, "stories").Ints("near", res.Near).Strs("pairs", res.Pairs).Msg("pairs of items at cosine 0.70, 0.75, 0.80, 0.85 and 0.90 or more")
+	}
+	if res.NoMeaning != "" {
+		theLog.line(zerolog.WarnLevel, "stories").Str("error", res.NoMeaning).Msg("the items were grouped without the embedding model")
+	}
 }
 
 // logJoins puts in the log each story a run joined to another that
@@ -391,7 +399,7 @@ func logWalk(o collect.Outcome) {
 
 // atStart is the collection as the app starts: how the last one ended,
 // kept from before the restart, and nothing more. The app collects,
-// groups, judges, simulates and drafts only when Collect is pressed, or
+// groups, judges and drafts only when Collect is pressed, or
 // for a story an act took in, never by itself as it starts: Tim wants
 // to know what runs and what it costs, and to send the log of a
 // collection he started, 11 December 2026. A collection stopped

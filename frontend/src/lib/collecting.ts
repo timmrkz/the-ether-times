@@ -43,12 +43,11 @@ const stages: Record<Collecting["stage"], { says: (c: Collecting) => string }> =
   "": { says: (c) => (c.total === 0 ? "Collecting" : `${c.done} of ${c.total} sources, ${items(c.found).toLowerCase()}`) },
   group: { says: () => "Grouping the stories" },
   judge: { says: (c) => `Judging${of(c, "story", "stories")}` },
-  simulate: { says: (c) => `Simulation${c.stage_total > 0 ? ` ${c.stage_done} of ${c.stage_total}` : ""}` },
   draft: { says: (c) => `Drafting${of(c, "story", "stories")}` },
 };
 
 // The steps of a collection, in the order they run.
-const runSteps = ["", "group", "judge", "simulate", "draft"] as const;
+const runSteps = ["", "group", "judge", "draft"] as const;
 
 // at as the clock on the wall says it, 13:02.
 export const clock = (at: Date) => `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;

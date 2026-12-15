@@ -62,7 +62,7 @@
 <text class="n" x="76" y="396">the stories, the brief and the review</text>
 <text class="p" x="76" y="414">internal/stories/, internal/brief/, internal/review/</text>
 <rect class="chip" x="76" y="424" width="200" height="22" rx="6"/>
-<text class="c" x="84" y="439">stories, the judge, the votes</text>
+<text class="c" x="84" y="439">stories, the ties, the judge</text>
 <rect class="chip" x="282" y="424" width="54" height="22" rx="6"/>
 <text class="c" x="290" y="439">drafts</text>
 <rect class="chip" x="342" y="424" width="170" height="22" rx="6"/>

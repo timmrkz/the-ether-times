@@ -25,11 +25,11 @@ describe("Collect", () => {
     let c: Collecting | null = idle(null);
     expect(collectView(c).button).toBe("Collect");
     c = pressed(c, collectView(c).press);
-    expect(collectView(c)).toMatchObject({ button: "Collecting", busy: true, fraction: 0, status: "Collecting, step 1 of 5" });
+    expect(collectView(c)).toMatchObject({ button: "Collecting", busy: true, fraction: 0, status: "Collecting, step 1 of 4" });
     c = { ...c!, done: 3, total: 12, found: 1 };
-    expect(collectView(c)).toMatchObject({ button: "Collecting", fraction: 0.05, status: "3 of 12 sources, 1 new item, step 1 of 5" });
+    expect(collectView(c)).toMatchObject({ button: "Collecting", fraction: 0.0625, status: "3 of 12 sources, 1 new item, step 1 of 4" });
     c = pressed(c, collectView(c).press);
-    expect(collectView(c)).toMatchObject({ button: "Stopping", press: "", busy: true, fraction: 0.05 });
+    expect(collectView(c)).toMatchObject({ button: "Stopping", press: "", busy: true, fraction: 0.0625 });
     expect(pressed(c, collectView(c).press)).toBe(c);
     c = idle(end({ stopped: true, found: 7 }));
     expect(collectView(c)).toMatchObject({ button: "Continue", press: "collect", busy: false, status: "Stopped, 7 new items" });
@@ -41,7 +41,7 @@ describe("Collect", () => {
     let c: Collecting | null = idle(end({ stopped: true, stopped_in: "judge", found: 7 }));
     expect(collectView(c)).toMatchObject({ button: "Continue", press: "collect" });
     c = pressed(c, collectView(c).press);
-    expect(collectView(c)).toMatchObject({ button: "Collecting", busy: true, status: "Grouping the stories, step 1 of 4" });
+    expect(collectView(c)).toMatchObject({ button: "Collecting", busy: true, status: "Grouping the stories, step 1 of 3" });
   });
 
   // How the last collection ended stays beside Collect, with the sources
@@ -71,31 +71,31 @@ describe("Collect", () => {
     expect(ended(running, idle(end({})))).toBe("");
   });
 
-  // After the sources come the stories: grouped, judged, simulated and
-  // drafted, each said on Collect with how far it came and which step of
-  // the run it is, the rule filling once over the whole run, each of its
-  // five steps a fifth until a run was timed, see stories.Editor.
+  // After the sources come the stories: grouped, judged and drafted,
+  // each said on Collect with how far it came and which step of the run
+  // it is, the rule filling once over the whole run, each of its four
+  // steps a quarter until a run was timed, see stories.Editor.
   test("says the work on the stories while it runs", () => {
     const run = (stage: Collecting["stage"], done: number, total: number): Collecting => ({ ...idle(null), running: true, done: 12, total: 12, stage, stage_done: done, stage_total: total });
-    expect(collectView(run("group", 0, 0))).toMatchObject({ button: "Collecting", status: "Grouping the stories, step 2 of 5", fraction: 0.2 });
-    expect(collectView(run("judge", 3, 12))).toMatchObject({ status: "Judging 3 of 12 stories, step 3 of 5", fraction: 0.45 });
-    expect(collectView(run("simulate", 2, 8))).toMatchObject({ status: "Simulation 2 of 8, step 4 of 5", fraction: 0.65 });
-    expect(collectView({ ...run("simulate", 2, 8), stopping: true })).toMatchObject({ button: "Stopping", status: "Stopping", fraction: 0.65 });
+    expect(collectView(run("group", 0, 0))).toMatchObject({ button: "Collecting", status: "Grouping the stories, step 2 of 4", fraction: 0.25 });
+    expect(collectView(run("judge", 3, 12))).toMatchObject({ status: "Judging 3 of 12 stories, step 3 of 4", fraction: 0.5625 });
+    expect(collectView({ ...run("judge", 3, 12), stopping: true })).toMatchObject({ button: "Stopping", status: "Stopping", fraction: 0.5625 });
     // Drafting ran for minutes with no words beside the button, only the rule.
-    expect(collectView(run("draft", 0, 6))).toMatchObject({ button: "Collecting", status: "Drafting 0 of 6 stories, step 5 of 5", fraction: 0.8 });
+    expect(collectView(run("draft", 0, 6))).toMatchObject({ button: "Collecting", status: "Drafting 0 of 6 stories, step 4 of 4", fraction: 0.75 });
     expect(collectView(run("draft", 6, 6))).toMatchObject({ fraction: 1 });
-    // The work after an act on Today reads no source: four steps.
+    // The work after an act on Today reads no source: three steps.
     const after = (stage: Collecting["stage"], done: number, total: number): Collecting => ({ ...run(stage, done, total), done: 0, total: 0 });
-    expect(collectView(after("draft", 0, 1))).toMatchObject({ status: "Drafting 0 of 1 story, step 4 of 4", fraction: 0.75 });
-    expect(collectView(after("judge", 1, 1)).status).toBe("Judging 1 of 1 story, step 2 of 4");
+    expect(collectView(after("draft", 0, 1)).status).toBe("Drafting 0 of 1 story, step 3 of 3");
+    expect(collectView(after("draft", 0, 1)).fraction).toBeCloseTo(2 / 3);
+    expect(collectView(after("judge", 1, 1)).status).toBe("Judging 1 of 1 story, step 2 of 3");
     // With the last run's times, each step takes its share of the time:
-    // reading 10 s, grouping 10 s, judging 60 s, simulating 100 s and
-    // drafting 20 s, so judging starts a tenth of the way along.
-    const took = { read: 10_000, group: 10_000, judge: 60_000, simulate: 100_000, draft: 20_000 };
+    // reading 10 s, grouping 10 s, judging 60 s and drafting 20 s, so
+    // judging starts a fifth of the way along.
+    const took = { read: 10_000, group: 10_000, judge: 60_000, draft: 20_000 };
     const timed = (stage: Collecting["stage"], done: number, total: number): Collecting => ({ ...run(stage, done, total), last: end({ took }) });
-    expect(collectView(timed("judge", 0, 12)).fraction).toBeCloseTo(0.1);
-    expect(collectView(timed("draft", 0, 6)).fraction).toBeCloseTo(0.9);
-    expect(collectView({ ...timed("", 0, 0), done: 6, total: 12 }).fraction).toBeCloseTo(0.025);
+    expect(collectView(timed("judge", 0, 12)).fraction).toBeCloseTo(0.2);
+    expect(collectView(timed("draft", 0, 6)).fraction).toBeCloseTo(0.8);
+    expect(collectView({ ...timed("", 0, 0), done: 6, total: 12 }).fraction).toBeCloseTo(0.05);
   });
 
   // No language model means the stories are only grouped, which Collect

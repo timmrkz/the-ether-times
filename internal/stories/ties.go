@@ -1,0 +1,313 @@
+package stories
+
+import (
+	"cmp"
+	"fmt"
+	"math"
+	"slices"
+
+	"ethertimes/internal/store"
+)
+
+// wordTie is the cosine of two items' words, weighed by how rare each
+// word is among the day's items, from which they are tied. Two items
+// that tell one piece of news in their own words share its rare words:
+// the project, the number, the name of the thing.
+const wordTie = 0.35
+
+// A key that more than hubShare of the items share, and at least
+// hubLeast, ties nothing: etherscan.io or one big repository would tie
+// the whole day into one story.
+const (
+	hubShare = 0.05
+	hubLeast = 4
+)
+
+// Grouping is what Plan works out: where each item in no story goes, and
+// which stories join another.
+type Grouping struct {
+	Joinings []Joining
+	Joins    []Joined
+}
+
+// Plan works out how the items of b make stories, by the ties between
+// them, see the package's Stories. named is every story a line of the
+// log names, see store.Log.Named, which with the brief says which
+// stories Tim touched, see Join. near says whether two items, by their
+// index in b.Items, mean the same, nil when nothing measures meaning.
+// It changes nothing: Apply and Join do, under the brief's hold.
+func Plan(b *store.Brief, named map[string]bool, near func(i, j int) bool) Grouping {
+	n := len(b.Items)
+	tied := ties(b.Items, near)
+	// A unit is a story, or an item in no story, and moves whole. The
+	// first units are the brief's stories, in its order.
+	units := make([][]int, 0, len(b.Stories)+n)
+	unitOf := make([]int, n)
+	for i := range unitOf {
+		unitOf[i] = -1
+	}
+	at := map[string]int{}
+	for i, it := range b.Items {
+		at[it.ID] = i
+	}
+	for _, s := range b.Stories {
+		var members []int
+		for _, id := range s.Items {
+			if i, ok := at[id]; ok && unitOf[i] < 0 {
+				unitOf[i] = len(units)
+				members = append(members, i)
+			}
+		}
+		units = append(units, members)
+	}
+	stories := len(units)
+	for i := range b.Items {
+		if unitOf[i] < 0 {
+			unitOf[i] = len(units)
+			units = append(units, []int{i})
+		}
+	}
+	// A unit's place is its first item, by time: clusters start from the
+	// earliest, so the same items give the same stories in whatever
+	// order the brief holds its stories, and a story kept apart from
+	// another stays with the earlier of the two.
+	earlier := func(x, y int) int {
+		return cmp.Or(b.Items[x].At.Compare(b.Items[y].At), cmp.Compare(b.Items[x].ID, b.Items[y].ID))
+	}
+	first := make([]int, len(units))
+	for u, members := range units {
+		first[u] = -1
+		for _, i := range members {
+			if first[u] < 0 || earlier(i, first[u]) < 0 {
+				first[u] = i
+			}
+		}
+	}
+	byFirst := make([]int, 0, len(units))
+	for u := range units {
+		if first[u] >= 0 {
+			byFirst = append(byFirst, u)
+		}
+	}
+	slices.SortStableFunc(byFirst, func(x, y int) int { return earlier(first[x], first[y]) })
+
+	// Each unit not yet in a cluster starts one, the unit with the
+	// earliest first item first, and the cluster takes every unit a
+	// chain of ties reaches from it, through any of their items, but a
+	// story kept apart from one the cluster has, see store.Story.Apart.
+	// A chain has no length of its own: the first run on the Mac, 15
+	// December 2026, showed that a limit of 2 ties from a story's first
+	// item kept the same news apart, its other items reaching nothing,
+	// while whole chains made no story of more than 19 items. So a
+	// story is every item its ties reach, and grouping the same items
+	// again finds nothing more to join.
+	apart := map[[2]int]bool{}
+	index := map[string]int{}
+	for u, s := range b.Stories {
+		index[s.ID] = u
+	}
+	for u, s := range b.Stories {
+		for _, id := range s.Apart {
+			if v, ok := index[id]; ok {
+				apart[[2]int{u, v}], apart[[2]int{v, u}] = true, true
+			}
+		}
+	}
+	cluster := make([]int, len(units))
+	for u := range cluster {
+		cluster[u] = -1
+	}
+	var clusters [][]int
+	for _, u := range byFirst {
+		if cluster[u] >= 0 {
+			continue
+		}
+		c := len(clusters)
+		members := []int{}
+		held := []int{}
+		var queue []int
+		take := func(v int) {
+			cluster[v] = c
+			members = append(members, v)
+			if v < stories {
+				held = append(held, v)
+			}
+			queue = append(queue, units[v]...)
+		}
+		take(u)
+		for len(queue) > 0 {
+			i := queue[0]
+			queue = queue[1:]
+			for _, j := range tied[i] {
+				v := unitOf[j]
+				if cluster[v] >= 0 || v < stories && slices.ContainsFunc(held, func(h int) bool { return apart[[2]int{h, v}] }) {
+					continue
+				}
+				take(v)
+			}
+		}
+		clusters = append(clusters, members)
+	}
+
+	var out Grouping
+	taken := map[string]bool{}
+	for _, s := range b.Stories {
+		taken[s.ID] = true
+	}
+	for _, members := range clusters {
+		var ids []string
+		var loose []int
+		for _, u := range members {
+			if u < stories {
+				ids = append(ids, b.Stories[u].ID)
+			} else {
+				loose = append(loose, units[u][0])
+			}
+		}
+		slices.SortStableFunc(loose, func(x, y int) int {
+			return cmp.Or(b.Items[x].At.Compare(b.Items[y].At), cmp.Compare(b.Items[x].ID, b.Items[y].ID))
+		})
+		into, isNew := "", false
+		if k := keeper(b, ids, named); k >= 0 {
+			into = b.Stories[k].ID
+			for _, id := range ids {
+				if id != into {
+					out.Joins = append(out.Joins, Joined{Story: id, Into: into})
+				}
+			}
+		} else {
+			into, isNew = freeID(taken, b.Items[loose[0]]), true
+		}
+		for k, i := range loose {
+			out.Joinings = append(out.Joinings, Joining{Item: b.Items[i].ID, Story: into, New: isNew && k == 0})
+		}
+	}
+	return out
+}
+
+// FreeID is the ID of a new story of b that starts with the item it:
+// StoryID, with a number after it when b has a story of that ID.
+func FreeID(b *store.Brief, it store.Item) string {
+	taken := map[string]bool{}
+	for _, s := range b.Stories {
+		taken[s.ID] = true
+	}
+	return freeID(taken, it)
+}
+
+// freeID is FreeID among the IDs taken, which it adds to.
+func freeID(taken map[string]bool, it store.Item) string {
+	id := StoryID(it)
+	for k := 2; taken[id]; k++ {
+		id = fmt.Sprintf("%s-%d", StoryID(it), k)
+	}
+	taken[id] = true
+	return id
+}
+
+// ties is, for each item, the items it is tied to: by a key both have,
+// by their words, or by their meaning when near says so.
+func ties(items []store.Item, near func(i, j int) bool) [][]int {
+	n := len(items)
+	pairs := make([]map[int]bool, n)
+	tie := func(i, j int) {
+		if i == j {
+			return
+		}
+		if pairs[i] == nil {
+			pairs[i] = map[int]bool{}
+		}
+		if pairs[j] == nil {
+			pairs[j] = map[int]bool{}
+		}
+		pairs[i][j], pairs[j][i] = true, true
+	}
+	hub := max(hubLeast, int(math.Ceil(hubShare*float64(n))))
+	byKey := map[string][]int{}
+	for i, it := range items {
+		for _, k := range keys(it) {
+			byKey[k] = append(byKey[k], i)
+		}
+	}
+	for _, at := range byKey {
+		if len(at) > hub {
+			continue
+		}
+		for x := range at {
+			for y := x + 1; y < len(at); y++ {
+				tie(at[x], at[y])
+			}
+		}
+	}
+	vecs := weighed(items)
+	for i := range n {
+		for j := i + 1; j < n; j++ {
+			if cosine(vecs[i], vecs[j]) >= wordTie || (near != nil && near(i, j)) {
+				tie(i, j)
+			}
+		}
+	}
+	out := make([][]int, n)
+	for i, p := range pairs {
+		for j := range p {
+			out[i] = append(out[i], j)
+		}
+		slices.Sort(out[i])
+	}
+	return out
+}
+
+// weighed is each item's words, each weighed by how rare it is among the
+// items, and the whole of unit length, nil for an item too short to
+// tell or a finding, see itemWords.
+func weighed(items []store.Item) []map[string]float64 {
+	words := make([]map[string]bool, len(items))
+	df := map[string]int{}
+	for i, it := range items {
+		w := itemWords(it)
+		if len(w) < minWords {
+			continue
+		}
+		words[i] = w
+		for k := range w {
+			df[k]++
+		}
+	}
+	out := make([]map[string]float64, len(items))
+	for i, w := range words {
+		if w == nil {
+			continue
+		}
+		v := make(map[string]float64, len(w))
+		sum := 0.0
+		for k := range w {
+			// Smoothed, so a word every item has still counts a little,
+			// and two items alone can be compared.
+			idf := 1 + math.Log(float64(len(items)+1)/float64(df[k]+1))
+			v[k] = idf
+			sum += idf * idf
+		}
+		if sum == 0 {
+			continue
+		}
+		norm := math.Sqrt(sum)
+		for k := range v {
+			v[k] /= norm
+		}
+		out[i] = v
+	}
+	return out
+}
+
+// cosine is the cosine of two vectors of unit length, 0 when either is
+// nil.
+func cosine(a, b map[string]float64) float64 {
+	if len(a) > len(b) {
+		a, b = b, a
+	}
+	dot := 0.0
+	for k, x := range a {
+		dot += x * b[k]
+	}
+	return dot
+}

@@ -163,8 +163,8 @@ func (s *EtherTimes) SaveSettings(changed map[string]json.RawMessage) error {
 	return err
 }
 
-// EditorSettings are the settings of the brief, the editor, the
-// simulations and the budgets, each with its value and its default, see
+// EditorSettings are the settings of the brief, the editor
+// and the budgets, each with its value and its default, see
 // internal/store/settings.go.
 func (s *EtherTimes) EditorSettings() []istore.Setting {
 	var all []istore.Setting

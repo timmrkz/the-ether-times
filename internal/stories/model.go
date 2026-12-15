@@ -109,30 +109,3 @@ func fingerprint(parts ...string) string {
 	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
 	return hex.EncodeToString(sum[:8])
 }
-
-// sameSchema is the answer to whether two texts are the same news.
-const sameSchema = `{"type":"object","additionalProperties":false,"required":["same"],"properties":{"same":{"type":"boolean"}}}`
-
-// sameSystem says what the same-news question asks.
-const sameSystem = `You read two short texts from Ethereum news sources and say whether they report the same news: the same event, release, proposal, incident or decision. Two texts on the same topic that report different news are not the same. Answer with JSON.`
-
-// Same asks m whether the texts a and b are the same news.
-func Same(m Model) func(ctx context.Context, a, b string) (bool, error) {
-	return func(ctx context.Context, a, b string) (bool, error) {
-		user := "First text:\n" + cut(a, 800) + "\n\nSecond text:\n" + cut(b, 800)
-		return askFor(ctx, m, Ask{System: sameSystem, User: user, Schema: sameSchema, MaxTokens: 20}, parseSame, tries)
-	}
-}
-
-func parseSame(answer string) (bool, error) {
-	var v struct {
-		Same *bool `json:"same"`
-	}
-	if err := decode(answer, &v); err != nil {
-		return false, err
-	}
-	if v.Same == nil {
-		return false, errors.New("it left out whether they are the same")
-	}
-	return *v.Same, nil
-}

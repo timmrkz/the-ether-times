@@ -97,7 +97,7 @@ export interface Settings {
   asrModel: string;
 }
 
-// One setting of the brief, the editor, the simulations or the budgets,
+// One setting of the brief, the editor or the budgets,
 // with its value and its default, see internal/store/settings.go.
 export interface EditorSetting {
   key: string;
@@ -105,7 +105,7 @@ export interface EditorSetting {
   description: string;
   // number or text, so the field fits.
   kind: "number" | "text";
-  group: "budgets" | "brief" | "editor" | "simulations";
+  group: "budgets" | "brief" | "editor";
   min?: number;
   updated_at?: string;
 }
@@ -229,8 +229,24 @@ export interface ModelRow {
   warn?: boolean;
 }
 
-// The two kinds of model, one download of each at a time.
-export type ModelKind = "speech" | "language";
+// The kinds of model, one download of each at a time.
+export type ModelKind = "speech" | "language" | "embedding";
+
+// The embedding model, which groups items by meaning, see
+// EmbeddingModelView in models.go. There is one, in use once it is here.
+export interface EmbeddingModel {
+  name: string;
+  title: string;
+  maker: string;
+  about: string;
+  // Bytes to fetch. Needs is left at 0: it is small and not judged.
+  download: number;
+  needs: number;
+  url: string;
+  installed: boolean;
+  inUse: boolean;
+  standing: Standing;
+}
 
 // A model on its way, see Download in models.go. A download that ended
 // well is no download any more: its model is installed.
@@ -250,6 +266,7 @@ export interface Download {
 export interface ModelsState {
   speech: SpeechModel[];
   language: LanguageModel[];
+  embedding: EmbeddingModel[];
   memory: number;
   hasServer: boolean;
   downloads: Download[];
@@ -304,6 +321,8 @@ export const api = {
   removeSpeechModel: (name: string) => call<void>("RemoveSpeechModel", name),
   removeLanguageModel: (name: string) => call<void>("RemoveLanguageModel", name),
   useLanguageModel: (name: string) => call<string>("UseLanguageModel", name),
+  installEmbeddingModel: (name: string) => call<void>("InstallEmbeddingModel", name),
+  removeEmbeddingModel: (name: string) => call<void>("RemoveEmbeddingModel", name),
   // The settings of the brief, the budgets and the keys, see settings.go.
   editorSettings: () => call<EditorSetting[]>("EditorSettings"),
   setEditorSetting: (key: string, text: string) => call<void>("SetEditorSetting", key, text),
@@ -358,12 +377,14 @@ export const api = {
   // A story of Tim's own taken away, to no list, which Z brings back.
   remove: (id: string) => call<Today>("RemoveStory", id),
   // A story queued for the next brief, as Q, the Queue button and a drop
-  // on its tab do, and a Done, a Reject or a Queue taken back, so the
-  // votes place it again.
+  // on its tab do, and a Done, a Reject or a Queue taken back, see
+  // review.Reopen.
   queue: (id: string) => call<Today>("Queue", id),
   reopen: (id: string) => call<Today>("Reopen", id),
   // The item a story's headline links to, in the pane and in the email.
   setMain: (id: string, item: string) => call<Today>("SetMain", id, item),
+  // A source taken out of a story into a story of its own, see review.Split.
+  split: (id: string, item: string) => call<Today>("Split", id, item),
   move: (id: string, by: number) => call<Today>("Move", id, by),
   place: (id: string, before: string) => call<Today>("Place", id, before),
   note: (id: string, text: string) => call<void>("Note", id, text),
@@ -387,9 +408,6 @@ export const api = {
   shortcuts: () => call<Record<string, string> | null>("Shortcuts"),
   setShortcuts: (keys: Record<string, string>) => call<Record<string, string> | null>("SetShortcuts", keys),
   noteDone: (id: string) => call<void>("NoteDone", id),
-  // How long the last simulations took and how often the default agreed
-  // with what went out, for Settings, see today.go.
-  simulations: () => call<SimulationsSay>("Simulations"),
   // The drafts of a story and Tim's own wording, see briefing.go. n is a
   // draft's place among the story's drafts, -1 for Tim's own.
   pickDraft: (id: string, n: number) => call<Today>("PickDraft", id, n),
@@ -570,6 +588,19 @@ export function fitNote(
 // A model as a row of a list, in the words the setup and the settings
 // both use, so one fact is never worded two ways. The row says who made
 // it, what it needs and how big it is.
+export function embeddingRow(m: EmbeddingModel): ModelRow {
+  return {
+    name: m.name,
+    label: m.title,
+    title: m.title,
+    maker: m.maker,
+    memory: "",
+    size: size(m.download),
+    room: size(m.download),
+    installed: m.installed,
+  };
+}
+
 export function speechRow(m: SpeechModel): ModelRow {
   return {
     name: m.name,
@@ -696,7 +727,7 @@ export interface Collecting {
   found: number;
   // The work after the collection, empty while it collects, with how far
   // it came in it.
-  stage: "" | "group" | "judge" | "simulate" | "draft";
+  stage: "" | "group" | "judge" | "draft";
   stage_done: number;
   stage_total: number;
   // The stories the stage still works on, whose marks run on Today, null
@@ -924,7 +955,7 @@ export function onShowUpdates(fn: () => void): () => void {
 
 // The brief as Today shows it, see internal/review/view.go. The stories
 // are grouped by Go: in the brief in the order it runs them, queued in
-// the order Tim gave them, and rejected by score, the close calls first.
+// the order Tim gave them, and rejected by score, the best first.
 export interface Today {
   // The brief's ID, empty while there is none, and the day it goes out.
   brief: string;
@@ -935,8 +966,6 @@ export interface Today {
   // An act to undo, and one to do again.
   undo: boolean;
   redo: boolean;
-  // The vote the groups come from, which a new vote changes.
-  voted: string;
   // How long the brief takes to read, and the longest Settings allows,
   // in seconds.
   seconds: number;
@@ -1088,25 +1117,6 @@ export interface StoryItem {
   url: string;
   title: string;
   text: string;
-}
-
-// What Settings says under Simulations, see stories.Timing and
-// stories.Agreement.
-export interface SimulationsSay {
-  timing: {
-    simulations: number;
-    // Nanoseconds, all of them together.
-    took: number;
-    at: string;
-  };
-  agreement: {
-    briefs: number;
-    // Shares from 0 to 1: of Tim's picks the default had, and of the
-    // default he kept.
-    had: number;
-    kept: number;
-    lenses: { lens: string; had: number; kept: number }[];
-  };
 }
 
 export function onToday(fn: (t: Today) => void): () => void {

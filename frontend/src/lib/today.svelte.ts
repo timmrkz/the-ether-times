@@ -93,7 +93,7 @@ class TodayState {
   }
 
   // take shows Today as the Go side says it is, and the open story with
-  // it, since the votes or an act may have changed what its pane says.
+  // it, since a judgement or an act may have changed what its pane says.
   take(t: Today) {
     // A Today told before the latest choice by the arrows or the calendar shows the
     // brief chosen before it, and is dropped.
@@ -252,6 +252,18 @@ class TodayState {
     try {
       await this.notes;
       this.take(await api.setMain(id, item));
+    } catch (e) {
+      toasts.say("today", errorText(e), { report: true });
+    }
+  }
+
+  // split takes a source out of a story into a story of its own, which
+  // waits in Rejected until the judge has read it.
+  async split(id: string, item: string) {
+    if (this.readOnly) return;
+    try {
+      await this.notes;
+      this.take(await api.split(id, item));
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
     }

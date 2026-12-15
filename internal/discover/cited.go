@@ -27,7 +27,7 @@ type keptStory struct {
 // kept is the stories of the briefs of the last Accepted the user kept,
 // the newest brief first: of a brief that went out the stories it ran,
 // in its order, and of one that did not, like Today's, every story in
-// the brief, in Queued or a close call the votes left open, the brief's
+// the brief, in Queued or one the judge proposes, the brief's
 // first. A story rejected or left out is not one.
 func kept(briefs []store.Brief, now time.Time) []keptStory {
 	var out []keptStory
@@ -70,12 +70,12 @@ func kept(briefs []store.Brief, now time.Time) []keptStory {
 	return out
 }
 
-// closeCall is a story the votes left open and Tim has not acted on,
-// shown at the top of Rejected since Queued took Undecided's place. Find
-// sources still asks where it started, as it did in Undecided, see
+// closeCall is a story the judge proposes and Tim has not acted on,
+// shown at the top of Rejected, see stories.Proposed. Find sources still
+// asks where it started, as it did in Undecided, see
 // docs/decisions/2026-12-12-finding-sources-on-demand.md.
 func closeCall(st store.Story) bool {
-	return st.State == "" && st.Default == store.DefaultOpen && !st.Elsewhere
+	return st.State == "" && stories.Proposed(st)
 }
 
 // origin is where a story started as its own items show it, with no

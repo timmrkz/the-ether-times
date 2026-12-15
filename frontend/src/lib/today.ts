@@ -159,17 +159,17 @@ export function dropBefore(order: StoryRow[], id: string): string {
 // What the language model does with a story now, in the word its row's
 // mark says it with, or "" for nothing: drafting one Tim asked to draft,
 // or whatever the work after a collection does with the stories it
-// names, judging, simulating or drafting them. The mark runs while it
+// names, judging or drafting them. The mark runs while it
 // lasts, so Tim can move on and see where work goes on, as he asked on
 // 11 and 14 December 2026. busy is the stories the work names, see
 // Collecting's working in api.ts.
-export type Work = "" | "Judging" | "Simulating" | "Drafting";
+export type Work = "" | "Judging" | "Drafting";
 
-const doing: Record<Collecting["stage"], Work> = { "": "", group: "", judge: "Judging", simulate: "Simulating", draft: "Drafting" };
+const doing: Record<Collecting["stage"], Work> = { "": "", group: "", judge: "Judging", draft: "Drafting" };
 
-// A story Tim marked done is passed over while it is judged or
-// simulated, so its green tick stays: those only rank it, and his Done
-// stands over any rank.
+// A story Tim marked done is passed over while it is judged, so its
+// green tick stays: that only ranks it, and his Done stands over any
+// rank.
 export function workOn(r: StoryRow, asked: string[], c: Collecting | null, busy: ReadonlySet<string>): Work {
   if (asked.includes(r.id)) return "Drafting";
   if (!c?.running || !busy.has(r.id)) return "";

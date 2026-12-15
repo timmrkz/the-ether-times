@@ -19,9 +19,9 @@ const DecisionsName = "decisions.jsonl"
 
 // The acts the log holds, see the spec's Notes, dictation and the
 // decision log. Undo is the one act that takes another back, by its
-// number, without changing the line it takes back. An override of a
-// default is an accept, a reject or a pull in whose Proposed says the
-// default and the votes it went against.
+// number, without changing the line it takes back. A pull in takes in a
+// story the judge did not propose, and its Proposed says the score it
+// went against.
 const (
 	ActAccept    = "accept"
 	ActReject    = "reject"
@@ -61,6 +61,9 @@ const (
 	// ActRemoveStory takes one away, to no list, StateRemoved.
 	ActAddStory    = "add_story"
 	ActRemoveStory = "remove_story"
+	// ActSplit takes one item out of a story into a story of its own,
+	// which the line names, see Story.Apart.
+	ActSplit = "split"
 )
 
 // Decision is one line of the log: one act of Tim's, with their note and

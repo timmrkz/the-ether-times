@@ -5,6 +5,7 @@ import { settingsDot } from "./downloads.svelte";
 const state = (...downloads: Partial<Download>[]): ModelsState => ({
   speech: [],
   language: [],
+  embedding: [],
   memory: 0,
   hasServer: true,
   modelsDir: "",

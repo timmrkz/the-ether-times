@@ -461,8 +461,7 @@ func TestASettingIsCheckedBeforeItIsKept(t *testing.T) {
 	d.fill()
 	at := time.Now()
 	for _, bad := range []struct{ key, value string }{
-		{"simulations", "0"},
-		{"simulations", "33"},
+		{"simulations", "8"},
 		{SendTime, `"25:00"`},
 		{XBudget, `-1`},
 		{XBudget, `1.5`},
@@ -473,10 +472,10 @@ func TestASettingIsCheckedBeforeItIsKept(t *testing.T) {
 			t.Errorf("%s took %s", bad.key, bad.value)
 		}
 	}
-	if err := d.SetSetting("simulations", json.RawMessage(`8`), at); err != nil {
+	if err := d.SetSetting("draft_variants", json.RawMessage(`4`), at); err != nil {
 		t.Fatal(err)
 	}
-	if _, kept := d.Settings["simulations"]; kept {
+	if _, kept := d.Settings["draft_variants"]; kept {
 		t.Error("a value equal to the default was kept as a change")
 	}
 }
@@ -508,8 +507,7 @@ func TestTheOpenBriefIsTheOneNotSentYet(t *testing.T) {
 }
 
 // A story Tim queued is in the next brief whole, still queued, with its
-// items, note, drafts and Queued's order, and the votes of the brief it
-// came from left behind. The rest of the brief that went out stays
+// items, note, drafts and Queued's order. The rest of the brief that went out stays
 // there.
 func TestTheNextBriefStartsWithTheQueuedStories(t *testing.T) {
 	s, _, c := open(t)
@@ -522,7 +520,7 @@ func TestTheNextBriefStartsWithTheQueuedStories(t *testing.T) {
 		b.Items = []Item{{ID: "a", Title: "Fork date set", At: at}, {ID: "b", Title: "Fork date set, the call", At: at}, {ID: "c", At: at}, {ID: "d", At: at}}
 		b.Stories = []Story{
 			{ID: "q1", Items: []string{"a", "b"}, Headline: "Fork date set", State: StateQueued, Note: "Wait for the client's advisory", Score: 4,
-				Drafts: []Draft{{Headline: "The fork has a date"}}, Picked: 1, Votes: 3, Default: DefaultOpen, Support: map[string]float64{"Builder": 0.5}},
+				Drafts: []Draft{{Headline: "The fork has a date"}}, Picked: 1},
 			{ID: "q2", Items: []string{"c"}, State: StateQueued},
 			{ID: "ran", Items: []string{"d"}, State: StateAccept},
 			{ID: "no", State: StateReject},
@@ -561,9 +559,6 @@ func TestTheNextBriefStartsWithTheQueuedStories(t *testing.T) {
 		q := b.Stories[0]
 		if q.State != StateQueued || q.Note != "Wait for the client's advisory" || len(q.Drafts) != 1 || q.Picked != 1 || q.Score != 4 || q.Headline != "Fork date set" {
 			t.Errorf("the queued story came as %+v, want it whole and still queued", q)
-		}
-		if q.Votes != 0 || q.Default != "" || q.Support != nil {
-			t.Errorf("the votes of the brief before came along: %+v", q)
 		}
 		if !slices.Equal(b.Hand[StateQueued], []string{"q2", "q1"}) {
 			t.Errorf("Queued's order %v", b.Hand)
@@ -629,6 +624,42 @@ func TestUndecidedInABriefThatWentOutIsNotCarried(t *testing.T) {
 	}
 	if sent.Stories[0].State != stateUndecided {
 		t.Errorf("the brief that went out reads its story as %q, want it as it went out", sent.Stories[0].State)
+	}
+}
+
+// A story the votes of a build before the simulations were removed
+// picked, and Tim left as it was, is read as in the brief, in a brief
+// that went out too, so a past brief keeps what it ran. What the votes
+// left out stays out, and what Tim decided stands.
+func TestAStoryTheOldVotesPickedStaysInTheBrief(t *testing.T) {
+	for _, out := range []bool{false, true} {
+		s, _, c := open(t)
+		b, err := s.OpenBrief(c.now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.UpdateBrief(b.ID, func(b *Brief) error {
+			b.Stories = []Story{{ID: "p", Default: defaultPicked}, {ID: "o", Default: "open"}, {ID: "r", Default: defaultPicked, State: StateReject}}
+			if out {
+				b.Link = "https://paragraph.com/@x/1"
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		read, err := s.Brief(b.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := []string{read.Stories[0].State, read.Stories[1].State, read.Stories[2].State}
+		if want := []string{StateBrief, "", StateReject}; !slices.Equal(got, want) {
+			t.Errorf("went out %v: states %q, want %q", out, got, want)
+		}
+		for _, st := range read.Stories {
+			if st.Default != "" {
+				t.Errorf("went out %v: %s keeps the default %q", out, st.ID, st.Default)
+			}
+		}
 	}
 }
 

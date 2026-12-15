@@ -159,7 +159,7 @@ func (e *Engine) resolveLocal(opts Options) (*LocalModel, error) {
 }
 
 // warmContext is the context, in tokens, a model is kept loaded with:
-// room for a simulation's prompt of about 10,000 tokens and its answer.
+// room for a prompt of about 10,000 tokens and its answer.
 // Frame Fairy sized it by the window of a search.
 const warmContext = 16384
 

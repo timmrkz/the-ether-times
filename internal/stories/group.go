@@ -1,11 +1,8 @@
 package stories
 
 import (
-	"cmp"
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
 	"net/url"
 	"regexp"
 	"slices"
@@ -15,27 +12,17 @@ import (
 	"ethertimes/internal/store"
 )
 
-// How items become stories, see the spec's Stories. Items that point to
-// the same page, the same post, the same forum thread or the same EIP
-// join one story, and so do items whose words are nearly the same. For a
-// pair in between the model answers one question, same news or not.
+// How items become stories, see the spec's Stories and
+// docs/decisions/2026-12-15-stories-grouped-by-ties.md. Two items are
+// tied when they point to the same page, post, forum thread, EIP or
+// repository, when one links the other, or when their words are close,
+// see ties.go. A story is every item a chain of ties reaches from its
+// first within Steps ties, so grouping errs toward too much, and Tim
+// splits an item off by hand.
 //
-// Grouping only ever adds: an item joins a story or starts one, so a
-// story Tim decided on keeps its ID, its items and his decision. Two
-// stories that tell the same news in words too far apart to be compared
-// here are joined after judging, and only one Tim has not touched joins
-// another, see join.go.
-
-// The shares of words two texts have in common, see similarity, above
-// which they are one story, and above which the model is asked.
-const (
-	sameWords  = 0.6
-	askedWords = 0.3
-)
-
-// maxSameAsks is the most same-news questions one grouping asks, the
-// most alike first. Each takes the model a second or two.
-const maxSameAsks = 40
+// A story keeps its ID and its items: an item joins a story or starts
+// one, and two stories a tie reaches are joined only when Tim touched at
+// most one of them, see Join.
 
 // minWords is the fewest words a text needs to be compared by its words
 // at all. Two short posts share their few words by chance.
@@ -67,20 +54,46 @@ func keys(it store.Item) []string {
 		add("place:" + strconv.FormatInt(it.Source, 10) + "/" + it.Place)
 		return out
 	}
-	add(pageKey(it.URL))
-	for _, l := range it.Links {
+	for _, l := range append([]string{it.URL}, it.Links...) {
 		add(pageKey(l))
+		add(repoKey(l))
 	}
-	// The EIP a title names, or the one EIP a post's text names. A text
-	// that names several is about none of them in particular.
+	// The EIPs a title names, or those a post's text names. A text that
+	// names more than mostEIPs is a roundup, about none of them.
 	if m := eipText.FindAllStringSubmatch(it.Title, -1); len(m) > 0 {
 		for _, n := range m {
 			add("eip:" + strings.TrimLeft(n[1], "0"))
 		}
-	} else if m := eipText.FindAllStringSubmatch(it.Text, -1); len(m) == 1 {
-		add("eip:" + strings.TrimLeft(m[0][1], "0"))
+	} else if m := eipText.FindAllStringSubmatch(it.Text, -1); len(m) <= mostEIPs {
+		for _, n := range m {
+			add("eip:" + strings.TrimLeft(n[1], "0"))
+		}
 	}
 	return out
+}
+
+// mostEIPs is the most EIPs a text can name and still be about each.
+const mostEIPs = 3
+
+// repoKey is the GitHub repository link leads into, "" for none: two
+// items about one repository's code are about one piece of work, its
+// release or its commits. An owner alone is no key, and neither is a
+// link to a pull request, an issue or a discussion: one repository
+// holds many of them about unrelated things, like every EIP in
+// ethereum/EIPs, and each has a page key of its own.
+func repoKey(link string) string {
+	u, err := url.Parse(link)
+	if err != nil || !strings.EqualFold(strings.TrimPrefix(u.Host, "www."), "github.com") {
+		return ""
+	}
+	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	if len(parts) < 2 || parts[0] == "" || parts[1] == "" {
+		return ""
+	}
+	if len(parts) > 2 && slices.Contains([]string{"pull", "pulls", "issues", "discussions"}, parts[2]) {
+		return ""
+	}
+	return "repo:" + strings.ToLower(parts[0]+"/"+strings.TrimSuffix(parts[1], ".git"))
 }
 
 // pageKey is the one name of the page link leads to, "" for no page or a
@@ -156,21 +169,6 @@ func itemWords(it store.Item) map[string]bool {
 	return wordsOf(textOf(it))
 }
 
-// similarity is the share of words two texts have in common, of all the
-// words either has, 0 when either is too short to tell.
-func similarity(a, b map[string]bool) float64 {
-	if len(a) < minWords || len(b) < minWords {
-		return 0
-	}
-	both := 0
-	for w := range a {
-		if b[w] {
-			both++
-		}
-	}
-	return float64(both) / float64(len(a)+len(b)-both)
-}
-
 // textOf is what an item says, its title and its text.
 func textOf(it store.Item) string {
 	return strings.TrimSpace(it.Title + " " + it.Text)
@@ -207,139 +205,6 @@ type Joining struct {
 	Item  string
 	Story string
 	New   bool
-}
-
-// group is one story as grouping sees it.
-type group struct {
-	id    string
-	keys  map[string]bool
-	words []map[string]bool
-	texts []string
-}
-
-// Plan works out where every item of b that is in no story goes, asking
-// same whether two texts are the same news for a pair in between, and
-// gives the joinings in the order of the items. It changes nothing: Apply
-// does, so the model is asked without the brief held.
-func Plan(ctx context.Context, b *store.Brief, same func(ctx context.Context, a, b string) (bool, error)) ([]Joining, error) {
-	inStory := map[string]bool{}
-	items := map[string]store.Item{}
-	for _, it := range b.Items {
-		items[it.ID] = it
-	}
-	var groups []*group
-	byID := map[string]*group{}
-	addTo := func(g *group, it store.Item) {
-		for _, k := range keys(it) {
-			g.keys[k] = true
-		}
-		g.words = append(g.words, itemWords(it))
-		g.texts = append(g.texts, textOf(it))
-	}
-	for _, s := range b.Stories {
-		g := &group{id: s.ID, keys: map[string]bool{}}
-		for _, id := range s.Items {
-			inStory[id] = true
-			if it, ok := items[id]; ok {
-				addTo(g, it)
-			}
-		}
-		groups = append(groups, g)
-		byID[s.ID] = g
-	}
-	var fresh []store.Item
-	for _, it := range b.Items {
-		if !inStory[it.ID] {
-			fresh = append(fresh, it)
-		}
-	}
-	slices.SortStableFunc(fresh, func(a, b store.Item) int {
-		return cmp.Or(a.At.Compare(b.At), cmp.Compare(a.ID, b.ID))
-	})
-	asks := 0
-	var out []Joining
-	for _, it := range fresh {
-		if err := ctx.Err(); err != nil {
-			return out, err
-		}
-		join := joinByKey(groups, it)
-		if join == nil {
-			var err error
-			join, err = joinByWords(ctx, groups, it, same, &asks)
-			if err != nil {
-				return out, err
-			}
-		}
-		if join != nil {
-			addTo(join, it)
-			out = append(out, Joining{Item: it.ID, Story: join.id})
-			continue
-		}
-		id := StoryID(it)
-		for n := 2; byID[id] != nil; n++ {
-			id = fmt.Sprintf("%s-%d", StoryID(it), n)
-		}
-		g := &group{id: id, keys: map[string]bool{}}
-		addTo(g, it)
-		groups = append(groups, g)
-		byID[id] = g
-		out = append(out, Joining{Item: it.ID, Story: id, New: true})
-	}
-	return out, nil
-}
-
-// joinByKey is the first story it shares a key with, nil for none.
-func joinByKey(groups []*group, it store.Item) *group {
-	ks := keys(it)
-	for _, g := range groups {
-		for _, k := range ks {
-			if g.keys[k] {
-				return g
-			}
-		}
-	}
-	return nil
-}
-
-// joinByWords is the story whose items read most like it, when they read
-// alike enough, or the model says so for a pair in between, nil for none.
-func joinByWords(ctx context.Context, groups []*group, it store.Item, same func(ctx context.Context, a, b string) (bool, error), asks *int) (*group, error) {
-	w := itemWords(it)
-	type near struct {
-		g     *group
-		share float64
-		text  string
-	}
-	var nears []near
-	for _, g := range groups {
-		best, text := 0.0, ""
-		for i, gw := range g.words {
-			if s := similarity(w, gw); s > best {
-				best, text = s, g.texts[i]
-			}
-		}
-		if best >= askedWords {
-			nears = append(nears, near{g, best, text})
-		}
-	}
-	slices.SortStableFunc(nears, func(a, b near) int { return cmp.Compare(b.share, a.share) })
-	for _, n := range nears {
-		if n.share >= sameWords {
-			return n.g, nil
-		}
-		if same == nil || *asks >= maxSameAsks {
-			return nil, nil
-		}
-		*asks++
-		yes, err := same(ctx, textOf(it), n.text)
-		if err != nil {
-			return nil, err
-		}
-		if yes {
-			return n.g, nil
-		}
-	}
-	return nil, nil
 }
 
 // Apply puts the joinings into b: each item still in no story into its

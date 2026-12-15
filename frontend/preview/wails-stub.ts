@@ -78,12 +78,27 @@ const languageModels = () => [
 ];
 const installed = new Set<string>(["parakeet", "gemma-4-26b-a4b"]);
 let languageInUse = "gemma-4-26b-a4b";
-type StubDownload = { kind: "speech" | "language"; name: string; state: string; fraction: number; remaining: number; error?: string };
+type StubDownload = { kind: "speech" | "language" | "embedding"; name: string; state: string; fraction: number; remaining: number; error?: string };
 const downloads: StubDownload[] = [];
 const modelsListeners = new Set<(ev: unknown) => void>();
 const modelsNow = () => ({
   speech: speechModels(),
   language: languageModels(),
+  // The embedding model, not downloaded until Download is pressed.
+  embedding: [
+    {
+      name: "qwen3-embedding",
+      title: "Qwen3 Embedding 0.6B",
+      maker: "Alibaba",
+      about: "Says which items tell the same news in other words.",
+      download: 639150592,
+      needs: 0,
+      url: "https://huggingface.co/",
+      installed: installed.has("qwen3-embedding"),
+      inUse: true,
+      standing: installed.has("qwen3-embedding") ? { state: "ok", says: "ready" } : { state: "warn", says: "fetch" },
+    },
+  ],
   memory: 32 * 2 ** 30,
   hasServer: true,
   downloads: downloads.map((d) => ({ ...d })),
@@ -95,7 +110,7 @@ const modelsSend = () => modelsListeners.forEach((fn) => fn({ data: modelsNow() 
 // models.go tells it, about once a second. Its share is unknown until the
 // first bytes come, as models.go starts it.
 const downloadTimers = new Map<string, ReturnType<typeof setInterval>>();
-function startDownload(kind: "speech" | "language", name: string) {
+function startDownload(kind: "speech" | "language" | "embedding", name: string) {
   if (downloads.some((d) => d.kind === kind && d.state === "running")) throw new Error(`a ${kind} model is already on its way`);
   const d: StubDownload = { kind, name, state: "running", fraction: -1, remaining: -1 };
   downloads.splice(0, downloads.length, ...downloads.filter((o) => o.kind !== kind), d);
@@ -135,8 +150,7 @@ const keyList = [
 const keysSaved = new Set<string>(location.search.includes("keys") ? keyList.map((k) => k.kind) : []);
 const keysNow = () => keyList.map((k) => ({ ...k, saved: keysSaved.has(k.kind) }));
 
-// The settings of the brief, the editor, the simulations and the
-// budgets, see internal/store/settings.go.
+// The settings of the brief, the editor and the budgets, see internal/store/settings.go.
 const editorSettings = [
   { key: "x_monthly_budget_usd", value: 40, description: "Dollars X may cost a month. Collections stop asking X once it is spent", kind: "number", group: "budgets", min: 0 },
   { key: "exa_monthly_budget_usd", value: 10, description: "Dollars Exa may cost a month. Collections stop asking Exa once it is spent", kind: "number", group: "budgets", min: 0 },
@@ -147,21 +161,12 @@ const editorSettings = [
   { key: "blurb_words", value: 40, description: "How many words a blurb has, from 10 to 80. The language model writes to it, and a draft more than a tenth off is written again. If the model misses again, the closest within a fifth takes its place. Your own edits are never held to it", kind: "number", group: "brief", min: 0 },
   { key: "kit_test_tag", value: "Test", description: "The tag in Kit that a test email goes to. Give your own address that tag in Kit", kind: "text", group: "brief" },
   { key: "footer", value: "Reply to this email with a tip or a correction.", description: "The text at the foot of every brief, under a line. Markdown links work, like [Kit](https://kit.com)", kind: "text", group: "brief" },
-  { key: "simulations", value: 8, description: "How many simulated editors pick the brief, from 1 to 32", kind: "number", group: "simulations", min: 1 },
-  { key: "simulation_temperature", value: 0.8, description: "How freely the simulated editors pick, from 0 for always the same to 2", kind: "number", group: "simulations", min: 0 },
-  {
-    key: "lenses",
-    value: "Protocol researcher: cares about consensus, execution, forks, EIPs and research\nApp developer: cares about tools, clients and standards\nDeFi user: cares about lending, exchanges and stablecoins\nSecurity: cares about hacks, exploits and audits\nNewcomer: cares about what someone new to Ethereum needs to know\nTim",
-    description: "The simulated editors, one a line: a name, a colon and what they care about. They pick in turn",
-    kind: "text",
-    group: "simulations",
-  },
-  { key: "draft_variants", value: 4, description: "How many drafts the language model writes for each picked story", kind: "number", group: "simulations", min: 1 },
+  { key: "draft_variants", value: 4, description: "How many drafts the language model writes for each story", kind: "number", group: "editor", min: 1 },
   {
     key: "editorial_brief",
     value:
       "The Ether Times is a daily email that explains what happened on Ethereum in the past 24 hours, in plain words, for curious people who do not follow it every day. It covers what changed in the protocol, in layer 2s, in DeFi and apps, in security and in governance, and the dates that matter next. It picks the news that changes something for people who hold, use or build on Ethereum, and leaves out prices, trading, hype and insider talk that changes nothing yet.",
-    description: "What the newsletter covers and for whom. The language model reads it when it judges, picks and drafts a story",
+    description: "What the newsletter covers and for whom. The language model reads it when it judges and drafts a story",
     kind: "text",
     group: "editor",
   },
@@ -297,8 +302,8 @@ function colStart() {
   if (col.running) return { ...col };
   col = { running: true, stopping: false, done: 0, total: srcRows.length, found: 0, stage: "", stage_done: 0, stage_total: 0, last: col.last };
   colSend();
-  // The sources one after another, then the stories judged and the
-  // simulations run, as collecting.go tells it.
+  // The sources one after another, then the stories judged, as
+  // collecting.go tells it.
   colTimer = setInterval(() => {
     const end = () => {
       clearInterval(colTimer);
@@ -311,8 +316,6 @@ function colStart() {
       col = { ...col, done: col.done + 1, found: col.found + (r.health === "good" ? 2 : 0) };
     } else if (col.stage === "") col = { ...col, stage: "judge", stage_done: 0, stage_total: 4 };
     else if (col.stage === "judge" && col.stage_done < col.stage_total) col = { ...col, stage_done: col.stage_done + 1 };
-    else if (col.stage === "judge") col = { ...col, stage: "simulate", stage_done: 0, stage_total: 8 };
-    else if (col.stage_done < col.stage_total) col = { ...col, stage_done: col.stage_done + 1 };
     else end();
     colSend();
   }, 250);
@@ -354,7 +357,8 @@ type StubStory = {
   headline: string;
   section: string;
   sources: number;
-  votes: number;
+  // The judge's score, from 1 to 5.
+  score: number;
   state: string;
   // Told from a dashboard's numbers, as the validator count is.
   data?: boolean;
@@ -368,31 +372,31 @@ type StubStory = {
   // The item the headline links to, by its place, see brief.Main.
   main?: number;
 };
-const SIMS = 8;
 const stubStories: StubStory[] = location.search.includes("nostories")
   ? []
   : [
-      ["Execution clients ship fork-ready releases", "Protocol", 4, 8],
-      ["Lending market pauses after an oracle misprices collateral", "Security", 3, 7],
-      ["Research post weighs shorter slots against validator load", "Protocol", 2, 6],
-      ["Two rollups cut fees after the blob change", "Layer 2", 3, 6],
-      ["DAO votes to hold part of its treasury in stablecoins", "Governance and ecosystem", 2, 6],
-      ["Devnet for the next fork goes live", "Protocol", 2, 7],
+      // The first six Tim took into the brief, the rest wait in Rejected.
+      ["Execution clients ship fork-ready releases", "Protocol", 4, 5],
+      ["Lending market pauses after an oracle misprices collateral", "Security", 3, 5],
+      ["Research post weighs shorter slots against validator load", "Protocol", 2, 4],
+      ["Two rollups cut fees after the blob change", "Layer 2", 3, 4],
+      ["DAO votes to hold part of its treasury in stablecoins", "Governance and ecosystem", 2, 4],
+      ["Devnet for the next fork goes live", "Protocol", 2, 5],
       ["Client teams propose an earlier date for the next fork devnet", "Protocol", 4, 4],
       ["Rollup turns on permissionless fault proofs on testnet", "Layer 2", 2, 3],
-      ["A wallet adds passkeys for new accounts", "DeFi and apps", 1, 1],
-      ["Validator count passes a new high", "Protocol", 2, 0],
-      ["A bridge publishes its audit", "Security", 1, 0],
-    ].map(([headline, section, sources, votes], i) => ({
+      ["A wallet adds passkeys for new accounts", "DeFi and apps", 1, 3],
+      ["Validator count passes a new high", "Protocol", 2, 2],
+      ["A bridge publishes its audit", "Security", 1, 2],
+    ].map(([headline, section, sources, score], i) => ({
       id: `s${i + 1}`,
       headline: headline as string,
       section: section as string,
       sources: sources as number,
-      votes: votes as number,
-      state: "",
+      score: score as number,
+      state: i < 6 ? "brief" : "",
       data: i === 9,
       note: "",
-      drafts: (votes as number) / SIMS >= 0.7 ? stubDraftsOf(headline as string) : [],
+      drafts: i < 6 ? stubDraftsOf(headline as string) : [],
       picked: 0,
       own: null,
       mine: false,
@@ -413,7 +417,7 @@ function stubDraftsOf(headline: string, asked = ""): StubDraft[] {
 }
 const stubWords = (d: StubDraft) => Math.round(((d.headline + " " + d.blurb).split(/\s+/).filter(Boolean).length / 230) * 60);
 const stubChosen = (s: StubStory) => (s.mine && s.own ? s.own : s.drafts[s.picked]);
-let stubOrder = stubStories.filter((s) => s.votes / SIMS >= 0.7).map((s) => s.id);
+let stubOrder = stubStories.filter((s) => s.state === "brief").map((s) => s.id);
 const stubDone: string[] = [];
 const stubUndone: string[] = [];
 const stubSnap = () => JSON.stringify({ stories: stubStories.map((s) => ({ ...s, note: undefined })), order: stubOrder });
@@ -422,7 +426,7 @@ function stubRestore(snap: string) {
   for (const s of v.stories) Object.assign(stubStories.find((o) => o.id === s.id)!, { ...s, note: stubStories.find((o) => o.id === s.id)!.note });
   // A story of Tim's own the step goes back to before is taken back, as
   // review keeps it, removed, to bring back as it was.
-  for (const s of stubStories) if (stubOwn(s) && !v.stories.some((o: StubStory) => o.id === s.id)) s.state = "removed";
+  for (const s of stubStories) if (!v.stories.some((o: StubStory) => o.id === s.id)) s.state = "removed";
   stubOrder = v.order;
 }
 // The links of a note, as stories.NoteLinks finds them.
@@ -434,7 +438,7 @@ const stubOwn = (s: StubStory) => s.id.startsWith("own-");
 const stubGroup = (s: StubStory) =>
   s.state === "removed"
     ? ""
-    : s.state === "accept" || s.state === "brief" || (s.state === "" && s.votes / SIMS >= 0.7)
+    : s.state === "accept" || s.state === "brief"
     ? "brief"
     : s.state === "queued"
       ? "queued"
@@ -586,7 +590,7 @@ let stubViewing = "";
 let stubView = 0;
 function todayNow() {
   if (stubStories.length === 0)
-    return { brief: "", date: "", in_brief: [], queued: [], left_out: [], undo: false, redo: false, voted: "", seconds: 0, cap: 90, drafts: 4, step: "", link: "", went: "", prev: "", next: "", earlier: false, view: stubView };
+    return { brief: "", date: "", in_brief: [], queued: [], left_out: [], undo: false, redo: false, seconds: 0, cap: 90, drafts: 4, step: "", link: "", went: "", prev: "", next: "", earlier: false, view: stubView };
   const days = stubDays();
   const at = stubViewing ? days.findIndex((d) => d.id === stubViewing) : days.length - 1;
   const neighbours = { prev: days[at - 1]?.id ?? "", next: days[at + 1]?.id ?? "", earlier: at < days.length - 1, view: stubView };
@@ -601,7 +605,6 @@ function todayNow() {
         .map((id, n) => ({ ...stubRow(stubById(id)), number: n + 1 })),
       queued: [],
       left_out: [],
-      voted: "stub",
       seconds: 48,
       cap: 90,
       drafts: 4,
@@ -619,11 +622,10 @@ function todayNow() {
     brief: "2026-12-10",
     date: "10 December 2026",
     in_brief: stubInOrder().map((id) => stubRow(stubById(id))),
-    queued: rows.filter((r) => r.group === "queued").sort((a, b) => stubById(b.id).votes - stubById(a.id).votes),
-    // Rejected in the order of the editors' votes, the close calls on
-    // top, as review.Today lists them.
-    left_out: rows.filter((r) => r.group === "left out").sort((a, b) => stubById(b.id).votes - stubById(a.id).votes),
-    voted: "stub",
+    queued: rows.filter((r) => r.group === "queued").sort((a, b) => stubById(b.id).score - stubById(a.id).score),
+    // Rejected by the judge's score, the best on top, as review.Today
+    // lists them.
+    left_out: rows.filter((r) => r.group === "left out").sort((a, b) => stubById(b.id).score - stubById(a.id).score),
     seconds: stubInOrder().reduce((n, id) => n + stubRow(stubById(id)).seconds, 0),
     cap: 90,
     drafts: 4,
@@ -734,6 +736,13 @@ const Answers = {
       case "InstallLanguageModel":
         startDownload("language", String(args[0]));
         return null;
+      case "InstallEmbeddingModel":
+        startDownload("embedding", String(args[0]));
+        return null;
+      case "RemoveEmbeddingModel":
+        installed.delete(String(args[0]));
+        modelsSend();
+        return null;
       case "CancelDownload": {
         const kind = String(args[0]);
         clearInterval(downloadTimers.get(kind));
@@ -789,17 +798,6 @@ const Answers = {
         return { ...found };
       case "Today":
         return todayNow();
-      // Eight simulations measured, and twelve briefs compared.
-      case "Simulations":
-        return {
-          timing: { simulations: 8, took: 196e9, at: at630() },
-          agreement: {
-            briefs: 12,
-            had: 0.86,
-            kept: 0.91,
-            lenses: ["Protocol researcher", "App developer", "DeFi user", "Security", "Newcomer", "Tim"].map((lens, i) => ({ lens, had: 0.6 + i * 0.05, kept: 0.7 + i * 0.04 })),
-          },
-        };
       case "Story": {
         const st = stubById(String(args[0]));
         return {
@@ -902,7 +900,7 @@ const Answers = {
       case "TakeIn":
         return stubAct(() => {
           const st = stubById(String(args[0]));
-          if (st.state === "accept" || st.state === "brief" || (st.state === "" && st.votes / SIMS >= 0.7)) return;
+          if (st.state === "accept" || st.state === "brief") return;
           st.state = "brief";
           if (st.drafts.length === 0) st.drafts = stubDraftsOf(st.headline);
           if (!stubOrder.includes(st.id)) stubOrder.push(st.id);
@@ -929,16 +927,14 @@ const Answers = {
       case "Reopen":
         return stubAct(() => {
           const st = stubById(String(args[0]));
-          // Done pressed again keeps the story in the brief, as
-          // review.Reopen does.
-          const wasIn = st.state === "accept" || st.state === "brief";
-          const wasQueued = st.state === "queued";
-          st.state = "";
-          if (wasIn && st.votes / SIMS < 0.7) st.state = "brief";
-          // No vote counts a story of Tim's own: Queue pressed again takes
-          // it into the brief, Reject pressed again back to Queued.
-          if (stubOwn(st) && st.state === "") st.state = wasQueued ? "brief" : "queued";
-          const inBrief = st.state === "brief" || st.votes / SIMS >= 0.7;
+          // Done pressed again leaves the story in the brief, Queue or
+          // Reject pressed again in Rejected, and a story of Tim's own
+          // goes from Queued to the brief and back, as review.Reopen does.
+          const own = stubOwn(st);
+          const back = st.state === "accept" || st.state === "brief" || (own && st.state === "queued");
+          st.state = back ? "brief" : own ? "queued" : "";
+          if (back && st.drafts.length === 0) st.drafts = stubDraftsOf(st.headline);
+          const inBrief = st.state === "brief";
           if (inBrief && !stubOrder.includes(st.id)) stubOrder.push(st.id);
           if (!inBrief) stubOrder = stubOrder.filter((o) => o !== st.id);
         });
@@ -948,6 +944,16 @@ const Answers = {
           const at = Array.from({ length: st.sources }, (_, i) => `${st.id}-i${i}`).indexOf(String(args[1]));
           if (at < 0) throw new Error(`${args[1]} is not an item of this story`);
           st.main = at;
+        });
+      case "Split":
+        return stubAct(() => {
+          const st = stubById(String(args[0]));
+          const at = Array.from({ length: st.sources }, (_, i) => `${st.id}-i${i}`).indexOf(String(args[1]));
+          if (at < 0) throw new Error(`${args[1]} is not an item of this story`);
+          if (st.sources < 2) throw new Error("a story of one source has nothing to split from");
+          st.sources -= 1;
+          if (st.main === at) st.main = 0;
+          stubStories.push({ id: `${st.id}-split${stubStories.length}`, headline: `${st.headline}, as another source tells it`, section: st.section, sources: 1, score: 0, state: "", note: "", drafts: [], picked: 0, own: null, mine: false });
         });
       case "Move":
         return stubAct(() => stubMove(String(args[0]), Number(args[1])));
@@ -966,7 +972,7 @@ const Answers = {
         if (group !== "brief" && group !== "queued") throw new Error(`a story of your own goes in the brief or in Queued, not in "${group}"`);
         const id = `own-${stubStories.length + 1}`;
         stubAct(() => {
-          stubStories.push({ id, headline: "", section: "", sources: 0, votes: 0, state: group, note: "", drafts: [], picked: 0, own: null, mine: false });
+          stubStories.push({ id, headline: "", section: "", sources: 0, score: 0, state: group, note: "", drafts: [], picked: 0, own: null, mine: false });
           if (group === "brief") stubOrder.push(id);
         });
         (window as any).__added = id;

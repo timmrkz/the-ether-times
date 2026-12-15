@@ -83,7 +83,7 @@ func started(t *testing.T, e *exaStandIn, budget string) (*Finder, *store.Store,
 		for i, headline := range []string{"Blob streaming", "New client"} {
 			id := fmt.Sprintf("y%d", i)
 			b.Items = append(b.Items, store.Item{ID: id, Source: 3, URL: "https://x.com/Someone/status/" + id, At: at, Kind: "post"})
-			b.Stories = append(b.Stories, store.Story{ID: "s" + id, Items: []string{id}, Headline: headline, Default: store.DefaultPicked})
+			b.Stories = append(b.Stories, store.Story{ID: "s" + id, Items: []string{id}, Headline: headline, State: store.StateBrief, Score: 4})
 			b.Order = append(b.Order, "s"+id)
 		}
 		return nil
@@ -621,7 +621,7 @@ func TestWhatExaFoundIsNeverCutByTheCapsOfARun(t *testing.T) {
 }
 
 // Of a brief that did not go out, like Today's, every story in the brief
-// or in Queued, and every close call the votes left open, is asked
+// or in Queued, and every story the judge proposes, is asked
 // where it started, the brief's first, so each collection brings stories
 // to ask. A story rejected or left out is not asked, nor one asked
 // before.
@@ -640,12 +640,12 @@ func TestTodaysStoriesAreAskedTooButNotThoseRejected(t *testing.T) {
 	sent := day("2026-12-10", "https://example.org/brief", store.Story{ID: "ran"}, store.Story{ID: "not run"})
 	sent.Order = []string{"ran"}
 	today := day("2026-12-11", "",
-		store.Story{ID: "open", Default: store.DefaultOpen},
-		store.Story{ID: "queued", Default: store.DefaultLeftOut, State: store.StateQueued},
-		store.Story{ID: "picked", Default: store.DefaultPicked},
-		store.Story{ID: "rejected", Default: store.DefaultPicked, State: store.StateReject},
-		store.Story{ID: "left out", Default: store.DefaultLeftOut},
-		store.Story{ID: "asked", Default: store.DefaultOpen, State: store.StateQueued})
+		store.Story{ID: "open", Score: 4},
+		store.Story{ID: "queued", State: store.StateQueued},
+		store.Story{ID: "picked", State: store.StateBrief, Score: 4},
+		store.Story{ID: "rejected", Score: 4, State: store.StateReject},
+		store.Story{ID: "left out"},
+		store.Story{ID: "asked", Score: 4, State: store.StateQueued})
 	today.Order = []string{"picked"}
 	looked := map[string]time.Time{originKey("asked"): now}
 	var got []string

@@ -103,7 +103,7 @@ func TestAStoryOfYourOwnUnderQueued(t *testing.T) {
 	if _, err := r.Add(brief, GroupLeftOut); err == nil {
 		t.Error("a story of your own was added straight to Rejected")
 	}
-	// Reject pressed again leaves it to no vote: it stays in Queued.
+	// Reject pressed again leaves it to no score: it stays in Queued.
 	if err := r.Reject(brief, id); err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func TestAStoryOfYourOwnUnderQueued(t *testing.T) {
 		t.Errorf("queued %v after Reject pressed again, want it there", got)
 	}
 	// Queue pressed again on it, in Queued, takes it into the brief, as
-	// no vote would.
+	// no score would.
 	if err := r.Reopen(brief, id); err != nil {
 		t.Fatal(err)
 	}

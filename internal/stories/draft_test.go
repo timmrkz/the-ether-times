@@ -54,7 +54,7 @@ func draftsOf(n int, headline, blurb string) string {
 	return string(b)
 }
 
-// The stories in the brief get their drafts after the vote, four each,
+// The stories in the brief get their drafts once taken in, four each,
 // the first picked, see the spec's Draft. The brief has no opening
 // line, and the model is never asked for one. A story out of the brief gets none, and a second run asks
 // nothing more.
@@ -65,10 +65,9 @@ func TestTheStoriesInTheBriefAreDrafted(t *testing.T) {
 	id := withItems(t, st, now, item("a", "https://a.example/1", "Picked", ""), item("b", "https://b.example/2", "Never", ""))
 	m := &model{
 		judge: func(string) string { return judgement("protocol", 4) },
-		picks: func(string, []string) []string { return []string{"Picked"} },
 	}
 	e := &Editor{Store: st, Model: m.ask}
-	r, err := e.Run(context.Background(), nil)
+	r, err := runTaking(context.Background(), e)
 	if err != nil || r.Drafted != 1 {
 		t.Fatalf("result %+v, err %v", r, err)
 	}
@@ -112,7 +111,6 @@ func TestAHandEditSurvivesARedraft(t *testing.T) {
 	var asked, wanted string
 	m := &model{
 		judge: func(string) string { return judgement("protocol", 4) },
-		picks: func(string, []string) []string { return []string{"Picked"} },
 		drafts: func(a Ask) string {
 			asked = a.User
 			wanted = a.Schema
@@ -123,7 +121,7 @@ func TestAHandEditSurvivesARedraft(t *testing.T) {
 		},
 	}
 	e := &Editor{Store: st, Model: m.ask}
-	if _, err := e.Run(context.Background(), nil); err != nil {
+	if _, err := runTaking(context.Background(), e); err != nil {
 		t.Fatal(err)
 	}
 	mine := store.Draft{Headline: "My words", Blurb: "As I typed them, kept whatever the model writes next."}
@@ -205,7 +203,6 @@ func TestARoundHasAsManyDraftsAsAsked(t *testing.T) {
 	calls := 0
 	m := &model{
 		judge: func(string) string { return judgement("protocol", 4) },
-		picks: func(string, []string) []string { return []string{"Picked"} },
 		drafts: func(a Ask) string {
 			calls++
 			if (calls > 1 && !strings.Contains(a.User, "written already")) || (calls == 3 && !strings.Contains(a.User, "- Clients agree: ")) {
@@ -222,7 +219,7 @@ func TestARoundHasAsManyDraftsAsAsked(t *testing.T) {
 		},
 	}
 	e := &Editor{Store: st, Model: m.ask}
-	if _, err := e.Run(context.Background(), nil); err != nil {
+	if _, err := runTaking(context.Background(), e); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := st.Brief(id)
@@ -249,7 +246,6 @@ func TestARoundIsFilledWithTheClosestBlurbs(t *testing.T) {
 	calls := 0
 	m := &model{
 		judge: func(string) string { return judgement("protocol", 4) },
-		picks: func(string, []string) []string { return []string{"Picked"} },
 		drafts: func(Ask) string {
 			calls++
 			if calls == 1 {
@@ -261,7 +257,7 @@ func TestARoundIsFilledWithTheClosestBlurbs(t *testing.T) {
 		},
 	}
 	e := &Editor{Store: st, Model: m.ask}
-	r, err := e.Run(context.Background(), nil)
+	r, err := runTaking(context.Background(), e)
 	if err != nil || r.Drafted != 1 || r.Drafts != 3 {
 		t.Fatalf("result %+v, err %v", r, err)
 	}
@@ -391,7 +387,6 @@ func TestARoundAsksAgainWithTheWordsItMissed(t *testing.T) {
 	var asks []string
 	m := &model{
 		judge: func(string) string { return judgement("protocol", 4) },
-		picks: func(string, []string) []string { return []string{"Picked"} },
 		drafts: func(a Ask) string {
 			asks = append(asks, a.User)
 			if len(asks) == 1 {
@@ -402,7 +397,7 @@ func TestARoundAsksAgainWithTheWordsItMissed(t *testing.T) {
 		},
 	}
 	e := &Editor{Store: st, Model: m.ask}
-	r, err := e.Run(context.Background(), nil)
+	r, err := runTaking(context.Background(), e)
 	if err != nil || r.Drafts != 4 || r.DraftAsks != 2 || r.OffWords != 2 {
 		t.Fatalf("result %+v, err %v", r, err)
 	}
@@ -423,7 +418,6 @@ func TestARoundAsksAgainWithTheWordsItMissed(t *testing.T) {
 	asks = nil
 	broken := &model{
 		judge: m.judge,
-		picks: m.picks,
 		drafts: func(a Ask) string {
 			asks = append(asks, a.User)
 			switch len(asks) {
@@ -435,7 +429,7 @@ func TestARoundAsksAgainWithTheWordsItMissed(t *testing.T) {
 			return draftsOf(4, "Fork date", aBlurb)
 		},
 	}
-	if r, err := (&Editor{Store: st, Model: broken.ask}).Run(context.Background(), nil); err != nil || r.Drafted != 1 {
+	if r, err := runTaking(context.Background(), &Editor{Store: st, Model: broken.ask}); err != nil || r.Drafted != 1 {
 		t.Fatalf("result %+v, err %v", r, err)
 	}
 	if len(asks) != 3 || !strings.Contains(asks[2], "Blurbs of 20, 20, 20, 20 words were left out.") {
@@ -444,12 +438,11 @@ func TestARoundAsksAgainWithTheWordsItMissed(t *testing.T) {
 
 	never := &model{
 		judge:  m.judge,
-		picks:  m.picks,
 		drafts: func(Ask) string { return draftsOf(4, "Fork date", blurbOf(20)) },
 	}
 	st = openStore(t, now)
 	withItems(t, st, now, item("a", "https://a.example/1", "Picked", ""))
-	r, err = (&Editor{Store: st, Model: never.ask}).Run(context.Background(), nil)
+	r, err = runTaking(context.Background(), &Editor{Store: st, Model: never.ask})
 	if err != nil || r.Drafted != 0 || r.Unfit != 1 || never.asked["draft"] != draftAsks {
 		t.Errorf("result %+v, %d asks, err %v", r, never.asked["draft"], err)
 	}
@@ -504,9 +497,8 @@ func TestARedraftAfterTheSendWritesNothing(t *testing.T) {
 	id := withItems(t, st, now, item("a", "https://a.example/1", "Picked", ""))
 	m := &model{
 		judge: func(string) string { return judgement("protocol", 4) },
-		picks: func(string, []string) []string { return []string{"Picked"} },
 	}
-	if _, err := (&Editor{Store: st, Model: m.ask}).Run(context.Background(), nil); err != nil {
+	if _, err := runTaking(context.Background(), &Editor{Store: st, Model: m.ask}); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := st.Brief(id)
@@ -641,14 +633,13 @@ func TestTheFirstDraftsReadTheNoteAndTheWholeItem(t *testing.T) {
 			judged.User = user
 			return judgement("protocol", 4)
 		},
-		picks: func(string, []string) []string { return []string{"Picked"} },
 		drafts: func(a Ask) string {
 			drafted = a
 			return draftsOf(4, "Pools wait", aBlurb)
 		},
 	}
 	e := &Editor{Store: st, Model: m.ask}
-	if _, err := e.Run(context.Background(), nil); err != nil {
+	if _, err := runTaking(context.Background(), e); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(drafted.User, "Tim asks for new drafts: "+note) || !strings.Contains(drafted.System, noteRule) || strings.Contains(drafted.System, pagesRule) {

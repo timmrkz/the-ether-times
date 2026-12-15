@@ -512,6 +512,7 @@ var filledWhereBuilt = map[string]bool{
 	"main.Dictation.said":        true,
 	"main.LinksWhere.browsers":   true,
 	"main.ModelsState.downloads": true,
+	"main.ModelsState.embedding": true,
 	"main.ModelsState.language":  true,
 	"main.ModelsState.speech":    true,
 	"main.ReportDraft.pictures":  true,
@@ -529,7 +530,6 @@ var filledWhereBuilt = map[string]bool{
 	"review.Story.checks":        true,
 	"review.Story.unread":        true,
 	"review.Preview.findings":    true,
-	"stories.Agreement.lenses":   true,
 }
 
 // canBeNull says whether encoding/json can write a value of g as null: a

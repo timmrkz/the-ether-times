@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -44,25 +43,17 @@ func withItems(t *testing.T, st *store.Store, now time.Time, items ...store.Item
 }
 
 // model answers as the test says: the judge by the story's first
-// headline line, an editor by picking what picks says of the numbered
-// stories it reads.
+// headline line.
 type model struct {
 	mu    sync.Mutex
 	judge func(user string) string
-	picks func(lens string, stories []string) []string
 	// drafts answers a drafting, n drafts of one wording when nil.
 	drafts func(a Ask) string
-	// joins answers which stories tell the same news, none when nil, and
-	// same whether two texts are the same news, no when nil.
-	joins func(user string) string
-	same  func(user string) bool
 	// backed answers the check of a round against its sources, every
 	// draft backed when nil.
 	backed func(a Ask) string
 	asked  map[string]int
 }
-
-var numbered = regexp.MustCompile(`(?m)^(\d+)\. (.*?) \[`)
 
 func (m *model) ask(ctx context.Context, a Ask) (string, error) {
 	if err := ctx.Err(); err != nil {
@@ -74,21 +65,6 @@ func (m *model) ask(ctx context.Context, a Ask) (string, error) {
 		m.asked = map[string]int{}
 	}
 	switch {
-	case strings.Contains(a.Schema, `"same"`):
-		m.asked["same"]++
-		same := m.same != nil && m.same(a.User)
-		if strings.Contains(a.Schema, `"first"`) {
-			// The answer the schema asks for, whole: what each story
-			// reports, then whether that is one piece of news.
-			return fmt.Sprintf(`{"first": "A rollup ships fault proofs.", "second": "The same rollup ships fault proofs.", "same": %t}`, same), nil
-		}
-		return fmt.Sprintf(`{"same": %t}`, same), nil
-	case strings.Contains(a.Schema, `"groups"`):
-		m.asked["join"]++
-		if m.joins != nil {
-			return m.joins(a.User), nil
-		}
-		return `{"groups": []}`, nil
 	case strings.Contains(a.Schema, `"unbacked"`):
 		m.asked["backed"]++
 		if m.backed != nil {
@@ -104,22 +80,6 @@ func (m *model) ask(ctx context.Context, a Ask) (string, error) {
 	case strings.Contains(a.Schema, `"opening"`):
 		m.asked["opening"]++
 		return `{}`, nil
-	case strings.Contains(a.Schema, `"picks"`):
-		m.asked["simulate"]++
-		lens := strings.TrimSuffix(strings.SplitN(strings.SplitN(a.System, "You pick as ", 2)[1], " would pick.", 2)[0], "")
-		var stories []string
-		for _, n := range numbered.FindAllStringSubmatch(a.User, -1) {
-			stories = append(stories, n[2])
-		}
-		var picks []string
-		for _, h := range m.picks(lens, stories) {
-			for i, s := range stories {
-				if s == h {
-					picks = append(picks, fmt.Sprintf(`{"story": %d, "section": "protocol"}`, i+1))
-				}
-			}
-		}
-		return `{"picks": [` + strings.Join(picks, ",") + `]}`, nil
 	default:
 		m.asked["judge"]++
 		return m.judge(a.System + "\n\n" + a.User), nil
@@ -131,149 +91,71 @@ func judgement(section string, score int) string {
 	return string(b)
 }
 
-// Votes from fixed answers give the expected groups, see the spec's
-// Build batches: a story eight of eight editors pick is picked, one four
-// of eight pick is open, one picked by two is left out, and one judged
-// below 2 is read by no editor. The brief aims for one story here, so
-// nothing fills it up, see TestTheOpenStoriesFillTheBriefUpByVotes.
-func TestVotesFromFixedAnswersGiveTheExpectedGroups(t *testing.T) {
+// A run judges every story and leaves the brief to Tim: nothing is in
+// it until he takes a story in, since the simulations went, as he chose
+// on 15 December 2026. A second run with nothing new asks nothing.
+func TestARunJudgesEveryStoryAndLeavesTheBriefToTim(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
 	st := openStore(t, now)
-	if err := st.Update(func(d *store.Data) error {
-		return d.SetSetting(StoryCountMin, json.RawMessage("1"), now)
-	}); err != nil {
-		t.Fatal(err)
-	}
 	id := withItems(t, st, now,
 		item("a", "https://a.example/1", "Always", ""),
-		item("b", "https://b.example/2", "Half", ""),
-		item("c", "https://c.example/3", "Seldom", ""),
-		item("d", "https://d.example/4", "Never", ""),
-		item("e", "https://e.example/5", "Filler", ""))
-	run := 0
-	m := &model{
-		judge: func(user string) string {
-			if strings.Contains(user, "Filler") {
-				return judgement("defi", 1)
-			}
-			return judgement("protocol", 4)
-		},
-		picks: func(lens string, stories []string) []string {
-			run++
-			picks := []string{"Always"}
-			if run%2 == 0 {
-				picks = append(picks, "Half")
-			}
-			if run <= 2 {
-				picks = append(picks, "Seldom")
-			}
-			for _, s := range stories {
-				if s == "Filler" {
-					t.Error("an editor read a story judged 1")
-				}
-			}
-			return picks
-		},
-	}
-	seeds := int64(0)
-	e := &Editor{Store: st, Model: m.ask, Seed: func() int64 { seeds++; return seeds }}
+		item("b", "https://b.example/2", "Filler", ""))
+	m := &model{judge: func(user string) string {
+		if strings.Contains(user, "Filler") {
+			return judgement("defi", 1)
+		}
+		return judgement("protocol", 4)
+	}}
+	e := &Editor{Store: st, Model: m.ask}
 	r, err := e.Run(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Judged != 5 || r.Simulated != 8 || m.asked["simulate"] != 8 {
-		t.Errorf("result %+v, asked %v", r, m.asked)
+	if r.Judged != 2 || r.Drafted != 0 || m.asked["draft"] != 0 {
+		t.Errorf("result %+v, asked %v, want both judged and nothing drafted", r, m.asked)
 	}
 	b, _ := st.Brief(id)
-	want := map[string]string{"Always": store.DefaultPicked, "Half": store.DefaultOpen, "Seldom": store.DefaultLeftOut,
-		"Never": store.DefaultLeftOut, "Filler": store.DefaultLeftOut}
+	if len(b.Order) != 0 {
+		t.Errorf("order %v, want an empty brief", b.Order)
+	}
 	for _, s := range b.Stories {
-		if s.Default != want[s.Headline] {
-			t.Errorf("%s: default %q, want %q", s.Headline, s.Default, want[s.Headline])
+		if s.State != "" {
+			t.Errorf("%s: state %q, want none", s.Headline, s.State)
 		}
 	}
-	if len(b.Order) != 1 || b.Order[0] != b.Stories[0].ID {
-		t.Errorf("order %v, want only the story every editor picked", b.Order)
-	}
-	lenses := map[string]bool{}
-	for _, sim := range b.Simulations {
-		lenses[sim.Lens] = true
-	}
-	if len(lenses) != 6 {
-		t.Errorf("lenses %v, want the six in turn", lenses)
-	}
-
-	// Nothing new: a second run asks nothing.
-	before := m.asked["judge"] + m.asked["simulate"]
+	before := m.asked["judge"]
 	if _, err := e.Run(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if after := m.asked["judge"] + m.asked["simulate"]; after != before {
+	if after := m.asked["judge"]; after != before {
 		t.Errorf("a run with nothing new asked the model %d more times", after-before)
-	}
-
-	// A brief that aims for more takes the open story on the next run,
-	// with no question to the model, but never one the votes left out.
-	if err := st.Update(func(d *store.Data) error {
-		return d.SetSetting(StoryCountMin, json.RawMessage("8"), now)
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.Run(context.Background(), nil); err != nil {
-		t.Fatal(err)
-	}
-	if after := m.asked["judge"] + m.asked["simulate"]; after != before {
-		t.Errorf("counting the votes again asked the model %d times", after-before)
-	}
-	b, _ = st.Brief(id)
-	want["Half"] = store.DefaultPicked
-	for _, s := range b.Stories {
-		if s.Default != want[s.Headline] {
-			t.Errorf("filled up, %s: default %q, want %q", s.Headline, s.Default, want[s.Headline])
-		}
-	}
-	if len(b.Order) != 2 || b.Order[0] != b.Stories[0].ID || b.Order[1] != b.Stories[1].ID {
-		t.Errorf("filled up, order %v, want the story every editor picked, then the open one", b.Order)
 	}
 }
 
-// The open stories fill the brief up by votes: the most votes first,
-// one Tim decided never, and only up to the fewest the brief aims for.
-func TestTheOpenStoriesFillTheBriefUpByVotes(t *testing.T) {
+// The brief keeps the order Tim gave it, and a story newly in it goes
+// at the end, the judge's best first.
+func TestOrderKeepsTimsPlaceAndAddsTheBetterFirst(t *testing.T) {
 	t.Parallel()
-	b := store.Brief{Stories: []store.Story{
-		{ID: "picked", Default: store.DefaultPicked},
-		{ID: "five", Default: store.DefaultOpen, Votes: 5, Rank: 3},
-		{ID: "four-early", Default: store.DefaultOpen, Votes: 4, Rank: 1},
-		{ID: "four-late", Default: store.DefaultOpen, Votes: 4, Rank: 2},
-		{ID: "rejected", Default: store.DefaultOpen, Votes: 7, State: store.StateReject},
-		{ID: "left", Default: store.DefaultLeftOut, Votes: 2},
+	b := store.Brief{Order: []string{"kept", "gone"}, Stories: []store.Story{
+		{ID: "low", Score: 3, State: store.StateBrief},
+		{ID: "kept", Score: 2, State: store.StateAccept},
+		{ID: "gone", Score: 5, State: store.StateReject},
+		{ID: "high", Score: 5, State: store.StateBrief},
+		{ID: "out", Score: 5},
 	}}
-	fill(&b, 3)
-	got := map[string]string{}
-	for _, s := range b.Stories {
-		got[s.ID] = s.Default
-	}
-	want := map[string]string{"picked": store.DefaultPicked, "five": store.DefaultPicked, "four-early": store.DefaultPicked,
-		"four-late": store.DefaultOpen, "rejected": store.DefaultOpen, "left": store.DefaultLeftOut}
-	for id, d := range want {
-		if got[id] != d {
-			t.Errorf("%s: default %q, want %q", id, got[id], d)
-		}
-	}
-	fill(&b, 1)
-	if b.Stories[3].Default != store.DefaultOpen {
-		t.Error("a brief already full took another story")
+	Order(&b)
+	if want := []string{"kept", "high", "low"}; !slices.Equal(b.Order, want) {
+		t.Errorf("order %v, want %v", b.Order, want)
 	}
 }
 
 // News a recent brief ran is a story like any other: nothing marks it a
 // repeat, the judge is not told what ran, and the editors read it, as
 // Tim had it on 14 December 2026, since every repeat mark he looked at
-// was wrong. A story sharing its very link with yesterday's brief is
-// picked when the editors pick it, and Tim rejects it on Today if it is
-// old news.
+// was wrong. A story sharing its very link with yesterday's brief waits
+// in Rejected by its score like any other, and Tim rejects it on Today
+// if it is old news.
 func TestNewsARecentBriefRanIsAStoryLikeAnyOther(t *testing.T) {
 	t.Parallel()
 	yesterday := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
@@ -302,7 +184,6 @@ func TestNewsARecentBriefRanIsAStoryLikeAnyOther(t *testing.T) {
 			judged = append(judged, user)
 			return judgement("protocol", 4)
 		},
-		picks: func(_ string, stories []string) []string { return stories },
 	}
 	e := &Editor{Store: st, Model: m.ask}
 	if _, err := e.Run(context.Background(), nil); err != nil {
@@ -315,8 +196,8 @@ func TestNewsARecentBriefRanIsAStoryLikeAnyOther(t *testing.T) {
 		t.Errorf("the judge was told what a recent brief ran:\n%s", judged[0])
 	}
 	b, _ := st.Brief(id)
-	if len(b.Stories) != 1 || b.Stories[0].Default != store.DefaultPicked || !slices.Contains(b.Order, b.Stories[0].ID) {
-		t.Errorf("stories %+v, order %v, want the story picked into the brief", b.Stories, b.Order)
+	if len(b.Stories) != 1 || b.Stories[0].Score != 4 || !Proposed(b.Stories[0]) {
+		t.Errorf("stories %+v, want the story judged like any other", b.Stories)
 	}
 	if _, err := e.Run(context.Background(), nil); err != nil {
 		t.Fatal(err)
@@ -343,22 +224,31 @@ func TestWithoutAModelItemsAreGroupedOnly(t *testing.T) {
 }
 
 // Each stage names the stories it still works on, so Today runs their
-// marks: the judge and drafting each story until its turn is over, the
-// simulations every story they read until the last is made, and
-// grouping none, since the stories come out of it.
+// marks: the judge and drafting each story until its turn is over, and
+// grouping none, since the stories come out of it. Drafting drafts what
+// Tim took in.
 func TestEachStageNamesTheStoriesItStillWorksOn(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
 	st := openStore(t, now)
-	withItems(t, st, now, item("a", "https://a.example/1", "One", ""), item("b", "https://b.example/2", "Two", ""))
-	m := &model{
-		judge: func(string) string { return judgement("protocol", 4) },
-		picks: func(string, []string) []string { return []string{"One", "Two"} },
-	}
+	id := withItems(t, st, now, item("a", "https://a.example/1", "One", ""), item("b", "https://b.example/2", "Two", ""))
+	m := &model{judge: func(string) string { return judgement("protocol", 4) }}
 	var told []Progress
-	r, err := (&Editor{Store: st, Model: m.ask}).Run(context.Background(), func(p Progress) { told = append(told, p) })
-	if err != nil || r.Judged != 2 || r.Drafted != 2 {
-		t.Fatalf("result %+v, err %v, want both stories judged and drafted", r, err)
+	e := &Editor{Store: st, Model: m.ask}
+	r, err := e.Run(context.Background(), func(p Progress) { told = append(told, p) })
+	if err != nil || r.Judged != 2 {
+		t.Fatalf("result %+v, err %v, want both stories judged", r, err)
+	}
+	if err := st.UpdateBrief(id, func(b *store.Brief) error {
+		for i := range b.Stories {
+			b.Stories[i].State = store.StateBrief
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if r, err = e.Run(context.Background(), func(p Progress) { told = append(told, p) }); err != nil || r.Drafted != 2 {
+		t.Fatalf("result %+v, err %v, want both stories drafted", r, err)
 	}
 	// How many stories each tell names, stage by stage.
 	named := map[string][]int{}
@@ -366,10 +256,9 @@ func TestEachStageNamesTheStoriesItStillWorksOn(t *testing.T) {
 		named[p.Stage] = append(named[p.Stage], len(p.Stories))
 	}
 	want := map[string][]int{
-		StageGroup:    {0},
-		StageJudge:    {2, 1, 0},
-		StageSimulate: {2, 2, 2, 2, 2, 2, 2, 2, 0},
-		StageDraft:    {2, 1, 0},
+		StageGroup: {0, 0},
+		StageJudge: {2, 1, 0},
+		StageDraft: {2, 1, 0},
 	}
 	for stage, n := range want {
 		if !slices.Equal(named[stage], n) {
@@ -404,7 +293,6 @@ func TestAStoppedRunCarriesOn(t *testing.T) {
 			}
 			return judgement("protocol", 3)
 		},
-		picks: func(string, []string) []string { return []string{"One"} },
 	}
 	e := &Editor{Store: st, Model: m.ask}
 	r, err := e.Run(ctx, nil)
@@ -412,8 +300,8 @@ func TestAStoppedRunCarriesOn(t *testing.T) {
 		t.Fatalf("result %+v, err %v", r, err)
 	}
 	r, err = e.Run(context.Background(), nil)
-	if err != nil || r.Stopped || r.Judged != 1 || r.Simulated != 8 {
-		t.Errorf("result %+v, err %v, want the one story left judged and the simulations run", r, err)
+	if err != nil || r.Stopped || r.Judged != 1 {
+		t.Errorf("result %+v, err %v, want the one story left judged", r, err)
 	}
 }
 
@@ -437,112 +325,17 @@ func TestAnAnswerThatDoesNotFitIsAskedAgainOnce(t *testing.T) {
 	}
 }
 
-// A simulation whose answer does not fit is asked again with a seed of
-// its own, since the same seed would sample the same answer, and keeps
-// the seed that answered.
-func TestASimulationIsAskedAgainWithAnotherSeed(t *testing.T) {
-	t.Parallel()
-	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
-	st := openStore(t, now)
-	id := withItems(t, st, now, item("a", "https://a.example/1", "One", ""))
-	m := &model{
-		judge: func(string) string { return judgement("protocol", 4) },
-		picks: func(_ string, stories []string) []string { return stories },
-	}
-	var mu sync.Mutex
-	var seeds []int64
-	ask := func(ctx context.Context, a Ask) (string, error) {
-		if strings.Contains(a.Schema, `"picks"`) {
-			mu.Lock()
-			seeds = append(seeds, a.Seed)
-			first := len(seeds) == 1
-			mu.Unlock()
-			if first {
-				return "not JSON", nil
-			}
-		}
-		return m.ask(ctx, a)
-	}
-	next := int64(0)
-	r, err := (&Editor{Store: st, Model: ask, Seed: func() int64 { next++; return next }}).Run(context.Background(), nil)
-	if err != nil || r.Unfit != 0 {
-		t.Fatalf("result %+v, err %v", r, err)
-	}
-	if len(seeds) < 2 || seeds[0] == seeds[1] {
-		t.Fatalf("asked with the seeds %v, want a new one after the answer that did not fit", seeds)
-	}
-	b, err := st.Brief(id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := b.Simulations[0].Seed; got != seeds[1] {
-		t.Errorf("kept the seed %d, the one that answered was %d", got, seeds[1])
-	}
-}
-
-func TestAgreement(t *testing.T) {
-	t.Parallel()
-	b := store.Brief{Link: "https://paragraph.com/p", Order: []string{"a", "b"},
-		Stories:     []store.Story{{ID: "a", Default: store.DefaultPicked}, {ID: "b", Default: store.DefaultOpen}, {ID: "c", Default: store.DefaultPicked}},
-		Simulations: []store.Simulation{{Lens: "Security", Picks: []store.Pick{{Story: "a"}, {Story: "c"}}}}}
-	a := Agree([]store.Brief{b, {Order: []string{"x"}}})
-	if a.Briefs != 1 || a.Had != 0.5 || a.Kept != 0.5 || len(a.Lenses) != 1 || a.Lenses[0].Had != 0.5 || a.Lenses[0].Kept != 0.5 {
-		t.Errorf("agreement %+v", a)
-	}
-}
-
-// The agreement Settings shows is counted over the briefs that went out
-// only, read from the store.
-func TestAgreementIsReadFromTheBriefsSent(t *testing.T) {
-	t.Parallel()
-	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
-	st := openStore(t, now)
-	a, err := AgreementOf(st)
-	if err != nil || a.Briefs != 0 {
-		t.Fatalf("with no brief %+v, %v", a, err)
-	}
-	b, err := st.OpenBrief(now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = st.UpdateBrief(b.ID, func(b *store.Brief) error {
-		b.Link, b.Order = "https://paragraph.com/p", []string{"a"}
-		b.Stories = []store.Story{{ID: "a", Default: store.DefaultPicked}, {ID: "b", Default: store.DefaultPicked}}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if a, err = AgreementOf(st); err != nil || a.Briefs != 1 || a.Had != 1 || a.Kept != 0.5 {
-		t.Errorf("agreement %+v, %v", a, err)
-	}
-}
-
-func TestLenses(t *testing.T) {
-	t.Parallel()
-	ls := Lenses("Security: hacks\n\n  Tim  \nbad\x00name: x")
-	if len(ls) != 3 || ls[0] != (Lens{"Security", "hacks"}) || ls[1].Name != "Tim" || ls[2].Name != "badname" {
-		t.Errorf("lenses %+v", ls)
-	}
-	if got := Lenses(store.DefaultLenses); len(got) != 6 || got[5].Name != TimLens {
-		t.Errorf("the default lenses %+v", got)
-	}
-}
-
-// Neither the judge nor an editor is asked why: its line showed nowhere
-// and decided nothing, and Tim had the model's judgements taken off the
-// story's pane on 14 December 2026, with the asks for them.
-func TestTheJudgeAndTheEditorsAreNotAskedWhy(t *testing.T) {
+// The judge is not asked why: its line showed nowhere and decided
+// nothing, and Tim had the model's judgements taken off the story's pane
+// on 14 December 2026, with the asks for them.
+func TestTheJudgeIsNotAskedWhy(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)
 	s := store.Story{ID: "a", Items: []string{"i"}, Headline: "Fork date set"}
 	items := map[string]store.Item{"i": {ID: "i", Title: "Fork date set", At: now}}
-	judge := JudgeAsk(s, "The brief.", "", now, items, nil)
-	editor := SimulationAsk([]store.Story{s}, Lens{Name: "Builder"}, "The brief.", "", 1, 3, now, items, 1, 0.7)
-	for _, ask := range []Ask{judge, editor} {
-		if strings.Contains(ask.Schema, `"why"`) || strings.Contains(strings.ToLower(ask.System), "why") {
-			t.Errorf("an ask still asks why:\n%s\n%s", ask.System, ask.Schema)
-		}
+	ask := JudgeAsk(s, "The brief.", "", now, items, nil)
+	if strings.Contains(ask.Schema, `"why"`) || strings.Contains(strings.ToLower(ask.System), "why") {
+		t.Errorf("the judge is still asked why:\n%s\n%s", ask.System, ask.Schema)
 	}
 	if _, err := ParseJudgement(`{"chain":"","section":"protocol","score":3,"why":"It matters."}`); err == nil {
 		t.Error("a judgement with a why fits, though the schema no longer has one")
@@ -567,36 +360,6 @@ func FuzzParseJudgement(f *testing.F) {
 	})
 }
 
-func FuzzParsePicks(f *testing.F) {
-	f.Add(`{"picks":[{"story":1,"section":"protocol"}]}`)
-	f.Add(`{"picks":[{"story":3,"section":"defi"},{"story":3,"section":"defi"}]}`)
-	order := []store.Story{{ID: "a"}, {ID: "b"}}
-	f.Fuzz(func(t *testing.T, s string) {
-		picks, err := ParsePicks(s, order)
-		if err != nil {
-			return
-		}
-		seen := map[string]bool{}
-		for _, p := range picks {
-			if (p.Story != "a" && p.Story != "b") || seen[p.Story] {
-				t.Errorf("picks %+v", picks)
-			}
-			seen[p.Story] = true
-		}
-	})
-}
-
-func FuzzParseAlike(f *testing.F) {
-	f.Add(`{"first": "a", "second": "b", "same": true}`)
-	f.Add(`{"same": true}`)
-	f.Fuzz(func(t *testing.T, s string) { _, _ = parseAlike(s) })
-}
-
-func FuzzParseSame(f *testing.F) {
-	f.Add(`{"same": true}`)
-	f.Fuzz(func(t *testing.T, s string) { _, _ = parseSame(s) })
-}
-
 // The chain's own work around the model, for a day of 400 items, each
 // about another thing, with a model that answers at once: what the app
 // adds to the time llama-server takes, see Performance in the pull
@@ -607,10 +370,7 @@ func BenchmarkTheChainAroundTheModel(b *testing.B) {
 	for i := range 400 {
 		items = append(items, item(fmt.Sprintf("i%d", i), fmt.Sprintf("https://s%d.example/%d", i%40, i), fmt.Sprintf("Story %d about thing %d", i, i*7919), ""))
 	}
-	m := &model{
-		judge: func(string) string { return judgement("protocol", 4) },
-		picks: func(_ string, stories []string) []string { return stories[:min(8, len(stories))] },
-	}
+	m := &model{judge: func(string) string { return judgement("protocol", 4) }}
 	for b.Loop() {
 		b.StopTimer()
 		st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
@@ -624,7 +384,7 @@ func BenchmarkTheChainAroundTheModel(b *testing.B) {
 		if err := st.UpdateBrief(brief.ID, func(br *store.Brief) error { br.Items = items; return nil }); err != nil {
 			b.Fatal(err)
 		}
-		e := &Editor{Store: st, Model: m.ask, Seed: func() int64 { return 1 }}
+		e := &Editor{Store: st, Model: m.ask}
 		b.StartTimer()
 		if _, err := e.Run(context.Background(), nil); err != nil {
 			b.Fatal(err)
@@ -659,14 +419,11 @@ func TestAJudgementOfAStoryThatChangedIsNotWritten(t *testing.T) {
 	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
 	st := openStore(t, now)
 	id := withItems(t, st, now, item("a", "https://a.example/1", "One", ""), item("b", "https://b.example/2", "Two", ""))
-	m := &model{
-		judge: func(string) string { return judgement("protocol", 4) },
-		picks: func(_ string, stories []string) []string { return stories },
-	}
+	m := &model{judge: func(string) string { return judgement("protocol", 4) }}
 	ask, asked, release := held(m, `"score"`)
 	done := make(chan error)
 	go func() {
-		_, err := (&Editor{Store: st, Model: ask, Seed: func() int64 { return 1 }}).Run(context.Background(), nil)
+		_, err := (&Editor{Store: st, Model: ask}).Run(context.Background(), nil)
 		done <- err
 	}()
 	<-asked
@@ -703,49 +460,6 @@ func TestAJudgementOfAStoryThatChangedIsNotWritten(t *testing.T) {
 	}
 }
 
-// A pool judged again while the simulations ran is not voted on, since
-// the simulations picked from another pool. The next run votes.
-func TestNoVoteOnAPoolThatChanged(t *testing.T) {
-	t.Parallel()
-	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
-	st := openStore(t, now)
-	id := withItems(t, st, now, item("a", "https://a.example/1", "One", ""), item("b", "https://b.example/2", "Two", ""))
-	m := &model{
-		judge: func(string) string { return judgement("protocol", 4) },
-		picks: func(_ string, stories []string) []string { return stories },
-	}
-	ask, asked, release := held(m, `"picks"`)
-	done := make(chan error)
-	go func() {
-		_, err := (&Editor{Store: st, Model: ask, Seed: func() int64 { return 1 }}).Run(context.Background(), nil)
-		done <- err
-	}()
-	<-asked
-	err := st.UpdateBrief(id, func(b *store.Brief) error {
-		b.Stories[0].Judged, b.Stories[0].Score = "judged again", 5
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	close(release)
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
-	b, err := st.Brief(id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if b.Voted != "" {
-		t.Errorf("voted on %q, a pool that is no more", b.Voted)
-	}
-	for _, s := range b.Stories {
-		if s.Default != "" {
-			t.Errorf("%s has the default %q from a vote on another pool", s.ID, s.Default)
-		}
-	}
-}
-
 // elsewhere is the judge's answer that the story is not about Ethereum,
 // with a score high enough that only that keeps it out.
 func elsewhere() string {
@@ -753,9 +467,8 @@ func elsewhere() string {
 	return string(b)
 }
 
-// A story the judge finds is not about Ethereum is read by no editor,
-// fills no place in the brief and waits in Rejected, however high its
-// score, as Tim asked on 13 December 2026 of a protocol on Solana. The
+// A story the judge finds is not about Ethereum is not proposed and
+// waits at the foot of Rejected, however high its score, as Tim asked on 13 December 2026 of a protocol on Solana. The
 // run says how many it found, and a story judged again as Ethereum's
 // comes back.
 func TestAStoryNotAboutEthereumStaysOutOfTheBrief(t *testing.T) {
@@ -773,14 +486,6 @@ func TestAStoryNotAboutEthereumStaysOutOfTheBrief(t *testing.T) {
 			}
 			return judgement("protocol", 4)
 		},
-		picks: func(lens string, stories []string) []string {
-			for _, s := range stories {
-				if strings.Contains(s, "Solana") && !onEthereum {
-					t.Errorf("%s read the story not about Ethereum", lens)
-				}
-			}
-			return stories
-		},
 	}
 	e := &Editor{Store: st, Model: m.ask}
 	r, err := e.Run(context.Background(), nil)
@@ -796,11 +501,11 @@ func TestAStoryNotAboutEthereumStaysOutOfTheBrief(t *testing.T) {
 	if solana < 0 || fork < 0 {
 		t.Fatalf("stories %+v", b.Stories)
 	}
-	if s := b.Stories[solana]; !s.Elsewhere || s.Default != store.DefaultLeftOut || s.Votes != 0 || slices.Contains(b.Order, s.ID) {
-		t.Errorf("the story on Solana: elsewhere %v, default %q, votes %d, order %v", s.Elsewhere, s.Default, s.Votes, b.Order)
+	if s := b.Stories[solana]; !s.Elsewhere || Proposed(s) {
+		t.Errorf("the story on Solana: elsewhere %v, proposed %v", s.Elsewhere, Proposed(s))
 	}
-	if s := b.Stories[fork]; s.Elsewhere || s.Default != store.DefaultPicked {
-		t.Errorf("the fork: elsewhere %v, default %q, want it picked", s.Elsewhere, s.Default)
+	if s := b.Stories[fork]; s.Elsewhere || !Proposed(s) {
+		t.Errorf("the fork: elsewhere %v, want it proposed", s.Elsewhere)
 	}
 
 	// Judged again, as when an item joins it, and found Ethereum's, it is
@@ -816,8 +521,8 @@ func TestAStoryNotAboutEthereumStaysOutOfTheBrief(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ = st.Brief(id)
-	if s := b.Stories[solana]; s.Elsewhere || len(s.Items) != 2 || s.Default != store.DefaultPicked {
-		t.Errorf("judged again as Ethereum's: elsewhere %v, items %v, default %q", s.Elsewhere, s.Items, s.Default)
+	if s := b.Stories[solana]; s.Elsewhere || len(s.Items) != 2 || !Proposed(s) {
+		t.Errorf("judged again as Ethereum's: elsewhere %v, items %v", s.Elsewhere, s.Items)
 	}
 }
 
@@ -857,4 +562,29 @@ func TestOnlyAChainTheItemsNameTakesAStoryOut(t *testing.T) {
 			t.Errorf("chain %q of %v: out %v, want %v", c.chain, c.items, got, c.out)
 		}
 	}
+}
+
+// runTaking runs e as a collection does, takes the story headed Picked
+// into the brief as Tim does on Today, and runs e again, which drafts
+// it. It returns the second run.
+func runTaking(ctx context.Context, e *Editor) (Result, error) {
+	if _, err := e.Run(ctx, nil); err != nil {
+		return Result{}, err
+	}
+	id, err := Current(e.Store)
+	if err != nil {
+		return Result{}, err
+	}
+	if err := e.Store.UpdateBrief(id, func(b *store.Brief) error {
+		for i := range b.Stories {
+			if s := &b.Stories[i]; s.Headline == "Picked" && s.State == "" {
+				s.State = store.StateBrief
+			}
+		}
+		Order(b)
+		return nil
+	}); err != nil {
+		return Result{}, err
+	}
+	return e.Run(ctx, nil)
 }

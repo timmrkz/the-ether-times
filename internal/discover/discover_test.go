@@ -107,9 +107,9 @@ func fixture(t *testing.T, blog string) (*store.Store, sourcesHad) {
 				Links: []string{"https://github.com/ethereum/EIPs/blob/master/EIPS/eip-9000.md"}},
 		}
 		b.Stories = []store.Story{
-			{ID: "s1", Items: []string{"x1"}, Headline: "Streaming blobs", Default: store.DefaultPicked},
-			{ID: "s2", Items: []string{"f1", "e1"}, Default: store.DefaultLeftOut},
-			{ID: "s3", Items: []string{"f2"}, Default: store.DefaultPicked},
+			{ID: "s1", Items: []string{"x1"}, Headline: "Streaming blobs", State: store.StateBrief, Score: 4},
+			{ID: "s2", Items: []string{"f1", "e1"}},
+			{ID: "s3", Items: []string{"f2"}, State: store.StateBrief, Score: 4},
 		}
 		b.Order = []string{"s1", "s2"}
 		b.Link = "https://kit.example/brief/1"
@@ -385,7 +385,7 @@ func TestASiteAskedWhenTheRunStopsIsAskedNextTime(t *testing.T) {
 
 // A story the user pulled in from Left out was missed, so what it links
 // to counts twice: one link from it is as much as two from stories the
-// simulations picked, and a site's feed is asked on it alone.
+// judge proposed, and a site's feed is asked on it alone.
 func TestAMissedStoryCountsDouble(t *testing.T) {
 	t.Parallel()
 	day := now.Add(-24 * time.Hour)
@@ -396,8 +396,8 @@ func TestAMissedStoryCountsDouble(t *testing.T) {
 			{ID: "2", URL: "https://ethresear.ch/t/picked/2", At: day, Links: []string{"https://picked.example/posts/b", "https://github.com/picked/repo"}},
 		},
 		Stories: []store.Story{
-			{ID: "missed", Items: []string{"1"}, Default: store.DefaultLeftOut},
-			{ID: "picked", Items: []string{"2"}, Default: store.DefaultPicked},
+			{ID: "missed", Items: []string{"1"}},
+			{ID: "picked", Items: []string{"2"}, State: store.StateBrief, Score: 4},
 		},
 		Order: []string{"missed", "picked"},
 		Step:  store.StepSent,
@@ -491,7 +491,7 @@ func TestTheFirstItemOfAStoryCountsDouble(t *testing.T) {
 			{ID: "later", URL: "https://ethresear.ch/t/retold/2", At: day, Links: []string{"https://retold.example/posts/b"}},
 			{ID: "first", URL: "https://ethresear.ch/t/told/1", At: day.Add(-6 * time.Hour), Links: []string{"https://told.example/posts/a"}},
 		},
-		Stories: []store.Story{{ID: "s", Items: []string{"later", "first"}, Default: store.DefaultPicked}},
+		Stories: []store.Story{{ID: "s", Items: []string{"later", "first"}, State: store.StateBrief, Score: 4}},
 		Order:   []string{"s"},
 		Step:    store.StepSent,
 		Link:    "https://kit.example/brief/1",

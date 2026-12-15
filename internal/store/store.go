@@ -7,8 +7,8 @@
 //     asked in the last month and the user's changes to the sites they
 //     leave out, see searches.go. It is small and written whole on every
 //     change.
-//   - briefs/<id>/brief.json holds one brief with its items, stories and
-//     simulations, see briefs.go. A few hundred posts a day would make
+//   - briefs/<id>/brief.json holds one brief with its items and stories,
+//     see briefs.go. A few hundred posts a day would make
 //     every save of one file slow, so each brief has a file of its own.
 //   - decisions.jsonl is the decision log, one line per act, only ever
 //     appended to, see decisions.go.
@@ -50,12 +50,14 @@
 // change:
 //
 //   - Its items: only the collection, internal/collect.
-//   - What the model said of a story, its drafts and the simulations:
-//     only internal/stories.
+//   - Which story holds an item: internal/stories, as it groups them,
+//     and internal/review, as the user splits one out of a story, see
+//     Story.Apart.
+//   - What the model said of a story and its drafts: only
+//     internal/stories.
 //   - A story's state, its note, the draft picked, the user's own
 //     wording, a story of the user's own, and the brief's title, note
-//     and order: only internal/review, but for a vote adding to the
-//     order at its end and taking out what is in the brief no more.
+//     and order: only internal/review.
 //   - Taking a story out of the brief because it joined another that
 //     tells the same news: only internal/stories, and only a story no
 //     act of the user's names, Brief.Touched and Log.Named, so Undo

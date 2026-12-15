@@ -23,7 +23,7 @@ import (
 var now = time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
 
 // briefOf is a store with a brief of the stories given, each with an item
-// of its own, and the order the votes give them.
+// of its own, judged 3 unless it has a score, and the brief in order.
 func briefOf(t *testing.T, ss ...store.Story) (*Review, string) {
 	t.Helper()
 	return briefAt(t, now, ss...)
@@ -44,11 +44,12 @@ func briefAt(t *testing.T, now time.Time, ss ...store.Story) (*Review, string) {
 		for i, s := range ss {
 			it := store.Item{ID: fmt.Sprintf("i%d", i), Source: int64(i % 2), URL: "https://a.example/" + s.ID, Title: s.ID, At: now}
 			b.Items = append(b.Items, it)
-			s.Items, s.Headline, s.Judged, s.Score = []string{it.ID}, s.ID, "j", 3
+			s.Items, s.Headline, s.Judged = []string{it.ID}, s.ID, "j"
+			if s.Score == 0 {
+				s.Score = 3
+			}
 			b.Stories = append(b.Stories, s)
 		}
-		b.Simulations = []store.Simulation{{Lens: "Tim", Pool: "p"}}
-		b.Voted = "p"
 		stories.Order(b)
 		return nil
 	})
@@ -58,8 +59,9 @@ func briefAt(t *testing.T, now time.Time, ss ...store.Story) (*Review, string) {
 	return &Review{Store: st}, b.ID
 }
 
+// picked is a story Tim took into the brief and has not marked done.
 func picked(id, section string) store.Story {
-	return store.Story{ID: id, Section: section, Default: store.DefaultPicked, Votes: 1}
+	return store.Story{ID: id, Section: section, State: store.StateBrief}
 }
 
 func ids(rows []Row) []string {
@@ -92,18 +94,18 @@ func TestTodayGroupsTheStories(t *testing.T) {
 	t.Parallel()
 	r, brief := briefOf(t,
 		picked("p2", "security"), picked("p1", "protocol"),
-		store.Story{ID: "open", Default: store.DefaultOpen, Votes: 4},
-		store.Story{ID: "out", Default: store.DefaultLeftOut},
-		store.Story{ID: "q", Default: store.DefaultPicked, Votes: 8, State: store.StateQueued})
+		store.Story{ID: "open", Score: 4},
+		store.Story{ID: "out"},
+		store.Story{ID: "q", State: store.StateQueued})
 	td := today(t, r, brief)
 	if got := ids(td.InBrief); !slices.Equal(got, []string{"p2", "p1"}) {
-		t.Errorf("in the brief %v, want the order the votes put, whatever the sections", got)
+		t.Errorf("in the brief %v, want the order the brief puts, whatever the sections", got)
 	}
 	if td.InBrief[0].Number != 1 {
 		t.Errorf("row %+v", td.InBrief[0])
 	}
 	if got := ids(td.Queued); !slices.Equal(got, []string{"q"}) || !td.Queued[0].Queued {
-		t.Errorf("queued %v, want the story Tim queued, whatever the votes say", got)
+		t.Errorf("queued %v, want the story Tim queued", got)
 	}
 	if got := ids(td.LeftOut); !slices.Equal(got, []string{"open", "out"}) {
 		t.Errorf("rejected %v, want the close call on top", got)
@@ -114,12 +116,12 @@ func TestTodayGroupsTheStories(t *testing.T) {
 }
 
 // Every act is a line of the log, with what it changed and what the
-// votes proposed, and Undo and Redo each a line of their own that takes
+// judge proposed, and Undo and Redo each a line of their own that takes
 // it back and does it again.
 func TestEveryActIsUndoneAndDoneAgain(t *testing.T) {
 	t.Parallel()
 	r, brief := briefOf(t, picked("a", "protocol"), picked("b", "protocol"), picked("c", "security"),
-		store.Story{ID: "open", Default: store.DefaultOpen}, store.Story{ID: "out", Default: store.DefaultLeftOut})
+		store.Story{ID: "open", Score: 4}, store.Story{ID: "out"})
 	steps := []struct {
 		name string
 		act  func() error
@@ -260,7 +262,7 @@ func TestAStoryAloneInTheBriefStays(t *testing.T) {
 // since a key pressed on a close call is an everyday thing.
 func TestAStoryOutsideTheBriefStaysWhereItIs(t *testing.T) {
 	t.Parallel()
-	r, brief := briefOf(t, picked("a", "protocol"), store.Story{ID: "c", Section: "protocol", Default: store.DefaultOpen, Votes: 1})
+	r, brief := briefOf(t, picked("a", "protocol"), store.Story{ID: "c", Section: "protocol", Score: 4})
 	for _, by := range []int{-1, 1} {
 		if err := r.Move(brief, "c", by); err != nil {
 			t.Errorf("a move by %d of a close call: %v", by, err)
@@ -372,7 +374,7 @@ func TestANoteIsLoggedOnceItIsDone(t *testing.T) {
 	}
 }
 
-// Acts, undos, stories of Tim's own added and left, and the votes from
+// Acts, splits, undos, stories of Tim's own added and left, and grouping from
 // several goroutines at once lose nothing and break no line of the log.
 func TestActsFromSeveralGoroutines(t *testing.T) {
 	t.Parallel()
@@ -381,6 +383,17 @@ func TestActsFromSeveralGoroutines(t *testing.T) {
 		ss = append(ss, drafted(fmt.Sprintf("s%d", i)))
 	}
 	r, brief := briefOf(t, ss...)
+	// A second source of each story, which a split takes out.
+	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+		for i := range b.Stories {
+			x := "x" + b.Stories[i].ID
+			b.Items = append(b.Items, store.Item{ID: x, URL: "https://x.example/" + x, Title: x, At: now})
+			b.Stories[i].Items = append(b.Stories[i].Items, x)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	var wg sync.WaitGroup
 	for g := range 4 {
 		wg.Go(func() {
@@ -408,10 +421,15 @@ func TestActsFromSeveralGoroutines(t *testing.T) {
 					_ = r.Accept(brief, id)
 				case 2:
 					_ = r.Move(brief, id, 1)
+					_, _ = r.Split(brief, id, "x"+id)
 				case 3:
 					_, _ = r.Undo(brief)
 				case 4:
-					_ = r.Store.UpdateBrief(brief, func(b *store.Brief) error { stories.Vote(b, "p", 8); return nil })
+					_ = r.Store.UpdateBrief(brief, func(b *store.Brief) error {
+						stories.Apply(b, stories.Plan(b, nil, nil).Joinings)
+						stories.Order(b)
+						return nil
+					})
 				}
 				_, _ = r.Today(brief)
 			}
@@ -490,10 +508,8 @@ func BenchmarkAnActWithALongLog(b *testing.B) {
 			id := fmt.Sprintf("s%d", i)
 			it := store.Item{ID: "i" + id, URL: "https://a.example/" + id, Title: "Story " + id, Text: "What the item says, in a sentence or two of plain text.", At: now}
 			br.Items = append(br.Items, it)
-			br.Stories = append(br.Stories, store.Story{ID: id, Items: []string{it.ID}, Headline: it.Title, Section: "protocol", Default: store.DefaultPicked, Votes: 1, Judged: "j", Score: 3})
+			br.Stories = append(br.Stories, store.Story{ID: id, Items: []string{it.ID}, Headline: it.Title, Section: "protocol", State: store.StateBrief, Judged: "j", Score: 3})
 		}
-		br.Simulations = []store.Simulation{{Lens: "Tim", Pool: "p"}}
-		br.Voted = "p"
 		stories.Order(br)
 		return nil
 	})
@@ -538,15 +554,13 @@ func BenchmarkPreviewAndBriefs(b *testing.B) {
 				id := fmt.Sprintf("s%d", i)
 				it := store.Item{ID: "i" + id, URL: "https://a.example/" + id, Title: "Story " + id, Text: "What the item says, in a sentence or two of plain text.", At: now}
 				br.Items = append(br.Items, it)
-				s := store.Story{ID: id, Items: []string{it.ID}, Headline: it.Title, Section: "protocol", Default: store.DefaultLeftOut, Judged: "j", Score: 3}
+				s := store.Story{ID: id, Items: []string{it.ID}, Headline: it.Title, Section: "protocol", Judged: "j", Score: 3}
 				if i < 10 {
-					s.Default, s.Votes = store.DefaultPicked, 1
+					s.State = store.StateBrief
 					s.Drafts = []store.Draft{{Headline: "Fork date set", Blurb: "Client teams agreed on the date of the fork in today's call."}}
 				}
 				br.Stories = append(br.Stories, s)
 			}
-			br.Simulations = []store.Simulation{{Lens: "Tim", Pool: "p"}}
-			br.Voted = "p"
 			if d < 59 {
 				br.Step, br.Link = store.StepSent, "https://example.org/"+br.ID
 			}
@@ -575,20 +589,19 @@ func BenchmarkPreviewAndBriefs(b *testing.B) {
 }
 
 // Rejected is in score order, from the best to the worst, as Tim asked
-// on 14 December 2026: the most editors first, then the better place
-// they gave, then the judge's score, and a story not about Ethereum
-// last. A story Tim rejects takes its place by score, and Z takes it
+// on 14 December 2026: the judge's score, then the story of more items,
+// and a story not about Ethereum last. A story Tim rejects takes its place by score, and Z takes it
 // back into the brief.
 func TestRejectedIsInScoreOrder(t *testing.T) {
 	t.Parallel()
 	r, brief := briefOf(t,
-		store.Story{ID: "a", Section: "protocol", Default: store.DefaultPicked, Votes: 6, Rank: 1, Score: 4},
-		store.Story{ID: "low", Default: store.DefaultLeftOut, Score: 2},
-		store.Story{ID: "chain", Default: store.DefaultLeftOut, Score: 5, Elsewhere: true},
-		store.Story{ID: "close", Default: store.DefaultOpen, Votes: 3, Rank: 2, Score: 3},
+		store.Story{ID: "a", Section: "protocol", State: store.StateBrief, Score: 4},
+		store.Story{ID: "low", Score: 2},
+		store.Story{ID: "chain", Score: 5, Elsewhere: true},
+		store.Story{ID: "close", Score: 3},
 		store.Story{ID: "new"},
-		store.Story{ID: "high", Default: store.DefaultLeftOut, Score: 4},
-		store.Story{ID: "closer", Default: store.DefaultOpen, Votes: 3, Rank: 1.5, Score: 3})
+		store.Story{ID: "high", Score: 4},
+		store.Story{ID: "closer", Score: 3})
 	scores := map[string]int{"a": 4, "low": 2, "chain": 5, "close": 3, "new": 0, "high": 4, "closer": 3}
 	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
 		for i := range b.Stories {
@@ -598,14 +611,14 @@ func TestRejectedIsInScoreOrder(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if got := ids(today(t, r, brief).LeftOut); !slices.Equal(got, []string{"closer", "close", "high", "low", "new", "chain"}) {
-		t.Fatalf("Rejected lists %v, want the close calls first and the worst last", got)
+	if got := ids(today(t, r, brief).LeftOut); !slices.Equal(got, []string{"high", "close", "closer", "low", "new", "chain"}) {
+		t.Fatalf("Rejected lists %v, want the best first and the worst last", got)
 	}
 	if err := r.Reject(brief, "a"); err != nil {
 		t.Fatal(err)
 	}
-	if got := ids(today(t, r, brief).LeftOut); !slices.Equal(got, []string{"a", "closer", "close", "high", "low", "new", "chain"}) {
-		t.Fatalf("after a is rejected Rejected lists %v, want it where its votes put it", got)
+	if got := ids(today(t, r, brief).LeftOut); !slices.Equal(got, []string{"a", "high", "close", "closer", "low", "new", "chain"}) {
+		t.Fatalf("after a is rejected Rejected lists %v, want it where its score puts it", got)
 	}
 	if ok, err := r.Undo(brief); !ok || err != nil {
 		t.Fatalf("undo: %v %v", ok, err)
@@ -623,11 +636,11 @@ func TestRejectedIsInScoreOrder(t *testing.T) {
 // drag.
 func TestQueuedKeepsTheOrderTimDraggedItInto(t *testing.T) {
 	t.Parallel()
-	queued := func(id string, votes int) store.Story {
-		return store.Story{ID: id, Default: store.DefaultOpen, Votes: votes, State: store.StateQueued}
+	queued := func(id string) store.Story {
+		return store.Story{ID: id, Score: 4, State: store.StateQueued}
 	}
-	r, brief := briefOf(t, picked("a", "protocol"), queued("u1", 3), queued("u2", 2), queued("u3", 1),
-		store.Story{ID: "x", Default: store.DefaultLeftOut}, store.Story{ID: "y", Default: store.DefaultLeftOut})
+	r, brief := briefOf(t, picked("a", "protocol"), queued("u1"), queued("u2"), queued("u3"),
+		store.Story{ID: "x"}, store.Story{ID: "y"})
 	inQueue := func() []string { return ids(today(t, r, brief).Queued) }
 	rejected := func() []string { return ids(today(t, r, brief).LeftOut) }
 	step := func(name string, err error, list func() []string, want ...string) {
@@ -642,7 +655,7 @@ func TestQueuedKeepsTheOrderTimDraggedItInto(t *testing.T) {
 	undo := func() error { _, err := r.Undo(brief); return err }
 	redo := func() error { _, err := r.Redo(brief); return err }
 
-	step("the votes' order", nil, inQueue, "u1", "u2", "u3")
+	step("the list's order", nil, inQueue, "u1", "u2", "u3")
 	step("u3 dragged above u1", r.Place(brief, "u3", "u1"), inQueue, "u3", "u1", "u2")
 	step("u1 dragged to the end", r.Place(brief, "u1", ""), inQueue, "u3", "u2", "u1")
 	step("Z", undo(), inQueue, "u3", "u1", "u2")
@@ -669,8 +682,8 @@ func TestQueuedKeepsTheOrderTimDraggedItInto(t *testing.T) {
 }
 
 // Done pressed again, or Reject, takes back what was decided, and the
-// story goes where the votes put it. A story queued stays in Queued
-// whatever the votes say. Each is undone by Z.
+// story goes where its score puts it. A story queued stays in Queued
+// whatever its score. Each is undone by Z.
 func TestDecidedAndQueuedByHand(t *testing.T) {
 	t.Parallel()
 	r, brief := briefOf(t, picked("a", "protocol"), picked("b", "protocol"))
@@ -704,14 +717,14 @@ func TestDecidedAndQueuedByHand(t *testing.T) {
 	}
 }
 
-// Done pressed again keeps a story in the brief, also one the votes did
-// not put there: it is not done any more, and stays where it stands.
-// Reject pressed again still leaves the story to the votes.
+// Done pressed again keeps a story in the brief: it is not done any
+// more, and stays where it stands. Reject or Queue pressed again leaves
+// the story in Rejected, by its score.
 func TestDoneAgainKeepsTheStoryInTheBrief(t *testing.T) {
 	t.Parallel()
 	r, brief := briefOf(t, picked("a", "protocol"),
-		store.Story{ID: "open", Section: "protocol", Default: store.DefaultOpen, Votes: 3},
-		store.Story{ID: "out", Section: "protocol", Default: store.DefaultLeftOut})
+		store.Story{ID: "open", Section: "protocol", Score: 4},
+		store.Story{ID: "out", Section: "protocol"})
 	for _, id := range []string{"open", "out"} {
 		if err := r.Accept(brief, id); err != nil {
 			t.Fatal(err)
@@ -753,6 +766,17 @@ func TestDoneAgainKeepsTheStoryInTheBrief(t *testing.T) {
 	if got := ids(today(t, r, brief).LeftOut); !slices.Equal(got, []string{"out"}) {
 		t.Errorf("Z after Reject again: left out %v", got)
 	}
+	// Queue pressed again leaves the story in Rejected too, where the
+	// judge puts it, not in the brief.
+	if err := r.Queue(brief, "open"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Reopen(brief, "open"); err != nil {
+		t.Fatal(err)
+	}
+	if td := today(t, r, brief); slices.Contains(ids(td.InBrief), "open") || !slices.Contains(ids(td.LeftOut), "open") {
+		t.Errorf("Queue again put open in %v / %v", ids(td.InBrief), ids(td.LeftOut))
+	}
 }
 
 // A story dropped on Brief's tab, or taken in with A, is in the brief and
@@ -761,8 +785,8 @@ func TestDoneAgainKeepsTheStoryInTheBrief(t *testing.T) {
 func TestATakenInStoryIsNotDone(t *testing.T) {
 	t.Parallel()
 	r, brief := briefOf(t, picked("a", "protocol"),
-		store.Story{ID: "open", Section: "protocol", Default: store.DefaultOpen, Votes: 3},
-		store.Story{ID: "out", Section: "protocol", Default: store.DefaultLeftOut})
+		store.Story{ID: "open", Section: "protocol", Score: 4},
+		store.Story{ID: "out", Section: "protocol"})
 	for _, id := range []string{"open", "out"} {
 		if err := r.TakeIn(brief, id); err != nil {
 			t.Fatal(err)
@@ -878,8 +902,8 @@ func TestASentBriefTakesNoChange(t *testing.T) {
 }
 
 // A story an older build marked as news a recent brief ran, as its file
-// still says, is a story like any other: Today shows it where its votes
-// put it, its pane says nothing of a recent brief, and Publish and the
+// still says, is a story like any other: Today shows it where its score
+// puts it, its pane says nothing of a recent brief, and Publish and the
 // pane fail no check for it. Tim had the repeat marks taken out on 14
 // December 2026, since every one he looked at was wrong.
 func TestAStoryMarkedARepeatBeforeIsAStoryLikeAnyOther(t *testing.T) {
@@ -898,7 +922,7 @@ func TestAStoryMarkedARepeatBeforeIsAStoryLikeAnyOther(t *testing.T) {
 		b.Stories = []store.Story{
 			{ID: "a", Items: []string{"ia"}, Headline: "Aztec skill", Judged: "j", Score: 4, State: store.StateAccept,
 				Drafts: []store.Draft{{Headline: "Aztec releases a skill", Blurb: "Build apps."}}},
-			{ID: "o", Items: []string{"io"}, Headline: "Open", Judged: "j", Score: 4, Default: store.DefaultOpen},
+			{ID: "o", Items: []string{"io"}, Headline: "Open", Judged: "j", Score: 4},
 		}
 		b.Order = []string{"a"}
 		return nil
@@ -962,7 +986,7 @@ func BenchmarkPreview(bm *testing.B) {
 		for i := range 150 {
 			id := fmt.Sprint("s", i)
 			b.Items = append(b.Items, store.Item{ID: id, URL: "https://a.example/" + id, Title: "An item about " + id, Text: strings.Repeat("words of the item ", 40), At: when})
-			st := store.Story{ID: id, Items: []string{id}, Headline: "A story " + id, Judged: "j", Score: 3, Default: store.DefaultLeftOut,
+			st := store.Story{ID: id, Items: []string{id}, Headline: "A story " + id, Judged: "j", Score: 3,
 				Drafts: []store.Draft{{Headline: "Headline " + id, Blurb: strings.Repeat("a blurb word ", 30)}}}
 			if i < 8 {
 				st.State = store.StateAccept
@@ -1071,8 +1095,7 @@ func TestASentBriefKeepsItsCap(t *testing.T) {
 	}
 }
 
-// A story the judge found is not about Ethereum waits in Rejected, also
-// before the votes are counted, and Tim can still take it into the brief
+// A story the judge found is not about Ethereum waits in Rejected, and Tim can still take it into the brief
 // by hand.
 func TestAStoryNotAboutEthereumWaitsInRejected(t *testing.T) {
 	t.Parallel()
@@ -1086,7 +1109,7 @@ func TestAStoryNotAboutEthereumWaitsInRejected(t *testing.T) {
 	}
 	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
 		b.Items = []store.Item{{ID: "s", URL: "https://a.example/s", Title: "Lender opens on Solana", At: now}}
-		b.Stories = []store.Story{{ID: "s", Items: []string{"s"}, Headline: "Lender opens on Solana", Judged: "j", Score: 5, Elsewhere: true, Default: store.DefaultOpen}}
+		b.Stories = []store.Story{{ID: "s", Items: []string{"s"}, Headline: "Lender opens on Solana", Judged: "j", Score: 5, Elsewhere: true}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -1117,8 +1140,8 @@ func TestAStoryNotAboutEthereumWaitsInRejected(t *testing.T) {
 	}
 }
 
-// A story Tim picked a draft of is never joined away when the model
-// finds it tells the same news as another: the other joins it, and Undo
+// A story Tim picked a draft of is never joined away when a tie reaches
+// it from another: the other joins it, and Undo
 // takes the pick back, as the review of 13 December 2026 found it could
 // not when the picked story went.
 func TestAJoinKeepsTheStoryTimActedOn(t *testing.T) {
@@ -1135,13 +1158,16 @@ func TestAJoinKeepsTheStoryTimActedOn(t *testing.T) {
 	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
 		b.Items = []store.Item{
 			{ID: "a", URL: "https://a.example/a", Title: "Fluid DEX v2 is live on Arbitrum", At: now, Kind: "post"},
-			{ID: "b", URL: "https://b.example/b", Title: "Instadapp brings its new exchange to Arbitrum", At: now.Add(time.Minute), Kind: "post"},
+			{ID: "b", URL: "https://b.example/b", Title: "Instadapp brings its new exchange to Arbitrum", At: now.Add(time.Minute), Kind: "post",
+				Links: []string{"https://a.example/a"}},
+			// A new item, so the run groups at all.
+			{ID: "c", URL: "https://c.example/c", Title: "A validator client ships a release", At: now.Add(2 * time.Minute), Kind: "post"},
 		}
 		b.Stories = []store.Story{
-			{ID: "fresh", Items: []string{"b"}, Headline: "Instadapp brings its new exchange to Arbitrum", Default: store.DefaultPicked, Drafts: drafts},
-			{ID: "picked", Items: []string{"a"}, Headline: "Fluid DEX v2 is live on Arbitrum", Default: store.DefaultPicked, Drafts: drafts},
+			{ID: "fresh", Items: []string{"b"}, Headline: "Instadapp brings its new exchange to Arbitrum", Drafts: drafts},
+			{ID: "picked", Items: []string{"a"}, Headline: "Fluid DEX v2 is live on Arbitrum", State: store.StateBrief, Drafts: drafts},
 		}
-		b.Order = []string{"fresh", "picked"}
+		b.Order = []string{"picked"}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -1152,12 +1178,6 @@ func TestAJoinKeepsTheStoryTimActedOn(t *testing.T) {
 	}
 	model := func(_ context.Context, a stories.Ask) (string, error) {
 		switch {
-		case strings.Contains(a.Schema, `"groups"`):
-			return `{"groups":[[1,2]]}`, nil
-		case strings.Contains(a.Schema, `"same"`):
-			return `{"same":true}`, nil
-		case strings.Contains(a.Schema, `"picks"`):
-			return `{"picks":[{"story":1,"section":"defi"}]}`, nil
 		case strings.Contains(a.Schema, `"drafts"`):
 			return `{"drafts":[]}`, nil
 		}
@@ -1171,13 +1191,164 @@ func TestAJoinKeepsTheStoryTimActedOn(t *testing.T) {
 		t.Fatalf("joins %v, want the fresh story into the one Tim picked a draft of", res.Joins)
 	}
 	got, _ := st.Brief(b.ID)
-	if len(got.Stories) != 1 || got.Stories[0].Picked != 1 || !slices.Equal(got.Stories[0].Items, []string{"a", "b"}) {
+	if p, err := story(&got, "picked"); len(got.Stories) != 2 || err != nil || p.Picked != 1 || !slices.Equal(p.Items, []string{"a", "b"}) {
 		t.Errorf("stories %+v", got.Stories)
 	}
 	if ok, err := r.Undo(b.ID); err != nil || !ok {
 		t.Fatalf("Undo of the pick: %v, %v", ok, err)
 	}
-	if got, _ := st.Brief(b.ID); got.Stories[0].Picked != 0 {
-		t.Errorf("after Undo the story shows draft %d, want the first", got.Stories[0].Picked)
+	got, _ = st.Brief(b.ID)
+	if p, _ := story(&got, "picked"); p.Picked != 0 {
+		t.Errorf("after Undo the story shows draft %d, want the first", p.Picked)
+	}
+}
+
+// A source split out of a story is a story of its own, in Rejected until
+// the judge reads it, and the two stay apart when the stories are grouped
+// again, though their items are tied. Undo puts the source back and takes
+// the new story away, Redo splits it again, and a story of one source
+// has nothing to split from.
+func TestASplitSourceIsAStoryOfItsOwn(t *testing.T) {
+	t.Parallel()
+	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := st.OpenBrief(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := "https://a.example/fork"
+	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
+		b.Items = []store.Item{
+			{ID: "a", URL: page, Title: "The fork has a date", At: now},
+			{ID: "b", URL: "https://b.example/lido", Title: "Lido changes its fees", At: now, Links: []string{page}},
+		}
+		b.Stories = []store.Story{{ID: "s", Items: []string{"a", "b"}, Headline: "The fork has a date", State: store.StateBrief, Main: "b", Judged: "j", Score: 4}}
+		stories.Order(b)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r := &Review{Store: st}
+	if _, err := r.Split(b.ID, "s", "missing"); err == nil {
+		t.Error("an item the story does not have was split")
+	}
+	fresh, err := r.Split(b.ID, "s", "b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(when string, split bool) {
+		t.Helper()
+		td := today(t, r, b.ID)
+		got, _ := st.Brief(b.ID)
+		s, _ := story(&got, "s")
+		if !split {
+			if len(got.Stories) != 1 || !slices.Equal(s.Items, []string{"a", "b"}) || len(s.Apart) != 0 {
+				t.Errorf("%s: stories %+v, want the source back in its story", when, got.Stories)
+			}
+			return
+		}
+		n, err := story(&got, fresh)
+		if err != nil || !slices.Equal(s.Items, []string{"a"}) || s.Main != "" || !slices.Equal(n.Items, []string{"b"}) ||
+			n.Headline != "Lido changes its fees" || !slices.Equal(n.Apart, []string{"s"}) || !slices.Equal(s.Apart, []string{fresh}) {
+			t.Errorf("%s: stories %+v, want b a story of its own, kept apart", when, got.Stories)
+		}
+		if !slices.Equal(ids(td.InBrief), []string{"s"}) || !slices.Equal(ids(td.LeftOut), []string{fresh}) {
+			t.Errorf("%s: brief %v, Rejected %v", when, ids(td.InBrief), ids(td.LeftOut))
+		}
+	}
+	check("split", true)
+	if all := acts(t, r); len(all) != 1 || all[0].Act != store.ActSplit || all[0].Story != fresh {
+		t.Errorf("logged %+v, want one split naming the new story", all)
+	}
+	// Grouped again, as the next collection does, the two stay apart.
+	named, err := st.Decisions().Named(b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateOpen(b.ID, func(b *store.Brief) error {
+		g := stories.Plan(b, named, nil)
+		stories.Apply(b, g.Joinings)
+		for _, j := range g.Joins {
+			stories.Join(b, j.Into, j.Story, named)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check("grouped again", true)
+	if ok, err := r.Undo(b.ID); !ok || err != nil {
+		t.Fatalf("undo: %v %v", ok, err)
+	}
+	check("undone", false)
+	if ok, err := r.Redo(b.ID); !ok || err != nil {
+		t.Fatalf("redo: %v %v", ok, err)
+	}
+	check("done again", true)
+	if _, err := r.Split(b.ID, fresh, "b"); err == nil {
+		t.Error("a story of one source was split")
+	}
+}
+
+// Undoing a split loses nothing: an item grouping put in the new story
+// since stays there, and the source goes back to its place in its story
+// with the headline the story had, which its title gave.
+func TestUndoingASplitLosesNoItem(t *testing.T) {
+	t.Parallel()
+	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := st.OpenBrief(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
+		b.Items = []store.Item{
+			{ID: "a", Title: "The fork has a date", At: now},
+			{ID: "b", Title: "Lido changes its fees", At: now},
+			{ID: "c", Title: "Clients are ready", At: now},
+			{ID: "u", Title: "Lido's fee vote", At: now},
+		}
+		b.Stories = []store.Story{
+			{ID: "s", Items: []string{"a", "b", "c"}, Headline: "The fork has a date"},
+			{ID: "t", Items: []string{"u"}, Headline: "Lido's fee vote"},
+		}
+		stories.Order(b)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r := &Review{Store: st}
+	fresh, err := r.Split(b.ID, "s", "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := st.Brief(b.ID)
+	if s, _ := story(&got, "s"); s.Headline != "Lido changes its fees" {
+		t.Errorf("headline %q after its source left, want the next item's title", s.Headline)
+	}
+	// Grouping joins the untouched story t into the new one, as a tie to
+	// the split source would.
+	if err := st.UpdateOpen(b.ID, func(b *store.Brief) error {
+		if !stories.Join(b, fresh, "t", nil) {
+			t.Fatal("t was not joined")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := r.Undo(b.ID); !ok || err != nil {
+		t.Fatalf("undo: %v %v", ok, err)
+	}
+	got, _ = st.Brief(b.ID)
+	s, _ := story(&got, "s")
+	n, err := story(&got, fresh)
+	if !slices.Equal(s.Items, []string{"a", "b", "c"}) || s.Headline != "The fork has a date" || len(s.Apart) != 0 {
+		t.Errorf("story %+v, want a back first with its headline", s)
+	}
+	if err != nil || !slices.Equal(n.Items, []string{"u"}) || len(n.Apart) != 0 {
+		t.Errorf("new story %+v (%v), want it kept with u", n, err)
 	}
 }

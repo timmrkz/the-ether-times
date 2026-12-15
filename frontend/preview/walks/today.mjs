@@ -148,16 +148,33 @@ try {
   await page.locator(".name .link", { hasText: "example.org" }).first().click();
   await until(() => window.__calls.some((c) => c.name === "OpenSource"));
 
-  say("Collect, on Sources, says Collecting with what is done on its rule from its left edge, reads the source, and the stories are grouped, judged and simulated");
+  say("Collect, on Sources, says Collecting with what is done on its rule from its left edge, reads the source, and the stories are grouped and judged, every one in Rejected, the judge's best first, and none in the brief");
   const collected = await collect();
   expect(collected.words === "Collecting" && collected.done && !collected.waiting, `pressed, Collect showed ${JSON.stringify(collected)}`);
-  await countIs("brief", 3);
+  await countIs("left out", 6);
+  await countIs("brief", 0);
   await countIs("queued", 0);
+  await tab("left out");
+  const judged = await shownRows();
+  expect(
+    judged.length === 6 && judged.slice(3, 5).every((h) => h.startsWith("Close call")) && judged[5].startsWith("Validator"),
+    `Rejected reads ${judged}`,
+  );
+
+  say("A takes the three best into the brief, one after another, and each is drafted once it is in");
+  for (const h of judged.slice(0, 3)) {
+    await page.locator(".today .rows .row", { hasText: h }).click();
+    await openIs(h);
+    await press("a");
+  }
+  await countIs("brief", 3);
   await countIs("left out", 3);
-  await onTab("brief");
-  // The stories in the brief are drafted after the simulations. Their
-  // rows show no number, no section and no reading time, and the ring of
-  // a tinted disc until they are done.
+  await press("Escape");
+  await until(() => !document.querySelector(".pane .headline"));
+  await tab("brief");
+  // The stories taken in are drafted after the act. Their rows show no
+  // number, no section and no reading time, and the ring of a tinted
+  // disc until they are done.
   await until(() => document.querySelectorAll('.today .rows .row[data-drafted="true"]').length === 3);
   const first = await shownRows();
   expect(first.length === 3, `the brief has ${first}`);
@@ -365,7 +382,7 @@ try {
   await menu("undo");
   await briefIs(first);
 
-  say("X rejects the story: it goes at once to Rejected, at the top as most editors picked it, no card in its place, and Z brings it back");
+  say("X rejects the story: it goes at once to Rejected, at the top as the judge scored it best, no card in its place, and Z brings it back");
   await press("k");
   await openIs(first[0]);
   await press("x");
@@ -388,7 +405,7 @@ try {
   await press("z");
   await briefIs(first);
 
-  say("Rejected is in the order of the editors' votes, the close calls on top and the story none picked at the foot, and Done takes a close call into the brief, with its check, and Z takes it back to Rejected");
+  say("Rejected is in the order of the judge's scores, the close calls on top and the story scored lowest at the foot, and Done takes a close call into the brief, with its check, and Z takes it back to Rejected");
   await tab("left out");
   const left = await shownRows();
   expect(left.length === 3 && left[0].startsWith("Close call") && left[1].startsWith("Close call") && left[2].startsWith("Validator"), `Rejected reads ${left}`);
@@ -479,7 +496,7 @@ try {
   await press("z");
   await briefIs(first);
 
-  say("Q queues the story open for the next brief, the pane goes on to the next story as X does, in Queued its Queue stays pressed, Q again gives it back to the brief, and Z and Shift Z take each back");
+  say("Q queues the story open for the next brief, the pane goes on to the next story as X does, in Queued its Queue stays pressed, Q again leaves it in Rejected, and Z and Shift Z take each back");
   await page.locator(".today .row", { hasText: first[2] }).click();
   await openIs(first[2]);
   await press("q");
@@ -492,7 +509,7 @@ try {
   await until(() => document.querySelector(".pane .head button")?.getAttribute("aria-pressed") === "true");
   await press("q");
   await countIs("queued", 0);
-  await countIs("brief", 3);
+  await countIs("brief", 2);
   await until(() => document.querySelector(".pane .head button")?.getAttribute("aria-pressed") === "false");
   await press("z");
   await countIs("queued", 1);
@@ -563,9 +580,9 @@ try {
   await tab("brief");
   await briefIs(first);
 
-  say("Rejected keeps the order of the votes: a story dragged there stays where it was and asks nothing");
+  say("Rejected keeps the order of the scores: a story dragged there stays where it was and asks nothing");
   await tab("left out");
-  const votes = await shownRows();
+  const scored = await shownRows();
   const placed = await page.evaluate(() => window.__calls.filter((c) => c.name === "Place").length);
   const below = await rows.nth(1).boundingBox();
   const above = await rows.nth(0).boundingBox();
@@ -574,7 +591,7 @@ try {
   for (let y = below.y + below.height / 2; y > above.y + 4; y -= 8) await page.mouse.move(below.x + 200, y);
   await page.mouse.up();
   await settled();
-  await listIs(votes);
+  await listIs(scored);
   expect((await page.evaluate(() => window.__calls.filter((c) => c.name === "Place").length)) === placed, "a drag in Rejected asked to place the story");
   await tab("brief");
 
@@ -729,6 +746,33 @@ try {
   await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, pillOther.item);
   await press("z");
   await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, pillWas.item);
+
+  say("A source dragged out of the line becomes a story of its own in Rejected, the copy that follows the hand saying New story, and Z puts it back, as Delete on the pill does, which leaves the keyboard on the pills");
+  const rejectedCount = () => page.evaluate(() => Number(document.querySelector('.today .tabs [data-tab="left out"] .count')?.textContent));
+  const rejectedWas = await rejectedCount();
+  const outOf = await pillBox(1);
+  await page.mouse.move(outOf.x + outOf.width / 2, outOf.y + outOf.height / 2);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++) await page.mouse.move(outOf.x + outOf.width / 2, outOf.y + outOf.height / 2 + (i * outOf.height) / 2);
+  const saysOut = await page.evaluate(() => document.querySelector(".lifted")?.textContent ?? "");
+  expect(saysOut.startsWith("New story"), `the copy of the pill dragged out says "${saysOut}"`);
+  await page.mouse.up();
+  await settled();
+  await until(() => window.__calls.some((c) => c.name === "Split"));
+  await until(() => document.querySelectorAll(".pane .sources .pill").length === 1);
+  await countIs("left out", rejectedWas + 1);
+  await openIs(devnet);
+  await press("z");
+  await until(() => document.querySelectorAll(".pane .sources .pill").length === 2);
+  await countIs("left out", rejectedWas);
+  await page.locator(".pane .sources .pill").nth(1).focus();
+  await press("Delete");
+  await until(() => document.querySelectorAll(".pane .sources .pill").length === 1);
+  await until(() => document.activeElement?.matches(".pane .sources .pill"));
+  await countIs("left out", rejectedWas + 1);
+  await press("z");
+  await until(() => document.querySelectorAll(".pane .sources .pill").length === 2);
+  await countIs("left out", rejectedWas);
 
   say("N puts the keyboard in the note, what is typed is kept, and Z takes the note back");
   await page.locator(".today .row", { hasText: first[0] }).click();

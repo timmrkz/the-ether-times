@@ -43,7 +43,6 @@ func TestARedraftLeavesOutCopiesOfTheDraftsBefore(t *testing.T) {
 	var asks []string
 	m := &model{
 		judge: func(string) string { return judgement("protocol", 4) },
-		picks: func(string, []string) []string { return []string{"Picked"} },
 		drafts: func(a Ask) string {
 			asks = append(asks, a.User)
 			if !strings.Contains(a.User, "Tim asks for new drafts") {
@@ -62,7 +61,7 @@ func TestARedraftLeavesOutCopiesOfTheDraftsBefore(t *testing.T) {
 		},
 	}
 	e := &Editor{Store: st, Model: m.ask}
-	if _, err := e.Run(context.Background(), nil); err != nil {
+	if _, err := runTaking(context.Background(), e); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := st.Brief(id)

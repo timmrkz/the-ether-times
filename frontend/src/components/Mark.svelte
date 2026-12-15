@@ -20,7 +20,7 @@
   //              edge, Tim's pick, 13 December 2026
   //   done       the disc in the full green grows in, and its tick draws
   //   working    the strokes of the rule run round the ring while the
-  //              language model judges, simulates or drafts the story,
+  //              language model judges or drafts the story,
   //              see lib/ring.ts, and when its turn is over they run off
   //              at the top, the ring fills once and gives a little
   //              bounce as it fades, and the mark is back at rest
@@ -284,7 +284,7 @@
 
   /* Under Reduce Motion nothing grows, draws or bounces. A mark that
      works shows an edge in the full green, and its name says what the
-     model does, Judging, Simulating or Drafting. */
+     model does, Judging or Drafting. */
   @media (prefers-reduced-motion: reduce) {
     .disc,
     .disc.off,

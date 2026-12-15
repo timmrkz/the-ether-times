@@ -208,3 +208,44 @@ func TestADownloadThatFailsIsInTheLog(t *testing.T) {
 		"error": "Parakeet TDT 0.6B v3 did not arrive as expected",
 	})
 }
+
+// The embedding model is downloaded into a folder of its own, so the
+// language model stays the only model file in the models folder, and
+// Settings says it is there once it is.
+//
+// On the real disk: the embedding model's folder is under HOME, through
+// the disk, as the engine finds it.
+func TestTheEmbeddingModelLandsInAFolderOfItsOwn(t *testing.T) {
+	f := newFetching()
+	s, told := modelsApp(t, f)
+	var into string
+	s.installLanguage = func(_ *engine.Machine, ctx context.Context, _ *runlog.Log, m engine.LanguageModel, dir string) error {
+		into = dir
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+		// The head of a GGUF file, which is what Installed reads.
+		return os.WriteFile(filepath.Join(dir, m.Name), []byte("GGUF\x03\x00\x00\x00"), 0o644)
+	}
+	m := engine.EmbeddingModel()
+	if v := s.Models().Embedding; len(v) != 1 || v[0].Installed {
+		t.Fatalf("before the download Settings says %+v", v)
+	}
+	if err := s.InstallEmbeddingModel(m.Name); err != nil {
+		t.Fatal(err)
+	}
+	for state := range told {
+		if len(state.Downloads) == 0 && state.Embedding[0].Installed {
+			break
+		}
+	}
+	if into != engine.EmbeddingDir() || len(engine.LocalModelFiles(engine.ModelsDir())) != 0 {
+		t.Errorf("downloaded into %s, models folder holds %v", into, engine.LocalModelFiles(engine.ModelsDir()))
+	}
+	if err := s.RemoveEmbeddingModel(m.Name); err != nil {
+		t.Fatal(err)
+	}
+	if s.Models().Embedding[0].Installed {
+		t.Error("the embedding model is still said to be there once removed")
+	}
+}

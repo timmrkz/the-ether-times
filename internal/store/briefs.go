@@ -130,17 +130,17 @@ type Story struct {
 	// judged again when an item joins it or the brief changes. Empty
 	// before its first judgement.
 	Judged string `json:"judged,omitempty"`
-	// Votes is how many simulations picked it, and Support the share of
-	// each lens's simulations that did.
-	Votes   int                `json:"votes,omitempty"`
-	Support map[string]float64 `json:"support,omitempty"`
-	// Rank is the average place the simulations that picked it gave it,
-	// from 1.
-	Rank float64 `json:"rank,omitempty"`
-	// Default is what the votes decided, picked, open or left out, and
-	// State what Tim decided, accept or reject, empty while he has not.
+	// State is what Tim decided, accept or reject, empty while he has
+	// not.
+	State string `json:"state,omitempty"`
+	// Apart is the stories Tim split this one from, or split from it,
+	// with S on a source of its pane: grouping never puts them together
+	// again, see stories.Plan. A story kept apart counts as touched.
+	Apart []string `json:"apart,omitempty"`
+	// Default is what the simulations' votes decided of the story in a
+	// build before they were removed, only ever read: Brief.fill turns
+	// "picked" into the brief, so a past brief keeps the stories it ran.
 	Default string `json:"default,omitempty"`
-	State   string `json:"state,omitempty"`
 	// Drafts is every draft the model wrote of the story, round after
 	// round, only ever added to, see stories.Draft, but for a story
 	// nobody touched that took another in, whose drafts are written
@@ -167,8 +167,8 @@ type Story struct {
 	// every time he looked. Briefs written before keep covered, update,
 	// covers and covered_by in their file, and nothing reads them.
 	// Elsewhere is a story the judge found is not news of Ethereum or
-	// its layer 2s, like one of a protocol on Solana: no editor reads it
-	// and it waits in Rejected, as Tim asked on 13 December 2026. See
+	// its layer 2s, like one of a protocol on Solana: the judge does not
+	// propose it and it waits in Rejected, as Tim asked on 13 December 2026. See
 	// stories.Elsewhere for when the judge's answer takes a story out.
 	Elsewhere bool `json:"elsewhere,omitempty"`
 }
@@ -176,9 +176,9 @@ type Story struct {
 // Touched says Tim acted on the story id of b, by what Tim's acts on
 // Today leave in the brief: a decision, a note, a wording of Tim's own, a
 // draft or a round picked, a redraft, a main item chosen, a place in a
-// list ordered by hand, or a story Tim added. Every act is also a line of
-// the decision log, see Log.Named, which says the same once the line is
-// written. A story nobody touched is the model's alone.
+// list ordered by hand, a story split, or a story Tim added. Every act
+// is also a line of the decision log, see Log.Named, which says the same
+// once the line is written. A story nobody touched is the model's alone.
 func (b *Brief) Touched(id string) bool {
 	for _, ids := range b.Hand {
 		if slices.Contains(ids, id) {
@@ -189,7 +189,7 @@ func (b *Brief) Touched(id string) bool {
 		s := &b.Stories[i]
 		if s.ID == id {
 			return s.State != "" || s.Own() || s.Note != "" || s.HandEdit != nil || s.EditOf != nil || s.Main != "" ||
-				s.Picked != 0 || s.Round != 0 || s.Mine
+				s.Picked != 0 || s.Round != 0 || s.Mine || len(s.Apart) > 0
 		}
 	}
 	return false
@@ -201,32 +201,31 @@ const OwnPrefix = "own-"
 
 // Own says the story is one Tim added himself on Today, with no items:
 // what it is about is his note and the pages its links lead to, see
-// review.Add. Nothing judges it, votes on it, counts it or drafts it but
+// review.Add. Nothing judges it, counts it or drafts it but
 // his Draft, and its links are its sources, see stories.NoteLinks. The
 // mark is its ID, which every build keeps, so a brief written whole by
 // an older build after Updates went back keeps it too.
 func (s *Story) Own() bool { return strings.HasPrefix(s.ID, OwnPrefix) }
 
-// What the votes decide of a story, Story.Default, and what Tim decides,
-// Story.State.
+// What Tim decides of a story, Story.State.
 const (
-	DefaultPicked  = "picked"
-	DefaultOpen    = "open"
-	DefaultLeftOut = "left out"
-	StateAccept    = "accept"
-	StateReject    = "reject"
+	StateAccept = "accept"
+	StateReject = "reject"
 	// StateQueued is a story Tim queued, with Q, the Queue button or a
-	// drop on Queued's tab, whatever the votes say of it: it waits in
+	// drop on Queued's tab: it waits in
 	// Queued, and when the brief goes out the next brief starts with it,
 	// see OpenBrief. Tim asked for it on 14 December 2026, in place of
 	// Undecided, see
 	// docs/decisions/2026-12-14-a-queued-story-carries-into-the-next-brief.md.
 	StateQueued = "queued"
+	// defaultPicked is what an older build's votes wrote of a story
+	// they picked, see Story.Default.
+	defaultPicked = "picked"
 	// stateUndecided is a story put in Undecided by hand, as a build
 	// before Queued wrote it, read as queued, see Brief.fill.
 	stateUndecided = "undecided"
-	// StateBrief is a story in the brief by hand and not done: Done
-	// pressed again on a story the votes would not keep in the brief.
+	// StateBrief is a story in the brief by hand and not done: taken in,
+	// or Done pressed again.
 	// It stays where it was, as the user expects of a toggle, report of
 	// 11 December 2026, 17:14.
 	StateBrief = "brief"
@@ -235,26 +234,6 @@ const (
 	// done again, see Story.Own.
 	StateRemoved = "removed"
 )
-
-// Pick is one story a simulated editor picked, with its section.
-type Pick struct {
-	Story   string `json:"story"`
-	Section string `json:"section"`
-}
-
-// Simulation is one simulated editor picking the brief.
-type Simulation struct {
-	Lens        string        `json:"lens"`
-	Seed        int64         `json:"seed"`
-	Temperature float64       `json:"temperature"`
-	Model       string        `json:"model"`
-	Duration    time.Duration `json:"duration"`
-	Picks       []Pick        `json:"picks"`
-	Note        string        `json:"note,omitempty"`
-	// Pool says which stories, as judged, it picked from, see
-	// stories.Pool. A simulation of another pool is of no use to a vote.
-	Pool string `json:"pool,omitempty"`
-}
 
 // Window is what a brief covers: from the last brief to the latest
 // collection.
@@ -282,17 +261,9 @@ type Brief struct {
 	// would put it. Rejected is in score order and keeps none, though a
 	// brief from before Queued may have one under "left out", which
 	// nothing reads.
-	Hand        map[string][]string `json:"hand,omitempty"`
-	Items       []Item              `json:"items"`
-	Stories     []Story             `json:"stories"`
-	Simulations []Simulation        `json:"simulations"`
-	// Voted is the pool the stories' votes were counted from, empty
-	// before the first vote, see stories.Pool.
-	Voted string `json:"voted,omitempty"`
-	// Joined is the pool the model was last asked of which stories
-	// tell the same news, empty before the first time, see stories.Pool
-	// and stories.JoinAsk.
-	Joined string `json:"joined,omitempty"`
+	Hand    map[string][]string `json:"hand,omitempty"`
+	Items   []Item              `json:"items"`
+	Stories []Story             `json:"stories"`
 	// Post is the ID of the brief's broadcast in the newsletter service,
 	// and Step how far publishing got, one of the Step constants,
 	// written before each call so a retry never sends twice, with
@@ -365,8 +336,14 @@ func (b *Brief) fill() {
 	if b.Stories == nil {
 		b.Stories = []Story{}
 	}
-	if b.Simulations == nil {
-		b.Simulations = []Simulation{}
+	// A story the votes of an older build picked, and Tim left, stays
+	// in the brief, as it stood when the brief was made.
+	for i := range b.Stories {
+		st := &b.Stories[i]
+		if st.State == "" && st.Default == defaultPicked {
+			st.State = StateBrief
+		}
+		st.Default = ""
 	}
 	// What Undecided by hand was is queued now, and so is its order, in
 	// a brief that has not gone out. In one that went out it stays
@@ -713,8 +690,7 @@ func (s *Store) OpenBrief(now time.Time) (Brief, error) {
 
 // carryQueued starts next with the stories queued in last, whole: the
 // items they have, the note, the drafts, the draft picked and Tim's own
-// wording, each still queued, in Queued's order. What the votes said of them in last is left behind, since
-// the votes of next count them again. The same news keeps one story ID
+// wording, each still queued, in Queued's order. The same news keeps one story ID
 // across briefs, so grouping joins the new items of a queued story's
 // news to it. Only the store writes it, as it starts next: nothing above
 // it knows a story came from the brief before, as Tim asked on 14
@@ -729,7 +705,7 @@ func carryQueued(last, next *Brief) {
 		}
 		st.Items = slices.Clone(st.Items)
 		st.Drafts = slices.Clone(st.Drafts)
-		st.Votes, st.Rank, st.Support, st.Default = 0, 0, nil, ""
+		st.Apart = slices.Clone(st.Apart)
 		queued = append(queued, st)
 		for _, id := range st.Items {
 			need[id] = true
