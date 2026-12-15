@@ -3,6 +3,7 @@ package discover
 import (
 	"context"
 	"embed"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -301,6 +302,45 @@ func TestAgeRetiresWhatReachedNoBrief(t *testing.T) {
 	}
 	if len(moved) != 1 || moved[0].After.ID != had.quiet || moved[0].After.State != store.Retired {
 		t.Errorf("moved %+v, want the quiet feed retired", moved)
+	}
+}
+
+// Age reads the stories the judge scored: a feed on probation whose 20
+// stories since it was added were not Ethereum is retired after one
+// collection, without waiting out its probation.
+func TestAgeRetiresAFeedOfWeakStories(t *testing.T) {
+	t.Parallel()
+	srv, _ := site(t)
+	st, _ := fixture(t, srv.URL)
+	f := &Finder{Model: fitting(), Store: st, Kinds: collect.Readers(srv.Client()), Client: srv.Client()}
+	var wire int64
+	if err := st.Update(func(d *store.Data) error {
+		wire = d.NewID()
+		d.Sources = append(d.Sources, &store.Source{ID: wire, Kind: store.KindFeed, Address: "https://wire.example.org/feed.xml", State: store.Probation, Added: now.Add(-48 * time.Hour), Since: now.Add(-48 * time.Hour)})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	b, err := st.NewBrief(now.Add(-time.Hour), now.Add(-25*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
+		for i := range store.WeakStories {
+			id := fmt.Sprintf("wire-%d", i)
+			b.Items = append(b.Items, store.Item{ID: id, Source: wire, At: now.Add(-2 * time.Hour), Title: "Bitcoin moves"})
+			b.Stories = append(b.Stories, store.Story{ID: "s-" + id, Items: []string{id}, Elsewhere: true})
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	moved, err := f.Age()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(moved, func(m store.Moved) bool { return m.After.ID == wire && m.After.State == store.Retired }) {
+		t.Errorf("moved %+v, want the wire retired", moved)
 	}
 }
 

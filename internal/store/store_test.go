@@ -888,3 +888,36 @@ func TestTheLogNamesTheStoriesActedOn(t *testing.T) {
 		t.Errorf("named %v, want %v", named, want)
 	}
 }
+
+// Judged counts a story carried into a second brief once, and leaves
+// out an item from before since, so a source is not judged on stories
+// it gave before its time in its state.
+func TestJudgedCountsAStoryOnceAndOnlyItemsSince(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	s, err := Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	since := now.AddDate(0, 0, -3)
+	for day := range 2 {
+		at := now.AddDate(0, 0, -day)
+		b, err := s.NewBrief(at, at.Add(-24*time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.UpdateBrief(b.ID, func(b *Brief) error {
+			b.Items = []Item{{ID: "a", Source: 1, At: at}, {ID: "old", Source: 2, At: since.Add(-time.Hour)}}
+			b.Stories = []Story{{ID: "carried", Items: []string{"a", "old"}, Elsewhere: true}}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	judged, err := s.Judged(since)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(judged[1]) != 1 || !judged[1][0].Weak || len(judged[2]) != 0 {
+		t.Errorf("judged %+v, want the carried story once for source 1 and nothing for source 2's old item", judged)
+	}
+}

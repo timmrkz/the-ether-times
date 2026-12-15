@@ -215,7 +215,7 @@ there either way, once the user has judged it.
 
 The comparison ran once, on 3 stories: the model's search found
 nothing, the headline's found one site, a news wire the user added. It
-told nothing, and its code went, issue #73. The user's report of that
+told nothing, and its code went. The user's report of that
 day showed news wires flooding Sources, and sites suggested unread were
 one of the ways they came in. So a run now needs the model: with none
 it asks nothing and says so, and with the model gone halfway it asks
