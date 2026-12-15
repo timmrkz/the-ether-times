@@ -597,23 +597,40 @@ try {
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Search the stories");
   await briefIs(first);
 
-  say("The main source is picked from the story's sources, and Z takes it back");
-  await page.locator(".today .row", { hasText: first[0] }).click();
-  await openIs(first[0]);
-  const mains = await page.evaluate(() => document.querySelectorAll(".pane .sources .main").length);
-  if (mains === 1) {
-    const was = await page.evaluate(() => document.querySelector(".pane .sources .main button")?.textContent.trim());
-    await page.locator(".pane .sources .main button").click();
-    const other = page.locator('[role="option"]').nth(1);
-    const name = (await other.textContent()).trim();
-    await other.click();
-    await settled();
-    await until(() => window.__calls.some((c) => c.name === "SetMain"));
-    await until((was) => document.querySelector(".pane .sources .main button")?.textContent.trim() !== was, was);
-    await press("z");
-    await until((was) => document.querySelector(".pane .sources .main button")?.textContent.trim() === was, was);
-    expect(!!name, "the list of sources had no second row");
+  say("The sources are pills, the main one first, a click opens one, a drag to the front makes another the main one, and Z takes it back");
+  const devnet = first.find((h) => h.startsWith("Devnet"));
+  await page.locator(".today .row", { hasText: devnet }).click();
+  await openIs(devnet);
+  const pillsNow = () => page.evaluate(() => [...document.querySelectorAll(".pane .sources .pill")].map((p) => ({ item: p.dataset.item, main: p.classList.contains("main") })));
+  await until(() => document.querySelectorAll(".pane .sources .pill").length === 2);
+  const [pillWas, pillOther] = await pillsNow();
+  expect(pillWas.main && !pillOther.main, "the first pill is not the only one filled");
+  // A press that does not move opens the source.
+  await page.locator(".pane .sources .pill").nth(1).click();
+  await until(() => window.__calls.some((c) => c.name === "OpenItem" && c.args?.[1] === 1));
+  // The pill held moves in steps onto the main one: a copy follows the
+  // hand, the pill stays in its place, and the front opens a place for
+  // it once the hand is over the main pill, before the let go.
+  const pillBox = (n) => page.locator(".pane .sources .pill").nth(n).boundingBox();
+  const pillHeld = await pillBox(1);
+  const pillOnto = await pillBox(0);
+  await page.mouse.move(pillHeld.x + pillHeld.width / 2, pillHeld.y + pillHeld.height / 2);
+  await page.mouse.down();
+  const pillSteps = [];
+  for (let i = 1; i <= 8; i++) {
+    const x = pillHeld.x + pillHeld.width / 2 + ((pillOnto.x + 6 - (pillHeld.x + pillHeld.width / 2)) * i) / 8;
+    await page.mouse.move(x, pillOnto.y + pillOnto.height / 2);
+    pillSteps.push(await page.evaluate(() => ({ lifted: !!document.querySelector(".lifted"), room: !!document.querySelector(".pane .sources .room") })));
   }
+  expect(pillSteps.every((f) => f.lifted), "the copy of the pill held did not follow the hand all the way");
+  expect(pillSteps.at(-1).room, "the front opened no place for the pill held over the main one");
+  await page.mouse.up();
+  await settled();
+  await until(() => window.__calls.some((c) => c.name === "SetMain"));
+  await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, pillOther.item);
+  expect(await page.evaluate(() => !document.querySelector(".lifted")), "the copy of the pill stayed after the let go");
+  await press("z");
+  await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, pillWas.item);
 
   say("N puts the keyboard in the note, what is typed is kept, and Z takes the note back");
   await page.locator(".today .row", { hasText: first[0] }).click();
@@ -802,8 +819,15 @@ try {
   await tab("left out");
   await page.locator(".today .row", { hasText: "Close call: wallet" }).click();
   await openIs("Close call: wallet adds passkeys");
-  await until(() => document.querySelector(".pane .sources .link")?.textContent === "example.org");
+  await until(() => document.querySelector(".pane .sources .pill")?.textContent.trim() === "example.org");
   expect(await page.evaluate(() => !!document.querySelector(".pane h2.headline .link")), "the headline of a story with no drafts is no link");
+  // Its drafts' place holds as many cards waiting for them as a round
+  // writes, the two R brings below, and nothing in red says it has no
+  // wording yet.
+  const waiting = () => page.evaluate(() => [...document.querySelectorAll(".pane .card.waiting .wait")].map((w) => w.textContent.trim()));
+  const waitingSay = await waiting();
+  expect(waitingSay.length === 2 && waitingSay.every((w) => w === "Not drafted yet"), `the cards waiting say ${JSON.stringify(waitingSay)}`);
+  expect(await page.evaluate(() => !document.querySelector(".pane .checks")), "the pane of a story with no drafts lists a check");
   const tabCount = (name) => page.evaluate((name) => Number(document.querySelector(`.today .tabs [data-tab="${name}"] .count`)?.textContent), name);
   const inRejected = await tabCount("left out");
   const inBrief = await tabCount("brief");
@@ -845,7 +869,7 @@ try {
   await until(() => [...document.querySelectorAll(".today .rows .row .headline")].some((h) => h.textContent === "Wanted: https://example.org/yours"));
   await press("r");
   await until(() => document.querySelectorAll(".pane .card").length === 2);
-  await until(() => document.querySelector(".pane .sources .link")?.textContent === "example.org");
+  await until(() => document.querySelector(".pane .sources .pill")?.textContent.trim() === "example.org");
   // Drafted, it left Queued for the brief, as every story drafted
   // from Queued does.
   await countIs("queued", queued);

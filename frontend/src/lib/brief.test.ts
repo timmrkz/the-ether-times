@@ -111,7 +111,19 @@ describe("the brief", () => {
       { kind: "links", story: "own-1", says: "https://example.org: 404" },
     ];
     expect(paneChecks(checks, true).map((f) => f.kind)).toEqual(["links"]);
-    expect(paneChecks(checks, false)).toEqual(checks);
+    expect(paneChecks(checks, false).map((f) => f.kind)).toEqual(["credits", "links"]);
+  });
+
+  // No story's pane says it has no wording yet, the cards waiting for
+  // its drafts do, nor that a check is still running, which flashed
+  // under the cards as the main source changed.
+  test("a pane is told only what was found wrong", () => {
+    const checks: Finding[] = [
+      { kind: "drafts", story: "a", says: "" },
+      { kind: "links", story: "a", says: "Not checked yet", waiting: true },
+      { kind: "links", story: "a", says: "example.org: 404" },
+    ];
+    expect(paneChecks(checks, false)).toEqual([checks[2]]);
   });
 
   // Each story that fails says what is wrong with it on one line, its

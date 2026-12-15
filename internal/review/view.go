@@ -69,6 +69,9 @@ type Today struct {
 	// Settings allows, as the head of the preview of the email says it.
 	Seconds int `json:"seconds"`
 	Cap     int `json:"cap"`
+	// Drafts is how many drafts a round writes, Settings' count: a story
+	// with none shows as many cards waiting for them.
+	Drafts int `json:"drafts"`
 	// Step is how far publishing got, see store.Brief.Step, and Link the
 	// brief on the web once it is out.
 	Step string `json:"step"`
@@ -142,7 +145,7 @@ func (r *Review) Today(brief string) (Today, error) {
 	if t.Prev, t.Next, t.Earlier, err = r.neighbours(brief); err != nil {
 		return Today{}, err
 	}
-	r.Store.Read(func(d *store.Data) { t.Cap = thebrief.CapOf(d, &b) })
+	r.Store.Read(func(d *store.Data) { t.Cap, t.Drafts = thebrief.CapOf(d, &b), d.Int(stories.VariantsSetting) })
 	t.Undo, t.Redo, err = r.Steps(brief)
 	if err != nil {
 		return Today{}, err

@@ -31,6 +31,7 @@ const today = (brief: string[], queued: string[], left: string[]): Today => ({
   voted: "v1",
   seconds: 0,
   cap: 90,
+  drafts: 4,
   step: "",
   link: "",
   went: "",
@@ -214,10 +215,29 @@ describe("Today", () => {
 });
 
 describe("sourceNames", () => {
-  const item = (source: string, author: string, url: string) => ({ id: url, main: false, source, author, url, kind: "post", at: "", title: "", text: "" });
+  const item = (source: string, author: string, url: string, at = "") => ({ id: url, main: false, source, author, url, kind: "post", at, title: "", text: "" });
+  const names = (items: ReturnType<typeof item>[]) => sourceNames(items).map((s) => s.name);
   test("names each source, an author where one source gave two, and a host where there is no name", () => {
-    expect(
-      sourceNames([item("ethresear.ch", "a", "https://ethresear.ch/t/1"), item("ethresear.ch", "b", "https://ethresear.ch/t/2"), item("", "", "https://www.example.org/x")]).map((s) => s.name),
-    ).toEqual(["ethresear.ch", "ethresear.ch, b", "example.org"]);
+    expect(names([item("ethresear.ch", "a", "https://ethresear.ch/t/1"), item("ethresear.ch", "b", "https://ethresear.ch/t/2"), item("", "", "https://www.example.org/x")])).toEqual([
+      "ethresear.ch, a",
+      "ethresear.ch, b",
+      "example.org",
+    ]);
+  });
+
+  // A source made the main one keeps its name: the names are the
+  // items', not their places'.
+  test("keeps each name when another is made the main one", () => {
+    const a = item("ethresear.ch", "a", "https://ethresear.ch/t/1");
+    const b = item("ethresear.ch", "b", "https://ethresear.ch/t/2");
+    expect(names([b, a])).toEqual(["ethresear.ch, b", "ethresear.ch, a"]);
+  });
+
+  // Two posts of one account on X, whose author is the account, are
+  // told by the time each came, and two alike in that too by their place.
+  test("tells two posts of one account by their time", () => {
+    const at = (h: number) => new Date(2026, 11, 14, h, 16).toISOString();
+    expect(names([item("@stani", "@stani", "https://x.com/1", at(17)), item("@stani", "@stani", "https://x.com/2", at(18))])).toEqual(["@stani, 17:16", "@stani, 18:16"]);
+    expect(names([item("@stani", "@stani", "https://x.com/1", at(17)), item("@stani", "@stani", "https://x.com/2", at(17))])).toEqual(["@stani, 1", "@stani, 2"]);
   });
 });

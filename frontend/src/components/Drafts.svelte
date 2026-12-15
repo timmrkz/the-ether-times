@@ -5,6 +5,7 @@
   import { afterRest } from "../lib/rest";
   import { today } from "../lib/today.svelte";
   import { toasts } from "../lib/toast.svelte";
+  import Rule from "./Rule.svelte";
 
   // The drafts of a story as cards, two side by side, as the spec's Story
   // and the mockup's story pane draw them: a click on a card puts it in
@@ -16,9 +17,20 @@
   // words again, see review.Cards. V picks the next card, E puts the
   // keyboard in the picked one, see Today.
   //
+  // A story with no drafts yet shows the cards they will stand in,
+  // waiting, as many as Settings' count, so the pane has the drafts'
+  // place from the start and nothing moves when they come: they say Not
+  // drafted yet, and Drafting with the rule along their foot while the
+  // model writes, as Tim picked on 15 December 2026.
+  //
   // Every card shows what a story says, so the pane around it is
   // data-private.
-  let { id: given, cards }: { id: string; cards: DraftCard[] } = $props();
+  let {
+    id: given,
+    cards,
+    waiting = 0,
+    drafting = false,
+  }: { id: string; cards: DraftCard[]; waiting?: number; drafting?: boolean } = $props();
   const id = untrack(() => given);
 
   const names = $derived(cardNames(cards));
@@ -121,7 +133,7 @@
   }
 </script>
 
-<div class="cards" role="radiogroup" aria-label="Drafts">
+<div class="cards" role={cards.length > 0 ? "radiogroup" : "group"} aria-label="Drafts">
   {#each cards as c, i (c.at)}
     {@const on = c.at === typed}
     <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -180,6 +192,15 @@
       {/if}
     </div>
   {/each}
+  {#each { length: cards.length > 0 ? 0 : waiting }, i (i)}
+    <div class="card waiting">
+      <span class="top">
+        <span class="name"><span class="dot" aria-hidden="true"></span>Draft {i + 1}</span>
+      </span>
+      <span class="wait">{drafting ? "Drafting" : "Not drafted yet"}</span>
+      <Rule on={drafting} />
+    </div>
+  {/each}
 </div>
 
 <style>
@@ -213,8 +234,26 @@
     cursor: default;
   }
 
-  .card:not(.on):hover {
+  .card:not(.on, .waiting):hover {
     background: var(--ink-1);
+  }
+
+  /* A card waiting for its draft: a dashed edge round the place the
+     draft will stand in, about as tall as one, and what it waits for in
+     its middle. */
+  .card.waiting {
+    position: relative;
+    min-height: 110px;
+    border-style: dashed;
+    background: none;
+    cursor: default;
+  }
+
+  .wait {
+    margin: auto 0;
+    text-align: center;
+    font-size: var(--size-m);
+    color: var(--faint);
   }
 
   .top {

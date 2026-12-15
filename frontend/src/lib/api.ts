@@ -938,6 +938,9 @@ export interface Today {
   // in seconds.
   seconds: number;
   cap: number;
+  // How many drafts a round writes, Settings' count: a story with none
+  // shows as many cards waiting for them.
+  drafts: number;
   // How far publishing got, see Step, and the brief on the web once out.
   step: Step;
   link: string;

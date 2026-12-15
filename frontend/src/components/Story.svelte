@@ -7,8 +7,8 @@
   import { toasts } from "../lib/toast.svelte";
   import Drafts from "./Drafts.svelte";
   import Icon from "./Icon.svelte";
+  import Info from "./Info.svelte";
   import Note from "./Note.svelte";
-  import Pick from "./Pick.svelte";
   import Rule from "./Rule.svelte";
 
   // The story chosen on Today, in the pane beside the list, see the
@@ -21,10 +21,12 @@
   // those judgements of no use and mostly wrong, and had them taken out
   // on 14 December 2026. Queue, Reject and Done stay pressed
   // for a story Tim decided, and pressed again leave it to the votes.
-  // Under the head the sources: the main one, which the headline links
-  // to, in the email too, picked from a list, and the others each a
-  // link. Then the drafts as cards, or the headline of a story with none,
-  // which links to its main source, the note with Dictate in its corner,
+  // Under the head the sources as pills, each a link, the first filled:
+  // the main one, which the headline links to, in the email too, and
+  // another is made the main one by dragging it to the front, as Tim
+  // picked on 15 December 2026. Then the drafts as cards, or for a story
+  // with none its headline, which links to its main source, over the
+  // cards waiting for its drafts, the note with Dictate in its corner,
   // which Draft takes as what to change, and what was done with the
   // story before. What the judge said
   // of a story is not shown: it is the model's reason for a score, and
@@ -63,11 +65,46 @@
   // in the browser, read by the Go side from the brief, never from here,
   // see OpenItem.
   const items = $derived(sourceNames(story?.items ?? []));
-  // The line of the sources, which the list to pick the main one from
-  // hangs under, as wide as the pane's text, see Pick's under.
-  let line = $state<HTMLElement>();
   function openItem(n: number) {
     api.openItem(id, n).catch((e) => toasts.say("today", errorText(e), { report: true }));
+  }
+
+  // A source dragged to the front of the pills becomes the main one. The
+  // pill stays in its place, faded, while a copy of it follows the hand,
+  // and the front opens a place for it while the hand is over the main
+  // pill, or before it. A press that does not move is a click, which
+  // opens the source: the pill held takes the pointer once it moves, so
+  // the click is the pill's own let go, see the interface skill's What a
+  // hand feels. The main pill, a brief read only and a story of Tim's
+  // own, whose sources are the links of its note, take no drag.
+  const sorts = $derived(items.length > 1 && !readOnly && !row?.own);
+  type Held = { n: number; x: number; y: number; left: number; top: number; moved: boolean; front: boolean; width: number };
+  let held = $state<Held | null>(null);
+  let first = $state<HTMLElement>();
+  function pillDown(e: PointerEvent, n: number) {
+    if (e.button !== 0) return;
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    held = { n, x: e.clientX, y: e.clientY, left: box.left, top: box.top, moved: false, front: false, width: box.width };
+  }
+  function pillMove(e: PointerEvent) {
+    if (!held || held.n === 0 || !sorts) return;
+    if (!held.moved && Math.hypot(e.clientX - held.x, e.clientY - held.y) < 4) return;
+    if (!held.moved) (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    held.moved = true;
+    held.left += e.clientX - held.x;
+    held.top += e.clientY - held.y;
+    held.x = e.clientX;
+    held.y = e.clientY;
+    const main = first?.getBoundingClientRect();
+    held.front = !!main && e.clientX < main.right && e.clientY > main.top - main.height && e.clientY < main.bottom + main.height;
+  }
+  function pillUp(n: number) {
+    const was = held;
+    held = null;
+    if (!was || was.n !== n) return;
+    if (!was.moved) return openItem(n);
+    const item = story?.items[n]?.id;
+    if (was.front && item) void today.setMain(id, item);
   }
 
   // The note on the story, logged once the field is left, see
@@ -153,25 +190,50 @@
 </div>
 <div class="body">
   {#if items.length > 0}
-    <p class="sources" bind:this={line}>
-      {#if items.length > 1 && !readOnly && !own}
-        <span class="main">
-          <Pick
-            label="The source the headline links to"
-            value={story?.items[0]?.id ?? ""}
-            options={(story?.items ?? []).map((it, n) => ({ value: it.id, label: items[n].name, detail: it.kind }))}
-            onpick={(item) => today.setMain(id, item)}
-            fit
-            private
-            under={line}
-          />
-        </span>
+    <p class="sources asks" aria-label="Sources">
+      {#if held?.moved && held.front}
+        <span class="room" style:--held-w="{held.width}px"></span>
       {/if}
-      {#each items.length > 1 && !readOnly && !own ? items.slice(1) : items as it (it.n)}<button
-          class="link"
-          onclick={() => openItem(it.n)}>{it.name}</button
-        >{/each}
+      {#each items as it (it.n)}
+        {#if it.n === 0}
+          <button
+            class="pill main"
+            data-item={story?.items[0]?.id}
+            class:giving={held?.moved && held.front}
+            bind:this={first}
+            onpointerdown={(e) => pillDown(e, 0)}
+            onpointerup={() => pillUp(0)}
+            onpointercancel={() => (held = null)}
+            onclick={(e) => e.detail === 0 && openItem(0)}>{it.name}</button
+          >
+        {:else}
+          <button
+            class="pill"
+            data-item={story?.items[it.n]?.id}
+            class:held={held?.moved && held.n === it.n}
+            onpointerdown={(e) => pillDown(e, it.n)}
+            onpointermove={pillMove}
+            onpointerup={() => pillUp(it.n)}
+            onpointercancel={() => (held = null)}
+            onclick={(e) => e.detail === 0 && openItem(it.n)}>{it.name}</button
+          >
+        {/if}
+      {/each}
+      {#if sorts}
+        <span class="ask end"
+          ><Info label="About the sources" side="left"
+            >The filled source is the one the headline links to, in the email too. Drag another to the front to make it the
+            main one.</Info
+          ></span
+        >
+      {/if}
     </p>
+    {#if held?.moved}
+      <!-- The copy of the pill held, which follows the hand. -->
+      <span class="pill lifted" aria-hidden="true" style:transform="translate({held.left}px, {held.top}px)"
+        >{items[held.n]?.name}</span
+      >
+    {/if}
   {/if}
   {#if readOnly && went}
     <h2 class="headline">
@@ -180,22 +242,26 @@
     <p class="blurb">{went.blurb}</p>
   {:else if story && cards.length > 0 && !readOnly}
     <Drafts bind:this={drafts} {id} {cards} />
-  {:else if own}
+  {:else}
     <!-- A story of Tim's own has no headline until Draft writes one: its
          note says what it is. -->
-  {:else if items.length > 0}
-    <h2 class="headline">
-      <button class="link" onclick={() => openItem(0)}>{story?.headline ?? row?.headline ?? ""}</button>
-    </h2>
-  {:else}
-    <h2 class="headline">{story?.headline ?? row?.headline ?? ""}</h2>
+    {#if own}{:else if items.length > 0}
+      <h2 class="headline">
+        <button class="link" onclick={() => openItem(0)}>{story?.headline ?? row?.headline ?? ""}</button>
+      </h2>
+    {:else}
+      <h2 class="headline">{story?.headline ?? row?.headline ?? ""}</h2>
+    {/if}
+    {#if story && !readOnly}
+      <Drafts {id} cards={[]} waiting={today.now?.drafts ?? 0} drafting={redrafting} />
+    {/if}
   {/if}
   {#if checks.length > 0 && !readOnly}
-    <!-- The checks of a story in the brief, where the story is: what is
-         wrong in red, a check still running in the muted ink. -->
+    <!-- The checks of a story in the brief that found something wrong,
+         where the story is, in red. -->
     <ul class="checks" aria-label="Checks">
       {#each checks as f, i (i)}
-        <li class:waiting={f.waiting}>{findingWords(f)}</li>
+        <li>{findingWords(f)}</li>
       {/each}
     </ul>
   {/if}
@@ -300,10 +366,13 @@
   }
 
   /* The headline that links to its source reads as the headline, in ink,
-     and is underlined under the hand like every link. */
+     and is underlined under the hand like every link. It wraps, as a
+     headline does, where a button keeps its words on one line. */
   .headline .link {
     color: inherit;
     text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   /* The sources in one line, a dot between two, like the links under a
@@ -329,22 +398,71 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px 0;
+    gap: 6px;
+  }
+
+  /* A source as a pill, a link to it. The main one, first, is filled
+     with ink, as what is chosen is. While another is held over the
+     front, the main one lets go of its fill and a place opens before it,
+     as wide as the pill held. */
+  /* The mark that explains the pills, at the end of their line. */
+  .end {
+    margin-left: auto;
+  }
+
+  .pill {
+    height: 24px;
+    padding: 0 var(--control-pad);
+    border-radius: 12px;
     font-size: var(--size-s);
-    line-height: 17px;
+    font-weight: 400;
+    line-height: 22px;
+    touch-action: none;
   }
 
-  /* The main source, a list to pick another from, then the rest. */
-  .main {
+  .pill.main {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-ink);
+  }
+
+  .pill.main:hover:not(.giving) {
+    background: var(--accent-hi);
+    border-color: var(--accent-hi);
+  }
+
+  .pill.main.giving {
+    background: var(--btn);
+    border-color: var(--btn-line);
+    color: var(--text);
+  }
+
+  .pill.held {
+    opacity: var(--dimmed);
+  }
+
+  .room {
+    width: var(--held-w);
+    height: 24px;
+    box-sizing: border-box;
+    border: var(--line-w) dashed var(--faint);
+    border-radius: 12px;
+  }
+
+  /* The copy that follows the hand lies over the app, as a list does. */
+  .lifted {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 30;
     display: inline-flex;
-    margin-right: var(--gap);
-  }
-
-  .sources .link + .link::before {
-    content: "·";
-    display: inline-block;
-    margin: 0 6px;
-    color: var(--muted);
+    align-items: center;
+    box-sizing: border-box;
+    border: var(--line-w) solid var(--text);
+    background: var(--raised);
+    box-shadow: var(--float);
+    pointer-events: none;
+    white-space: nowrap;
   }
 
   .checks {
@@ -357,9 +475,5 @@
     font-size: var(--size-s);
     line-height: 17px;
     color: var(--err);
-  }
-
-  .checks .waiting {
-    color: var(--muted);
   }
 </style>

@@ -976,6 +976,24 @@ func BenchmarkPreview(bm *testing.B) {
 	})
 }
 
+// Today says how many drafts a round writes, Settings' count, so a story
+// with none shows as many cards waiting for them.
+func TestTodaySaysHowManyDraftsARoundWrites(t *testing.T) {
+	t.Parallel()
+	r, id := briefOf(t, drafted("a"))
+	if got := today(t, r, id).Drafts; got != 4 {
+		t.Errorf("Today says %d drafts a round, want Settings' 4", got)
+	}
+	if err := r.Store.Update(func(d *store.Data) error {
+		return d.SetSetting(stories.VariantsSetting, json.RawMessage("2"), now.Add(time.Hour))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := today(t, r, id).Drafts; got != 2 {
+		t.Errorf("Today says %d drafts a round after Settings said 2", got)
+	}
+}
+
 // Today and the preview say the reading time against the cap the brief
 // went out under, and a brief not sent yet against Settings' cap now, so
 // a change in Settings moves only the brief still being made, as Tim

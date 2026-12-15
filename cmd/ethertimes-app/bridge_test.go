@@ -257,8 +257,15 @@ func (walkItems) Read(_ context.Context, req sources.Request) (sources.Result, e
 	for i, title := range walkTitles {
 		out = append(out, istore.Item{ID: fmt.Sprintf("walk:%d", i), Title: title, URL: fmt.Sprintf("https://example.org/%d", i), At: req.Since, Kind: "article"})
 	}
+	// A second report of the devnet, which the stand-in model joins to
+	// the first, so that story has two sources and the walk can drag one
+	// to the front of its pills.
+	out = append(out, istore.Item{ID: "walk:again", Title: walkAgain, URL: "https://example.org/again", At: req.Since, Kind: "article"})
 	return sources.Result{Items: out}, nil
 }
+
+// walkAgain is the title of the second report of the devnet.
+const walkAgain = "Devnet for the next fork live, as its client teams tell it"
 
 // walkModel answers as the local model would: a rollup is layer 2 and
 // the rest protocol, every editor picks the first three, the researcher,
@@ -285,9 +292,20 @@ func walkModel(_ context.Context, a stories.Ask) (string, error) {
 		}
 		return `{"picks":[` + strings.Join(picks, ",") + `]}`, nil
 	case strings.Contains(a.Schema, `"same"`):
-		return `{"same":false}`, nil
+		// The two reports of the devnet are the same news, asked twice.
+		return fmt.Sprintf(`{"same":%t}`, strings.Count(a.User, "Devnet") >= 2), nil
 	case strings.Contains(a.Schema, `"groups"`):
-		return `{"groups":[]}`, nil
+		// The two reports of the devnet are the same news.
+		var same []string
+		for line := range strings.SplitSeq(a.User, "\n") {
+			if n, rest, ok := strings.Cut(line, ". "); ok && strings.HasPrefix(rest, "Devnet") {
+				same = append(same, n)
+			}
+		}
+		if len(same) < 2 {
+			return `{"groups":[]}`, nil
+		}
+		return `{"groups":[[` + strings.Join(same, ",") + `]]}`, nil
 	case strings.Contains(a.Schema, `"drafts"`):
 		return walkDrafts(a), nil
 	}
