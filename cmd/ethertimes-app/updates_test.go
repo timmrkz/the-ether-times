@@ -57,6 +57,9 @@ type channelServer struct {
 	newest map[string]string
 	// failed is a channel's newest commit whose build ended without one.
 	failed map[string]string
+	// made is when a build was made, by its version, signed with it as
+	// its order. A build not in it has no order, as before orders.
+	made map[string]time.Time
 	// conflict is a pull request the list says no longer merges into main.
 	conflict map[string]bool
 	// merged and closed are the pull requests the list says are not open
@@ -130,6 +133,10 @@ func (cs *channelServer) publish(t *testing.T, builds ...[3]string) {
 			Newest: cs.newest[channel], Failed: cs.failed[channel], Conflict: cs.conflict[channel],
 		}
 		entry.Claim = updates.SignClaim(cs.key, entry)
+		if at, ok := cs.made[version]; ok {
+			entry.Made = at
+			entry.Order = updates.SignOrder(cs.key, entry)
+		}
 		l.Channels = append(l.Channels, entry)
 	}
 	cs.mu.Lock()
@@ -183,13 +190,26 @@ func newTestUpdating(t *testing.T, cs *channelServer, busy bool) (*updating, fun
 // by a run before.
 func testUpdating(t *testing.T, cs *channelServer, busy bool, own, stored string) (*updating, func(until func([]UpdateState) bool) []UpdateState) {
 	t.Helper()
+	return testUpdatingVersion(t, cs, busy, own, stored, "")
+}
+
+// testUpdatingAs is testUpdating with no work running, for the build
+// version of the channel own.
+func testUpdatingAs(t *testing.T, cs *channelServer, own, stored, version string) (*updating, func(until func([]UpdateState) bool) []UpdateState) {
+	t.Helper()
+	return testUpdatingVersion(t, cs, false, own, stored, version)
+}
+
+func testUpdatingVersion(t *testing.T, cs *channelServer, busy bool, own, stored, version string) (*updating, func(until func([]UpdateState) bool) []UpdateState) {
+	t.Helper()
 	var mu sync.Mutex
 	var sent []UpdateState
 	var told wake.Wake
 	picked := stored
 	c := &updating{
-		own:  own,
-		idle: func() (func(), bool) { return func() {}, !busy },
+		own:     own,
+		version: version,
+		idle:    func() (func(), bool) { return func() {}, !busy },
 		emit: func(s UpdateState) {
 			mu.Lock()
 			sent = append(sent, s)
@@ -478,6 +498,48 @@ func TestTheRunningBuildIsCurrent(t *testing.T) {
 	}
 	if err := c.Restart(); err == nil {
 		t.Error("restarted with nothing ready")
+	}
+}
+
+// The list is written minutes after a build's own entry, and GitHub may
+// serve an older copy of it for a while after. Tim took main's newest
+// build from its entry and relaunched, and the list still named the build
+// before: the check failed, and Updates said it did not get through. A
+// list behind a build taken of this build's channel is no failure. The
+// build ready stays ready, and once relaunched the running build is the
+// newest. The older build is still never taken.
+func TestAListBehindTheBuildTakenIsNoFailure(t *testing.T) {
+	cs := newChannelServer(t)
+	at := time.Date(2026, 12, 15, 22, 26, 50, 0, time.UTC)
+	cs.made = map[string]time.Time{"0.3.0-main.5": at, "0.3.0-main.4": at.Add(-7 * time.Minute)}
+	order := &updates.Order{}
+	cs.publish(t, [3]string{"main", "0.3.0-main.5", "five"})
+	c, _ := testUpdating(t, cs, false, "main", "main")
+	c.src.Order = order
+	cleanStaged(t, c)
+	c.after = never
+	c.check()
+	if s := c.State(); s.Phase != "ready" || s.Next != "0.3.0-main.5" {
+		t.Fatalf("main.5 is not ready: %+v", s)
+	}
+
+	cs.publish(t, [3]string{"main", "0.3.0-main.4", "four"})
+	c.check()
+	if s := c.State(); s.Phase != "ready" || s.Next != "0.3.0-main.5" || s.Problem != "" || s.Detail != "" {
+		t.Errorf("with the list behind the build ready: %+v", s)
+	}
+
+	// After Relaunch: the build running is main.5, the list still names
+	// main.4.
+	after, _ := testUpdatingAs(t, cs, "main", "main", "0.3.0-main.5")
+	after.src.Order = order
+	after.after = never
+	after.check()
+	if s := after.State(); s.Phase != "current" || s.Problem != "" || s.Detail != "" || s.Next != "" {
+		t.Errorf("after relaunching, with the list behind: %+v", s)
+	}
+	if n := cs.fetches("/main-0.3.0-main.4.zip"); n != 0 {
+		t.Errorf("the older build was downloaded %d times", n)
 	}
 }
 
