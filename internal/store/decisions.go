@@ -64,6 +64,9 @@ const (
 	// ActSplit takes one item out of a story into a story of its own,
 	// which the line names, see Story.Apart.
 	ActSplit = "split"
+	// ActResearch is research Tim asked for on a story, with its note,
+	// and the round of drafts written from what it found.
+	ActResearch = "research"
 )
 
 // Decision is one line of the log: one act of Tim's, with their note and

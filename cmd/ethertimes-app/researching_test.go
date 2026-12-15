@@ -1,0 +1,124 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"ethertimes/internal/review"
+	istore "ethertimes/internal/store"
+	"ethertimes/internal/stories"
+)
+
+// Research on a story in Rejected takes it into the brief the moment it
+// is pressed, reads the pages its items link to, keeps what it found on
+// the story and drafts it from that, one act in the log, which Z takes
+// back like a redraft while what research found stays.
+func TestResearchKeepsWhatItFoundAndDraftsFromIt(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	before, err := s.Today()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(before.LeftOut) == 0 {
+		t.Fatalf("nothing in Rejected: %+v", before)
+	}
+	out := before.LeftOut[0].ID
+	// The story's item links to one page, which states one fact.
+	if err := s.store.data.UpdateOpen(before.Brief, func(b *istore.Brief) error {
+		for i := range b.Items {
+			b.Items[i].Links = []string{"https://github.com/example/rollup/pull/7"}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var read []string
+	s.pages = func(_ context.Context, link string) (istore.Linked, error) {
+		mu.Lock()
+		read = append(read, link)
+		mu.Unlock()
+		if link != "https://github.com/example/rollup/pull/7" {
+			return istore.Linked{}, errors.New("not found")
+		}
+		return istore.Linked{Title: "Lower the fee floor", Text: "This change lowers the fee floor of the rollup to a tenth of what it was."}, nil
+	}
+	var researched string
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		switch {
+		case strings.Contains(a.Schema, `"quote"`):
+			if strings.Contains(a.User, "fee floor") {
+				return `{"facts":[{"says":"The fee floor falls to a tenth","quote":"lowers the fee floor of the rollup to a tenth","answers":[1]}],"links":[],"note":"the change itself"}`, nil
+			}
+			return `{"facts":[],"links":[],"note":"nothing"}`, nil
+		case strings.Contains(a.Schema, `"background"`):
+			return `{"core":"A rollup cuts its fees","background":"","facts":[{"id":1,"says":"The fee floor falls to a tenth"}],"same":[],"sides":[]}`, nil
+		case strings.Contains(a.Schema, `"answered"`):
+			return `{"answered":[],"leads":[],"own":[]}`, nil
+		case strings.Contains(a.Schema, `"drafts"`):
+			mu.Lock()
+			researched = a.User
+			mu.Unlock()
+		}
+		return standInModel(ctx, a)
+	}
+	now, err := s.Research(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(now.InBrief, func(r review.Row) bool { return r.ID == out }) {
+		t.Errorf("after Research the story is not in the brief: %+v", now)
+	}
+	if !slices.Contains(read, "https://github.com/example/rollup/pull/7") {
+		t.Errorf("research read %v, not the page the item links to", read)
+	}
+	b, err := s.store.data.Brief(before.Brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(b.Stories, func(st istore.Story) bool { return st.ID == out })
+	res := b.Stories[i].Research
+	if res == nil || res.Runs != 1 || len(res.Facts) != 1 || res.Facts[0].Page != "https://github.com/example/rollup/pull/7" {
+		t.Fatalf("the story keeps %+v, want the one fact with its page", res)
+	}
+	mu.Lock()
+	if !strings.Contains(researched, "fee floor falls to a tenth") {
+		t.Errorf("the drafts were asked from %q, not from the research file", researched)
+	}
+	mu.Unlock()
+	logged, err := s.store.data.Decisions().All()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var acts []string
+	for _, d := range logged {
+		if d.Story == out {
+			acts = append(acts, d.Act)
+		}
+	}
+	// The story's first drafts are shown as they land, no act of their
+	// own, as after Draft.
+	if !slices.Equal(acts, []string{istore.ActPullIn, istore.ActResearch}) {
+		t.Errorf("logged %v, want a pull in and the research", acts)
+	}
+	if st, err := s.Story(out); err != nil || len(st.Cards) == 0 {
+		t.Fatalf("after Research the story has %d cards, %v", len(st.Cards), err)
+	}
+	// Z passes over the research and takes back the pull in, and what
+	// research found stays.
+	if now, err = s.UndoAct(); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(now.LeftOut, func(r review.Row) bool { return r.ID == out }) {
+		t.Error("Z did not take the story back to Rejected")
+	}
+	b, _ = s.store.data.Brief(before.Brief)
+	if b.Stories[i].Research == nil {
+		t.Error("Z took back what research found, not only its drafts")
+	}
+}
