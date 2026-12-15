@@ -15,6 +15,9 @@ import (
 // pages of the story's own items, the links the page being noted shows
 // the model, and the dead pages of each site.
 type state struct {
+	// pages is how many pages this run has read, most how many it may
+	// read as it stands, see Run.Progress.
+	pages, most int
 	res    *store.Research
 	items  map[string]Page
 	shown  []string

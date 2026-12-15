@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -18,7 +19,8 @@ import (
 // is pressed, reads what an earlier brief told of it and the pages its
 // items link to, keeps what it found on
 // the story and drafts it from that, one act in the log, which Z takes
-// back like a redraft while what research found stays.
+// back with its drafts, setting what research found aside, and Redo
+// brings both back.
 func TestResearchKeepsWhatItFoundAndDraftsFromIt(t *testing.T) {
 	s, idle, _ := todayWith(t)
 	// A brief that went out before told of the rollup's fees already.
@@ -99,9 +101,24 @@ func TestResearchKeepsWhatItFoundAndDraftsFromIt(t *testing.T) {
 		}
 		return standInModel(ctx, a)
 	}
+	// The window hears how far the research has come, forward only, to
+	// the full rule as its drafts are shown.
+	var steps []float64
+	s.tell = emitterFunc(func(name string, data ...any) bool {
+		if len(data) == 0 {
+			return true
+		}
+		if r, ok := data[0].(Researching); ok && name == string(researchEvent) && r.Story == out {
+			steps = append(steps, r.Fraction)
+		}
+		return true
+	})
 	now, err := s.Research(out)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(steps) < 3 || steps[0] != 0 || steps[len(steps)-1] != 1 || !slices.IsSorted(steps) {
+		t.Errorf("the window heard the research at %v, want 0 rising to 1", steps)
 	}
 	if !slices.ContainsFunc(now.InBrief, func(r review.Row) bool { return r.ID == out }) {
 		t.Errorf("after Research the story is not in the brief: %+v", now)
@@ -179,4 +196,80 @@ func TestResearchKeepsWhatItFoundAndDraftsFromIt(t *testing.T) {
 	if !slices.ContainsFunc(now.LeftOut, func(r review.Row) bool { return r.ID == out }) {
 		t.Error("Undo did not take the story back to Rejected")
 	}
+}
+
+// Research runs one story at a time: a second pressed while the first
+// reads waits its turn, and asks nothing of the model or the web until
+// the first is done, so the first ends as soon as it would alone.
+func TestResearchRunsOneStoryAtATime(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	now, err := s.Today()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(now.LeftOut) == 0 {
+		t.Fatal("nothing in Rejected")
+	}
+	// A second story in Rejected, like the first, of an item of its own.
+	first, second := now.LeftOut[0].ID, "second"
+	if err := s.store.data.UpdateOpen(now.Brief, func(b *istore.Brief) error {
+		i := slices.IndexFunc(b.Stories, func(st istore.Story) bool { return st.ID == first })
+		j := slices.IndexFunc(b.Items, func(it istore.Item) bool { return it.ID == b.Stories[i].Items[0] })
+		item := b.Items[j]
+		item.ID, item.URL = "second-item", item.URL+"-second"
+		b.Items = append(b.Items, item)
+		other := b.Stories[i]
+		other.ID, other.Items = second, []string{item.ID}
+		b.Stories = append(b.Stories, other)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var order []string
+	reading, hold := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	s.pages = func(context.Context, string) (istore.Linked, error) {
+		once.Do(func() {
+			close(reading)
+			<-hold
+		})
+		return istore.Linked{}, errors.New("not found")
+	}
+	s.tell = emitterFunc(func(name string, data ...any) bool {
+		if r, ok := firstOf[Researching](data); ok && name == string(researchEvent) && (r.Fraction == 0 || r.Fraction == 1) {
+			mu.Lock()
+			order = append(order, fmt.Sprintf("%s %.0f", r.Story, r.Fraction))
+			mu.Unlock()
+		}
+		return true
+	})
+	waits := make(chan struct{})
+	s.researchTurn.waits = func() { close(waits) }
+	done := make(chan error, 2)
+	go func() { _, err := s.Research(first); done <- err }()
+	<-reading
+	go func() { _, err := s.Research(second); done <- err }()
+	<-waits
+	close(hold)
+	for range 2 {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := []string{first + " 0", first + " 1", second + " 0", second + " 1"}
+	if !slices.Equal(order, want) {
+		t.Errorf("the research ran in the order %v, want %v", order, want)
+	}
+}
+
+// firstOf is the first of data when it is a T.
+func firstOf[T any](data []any) (T, bool) {
+	var zero T
+	if len(data) == 0 {
+		return zero, false
+	}
+	v, ok := data[0].(T)
+	return v, ok
 }

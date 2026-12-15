@@ -244,3 +244,12 @@ function hostOf(url: string): string {
     return url;
   }
 }
+
+// heardResearch is how far each research running has come once the
+// research of story says it is at fraction: only forward, never past 1,
+// and only for a story whose Research runs, so a word that comes after
+// it ended does not bring its rule back.
+export function heardResearch(done: Record<string, number>, running: readonly string[], story: string, fraction: number): Record<string, number> {
+  if (!running.includes(story)) return done;
+  return { ...done, [story]: Math.max(done[story] ?? -1, Math.min(1, fraction)) };
+}

@@ -318,6 +318,8 @@ type EtherTimes struct {
 	collecting collecting
 	// redrafts are the stories Tim's Draft is writing now, see briefing.go.
 	redrafts redrafts
+	// researchTurn lets one research run at a time, see Research.
+	researchTurn turn
 	// points are what the embedding model said the items mean, kept
 	// while the app runs, so a second collection of the day asks it only
 	// about the items new since, see stories.Points.

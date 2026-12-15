@@ -66,6 +66,11 @@ type Run struct {
 	// thing, see Related, read first, so research knows what readers
 	// were told already.
 	Earlier []Earlier
+	// Progress hears, after every page, how many pages the run has read
+	// and how many it may read at most as it stands, so the button can
+	// show how far it has come. The most grows when a note adds a
+	// question, and the run may stop before it.
+	Progress func(read, most int)
 	// Now is the clock, Told hears each turn's counts as it ends.
 	Now  func() time.Time
 	Told func(Turn)
@@ -128,6 +133,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 			c.Stopped = StopPages
 			break
 		}
+		st.most = min(budget, maxTurns*perTurn)
 		picks := st.pick(min(perTurn, budget-c.Pages), explore)
 		if len(picks) == 0 {
 			c.Stopped = StopNoLead
@@ -202,6 +208,10 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			return t, err
 		}
 		t.Pages++
+		st.pages++
+		if r.Progress != nil {
+			r.Progress(st.pages, max(st.most, st.pages))
+		}
 		facts := make([]store.Fact, 0, len(note.Facts))
 		for _, f := range note.Facts {
 			if !quoted(page.Text, f.Quote) || strings.TrimSpace(f.Says) == "" {

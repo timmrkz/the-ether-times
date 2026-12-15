@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
+	"time"
 
 	"github.com/rs/zerolog"
 
@@ -43,6 +45,14 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 	if moved {
 		s.storiesChanged()
 	}
+	// One research at a time: they share the one model, so two at once
+	// each wait behind the other's asks and both end late. A run waiting
+	// its turn shows the rule's waiting strokes, and the story is read
+	// once its turn comes, with what changed meanwhile.
+	waited := time.Now()
+	defer s.researchTurn.take()()
+	tell := func(f float64) { researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: f}) }
+	tell(0)
 	story, items, err := s.storyOf(brief, id)
 	if err != nil {
 		return review.Today{}, err
@@ -60,6 +70,9 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 			}
 			return now.Note
 		},
+		// The rule fills by the pages read, out of the most the run may
+		// read, up to researchShare, and the drafts fill the rest.
+		Progress: func(read, most int) { tell(researchShare * float64(read) / float64(most)) },
 		Told: func(t research.Turn) {
 			theLog.line(zerolog.InfoLevel, "research").Int("turn", t.Turn).Int("pages", t.Pages).Int("dead", t.Dead).Int("failed", t.Failed).
 				Int("facts", t.Facts).Int("closed", t.Closed).Bool("explore", t.Explore).Msg("a turn of research ended")
@@ -70,7 +83,7 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 		return review.Today{}, err
 	}
 	run.Earlier = research.Related(context.Background(), e.Embed, story, items, earlier)
-	theLog.line(zerolog.InfoLevel, "research").Int("items", len(items)).Bool("again", story.Found() != nil).
+	theLog.line(zerolog.InfoLevel, "research").Int("items", len(items)).Bool("again", story.Found() != nil).Int64("waited_ms", time.Since(waited).Milliseconds()).
 		Int("earlier_stories", len(earlier)).Int("earlier_related", len(run.Earlier)).Msg("research starts")
 	res, c, err := run.Research(context.Background(), story, items)
 	if err != nil {
@@ -99,6 +112,7 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 	if _, err := s.acted(s.review.Researched(brief, id, res)); err != nil {
 		return review.Today{}, err
 	}
+	tell(researchShare)
 	round, _, took, err := e.Redraft(context.Background(), brief, id, "")
 	theLog.line(zerolog.InfoLevel, "research").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("fact_checks", took.FactChecks).Int("fact_check_fails", took.FactCheckFails).Msg("the drafts from the research file ended")
 	if err != nil {
@@ -108,8 +122,41 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 		}
 		return review.Today{}, err
 	}
+	tell(1)
 	return s.acted(s.review.ResearchDrafted(brief, id, round))
 }
+
+// turn lets one piece of work run at a time, the rest waiting theirs.
+type turn struct {
+	mu sync.Mutex
+	// waits hears a piece of work that found the turn taken, before it
+	// waits, so a test knows it waits.
+	waits func()
+}
+
+// take waits for the turn and gives what hands it on.
+func (t *turn) take() func() {
+	if !t.mu.TryLock() {
+		if t.waits != nil {
+			t.waits()
+		}
+		t.mu.Lock()
+	}
+	return t.mu.Unlock
+}
+
+// Researching is how far the research of a story has come, from 0 to 1,
+// what its button's rule shows.
+type Researching struct {
+	Brief    string  `json:"brief"`
+	Story    string  `json:"story"`
+	Fraction float64 `json:"fraction"`
+}
+
+// researchShare is the part of the rule research fills, the drafts
+// after it the rest: a run of 16 pages reads for about 3 minutes and
+// drafts for about 40 s, by the times in the log of 15 December 2026.
+const researchShare = 0.8
 
 // earlierStories is the stories the briefs that went out before brief
 // ran, see research.EarlierFrom, each brief read from disk only as it is

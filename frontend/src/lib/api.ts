@@ -1125,3 +1125,16 @@ export interface StoryItem {
 export function onToday(fn: (t: Today) => void): () => void {
   return Events.On("today", (ev) => fn(ev.data as Today));
 }
+
+// Researching is how far the research of a story has come, from 0 to 1.
+// Research runs one at a time, so a story waiting its turn hears nothing
+// until its turn comes.
+export interface Researching {
+  brief: string;
+  story: string;
+  fraction: number;
+}
+
+export function onResearch(fn: (r: Researching) => void): () => void {
+  return Events.On("research", (ev) => fn(ev.data as Researching));
+}

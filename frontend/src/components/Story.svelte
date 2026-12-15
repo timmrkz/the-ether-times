@@ -241,7 +241,7 @@
       >
     {/if}
     <button disabled={redrafting || researching || empty} onclick={research}
-      ><Icon name="research" /><span class="word">{researching ? "Researching" : "Research"}</span><Rule on={researching} /></button
+      ><Icon name="research" /><span class="word">{researching ? "Researching" : "Research"}</span><Rule on={researching} fraction={today.researchDone(id)} /></button
     >
     <button disabled={redrafting || researching || empty} onclick={redraft}
       ><Icon name="draft" /><span class="word">{redrafting ? "Drafting" : "Draft"}</span><Rule on={redrafting} /></button

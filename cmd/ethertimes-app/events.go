@@ -66,6 +66,7 @@ const (
 	findingEvent          event[SourceFinding]  = "finding"
 	todayEvent            event[review.Today]   = "today"
 	previewEvent          event[review.Preview] = "preview"
+	researchEvent         event[Researching]    = "research"
 )
 
 // tellWindow hands every part of the Go side that tells the window by

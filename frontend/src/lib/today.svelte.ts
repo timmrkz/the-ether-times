@@ -2,8 +2,8 @@
 // them, on the today event and in the answer to every act, the story
 // open in the pane, see lib/today.ts.
 
-import { api, errorText, onPreview, onToday, type StoryView, type Today } from "./api";
-import { after, groupOf, rowOf, sameRow, walked, type Group } from "./today";
+import { api, errorText, onPreview, onResearch, onToday, type StoryView, type Today } from "./api";
+import { after, groupOf, heardResearch, rowOf, sameRow, walked, type Group } from "./today";
 import { toasts } from "./toast.svelte";
 
 export type Act = "accept" | "takeIn" | "reject" | "remove" | "queue" | "reopen" | "up" | "down";
@@ -33,6 +33,9 @@ class TodayState {
   redrafting = $state<string[]>([]);
   // The stories Research runs for, the same way.
   researching = $state<string[]>([]);
+  // researched is how far each research running has come, from 0 to 1,
+  // by story, -1 while it waits its turn, see researchDone.
+  researched = $state<Record<string, number>>({});
   // The story open that a Draft took into the brief from the list shown,
   // and that list as it stood, so J and K go on from its place, see
   // stepTo.
@@ -51,6 +54,7 @@ class TodayState {
   constructor() {
     if (typeof window === "undefined") return;
     onToday((t) => this.take(t));
+    onResearch((r) => this.heard(r.story, r.fraction));
     // A check that lands tells the preview, and the open story shows its
     // own checks, so it is read again.
     onPreview(() => {
@@ -350,7 +354,20 @@ class TodayState {
       toasts.say("today", errorText(e), { report: true });
     } finally {
       this.researching = this.researching.filter((r) => r !== id);
+      this.researched = Object.fromEntries(Object.entries(this.researched).filter(([s]) => s !== id));
     }
+  }
+
+  // heard keeps how far the research of story has come, only forward,
+  // and only while its Research runs.
+  heard(story: string, fraction: number) {
+    this.researched = heardResearch(this.researched, this.researching, story, fraction);
+  }
+
+  // researchDone is how far the research of story has come, -1 while it
+  // waits its turn behind another.
+  researchDone(story: string): number {
+    return this.researched[story] ?? -1;
   }
 }
 
