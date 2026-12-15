@@ -174,19 +174,12 @@ export function busyIn(c: Collecting | null): Set<string> {
   return new Set(c?.running ? (c.working ?? []) : []);
 }
 
-// What each tab shows of the work on its stories: the rule along its
-// foot while the language model works on a story in it, filled as far as
-// the whole run came, as Collect's is, or waiting while only a draft Tim
-// asked for runs there, which says no share. -1 is waiting, as Rule
-// takes it, and off is a tab with nothing worked on.
-export function tabWork(t: Today | null, asked: string[], c: Collecting | null, busy: ReadonlySet<string>, fraction: number): Record<Group, { on: boolean; fraction: number }> {
-  const out = {} as Record<Group, { on: boolean; fraction: number }>;
-  for (const [g] of TABS) {
-    const rows = rowsIn(t, g);
-    const run = rows.some((r) => workOn(r, [], c, busy) !== "");
-    const own = rows.some((r) => asked.includes(r.id));
-    out[g] = { on: run || own, fraction: run ? fraction : -1 };
-  }
+// Whether the language model works on a story of each tab, so the tab
+// shows the ring of a story's mark: one the work after a collection
+// names, or one Tim asked to draft.
+export function tabWork(t: Today | null, asked: string[], c: Collecting | null, busy: ReadonlySet<string>): Record<Group, boolean> {
+  const out = {} as Record<Group, boolean>;
+  for (const [g] of TABS) out[g] = rowsIn(t, g).some((r) => workOn(r, asked, c, busy) !== "");
   return out;
 }
 

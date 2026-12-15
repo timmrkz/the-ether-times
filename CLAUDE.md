@@ -587,8 +587,8 @@ messages, pull request text, code comments and chat replies.
   several stories shows where it still runs. When its turn is over, the
   strokes run off at the top, the ring fills once, and the mark gives
   one small bounce as it fades back to rest. A tab of Today holding a
-  story worked on wears the rule along its foot, filled as far as the
-  run came, or waiting while only a draft the user asked for runs there.
+  story worked on shows the same ring beside its name, with no disc, as
+  the user chose over the rule along the tab's foot.
   Work that is paused keeps what is done and
   stops moving, it does not disappear. **An animation used in two places is one component, used, never
   copied**: a copy made to look alike drifts the day either is changed,

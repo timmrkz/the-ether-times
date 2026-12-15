@@ -146,19 +146,14 @@ describe("Today", () => {
     expect(busyIn({ ...drafting, running: false }).size).toBe(0);
   });
 
-  // A tab wears the rule while the model works on a story in it, as far
-  // as the whole run came, and waits while only a draft Tim asked for runs
-  // there. A tab with nothing worked on shows none.
+  // A tab shows the ring while the model works on a story in it, the
+  // run's or a draft Tim asked for, and none with nothing worked on.
   test("a tab shows the work on its stories", () => {
     const t = today(["a", "b"], ["q"], ["r", "s"]);
     const c: Collecting = { running: true, stopping: false, done: 3, total: 3, found: 2, stage: "judge", stage_done: 1, stage_total: 3, working: ["r", "s"], last: null };
-    expect(tabWork(t, ["q"], c, busyIn(c), 0.4)).toEqual({
-      brief: { on: false, fraction: -1 },
-      queued: { on: true, fraction: -1 },
-      "left out": { on: true, fraction: 0.4 },
-    });
+    expect(tabWork(t, ["q"], c, busyIn(c))).toEqual({ brief: false, queued: true, "left out": true });
     const ended = { ...c, running: false };
-    expect(tabWork(t, [], ended, busyIn(ended), 1)["left out"].on).toBe(false);
+    expect(tabWork(t, [], ended, busyIn(ended))["left out"]).toBe(false);
   });
 
   // A story dropped on a tab goes to that list: Brief takes it in, not

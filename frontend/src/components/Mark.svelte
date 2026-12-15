@@ -36,7 +36,11 @@
   // What the mark says to a screen reader comes from where it stands,
   // Today's to word. It shows no hover text, see No hover text in
   // CLAUDE.md.
-  let { done, busy, data = false, label }: { done: boolean; busy: boolean; data?: boolean; label: string } = $props();
+  //
+  // Bare is the ring alone, with no disc and no tick, so it shows only
+  // while work runs, on a tab of Today whose stories are worked on, as
+  // Tim asked on 15 December 2026.
+  let { done, busy, data = false, label, bare = false }: { done: boolean; busy: boolean; data?: boolean; label: string; bare?: boolean } = $props();
 
   // Where the mark stands, see next in lib/ring.ts, and what the frame
   // loop and the end of the bounce know, kept apart from the props, since
@@ -124,6 +128,7 @@
   class:data
   class:working={phase !== "rest"}
   class:bounce={phase === "finishing"}
+  class:bare
   role={label ? "img" : undefined}
   aria-label={label || undefined}
   {@attach ends}
@@ -163,6 +168,18 @@
   .wash {
     fill: color-mix(in srgb, var(--mark) var(--disc), transparent);
     transition: opacity 200ms ease;
+  }
+
+  /* The ring alone: no disc, no tick, and the ink of the words beside
+     it. */
+  .mark.bare {
+    --mark: var(--text);
+  }
+
+  .bare .wash,
+  .bare .disc,
+  .bare .tick {
+    display: none;
   }
 
   /* An edge only shows under Reduce Motion, on a mark that works. The

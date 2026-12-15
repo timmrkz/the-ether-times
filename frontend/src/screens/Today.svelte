@@ -44,13 +44,13 @@
   // The stories the language model works on now, and what each tab shows
   // of that work, see lib/today.ts.
   const busy = $derived(busyIn(collecting.now));
-  const work = $derived(tabWork(t, today.redrafting, collecting.now, busy, collecting.view.fraction));
+  const work = $derived(tabWork(t, today.redrafting, collecting.now, busy));
   const tabs = $derived(
     TABS.map(([value, label]) => ({
       value,
       label,
       count: held[value],
-      ...work[value],
+      busy: work[value],
     })),
   );
 

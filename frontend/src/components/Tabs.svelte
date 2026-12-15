@@ -1,5 +1,5 @@
 <script lang="ts" generics="T extends string">
-  import Rule from "./Rule.svelte";
+  import Mark from "./Mark.svelte";
 
   // A choice of the list a page shows, each tab with how many it holds,
   // the chosen one raised from the well around them, the way a segmented
@@ -10,9 +10,11 @@
   // it, see Today. Every tab says its value as data-tab, so a drag finds
   // the tab under the pointer.
   //
-  // A tab whose stories the language model works on wears the rule along
-  // its foot, on, filled to fraction, as Tim asked on 14 December 2026,
-  // so the work shows on Today too, see tabWork in lib/today.ts.
+  // A tab whose stories the language model works on, busy, shows the
+  // ring of a story's mark beside its name while that lasts, the strokes
+  // running round it, see Mark.svelte and tabWork in lib/today.ts. Tim
+  // asked for it on 15 December 2026, over the rule along the tab's foot.
+  // It stands outside the words, so they never move as it comes and goes.
   let {
     tabs,
     value,
@@ -20,7 +22,7 @@
     label = "Show",
     over = null,
   }: {
-    tabs: { value: T; label: string; count: number; on?: boolean; fraction?: number }[];
+    tabs: { value: T; label: string; count: number; busy?: boolean }[];
     value: T;
     onpick: (value: T) => void;
     label?: string;
@@ -36,7 +38,10 @@
       aria-pressed={value === t.value}
       data-tab={t.value}
       onclick={() => onpick(t.value)}
-      >{t.label} <span class="count num">{t.count}</span><Rule on={!!t.on} fraction={t.fraction ?? -1} /></button
+      ><span class="words"
+        >{#if t.busy !== undefined}<span class="ring"><Mark done={false} busy={t.busy} label="" bare /></span>{/if}{t.label}
+        <span class="count num">{t.count}</span></span
+      ></button
     >
   {/each}
 </div>
@@ -87,10 +92,18 @@
       0 0 0 3px var(--accent-wash);
   }
 
-  /* A tab has no edge, so the rule lies along its own foot, clipped to
-     its corners. */
-  .switch button > :global(.rule-frame) {
-    inset: 0;
+  /* The ring stands left of the words, one small space from them, and
+     takes no room of its own. */
+  .words {
+    position: relative;
+  }
+
+  .ring {
+    position: absolute;
+    right: calc(100% + 6px);
+    top: 50%;
+    translate: 0 -50%;
+    line-height: 0;
   }
 
   .count {
