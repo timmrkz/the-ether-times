@@ -29,9 +29,9 @@ const copyShare = 60
 // run, see similarity, since two sources tell one news in words of
 // their own.
 
-// words is s split into its words for comparing, in lower case and
+// Words is s split into its words for comparing, in lower case and
 // without marks, the one way the drafts are compared by.
-func words(s string) []string {
+func Words(s string) []string {
 	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 }
 
@@ -57,7 +57,7 @@ func alike(a, b string) int {
 // runsOf is the runs of three words of s, in lower case, without its
 // marks.
 func runsOf(s string) map[string]bool {
-	w := words(s)
+	w := Words(s)
 	runs := map[string]bool{}
 	for i := 0; i+3 <= len(w); i++ {
 		runs[strings.Join(w[i:i+3], " ")] = true
@@ -150,7 +150,7 @@ func echoed(d store.Draft, round []store.Draft) (bool, string) {
 // them, so a reader would quote it, "" when they share no three. A word
 // is compared as words has it.
 func sharedRun(a, b string) string {
-	key := func(w string) string { return strings.Join(words(w), " ") }
+	key := func(w string) string { return strings.Join(Words(w), " ") }
 	wa, wb := strings.Fields(a), strings.Fields(b)
 	ka, kb := make([]string, len(wa)), make([]string, len(wb))
 	for i, w := range wa {

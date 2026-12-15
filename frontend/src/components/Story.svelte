@@ -60,6 +60,7 @@
   const inBrief = $derived(row?.group === "brief");
   const cards = $derived(story?.cards ?? []);
   const redrafting = $derived(today.redrafting.includes(id));
+  const researching = $derived(today.researching.includes(id));
   // Drafted now, asked for or by the work after a collection, as the
   // row's mark says it, so the cards waiting say Drafting with it.
   const working = $derived(!!row && workOn(row, today.redrafting, collecting.now, busyIn(collecting.now)) === "Drafting");
@@ -185,8 +186,14 @@
   // change, as R does, see the spec's Redraft.
   let drafts = $state<Drafts>();
   export function redraft() {
-    if (!row || redrafting || empty) return;
+    if (!row || redrafting || researching || empty) return;
     void today.redraft(id, note?.words() ?? "");
+  }
+  // Research reads further than the story's items, the note its first
+  // question, then drafts the story from what it found, as S does.
+  export function research() {
+    if (!row || redrafting || researching || empty) return;
+    void today.research(id);
   }
   // edit puts the keyboard in the picked draft, as E does.
   export function edit() {
@@ -241,7 +248,10 @@
         onclick={() => today.act(row.rejected ? "reopen" : "reject", id)}><Icon name="reject" /><span class="word">Reject</span></button
       >
     {/if}
-    <button disabled={redrafting || empty} onclick={redraft}
+    <button disabled={redrafting || researching || empty} onclick={research}
+      ><Icon name="research" /><span class="word">{researching ? "Researching" : "Research"}</span><Rule on={researching} fraction={today.researchDone(id)} /></button
+    >
+    <button disabled={redrafting || researching || empty} onclick={redraft}
       ><Icon name="draft" /><span class="word">{redrafting ? "Drafting" : "Draft"}</span><Rule on={redrafting} /></button
     >
     <button

@@ -267,3 +267,90 @@ func month() (kinds, []store.Source, []keptStory) {
 	}
 	return k, have, stories
 }
+
+// The pages research found facts on for kept stories point at sources,
+// one point a story: a repository, a forum, a specification, a dashboard
+// or a blog, never news retold nor an earlier brief. A site research
+// found facts on for two stories weighs two.
+func TestThePagesResearchFoundFactsOnArePossibleSources(t *testing.T) {
+	t.Parallel()
+	k := kinds{collect.Readers(http.DefaultClient)}
+	a := story("Staking moves")
+	a.story.Research = &store.Research{Facts: []store.Fact{
+		{ID: 1, Page: "https://research.newteam.dev/p/1", Kind: "forum"},
+		{ID: 2, Page: "https://research.newteam.dev/p/3", Kind: "forum"},
+		{ID: 3, Page: "https://github.com/newteam/staking/pull/7", Kind: "repository"},
+		{ID: 4, Page: "https://www.coindesk.com/a", Kind: "news"},
+		{ID: 5, Page: "brief:2026-12-08/s", Kind: "earlier brief"},
+	}}
+	b := story("Staking moved")
+	b.story.Research = &store.Research{Facts: []store.Fact{{ID: 1, Page: "https://research.newteam.dev/p/2", Kind: "forum"}}}
+	traced := k.trace([]keptStory{a, b}, nil, sources.Retellers)
+
+	sites := map[string]Site{}
+	for _, s := range traced.Sites {
+		sites[s.Site] = s
+	}
+	found := sites["research.newteam.dev"]
+	if found.By != ByResearch || found.Weight != 2 || found.Stories != 2 {
+		t.Errorf("site %+v, want found by research, a point from each story", found)
+	}
+	if found.Why != "Research on “Staking moves” found facts here" {
+		t.Errorf("why %q", found.Why)
+	}
+	if _, ok := sites["coindesk.com"]; ok {
+		t.Error("news retold was suggested")
+	}
+	if len(traced.Sources) != 1 || traced.Sources[0].Source.Address != "https://github.com/newteam/staking" || traced.Sources[0].Source.By != ByResearch || traced.Sources[0].Weight != 1 {
+		t.Errorf("sources %+v, want the repository research found a fact in, one point", traced.Sources)
+	}
+}
+
+// A site research read in vain for three kept stories is never
+// suggested, however often their posts point at it.
+func TestASiteResearchFoundNothingOnForThreeStoriesIsNotSuggested(t *testing.T) {
+	t.Parallel()
+	k := kinds{collect.Readers(http.DefaultClient)}
+	at := now.Add(-time.Hour)
+	var kept []keptStory
+	for i := range 3 {
+		s := story(fmt.Sprintf("Story %d", i), post(at, fmt.Sprintf("a%d", i), "https://empty.example.org/a"), post(at, fmt.Sprintf("b%d", i), "https://empty.example.org/a"))
+		s.story.Research = &store.Research{Trail: []store.Read{{Link: fmt.Sprintf("https://empty.example.org/p/%d", i), Dead: true}}}
+		kept = append(kept, s)
+	}
+	traced := k.trace(kept[:2], nil, sources.Retellers)
+	if !slices.ContainsFunc(traced.Sites, func(s Site) bool { return s.Site == "empty.example.org" }) {
+		t.Fatalf("after two stories the site is not asked: %+v", traced.Sites)
+	}
+	traced = k.trace(kept, nil, sources.Retellers)
+	if slices.ContainsFunc(traced.Sites, func(s Site) bool { return s.Site == "empty.example.org" }) {
+		t.Errorf("after three stories read in vain the site is still asked: %+v", traced.Sites)
+	}
+}
+
+// A page research could not read says nothing of its site, and pages of
+// three repositories read in vain leave every other repository on GitHub
+// as a possible source.
+func TestOnlyWhatResearchReadInVainCountsAgainstASite(t *testing.T) {
+	t.Parallel()
+	var kept []keptStory
+	at := now.Add(-time.Hour)
+	for i := range 3 {
+		s := story(fmt.Sprintf("Story %d", i), post(at, fmt.Sprintf("a%d", i), "https://broken.example.org/a"))
+		s.story.Research = &store.Research{Trail: []store.Read{
+			{Link: fmt.Sprintf("https://broken.example.org/p/%d", i), Failed: "status 503"},
+			{Link: fmt.Sprintf("https://github.com/owner%d/repo/issues/1", i), Dead: true},
+			{Link: fmt.Sprintf("https://github.com/same/repo/pull/%d", i), Dead: true},
+		}}
+		kept = append(kept, s)
+	}
+	dead := deadSites(kept)
+	for _, site := range []string{"broken.example.org", "github.com", "github.com/owner0/repo"} {
+		if dead[site] {
+			t.Errorf("%s counts as dead, %v", site, dead)
+		}
+	}
+	if !dead["github.com/same/repo"] {
+		t.Errorf("a repository read in vain for three stories is not dead: %v", dead)
+	}
+}

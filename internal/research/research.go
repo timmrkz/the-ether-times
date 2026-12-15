@@ -1,0 +1,308 @@
+// Package research is the research loop on one story, started by hand:
+// it reads pages one at a time, keeps what they state in one file of the
+// story, asks what is still open and picks what to read next, turn after
+// turn, as the decision record of 15 December 2026 lays out, see
+// docs/decisions/2026-12-15-research-on-a-story.md.
+//
+// The app holds the cycle and the model only reads a page, rewrites the
+// file and asks. Every fact names the page that states it, in the page's
+// own words, and progress is counted by the facts and the answers a turn
+// adds, never judged by the model.
+package research
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"time"
+
+	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
+)
+
+// Page is what a link leads to: its title, its text and its links.
+type Page struct {
+	Link, Title, Text string
+	Links             []string
+}
+
+// Read reads the page a link leads to, the app's page reader.
+type Read func(ctx context.Context, link string) (Page, error)
+
+// How far a run goes. A turn reads perTurn pages, one of them only to
+// explore. A run stops after maxTurns turns, at pagesPerQuestion pages
+// for each question open when it started, or when no lead is maxSteps
+// links or fewer from the story's own items.
+const (
+	perTurn          = 4
+	maxTurns         = 4
+	pagesPerQuestion = 2
+	maxSteps         = 3
+	// deadPages is how many pages read for a question that gave nothing
+	// make it dead, deadSite how many dead pages of one site put its
+	// links at the back.
+	deadPages = 2
+	deadSite  = 2
+	// ownOpen is the most questions of the story's own open at once.
+	ownOpen = 3
+	// maxFacts and maxWords hold the file to a size the model can read
+	// whole beside a page: about 1,600 tokens.
+	maxFacts = 30
+	maxWords = 1200
+)
+
+// Run is one research run's setup.
+type Run struct {
+	Model stories.Model
+	Read  Read
+	// Questions are the research questions of Settings, one each, in the
+	// order they are served.
+	Questions []string
+	// Note is the story's note as it stands now, asked before every
+	// turn, so a note Tim writes while research runs steers its next
+	// turn. nil reads the note the story had when the run started.
+	Note func() string
+	// Earlier is the stories briefs that went out ran about the same
+	// thing, see Related, read first, so research knows what readers
+	// were told already.
+	Earlier []Earlier
+	// Progress hears, after every page, how many pages the run has read
+	// and how many it may read at most as it stands, so the button can
+	// show how far it has come. The most grows when a note adds a
+	// question, and the run may stop before it.
+	Progress func(read, most int)
+	// Now is the clock, Told hears each turn's counts as it ends.
+	Now  func() time.Time
+	Told func(Turn)
+}
+
+// Turn is what one turn did, for the log: counts, never text.
+type Turn struct {
+	Turn, Pages, Dead, Failed, Facts, Closed int
+	Explore                                  bool
+}
+
+// Counts is what a run did, and why it stopped.
+type Counts struct {
+	Turns, Pages, Dead, Failed, Facts, Closed int
+	Stopped                                   string
+}
+
+// Why a run stops.
+const (
+	StopComplete = "complete"    // every question answered, unfound or dead
+	StopNoLead   = "no_lead"     // no open question has a page left to read
+	StopProgress = "no_progress" // two turns in a row added nothing
+	StopTurns    = "turns"       // maxTurns turns
+	StopPages    = "pages"       // the run's pages are spent
+)
+
+// Research runs research on the story s, whose items are items, from
+// what it found before, and gives what it finds now. It changes nothing
+// of s: the caller keeps the result on the story. A run that fails gives
+// with its error what its whole turns found, Counts.Turns of them, so
+// the pages read are not read again.
+func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (store.Research, Counts, error) {
+	res := store.Research{}
+	if found := s.Found(); found != nil {
+		res = clone(*found)
+	}
+	res.Runs++
+	st := newState(&res, s, items, r.Questions)
+	st.earlier(r.Earlier)
+	var c Counts
+	whole := clone(res)
+	budget := pagesPerQuestion * max(1, st.open())
+	explore, zero := false, 0
+	for c.Turns < maxTurns {
+		if r.Note != nil && st.note(r.Note()) {
+			// A note's question brings its pages, as every question does.
+			budget += pagesPerQuestion
+		}
+		if st.open() == 0 {
+			// Research again with every question answered still reads
+			// further once, from the leads left, so pressing it again
+			// always adds a turn while there is somewhere to go.
+			if c.Turns > 0 || len(st.res.Frontier) == 0 {
+				c.Stopped = StopComplete
+				break
+			}
+			explore = true
+		}
+		if c.Pages >= budget {
+			c.Stopped = StopPages
+			break
+		}
+		st.most = min(budget, maxTurns*perTurn)
+		picks := st.pick(min(perTurn, budget-c.Pages), explore)
+		if len(picks) == 0 {
+			c.Stopped = StopNoLead
+			break
+		}
+		t, err := r.turn(ctx, st, picks, c.Turns+1, explore)
+		if err != nil {
+			whole.Turns += c.Turns
+			whole.At = r.now()
+			return whole, c, err
+		}
+		c.Turns++
+		c.Pages += t.Pages
+		c.Dead += t.Dead
+		c.Failed += t.Failed
+		c.Facts += t.Facts
+		c.Closed += t.Closed
+		whole = clone(res)
+		if r.Told != nil {
+			r.Told(t)
+		}
+		if t.Facts+t.Closed > 0 {
+			explore, zero = false, 0
+			continue
+		}
+		zero++
+		if zero == 2 {
+			c.Stopped = StopProgress
+			break
+		}
+		explore = true
+	}
+	if c.Stopped == "" {
+		c.Stopped = StopTurns
+	}
+	res.Turns += c.Turns
+	res.At = r.now()
+	return res, c, nil
+}
+
+func (r Run) now() time.Time {
+	if r.Now == nil {
+		return time.Now()
+	}
+	return r.Now()
+}
+
+// turn widens by the pages picked, narrows the file and asks what is
+// still open.
+func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore bool) (Turn, error) {
+	t := Turn{Turn: n, Explore: explore}
+	var pool []store.Fact
+	answers := map[int][]int{}
+	for _, p := range picks {
+		st.drop(p.lead.Link)
+		page, err := st.page(ctx, r.Read, p.lead.Link)
+		if err != nil {
+			if ctx.Err() != nil {
+				return t, ctx.Err()
+			}
+			st.res.Trail = append(st.res.Trail, store.Read{Link: p.lead.Link, Failed: oneLine(err.Error(), 200), Turn: st.res.Turns + n})
+			t.Failed++
+			continue
+		}
+		print := fingerprint(page.Text)
+		if print != "" && st.printed(print) {
+			st.res.Trail = append(st.res.Trail, store.Read{Link: p.lead.Link, Print: print, Note: "the same text as a page read before", Dead: true, Turn: st.res.Turns + n})
+			continue
+		}
+		note, err := r.note(ctx, st, page)
+		if err != nil {
+			return t, err
+		}
+		t.Pages++
+		st.pages++
+		if r.Progress != nil {
+			r.Progress(st.pages, max(st.most, st.pages))
+		}
+		facts := make([]store.Fact, 0, len(note.Facts))
+		for _, f := range note.Facts {
+			if !quoted(page.Text, f.Quote) || strings.TrimSpace(f.Says) == "" {
+				continue
+			}
+			id := st.nextID()
+			facts = append(facts, store.Fact{ID: id, Says: oneLine(f.Says, 400), Quote: oneLine(f.Quote, 400), Page: p.lead.Link, Kind: KindOf(p.lead.Link)})
+			// A fact answers one question, the first it names: one
+			// tied to every question would close them all at once.
+			for _, q := range f.Answers {
+				if st.question(q) != nil {
+					answers[q] = append(answers[q], id)
+					break
+				}
+			}
+		}
+		pool = append(pool, facts...)
+		for _, l := range note.Links {
+			if l.N < 1 || l.N > len(st.shown) {
+				continue
+			}
+			st.lead(store.Lead{Link: st.shown[l.N-1], Why: oneLine(l.Why, 120), From: p.lead.Link, Step: p.lead.Step + 1, For: st.known(l.For)})
+		}
+		dead := len(facts) == 0
+		st.res.Trail = append(st.res.Trail, store.Read{Link: p.lead.Link, Print: print, Note: oneLine(note.Note, 300), Facts: len(facts), Dead: dead, Turn: st.res.Turns + n})
+		if q := st.question(p.question); q != nil {
+			q.Pages++
+			if dead {
+				q.Dead++
+			}
+		}
+		if dead {
+			t.Dead++
+			st.deadAt[host(p.lead.Link)]++
+		}
+	}
+	added := 0
+	if len(pool) > 0 {
+		var err error
+		if added, err = r.narrow(ctx, st, pool); err != nil {
+			return t, err
+		}
+	}
+	t.Facts = added
+	t.Closed = st.answer(answers)
+	closed, err := r.ask(ctx, st)
+	if err != nil {
+		return t, err
+	}
+	t.Closed += closed
+	st.settle(n)
+	return t, nil
+}
+
+// clone copies res so the run never changes the story it was given.
+func clone(res store.Research) store.Research {
+	out := res
+	out.Facts = slices.Clone(res.Facts)
+	for i := range out.Facts {
+		out.Facts[i].Also = slices.Clone(out.Facts[i].Also)
+	}
+	out.Sides = slices.Clone(res.Sides)
+	out.Questions = slices.Clone(res.Questions)
+	for i := range out.Questions {
+		out.Questions[i].Answer = slices.Clone(out.Questions[i].Answer)
+	}
+	out.Trail = slices.Clone(res.Trail)
+	out.Frontier = slices.Clone(res.Frontier)
+	for i := range out.Frontier {
+		out.Frontier[i].For = slices.Clone(out.Frontier[i].For)
+	}
+	return out
+}
+
+// oneLine is s on one line, cut to at most n runes.
+func oneLine(s string, n int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
+}
+
+// Questions are the research questions of Settings' text, one a line,
+// without the empty lines.
+func Questions(text string) []string {
+	var out []string
+	for _, line := range strings.Split(text, "\n") {
+		if line = oneLine(line, 300); line != "" && !slices.Contains(out, line) {
+			out = append(out, line)
+		}
+	}
+	return out
+}

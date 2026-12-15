@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -174,4 +175,20 @@ func FuzzParse(f *testing.F) {
 			t.Fatalf("published %v, not in UTC", at)
 		}
 	})
+}
+
+// A page keeps the links of the part its text is read from, each made
+// whole, so research can follow them: not the menu's, not an anchor of
+// the page itself, not a mail address.
+func TestAPageKeepsTheLinksOfItsText(t *testing.T) {
+	t.Parallel()
+	doc := `<html><body><nav><a href="/menu">Menu</a></nav><article><p>` + strings.Repeat("The fork moves the gas limit for every client team. ", 6) +
+		`<a href="/posts/devnet-3">the devnet</a> <a href="https://github.com/ethereum/pm/issues/1#c">the call</a> <a href="#top">top</a> <a href="mailto:a@b.example">mail</a></p></article>` +
+		`<a href="https://elsewhere.example/">outside the article</a></body></html>`
+	l := Parse([]byte(doc))
+	got := absolute("https://blog.example/fork", l.Links)
+	want := []string{"https://blog.example/posts/devnet-3", "https://github.com/ethereum/pm/issues/1"}
+	if !slices.Equal(got, want) {
+		t.Errorf("links %q, want %q", got, want)
+	}
 }

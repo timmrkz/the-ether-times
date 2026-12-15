@@ -30,8 +30,8 @@ func oldBrief(t *testing.T, s *Store, at, to time.Time, out bool) string {
 		b.Items[2].Kind, b.Items[2].Place = "finding", "protocol-fees/aave-v3"
 		b.Items[2].Series = &Series{Unit: "usd", First: to, Values: []float64{1, 2}}
 		b.Stories = []Story{
-			{ID: "s1", Items: []string{"a"}, Headline: "A title", Note: "Tim's own note"},
-			{ID: "s2", Items: []string{"b"}, Headline: "A title", State: StateReject, Drafts: []Draft{{Headline: "The model's words"}}},
+			{ID: "s1", Items: []string{"a"}, Headline: "A title", Note: "Tim's own note", Research: &Research{Facts: []Fact{{ID: 1, Quote: "A page's words"}}}},
+			{ID: "s2", Items: []string{"b"}, Headline: "A title", State: StateReject, Drafts: []Draft{{Headline: "The model's words"}}, Research: &Research{Facts: []Fact{{ID: 1, Quote: "A page's words"}}}},
 			{ID: OwnPrefix + "1", Headline: "Tim's own headline"},
 		}
 		b.Order = []string{"s1"}
@@ -92,6 +92,12 @@ func TestAnOldBriefKeepsOnlyTheWordsOfWhatItRan(t *testing.T) {
 	b, _ := s.Brief(gone)
 	if b.Stories[0].Note != "Tim's own note" || b.Stories[0].Headline != "A title" {
 		t.Errorf("Forget took the note or the headline of a story the brief ran: %+v", b.Stories[0])
+	}
+	if b.Stories[0].Research == nil {
+		t.Error("Forget took what research found for a story the brief ran")
+	}
+	if b.Stories[1].Research != nil {
+		t.Errorf("a story the brief did not run kept the pages' words research found: %+v", b.Stories[1].Research)
 	}
 	if b.Stories[1].Headline != "" || len(b.Stories[1].Drafts) != 1 {
 		t.Errorf("a story the brief did not run kept the words of its item, or lost its drafts: %+v", b.Stories[1])

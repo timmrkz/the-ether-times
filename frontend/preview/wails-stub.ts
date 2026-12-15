@@ -177,6 +177,13 @@ const editorSettings = [
     kind: "text",
     group: "editor",
   },
+  {
+    key: "research_questions",
+    value: "What is actually new about this?\nWhat exactly happened: who did it, with which numbers and on which date?\nCompared to what?",
+    description: "The questions research answers on a story, one a line, the first served first.",
+    kind: "text",
+    group: "editor",
+  },
 ];
 const settings = { llmModel: "", asrModel: "" };
 
@@ -851,6 +858,18 @@ const Answers = {
           if (!st.mine) st.picked = 0;
           // A story drafted from Queued or Rejected goes into the
           // brief, not done, as EtherTimes.Redraft takes it in.
+          const group = stubGroup(st);
+          if (group === "queued" || group === "left out") {
+            st.state = "brief";
+            if (!stubOrder.includes(st.id)) stubOrder.push(st.id);
+          }
+        });
+      case "Research":
+        return stubAct(() => {
+          const st = stubById(String(args[0]));
+          (window as any).__researched = args[0];
+          st.drafts = stubDraftsOf(st.headline, "what research found");
+          if (!st.mine) st.picked = 0;
           const group = stubGroup(st);
           if (group === "queued" || group === "left out") {
             st.state = "brief";

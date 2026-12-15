@@ -3,7 +3,9 @@ package discover
 import (
 	"cmp"
 	"fmt"
+	"net/url"
 	"slices"
+	"strings"
 	"time"
 
 	"ethertimes/internal/review"
@@ -200,7 +202,7 @@ func (k kinds) trace(stories []keptStory, have []store.Source, leave []string) T
 			read[s.ID] = true
 		}
 	}
-	p := pointing{known: k.known(have), knownSite: k.followed(have), seen: map[string]int{}}
+	p := pointing{known: k.known(have), knownSite: k.followed(have), seen: map[string]int{}, dead: deadSites(stories)}
 	out := Traced{ids: map[string]bool{}, Left: map[string]int{}}
 	counted := map[string]bool{}
 	for _, s := range stories {
@@ -228,8 +230,44 @@ func (k kinds) trace(stories []keptStory, have []store.Source, leave []string) T
 			}
 		}
 		k.noted(s, leave, &p, &out, counted)
+		k.researched(s, leave, &p, &out, counted)
 	}
 	return out
+}
+
+// researchedKinds are the kinds of page research found a fact on that
+// teach Find sources where news starts: a repository, a specification,
+// a forum, a dashboard or a blog, never news retold or a post, see
+// research.KindOf.
+var researchedKinds = []string{"repository", "specification", "forum", "dashboard", "blog"}
+
+// researched points at the pages research on a kept story found facts
+// on, of the kinds close to where news starts, one point a story, so a
+// site research found facts on for two stories is suggested or asked,
+// as the design of research on a story says. What is suggested is only
+// suggested: the user adds it or not. A page of an earlier brief is the
+// briefs' own, and no source.
+func (k kinds) researched(s keptStory, leave []string, p *pointing, out *Traced, counted map[string]bool) {
+	if s.story.Found() == nil {
+		return
+	}
+	why := "Research on “" + headlineOf(s.story, s.first) + "” found facts here"
+	for _, f := range s.story.Found().Facts {
+		if !slices.Contains(researchedKinds, f.Kind) {
+			continue
+		}
+		if _, retold := sources.Retold(f.Page, leave); retold {
+			continue
+		}
+		start, ok := k.start(f.Page, why, ByResearch, s.first.At, 1)
+		if !ok {
+			continue
+		}
+		if key := start.key(); !counted[key] {
+			counted[key] = true
+			p.add(out, start, key, 1)
+		}
+	}
 }
 
 // noted points at the links of the user's note on a story, as the
@@ -279,6 +317,84 @@ func notedIn(brief, headline string) string {
 type pointing struct {
 	known, knownSite map[string]bool
 	seen             map[string]int
+	// dead is the sites research read in vain for deadStories stories,
+	// which are never suggested, see deadSites.
+	dead map[string]bool
+}
+
+// deadStories is how many kept stories research read a site for and
+// found nothing there before the site is never suggested.
+const deadStories = 3
+
+// deadSites is the sites research read pages of for deadStories or more
+// of the stories, and found no fact on for any of them: a site that
+// never answers is no source, however often news links to it. Only a
+// page read with nothing in it counts, not one that could not be read,
+// which says nothing about what the site holds.
+func deadSites(stories []keptStory) map[string]bool {
+	vain := map[string]int{}
+	for _, s := range stories {
+		if s.story.Found() == nil {
+			continue
+		}
+		dead, gave := map[string]bool{}, map[string]bool{}
+		for _, r := range s.story.Found().Trail {
+			if site := deadKey(r.Link); site != "" && r.Dead && r.Failed == "" {
+				dead[site] = true
+			}
+		}
+		for _, f := range s.story.Found().Facts {
+			gave[deadKey(f.Page)] = true
+		}
+		for site := range dead {
+			if !gave[site] {
+				vain[site]++
+			}
+		}
+	}
+	out := map[string]bool{}
+	for site, n := range vain {
+		if n >= deadStories {
+			out[site] = true
+		}
+	}
+	return out
+}
+
+// deadKey names the site of link the way a dead site is kept: by its
+// host, or on a host where every source is a path of its own, a
+// repository on GitHub or an account on X, by that path, so one
+// repository read in vain never stands for all of GitHub.
+func deadKey(link string) string {
+	site := siteOf(link)
+	if site == "" || !pathSources[site] {
+		return site
+	}
+	u, err := url.Parse(link)
+	if err != nil {
+		return ""
+	}
+	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	n := 1
+	if site == "github.com" {
+		n = 2
+	}
+	if len(parts) < n || parts[n-1] == "" {
+		return ""
+	}
+	return site + "/" + strings.ToLower(strings.Join(parts[:n], "/"))
+}
+
+// pathSources are the hosts where a source is a path, an account or a
+// repository, and the host itself is no one's site.
+var pathSources = map[string]bool{
+	"github.com":    true,
+	"x.com":         true,
+	"twitter.com":   true,
+	"farcaster.xyz": true,
+	"warpcast.com":  true,
+	"youtube.com":   true,
+	"reddit.com":    true,
 }
 
 // key names what start points at, the same for a source or a site
@@ -295,7 +411,7 @@ func (start pointed) key() string {
 func (p *pointing) add(out *Traced, start pointed, key string, weight int) {
 	switch {
 	case start.source != nil:
-		if p.known[key] {
+		if p.known[key] || p.dead[deadKey(start.source.Source.Address)] {
 			return
 		}
 		if i, ok := p.seen[key]; ok {
@@ -304,7 +420,7 @@ func (p *pointing) add(out *Traced, start pointed, key string, weight int) {
 		}
 		p.seen[key] = len(out.Sources)
 		out.Sources = append(out.Sources, *start.source)
-	case !p.knownSite[start.site.Site]:
+	case !p.knownSite[start.site.Site] && !p.dead[start.site.Site]:
 		if i, ok := p.seen[key]; ok {
 			out.Sites[i].Weight += weight
 			out.Sites[i].Stories++
