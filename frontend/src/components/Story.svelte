@@ -371,12 +371,14 @@
     padding: var(--under-head) var(--edge) var(--edge);
   }
 
-  /* The headline in the face of the headlines, see the spec's Type. */
+  /* The headline in the face of the headlines, see the spec's Type, as
+     large as the headlines of the rows and of the drafts, as Tim asked on
+     15 December 2026. */
   .headline {
     margin: 0;
     font-family: var(--serif);
-    font-size: var(--size-xl);
-    line-height: 28px;
+    font-size: var(--size-l);
+    line-height: 22px;
     font-weight: 700;
   }
 

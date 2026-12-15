@@ -195,9 +195,6 @@
   {/each}
   {#each { length: cards.length > 0 ? 0 : waiting }, i (i)}
     <div class="card waiting">
-      <span class="top">
-        <span class="name"><span class="dot" aria-hidden="true"></span>Draft {i + 1}</span>
-      </span>
       <span class="wait">{drafting ? "Drafting" : "Not drafted yet"}</span>
       <Rule on={drafting} />
     </div>
@@ -241,7 +238,8 @@
 
   /* A card waiting for its draft: a dashed edge round the place the
      draft will stand in, about as tall as one, and what it waits for in
-     its middle. */
+     its middle, with no dot and no name, since there is nothing to pick
+     yet, as Tim asked on 15 December 2026. */
   .card.waiting {
     position: relative;
     min-height: 110px;

@@ -854,6 +854,18 @@ try {
   // writes, the two R brings below.
   const waiting = () => page.evaluate(() => [...document.querySelectorAll(".pane .card.waiting .wait")].map((w) => w.textContent.trim()));
   const waitingSay = await waiting();
+  // Each says only that, in its middle, with no dot and no name, and the
+  // headline over them is as large as the rows', as Tim asked on 15
+  // December 2026.
+  const waitingLook = await page.evaluate(() => {
+    const card = document.querySelector(".pane .card.waiting");
+    const c = card.getBoundingClientRect();
+    const w = card.querySelector(".wait").getBoundingClientRect();
+    const size = (q) => parseFloat(getComputedStyle(document.querySelector(q)).fontSize);
+    return { marks: card.querySelectorAll(".dot, .name").length, off: Math.abs(c.top + c.height / 2 - (w.top + w.height / 2)), headline: size(".pane h2.headline"), row: size(".today .rows .row .headline") };
+  });
+  expect(waitingLook.marks === 0 && waitingLook.off <= 1, `a card waiting has ${waitingLook.marks} marks and its words ${waitingLook.off} px off its middle`);
+  expect(waitingLook.headline === waitingLook.row, `the pane's headline is ${waitingLook.headline} px beside rows of ${waitingLook.row}`);
   expect(waitingSay.length === 2 && waitingSay.every((w) => w === "Not drafted yet"), `the cards waiting say ${JSON.stringify(waitingSay)}`);
   const tabCount = (name) => page.evaluate((name) => Number(document.querySelector(`.today .tabs [data-tab="${name}"] .count`)?.textContent), name);
   const inRejected = await tabCount("left out");
