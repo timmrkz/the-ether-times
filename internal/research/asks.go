@@ -237,7 +237,7 @@ const maxShownLeads = 40
 func (r Run) ask(ctx context.Context, st *state) (int, error) {
 	leads := st.pick(maxShownLeads, false)
 	var w strings.Builder
-	w.WriteString(File(st.res))
+	w.WriteString(stories.ResearchFile(st.res))
 	w.WriteString("\nResearch questions:\n")
 	fixed := 0
 	for _, q := range st.res.Questions {

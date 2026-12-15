@@ -12,7 +12,6 @@ package research
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -276,33 +275,4 @@ func Questions(text string) []string {
 		}
 	}
 	return out
-}
-
-// File is the research file of res as drafting reads it: the core, the
-// background, the facts each with the kind of page behind it, and the
-// sides. Empty when it has no fact.
-func File(res *store.Research) string {
-	if res == nil || len(res.Facts) == 0 {
-		return ""
-	}
-	var w strings.Builder
-	if res.Core != "" {
-		fmt.Fprintf(&w, "Core: %s\n", res.Core)
-	}
-	if res.Background != "" {
-		fmt.Fprintf(&w, "Background: %s\n", res.Background)
-	}
-	w.WriteString("Facts:\n")
-	for _, f := range res.Facts {
-		fmt.Fprintf(&w, "- %s (%s, %s)\n", f.Says, f.Kind, f.Page)
-	}
-	for _, s := range res.Sides {
-		fmt.Fprintf(&w, "Side of %s: %s\n", s.Who, s.Says)
-	}
-	for _, q := range res.Questions {
-		if q.State == store.QuestionUnfound || q.State == store.QuestionDead {
-			fmt.Fprintf(&w, "Not found: %s\n", q.Text)
-		}
-	}
-	return w.String()
 }

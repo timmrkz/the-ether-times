@@ -1,0 +1,48 @@
+package stories
+
+import (
+	"fmt"
+	"strings"
+
+	"ethertimes/internal/store"
+)
+
+// ResearchFile is the research file of res, see internal/research, as
+// drafting, the fact check and research itself read it: the core, the
+// background, the facts each with the kind of page behind it, and the
+// sides. Empty when it has no fact.
+func ResearchFile(res *store.Research) string {
+	if res == nil || len(res.Facts) == 0 {
+		return ""
+	}
+	var w strings.Builder
+	if res.Core != "" {
+		fmt.Fprintf(&w, "Core: %s\n", res.Core)
+	}
+	if res.Background != "" {
+		fmt.Fprintf(&w, "Background: %s\n", res.Background)
+	}
+	w.WriteString("Facts:\n")
+	for _, f := range res.Facts {
+		fmt.Fprintf(&w, "- %s (%s, %s)\n", f.Says, f.Kind, f.Page)
+	}
+	for _, s := range res.Sides {
+		fmt.Fprintf(&w, "Side of %s: %s\n", s.Who, s.Says)
+	}
+	for _, q := range res.Questions {
+		if q.State == store.QuestionUnfound || q.State == store.QuestionDead {
+			fmt.Fprintf(&w, "Not found: %s\n", q.Text)
+		}
+	}
+	return w.String()
+}
+
+// sourcesText is what a draft is written from and checked against: the
+// story's research file once research found a fact, which already holds
+// what its items say and the pages behind them, or else its items.
+func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Source) string {
+	if file := ResearchFile(s.Research); file != "" {
+		return "The story's research, each fact with the kind of page that states it and its link. Write only what it states:\n\n" + file
+	}
+	return "The story's items:\n\n" + storyText(s, items, names, drafted(len(s.Items)))
+}

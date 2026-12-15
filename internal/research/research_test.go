@@ -234,11 +234,11 @@ func TestTheFileNamesWhereEachFactComesFrom(t *testing.T) {
 	t.Parallel()
 	res := &store.Research{Core: "Devnet 3 started", Facts: []store.Fact{{ID: 1, Says: "It holds nine EIPs", Page: "https://github.com/x/y", Kind: KindCode}},
 		Questions: []store.Question{{ID: 1, Text: "Compared to what?", State: store.QuestionUnfound}}}
-	got := File(res)
+	got := stories.ResearchFile(res)
 	if !strings.Contains(got, "- It holds nine EIPs (repository, https://github.com/x/y)") || !strings.Contains(got, "Not found: Compared to what?") {
 		t.Errorf("file %q", got)
 	}
-	if File(&store.Research{}) != "" || File(nil) != "" {
+	if stories.ResearchFile(&store.Research{}) != "" || stories.ResearchFile(nil) != "" {
 		t.Error("a file with no fact is no file")
 	}
 }
