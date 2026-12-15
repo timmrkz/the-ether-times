@@ -1,6 +1,7 @@
 package review
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -377,5 +378,43 @@ func TestResearchFollowsTheMergeOutOfTheLog(t *testing.T) {
 	d, _ := story(&got, "dropped")
 	if o.Research != nil || d.Research == nil || d.Research.Core != "The devnet page says forty clients joined." {
 		t.Errorf("undone: open's research %+v, dropped's %+v, want it back on the dropped story", o.Research, d.Research)
+	}
+}
+
+// On the brief after it went out, two stories it did not send still
+// merge, and a story it sent neither takes another in nor goes into one.
+func TestStoriesNotSentMergeAfterPublish(t *testing.T) {
+	t.Parallel()
+	r, sent := mergeBrief(t,
+		[]store.Item{{ID: "a", At: now}, {ID: "b", At: now}, {ID: "c", At: now}},
+		[]store.Story{
+			{ID: "ran", Items: []string{"a"}, State: store.StateAccept},
+			{ID: "open", Items: []string{"b"}, State: store.StateQueued},
+			{ID: "dropped", Items: []string{"c"}},
+		}, nil)
+	if err := r.Store.UpdateBrief(sent, func(b *store.Brief) error {
+		b.Step, b.SendAt, b.Link = store.StepSent, now, "https://example.kit.com/posts/1"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range [][2]string{{"ran", "dropped"}, {"open", "ran"}} {
+		if err := r.Merge(sent, c[0], c[1]); !errors.Is(err, store.ErrOut) {
+			t.Errorf("merging %s into %s on the sent brief answered %v, want store.ErrOut", c[1], c[0], err)
+		}
+	}
+	if err := r.Merge(sent, "open", "dropped"); err != nil {
+		t.Fatalf("merging two stories the brief did not send: %v", err)
+	}
+	td := today(t, r, sent)
+	if !slices.Equal(ids(td.InBrief), []string{"ran"}) || !slices.Equal(ids(td.Queued), []string{"open"}) || len(td.LeftOut) != 0 {
+		t.Errorf("brief %v, Queued %v, Rejected %v, want [ran], [open], nothing", ids(td.InBrief), ids(td.Queued), ids(td.LeftOut))
+	}
+	got, _ := r.Store.Brief(sent)
+	if o, _ := story(&got, "open"); !slices.Equal(o.Items, []string{"b", "c"}) {
+		t.Errorf("open story %+v, want both sources", o)
+	}
+	if n := len(acts(t, r)); n != 1 {
+		t.Errorf("logged %d lines, want the one merge", n)
 	}
 }

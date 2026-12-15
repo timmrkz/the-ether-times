@@ -67,7 +67,10 @@ func rank(group string) int {
 // the brief. The two are never kept apart again, and keep stays apart
 // from what either was split from. The judge reads keep again, since its
 // items changed. Undo gives gone back as it was, Redo merges it again. A
-// story of Tim's own has no items to merge.
+// story of Tim's own has no items to merge. On the newest brief after it
+// went out, two stories it did not send still merge, as Tim asked on 15
+// December 2026, since the next brief starts with what is queued, see
+// store.UpdateUnsent. A story it sent is refused with store.ErrOut.
 func (r *Review) Merge(brief, keep, gone string) error {
 	if keep == gone {
 		return errors.New("a story cannot be merged into itself")
@@ -92,6 +95,9 @@ func (r *Review) Merge(brief, keep, gone string) error {
 	if k.State == store.StateRemoved || g.State == store.StateRemoved {
 		return fmt.Errorf("%s: %w", gone, ErrNoStory)
 	}
+	if b.Out() && (slices.Contains(b.Order, keep) || slices.Contains(b.Order, gone)) {
+		return store.ErrOut
+	}
 	// A note or a wording typed and not logged yet goes into the log
 	// first, while both stories are there for it, so the merge is the
 	// last line and Undo takes back the merge.
@@ -105,7 +111,7 @@ func (r *Review) Merge(brief, keep, gone string) error {
 		}
 	}
 	var before mark
-	err = r.Store.UpdateOpen(brief, func(b *store.Brief) error {
+	err = r.Store.UpdateUnsent(brief, func(b *store.Brief) error {
 		k, err := story(b, keep)
 		if err != nil {
 			return err

@@ -29,7 +29,7 @@
   import { asleep, keysElsewhere } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { isHeld } from "../lib/shortcuts";
-  import { busyIn, counts, dragged, dropAct, dropBefore, lifted, LEAST, MOST, rowOf, snapShare, STEP, stepTo, TABS, tabWork, todayKey, unsent, walked, workOn, type Group } from "../lib/today";
+  import { busyIn, counts, dragged, dropAct, dropBefore, lifted, LEAST, merges, MOST, rowOf, snapShare, STEP, stepTo, TABS, tabWork, todayKey, unsent, walked, workOn, type Group } from "../lib/today";
   import { today } from "../lib/today.svelte";
   import type { StoryRow } from "../lib/api";
 
@@ -329,10 +329,10 @@
     const tab = (at?.closest<HTMLElement>("[data-tab]")?.dataset.tab as Group | undefined) ?? null;
     drag.over = tab && dropAct(drag.from, tab) && !(today.readOnly && tab === "brief") ? tab : null;
     // Over the pane of the story open, the story held merges into it. A
-    // story of Tim's own has no sources to give or take, and a brief read
-    // only takes no merge, see the pane's data-merge.
+    // story of Tim's own has no sources to give or take, and on a brief
+    // read only only the stories it did not send merge, see unsent.
     const onto = at?.closest<HTMLElement>("[data-merge]")?.dataset.merge ?? null;
-    drag.into = !drag.over && onto && onto !== drag.id && !rowOf(t, drag.id)?.own && !rowOf(t, onto)?.own ? onto : null;
+    drag.into = !drag.over && onto && onto !== drag.id && merges(t, rowOf(t, drag.id)) && merges(t, rowOf(t, onto)) ? onto : null;
     if (drag.over || drag.into || today.query) return;
     const stack = page?.querySelector<HTMLElement>(".rows .stack");
     if (stack) drag.top = e.clientY - drag.dy - stack.getBoundingClientRect().top;
@@ -553,13 +553,14 @@
   {#if today.open || today.previewing}
     <!-- The whole pane of a story is where a row is let go of to merge
          it in: while one is over it, what it shows fades under a dashed
-         frame, as Tim asked on 15 December 2026. -->
+         frame, as Tim asked on 15 December 2026. On a brief that went
+         out, a story it did not send still takes one, see unsent. -->
     <section
       class="pane"
       class:taking={!!drag?.into}
       aria-label={today.previewing ? "Preview" : "Story"}
       data-private
-      data-merge={!today.previewing && !today.readOnly && today.shown ? today.shown : undefined}
+      data-merge={!today.previewing && today.shown && merges(t, rowOf(t, today.shown)) ? today.shown : undefined}
     >
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
       <div

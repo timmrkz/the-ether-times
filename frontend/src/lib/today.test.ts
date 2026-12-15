@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { Collecting, StoryRow, Today } from "./api";
-import { after, busyIn, heardResearch, counts, dragged, dropAct, dropBefore, found, groupOf, sameRow, snapShare, sourceNames, stepTo, tabWork, todayKey, unsent, walked, workOn } from "./today";
+import { after, busyIn, heardResearch, counts, dragged, dropAct, dropBefore, found, groupOf, merges, sameRow, snapShare, sourceNames, stepTo, tabWork, todayKey, unsent, walked, workOn } from "./today";
 
 const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryRow => ({
   id,
@@ -186,6 +186,23 @@ describe("Today", () => {
     const open = today(["a"], ["q"], ["r"]);
     expect(unsent(open, open.left_out[0])).toBe(false);
     expect(unsent(sent, undefined)).toBe(false);
+  });
+
+  // A story merges into another, or takes one in, on a brief still open,
+  // and after Publish only where the brief did not send it, Tim's ask of
+  // 15 December 2026. A story of Tim's own never does, nor any story of
+  // an earlier brief.
+  test("a story merges where it can change", () => {
+    const open = today(["a"], ["q"], ["r"]);
+    expect(merges(open, open.in_brief[0])).toBe(true);
+    expect(merges(open, open.left_out[0])).toBe(true);
+    expect(merges(open, { ...open.left_out[0], own: true })).toBe(false);
+    const sent = { ...open, went: "b" };
+    expect(merges(sent, sent.queued[0])).toBe(true);
+    expect(merges(sent, sent.left_out[0])).toBe(true);
+    expect(merges(sent, sent.in_brief[0])).toBe(false);
+    expect(merges({ ...open, earlier: true }, open.left_out[0])).toBe(false);
+    expect(merges(open, undefined)).toBe(false);
   });
 
   // The keys of the spec's Keys on Today, pressed alone, and Z with Shift
