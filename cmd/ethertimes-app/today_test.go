@@ -151,6 +151,89 @@ func TestAnActOnTodayIsShownAndUndone(t *testing.T) {
 	}
 }
 
+// Draft on a story in Rejected takes it into the brief the moment it is
+// pressed, not once its drafts land, as Tim asked on 15 December 2026:
+// the model is asked with the story in the brief already, and the window
+// was told so. The move is an act of its own, logged as a pull in, as A
+// logs one, and a Draft that fails leaves the story in the brief. Z takes
+// the move back. A story Rejected holds has no drafts yet, and the
+// first round of a story changes no draft it showed, so its redraft is
+// no act to log or take back, as for a story of Tim's own.
+func TestDraftTakesAStoryInAtThePress(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		fails bool
+	}{{"the drafts land", false}, {"the Draft fails", true}} {
+		t.Run(c.name, func(t *testing.T) {
+			s, idle, told := todayWith(t)
+			s.Collect()
+			ended(t, s, idle)
+			brief, err := s.open()
+			if err != nil {
+				t.Fatal(err)
+			}
+			before, _ := s.Today()
+			if len(before.LeftOut) != 1 {
+				t.Fatalf("before the Draft, Rejected holds %+v", before.LeftOut)
+			}
+			out := before.LeftOut[0].ID
+			var mu sync.Mutex
+			var asked []string
+			var toldIn bool
+			s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+				if strings.Contains(a.Schema, `"drafts"`) {
+					g, err := s.review.GroupOf(brief, out)
+					last := told()
+					mu.Lock()
+					asked = append(asked, g)
+					toldIn = len(last) > 0 && len(last[len(last)-1].InBrief) == 2
+					mu.Unlock()
+					if err != nil {
+						return "", err
+					}
+					if c.fails {
+						return "", errors.New("the model is gone")
+					}
+				}
+				return standInModel(ctx, a)
+			}
+			if _, err := s.Redraft(out, "shorter"); (err != nil) != c.fails {
+				t.Fatalf("the Draft answered %v", err)
+			}
+			mu.Lock()
+			if len(asked) == 0 || asked[0] != review.GroupBrief || !toldIn {
+				t.Errorf("the model was asked with the story in %v, the window told it in the brief %v, want the brief and told", asked, toldIn)
+			}
+			mu.Unlock()
+			if g, _ := s.review.GroupOf(brief, out); g != review.GroupBrief {
+				t.Fatalf("after the Draft the story is in %s, want the brief", g)
+			}
+			logged, err := s.store.data.Decisions().All()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var acts []string
+			for _, d := range logged {
+				if d.Story == out {
+					acts = append(acts, d.Act)
+				}
+			}
+			if !slices.Equal(acts, []string{istore.ActPullIn}) {
+				t.Errorf("logged %v, want one pull in", acts)
+			}
+			if st, err := s.Story(out); err != nil || (len(st.Cards) > 0) != !c.fails {
+				t.Errorf("after the Draft the story has %d cards, %v", len(st.Cards), err)
+			}
+			if _, err := s.UndoAct(); err != nil {
+				t.Fatal(err)
+			}
+			if g, _ := s.review.GroupOf(brief, out); g != review.GroupLeftOut {
+				t.Errorf("the move taken back, the story is in %s, want Rejected", g)
+			}
+		})
+	}
+}
+
 // A setting the brief reads, changed in Settings, reaches Today at once:
 // the window is told Today again with the new reading time cap, so the
 // head of the preview says it without an act on a story first. Tim

@@ -18,7 +18,8 @@ package main
 // It stands in for what reaches outside the app: the microphone, which
 // hears one sentence, the browser, Report a Problem and the updates. The
 // walks reach it by a few more addresses. POST /menu/undo and
-// /menu/redo are the Edit menu. POST /brief/new opens a brief after the
+// /menu/redo are the Edit menu. POST /model/hold holds the model's
+// drafting until POST /model/release. POST /brief/new opens a brief after the
 // newest, with the stories of the one before, so the newest is an
 // earlier brief that never went out. GET /outside lists what was asked
 // of the outside.
@@ -385,6 +386,48 @@ func bridgeService(t *testing.T) *EtherTimes {
 	return s
 }
 
+// gate holds the stand-in model's drafting while a walk asks it to,
+// POST /model/hold, until POST /model/release.
+type gate struct {
+	mu   sync.Mutex
+	held chan struct{}
+}
+
+func (g *gate) hold() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.held == nil {
+		g.held = make(chan struct{})
+	}
+}
+
+func (g *gate) release() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.held != nil {
+		close(g.held)
+		g.held = nil
+	}
+}
+
+func (g *gate) model(m stories.Model) stories.Model {
+	return func(ctx context.Context, a stories.Ask) (string, error) {
+		if strings.Contains(a.Schema, `"drafts"`) {
+			g.mu.Lock()
+			held := g.held
+			g.mu.Unlock()
+			if held != nil {
+				select {
+				case <-held:
+				case <-ctx.Done():
+					return "", ctx.Err()
+				}
+			}
+		}
+		return m(ctx, a)
+	}
+}
+
 // nowhere is the internet as a walk has it: every request fails.
 type nowhere struct{}
 
@@ -430,9 +473,20 @@ func TestWalks(t *testing.T) {
 			b := newBus()
 			s.tellWindow(b)
 			o := &outside{}
+			g := &gate{}
+			s.askModel = g.model(walkModel)
 			mux := http.NewServeMux()
 			mux.Handle("POST /call", callHandler(s, o))
 			mux.Handle("GET /events", b)
+			// The model's drafting held and let go, so a walk sees what
+			// the app shows at the press of Draft, before its drafts land.
+			mux.HandleFunc("POST /model/{what}", func(w http.ResponseWriter, r *http.Request) {
+				if r.PathValue("what") == "hold" {
+					g.hold()
+				} else {
+					g.release()
+				}
+			})
 			// What the menu bar sends, which a browser has no menu bar for.
 			mux.HandleFunc("POST /menu/{what}", func(w http.ResponseWriter, r *http.Request) {
 				b.Emit("undo", r.PathValue("what"))

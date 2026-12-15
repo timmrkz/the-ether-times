@@ -913,7 +913,7 @@ try {
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
   await briefIs(first);
 
-  say("A story in Rejected drafted with R goes into the brief with its drafts, not done, the pane stays on it, and one Z takes both back");
+  say("A story in Rejected drafted with R goes into the brief the moment R is pressed, not done, its drafts fill in there, the pane stays on it, and Z takes it back");
   await tab("left out");
   await page.locator(".today .row", { hasText: "Close call: wallet" }).click();
   await openIs("Close call: wallet adds passkeys");
@@ -942,12 +942,15 @@ try {
   const stood = await shownRows();
   const at = stood.findIndex((h) => h.startsWith("Close call: wallet"));
   const tookItsPlace = stood[at + 1] ?? stood[at - 1];
-  // While the model writes, the cards waiting say Drafting, with the
-  // rule along their foot.
-  await page.evaluate(() => window.__hold("Redraft"));
+  // While the model writes, the story is in the brief already, as Tim
+  // asked on 15 December 2026, and the cards waiting say Drafting, with
+  // the rule along their foot.
+  await page.evaluate(() => fetch("/model/hold", { method: "POST" }));
   await page.keyboard.press("r");
+  await countIs("left out", inRejected - 1);
+  await countIs("brief", inBrief + 1);
   await until(() => document.querySelectorAll(".pane .card.waiting").length === 2 && [...document.querySelectorAll(".pane .card.waiting")].every((c) => c.querySelector(".wait")?.textContent.trim() === "Drafting" && !!c.querySelector(".rule-frame")));
-  await page.evaluate(() => window.__release("Redraft"));
+  await page.evaluate(() => fetch("/model/release", { method: "POST" }));
   await settled();
   await until(() => document.querySelectorAll(".pane .card").length === 2);
   await countIs("left out", inRejected - 1);

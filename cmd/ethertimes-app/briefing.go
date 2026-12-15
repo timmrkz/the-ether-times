@@ -65,12 +65,24 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 	if brief == "" {
 		return review.Today{}, errors.New("there is no brief yet")
 	}
-	// Where the story is as Draft is pressed: a story in Queued or
-	// Rejected goes into the brief with its drafts, unless an act moved
-	// it meanwhile, see review.Redrafted.
+	// A story in Queued or Rejected goes into the brief the moment Draft
+	// is pressed, not done, as A takes it in, since a story Tim drafts is
+	// one he means to run, and its drafts fill in there, as he asked on 15
+	// December 2026. It used to wait for its drafts, a minute in
+	// Rejected. The move is an act of its own, so Z takes the drafts back
+	// first and then the move, and a Draft that fails leaves the story in
+	// the brief. The window is told at once, without afterAct: this Draft
+	// writes the story's drafts.
 	from, err := s.review.GroupOf(brief, id)
 	if err != nil {
 		return review.Today{}, err
+	}
+	if from == review.GroupQueued || from == review.GroupLeftOut {
+		if err := s.review.TakeIn(brief, id); err != nil {
+			theLog.line(zerolog.ErrorLevel, "today").Err(err).Msg("an act on a story could not be kept")
+			return review.Today{}, err
+		}
+		s.storiesChanged()
 	}
 	theLog.line(zerolog.InfoLevel, "today").Msg("a redraft starts")
 	round, unread, took, err := s.editor().Redraft(context.Background(), brief, id, asked)
@@ -88,7 +100,7 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 		}
 		return review.Today{}, err
 	}
-	return s.acted(s.review.Redrafted(brief, id, round, asked, from))
+	return s.acted(s.review.Redrafted(brief, id, round, asked))
 }
 
 // Retitle keeps the brief's title, the email's subject, as Tim types

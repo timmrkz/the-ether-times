@@ -340,7 +340,8 @@ func missed(s store.Story) bool {
 }
 
 // GroupOf is the group of Today's list the story id of brief is in now,
-// as Draft reads it when it is pressed, see Redrafted.
+// as Draft reads it when it is pressed, to take a story in Queued or
+// Rejected into the brief, see EtherTimes.Redraft in cmd/ethertimes-app.
 func (r *Review) GroupOf(brief, id string) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
