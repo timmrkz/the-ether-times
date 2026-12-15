@@ -28,7 +28,7 @@ Measured on main at 2c3e65e:
   to a JSON Schema, about 900 tokens read and 65 written a second on the
   user's Mac.
 
-## Five simulations
+## Six simulations
 
 ### 1. A step of the editor, by what runs together
 
@@ -69,22 +69,25 @@ and decides itself when it is done.
 - Layers: a tool loop in `engine/`, the tools in the app.
 - Crosses: a tool schema per tool, the model's whole conversation.
 - Next changes: every new source of pages is a tool.
-- Cost: a test has to script a whole conversation. A model of 3 to 4
-  billion parameters at work wanders and loops with free tools, and the
+- Cost: a test has to script a whole conversation. Gemma 4 26B A4B has
+  26 billion parameters, about 4 billion of them at work for each token,
+  and a model that size wanders and loops with free tools, and the
   window of 16,384 tokens fills after a few pages. Nothing outside the
   model says whether a turn made progress.
 
 ### 4. State in files of its own, by where state lives
 
 Each story's research is `briefs/<id>/research/<story>.json`, beside
-`brief.json`, written by `internal/research` itself.
+`brief.json`, written through `internal/store` like every other file.
 
-- Layers: a second writer of the brief's folder.
-- Crosses: a path per story, a lock of its own.
+- Layers: as in 2, with a new kind of file in the brief's folder.
+- Crosses: a path per story.
 - Next changes: a split or a join of stories has to move or merge files,
-  Report a Problem has to gather them, Undo has to find them.
-- Cost: the app's rule of one writer for the brief's folder,
-  `internal/store`, breaks, and a story's research can outlive the story.
+  Report a Problem has to gather them, Undo has to find them, and the
+  60-day forgetting has to find them too.
+- Cost: `brief.json` stays smaller and is written faster on every act,
+  but a story's research can outlive the story, and every part that
+  handles a story has to know of a second place it lives.
 
 ### 5. Research while collecting, by what changes together
 
@@ -98,15 +101,30 @@ the list arrives researched.
   brief are 2 hours. The user asked for research by hand, so that Collect
   stays fast.
 
+### 6. Research pages as items, by one primitive per thing
+
+Every page research reads becomes an item of the story, kind `page`, and
+the drafts read items as they do now.
+
+- Layers: as in 2, writing items as the collection does.
+- Crosses: items, which every part already knows.
+- Next changes: none in drafting, Report a Problem or forgetting.
+- Cost: an item is what a source gave, and a page research read is not
+  one. Grouping, judging, the pills on the pane, Find sources and the
+  decision log would all count research's pages as news, and a story
+  would grow by sixteen items a run. What research concluded, the file
+  and its open questions, still needs a home of its own.
+
 ## What converges
 
-- Research is a job of its own that the user starts, in 2, 3 and 4. 1 and
+- Research is a job of its own that the user starts, in 2, 3, 4 and 6. 1 and
   5 tie it to Collect, which the user asked to keep fast.
-- The app holds the cycle and counts progress, in 1, 2, 4 and 5. Only 3
+- The app holds the cycle and counts progress, in 1, 2, 4, 5 and 6. Only 3
   leaves it to the model, and it fails the small model.
 - A story's research lives on the story, in `brief.json`, in 1, 2, 3 and
-  5, written through `internal/store`. Only 4 gives it files of its own,
-  for no gain the others lack.
+  5, written through `internal/store`. 4 gives it files of its own, a
+  smaller `brief.json` for a second place every part must know. 6 makes
+  pages items, which every count of news would then take for news.
 - The cycle in a package of its own, 2, because the next steps, data
   series, past briefs and teaching sources, all belong to it and not to
   grouping and judging.
