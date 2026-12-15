@@ -74,9 +74,16 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 		Int("earlier_stories", len(earlier)).Int("earlier_related", len(run.Earlier)).Msg("research starts")
 	res, c, err := run.Research(context.Background(), story, items)
 	if err != nil {
-		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("research failed")
+		theLog.line(zerolog.WarnLevel, "research").Err(err).Int("turns", c.Turns).Msg("research failed")
+		// What the whole turns before found is kept, so Research again
+		// goes on from there.
+		if c.Turns > 0 {
+			if _, kept := s.acted(s.review.Researched(brief, id, res)); kept != nil {
+				return review.Today{}, kept
+			}
+		}
 		if errors.Is(err, research.ErrNoFit) {
-			return review.Today{}, errors.New("the language model's answers did not keep to their form. Try Research again")
+			return review.Today{}, errors.New("the language model's answers did not keep to their form. What research found so far is kept. Try Research again")
 		}
 		return review.Today{}, err
 	}

@@ -94,7 +94,9 @@ const (
 
 // Research runs research on the story s, whose items are items, from
 // what it found before, and gives what it finds now. It changes nothing
-// of s: the caller keeps the result on the story.
+// of s: the caller keeps the result on the story. A run that fails gives
+// with its error what its whole turns found, Counts.Turns of them, so
+// the pages read are not read again.
 func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (store.Research, Counts, error) {
 	res := store.Research{}
 	if s.Research != nil {
@@ -104,6 +106,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	st := newState(&res, s, items, r.Questions)
 	st.earlier(r.Earlier)
 	var c Counts
+	whole := clone(res)
 	budget := pagesPerQuestion * max(1, st.open())
 	explore, zero := false, 0
 	for c.Turns < maxTurns {
@@ -132,7 +135,9 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		}
 		t, err := r.turn(ctx, st, picks, c.Turns+1, explore)
 		if err != nil {
-			return store.Research{}, Counts{}, err
+			whole.Turns += c.Turns
+			whole.At = r.now()
+			return whole, c, err
 		}
 		c.Turns++
 		c.Pages += t.Pages
@@ -140,6 +145,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		c.Failed += t.Failed
 		c.Facts += t.Facts
 		c.Closed += t.Closed
+		whole = clone(res)
 		if r.Told != nil {
 			r.Told(t)
 		}

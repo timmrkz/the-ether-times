@@ -548,3 +548,34 @@ func TestAFindingIsReadWithWhatItsNumbersSay(t *testing.T) {
 		t.Error("a post was read with numbers")
 	}
 }
+
+// A run that fails keeps what its whole turns found, so Research again
+// goes on from there rather than reading the same pages again.
+func TestAFailedRunKeepsItsWholeTurns(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	read := pages{"https://github.com/ethereum/pm/issues/1": {Text: "Client teams started devnet 3 on Monday."}}
+	for i := range 6 {
+		link := fmt.Sprintf("https://client%d.example/devnet", i)
+		read[link] = Page{Text: fmt.Sprintf("Client %d started devnet 3 on Monday.", i)}
+		items[0].Links = append(items[0].Links, link)
+	}
+	plans := 0
+	m := &model{narrow: keepAll, note: func(string) string {
+		return `{"facts":[{"says":"Devnet 3 started on Monday","quote":"started devnet 3 on Monday","answers":[]}],"links":[],"note":"x"}`
+	}, plan: func(user string) string {
+		plans++
+		if plans > 1 {
+			return "not an answer"
+		}
+		return noPlan(user)
+	}}
+	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?", "Why?", "For whom?"}}
+	res, c, err := run.Research(context.Background(), s, items)
+	if err == nil {
+		t.Fatalf("a run whose second turn failed did not fail: %+v %+v", c, m.asks)
+	}
+	if c.Turns != 1 || res.Turns != 1 || len(res.Facts) == 0 || len(res.Trail) == 0 {
+		t.Errorf("turns %d/%d, %d facts, %d pages read, want the first turn kept", c.Turns, res.Turns, len(res.Facts), len(res.Trail))
+	}
+}
