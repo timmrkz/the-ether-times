@@ -422,6 +422,7 @@ func TestActsFromSeveralGoroutines(t *testing.T) {
 				case 2:
 					_ = r.Move(brief, id, 1)
 					_, _ = r.Split(brief, id, "x"+id)
+					_ = r.Merge(brief, id, fmt.Sprintf("s%d", (g*3+i+1)%12))
 				case 3:
 					_, _ = r.Undo(brief)
 				case 4:

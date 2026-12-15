@@ -64,6 +64,9 @@ const (
 	// ActSplit takes one item out of a story into a story of its own,
 	// which the line names, see Story.Apart.
 	ActSplit = "split"
+	// ActMerge puts one story into the story the line names, see
+	// review.Merge.
+	ActMerge = "merge"
 )
 
 // Decision is one line of the log: one act of Tim's, with their note and

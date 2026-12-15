@@ -1,0 +1,217 @@
+package review
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+
+	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
+)
+
+// mergeMark is the story Gone put into the story the act names, when In
+// says so, and taken out of it again when not, see Review.Merge. Undo
+// needs the rest: the story that went as it was, the items it gave, and
+// what the story that kept them was before, see unmerge.
+type mergeMark struct {
+	Gone string `json:"gone"`
+	In   bool   `json:"in,omitempty"`
+	// Story is the story that went as it was, at its index in the
+	// brief's stories, Index. Its headline is left out when its first
+	// item's title gave it, so the log keeps no words of a post, see
+	// issue 111, and Undo gives it back from that item.
+	Story *store.Story `json:"story,omitempty"`
+	Index int          `json:"index,omitempty"`
+	// Items is the items the story that went gave the one that kept them.
+	Items []string `json:"items,omitempty"`
+	// State, Note, Apart, Score and Judged are the story that kept them,
+	// before.
+	State  string   `json:"state,omitempty"`
+	Note   string   `json:"note,omitempty"`
+	Apart  []string `json:"apart,omitempty"`
+	Score  int      `json:"score,omitempty"`
+	Judged string   `json:"judged,omitempty"`
+	// Order and Hand are the brief's order and its lists' hand orders,
+	// before.
+	Order []string            `json:"order,omitempty"`
+	Hand  map[string][]string `json:"hand,omitempty"`
+}
+
+// rank is how good a group of Today's list is for a story: the brief
+// first, then Queued, then Rejected.
+func rank(group string) int {
+	switch group {
+	case GroupBrief:
+		return 0
+	case GroupQueued:
+		return 1
+	}
+	return 2
+}
+
+// Merge puts the story gone into the story keep, as a row of Today's
+// list dropped on the sources of the story open on the pane does, which
+// Tim asked for and chose on 15 December 2026, issue 117: the
+// counterpart of Split, for what grouping did not join. keep takes gone's items and its note, keeps its own
+// headline, drafts and main item, and stands in the better list of the
+// two, the brief before Queued before Rejected, where gone stood when
+// that was better. gone leaves the brief. The two are never kept apart
+// again, and keep stays apart from what either was split from. The
+// judge reads keep again, since its items changed. Undo gives gone back
+// as it was, Redo merges it again. A story of Tim's own has no items to
+// merge.
+func (r *Review) Merge(brief, keep, gone string) error {
+	if keep == gone {
+		return errors.New("a story cannot be merged into itself")
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	b, err := r.Store.Brief(brief)
+	if err != nil {
+		return err
+	}
+	k, err := story(&b, keep)
+	if err != nil {
+		return err
+	}
+	g, err := story(&b, gone)
+	if err != nil {
+		return err
+	}
+	if k.Own() || g.Own() {
+		return errors.New("a story of your own has no sources to merge")
+	}
+	if k.State == store.StateRemoved || g.State == store.StateRemoved {
+		return fmt.Errorf("%s: %w", gone, ErrNoStory)
+	}
+	// A note or a wording typed and not logged yet goes into the log
+	// first, while both stories are there for it, so the merge is the
+	// last line and Undo takes back the merge.
+	prop := proposalOf(k)
+	for _, s := range []*store.Story{k, g} {
+		if err := r.noteDone(brief, s.ID, s.Note, proposalOf(s)); err != nil {
+			return err
+		}
+		if err := r.typed(brief, s.ID, proposalOf(s)); err != nil {
+			return err
+		}
+	}
+	var before mark
+	err = r.Store.UpdateOpen(brief, func(b *store.Brief) error {
+		k, err := story(b, keep)
+		if err != nil {
+			return err
+		}
+		i := slices.IndexFunc(b.Stories, func(s store.Story) bool { return s.ID == gone })
+		if i < 0 {
+			return fmt.Errorf("%s: %w", gone, ErrNoStory)
+		}
+		was := b.Stories[i]
+		was.Items = slices.Clone(was.Items)
+		if len(was.Items) > 0 && was.Headline == headOf(b, was.Items[0]) {
+			was.Headline = ""
+		}
+		var gave []string
+		for _, id := range was.Items {
+			if !slices.Contains(k.Items, id) {
+				gave = append(gave, id)
+			}
+		}
+		before = mark{Merge: &mergeMark{
+			Gone: gone, Story: &was, Index: i, Items: gave,
+			State: k.State, Note: k.Note, Apart: slices.Clone(k.Apart), Score: k.Score, Judged: k.Judged,
+			Order: slices.Clone(b.Order), Hand: cloneHands(b.Hand),
+		}}
+		return merge(b, keep, gone)
+	})
+	if err != nil {
+		return err
+	}
+	after := mark{Merge: &mergeMark{Gone: gone, In: true}}
+	return r.log(store.Decision{Act: store.ActMerge, Brief: brief, Story: keep}, prop, before, after)
+}
+
+// merge puts the story gone into the story keep of b, see Review.Merge.
+func merge(b *store.Brief, keep, gone string) error {
+	k, err := story(b, keep)
+	if err != nil {
+		return err
+	}
+	g, err := story(b, gone)
+	if err != nil {
+		return err
+	}
+	for _, id := range g.Items {
+		if !slices.Contains(k.Items, id) {
+			k.Items = append(k.Items, id)
+		}
+	}
+	if n := strings.TrimSpace(g.Note); n != "" && !strings.Contains(k.Note, n) {
+		k.Note = strings.TrimSpace(strings.TrimSpace(k.Note) + "\n\n" + n)
+	}
+	for _, id := range g.Apart {
+		if !slices.Contains(k.Apart, id) {
+			k.Apart = append(k.Apart, id)
+		}
+	}
+	k.Apart = slices.DeleteFunc(k.Apart, func(id string) bool { return id == keep || id == gone })
+	from, to := Group(*k), Group(*g)
+	// keep takes the place gone had, in the brief's order or in its
+	// list's hand order, when gone's list is the better one.
+	if rank(to) < rank(from) {
+		k.State = g.State
+		if at := slices.Index(b.Order, gone); at >= 0 {
+			b.Order[at] = keep
+		}
+		if list := b.Hand[to]; slices.Contains(list, gone) {
+			list[slices.Index(list, gone)] = keep
+		}
+		if slices.Contains(b.Hand[from], keep) {
+			setHand(b, from, slices.DeleteFunc(slices.Clone(b.Hand[from]), func(id string) bool { return id == keep }))
+		}
+	}
+	for grp, list := range b.Hand {
+		if slices.Contains(list, gone) {
+			setHand(b, grp, slices.DeleteFunc(slices.Clone(list), func(id string) bool { return id == gone }))
+		}
+	}
+	b.Stories = slices.DeleteFunc(b.Stories, func(s store.Story) bool { return s.ID == gone })
+	b.Order = slices.DeleteFunc(b.Order, func(id string) bool { return id == gone })
+	stories.Order(b)
+	return nil
+}
+
+// unmerge takes the story of m back out of the story keep of b, as it
+// was, see Review.Merge. Items grouping put into keep since stay there.
+func unmerge(b *store.Brief, keep string, m mergeMark) error {
+	if m.Story == nil {
+		return errors.New("the merge keeps no story to give back")
+	}
+	if _, err := story(b, m.Gone); err == nil {
+		return fmt.Errorf("%s is in the brief already", m.Gone)
+	}
+	k, err := story(b, keep)
+	if err != nil {
+		return err
+	}
+	k.Items = slices.DeleteFunc(k.Items, func(id string) bool { return slices.Contains(m.Items, id) })
+	if slices.Contains(m.Items, k.Main) {
+		k.Main = ""
+	}
+	k.State, k.Note, k.Apart, k.Score, k.Judged = m.State, m.Note, slices.Clone(m.Apart), m.Score, m.Judged
+	g := *m.Story
+	g.Items = slices.Clone(g.Items)
+	if g.Headline == "" && len(g.Items) > 0 {
+		g.Headline = headOf(b, g.Items[0])
+	}
+	b.Stories = slices.Insert(b.Stories, min(max(m.Index, 0), len(b.Stories)), g)
+	b.Order = slices.Clone(m.Order)
+	b.Hand = nil
+	for grp, list := range maps.All(m.Hand) {
+		setHand(b, grp, list)
+	}
+	stories.Order(b)
+	return nil
+}
