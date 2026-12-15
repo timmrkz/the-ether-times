@@ -249,7 +249,7 @@ func BenchmarkSearches(b *testing.B) {
 			b.Fatal(err)
 		}
 	}
-	f := &Finder{Store: st, Kinds: collect.Readers(http.DefaultClient)}
+	f := &Finder{Model: fitting(), Store: st, Kinds: collect.Readers(http.DefaultClient)}
 	b.ReportAllocs()
 	for b.Loop() {
 		if _, err := f.Searches(); err != nil {

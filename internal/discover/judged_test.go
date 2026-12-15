@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -26,8 +27,11 @@ type modelStandIn struct {
 	firstHand bool
 	// homes are the pages that are their maker's own site, by address.
 	homes map[string]bool
-	err   error
-	asked []string
+	// origin reads a page it has no verdict for as where its story
+	// started, see fitting.
+	origin bool
+	err    error
+	asked  []string
 }
 
 func (m *modelStandIn) ask(_ context.Context, a stories.Ask) (string, error) {
@@ -52,7 +56,19 @@ func (m *modelStandIn) ask(_ context.Context, a stories.Ask) (string, error) {
 	case strings.Contains(a.Schema, `"verdict"`):
 		link := line(a.User, "Address: ")
 		m.asked = append(m.asked, "page "+link)
-		return answer(map[string]string{"verdict": string(m.verdicts[link]), "by": "the Newclient team", "sentence": line(a.User, "Title: ")})
+		v, ok := m.verdicts[link]
+		if !ok && m.origin {
+			v = stories.Origin
+		}
+		sentence := line(a.User, "Title: ")
+		if sentence == "" {
+			sentence = "A page with no title."
+		}
+		by := "the Newclient team"
+		if m.origin {
+			by = ""
+		}
+		return answer(map[string]string{"verdict": string(v), "by": by, "sentence": sentence})
 	case strings.Contains(a.Schema, `"own"`):
 		link := line(a.User, "Address: ")
 		m.asked = append(m.asked, "home "+link)
@@ -61,6 +77,16 @@ func (m *modelStandIn) ask(_ context.Context, a stories.Ask) (string, error) {
 		m.asked = append(m.asked, "site")
 		return answer(map[string]any{"firsthand": m.firstHand, "ethereum": true, "shows": line(a.User, "- ")})
 	}
+}
+
+// fitting is the model of the tests about something other than the
+// model, since Find sources asks nothing without one: it writes no
+// opening, so a story is searched by its headline, reads the first page
+// a search gives as where the story started, and every site as
+// first-hand and about Ethereum.
+func fitting() func() stories.Model {
+	m := &modelStandIn{verdicts: map[string]stories.Verdict{}, firstHand: true, origin: true}
+	return func() stories.Model { return m.ask }
 }
 
 // line is what follows the first line of text that starts with prefix.
@@ -99,114 +125,7 @@ func judging(t *testing.T, e *exaStandIn, m *modelStandIn) (*Finder, *store.Stor
 	if m != nil {
 		f.Model = func() stories.Model { return m.ask }
 	}
-	// The comparison ran before, so these tests see the runs after it.
-	// It has tests of its own, see comparing.
-	if err := st.Update(func(d *store.Data) error { d.Compared = now.Add(-time.Hour); return nil }); err != nil {
-		t.Fatal(err)
-	}
 	return f, st, blog
-}
-
-// comparing is judging before the comparison ran: the model's opening
-// of the first story finds the blog's post, its headline a release, and
-// both searches of the second find the release, see compareAsk.
-func comparing(t *testing.T, firstHand bool) (*Finder, *store.Store, *exaStandIn, *modelStandIn, string) {
-	t.Helper()
-	e := &exaStandIn{answers: map[string][]sources.Origin{}}
-	m := &modelStandIn{
-		openings:  map[string]string{"Blob streaming": "Today we turn on blob streaming in our node.", "new client": "Version 1.0.0 of our client is out."},
-		verdicts:  map[string]stories.Verdict{},
-		firstHand: firstHand,
-	}
-	f, st, blog := judging(t, e, m)
-	if err := st.Update(func(d *store.Data) error { d.Compared = time.Time{}; return nil }); err != nil {
-		t.Fatal(err)
-	}
-	origin, release := blog+"/posts/started-here", "https://github.com/origin/client/releases/tag/v1.0.0"
-	m.verdicts[origin], m.verdicts[release] = stories.Origin, stories.Origin
-	e.answers["Today we turn on blob streaming in our node."] = []sources.Origin{{Link: origin, Title: "Our node ships blob streaming", At: now.Add(-2 * 24 * time.Hour)}}
-	e.answers["Blob streaming"] = []sources.Origin{{Link: release, Title: "Version 1.0.0 of the client", At: now.Add(-3 * 24 * time.Hour)}}
-	e.answers["Version 1.0.0 of our client is out."] = []sources.Origin{{Link: release, Title: "Version 1.0.0 of the client", At: now.Add(-2 * 24 * time.Hour)}}
-	return f, st, e, m, blog
-}
-
-// compared is the suggestions of a run by which search of the
-// comparison found them, the blog's feed as "blog" and the release's
-// repository as "release".
-func compared(st *store.Store, blog string) map[string]string {
-	out := map[string]string{}
-	for k, s := range suggested(st) {
-		switch {
-		case k == "feed "+strings.ToLower(blog)+"/feed.xml":
-			out["blog"] = s.Compared
-		case k == "github https://github.com/origin/client":
-			out["release"] = s.Compared
-		}
-	}
-	return out
-}
-
-// The first run with the model asks each story both ways, with the
-// opening the model wrote and with the headline as before, says under
-// each suggestion which search found it, and counts the stories. It runs
-// once: the next run asks as every run does.
-func TestTheFirstRunWithTheModelAsksEachStoryBothWaysOnce(t *testing.T) {
-	t.Parallel()
-	f, st, e, _, blog := comparing(t, true)
-	res, err := f.Find(context.Background(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []string{"Today we turn on blob streaming in our node.", "Blob streaming", "Version 1.0.0 of our client is out.", "New client"}
-	if !slices.Equal(e.asked, want) {
-		t.Errorf("Exa was asked %q, want each story by its opening, then by its headline", e.asked)
-	}
-	if got := compared(st, blog); got["blog"] != store.CompareModel || got["release"] != store.CompareBoth {
-		t.Errorf("suggested %v, want the blog found by the model's search and the release by both", got)
-	}
-	if res.End == nil || res.End.Compared != 2 || res.End.Searched != 4 {
-		t.Errorf("the run ended %+v, want 2 stories compared in 4 searches", res.End)
-	}
-	var c *store.Comparison
-	st.Read(func(d *store.Data) { c = d.Comparison() })
-	if c == nil || c.Model.Found != 2 || c.Headline.Found != 1 {
-		t.Errorf("the comparison stands %+v, want 2 found by the model's search and 1 by the headline's", c)
-	}
-	// The stories were asked, so a run with new ones would ask them
-	// once, the opening alone.
-	if err := st.Update(func(d *store.Data) error {
-		for k := range d.Looked {
-			if strings.HasPrefix(k, originKey("sy")) {
-				delete(d.Looked, k)
-			}
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	e.asked = nil
-	if res, err = f.Find(context.Background(), nil); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(e.asked, []string{want[0], want[2]}) || res.End.Compared != 0 {
-		t.Errorf("the next run asked %q and ended %+v, want each story once, by its opening", e.asked, res.End)
-	}
-}
-
-// The headline's search of the comparison suggests as Find sources did
-// before the model, its sites unread by the model: a site both searches
-// found that the model reads as not first-hand is suggested by the
-// headline's alone.
-func TestTheHeadlinesSearchSuggestsAsBeforeTheModel(t *testing.T) {
-	t.Parallel()
-	f, st, e, _, blog := comparing(t, false)
-	e.answers["Blob streaming"] = e.answers["Today we turn on blob streaming in our node."]
-	if _, err := f.Find(context.Background(), nil); err != nil {
-		t.Fatal(err)
-	}
-	if got := compared(st, blog); got["blog"] != store.CompareHeadline {
-		t.Errorf("suggested %v, want the blog by the headline's search alone", got)
-	}
 }
 
 // With the model a story is searched with the opening of the page that
@@ -280,30 +199,38 @@ func TestARetellingOrASiteNotFirstHandIsNotSuggested(t *testing.T) {
 	}
 }
 
-// With no model the run asks as it did before, the story's headline and
-// the earliest page, and says so with how it ended.
-func TestWithNoModelARunAsksAsBeforeAndSaysSo(t *testing.T) {
+// With no model the run asks nothing and suggests nothing, since every
+// site is read by the model before it is suggested, and says so with how
+// it ended. Nothing is noted as asked, so a run with the model asks it.
+func TestWithNoModelARunAsksNothingAndSaysSo(t *testing.T) {
 	t.Parallel()
 	e := &exaStandIn{answers: map[string][]sources.Origin{}}
 	f, st, blog := judging(t, e, nil)
 	f.Model = func() stories.Model { return nil }
 	e.answers["Blob streaming"] = []sources.Origin{{Link: blog + "/posts/started-here", At: now.Add(-3 * 24 * time.Hour)}}
+	var before map[string]time.Time
+	st.Read(func(d *store.Data) { before = maps.Clone(d.Looked) })
 	res, err := f.Find(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(e.asked, []string{"Blob streaming", "New client"}) {
-		t.Errorf("asked %q, want the headlines", e.asked)
+	if len(e.asked) != 0 || len(suggested(st)) != 0 {
+		t.Errorf("asked %q and suggested %v, want nothing", e.asked, keys(suggested(st)))
 	}
-	if _, ok := suggested(st)["feed "+strings.ToLower(blog)+"/feed.xml"]; !ok || res.End == nil || !res.End.Unjudged {
-		t.Errorf("the run ended %+v, want the earliest page suggested and the run unjudged", res.End)
+	if res.End == nil || !res.End.Unjudged || res.End.Nothing {
+		t.Errorf("the run ended %+v, want it said there was no model", res.End)
 	}
+	st.Read(func(d *store.Data) {
+		if !maps.Equal(d.Looked, before) {
+			t.Errorf("noted as asked %v, want nothing new", d.Looked)
+		}
+	})
 }
 
 // A model that fails, not an answer that does not fit, is named once
-// with how the run ended, and the run asks the rest as it would with
-// none, so the searches Exa was paid for still suggest.
-func TestAModelThatFailsIsNamedOnceAndTheRunGoesOnWithout(t *testing.T) {
+// with how the run ended. The run asks Exa nothing more and suggests no
+// site unread: what it found is left for the next run.
+func TestAModelThatFailsIsNamedOnceAndNothingIsSuggestedUnread(t *testing.T) {
 	t.Parallel()
 	e := &exaStandIn{answers: map[string][]sources.Origin{}}
 	m := &modelStandIn{err: errors.New("llama-server is not running")}
@@ -313,11 +240,30 @@ func TestAModelThatFailsIsNamedOnceAndTheRunGoesOnWithout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(e.asked, []string{"Blob streaming", "New client"}) || !slices.Equal(res.Failed, []string{ByModel}) {
-		t.Errorf("asked %q, failed %v, want the headlines and the model named once", e.asked, res.Failed)
+	if len(e.asked) != 0 || !slices.Equal(res.Failed, []string{ByModel}) {
+		t.Errorf("asked %q, failed %v, want nothing asked and the model named once", e.asked, res.Failed)
 	}
-	if _, ok := suggested(st)["feed "+strings.ToLower(blog)+"/feed.xml"]; !ok {
-		t.Errorf("suggested %v, want the earliest page's site as before", keys(suggested(st)))
+	if len(suggested(st)) != 0 {
+		t.Errorf("suggested %v unread, want nothing", keys(suggested(st)))
+	}
+	// The model goes while a site is read: it is left for the next run.
+	e2 := &exaStandIn{answers: map[string][]sources.Origin{}}
+	m2 := &modelStandIn{openings: map[string]string{}, verdicts: map[string]stories.Verdict{}}
+	f2, st2, _ := judging(t, e2, m2)
+	f2.Model = func() stories.Model {
+		return func(ctx context.Context, a stories.Ask) (string, error) {
+			if strings.Contains(a.Schema, `"firsthand"`) {
+				return "", errors.New("llama-server is not running")
+			}
+			return m2.ask(ctx, a)
+		}
+	}
+	res, err = f2.Find(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(suggested(st2)) != 0 || !slices.Equal(res.Failed, []string{ByModel}) {
+		t.Errorf("suggested %v and failed %v, want nothing suggested and the model named", keys(suggested(st2)), res.Failed)
 	}
 }
 
@@ -359,32 +305,6 @@ func TestTheWiderSearchAsksWithAnOpeningWrittenFromASourcesTitles(t *testing.T) 
 	}
 	if !slices.Contains(e.asked, "We propose a new way to shard blobs.") {
 		t.Errorf("Exa was asked %q, want the forum's wider search in the opening the model wrote", e.asked)
-	}
-}
-
-// A comparison the model left is no comparison: each story is asked
-// once, as with no model, nothing says it was found by a search of the
-// comparison, and the next run asks it again.
-func TestAComparisonTheModelLeftCountsNothingAndIsAskedAgain(t *testing.T) {
-	t.Parallel()
-	f, st, e, m, blog := comparing(t, true)
-	m.err = errors.New("llama-server is not running")
-	res, err := f.Find(context.Background(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(e.asked, []string{"Blob streaming", "New client"}) {
-		t.Errorf("Exa was asked %q, want each headline once", e.asked)
-	}
-	for k, c := range compared(st, blog) {
-		if c != "" {
-			t.Errorf("%s is counted as found by the %s search of a comparison the model left", k, c)
-		}
-	}
-	var ran time.Time
-	st.Read(func(d *store.Data) { ran = d.Compared })
-	if !ran.IsZero() || res.End == nil || res.End.Compared != 0 {
-		t.Errorf("the comparison ran at %v, the run ended %+v, want it left for the next run", ran, res.End)
 	}
 }
 

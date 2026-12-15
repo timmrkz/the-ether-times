@@ -210,3 +210,14 @@ there either way, once the user has judged it.
 - A prompt can be wrong in ways no test shows. The comparison, and the
   share of suggestions the user adds, are where that is seen, and a
   prompt is one file to change.
+
+## Changed on 15 December 2026
+
+The comparison ran once, on 3 stories: the model's search found
+nothing, the headline's found one site, a news wire the user added. It
+told nothing, and its code went. The user's report of that
+day showed news wires flooding Sources, and sites suggested unread were
+one of the ways they came in. So a run now needs the model: with none
+it asks nothing and says so, and with the model gone halfway it asks
+Exa nothing more and suggests no site unread, leaving what it found for
+the next run.

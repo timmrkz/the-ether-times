@@ -15,7 +15,6 @@ import (
 	ikeys "ethertimes/internal/keys"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
-	"ethertimes/internal/stories"
 )
 
 // keyring has the keys it was given.
@@ -62,7 +61,15 @@ func (e *exaStandIn) origins(ctx context.Context, key string, b sources.Budget, 
 	if err := e.fails[words]; err != nil {
 		return nil, err
 	}
-	return e.answers[words], nil
+	// A page with no title is given one, so the model has a sentence to
+	// quote when it reads it, see fitting.
+	got := slices.Clone(e.answers[words])
+	for i := range got {
+		if got[i].Title == "" && got[i].Text == "" {
+			got[i].Title = "The page at " + got[i].Link
+		}
+	}
+	return got, nil
 }
 
 // started is the fixture with two more stories in the brief that went
@@ -98,7 +105,7 @@ func started(t *testing.T, e *exaStandIn, budget string) (*Finder, *store.Store,
 	exa := table[store.KindExa]
 	exa.Origins = e.origins
 	table[store.KindExa] = exa
-	f := &Finder{Store: st, Kinds: table, Client: srv.Client(), Keys: keyring{ikeys.Exa: "exa-secret"}, Budgets: &collect.Budgets{Store: st}}
+	f := &Finder{Model: fitting(), Store: st, Kinds: table, Client: srv.Client(), Keys: keyring{ikeys.Exa: "exa-secret"}, Budgets: &collect.Budgets{Store: st}}
 	// The sites like those read were asked this month, so these tests
 	// see the stories alone. The wider search has a test of its own.
 	err = st.Update(func(d *store.Data) error {
@@ -378,7 +385,7 @@ func related(t *testing.T, r *items, owners map[string][]string) (*Finder, *stor
 		return owners[address], nil
 	}
 	table[store.KindGitHub] = gh
-	return &Finder{Store: st, Kinds: table, Reading: table, Client: srv.Client(), Keys: keyring{ikeys.GitHub: "gh-secret"}, Budgets: &collect.Budgets{Store: st}}, st
+	return &Finder{Model: fitting(), Store: st, Kinds: table, Reading: table, Client: srv.Client(), Keys: keyring{ikeys.GitHub: "gh-secret"}, Budgets: &collect.Budgets{Store: st}}, st
 }
 
 // The same owner's repositories, pushed in the last month, are found by
@@ -437,8 +444,8 @@ func TestTheSameOwnersRepositoriesAreFoundAndReadOnce(t *testing.T) {
 func TestAStopWhileReadingFindsTheRestNextTime(t *testing.T) {
 	t.Parallel()
 	r := &items{has: map[string][]store.Item{
-		"https://github.com/ethereum/execution-specs": {{ID: "a", Title: "v1", At: now.Add(-time.Hour)}},
-		"https://github.com/newclient/node":           {{ID: "c", Title: "v0.9", At: now.Add(-time.Hour)}},
+		"https://github.com/ethereum/execution-specs": {{ID: "a", Title: "Version 1.0.0 is out", At: now.Add(-time.Hour)}},
+		"https://github.com/newclient/node":           {{ID: "c", Title: "Version 0.9.0 is out", At: now.Add(-time.Hour)}},
 	}}
 	f, st := related(t, r, map[string][]string{"https://github.com/ethereum/EIPs/pulls": {"https://github.com/ethereum/execution-specs"}})
 	ctx, stop := context.WithCancel(context.Background())
@@ -493,7 +500,7 @@ func TestWhatIsFoundIsReadThroughTheFindersClient(t *testing.T) {
 	// Neither way out reaches anything: the app's readers, which ask
 	// GitHub for the same owner's repositories, and the finder's own.
 	app, out := &seen{}, &seen{}
-	f := &Finder{Store: st, Kinds: collect.Readers(&http.Client{Transport: app}), Client: &http.Client{Transport: out}, Keys: keyring{ikeys.GitHub: "gh-secret"}}
+	f := &Finder{Model: fitting(), Store: st, Kinds: collect.Readers(&http.Client{Transport: app}), Client: &http.Client{Transport: out}, Keys: keyring{ikeys.GitHub: "gh-secret"}}
 	if _, err := f.Find(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -591,12 +598,12 @@ func TestWhatExaFoundIsNeverCutByTheCapsOfARun(t *testing.T) {
 	var found []Candidate
 	for i := range MaxRead + 5 {
 		address := fmt.Sprintf("https://github.com/briefs/r%d", i)
-		r.has[address] = []store.Item{{ID: "a", Title: "v1", At: now.Add(-time.Hour)}}
+		r.has[address] = []store.Item{{ID: "a", Title: "Version 1.0.0 is out", At: now.Add(-time.Hour)}}
 		found = append(found, Candidate{Source: store.Source{Kind: store.KindGitHub, Address: address}, Weight: 9})
 	}
 	for i := range 3 {
 		address := fmt.Sprintf("https://github.com/exa/r%d", i)
-		r.has[address] = []store.Item{{ID: "a", Title: "v1", At: now.Add(-time.Hour)}}
+		r.has[address] = []store.Item{{ID: "a", Title: "Version 1.0.0 is out", At: now.Add(-time.Hour)}}
 		found = append(found, Candidate{Source: store.Source{Kind: store.KindGitHub, Address: address, By: ByExa}, Weight: 1, noted: []string{"origin " + address}})
 	}
 	probed := map[string]time.Time{}
@@ -605,7 +612,8 @@ func TestWhatExaFoundIsNeverCutByTheCapsOfARun(t *testing.T) {
 			probed[n] = now
 		}
 	}
-	keep, _ := f.readFound(context.Background(), new(stories.Model), found, probed, &Result{}, nil)
+	m := fitting()()
+	keep, _ := f.readFound(context.Background(), &m, found, probed, &Result{}, nil)
 	paid := 0
 	for _, s := range keep {
 		if s.By == ByExa {
@@ -660,5 +668,27 @@ func TestTodaysStoriesAreAskedTooButNotThoseRejected(t *testing.T) {
 	}
 	if why := startedAt(today.ID, "Blob streaming", false); why != "“Blob streaming” started here, in the stories of 11 December" {
 		t.Errorf("why %q", why)
+	}
+}
+
+// Only a free source that proved itself, an active one, is asked for
+// sites like it: sites like a source on probation were more news wires,
+// as the user's report of 15 December 2026 showed, and so are sites like
+// an X account, which is paid.
+func TestOnlyAnActiveFreeSourceIsAskedForSitesLikeIt(t *testing.T) {
+	t.Parallel()
+	f := &Finder{Kinds: collect.Readers(nil)}
+	have := []store.Source{
+		{ID: 1, Kind: store.KindForum, Address: "https://ethresear.ch", State: store.Active},
+		{ID: 2, Kind: store.KindFeed, Address: "https://wire.example.org/feed.xml", State: store.Probation},
+		{ID: 3, Kind: store.KindX, Address: "someone", State: store.Active},
+		{ID: 4, Kind: store.KindFeed, Address: "https://gone.example.org/feed.xml", State: store.Retired},
+	}
+	var got []string
+	for _, a := range f.likeAsk(have, nil, nil, nil, nil, now, len(have)) {
+		got = append(got, a.story)
+	}
+	if want := []string{"like " + keyOf(store.KindForum, "https://ethresear.ch")}; !slices.Equal(got, want) {
+		t.Errorf("asked for sites like %q, want %q", got, want)
 	}
 }

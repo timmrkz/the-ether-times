@@ -789,10 +789,8 @@ export interface SourceFindingEnd {
   spent?: number;
   // How many Exa searches it paid for. Absent when none.
   searched?: number;
+  // No language model was there, so it asked nothing.
   unjudged?: boolean;
-  // How many stories it asked both ways, the comparison. Absent when
-  // none.
-  compared?: number;
   // Stopped by hand. What it found is kept.
   stopped?: boolean;
   // Why Exa was not asked where the stories started, absent when it was
@@ -875,21 +873,6 @@ export interface SourcesPage {
   sources: SourceRow[];
   // How many briefs a probation lasts, which Sources says in its words.
   probation: number;
-  // What the user added of each search of the one comparison of Find
-  // sources, null before it ran.
-  compared: Comparison | null;
-}
-
-// What each search of the comparison suggested: found, of which the user
-// added and removed some, the rest waiting.
-export interface Compared {
-  found: number;
-  added: number;
-  removed: number;
-}
-export interface Comparison {
-  model: Compared;
-  headline: Compared;
 }
 
 // Where links open: a profile of a browser on this Mac, whether it is
@@ -937,6 +920,9 @@ export interface SourceRow {
   // was not read then.
   by: string;
   newest: { title: string; at: string; url?: string } | null;
+  // When a retired source was retired, null for any other, which the
+  // Retired tab shows and sorts by.
+  retired: string | null;
   // The map of a site the app walks, null for any other kind: its
   // places, how many were visited, the places it could not read and why,
   // and the parts of the site no reader reads.

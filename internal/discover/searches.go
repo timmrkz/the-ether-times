@@ -53,8 +53,7 @@ func (f *Finder) Searches() (Listed, error) {
 	}
 	stories := kept(briefs, now)
 	in := f.read(sent)
-	judged := f.model() != nil
-	_, ask := f.plan(briefs, in, now, judged, judged && in.compared.IsZero())
+	_, ask := f.plan(briefs, in, now)
 	said := map[string]store.Search{}
 	for _, k := range stories {
 		if k.first.ID != "" {

@@ -37,9 +37,6 @@
 //   - The user's acts on a source: only the bindings, through Data.Live,
 //     Store.UndoLife and Data.RemoveSource, which hold the rules.
 //   - A search as it was asked: only internal/discover, Data.Asked.
-//   - When the comparison of Find sources ran, Data.Compared, and which
-//     of its searches found a source, Source.Compared: only
-//     internal/discover.
 //   - The user's acts on a search and on the sites left out: only the
 //     bindings, cmd/ethertimes-app/searches.go, through Data.AddSearch,
 //     PauseSearch, RemoveSearch, PutBackSearch, AddExcluded,
@@ -126,9 +123,6 @@ type Data struct {
 	// Found is how the last run of Find sources ended, nil before the
 	// first, so Suggested says it after a restart, see internal/discover.
 	Found *FindEnd `json:"found,omitempty"`
-	// Compared is when Find sources asked stories both ways, once, see
-	// Source.Compared, zero before it did.
-	Compared time.Time `json:"compared,omitzero"`
 	// LinksOpen is the browser profile every link opens in, chosen in
 	// Settings, see internal/browser. Empty, a link opens where the Mac
 	// opens links.
@@ -210,13 +204,10 @@ type FindEnd struct {
 	// which the run left out, by site, so Searches says whether a site
 	// still earns its place, see Data.Excluded.
 	Left map[string]int `json:"left,omitempty"`
-	// Unjudged is a run that searched Exa with no language model there:
-	// it asked with each story's headline and took the earliest page,
-	// unread, see docs/decisions/2026-12-13-the-model-in-find-sources.md.
+	// Unjudged is a run with no language model there: it asked nothing
+	// and suggested nothing, since every site is read by the model before
+	// it is suggested.
 	Unjudged bool `json:"unjudged,omitempty"`
-	// Compared is how many stories the run asked both ways, by the
-	// model's opening and by the headline, see Source.Compared.
-	Compared int `json:"compared,omitempty"`
 	// Nothing is a run that had nothing new to ask: every story asked,
 	// every site and team asked this month. The next collection brings
 	// stories to ask.
