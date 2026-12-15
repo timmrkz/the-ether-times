@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"ethertimes/internal/review"
 	istore "ethertimes/internal/store"
@@ -14,11 +15,25 @@ import (
 )
 
 // Research on a story in Rejected takes it into the brief the moment it
-// is pressed, reads the pages its items link to, keeps what it found on
+// is pressed, reads what an earlier brief told of it and the pages its
+// items link to, keeps what it found on
 // the story and drafts it from that, one act in the log, which Z takes
 // back like a redraft while what research found stays.
 func TestResearchKeepsWhatItFoundAndDraftsFromIt(t *testing.T) {
 	s, idle, _ := todayWith(t)
+	// A brief that went out before told of the rollup's fees already.
+	sent, err := s.store.data.NewBrief(time.Now().Add(-72*time.Hour), time.Now().Add(-96*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.data.UpdateBrief(sent.ID, func(b *istore.Brief) error {
+		b.Stories = []istore.Story{{ID: "fees", Headline: "Rollup cuts fees", Drafts: []istore.Draft{{Headline: "Rollup cuts fees again", Blurb: "The rollup cuts fees for its users once more."}}}}
+		b.Order = []string{"fees"}
+		b.Step = istore.StepSent
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	collected(t, s, idle)
 	before, err := s.Today()
 	if err != nil {
@@ -49,9 +64,15 @@ func TestResearchKeepsWhatItFoundAndDraftsFromIt(t *testing.T) {
 		return istore.Linked{Title: "Lower the fee floor", Text: "This change lowers the fee floor of the rollup to a tenth of what it was."}, nil
 	}
 	var researched string
+	var readEarlier bool
 	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
 		switch {
 		case strings.Contains(a.Schema, `"quote"`):
+			if strings.Contains(a.User, "Page: brief:"+sent.ID+"/fees") {
+				mu.Lock()
+				readEarlier = true
+				mu.Unlock()
+			}
 			if strings.Contains(a.User, "fee floor") {
 				return `{"facts":[{"says":"The fee floor falls to a tenth","quote":"lowers the fee floor of the rollup to a tenth","answers":[1]}],"links":[],"note":"the change itself"}`, nil
 			}
@@ -87,6 +108,9 @@ func TestResearchKeepsWhatItFoundAndDraftsFromIt(t *testing.T) {
 		t.Fatalf("the story keeps %+v, want the one fact with its page", res)
 	}
 	mu.Lock()
+	if !readEarlier {
+		t.Error("research did not read what the earlier brief told of the rollup")
+	}
 	if !strings.Contains(researched, "fee floor falls to a tenth") {
 		t.Errorf("the drafts were asked from %q, not from the research file", researched)
 	}

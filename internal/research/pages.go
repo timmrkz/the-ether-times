@@ -13,6 +13,10 @@ import (
 // tracking parameters and no slash at the end. Empty for a link that is
 // no web page.
 func clean(link string) string {
+	if strings.HasPrefix(link, earlierScheme) {
+		// An earlier brief's story, as research keeps it, see Earlier.
+		return link
+	}
 	u, err := url.Parse(strings.TrimSpace(link))
 	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil {
 		return ""
@@ -57,6 +61,9 @@ const (
 // repository, a specification, a forum, a dashboard, a post, a blog, or
 // news, the retelling, for any other site.
 func KindOf(link string) string {
+	if strings.HasPrefix(link, earlierScheme) {
+		return KindBrief
+	}
 	h := host(clean(link))
 	has := func(sites ...string) bool {
 		for _, s := range sites {
@@ -87,6 +94,9 @@ func KindOf(link string) string {
 // the closer.
 func closeness(kind string) int {
 	switch kind {
+	case KindBrief:
+		// What readers were told already is read first.
+		return 6
 	case KindCode, KindSpec:
 		return 5
 	case KindForum, KindDashboard:

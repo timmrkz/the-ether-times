@@ -331,3 +331,63 @@ func TestANoteWrittenWhileResearchRunsSteersTheNextTurn(t *testing.T) {
 		t.Error("the note reached the pages of the first turn, or not those of the last")
 	}
 }
+
+// An earlier brief's story about the same thing is read first, from
+// what it told its readers, not from the web, and a fact from it says
+// it came from that brief.
+func TestAnEarlierBriefIsReadFirst(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	var first string
+	m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
+		if first == "" {
+			first = user
+		}
+		if strings.Contains(user, "Page: brief:2026-12-12/s1") {
+			return `{"facts":[{"says":"Devnet 2 ran last week","quote":"devnet 2 ran for a week","answers":[1]}],"links":[],"note":"the earlier brief"}`
+		}
+		return `{"facts":[],"links":[],"note":"nothing"}`
+	}}
+	run := Run{Model: m.ask, Read: pages{}.read, Questions: []string{"What is actually new about this?"}, Now: func() time.Time { return day },
+		Earlier: []Earlier{{Brief: "2026-12-12", Story: "s1", Headline: "Devnet 2 runs", Blurb: "Client teams say devnet 2 ran for a week without a split."}}}
+	res, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(first, "Page: brief:2026-12-12/s1") {
+		t.Errorf("the first page read was not the earlier brief's story:\n%s", first)
+	}
+	if len(res.Facts) != 1 || res.Facts[0].Kind != KindBrief || res.Facts[0].Page != "brief:2026-12-12/s1" {
+		t.Errorf("facts %+v, want the earlier brief's, named so", res.Facts)
+	}
+}
+
+// Related picks the earlier stories about the same thing, by meaning
+// when there are points and by shared words when there are none.
+func TestRelatedFindsTheEarlierStoriesOfTheSameThing(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	earlier := []Earlier{
+		{Brief: "2026-12-11", Story: "a", Headline: "Stablecoin supply grows", Blurb: "Supply passed a record."},
+		{Brief: "2026-12-12", Story: "b", Headline: "Devnet 2 starts", Blurb: "Client teams started devnet 2 with most changes of the fork."},
+		{Brief: "2026-12-14", Story: "c", Headline: "Devnet 3 planned", Blurb: "Client teams plan devnet 3 with every change of the fork."},
+	}
+	got := Related(context.Background(), nil, s, items, earlier)
+	if len(got) != 2 || got[0].Story == "a" || got[1].Story == "a" {
+		t.Errorf("by words got %+v, want the two devnet stories", got)
+	}
+	embed := func(_ context.Context, texts []string) ([][]float32, error) {
+		points := make([][]float32, len(texts))
+		for i, text := range texts {
+			if strings.Contains(text, "Stablecoin") {
+				points[i] = []float32{1, 0}
+			} else {
+				points[i] = []float32{0, 1}
+			}
+		}
+		return points, nil
+	}
+	if got := Related(context.Background(), embed, s, items, earlier); len(got) != 2 || got[0].Story == "a" || got[1].Story == "a" {
+		t.Errorf("by meaning got %+v, want the two devnet stories", got)
+	}
+}

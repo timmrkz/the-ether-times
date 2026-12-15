@@ -54,7 +54,7 @@ type noted struct {
 	Note string `json:"note"`
 }
 
-const noteSystem = `You read one web page for the research of a news story about Ethereum.
+const noteSystem = `You read one web page for the research of a news story about Ethereum. A page of The Ether Times is what an earlier brief told its readers.
 List the facts this page itself states that help answer the open questions: names, numbers, dates, what was done, how it works, why, what it changes and for whom, who disagrees.
 For each fact give its words, the exact words of the page that state it as quote, copied letter for letter, 5 to 25 words, and the numbers of the open questions it answers.
 Never state anything the page does not say, nor what you know from elsewhere. A page with nothing on the questions has no facts.

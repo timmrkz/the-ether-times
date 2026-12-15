@@ -65,7 +65,13 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 				Int("facts", t.Facts).Int("closed", t.Closed).Bool("explore", t.Explore).Msg("a turn of research ended")
 		},
 	}
-	theLog.line(zerolog.InfoLevel, "research").Int("items", len(items)).Bool("again", story.Research != nil).Msg("research starts")
+	earlier, err := s.earlierStories(brief)
+	if err != nil {
+		return review.Today{}, err
+	}
+	run.Earlier = research.Related(context.Background(), e.Embed, story, items, earlier)
+	theLog.line(zerolog.InfoLevel, "research").Int("items", len(items)).Bool("again", story.Research != nil).
+		Int("earlier_stories", len(earlier)).Int("earlier_related", len(run.Earlier)).Msg("research starts")
 	res, c, err := run.Research(context.Background(), story, items)
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("research failed")
@@ -96,6 +102,40 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 		return review.Today{}, err
 	}
 	return s.acted(s.review.Redrafted(brief, id, round, ""))
+}
+
+// earlierBriefs is how many briefs that went out before research reads
+// for what they told about a story, about six weeks of them.
+const earlierBriefs = 30
+
+// earlierStories is the stories the briefs that went out before brief
+// ran, in the words they went out in, the newest brief first.
+func (s *EtherTimes) earlierStories(brief string) ([]research.Earlier, error) {
+	ids, err := s.store.data.Briefs()
+	if err != nil {
+		return nil, err
+	}
+	var out []research.Earlier
+	read := 0
+	at := slices.Index(ids, brief)
+	if at < 0 {
+		at = len(ids)
+	}
+	for i := at - 1; i >= 0 && read < earlierBriefs; i-- {
+		b, err := s.store.data.Brief(ids[i])
+		if err != nil || !b.Out() {
+			continue
+		}
+		read++
+		for _, st := range b.Stories {
+			d, ok := st.Chosen()
+			if !ok || !slices.Contains(b.Order, st.ID) {
+				continue
+			}
+			out = append(out, research.Earlier{Brief: b.ID, Story: st.ID, Headline: d.Headline, Blurb: d.Blurb, File: stories.ResearchFile(st.Research)})
+		}
+	}
+	return out, nil
 }
 
 // storyOf is the story id of brief and its items.

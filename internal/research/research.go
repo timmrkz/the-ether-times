@@ -62,6 +62,10 @@ type Run struct {
 	// turn, so a note Tim writes while research runs steers its next
 	// turn. nil reads the note the story had when the run started.
 	Note func() string
+	// Earlier is the stories briefs that went out ran about the same
+	// thing, see Related, read first, so research knows what readers
+	// were told already.
+	Earlier []Earlier
 	// Now is the clock, Told hears each turn's counts as it ends.
 	Now  func() time.Time
 	Told func(Turn)
@@ -98,6 +102,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	}
 	res.Runs++
 	st := newState(&res, s, items, r.Questions)
+	st.earlier(r.Earlier)
 	var c Counts
 	budget := pagesPerQuestion * max(1, st.open())
 	explore, zero := false, 0

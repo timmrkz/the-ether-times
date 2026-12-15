@@ -42,7 +42,8 @@ func ResearchFile(res *store.Research) string {
 // what its items say and the pages behind them, or else its items.
 func sourcesText(s store.Story, items map[string]store.Item, names map[int64]Source) string {
 	if file := ResearchFile(s.Research); file != "" {
-		return "The story's research, each fact with the kind of page that states it and its link. Write only what it states:\n\n" + file
+		return "The story's research, each fact with the kind of page that states it and its link. Write only what it states. " +
+			"A fact from an earlier brief is what readers were told already: lead with what is new, and use it only as background:\n\n" + file
 	}
 	return "The story's items:\n\n" + storyText(s, items, names, drafted(len(s.Items)))
 }

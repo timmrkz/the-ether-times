@@ -60,6 +60,16 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 	return st
 }
 
+// earlier puts the earlier briefs' stories first on the frontier, read
+// from what they said, not from the web.
+func (st *state) earlier(earlier []Earlier) {
+	for _, e := range earlier {
+		p := e.page()
+		st.items[p.Link] = p
+		st.lead(store.Lead{Link: p.Link, Why: "what an earlier brief told its readers", Step: 0})
+	}
+}
+
 // note makes Tim's note the first question, unless it is one already,
 // and says whether it did: a note he wrote or changed opens a question
 // again by asking it.
