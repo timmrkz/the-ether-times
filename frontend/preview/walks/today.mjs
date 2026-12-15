@@ -757,13 +757,15 @@ try {
   const otherRow = page.locator(".today .rows .row", { hasNot: page.locator(".untitled") }).filter({ hasNotText: devnet }).first();
   const otherHead = await otherRow.locator(".headline").textContent();
   const rowsWas = await shownRows();
-  const from = await otherRow.boundingBox();
-  const onto = await page.locator(".pane .sources").boundingBox();
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  const mergeFrom = await otherRow.boundingBox();
+  const mergeOnto = await page.locator(".pane .sources").boundingBox();
+  const [fx, fy] = [mergeFrom.x + mergeFrom.width / 2, mergeFrom.y + mergeFrom.height / 2];
+  const [ox, oy] = [mergeOnto.x + mergeOnto.width / 2, mergeOnto.y + mergeOnto.height / 2];
+  await page.mouse.move(fx, fy);
   await page.mouse.down();
   const mergeSteps = [];
   for (let i = 1; i <= 8; i++) {
-    await page.mouse.move(from.x + from.width / 2 + ((onto.x + onto.width / 2 - (from.x + from.width / 2)) * i) / 8, from.y + from.height / 2 + ((onto.y + onto.height / 2 - (from.y + from.height / 2)) * i) / 8);
+    await page.mouse.move(fx + ((ox - fx) * i) / 8, fy + ((oy - fy) * i) / 8);
     mergeSteps.push(await page.evaluate(() => ({ says: document.querySelector(".ghost .lifted")?.textContent ?? "", room: !!document.querySelector(".pane .sources .room.taking") })));
   }
   const overSources = mergeSteps.at(-1);
