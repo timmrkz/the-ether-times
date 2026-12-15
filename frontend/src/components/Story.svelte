@@ -40,9 +40,7 @@
   // Everything here shows what a story, an item or a note says, so the
   // pane is data-private and the log names its controls by their labels
   // alone, see docs/LOGGING.md.
-  // taking says a story dragged from the list is over the sources, to be
-  // merged into this one once let go of, see Today.
-  let { id: given, taking = false }: { id: string; taking?: boolean } = $props();
+  let { id: given }: { id: string } = $props();
   // The pane is made again for each story, see Today, so the story is
   // the one it was made for. Read once: as the pane goes, the prop
   // already names the next story, and what is left of this note must
@@ -104,11 +102,10 @@
   // pill, a brief read only and a story of Tim's own, whose sources are
   // the links of its note, take no drag.
   const sorts = $derived(items.length > 1 && !readOnly && !row?.own);
-  // A story dragged from the list onto the sources merges into this one,
-  // the counterpart of a source dragged out, as Tim chose on 15 December
-  // 2026: the line opens a place at its end while the story is over it,
-  // and Z takes the merge back. Not on a brief read only, and not into a
-  // story of Tim's own, whose sources are the links of its note.
+  // A story dragged from the list onto the pane merges into this one,
+  // the counterpart of a source dragged out, see Today. Not on a brief
+  // read only, and not into a story of Tim's own, whose sources are the
+  // links of its note, so the info mark says so only where it can.
   const merges = $derived(!readOnly && !row?.own);
   type Held = { n: number; x: number; y: number; left: number; top: number; moved: boolean; front: boolean; out: boolean; width: number; height: number };
   let line = $state<HTMLElement>();
@@ -276,7 +273,7 @@
 </div>
 <div class="body">
   {#if items.length > 0}
-    <p class="sources asks" aria-label="Sources" data-merge={merges ? id : undefined} bind:this={line}>
+    <p class="sources asks" aria-label="Sources" bind:this={line}>
       {#if held?.moved && held.front}
         <span class="room" style:--held-w="{held.width}px"></span>
       {/if}
@@ -312,16 +309,12 @@
           {/each}
         </span>
       {/if}
-      {#if taking}
-        <span class="room taking"></span>
-      {/if}
       {#if merges}
         <span class="ask end"
           ><Info label="About the sources" side="left"
             >The filled source is the one the headline links to, in the email too.{#if sorts}
               Drag another to the front, or press Home on it, to make it the main one. Drag one out of the line, or press
-              Delete on it, to make it a story of its own.{/if} Drag a story from the list onto the sources to merge it into this
-            one.</Info
+              Delete on it, to make it a story of its own.{/if} Drag a story from the list onto this one to merge it in.</Info
           ></span
         >
       {/if}
@@ -603,13 +596,6 @@
 
   .pill.held {
     opacity: var(--dimmed);
-  }
-
-  /* The place a story dragged from the list opens at the end of the
-     line, as wide as two pills are high, a short source's pill. */
-  .room.taking {
-    flex: none;
-    --held-w: calc(2 * var(--control-h));
   }
 
   .room {

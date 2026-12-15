@@ -753,12 +753,15 @@ try {
   await until((n) => document.querySelectorAll(".pane .sources .pill").length === n, pillsAll);
   await countIs("left out", rejectedWas);
 
-  say("A story dragged from the list onto the sources merges into the story open: the copy that follows the hand says Merge, the line opens a place at its end, the story leaves the list, its sources join, and Z takes it back");
+  say("A story dragged from the list anywhere onto the pane merges into the story open: the copy that follows the hand says Merge, the pane fades under a dashed frame, the story leaves the list, its sources join, and Z takes it back");
   const otherRow = page.locator(".today .rows .row", { hasNot: page.locator(".untitled") }).filter({ hasNotText: devnet }).first();
   const otherHead = await otherRow.locator(".headline").textContent();
   const rowsWas = await shownRows();
   const mergeFrom = await otherRow.boundingBox();
-  const mergeOnto = await page.locator(".pane .sources").boundingBox();
+  // Low in the pane, under the drafts or the headline, far from the
+  // sources.
+  const paneBox = await page.locator(".today .pane").boundingBox();
+  const mergeOnto = { x: paneBox.x + paneBox.width / 4, y: paneBox.y + paneBox.height * 0.75, width: 0, height: 0 };
   const [fx, fy] = [mergeFrom.x + mergeFrom.width / 2, mergeFrom.y + mergeFrom.height / 2];
   const [ox, oy] = [mergeOnto.x + mergeOnto.width / 2, mergeOnto.y + mergeOnto.height / 2];
   await page.mouse.move(fx, fy);
@@ -766,18 +769,24 @@ try {
   const mergeSteps = [];
   for (let i = 1; i <= 8; i++) {
     await page.mouse.move(fx + ((ox - fx) * i) / 8, fy + ((oy - fy) * i) / 8);
-    mergeSteps.push(await page.evaluate(() => ({ says: document.querySelector(".ghost .lifted")?.textContent ?? "", room: !!document.querySelector(".pane .sources .room.taking") })));
+    mergeSteps.push(
+      await page.evaluate(() => ({
+        says: document.querySelector(".ghost .lifted")?.textContent ?? "",
+        room: !!document.querySelector(".today .pane .drop"),
+        faded: getComputedStyle(document.querySelector(".today .pane .body") ?? document.body).opacity !== "1",
+      })),
+    );
   }
-  const overSources = mergeSteps.at(-1);
-  expect(overSources.says === `Merge: ${otherHead}` && overSources.room, `over the sources the copy says "${overSources.says}", place opened ${overSources.room}`);
-  expect(!mergeSteps[0].room, "the sources opened a place before the story held was over them");
+  const overPane = mergeSteps.at(-1);
+  expect(overPane.says === `Merge: ${otherHead}` && overPane.room && overPane.faded, `over the pane the copy says "${overPane.says}", frame ${overPane.room}, faded ${overPane.faded}`);
+  expect(!mergeSteps[0].room && !mergeSteps[0].faded, "the pane took the story before it was over it");
   await page.mouse.up();
   await settled();
   await until(() => window.__calls.some((c) => c.name === "Merge"));
   await until((n) => document.querySelectorAll(".pane .sources .pill").length > n, pillsAll);
   await openIs(devnet);
   expect(!(await shownRows()).includes(otherHead), `"${otherHead}" is still in the list after it merged`);
-  expect(await page.evaluate(() => !document.querySelector(".ghost") && !document.querySelector(".pane .sources .room")), "the copy or the place stayed after the let go");
+  expect(await page.evaluate(() => !document.querySelector(".ghost") && !document.querySelector(".today .pane .drop")), "the copy or the frame stayed after the let go");
   await press("z");
   await until((n) => document.querySelectorAll(".pane .sources .pill").length === n, pillsAll);
   await listIs(rowsWas);

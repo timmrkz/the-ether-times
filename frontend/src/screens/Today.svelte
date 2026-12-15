@@ -58,8 +58,9 @@
   // it as the pointer passes them.
   // dy is where in the row it was held, and top where the lifted story
   // stands in the list, read as the pointer moves. into is the story open
-  // on the pane when the pointer is over its sources, which the story
-  // held merges into once let go of, as Tim chose on 15 December 2026.
+  // on the pane when the pointer is anywhere over the pane, which the
+  // story held merges into once let go of, as Tim asked on 15 December
+  // 2026: the whole pane is the place to throw it, not only its sources.
   type Drag = {
     id: string;
     from: Group;
@@ -323,10 +324,10 @@
     const at = document.elementFromPoint(e.clientX, e.clientY);
     const tab = (at?.closest<HTMLElement>("[data-tab]")?.dataset.tab as Group | undefined) ?? null;
     drag.over = tab && dropAct(drag.from, tab) ? tab : null;
-    // Over the sources of the story open on the pane, the story held
-    // merges into it. A story of Tim's own has no sources to give.
+    // Over the pane of the story open, the story held merges into it. A
+    // story of Tim's own has no sources to give or take.
     const onto = at?.closest<HTMLElement>("[data-merge]")?.dataset.merge ?? null;
-    drag.into = !drag.over && onto && onto !== drag.id && !rowOf(t, drag.id)?.own ? onto : null;
+    drag.into = !drag.over && onto && onto !== drag.id && !rowOf(t, drag.id)?.own && !rowOf(t, onto)?.own ? onto : null;
     if (drag.over || drag.into || today.query) return;
     const stack = page?.querySelector<HTMLElement>(".rows .stack");
     if (stack) drag.top = e.clientY - drag.dy - stack.getBoundingClientRect().top;
@@ -536,16 +537,25 @@
   </section>
   {#if dragging && (drag?.over || drag?.into || today.query)}
     <!-- The story dragged, raised off the list under the pointer, on its
-         way to a tab, or to the sources of the story open, where it says
-         Merge while letting go would merge it, as a source dragged out of
-         the sources says New story. -->
+         way to a tab, or to the story open, where it says Merge while
+         letting go would merge it, as a source dragged out of the sources
+         says New story. -->
     <div class="ghost" data-private style:translate="{Math.round(drag?.x ?? 0)}px {Math.round(drag?.y ?? 0)}px" aria-hidden="true"
       ><span class="lifted" {@attach cut}>{drag?.into ? `Merge: ${dragging.headline || "New story"}` : dragging.headline}</span></div
     >
   {/if}
 
   {#if today.open || today.previewing}
-    <section class="pane" aria-label={today.previewing ? "Preview" : "Story"} data-private>
+    <!-- The whole pane of a story is where a row is let go of to merge
+         it in: while one is over it, what it shows fades under a dashed
+         frame, as Tim asked on 15 December 2026. -->
+    <section
+      class="pane"
+      class:taking={!!drag?.into}
+      aria-label={today.previewing ? "Preview" : "Story"}
+      data-private
+      data-merge={!today.previewing && !today.readOnly && today.shown ? today.shown : undefined}
+    >
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
       <div
         class="edge"
@@ -572,8 +582,11 @@
              story on one brief, which its note is kept on, so another
              brief with the same story makes it again. -->
         {#key `${today.now?.brief ?? ""}/${today.shown}`}
-          <Story id={today.shown} taking={!!drag?.into && drag.into === today.shown} bind:this={pane} />
+          <Story id={today.shown} bind:this={pane} />
         {/key}
+      {/if}
+      {#if drag?.into}
+        <div class="drop" aria-hidden="true"></div>
       {/if}
     </section>
   {/if}
@@ -918,6 +931,21 @@
     min-height: 0;
     background: var(--ink-0);
     box-shadow: inset 1px 0 var(--line);
+  }
+
+  /* While a row is over the pane, what it shows fades and a dashed frame
+     inside its edges says it takes the row, as the place a pill opens
+     among the sources is drawn. */
+  .pane.taking > :global(:not(.drop, .edge)) {
+    opacity: var(--dimmed);
+  }
+
+  .drop {
+    position: absolute;
+    inset: var(--gap);
+    border: var(--line-w) dashed var(--faint);
+    border-radius: var(--radius-m);
+    pointer-events: none;
   }
 
   /* In a window too narrow for both, the story lies over the list,
