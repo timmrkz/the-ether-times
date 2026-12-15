@@ -1303,6 +1303,12 @@ try {
     return Math.max(...tabs) - document.querySelector('[aria-label="Sources"] .bar .field').getBoundingClientRect().left;
   });
   expect(intoSearch < 0, `the tabs run ${intoSearch} px into the search at 700 px`);
+  // A name that opens ends in an ellipsis inside its column, never cut
+  // mid-letter past it.
+  const pastLine = await page.$$eval('[aria-label="Sources"] tbody .line > .link', (links) =>
+    Math.max(0, ...links.map((l) => l.getBoundingClientRect().right - l.parentElement.getBoundingClientRect().right)),
+  );
+  expect(pastLine <= 0, `a name runs ${pastLine} px past its column at 700 px`);
   const cutHealth = await page.$$eval('[aria-label="Sources"] td.health .words', (words) => words.filter((w) => w.scrollWidth > w.clientWidth).map((w) => w.textContent));
   expect(cutHealth.length === 0, `Health is cut short at 700 px: ${cutHealth.join(", ")}`);
   await page.setViewportSize(wide);

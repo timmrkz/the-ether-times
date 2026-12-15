@@ -717,6 +717,17 @@
     text-overflow: ellipsis;
   }
 
+  /* A name or a post that opens is a button, which the line's ellipsis
+     does not reach: it was cut mid-letter at the column's edge, as Tim
+     found on 16 December 2026. The button ends in its own ellipsis. */
+  .line > .link {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: left;
+  }
+
   /* The line under a name or a post is said the way a card's line under
      its number is, smaller and in no weight of its own, so the name is
      read first. */
