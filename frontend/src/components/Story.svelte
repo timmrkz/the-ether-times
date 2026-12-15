@@ -360,8 +360,14 @@
      for the screen reader, as Tim asked on 15 December 2026: a clock
      for Queue, for later, as Mail's Remind Me has it, eject for Reject,
      the bin for Remove, a pencil for Draft and the check for Done. The
-     width is that of the words of every act with Research's beside
-     them, the cross and the room round them, see the walk of Today. */
+     line is where the longest words of every act no longer fit, Remove,
+     Researching and Drafting at once, with the cross and the room round
+     them, about 488 px, so the head never changes while work runs, see
+     the walk of Today. No button gives up its width to the others. */
+  .head > button {
+    flex: none;
+  }
+
   .head > button:not(.close) {
     display: inline-flex;
     align-items: center;
@@ -373,7 +379,7 @@
     display: none;
   }
 
-  @container pane (width < 440px) {
+  @container pane (width < 490px) {
     .head > button:not(.close) {
       width: var(--control-h);
       padding: 0;

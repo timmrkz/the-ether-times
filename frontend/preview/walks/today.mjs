@@ -854,6 +854,8 @@ try {
         words: acts.map((b) => (b.querySelector(".word")?.getBoundingClientRect().width ?? 0) > 1),
         widths: acts.map((b) => Math.round(b.getBoundingClientRect().width)),
         past: head.scrollWidth - head.clientWidth,
+        close: Math.round(head.querySelector(".close").getBoundingClientRect().width),
+        square: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--control-h")),
       };
     });
   const edge = page.getByRole("separator", { name: "Width of the story" });
@@ -867,8 +869,8 @@ try {
   laid = await paneLayout();
   expect(laid.columns === 1 && laid.full, `at its narrowest the pane's drafts stand in ${laid.columns} columns, the whole width: ${laid.full}`);
   expect(laid.words.every((w) => !w), `at its narrowest the pane's acts still show their words: ${laid.words}`);
-  expect(laid.widths.every((w) => w === laid.widths[0]), `at its narrowest the pane's acts are ${laid.widths} px wide, not one square each`);
   expect(laid.past <= 0, `at its narrowest the pane's head runs ${laid.past} px past its edge`);
+  expect(laid.widths.concat(laid.close).every((w) => w === laid.square), `at its narrowest the pane's buttons are ${laid.widths},${laid.close} px wide, want ${laid.square}`);
   for (const name of ["Queue", "Reject", "Draft", "Done"]) await page.getByRole("button", { name, exact: true }).waitFor();
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "true");
