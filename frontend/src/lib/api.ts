@@ -1014,6 +1014,10 @@ export interface StoryRow {
   own: boolean;
   // A story told from a dashboard's numbers, whose mark is blue.
   data: boolean;
+  // The story still takes Queue and Reject, and their take back, on the
+  // newest brief after it went out: one it did not send, as the Go side
+  // decides, see review.Unsent.
+  unsent: boolean;
 }
 
 // One story as its pane shows it.
