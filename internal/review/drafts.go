@@ -82,8 +82,7 @@ func (r *Review) Next(brief, id string) error {
 // it, picked if it was, with its switch to the Original.
 //
 // A story drafted from Queued or Rejected is taken into the brief when
-// Draft is pressed, by TakeIn, an act of its own, see EtherTimes.Redraft
-// in cmd/ethertimes-app.
+// Draft is pressed, an act of its own, see DraftTakesIn.
 func (r *Review) Redrafted(brief, id string, round int, asked string) error {
 	// The line says what Tim asked, so the log keeps the instruction with
 	// the redraft, see the spec's Redraft.

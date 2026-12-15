@@ -430,3 +430,46 @@ func TestThePaneSaysWhichLinksOfTheNoteWereNotRead(t *testing.T) {
 		t.Errorf("the first round says %q", st.Unread)
 	}
 }
+
+// Draft takes a story in Queued or Rejected into the brief, not done, as
+// A does, logged as a take in, or a pull in for one the votes left out or
+// Tim rejected. A story in the brief stays where it stands, and nothing
+// is logged for it.
+func TestDraftTakesInFromQueuedAndRejected(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name  string
+		story store.Story
+		moved bool
+		act   string
+	}{
+		{"queued by hand", store.Story{ID: "s", Default: store.DefaultPicked, Votes: 8, State: store.StateQueued}, true, store.ActTakeIn},
+		{"rejected by hand", store.Story{ID: "s", Default: store.DefaultPicked, Votes: 8, State: store.StateReject}, true, store.ActPullIn},
+		{"left out by the votes", store.Story{ID: "s", Default: store.DefaultLeftOut}, true, store.ActPullIn},
+		{"in the brief", picked("s", "protocol"), false, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			r, brief := briefOf(t, picked("a", "protocol"), c.story)
+			moved, err := r.DraftTakesIn(brief, "s")
+			if err != nil || moved != c.moved {
+				t.Fatalf("moved %v, %v, want %v", moved, err, c.moved)
+			}
+			td := today(t, r, brief)
+			in := slices.ContainsFunc(td.InBrief, func(row Row) bool { return row.ID == "s" && !row.Accepted })
+			if !in {
+				t.Errorf("the story is not in the brief, not done: %+v", td)
+			}
+			all := acts(t, r)
+			if !c.moved {
+				if len(all) != 0 {
+					t.Errorf("logged %+v for a story in the brief", all)
+				}
+				return
+			}
+			if len(all) != 1 || all[0].Act != c.act {
+				t.Errorf("logged %+v, want one %s", all, c.act)
+			}
+		})
+	}
+}

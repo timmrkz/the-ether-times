@@ -127,6 +127,10 @@ type Editor struct {
 	Pages Pages
 	// Seed gives each simulation its seed, a random one when nil.
 	Seed func() int64
+	// Drafting says whether Tim's Draft is writing the story of the
+	// brief now, nil when none is. The first drafts leave such a story
+	// to it, so it is not drafted twice, see draft.
+	Drafting func(brief, story string) bool
 }
 
 func (e *Editor) seed() int64 {

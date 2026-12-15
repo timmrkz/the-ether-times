@@ -316,6 +316,8 @@ type EtherTimes struct {
 	clipboard func(string) bool
 	// collecting runs the collections, see collecting.go.
 	collecting collecting
+	// redrafts are the stories Tim's Draft is writing now, see briefing.go.
+	redrafts redrafts
 	// finding runs Find sources, see finding.go, and searches lists what
 	// its runs ask Exa, discover.Finder.Searches, for the Searches page.
 	finding  finding

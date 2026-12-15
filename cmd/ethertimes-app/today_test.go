@@ -158,7 +158,11 @@ func TestAnActOnTodayIsShownAndUndone(t *testing.T) {
 // logs one, and a Draft that fails leaves the story in the brief. Z takes
 // the move back. A story Rejected holds has no drafts yet, and the
 // first round of a story changes no draft it showed, so its redraft is
-// no act to log or take back, as for a story of Tim's own.
+// no act to log or take back, as for a story of Tim's own, see #96. The
+// drafting after an act, run as the story comes in or while the Draft
+// writes, leaves the story to it rather than drafting it twice, and an
+// act meanwhile asks nothing for it, so after a Draft that fails the next
+// act still drafts it.
 func TestDraftTakesAStoryInAtThePress(t *testing.T) {
 	for _, c := range []struct {
 		name  string
@@ -168,45 +172,99 @@ func TestDraftTakesAStoryInAtThePress(t *testing.T) {
 			s, idle, told := todayWith(t)
 			s.Collect()
 			ended(t, s, idle)
-			brief, err := s.open()
-			if err != nil {
-				t.Fatal(err)
-			}
 			before, _ := s.Today()
 			if len(before.LeftOut) != 1 {
 				t.Fatalf("before the Draft, Rejected holds %+v", before.LeftOut)
 			}
 			out := before.LeftOut[0].ID
+			inBrief := func(t review.Today) bool {
+				return slices.ContainsFunc(t.InBrief, func(r review.Row) bool { return r.ID == out })
+			}
 			var mu sync.Mutex
-			var asked []string
-			var toldIn bool
+			var asks, twice int
+			var askedIn, toldIn, meanwhile, pressed, actAsked bool
+			brief := before.Brief
+			// A drafting that starts as the window is told the story
+			// came in, run to its end.
+			inner := s.tell
+			s.tell = emitterFunc(func(name string, data ...any) bool {
+				mu.Lock()
+				gap := pressed && name == string(todayEvent)
+				pressed = false
+				if gap {
+					meanwhile = true
+				}
+				mu.Unlock()
+				if gap {
+					s.collecting.redo()
+					ended(t, s, idle)
+					mu.Lock()
+					meanwhile = false
+					mu.Unlock()
+				}
+				return inner.Emit(name, data...)
+			})
 			s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
-				if strings.Contains(a.Schema, `"drafts"`) {
-					g, err := s.review.GroupOf(brief, out)
+				if !strings.Contains(a.Schema, `"drafts"`) {
+					return standInModel(ctx, a)
+				}
+				mu.Lock()
+				asks++
+				first, again := asks == 1, meanwhile
+				if again {
+					twice++
+				}
+				mu.Unlock()
+				if again {
+					return standInModel(ctx, a)
+				}
+				if first {
+					now, err := s.Today()
 					last := told()
 					mu.Lock()
-					asked = append(asked, g)
-					toldIn = len(last) > 0 && len(last[len(last)-1].InBrief) == 2
+					askedIn = err == nil && inBrief(now)
+					toldIn = len(last) > 0 && inBrief(last[len(last)-1])
+					meanwhile = true
 					mu.Unlock()
-					if err != nil {
-						return "", err
+					// The drafting an act starts, run to its end while
+					// this Draft writes.
+					s.collecting.redo()
+					ended(t, s, idle)
+					mu.Lock()
+					meanwhile = false
+					mu.Unlock()
+					// An act meanwhile asks nothing for the story.
+					if now, err := s.Today(); err == nil {
+						s.afterAct(now)
 					}
-					if c.fails {
-						return "", errors.New("the model is gone")
-					}
+					s.collecting.mu.Lock()
+					actAsked = s.collecting.asked[brief+"/"+out]
+					s.collecting.mu.Unlock()
+				}
+				if c.fails {
+					return "", errors.New("the model is gone")
 				}
 				return standInModel(ctx, a)
 			}
+			mu.Lock()
+			pressed = true
+			mu.Unlock()
 			if _, err := s.Redraft(out, "shorter"); (err != nil) != c.fails {
 				t.Fatalf("the Draft answered %v", err)
 			}
 			mu.Lock()
-			if len(asked) == 0 || asked[0] != review.GroupBrief || !toldIn {
-				t.Errorf("the model was asked with the story in %v, the window told it in the brief %v, want the brief and told", asked, toldIn)
+			if !askedIn || !toldIn {
+				t.Errorf("the model was asked with the story in the brief %v, the window told so %v, want both", askedIn, toldIn)
+			}
+			if twice != 0 {
+				t.Errorf("the drafting after an act asked for the story's drafts %d times while the Draft wrote them", twice)
+			}
+			if actAsked {
+				t.Error("an act while the Draft wrote asked for the story's drafts")
 			}
 			mu.Unlock()
-			if g, _ := s.review.GroupOf(brief, out); g != review.GroupBrief {
-				t.Fatalf("after the Draft the story is in %s, want the brief", g)
+			if now, _ := s.Today(); !inBrief(now) {
+				t.Fatalf("after the Draft the story is not in the brief: %+v", now)
 			}
 			logged, err := s.store.data.Decisions().All()
 			if err != nil {
@@ -224,11 +282,23 @@ func TestDraftTakesAStoryInAtThePress(t *testing.T) {
 			if st, err := s.Story(out); err != nil || (len(st.Cards) > 0) != !c.fails {
 				t.Errorf("after the Draft the story has %d cards, %v", len(st.Cards), err)
 			}
-			if _, err := s.UndoAct(); err != nil {
-				t.Fatal(err)
+			if c.fails {
+				// The next act drafts the story the Draft could not, with
+				// the model back.
+				s.askModel = standInModel
+				now, err := s.Today()
+				if err != nil {
+					t.Fatal(err)
+				}
+				s.afterAct(now)
+				ended(t, s, idle)
+				if st, err := s.Story(out); err != nil || len(st.Cards) == 0 {
+					t.Errorf("after the next act the story has %d cards, %v", len(st.Cards), err)
+				}
 			}
-			if g, _ := s.review.GroupOf(brief, out); g != review.GroupLeftOut {
-				t.Errorf("the move taken back, the story is in %s, want Rejected", g)
+			undone, err := s.UndoAct()
+			if err != nil || inBrief(undone) || !slices.ContainsFunc(undone.LeftOut, func(r review.Row) bool { return r.ID == out }) {
+				t.Errorf("the move taken back, the story is not in Rejected: %+v, %v", undone, err)
 			}
 		})
 	}
