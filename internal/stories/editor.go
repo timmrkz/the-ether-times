@@ -90,17 +90,10 @@ type Result struct {
 	Unbacked       int `json:"unbacked"`
 	Unfit          int `json:"unfit"`
 	// Elsewhere is how many stories this run's judge found are not about
-	// Ethereum, and Joins the stories it joined to another that tells
-	// the same news, for the log.
+	// Ethereum, and Joins the stories grouping joined to another, for
+	// the log.
 	Elsewhere int      `json:"elsewhere"`
 	Joins     []Joined `json:"joins,omitempty"`
-	// Paired is how many pairs the question which stories tell the same
-	// news named, Apart how many of them the second question found to
-	// be different news, and Held how many stayed apart because Tim
-	// acted on both, so a report shows why two stories were not joined.
-	Paired int `json:"paired"`
-	Apart  int `json:"apart"`
-	Held   int `json:"held"`
 	// NoModel says no language model is there to ask: the items were
 	// grouped by what they share, and nothing was judged.
 	NoModel bool `json:"no_model"`
@@ -114,7 +107,7 @@ type Result struct {
 const decisionBriefs = 14
 
 // Editor is the work after a collection on the open brief: group, judge,
-// join the stories that tell the same news, simulate and vote, and draft what the brief holds, each step written before the next starts, so a quit
+// simulate and vote, and draft what the brief holds, each step written before the next starts, so a quit
 // or a crash loses nothing and a step can run again.
 type Editor struct {
 	Store *store.Store
@@ -254,9 +247,6 @@ func (e *Editor) Run(ctx context.Context, told func(Progress)) (Result, error) {
 	if err := e.judge(ctx, id, set, &r, tell); err != nil {
 		return e.ended(ctx, r, err)
 	}
-	if err := e.join(ctx, id, set, &r, tell); err != nil {
-		return e.ended(ctx, r, err)
-	}
 	if err := e.simulate(ctx, id, set, &r, tell); err != nil {
 		return e.ended(ctx, r, err)
 	}
@@ -281,29 +271,24 @@ func (e *Editor) ended(ctx context.Context, r Result, err error) (Result, error)
 	return r, err
 }
 
-// group puts every item in no story into one, and marks what recent
-// briefs covered. A model that cannot be asked leaves the pairs in
-// between apart, and grouping goes on.
+// group puts every item in no story into one, by the ties between
+// items, and joins the stories a tie reaches, see Plan.
 func (e *Editor) group(ctx context.Context, id string, r *Result) error {
-	b, err := e.Store.Brief(id)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	named, err := e.Store.Decisions().Named(id)
 	if err != nil {
 		return err
 	}
-	var same func(ctx context.Context, a, b string) (bool, error)
-	if e.Model != nil {
-		same = Same(e.Model)
-	}
-	plan, err := Plan(ctx, &b, same)
-	if err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		if plan, err = Plan(ctx, &b, nil); err != nil {
-			return err
-		}
-	}
 	return e.Store.UpdateOpen(id, func(b *store.Brief) error {
-		Apply(b, plan)
+		g := Plan(b, named, nil)
+		Apply(b, g.Joinings)
+		for _, j := range g.Joins {
+			if Join(b, j.Into, j.Story, named) {
+				r.Joins = append(r.Joins, j)
+			}
+		}
 		return nil
 	})
 }

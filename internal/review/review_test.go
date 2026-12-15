@@ -1117,8 +1117,8 @@ func TestAStoryNotAboutEthereumWaitsInRejected(t *testing.T) {
 	}
 }
 
-// A story Tim picked a draft of is never joined away when the model
-// finds it tells the same news as another: the other joins it, and Undo
+// A story Tim picked a draft of is never joined away when a tie reaches
+// it from another: the other joins it, and Undo
 // takes the pick back, as the review of 13 December 2026 found it could
 // not when the picked story went.
 func TestAJoinKeepsTheStoryTimActedOn(t *testing.T) {
@@ -1135,7 +1135,8 @@ func TestAJoinKeepsTheStoryTimActedOn(t *testing.T) {
 	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
 		b.Items = []store.Item{
 			{ID: "a", URL: "https://a.example/a", Title: "Fluid DEX v2 is live on Arbitrum", At: now, Kind: "post"},
-			{ID: "b", URL: "https://b.example/b", Title: "Instadapp brings its new exchange to Arbitrum", At: now.Add(time.Minute), Kind: "post"},
+			{ID: "b", URL: "https://b.example/b", Title: "Instadapp brings its new exchange to Arbitrum", At: now.Add(time.Minute), Kind: "post",
+				Links: []string{"https://a.example/a"}},
 		}
 		b.Stories = []store.Story{
 			{ID: "fresh", Items: []string{"b"}, Headline: "Instadapp brings its new exchange to Arbitrum", Default: store.DefaultPicked, Drafts: drafts},
@@ -1152,10 +1153,6 @@ func TestAJoinKeepsTheStoryTimActedOn(t *testing.T) {
 	}
 	model := func(_ context.Context, a stories.Ask) (string, error) {
 		switch {
-		case strings.Contains(a.Schema, `"groups"`):
-			return `{"groups":[[1,2]]}`, nil
-		case strings.Contains(a.Schema, `"same"`):
-			return `{"same":true}`, nil
 		case strings.Contains(a.Schema, `"picks"`):
 			return `{"picks":[{"story":1,"section":"defi"}]}`, nil
 		case strings.Contains(a.Schema, `"drafts"`):

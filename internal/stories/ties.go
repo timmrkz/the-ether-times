@@ -1,0 +1,271 @@
+package stories
+
+import (
+	"cmp"
+	"fmt"
+	"math"
+	"slices"
+
+	"ethertimes/internal/store"
+)
+
+// Steps is how many ties a story reaches from its first item: with 2, A
+// and C are one story when both are tied to B, even when they share
+// nothing. It is the "how many steps in the logical line" Tim asked for
+// on 15 December 2026.
+const Steps = 2
+
+// wordTie is the cosine of two items' words, weighed by how rare each
+// word is among the day's items, from which they are tied. Two items
+// that tell one piece of news in their own words share its rare words:
+// the project, the number, the name of the thing.
+const wordTie = 0.35
+
+// A key that more than hubShare of the items share, and at least
+// hubLeast, ties nothing: etherscan.io or one big repository would tie
+// the whole day into one story.
+const (
+	hubShare = 0.05
+	hubLeast = 4
+)
+
+// Grouping is what Plan works out: where each item in no story goes, and
+// which stories join another.
+type Grouping struct {
+	Joinings []Joining
+	Joins    []Joined
+}
+
+// Plan works out how the items of b make stories, by the ties between
+// them, see the package's Stories. named is every story a line of the
+// log names, see store.Log.Named, which with the brief says which
+// stories Tim touched, see Join. near says whether two items, by their
+// index in b.Items, mean the same, nil when nothing measures meaning.
+// It changes nothing: Apply and Join do, under the brief's hold.
+func Plan(b *store.Brief, named map[string]bool, near func(i, j int) bool) Grouping {
+	n := len(b.Items)
+	tied := ties(b.Items, near)
+	// A unit is a story, or an item in no story, and moves whole. The
+	// first units are the brief's stories, in its order.
+	units := make([][]int, 0, len(b.Stories)+n)
+	unitOf := make([]int, n)
+	for i := range unitOf {
+		unitOf[i] = -1
+	}
+	at := map[string]int{}
+	for i, it := range b.Items {
+		at[it.ID] = i
+	}
+	for _, s := range b.Stories {
+		var members []int
+		for _, id := range s.Items {
+			if i, ok := at[id]; ok && unitOf[i] < 0 {
+				unitOf[i] = len(units)
+				members = append(members, i)
+			}
+		}
+		units = append(units, members)
+	}
+	stories := len(units)
+	fresh := make([]int, 0, n)
+	for i := range b.Items {
+		if unitOf[i] < 0 {
+			fresh = append(fresh, i)
+		}
+	}
+	slices.SortStableFunc(fresh, func(x, y int) int {
+		return cmp.Or(b.Items[x].At.Compare(b.Items[y].At), cmp.Compare(b.Items[x].ID, b.Items[y].ID))
+	})
+	for _, i := range fresh {
+		unitOf[i] = len(units)
+		units = append(units, []int{i})
+	}
+
+	// Each unit not yet in a cluster starts one, the stories first in the
+	// brief's order, then the new items by time, and takes in every unit
+	// a chain of at most Steps ties reaches.
+	cluster := make([]int, len(units))
+	for u := range cluster {
+		cluster[u] = -1
+	}
+	var clusters [][]int
+	for u := range units {
+		if cluster[u] >= 0 {
+			continue
+		}
+		c := len(clusters)
+		cluster[u] = c
+		members := []int{u}
+		type reach struct{ item, depth int }
+		queue := make([]reach, 0, len(units[u]))
+		for _, i := range units[u] {
+			queue = append(queue, reach{i, 0})
+		}
+		for len(queue) > 0 {
+			r := queue[0]
+			queue = queue[1:]
+			if r.depth == Steps {
+				continue
+			}
+			for _, j := range tied[r.item] {
+				v := unitOf[j]
+				if cluster[v] >= 0 {
+					continue
+				}
+				cluster[v] = c
+				members = append(members, v)
+				for _, k := range units[v] {
+					queue = append(queue, reach{k, r.depth + 1})
+				}
+			}
+		}
+		clusters = append(clusters, members)
+	}
+
+	var out Grouping
+	taken := map[string]bool{}
+	for _, s := range b.Stories {
+		taken[s.ID] = true
+	}
+	for _, members := range clusters {
+		var ids []string
+		var loose []int
+		for _, u := range members {
+			if u < stories {
+				ids = append(ids, b.Stories[u].ID)
+			} else {
+				loose = append(loose, units[u][0])
+			}
+		}
+		slices.SortStableFunc(loose, func(x, y int) int {
+			return cmp.Or(b.Items[x].At.Compare(b.Items[y].At), cmp.Compare(b.Items[x].ID, b.Items[y].ID))
+		})
+		into, isNew := "", false
+		if k := keeper(b, ids, named); k >= 0 {
+			into = b.Stories[k].ID
+			for _, id := range ids {
+				if id != into {
+					out.Joins = append(out.Joins, Joined{Story: id, Into: into})
+				}
+			}
+		} else {
+			first := b.Items[loose[0]]
+			into, isNew = StoryID(first), true
+			for k := 2; taken[into]; k++ {
+				into = fmt.Sprintf("%s-%d", StoryID(first), k)
+			}
+			taken[into] = true
+		}
+		for k, i := range loose {
+			out.Joinings = append(out.Joinings, Joining{Item: b.Items[i].ID, Story: into, New: isNew && k == 0})
+		}
+	}
+	return out
+}
+
+// ties is, for each item, the items it is tied to: by a key both have,
+// by their words, or by their meaning when near says so.
+func ties(items []store.Item, near func(i, j int) bool) [][]int {
+	n := len(items)
+	pairs := make([]map[int]bool, n)
+	tie := func(i, j int) {
+		if i == j {
+			return
+		}
+		if pairs[i] == nil {
+			pairs[i] = map[int]bool{}
+		}
+		if pairs[j] == nil {
+			pairs[j] = map[int]bool{}
+		}
+		pairs[i][j], pairs[j][i] = true, true
+	}
+	hub := max(hubLeast, int(math.Ceil(hubShare*float64(n))))
+	byKey := map[string][]int{}
+	for i, it := range items {
+		for _, k := range keys(it) {
+			byKey[k] = append(byKey[k], i)
+		}
+	}
+	for _, at := range byKey {
+		if len(at) > hub {
+			continue
+		}
+		for x := range at {
+			for y := x + 1; y < len(at); y++ {
+				tie(at[x], at[y])
+			}
+		}
+	}
+	vecs := weighed(items)
+	for i := range n {
+		for j := i + 1; j < n; j++ {
+			if cosine(vecs[i], vecs[j]) >= wordTie || (near != nil && near(i, j)) {
+				tie(i, j)
+			}
+		}
+	}
+	out := make([][]int, n)
+	for i, p := range pairs {
+		for j := range p {
+			out[i] = append(out[i], j)
+		}
+		slices.Sort(out[i])
+	}
+	return out
+}
+
+// weighed is each item's words, each weighed by how rare it is among the
+// items, and the whole of unit length, nil for an item too short to
+// tell or a finding, see itemWords.
+func weighed(items []store.Item) []map[string]float64 {
+	words := make([]map[string]bool, len(items))
+	df := map[string]int{}
+	for i, it := range items {
+		w := itemWords(it)
+		if len(w) < minWords {
+			continue
+		}
+		words[i] = w
+		for k := range w {
+			df[k]++
+		}
+	}
+	out := make([]map[string]float64, len(items))
+	for i, w := range words {
+		if w == nil {
+			continue
+		}
+		v := make(map[string]float64, len(w))
+		sum := 0.0
+		for k := range w {
+			// Smoothed, so a word every item has still counts a little,
+			// and two items alone can be compared.
+			idf := 1 + math.Log(float64(len(items)+1)/float64(df[k]+1))
+			v[k] = idf
+			sum += idf * idf
+		}
+		if sum == 0 {
+			continue
+		}
+		norm := math.Sqrt(sum)
+		for k := range v {
+			v[k] /= norm
+		}
+		out[i] = v
+	}
+	return out
+}
+
+// cosine is the cosine of two vectors of unit length, 0 when either is
+// nil.
+func cosine(a, b map[string]float64) float64 {
+	if len(a) > len(b) {
+		a, b = b, a
+	}
+	dot := 0.0
+	for k, x := range a {
+		dot += x * b[k]
+	}
+	return dot
+}

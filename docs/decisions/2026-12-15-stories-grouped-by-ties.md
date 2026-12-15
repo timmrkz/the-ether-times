@@ -1,0 +1,112 @@
+# Stories grouped by ties, and no simulations
+
+15 December 2026, for the user's list of what does not work and the
+research design that followed it. This record covers the first of two
+pull requests, Collect. The second, research, names it.
+
+## The problem
+
+The user, 15 December 2026: Rejected holds duplicates, "lots of them
+still belong together", and "in the past 24 hours, there weren't 50
+things or more happening in Ethereum". Grouping should be generous: "it's
+better to overgroup ... I could still break out separate items by a
+manual split instead of a manual merge." Grouping should be "a
+statistical way, fast, in Go", a hybrid of words and meaning, both
+merged. The simulations bring nothing he needs, because he reads the
+whole list anyway: "should I remove the simulations? Well, yes, this is
+why we're doing this."
+
+Measured on main at 38487db:
+
+- `Plan` in `internal/stories/group.go` joins an item to the first story
+  it shares a key with, a page, a post, a forum thread or an EIP its
+  title names, or whose words it shares 60 % of. Between 30 % and 60 % it
+  asks the model, at most 40 times a grouping. A paraphrase shares 10 to
+  20 % and never joins.
+- After judging, `Editor.join` asks the model once which stories of the
+  pool, at most 150, tell the same news, and asks again for each pair it
+  names. On the user's Mac on 14 December it paired 14 and joined none.
+- The simulations, 8 asks of the whole pool, decide the default of every
+  story: in the brief from 70 % of the votes, a close call from 30 %.
+  Today's Rejected is sorted by votes, then score.
+
+## Five designs
+
+Each was worked through on the code as it is.
+
+1. **Who may know about whom: ties in Go, the model knows nothing of
+   grouping.** Two items are tied when they share a key (a page, a post,
+   a forum thread, an EIP, a repository), when their words are close
+   (TF-IDF cosine), or when their meaning is close (an embedding model).
+   A story is every item a chain of ties reaches within a number of
+   steps. `internal/stories` keeps grouping, the join step and the
+   same-news asks go. The model only judges. 1 package changed, 0 new.
+2. **What changes together: the model clusters.** The main model reads
+   the day's headlines in batches of 40 and names groups. It is today's
+   join made the only grouping. It is what failed on 14 December, takes a
+   minute of model time a run, and cannot be generous on purpose.
+3. **Where state lives: a topic per item.** The model writes a topic
+   label for each item, and items with the same label are one story.
+   About 500 asks a day, several minutes, and two labels for one thing
+   split it again.
+4. **What runs together: embeddings and DBSCAN alone.** Every item is a
+   point, a radius makes the clusters. It misses what a shared link says
+   for free and certainly, and it needs the embedding model before
+   anything groups at all, so the app without that model groups nothing.
+5. **What a test has to build: average linkage over one distance.** One
+   distance, mixed from keys, words and meaning, and clusters joined
+   while their average distance is small. It is the least generous,
+   since one loose item lowers the average, and the mix of three
+   measures into one number is a weight nobody can explain.
+
+## They converge on 1
+
+Designs 1, 4 and 5 compute in Go and agree that grouping is a measure,
+not a question for the model. 2 and 3 are the model's way, which failed
+or costs minutes. 4 and 5 lose what a shared link says for certain. So:
+
+- **Ties**, each a reason two items are one story:
+  1. the same page, post, forum thread, EIP or repository, linked or
+     named
+  2. one item links the other
+  3. words: TF-IDF cosine of 0.35 or more over the day's items
+  4. meaning: cosine of the embedding model's vectors, added by its own
+     commit in this pull request, so the two results merge by themselves
+- **Steps.** A story is every item reachable from its first by at most
+  2 ties. With 2, A and C join when both are tied to B.
+- **The guard.** A key that more than 5 % of the day's items share, at
+  least 4 items, makes no tie, so etherscan.io or one big repository does
+  not tie the whole day together.
+- **Stories the user acted on stay.** A story keeps its ID and items.
+  Two stories a tie reaches are joined only when the user touched at most
+  one of them, by the rule `Join` and `keeper` in `join.go` already keep,
+  see [the record of 13 December](2026-12-13-stories-that-tell-the-same-news.md).
+- **Split by hand.** Since grouping now errs toward too much, Today can
+  split an item off a story into a story of its own. Both are then
+  touched, so grouping never joins them again.
+
+Layers, each using only those under it:
+
+```
+cmd/ethertimes-app     Collect, Today, the split act
+internal/review        Split, its undo, the decision log
+internal/stories       ties, steps, Join, judging
+internal/store         Brief, Story, Item
+```
+
+## And no simulations
+
+`Editor.simulate`, `Vote`, the lenses and the agreement in Settings go.
+No story has a default any more: a story is in the brief when the user
+took it in, queued when they queued it, and in Rejected otherwise, sorted
+by the judge's score. The judge already reads the user's own decisions
+as examples, which was what the lens named Tim was for. The autopilot,
+spec batch 5, needs a default pick again, and can bring votes back then,
+on stories grouped this way.
+
+## What it costs
+
+Reasoned, not measured: grouping in Go is milliseconds for a day of
+about 500 items. The run loses the join asks and 8 simulations, and has
+fewer stories to judge. The pull request measures `Plan` with a Go
+benchmark and says the rest as reasoning.

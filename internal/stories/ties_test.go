@@ -1,0 +1,99 @@
+package stories
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	"ethertimes/internal/store"
+)
+
+// planned groups the items of br and gives the stories, each by its
+// items' IDs.
+func planned(br *store.Brief, named map[string]bool) Grouping {
+	g := Plan(br, named, nil)
+	Apply(br, g.Joinings)
+	for _, j := range g.Joins {
+		Join(br, j.Into, j.Story, named)
+	}
+	return g
+}
+
+// A chain of ties makes one story within Steps ties of its first item,
+// and no further: A links a page B links, B names an EIP C names, and C
+// links a repository D links.
+func TestAStoryReachesStepsTiesFromItsFirstItem(t *testing.T) {
+	t.Parallel()
+	a := item("a", "https://a.example/1", "", "One", "https://blog.example/fork")
+	b := item("b", "https://b.example/2", "", "Two on EIP-7928", "https://blog.example/fork")
+	c := item("c", "https://c.example/3", "", "Three on EIP-7928", "https://github.com/ethereum/go-ethereum/pull/1")
+	d := item("d", "https://d.example/4", "", "Four", "https://github.com/ethereum/go-ethereum/releases/tag/v1")
+	for i, it := range []*store.Item{&a, &b, &c, &d} {
+		it.At = day.Add(time.Duration(i) * time.Minute)
+	}
+	br := &store.Brief{Items: []store.Item{a, b, c, d}}
+	planned(br, nil)
+	if len(br.Stories) != 2 || len(br.Stories[0].Items) != 3 || br.Stories[1].Items[0] != "d" {
+		t.Errorf("stories %+v, want a, b and c one story and d one of its own", br.Stories)
+	}
+}
+
+// A key that many of the day's items share ties none of them.
+func TestAKeyMostItemsShareTiesNothing(t *testing.T) {
+	t.Parallel()
+	var items []store.Item
+	for i := range 20 {
+		items = append(items, item(fmt.Sprint(i), fmt.Sprintf("https://site%d.example/post", i), "",
+			fmt.Sprintf("Story number %d of the day", i), "https://etherscan.io/tx/0xabc"))
+	}
+	br := &store.Brief{Items: items}
+	planned(br, nil)
+	if len(br.Stories) != 20 {
+		t.Errorf("%d stories, want each item its own: a link 20 items share is no tie", len(br.Stories))
+	}
+}
+
+// Two stories a tie reaches are joined when Tim touched at most one of
+// them, and the one he touched keeps its ID. Two he both touched stay
+// apart, and a new item tied to both joins the first.
+func TestStoriesATieReachesAreJoinedUnlessTimTouchedBoth(t *testing.T) {
+	t.Parallel()
+	page := "https://blog.example/fork"
+	a := item("a", "https://a.example/1", "", "One", page)
+	b := item("b", "https://b.example/2", "", "Two", page)
+	for _, both := range []bool{false, true} {
+		br := &store.Brief{Items: []store.Item{a, b}, Stories: []store.Story{
+			{ID: "s1", Items: []string{"a"}}, {ID: "s2", Items: []string{"b"}, State: store.StateQueued}}}
+		if both {
+			br.Stories[0].Note = "mine"
+		}
+		br.Items = append(br.Items, item("c", "https://c.example/3", "", "Three", page))
+		g := planned(br, nil)
+		if !both {
+			if len(br.Stories) != 1 || br.Stories[0].ID != "s2" || len(br.Stories[0].Items) != 3 || len(g.Joins) != 1 {
+				t.Errorf("one touched: stories %+v, want s1 joined into s2 with c", br.Stories)
+			}
+			continue
+		}
+		if len(br.Stories) != 2 || len(br.Stories[0].Items) != 2 || len(br.Stories[1].Items) != 1 {
+			t.Errorf("both touched: stories %+v, want both kept and c in s1", br.Stories)
+		}
+	}
+}
+
+// A day of 500 items, the most a collection brings, grouped from
+// nothing.
+func BenchmarkPlan(b *testing.B) {
+	var items []store.Item
+	for i := range 500 {
+		it := item(fmt.Sprint(i), fmt.Sprintf("https://site%d.example/post/%d", i%40, i), "",
+			fmt.Sprintf("Client team %d ships release %d of the node with faster sync, lower memory and a fix for peers %d", i%30, i, i%7),
+			fmt.Sprintf("https://github.com/team%d/client/releases/tag/v%d", i%30, i%5))
+		it.At = day.Add(time.Duration(i) * time.Second)
+		items = append(items, it)
+	}
+	br := &store.Brief{Items: items}
+	for b.Loop() {
+		Plan(br, nil, nil)
+	}
+}

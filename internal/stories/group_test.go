@@ -1,8 +1,6 @@
 package stories
 
 import (
-	"context"
-	"errors"
 	"testing"
 	"time"
 
@@ -16,16 +14,12 @@ func item(id, url, title, text string, links ...string) store.Item {
 }
 
 // grouped puts a and b into a brief and says whether they became one
-// story, with same answering the model's question.
-func grouped(t *testing.T, a, b store.Item, same func(ctx context.Context, a, b string) (bool, error)) bool {
+// story.
+func grouped(t *testing.T, a, b store.Item) bool {
 	t.Helper()
 	b.At = a.At.Add(time.Minute)
 	br := &store.Brief{Items: []store.Item{a, b}}
-	plan, err := Plan(context.Background(), br, same)
-	if err != nil {
-		t.Fatal(err)
-	}
-	Apply(br, plan)
+	Apply(br, Plan(br, nil, nil).Joinings)
 	return len(br.Stories) == 1
 }
 
@@ -54,42 +48,21 @@ func TestItemPairsGroupAsExpected(t *testing.T) {
 			item("b", "https://b.example/two", "", "Two", "https://ethereum.org"), false},
 		{"two posts of one account", item("a", "https://x.com/alice/status/1", "", "One", "https://x.com/alice"),
 			item("b", "https://x.com/alice/status/2", "", "Two", "https://x.com/alice"), false},
-		{"a text that names several EIPs", item("a", "https://a.example/1", "", "EIP-1 and EIP-2 compared"),
+		{"a text that names a few EIPs", item("a", "https://a.example/1", "", "EIP-1 and EIP-2 compared"),
+			item("b", "https://b.example/2", "", "EIP-1 again"), true},
+		{"a roundup of many EIPs", item("a", "https://a.example/1", "", "This week: EIP-1, EIP-2, EIP-3 and EIP-4"),
 			item("b", "https://b.example/2", "", "EIP-1 again"), false},
+		{"one repository", item("a", "https://github.com/ethereum/consensus-specs/pull/4630", "Add the fork choice for shorter slots", ""),
+			item("b", "https://x.com/carol/status/5", "", "Spec release is out", "https://github.com/ethereum/consensus-specs/releases/tag/v1.7.0"), true},
+		{"the same news in other words", item("a", "https://a.example/1", "", "Lido pauses staking on Arbitrum, Optimism, Base and Linea for maintenance"),
+			item("b", "https://b.example/2", "", "Staking through Lido on Base, Linea, Optimism and Arbitrum is paused while the team does maintenance"), true},
 		{"unrelated", item("a", "https://a.example/1", "", "Rollup turns on fault proofs on its testnet for everyone this week"),
 			item("b", "https://b.example/2", "", "DAO votes to hold part of its treasury in stablecoins from next month"), false},
 	}
 	for _, c := range cases {
-		if got := grouped(t, c.a, c.b, nil); got != c.one {
+		if got := grouped(t, c.a, c.b); got != c.one {
 			t.Errorf("%s: one story %v, want %v", c.name, got, c.one)
 		}
-	}
-}
-
-// A pair in between asks the model, and its answer decides.
-func TestAPairInBetweenAsksTheModel(t *testing.T) {
-	t.Parallel()
-	a := item("a", "https://a.example/1", "", "Client teams propose an earlier date for the next fork devnet launch")
-	b := item("b", "https://b.example/2", "", "Teams want the fork devnet earlier than planned, says a client lead")
-	if s := similarity(wordsOf(textOf(a)), wordsOf(textOf(b))); s < askedWords || s >= sameWords {
-		t.Fatalf("the pair shares %.2f of its words, want it in between", s)
-	}
-	asked := 0
-	yes := func(context.Context, string, string) (bool, error) { asked++; return true, nil }
-	no := func(context.Context, string, string) (bool, error) { asked++; return false, nil }
-	if !grouped(t, a, b, yes) {
-		t.Error("the model said same news, and the pair is two stories")
-	}
-	if grouped(t, a, b, no) {
-		t.Error("the model said not the same news, and the pair is one story")
-	}
-	if asked != 2 {
-		t.Errorf("asked %d times, want once each", asked)
-	}
-	failed := errors.New("no model")
-	br := &store.Brief{Items: []store.Item{a, b}}
-	if _, err := Plan(context.Background(), br, func(context.Context, string, string) (bool, error) { return false, failed }); !errors.Is(err, failed) {
-		t.Errorf("err %v, want the model's", err)
 	}
 }
 
@@ -98,8 +71,7 @@ func TestAPairInBetweenAsksTheModel(t *testing.T) {
 func TestGroupingOnlyAdds(t *testing.T) {
 	t.Parallel()
 	br := &store.Brief{Items: []store.Item{item("a", "https://a.example/1", "One", "")}}
-	plan, _ := Plan(context.Background(), br, nil)
-	Apply(br, plan)
+	Apply(br, Plan(br, nil, nil).Joinings)
 	first := br.Stories[0]
 	if first.ID != StoryID(br.Items[0]) || first.Headline != "One" {
 		t.Fatalf("story %+v", first)
@@ -107,15 +79,13 @@ func TestGroupingOnlyAdds(t *testing.T) {
 	br.Stories[0].State = store.StateAccept
 	br.Items = append(br.Items, item("b", "https://x.com/c/status/9", "", "Look", "https://a.example/1"),
 		item("c", "https://c.example/3", "Three", ""))
-	plan, _ = Plan(context.Background(), br, nil)
-	changed := Apply(br, plan)
+	changed := Apply(br, Plan(br, nil, nil).Joinings)
 	if len(br.Stories) != 2 || br.Stories[0].ID != first.ID || br.Stories[0].State != store.StateAccept ||
 		len(br.Stories[0].Items) != 2 || len(changed) != 2 {
 		t.Errorf("stories %+v, changed %v", br.Stories, changed)
 	}
-	plan, _ = Plan(context.Background(), br, nil)
-	if len(plan) != 0 {
-		t.Errorf("grouping again gave %v, want nothing", plan)
+	if g := Plan(br, nil, nil); len(g.Joinings) != 0 || len(g.Joins) != 0 {
+		t.Errorf("grouping again gave %+v, want nothing", g)
 	}
 }
 
@@ -163,11 +133,11 @@ func TestFindingsJoinOnlyByTheirPlace(t *testing.T) {
 	}
 	base := finding("a", "txcount/base", "Weekly transactions on Base at a record 12 million")
 	arb := finding("b", "txcount/arbitrum", "Weekly transactions on Arbitrum One at a record 13 million")
-	if grouped(t, base, arb, func(context.Context, string, string) (bool, error) { return true, nil }) {
+	if grouped(t, base, arb) {
 		t.Error("findings of two chains became one story")
 	}
 	again := finding("c", "txcount/base", "Weekly transactions on Base passes 10 million")
-	if !grouped(t, base, again, nil) {
+	if !grouped(t, base, again) {
 		t.Error("two findings of one place are two stories")
 	}
 }

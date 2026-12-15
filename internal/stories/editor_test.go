@@ -586,17 +586,6 @@ func FuzzParsePicks(f *testing.F) {
 	})
 }
 
-func FuzzParseAlike(f *testing.F) {
-	f.Add(`{"first": "a", "second": "b", "same": true}`)
-	f.Add(`{"same": true}`)
-	f.Fuzz(func(t *testing.T, s string) { _, _ = parseAlike(s) })
-}
-
-func FuzzParseSame(f *testing.F) {
-	f.Add(`{"same": true}`)
-	f.Fuzz(func(t *testing.T, s string) { _, _ = parseSame(s) })
-}
-
 // The chain's own work around the model, for a day of 400 items, each
 // about another thing, with a model that answers at once: what the app
 // adds to the time llama-server takes, see Performance in the pull
