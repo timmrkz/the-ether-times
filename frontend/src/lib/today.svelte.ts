@@ -272,6 +272,18 @@ class TodayState {
     }
   }
 
+  // merge puts the story gone into the story keep, which takes its
+  // sources and note and stands in the better list of the two.
+  async merge(keep: string, gone: string) {
+    if (this.readOnly) return;
+    try {
+      await this.notes;
+      this.take(await api.merge(keep, gone));
+    } catch (e) {
+      toasts.say("today", errorText(e), { report: true });
+    }
+  }
+
   // place puts a story before another of its list, or last for "",
   // where a drag let go of it, in the brief or Queued. Rejected is in
   // score order and takes no drag within it.

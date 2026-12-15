@@ -753,6 +753,33 @@ try {
   await until((n) => document.querySelectorAll(".pane .sources .pill").length === n, pillsAll);
   await countIs("left out", rejectedWas);
 
+  say("A story dragged from the list onto the sources merges into the story open: the copy that follows the hand says Merge, the line opens a place at its end, the story leaves the list, its sources join, and Z takes it back");
+  const otherRow = page.locator(".today .rows .row", { hasNot: page.locator(".untitled") }).filter({ hasNotText: devnet }).first();
+  const otherHead = await otherRow.locator(".headline").textContent();
+  const rowsWas = await shownRows();
+  const from = await otherRow.boundingBox();
+  const onto = await page.locator(".pane .sources").boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  const mergeSteps = [];
+  for (let i = 1; i <= 8; i++) {
+    await page.mouse.move(from.x + from.width / 2 + ((onto.x + onto.width / 2 - (from.x + from.width / 2)) * i) / 8, from.y + from.height / 2 + ((onto.y + onto.height / 2 - (from.y + from.height / 2)) * i) / 8);
+    mergeSteps.push(await page.evaluate(() => ({ says: document.querySelector(".ghost .lifted")?.textContent ?? "", room: !!document.querySelector(".pane .sources .room.taking") })));
+  }
+  const overSources = mergeSteps.at(-1);
+  expect(overSources.says === `Merge: ${otherHead}` && overSources.room, `over the sources the copy says "${overSources.says}", place opened ${overSources.room}`);
+  expect(!mergeSteps[0].room, "the sources opened a place before the story held was over them");
+  await page.mouse.up();
+  await settled();
+  await until(() => window.__calls.some((c) => c.name === "Merge"));
+  await until((n) => document.querySelectorAll(".pane .sources .pill").length > n, pillsAll);
+  await openIs(devnet);
+  expect(!(await shownRows()).includes(otherHead), `"${otherHead}" is still in the list after it merged`);
+  expect(await page.evaluate(() => !document.querySelector(".ghost") && !document.querySelector(".pane .sources .room")), "the copy or the place stayed after the let go");
+  await press("z");
+  await until((n) => document.querySelectorAll(".pane .sources .pill").length === n, pillsAll);
+  await listIs(rowsWas);
+
   say("More sources than fit stay in one row as high as a pill: the main one stays, the rest scroll, and the last can be scrolled to, opened and dragged onto the main one");
   const pillRow = () =>
     page.evaluate(() => {

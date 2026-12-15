@@ -955,6 +955,24 @@ const Answers = {
           if (st.main === at) st.main = 0;
           stubStories.push({ id: `${st.id}-split${stubStories.length}`, headline: `${st.headline}, as another source tells it`, section: st.section, sources: 1, score: 0, state: "", note: "", drafts: [], picked: 0, own: null, mine: false });
         });
+      case "Merge":
+        // The story that goes is kept out of every list rather than taken
+        // out of the stand-in's stories, so its steps, whole snapshots,
+        // give it back.
+        return stubAct(() => {
+          const keep = stubById(String(args[0]));
+          const gone = stubById(String(args[1]));
+          if (keep === gone) throw new Error("a story cannot be merged into itself");
+          if (stubOwn(keep) || stubOwn(gone)) throw new Error("a story of your own has no sources to merge");
+          const rank = (s: StubStory) => ({ brief: 0, queued: 1 } as Record<string, number>)[stubGroup(s)] ?? 2;
+          keep.sources += gone.sources;
+          if (rank(gone) < rank(keep)) {
+            keep.state = gone.state;
+            stubOrder = stubOrder.map((o) => (o === gone.id ? keep.id : o));
+          }
+          gone.state = "removed";
+          stubOrder = stubOrder.filter((o) => o !== gone.id);
+        });
       case "Move":
         return stubAct(() => stubMove(String(args[0]), Number(args[1])));
       case "Place":

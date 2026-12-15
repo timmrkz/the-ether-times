@@ -57,13 +57,27 @@
   // is over, if any. In the brief, with no search, the rows make room for
   // it as the pointer passes them.
   // dy is where in the row it was held, and top where the lifted story
-  // stands in the list, read as the pointer moves.
-  type Drag = { id: string; from: Group; x: number; y: number; dy: number; top: number; to: number; moved: boolean; row: HTMLElement; over: Group | null };
+  // stands in the list, read as the pointer moves. into is the story open
+  // on the pane when the pointer is over its sources, which the story
+  // held merges into once let go of, as Tim chose on 15 December 2026.
+  type Drag = {
+    id: string;
+    from: Group;
+    x: number;
+    y: number;
+    dy: number;
+    top: number;
+    to: number;
+    moved: boolean;
+    row: HTMLElement;
+    over: Group | null;
+    into: string | null;
+  };
   let drag = $state<Drag | null>(null);
   // Brief and Queued are sorted by a drag, Tim's ask, 13 December 2026.
   // Rejected is in score order, as he asked on 14 December 2026, so a
   // story there is dragged only onto a tab.
-  const sorting = $derived(!!drag?.moved && !drag.over && !today.query && drag.from !== "left out");
+  const sorting = $derived(!!drag?.moved && !drag.over && !drag.into && !today.query && drag.from !== "left out");
   // The rows of the tab chosen that answer the search, in the order a
   // drag shows them while it lasts.
   const shown = $derived.by(() => {
@@ -288,6 +302,7 @@
       moved: false,
       row: e.currentTarget as HTMLElement,
       over: null,
+      into: null,
     };
   }
   function dragMove(e: PointerEvent) {
@@ -301,10 +316,14 @@
     drag.y = e.clientY;
     // Which tab and which row the pointer is over, read from where they
     // are now. Only read, never turned into a size, see CLAUDE.md.
-    const under = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-tab]");
-    const tab = (under?.dataset.tab as Group | undefined) ?? null;
+    const at = document.elementFromPoint(e.clientX, e.clientY);
+    const tab = (at?.closest<HTMLElement>("[data-tab]")?.dataset.tab as Group | undefined) ?? null;
     drag.over = tab && dropAct(drag.from, tab) ? tab : null;
-    if (drag.over || today.query) return;
+    // Over the sources of the story open on the pane, the story held
+    // merges into it. A story of Tim's own has no sources to give.
+    const onto = at?.closest<HTMLElement>("[data-merge]")?.dataset.merge ?? null;
+    drag.into = !drag.over && onto && onto !== drag.id && !rowOf(t, drag.id)?.own ? onto : null;
+    if (drag.over || drag.into || today.query) return;
     const stack = page?.querySelector<HTMLElement>(".rows .stack");
     if (stack) drag.top = e.clientY - drag.dy - stack.getBoundingClientRect().top;
     const rows = [...(page?.querySelectorAll<HTMLElement>(".rows .row[data-id]") ?? [])];
@@ -322,6 +341,10 @@
     if (!d?.moved || !t) return;
     justDragged = true;
     requestAnimationFrame(() => (justDragged = false));
+    if (d.into) {
+      void today.merge(d.into, d.id);
+      return;
+    }
     if (d.over) {
       const act = dropAct(d.from, d.over);
       if (act) void today.act(act, d.id);
@@ -478,7 +501,7 @@
               </button>
             {/each}
           </div>
-          {#if dragging && !drag?.over && !today.query}
+          {#if dragging && !drag?.over && !drag?.into && !today.query}
             <!-- The story held, lifted under the pointer while the rows
                  make room for it. -->
             <div class="card float" style:translate="0 {Math.round(drag?.top ?? 0)}px" aria-hidden="true">
@@ -507,11 +530,13 @@
       </div>
     {/if}
   </section>
-  {#if dragging && (drag?.over || today.query)}
+  {#if dragging && (drag?.over || drag?.into || today.query)}
     <!-- The story dragged, raised off the list under the pointer, on its
-         way to a tab. -->
+         way to a tab, or to the sources of the story open, where it says
+         Merge while letting go would merge it, as a source dragged out of
+         the sources says New story. -->
     <div class="ghost" data-private style:translate="{Math.round(drag?.x ?? 0)}px {Math.round(drag?.y ?? 0)}px" aria-hidden="true"
-      ><span class="lifted" {@attach cut}>{dragging.headline}</span></div
+      ><span class="lifted" {@attach cut}>{drag?.into ? `Merge: ${dragging.headline || "New story"}` : dragging.headline}</span></div
     >
   {/if}
 
@@ -543,7 +568,7 @@
              story on one brief, which its note is kept on, so another
              brief with the same story makes it again. -->
         {#key `${today.now?.brief ?? ""}/${today.shown}`}
-          <Story id={today.shown} bind:this={pane} />
+          <Story id={today.shown} taking={!!drag?.into && drag.into === today.shown} bind:this={pane} />
         {/key}
       {/if}
     </section>
