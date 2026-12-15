@@ -1,0 +1,299 @@
+package research
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
+)
+
+// model stands in for the language model: each of the three asks has
+// its own answer, made from what it was asked.
+type model struct {
+	mu                 sync.Mutex
+	note, narrow, plan func(user string) string
+	asks               map[string]int
+}
+
+func (m *model) ask(_ context.Context, a stories.Ask) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.asks == nil {
+		m.asks = map[string]int{}
+	}
+	switch a.System {
+	case noteSystem:
+		m.asks["note"]++
+		return m.note(a.User), nil
+	case narrowSystem:
+		m.asks["narrow"]++
+		return m.narrow(a.User), nil
+	case askSystem:
+		m.asks["ask"]++
+		return m.plan(a.User), nil
+	}
+	return "", errors.New("an ask no step makes")
+}
+
+// keepAll is a narrowing that keeps every fact it is shown, old and new,
+// as it was.
+func keepAll(user string) string {
+	var facts []string
+	for _, line := range strings.Split(user, "\n") {
+		var id int
+		var says string
+		if n, _ := fmt.Sscanf(line, "%d. ", &id); n == 1 {
+			says = strings.SplitN(line, ". ", 2)[1]
+			facts = append(facts, fmt.Sprintf(`{"id":%d,"says":%q}`, id, says))
+		}
+	}
+	return `{"core":"A devnet started","background":"","facts":[` + strings.Join(facts, ",") + `],"same":[],"sides":[]}`
+}
+
+func noPlan(string) string { return `{"answered":[],"leads":[],"own":[]}` }
+
+// pages stands in for the page reader.
+type pages map[string]Page
+
+func (p pages) read(_ context.Context, link string) (Page, error) {
+	if page, ok := p[link]; ok {
+		return page, nil
+	}
+	return Page{}, errors.New("not found")
+}
+
+var day = time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+
+func story() (store.Story, []store.Item) {
+	it := store.Item{ID: "a", URL: "https://news.example/devnet", Title: "Devnet 3 starts",
+		Text:  "Client teams started devnet 3 on Monday with every change of the fork.",
+		Links: []string{"https://github.com/ethereum/pm/issues/1"}}
+	return store.Story{ID: "s", Items: []string{"a"}, Headline: "Devnet 3 starts"}, []store.Item{it}
+}
+
+// A fact enters the file only with the words of the page that state it:
+// one whose quote the page lacks was made up, and stays out. The page's
+// links go on the frontier.
+func TestAFactNeedsThePagesOwnWords(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
+		if strings.Contains(user, "Page: https://news.example/devnet") {
+			return `{"facts":[{"says":"Devnet 3 started on Monday","quote":"started devnet 3 on Monday","answers":[1]},` +
+				`{"says":"It holds 9 EIPs","quote":"the devnet holds nine EIPs","answers":[1]}],"links":[{"n":1,"why":"the call","for":[1]}],"note":"a news post"}`
+		}
+		return `{"facts":[],"links":[],"note":"nothing"}`
+	}}
+	run := Run{Model: m.ask, Read: pages{}.read, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return day }}
+	res, c, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Facts) != 1 || res.Facts[0].Says != "Devnet 3 started on Monday" || res.Facts[0].Page != "https://news.example/devnet" || res.Facts[0].Kind != KindNews {
+		t.Fatalf("facts %+v, want only the one the page states, with its page", res.Facts)
+	}
+	if res.Questions[0].State != store.QuestionAnswered || c.Facts != 1 || c.Closed != 1 {
+		t.Errorf("question %+v, counts %+v, want it answered by the fact", res.Questions[0], c)
+	}
+	if res.Runs != 1 || !res.At.Equal(day) {
+		t.Errorf("runs %d at %v", res.Runs, res.At)
+	}
+}
+
+// Two turns in a row that add nothing stop the run, and the second of
+// them only explores.
+func TestTwoTurnsWithNothingNewStopTheRun(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	read := pages{}
+	for i := range 12 {
+		link := fmt.Sprintf("https://site%d.example/p", i)
+		read[link] = Page{Text: fmt.Sprintf("page %d says nothing of use", i)}
+		items[0].Links = append(items[0].Links, link)
+	}
+	m := &model{narrow: keepAll, plan: func(string) string {
+		return `{"answered":[],"leads":[{"question":1,"links":[1,2,3,4,5,6]},{"question":2,"links":[1,2,3,4,5,6]}],"own":[]}`
+	}, note: func(string) string { return `{"facts":[],"links":[],"note":"nothing"}` }}
+	var turns []Turn
+	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?"}, Told: func(t Turn) { turns = append(turns, t) }}
+	_, c, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Stopped != StopProgress || c.Turns != 2 || len(turns) != 2 || turns[0].Explore || !turns[1].Explore {
+		t.Errorf("stopped %q after %d turns %+v, want no progress after a turn that explored", c.Stopped, c.Turns, turns)
+	}
+	if m.asks["narrow"] != 0 {
+		t.Errorf("narrowed %d times with no new fact", m.asks["narrow"])
+	}
+}
+
+// One page under two links, or its text copied onto another site, is
+// read once: the copy is on the trail as dead, and the model never reads
+// it.
+func TestNothingIsReadTwice(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	text := strings.Repeat("The fork moves the gas limit and the blob count for every client team. ", 5)
+	items[0].Links = []string{"https://blog.example/fork?utm_source=x", "https://copy.example/fork#top", "https://www.blog.example/fork/"}
+	read := pages{"https://blog.example/fork": {Text: text}, "https://copy.example/fork": {Text: text}}
+	var noted []string
+	m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
+		noted = append(noted, strings.SplitN(strings.SplitN(user, "Page: ", 2)[1], "\n", 2)[0])
+		return `{"facts":[],"links":[],"note":"x"}`
+	}}
+	// Three questions give the run pages enough for all three links.
+	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?", "Why this way?"}}
+	res, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := map[string]int{}
+	for _, r := range res.Trail {
+		count[r.Link]++
+	}
+	if count["https://blog.example/fork"] != 1 || count["https://copy.example/fork"] != 1 || strings.Contains(strings.Join(noted, " "), "copy.example") {
+		t.Errorf("trail %+v, noted %v, want each page once and the copy never noted", res.Trail, noted)
+	}
+}
+
+// Research again starts from what the last run kept: it reads no page
+// of the trail again and keeps the facts found.
+func TestResearchAgainStartsWhereTheLastRunStopped(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	read := pages{"https://github.com/ethereum/pm/issues/1": {Title: "Devnet 3", Text: "The call agreed devnet 3 ships nine EIPs and starts Monday."}}
+	m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
+		if strings.Contains(user, "github.com") {
+			return `{"facts":[{"says":"Devnet 3 ships nine EIPs","quote":"devnet 3 ships nine EIPs","answers":[]}],"links":[],"note":"the call"}`
+		}
+		return `{"facts":[],"links":[],"note":"x"}`
+	}}
+	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}}
+	first, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	notes := m.asks["note"]
+	s.Research = &first
+	s.Note = "When does it reach mainnet?"
+	second, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.asks["note"] != notes || len(second.Facts) != 1 || second.Runs != 2 || len(first.Questions) != 1 {
+		t.Errorf("noted %d pages again, facts %+v, runs %d, the first run's questions %d", m.asks["note"]-notes, second.Facts, second.Runs, len(first.Questions))
+	}
+	if q := second.Questions[0]; !q.Note || q.Text != "When does it reach mainnet?" {
+		t.Errorf("first question %+v, want Tim's note first", q)
+	}
+}
+
+// A question the story raises must grow from a fact of the file, serve
+// a research question, and differ from every question asked before.
+func TestAQuestionTheStoryRaisesIsChecked(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	m := &model{narrow: keepAll, note: func(user string) string {
+		if strings.Contains(user, "news.example") {
+			return `{"facts":[{"says":"Devnet 3 started on Monday","quote":"started devnet 3 on Monday","answers":[]}],"links":[],"note":"post"}`
+		}
+		return `{"facts":[],"links":[],"note":"x"}`
+	}, plan: func(string) string {
+		return `{"answered":[],"leads":[],"own":[` +
+			`{"text":"Which clients joined devnet 3 first?","serves":1,"from":1,"guess":"Geth","links":[]},` +
+			`{"text":"What exactly happened here?","serves":1,"from":1,"guess":"","links":[]},` +
+			`{"text":"Who pays for the devnet?","serves":9,"from":1,"guess":"","links":[]},` +
+			`{"text":"Why Monday?","serves":1,"from":77,"guess":"","links":[]}]}`
+	}}
+	run := Run{Model: m.ask, Read: pages{}.read, Questions: []string{"What exactly happened?"}}
+	res, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var own []string
+	for _, q := range res.Questions {
+		if q.Own {
+			own = append(own, q.Text)
+		}
+	}
+	if len(own) != 1 || own[0] != "Which clients joined devnet 3 first?" {
+		t.Errorf("the story's own questions %q, want only the one that is new, serves and grows from a fact", own)
+	}
+}
+
+// The file drafting reads names each fact's kind of page, and what was
+// not found.
+func TestTheFileNamesWhereEachFactComesFrom(t *testing.T) {
+	t.Parallel()
+	res := &store.Research{Core: "Devnet 3 started", Facts: []store.Fact{{ID: 1, Says: "It holds nine EIPs", Page: "https://github.com/x/y", Kind: KindCode}},
+		Questions: []store.Question{{ID: 1, Text: "Compared to what?", State: store.QuestionUnfound}}}
+	got := File(res)
+	if !strings.Contains(got, "- It holds nine EIPs (repository, https://github.com/x/y)") || !strings.Contains(got, "Not found: Compared to what?") {
+		t.Errorf("file %q", got)
+	}
+	if File(&store.Research{}) != "" || File(nil) != "" {
+		t.Error("a file with no fact is no file")
+	}
+}
+
+func TestLinksAreKeptOnePerPage(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"https://www.Blog.example/a/?utm_source=x&id=2#top": "https://blog.example/a?id=2",
+		"http://x.com/v/status/1?s=20":                     "https://x.com/v/status/1",
+		"https://example.org/":                             "https://example.org/",
+		"mailto:a@example.org":                             "",
+		"https://user:pw@example.org/":                     "",
+	} {
+		if got := clean(in); got != want {
+			t.Errorf("clean(%q) = %q, want %q", in, got, want)
+		}
+	}
+	for link, want := range map[string]string{
+		"https://github.com/ethereum/EIPs/pull/1": KindCode,
+		"https://eips.ethereum.org/EIPS/eip-7928": KindSpec,
+		"https://ethresear.ch/t/x/1":              KindForum,
+		"https://governance.aave.com/t/x":         KindForum,
+		"https://x.com/a/status/1":                KindPost,
+		"https://blog.lido.fi/x":                  KindBlog,
+		"https://coindesk.com/x":                  KindNews,
+	} {
+		if got := KindOf(link); got != want {
+			t.Errorf("KindOf(%q) = %q, want %q", link, got, want)
+		}
+	}
+	if !quoted("It ships, on Monday: nine EIPs.", "ships on monday nine") || quoted("It ships on Monday", "ships Tuesday") || quoted("a b c", "a b") {
+		t.Error("quoted reads words wrong")
+	}
+}
+
+// Whatever the model answers, a run ends without a panic, and every fact
+// it keeps is one its page states.
+func FuzzARunOnAnyAnswer(f *testing.F) {
+	f.Add(`{"facts":[{"says":"x","quote":"started devnet 3 on Monday","answers":[1]}],"links":[{"n":1,"why":"y","for":[1,99]}],"note":"n"}`,
+		`{"core":"c","background":"b","facts":[{"id":1,"says":"s"},{"id":1,"says":"s"},{"id":-4,"says":""}],"same":[{"id":1,"as":1}],"sides":[{"who":"w","says":"s","facts":[1,2]}]}`,
+		`{"answered":[{"question":1,"facts":[1,5]}],"leads":[{"question":1,"links":[0,1,999]}],"own":[{"text":"t?","serves":1,"from":1,"guess":"g","links":[-1]}]}`)
+	f.Add("", "null", "[]")
+	f.Fuzz(func(t *testing.T, note, narrow, plan string) {
+		s, items := story()
+		m := &model{note: func(string) string { return note }, narrow: func(string) string { return narrow }, plan: func(string) string { return plan }}
+		read := pages{"https://github.com/ethereum/pm/issues/1": {Text: "The call agreed devnet 3 starts on Monday.", Links: []string{"https://a.example/1", "::"}}}
+		res, _, err := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?", "Compared to what?"}}.Research(context.Background(), s, items)
+		if err != nil {
+			return
+		}
+		texts := map[string]string{"https://news.example/devnet": items[0].Text, "https://github.com/ethereum/pm/issues/1": read["https://github.com/ethereum/pm/issues/1"].Text}
+		for _, fact := range res.Facts {
+			if !quoted(texts[fact.Page], fact.Quote) {
+				t.Fatalf("fact %+v is not on its page", fact)
+			}
+		}
+	})
+}

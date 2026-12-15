@@ -1,0 +1,163 @@
+# Research on a story
+
+15 December 2026. The second of two pull requests from the research
+design. The first, Collect, is
+[stories grouped by ties](2026-12-15-stories-grouped-by-ties.md).
+
+## The problem
+
+The user, 15 December 2026: drafts retell one source's bias, and the
+user wants a research loop per story, "research like Claude", "go out
+and research, rabbit holes, more sources", expand the context, then
+crystallize it, and draft from real angles. Research is started "by
+hand per story", follows "the link trees deeper", Exa "last or never",
+and is "one repeatable research cycle (expand, crystallize, hypothesize,
+expand) that improves when re-run". The questions it
+serves were read from the user's own rewrites of the three briefs sent before 15 December, and the user asked for them in
+Settings. After Collect merged: "start working on the second pull
+request in order to get the auto research going".
+
+Measured on main at 2c3e65e:
+
+- Drafting reads a story's items and nothing else, `stories.draft`. A
+  note's links are read for a redraft, at most 4, `stories.NoteLinks`.
+- A page is read by `collect.Looker`, the kind that knows its site or
+  `page.Reader`, which keeps its title and up to 3000 runes of text and
+  drops its links.
+- The model is asked through `stories.Model`, one ask at a time, held
+  to a JSON Schema, about 900 tokens read and 65 written a second on the
+  user's Mac.
+
+## Five simulations
+
+### 1. A step of the editor, by what runs together
+
+Research is one more step of `stories.Editor`, after judging, for the
+stories the user marked. It shares the editor's model, its progress and
+its hold on the brief.
+
+- Layers: none new. `internal/stories` grows by the cycle, about 900
+  lines, beside grouping, judging and drafting.
+- Crosses: nothing new, `Editor.Run` gains a list of stories to research.
+- Next changes: data series, past briefs and teaching sources all land
+  in `internal/stories`, already 3,600 lines of code.
+- Cost: one package to read for every change of any of them. The
+  editor's run is Collect's, so research would wait for a Collect or
+  make one.
+
+### 2. A package of its own, by who may know about whom
+
+`internal/research` holds the cycle. It knows `stories.Model` and
+`stories.Ask` to ask the model, a function that reads a page, and
+`store` for the types it keeps. Nothing under it knows research.
+
+- Layers: `internal/research` at layer 3, beside `internal/stories`,
+  using it only for `Model`, `Ask` and the drafting it hands the file to.
+- Crosses: `research.Run(ctx, Story, items, questions) (store.Research,
+  Counts, error)`, `research.Read`, `research.Page`.
+- Next changes: data series is a reader the cycle asks, past briefs a
+  second source of pages, teaching sources a reader of the research
+  kept, each in this package.
+- Cost: one package, one boundary of four names. The app's Go side runs
+  it as a job of its own.
+
+### 3. The model chooses its tools, by what a test has to build
+
+The model is an agent with tools, read a link, search, write the file,
+and decides itself when it is done.
+
+- Layers: a tool loop in `engine/`, the tools in the app.
+- Crosses: a tool schema per tool, the model's whole conversation.
+- Next changes: every new source of pages is a tool.
+- Cost: a test has to script a whole conversation. A model of 3 to 4
+  billion parameters at work wanders and loops with free tools, and the
+  window of 16,384 tokens fills after a few pages. Nothing outside the
+  model says whether a turn made progress.
+
+### 4. State in files of its own, by where state lives
+
+Each story's research is `briefs/<id>/research/<story>.json`, beside
+`brief.json`, written by `internal/research` itself.
+
+- Layers: a second writer of the brief's folder.
+- Crosses: a path per story, a lock of its own.
+- Next changes: a split or a join of stories has to move or merge files,
+  Report a Problem has to gather them, Undo has to find them.
+- Cost: the app's rule of one writer for the brief's folder,
+  `internal/store`, breaks, and a story's research can outlive the story.
+
+### 5. Research while collecting, by what changes together
+
+Every story that scores 4 or more is researched as part of Collect, so
+the list arrives researched.
+
+- Layers: as in 1, inside Collect.
+- Crosses: as in 1.
+- Next changes: the cost of every turn is paid by every Collect.
+- Cost: at about 60 s a turn and 3 turns, 43 stories of the 15 December
+  brief are 2 hours. The user asked for research by hand, so that Collect
+  stays fast.
+
+## What converges
+
+- Research is a job of its own that the user starts, in 2, 3 and 4. 1 and
+  5 tie it to Collect, which the user asked to keep fast.
+- The app holds the cycle and counts progress, in 1, 2, 4 and 5. Only 3
+  leaves it to the model, and it fails the small model.
+- A story's research lives on the story, in `brief.json`, in 1, 2, 3 and
+  5, written through `internal/store`. Only 4 gives it files of its own,
+  for no gain the others lack.
+- The cycle in a package of its own, 2, because the next steps, data
+  series, past briefs and teaching sources, all belong to it and not to
+  grouping and judging.
+
+## The decision
+
+`internal/research` holds the cycle, a layer 3 package beside
+`internal/stories`:
+
+```
+cmd/ethertimes-app      the job that runs research on the stories asked
+internal/research       the cycle: widen, narrow, ask, choose, counted
+internal/stories        Model and Ask, the drafting the file feeds
+internal/store          Story.Research, written whole in brief.json
+```
+
+- **The cycle.** A turn widens, reading the next 4 pages one at a time
+  and noting each against the open questions, narrows, rewriting the
+  research file from the old one and the notes, asks what is still open,
+  and chooses the next pages. The model answers a schema each time. It
+  never chooses a tool.
+- **A fact needs a page.** A page's note gives each fact with the page's
+  own words that state it, and a fact whose words the page does not hold
+  is dropped. The file names its facts by the note that gave them, so a
+  fact with no page cannot enter it.
+- **Progress is counted.** A turn's progress is its new facts in the file
+  and the questions it closed. A page that added neither is a dead end,
+  a question with 2 dead pages is dead, a site dead twice goes to the
+  back. A turn with no progress is followed by one that only explores,
+  and a second stops the run. A run stops too at 4 turns, at 2 pages a
+  question, at 3 steps down the trail, or when no open question has a
+  lead.
+- **Nothing twice.** A page is on the trail by its cleaned link and by a
+  fingerprint of its text. A question too close in words to one asked
+  before is dropped.
+- **The questions** are a field of Settings, one a line, the seven from
+  the user's rewrites by default. Each is open from the start, a story
+  adds at most 3 of its own, and the user's note is the first.
+- **What is kept** on the story: the file, its facts with their pages,
+  the questions, the trail and the frontier, so Research again starts
+  where the last run stopped.
+- **Drafts read the file**, not the items, once a story has one.
+- **Pages show their links.** `page.Reader` keeps the links of a page
+  for research, `store.Linked.Links`, never written to `brief.json`.
+
+## What follows
+
+- Research of one story is about 60 s a turn on the user's Mac, 3 turns
+  and its drafts about 4 minutes, reasoned from the speeds above, not
+  measured. It runs in the background, one story at a time.
+- `brief.json` grows by a story's research, about 15 KB for a file of
+  1,200 words, its trail and frontier.
+- It was wrong if the run over the 24 stories already sent gives drafts
+  further from the user's own words than the drafts from items did.
