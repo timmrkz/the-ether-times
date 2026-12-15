@@ -271,8 +271,9 @@ func (st *state) forQuestion(l store.Lead, open map[int]bool, picked []pick) int
 	return best
 }
 
-// answer marks answered every open question one of whose facts is in
-// the file, and says how many it closed.
+// answer gives each question the facts in the file found for it, and
+// marks answered an open one that is answered well enough, see settled,
+// and says how many it closed.
 func (st *state) answer(answers map[int][]int) int {
 	closed := 0
 	for _, q := range st.res.Questions {
@@ -292,12 +293,29 @@ func (st *state) answer(answers map[int][]int) int {
 				p.Answer = append(p.Answer, id)
 			}
 		}
-		if p.State == store.QuestionOpen {
+		if p.State == store.QuestionOpen && st.settled(p.Answer) {
 			p.State = store.QuestionAnswered
 			closed++
 		}
 	}
 	return closed
+}
+
+// settled says the facts answer a question well enough to stop looking:
+// facts from two pages, or one from a page at the source, a repository,
+// a specification, a forum or a dashboard. One retelling is not enough.
+func (st *state) settled(answer []int) bool {
+	pages := map[string]bool{}
+	for _, f := range st.res.Facts {
+		if !slices.Contains(answer, f.ID) {
+			continue
+		}
+		if closeness(f.Kind) == 4 || closeness(f.Kind) == 5 {
+			return true
+		}
+		pages[f.Page] = true
+	}
+	return len(pages) >= 2
 }
 
 // settle ends what can no longer move: a question whose pages gave

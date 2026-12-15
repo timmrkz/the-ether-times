@@ -112,8 +112,14 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 			budget += pagesPerQuestion
 		}
 		if st.open() == 0 {
-			c.Stopped = StopComplete
-			break
+			// Research again with every question answered still reads
+			// further once, from the leads left, so pressing it again
+			// always adds a turn while there is somewhere to go.
+			if c.Turns > 0 || len(st.res.Frontier) == 0 {
+				c.Stopped = StopComplete
+				break
+			}
+			explore = true
 		}
 		if c.Pages >= budget {
 			c.Stopped = StopPages
@@ -197,9 +203,12 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			}
 			id := st.nextID()
 			facts = append(facts, store.Fact{ID: id, Says: oneLine(f.Says, 400), Quote: oneLine(f.Quote, 400), Page: p.lead.Link, Kind: KindOf(p.lead.Link)})
+			// A fact answers one question, the first it names: one
+			// tied to every question would close them all at once.
 			for _, q := range f.Answers {
 				if st.question(q) != nil {
 					answers[q] = append(answers[q], id)
+					break
 				}
 			}
 		}

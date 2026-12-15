@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -98,8 +99,10 @@ func TestAFactNeedsThePagesOwnWords(t *testing.T) {
 	if len(res.Facts) != 1 || res.Facts[0].Says != "Devnet 3 started on Monday" || res.Facts[0].Page != "https://news.example/devnet" || res.Facts[0].Kind != KindNews {
 		t.Fatalf("facts %+v, want only the one the page states, with its page", res.Facts)
 	}
-	if res.Questions[0].State != store.QuestionAnswered || c.Facts != 1 || c.Closed != 1 {
-		t.Errorf("question %+v, counts %+v, want it answered by the fact", res.Questions[0], c)
+	// One retelling is not enough to stop looking: the question keeps
+	// the fact and stays open.
+	if q := res.Questions[0]; q.State != store.QuestionOpen || len(q.Answer) != 1 || c.Facts != 1 || c.Closed != 0 {
+		t.Errorf("question %+v, counts %+v, want the fact on it and the question still open", q, c)
 	}
 	if res.Runs != 1 || !res.At.Equal(day) {
 		t.Errorf("runs %d at %v", res.Runs, res.At)
@@ -416,5 +419,67 @@ func TestTheMakerResearchNamesIsKept(t *testing.T) {
 	}
 	if res.Maker != "Ethereum Foundation" {
 		t.Errorf("maker %q", res.Maker)
+	}
+}
+
+// One fact tied to every question closes at most one, and only once a
+// second page or a page at the source backs it, so a run does not stop
+// after its first page. Research again on a story whose questions are
+// all answered still reads further, once.
+func TestOneFactDoesNotCloseEveryQuestion(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	read := pages{"https://github.com/ethereum/pm/issues/1": {Text: "Agenda: devnet 3 launched with every change of the fork, and the next call is on Thursday."}}
+	m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
+		switch {
+		case strings.Contains(user, "Page: https://news.example/devnet"):
+			return `{"facts":[{"says":"Devnet 3 started on Monday","quote":"started devnet 3 on Monday","answers":[1,2,3]}],"links":[],"note":"news"}`
+		case strings.Contains(user, "Page: https://github.com/ethereum/pm/issues/1"):
+			return `{"facts":[{"says":"Devnet 3 has every change of the fork","quote":"devnet 3 launched with every change of the fork","answers":[2]}],"links":[],"note":"the call"}`
+		}
+		return `{"facts":[],"links":[],"note":"nothing"}`
+	}}
+	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What happened?", "What does it hold?", "What comes next?"}, Now: func() time.Time { return day }}
+	res, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	states := map[int]string{}
+	for _, q := range res.Questions {
+		states[q.ID] = q.State
+	}
+	if states[1] != store.QuestionOpen && states[1] != store.QuestionUnfound {
+		t.Errorf("question 1 is %s on one retelling", states[1])
+	}
+	if states[2] != store.QuestionAnswered {
+		t.Errorf("question 2 is %s, want answered by the repository's page", states[2])
+	}
+	if states[3] == store.QuestionAnswered {
+		t.Error("question 3 was closed by a fact tied to every question")
+	}
+	if len(res.Trail) < 2 {
+		t.Errorf("read %d pages, want the item and the link it gives", len(res.Trail))
+	}
+}
+
+// Research again on a story whose questions are all answered reads one
+// more turn from the leads left, so a press always reads further.
+func TestResearchAgainReadsFurtherWhenAllIsAnswered(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	s.Research = &store.Research{
+		Questions: []store.Question{{ID: 1, Text: "What happened?", State: store.QuestionAnswered}},
+		Trail:     []store.Read{{Link: "https://news.example/devnet"}},
+		Frontier:  []store.Lead{{Link: "https://ethresear.ch/t/devnets/1", Step: 1}},
+	}
+	read := pages{"https://ethresear.ch/t/devnets/1": {Text: "A post on devnets."}}
+	m := &model{narrow: keepAll, plan: noPlan, note: func(string) string { return `{"facts":[],"links":[],"note":"nothing"}` }}
+	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What happened?"}, Now: func() time.Time { return day }}
+	res, c, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Turns != 1 || !slices.ContainsFunc(res.Trail, func(r store.Read) bool { return r.Link == "https://ethresear.ch/t/devnets/1" }) {
+		t.Errorf("counts %+v, trail %+v, want one more turn that read the lead left", c, res.Trail)
 	}
 }
