@@ -18,10 +18,10 @@ type state struct {
 	// pages is how many pages this run has read, most how many it may
 	// read as it stands, see Run.Progress.
 	pages, most int
-	res    *store.Research
-	items  map[string]Page
-	shown  []string
-	deadAt map[string]int
+	res         *store.Research
+	items       map[string]Page
+	shown       []string
+	deadAt      map[string]int
 	// lastFact is the last fact ID given in this run.
 	lastFact int
 }
