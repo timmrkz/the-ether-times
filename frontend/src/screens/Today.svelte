@@ -548,8 +548,10 @@
         <BriefPreview />
       {:else if today.shown}
         <!-- The story shown, which is the story open once what the pane
-             shows of it has come, see today.shown. -->
-        {#key today.shown}
+             shows of it has come, see today.shown. A pane is of one
+             story on one brief, which its note is kept on, so another
+             brief with the same story makes it again. -->
+        {#key `${today.now?.brief ?? ""}/${today.shown}`}
           <Story id={today.shown} bind:this={pane} />
         {/key}
       {/if}

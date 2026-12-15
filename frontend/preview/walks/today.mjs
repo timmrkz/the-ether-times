@@ -702,7 +702,10 @@ try {
   await page.locator(".today .row", { hasText: devnet }).click();
   await openIs(devnet);
   const pillsNow = () => page.evaluate(() => [...document.querySelectorAll(".pane .sources .pill")].map((p) => ({ item: p.dataset.item, main: p.classList.contains("main") })));
-  await until(() => document.querySelectorAll(".pane .sources .pill").length === 2);
+  // The devnet has eight reports, one in the bridge's titles and seven
+  // more that link to it, see walkItems.
+  const pillsAll = 8;
+  await until((n) => document.querySelectorAll(".pane .sources .pill").length === n, pillsAll);
   const [pillWas, pillOther] = await pillsNow();
   expect(pillWas.main && !pillOther.main, "the first pill is not the only one filled");
   // A press that does not move opens the source.
@@ -759,20 +762,63 @@ try {
   await page.mouse.up();
   await settled();
   await until(() => window.__calls.some((c) => c.name === "Split"));
-  await until(() => document.querySelectorAll(".pane .sources .pill").length === 1);
+  await until((n) => document.querySelectorAll(".pane .sources .pill").length === n - 1, pillsAll);
   await countIs("left out", rejectedWas + 1);
   await openIs(devnet);
   await press("z");
-  await until(() => document.querySelectorAll(".pane .sources .pill").length === 2);
+  await until((n) => document.querySelectorAll(".pane .sources .pill").length === n, pillsAll);
   await countIs("left out", rejectedWas);
   await page.locator(".pane .sources .pill").nth(1).focus();
   await press("Delete");
-  await until(() => document.querySelectorAll(".pane .sources .pill").length === 1);
+  await until((n) => document.querySelectorAll(".pane .sources .pill").length === n - 1, pillsAll);
   await until(() => document.activeElement?.matches(".pane .sources .pill"));
   await countIs("left out", rejectedWas + 1);
   await press("z");
-  await until(() => document.querySelectorAll(".pane .sources .pill").length === 2);
+  await until((n) => document.querySelectorAll(".pane .sources .pill").length === n, pillsAll);
   await countIs("left out", rejectedWas);
+
+  say("More sources than fit stay in one row as high as a pill: the main one stays, the rest scroll, and the last can be scrolled to, opened and dragged onto the main one");
+  const pillRow = () =>
+    page.evaluate(() => {
+      const row = document.querySelector(".pane .sources").getBoundingClientRect();
+      const rest = document.querySelector(".pane .sources .rest");
+      const tops = [...document.querySelectorAll(".pane .sources .pill")].map((p) => Math.round(p.getBoundingClientRect().top));
+      const card = document.querySelector(".pane .sources + *")?.getBoundingClientRect();
+      return { high: row.height, tops: new Set(tops).size, scrolls: !!rest && rest.scrollWidth > rest.clientWidth, under: !card || card.top >= row.bottom };
+    });
+  const pillControlH = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--control-h")));
+  const rowWas = await pillRow();
+  expect(rowWas.high === pillControlH && rowWas.tops === 1 && rowWas.under, `the sources took more than one row: ${JSON.stringify(rowWas)}`);
+  expect(rowWas.scrolls, "the walk's eight sources all fit, so the row was never made to scroll");
+  // The keyboard on the last pill scrolls it into view, and the main one
+  // stays where it was.
+  const mainAt = await pillBox(0);
+  await page.locator(".pane .sources .pill").nth(1).focus();
+  for (let i = 2; i < pillsAll; i++) await press("Tab");
+  await until((n) => document.activeElement === document.querySelectorAll(".pane .sources .pill")[n - 1], pillsAll);
+  const lastSeen = await page.evaluate(() => {
+    const rest = document.querySelector(".pane .sources .rest").getBoundingClientRect();
+    const last = [...document.querySelectorAll(".pane .sources .pill")].at(-1).getBoundingClientRect();
+    return { inside: last.left >= rest.left && last.right <= rest.right, left: document.querySelector(".pane .sources .rest").scrollLeft };
+  });
+  expect(lastSeen.inside && lastSeen.left > 0, `the last pill was not scrolled into view: ${JSON.stringify(lastSeen)}`);
+  const mainNow = await pillBox(0);
+  expect(mainNow.x === mainAt.x && mainNow.y === mainAt.y, "the main pill moved as the rest scrolled");
+  // A click on the last one opens it.
+  await page.locator(".pane .sources .pill").nth(pillsAll - 1).click();
+  await until((n) => window.__calls.some((c) => c.name === "OpenItem" && c.args?.[1] === n - 1), pillsAll);
+  // And dragged onto the main one, it is the main one.
+  const pillLastMain = (await pillsNow())[pillsAll - 1];
+  const lastBox = await pillBox(pillsAll - 1);
+  await page.mouse.move(lastBox.x + lastBox.width / 2, lastBox.y + lastBox.height / 2);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++)
+    await page.mouse.move(lastBox.x + lastBox.width / 2 + ((mainNow.x + 6 - (lastBox.x + lastBox.width / 2)) * i) / 8, mainNow.y + mainNow.height / 2);
+  await page.mouse.up();
+  await settled();
+  await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, pillLastMain.item);
+  await press("z");
+  await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, pillWas.item);
 
   say("N puts the keyboard in the note, what is typed is kept, and Z takes the note back");
   await page.locator(".today .row", { hasText: first[0] }).click();
@@ -1096,6 +1142,10 @@ try {
   await watch();
   await held(() => page.keyboard.press("x"));
   await countIs("brief", inBrief);
+  // Today told of the act comes as an event, not as the answer of a
+  // call, so the calls can be settled before the pane has heard it:
+  // the walk waits for the next story in the pane, then reads the frames.
+  await until(() => window.__frames.at(-1)?.buttons === "Queue,Reject,Draft,Done");
   const xs = await watched();
   const headless = xs.filter((f) => f.buttons === "");
   expect(headless.length === 0, `as X removed the story of your own the pane drew ${JSON.stringify(headless[0])} in ${headless.length} frames`);

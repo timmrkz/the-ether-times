@@ -128,7 +128,7 @@ class TodayState {
     // The story before belongs to the brief before, and drawn against the
     // brief now shown it would lose its row, so the pane stands empty
     // until the story at its place has come.
-    this.leave();
+    this.leave(before);
     this.story = null;
     this.shown = null;
     this.open = id;
@@ -172,10 +172,13 @@ class TodayState {
   // chosen and gone before it came, so it is taken back if left as it
   // came, see review.Leave. A pane that showed it says so as it goes,
   // after its note, see Story.svelte.
-  private leave() {
+  // on is the brief the story was open on, which follow names, since
+  // this.now already holds the brief that came.
+  private leave(on: Today | null = this.now) {
     const id = this.open;
-    if (!id || id === this.shown || !rowOf(this.now, id)?.own) return;
-    void this.notes.then(() => api.leaveStory(id)).catch(() => {});
+    if (!id || id === this.shown || !rowOf(on, id)?.own) return;
+    const brief = on?.brief ?? "";
+    void this.notes.then(() => api.leaveStory(brief, id)).catch(() => {});
   }
 
   private read(id: string) {

@@ -140,6 +140,19 @@ func (s *EtherTimes) open() (string, error) {
 	return newest, nil
 }
 
+// writtenOn is the brief a story's pane was open on, as the window names
+// it, rather than the brief Today shows when the call comes: H pressed
+// right after a note shows another brief first, and the pane, going,
+// logs the note and leaves the story after that, issue #77. Only the
+// newest brief takes a note, so the name is checked against it and never
+// reaches the store as it is.
+func (s *EtherTimes) writtenOn(brief string) (string, error) {
+	if newest := s.newest(); brief != newest {
+		return "", istore.ErrEarlier
+	}
+	return brief, nil
+}
+
 // ShowBrief shows the brief id on Today, "" or the newest for the
 // newest, as the arrows and the calendar by the date ask. The ID is
 // checked against the briefs there are, never taken from the window as
@@ -283,8 +296,12 @@ func (s *EtherTimes) AddStory(group string) (string, error) {
 // LeaveStory is said when the pane of a story closes or gives its place
 // to another: a story of Tim's own left as it came is taken back, see
 // review.Leave, and the window is told Today only then.
-func (s *EtherTimes) LeaveStory(id string) error {
-	gone, err := s.review.Leave(s.shown(), id)
+func (s *EtherTimes) LeaveStory(brief, id string) error {
+	on, err := s.writtenOn(brief)
+	if err != nil {
+		return err
+	}
+	gone, err := s.review.Leave(on, id)
 	if err != nil || !gone {
 		return err
 	}
@@ -292,15 +309,24 @@ func (s *EtherTimes) LeaveStory(id string) error {
 	return err
 }
 
-// Note keeps the note on a story as it is typed or dictated.
-func (s *EtherTimes) Note(id, text string) error {
-	return s.review.Note(s.shown(), id, text)
+// Note keeps the note on a story as it is typed or dictated, on the
+// brief it was written on, see writtenOn.
+func (s *EtherTimes) Note(brief, id, text string) error {
+	on, err := s.writtenOn(brief)
+	if err != nil {
+		return err
+	}
+	return s.review.Note(on, id, text)
 }
 
-// NoteDone logs the note on a story once the field is left, and tells
-// the window Today, which has an act more to undo.
-func (s *EtherTimes) NoteDone(id string) error {
-	if err := s.review.NoteDone(s.shown(), id); err != nil {
+// NoteDone logs the note on a story once the field is left, or its pane
+// goes, and tells the window Today, which has an act more to undo.
+func (s *EtherTimes) NoteDone(brief, id string) error {
+	on, err := s.writtenOn(brief)
+	if err != nil {
+		return err
+	}
+	if err := s.review.NoteDone(on, id); err != nil {
 		return err
 	}
 	s.storiesChanged()

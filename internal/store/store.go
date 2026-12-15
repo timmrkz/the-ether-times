@@ -25,8 +25,9 @@
 //
 //   - A source's cursor and health and how the last collection ended:
 //     only the collection, internal/collect.
-//   - How long the steps of a run took, Took: the app's run, as its
-//     stages end.
+//   - How long the steps of a run took, Took, and whether the work on
+//     the stories after it was stopped and in which stage, Stopped and
+//     StoppedIn: the app's run, as it ends.
 //   - What a paid API spent: only collect.Budgets.
 //   - A suggested source, the app's own moves of a source's life, the
 //     sites asked and how the last search for sources ended: only
@@ -160,8 +161,14 @@ type CollectionEnd struct {
 	Sources int       `json:"sources"`
 	Found   int       `json:"found"`
 	Failed  int       `json:"failed"`
-	// Stopped is a collection stopped by hand, which kept what it read.
+	// Stopped is a collection stopped by hand, which kept what it read,
+	// or the work on the stories after it stopped by hand.
 	Stopped bool `json:"stopped,omitempty"`
+	// StoppedIn is the stage of the work on the stories it was stopped
+	// in, empty when it was stopped while reading the sources, so
+	// Continue after a restart carries on with the stories and reads no
+	// source again.
+	StoppedIn string `json:"stopped_in,omitempty"`
 	// Took is how long its reading and each stage after it took, the
 	// reading as "read", see Took.
 	Took Took `json:"took,omitempty"`
