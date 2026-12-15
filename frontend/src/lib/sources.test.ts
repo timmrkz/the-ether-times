@@ -22,7 +22,7 @@ const row = (r: Partial<SourceRow>): SourceRow => ({
   costly: false,
   by: "",
   newest: null,
-  retired: null,
+  moved: null,
   places: null,
   ...r,
 });
@@ -51,17 +51,19 @@ describe("Sources", () => {
       row({ id: 2, name: "ethresear.ch", kind: "Forum", address: "https://ethresear.ch", health: "bad", look: true }),
       row({ id: 3, name: "EF blog", kind: "Feed", health: "warn", look: true }),
       row({ id: 4, name: "@s", state: "suggested", health: "warn" }),
-      row({ id: 5, name: "wire", state: "retired", retired: "2026-12-14T10:00:00Z" }),
+      row({ id: 5, name: "wire", state: "retired", moved: "2026-12-14T10:00:00Z" }),
+      row({ id: 6, name: "other wire", state: "lead", moved: "2026-12-15T10:00:00Z" }),
     ];
     const ids = (rs: SourceRow[]) => rs.map((r) => r.id);
-    expect(ids(shown(rows, "all", ""))).toEqual([1, 2, 3, 4, 5]);
+    expect(ids(shown(rows, "all", ""))).toEqual([1, 2, 3, 4, 5, 6]);
     expect(ids(shown(rows, "retired", ""))).toEqual([5]);
+    expect(ids(shown(rows, "leads", ""))).toEqual([6]);
     expect(ids(shown(rows, "failing", ""))).toEqual([2, 3]);
     expect(ids(shown(rows, "suggested", ""))).toEqual([4]);
     expect(ids(shown(rows, "all", " FORUM "))).toEqual([2]);
     expect(ids(shown(rows, "failing", "blog"))).toEqual([3]);
     const page = { spent: 0, budget: 0, on_course: 0, read: 3, healthy: 1, failing: 1, empty: 1, look: 2, suggested: 1, sources: rows, probation: 20 };
-    expect(counts(page)).toEqual({ all: 5, suggested: 1, failing: 2, retired: 1 });
+    expect(counts(page)).toEqual({ all: 6, suggested: 1, failing: 2, leads: 1, retired: 1 });
   });
 
   // The column of buttons keeps the room of every source on the page,
@@ -165,6 +167,7 @@ describe("Sources", () => {
     expect(lifeAct(row({ state: "probation" }), false)?.label).toBe("Pause");
     expect(lifeAct(row({ state: "paused" }), false)?.label).toBe("Resume");
     expect(lifeAct(row({ state: "retired" }), false)?.label).toBe("Bring back");
+    expect(lifeAct(row({ state: "lead" }), false)?.label).toBe("Bring back");
     expect(lifeAct(row({ state: "removed" }), false)).toBeNull();
     expect(lifeAct(row({ state: "active", costly: true }), true)).toBeNull();
     expect(lifeAct(row({ state: "active", costly: true }), false)?.label).toBe("Pause");
@@ -223,7 +226,7 @@ describe("Sources", () => {
   // never more whatever it holds, so a long name cannot push the buttons,
   // which are last and as wide as they need, out of the table.
   test("gives every column its share and the buttons their room", () => {
-    for (const tab of ["all", "suggested", "failing", "retired"] as const) {
+    for (const tab of ["all", "suggested", "failing", "leads", "retired"] as const) {
       expect(columnsOf(tab).reduce((sum, c) => sum + c.share, 0)).toBe(100);
     }
     expect(tracks(columnsOf("suggested"))).toBe("minmax(0, 30fr) minmax(0, 40fr) minmax(0, 30fr) max-content");
@@ -293,16 +296,23 @@ describe("a site's map", () => {
   // brought back, as Tim asked on 15 December 2026, and its Retired
   // column sorts them by when.
   test("Retired lists why and when, sorted by when on a click", () => {
-    expect(columnsOf("retired").map((c) => c.key)).toEqual(["name", "life", "retired"]);
+    expect(columnsOf("retired").map((c) => c.key)).toEqual(["name", "life", "moved"]);
     const start = sortOn(columnsOf("retired"), startSort);
     expect(start).toEqual({ key: "name", down: false });
     const fresh = sortOn(columnsOf("retired"), { key: "newest", down: true });
-    expect(fresh).toEqual({ key: "retired", down: true });
+    expect(fresh).toEqual({ key: "moved", down: true });
     const rows = [
-      row({ id: 1, name: "a", state: "retired", retired: "2026-12-10T10:00:00Z" }),
-      row({ id: 2, name: "b", state: "retired", retired: "2026-12-14T10:00:00Z" }),
+      row({ id: 1, name: "a", state: "retired", moved: "2026-12-10T10:00:00Z" }),
+      row({ id: 2, name: "b", state: "retired", moved: "2026-12-14T10:00:00Z" }),
     ];
     expect(sorted(rows, fresh).map((r) => r.id)).toEqual([2, 1]);
-    expect(keptSort(JSON.stringify({ key: "retired", down: true }))).toEqual({ key: "retired", down: true });
+    expect(keptSort(JSON.stringify({ key: "moved", down: true }))).toEqual({ key: "moved", down: true });
+  });
+
+  // Leads lists every news wire read for its links alone, the same way,
+  // with why it is one and since when.
+  test("Leads lists why and since when, like Retired", () => {
+    expect(columnsOf("leads").map((c) => c.label)).toEqual(["Source", "Why it is a lead", "Lead since"]);
+    expect(sortOn(columnsOf("leads"), { key: "health", down: false })).toEqual({ key: "moved", down: true });
   });
 });

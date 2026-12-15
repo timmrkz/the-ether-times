@@ -23,7 +23,7 @@ export function lastCollected(checked: string | null, now: Date): string {
 // A sum said in whole dollars, $46, where cents would only be noise.
 const whole = (micros: number) => `$${Math.round(micros / 1_000_000)}`;
 
-export type Tab = "all" | "suggested" | "failing" | "retired";
+export type Tab = "all" | "suggested" | "failing" | "leads" | "retired";
 
 // A kind asked for in the search, kind:forum, the way Finder's search
 // reads kind:pdf, and the words around it.
@@ -51,7 +51,7 @@ export function shown(rows: SourceRow[], tab: Tab, typed: string): SourceRow[] {
   const { kind, words: q } = asked(typed);
   return rows.filter(
     (r) =>
-      (tab === "all" || (tab === "suggested" ? r.state === "suggested" || r.costly : tab === "retired" ? r.state === "retired" : r.look)) &&
+      (tab === "all" || (tab === "suggested" ? r.state === "suggested" || r.costly : tab === "retired" ? r.state === "retired" : tab === "leads" ? r.state === "lead" : r.look)) &&
       (!kind || r.kind.toLowerCase() === kind) &&
       (!q || r.name.toLowerCase().includes(q) || r.kind.toLowerCase().includes(q) || r.address.toLowerCase().includes(q)),
   );
@@ -59,7 +59,7 @@ export function shown(rows: SourceRow[], tab: Tab, typed: string): SourceRow[] {
 
 // How many rows each tab has, as Go counted them.
 export function counts(p: SourcesPage): Record<Tab, number> {
-  return { all: p.sources.length, suggested: p.suggested, failing: p.look, retired: p.sources.filter((r) => r.state === "retired").length };
+  return { all: p.sources.length, suggested: p.suggested, failing: p.look, leads: p.sources.filter((r) => r.state === "lead").length, retired: p.sources.filter((r) => r.state === "retired").length };
 }
 
 // The three numbers on top, each with its line.
@@ -92,7 +92,7 @@ export function standing(r: SourceRow): { tone: "" | "warn" | "err" | "off"; wor
 
 // The act a row offers on the source's life, in the words of its button:
 // Add takes a suggested source in, Pause and Resume stop and start one,
-// Bring back puts a retired one on probation. Keep, the trash can on a
+// Bring back puts a retired one or a lead on probation. Keep, the trash can on a
 // source the app suggests removing for its cost, has no button of its own.
 export type LifeAct = "accept" | "pause" | "resume" | "bring back" | "keep";
 export function lifeAct(r: SourceRow, suggesting: boolean): { act: LifeAct; label: string } | null {
@@ -107,6 +107,7 @@ export function lifeAct(r: SourceRow, suggesting: boolean): { act: LifeAct; labe
     case "paused":
       return { act: "resume", label: "Resume" };
     case "retired":
+    case "lead":
       return { act: "bring back", label: "Bring back" };
     case "active":
     case "probation":
@@ -151,7 +152,7 @@ export function actSaid(act: LifeAct, briefs: number): string {
 // times from the most, newest first, as Finder's Size and Date Modified
 // do. Rows the same in the column keep the order of their names, A first,
 // and then of when they were added, so the order never jumps about.
-export type SortKey = "name" | "kind" | "health" | "checked" | "items" | "in_briefs" | "cost" | "life" | "newest" | "retired";
+export type SortKey = "name" | "kind" | "health" | "checked" | "items" | "in_briefs" | "cost" | "life" | "newest" | "moved";
 export type Sort = { key: SortKey; down: boolean };
 
 export const startSort: Sort = { key: "name", down: false };
@@ -167,7 +168,7 @@ export function nextSort(now: Sort, key: SortKey): Sort {
 export function keptSort(text: string | null): Sort {
   try {
     const s = JSON.parse(text ?? "") as Sort;
-    if (["name", "kind", "health", "checked", "items", "in_briefs", "cost", "life", "newest", "retired"].includes(s.key) && typeof s.down === "boolean") return s;
+    if (["name", "kind", "health", "checked", "items", "in_briefs", "cost", "life", "newest", "moved"].includes(s.key) && typeof s.down === "boolean") return s;
   } catch {
     // Nothing kept, or something else: the sort to start with.
   }
@@ -200,8 +201,8 @@ function compare(a: SourceRow, b: SourceRow, key: SortKey): number {
       return names.compare(a.life, b.life);
     case "newest":
       return (a.newest ? Date.parse(a.newest.at) : 0) - (b.newest ? Date.parse(b.newest.at) : 0);
-    case "retired":
-      return (a.retired ? Date.parse(a.retired) : 0) - (b.retired ? Date.parse(b.retired) : 0);
+    case "moved":
+      return (a.moved ? Date.parse(a.moved) : 0) - (b.moved ? Date.parse(b.moved) : 0);
   }
 }
 
@@ -229,13 +230,14 @@ function compare(a: SourceRow, b: SourceRow, key: SortKey): number {
 export type Column = { key: SortKey; label: string; share: number; least?: number; whole?: boolean; n?: boolean };
 export function columnsOf(tab: Tab): Column[] {
   // Retired keeps every retired source with why and when it retired, so
-  // one can be brought back, as Tim asked on 15 December 2026. A click on
-  // Retired sorts them by when.
-  if (tab === "retired") {
+  // one can be brought back, as Tim asked on 15 December 2026, and Leads
+  // every news wire read for its links alone, the same way. A click on
+  // the date sorts them by when.
+  if (tab === "retired" || tab === "leads") {
     return [
       { key: "name", label: "Source", share: 30 },
-      { key: "life", label: "Why it retired", share: 50 },
-      { key: "retired", label: "Retired", share: 20, least: 72 },
+      { key: "life", label: tab === "retired" ? "Why it retired" : "Why it is a lead", share: 50 },
+      { key: "moved", label: tab === "retired" ? "Retired" : "Lead since", share: 20, least: 72 },
     ];
   }
   if (tab === "suggested") {
@@ -293,13 +295,13 @@ export function agoSaid(at: string, now: Date): string {
 }
 
 // The sort a tab shows: the one chosen when its column is on the tab,
-// and otherwise the name, or the newest retired first on Retired once a
-// column of its own was chosen elsewhere, so Newest chosen on Suggested
+// and otherwise the name, or the newest first on Retired and Leads once
+// a column of its own was chosen elsewhere, so Newest chosen on Suggested
 // sorts nothing on All, which has no such column, and sorts again on
 // going back.
 export function sortOn(columns: Column[], s: Sort): Sort {
   if (columns.some((c) => c.key === s.key)) return s;
-  return columns.some((c) => c.key === "retired") ? { key: "retired", down: true } : startSort;
+  return columns.some((c) => c.key === "moved") ? { key: "moved", down: true } : startSort;
 }
 
 // rows sorted by s, a new list.
