@@ -247,10 +247,10 @@ func TestLinksAreKeptOnePerPage(t *testing.T) {
 	t.Parallel()
 	for in, want := range map[string]string{
 		"https://www.Blog.example/a/?utm_source=x&id=2#top": "https://blog.example/a?id=2",
-		"http://x.com/v/status/1?s=20":                     "https://x.com/v/status/1",
-		"https://example.org/":                             "https://example.org/",
-		"mailto:a@example.org":                             "",
-		"https://user:pw@example.org/":                     "",
+		"http://x.com/v/status/1?s=20":                      "https://x.com/v/status/1",
+		"https://example.org/":                              "https://example.org/",
+		"mailto:a@example.org":                              "",
+		"https://user:pw@example.org/":                      "",
 	} {
 		if got := clean(in); got != want {
 			t.Errorf("clean(%q) = %q, want %q", in, got, want)
