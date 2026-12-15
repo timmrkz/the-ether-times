@@ -837,6 +837,49 @@ try {
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
   await briefIs(first);
 
+  say("At its widest the pane shows the drafts two side by side and its acts in words. Dragged to its narrowest, 30 % of the window, the drafts stand one under the other, the whole width of the pane, and each act is its icon alone, named by its words, every one in the pane, as Tim asked on 15 December 2026");
+  // What the pane shows: how many columns its cards stand in, how wide
+  // the first is against the pane's text, the acts' names and widths, and
+  // how far its head runs past its right edge.
+  const paneLayout = () =>
+    page.evaluate(() => {
+      const body = document.querySelector(".pane .body");
+      const pad = parseFloat(getComputedStyle(body).paddingLeft) + parseFloat(getComputedStyle(body).paddingRight);
+      const cards = [...document.querySelectorAll(".pane .card")].map((c) => c.getBoundingClientRect());
+      const head = document.querySelector(".pane .head");
+      const acts = [...head.querySelectorAll("button:not(.close)")];
+      return {
+        columns: new Set(cards.map((r) => Math.round(r.left))).size,
+        full: Math.round(cards[0].width) === Math.round(body.clientWidth - pad),
+        words: acts.map((b) => (b.querySelector(".word")?.getBoundingClientRect().width ?? 0) > 1),
+        widths: acts.map((b) => Math.round(b.getBoundingClientRect().width)),
+        past: head.scrollWidth - head.clientWidth,
+        close: Math.round(head.querySelector(".close").getBoundingClientRect().width),
+        square: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--control-h")),
+      };
+    });
+  const edge = page.getByRole("separator", { name: "Width of the story" });
+  await edge.focus();
+  await page.keyboard.press("Home");
+  let laid = await paneLayout();
+  expect(laid.columns === 2 && !laid.full, `at its widest the pane's drafts stand in ${laid.columns} columns`);
+  expect(laid.words.every(Boolean), `at its widest the pane's acts show their words: ${laid.words}`);
+  await page.keyboard.press("End");
+  await until(() => document.querySelector(".pane .edge")?.getAttribute("aria-valuenow") === "30");
+  laid = await paneLayout();
+  expect(laid.columns === 1 && laid.full, `at its narrowest the pane's drafts stand in ${laid.columns} columns, the whole width: ${laid.full}`);
+  expect(laid.words.every((w) => !w), `at its narrowest the pane's acts still show their words: ${laid.words}`);
+  expect(laid.past <= 0, `at its narrowest the pane's head runs ${laid.past} px past its edge`);
+  expect(laid.widths.concat(laid.close).every((w) => w === laid.square), `at its narrowest the pane's buttons are ${laid.widths},${laid.close} px wide, want ${laid.square}`);
+  for (const name of ["Queue", "Reject", "Draft", "Done"]) await page.getByRole("button", { name, exact: true }).waitFor();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "true");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "false");
+  await edge.focus();
+  await page.keyboard.press("Home");
+  await until(() => document.querySelector(".pane .edge")?.getAttribute("aria-valuenow") === "50");
+
   say("A click on a card picks it, and the picked card is typed into: E puts the keyboard there, and Z takes the words back");
   await page.locator(".pane .card", { hasText: "Draft 2" }).click();
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 2");
