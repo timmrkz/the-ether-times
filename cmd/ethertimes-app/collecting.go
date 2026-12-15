@@ -209,7 +209,7 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 	// Each step is timed as it is told, and kept with how the run ended,
 	// so the next run's rule fills by the share each step takes.
 	var laps istore.Laps
-	defer func() { c.keepTook(&end, laps.End(time.Now())) }()
+	defer func() { c.keepEnd(&end, laps.End(time.Now())) }()
 	if collecting {
 		laps.At(stepRead, time.Now())
 		end = c.collect(ctx)
@@ -231,52 +231,40 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 // the stages of the stories.
 const stepRead = "read"
 
-// keepTook puts the times of the steps a run went through over those
+// keepEnd puts the times of the steps a run went through over those
 // end had, and keeps them with how the last collection ended, so they
 // are there after a restart. A run of the work after an act times only
 // its stages, and the reading keeps the time of the collection before.
-func (c *collecting) keepTook(end *CollectionEnd, took istore.Took) {
-	if len(took) == 0 {
-		return
+// It keeps whether the work on the stories was stopped, and in which
+// stage, too, so after a restart Collect still says Continue and reads
+// no source again, issue #44: collect.Collector keeps only the end of
+// the reading.
+func (c *collecting) keepEnd(end *CollectionEnd, took istore.Took) {
+	if len(took) > 0 {
+		merged := istore.Took{}
+		for k, ms := range end.Took {
+			merged[k] = ms
+		}
+		for k, ms := range took {
+			merged[k] = ms
+		}
+		end.Took = merged
 	}
-	merged := istore.Took{}
-	for k, ms := range end.Took {
-		merged[k] = ms
-	}
-	for k, ms := range took {
-		merged[k] = ms
-	}
-	end.Took = merged
 	if c.collector == nil || c.collector.Store == nil {
 		return
 	}
 	err := c.collector.Store.Update(func(d *istore.Data) error {
-		if d.Collected != nil {
-			d.Collected.Took = merged
+		if d.Collected == nil {
+			return nil
 		}
+		if len(end.Took) > 0 {
+			d.Collected.Took = end.Took
+		}
+		d.Collected.Stopped, d.Collected.StoppedIn = end.Stopped, end.StoppedIn
 		return nil
 	})
 	if err != nil {
-		theLog.line(zerolog.ErrorLevel, "collect").Err(err).Msg("how long the steps took could not be kept")
-	}
-}
-
-// keepStop keeps whether the work on the stories was stopped, and in
-// which stage, with how the last collection ended, so after a restart
-// Collect still says Continue and reads no source again, issue #44. Only
-// the collection's own end was kept before, by collect.Collector.
-func (c *collecting) keepStop(end *CollectionEnd) {
-	if c.collector == nil || c.collector.Store == nil {
-		return
-	}
-	err := c.collector.Store.Update(func(d *istore.Data) error {
-		if d.Collected != nil {
-			d.Collected.Stopped, d.Collected.StoppedIn = end.Stopped, end.StoppedIn
-		}
-		return nil
-	})
-	if err != nil {
-		theLog.line(zerolog.ErrorLevel, "collect").Err(err).Msg("how the work on the stories ended could not be kept")
+		theLog.line(zerolog.ErrorLevel, "collect").Err(err).Msg("how the run ended could not be kept")
 	}
 }
 
@@ -345,7 +333,6 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 			end.StoppedIn = stories.StageGroup
 		}
 	}
-	c.keepStop(end)
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "stories").Err(err).Msg("the stories could not be judged")
 		end.Error = "The stories could not be judged. " + err.Error()
