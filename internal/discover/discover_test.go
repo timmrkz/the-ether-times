@@ -17,6 +17,7 @@ import (
 	"github.com/spf13/afero"
 
 	"ethertimes/internal/collect"
+	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
 
@@ -307,9 +308,9 @@ func TestAgeRetiresWhatReachedNoBrief(t *testing.T) {
 }
 
 // Age reads the stories the judge scored: a feed on probation whose 20
-// stories since it was added were not Ethereum is retired after one
+// stories since it was added were not Ethereum becomes a wire after one
 // collection, without waiting out its probation.
-func TestAgeRetiresAFeedOfWeakStories(t *testing.T) {
+func TestAgeMakesAFeedOfWeakStoriesAWire(t *testing.T) {
 	t.Parallel()
 	srv, _ := site(t)
 	st, _ := fixture(t, srv.URL)
@@ -340,8 +341,8 @@ func TestAgeRetiresAFeedOfWeakStories(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.ContainsFunc(moved, func(m store.Moved) bool { return m.After.ID == wire && m.After.State == store.Retired }) {
-		t.Errorf("moved %+v, want the wire retired", moved)
+	if !slices.ContainsFunc(moved, func(m store.Moved) bool { return m.After.ID == wire && m.After.State == store.Wire }) {
+		t.Errorf("moved %+v, want the feed a wire", moved)
 	}
 }
 
@@ -445,7 +446,7 @@ func TestAMissedStoryCountsDouble(t *testing.T) {
 		Link:  "https://kit.example/brief/1",
 	}
 	have := []store.Source{{ID: 1, Kind: store.KindForum, Address: "https://ethresear.ch", State: store.Active}}
-	found := Candidates(collect.Readers(nil), have, []store.Brief{b}, now)
+	found := Candidates(collect.Readers(nil), have, []store.Brief{b}, nil, now)
 	weights := map[string]int{}
 	for _, site := range found.Sites {
 		weights[site.Site] = site.Weight
@@ -514,7 +515,7 @@ func BenchmarkCandidates(b *testing.B) {
 		if err != nil || len(briefs) != 22 {
 			b.Fatalf("%d briefs, %v", len(briefs), err)
 		}
-		if found := Candidates(f.Kinds, have, briefs, now); len(found.Sources) == 0 {
+		if found := Candidates(f.Kinds, have, briefs, nil, now); len(found.Sources) == 0 {
 			b.Fatal("found nothing")
 		}
 	}
@@ -539,7 +540,7 @@ func TestTheFirstItemOfAStoryCountsDouble(t *testing.T) {
 	}
 	have := []store.Source{{ID: 1, Kind: store.KindForum, Address: "https://ethresear.ch", State: store.Active}}
 	weights := map[string]int{}
-	for _, site := range Candidates(collect.Readers(nil), have, []store.Brief{b}, now).Sites {
+	for _, site := range Candidates(collect.Readers(nil), have, []store.Brief{b}, nil, now).Sites {
 		weights[site.Site] = site.Weight
 	}
 	if weights["told.example"] != 2 || weights["retold.example"] != 1 {
@@ -550,7 +551,8 @@ func TestTheFirstItemOfAStoryCountsDouble(t *testing.T) {
 // The items of a wire, a news wire, point at what they link to in any
 // brief of the last month, sent or not, 1 for each item: a site two of
 // them link to is a trail, one that one links to is not, and a
-// repository needs the same two. Each says it was linked from wires.
+// repository needs the same two. A reteller two link to is a wire
+// linking a wire, and no trail. Each says it was linked from wires.
 func TestAWiresItemsPointAtWhatTheyLinkTo(t *testing.T) {
 	t.Parallel()
 	day := now.Add(-24 * time.Hour)
@@ -566,10 +568,12 @@ func TestAWiresItemsPointAtWhatTheyLinkTo(t *testing.T) {
 			wire("4", "https://github.com/client/node"),
 			wire("5", "https://github.com/client/node/pull/12"),
 			wire("6", "https://github.com/lone/repo"),
+			wire("7", "https://www.coindesk.com/markets/a"),
+			wire("8", "https://coindesk.com/markets/b"),
 		},
 	}
 	have := []store.Source{{ID: 2, Kind: store.KindFeed, Address: "https://wire.example/feed", State: store.Wire}}
-	found := Candidates(collect.Readers(nil), have, []store.Brief{b}, now)
+	found := Candidates(collect.Readers(nil), have, []store.Brief{b}, sources.Retellers, now)
 	whys := map[string]string{}
 	for _, site := range found.Sites {
 		whys[site.Site] = site.why()

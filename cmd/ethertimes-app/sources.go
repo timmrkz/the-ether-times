@@ -253,6 +253,11 @@ func (s *EtherTimes) ResumeSource(id int64) error { return s.live(id, istore.Lif
 // BringBackSource puts a retired source or a wire on probation from now.
 func (s *EtherTimes) BringBackSource(id int64) error { return s.live(id, istore.LifeBringBack) }
 
+// WireSource reads a source for its links alone from now, a wire, as the
+// app does by itself with a source of mostly weak stories, see
+// store.Wire.
+func (s *EtherTimes) WireSource(id int64) error { return s.live(id, istore.LifeWire) }
+
 // KeepSource removes the app's suggestion to remove a source for its
 // cost, which is not made again for the briefs of a probation.
 func (s *EtherTimes) KeepSource(id int64) error { return s.live(id, istore.LifeKeep) }

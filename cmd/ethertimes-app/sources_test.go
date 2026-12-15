@@ -179,6 +179,22 @@ func TestASuggestedSourceIsAddedAndTakenBack(t *testing.T) {
 	if page.Sources[1].State != string(istore.Probation) {
 		t.Fatalf("resumed as %s, want back on probation", page.Sources[1].State)
 	}
+	// Wire reads it for its links alone, says so on the row, and Undo
+	// puts it back on probation as it was.
+	if err := s.WireSource(2); err != nil {
+		t.Fatal(err)
+	}
+	page, _ = s.Sources()
+	if page.Sources[1].State != string(istore.Wire) || page.Sources[1].Moved == nil || page.Read != 1 {
+		t.Fatalf("made a wire %+v, read %d", page.Sources[1], page.Read)
+	}
+	if err := s.UndoSource(2); err != nil {
+		t.Fatal(err)
+	}
+	page, _ = s.Sources()
+	if page.Sources[1].State != string(istore.Probation) {
+		t.Fatalf("undone to %s, want back on probation", page.Sources[1].State)
+	}
 	// An undo while the source is no longer as the act left it changes
 	// nothing.
 	_ = s.store.data.Update(func(d *istore.Data) error { d.Sources[1].State = istore.Active; return nil })

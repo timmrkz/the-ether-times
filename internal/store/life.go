@@ -20,13 +20,15 @@ import (
 // whose last WeakStories judged stories or more were mostly weak, not
 // Ethereum or scored lowest, leaves Today whatever its state, since it
 // fills it with stories the user passes over, as the news wires did in
-// the user's report of 15 December 2026. One of a free kind whose items
-// in at least half of those stories link to another site becomes a
-// wire, read for its links alone, see Wire. Any other is retired.
+// the user's report of 15 December 2026. One of a free kind becomes a
+// wire, read for its links alone, see Wire, and one that costs money to
+// read is retired. A wire whose WireItems items or more since it became
+// one linked to no other site is retired, since it leads nowhere.
 const (
 	ProbationBriefs = 20
 	QuietBriefs     = 40
 	WeakStories     = 20
+	WireItems       = 20
 )
 
 // Moved is a source the app moved on by itself, as it was and as it is.
@@ -55,9 +57,9 @@ func (d *Data) Age(now time.Time, counts map[int64]SourceCount, sent []time.Time
 		before := *src
 		since, last := src.since(), counts[src.ID].Last
 		if src.Due() && src.State != Wire && (quiet == nil || !quiet(src.Kind)) {
-			if judged, weak, linking := counts[src.ID].weakIn(since); judged >= WeakStories && 2*weak > judged {
+			if judged, weak := counts[src.ID].weakIn(since); judged >= WeakStories && 2*weak > judged {
 				src.State, src.Since, src.Why = Retired, now, fmt.Sprintf("%d of its last %d stories were not Ethereum or scored lowest", weak, judged)
-				if free != nil && free(src.Kind) && 2*linking >= judged {
+				if free != nil && free(src.Kind) {
 					src.State, src.Why = Wire, src.Why+", so its links are followed instead"
 				}
 				out = append(out, Moved{Before: before, After: *src})
@@ -65,6 +67,10 @@ func (d *Data) Age(now time.Time, counts map[int64]SourceCount, sent []time.Time
 			}
 		}
 		switch src.State {
+		case Wire:
+			if items, linking := counts[src.ID].gaveIn(since); items >= WireItems && linking == 0 {
+				src.State, src.Since, src.Why = Retired, now, fmt.Sprintf("None of its %d items since it became a wire linked to another site", items)
+			}
 		case Probation:
 			switch {
 			case !last.IsZero() && !last.Before(since):
@@ -129,15 +135,17 @@ type LifeAct string
 
 // The acts on a source's life: Add takes a suggested source in, on
 // probation, Pause and Resume stop and start one, Bring back puts a
-// retired one or a wire on probation, and Keep removes the app's suggestion to
-// remove one for its cost, so it is not suggested again for
-// ProbationBriefs briefs.
+// retired one or a wire on probation, Wire makes one the user reads, has
+// paused or retired a wire, read for its links alone, and Keep removes
+// the app's suggestion to remove one for its cost, so it is not
+// suggested again for ProbationBriefs briefs.
 const (
 	LifeAdd       LifeAct = "add"
 	LifePause     LifeAct = "pause"
 	LifeResume    LifeAct = "resume"
 	LifeBringBack LifeAct = "bring_back"
 	LifeKeep      LifeAct = "keep"
+	LifeWire      LifeAct = "wire"
 )
 
 // Live does the user's act on the life of the listed source id at now,
@@ -167,6 +175,9 @@ func (d *Data) Live(id int64, act LifeAct, now time.Time) (before, after Source,
 			src.Since = now
 		}
 		src.Resumes, src.Paused = "", time.Time{}
+	case act == LifeWire && src.State != Wire && (src.Due() || src.State == Paused || src.State == Retired):
+		// By hand, so with no why of the app's.
+		src.State, src.Since, src.Why, src.Resumes, src.Paused = Wire, now, "", "", time.Time{}
 	case act == LifeKeep && src.Due():
 		src.Kept = now
 	default:
@@ -279,7 +290,7 @@ func unlogged(raw json.RawMessage) (Source, error) {
 }
 
 // UndoLife takes back the last act on the life of source id that is not
-// taken back yet, Add, Pause, Resume, Bring back or Keep, while the source is
+// taken back yet, Add, Pause, Resume, Bring back, Wire or Keep, while the source is
 // still as that act left it, see Data.TakeBack, and logs the undo as a
 // line of its own. A removal is put back by PutBackSource.
 func (s *Store) UndoLife(id int64) error {

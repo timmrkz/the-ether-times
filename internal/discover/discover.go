@@ -239,7 +239,7 @@ func (f *Finder) Age() ([]store.Moved, error) {
 	}
 	for id, j := range judged {
 		c := counts[id]
-		c.Judged = j
+		c.Judged, c.Gave = j.Judged, j.Gave
 		counts[id] = c
 	}
 	var moved []store.Moved
@@ -274,7 +274,7 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 	}
 	in := f.read(sent)
 	have, looked := in.have, in.looked
-	found := Candidates(f.Kinds, have, briefs, now)
+	found := Candidates(f.Kinds, have, briefs, in.leave, now)
 	probed := map[string]time.Time{}
 	// Every site is read by the model before it is suggested, so with no
 	// model the run asks nothing, pays for nothing and suggests nothing:
@@ -654,8 +654,9 @@ type tally struct {
 // each item, as much as its kind needs. An item of a wire, a news wire,
 // in a brief of the last Accepted, sent or not, points at what it links
 // to by 1, and what only wires point at needs WireItems of them, see
-// store.Wire.
-func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, now time.Time) Found {
+// store.Wire. A wire's link to a site of leave, a reteller, see
+// sources.Retold, points at nothing: it is a wire linking another wire.
+func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, leave []string, now time.Time) Found {
 	k := kinds{table}
 	known := k.known(have)
 	followed := k.followed(have)
@@ -686,6 +687,9 @@ func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, 
 				}
 				once := map[string]bool{}
 				for _, link := range it.Links {
+					if _, retold := sources.Retold(link, leave); retold {
+						continue
+					}
 					kind, address, mine := k.candidate(link)
 					switch {
 					case kind != "":
