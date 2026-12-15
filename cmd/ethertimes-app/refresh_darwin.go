@@ -226,8 +226,8 @@ func backgroundOff(window unsafe.Pointer) int {
 // sees to.
 func webCPU(window unsafe.Pointer) cpuUse {
 	if window == nil {
-		return cpuUse{web: -1, gpu: -1}
+		return cpuUse{web: -1, gpu: -1, app: -1}
 	}
 	out := C.webCPU(window)
-	return cpuUse{web: float64(out.web), gpu: float64(out.gpu)}
+	return cpuUse{web: float64(out.web), gpu: float64(out.gpu), app: -1}
 }

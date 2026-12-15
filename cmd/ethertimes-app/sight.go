@@ -26,15 +26,16 @@ type sight struct {
 	known bool
 	away  bool
 	since time.Time
-	// What WebKit's processes had used by then.
+	// What WebKit's processes and the app's own had used by then.
 	used cpuUse
 }
 
 // cpuUse is the processor time WebKit's processes for the app's window
 // have used, in ms: the web process that runs the page and the GPU process
-// that draws it. Below zero where it is not known.
+// that draws it, and the app's own process beside them. Below zero where
+// it is not known.
 type cpuUse struct {
-	web, gpu float64
+	web, gpu, app float64
 }
 
 // since is what was used from the earlier reading to this one, below zero
@@ -47,7 +48,7 @@ func (u cpuUse) since(before cpuUse) cpuUse {
 		}
 		return now - then
 	}
-	return cpuUse{web: spent(u.web, before.web), gpu: spent(u.gpu, before.gpu)}
+	return cpuUse{web: spent(u.web, before.web), gpu: spent(u.gpu, before.gpu), app: spent(u.app, before.app)}
 }
 
 // sightChange is what one answer from macOS changed: whether the app came
@@ -72,7 +73,7 @@ func (s *sight) seen(visible bool, at time.Time, used cpuUse) (sightChange, bool
 	if !first && s.away == !visible {
 		return sightChange{}, false
 	}
-	change := sightChange{back: visible, used: cpuUse{web: -1, gpu: -1}}
+	change := sightChange{back: visible, used: cpuUse{web: -1, gpu: -1, app: -1}}
 	if visible && !first {
 		change.away = at.Sub(s.since)
 		change.used = used.since(s.used)
@@ -99,6 +100,7 @@ func watchSight(window *application.WebviewWindow) {
 		used := application.InvokeSyncWithResult(func() cpuUse {
 			return webCPU(window.NativeWindow())
 		})
+		used.app = ownCPU()
 		change, ok := s.seen(window.IsVisible(), time.Now(), used)
 		if !ok {
 			return
@@ -114,6 +116,16 @@ func watchSight(window *application.WebviewWindow) {
 		if change.used.gpu >= 0 {
 			line = line.Int64("gpu_cpu_ms", int64(math.Round(change.used.gpu)))
 		}
+		if change.used.app >= 0 {
+			line = line.Int64("app_cpu_ms", int64(math.Round(change.used.app)))
+		}
+		// What the app holds as it comes back, so memory that grows shows
+		// from one line to the next.
+		now := appNow()
+		if now.MemoryMB >= 0 {
+			line = line.Int64("app_memory_mb", now.MemoryMB)
+		}
+		line = line.Int("goroutines", now.Goroutines)
 		line.Msg("the app came back into sight")
 	}
 	window.OnWindowEvent(events.Mac.WindowHide, tell)
