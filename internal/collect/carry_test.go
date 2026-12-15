@@ -161,3 +161,30 @@ func BenchmarkCarry(b *testing.B) {
 		}
 	}
 }
+
+// A finding whose words were taken out, see store.Forget, has nothing
+// left to offer, so it is not carried into the next brief.
+func TestAFindingForgottenIsNotOfferedAgain(t *testing.T) {
+	st, c := open(t)
+	b, err := st.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = st.UpdateBrief(b.ID, func(b *store.Brief) error {
+		b.Items = []store.Item{{ID: "gone", Kind: "finding", Source: 1, At: c.now(), Place: "protocol-fees/aave-v3"}}
+		b.Step = store.StepSent
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.move(24 * time.Hour)
+	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{}}
+	res, err := col.Collect(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Carried != 0 || len(items(t, st, res.Brief)) != 0 {
+		t.Errorf("a finding with no words was offered again: %+v", res)
+	}
+}

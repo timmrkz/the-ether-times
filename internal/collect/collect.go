@@ -43,7 +43,8 @@ import (
 )
 
 // Kept is how long an item is known again: a source that gives a post
-// again within it is not news twice. Item texts are kept as long.
+// again within it is not news twice. Item texts are kept as long, and
+// each collection takes out those of older briefs, see store.Forget.
 const Kept = 60 * 24 * time.Hour
 
 // Parallel is how many sources are read at once when the collector does
@@ -193,6 +194,9 @@ type Result struct {
 	// Stopped says the collection was stopped before it read every
 	// source. What it read is kept.
 	Stopped bool `json:"stopped"`
+	// Forgot is how many items of briefs older than Kept had their
+	// words taken out, see store.Forget.
+	Forgot int `json:"forgot"`
 }
 
 // The reasons a source was not read, which are not its failure: the
@@ -222,6 +226,12 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 			return Result{}, err
 		}
 	}
+	// Items are kept Kept, then only what a brief ran keeps its words,
+	// as part of a collection, so nothing runs on a timer.
+	forgot, err := c.Store.Forget(now.Add(-Kept))
+	if err != nil {
+		return Result{}, err
+	}
 	// What a walk learns from: how the findings of each kind of place
 	// fared in the briefs a source's probation counts.
 	sent, err := c.Store.Sent()
@@ -246,7 +256,7 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	})
 	w := &writer{c: c, brief: brief.ID, seen: seen, linked: linked(brief), told: told, total: len(due)}
 	fl := newFollower(c, brief)
-	w.result.Brief, w.result.Sources, w.result.Carried = brief.ID, len(due), carried
+	w.result.Brief, w.result.Sources, w.result.Carried, w.result.Forgot = brief.ID, len(due), carried, forgot
 	budgets := c.Budgets
 	if budgets == nil {
 		budgets = &Budgets{Store: c.Store}

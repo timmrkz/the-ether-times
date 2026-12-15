@@ -205,6 +205,41 @@ func TestAnItemSeenBeforeIsDropped(t *testing.T) {
 	}
 }
 
+// A collection more than Kept after a brief went out takes the words
+// out of the items that brief did not run, as part of the collection,
+// see store.Forget, and says how many.
+func TestACollectionForgetsTheWordsOfOldItems(t *testing.T) {
+	st, c := open(t)
+	add(t, st, store.KindFeed, "a")
+	two := reader(func(context.Context, sources.Request) (sources.Result, error) {
+		return sources.Result{Items: []store.Item{item("x", c.now()), item("y", c.now())}}, nil
+	})
+	col := &Collector{Store: st, Parallel: 1, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: two}}}
+	first, err := col.Collect(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Forgot != 0 {
+		t.Errorf("the first collection forgot %d items", first.Forgot)
+	}
+	if err := st.UpdateBrief(first.Brief, func(b *store.Brief) error { b.Step = store.StepSent; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	c.move(Kept + 24*time.Hour)
+	res, err := col.Collect(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Forgot != 2 {
+		t.Errorf("the collection forgot %d items, want x and y", res.Forgot)
+	}
+	for _, it := range items(t, st, first.Brief) {
+		if !it.Forgotten() || it.Title != "" || it.URL != "" {
+			t.Errorf("%s kept its words: %+v", it.ID, it)
+		}
+	}
+}
+
 func TestAPostDatedInTheFutureIsDatedWhenItWasRead(t *testing.T) {
 	st, _ := open(t)
 	add(t, st, store.KindFeed, "a")

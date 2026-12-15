@@ -1,0 +1,116 @@
+package store
+
+import (
+	"slices"
+	"time"
+)
+
+// Posts are public, but their authors are people, so the words of an
+// item are kept 60 days from its collection, and after that only an
+// item a brief ran keeps them, see CLAUDE.md's Careful with people.
+
+// Forget takes the words of other people out of every brief whose
+// window ended before before, but for the items of the stories a brief
+// that went out ran: an item's title, text, author, link, the links in
+// it and what they lead to, and the numbers of a finding. What is left
+// is the app's own count of it, its ID, so a later collection still
+// knows it, and its source, its time, its kind and its place, which the
+// counts of a source's life read, see SourceCounts. The newest brief is
+// left alone while it has not gone out, since it is the one Today works
+// on. A brief whose items have nothing left to forget is not read again,
+// see briefIndex.words, so a collection pays for this only once a brief
+// is old. It gives how many items it emptied, for the app's log.
+func (s *Store) Forget(before time.Time) (int, error) {
+	old, err := s.toForget(before)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, id := range old {
+		err := s.UpdateBrief(id, func(b *Brief) error {
+			n += b.forget()
+			return nil
+		})
+		if err != nil {
+			return n, err
+		}
+	}
+	return n, nil
+}
+
+// toForget is the briefs with words of an item Forget takes out.
+func (s *Store) toForget(before time.Time) ([]string, error) {
+	s.briefs.Lock()
+	defer s.briefs.Unlock()
+	ids, err := s.briefIDs()
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for i, id := range ids {
+		x, ok := s.index[id]
+		if !ok {
+			if _, err := s.readBrief(id); err != nil {
+				return nil, err
+			}
+			x = s.index[id]
+		}
+		if !x.to.Before(before) || !x.words || (i == len(ids)-1 && !x.out) {
+			continue
+		}
+		out = append(out, id)
+	}
+	return out, nil
+}
+
+// ran is the items of the stories b ran, empty while b has not gone
+// out.
+func (b *Brief) ran() map[string]bool {
+	ran := map[string]bool{}
+	if !b.Out() {
+		return ran
+	}
+	for _, st := range b.Stories {
+		if slices.Contains(b.Order, st.ID) {
+			for _, id := range st.Items {
+				ran[id] = true
+			}
+		}
+	}
+	return ran
+}
+
+// forget empties the items of b it did not run, see Forget, and gives
+// how many it emptied.
+func (b *Brief) forget() int {
+	ran := b.ran()
+	n := 0
+	for i, it := range b.Items {
+		if ran[it.ID] || !it.words() {
+			continue
+		}
+		b.Items[i] = Item{ID: it.ID, Source: it.Source, At: it.At, Kind: it.Kind, Place: it.Place}
+		n++
+	}
+	return n
+}
+
+// Forgotten says Forget took the words of the item out, so it has
+// nothing to offer again.
+func (it Item) Forgotten() bool { return !it.words() }
+
+// words says the item holds anything Forget takes out.
+func (it Item) words() bool {
+	return it.Title != "" || it.Text != "" || it.Author != "" || it.URL != "" || len(it.Links) > 0 || len(it.Linked) > 0 || it.Series != nil
+}
+
+// unforgotten says b has an item with words Forget would take out.
+func (b *Brief) unforgotten() bool {
+	ran := b.ran()
+	for _, it := range b.Items {
+		if !ran[it.ID] && it.words() {
+			return true
+		}
+	}
+	return false
+}
