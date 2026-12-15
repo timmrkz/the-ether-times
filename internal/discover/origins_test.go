@@ -670,3 +670,25 @@ func TestTodaysStoriesAreAskedTooButNotThoseRejected(t *testing.T) {
 		t.Errorf("why %q", why)
 	}
 }
+
+// Only a free source that proved itself, an active one, is asked for
+// sites like it: sites like a source on probation were more news wires,
+// as the user's report of 15 December 2026 showed, and so are sites like
+// an X account, which is paid.
+func TestOnlyAnActiveFreeSourceIsAskedForSitesLikeIt(t *testing.T) {
+	t.Parallel()
+	f := &Finder{Kinds: collect.Readers(nil)}
+	have := []store.Source{
+		{ID: 1, Kind: store.KindForum, Address: "https://ethresear.ch", State: store.Active},
+		{ID: 2, Kind: store.KindFeed, Address: "https://wire.example.org/feed.xml", State: store.Probation},
+		{ID: 3, Kind: store.KindX, Address: "someone", State: store.Active},
+		{ID: 4, Kind: store.KindFeed, Address: "https://gone.example.org/feed.xml", State: store.Retired},
+	}
+	var got []string
+	for _, a := range f.likeAsk(have, nil, nil, nil, nil, now, len(have)) {
+		got = append(got, a.story)
+	}
+	if want := []string{"like " + keyOf(store.KindForum, "https://ethresear.ch")}; !slices.Equal(got, want) {
+		t.Errorf("asked for sites like %q, want %q", got, want)
+	}
+}
