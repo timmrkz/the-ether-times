@@ -55,7 +55,7 @@ func TestASourceOfMostlyWeakStoriesIsRetired(t *testing.T) {
 			src.ID = 7
 			d := &Data{Sources: []*Source{&src}}
 			counts := map[int64]SourceCount{7: {InBriefs: 1, Last: now.Add(-time.Hour), Judged: c.judged}}
-			moved := d.Age(now, counts, daily(now, 30), func(k SourceKind) bool { return k == KindData })
+			moved := d.Age(now, counts, daily(now, 30), func(k SourceKind) bool { return k == KindData }, nil)
 			if src.State != c.want {
 				t.Fatalf("state %s, want %s", src.State, c.want)
 			}
@@ -66,6 +66,53 @@ func TestASourceOfMostlyWeakStoriesIsRetired(t *testing.T) {
 				t.Errorf("moved %d, since %v, why %q", len(moved), src.Since, src.Why)
 			}
 		})
+	}
+}
+
+// A source of mostly weak stories whose items link to other sites is a
+// news wire: one of a free kind becomes a lead, read for its links, and
+// one that links nowhere, or costs money to read, is retired. A lead
+// stays one, and Bring back puts it on probation, see
+// docs/decisions/2026-12-15-news-wires-as-leads.md.
+func TestAWeakSourceThatLinksOutBecomesALead(t *testing.T) {
+	now := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
+	since := now.Add(-5 * 24 * time.Hour)
+	linking := func(judged []Judged, out int) []Judged {
+		for i := range out {
+			judged[i].Out = true
+		}
+		return judged
+	}
+	cases := []struct {
+		name   string
+		src    Source
+		judged []Judged
+		want   SourceState
+	}{
+		{"a feed, 10 of 20 linking out", Source{State: Active, Kind: KindFeed, Since: since}, linking(judgedOf(since, 20, 11), 10), Lead},
+		{"a feed, 9 of 20 linking out", Source{State: Active, Kind: KindFeed, Since: since}, linking(judgedOf(since, 20, 11), 9), Retired},
+		{"an X account, 20 of 20 linking out", Source{State: Probation, Kind: KindX, Since: since}, linking(judgedOf(since, 20, 11), 20), Retired},
+		{"a lead, 20 of 20 weak", Source{State: Lead, Kind: KindFeed, Since: since}, linking(judgedOf(since, 20, 20), 20), Lead},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			src := c.src
+			src.ID = 7
+			d := &Data{Sources: []*Source{&src}}
+			counts := map[int64]SourceCount{7: {Judged: c.judged}}
+			d.Age(now, counts, daily(now, 30), nil, func(k SourceKind) bool { return k != KindX })
+			if src.State != c.want {
+				t.Fatalf("state %s, want %s", src.State, c.want)
+			}
+			if c.want == Lead && c.src.State != Lead && src.Why != "11 of its last 20 stories were not Ethereum or scored lowest, so its links are followed instead" {
+				t.Errorf("why %q", src.Why)
+			}
+		})
+	}
+	lead := Source{ID: 7, State: Lead, Since: since, Why: "a wire"}
+	d := &Data{Sources: []*Source{&lead}}
+	if _, after, err := d.Live(7, LifeBringBack, now); err != nil || after.State != Probation || after.Why != "" {
+		t.Errorf("brought back %+v, %v, want on probation", after, err)
 	}
 }
 
@@ -111,7 +158,7 @@ func TestASourceLivesByItsYield(t *testing.T) {
 			if !c.last.IsZero() {
 				counts[7] = SourceCount{InBriefs: 1, Last: c.last}
 			}
-			moved := d.Age(now, counts, c.sent, func(k SourceKind) bool { return k == KindData })
+			moved := d.Age(now, counts, c.sent, func(k SourceKind) bool { return k == KindData }, nil)
 			if src.State != c.want {
 				t.Fatalf("state %s, want %s", src.State, c.want)
 			}
@@ -359,7 +406,7 @@ func TestAgeLetsTheLatestPostOfASourceTakenInGo(t *testing.T) {
 		{ID: 1, State: Suggested, Newest: post},
 		{ID: 2, State: Probation, Since: now, Newest: post},
 	}}
-	d.Age(now, nil, nil, nil)
+	d.Age(now, nil, nil, nil, nil)
 	if d.Sources[0].Newest == nil || d.Sources[1].Newest != nil {
 		t.Errorf("after Age the suggestion's post is %v and the added source's %v, want kept and gone", d.Sources[0].Newest, d.Sources[1].Newest)
 	}

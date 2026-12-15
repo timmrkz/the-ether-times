@@ -921,3 +921,43 @@ func TestJudgedCountsAStoryOnceAndOnlyItemsSince(t *testing.T) {
 		t.Errorf("judged %+v, want the carried story once for source 1 and nothing for source 2's old item", judged)
 	}
 }
+
+// A story counts as linking out for a source when one of its items in
+// it links to a site other than its own, www. or not, so Age can tell a
+// news wire from a source that only links to itself.
+func TestJudgedSaysWhetherASourceLinkedOut(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	s, err := Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := s.NewBrief(now, now.Add(-24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateBrief(b.ID, func(b *Brief) error {
+		b.Items = []Item{
+			{ID: "own", Source: 1, At: now, URL: "https://wire.example/a", Links: []string{"https://www.wire.example/b"}},
+			{ID: "out", Source: 1, At: now, URL: "https://wire.example/c", Links: []string{"https://WIRE.example/d", "https://blog.client.example/v2"}},
+			{ID: "bare", Source: 2, At: now, URL: "https://forum.example/t/1"},
+		}
+		b.Stories = []Story{
+			{ID: "one", Items: []string{"own", "bare"}, Score: 1},
+			{ID: "two", Items: []string{"own", "out"}, Score: 3},
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	judged, err := s.Judged(now.AddDate(0, 0, -1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[int64][]Judged{
+		1: {{At: now, Weak: true}, {At: now, Out: true}},
+		2: {{At: now, Weak: true}},
+	}
+	if !reflect.DeepEqual(judged, want) {
+		t.Errorf("judged %+v, want %+v", judged, want)
+	}
+}

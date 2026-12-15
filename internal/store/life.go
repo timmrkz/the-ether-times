@@ -18,9 +18,11 @@ import (
 // The life counts briefs, not days, so days with no brief, a holiday,
 // age nothing. With a brief every day they are 20 and 40 days. A source
 // whose last WeakStories judged stories or more were mostly weak, not
-// Ethereum or scored lowest, is retired whatever its state, since it
-// fills Today with stories the user passes over, as the news wires did in
-// the user's report of 15 December 2026.
+// Ethereum or scored lowest, leaves Today whatever its state, since it
+// fills it with stories the user passes over, as the news wires did in
+// the user's report of 15 December 2026. One of a free kind whose items
+// in at least half of those stories link to another site becomes a
+// lead, read for its links alone, see Lead. Any other is retired.
 const (
 	ProbationBriefs = 20
 	QuietBriefs     = 40
@@ -40,9 +42,10 @@ type Moved struct {
 // ProbationBriefs briefs is retired. An active source in none of the last
 // QuietBriefs briefs goes back on probation, unless quiet says its kind
 // gives nothing most days and is well all the same, like a series of a
-// dashboard's numbers, kept until the user removes it. It gives
+// dashboard's numbers, kept until the user removes it. free says a kind
+// costs nothing to read, so it may be a lead, nil for none. It gives
 // what it moved, for the app's log.
-func (d *Data) Age(now time.Time, counts map[int64]SourceCount, sent []time.Time, quiet func(SourceKind) bool) []Moved {
+func (d *Data) Age(now time.Time, counts map[int64]SourceCount, sent []time.Time, quiet, free func(SourceKind) bool) []Moved {
 	var out []Moved
 	for _, src := range d.Sources {
 		// The newest item of a suggestion was only for Suggested to show.
@@ -51,9 +54,12 @@ func (d *Data) Age(now time.Time, counts map[int64]SourceCount, sent []time.Time
 		}
 		before := *src
 		since, last := src.since(), counts[src.ID].Last
-		if src.Due() && (quiet == nil || !quiet(src.Kind)) {
-			if judged, weak := counts[src.ID].weakIn(since); judged >= WeakStories && 2*weak > judged {
+		if src.Due() && src.State != Lead && (quiet == nil || !quiet(src.Kind)) {
+			if judged, weak, linking := counts[src.ID].weakIn(since); judged >= WeakStories && 2*weak > judged {
 				src.State, src.Since, src.Why = Retired, now, fmt.Sprintf("%d of its last %d stories were not Ethereum or scored lowest", weak, judged)
+				if free != nil && free(src.Kind) && 2*linking >= judged {
+					src.State, src.Why = Lead, src.Why+", so its links are followed instead"
+				}
 				out = append(out, Moved{Before: before, After: *src})
 				continue
 			}
@@ -123,7 +129,7 @@ type LifeAct string
 
 // The acts on a source's life: Add takes a suggested source in, on
 // probation, Pause and Resume stop and start one, Bring back puts a
-// retired one on probation, and Keep removes the app's suggestion to
+// retired one or a lead on probation, and Keep removes the app's suggestion to
 // remove one for its cost, so it is not suggested again for
 // ProbationBriefs briefs.
 const (
@@ -145,7 +151,7 @@ func (d *Data) Live(id int64, act LifeAct, now time.Time) (before, after Source,
 	}
 	before = *src
 	switch {
-	case act == LifeAdd && src.State == Suggested, act == LifeBringBack && src.State == Retired:
+	case act == LifeAdd && src.State == Suggested, act == LifeBringBack && (src.State == Retired || src.State == Lead):
 		// What it was found by stays, for the log. Its newest item was
 		// only for Suggested to show, and is a person's words, so Age
 		// lets it go, not the act: an Undo of Add shows it again, and the
@@ -186,7 +192,7 @@ func (d *Data) TakeBack(id int64, was, is Source) error {
 // the one it had, active when that is not known.
 func (s Source) Resumed() SourceState {
 	switch s.Resumes {
-	case Probation, Active:
+	case Probation, Active, Lead:
 		return s.Resumes
 	}
 	return Active

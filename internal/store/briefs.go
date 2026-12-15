@@ -34,6 +34,11 @@ type Item struct {
 	Title  string    `json:"title,omitempty"`
 	Text   string    `json:"text,omitempty"`
 	Links  []string  `json:"links,omitempty"`
+	// Lead says the item came from a lead, a news wire, see Lead: it
+	// makes no story, and Find sources follows its links. An item keeps
+	// it, so a lead brought back makes stories only of what it gives
+	// from then on.
+	Lead bool `json:"lead,omitempty"`
 	// Linked is what some of Links lead to, as far as the collection
 	// read it: what the source sent beside a link, or what the kind that
 	// knows its site read behind it. Other people's words, kept as long
@@ -618,13 +623,15 @@ type itemRef struct {
 	at     time.Time
 	// kind is the kind of place of a finding, see Item.Place.
 	kind string
+	// out says it links to a site other than its own, see linksOut.
+	out bool
 }
 
 // keepIndex keeps b's index, with the briefs lock held.
 func (s *Store) keepIndex(b *Brief) {
 	x := &briefIndex{out: b.Out(), to: b.Window.To, items: make([]itemRef, 0, len(b.Items)), words: b.unforgotten()}
 	for _, it := range b.Items {
-		x.items = append(x.items, itemRef{it.ID, it.Source, it.At, PlaceKind(it.Place)})
+		x.items = append(x.items, itemRef{it.ID, it.Source, it.At, PlaceKind(it.Place), linksOut(it)})
 	}
 	for _, st := range b.Stories {
 		if st.Score > 0 || st.Elsewhere {
@@ -854,6 +861,9 @@ type SourceCount struct {
 type Judged struct {
 	At   time.Time
 	Weak bool
+	// Out says an item of the source in it links to a site other than
+	// its own, see Data.Age.
+	Out bool
 }
 
 // Weak says the judge found s is not news of Ethereum, or gave it the
@@ -864,9 +874,9 @@ func (s *Story) Weak() bool { return s.Elsewhere || (s.Score > 0 && s.Score <= W
 // WeakScore is the judge's lowest score, the one a weak story has.
 const WeakScore = 1
 
-// weakIn is how many of c's judged stories since t there are, and how
-// many of them were weak.
-func (c SourceCount) weakIn(t time.Time) (judged, weak int) {
+// weakIn is how many of c's judged stories since t there are, how many
+// of them were weak, and how many had an item of it linking out.
+func (c SourceCount) weakIn(t time.Time) (judged, weak, out int) {
 	for _, j := range c.Judged {
 		if !j.At.After(t) {
 			continue
@@ -875,8 +885,49 @@ func (c SourceCount) weakIn(t time.Time) (judged, weak int) {
 		if j.Weak {
 			weak++
 		}
+		if j.Out {
+			out++
+		}
 	}
-	return judged, weak
+	return judged, weak, out
+}
+
+// linksOut says it links to a site other than its own, by host, www.
+// left out: what a news wire does when it retells another's news.
+func linksOut(it Item) bool {
+	own := hostOf(it.URL)
+	for _, l := range it.Links {
+		if h := hostOf(l); h != "" && !strings.EqualFold(h, own) {
+			return true
+		}
+	}
+	return false
+}
+
+// hostOf is a link's host, www. left out, "" for no link on the web. It
+// cuts the text rather than parse it, and leaves the case as it is, since
+// the index of every brief written or read asks it of every link, see
+// keepIndex.
+func hostOf(link string) string {
+	rest, ok := strings.CutPrefix(link, "https://")
+	if !ok {
+		if rest, ok = strings.CutPrefix(link, "http://"); !ok {
+			return ""
+		}
+	}
+	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+		rest = rest[:i]
+	}
+	if i := strings.LastIndexByte(rest, '@'); i >= 0 {
+		rest = rest[i+1:]
+	}
+	if i := strings.LastIndexByte(rest, ':'); i >= 0 {
+		rest = rest[:i]
+	}
+	if len(rest) > 4 && strings.EqualFold(rest[:4], "www.") {
+		rest = rest[4:]
+	}
+	return rest
 }
 
 // PlaceKind is the kind of place of Item.Place, "" for an item that is
@@ -988,10 +1039,10 @@ func (s *Store) Judged(since time.Time) (map[int64][]Judged, error) {
 	// A story in several briefs, one carried over, is judged once.
 	seen := map[string]bool{}
 	err := s.briefsSince(since, func(x *briefIndex) {
-		from := make(map[string]int64, len(x.items))
+		from := make(map[string]itemRef, len(x.items))
 		for _, it := range x.items {
 			if !it.at.Before(since) {
-				from[it.id] = it.source
+				from[it.id] = it
 			}
 		}
 		for _, story := range x.judged {
@@ -999,14 +1050,21 @@ func (s *Store) Judged(since time.Time) (map[int64][]Judged, error) {
 				continue
 			}
 			seen[story.id] = true
-			once := map[int64]bool{}
+			// Each source counts the story once, linking out when any
+			// of its items in it does.
+			at := map[int64]int{}
 			for _, id := range story.items {
-				src, ok := from[id]
-				if !ok || once[src] {
+				it, ok := from[id]
+				if !ok {
 					continue
 				}
-				once[src] = true
-				out[src] = append(out[src], Judged{At: x.to, Weak: story.weak})
+				i, ok := at[it.source]
+				if !ok {
+					i = len(out[it.source])
+					at[it.source] = i
+					out[it.source] = append(out[it.source], Judged{At: x.to, Weak: story.weak})
+				}
+				out[it.source][i].Out = out[it.source][i].Out || it.out
 			}
 		}
 	})
