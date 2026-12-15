@@ -12,7 +12,10 @@ import (
 // Forget takes the words of other people out of every brief whose
 // window ended before before, but for the items of the stories a brief
 // that went out ran: an item's title, text, author, link, the links in
-// it and what they lead to, and the numbers of a finding. What is left
+// it and what they lead to, and the numbers of a finding, and the
+// headline of a story it did not run, which grouping took from its
+// first item's words, see stories.Headline. A story of Tim's own keeps
+// its headline, and every story keeps its note and drafts. What is left
 // is the app's own count of it, its ID, so a later collection still
 // knows it, and its source, its time, its kind and its place, which the
 // counts of a source's life read, see SourceCounts. The newest brief is
@@ -63,25 +66,41 @@ func (s *Store) toForget(before time.Time) ([]string, error) {
 	return out, nil
 }
 
-// ran is the items of the stories b ran, empty while b has not gone
-// out.
+// ran is the items of the stories b ran, see Brief.Ran.
 func (b *Brief) ran() map[string]bool {
 	ran := map[string]bool{}
-	if !b.Out() {
-		return ran
-	}
-	for _, st := range b.Stories {
-		if slices.Contains(b.Order, st.ID) {
-			for _, id := range st.Items {
-				ran[id] = true
-			}
+	for _, st := range b.Ran() {
+		for _, id := range st.Items {
+			ran[id] = true
 		}
 	}
 	return ran
 }
 
-// forget empties the items of b it did not run, see Forget, and gives
-// how many it emptied.
+// Ran is the stories b ran, those in its order, once it went out, and
+// none before.
+func (b *Brief) Ran() []Story {
+	if !b.Out() {
+		return nil
+	}
+	var out []Story
+	for _, st := range b.Stories {
+		if slices.Contains(b.Order, st.ID) {
+			out = append(out, st)
+		}
+	}
+	return out
+}
+
+// told says the headline of st is words Forget takes out: one grouping
+// took from an item, of a story b did not run.
+func (b *Brief) told(st Story) bool {
+	return st.Headline != "" && !st.Own() && !(b.Out() && slices.Contains(b.Order, st.ID))
+}
+
+// forget empties the items of b it did not run and the headlines of its
+// stories it did not run, see Forget, and gives how many items it
+// emptied.
 func (b *Brief) forget() int {
 	ran := b.ran()
 	n := 0
@@ -91,6 +110,11 @@ func (b *Brief) forget() int {
 		}
 		b.Items[i] = Item{ID: it.ID, Source: it.Source, At: it.At, Kind: it.Kind, Place: it.Place}
 		n++
+	}
+	for i, st := range b.Stories {
+		if b.told(st) {
+			b.Stories[i].Headline = ""
+		}
 	}
 	return n
 }
@@ -112,5 +136,5 @@ func (b *Brief) unforgotten() bool {
 			return true
 		}
 	}
-	return false
+	return slices.ContainsFunc(b.Stories, b.told)
 }

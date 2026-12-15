@@ -71,6 +71,9 @@
   // see OpenItem.
   const items = $derived(sourceNames(story?.items ?? []));
   function openItem(n: number) {
+    // An item of a brief older than 60 days has no page any more, see
+    // store.Forget, so a click on it asks for nothing.
+    if (story && !story.items[n]?.url) return;
     api.openItem(id, n).catch((e) => toasts.say("today", errorText(e), { report: true }));
   }
 

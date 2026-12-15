@@ -195,8 +195,10 @@ type Result struct {
 	// source. What it read is kept.
 	Stopped bool `json:"stopped"`
 	// Forgot is how many items of briefs older than Kept had their
-	// words taken out, see store.Forget.
-	Forgot int `json:"forgot"`
+	// words taken out, see store.Forget, and ForgetFailed why that
+	// stopped, for the app's log. The collection stands either way.
+	Forgot       int    `json:"forgot"`
+	ForgetFailed string `json:"forget_failed,omitempty"`
 }
 
 // The reasons a source was not read, which are not its failure: the
@@ -226,12 +228,6 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 			return Result{}, err
 		}
 	}
-	// Items are kept Kept, then only what a brief ran keeps its words,
-	// as part of a collection, so nothing runs on a timer.
-	forgot, err := c.Store.Forget(now.Add(-Kept))
-	if err != nil {
-		return Result{}, err
-	}
 	// What a walk learns from: how the findings of each kind of place
 	// fared in the briefs a source's probation counts.
 	sent, err := c.Store.Sent()
@@ -256,7 +252,7 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	})
 	w := &writer{c: c, brief: brief.ID, seen: seen, linked: linked(brief), told: told, total: len(due)}
 	fl := newFollower(c, brief)
-	w.result.Brief, w.result.Sources, w.result.Carried, w.result.Forgot = brief.ID, len(due), carried, forgot
+	w.result.Brief, w.result.Sources, w.result.Carried = brief.ID, len(due), carried
 	budgets := c.Budgets
 	if budgets == nil {
 		budgets = &Budgets{Store: c.Store}
@@ -293,6 +289,14 @@ feed:
 	close(work)
 	wg.Wait()
 	w.result.Stopped = ctx.Err() != nil && w.done < len(due)
+	// Items are kept Kept, then only what a brief ran keeps its words,
+	// as part of a collection, so nothing runs on a timer. Once what was
+	// read is written: a brief that cannot be written now keeps its
+	// words until the next collection, and the day's items are not lost
+	// for it.
+	if w.result.Forgot, err = c.Store.Forget(now.Add(-Kept)); err != nil {
+		w.result.ForgetFailed = err.Error()
+	}
 	w.result.Followed = fl.following()
 	if w.err == nil {
 		end := &store.CollectionEnd{At: c.Store.Now(), Sources: w.result.Sources, Found: w.result.Found,

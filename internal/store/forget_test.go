@@ -29,7 +29,11 @@ func oldBrief(t *testing.T, s *Store, at, to time.Time, out bool) string {
 		b.Items = []Item{worded("a", to), worded("b", to), worded("c", to)}
 		b.Items[2].Kind, b.Items[2].Place = "finding", "protocol-fees/aave-v3"
 		b.Items[2].Series = &Series{Unit: "usd", First: to, Values: []float64{1, 2}}
-		b.Stories = []Story{{ID: "s1", Items: []string{"a"}, Note: "Tim's own note"}, {ID: "s2", Items: []string{"b"}, State: StateReject}}
+		b.Stories = []Story{
+			{ID: "s1", Items: []string{"a"}, Headline: "A title", Note: "Tim's own note"},
+			{ID: "s2", Items: []string{"b"}, Headline: "A title", State: StateReject, Drafts: []Draft{{Headline: "The model's words"}}},
+			{ID: OwnPrefix + "1", Headline: "Tim's own headline"},
+		}
 		b.Order = []string{"s1"}
 		if out {
 			b.Step = StepSent
@@ -56,7 +60,8 @@ func itemOf(t *testing.T, s *Store, brief, id string) Item {
 
 // Sixty days on, the items a brief that went out ran keep their words,
 // and every other item keeps its ID and what the counts read, and
-// nothing a person wrote. A brief younger than that is left as it was.
+// nothing a person wrote. A story it did not run loses the headline
+// grouping took from its item, and keeps its drafts. A brief younger than that is left as it was.
 func TestAnOldBriefKeepsOnlyTheWordsOfWhatItRan(t *testing.T) {
 	s, _, c := open(t)
 	day := c.now()
@@ -85,8 +90,14 @@ func TestAnOldBriefKeepsOnlyTheWordsOfWhatItRan(t *testing.T) {
 		}
 	}
 	b, _ := s.Brief(gone)
-	if b.Stories[0].Note != "Tim's own note" {
-		t.Errorf("Forget took Tim's note: %q", b.Stories[0].Note)
+	if b.Stories[0].Note != "Tim's own note" || b.Stories[0].Headline != "A title" {
+		t.Errorf("Forget took the note or the headline of a story the brief ran: %+v", b.Stories[0])
+	}
+	if b.Stories[1].Headline != "" || len(b.Stories[1].Drafts) != 1 {
+		t.Errorf("a story the brief did not run kept the words of its item, or lost its drafts: %+v", b.Stories[1])
+	}
+	if b.Stories[2].Headline != "Tim's own headline" {
+		t.Errorf("Forget took the headline of a story of Tim's own: %+v", b.Stories[2])
 	}
 	if got := itemOf(t, s, young, "b"); got.Forgotten() {
 		t.Errorf("a brief 50 days old lost the words of %+v", got)
@@ -160,5 +171,24 @@ func TestABriefForgottenIsLeftAloneAndItsItemsStillCount(t *testing.T) {
 	}
 	if counts[7].Items != 3 {
 		t.Errorf("source 7 counts %d items, want the 3 it gave", counts[7].Items)
+	}
+}
+
+// What Forget costs a collection once every old brief is forgotten: a
+// look at the index of each brief.
+func BenchmarkForgetWithNothingLeft(b *testing.B) {
+	s, _, c := open(&testing.T{})
+	day := c.now()
+	for i := range 100 {
+		_ = oldBrief(&testing.T{}, s, day.Add(time.Duration(i)*24*time.Hour), day.Add(time.Duration(i)*24*time.Hour), true)
+	}
+	cut := day.Add(200 * 24 * time.Hour)
+	if _, err := s.Forget(cut); err != nil {
+		b.Fatal(err)
+	}
+	for b.Loop() {
+		if _, err := s.Forget(cut); err != nil {
+			b.Fatal(err)
+		}
 	}
 }

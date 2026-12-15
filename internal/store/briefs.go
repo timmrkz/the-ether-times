@@ -609,16 +609,8 @@ func (s *Store) keepIndex(b *Brief) {
 	for _, it := range b.Items {
 		x.items = append(x.items, itemRef{it.ID, it.Source, it.At, PlaceKind(it.Place)})
 	}
-	if b.Out() {
-		inBrief := make(map[string]bool, len(b.Order))
-		for _, id := range b.Order {
-			inBrief[id] = true
-		}
-		for _, st := range b.Stories {
-			if inBrief[st.ID] {
-				x.sent = append(x.sent, slices.Clone(st.Items))
-			}
-		}
+	for _, st := range b.Ran() {
+		x.sent = append(x.sent, slices.Clone(st.Items))
 	}
 	if s.index == nil {
 		s.index = map[string]*briefIndex{}
