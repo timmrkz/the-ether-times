@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { Collecting, StoryRow, Today } from "./api";
-import { after, busyIn, counts, dragged, dropAct, dropBefore, found, groupOf, sameRow, snapShare, sourceNames, stepTo, tabWork, todayKey, walked, workOn } from "./today";
+import { after, busyIn, heardResearch, counts, dragged, dropAct, dropBefore, found, groupOf, sameRow, snapShare, sourceNames, stepTo, tabWork, todayKey, walked, workOn } from "./today";
 
 const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryRow => ({
   id,
@@ -142,6 +142,8 @@ describe("Today", () => {
     // A story Tim marked done keeps its tick while it is only ranked.
     const done = { ...brief, accepted: true };
     expect(workOn(done, [], judgingBoth, busyIn(judgingBoth))).toBe("");
+    // A story Tim asked to research says so, over the run's judging.
+    expect(workOn(close, [], judging, busyIn(judging), ["c"])).toBe("Researching");
     // Reading the sources and grouping name no story, and Go may say so
     // with null. A run that ended names none, whatever it said last.
     expect(busyIn(run("", null)).size).toBe(0);
@@ -156,6 +158,7 @@ describe("Today", () => {
     expect(tabWork(t, ["q"], c, busyIn(c))).toEqual({ brief: false, queued: true, "left out": true });
     const ended = { ...c, running: false };
     expect(tabWork(t, [], ended, busyIn(ended))["left out"]).toBe(false);
+    expect(tabWork(t, [], ended, busyIn(ended), ["a"])).toEqual({ brief: true, queued: false, "left out": false });
   });
 
   // A story dropped on a tab goes to that list: Brief takes it in, not
@@ -287,5 +290,17 @@ describe("sourceNames", () => {
     const at = (h: number) => new Date(2026, 11, 14, h, 16).toISOString();
     expect(names([item("@stani", "@stani", "https://x.com/1", at(17)), item("@stani", "@stani", "https://x.com/2", at(18))])).toEqual(["@stani, 17:16", "@stani, 18:16"]);
     expect(names([item("@stani", "@stani", "https://x.com/1", at(17)), item("@stani", "@stani", "https://x.com/2", at(17))])).toEqual(["@stani, 1", "@stani, 2"]);
+  });
+});
+
+describe("heardResearch", () => {
+  test("a research's rule only moves forward, stops at full, and only while it runs", () => {
+    let done = heardResearch({}, ["a"], "a", 0.4);
+    expect(done).toEqual({ a: 0.4 });
+    done = heardResearch(done, ["a"], "a", 0.2);
+    expect(done.a).toBe(0.4);
+    done = heardResearch(done, ["a"], "a", 1.5);
+    expect(done.a).toBe(1);
+    expect(heardResearch(done, ["a"], "b", 0.5)).toBe(done);
   });
 });

@@ -289,7 +289,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 		// the pages it links to are its sources.
 		user.WriteString("Tim wrote this story himself. It has no items: what it is about is his note below, and the pages it links to.\n")
 	} else {
-		user.WriteString("The story's items:\n\n" + storyText(s, items, names, drafted(len(s.Items))))
+		user.WriteString(sourcesText(s, items, names))
 	}
 	if asked == "" {
 		return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink}

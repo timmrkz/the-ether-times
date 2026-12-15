@@ -67,6 +67,11 @@ const (
 	// ActMerge puts one story into the story the line names, see
 	// review.Merge.
 	ActMerge = "merge"
+	// ActResearch is research Tim asked for on a story, kept on it as
+	// Story.Research. It holds no note and no round: the drafts written
+	// from what it found are an ActRedraft of their own. Undo passes
+	// over it: undoing those drafts sets what research found aside.
+	ActResearch = "research"
 )
 
 // Decision is one line of the log: one act of Tim's, with their note and

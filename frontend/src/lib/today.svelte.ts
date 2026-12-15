@@ -2,8 +2,8 @@
 // them, on the today event and in the answer to every act, the story
 // open in the pane, see lib/today.ts.
 
-import { api, errorText, onPreview, onToday, type StoryView, type Today } from "./api";
-import { after, groupOf, rowOf, sameRow, walked, type Group } from "./today";
+import { api, errorText, onPreview, onResearch, onToday, type StoryView, type Today } from "./api";
+import { after, groupOf, heardResearch, rowOf, sameRow, walked, type Group } from "./today";
 import { toasts } from "./toast.svelte";
 
 export type Act = "accept" | "takeIn" | "reject" | "remove" | "queue" | "reopen" | "up" | "down";
@@ -31,6 +31,11 @@ class TodayState {
   // The stories a Redraft runs for, which their Redraft says while the
   // model drafts, wherever the pane went meanwhile.
   redrafting = $state<string[]>([]);
+  // The stories Research runs for, the same way.
+  researching = $state<string[]>([]);
+  // researched is how far each research running has come, from 0 to 1,
+  // by story, -1 while it waits its turn, see researchDone.
+  researched = $state<Record<string, number>>({});
   // The story open that a Draft took into the brief from the list shown,
   // and that list as it stood, so J and K go on from its place, see
   // stepTo.
@@ -49,6 +54,7 @@ class TodayState {
   constructor() {
     if (typeof window === "undefined") return;
     onToday((t) => this.take(t));
+    onResearch((r) => this.heard(r.story, r.fraction));
     // A check that lands tells the preview, and the open story shows its
     // own checks, so it is read again.
     onPreview(() => {
@@ -341,6 +347,39 @@ class TodayState {
     } finally {
       this.redrafting = this.redrafting.filter((r) => r !== id);
     }
+  }
+
+  // research reads pages beyond a story's items and drafts it from what
+  // it found, minutes of the model's time. Its Research says so
+  // meanwhile, and the story leaves Queued or Rejected at the press, as
+  // with redraft. The note is read while it runs, so it waits only for
+  // the note to be saved.
+  async research(id: string) {
+    if (this.researching.includes(id) || this.redrafting.includes(id) || this.readOnly) return;
+    this.researching = [...this.researching, id];
+    const rows = walked(this.now, this.tab, this.query).map((r) => r.id);
+    if (this.open === id && rows.includes(id)) this.stood = { id, rows };
+    try {
+      await this.notes;
+      this.take(await api.research(id));
+    } catch (e) {
+      toasts.say("today", errorText(e), { report: true });
+    } finally {
+      this.researching = this.researching.filter((r) => r !== id);
+      this.researched = Object.fromEntries(Object.entries(this.researched).filter(([s]) => s !== id));
+    }
+  }
+
+  // heard keeps how far the research of story has come, only forward,
+  // and only while its Research runs.
+  heard(story: string, fraction: number) {
+    this.researched = heardResearch(this.researched, this.researching, story, fraction);
+  }
+
+  // researchDone is how far the research of story has come, -1 while it
+  // waits its turn behind another.
+  researchDone(story: string): number {
+    return this.researched[story] ?? -1;
   }
 }
 

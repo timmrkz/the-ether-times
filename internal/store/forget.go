@@ -14,7 +14,9 @@ import (
 // that went out ran: an item's title, text, author, link, the links in
 // it and what they lead to, and the numbers of a finding, and the
 // headline of a story it did not run, which grouping took from its
-// first item's words, see stories.Headline. A story of Tim's own keeps
+// first item's words, see stories.Headline, and what research found for
+// a story it did not run, which quotes the pages it read. A story of
+// Tim's own keeps
 // its headline, and every story keeps its note and drafts. What is left
 // is the app's own count of it, its ID, so a later collection still
 // knows it, and its source, its time, its kind and its place, which the
@@ -115,6 +117,9 @@ func (b *Brief) forget() int {
 		if b.told(st) {
 			b.Stories[i].Headline = ""
 		}
+		if b.researched(st) {
+			b.Stories[i].Research = nil
+		}
 	}
 	return n
 }
@@ -136,5 +141,11 @@ func (b *Brief) unforgotten() bool {
 			return true
 		}
 	}
-	return slices.ContainsFunc(b.Stories, b.told)
+	return slices.ContainsFunc(b.Stories, func(st Story) bool { return b.told(st) || b.researched(st) })
+}
+
+// researched says st keeps what research found, the words of the pages
+// it read among it, of a story b did not run.
+func (b *Brief) researched(st Story) bool {
+	return st.Research != nil && !(b.Out() && slices.Contains(b.Order, st.ID))
 }

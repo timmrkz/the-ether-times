@@ -114,7 +114,7 @@ func nearFor(b *store.Brief, points map[string][]float32) func(i, j int) bool {
 	for i, it := range b.Items {
 		of[i] = points[it.ID]
 	}
-	return func(i, j int) bool { return dot(of[i], of[j]) >= meaningTie }
+	return func(i, j int) bool { return Dot(of[i], of[j]) >= meaningTie }
 }
 
 // nearCounts counts the pairs of items of b at each of nearSteps, and
@@ -136,7 +136,7 @@ func nearCounts(b *store.Brief, points map[string][]float32) ([]int, []string) {
 	var pairs []pair
 	for i := range ps {
 		for j := i + 1; j < len(ps); j++ {
-			c := dot(ps[i], ps[j])
+			c := Dot(ps[i], ps[j])
 			for k, step := range nearSteps {
 				if c >= step {
 					counts[k]++
@@ -159,9 +159,9 @@ func nearCounts(b *store.Brief, points map[string][]float32) ([]int, []string) {
 // copies cannot make it huge: about 40 KB.
 const maxPairs = 1000
 
-// dot is the cosine of two points of unit length, 0 when either is
+// Dot is the cosine of two points of unit length, 0 when either is
 // missing or they differ in length.
-func dot(a, b []float32) float32 {
+func Dot(a, b []float32) float32 {
 	if len(a) == 0 || len(a) != len(b) {
 		return 0
 	}

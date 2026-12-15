@@ -43,7 +43,7 @@
   // The stories the language model works on now, and what each tab shows
   // of that work, see lib/today.ts.
   const busy = $derived(busyIn(collecting.now));
-  const work = $derived(tabWork(t, today.redrafting, collecting.now, busy));
+  const work = $derived(tabWork(t, today.redrafting, collecting.now, busy, today.researching));
   const tabs = $derived(
     TABS.map(([value, label]) => ({
       value,
@@ -107,7 +107,7 @@
 
   // What the language model does with a story now, whose row's mark
   // runs while it lasts and says so, see lib/today.ts.
-  const working = (row: StoryRow) => workOn(row, today.redrafting, collecting.now, busy);
+  const working = (row: StoryRow) => workOn(row, today.redrafting, collecting.now, busy, today.researching);
 
   // Whether the list is scrolled under the tabs, read from the list as it
   // scrolls. It only puts on the fade under them.
@@ -243,6 +243,10 @@
       case "draft":
         if (!inPane) return;
         pane?.redraft();
+        break;
+      case "research":
+        if (!inPane) return;
+        pane?.research();
         break;
       case "variant":
         if (!id || today.previewing || !rowOf(t, id)?.drafted) return;

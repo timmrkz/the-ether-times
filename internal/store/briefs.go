@@ -78,6 +78,9 @@ type Linked struct {
 	// than the item's source saying it beside the link, so a later item
 	// with the same link takes it and the link is not read again.
 	Followed bool `json:"followed,omitempty"`
+	// Links is what the page links to, for research to follow, never
+	// written: a brief keeps what a page says, not where it leads.
+	Links []string `json:"-"`
 }
 
 // LinkedTo is what the item's link leads to, and whether it has it.
@@ -174,12 +177,16 @@ type Story struct {
 	// propose it and it waits in Rejected, as Tim asked on 13 December 2026. See
 	// stories.Elsewhere for when the judge's answer takes a story out.
 	Elsewhere bool `json:"elsewhere,omitempty"`
+	// Research is what research found on the story, nil before Tim first
+	// asked for it, see internal/research. Research again starts from it.
+	Research *Research `json:"research,omitempty"`
 }
 
 // Touched says Tim acted on the story id of b, by what Tim's acts on
 // Today leave in the brief: a decision, a note, a wording of Tim's own, a
 // draft or a round picked, a redraft, a main item chosen, a place in a
-// list ordered by hand, a story split or merged, or a story Tim added. Every act
+// list ordered by hand, a story split or merged, research asked for,
+// or a story Tim added. Every act
 // is also a line of the decision log, see Log.Named, which says the same
 // once the line is written. A story nobody touched is the model's alone.
 func (b *Brief) Touched(id string) bool {
@@ -192,7 +199,7 @@ func (b *Brief) Touched(id string) bool {
 		s := &b.Stories[i]
 		if s.ID == id {
 			return s.State != "" || s.Own() || s.Note != "" || s.HandEdit != nil || s.EditOf != nil || s.Main != "" ||
-				s.Picked != 0 || s.Round != 0 || s.Mine || len(s.Apart) > 0 || len(s.Merged) > 0
+				s.Picked != 0 || s.Round != 0 || s.Mine || len(s.Apart) > 0 || len(s.Merged) > 0 || s.Research != nil
 		}
 	}
 	return false

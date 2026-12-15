@@ -86,38 +86,78 @@ func (r *Review) Next(brief, id string) error {
 func (r *Review) Redrafted(brief, id string, round int, asked string) error {
 	// The line says what Tim asked, so the log keeps the instruction with
 	// the redraft, see the spec's Redraft.
-	return r.act(brief, id, ptr(store.ActRedraft), func(b *store.Brief, s *store.Story) (mark, mark, error) {
-		first, kept := -1, -1
-		for i, d := range s.Drafts {
-			if d.Round != round {
-				continue
-			}
-			if first < 0 {
-				first = i
-			}
-			if d.Kept && s.HandEdit != nil && s.EditOf != nil {
-				kept = i
-			}
+	return r.act(brief, id, ptr(store.ActRedraft), func(_ *store.Brief, s *store.Story) (mark, mark, error) {
+		return shown(s, round)
+	}, strings.TrimSpace(asked))
+}
+
+// Researched keeps what research found of a story, a line of its own in
+// the log, before the drafts it writes from that, ResearchDrafted. Undo
+// passes over this line, see isAct, and takes back the drafts, which
+// sets what research found aside.
+func (r *Review) Researched(brief, id string, found store.Research) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err := r.Store.UpdateOpen(brief, func(b *store.Brief) error {
+		s, err := story(b, id)
+		if err != nil {
+			return err
+		}
+		s.Research = &found
+		return nil
+	}); err != nil {
+		return err
+	}
+	_, err := r.Store.Decisions().Append(store.Decision{Act: store.ActResearch, Brief: brief, Story: id})
+	return err
+}
+
+// ResearchDrafted shows the round of drafts written from what research
+// found, as Redrafted does, Tim's act. Undo takes the drafts back and
+// sets the research aside with them, as he asked on 15 December 2026, so
+// a research that went the wrong way steers no later Draft. Redo brings
+// both back.
+func (r *Review) ResearchDrafted(brief, id string, round int) error {
+	return r.act(brief, id, ptr(store.ActRedraft), func(_ *store.Brief, s *store.Story) (mark, mark, error) {
+		before, after, err := shown(s, round)
+		before.Aside, after.Aside = ptr(true), ptr(false)
+		return before, after, err
+	})
+}
+
+// shown shows round of the story's drafts, and keeps Tim's own wording
+// over the draft it was typed into.
+func shown(s *store.Story, round int) (mark, mark, error) {
+	first, kept := -1, -1
+	for i, d := range s.Drafts {
+		if d.Round != round {
+			continue
 		}
 		if first < 0 {
-			return mark{}, mark{}, fmt.Errorf("the story has no round %d of drafts", round)
+			first = i
 		}
-		before := mark{Round: ptr(s.Round), Picked: ptr(s.Picked), Mine: ptr(s.Mine)}
-		picked := first
-		if kept >= 0 {
-			before.Edit = &editMark{D: s.HandEdit, Of: s.EditOf}
-			if !s.Mine && s.Picked == *s.EditOf {
-				picked = kept
-			}
-			s.EditOf = ptr(kept)
+		if d.Kept && s.HandEdit != nil && s.EditOf != nil {
+			kept = i
 		}
-		s.Round, s.Picked = round, picked
-		after := mark{Round: ptr(s.Round), Picked: ptr(s.Picked), Mine: ptr(s.Mine)}
-		if kept >= 0 {
-			after.Edit = &editMark{D: s.HandEdit, Of: s.EditOf}
+	}
+	if first < 0 {
+		return mark{}, mark{}, fmt.Errorf("the story has no round %d of drafts", round)
+	}
+	before := mark{Round: ptr(s.Round), Picked: ptr(s.Picked), Mine: ptr(s.Mine)}
+	picked := first
+	if kept >= 0 {
+		before.Edit = &editMark{D: s.HandEdit, Of: s.EditOf}
+		if !s.Mine && s.Picked == *s.EditOf {
+			picked = kept
 		}
-		return before, after, nil
-	}, strings.TrimSpace(asked))
+		s.EditOf = ptr(kept)
+	}
+	s.Round, s.Picked = round, picked
+	after := mark{Round: ptr(s.Round), Picked: ptr(s.Picked), Mine: ptr(s.Mine)}
+	if kept >= 0 {
+		after.Edit = &editMark{D: s.HandEdit, Of: s.EditOf}
+	}
+	return before, after, nil
 }
 
 // Edit keeps Tim's own wording of a story as he types it, at once, and

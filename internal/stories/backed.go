@@ -66,7 +66,7 @@ func BackedAsk(s store.Story, drafts []store.Draft, items map[string]store.Item,
 	if s.Own() {
 		user.WriteString("Tim wrote this story himself. It has no items: its sources are his note and the pages it links to.\n")
 	} else {
-		user.WriteString("The story's items:\n\n" + storyText(s, items, names, drafted(len(s.Items))))
+		user.WriteString(sourcesText(s, items, names))
 	}
 	if len(pages) > 0 {
 		user.WriteString("\nThe pages Tim's note links to, read for the drafting:\n")

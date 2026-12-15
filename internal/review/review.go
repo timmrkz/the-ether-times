@@ -109,6 +109,9 @@ type mark struct {
 	// Merge is a story put into the story the act names, or taken out
 	// again.
 	Merge *mergeMark `json:"merge,omitempty"`
+	// Aside says whether what research found on the story is set aside,
+	// see store.Research.Aside.
+	Aside *bool `json:"aside,omitempty"`
 }
 
 // splitMark is the item Item of the story From, in a story of its own
@@ -218,6 +221,9 @@ func apply(b *store.Brief, id string, m mark) error {
 	if m.Main != nil {
 		s.Main = *m.Main
 	}
+	if m.Aside != nil && s.Research != nil {
+		s.Research.Aside = *m.Aside
+	}
 	if m.At != nil {
 		b.Order = slices.DeleteFunc(b.Order, func(o string) bool { return o == id })
 		if at := *m.At; at >= 0 && stories.InBrief(*s) {
@@ -254,7 +260,9 @@ func (r *Review) act(brief, id string, act *string, change func(b *store.Brief, 
 		before, after = pruned(b, hands, before, after)
 		stories.Order(b)
 		now, _ := json.Marshal(b)
-		changed = string(was) != string(now)
+		// An act that sets research aside on Undo is logged even when
+		// its drafts were shown already, so Undo always reaches it.
+		changed = string(was) != string(now) || before.Aside != nil
 		return nil
 	})
 	if err != nil || !changed {

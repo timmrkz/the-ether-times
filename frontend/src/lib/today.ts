@@ -165,15 +165,17 @@ export function dropBefore(order: StoryRow[], id: string): string {
 // names, judging or drafting them. The mark runs while it
 // lasts, so Tim can move on and see where work goes on, as he asked on
 // 11 and 14 December 2026. busy is the stories the work names, see
-// Collecting's working in api.ts.
-export type Work = "" | "Judging" | "Drafting";
+// Collecting's working in api.ts. researched is the stories Tim asked to
+// research.
+export type Work = "" | "Judging" | "Drafting" | "Researching";
 
 const doing: Record<Collecting["stage"], Work> = { "": "", group: "", judge: "Judging", draft: "Drafting" };
 
 // A story Tim marked done is passed over while it is judged, so its
 // green tick stays: that only ranks it, and his Done stands over any
 // rank.
-export function workOn(r: StoryRow, asked: string[], c: Collecting | null, busy: ReadonlySet<string>): Work {
+export function workOn(r: StoryRow, asked: string[], c: Collecting | null, busy: ReadonlySet<string>, researched: string[] = []): Work {
+  if (researched.includes(r.id)) return "Researching";
   if (asked.includes(r.id)) return "Drafting";
   if (!c?.running || !busy.has(r.id)) return "";
   return r.accepted && c.stage !== "draft" ? "" : doing[c.stage];
@@ -186,10 +188,10 @@ export function busyIn(c: Collecting | null): Set<string> {
 
 // Whether the language model works on a story of each tab, so the tab
 // shows the ring of a story's mark: one the work after a collection
-// names, or one Tim asked to draft.
-export function tabWork(t: Today | null, asked: string[], c: Collecting | null, busy: ReadonlySet<string>): Record<Group, boolean> {
+// names, or one Tim asked to draft or research.
+export function tabWork(t: Today | null, asked: string[], c: Collecting | null, busy: ReadonlySet<string>, researched: string[] = []): Record<Group, boolean> {
   const out = {} as Record<Group, boolean>;
-  for (const [g] of TABS) out[g] = rowsIn(t, g).some((r) => workOn(r, asked, c, busy) !== "");
+  for (const [g] of TABS) out[g] = rowsIn(t, g).some((r) => workOn(r, asked, c, busy, researched) !== "");
   return out;
 }
 
@@ -244,4 +246,13 @@ function hostOf(url: string): string {
   } catch {
     return url;
   }
+}
+
+// heardResearch is how far each research running has come once the
+// research of story says it is at fraction: only forward, never past 1,
+// and only for a story whose Research runs, so a word that comes after
+// it ended does not bring its rule back.
+export function heardResearch(done: Record<string, number>, running: readonly string[], story: string, fraction: number): Record<string, number> {
+  if (!running.includes(story)) return done;
+  return { ...done, [story]: Math.max(done[story] ?? -1, Math.min(1, fraction)) };
 }

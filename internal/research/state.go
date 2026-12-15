@@ -1,0 +1,422 @@
+package research
+
+import (
+	"cmp"
+	"context"
+	"slices"
+	"strings"
+
+	"ethertimes/internal/sources/data"
+	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
+)
+
+// state is a run's working state over the research it changes: the
+// pages of the story's own items, the links the page being noted shows
+// the model, and the dead pages of each site.
+type state struct {
+	// pages is how many pages this run has read, most how many it may
+	// read as it stands, see Run.Progress.
+	pages, most int
+	res         *store.Research
+	items       map[string]Page
+	shown       []string
+	deadAt      map[string]int
+	// lastFact is the last fact ID given in this run.
+	lastFact int
+}
+
+// maxFrontier is the most links kept to read: past it the furthest go.
+// A run reads 16 pages at most and the plan is shown 40, so 100 leave
+// room for Research again while the story's file in the brief stays
+// about 25 KB of leads.
+const maxFrontier = 100
+
+// newState readies res for a run on the story s: the research questions
+// of Settings and Tim's note open, the questions not found last time
+// open again, and the story's items and their links on the frontier.
+func newState(res *store.Research, s store.Story, items []store.Item, questions []string) *state {
+	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}}
+	for _, r := range res.Trail {
+		if r.Dead {
+			st.deadAt[host(r.Link)]++
+		}
+	}
+	for i := range res.Questions {
+		if res.Questions[i].State == store.QuestionUnfound {
+			res.Questions[i].State = store.QuestionOpen
+		}
+	}
+	// The questions of Settings as they stand now: one taken out is set
+	// aside, one put back is asked again.
+	for i := range res.Questions {
+		q := &res.Questions[i]
+		if q.Own || q.Note {
+			continue
+		}
+		switch asked := slices.Contains(questions, q.Text); {
+		case !asked && q.State != store.QuestionAnswered:
+			q.State = store.QuestionAside
+		case asked && q.State == store.QuestionAside:
+			q.State = store.QuestionOpen
+		}
+	}
+	for _, text := range questions {
+		if text != "" && !slices.ContainsFunc(res.Questions, func(q store.Question) bool { return !q.Own && !q.Note && q.Text == text }) {
+			res.Questions = append(res.Questions, store.Question{ID: st.nextQuestion(), Text: text, State: store.QuestionOpen})
+		}
+	}
+	st.note(s.Note)
+	for _, it := range items {
+		link := clean(it.URL)
+		if link == "" {
+			continue
+		}
+		st.items[link] = Page{Link: link, Title: it.Title, Text: itemText(it), Links: it.Links}
+		st.lead(store.Lead{Link: link, Why: "an item of the story", Step: 0})
+	}
+	for _, it := range items {
+		for _, l := range it.Links {
+			st.lead(store.Lead{Link: l, Why: "linked by an item of the story", From: clean(it.URL), Step: 1})
+		}
+	}
+	return st
+}
+
+// earlier puts the earlier briefs' stories first on the frontier, read
+// from what they said, not from the web.
+func (st *state) earlier(earlier []Earlier) {
+	for _, e := range earlier {
+		p := e.page()
+		st.items[p.Link] = p
+		st.lead(store.Lead{Link: p.Link, Why: "what an earlier brief told its readers", Step: 0})
+	}
+}
+
+// note makes Tim's note the first question, unless it is one already,
+// and says whether it did: a note he wrote or changed opens a question
+// again by asking it.
+func (st *state) note(text string) bool {
+	note := oneLine(text, 500)
+	// The note as it was before is no longer the steer: its question is
+	// set aside unless it was answered, whose facts still count.
+	for i := range st.res.Questions {
+		if q := &st.res.Questions[i]; q.Note && q.Text != note && q.State != store.QuestionAnswered {
+			q.State = store.QuestionAside
+		}
+	}
+	if note == "" {
+		return false
+	}
+	if i := slices.IndexFunc(st.res.Questions, func(q store.Question) bool { return q.Note && q.Text == note }); i >= 0 {
+		if st.res.Questions[i].State != store.QuestionAside {
+			return false
+		}
+		st.res.Questions[i].State = store.QuestionOpen
+		return true
+	}
+	id := st.nextQuestion()
+	st.res.Questions = slices.Insert(st.res.Questions, 0, store.Question{ID: id, Text: note, Note: true, State: store.QuestionOpen})
+	// The links Tim puts in his note are where he says to look, read
+	// first for his question. For a story of his own they are its items.
+	for _, l := range stories.NoteLinks(text) {
+		st.lead(store.Lead{Link: l, Why: "linked in the note", Step: 0, For: []int{id}})
+	}
+	return true
+}
+
+// open is how many questions are open.
+func (st *state) open() int {
+	n := 0
+	for _, q := range st.res.Questions {
+		if q.State == store.QuestionOpen {
+			n++
+		}
+	}
+	return n
+}
+
+// question is the question of ID id, nil when there is none.
+func (st *state) question(id int) *store.Question {
+	for i := range st.res.Questions {
+		if st.res.Questions[i].ID == id {
+			return &st.res.Questions[i]
+		}
+	}
+	return nil
+}
+
+// known is the IDs among ids of questions there are.
+func (st *state) known(ids []int) []int {
+	var out []int
+	for _, id := range ids {
+		if st.question(id) != nil && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func (st *state) nextQuestion() int {
+	n := 0
+	for _, q := range st.res.Questions {
+		n = max(n, q.ID)
+	}
+	return n + 1
+}
+
+// nextID is a fact's ID given to no fact of the file or of this run's
+// notes yet.
+func (st *state) nextID() int {
+	n := st.lastFact + 1
+	for _, f := range st.res.Facts {
+		n = max(n, f.ID+1)
+	}
+	st.lastFact = n
+	return n
+}
+
+// lead puts l on the frontier, unless it was read, or lies too far from
+// the story's items. A link already there gains the questions l is for.
+func (st *state) lead(l store.Lead) {
+	l.Link = clean(l.Link)
+	if l.Link == "" || l.Step > maxSteps || st.read(l.Link) {
+		return
+	}
+	if i := slices.IndexFunc(st.res.Frontier, func(f store.Lead) bool { return f.Link == l.Link }); i >= 0 {
+		f := &st.res.Frontier[i]
+		for _, q := range l.For {
+			if !slices.Contains(f.For, q) {
+				f.For = append(f.For, q)
+			}
+		}
+		f.Step = min(f.Step, l.Step)
+		return
+	}
+	st.res.Frontier = append(st.res.Frontier, l)
+	if len(st.res.Frontier) > maxFrontier {
+		slices.SortStableFunc(st.res.Frontier, func(a, b store.Lead) int { return cmp.Compare(a.Step, b.Step) })
+		st.res.Frontier = st.res.Frontier[:maxFrontier]
+	}
+}
+
+// read says the link is on the trail.
+func (st *state) read(link string) bool {
+	return slices.ContainsFunc(st.res.Trail, func(r store.Read) bool { return r.Link == link })
+}
+
+// printed says a page of this fingerprint was read.
+func (st *state) printed(print string) bool {
+	return slices.ContainsFunc(st.res.Trail, func(r store.Read) bool { return r.Print == print })
+}
+
+// drop takes link off the frontier.
+func (st *state) drop(link string) {
+	st.res.Frontier = slices.DeleteFunc(st.res.Frontier, func(l store.Lead) bool { return l.Link == link })
+}
+
+// page is what link leads to: the item's own, or the page read.
+func (st *state) page(ctx context.Context, read Read, link string) (Page, error) {
+	if p, ok := st.items[link]; ok {
+		return st.itemPage(ctx, read, p), nil
+	}
+	p, err := read(ctx, link)
+	if err != nil {
+		return Page{}, err
+	}
+	p.Link = link
+	return p, nil
+}
+
+// itemPage is the page of an item: the page on the web, read for its
+// links, since the item as the app kept it rarely has them, a feed's
+// article without the report it cites, a site's page without its links.
+// The longer of the two texts is read, so a summary in a feed gives
+// way to the article and a finding keeps what its numbers say. The item
+// as it was kept stands in for a page that cannot be read.
+func (st *state) itemPage(ctx context.Context, read Read, item Page) Page {
+	web, err := read(ctx, item.Link)
+	if err != nil {
+		return item
+	}
+	web.Link = item.Link
+	if web.Title == "" {
+		web.Title = item.Title
+	}
+	if len(stories.Words(web.Text)) < len(stories.Words(item.Text)) {
+		web.Text = item.Text
+	}
+	for _, l := range item.Links {
+		if !slices.Contains(web.Links, l) {
+			web.Links = append(web.Links, l)
+		}
+	}
+	return web
+}
+
+// pick is a lead chosen to read, and the question it is read for.
+type pick struct {
+	lead     store.Lead
+	question int
+}
+
+// pick chooses the next n pages: the best leads for open questions,
+// and one from a branch nobody asked for, so no branch waits forever
+// behind a better looking one. A turn after one that found nothing only
+// explores. The closer to the source a page is, the sooner it is read,
+// and the links of a site dead twice wait at the back.
+func (st *state) pick(n int, explore bool) []pick {
+	open := map[int]bool{}
+	for _, q := range st.res.Questions {
+		if q.State == store.QuestionOpen {
+			open[q.ID] = true
+		}
+	}
+	serves := func(l store.Lead) bool { return slices.ContainsFunc(l.For, func(q int) bool { return open[q] }) }
+	score := func(l store.Lead) int {
+		s := 2*closeness(KindOf(l.Link)) - 2*l.Step
+		if st.deadAt[host(l.Link)] >= deadSite {
+			s -= 20
+		}
+		if serves(l) {
+			s += 6
+		}
+		return s
+	}
+	ranked := slices.Clone(st.res.Frontier)
+	slices.SortStableFunc(ranked, func(a, b store.Lead) int { return cmp.Compare(score(b), score(a)) })
+	var out []pick
+	taken := map[string]bool{}
+	take := func(l store.Lead) {
+		taken[l.Link] = true
+		out = append(out, pick{lead: l, question: st.forQuestion(l, open, out)})
+	}
+	best := n - 1
+	if explore {
+		best = 0
+	}
+	for _, l := range ranked {
+		if len(out) < best && serves(l) {
+			take(l)
+		}
+	}
+	for _, l := range ranked {
+		if len(out) < n && !taken[l.Link] && !serves(l) {
+			take(l)
+		}
+	}
+	for _, l := range ranked {
+		if len(out) < n && !taken[l.Link] {
+			take(l)
+		}
+	}
+	return out
+}
+
+// forQuestion is the open question a page is read for: the first it was
+// found for, or else the one with the fewest pages read so far, counting
+// those picked already.
+func (st *state) forQuestion(l store.Lead, open map[int]bool, picked []pick) int {
+	for _, q := range l.For {
+		if open[q] {
+			return q
+		}
+	}
+	best, fewest := 0, 0
+	for _, q := range st.res.Questions {
+		if !open[q.ID] {
+			continue
+		}
+		n := q.Pages
+		for _, p := range picked {
+			if p.question == q.ID {
+				n++
+			}
+		}
+		if best == 0 || n < fewest {
+			best, fewest = q.ID, n
+		}
+	}
+	return best
+}
+
+// answer gives each question the facts in the file found for it, and
+// marks answered an open one that is answered well enough, see settled,
+// and says how many it closed.
+func (st *state) answer(answers map[int][]int) int {
+	closed := 0
+	for _, q := range st.res.Questions {
+		ids := answers[q.ID]
+		var kept []int
+		for _, id := range ids {
+			if slices.ContainsFunc(st.res.Facts, func(f store.Fact) bool { return f.ID == id }) {
+				kept = append(kept, id)
+			}
+		}
+		if len(kept) == 0 {
+			continue
+		}
+		p := st.question(q.ID)
+		for _, id := range kept {
+			if !slices.Contains(p.Answer, id) {
+				p.Answer = append(p.Answer, id)
+			}
+		}
+		if p.State == store.QuestionOpen && st.settled(p.Answer) {
+			p.State = store.QuestionAnswered
+			closed++
+		}
+	}
+	return closed
+}
+
+// settled says the facts answer a question well enough to stop looking:
+// facts from two pages, or one from a page at the source, a repository,
+// a specification, a forum or a dashboard. One retelling is not enough.
+func (st *state) settled(answer []int) bool {
+	pages := map[string]bool{}
+	for _, f := range st.res.Facts {
+		if !slices.Contains(answer, f.ID) {
+			continue
+		}
+		if closeness(f.Kind) == 4 || closeness(f.Kind) == 5 {
+			return true
+		}
+		pages[f.Page] = true
+	}
+	return len(pages) >= 2
+}
+
+// settle ends what can no longer move: a question whose pages gave
+// nothing deadPages times is dead, and after the first turn an open
+// question no lead on the frontier is for is not found.
+func (st *state) settle(turn int) {
+	for i := range st.res.Questions {
+		q := &st.res.Questions[i]
+		if q.State != store.QuestionOpen {
+			continue
+		}
+		if q.Dead >= deadPages {
+			q.State = store.QuestionDead
+			continue
+		}
+		if turn > 1 && !slices.ContainsFunc(st.res.Frontier, func(l store.Lead) bool { return slices.Contains(l.For, q.ID) }) {
+			q.State = store.QuestionUnfound
+		}
+	}
+}
+
+// itemText is the text of it as research reads it: a finding with what
+// its series says, worked out in Go, so research notes the numbers of a
+// data story and the model works out none of its own. The brief keeps
+// the item as it was.
+func itemText(it store.Item) string {
+	if it.Kind != "finding" || it.Series == nil {
+		return it.Text
+	}
+	told := data.Told(it.Author, *it.Series)
+	if told == "" {
+		return it.Text
+	}
+	return strings.TrimSpace(it.Text + "\n\n" + told)
+}
