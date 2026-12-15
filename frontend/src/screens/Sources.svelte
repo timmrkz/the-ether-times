@@ -474,12 +474,15 @@
     padding: 0 var(--edge);
   }
 
-  /* All, Suggested and Failing, one of them on: the mockup's switch, its
-     three parts sharing a well as tall as a control. */
+  /* The tabs, one of them on: the mockup's switch, its parts sharing a
+     well as tall as a control. It is as wide as its tabs' words and
+     counts, never a width of its own: a fixed 340px held four tabs, and
+     the fifth, Wires, ran into the search, as Tim found on 16 December
+     2026. The search gives up the room. */
   .tabs {
     flex: none;
     display: flex;
-    width: 340px;
+    width: max-content;
   }
 
   /* The search takes all the room between the tabs and the buttons, as
