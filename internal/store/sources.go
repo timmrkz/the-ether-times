@@ -95,10 +95,6 @@ type Source struct {
 	// Search is the key of the search that found it, see Search, empty
 	// for one no search found.
 	Search string `json:"search,omitempty"`
-	// Compared is which search of the one comparison of Find sources
-	// found it, CompareModel, CompareHeadline or CompareBoth, empty for
-	// any other source, see Data.Comparison.
-	Compared string `json:"compared,omitempty"`
 }
 
 // Newest is a source's newest item as Suggested shows it: its title,

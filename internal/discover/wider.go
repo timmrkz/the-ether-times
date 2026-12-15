@@ -16,8 +16,9 @@ const MaxLike = 3
 
 // likeAsk is the wider search, as the user chose on 12 December 2026:
 // the room a run has left of MaxOrigins after the stories goes to asking
-// Exa for sites like the free sources the app reads, one search each, in
-// the order they were added, but one the user paused on Searches. A
+// Exa for sites like the free sources that proved themselves, one search
+// each, in the order they were added, but one the user paused on
+// Searches. A
 // source asked is noted like a story, and takes its turn again once
 // store.ProbationBriefs briefs went out since, see again. Each asks for
 // the pages of the last Pushed, so what it finds is still being written.
@@ -29,7 +30,12 @@ func (f *Finder) likeAsk(have []store.Source, titles map[int64][]string, looked 
 		}
 		// A paid source, an X account or an Exa search, is where news is
 		// retold, so sites like it are not what the wider search is for.
-		if (s.State != store.Active && s.State != store.Probation) || f.Kinds[s.Kind].Paid != "" {
+		// Only an active source has proved itself, by a story in a brief
+		// or by the user adding it by hand: one on probation may be a news
+		// wire, and sites like it were more wires, as the user's report of
+		// 15 December 2026 showed. One whose stories were mostly weak is
+		// retired, see store.Data.Age.
+		if s.State != store.Active || f.Kinds[s.Kind].Paid != "" {
 			continue
 		}
 		page, _, _ := strings.Cut(f.Kinds.Page(s), "?")

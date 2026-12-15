@@ -36,9 +36,6 @@ type SourcesPage struct {
 	// Probation is how many briefs a probation lasts, store.ProbationBriefs,
 	// which Sources says in its words, so the number has one home.
 	Probation int `json:"probation"`
-	// Compared is what the user added of each search of the comparison
-	// of Find sources, null before it ran, see store.Data.Comparison.
-	Compared *istore.Comparison `json:"compared"`
 }
 
 // SourceRow is one source as its row shows it.
@@ -80,6 +77,9 @@ type SourceRow struct {
 	// found, null when it was not read then, see store.Source.
 	By     string         `json:"by"`
 	Newest *istore.Newest `json:"newest"`
+	// Retired is when a retired source was retired, null for any other,
+	// which the Retired tab shows and sorts by.
+	Retired *time.Time `json:"retired"`
 
 	// Places is the map of a site the app walks, null for a source of
 	// any other kind.
@@ -168,13 +168,16 @@ func (s *EtherTimes) Sources() (SourcesPage, error) {
 			kinds[src.ID] = string(src.Kind)
 			r := s.row(*src, counts[src.ID], now)
 			r.Life = life(*src, sent)
+			if src.State == istore.Retired && !src.Since.IsZero() {
+				at := src.Since
+				r.Retired = &at
+			}
 			if costly[src.ID] {
 				r.Costly = true
 				r.Life = costlyWhy(r.Cost)
 			}
 			page.Sources = append(page.Sources, r)
 		}
-		page.Compared = d.Comparison()
 		t := d.Tally(now)
 		page.Read, page.Healthy, page.Failing, page.Empty, page.Look, page.Suggested = t.Read, t.Healthy, t.Failing, t.Empty, t.Look, t.Suggested+len(costly)
 	})

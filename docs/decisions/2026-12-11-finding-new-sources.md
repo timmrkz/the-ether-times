@@ -202,3 +202,17 @@ internal/store                 Source.Since, Source.Why, Data.Live, Data.TakeBac
   decision log holds every add and remove of a suggested source, so the
   share is there to read. Or if the active sources the user relies on retire:
   a source only retires after 60 briefs without a story in one.
+
+## Changed on 15 December 2026
+
+The user's report of that day showed news wires filling Today: one gave
+288 items and 2 stories in briefs, and was kept active by them. A source is now also retired, on probation or active, once
+more than half of its last 20 judged stories or more were not Ethereum
+or scored lowest, `WeakStories` in `internal/store/life.go`. Quiet
+kinds, the dashboards' numbers, are exempt. Bring back puts one on
+probation again, with its count started afresh.
+The rule holds for every source, the X accounts the user chose by hand
+too, as the user chose on 15 December 2026, so an active source the user
+relies on can now retire sooner than after 60 briefs, when its stories
+are mostly weak. That is wanted: such an account fills Today with
+stories the user passes over.

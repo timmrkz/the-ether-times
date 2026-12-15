@@ -780,7 +780,12 @@ with its newest build, so one fetch is the whole check:
   refused. The publish refuses an older commit too, by its git history,
   see `publishPlan`, so this is the same rule where the build is
   installed. An entry from before orders were signed is taken only
-  while nothing of its channel was taken with one.
+  while nothing of its channel was taken with one. A list that names an
+  older build of the running build's own channel is a list behind, not
+  a failed check: the list is written minutes after a build's entry, and
+  GitHub may serve an older copy for a while. The check then offers
+  nothing, a build ready stays ready, and the log says so, see `Behind`
+  in `updates/source.go`. The older build is still not installed.
 - **A customer build will have no channel list.** It will know the stable
   feed and nothing else.
 - Asking GitHub's API from the app was the other way. It would put the

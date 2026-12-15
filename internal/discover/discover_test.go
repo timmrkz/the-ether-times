@@ -3,6 +3,7 @@ package discover
 import (
 	"context"
 	"embed"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -169,7 +170,7 @@ func TestAcceptedStoriesSuggestTheExpectedFeedAndRepository(t *testing.T) {
 	t.Parallel()
 	srv, _ := site(t)
 	st, _ := fixture(t, srv.URL)
-	f := &Finder{Store: st, Kinds: collect.Readers(srv.Client()), Client: srv.Client()}
+	f := &Finder{Model: fitting(), Store: st, Kinds: collect.Readers(srv.Client()), Client: srv.Client()}
 	var told []Progress
 	res, err := f.Find(context.Background(), func(p Progress) { told = append(told, p) })
 	if err != nil {
@@ -225,7 +226,7 @@ func TestASecondRunSuggestsNothingTwiceAndAsksNoSiteAgain(t *testing.T) {
 	t.Parallel()
 	srv, asked := site(t)
 	st, _ := fixture(t, srv.URL)
-	f := &Finder{Store: st, Kinds: collect.Readers(srv.Client()), Client: srv.Client()}
+	f := &Finder{Model: fitting(), Store: st, Kinds: collect.Readers(srv.Client()), Client: srv.Client()}
 	if _, err := f.Find(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +249,7 @@ func TestARemovedSuggestionIsNotSuggestedAgain(t *testing.T) {
 	t.Parallel()
 	srv, _ := site(t)
 	st, _ := fixture(t, srv.URL)
-	f := &Finder{Store: st, Kinds: collect.Readers(srv.Client()), Client: srv.Client()}
+	f := &Finder{Model: fitting(), Store: st, Kinds: collect.Readers(srv.Client()), Client: srv.Client()}
 	if _, err := f.Find(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +283,7 @@ func TestAgeRetiresWhatReachedNoBrief(t *testing.T) {
 	t.Parallel()
 	srv, _ := site(t)
 	st, had := fixture(t, srv.URL)
-	f := &Finder{Store: st, Kinds: collect.Readers(srv.Client()), Client: srv.Client()}
+	f := &Finder{Model: fitting(), Store: st, Kinds: collect.Readers(srv.Client()), Client: srv.Client()}
 	// Nineteen briefs and the fixture's one went out since the quiet feed
 	// went on probation, a month ago, and none had a story of it.
 	for n := 2; n <= 20; n++ {
@@ -304,6 +305,45 @@ func TestAgeRetiresWhatReachedNoBrief(t *testing.T) {
 	}
 }
 
+// Age reads the stories the judge scored: a feed on probation whose 20
+// stories since it was added were not Ethereum is retired after one
+// collection, without waiting out its probation.
+func TestAgeRetiresAFeedOfWeakStories(t *testing.T) {
+	t.Parallel()
+	srv, _ := site(t)
+	st, _ := fixture(t, srv.URL)
+	f := &Finder{Model: fitting(), Store: st, Kinds: collect.Readers(srv.Client()), Client: srv.Client()}
+	var wire int64
+	if err := st.Update(func(d *store.Data) error {
+		wire = d.NewID()
+		d.Sources = append(d.Sources, &store.Source{ID: wire, Kind: store.KindFeed, Address: "https://wire.example.org/feed.xml", State: store.Probation, Added: now.Add(-48 * time.Hour), Since: now.Add(-48 * time.Hour)})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	b, err := st.NewBrief(now.Add(-time.Hour), now.Add(-25*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
+		for i := range store.WeakStories {
+			id := fmt.Sprintf("wire-%d", i)
+			b.Items = append(b.Items, store.Item{ID: id, Source: wire, At: now.Add(-2 * time.Hour), Title: "Bitcoin moves"})
+			b.Stories = append(b.Stories, store.Story{ID: "s-" + id, Items: []string{id}, Elsewhere: true})
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	moved, err := f.Age()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(moved, func(m store.Moved) bool { return m.After.ID == wire && m.After.State == store.Retired }) {
+		t.Errorf("moved %+v, want the wire retired", moved)
+	}
+}
+
 // A site the app could not read is asked again only next month, and a
 // stopped run asks no site.
 func TestASiteThatCannotBeReadIsNotAskedAtEveryCollection(t *testing.T) {
@@ -315,7 +355,7 @@ func TestASiteThatCannotBeReadIsNotAskedAtEveryCollection(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	st, _ := fixture(t, srv.URL)
-	f := &Finder{Store: st, Kinds: collect.Readers(srv.Client()), Client: srv.Client()}
+	f := &Finder{Model: fitting(), Store: st, Kinds: collect.Readers(srv.Client()), Client: srv.Client()}
 	res, err := f.Find(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -337,7 +377,7 @@ func TestASiteThatCannotBeReadIsNotAskedAtEveryCollection(t *testing.T) {
 	stopped, cancel := context.WithCancel(context.Background())
 	cancel()
 	st2, _ := fixture(t, srv.URL)
-	f2 := &Finder{Store: st2, Kinds: collect.Readers(srv.Client()), Client: srv.Client()}
+	f2 := &Finder{Model: fitting(), Store: st2, Kinds: collect.Readers(srv.Client()), Client: srv.Client()}
 	n = asked.Load()
 	if res, err := f2.Find(stopped, nil); err != nil || res.Asked != 0 || asked.Load() != n {
 		t.Errorf("a stopped run %+v, %v asked %d times", res, err, asked.Load()-n)
@@ -361,7 +401,7 @@ func TestASiteAskedWhenTheRunStopsIsAskedNextTime(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	st, _ := fixture(t, srv.URL)
-	f := &Finder{Store: st, Kinds: collect.Readers(srv.Client()), Client: srv.Client()}
+	f := &Finder{Model: fitting(), Store: st, Kinds: collect.Readers(srv.Client()), Client: srv.Client()}
 	res, err := f.Find(stopped, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -466,7 +506,7 @@ func BenchmarkCandidates(b *testing.B) {
 	for i := range 40 {
 		have = append(have, store.Source{ID: int64(i + 1), Kind: store.KindX, Address: "@acct" + strconv.Itoa(i), State: store.Active})
 	}
-	f := &Finder{Store: st, Kinds: collect.Readers(http.DefaultClient)}
+	f := &Finder{Model: fitting(), Store: st, Kinds: collect.Readers(http.DefaultClient)}
 	b.ResetTimer()
 	for b.Loop() {
 		briefs, err := f.briefs(now)

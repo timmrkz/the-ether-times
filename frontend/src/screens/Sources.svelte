@@ -124,7 +124,7 @@
     const list = [...(page?.sources ?? [])].filter((r) => !gone.some((g) => g.row.id === r.id));
     return sorted([...list, ...gone.map((g) => g.row)], shownSort);
   });
-  const tabs = $derived(page ? counts(page) : { all: 0, suggested: 0, failing: 0 });
+  const tabs = $derived(page ? counts(page) : { all: 0, suggested: 0, failing: 0, retired: 0 });
   // The room of the buttons of every source on the page, see buttonRoom.
   const room = $derived(buttonRoom(page?.sources ?? [], suggesting));
   const isGone = (id: number) => gone.some((g) => g.row.id === id);
@@ -221,6 +221,7 @@
     ["all", "All"],
     ["suggested", "Suggested"],
     ["failing", "Failing"],
+    ["retired", "Retired"],
   ];
 </script>
 
@@ -252,7 +253,7 @@
 
   <!-- How the run in the bar goes or how it ended, under its button, as
        on Searches, so the bar keeps its room for the field. -->
-  <p class="run-line">{#if suggesting}<Find line compared={page?.compared} />{:else}<Collect line />{/if}</p>
+  <p class="run-line">{#if suggesting}<Find line />{:else}<Collect line />{/if}</p>
   {#if page && page.sources.length === 0 && gone.length === 0}
     <Empty head="No sources yet" line="Paste a link, an @account, a /channel, or search: and words into the field above, and press Enter." />
   {:else if page}
@@ -340,6 +341,11 @@
                         <span class="line muted num">{agoSaid(r.newest.at, now)}</span>
                       {:else}<span class="muted">—</span>{/if}
                     </td>
+                  {:else if sourcesShow.tab === "retired"}
+                    <!-- Why it retired, said whole, and when, with Bring
+                         back at the row's end. -->
+                    <td class="why"><span class="lines">{r.life}</span></td>
+                    <td class="muted num">{r.retired ? agoSaid(r.retired, now) : "—"}</td>
                   {:else}
                     <td class="muted"
                       ><button class="quiet kind" class:on={askedOf(typed).kind === r.kind.toLowerCase()} aria-pressed={askedOf(typed).kind === r.kind.toLowerCase()} onclick={() => (typed = withKind(typed, r.kind))}

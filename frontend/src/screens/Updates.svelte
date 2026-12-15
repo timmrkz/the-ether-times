@@ -154,9 +154,12 @@
 
   {#if update}
     <div class="card asks">
-      <!-- The build, and where the next one comes from. -->
+      <!-- The build, and where the next one comes from. Its version
+           starts at the card's edge, with no mark before it: the arrow
+           of the sidebar stood there, meant nothing in this place, and
+           Tim asked what it was. A row with nothing to mark has no mark,
+           as the first row of the logs in the settings. -->
       <div class="item build">
-        <Icon name="update" size={24} />
         <div class="words">
           <span class="version num selectable">{update.version}</span>
           <span class="muted small num">

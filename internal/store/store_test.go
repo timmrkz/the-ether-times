@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -671,7 +672,7 @@ func TestSourceCounts(t *testing.T) {
 	at := c.now()
 	_ = s.UpdateBrief(b.ID, func(b *Brief) error {
 		b.Items = []Item{{ID: "a", Source: 1, At: at}, {ID: "b", Source: 1, At: at}, {ID: "c", Source: 2, At: at}, {ID: "d", Source: 3, At: at}}
-		b.Stories = []Story{{ID: "s1", Items: []string{"a", "b", "c"}}, {ID: "s2", Items: []string{"d"}}}
+		b.Stories = []Story{{ID: "s1", Items: []string{"a", "b", "c"}, Score: 3}, {ID: "s2", Items: []string{"d"}, Elsewhere: true}}
 		b.Order = []string{"s1"}
 		return nil
 	})
@@ -679,13 +680,24 @@ func TestSourceCounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if counts[1] != (SourceCount{Items: 2}) || counts[3] != (SourceCount{Items: 1}) {
+	if !reflect.DeepEqual(counts[1], SourceCount{Items: 2}) || !reflect.DeepEqual(counts[3], SourceCount{Items: 1}) {
 		t.Errorf("before it went out %+v: want items and no stories in briefs", counts)
+	}
+	// Every story the judge scored counts once for each source, by the
+	// end of its brief's window, before the brief goes out too.
+	to := b.Window.To
+	good, weak := []Judged{{At: to}}, []Judged{{At: to, Weak: true}}
+	judged, err := s.Judged(at.Add(-time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[int64][]Judged{1: good, 2: good, 3: weak}; !reflect.DeepEqual(judged, want) {
+		t.Errorf("judged %+v, want %+v", judged, want)
 	}
 	_ = s.UpdateBrief(b.ID, func(b *Brief) error { b.Link = "https://paragraph.com/@x/1"; return nil })
 	counts, _ = s.SourceCounts(at.Add(-time.Hour))
-	if counts[1] != (SourceCount{Items: 2, InBriefs: 1, Last: at}) || counts[2] != (SourceCount{Items: 1, InBriefs: 1, Last: at}) ||
-		counts[3] != (SourceCount{Items: 1}) {
+	if !reflect.DeepEqual(counts[1], SourceCount{Items: 2, InBriefs: 1, Last: at}) || !reflect.DeepEqual(counts[2], SourceCount{Items: 1, InBriefs: 1, Last: at}) ||
+		!reflect.DeepEqual(counts[3], SourceCount{Items: 1}) {
 		t.Errorf("after %+v: want one story for 1 and 2, when it was posted, none for 3, which was left out", counts)
 	}
 	ids, _ := s.ItemIDs(at.Add(-time.Hour))
@@ -762,7 +774,8 @@ func TestTheMonthIsOnCourseForItsRate(t *testing.T) {
 }
 
 // What Sources asks of the briefs each time it is read, over 30 briefs of
-// 500 items each, in memory: the counts of the last 30 days.
+// 500 items in 100 scored stories each, in memory: the counts of the
+// last 30 days.
 func BenchmarkSourceCounts(b *testing.B) {
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	s, err := Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
@@ -778,6 +791,14 @@ func BenchmarkSourceCounts(b *testing.B) {
 		err = s.UpdateBrief(br.ID, func(br *Brief) error {
 			for i := range 500 {
 				br.Items = append(br.Items, Item{ID: fmt.Sprintf("%d-%d", day, i), Source: int64(i % 80), At: at, Title: "A title of a post", Text: strings.Repeat("words ", 200)})
+			}
+			// The items in stories of five, each scored by the judge.
+			for i := range 100 {
+				st := Story{ID: fmt.Sprintf("s%d-%d", day, i), Score: i%5 + 1}
+				for j := range 5 {
+					st.Items = append(st.Items, fmt.Sprintf("%d-%d", day, 5*i+j))
+				}
+				br.Stories = append(br.Stories, st)
 			}
 			return nil
 		})
@@ -865,5 +886,38 @@ func TestTheLogNamesTheStoriesActedOn(t *testing.T) {
 	}
 	if want := map[string]bool{"picked": true, "moved": true}; !maps.Equal(named, want) {
 		t.Errorf("named %v, want %v", named, want)
+	}
+}
+
+// Judged counts a story carried into a second brief once, and leaves
+// out an item from before since, so a source is not judged on stories
+// it gave before its time in its state.
+func TestJudgedCountsAStoryOnceAndOnlyItemsSince(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	s, err := Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	since := now.AddDate(0, 0, -3)
+	for day := range 2 {
+		at := now.AddDate(0, 0, -day)
+		b, err := s.NewBrief(at, at.Add(-24*time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.UpdateBrief(b.ID, func(b *Brief) error {
+			b.Items = []Item{{ID: "a", Source: 1, At: at}, {ID: "old", Source: 2, At: since.Add(-time.Hour)}}
+			b.Stories = []Story{{ID: "carried", Items: []string{"a", "old"}, Elsewhere: true}}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	judged, err := s.Judged(since)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(judged[1]) != 1 || !judged[1][0].Weak || len(judged[2]) != 0 {
+		t.Errorf("judged %+v, want the carried story once for source 1 and nothing for source 2's old item", judged)
 	}
 }

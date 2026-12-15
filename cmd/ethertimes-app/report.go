@@ -30,9 +30,9 @@ import (
 // fault in drafting cannot be read from the log, which never holds them.
 // Every brief, since his notes were on yesterday's when today's had
 // just been opened. sources.json holds what Find sources works from and
-// what it found: the sources, the searches, how its last run ended and
-// the comparison, since Tim's report of that day could not say how the
-// comparison went. goroutines.txt and the process in about.json say what
+// what it found: the sources, the searches and how its last run ended,
+// since Tim's report of 14 December 2026 could not say where a source
+// came from. goroutines.txt and the process in about.json say what
 // the app's own process ran and used, since his report of 15 December
 // could not say where a running fan and 4 GB came from. It never holds a video, its
 // transcript or its captions, and paths under the home folder are
@@ -230,23 +230,20 @@ func (f *EtherTimes) ReportProblem(what, video string) (string, error) {
 
 // foundInReport is what a report says of Find sources.
 type foundInReport struct {
-	Sources    []*istore.Source   `json:"sources"`
-	Searches   []*istore.Search   `json:"searches"`
-	Excluded   istore.Exclusions  `json:"excluded,omitzero"`
-	Found      *istore.FindEnd    `json:"found,omitempty"`
-	Compared   time.Time          `json:"compared,omitzero"`
-	Comparison *istore.Comparison `json:"comparison,omitempty"`
+	Sources  []*istore.Source  `json:"sources"`
+	Searches []*istore.Search  `json:"searches"`
+	Excluded istore.Exclusions `json:"excluded,omitzero"`
+	Found    *istore.FindEnd   `json:"found,omitempty"`
 }
 
 // reportSources is sources.json: the sources and searches as they are,
-// how the last run of Find sources ended, and how the comparison
-// stands, the counts its line on Suggested shows.
+// and how the last run of Find sources ended.
 func reportSources(st *istore.Store) []byte {
 	var b []byte
 	st.Read(func(d *istore.Data) {
 		b, _ = json.MarshalIndent(foundInReport{
 			Sources: d.Sources, Searches: d.Searches, Excluded: d.Excluded,
-			Found: d.Found, Compared: d.Compared, Comparison: d.Comparison(),
+			Found: d.Found,
 		}, "", "  ")
 	})
 	return b

@@ -239,13 +239,25 @@ func apply(b *store.Brief, id string, m mark) error {
 // otherwise. A change that changes
 // nothing is not logged.
 func (r *Review) act(brief, id string, act *string, change func(b *store.Brief, s *store.Story) (before, after mark, err error), asked ...string) error {
+	return r.actIn(r.Store.UpdateOpen, brief, id, act, change, asked...)
+}
+
+// actUnsent is act for Queue, Reject and their take back, which also
+// reach a story a brief that went out did not send, see
+// store.UpdateUnsent.
+func (r *Review) actUnsent(brief, id string, act *string, change func(b *store.Brief, s *store.Story) (before, after mark, err error)) error {
+	return r.actIn(r.Store.UpdateUnsent, brief, id, act, change)
+}
+
+// actIn is act with the store's update it changes the brief through.
+func (r *Review) actIn(update func(string, func(*store.Brief) error) error, brief, id string, act *string, change func(b *store.Brief, s *store.Story) (before, after mark, err error), asked ...string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var before, after mark
 	var prop proposed
 	var note string
 	changed := false
-	err := r.Store.UpdateOpen(brief, func(b *store.Brief) error {
+	err := update(brief, func(b *store.Brief) error {
 		s, err := story(b, id)
 		if err != nil {
 			return err
@@ -382,6 +394,10 @@ func (r *Review) DraftTakesIn(brief, id string) (bool, error) {
 // button and a drop on Queued's tab do, whatever the judge says of it.
 // It waits there, and the next brief starts with it once this one went
 // out, see store.Store.OpenBrief. Queue pressed again takes it back, Reopen.
+// Queue, Reject and Reopen also reach a story the newest brief did not
+// send once it went out, so a story found in Rejected after Publish is
+// queued for the next brief, as Tim asked on 15 December 2026, see
+// store.Store.UpdateUnsent.
 func (r *Review) Queue(brief, id string) error {
 	return r.settle(brief, id, store.ActQueue, store.StateQueued)
 }
@@ -397,7 +413,7 @@ func (r *Review) Queue(brief, id string) error {
 // takes it back to where it was.
 func (r *Review) Reopen(brief, id string) error {
 	act := store.ActReopen
-	return r.act(brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
+	return r.actUnsent(brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
 		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
 		switch {
 		case s.State == store.StateAccept || s.State == store.StateBrief:
@@ -421,7 +437,7 @@ func (r *Review) Reopen(brief, id string) error {
 
 // settle gives the story the state, logged as act.
 func (r *Review) settle(brief, id, act, state string) error {
-	return r.act(brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
+	return r.actUnsent(brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
 		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
 		s.State = state
 		stories.Order(b)
@@ -633,7 +649,7 @@ func (r *Review) SetMain(brief, id, item string) error {
 
 // Reject leaves the story out of the brief.
 func (r *Review) Reject(brief, id string) error {
-	return r.act(brief, id, ptr(store.ActReject), func(b *store.Brief, s *store.Story) (mark, mark, error) {
+	return r.actUnsent(brief, id, ptr(store.ActReject), func(b *store.Brief, s *store.Story) (mark, mark, error) {
 		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
 		s.State = store.StateReject
 		stories.Order(b)
