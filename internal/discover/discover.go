@@ -444,7 +444,7 @@ func (f *Finder) plan(briefs []store.Brief, in held, now time.Time, judged, comp
 	ask = append(ask, builtAsk(f.BuiltIn, in.searches, in.looked, in.sent, now, MaxOrigins-len(ask))...)
 	var homes []asking
 	if judged {
-		homes = homeAsk(in.searches, in.have, in.looked, in.sent, paused, MaxOrigins-len(ask))
+		homes = homeAsk(append(slices.Clone(in.searches), researchedMakers(stories, in.searches)...), in.have, in.looked, in.sent, paused, MaxOrigins-len(ask))
 	}
 	if len(homes) > 0 && len(ask) < MaxOrigins {
 		ask, homes = append(ask, homes[0]), homes[1:]

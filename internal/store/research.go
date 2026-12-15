@@ -7,6 +7,10 @@ import "time"
 // see internal/research. Everything in it came from a page read, the
 // file's facts each name theirs.
 type Research struct {
+	// Maker is the team, company or project whose own work the news is,
+	// as research named it, which Find sources looks for the home of once
+	// two kept stories name it, see discover's homes.
+	Maker string `json:"maker,omitempty"`
 	// Core is the story in one sentence, Background what a newcomer
 	// needs to follow it, both the model's words over the facts.
 	Core       string `json:"core,omitempty"`

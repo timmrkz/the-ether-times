@@ -391,3 +391,30 @@ func TestRelatedFindsTheEarlierStoriesOfTheSameThing(t *testing.T) {
 		t.Errorf("by meaning got %+v, want the two devnet stories", got)
 	}
 }
+
+// The maker research names is kept on the story, and a later turn that
+// names none leaves it.
+func TestTheMakerResearchNamesIsKept(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	named := false
+	narrow := func(user string) string {
+		out := keepAll(user)
+		if !named {
+			named = true
+			return strings.Replace(out, `{"core"`, `{"maker":"Ethereum Foundation","core"`, 1)
+		}
+		return out
+	}
+	m := &model{narrow: narrow, plan: noPlan, note: func(string) string {
+		return `{"facts":[{"says":"Devnet 3 started","quote":"started devnet 3 on Monday","answers":[1]}],"links":[],"note":"x"}`
+	}}
+	run := Run{Model: m.ask, Read: pages{}.read, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return day }}
+	res, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Maker != "Ethereum Foundation" {
+		t.Errorf("maker %q", res.Maker)
+	}
+}

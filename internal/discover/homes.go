@@ -88,6 +88,25 @@ func homeAsk(searches []store.Search, have []store.Source, looked map[string]tim
 	return out
 }
 
+// researchedMakers is the makers research named for kept stories, as
+// the searches of those stories would name them, so homeAsk counts them
+// with the makers the stories' searches named. A story whose search
+// already named the same maker counts once.
+func researchedMakers(kept []keptStory, searches []store.Search) []store.Search {
+	var out []store.Search
+	for _, s := range kept {
+		if s.story.Research == nil || makerKey(s.story.Research.Maker) == "" {
+			continue
+		}
+		maker := s.story.Research.Maker
+		if slices.ContainsFunc(searches, func(x store.Search) bool { return x.Key == s.story.ID && makerKey(x.Maker) == makerKey(maker) }) {
+			continue
+		}
+		out = append(out, store.Search{Key: s.story.ID, Way: store.SearchStory, Maker: maker})
+	}
+	return out
+}
+
 // homeWords is what Exa is asked for the own site of name, in the voice
 // of the page itself, as an opening is, since Exa matches pages by
 // meaning and a description of a site finds directories of sites.
