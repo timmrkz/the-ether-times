@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"io"
@@ -393,18 +394,26 @@ func TestTheAppleRootIsApplesOwn(t *testing.T) {
 // signing code under that, given to team.
 type teamChain struct {
 	root, between, leaf *x509.Certificate
+	betweenKey          *ecdsa.PrivateKey
 }
 
 func newTeamChain(t *testing.T, team string) teamChain {
 	t.Helper()
 	root, rootKey := certificate(t, "Apple Root CA", nil, nil)
 	between, betweenKey := certificate(t, "Developer ID Certification Authority", root, rootKey)
-	return teamChain{root: root, between: between, leaf: leafOf(t, team, between, betweenKey)}
+	return teamChain{root: root, between: between, leaf: leafOf(t, team, between, betweenKey), betweenKey: betweenKey}
 }
 
-// leafOf is a certificate for signing code given to team, signed by
-// parent.
+// leafOf is a Developer ID Application certificate given to team,
+// signed by parent, marked the way Apple marks one.
 func leafOf(t *testing.T, team string, parent *x509.Certificate, parentKey *ecdsa.PrivateKey) *x509.Certificate {
+	t.Helper()
+	return leafMarked(t, team, parent, parentKey, true)
+}
+
+// leafMarked is leafOf, with Apple's mark of a Developer ID Application
+// certificate or without it.
+func leafMarked(t *testing.T, team string, parent *x509.Certificate, parentKey *ecdsa.PrivateKey, marked bool) *x509.Certificate {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -417,6 +426,9 @@ func leafOf(t *testing.T, team string, parent *x509.Certificate, parentKey *ecds
 		NotAfter:     time.Date(2036, 1, 1, 0, 0, 0, 0, time.UTC),
 		KeyUsage:     x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageCodeSigning},
+	}
+	if marked {
+		tmpl.ExtraExtensions = []pkix.Extension{{Id: developerIDApplication, Critical: true, Value: []byte{0x05, 0x00}}}
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, parent, &key.PublicKey, parentKey)
 	if err != nil {
@@ -448,6 +460,8 @@ func TestEverythingSignedIsCheckedAgainstTheTeam(t *testing.T) {
 		{"another team's", []*x509.Certificate{otherTeam.leaf, otherTeam.between}, "signed by no certificate of team TEAM123456"},
 		{"under another root", []*x509.Certificate{notApples.leaf, notApples.between}, "is not Apple's"},
 		{"without the authority between", []*x509.Certificate{good.leaf}, "is not Apple's"},
+		{"not marked as a Developer ID Application", []*x509.Certificate{leafMarked(t, "TEAM123456", good.between, good.betweenKey, false), good.between},
+			"is no Developer ID Application certificate"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -724,5 +738,98 @@ func TestABuildIsUnpackedOnlyInsideItsApp(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A Developer ID Application certificate as Apple really issues one, with
+// its mark as a critical extension Go's own check does not know, is
+// taken under Apple's real root and authority, as the team's it names
+// and no other's, and only while it is good. The certificate is
+// apple-codesign's own, from its test data, good from April 2021 to
+// April 2026.
+//
+// On the real disk: the certificates are files of testdata.
+func TestApplesRealDeveloperIDIsTaken(t *testing.T) {
+	var certs []*x509.Certificate
+	for _, f := range []string{"developer-id-application.cer", "developer-id-ca.cer"} {
+		der, err := os.ReadFile(filepath.Join("testdata", f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := x509.ParseCertificate(der)
+		if err != nil {
+			t.Fatal(err)
+		}
+		certs = append(certs, c)
+	}
+	roots, err := appleRoots()
+	if err != nil {
+		t.Fatal(err)
+	}
+	good := time.Date(2023, 6, 1, 0, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name string
+		team string
+		at   time.Time
+		want string
+	}{
+		{"its team's", "MK22MZP987", good, ""},
+		{"another team's", "TEAM123456", good, "signed by no certificate of team TEAM123456"},
+		{"once it ran out", "MK22MZP987", time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC), "is not Apple's"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := devID{team: c.team, roots: roots, at: c.at}.byTeam(certs)
+			if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
+				t.Errorf("it said %v, want %q", err, c.want)
+			}
+		})
+	}
+}
+
+// A .p12 sealed the way OpenSSL 3 seals one by default, with AES and a
+// SHA-256 MAC, is one rcodesign cannot read, and it would say only that
+// the password is wrong. So harden says what is wrong before signing
+// anything, and takes one sealed the way Keychain Access seals one. Both
+// were made with openssl from a certificate made for the test.
+//
+// On the real disk: the .p12 files are files of testdata, and the team
+// file and the zip are files harden is handed by their paths.
+func TestAP12RcodesignCannotReadIsSaidSo(t *testing.T) {
+	for _, c := range []struct{ file, want string }{
+		{"legacy.p12", ""},
+		{"aes.p12", "rcodesign cannot read"},
+		{"developer-id-ca.cer", ""},
+	} {
+		data, err := os.ReadFile(filepath.Join("testdata", c.file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = readableP12(data)
+		if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
+			t.Errorf("%s said %v, want %q", c.file, err, c.want)
+		}
+	}
+	aes, err := os.ReadFile(filepath.Join("testdata", "aes.p12"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	team := filepath.Join(dir, "team-id.txt")
+	if err := os.WriteFile(team, []byte("TEAM123456\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	zipPath := filepath.Join(dir, "app.zip")
+	if err := os.WriteFile(zipPath, zippedApp(t, bundle(t)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m := &fakeRcodesign{flags: flagRuntime, microphone: true}
+	t.Setenv("ETHERTIMES_DEVELOPER_ID", base64.StdEncoding.EncodeToString(aes))
+	err = hardenWith(m.sign, x509.NewCertPool(), []string{"-zip", zipPath, "-team-file", team})
+	if err == nil || !strings.Contains(err.Error(), "Export it again from Keychain Access") {
+		t.Errorf("harden with a .p12 sealed with AES said %v", err)
+	}
+	if len(m.commands) > 0 {
+		t.Errorf("it still ran rcodesign %q", m.commands[0])
 	}
 }

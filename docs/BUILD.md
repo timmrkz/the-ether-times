@@ -510,7 +510,9 @@ scan made once is out of date the week after.
 - **The tools we build ourselves**, and the pins Dependabot cannot move,
   which nothing else watches: `scripts/upstream.sh` compares llama.cpp, the speech library, Node,
   and the checkers CI runs by a pin of its own, golangci-lint, zizmor,
-  govulncheck and osv-scanner, with their newest releases, and
+  govulncheck and osv-scanner, and rcodesign, which signs every published
+  build and is pinned in `cmd/ethertimes-release/rcodesign.go` by its
+  SHA-256, with their newest releases, and
   the same workflow keeps one issue open while anything is behind and
   closes it once everything is current, through `ethertimes-release
   behind`, which reads how `upstream.sh` ended. llama.cpp makes a build a day, so

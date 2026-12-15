@@ -27,8 +27,11 @@ package main
 
 import (
 	"archive/zip"
+	"bytes"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	_ "embed"
+	"encoding/asn1"
 	"encoding/base64"
 	"errors"
 	"flag"
@@ -41,6 +44,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"ethertimes/internal/appbuild"
 )
@@ -94,6 +98,8 @@ type devID struct {
 	// Apple's own but in tests.
 	team  string
 	roots *x509.CertPool
+	// at is when the certificates are checked, now but in tests.
+	at time.Time
 	// kept is the folder signed-before wrote earlier copies of the
 	// libraries to, or empty, see keepSigned.
 	kept string
@@ -207,6 +213,9 @@ func (d devID) signZip(zipPath, cert string) error {
 	p12, err := base64.StdEncoding.DecodeString(strings.TrimSpace(cert))
 	if err != nil {
 		return fmt.Errorf("ETHERTIMES_DEVELOPER_ID is not base64: %w", err)
+	}
+	if err := readableP12(p12); err != nil {
+		return fmt.Errorf("ETHERTIMES_DEVELOPER_ID %w. Export it again from Keychain Access, or with openssl pkcs12 -legacy. See docs/UPDATES.md, The Developer ID", err)
 	}
 	d.p12 = filepath.Join(dir, "developer-id.p12")
 	if err := os.WriteFile(d.p12, p12, 0o600); err != nil {
@@ -342,8 +351,16 @@ func (d devID) signedByTeam(code string) error {
 	return nil
 }
 
-// byTeam is nil when one of certs is the team's, for signing code, and
-// leads through the others to one of the roots.
+// developerIDApplication is the extension Apple marks a Developer ID
+// Application certificate with, as critical, which is what
+// anchor apple generic reads it by. Go's own check does not know it, so
+// it is taken as known here, and a certificate without it is no
+// Developer ID Application certificate.
+var developerIDApplication = asn1.ObjectIdentifier{1, 2, 840, 113635, 100, 6, 1, 13}
+
+// byTeam is nil when one of certs is the team's Developer ID
+// Application certificate, for signing code, and leads through the
+// others to one of the roots.
 func (d devID) byTeam(certs []*x509.Certificate) error {
 	between := x509.NewCertPool()
 	for _, c := range certs {
@@ -353,7 +370,13 @@ func (d devID) byTeam(certs []*x509.Certificate) error {
 		if !slices.Contains(c.Subject.OrganizationalUnit, d.team) {
 			continue
 		}
-		_, err := c.Verify(x509.VerifyOptions{Roots: d.roots, Intermediates: between,
+		if !slices.ContainsFunc(c.Extensions, func(e pkix.Extension) bool { return e.Id.Equal(developerIDApplication) }) {
+			return fmt.Errorf("its certificate of team %s is no Developer ID Application certificate", d.team)
+		}
+		leaf := *c
+		leaf.UnhandledCriticalExtensions = slices.DeleteFunc(slices.Clone(c.UnhandledCriticalExtensions),
+			func(id asn1.ObjectIdentifier) bool { return id.Equal(developerIDApplication) })
+		_, err := leaf.Verify(x509.VerifyOptions{Roots: d.roots, Intermediates: between, CurrentTime: d.at,
 			KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageCodeSigning}})
 		if err != nil {
 			return fmt.Errorf("its certificate of team %s is not Apple's: %w", d.team, err)
@@ -550,6 +573,45 @@ func unpack(zipPath, dir string) error {
 		if err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// The OIDs a .p12 names what it is sealed with by: SHA-1 for its MAC,
+// and PBES2, which OpenSSL 3 packs with by default, with AES.
+var (
+	oidSHA1  = asn1.ObjectIdentifier{1, 3, 14, 3, 2, 26}
+	oidPBES2 = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 5, 13}
+)
+
+// readableP12 says when a .p12 is sealed in a way rcodesign cannot
+// read: with PBES2, AES among it, or with a MAC that is not SHA-1.
+// rcodesign then says only that the password is wrong, which sends the
+// user to the wrong place. Keychain Access packs a .p12 with RC2,
+// triple DES and SHA-1, which it reads. What this cannot read it leaves
+// to rcodesign.
+func readableP12(data []byte) error {
+	var pfx struct {
+		Version  int
+		AuthSafe asn1.RawValue
+		MacData  struct {
+			Mac struct {
+				Algorithm pkix.AlgorithmIdentifier
+				Digest    []byte
+			}
+			Salt       []byte
+			Iterations int `asn1:"optional,default:1"`
+		} `asn1:"optional"`
+	}
+	if _, err := asn1.Unmarshal(data, &pfx); err != nil {
+		return nil
+	}
+	if alg := pfx.MacData.Mac.Algorithm.Algorithm; len(alg) > 0 && !alg.Equal(oidSHA1) {
+		return fmt.Errorf("is sealed with a MAC of %v, not SHA-1, which rcodesign cannot read", alg)
+	}
+	pbes2, err := asn1.Marshal(oidPBES2)
+	if err == nil && bytes.Contains(data, pbes2) {
+		return errors.New("is packed with PBES2, AES among it, which rcodesign cannot read")
 	}
 	return nil
 }

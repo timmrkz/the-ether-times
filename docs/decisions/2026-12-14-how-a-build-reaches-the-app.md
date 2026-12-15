@@ -225,3 +225,16 @@ a bundle of programs built for a Mac:
   releases and taken only by its SHA-256. Its last release is from
   November 2024, though its code still moves: a risk to watch, not a
   reason to wait.
+
+What is checked before the merge and what only after it:
+
+- Before, on a Mac, in `mac-nightly.yml` on the branch: Apple's codesign
+  takes what rcodesign wrote, strict and deep, with a certificate the
+  test makes, and a library rcodesign signed twice is kept.
+- Before, in Go: the team check takes a Developer ID Application
+  certificate Apple really issued, under Apple's real root.
+- Only after: the user's own `.p12`, Apple's time stamp, and whether
+  libraries codesign signed are kept. `publish.yml` always runs from
+  main, and the Developer ID is main's alone. If the first publish after
+  the merge fails, reverting the merge on main publishes with codesign
+  on a Mac again.

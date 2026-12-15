@@ -879,7 +879,8 @@ request.
   fails a pull request that breaks that. What no file says is the
   Mac's, the bundle and the hardened runtime, runs every night on main,
   in `mac-nightly.yml`. A session whose change touches the bundle,
-  `bundle.go` in `internal/appbuild`, starts `mac-nightly.yml` on its
+  `bundle.go` in `internal/appbuild`, or how a build is signed,
+  `devid.go` or `rcodesign.go` in `cmd/ethertimes-release`, starts `mac-nightly.yml` on its
   branch through the GitHub API, and reads the run before it says the
   pull request is ready. The race detector runs on Linux only, which
   covers the same Go code. A new Mac job needs a reason that can be said
