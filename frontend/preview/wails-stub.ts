@@ -135,8 +135,7 @@ const keyList = [
 const keysSaved = new Set<string>(location.search.includes("keys") ? keyList.map((k) => k.kind) : []);
 const keysNow = () => keyList.map((k) => ({ ...k, saved: keysSaved.has(k.kind) }));
 
-// The settings of the brief, the editor, the simulations and the
-// budgets, see internal/store/settings.go.
+// The settings of the brief, the editor and the budgets, see internal/store/settings.go.
 const editorSettings = [
   { key: "x_monthly_budget_usd", value: 40, description: "Dollars X may cost a month. Collections stop asking X once it is spent", kind: "number", group: "budgets", min: 0 },
   { key: "exa_monthly_budget_usd", value: 10, description: "Dollars Exa may cost a month. Collections stop asking Exa once it is spent", kind: "number", group: "budgets", min: 0 },
@@ -147,21 +146,12 @@ const editorSettings = [
   { key: "blurb_words", value: 40, description: "How many words a blurb has, from 10 to 80. The language model writes to it, and a draft more than a tenth off is written again. If the model misses again, the closest within a fifth takes its place. Your own edits are never held to it", kind: "number", group: "brief", min: 0 },
   { key: "kit_test_tag", value: "Test", description: "The tag in Kit that a test email goes to. Give your own address that tag in Kit", kind: "text", group: "brief" },
   { key: "footer", value: "Reply to this email with a tip or a correction.", description: "The text at the foot of every brief, under a line. Markdown links work, like [Kit](https://kit.com)", kind: "text", group: "brief" },
-  { key: "simulations", value: 8, description: "How many simulated editors pick the brief, from 1 to 32", kind: "number", group: "simulations", min: 1 },
-  { key: "simulation_temperature", value: 0.8, description: "How freely the simulated editors pick, from 0 for always the same to 2", kind: "number", group: "simulations", min: 0 },
-  {
-    key: "lenses",
-    value: "Protocol researcher: cares about consensus, execution, forks, EIPs and research\nApp developer: cares about tools, clients and standards\nDeFi user: cares about lending, exchanges and stablecoins\nSecurity: cares about hacks, exploits and audits\nNewcomer: cares about what someone new to Ethereum needs to know\nTim",
-    description: "The simulated editors, one a line: a name, a colon and what they care about. They pick in turn",
-    kind: "text",
-    group: "simulations",
-  },
-  { key: "draft_variants", value: 4, description: "How many drafts the language model writes for each picked story", kind: "number", group: "simulations", min: 1 },
+  { key: "draft_variants", value: 4, description: "How many drafts the language model writes for each story", kind: "number", group: "editor", min: 1 },
   {
     key: "editorial_brief",
     value:
       "The Ether Times is a daily email that explains what happened on Ethereum in the past 24 hours, in plain words, for curious people who do not follow it every day. It covers what changed in the protocol, in layer 2s, in DeFi and apps, in security and in governance, and the dates that matter next. It picks the news that changes something for people who hold, use or build on Ethereum, and leaves out prices, trading, hype and insider talk that changes nothing yet.",
-    description: "What the newsletter covers and for whom. The language model reads it when it judges, picks and drafts a story",
+    description: "What the newsletter covers and for whom. The language model reads it when it judges and drafts a story",
     kind: "text",
     group: "editor",
   },
@@ -297,8 +287,8 @@ function colStart() {
   if (col.running) return { ...col };
   col = { running: true, stopping: false, done: 0, total: srcRows.length, found: 0, stage: "", stage_done: 0, stage_total: 0, last: col.last };
   colSend();
-  // The sources one after another, then the stories judged and the
-  // simulations run, as collecting.go tells it.
+  // The sources one after another, then the stories judged, as
+  // collecting.go tells it.
   colTimer = setInterval(() => {
     const end = () => {
       clearInterval(colTimer);
@@ -311,8 +301,6 @@ function colStart() {
       col = { ...col, done: col.done + 1, found: col.found + (r.health === "good" ? 2 : 0) };
     } else if (col.stage === "") col = { ...col, stage: "judge", stage_done: 0, stage_total: 4 };
     else if (col.stage === "judge" && col.stage_done < col.stage_total) col = { ...col, stage_done: col.stage_done + 1 };
-    else if (col.stage === "judge") col = { ...col, stage: "simulate", stage_done: 0, stage_total: 8 };
-    else if (col.stage_done < col.stage_total) col = { ...col, stage_done: col.stage_done + 1 };
     else end();
     colSend();
   }, 250);
@@ -586,7 +574,7 @@ let stubViewing = "";
 let stubView = 0;
 function todayNow() {
   if (stubStories.length === 0)
-    return { brief: "", date: "", in_brief: [], queued: [], left_out: [], undo: false, redo: false, voted: "", seconds: 0, cap: 90, drafts: 4, step: "", link: "", went: "", prev: "", next: "", earlier: false, view: stubView };
+    return { brief: "", date: "", in_brief: [], queued: [], left_out: [], undo: false, redo: false, seconds: 0, cap: 90, drafts: 4, step: "", link: "", went: "", prev: "", next: "", earlier: false, view: stubView };
   const days = stubDays();
   const at = stubViewing ? days.findIndex((d) => d.id === stubViewing) : days.length - 1;
   const neighbours = { prev: days[at - 1]?.id ?? "", next: days[at + 1]?.id ?? "", earlier: at < days.length - 1, view: stubView };
@@ -601,7 +589,6 @@ function todayNow() {
         .map((id, n) => ({ ...stubRow(stubById(id)), number: n + 1 })),
       queued: [],
       left_out: [],
-      voted: "stub",
       seconds: 48,
       cap: 90,
       drafts: 4,
@@ -623,7 +610,6 @@ function todayNow() {
     // Rejected in the order of the editors' votes, the close calls on
     // top, as review.Today lists them.
     left_out: rows.filter((r) => r.group === "left out").sort((a, b) => stubById(b.id).votes - stubById(a.id).votes),
-    voted: "stub",
     seconds: stubInOrder().reduce((n, id) => n + stubRow(stubById(id)).seconds, 0),
     cap: 90,
     drafts: 4,
@@ -789,17 +775,6 @@ const Answers = {
         return { ...found };
       case "Today":
         return todayNow();
-      // Eight simulations measured, and twelve briefs compared.
-      case "Simulations":
-        return {
-          timing: { simulations: 8, took: 196e9, at: at630() },
-          agreement: {
-            briefs: 12,
-            had: 0.86,
-            kept: 0.91,
-            lenses: ["Protocol researcher", "App developer", "DeFi user", "Security", "Newcomer", "Tim"].map((lens, i) => ({ lens, had: 0.6 + i * 0.05, kept: 0.7 + i * 0.04 })),
-          },
-        };
       case "Story": {
         const st = stubById(String(args[0]));
         return {

@@ -689,7 +689,7 @@ func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, 
 					continue
 				}
 				w := 1
-				if st.Default == store.DefaultLeftOut {
+				if !stories.Proposed(st) {
 					w = 2
 				}
 				once := map[string]bool{}

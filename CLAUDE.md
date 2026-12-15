@@ -16,10 +16,10 @@ mockups are the artifacts made from `docs/mockups/`.
 The chain runs on its own up to one decision point, the user's review:
 collect new posts from curated X accounts, forums, GitHub, feeds,
 Farcaster and a few Exa searches, group the items about the same thing
-into one story, judge every story with the local language model,
-simulate the editor several times with different lenses so the votes
-give a default selection and mark the close calls, draft a headline and
-a short blurb for every story picked, let the user review, and publish
+into one story, judge every story with the local language model, so
+Rejected lists them the best first, let the user take into the brief
+the stories they want, draft a headline and a short blurb for every
+story taken in, let the user review, and publish
 the brief through Kit, which emails every subscriber and keeps it on its
 page of past briefs.
 
@@ -28,7 +28,7 @@ What the product has to be:
 - **One decision point.** Everything before the review runs by itself,
   and the review is fast: keys for every act, notes and dictation
   everywhere, every act undoable.
-- **Local.** No paid language model. Judging, simulations and drafting
+- **Local.** No paid language model. Judging, grouping and drafting
   run on the Mac with llama-server. Only the sources cost money, X and
   Exa, each held to a monthly budget in Settings.
 - **Careful with what goes out.** It is the first of the user's apps
@@ -47,11 +47,11 @@ What the product has to be:
   hardened runtime from the first build.
 
 Defaults chosen on purpose: Gemma 4 26B A4B as the local model through
-llama-server, Parakeet TDT 0.6B v3 for dictation, eight simulations,
+llama-server, Parakeet TDT 0.6B v3 for dictation,
 every day at 13:00 Berlin, the news of the 24 hours before, English, a monthly budget of $40 for X.
 
 The build is in six batches. Batch 0 is the port and the files, 1
-collecting, 2 Today with judging and simulations, 3 the brief and
+collecting, 2 Today with judging, 3 the brief and
 publishing, 4 finding new sources, 5 the autopilot, after 20 briefs.
 
 ## Where things are
@@ -391,8 +391,7 @@ messages, pull request text, code comments and chat replies.
   **story** is the items about one thing, grouped. A **source** is where
   items are read from. A **brief** is the day's email, the stories in it
   in order, and a **draft** is one wording of a story's headline and
-  blurb. A **simulation** is one run of the model as editor through a
-  **lens**, and its pick is a **vote**. Taking something away is
+  blurb. Taking something away is
   **remove**, everywhere, in every button and every message. Whatever a
   thing is called in the interface, it is called that in the docs and in
   the code comments too. Where the app's own window is meant, it is the
@@ -482,7 +481,7 @@ messages, pull request text, code comments and chat replies.
   only then does the list close over it. Nothing vanishes under the
   pointer. Something undoable never asks first, it shows what it did.
   Today is the one exception, as the user asked: a story rejected goes
-  at once to its place in Rejected, by the editors' votes, and Z brings
+  at once to its place in Rejected, by the judge's score, and Z brings
   it back.
 - **An outcome stays where its work was.** How a piece of work ended is
   said where it was started and where its result would have appeared, and
@@ -499,8 +498,8 @@ messages, pull request text, code comments and chat replies.
   said at the field. Work called off by hand says Stopped with Continue,
   because what it did stays and can be carried on.
 - **What the app can do by itself, it does, once asked.** Collect on
-  Sources starts the chain: the collection, then grouping, judging,
-  simulating and drafting in the background. Opening the app starts
+  Sources starts the chain: the collection, then grouping, judging and
+  drafting in the background. Opening the app starts
   nothing, so a restart or an update costs nothing and runs nothing the
   user did not ask for, and every collection in the log is one they
   started, as they asked on 11 December 2026. Nothing runs on a timer,
@@ -581,8 +580,8 @@ messages, pull request text, code comments and chat replies.
   asked for. One is the dot in the sidebar on a page with work running
   out of sight, Updates, Settings or Sources, `.dot.busy` in `app.css`,
   whose ring widens and fades. The other is the mark of a story on
-  Today, `Mark.svelte`: while the language model judges, simulates or
-  drafts the story, the rule's own strokes run round its ring,
+  Today, `Mark.svelte`: while the language model judges or drafts the
+  story, the rule's own strokes run round its ring,
   `lib/ring.ts` on `lib/strokes.ts`, forward only, so the work on
   several stories shows where it still runs. When its turn is over, the
   strokes run off at the top, the ring fills once, and the mark gives
@@ -664,9 +663,10 @@ messages, pull request text, code comments and chat replies.
   from Queued or Rejected, the moment Draft is pressed. Queue on the pane, or
   Q, keeps a story in Queued, where it stays as the brief goes out and
   the next brief starts with it, note and drafts and all, until the
-  user acts on it. Rejected holds the rest in the order of the editors'
-  votes, the close calls on top and the worst at the foot, and takes no
-  drag. The pane shows nothing of what the model made of a story, as
+  user acts on it. Rejected holds the rest in the order of the judge's
+  score, the best on top and the worst at the foot, and takes no drag.
+  Nothing is in the brief until the user takes it in, as they chose on
+  15 December 2026, when the simulations were removed. The pane shows nothing of what the model made of a story, as
   the user asked on 14 December 2026. New story, at the end
   of Brief and of Queued, or C, adds a story of the user's own: its
   note is what Draft writes it from, its links are its sources, and
@@ -909,7 +909,7 @@ request.
 
 ## Decision log rules
 
-- Every act on a story, a draft, a simulation or a source is a line in
+- Every act on a story, a draft or a source is a line in
   `decisions.jsonl`, with the user's note when there is one. It stays on
   the machine.
 - **Only appended to.** An undo is a line of its own that names the line

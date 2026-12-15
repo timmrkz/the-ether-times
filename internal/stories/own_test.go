@@ -32,14 +32,13 @@ func TestAStoryOfYourOwnIsDraftedOnlyFromItsNote(t *testing.T) {
 			}
 			return judgement("protocol", 4)
 		},
-		picks: func(_ string, stories []string) []string { return []string{"Picked"} },
 		drafts: func(a Ask) string {
 			asked = append(asked, a.User)
 			return draftsOf(4, "Stakes compound", aBlurb)
 		},
 	}
 	e := &Editor{Store: st, Model: m.ask}
-	if _, err := e.Run(context.Background(), nil); err != nil {
+	if _, err := runTaking(context.Background(), e); err != nil {
 		t.Fatal(err)
 	}
 	if m.asked["judge"] != 1 || len(asked) != 1 || strings.Contains(asked[0], "0x02") {
@@ -76,19 +75,14 @@ func TestAStoryOfYourOwnIsDraftedOnlyFromItsNote(t *testing.T) {
 	}
 }
 
-// A story of Tim's own is no verdict on what the app found: the votes
-// are not counted as having missed it, and the judge does not read it
-// as one of his decisions, with the story itself as his reason.
+// A story of Tim's own is no verdict on what the app found: the judge
+// does not read it as one of his decisions, with the story itself as his
+// reason.
 func TestAStoryOfYourOwnIsNoVerdict(t *testing.T) {
 	t.Parallel()
 	b := store.Brief{Link: "https://paragraph.com/p", Order: []string{"a", "own-1"},
-		Stories: []store.Story{{ID: "a", Default: store.DefaultPicked, State: store.StateAccept, Headline: "A"},
-			{ID: "own-1", State: store.StateAccept, Note: "A post I pasted whole"}},
-		Simulations: []store.Simulation{{Lens: "Security", Picks: []store.Pick{{Story: "a"}}}}}
-	a := Agree([]store.Brief{b})
-	if a.Had != 1 || a.Kept != 1 || a.Lenses[0].Had != 1 {
-		t.Errorf("agreement %+v, want the votes to have every pick that was theirs", a)
-	}
+		Stories: []store.Story{{ID: "a", State: store.StateAccept, Headline: "A"},
+			{ID: "own-1", State: store.StateAccept, Note: "A post I pasted whole"}}}
 	if got := Decisions([]store.Brief{b}); strings.Contains(got, "pasted") || !strings.Contains(got, "accepted: A") {
 		t.Errorf("decisions %q, want the collected story alone", got)
 	}

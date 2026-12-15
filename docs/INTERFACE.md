@@ -72,8 +72,7 @@ account suggested for removal, two suggested sources, one found in the
 briefs and one on GitHub, one on probation, one retired and one paused,
 and a dashboard, growthepie, whose Places opens its map with a place that
 could not be read and parts of the site no reader reads. Collect reads
-one every quarter of a second, then judges four stories and runs eight
-simulations. Find sources asks Exa where six stories started, GitHub for
+one every quarter of a second, then judges four stories. Find sources asks Exa where six stories started, GitHub for
 three owners, and four sites, reads five found and suggests two.
 
 A new argument of a Go call goes in `api.ts`, in whatever passes it down,
@@ -236,8 +235,8 @@ focus, as the sidebar and New story do, never on `:hover` alone.
   fails on a new one. What they said that still mattered is behind an
   info mark: why the last run of Collect or Find sources failed and
   what its count means, at the end of its line, why a source fails, in
-  its Health on Sources, what each setting of the brief, the editor and
-  the simulations does, and where each key is made, in their group's
+  its Health on Sources, what each setting of the brief and the editor
+  does, and where each key is made, in their group's
   mark.
 
 ### Layout and pixels

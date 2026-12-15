@@ -3,8 +3,7 @@
 // note, each written into the brief and as a line of the decision log at
 // once, and each undone and done again by a line of its own, see the
 // spec's Notes, dictation and the decision log. It is the one writer of
-// a story's State and Note and of the brief's order, beside the votes,
-// which only add to the order what they newly pick, see stories.Order.
+// a story's State and Note and of the brief's order, see stories.Order.
 // What the model makes of a story is internal/stories'.
 //
 // It also says how Today shows the brief, Today and Story, so the window
@@ -18,8 +17,8 @@
 // checks, Preview the email, and Days the calendar in the head of Today.
 // A story of the user's own, Add, has no items and its links are those
 // of its note, and it is taken back when it is left empty, Leave. The
-// rule of the order is stories.Order, which a vote applies too, only
-// adding at the end and taking out. See
+// rule of the order is stories.Order, only adding at the end and taking
+// out. See
 // docs/decisions/2026-12-13-a-story-of-your-own.md.
 package review
 
@@ -121,14 +120,10 @@ type editMark struct {
 }
 
 // proposed is what the app proposed of a story at the moment of an act:
-// the default the votes gave it, how many of how many simulations picked
-// it, and the judge's score. An accept or a reject against the default
-// is an override of it.
+// the judge's score. Logs of a build before the simulations were removed
+// also hold the default their votes gave it and how many picked it.
 type proposed struct {
-	Default     string `json:"default,omitempty"`
-	Votes       int    `json:"votes"`
-	Simulations int    `json:"simulations"`
-	Score       int    `json:"score,omitempty"`
+	Score int `json:"score,omitempty"`
 	// Elsewhere says the judge found the story is not about Ethereum,
 	// so an act that takes it in can later be counted against the judge.
 	Elsewhere bool `json:"elsewhere,omitempty"`
@@ -137,9 +132,9 @@ type proposed struct {
 	Draft *store.Draft `json:"draft,omitempty"`
 }
 
-// proposalOf is what the app proposed of s in b.
-func proposalOf(b *store.Brief, s *store.Story) proposed {
-	return proposed{Default: s.Default, Votes: s.Votes, Simulations: simulations(b), Score: s.Score, Elsewhere: s.Elsewhere}
+// proposalOf is what the app proposed of s.
+func proposalOf(s *store.Story) proposed {
+	return proposed{Score: s.Score, Elsewhere: s.Elsewhere}
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -222,7 +217,7 @@ func (r *Review) act(brief, id string, act *string, change func(b *store.Brief, 
 		if err != nil {
 			return err
 		}
-		prop = proposalOf(b, s)
+		prop = proposalOf(s)
 		note = s.Note
 		was, _ := json.Marshal(b)
 		hands := cloneHands(b.Hand)
@@ -273,21 +268,9 @@ func (r *Review) log(d store.Decision, prop proposed, before, after mark) error 
 	return nil
 }
 
-// simulations is how many simulations the brief's votes were counted
-// from.
-func simulations(b *store.Brief) int {
-	n := 0
-	for _, s := range b.Simulations {
-		if s.Pool == b.Voted {
-			n++
-		}
-	}
-	return n
-}
-
 // Accept marks the story done, in the brief, where its rank puts it. A
-// story the votes left out or Tim rejected is logged as a pull in, since
-// the source behind a missed story counts double, see missed.
+// story the judge did not propose or Tim rejected is logged as a pull
+// in, since the source behind a missed story counts double, see missed.
 func (r *Review) Accept(brief, id string) error {
 	act := store.ActAccept
 	return r.act(brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
@@ -304,8 +287,8 @@ func (r *Review) Accept(brief, id string) error {
 // TakeIn takes the story into the brief, not done, as a drop on Brief's
 // tab and A do. Done stays Tim's own mark that the work on a story is
 // done, so a story just taken in is not done until he says so. A story
-// in the brief already stays as it is, and one the votes left out or
-// Tim rejected is logged as a pull in, since the source behind a missed
+// in the brief already stays as it is, and one the judge did not propose
+// or Tim rejected is logged as a pull in, since the source behind a missed
 // story counts double.
 func (r *Review) TakeIn(brief, id string) error {
 	act := store.ActTakeIn
@@ -331,12 +314,11 @@ func takeIn(b *store.Brief, s *store.Story) (pulled bool) {
 	return pulled
 }
 
-// missed says the votes left the story out, or Tim rejected it: what a
-// pull in takes in. A close call, which the votes left open, is not
-// missed, though it heads Rejected since Queued took Undecided's place,
-// nor is a story Tim queued.
+// missed says the judge did not propose the story, or Tim rejected it:
+// what a pull in takes in, see stories.Proposed. A story Tim queued is
+// not missed.
 func missed(s store.Story) bool {
-	return s.State == store.StateReject || s.State == "" && (s.Default == store.DefaultLeftOut || s.Elsewhere)
+	return s.State == store.StateReject || s.State == "" && !stories.Proposed(s)
 }
 
 // DraftTakesIn takes a story in Queued or Rejected into the brief, not
@@ -362,7 +344,7 @@ func (r *Review) DraftTakesIn(brief, id string) (bool, error) {
 }
 
 // Queue puts the story in Queued, out of the brief, as Q, the Queue
-// button and a drop on Queued's tab do, whatever the votes say of it.
+// button and a drop on Queued's tab do, whatever the judge says of it.
 // It waits there, and the next brief starts with it once this one went
 // out, see store.Store.OpenBrief. Queue pressed again takes it back, Reopen.
 func (r *Review) Queue(brief, id string) error {
@@ -370,26 +352,26 @@ func (r *Review) Queue(brief, id string) error {
 }
 
 // Reopen takes back what was decided of the story, a Done, a Reject or
-// a Queue pressed again: it goes where the votes put it. Done pressed again
-// leaves the story in the brief, not done: the votes keep it there, or
-// else it stays there by hand. Done had sent it to Undecided or Rejected
-// when the user had taken it in from there, so the space bar seemed to
-// throw stories out of the brief, report of 11 December 2026, 17:14.
+// a Queue pressed again. Done pressed again leaves the story in the
+// brief, not done, as the user expects of a toggle: Done had sent it to
+// Undecided or Rejected when the user had taken it in from there, so the
+// space bar seemed to throw stories out of the brief, report of 11
+// December 2026, 17:14. Queue pressed again takes the story into the
+// brief, not done, since nothing else puts one there since the
+// simulations were removed. Reject pressed again leaves it in Rejected,
+// by its score, where nothing is decided of it, but for a story of Tim's
+// own, which stays in Queued, where he keeps it.
 func (r *Review) Reopen(brief, id string) error {
 	act := store.ActReopen
 	return r.act(brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
 		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
-		s.State = ""
-		if before.State != nil && (*before.State == store.StateAccept || *before.State == store.StateBrief) && !stories.InBrief(*s) {
+		switch s.State {
+		case store.StateAccept, store.StateBrief, store.StateQueued:
 			s.State = store.StateBrief
-		}
-		if s.Own() && s.State == "" {
-			// No vote counts a story of Tim's own: Queue pressed again
-			// takes it into the brief, and Reject pressed again leaves it
-			// in Queued, where he keeps it.
-			s.State = store.StateQueued
-			if *before.State == store.StateQueued {
-				s.State = store.StateBrief
+		default:
+			s.State = ""
+			if s.Own() {
+				s.State = store.StateQueued
 			}
 		}
 		stories.Order(b)
@@ -598,7 +580,7 @@ func (r *Review) NoteDone(brief, id string) error {
 	if err != nil {
 		return err
 	}
-	return r.noteDone(brief, id, s.Note, proposalOf(&b, s))
+	return r.noteDone(brief, id, s.Note, proposalOf(s))
 }
 
 // noteDone logs note as the note on the story id, unless the log has it

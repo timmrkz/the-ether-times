@@ -144,7 +144,7 @@ func (s *EtherTimes) Retitle(title string) error {
 
 // afterAct drafts what an act took into the brief, by running the work
 // after a collection again without the collection: what is grouped,
-// judged and simulated already asks nothing, and a story with no drafts
+// judged already asks nothing, and a story with no drafts
 // gets them, by the rule of stories.ToDraft. Only a brief with a story still to draft does, read from
 // Today as the act left it, so an act that drafts nothing reads nothing
 // more and does not show the work running on Collect, and each story is

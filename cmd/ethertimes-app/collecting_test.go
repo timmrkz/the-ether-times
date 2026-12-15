@@ -456,7 +456,7 @@ func stageConstants(t *testing.T, dirs ...string) map[string]string {
 			}
 		}
 	}
-	if len(out) < 4 {
+	if len(out) < 3 {
 		t.Fatalf("found only %d stages in Go, the parsing is wrong: %v", len(out), out)
 	}
 	return out

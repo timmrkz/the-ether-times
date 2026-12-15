@@ -18,7 +18,7 @@ import (
 )
 
 // The two models the app runs on the Mac: the speech model, which Dictate
-// hears with, and the language model, which judges, simulates and drafts.
+// hears with, and the language model, which judges and drafts.
 // Settings lists both, says what this machine can hold, and downloads,
 // removes and picks them. No model ships with the app, see
 // docs/PACKAGING.md.

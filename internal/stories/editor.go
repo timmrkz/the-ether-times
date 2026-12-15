@@ -4,35 +4,21 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"math/rand/v2"
-	"slices"
-	"time"
 
 	"ethertimes/internal/store"
 )
 
-// The settings the editor reads, beside store.EditorialBrief,
-// store.Lenses and store.Temperature.
-const (
-	// SimulationsSetting is how many simulations pick the brief.
-	SimulationsSetting = "simulations"
-	// StoryCountMin and StoryCountMax are what a brief aims for.
-	StoryCountMin = "story_count_min"
-	StoryCountMax = "story_count_max"
-)
-
 // The stages of the work after a collection, as Progress names them.
 const (
-	StageGroup    = "group"
-	StageJudge    = "judge"
-	StageSimulate = "simulate"
-	StageDraft    = "draft"
+	StageGroup = "group"
+	StageJudge = "judge"
+	StageDraft = "draft"
 )
 
 // Progress is how far the work after a collection has come: the stage,
 // and Done of Total in it, 0 of 0 for grouping, which is quick. Stories
 // are the IDs of the stories the stage still works on: those still to be
-// judged or drafted, and every story the simulations read, so Today runs
+// judged or drafted, so Today runs
 // the mark of each until its turn is over, as Tim asked on 14 December
 // 2026. Grouping names none, since the stories come out of it.
 type Progress struct {
@@ -60,10 +46,9 @@ type Result struct {
 	Brief string `json:"brief"`
 	// Stories is how many stories the items made, new and old.
 	Stories int `json:"stories"`
-	// Judged and Simulated are how many judgements and simulations were
-	// made, and Unfit how many answers did not fit, twice.
-	Judged    int `json:"judged"`
-	Simulated int `json:"simulated"`
+	// Judged is how many judgements were made, and Unfit how many answers
+	// did not fit, twice.
+	Judged int `json:"judged"`
 	// Drafted is how many stories got their first drafts, and Drafts
 	// how many drafts those got in all, which the log says, so a round
 	// with more drafts than Settings asks shows there.
@@ -107,7 +92,7 @@ type Result struct {
 const decisionBriefs = 14
 
 // Editor is the work after a collection on the open brief: group, judge,
-// simulate and vote, and draft what the brief holds, each step written before the next starts, so a quit
+// and draft what the brief holds, each step written before the next starts, so a quit
 // or a crash loses nothing and a step can run again.
 type Editor struct {
 	Store *store.Store
@@ -118,46 +103,26 @@ type Editor struct {
 	// when nothing is read: then the note goes to the model as he wrote
 	// it.
 	Pages Pages
-	// Seed gives each simulation its seed, a random one when nil.
-	Seed func() int64
 	// Drafting says whether Tim's Draft is writing the story of the
 	// brief now, nil when none is. The first drafts leave such a story
 	// to it, so it is not drafted twice, see draft.
 	Drafting func(brief, story string) bool
 }
 
-func (e *Editor) seed() int64 {
-	if e.Seed != nil {
-		return e.Seed()
-	}
-	return rand.Int64N(1<<31) + 1
-}
-
 // settings are what the editor reads of Settings for one run.
 type settings struct {
-	brief       string
-	style       string
-	variants    int
-	words       int
-	sims        int
-	temperature float64
-	least, most int
-	lenses      []Lens
+	brief    string
+	style    string
+	variants int
+	words    int
 }
 
 func (e *Editor) settings() settings {
 	var s settings
 	e.Store.Read(func(d *store.Data) {
-		s = settings{brief: d.Text(store.EditorialBrief), style: d.Text(store.HouseStyle), variants: d.Int(VariantsSetting), words: BlurbWords(d.Int(BlurbWordsSetting)), sims: d.Int(SimulationsSetting), temperature: d.Float(store.Temperature),
-			least: d.Int(StoryCountMin), most: d.Int(StoryCountMax), lenses: Lenses(d.Text(store.Lenses))}
+		s = settings{brief: d.Text(store.EditorialBrief), style: d.Text(store.HouseStyle), variants: d.Int(VariantsSetting), words: BlurbWords(d.Int(BlurbWordsSetting))}
 	})
-	s.sims = min(max(s.sims, 1), 32)
 	s.variants = DraftsWanted(s.variants)
-	s.most = max(s.most, 1)
-	s.least = min(max(s.least, 1), s.most)
-	if len(s.lenses) == 0 {
-		s.lenses = []Lens{{Name: TimLens}}
-	}
 	return s
 }
 
@@ -245,9 +210,6 @@ func (e *Editor) Run(ctx context.Context, told func(Progress)) (Result, error) {
 		return r, nil
 	}
 	if err := e.judge(ctx, id, set, &r, tell); err != nil {
-		return e.ended(ctx, r, err)
-	}
-	if err := e.simulate(ctx, id, set, &r, tell); err != nil {
 		return e.ended(ctx, r, err)
 	}
 	if err := e.draft(ctx, id, set, &r, tell); err != nil {
@@ -368,133 +330,4 @@ func (e *Editor) sourceNames() map[int64]Source {
 		}
 	})
 	return names
-}
-
-// simulate runs the simulations the pool still lacks, keeping each as it
-// is made, and votes once they are all made.
-func (e *Editor) simulate(ctx context.Context, id string, set settings, r *Result, tell func(Progress)) error {
-	b, err := e.Store.Brief(id)
-	if err != nil {
-		return err
-	}
-	pool, fp := Pool(&b)
-	if b.Voted == fp {
-		// The votes are in: they are counted again, which asks no model,
-		// so the brief follows a change of the fewest stories it aims
-		// for, and a brief voted before the vote filled it up is filled.
-		return e.Store.UpdateOpen(id, func(b *store.Brief) error {
-			if _, now := Pool(b); now == fp {
-				Vote(b, fp, set.least)
-			}
-			return nil
-		})
-	}
-	have := 0
-	for _, sim := range b.Simulations {
-		if sim.Pool == fp {
-			have++
-		}
-	}
-	if len(pool) > 0 && have < set.sims {
-		recent, err := briefsBefore(e.Store, id, decisionBriefs, false)
-		if err != nil {
-			return err
-		}
-		decisions := Decisions(append([]store.Brief{b}, recent...))
-		items := map[string]store.Item{}
-		for _, it := range b.Items {
-			items[it.ID] = it
-		}
-		today := e.Store.Now()
-		reads := ids(pool)
-		tell(Progress{Stage: StageSimulate, Done: have, Total: set.sims, Stories: reads})
-		for k := have; k < set.sims; k++ {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			lens := set.lenses[k%len(set.lenses)]
-			started := e.Store.Now()
-			// An answer that does not fit is asked again with a seed of its
-			// own, since the same seed and the same words would most
-			// likely sample the same answer, and the seed kept is the one
-			// that answered.
-			var seed int64
-			var picks []store.Pick
-			err := ErrNoFit
-			for try := 0; try < tries && errors.Is(err, ErrNoFit); try++ {
-				seed = e.seed()
-				order := Shuffle(pool, seed)
-				ask := SimulationAsk(order, lens, set.brief, decisions, set.least, set.most, today, items, seed, set.temperature)
-				picks, err = askFor(ctx, e.Model, ask, func(answer string) ([]store.Pick, error) { return ParsePicks(answer, order) }, 1)
-			}
-			switch {
-			case errors.Is(err, ErrNoFit):
-				r.Unfit++
-			case err != nil:
-				return err
-			default:
-				sim := store.Simulation{Lens: lens.Name, Seed: seed, Temperature: set.temperature,
-					Duration: e.Store.Now().Sub(started), Picks: picks, Pool: fp}
-				err := e.Store.UpdateOpen(id, func(b *store.Brief) error {
-					b.Simulations = slices.DeleteFunc(b.Simulations, func(s store.Simulation) bool { return s.Pool != fp })
-					b.Simulations = append(b.Simulations, sim)
-					return nil
-				})
-				if err != nil {
-					return err
-				}
-				r.Simulated++
-			}
-			// Every simulation reads the whole pool, so its stories are
-			// worked on until the last is made.
-			p := Progress{Stage: StageSimulate, Done: k + 1, Total: set.sims}
-			if k+1 < set.sims {
-				p.Stories = reads
-			}
-			tell(p)
-		}
-	}
-	return e.Store.UpdateOpen(id, func(b *store.Brief) error {
-		if _, now := Pool(b); now != fp {
-			// Judged again meanwhile: the next run votes on what is
-			// there then.
-			return nil
-		}
-		Vote(b, fp, set.least)
-		return nil
-	})
-}
-
-// Timing is how long the simulations of a brief took, for Settings, which
-// shows it beside the number of simulations.
-type Timing struct {
-	Simulations int           `json:"simulations"`
-	Took        time.Duration `json:"took"`
-	At          time.Time     `json:"at"`
-}
-
-// SimulationTiming is how long the simulations of the newest brief that
-// has some took, nothing before the first.
-func SimulationTiming(st *store.Store) (Timing, error) {
-	ids, err := st.Briefs()
-	if err != nil {
-		return Timing{}, err
-	}
-	for i := len(ids) - 1; i >= 0; i-- {
-		b, err := st.Brief(ids[i])
-		if err != nil {
-			return Timing{}, err
-		}
-		if len(b.Simulations) == 0 {
-			continue
-		}
-		var t Timing
-		for _, s := range b.Simulations {
-			t.Simulations++
-			t.Took += s.Duration
-		}
-		t.At = b.Window.To
-		return t, nil
-	}
-	return Timing{}, nil
 }

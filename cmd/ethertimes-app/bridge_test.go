@@ -6,7 +6,7 @@ package main
 // stand-in written in TypeScript, wails-stub.ts. It is quick and it can be
 // made to do anything, but it is a second engine, and it drifts from the
 // first. The bridge answers the same calls with the service the app runs:
-// the real store, collection, grouping, judging, simulations and Today,
+// the real store, collection, grouping, judging and Today,
 // with stand-ins only for what reaches outside the app, the sources, the
 // language model, the microphone and the browser. The walks in
 // frontend/preview/walks drive it in Playwright's Chromium, as Frame
@@ -258,10 +258,11 @@ func (walkItems) Read(_ context.Context, req sources.Request) (sources.Result, e
 	for i, title := range walkTitles {
 		out = append(out, istore.Item{ID: fmt.Sprintf("walk:%d", i), Title: title, URL: fmt.Sprintf("https://example.org/%d", i), At: req.Since, Kind: "article"})
 	}
-	// A second report of the devnet, which the stand-in model joins to
-	// the first, so that story has two sources and the walk can drag one
-	// to the front of its pills.
-	out = append(out, istore.Item{ID: "walk:again", Title: walkAgain, URL: "https://example.org/again", At: req.Since, Kind: "article"})
+	// A second report of the devnet, which links to the first, so the
+	// two are grouped by that tie, that story has two sources and the
+	// walk can drag one to the front of its pills.
+	out = append(out, istore.Item{ID: "walk:again", Title: walkAgain, URL: "https://example.org/again", At: req.Since, Kind: "article",
+		Links: []string{"https://example.org/0"}})
 	return sources.Result{Items: out}, nil
 }
 
@@ -269,52 +270,23 @@ func (walkItems) Read(_ context.Context, req sources.Request) (sources.Result, e
 const walkAgain = "Devnet for the next fork live, as its client teams tell it"
 
 // walkModel answers as the local model would: a rollup is layer 2 and
-// the rest protocol, every editor picks the first three, the researcher,
-// the developer and the DeFi user the close calls too, five of eight, and
-// none the validator count, so Today has stories in the brief, and close
-// calls at the top of Rejected over the stories left out.
+// the rest protocol, the first three judged 5, the close calls 4 and the
+// validator count 2, so Rejected lists them in that order after a
+// collection, for the walk to take into the brief by hand.
 func walkModel(_ context.Context, a stories.Ask) (string, error) {
-	switch {
-	case strings.Contains(a.Schema, `"picks"`):
-		takesClose := strings.Contains(a.System, "researcher") || strings.Contains(a.System, "developer") || strings.Contains(a.System, "defi user")
-		var picks []string
-		for line := range strings.SplitSeq(a.User, "\n") {
-			n, rest, ok := strings.Cut(line, ". ")
-			if !ok || strings.HasPrefix(rest, "Validator") || (strings.HasPrefix(rest, "Close call") && !takesClose) {
-				continue
-			}
-			if strings.Trim(n, "0123456789") == "" && n != "" {
-				section := "protocol"
-				if strings.HasPrefix(rest, "Rollup") {
-					section = "layer2"
-				}
-				picks = append(picks, fmt.Sprintf(`{"story":%s,"section":%q}`, n, section))
-			}
-		}
-		return `{"picks":[` + strings.Join(picks, ",") + `]}`, nil
-	case strings.Contains(a.Schema, `"same"`):
-		// The two reports of the devnet are the same news, asked twice.
-		return fmt.Sprintf(`{"same":%t}`, strings.Count(a.User, "Devnet") >= 2), nil
-	case strings.Contains(a.Schema, `"groups"`):
-		// The two reports of the devnet are the same news.
-		var same []string
-		for line := range strings.SplitSeq(a.User, "\n") {
-			if n, rest, ok := strings.Cut(line, ". "); ok && strings.HasPrefix(rest, "Devnet") {
-				same = append(same, n)
-			}
-		}
-		if len(same) < 2 {
-			return `{"groups":[]}`, nil
-		}
-		return `{"groups":[[` + strings.Join(same, ",") + `]]}`, nil
-	case strings.Contains(a.Schema, `"drafts"`):
+	if strings.Contains(a.Schema, `"drafts"`) {
 		return walkDrafts(a), nil
 	}
-	section := "protocol"
-	if strings.Contains(a.User, "Rollup") {
+	section, score := "protocol", 5
+	switch {
+	case strings.Contains(a.User, "Rollup"):
 		section = "layer2"
+	case strings.Contains(a.User, "Close call"):
+		score = 4
+	case strings.Contains(a.User, "Validator"):
+		score = 2
 	}
-	return fmt.Sprintf(`{"chain":"","section":%q,"score":4}`, section), nil
+	return fmt.Sprintf(`{"chain":"","section":%q,"score":%d}`, section, score), nil
 }
 
 // walkDrafts are the drafts of the story asked about: the first keeps
@@ -459,17 +431,6 @@ func TestWalks(t *testing.T) {
 		name := strings.TrimSuffix(filepath.Base(walk), ".mjs")
 		t.Run(name, func(t *testing.T) {
 			s := bridgeService(t)
-			if name == "today" {
-				// Today's brief aims for the three stories most editors
-				// pick, so its close calls head Rejected for the walk to
-				// decide by hand. The brief walk keeps the default, and the
-				// close calls fill its brief up.
-				if err := s.store.data.Update(func(d *istore.Data) error {
-					return d.SetSetting(stories.StoryCountMin, json.RawMessage("3"), time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC))
-				}); err != nil {
-					t.Fatal(err)
-				}
-			}
 			b := newBus()
 			s.tellWindow(b)
 			o := &outside{}

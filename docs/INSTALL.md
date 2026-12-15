@@ -22,7 +22,7 @@ tools, and `patchelf` on Linux.
 
 ## 2. llama-server
 
-The stories are judged, simulated and drafted by a language model running
+The stories are judged and drafted by a language model running
 on the Mac through llama.cpp's `llama-server`. `make` builds one from
 source and puts it in `bin/` beside the app, the only place the app takes
 it from. `make llama` builds it again from scratch. Why it is built this

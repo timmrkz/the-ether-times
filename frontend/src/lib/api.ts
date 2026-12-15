@@ -97,7 +97,7 @@ export interface Settings {
   asrModel: string;
 }
 
-// One setting of the brief, the editor, the simulations or the budgets,
+// One setting of the brief, the editor or the budgets,
 // with its value and its default, see internal/store/settings.go.
 export interface EditorSetting {
   key: string;
@@ -105,7 +105,7 @@ export interface EditorSetting {
   description: string;
   // number or text, so the field fits.
   kind: "number" | "text";
-  group: "budgets" | "brief" | "editor" | "simulations";
+  group: "budgets" | "brief" | "editor";
   min?: number;
   updated_at?: string;
 }
@@ -387,9 +387,6 @@ export const api = {
   shortcuts: () => call<Record<string, string> | null>("Shortcuts"),
   setShortcuts: (keys: Record<string, string>) => call<Record<string, string> | null>("SetShortcuts", keys),
   noteDone: (id: string) => call<void>("NoteDone", id),
-  // How long the last simulations took and how often the default agreed
-  // with what went out, for Settings, see today.go.
-  simulations: () => call<SimulationsSay>("Simulations"),
   // The drafts of a story and Tim's own wording, see briefing.go. n is a
   // draft's place among the story's drafts, -1 for Tim's own.
   pickDraft: (id: string, n: number) => call<Today>("PickDraft", id, n),
@@ -696,7 +693,7 @@ export interface Collecting {
   found: number;
   // The work after the collection, empty while it collects, with how far
   // it came in it.
-  stage: "" | "group" | "judge" | "simulate" | "draft";
+  stage: "" | "group" | "judge" | "draft";
   stage_done: number;
   stage_total: number;
   // The stories the stage still works on, whose marks run on Today, null
@@ -935,8 +932,6 @@ export interface Today {
   // An act to undo, and one to do again.
   undo: boolean;
   redo: boolean;
-  // The vote the groups come from, which a new vote changes.
-  voted: string;
   // How long the brief takes to read, and the longest Settings allows,
   // in seconds.
   seconds: number;
@@ -1088,25 +1083,6 @@ export interface StoryItem {
   url: string;
   title: string;
   text: string;
-}
-
-// What Settings says under Simulations, see stories.Timing and
-// stories.Agreement.
-export interface SimulationsSay {
-  timing: {
-    simulations: number;
-    // Nanoseconds, all of them together.
-    took: number;
-    at: string;
-  };
-  agreement: {
-    briefs: number;
-    // Shares from 0 to 1: of Tim's picks the default had, and of the
-    // default he kept.
-    had: number;
-    kept: number;
-    lenses: { lens: string; had: number; kept: number }[];
-  };
 }
 
 export function onToday(fn: (t: Today) => void): () => void {

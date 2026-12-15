@@ -432,8 +432,8 @@ func TestThePaneSaysWhichLinksOfTheNoteWereNotRead(t *testing.T) {
 }
 
 // Draft takes a story in Queued or Rejected into the brief, not done, as
-// A does, logged as a take in, or a pull in for one the votes left out or
-// Tim rejected. A story in the brief stays where it stands, and nothing
+// A does, logged as a take in, or a pull in for one the judge did not
+// propose or Tim rejected. A story in the brief stays where it stands, and nothing
 // is logged for it.
 func TestDraftTakesInFromQueuedAndRejected(t *testing.T) {
 	t.Parallel()
@@ -443,9 +443,10 @@ func TestDraftTakesInFromQueuedAndRejected(t *testing.T) {
 		moved bool
 		act   string
 	}{
-		{"queued by hand", store.Story{ID: "s", Default: store.DefaultPicked, Votes: 8, State: store.StateQueued}, true, store.ActTakeIn},
-		{"rejected by hand", store.Story{ID: "s", Default: store.DefaultPicked, Votes: 8, State: store.StateReject}, true, store.ActPullIn},
-		{"left out by the votes", store.Story{ID: "s", Default: store.DefaultLeftOut}, true, store.ActPullIn},
+		{"queued by hand", store.Story{ID: "s", State: store.StateQueued}, true, store.ActTakeIn},
+		{"rejected by hand", store.Story{ID: "s", State: store.StateReject}, true, store.ActPullIn},
+		{"not proposed by the judge", store.Story{ID: "s"}, true, store.ActPullIn},
+		{"proposed by the judge", store.Story{ID: "s", Score: 4}, true, store.ActTakeIn},
 		{"in the brief", picked("s", "protocol"), false, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {

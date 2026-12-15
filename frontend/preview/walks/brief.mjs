@@ -60,12 +60,25 @@ try {
   await page.goto(url);
   await page.evaluate(() => window.__listening);
 
-  say("Collect, on Sources, fills the brief up from the close calls by their votes and drafts its stories, and the head of the list starts with the date between its arrows, the date the button of the calendar, with nothing in the title bar");
+  say("Collect, on Sources, puts every story in Rejected, A takes five into the brief and they are drafted, and the head of the list starts with the date between its arrows, the date the button of the calendar, with nothing in the title bar");
   await collect();
+  await until(() => Number(document.querySelector('.today .tabs [data-tab="left out"] .count')?.textContent) === 6);
+  await page.locator('.today .tabs [data-tab="left out"]').click();
+  for (let n = 6; n > 1; n--) {
+    // The first row of Rejected, the judge's best left, taken in.
+    await until((n) => document.querySelectorAll(".today .rows .row").length === n, n);
+    const h = await page.locator(".today .rows .row .headline").first().textContent();
+    await page.locator(".today .rows .row").first().click();
+    await until((h) => document.querySelector(".pane .headline")?.textContent === h, h);
+    await press("a");
+  }
+  await press("Escape");
+  await until(() => !document.querySelector(".pane .headline"));
+  await page.locator('.today .tabs [data-tab="brief"]').click();
   await until(() => document.querySelectorAll(".today .rows .row[data-drafted=\"true\"]").length === 5);
   expect(
     await page.evaluate(() => [...document.querySelectorAll(".today .rows .row")].some((r) => r.textContent.includes("Close call"))),
-    "no close call filled the brief up",
+    "no close call was taken in",
   );
   const bar = await page.evaluate(() => {
     const box = (q) => document.querySelector(q)?.getBoundingClientRect();
@@ -443,8 +456,8 @@ try {
     "the arrow of the split button still picks for an earlier brief that never went out",
   );
   let seen = await page.evaluate(() => window.__calls.length);
-  // The collection found one story, which the votes left out: its tab
-  // is the one with a story in it.
+  // The collection found one story, which waits in Rejected: its tab is
+  // the one with a story in it.
   await page.evaluate(() => [...document.querySelectorAll(".today .switch button")].find((t) => / [1-9]\d*$/.test(t.textContent.trim()))?.click());
   await until(() => document.querySelectorAll(".today .rows .row").length > 0);
   await page.locator(".today .rows .row").first().click();

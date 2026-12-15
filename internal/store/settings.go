@@ -28,10 +28,8 @@ const (
 	// GroupBrief holds when the brief goes out and how long it is.
 	GroupBrief = "brief"
 	// GroupEditor holds the editorial brief and the house style the
-	// language model reads.
+	// language model reads, and how many drafts it writes.
 	GroupEditor = "editor"
-	// GroupSimulations holds how the simulated editors pick.
-	GroupSimulations = "simulations"
 )
 
 // Keys of the settings other code reads.
@@ -51,27 +49,9 @@ const (
 
 // DefaultEditorialBrief is the editorial brief until Tim writes their own.
 // It explains the world in plain words to curious people who do not
-// follow Ethereum every day, as Tim chose on 12 December 2026. The judge,
-// the simulations and the drafting all read it, so one line reaches all
-// three.
+// follow Ethereum every day, as Tim chose on 12 December 2026. The judge
+// and the drafting both read it, so one line reaches both.
 const DefaultEditorialBrief = `The Ether Times is a daily email that explains what happened on Ethereum in the past 24 hours, in plain words, for curious people who do not follow it every day. It covers what changed in the protocol, in layer 2s, in DeFi and apps, in security and in governance, and the dates that matter next. It picks the news that changes something for people who hold, use or build on Ethereum, and leaves out prices, trading, hype and insider talk that changes nothing yet.`
-
-// DefaultLenses are the simulated editors until Tim edits them, one a
-// line, from the spec's Simulations. The one named Tim reads his own
-// recent decisions too.
-const DefaultLenses = `Protocol researcher: cares about consensus, execution, forks, EIPs and research that changes how Ethereum works
-App developer: cares about tools, clients, standards and the changes that affect what developers build and ship
-DeFi user: cares about lending, exchanges, stablecoins and what changes for the people who use them
-Security: cares about hacks, exploits, audits and the risks people need to know about today
-Newcomer: cares about what someone new to Ethereum needs to understand today
-Tim: the editorial brief and his own recent decisions`
-
-// Temperature is the temperature the simulations sample at, the one
-// number setting that is not whole.
-const Temperature = "simulation_temperature"
-
-// Lenses is the simulated editors, one a line, see DefaultLenses.
-const Lenses = "lenses"
 
 // DefaultHouseStyle is the house style until Tim writes their own, from
 // the spec of 9 December 2026.
@@ -105,11 +85,8 @@ var Defaults = []Default{
 	{"reading_seconds", "90", "The longest the brief may take to read, in seconds", GroupBrief},
 	{"blurb_words", "40", "How many words a blurb has, from 10 to 80. The language model writes to it, and a draft more than a tenth off is written again. If the model misses again, the closest within a fifth takes its place. Your own edits are never held to it", GroupBrief},
 	{"kit_test_tag", `"Test"`, "The tag in Kit that a test email goes to. Give your own address that tag in Kit", GroupBrief},
-	{"simulations", "8", "How many simulated editors pick the brief, from 1 to 32", GroupSimulations},
-	{Temperature, "0.8", "How freely the simulated editors pick, from 0 for always the same to 2", GroupSimulations},
-	{Lenses, mustJSON(DefaultLenses), "The simulated editors, one a line: a name, a colon and what they care about. They pick in turn", GroupSimulations},
-	{"draft_variants", "4", "How many drafts the language model writes for each picked story", GroupSimulations},
-	{EditorialBrief, mustJSON(DefaultEditorialBrief), "What the newsletter covers and for whom. The language model reads it when it judges, picks and drafts a story", GroupEditor},
+	{"draft_variants", "4", "How many drafts the language model writes for each story", GroupEditor},
+	{EditorialBrief, mustJSON(DefaultEditorialBrief), "What the newsletter covers and for whom. The language model reads it when it judges and drafts a story", GroupEditor},
 	{HouseStyle, mustJSON(DefaultHouseStyle), "How a blurb is written: its tone and its rules, not its length, which is Blurb words. The language model reads it with the last blurbs you published", GroupEditor},
 	{"subject", mustJSON(DefaultSubject), "The subject line of the newsletter, what a reader sees in the inbox. {headline} is the first story's headline, {number} the brief's number, {day}, {weekday} and {date} the day it goes out and {minutes} its reading time. The subject field on Preview changes it for one brief", GroupBrief},
 	{"masthead", mustJSON(DefaultMasthead), "The heading at the top of the newsletter. {weekday} is the day it goes out. The sender already names the newsletter. Empty for none", GroupBrief},
@@ -221,28 +198,13 @@ func (d *Data) SetSetting(key string, value json.RawMessage, at time.Time) error
 			return fmt.Errorf("%q is no time of day like 13:00", text)
 		}
 		value = json.RawMessage(mustJSON(at.Format("15:04")))
-	case "simulations":
-		var n float64
-		if json.Unmarshal(value, &n) == nil && (n < 1 || n > 32) {
-			return errors.New("simulations takes a number from 1 to 32")
-		}
-	case Temperature:
-		var n float64
-		if json.Unmarshal(value, &n) == nil && (n < 0 || n > 2) {
-			return errors.New("the temperature takes a number from 0 to 2")
-		}
-	case Lenses:
-		var text string
-		if err := json.Unmarshal(value, &text); err != nil || strings.TrimSpace(text) == "" {
-			return errors.New("it needs one editor at least")
-		}
 	}
 	if kindOf(value) == "number" {
 		var n float64
 		if err := json.Unmarshal(value, &n); err != nil || n < 0 {
 			return fmt.Errorf("%s takes a number of 0 or more", key)
 		}
-		if n != math.Trunc(n) && key != Temperature {
+		if n != math.Trunc(n) {
 			return fmt.Errorf("%s takes a whole number", key)
 		}
 	}

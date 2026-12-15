@@ -1,0 +1,66 @@
+package stories
+
+import (
+	"cmp"
+	"slices"
+
+	"ethertimes/internal/store"
+)
+
+// StoryCountMin and StoryCountMax are the settings of how many stories
+// a brief aims for, which its checks read.
+const (
+	StoryCountMin = "story_count_min"
+	StoryCountMax = "story_count_max"
+)
+
+// InBrief says a story is in the brief: Tim took it in. Nothing is in
+// the brief by default since the simulations went, as Tim chose on 15
+// December 2026, see
+// docs/decisions/2026-12-15-stories-grouped-by-ties.md.
+func InBrief(s store.Story) bool {
+	return s.State == store.StateAccept || s.State == store.StateBrief
+}
+
+// Better orders two stories out of the brief, the better first: the
+// judge's higher score, then the one with more items. It is the order
+// of Rejected on Today.
+func Better(a, b *store.Story) int {
+	return cmp.Or(cmp.Compare(b.Score, a.Score), cmp.Compare(len(b.Items), len(a.Items)))
+}
+
+// Order keeps the brief's order to the stories in the brief: what is in
+// it stays where it is, what is in it no more goes, and what newly is
+// goes at the end, the better first.
+func Order(b *store.Brief) {
+	byID := map[string]*store.Story{}
+	for i := range b.Stories {
+		byID[b.Stories[i].ID] = &b.Stories[i]
+	}
+	var order []string
+	placed := map[string]bool{}
+	for _, id := range b.Order {
+		if s := byID[id]; s != nil && InBrief(*s) && !placed[id] {
+			order = append(order, id)
+			placed[id] = true
+		}
+	}
+	var fresh []*store.Story
+	for i := range b.Stories {
+		if s := &b.Stories[i]; InBrief(*s) && !placed[s.ID] {
+			fresh = append(fresh, s)
+		}
+	}
+	slices.SortStableFunc(fresh, Better)
+	for _, s := range fresh {
+		order = append(order, s.ID)
+	}
+	b.Order = order
+}
+
+// Proposed says the judge thinks the story belongs in a brief: a score
+// of 4 or 5, about Ethereum. With the simulations gone it stands in for
+// what their votes picked or left open: taking in a story it does not
+// propose is a pull in, and Find sources asks where a proposed story
+// Tim has not acted on started.
+func Proposed(s store.Story) bool { return s.Score >= 4 && !s.Elsewhere }

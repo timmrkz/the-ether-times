@@ -93,8 +93,8 @@
       <h3>Rule, working</h3>
       <div class="card">
         <div class="item">
-          <span>Simulations</span><span class="muted"
-            >{#key done}<Count text={done ? "Done" : `${Math.round(share * 8)} of 8`} />{/key}</span
+          <span>Judging</span><span class="muted"
+            >{#key done}<Count text={done ? "Done" : `${Math.round(share * 8)} of 8 stories`} />{/key}</span
           ><Rule fraction={share} />
         </div>
       </div>

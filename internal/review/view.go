@@ -28,12 +28,10 @@ const (
 )
 
 // Group is the group of Today's list a story is in: the brief, when Tim
-// accepted it or the votes picked it and he has not decided, queued,
-// when he queued it, and left out, Rejected, for the rest: what he
-// rejected, what the votes left out or left open, and whatever they
-// have not counted yet. The close calls were a list of their own,
-// Undecided, until Tim had Queued take its place on 14 December 2026:
-// now they head Rejected, see listed.
+// took it in, queued, when he queued it, and left out, Rejected, for the
+// rest: what he rejected and what he has not decided, by the judge's
+// score, see listed. Nothing is in the brief by itself since the
+// simulations were removed, as Tim chose on 15 December 2026.
 func Group(s store.Story) string {
 	switch {
 	case s.State == store.StateRemoved:
@@ -62,9 +60,6 @@ type Today struct {
 	// Undo and Redo say there is an act to take back and one to do again.
 	Undo bool `json:"undo"`
 	Redo bool `json:"redo"`
-	// Voted names the vote the groups come from, so the window can tell
-	// a story a new vote moved from one an act moved.
-	Voted string `json:"voted"`
 	// Seconds is how long the brief takes to read, and Cap the longest
 	// Settings allows, as the head of the preview of the email says it.
 	Seconds int `json:"seconds"`
@@ -138,7 +133,7 @@ func (r *Review) Today(brief string) (Today, error) {
 	if err != nil {
 		return Today{}, err
 	}
-	t := Today{Brief: brief, Date: b.Day().Format("2 January 2006"), Voted: b.Voted, Step: b.Step, Link: b.Link,
+	t := Today{Brief: brief, Date: b.Day().Format("2 January 2006"), Step: b.Step, Link: b.Link,
 		InBrief: []Row{}, Queued: []Row{}, LeftOut: []Row{}}
 	if b.Out() {
 		t.Went, t.SentAt = brief, b.SendAt
@@ -182,14 +177,14 @@ func (r *Review) Today(brief string) (Today, error) {
 // listed is the stories of the list g outside the brief, in the order
 // Today shows them.
 //
-// Queued: the most votes first, then the judge's score, then Tim's own
+// Queued: the judge's score first, then Tim's own
 // order, where he dragged the list: a story it does not hold yet stays
 // first, where the list put it, so what arrives is seen arriving, and
 // the rest follow in the order he gave them.
 //
 // Rejected: by score, from the best to the worst, as Tim asked on 14
-// December 2026, in the order close calls fill the brief, stories.Better,
-// so the close calls head it, and a story not about Ethereum last. A story he rejects takes its place by
+// December 2026, stories.Better, so the stories the judge proposes head
+// it, and a story not about Ethereum last. A story he rejects takes its place by
 // score too. It keeps no hand order, since its order is the score.
 func listed(b *store.Brief, g string) []store.Story {
 	var out []store.Story
@@ -205,7 +200,7 @@ func listed(b *store.Brief, g string) []store.Story {
 		return out
 	}
 	slices.SortStableFunc(out, func(a, b store.Story) int {
-		return cmp.Or(cmp.Compare(b.Votes, a.Votes), cmp.Compare(b.Score, a.Score))
+		return cmp.Compare(b.Score, a.Score)
 	})
 	hand := b.Hand[g]
 	if len(hand) == 0 {

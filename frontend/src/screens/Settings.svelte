@@ -3,7 +3,7 @@
   // cards, each card one subject, each row what it is in a few words and
   // the one thing to do about it, see the spec's Settings. The keys and
   // the budgets first, since nothing is collected without them, then the
-  // brief, the editor and the simulations, the models, the look, the
+  // brief and the editor, the models, the look, the
   // shortcuts and the log.
   //
   // Everything saves as it is changed, the way System Settings does on the
@@ -21,7 +21,6 @@
     onAppLog,
     type Budget,
     type EditorSetting,
-    type SimulationsSay,
     type KeyState,
     type LogStatus,
     type LinksWhere,
@@ -32,7 +31,6 @@
   import { shownFolder, shownPath } from "../lib/paths";
   import { reporting } from "../lib/reporting.svelte";
   import { afterRest } from "../lib/rest";
-  import { agreementSays, timingSays } from "../lib/simulations";
   import { readTheme, setTheme, type Theme } from "../lib/theme";
   import { linksChosen, linksOptions, linksSay, profileCount, whereOf } from "../lib/links";
   import Confirm from "../components/Confirm.svelte";
@@ -86,22 +84,16 @@
     await readKeys();
   }
 
-  // The settings of the brief, the editor, the simulations and the
-  // budgets, each saved a moment after the hand rests, see save.
+  // The settings of the brief, the editor and the budgets, each saved a moment after the hand rests, see save.
   let editor = $state<EditorSetting[]>([]);
   let budgets = $state<Budget[]>([]);
   let fieldError = $state<Record<string, string>>({});
   const timers: Record<string, number> = {};
   const SAVE_AFTER = 400;
 
-  // How long the last simulations took and how often the default agreed
-  // with what went out, see lib/simulations.ts.
-  let sims = $state<SimulationsSay | null>(null);
-  const agreement = $derived(sims ? agreementSays(sims.agreement) : null);
-
   async function readEditor() {
     try {
-      [editor, budgets, sims] = await Promise.all([api.editorSettings(), api.budgets(), api.simulations()]);
+      [editor, budgets] = await Promise.all([api.editorSettings(), api.budgets()]);
     } catch (err) {
       problem = errorText(err);
     }
@@ -137,9 +129,6 @@
     story_count_max: "Stories, at most",
     editorial_brief: "Editorial brief",
     house_style: "Writing style",
-    simulations: "Simulations",
-    simulation_temperature: "Temperature",
-    lenses: "Editors",
     draft_variants: "Drafts of each story",
     reading_seconds: "Reading time, at most",
     blurb_words: "Blurb words",
@@ -150,7 +139,7 @@
     footer: "Footer",
   };
   const nameOf = (s: EditorSetting) => names[s.key] ?? s.key;
-  const long = (s: EditorSetting) => s.key === "editorial_brief" || s.key === "house_style" || s.key === "lenses" || s.key === "footer";
+  const long = (s: EditorSetting) => s.key === "editorial_brief" || s.key === "house_style" || s.key === "footer";
   // The parts of the newsletter that are one line, read whole under their
   // names like the long ones, as the mockup's The email draws them.
   const line = (s: EditorSetting) => s.key === "subject" || s.key === "masthead" || s.key === "dateline";
@@ -448,7 +437,7 @@
       </div>
     </div>
 
-    {#each [{ name: "brief", head: "The brief" }, { name: "editor", head: "The editor" }, { name: "simulations", head: "Simulations" }] as g (g.name)}
+    {#each [{ name: "brief", head: "The brief" }, { name: "editor", head: "The editor" }] as g (g.name)}
       {@const rows = group(g.name as EditorSetting["group"])}
       {#if rows.length}
         <div class="group">
@@ -465,8 +454,6 @@
                   >
                   {#if fieldError[s.key]}
                     <span class="small error">{fieldError[s.key]}</span>
-                  {:else if s.key === "simulations" && sims && timingSays(sims.timing)}
-                    <span class="small muted num">{timingSays(sims.timing)}</span>
                   {/if}
                   {#if line(s)}
                     <input
@@ -490,7 +477,6 @@
                     class="num"
                     type={s.kind === "number" ? "number" : "text"}
                     min={s.min}
-                    step={s.key === "simulation_temperature" ? 0.1 : undefined}
                     value={s.value as string | number}
                     aria-label={nameOf(s)}
                     oninput={(e) => change(s, e.currentTarget.value)}
@@ -498,24 +484,6 @@
                 {/if}
               </div>
             {/each}
-            {#if g.name === "simulations" && agreement}
-              <!-- How often the default agreed with what went out, over
-                   the last briefs and for each editor, see the spec's
-                   Agreement. Counted, never set. -->
-              <div class="item asks">
-                <div class="words">
-                  <span class="head"
-                    >Agreement<span class="ask after"
-                      ><Info label="About Agreement" side="left">How the default selection compares with the briefs you published.</Info></span
-                    ></span
-                  >
-                  <span class="small muted num">{agreement.all}</span>
-                  {#each agreement.lenses as line (line)}
-                    <span class="small muted num">{line}</span>
-                  {/each}
-                </div>
-              </div>
-            {/if}
           </div>
         </div>
       {/if}
@@ -526,7 +494,7 @@
         <h2>Language model</h2>
         <span class="ask">
           <Info label="About the language model" side="left">
-            A language model on this Mac judges every story, runs the simulations and drafts the
+            A language model on this Mac judges every story and drafts the
             brief. Nothing is sent to a paid model. It runs from memory, and this Mac has
             {(known?.memory ?? 0) > 0 ? memorySize(known?.memory ?? 0) : "not said how much"}. A model
             is downloaded once from its source into <b>{modelsFolder}</b>.

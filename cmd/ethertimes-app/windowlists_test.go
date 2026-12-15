@@ -72,15 +72,11 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	say, err := s.Simulations()
-	if err != nil {
-		t.Fatal(err)
-	}
 	preview, err := s.review.Preview(b.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sent = append(sent, empty, story, say, preview)
+	sent = append(sent, empty, story, preview)
 	// Where links open, with no browser and with one.
 	s.browsers = &browserFiles{fs: afero.NewMemMapFs(), support: "/support"}
 	sent = append(sent, s.LinksOpen())

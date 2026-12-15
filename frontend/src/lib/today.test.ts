@@ -28,7 +28,6 @@ const today = (brief: string[], queued: string[], left: string[]): Today => ({
   left_out: left.map((id) => row(id, "left out")),
   undo: false,
   redo: false,
-  voted: "v1",
   seconds: 0,
   cap: 90,
   drafts: 4,
@@ -114,7 +113,7 @@ describe("Today", () => {
   });
 
   // A row says what the model does with its story: drafting one Tim
-  // asked to draft, anywhere, and judging, simulating or drafting each
+  // asked to draft, anywhere, and judging or drafting each
   // story the work after a collection names, only while that runs, and
   // never one it does not name, like a story in the brief already judged.
   test("a row says while the model works on its story", () => {
@@ -136,14 +135,13 @@ describe("Today", () => {
     expect(workOn(close, ["c"], null, busyIn(null))).toBe("Drafting");
     expect(workOn(close, [], judging, busyIn(judging))).toBe("Judging");
     expect(workOn(brief, [], judging, busyIn(judging))).toBe("");
-    const simulating = run("simulate", ["b", "c"]);
-    expect(workOn(brief, [], simulating, busyIn(simulating))).toBe("Simulating");
+    const judgingBoth = run("judge", ["b", "c"]);
+    expect(workOn(brief, [], judgingBoth, busyIn(judgingBoth))).toBe("Judging");
     const drafting = run("draft", ["b"]);
     expect(workOn(brief, [], drafting, busyIn(drafting))).toBe("Drafting");
     // A story Tim marked done keeps its tick while it is only ranked.
     const done = { ...brief, accepted: true };
-    expect(workOn(done, [], simulating, busyIn(simulating))).toBe("");
-    expect(workOn(done, [], run("judge", ["b"]), busyIn(run("judge", ["b"])))).toBe("");
+    expect(workOn(done, [], judgingBoth, busyIn(judgingBoth))).toBe("");
     // Reading the sources and grouping name no story, and Go may say so
     // with null. A run that ended names none, whatever it said last.
     expect(busyIn(run("", null)).size).toBe(0);

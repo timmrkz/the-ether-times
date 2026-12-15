@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -28,25 +27,40 @@ func (twoPosts) Read(_ context.Context, req sources.Request) (sources.Result, er
 	}}, nil
 }
 
-// standInModel answers as the local model would: every story judged 4 in
-// protocol, and every editor picking the devnet only.
+// standInModel answers as the local model would: the devnet judged 4 in
+// protocol, which the judge proposes, and the rollup 3.
 func standInModel(_ context.Context, a stories.Ask) (string, error) {
 	switch {
-	case strings.Contains(a.Schema, `"picks"`):
-		for line := range strings.SplitSeq(a.User, "\n") {
-			if n, rest, ok := strings.Cut(line, ". "); ok && strings.HasPrefix(rest, "Devnet") {
-				return fmt.Sprintf(`{"picks":[{"story":%s,"section":"protocol"}]}`, n), nil
-			}
-		}
-		return `{"picks":[]}`, nil
-	case strings.Contains(a.Schema, `"same"`):
-		return `{"same":false}`, nil
-	case strings.Contains(a.Schema, `"groups"`):
-		return `{"groups":[]}`, nil
 	case strings.Contains(a.Schema, `"drafts"`):
 		return `{"drafts":[{"headline":"Devnet date set","blurb":"The core developers set the date of the first devnet of the next fork, where every client team runs the upgrade together on a short-lived network to find bugs in how they agree before any public testnet sees the change."}]}`, nil
 	}
+	if strings.Contains(a.User, "Rollup") {
+		return `{"chain":"","section":"protocol","score":3}`, nil
+	}
 	return `{"chain":"","section":"protocol","score":4}`, nil
+}
+
+// collected collects the two posts, and takes the devnet into the brief
+// as Tim does on Today, its drafts written after the act, and the rollup
+// left in Rejected.
+func collected(t *testing.T, s *EtherTimes, idle chan Collecting) {
+	t.Helper()
+	s.Collect()
+	if end := ended(t, s, idle); end.Last == nil || end.Last.Error != "" {
+		t.Fatalf("ended %+v", end.Last)
+	}
+	td, err := s.Today()
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(td.LeftOut, func(r review.Row) bool { return strings.HasPrefix(r.Headline, "Devnet") })
+	if i < 0 {
+		t.Fatalf("no devnet in Rejected: %+v", td.LeftOut)
+	}
+	if _, err := s.TakeIn(td.LeftOut[i].ID); err != nil {
+		t.Fatal(err)
+	}
+	ended(t, s, idle)
 }
 
 // todayWith is the app with the two posts to collect and the stand-in
@@ -75,9 +89,9 @@ func todayWith(t *testing.T) (*EtherTimes, chan Collecting, func() []review.Toda
 	}
 }
 
-// After a collection the stories are grouped, judged and simulated, and
-// Today shows the picked story in the brief and the others in Rejected,
-// told to the window as it goes.
+// After a collection the stories are grouped and judged, and Today shows
+// them all in Rejected, the judge's best first, and nothing in the
+// brief, told to the window as it goes. Taken in, a story is drafted.
 func TestAfterACollectionTodayShowsTheStoriesDecided(t *testing.T) {
 	s, idle, told := todayWith(t)
 	var stages []string
@@ -97,7 +111,7 @@ func TestAfterACollectionTodayShowsTheStoriesDecided(t *testing.T) {
 		t.Fatalf("ended %+v", end.Last)
 	}
 	mu.Lock()
-	if !slices.Equal(stages, []string{stories.StageGroup, stories.StageJudge, stories.StageSimulate, stories.StageDraft}) {
+	if !slices.Equal(stages, []string{stories.StageGroup, stories.StageJudge}) {
 		t.Errorf("Collect said the stages %v", stages)
 	}
 	mu.Unlock()
@@ -105,17 +119,18 @@ func TestAfterACollectionTodayShowsTheStoriesDecided(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(today.InBrief) != 1 || today.InBrief[0].Headline != "Devnet date set" || !today.InBrief[0].Drafted || len(today.LeftOut) != 1 {
+	if len(today.InBrief) != 0 || len(today.LeftOut) != 2 || today.LeftOut[0].Headline != "Devnet goes live" {
 		t.Errorf("Today %+v", today)
 	}
 	if len(told()) == 0 {
 		t.Error("the window was never told Today")
 	}
-	// Settings shows how many simulations ran and how long they took,
-	// and no agreement before a brief went out.
-	say, err := s.Simulations()
-	if err != nil || say.Timing.Simulations != 8 || say.Agreement.Briefs != 0 || say.Agreement.Lenses == nil {
-		t.Errorf("Simulations() = %+v, %v", say, err)
+	if _, err := s.TakeIn(today.LeftOut[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	ended(t, s, idle)
+	if today, err = s.Today(); err != nil || len(today.InBrief) != 1 || today.InBrief[0].Headline != "Devnet date set" || !today.InBrief[0].Drafted {
+		t.Errorf("Today after the devnet was taken in %+v, %v", today, err)
 	}
 }
 
@@ -123,8 +138,7 @@ func TestAfterACollectionTodayShowsTheStoriesDecided(t *testing.T) {
 // and Undo and Redo take it back and do it again.
 func TestAnActOnTodayIsShownAndUndone(t *testing.T) {
 	s, idle, told := todayWith(t)
-	s.Collect()
-	ended(t, s, idle)
+	collected(t, s, idle)
 	before, _ := s.Today()
 	out := before.LeftOut[0].ID
 	after, err := s.Accept(out)
@@ -170,8 +184,7 @@ func TestDraftTakesAStoryInAtThePress(t *testing.T) {
 	}{{"the drafts land", false}, {"the Draft fails", true}} {
 		t.Run(c.name, func(t *testing.T) {
 			s, idle, told := todayWith(t)
-			s.Collect()
-			ended(t, s, idle)
+			collected(t, s, idle)
 			before, _ := s.Today()
 			if len(before.LeftOut) != 1 {
 				t.Fatalf("before the Draft, Rejected holds %+v", before.LeftOut)
@@ -348,8 +361,7 @@ func TestAStoryTheModelCannotDraftIsAskedOnce(t *testing.T) {
 		}
 		return standInModel(ctx, a)
 	}
-	s.Collect()
-	ended(t, s, idle)
+	collected(t, s, idle)
 	before, _ := s.Today()
 	out := before.LeftOut[0].ID
 	if _, err := s.Accept(out); err != nil {
@@ -425,7 +437,7 @@ func TestContinueAfterAStopInTheStoriesReadsNoSource(t *testing.T) {
 	if end.Last == nil || end.Last.Stopped || end.Last.StoppedIn != "" || end.Last.Error != "" {
 		t.Errorf("after Continue it says %+v", end.Last)
 	}
-	if td, err := s.Today(); err != nil || len(td.InBrief) == 0 {
+	if td, err := s.Today(); err != nil || len(td.LeftOut) != 2 || td.LeftOut[0].Headline != "Devnet goes live" {
 		t.Errorf("Today after Continue: %+v %v", td, err)
 	}
 	if got := s.Collect(); got.Stage != "" {
@@ -459,7 +471,7 @@ func TestAModelThatArrivesJudgesWhatWaitedForOne(t *testing.T) {
 	if reads != 1 {
 		t.Errorf("the source was read %d times, want once", reads)
 	}
-	if td, err := s.Today(); err != nil || len(td.InBrief) == 0 {
+	if td, err := s.Today(); err != nil || len(td.LeftOut) != 2 || td.LeftOut[0].Headline != "Devnet goes live" {
 		t.Errorf("Today once the model was here: %+v %v", td, err)
 	}
 	s.collecting.modelHere()

@@ -3,13 +3,11 @@ package stories
 import (
 	"strings"
 	"testing"
-	"time"
 
 	"ethertimes/internal/store"
 )
 
-// What an item's links lead to is read by the judge and the
-// simulations, a page a kind read before a card its source sent, see
+// What an item's links lead to is read by the judge, a page a kind read before a card its source sent, see
 // docs/decisions/2026-12-11-what-a-link-leads-to.md.
 func TestTheModelReadsWhatAnItemsLinksLeadTo(t *testing.T) {
 	it := store.Item{ID: "p", URL: "https://x.com/a/status/1", Kind: "post", Author: "@a", Text: "wow https://t.co/x",
@@ -38,11 +36,5 @@ func TestTheModelReadsWhatAnItemsLinksLeadTo(t *testing.T) {
 	s.Items = []string{"p", "q"}
 	if text := storyText(s, items, nil, judged); strings.Count(text, "The page it links to") != 1 || !strings.Contains(text, "same here It links to: a/b: a wallet It links to: A card\n") {
 		t.Errorf("a page two items link to is read\n%s", text)
-	}
-	s.Items = []string{"p"}
-
-	ask := SimulationAsk([]store.Story{s}, Lens{Name: TimLens}, "brief", "", 1, 3, time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC), items, 1, 0.7)
-	if !strings.Contains(ask.User, "1. wow [, 0] wow https://t.co/x (links to: a/b: a wallet)\n") {
-		t.Errorf("a simulation reads\n%s", ask.User)
 	}
 }

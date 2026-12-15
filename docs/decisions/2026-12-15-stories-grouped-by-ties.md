@@ -100,9 +100,15 @@ internal/store         Brief, Story, Item
 No story has a default any more: a story is in the brief when the user
 took it in, queued when they queued it, and in Rejected otherwise, sorted
 by the judge's score. The judge already reads the user's own decisions
-as examples, which was what the lens named Tim was for. The autopilot,
-spec batch 5, needs a default pick again, and can bring votes back then,
-on stories grouped this way.
+as examples, which was what the lens named for the user was for. The
+judge stands in for the votes where something read them: a story it
+scores 4 or 5, about Ethereum, is proposed, `stories.Proposed`. Taking in
+one it does not propose is a pull in, and Find sources asks where a
+proposed story started. Queue pressed again takes a story into the
+brief, since nothing else puts one there now. A brief written by an
+older build keeps the stories its votes picked, read as in the brief.
+The autopilot, spec batch 5, needs a default pick again, and can bring
+votes back then, on stories grouped this way.
 
 ## What it costs
 

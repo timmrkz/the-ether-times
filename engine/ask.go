@@ -21,9 +21,8 @@ import (
 // ---------------------------------------------------------------------------
 // Asking the local model for an answer in JSON
 //
-// The judge, the same-news question and the simulated editors all ask the
-// model on this Mac one thing at a time and want JSON back that fits a
-// schema. llama-server turns the schema into a grammar the model cannot
+// The judge and the drafting ask the model on this Mac one thing at a
+// time and want JSON back that fits a schema. llama-server turns the schema into a grammar the model cannot
 // write outside of, see response_format in its README. Whoever asked
 // still checks what comes back, because the grammar may leave out a limit
 // of the schema, and an answer may stop at its most tokens.
@@ -116,7 +115,7 @@ func (e *Engine) Ask(ctx context.Context, opts Options, q Question) (Answer, err
 
 // askKeep is how long a model asked stays loaded after its answer when
 // it is not the one kept loaded, so the next question of a run, the next
-// story judged or the next simulation, finds it as it is rather than
+// story judged or the next drafted, finds it as it is rather than
 // loading it again.
 const askKeep = time.Minute
 
@@ -253,8 +252,8 @@ type piece struct {
 	} `json:"error"`
 }
 
-// maxAnswer is the most of an answer that is read, in bytes. A brief's
-// simulation writes a few kilobytes.
+// maxAnswer is the most of an answer that is read, in bytes. A round of
+// drafts writes a few kilobytes.
 const maxAnswer = 1 << 20
 
 // readAnswer reads the server's events, a line "data: {...}" each, until

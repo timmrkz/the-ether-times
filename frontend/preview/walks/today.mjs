@@ -148,16 +148,33 @@ try {
   await page.locator(".name .link", { hasText: "example.org" }).first().click();
   await until(() => window.__calls.some((c) => c.name === "OpenSource"));
 
-  say("Collect, on Sources, says Collecting with what is done on its rule from its left edge, reads the source, and the stories are grouped, judged and simulated");
+  say("Collect, on Sources, says Collecting with what is done on its rule from its left edge, reads the source, and the stories are grouped and judged, every one in Rejected, the judge's best first, and none in the brief");
   const collected = await collect();
   expect(collected.words === "Collecting" && collected.done && !collected.waiting, `pressed, Collect showed ${JSON.stringify(collected)}`);
-  await countIs("brief", 3);
+  await countIs("left out", 6);
+  await countIs("brief", 0);
   await countIs("queued", 0);
+  await tab("left out");
+  const judged = await shownRows();
+  expect(
+    judged.length === 6 && judged.slice(3, 5).every((h) => h.startsWith("Close call")) && judged[5].startsWith("Validator"),
+    `Rejected reads ${judged}`,
+  );
+
+  say("A takes the three best into the brief, one after another, and each is drafted once it is in");
+  for (const h of judged.slice(0, 3)) {
+    await page.locator(".today .rows .row", { hasText: h }).click();
+    await openIs(h);
+    await press("a");
+  }
+  await countIs("brief", 3);
   await countIs("left out", 3);
-  await onTab("brief");
-  // The stories in the brief are drafted after the simulations. Their
-  // rows show no number, no section and no reading time, and the ring of
-  // a tinted disc until they are done.
+  await press("Escape");
+  await until(() => !document.querySelector(".pane .headline"));
+  await tab("brief");
+  // The stories taken in are drafted after the act. Their rows show no
+  // number, no section and no reading time, and the ring of a tinted
+  // disc until they are done.
   await until(() => document.querySelectorAll('.today .rows .row[data-drafted="true"]').length === 3);
   const first = await shownRows();
   expect(first.length === 3, `the brief has ${first}`);
@@ -365,7 +382,7 @@ try {
   await menu("undo");
   await briefIs(first);
 
-  say("X rejects the story: it goes at once to Rejected, at the top as most editors picked it, no card in its place, and Z brings it back");
+  say("X rejects the story: it goes at once to Rejected, at the top as the judge scored it best, no card in its place, and Z brings it back");
   await press("k");
   await openIs(first[0]);
   await press("x");
@@ -388,7 +405,7 @@ try {
   await press("z");
   await briefIs(first);
 
-  say("Rejected is in the order of the editors' votes, the close calls on top and the story none picked at the foot, and Done takes a close call into the brief, with its check, and Z takes it back to Rejected");
+  say("Rejected is in the order of the judge's scores, the close calls on top and the story scored lowest at the foot, and Done takes a close call into the brief, with its check, and Z takes it back to Rejected");
   await tab("left out");
   const left = await shownRows();
   expect(left.length === 3 && left[0].startsWith("Close call") && left[1].startsWith("Close call") && left[2].startsWith("Validator"), `Rejected reads ${left}`);
@@ -563,7 +580,7 @@ try {
   await tab("brief");
   await briefIs(first);
 
-  say("Rejected keeps the order of the votes: a story dragged there stays where it was and asks nothing");
+  say("Rejected keeps the order of the scores: a story dragged there stays where it was and asks nothing");
   await tab("left out");
   const votes = await shownRows();
   const placed = await page.evaluate(() => window.__calls.filter((c) => c.name === "Place").length);
