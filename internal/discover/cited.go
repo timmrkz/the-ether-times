@@ -3,7 +3,9 @@ package discover
 import (
 	"cmp"
 	"fmt"
+	"net/url"
 	"slices"
+	"strings"
 	"time"
 
 	"ethertimes/internal/review"
@@ -326,7 +328,9 @@ const deadStories = 3
 
 // deadSites is the sites research read pages of for deadStories or more
 // of the stories, and found no fact on for any of them: a site that
-// never answers is no source, however often news links to it.
+// never answers is no source, however often news links to it. Only a
+// page read with nothing in it counts, not one that could not be read,
+// which says nothing about what the site holds.
 func deadSites(stories []keptStory) map[string]bool {
 	vain := map[string]int{}
 	for _, s := range stories {
@@ -335,12 +339,12 @@ func deadSites(stories []keptStory) map[string]bool {
 		}
 		dead, gave := map[string]bool{}, map[string]bool{}
 		for _, r := range s.story.Research.Trail {
-			if site := siteOf(r.Link); site != "" && (r.Dead || r.Failed != "") {
+			if site := deadKey(r.Link); site != "" && r.Dead && r.Failed == "" {
 				dead[site] = true
 			}
 		}
 		for _, f := range s.story.Research.Facts {
-			gave[siteOf(f.Page)] = true
+			gave[deadKey(f.Page)] = true
 		}
 		for site := range dead {
 			if !gave[site] {
@@ -357,6 +361,42 @@ func deadSites(stories []keptStory) map[string]bool {
 	return out
 }
 
+// deadKey names the site of link the way a dead site is kept: by its
+// host, or on a host where every source is a path of its own, a
+// repository on GitHub or an account on X, by that path, so one
+// repository read in vain never stands for all of GitHub.
+func deadKey(link string) string {
+	site := siteOf(link)
+	if site == "" || !pathSources[site] {
+		return site
+	}
+	u, err := url.Parse(link)
+	if err != nil {
+		return ""
+	}
+	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	n := 1
+	if site == "github.com" {
+		n = 2
+	}
+	if len(parts) < n || parts[n-1] == "" {
+		return ""
+	}
+	return site + "/" + strings.ToLower(strings.Join(parts[:n], "/"))
+}
+
+// pathSources are the hosts where a source is a path, an account or a
+// repository, and the host itself is no one's site.
+var pathSources = map[string]bool{
+	"github.com":    true,
+	"x.com":         true,
+	"twitter.com":   true,
+	"farcaster.xyz": true,
+	"warpcast.com":  true,
+	"youtube.com":   true,
+	"reddit.com":    true,
+}
+
 // key names what start points at, the same for a source or a site
 // however its link was written.
 func (start pointed) key() string {
@@ -371,7 +411,7 @@ func (start pointed) key() string {
 func (p *pointing) add(out *Traced, start pointed, key string, weight int) {
 	switch {
 	case start.source != nil:
-		if p.known[key] || p.dead[siteOf(start.source.Source.Address)] {
+		if p.known[key] || p.dead[deadKey(start.source.Source.Address)] {
 			return
 		}
 		if i, ok := p.seen[key]; ok {

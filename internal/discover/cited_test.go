@@ -327,3 +327,30 @@ func TestASiteResearchFoundNothingOnForThreeStoriesIsNotSuggested(t *testing.T) 
 		t.Errorf("after three stories read in vain the site is still asked: %+v", traced.Sites)
 	}
 }
+
+// A page research could not read says nothing of its site, and pages of
+// three repositories read in vain leave every other repository on GitHub
+// as a possible source.
+func TestOnlyWhatResearchReadInVainCountsAgainstASite(t *testing.T) {
+	t.Parallel()
+	var kept []keptStory
+	at := now.Add(-time.Hour)
+	for i := range 3 {
+		s := story(fmt.Sprintf("Story %d", i), post(at, fmt.Sprintf("a%d", i), "https://broken.example.org/a"))
+		s.story.Research = &store.Research{Trail: []store.Read{
+			{Link: fmt.Sprintf("https://broken.example.org/p/%d", i), Failed: "status 503"},
+			{Link: fmt.Sprintf("https://github.com/owner%d/repo/issues/1", i), Dead: true},
+			{Link: fmt.Sprintf("https://github.com/same/repo/pull/%d", i), Dead: true},
+		}}
+		kept = append(kept, s)
+	}
+	dead := deadSites(kept)
+	for _, site := range []string{"broken.example.org", "github.com", "github.com/owner0/repo"} {
+		if dead[site] {
+			t.Errorf("%s counts as dead, %v", site, dead)
+		}
+	}
+	if !dead["github.com/same/repo"] {
+		t.Errorf("a repository read in vain for three stories is not dead: %v", dead)
+	}
+}
