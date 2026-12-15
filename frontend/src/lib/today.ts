@@ -71,8 +71,8 @@ export function rowOf(t: Today | null, id: string | null): StoryRow | undefined 
 }
 
 // The story J or K goes to from id: the next or the one before in the
-// rows walked, the first or the last from nothing, and nothing past
-// either end. A story open that left the list, drafted into the brief
+// rows walked, the first or the last from nothing, and from the last on
+// round to the first and back, as Tim asked on 14 December 2026. A story open that left the list, drafted into the brief
 // from Queued, goes on from where it stood, by stood, the list it
 // was in: J to the story that took its place and K to the one above,
 // or else the nearest still there the other way, as an act goes on.
@@ -90,7 +90,7 @@ export function stepTo(rows: StoryRow[], id: string | null, by: 1 | -1, stood: s
     }
     return (by > 0 ? rows[0] : rows[rows.length - 1]).id;
   }
-  return rows[Math.max(0, Math.min(rows.length - 1, at + by))].id;
+  return rows[(at + by + rows.length) % rows.length].id;
 }
 
 // The keys of Today: the acts of lib/shortcuts.ts on the keys they have

@@ -96,8 +96,21 @@
   // runs while it lasts and says so, see lib/today.ts.
   const working = (row: StoryRow) => workOn(row, today.redrafting, collecting.now, busy);
 
+  // Whether Preview and Publish slide back in over the search that let
+  // the keyboard go, still out of the row, until their slide ends, so
+  // the search narrows only under them. Only beside an open story, and
+  // only where there is a slide, since with Reduce Motion none ends.
+  let back = $state(false);
+  const still = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function searchLetGo(e: FocusEvent) {
+    if (!still && page?.classList.contains("open") && (e.target as Element | null)?.closest(".search")) back = true;
+  }
+  function slid(e: TransitionEvent) {
+    if (e.target === e.currentTarget && e.propertyName === "transform") back = false;
+  }
+
   // Whether the list is scrolled under the tabs, read from the list as it
-  // scrolls. It only puts on the line under them.
+  // scrolls. It only puts on the fade under them.
   let under = $state(false);
 
   // Whether the words of a lifted headline are cut, read once as it
@@ -398,24 +411,32 @@
     <div class="bar">
       <div class="lane">
         <DayStep />
-        {#if t?.brief}
-          <SearchField
-            framed
-            bind:value={today.query}
-            bind:field={search}
-            aria-label="Search the stories"
-            placeholder="Search the stories, their drafts and sources"
-          />
-        {:else}
-          <span class="grow"></span>
-        {/if}
-        <button
-          class:on={today.previewing}
-          aria-pressed={today.previewing}
-          disabled={!t?.brief}
-          onclick={() => today.preview(!today.previewing)}>Preview</button
-        >
-        <Publish />
+        <!-- With a story or the email open the list is narrow, so the
+             search, while it has the keyboard, slides over Preview and
+             Publish to the end of the row, as Tim asked on 14 December
+             2026, and gives them back when it lets the keyboard go. -->
+        <div class="find" onfocusout={searchLetGo}>
+          {#if t?.brief}
+            <SearchField
+              framed
+              bind:value={today.query}
+              bind:field={search}
+              aria-label="Search the stories"
+              placeholder="Search the stories, their drafts and sources"
+            />
+          {:else}
+            <span class="grow"></span>
+          {/if}
+          <div class="acts" class:back ontransitionend={slid} ontransitioncancel={slid}>
+            <button
+              class:on={today.previewing}
+              aria-pressed={today.previewing}
+              disabled={!t?.brief}
+              onclick={() => today.preview(!today.previewing)}>Preview</button
+            >
+            <Publish />
+          </div>
+        </div>
       </div>
     </div>
     {#if t?.brief}
@@ -570,6 +591,63 @@
     gap: var(--gap);
   }
 
+  /* The search and the buttons after it. While the search has the
+     keyboard beside an open story, the buttons leave the row and lie over
+     its end, on the ground of the bar, and slide out to the right: the
+     search under them already reaches the end of the row, so it shows
+     more of itself as they go. When it lets go they slide back in over
+     it, still out of the row, back, and only once they cover its end
+     again does it narrow, under them. Nothing is measured, and the
+     slide is a share of the buttons' own width. A width that comes from
+     the words in it cannot be eased in this webview, and a grid track of
+     0fr folded the track but not the buttons' room in a row. Hidden, the
+     buttons take no Tab, and come back when the search lets go. The row
+     cuts what slides past its end, a ring's width out, so a focus ring is
+     never cut. */
+  .find {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    clip-path: inset(-8px -4px -8px -8px);
+  }
+
+  .acts {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--gap);
+    padding-left: var(--gap);
+    background: var(--ink-0);
+  }
+
+  .today.open .find:has(:global(.search:focus-within)) .acts,
+  .acts.back {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+  }
+
+  .today.open .find:has(:global(.search:focus-within)) .acts {
+    transform: translateX(100%);
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .acts {
+      transition: transform 180ms cubic-bezier(0.2, 0, 0, 1);
+    }
+
+    .today.open .find:has(:global(.search:focus-within)) .acts {
+      transition:
+        transform 180ms cubic-bezier(0.2, 0, 0, 1),
+        visibility 0s linear 180ms;
+    }
+  }
+
   /* The list, with its head and its tabs, stands in a column of its own,
      the way Speaker Trail's People does. With no story open the column
      is as wide as a list reads well, 1040 px, in the middle of the
@@ -591,13 +669,39 @@
     padding-top: var(--under-head);
   }
 
-  /* No line under a head, but while the list is scrolled under the tabs
-     a line keeps the two apart, as a Mac window does where its content
-     slides under the toolbar, found by Tim, 13 December 2026. */
-  .tabs.under {
-    box-shadow: 0 var(--line-w) 0 var(--line);
+  /* No line under a head. While the list is scrolled under the tabs it
+     fades out as it goes under them, as Tim asked on 14 December 2026: a
+     line there read as one more thing on screen. The fade is as tall as
+     the room over the tabs, --gap from the foot of the buttons, and the
+     bar's ground stays whole over its first part, so the tabs stand in
+     the middle of the two, as Tim asked on 15 December 2026: a fade of a
+     button's padding read as no room at all. It comes and goes eased, as
+     the list leaves its top and comes back to it. */
+  .tabs {
     position: relative;
     z-index: 1;
+  }
+
+  .tabs::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    height: var(--gap);
+    background: linear-gradient(var(--ink-0) 50%, transparent);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .tabs.under::after {
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .tabs::after {
+      transition: opacity 120ms ease-out;
+    }
   }
 
   .tabs .lane {

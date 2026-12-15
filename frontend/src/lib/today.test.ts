@@ -60,8 +60,9 @@ describe("Today", () => {
   });
 
   // J and K walk the list as it shows: the tab chosen, narrowed by the
-  // search, stopping at either end.
-  test("J and K walk the rows shown", () => {
+  // search, and from either end on round to the other, as Tim asked on 14
+  // December 2026.
+  test("J and K walk the rows shown, round from either end", () => {
     const t = today(["a", "b"], ["c"], ["d"]);
     expect(ids(walked(t, "brief"))).toEqual(["a", "b"]);
     expect(ids(walked(t, "queued"))).toEqual(["c"]);
@@ -71,10 +72,12 @@ describe("Today", () => {
     expect(stepTo(rows, null, 1)).toBe("a");
     expect(stepTo(rows, null, -1)).toBe("b");
     expect(stepTo(rows, "a", 1)).toBe("b");
-    expect(stepTo(rows, "b", 1)).toBe("b");
-    expect(stepTo(rows, "a", -1)).toBe("a");
+    expect(stepTo(rows, "b", 1)).toBe("a");
+    expect(stepTo(rows, "a", -1)).toBe("b");
     expect(stepTo(rows, "c", 1)).toBe("a");
     expect(stepTo([], null, 1)).toBeNull();
+    // One row alone stays where it is.
+    expect(stepTo(walked(t, "queued"), "c", 1)).toBe("c");
   });
 
   test("J and K go on from where a story drafted into the brief stood in its list", () => {

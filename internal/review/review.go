@@ -511,7 +511,9 @@ func (r *Review) Remove(brief, id string) error {
 }
 
 // Move moves a story of the brief up, by -1, or down, by 1, past the
-// next story. A story at the edge of the brief stays.
+// next story. A story at the top moved up goes to the foot, and one at
+// the foot moved down to the top, as J and K go round, which Tim asked
+// for on 14 December 2026. A story alone in the brief stays.
 func (r *Review) Move(brief, id string, by int) error {
 	if by != -1 && by != 1 {
 		return fmt.Errorf("a story moves by one, not %d", by)
@@ -524,11 +526,13 @@ func (r *Review) Move(brief, id string, by int) error {
 			return mark{}, mark{}, nil
 		}
 		shown := InOrder(b)
-		at := slices.Index(shown, id)
-		next := at + by
-		if next < 0 || next >= len(shown) {
+		if len(shown) < 2 {
 			return mark{At: ptr(from)}, mark{At: ptr(from)}, nil
 		}
+		// Past an end it goes after the last or before the first, which
+		// is where taking it out and putting it in at the place of that
+		// story leaves it, as for a step of one.
+		next := (slices.Index(shown, id) + by + len(shown)) % len(shown)
 		to := place(b, shown[next])
 		b.Order = slices.Delete(b.Order, from, from+1)
 		b.Order = slices.Insert(b.Order, to, id)

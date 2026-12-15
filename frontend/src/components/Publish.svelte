@@ -17,7 +17,11 @@
   // brief as it went. Publish sends to every subscriber and asks first.
   // The rule of its work runs along the foot of both halves, since the
   // two are one button, and stopping at the arrow read as broken, Tim
-  // found on 12 December 2026.
+  // found on 12 December 2026. Both halves are plain buttons, as Preview
+  // beside them is, in every state: the white of a highlighted button in
+  // the dark theme stood on one half and not the other, and came and went
+  // as stories came into the brief during a collection, found by Tim on
+  // 14 December 2026. A half that cannot be pressed says so by its words.
   import Pick from "./Pick.svelte";
   import Confirm from "./Confirm.svelte";
   import Rule from "./Rule.svelte";
@@ -80,7 +84,6 @@
     <button disabled>Not sent</button>
   {:else if testing}
     <button
-      class="primary"
       disabled={preview.testing || !t?.brief}
       onclick={() => preview.test()}>{preview.testing ? "Sending a test" : "Send a test"}</button
     >
@@ -93,7 +96,6 @@
     <button disabled>{publishWords(step, link, false)}</button>
   {:else}
     <button
-      class="primary"
       disabled={busy || !t?.brief || (t?.in_brief.length ?? 0) === 0}
       onclick={ask}>{publishWords(step, link, busy)}</button
     >
@@ -105,7 +107,7 @@
     label="What the button does"
     face="icon"
     icon="more"
-    split={(!testing && gone) || (t?.earlier && !gone) ? "plain" : "ink"}
+    split
     align="right"
     disabled={!t?.brief || (t?.earlier && !gone)}
   />
