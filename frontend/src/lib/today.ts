@@ -131,6 +131,13 @@ export function after(before: Today, now: Today, id: string): string {
   return id;
 }
 
+// lifted says whether a press has moved far enough to be a drag rather
+// than a click: 4 px from where it went down. A row and a source's pill
+// are dragged by the same rule.
+export function lifted(x: number, y: number, e: { clientX: number; clientY: number }): boolean {
+  return Math.hypot(e.clientX - x, e.clientY - y) >= 4;
+}
+
 // dragged is the brief's rows while id is dragged to place to, in the
 // order they show meanwhile. The brief has no sections any more, so a
 // story goes anywhere in it.
@@ -204,17 +211,28 @@ export function snapShare(v: number): number {
 }
 
 // A story's sources as its pane links them: each item by the name of its
-// source, or the host of its page, and by its author too where the name
-// came before, so two posts of one source are told apart. n is the
-// item's place in the story, which OpenItem takes.
+// source, or the host of its page, and where one source gave two, every
+// one of them by its author too, or the time it came, so two posts of
+// one source are told apart and keep their names when another is made
+// the main one. An author who is the source, an account on X, is no
+// help, and the time is said instead. n is the item's place in the
+// story, which OpenItem takes.
 export function sourceNames(items: StoryItem[]): { n: number; name: string }[] {
-  const seen = new Set<string>();
-  return items.map((it, n) => {
-    let name = it.source || hostOf(it.url);
-    if (seen.has(name)) name = `${name}, ${it.author || n + 1}`;
-    seen.add(name);
-    return { n, name };
+  const names = items.map((it) => it.source || hostOf(it.url));
+  const by = items.map((it, n) => (it.author && it.author !== names[n] ? it.author : timeOf(it.at)));
+  const out = items.map((_, n) => {
+    const twice = names.filter((x) => x === names[n]).length > 1;
+    return { n, name: twice && by[n] ? `${names[n]}, ${by[n]}` : names[n] };
   });
+  // Two still alike, by one author at one time, are told by their place.
+  return out.map((s) => (out.filter((x) => x.name === s.name).length > 1 ? { n: s.n, name: `${names[s.n]}, ${s.n + 1}` } : s));
+}
+
+// timeOf is the time of day an item came, as the list of a day says it,
+// or "" when it has none.
+function timeOf(at: string): string {
+  const d = new Date(at);
+  return at && !isNaN(d.getTime()) ? d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "";
 }
 
 function hostOf(url: string): string {

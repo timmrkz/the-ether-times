@@ -680,23 +680,55 @@ try {
   const back = await reach();
   expect(back.short === narrow.short && back.acts === "visible", `the search let go and stands ${JSON.stringify(back)}`);
 
-  say("The main source is picked from the story's sources, and Z takes it back");
-  await page.locator(".today .row", { hasText: first[0] }).click();
-  await openIs(first[0]);
-  const mains = await page.evaluate(() => document.querySelectorAll(".pane .sources .main").length);
-  if (mains === 1) {
-    const was = await page.evaluate(() => document.querySelector(".pane .sources .main button")?.textContent.trim());
-    await page.locator(".pane .sources .main button").click();
-    const other = page.locator('[role="option"]').nth(1);
-    const name = (await other.textContent()).trim();
-    await other.click();
-    await settled();
-    await until(() => window.__calls.some((c) => c.name === "SetMain"));
-    await until((was) => document.querySelector(".pane .sources .main button")?.textContent.trim() !== was, was);
-    await press("z");
-    await until((was) => document.querySelector(".pane .sources .main button")?.textContent.trim() === was, was);
-    expect(!!name, "the list of sources had no second row");
+  say("The sources are pills, the main one first, a click opens one, a drag to the front makes another the main one, and Z takes it back");
+  const devnet = first.find((h) => h.startsWith("Devnet"));
+  await page.locator(".today .row", { hasText: devnet }).click();
+  await openIs(devnet);
+  const pillsNow = () => page.evaluate(() => [...document.querySelectorAll(".pane .sources .pill")].map((p) => ({ item: p.dataset.item, main: p.classList.contains("main") })));
+  await until(() => document.querySelectorAll(".pane .sources .pill").length === 2);
+  const [pillWas, pillOther] = await pillsNow();
+  expect(pillWas.main && !pillOther.main, "the first pill is not the only one filled");
+  // A press that does not move opens the source.
+  await page.locator(".pane .sources .pill").nth(1).click();
+  await until(() => window.__calls.some((c) => c.name === "OpenItem" && c.args?.[1] === 1));
+  // The pill held moves in steps onto the main one: a copy follows the
+  // hand, the pill stays in its place, and the front opens a place for
+  // it once the hand is over the main pill, before the let go.
+  const pillBox = (n) => page.locator(".pane .sources .pill").nth(n).boundingBox();
+  const pillHeld = await pillBox(1);
+  const pillOnto = await pillBox(0);
+  await page.mouse.move(pillHeld.x + pillHeld.width / 2, pillHeld.y + pillHeld.height / 2);
+  await page.mouse.down();
+  const pillSteps = [];
+  for (let i = 1; i <= 8; i++) {
+    const x = pillHeld.x + pillHeld.width / 2 + ((pillOnto.x + 6 - (pillHeld.x + pillHeld.width / 2)) * i) / 8;
+    const y = pillOnto.y + pillOnto.height / 2;
+    await page.mouse.move(x, y);
+    pillSteps.push(
+      await page.evaluate(
+        ([x, y]) => {
+          const box = document.querySelector(".lifted")?.getBoundingClientRect();
+          return { under: !!box && box.left <= x && x <= box.right && box.top <= y && y <= box.bottom, room: !!document.querySelector(".pane .sources .room") };
+        },
+        [x, y],
+      ),
+    );
   }
+  expect(pillSteps.every((f) => f.under), "the copy of the pill held was not under the hand all the way");
+  expect(pillSteps.at(-1).room, "the front opened no place for the pill held over the main one");
+  await page.mouse.up();
+  await settled();
+  await until(() => window.__calls.some((c) => c.name === "SetMain"));
+  await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, pillOther.item);
+  expect(await page.evaluate(() => !document.querySelector(".lifted")), "the copy of the pill stayed after the let go");
+  await press("z");
+  await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, pillWas.item);
+  // Home on a pill makes it the main one from the keyboard.
+  await page.locator(".pane .sources .pill").nth(1).focus();
+  await press("Home");
+  await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, pillOther.item);
+  await press("z");
+  await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, pillWas.item);
 
   say("N puts the keyboard in the note, what is typed is kept, and Z takes the note back");
   await page.locator(".today .row", { hasText: first[0] }).click();
@@ -885,15 +917,38 @@ try {
   await tab("left out");
   await page.locator(".today .row", { hasText: "Close call: wallet" }).click();
   await openIs("Close call: wallet adds passkeys");
-  await until(() => document.querySelector(".pane .sources .link")?.textContent === "example.org");
+  await until(() => document.querySelector(".pane .sources .pill")?.textContent.trim() === "example.org");
   expect(await page.evaluate(() => !!document.querySelector(".pane h2.headline .link")), "the headline of a story with no drafts is no link");
+  // Its drafts' place holds as many cards waiting for them as a round
+  // writes, the two R brings below.
+  const waiting = () => page.evaluate(() => [...document.querySelectorAll(".pane .card.waiting .wait")].map((w) => w.textContent.trim()));
+  const waitingSay = await waiting();
+  // Each says only that, in its middle, with no dot and no name, and the
+  // headline over them is as large as the rows', as Tim asked on 15
+  // December 2026.
+  const waitingLook = await page.evaluate(() => {
+    const card = document.querySelector(".pane .card.waiting");
+    const c = card.getBoundingClientRect();
+    const w = card.querySelector(".wait").getBoundingClientRect();
+    const size = (q) => parseFloat(getComputedStyle(document.querySelector(q)).fontSize);
+    return { marks: card.querySelectorAll(".dot, .name").length, off: Math.abs(c.top + c.height / 2 - (w.top + w.height / 2)), headline: size(".pane h2.headline"), row: size(".today .rows .row .headline") };
+  });
+  expect(waitingLook.marks === 0 && waitingLook.off <= 1, `a card waiting has ${waitingLook.marks} marks and its words ${waitingLook.off} px off its middle`);
+  expect(waitingLook.headline === waitingLook.row, `the pane's headline is ${waitingLook.headline} px beside rows of ${waitingLook.row}`);
+  expect(waitingSay.length === 2 && waitingSay.every((w) => w === "Not drafted yet"), `the cards waiting say ${JSON.stringify(waitingSay)}`);
   const tabCount = (name) => page.evaluate((name) => Number(document.querySelector(`.today .tabs [data-tab="${name}"] .count`)?.textContent), name);
   const inRejected = await tabCount("left out");
   const inBrief = await tabCount("brief");
   const stood = await shownRows();
   const at = stood.findIndex((h) => h.startsWith("Close call: wallet"));
   const tookItsPlace = stood[at + 1] ?? stood[at - 1];
-  await press("r");
+  // While the model writes, the cards waiting say Drafting, with the
+  // rule along their foot.
+  await page.evaluate(() => window.__hold("Redraft"));
+  await page.keyboard.press("r");
+  await until(() => document.querySelectorAll(".pane .card.waiting").length === 2 && [...document.querySelectorAll(".pane .card.waiting")].every((c) => c.querySelector(".wait")?.textContent.trim() === "Drafting" && !!c.querySelector(".rule-frame")));
+  await page.evaluate(() => window.__release("Redraft"));
+  await settled();
   await until(() => document.querySelectorAll(".pane .card").length === 2);
   await countIs("left out", inRejected - 1);
   await countIs("brief", inBrief + 1);
@@ -928,7 +983,7 @@ try {
   await until(() => [...document.querySelectorAll(".today .rows .row .headline")].some((h) => h.textContent === "Wanted: https://example.org/yours"));
   await press("r");
   await until(() => document.querySelectorAll(".pane .card").length === 2);
-  await until(() => document.querySelector(".pane .sources .link")?.textContent === "example.org");
+  await until(() => document.querySelector(".pane .sources .pill")?.textContent.trim() === "example.org");
   // Drafted, it left Queued for the brief, as every story drafted
   // from Queued does.
   await countIs("queued", queued);

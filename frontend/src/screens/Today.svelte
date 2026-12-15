@@ -30,7 +30,7 @@
   import { asleep, keysElsewhere } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { isHeld } from "../lib/shortcuts";
-  import { busyIn, counts, dragged, dropAct, dropBefore, LEAST, MOST, rowOf, snapShare, STEP, stepTo, TABS, tabWork, todayKey, walked, workOn, type Group } from "../lib/today";
+  import { busyIn, counts, dragged, dropAct, dropBefore, lifted, LEAST, MOST, rowOf, snapShare, STEP, stepTo, TABS, tabWork, todayKey, walked, workOn, type Group } from "../lib/today";
   import { today } from "../lib/today.svelte";
   import type { StoryRow } from "../lib/api";
 
@@ -300,7 +300,7 @@
   }
   function dragMove(e: PointerEvent) {
     if (!drag) return;
-    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) return;
+    if (!drag.moved && !lifted(drag.x, drag.y, e)) return;
     // The row held takes the pointer, so it keeps the drag wherever the
     // pointer goes.
     if (!drag.moved) drag.row.setPointerCapture?.(e.pointerId);

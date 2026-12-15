@@ -109,12 +109,16 @@ const kinds: Record<Finding["kind"], string> = {
   credits: "No source to link",
 };
 
-// paneChecks are the checks a story's pane lists. A story of Tim's own
-// leaves out that it has no wording or no source to link yet: he is
-// writing it, and Draft and the links of its note give both, which he
-// found no use to be told in red, 13 December 2026. Publish still asks.
+// paneChecks are the checks a story's pane lists: only what was found
+// wrong. That a story has no wording yet is said by the cards waiting
+// for its drafts, and a check still running says nothing, since it
+// flashed under the cards for a moment each time the main source changed:
+// Tim found both of no use in red, 14 December 2026. A story of Tim's
+// own leaves out too that it has no source to link yet: he is writing
+// it, and the links of its note give it, 13 December 2026. Publish still
+// asks.
 export function paneChecks(checks: Finding[], own: boolean): Finding[] {
-  return own ? checks.filter((f) => f.kind !== "drafts" && f.kind !== "credits") : checks;
+  return checks.filter((f) => !f.waiting && f.kind !== "drafts" && !(own && f.kind === "credits"));
 }
 
 export function kindWords(k: Finding["kind"]): string {
