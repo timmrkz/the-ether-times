@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { DraftCard, Finding, Preview } from "./api";
-import { cardNames, failedStories, failing, later, live, meter, out, paneChecks, publishWords, sendWords, stepWords, wentWords } from "./brief";
+import { cardNames, numberedCard, failedStories, failing, later, live, meter, out, paneChecks, publishWords, sendWords, stepWords, wentWords } from "./brief";
 
 const card = (n: number, picked = false, at = n, edited = false): DraftCard => ({ n, at, edited, headline: `h${n}`, blurb: "b", seconds: 5, picked, asked: "" });
 
@@ -23,6 +23,20 @@ describe("the brief", () => {
     expect(cardNames([card(0), card(1, true)])).toEqual(["Draft 1", "Draft 2"]);
     expect(cardNames([card(-1, true, 0, true), card(1)])).toEqual(["Yours", "Draft 2"]);
     expect(cardNames([card(0, true, 0, true), card(1)])).toEqual(["Original", "Draft 2"]);
+  });
+
+  // A number key picks the card its name numbers, Draft 2 for 2, and
+  // where Tim typed into a draft, the card at its place, Yours or
+  // Original. His words on a card of their own have no number.
+  test("a number key picks the card of its number", () => {
+    const own = [card(-1, true), card(4), card(5)];
+    expect(numberedCard(own, 1)).toBe(own[1]);
+    expect(numberedCard(own, 2)).toBe(own[2]);
+    expect(numberedCard(own, 3)).toBeNull();
+    const typedIn = [card(0), card(-1, true, 1, true), card(2)];
+    expect(numberedCard(typedIn, 2)).toBe(typedIn[1]);
+    expect(numberedCard(typedIn, 3)).toBe(typedIn[2]);
+    expect(numberedCard([], 1)).toBeNull();
   });
 
   // The card typed into stays the one being edited, by the draft it

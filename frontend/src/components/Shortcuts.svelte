@@ -8,12 +8,14 @@
   // none, its tile in the colour of a warning, so nothing is taken
   // without being seen. The arrow beside a key gives back the one it came
   // with, which is how every change is undone, as Tim asked: no Restore
-  // defaults. The head of the group is Settings', as every group's is.
+  // defaults. Pick a draft, the number keys, is a tile that never
+  // changes, under the Details page. The head of the group is Settings', as every group's is.
   import { errorText } from "../lib/api";
   import { keymap } from "../lib/keymap.svelte";
   import {
     AREAS,
     FIXED,
+    NUMBERED,
     SHORTCUTS,
     given,
     label,
@@ -156,6 +158,17 @@
             </span>
           </div>
         {/each}
+        <!-- The number keys pick a draft, one tile for the nine of them,
+             drawn as a key that never changes, since no other act may
+             take a digit. -->
+        {#if area === NUMBERED.area}
+          <div class="tile">
+            <span class="name">{NUMBERED.name}</span>
+            <span class="caps">
+              {#each NUMBERED.keys as k (k)}<span class="cap fixed">{k}</span>{/each}
+            </span>
+          </div>
+        {/if}
       </div>
     </section>
   {/each}

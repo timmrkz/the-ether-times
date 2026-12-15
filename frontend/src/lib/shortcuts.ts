@@ -72,6 +72,20 @@ export const SHORTCUTS: Shortcut[] = [
 
 export const AREAS: Area[] = ["News list", "Details page", "History"];
 
+// The number keys, 1 to 9, pick the draft of that number in the story
+// open, as Tim asked on 15 December 2026: 2 puts Draft 2 into the brief.
+// They are one tile in Settings, under the Details page, and never
+// change, so no other act can be given a bare digit, see refused.
+export const NUMBERED = { area: "Details page" as Area, name: "Pick a draft", keys: ["1 to 9"] };
+
+// The draft a key pressed picks, 1 to 9, or null. Only a digit on its
+// own: with Shift a digit is another character, and Cmd or Option with
+// one does nothing.
+export function numbered(e: Pressed): number | null {
+  if (e.metaKey || e.ctrlKey || e.altKey || !/^[1-9]$/.test(e.key)) return null;
+  return Number(e.key);
+}
+
 // The keys every Mac uses the same way, in Settings beside the shortcuts.
 // They never change, so a person who knows a Mac finds them where they are.
 export const FIXED: { name: string; keys: string[] }[] = [
@@ -156,6 +170,7 @@ const MAC_NAMES: Record<string, string> = {
 
 // Why key cannot be a shortcut, or "" when it can.
 export function refused(key: string): string {
+  if (/^[1-9]$/.test(key)) return `${label(key)} picks a draft. Pick another`;
   if (MAC_KEEPS[key]) return `${label(key)} ${MAC_KEEPS[key]} on every Mac. Pick another`;
   const rest = key.replace(/^cmd\+/, "").replace(/^shift\+/, "");
   if (rest.length > 1 && rest !== "space") return `${MAC_NAMES[rest] ?? rest} works the same on every Mac. Pick another`;

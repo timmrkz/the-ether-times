@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { api, errorText, type DraftCard } from "../lib/api";
-  import { cardNames, live } from "../lib/brief";
+  import { cardNames, live, numberedCard } from "../lib/brief";
   import { afterRest } from "../lib/rest";
   import { today } from "../lib/today.svelte";
   import { toasts } from "../lib/toast.svelte";
@@ -15,8 +15,9 @@
   // wording, kept as typed and never overwritten by a redraft, see
   // internal/review's Edit. It stays on the card it was typed into, as
   // Yours, and the card's switch puts the model's Original back and his
-  // words again, see review.Cards. V picks the next card, E puts the
-  // keyboard in the picked one, see Today.
+  // words again, see review.Cards. V picks the next card, a number key
+  // the card of that number, E puts the keyboard in the picked one, see
+  // Today.
   //
   // A story with no drafts yet shows the cards they will stand in,
   // waiting, as many as Settings' count, so the pane shows where the
@@ -125,6 +126,13 @@
   function pick(c: DraftCard) {
     if (c.at === typed) return;
     void today.pick(id, c.n);
+  }
+
+  // pickAt picks the card of number n, the way a click on it does, as
+  // the number key does. A number with no card does nothing.
+  export function pickAt(n: number) {
+    const c = numberedCard(cards, n);
+    if (c) pick(c);
   }
 
   // The switch on a card Tim typed into: his words or the model's, and

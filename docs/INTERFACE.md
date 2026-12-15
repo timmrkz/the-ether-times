@@ -61,7 +61,7 @@ The query of the page tells the fake Go side what to pretend,
 | `?updatesoff` | updating turned off |
 | `?nosources` | no sources added yet. Otherwise Sources shows the sources under the table |
 | `?nostories` | no brief yet on Today. Otherwise Today has eleven stories: six in the brief, each with four drafts, and five in Rejected, and every act undoes from a stack |
-| `?failing` | a link of the brief's first story answers 404, so Preview and Publish name a failing check |
+| `?failing` | a link of the brief's first story answers 404, so the preview and Publish name a failing check |
 | `?manyfailing` | the brief is too long, in stories and in seconds, every story has links that do not answer and every other one no wording, the first with a long headline, as the Go side words them, so the box Publish asks in has to keep its lines short and its buttons in the window |
 | `?sent` | Today shows a brief that went out, read only, with On the web in place of Publish |
 | `?monday` | the send time is three days on, so the confirm box offers to send on that day and names both subjects |
