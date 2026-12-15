@@ -305,3 +305,25 @@ func TestThePagesResearchFoundFactsOnArePossibleSources(t *testing.T) {
 		t.Errorf("sources %+v, want the repository research found a fact in, one point", traced.Sources)
 	}
 }
+
+// A site research read in vain for three kept stories is never
+// suggested, however often their posts point at it.
+func TestASiteResearchFoundNothingOnForThreeStoriesIsNotSuggested(t *testing.T) {
+	t.Parallel()
+	k := kinds{collect.Readers(http.DefaultClient)}
+	at := now.Add(-time.Hour)
+	var kept []keptStory
+	for i := range 3 {
+		s := story(fmt.Sprintf("Story %d", i), post(at, fmt.Sprintf("a%d", i), "https://empty.example.org/a"), post(at, fmt.Sprintf("b%d", i), "https://empty.example.org/a"))
+		s.story.Research = &store.Research{Trail: []store.Read{{Link: fmt.Sprintf("https://empty.example.org/p/%d", i), Dead: true}}}
+		kept = append(kept, s)
+	}
+	traced := k.trace(kept[:2], nil, sources.Retellers)
+	if !slices.ContainsFunc(traced.Sites, func(s Site) bool { return s.Site == "empty.example.org" }) {
+		t.Fatalf("after two stories the site is not asked: %+v", traced.Sites)
+	}
+	traced = k.trace(kept, nil, sources.Retellers)
+	if slices.ContainsFunc(traced.Sites, func(s Site) bool { return s.Site == "empty.example.org" }) {
+		t.Errorf("after three stories read in vain the site is still asked: %+v", traced.Sites)
+	}
+}

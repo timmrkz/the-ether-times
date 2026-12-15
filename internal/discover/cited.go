@@ -200,7 +200,7 @@ func (k kinds) trace(stories []keptStory, have []store.Source, leave []string) T
 			read[s.ID] = true
 		}
 	}
-	p := pointing{known: k.known(have), knownSite: k.followed(have), seen: map[string]int{}}
+	p := pointing{known: k.known(have), knownSite: k.followed(have), seen: map[string]int{}, dead: deadSites(stories)}
 	out := Traced{ids: map[string]bool{}, Left: map[string]int{}}
 	counted := map[string]bool{}
 	for _, s := range stories {
@@ -315,6 +315,46 @@ func notedIn(brief, headline string) string {
 type pointing struct {
 	known, knownSite map[string]bool
 	seen             map[string]int
+	// dead is the sites research read in vain for deadStories stories,
+	// which are never suggested, see deadSites.
+	dead map[string]bool
+}
+
+// deadStories is how many kept stories research read a site for and
+// found nothing there before the site is never suggested.
+const deadStories = 3
+
+// deadSites is the sites research read pages of for deadStories or more
+// of the stories, and found no fact on for any of them: a site that
+// never answers is no source, however often news links to it.
+func deadSites(stories []keptStory) map[string]bool {
+	vain := map[string]int{}
+	for _, s := range stories {
+		if s.story.Research == nil {
+			continue
+		}
+		dead, gave := map[string]bool{}, map[string]bool{}
+		for _, r := range s.story.Research.Trail {
+			if site := siteOf(r.Link); site != "" && (r.Dead || r.Failed != "") {
+				dead[site] = true
+			}
+		}
+		for _, f := range s.story.Research.Facts {
+			gave[siteOf(f.Page)] = true
+		}
+		for site := range dead {
+			if !gave[site] {
+				vain[site]++
+			}
+		}
+	}
+	out := map[string]bool{}
+	for site, n := range vain {
+		if n >= deadStories {
+			out[site] = true
+		}
+	}
+	return out
 }
 
 // key names what start points at, the same for a source or a site
@@ -331,7 +371,7 @@ func (start pointed) key() string {
 func (p *pointing) add(out *Traced, start pointed, key string, weight int) {
 	switch {
 	case start.source != nil:
-		if p.known[key] {
+		if p.known[key] || p.dead[siteOf(start.source.Source.Address)] {
 			return
 		}
 		if i, ok := p.seen[key]; ok {
@@ -340,7 +380,7 @@ func (p *pointing) add(out *Traced, start pointed, key string, weight int) {
 		}
 		p.seen[key] = len(out.Sources)
 		out.Sources = append(out.Sources, *start.source)
-	case !p.knownSite[start.site.Site]:
+	case !p.knownSite[start.site.Site] && !p.dead[start.site.Site]:
 		if i, ok := p.seen[key]; ok {
 			out.Sites[i].Weight += weight
 			out.Sites[i].Stories++
