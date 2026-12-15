@@ -342,6 +342,51 @@ func TestWithoutAModelItemsAreGroupedOnly(t *testing.T) {
 	}
 }
 
+// Each stage names the stories it still works on, so Today runs their
+// marks: the judge and drafting each story until its turn is over, the
+// simulations every story they read until the last is made, and
+// grouping none, since the stories come out of it.
+func TestEachStageNamesTheStoriesItStillWorksOn(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	st := openStore(t, now)
+	withItems(t, st, now, item("a", "https://a.example/1", "One", ""), item("b", "https://b.example/2", "Two", ""))
+	m := &model{
+		judge: func(string) string { return judgement("protocol", 4) },
+		picks: func(string, []string) []string { return []string{"One", "Two"} },
+	}
+	var told []Progress
+	r, err := (&Editor{Store: st, Model: m.ask}).Run(context.Background(), func(p Progress) { told = append(told, p) })
+	if err != nil || r.Judged != 2 || r.Drafted != 2 {
+		t.Fatalf("result %+v, err %v, want both stories judged and drafted", r, err)
+	}
+	// How many stories each tell names, stage by stage.
+	named := map[string][]int{}
+	for _, p := range told {
+		named[p.Stage] = append(named[p.Stage], len(p.Stories))
+	}
+	want := map[string][]int{
+		StageGroup:    {0},
+		StageJudge:    {2, 1, 0},
+		StageSimulate: {2, 2, 2, 2, 2, 2, 2, 2, 0},
+		StageDraft:    {2, 1, 0},
+	}
+	for stage, n := range want {
+		if !slices.Equal(named[stage], n) {
+			t.Errorf("%s named %v stories in turn, want %v", stage, named[stage], n)
+		}
+	}
+	// The story in hand is named first, and leaves once it is done.
+	for i, p := range told {
+		if p.Stage != StageJudge || p.Done == 0 || len(p.Stories) == 0 {
+			continue
+		}
+		if before := told[i-1].Stories; slices.Contains(p.Stories, before[0]) {
+			t.Errorf("the story judged, %s, is still named once it was done", before[0])
+		}
+	}
+}
+
 // A run that is stopped keeps what it did, and the next carries on with
 // the rest.
 func TestAStoppedRunCarriesOn(t *testing.T) {

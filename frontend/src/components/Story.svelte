@@ -4,7 +4,7 @@
   import { findingWords, paneChecks } from "../lib/brief";
   import { today } from "../lib/today.svelte";
   import { collecting } from "../lib/collecting.svelte";
-  import { drafting, lifted, rowOf, sourceNames } from "../lib/today";
+  import { busyIn, lifted, rowOf, sourceNames, workOn } from "../lib/today";
   import { toasts } from "../lib/toast.svelte";
   import Drafts from "./Drafts.svelte";
   import Icon from "./Icon.svelte";
@@ -55,7 +55,7 @@
   const redrafting = $derived(today.redrafting.includes(id));
   // Drafted now, asked for or by the work after a collection, as the
   // row's mark says it, so the cards waiting say Drafting with it.
-  const working = $derived(!!row && drafting(row, today.redrafting, !!collecting.now?.running));
+  const working = $derived(!!row && workOn(row, today.redrafting, collecting.now, busyIn(collecting.now)) === "Drafting");
   // A brief that went out stays on Today, read only, as Tim chose on 11
   // December 2026, and so does an earlier one chosen by the arrows or the calendar:
   // the pane shows the wording in the brief, the one that went out, and

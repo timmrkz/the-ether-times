@@ -1,7 +1,7 @@
 import { advance, strokes, type Strokes } from "./strokes";
 
 // The strokes that run round the mark of a story on Today while the
-// language model drafts it, see Mark.svelte. They are the strokes of the
+// language model works on it, see Mark.svelte. They are the strokes of the
 // rule, lib/strokes.ts, three of them on a loop as long as the ring, as
 // Tim picked them on the canvas of the story rows, 12 December 2026.
 //
@@ -84,16 +84,18 @@ export function dashes(r: Ring): ({ from: number; length: number } | null)[] {
 }
 
 // Where the mark of a story stands, see Mark.svelte: at rest, waiting
-// while the model drafts, leaving as the strokes run off at the top, and
+// while the model works on the story, leaving as the strokes run off at the top, and
 // finishing as the ring fills and the mark bounces.
 export type Phase = "rest" | "waiting" | "leaving" | "finishing";
 
 // What the mark knows when it asks where to go next: whether the model
-// drafts the story now, whether Reduce Motion is on, whether every stroke
-// has left, and whether the bounce has ended.
+// works on the story now, whether Reduce Motion is on, whether the mark
+// is on screen, whether every stroke has left, and whether the bounce has
+// ended.
 export interface Now {
   busy: boolean;
   still: boolean;
+  seen: boolean;
   left: boolean;
   ended: boolean;
 }
@@ -103,16 +105,21 @@ export interface Now {
 // lets them leave and new ones come in at the top behind them, and
 // drafting again while the ring fills lets the bounce end first, since
 // the drafts before did land. Under Reduce Motion nothing leaves or
-// bounces: the mark is back at rest as soon as the work ends.
+// bounces: the mark is back at rest as soon as the work ends. A mark out
+// of sight moves nothing, since Today builds every row and the work can
+// name a hundred stories at once: its work ends at once too, and one
+// that goes out of sight while its strokes leave or it bounces is done
+// with that, so nothing waits for a frame that never comes.
 export function next(phase: Phase, now: Now): Phase {
+  const after = now.busy ? "waiting" : "rest";
   switch (phase) {
     case "rest":
-      return now.busy ? "waiting" : "rest";
+      return after;
     case "waiting":
-      return now.busy ? "waiting" : now.still ? "rest" : "leaving";
+      return now.busy ? "waiting" : now.still || !now.seen ? "rest" : "leaving";
     case "leaving":
-      return !now.left ? "leaving" : now.busy ? "waiting" : "finishing";
+      return !now.seen ? after : !now.left ? "leaving" : now.busy ? "waiting" : "finishing";
     case "finishing":
-      return !now.ended ? "finishing" : now.busy ? "waiting" : "rest";
+      return !now.seen ? after : !now.ended ? "finishing" : after;
   }
 }

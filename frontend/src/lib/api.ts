@@ -699,6 +699,9 @@ export interface Collecting {
   stage: "" | "group" | "judge" | "simulate" | "draft";
   stage_done: number;
   stage_total: number;
+  // The stories the stage still works on, whose marks run on Today, null
+  // or empty while it collects and groups.
+  working?: string[] | null;
   last: CollectionEnd | null;
 }
 
