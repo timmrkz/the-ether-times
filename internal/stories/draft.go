@@ -433,7 +433,8 @@ func ParseDrafts(answer string, words int) (drafts, near []store.Draft, err erro
 
 // draft writes the first round of every story in the brief that has
 // none. A story of Tim's own is drafted only by his Draft, from his
-// note: with no items, there is nothing else to draft it from.
+// note: with no items, there is nothing else to draft it from. Nor is a
+// story his Draft writes now, see Drafting.
 func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, tell func(Progress)) error {
 	b, err := e.Store.Brief(id)
 	if err != nil {
@@ -441,7 +442,7 @@ func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, 
 	}
 	var todo []store.Story
 	for _, s := range b.Stories {
-		if ToDraft(s) {
+		if ToDraft(s) && (e.Drafting == nil || !e.Drafting(id, s.ID)) {
 			todo = append(todo, s)
 		}
 	}

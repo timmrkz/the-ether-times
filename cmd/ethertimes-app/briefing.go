@@ -66,24 +66,20 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 		return review.Today{}, errors.New("there is no brief yet")
 	}
 	// A story in Queued or Rejected goes into the brief the moment Draft
-	// is pressed, not done, as A takes it in, since a story Tim drafts is
-	// one he means to run, and its drafts fill in there, as he asked on 15
-	// December 2026. It used to wait for its drafts, a minute in
-	// Rejected. The move is an act of its own, so Z takes the drafts back
-	// first and then the move, and a Draft that fails leaves the story in
-	// the brief. The window is told at once, without afterAct: this Draft
-	// writes the story's drafts.
-	from, err := s.review.GroupOf(brief, id)
+	// is pressed, see review.DraftTakesIn. It used to wait for its
+	// drafts, a minute in Rejected. The window is told at once, without
+	// afterAct, and the drafting after an act leaves the story to this
+	// Draft while it runs, see redrafts.
+	moved, err := s.review.DraftTakesIn(brief, id)
 	if err != nil {
+		theLog.line(zerolog.ErrorLevel, "today").Err(err).Msg("an act on a story could not be kept")
 		return review.Today{}, err
 	}
-	if from == review.GroupQueued || from == review.GroupLeftOut {
-		if err := s.review.TakeIn(brief, id); err != nil {
-			theLog.line(zerolog.ErrorLevel, "today").Err(err).Msg("an act on a story could not be kept")
-			return review.Today{}, err
-		}
+	if moved {
 		s.storiesChanged()
 	}
+	done := s.redrafts.begin(brief, id)
+	defer done()
 	theLog.line(zerolog.InfoLevel, "today").Msg("a redraft starts")
 	round, unread, took, err := s.editor().Redraft(context.Background(), brief, id, asked)
 	theLog.line(zerolog.InfoLevel, "today").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("fact_checks", took.FactChecks).Int("fact_check_fails", took.FactCheckFails).Int("unbacked", took.Unbacked).Msg("the redraft's asks ended")
@@ -101,6 +97,42 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 		return review.Today{}, err
 	}
 	return s.acted(s.review.Redrafted(brief, id, round, asked))
+}
+
+// redrafts are the stories Tim's Draft is writing now. A story Draft
+// took into the brief has no drafts until they land, so the drafting
+// after any act would write it a second time meanwhile, and Tim's Draft
+// would wait behind it at the model. The first drafts leave such a
+// story to the Draft, see stories.Editor.Drafting.
+type redrafts struct {
+	mu  sync.Mutex
+	now map[string]int
+}
+
+// begin says Draft writes story id of brief, until the func it gives is
+// called.
+func (r *redrafts) begin(brief, id string) func() {
+	key := brief + "/" + id
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.now == nil {
+		r.now = map[string]int{}
+	}
+	r.now[key]++
+	return func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if r.now[key]--; r.now[key] <= 0 {
+			delete(r.now, key)
+		}
+	}
+}
+
+// has says whether Draft writes story id of brief now.
+func (r *redrafts) has(brief, id string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.now[brief+"/"+id] > 0
 }
 
 // Retitle keeps the brief's title, the email's subject, as Tim types

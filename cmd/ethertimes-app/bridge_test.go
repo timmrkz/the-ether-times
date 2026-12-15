@@ -545,6 +545,9 @@ func TestWalks(t *testing.T) {
 			})
 			srv := httptest.NewServer(mux)
 			defer srv.Close()
+			// A walk that fails while the model is held lets it go, so
+			// the server's close does not wait on the Draft held.
+			defer g.release()
 			cmd := exec.Command("node", walk, srv.URL)
 			cmd.Dir = frontend
 			cmd.Env = append(os.Environ(), "WALKBROWSER="+os.Getenv("WALKBROWSER"))

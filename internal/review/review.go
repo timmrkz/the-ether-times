@@ -339,21 +339,26 @@ func missed(s store.Story) bool {
 	return s.State == store.StateReject || s.State == "" && (s.Default == store.DefaultLeftOut || s.Elsewhere)
 }
 
-// GroupOf is the group of Today's list the story id of brief is in now,
-// as Draft reads it when it is pressed, to take a story in Queued or
-// Rejected into the brief, see EtherTimes.Redraft in cmd/ethertimes-app.
-func (r *Review) GroupOf(brief, id string) (string, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	b, err := r.Store.Brief(brief)
-	if err != nil {
-		return "", err
-	}
-	s, err := story(&b, id)
-	if err != nil {
-		return "", err
-	}
-	return Group(*s), nil
+// DraftTakesIn takes a story in Queued or Rejected into the brief, not
+// done, as TakeIn does, when Tim presses Draft on it, since a story he
+// drafts is one he means to run, as he asked on 15 December 2026, and
+// says whether it moved. Its drafts fill in there, see Redrafted. A story
+// in the brief stays where it stands, and nothing is logged for it.
+func (r *Review) DraftTakesIn(brief, id string) (bool, error) {
+	act := store.ActTakeIn
+	moved := false
+	err := r.act(brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
+		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
+		if g := Group(*s); g != GroupQueued && g != GroupLeftOut {
+			return before, before, nil
+		}
+		if takeIn(b, s) {
+			act = store.ActPullIn
+		}
+		moved = true
+		return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil
+	})
+	return moved, err
 }
 
 // Queue puts the story in Queued, out of the brief, as Q, the Queue

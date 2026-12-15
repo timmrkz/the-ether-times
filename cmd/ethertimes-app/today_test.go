@@ -158,7 +158,9 @@ func TestAnActOnTodayIsShownAndUndone(t *testing.T) {
 // logs one, and a Draft that fails leaves the story in the brief. Z takes
 // the move back. A story Rejected holds has no drafts yet, and the
 // first round of a story changes no draft it showed, so its redraft is
-// no act to log or take back, as for a story of Tim's own.
+// no act to log or take back, as for a story of Tim's own, see #96. The
+// drafting after an act, run while the Draft writes, leaves the story
+// to it rather than drafting it twice.
 func TestDraftTakesAStoryInAtThePress(t *testing.T) {
 	for _, c := range []struct {
 		name  string
@@ -168,32 +170,49 @@ func TestDraftTakesAStoryInAtThePress(t *testing.T) {
 			s, idle, told := todayWith(t)
 			s.Collect()
 			ended(t, s, idle)
-			brief, err := s.open()
-			if err != nil {
-				t.Fatal(err)
-			}
 			before, _ := s.Today()
 			if len(before.LeftOut) != 1 {
 				t.Fatalf("before the Draft, Rejected holds %+v", before.LeftOut)
 			}
 			out := before.LeftOut[0].ID
+			inBrief := func(t review.Today) bool {
+				return slices.ContainsFunc(t.InBrief, func(r review.Row) bool { return r.ID == out })
+			}
 			var mu sync.Mutex
-			var asked []string
-			var toldIn bool
+			var asks, twice int
+			var askedIn, toldIn, meanwhile bool
 			s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
-				if strings.Contains(a.Schema, `"drafts"`) {
-					g, err := s.review.GroupOf(brief, out)
+				if !strings.Contains(a.Schema, `"drafts"`) {
+					return standInModel(ctx, a)
+				}
+				mu.Lock()
+				asks++
+				first, again := asks == 1, meanwhile
+				if again {
+					twice++
+				}
+				mu.Unlock()
+				if again {
+					return standInModel(ctx, a)
+				}
+				if first {
+					now, err := s.Today()
 					last := told()
 					mu.Lock()
-					asked = append(asked, g)
-					toldIn = len(last) > 0 && len(last[len(last)-1].InBrief) == 2
+					askedIn = err == nil && inBrief(now)
+					toldIn = len(last) > 0 && inBrief(last[len(last)-1])
+					meanwhile = true
 					mu.Unlock()
-					if err != nil {
-						return "", err
-					}
-					if c.fails {
-						return "", errors.New("the model is gone")
-					}
+					// The drafting an act starts, run to its end while
+					// this Draft writes.
+					s.collecting.redo()
+					ended(t, s, idle)
+					mu.Lock()
+					meanwhile = false
+					mu.Unlock()
+				}
+				if c.fails {
+					return "", errors.New("the model is gone")
 				}
 				return standInModel(ctx, a)
 			}
@@ -201,12 +220,15 @@ func TestDraftTakesAStoryInAtThePress(t *testing.T) {
 				t.Fatalf("the Draft answered %v", err)
 			}
 			mu.Lock()
-			if len(asked) == 0 || asked[0] != review.GroupBrief || !toldIn {
-				t.Errorf("the model was asked with the story in %v, the window told it in the brief %v, want the brief and told", asked, toldIn)
+			if !askedIn || !toldIn {
+				t.Errorf("the model was asked with the story in the brief %v, the window told so %v, want both", askedIn, toldIn)
+			}
+			if twice != 0 {
+				t.Errorf("the drafting after an act asked for the story's drafts %d times while the Draft wrote them", twice)
 			}
 			mu.Unlock()
-			if g, _ := s.review.GroupOf(brief, out); g != review.GroupBrief {
-				t.Fatalf("after the Draft the story is in %s, want the brief", g)
+			if now, _ := s.Today(); !inBrief(now) {
+				t.Fatalf("after the Draft the story is not in the brief: %+v", now)
 			}
 			logged, err := s.store.data.Decisions().All()
 			if err != nil {
@@ -224,11 +246,9 @@ func TestDraftTakesAStoryInAtThePress(t *testing.T) {
 			if st, err := s.Story(out); err != nil || (len(st.Cards) > 0) != !c.fails {
 				t.Errorf("after the Draft the story has %d cards, %v", len(st.Cards), err)
 			}
-			if _, err := s.UndoAct(); err != nil {
-				t.Fatal(err)
-			}
-			if g, _ := s.review.GroupOf(brief, out); g != review.GroupLeftOut {
-				t.Errorf("the move taken back, the story is in %s, want Rejected", g)
+			undone, err := s.UndoAct()
+			if err != nil || inBrief(undone) || !slices.ContainsFunc(undone.LeftOut, func(r review.Row) bool { return r.ID == out }) {
+				t.Errorf("the move taken back, the story is not in Rejected: %+v, %v", undone, err)
 			}
 		})
 	}

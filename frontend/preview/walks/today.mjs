@@ -945,32 +945,38 @@ try {
   // While the model writes, the story is in the brief already, as Tim
   // asked on 15 December 2026, and the cards waiting say Drafting, with
   // the rule along their foot.
-  await page.evaluate(() => fetch("/model/hold", { method: "POST" }));
+  // The model held on the Go side, so Draft's call stays out until it
+  // is let go, and nothing waits for the calls to settle meanwhile.
+  await fetch(new URL("/model/hold", url), { method: "POST" });
   await page.keyboard.press("r");
   await countIs("left out", inRejected - 1);
   await countIs("brief", inBrief + 1);
   await until(() => document.querySelectorAll(".pane .card.waiting").length === 2 && [...document.querySelectorAll(".pane .card.waiting")].every((c) => c.querySelector(".wait")?.textContent.trim() === "Drafting" && !!c.querySelector(".rule-frame")));
-  await page.evaluate(() => fetch("/model/release", { method: "POST" }));
+  // The pane stays on the story, whose row has left Rejected, and J goes
+  // on from where it stood there, to the story that took its place, not
+  // back to the top of the list, while the model still writes.
+  expect(await page.evaluate(() => !document.querySelector(".today .rows .row.open")), "the story drafted is still listed in Rejected");
+  await page.keyboard.press("j");
+  await until((h) => document.querySelector(".today .rows .row.open .headline")?.textContent === h, tookItsPlace);
+  await fetch(new URL("/model/release", url), { method: "POST" });
   await settled();
-  await until(() => document.querySelectorAll(".pane .card").length === 2);
   await countIs("left out", inRejected - 1);
   await countIs("brief", inBrief + 1);
-  // The pane stays on the story, now headed by its first draft, and its
-  // row has left Rejected.
+  // In Brief it is headed by its first draft, not done, and says nothing
+  // of what was asked over its cards.
+  await tab("brief");
+  await page.locator(".today .row", { hasText: "Other words: Close call" }).click();
   await until(() => document.querySelector(".pane .headline")?.textContent.startsWith("Other words: Close call"));
-  expect(await page.evaluate(() => !document.querySelector(".today .rows .row.open")), "the story drafted is still listed in Rejected");
+  await until(() => document.querySelectorAll(".pane .card").length === 2);
   expect(await page.evaluate(() => !document.querySelector(".pane .head button[aria-pressed='true']")), "the story drafted into the brief is marked done or rejected");
   expect(await page.evaluate(() => !document.querySelector(".pane .asked")), "the redraft says what was asked over the cards");
-  // J goes on from where it stood in Rejected, to the story that took
-  // its place, not back to the top of the list.
-  await press("j");
-  await until((h) => document.querySelector(".today .rows .row.open .headline")?.textContent === h, tookItsPlace);
   await press("z");
   await countIs("left out", inRejected);
   await countIs("brief", inBrief);
+  await tab("left out");
   // Back in Rejected, the story drafted is opened again.
-  await page.locator(".today .rows .row:not(.open)").first().click();
-  await until((h) => !!document.querySelector(".today .rows .row.open") && document.querySelector(".today .rows .row.open .headline")?.textContent !== h, tookItsPlace);
+  await page.locator(".today .rows .row", { hasText: "Other words: Close call" }).click();
+  await until(() => document.querySelector(".today .rows .row.open .headline")?.textContent.startsWith("Other words: Close call"));
 
   say("A story of your own: C adds it under the tab shown, its note is its prompt, R drafts it into the brief and its links are its sources, New story under the list shows with the pointer on it and goes when it leaves, Remove takes one away, and one left empty goes");
   const wallet = await open();
