@@ -852,7 +852,7 @@ const Answers = {
           st.drafts = stubDraftsOf(stubOwn(st) ? stubFirstLine(st.note) || "Your story" : st.headline, String(args[1]) || "other words");
           if (!st.mine) st.picked = 0;
           // A story drafted from Queued or Rejected goes into the
-          // brief, not done, as review.Redrafted takes it in.
+          // brief, not done, as EtherTimes.Redraft takes it in.
           const group = stubGroup(st);
           if (group === "queued" || group === "left out") {
             st.state = "brief";

@@ -393,7 +393,8 @@ func TestActsFromSeveralGoroutines(t *testing.T) {
 					_ = r.Edit(brief, id, "Mine", "As typed.")
 					_ = r.EditDone(brief, id)
 				case 7:
-					_ = r.Redrafted(brief, id, 1, "shorter", GroupQueued)
+					_ = r.TakeIn(brief, id)
+					_ = r.Redrafted(brief, id, 1, "shorter")
 				case 8:
 					_, _ = r.Story(brief, id)
 					_, _ = r.Preview(brief)

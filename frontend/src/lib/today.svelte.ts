@@ -295,19 +295,21 @@ class TodayState {
   }
 
   // redraft asks the model for new drafts of a story, as asked, which
-  // takes the model's time. Its Redraft says so meanwhile.
+  // takes the model's time. Its Redraft says so meanwhile. A story in
+  // Queued or Rejected goes into the brief the moment Draft is pressed,
+  // told to Today by the Go side before the drafts land, so J and K go
+  // on from where it stood from then on.
   async redraft(id: string, asked: string) {
     if (this.redrafting.includes(id) || this.readOnly) return;
     this.redrafting = [...this.redrafting, id];
-    // The list as it stood when Draft was pressed, since Today told of
-    // the move may come before the answer does.
     const before = this.now;
     const tab = this.tab;
     const rows = walked(before, tab, this.query).map((r) => r.id);
+    const from = before ? groupOf(before, id) : null;
+    if (this.open === id && rows.includes(id) && (from === "queued" || from === "left out")) this.stood = { id, rows };
     try {
       await this.notes;
       const t = await api.redraft(id, asked);
-      if (this.open === id && rows.includes(id) && groupOf(t, id) !== tab) this.stood = { id, rows };
       this.take(t);
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });

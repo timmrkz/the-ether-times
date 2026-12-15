@@ -60,7 +60,7 @@ func TestEveryActOnTheDraftsIsUndone(t *testing.T) {
 			return r.EditDone(brief, "a")
 		}},
 		// Tim's own wording stays in through a redraft, see Redrafted.
-		{"redraft", store.ActRedraft, "Mine", func() error { return r.Redrafted(brief, "a", 1, "shorter", GroupBrief) }},
+		{"redraft", store.ActRedraft, "Mine", func() error { return r.Redrafted(brief, "a", 1, "shorter") }},
 		{"pick from the redraft", store.ActVariant, "Three", func() error { return r.Pick(brief, "a", 2) }},
 	}
 	for _, s := range steps {
@@ -247,7 +247,7 @@ func TestYourCardStaysThroughARedraft(t *testing.T) {
 		t.Fatal(err)
 	}
 	edit("Mine")
-	if err := r.Redrafted(brief, "a", 1, "simpler", GroupBrief); err != nil {
+	if err := r.Redrafted(brief, "a", 1, "simpler"); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := cards(), "3:3:Four, -1:4:Mine edited picked, 5:5:Five"; got != want {
@@ -312,7 +312,7 @@ func TestARedraftKeepsTheOriginalPicked(t *testing.T) {
 	if err := r.Pick(brief, "a", 1); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Redrafted(brief, "a", 1, "", GroupBrief); err != nil {
+	if err := r.Redrafted(brief, "a", 1, ""); err != nil {
 		t.Fatal(err)
 	}
 	st, err := r.Story(brief, "a")
@@ -428,128 +428,5 @@ func TestThePaneSaysWhichLinksOfTheNoteWereNotRead(t *testing.T) {
 	}
 	if st, _ := r.Story(brief, "a"); st.Unread == nil || len(st.Unread) != 0 {
 		t.Errorf("the first round says %q", st.Unread)
-	}
-}
-
-// Draft on a story in Queued or Rejected takes it into the brief with
-// its drafts, not done, as Tim asked on 14 December 2026, and one Z
-// takes back the drafts and the move together. A story in the brief
-// stays where it stands.
-func TestADraftTakesTheStoryIntoTheBrief(t *testing.T) {
-	t.Parallel()
-	roundOne := func(s store.Story) store.Story {
-		s.Drafts = []store.Draft{
-			{Headline: "One", Blurb: "The first draft."},
-			{Headline: "Two", Blurb: "The second draft."},
-			{Headline: "Three", Blurb: "A draft Tim asked for.", Round: 1},
-			{Headline: "Four", Blurb: "Another draft Tim asked for.", Round: 1},
-		}
-		return s
-	}
-	for _, c := range []struct {
-		name  string
-		story store.Story
-		was   string
-	}{
-		{"a close call of the votes", store.Story{ID: "s", Default: store.DefaultOpen, Votes: 4}, GroupLeftOut},
-		{"queued by hand", store.Story{ID: "s", Default: store.DefaultPicked, Votes: 8, State: store.StateQueued}, GroupQueued},
-		{"rejected by hand", store.Story{ID: "s", Default: store.DefaultPicked, Votes: 8, State: store.StateReject}, GroupLeftOut},
-		{"left out by the votes", store.Story{ID: "s", Default: store.DefaultLeftOut}, GroupLeftOut},
-		{"in the brief", picked("s", "protocol"), GroupBrief},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			r, brief := briefOf(t, picked("a", "protocol"), roundOne(c.story))
-			where := func() (string, Row) {
-				t.Helper()
-				td := today(t, r, brief)
-				for g, rows := range map[string][]Row{GroupBrief: td.InBrief, GroupQueued: td.Queued, GroupLeftOut: td.LeftOut} {
-					for _, row := range rows {
-						if row.ID == "s" {
-							return g, row
-						}
-					}
-				}
-				t.Fatalf("the story is in no list of %+v", td)
-				return "", Row{}
-			}
-			if g, _ := where(); g != c.was {
-				t.Fatalf("before the draft the story is in %s, want %s", g, c.was)
-			}
-			if err := r.Redrafted(brief, "s", 1, "simpler", c.was); err != nil {
-				t.Fatal(err)
-			}
-			g, row := where()
-			if g != GroupBrief || row.Accepted {
-				t.Errorf("drafted, the story is in %s, done %v, want in the brief and not done", g, row.Accepted)
-			}
-			if chosen(t, r, brief, "s") != "Three" {
-				t.Errorf("drafted, %q goes in, want the new round's first draft", chosen(t, r, brief, "s"))
-			}
-			all := acts(t, r)
-			if len(all) != 1 || all[0].Act != store.ActRedraft || all[0].Note != "simpler" {
-				t.Fatalf("logged %+v, want one redraft line", all)
-			}
-			var before, after mark
-			if err := json.Unmarshal(all[0].Before, &before); err != nil {
-				t.Fatal(err)
-			}
-			if err := json.Unmarshal(all[0].After, &after); err != nil {
-				t.Fatal(err)
-			}
-			moved := c.was != GroupBrief
-			if moved && (before.State == nil || *before.State != c.story.State || after.State == nil || *after.State != store.StateBrief) {
-				t.Errorf("the line does not say the story went from %q into the brief: %s, %s", c.story.State, all[0].Before, all[0].After)
-			}
-			if !moved && (before.State != nil || after.State != nil) {
-				t.Errorf("the line of a story in the brief says a state: %s, %s", all[0].Before, all[0].After)
-			}
-			if ok, err := r.Undo(brief); !ok || err != nil {
-				t.Fatalf("undo %v %v", ok, err)
-			}
-			if g, _ := where(); g != c.was || chosen(t, r, brief, "s") != "One" {
-				t.Errorf("undone, the story is in %s with %q, want %s with the draft before", g, chosen(t, r, brief, "s"), c.was)
-			}
-			if ok, err := r.Redo(brief); !ok || err != nil {
-				t.Fatalf("redo %v %v", ok, err)
-			}
-			if g, _ := where(); g != GroupBrief || chosen(t, r, brief, "s") != "Three" {
-				t.Errorf("redone, the story is in %s with %q, want the brief and the new round", g, chosen(t, r, brief, "s"))
-			}
-		})
-	}
-}
-
-// An act on a story while the model drafts it stands: a story rejected,
-// or queued, after Draft was pressed is not taken into the
-// brief when its drafts come, wherever it was when Draft was pressed.
-func TestADraftLeavesAnActMeanwhile(t *testing.T) {
-	t.Parallel()
-	for _, c := range []struct {
-		name, from, want string
-		meanwhile        func(r *Review, brief string) error
-	}{
-		{"rejected from Queued", GroupQueued, GroupLeftOut, func(r *Review, brief string) error { return r.Reject(brief, "s") }},
-		{"rejected from the brief", GroupBrief, GroupLeftOut, func(r *Review, brief string) error { return r.Reject(brief, "s") }},
-		{"queued from Rejected", GroupLeftOut, GroupQueued, func(r *Review, brief string) error { return r.Queue(brief, "s") }},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			s := store.Story{ID: "s", Default: store.DefaultOpen, Votes: 4}
-			s.Drafts = []store.Draft{{Headline: "One", Blurb: "The first draft."}, {Headline: "Two", Blurb: "A draft Tim asked for.", Round: 1}}
-			r, brief := briefOf(t, picked("a", "protocol"), s)
-			if err := c.meanwhile(r, brief); err != nil {
-				t.Fatal(err)
-			}
-			if err := r.Redrafted(brief, "s", 1, "", c.from); err != nil {
-				t.Fatal(err)
-			}
-			if g, err := r.GroupOf(brief, "s"); err != nil || g != c.want {
-				t.Errorf("the drafts came, the story is in %s %v, want %s, where the act put it", g, err, c.want)
-			}
-			if chosen(t, r, brief, "s") != "Two" {
-				t.Errorf("%q goes in, want the new round's draft", chosen(t, r, brief, "s"))
-			}
-		})
 	}
 }
