@@ -320,6 +320,12 @@ type EtherTimes struct {
 	redrafts redrafts
 	// researchTurn lets one research run at a time, see Research.
 	researchTurn turn
+	// researchAsked is every story an act took in that research was
+	// started for, so each is researched once, see takenIn.
+	researchAsked once
+	// researchRuns are the research runs takenIn started, which a test
+	// waits for.
+	researchRuns sync.WaitGroup
 	// points are what the embedding model said the items mean, kept
 	// while the app runs, so a second collection of the day asks it only
 	// about the items new since, see stories.Points.

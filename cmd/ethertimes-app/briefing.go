@@ -142,15 +142,11 @@ func (s *EtherTimes) Retitle(title string) error {
 	return s.review.Retitle(s.shown(), title)
 }
 
-// afterAct drafts what an act took into the brief, by running the work
-// after a collection again without the collection: what is grouped,
-// judged already asks nothing, and a story with no drafts
-// gets them, by the rule of stories.ToDraft. Only a brief with a story still to draft does, read from
-// Today as the act left it, so an act that drafts nothing reads nothing
-// more and does not show the work running on Collect, and each story is
-// asked for once, see collecting.draftsFor. A story Draft writes now is
-// left to it, so if that Draft fails, the next act still asks for its
-// drafts.
+// afterAct researches what an act took into the brief and drafts it
+// from what it found, see takenIn: a story with no drafts, by the rule of
+// stories.ToDraft, read from Today as the act left it. A story Draft or
+// Research works on now is left to it. The work shows on the story, not
+// on Collect, since no collection runs.
 func (s *EtherTimes) afterAct(t review.Today) {
 	var todo []string
 	for _, row := range t.InBrief {
@@ -159,7 +155,7 @@ func (s *EtherTimes) afterAct(t review.Today) {
 		}
 	}
 	if len(todo) > 0 {
-		s.collecting.draftsFor(t.Brief, todo)
+		s.takenIn(t.Brief, todo)
 	}
 }
 

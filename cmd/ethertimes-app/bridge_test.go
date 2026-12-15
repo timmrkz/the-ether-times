@@ -322,7 +322,7 @@ func walkDrafts(a stories.Ask) string {
 		}
 	}
 	first := title
-	if _, asked, ok := strings.Cut(a.User, "Tim asks for new drafts: "); ok {
+	if _, asked, ok := strings.Cut(a.User, "Tim asks for new drafts: "); ok && !strings.HasPrefix(asked, "\n") {
 		asked, _, _ = strings.Cut(asked, "\n")
 		first = strings.ToUpper(asked[:1]) + strings.TrimSpace(asked[1:]) + ": " + firstWords(title, 2)
 	}

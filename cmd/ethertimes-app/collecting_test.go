@@ -48,6 +48,11 @@ func (h held) Read(ctx context.Context, req sources.Request) (sources.Result, er
 func collectingWith(t *testing.T, r sources.Reader) (*EtherTimes, *[]Collecting, *sync.Mutex, chan Collecting) {
 	t.Helper()
 	s := &EtherTimes{store: memoryStore()}
+	// No page is on the web in a test, so research reads the items as
+	// they were kept.
+	s.pages = func(context.Context, string) (istore.Linked, error) {
+		return istore.Linked{}, errors.New("no web in a test")
+	}
 	err := s.store.data.Update(func(d *istore.Data) error {
 		d.Sources = append(d.Sources, &istore.Source{ID: d.NewID(), Kind: istore.KindFeed, Address: "https://example.org/feed", State: istore.Active})
 		return nil
@@ -181,17 +186,15 @@ func TestCollectingFromSeveralAtOnce(t *testing.T) {
 	}
 }
 
-// The work after a collection, run again for stories an act took in, is
-// asked for while collections start and stop from several goroutines at
-// once, and it all ends idle, once every run and every run it started
+// The work after a collection, run again without one, is asked for
+// while collections start and stop from several goroutines at once, and it all ends idle, once every run and every run it started
 // again has ended.
-func TestDraftsAskedForWhileCollectingFromSeveralAtOnce(t *testing.T) {
+func TestTheWorkRunAgainWhileCollectingFromSeveralAtOnce(t *testing.T) {
 	s, _, _ := todayWith(t)
 	var wg sync.WaitGroup
-	for n := range 8 {
+	for range 8 {
 		wg.Go(func() {
 			s.Collect()
-			s.collecting.draftsFor("brief", []string{"story " + strconv.Itoa(n)})
 			s.collecting.redo()
 			s.StopCollecting()
 			s.collecting.modelHere()

@@ -586,7 +586,10 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 	}
 	pages, unread := readNote(ctx, e.Pages, asked)
 	note := asked
-	if strings.TrimSpace(asked) == "" {
+	// Drafts again with nothing asked are other words for the drafts
+	// shown. A story with none yet, drafted after its research, gets its
+	// first drafts as a collection writes them.
+	if strings.TrimSpace(asked) == "" && len(s.Shown()) > 0 {
 		asked = "other words"
 	}
 	want, at := set.variants, -1
