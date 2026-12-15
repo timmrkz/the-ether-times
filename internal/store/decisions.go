@@ -64,8 +64,10 @@ const (
 	// ActSplit takes one item out of a story into a story of its own,
 	// which the line names, see Story.Apart.
 	ActSplit = "split"
-	// ActResearch is research Tim asked for on a story, with its note,
-	// and the round of drafts written from what it found.
+	// ActResearch is research Tim asked for on a story, kept on it as
+	// Story.Research. It holds no note and no round: the drafts written
+	// from what it found are an ActRedraft of their own. Undo passes
+	// over it, so what research found stays.
 	ActResearch = "research"
 )
 
