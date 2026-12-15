@@ -151,6 +151,21 @@ internal/store          Story.Research, written whole in brief.json
 - **Drafts read the file**, not the items, once a story has one.
 - **Pages show their links.** `page.Reader` keeps the links of a page
   for research, `store.Linked.Links`, never written to `brief.json`.
+- **The briefs are the record.** Research reads first what briefs that
+  went out told of the same thing, up to 3 stories of the last 30
+  briefs, by meaning, or by shared words without the embedding model,
+  `research.Related`. A fact from one is of the kind earlier brief, and
+  drafts lead with what is new.
+- **Numbers are Go's.** A finding is read with what its series says,
+  worked out by `data.Told`: where it stands, its moves over a week, 30
+  days and a year, the year's highest and lowest, and when it last stood
+  there. The model notes those sentences and writes no number of its own.
+- **Research teaches Find sources.** A repository, specification, forum,
+  dashboard or blog research found a fact on for a kept story is a
+  point, found by research, and two stories suggest it or ask its site.
+  A site read in vain for 3 kept stories is never suggested. The maker
+  research names counts toward its home's search as a story's search
+  does. Nothing is added by itself.
 
 ## What follows
 
@@ -159,5 +174,6 @@ internal/store          Story.Research, written whole in brief.json
   measured. It runs in the background, one story at a time.
 - `brief.json` grows by a story's research, about 15 KB for a file of
   1,200 words, its trail and frontier.
-- It was wrong if the run over the 24 stories already sent gives drafts
-  further from the user's own words than the drafts from items did.
+- It was wrong if drafts from research read further from the user's own
+  words than drafts from items did. The user chose on 15 December 2026
+  to build it all without a test run first, and to judge it in use.
