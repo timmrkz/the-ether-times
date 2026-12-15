@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -530,6 +531,53 @@ func (s *Store) UpdateOpen(id string, fn func(b *Brief) error) error {
 		}
 		return fn(b)
 	})
+}
+
+// UpdateUnsent is UpdateOpen for an act that may also reach the stories
+// a brief that went out did not send, Queue, Reject and their take back,
+// as Tim asked on 15 December 2026: a story found in Rejected after
+// Publish is queued for the next brief, which starts with it, see
+// carryQueued. Only the newest brief takes it, and only while no
+// collection has opened the next one. What went out stays as it went:
+// a change to it, or to a story it sent, is refused with ErrOut.
+func (s *Store) UpdateUnsent(id string, fn func(b *Brief) error) error {
+	return s.UpdateBrief(id, func(b *Brief) error {
+		if err := s.newest(id); err != nil {
+			return err
+		}
+		if !b.Out() {
+			return fn(b)
+		}
+		was, err := b.sentPart()
+		if err != nil {
+			return err
+		}
+		if err := fn(b); err != nil {
+			return err
+		}
+		now, err := b.sentPart()
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(was, now) {
+			return ErrOut
+		}
+		return nil
+	})
+}
+
+// sentPart is b as it went out: everything but the stories it did not
+// send and the order Tim dragged Queued into, as bytes to compare.
+func (b *Brief) sentPart() ([]byte, error) {
+	c := *b
+	c.Hand = nil
+	c.Stories = nil
+	for _, st := range b.Stories {
+		if slices.Contains(b.Order, st.ID) {
+			c.Stories = append(c.Stories, st)
+		}
+	}
+	return json.Marshal(c)
 }
 
 // Newest refuses with ErrEarlier a brief that is not the newest, for

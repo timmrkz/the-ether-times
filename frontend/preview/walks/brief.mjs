@@ -441,6 +441,40 @@ try {
   );
   await press("p");
 
+  say("A story the sent brief did not send is still queued from Rejected, by Q and by the Queue button, and Q again takes it back, with nothing else on its pane");
+  // Tim's report of 15 December 2026, 23:58: he found a story in Rejected
+  // after Publish and could not queue it for the next day.
+  const tab = (g) => page.locator(`.today [data-tab="${g}"]`);
+  const queuedBefore = await page.evaluate(() => Number(document.querySelector('.today [data-tab="queued"]')?.textContent.match(/\d+/)?.[0] ?? -1));
+  await tab("left out").click();
+  await until(() => document.querySelectorAll(".today .rows .row").length > 0);
+  const carried = await page.evaluate(() => document.querySelector(".today .rows .row .headline")?.textContent?.trim());
+  await page.locator(".today .rows .row").first().click();
+  await until((h) => document.querySelector(".pane .headline")?.textContent?.trim() === h, carried);
+  const unsentActs = await page.evaluate(() => [...document.querySelectorAll(".pane .head button")].map((b) => b.textContent.trim()).filter(Boolean));
+  expect(unsentActs.join() === "Queue,Reject", `the pane of a story the sent brief did not send offers ${JSON.stringify(unsentActs)}`);
+  expect(!(await page.evaluate(() => !!document.querySelector(".pane textarea"))), "the pane of a story the sent brief did not send takes a note");
+  const queuedIs = (n) => until((n) => Number(document.querySelector('.today [data-tab="queued"]')?.textContent.match(/\d+/)?.[0]) === n, n);
+  const open = async (g) => {
+    await tab(g).click();
+    await page.locator(".today .rows .row", { hasText: carried }).first().click();
+    await until((h) => document.querySelector(".pane .headline")?.textContent?.trim() === h, carried);
+  };
+  await press("q");
+  await queuedIs(queuedBefore + 1);
+  await open("queued");
+  await page.locator(".pane .head button", { hasText: "Queue" }).click();
+  await queuedIs(queuedBefore);
+  await open("left out");
+  await press("q");
+  await queuedIs(queuedBefore + 1);
+  expect(
+    await page.evaluate(() => !window.__calls.some((c) => ["Queue", "Reopen"].includes(c.name) && c.failed)),
+    "Queue on the sent brief failed",
+  );
+  await tab("brief").click();
+  await settled();
+
   say("The next collection opens the next brief, and the arrow left of the date goes back to the one that went out, read only");
   const sentDate = await page.evaluate(() => document.querySelector(".today .step-day .date")?.textContent);
   expect(
@@ -453,6 +487,10 @@ try {
     await page.evaluate(() => document.querySelector('[aria-label="The brief after"]')?.disabled === true),
     "the newest brief has a brief after it",
   );
+  await tab("queued").click();
+  await until((h) => [...document.querySelectorAll(".today .rows .row .headline")].some((e) => e.textContent.trim() === h), carried);
+  await tab("brief").click();
+  await settled();
   const title = () => page.evaluate(() => document.querySelector(".today .step-day .date")?.textContent);
   const acted = (n) =>
     page.evaluate(

@@ -668,7 +668,8 @@ messages, pull request text, code comments and chat replies.
   taking it in the same way. Undo takes those drafts back and sets what
   research found aside, and Redo brings both back. Queue on the pane, or
   Q, keeps a story in Queued, where it stays as the brief goes out and
-  the next brief starts with it, note and drafts and all, until the
+  the next brief starts with it, and a story the brief did not send is
+  still queued after Publish, as the user asked on 15 December 2026, note and drafts and all, until the
   user acts on it. Rejected holds the rest in the order of the judge's
   score, the best on top and the worst at the foot, and takes no drag.
   Nothing is in the brief until the user takes it in, as they chose on
