@@ -23,8 +23,14 @@ func ResearchFile(res *store.Research) string {
 		fmt.Fprintf(&w, "Background: %s\n", res.Background)
 	}
 	w.WriteString("Facts:\n")
+	// Each fact carries the page's own words that state it, so a draft
+	// and the fact check hold to what the page said, not to the model's
+	// retelling of it.
 	for _, f := range res.Facts {
 		fmt.Fprintf(&w, "- %s (%s, %s)\n", f.Says, f.Kind, f.Page)
+		if f.Quote != "" {
+			fmt.Fprintf(&w, "  The page: %q\n", f.Quote)
+		}
 	}
 	for _, s := range res.Sides {
 		fmt.Fprintf(&w, "Side of %s: %s\n", s.Who, s.Says)
