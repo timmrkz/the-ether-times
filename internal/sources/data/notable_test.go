@@ -195,6 +195,9 @@ func FuzzParse(f *testing.F) {
 	for i, k := range charts {
 		b := fixture(f, k.address("aave-v3"))
 		f.Add(i, b[:min(len(b), 4096)])
+		// A page's history starts far into it, so each chart is also
+		// given one that holds it at once.
+		f.Add(i, []byte(`<script>const historical_data = [{"date": "2026-01-01", "entry_queue": 5, "exit_queue": null, "staked_amount": 3e7}];</script>`))
 	}
 	f.Add(0, []byte(`[{"date":1506470400,"tvl":1e308},{"date":"1506556800","tvl":5}]`))
 	f.Fuzz(func(t *testing.T, which int, doc []byte) {

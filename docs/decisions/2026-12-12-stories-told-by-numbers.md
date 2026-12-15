@@ -506,3 +506,22 @@ story about proving can be told from its numbers now and then.
 - A site the reader knows, typed in Sources by its front page, is that
   site, so the app says it has it already rather than that it has no
   feed.
+
+## Later: validatorqueue.com
+
+The same evening the user asked for validatorqueue.com, which shows the
+ETH waiting to enter and to leave staking.
+
+- It has no API. Its page carries its whole history in a script, the
+  first reading of each day since May 2025 and of each week before, as
+  a JSON list its charts draw. The reader reads that list from the page,
+  at one fixed address, and nothing else on it.
+- Three places, every walk: the ETH waiting to enter staking, waiting to
+  exit, and staked. Its history is long enough for the rules of a
+  chart, so a queue at its highest in a year is a finding like any
+  other. ETH is counted as a number, with no unit of its own, so its
+  names say ETH.
+- The waits in days, the share of the supply staked and the APR are
+  below the least number a finding may be about, and the count of
+  validators changed its meaning when validators could hold more than
+  32 ETH. The map names them as unread.
