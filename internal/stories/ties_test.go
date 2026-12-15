@@ -217,4 +217,47 @@ func TestAWiresItemMakesNoStoryAndTiesNone(t *testing.T) {
 	if hasLoose(br) {
 		t.Error("the wire's item counts as one to group")
 	}
+
+	// Nor by its words, nor by its meaning: here it shares the rare
+	// words of A and of C, and near says it means the same as both.
+	a2 := item("a", "https://a.example/1", "", "Pectra blob fees doubled overnight on mainnet")
+	w2 := item("w", "https://wire.example/2", "", "Pectra blob fees doubled overnight on mainnet as Fusaka testnets stall on Holesky")
+	w2.Wire = true
+	c2 := item("c", "https://c.example/3", "", "Fusaka testnets stall on Holesky after a client bug")
+	for i, it := range []*store.Item{&a2, &w2, &c2} {
+		it.At = day.Add(time.Duration(i) * time.Minute)
+	}
+	br = &store.Brief{Items: []store.Item{a2, w2, c2}}
+	g := Plan(br, nil, func(i, j int) bool { return i == 1 || j == 1 })
+	Apply(br, g.Joinings)
+	if len(br.Stories) != 2 || !slices.Equal(br.Stories[0].Items, []string{"a"}) || !slices.Equal(br.Stories[1].Items, []string{"c"}) {
+		t.Errorf("stories %+v, want a and c apart, not tied through the wire's words or meaning", br.Stories)
+	}
+}
+
+// An article that links more than three pages is a roundup, a week's
+// news in one post: the stories it names stay apart, as on Tim's feed
+// of a weekly, and one that links a few pages still joins by them.
+func TestARoundupTiesByNoneOfItsLinks(t *testing.T) {
+	t.Parallel()
+	pages := []string{"https://github.com/ethereum/go-ethereum/releases/tag/v1.17.0", "https://github.com/sigp/lighthouse/releases/tag/v8.0.0", "https://blog.lido.fi/v3", "https://ethresear.ch/t/fees/1"}
+	weekly := item("weekly", "https://weekly.example/393", "", "This week", pages...)
+	weekly.Kind = "article"
+	items := []store.Item{weekly}
+	for i, p := range pages {
+		items = append(items, item(fmt.Sprint("own", i), fmt.Sprintf("https://x.example/%d", i), "", fmt.Sprint("Post ", i), p))
+	}
+	for i := range items {
+		items[i].At = day.Add(time.Duration(i) * time.Minute)
+	}
+	br := &store.Brief{Items: items}
+	planned(br, nil)
+	if len(br.Stories) != 5 {
+		t.Errorf("%d stories, want the weekly and its four stories apart", len(br.Stories))
+	}
+	few := item("few", "https://blog.example/a", "", "A release", pages[:2]...)
+	few.Kind = "article"
+	if !grouped(t, few, item("other", "https://x.example/9", "", "Other", pages[0])) {
+		t.Error("an article of two links did not join a post linking one of them")
+	}
 }
