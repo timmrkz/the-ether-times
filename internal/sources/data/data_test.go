@@ -41,9 +41,9 @@ var recorded = map[string]string{
 	"https://api.ethbeat.org/v1/activity?range=max": "ethbeat-activity.json",
 	ethbeatProjects: "ethbeat-projects.json",
 	ethbeatAPI:      "ethbeat-openapi.json",
-	// Recorded on 15 December 2026, at 21:05 UTC.
-	ethproofsWeek:  "ethproofs-provers-week.json",
-	ethproofsMonth: "ethproofs-provers-month.json",
+	// Recorded on 15 December 2026, at 21:37 UTC.
+	ethproofsWeek:      "ethproofs-week.json",
+	ethproofsFortnight: "ethproofs-fortnight.json",
 	// Recorded on 15 December 2026, at 21:40 UTC.
 	validatorqueueData: "validatorqueue.html",
 }
@@ -554,10 +554,14 @@ func parsers() map[string]struct {
 				}{address, func(doc []byte) (int, error) { p, err := k.parse(doc); return len(p), err }}
 				continue
 			}
+			boards := k.boards
+			if k.pair != nil {
+				boards = func(doc []byte) ([]board, error) { return k.pair(doc, doc) }
+			}
 			out[s.Name+" "+name] = struct {
 				address string
 				parse   func([]byte) (int, error)
-			}{address, func(doc []byte) (int, error) { b, err := k.boards(doc); return len(b), err }}
+			}{address, func(doc []byte) (int, error) { b, err := boards(doc); return len(b), err }}
 		}
 		for i, ix := range s.index {
 			out[s.Name+" index "+string(rune('0'+i))] = struct {

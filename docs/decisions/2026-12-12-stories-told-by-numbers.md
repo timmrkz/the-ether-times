@@ -492,9 +492,18 @@ story about proving can be told from its numbers now and then.
 - Ethproofs documents an API, but it is for provers sending their
   proofs, and its lists of proofs need a key. Its pages read their
   charts from calls of their own, open to anyone, with no key. The
-  reader reads one of them, the proofs each team made in 7 and in 30
-  days and in the span before, as two lists of teams, at fixed
+  reader reads one of them, the proofs each team made in the last 7
+  days and in the last 14, as one list of teams by their week, at fixed
   addresses on ethproofs.org.
+- The answer lists only the teams with proofs in its span, and its count
+  of the span before only for those. So the week before is the 14 days
+  less the 7, and a team that stopped still stands where it stood, so a
+  new leader is said to pass the team that led. A list of 30 days would
+  need 60 days, which Ethproofs takes over 30 seconds to answer, so the
+  map names it as unread.
+- A count is every proof a team's clusters made, several of a block
+  where a team runs several, and each finding says so, so a draft does
+  not turn it into blocks.
 - Its other charts, the proofs a day, the cost of a proof and the
   proving time, reach back 90 days at most. The rules of a chart need a
   year, so they would only ever bring a week's move, and a finding's
@@ -516,11 +525,16 @@ ETH waiting to enter and to leave staking.
   first reading of each day since May 2025 and of each week before, as
   a JSON list its charts draw. The reader reads that list from the page,
   at one fixed address, and nothing else on it.
-- Three places, every walk: the ETH waiting to enter staking, waiting to
-  exit, and staked. Its history is long enough for the rules of a
+- Four places, every walk: the ETH waiting to enter staking, waiting to
+  exit, staked, and staked by withdrawal credential. Its history is long enough for the rules of a
   chart, so a queue at its highest in a year is a finding like any
   other. ETH is counted as a number, with no unit of its own, so its
   names say ETH.
+- The ETH staked by withdrawal credential is a second list on the same
+  page, `historical_conversion_data`. It is read as a list of 0x00,
+  0x01 and 0x02 on its newest day against a week before, so 0x02
+  passing 0x01, a story the user asked for, is a new leader like any
+  other.
 - The waits in days, the share of the supply staked and the APR are
   below the least number a finding may be about, and the count of
   validators changed its meaning when validators could hold more than

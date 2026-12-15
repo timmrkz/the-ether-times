@@ -34,6 +34,8 @@ type board struct {
 	// Week says the board compares with a week before, not a month: a
 	// row's Month and MonthBefore are its number now and a week before.
 	Week bool
+	// Note says what a row's number is, where the board's name does not.
+	Note string
 	Rows []row
 }
 
@@ -257,6 +259,9 @@ func (b board) item(dashboard string, day time.Time, o standout, s standing, now
 	}
 	if s.weekKnown && !b.Week {
 		fmt.Fprintf(&t, " Over the last week: %s, %s.", amount(r.Week, b.Unit), signed(s.weekChange))
+	}
+	if b.Note != "" {
+		fmt.Fprintf(&t, " %s", b.Note)
 	}
 	fmt.Fprintf(&t, " Its share of the top %d: %s.", top, percent(s.share))
 	fmt.Fprintf(&t, " The top 5 now: %s.", leaders(now, b.Unit, func(r row) float64 { return r.Month }))

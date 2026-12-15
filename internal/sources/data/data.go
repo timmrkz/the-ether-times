@@ -65,8 +65,11 @@ type kind struct {
 	unit  string
 	flow  string
 	parse func(doc []byte) ([]point, error)
-	// A list.
+	// A list, read by boards from one answer, or by pair from two, the
+	// one at address and the one at with.
 	boards func(doc []byte) ([]board, error)
+	with   func(subject string) string
+	pair   func(doc, with []byte) ([]board, error)
 	board  func(subject string) string
 }
 
@@ -455,7 +458,16 @@ func (st site) visit(fetch func(address string) ([]byte, error), p store.Place, 
 		return nil, nil, err
 	}
 	if !k.chart() {
-		boards, err := k.boards(body)
+		var boards []board
+		if k.pair != nil {
+			var with []byte
+			if with, err = fetch(k.with(p.Subject)); err != nil {
+				return nil, nil, err
+			}
+			boards, err = k.pair(body, with)
+		} else {
+			boards, err = k.boards(body)
+		}
 		if err != nil {
 			return nil, nil, fmt.Errorf("%s answered with no list the app can read: %w", p.Name, err)
 		}
