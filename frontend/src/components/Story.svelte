@@ -219,11 +219,11 @@
         onclick={() => today.act(row.rejected ? "reopen" : "reject", id)}>Reject</button
       >
     {/if}
-    <button disabled={redrafting || researching || empty} onclick={redraft}
-      >{redrafting ? "Drafting" : "Draft"}<Rule on={redrafting} /></button
-    >
     <button disabled={redrafting || researching || empty} onclick={research}
       >{researching ? "Researching" : "Research"}<Rule on={researching} /></button
+    >
+    <button disabled={redrafting || researching || empty} onclick={redraft}
+      >{redrafting ? "Drafting" : "Draft"}<Rule on={redrafting} /></button
     >
     <button
       class="done"
