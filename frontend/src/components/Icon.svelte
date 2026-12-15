@@ -37,6 +37,7 @@
   import Pencil from "@lucide/svelte/icons/pencil";
   import FlaskConical from "@lucide/svelte/icons/flask-conical";
   import Link from "@lucide/svelte/icons/link";
+  import Unlink from "@lucide/svelte/icons/unlink";
   import type { Component } from "svelte";
 
   const glyphs: Record<string, Component<any>> = {
@@ -61,6 +62,8 @@
     trash: Trash2,
     // A source read for its links alone, a wire, the link of the web.
     wire: Link,
+    // A wire read for stories again: the link broken.
+    unwire: Unlink,
     plus: Plus,
     leave: Ban,
     return: CornerDownLeft,

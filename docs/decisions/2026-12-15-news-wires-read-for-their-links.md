@@ -164,10 +164,15 @@ one job, and 6 is the smallest rule for when it applies.
   what it cites, and tie its posts to the stories that link the same.
 - The model still reads every site before it is suggested, so a link
   from one wire to another is passed over.
-- Sources has a Wires tab beside Retired, with the why, since when,
-  and Bring back, which puts the source on probation. The user picks
-  nothing per source: the rule decides at each Collect and Find
-  sources, and Wire and Bring back are the switches by hand.
+- Sources keeps wires apart, as the user asked on 16 December 2026,
+  since they mean something else: its first tab, once All, is Sources,
+  what is read for stories, and Wires holds the wires, with the same
+  columns, since a wire is read as any source is. Why it is a wire and
+  since when are behind its Health. The mark of a link makes a source a
+  wire, and the same mark crossed out on a wire reads it for stories
+  again, on probation. The user picks nothing per source: the rule
+  decides at each Collect and Find sources, and the two marks are the
+  switch by hand.
 - A source the user paused keeps its pause. Resumed, it is judged by
   its stories since its state began, so a news wire with enough weak
   stories becomes a wire at the next Collect.

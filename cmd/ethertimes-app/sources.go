@@ -227,10 +227,13 @@ func life(src istore.Source, sent []time.Time) string {
 		}
 		return "Retired"
 	case istore.Wire:
+		// Behind the info mark of its Health on Wires, as a source's life
+		// is on Sources.
+		said := "A wire since " + src.Since.In(istore.Berlin).Format("2 January") + ", read for its links alone"
 		if src.Why != "" {
-			return "Wire. " + src.Why
+			return said + ". " + src.Why
 		}
-		return "Wire"
+		return said
 	case istore.Paused:
 		return "Paused"
 	}

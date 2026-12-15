@@ -124,7 +124,7 @@
     const list = [...(page?.sources ?? [])].filter((r) => !gone.some((g) => g.row.id === r.id));
     return sorted([...list, ...gone.map((g) => g.row)], shownSort);
   });
-  const tabs = $derived(page ? counts(page) : { all: 0, suggested: 0, failing: 0, wires: 0, retired: 0 });
+  const tabs = $derived(page ? counts(page) : { sources: 0, suggested: 0, failing: 0, wires: 0, retired: 0 });
   // The room of the buttons of every source on the page, see buttonRoom.
   const room = $derived(buttonRoom(page?.sources ?? [], suggesting));
   const isGone = (id: number) => gone.some((g) => g.row.id === id);
@@ -142,7 +142,7 @@
       .addSource(text)
       .then(() => {
         typed = "";
-        sourcesShow.tab = "all";
+        sourcesShow.tab = "sources";
         load();
       })
       .catch((e) => (problem = errorText(e)))
@@ -218,7 +218,7 @@
   let mapped = $state<number | null>(null);
 
   const names: [Tab, string][] = [
-    ["all", "All"],
+    ["sources", "Sources"],
     ["suggested", "Suggested"],
     ["failing", "Failing"],
     ["wires", "Wires"],
@@ -343,9 +343,9 @@
                         <span class="line muted num">{agoSaid(r.newest.at, now)}</span>
                       {:else}<span class="muted">—</span>{/if}
                     </td>
-                  {:else if sourcesShow.tab === "retired" || sourcesShow.tab === "wires"}
-                    <!-- Why it retired or is a wire, said whole, and when,
-                         with Bring back at the row's end. -->
+                  {:else if sourcesShow.tab === "retired"}
+                    <!-- Why it retired, said whole, and when, with Bring
+                         back at the row's end. -->
                     <td class="why"><span class="lines">{r.life}</span></td>
                     <td class="muted num">{r.moved ? agoSaid(r.moved, now) : "—"}</td>
                   {:else}
@@ -391,6 +391,11 @@
                         aria-label="{life.label} {r.name}"
                         onclick={() => live(r, life.act)}><Icon name={life.act === "pause" ? "pause" : "play"} /></button
                       >
+                    {:else if life && r.state === "wire"}
+                      <!-- A wire is read for stories again by the other
+                           half of Wire, the link crossed out, shown while
+                           the pointer is on the row as Pause is. -->
+                      <button class="quiet bin" aria-label="Read {r.name} for stories" onclick={() => live(r, life.act)}><Icon name="unwire" /></button>
                     {:else if life}
                       <button
                         class="word shown"

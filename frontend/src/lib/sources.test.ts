@@ -55,15 +55,17 @@ describe("Sources", () => {
       row({ id: 6, name: "other wire", state: "wire", moved: "2026-12-15T10:00:00Z" }),
     ];
     const ids = (rs: SourceRow[]) => rs.map((r) => r.id);
-    expect(ids(shown(rows, "all", ""))).toEqual([1, 2, 3, 4, 5, 6]);
+    // Sources holds what is read for stories, apart from wires, retired
+    // and suggested sources, which have tabs of their own.
+    expect(ids(shown(rows, "sources", ""))).toEqual([1, 2, 3]);
     expect(ids(shown(rows, "retired", ""))).toEqual([5]);
     expect(ids(shown(rows, "wires", ""))).toEqual([6]);
     expect(ids(shown(rows, "failing", ""))).toEqual([2, 3]);
     expect(ids(shown(rows, "suggested", ""))).toEqual([4]);
-    expect(ids(shown(rows, "all", " FORUM "))).toEqual([2]);
+    expect(ids(shown(rows, "sources", " FORUM "))).toEqual([2]);
     expect(ids(shown(rows, "failing", "blog"))).toEqual([3]);
     const page = { spent: 0, budget: 0, on_course: 0, read: 3, healthy: 1, failing: 1, empty: 1, look: 2, suggested: 1, sources: rows, probation: 20 };
-    expect(counts(page)).toEqual({ all: 6, suggested: 1, failing: 2, wires: 1, retired: 1 });
+    expect(counts(page)).toEqual({ sources: 3, suggested: 1, failing: 2, wires: 1, retired: 1 });
   });
 
   // The column of buttons keeps the room of every source on the page,
@@ -76,7 +78,8 @@ describe("Sources", () => {
     expect(buttonRoom([feed], false)).toEqual({ places: false, word: "", mark: true, wire: true });
     expect(buttonRoom([site, feed, retired], false)).toEqual({ places: true, word: "Bring back", mark: true, wire: true });
     expect(buttonRoom([costly, row({ id: 5, state: "suggested" })], true)).toEqual({ places: false, word: "Remove", mark: false, wire: false });
-    expect(buttonRoom([row({ id: 6, state: "wire" })], false)).toEqual({ places: false, word: "Bring back", mark: false, wire: false });
+    // A wire is read for stories again by a mark, in Wire's place.
+    expect(buttonRoom([row({ id: 6, state: "wire" })], false)).toEqual({ places: false, word: "", mark: false, wire: true });
   });
 
   // A click on a kind shows the sources of that kind alone, kind:forum in
@@ -94,15 +97,15 @@ describe("Sources", () => {
     const ids = (rs: SourceRow[]) => rs.map((r) => r.id);
     const forum = withKind("", "Forum");
     expect(forum).toBe("kind:forum");
-    expect(ids(shown(rows, "all", forum))).toEqual([2, 3]);
-    expect(ids(shown(rows, "all", withKind("magicians", "Forum")))).toEqual([3]);
+    expect(ids(shown(rows, "sources", forum))).toEqual([2, 3]);
+    expect(ids(shown(rows, "sources", withKind("magicians", "Forum")))).toEqual([3]);
     expect(withKind("magicians", "Forum")).toBe("kind:forum magicians");
     expect(withKind("kind:forum magicians", "Forum")).toBe("magicians");
     expect(withKind("kind:forum magicians", "Feed")).toBe("kind:feed magicians");
-    expect(ids(shown(rows, "all", "kind:x"))).toEqual([1]);
-    expect(ids(shown(rows, "all", "KIND:Data"))).toEqual([5]);
+    expect(ids(shown(rows, "sources", "kind:x"))).toEqual([1]);
+    expect(ids(shown(rows, "sources", "KIND:Data"))).toEqual([5]);
     // A kind still being typed narrows nothing yet.
-    expect(ids(shown(rows, "all", "kind:"))).toEqual([1, 2, 3, 4, 5]);
+    expect(ids(shown(rows, "sources", "kind:"))).toEqual([1, 2, 3, 4, 5]);
     expect(asked("blog kind:feed")).toEqual({ kind: "feed", words: "blog" });
     expect(asked("ethresear.ch")).toEqual({ kind: "", words: "ethresear.ch" });
   });
@@ -129,11 +132,11 @@ describe("Sources", () => {
   });
 
   // Suggested lists what the app found and the paid sources it suggests
-  // removing, which stay in All as well.
+  // removing, which stay in Sources as well.
   test("lists the costly sources under Suggested", () => {
     const rows = [row({ id: 1 }), row({ id: 2, costly: true, life: "Costs $3.20 this month, in none of the last 20 briefs" }), row({ id: 3, state: "suggested" })];
     expect(shown(rows, "suggested", "").map((r) => r.id)).toEqual([2, 3]);
-    expect(shown(rows, "all", "").map((r) => r.id)).toEqual([1, 2, 3]);
+    expect(shown(rows, "sources", "").map((r) => r.id)).toEqual([1, 2]);
   });
 
   // Health says a source's health alone, and Paused or Retired for one
@@ -168,7 +171,7 @@ describe("Sources", () => {
     expect(lifeAct(row({ state: "probation" }), false)?.label).toBe("Pause");
     expect(lifeAct(row({ state: "paused" }), false)?.label).toBe("Resume");
     expect(lifeAct(row({ state: "retired" }), false)?.label).toBe("Bring back");
-    expect(lifeAct(row({ state: "wire" }), false)?.label).toBe("Bring back");
+    expect(lifeAct(row({ state: "wire" }), false)).toEqual({ act: "bring back", label: "Read for stories" });
     expect(lifeAct(row({ state: "removed" }), false)).toBeNull();
     expect(lifeAct(row({ state: "active", costly: true }), true)).toBeNull();
     expect(lifeAct(row({ state: "active", costly: true }), false)?.label).toBe("Pause");
@@ -222,13 +225,15 @@ describe("Sources", () => {
   test("Suggested has its own columns, the others how a source is read", () => {
     const keys = (t: Parameters<typeof columnsOf>[0]) => columnsOf(t).map((c) => c.key);
     expect(keys("suggested")).toEqual(["name", "life", "newest"]);
-    expect(keys("all")).toEqual(["name", "kind", "health", "checked", "items", "in_briefs", "cost"]);
-    expect(keys("failing")).toEqual(keys("all"));
+    expect(keys("sources")).toEqual(["name", "kind", "health", "checked", "items", "in_briefs", "cost"]);
+    expect(keys("failing")).toEqual(keys("sources"));
+    // A wire is read as a source is, so Wires has the same columns.
+    expect(keys("wires")).toEqual(keys("sources"));
     expect(columnsOf("suggested").map((c) => c.label)).toEqual(["Source", "Why it is suggested", "Latest post"]);
     // The heads are a word or two: how long the numbers count is said
     // once, by the mark in the table's corner, as Tim asked on 14
     // December 2026.
-    expect(columnsOf("all").map((c) => c.label)).toEqual(["Source", "Kind", "Health", "Collected", "Items", "In briefs", "Cost"]);
+    expect(columnsOf("sources").map((c) => c.label)).toEqual(["Source", "Kind", "Health", "Collected", "Items", "In briefs", "Cost"]);
     expect(numbersSaid).toContain("last 30 days");
   });
 
@@ -236,16 +241,16 @@ describe("Sources", () => {
   // never more whatever it holds, so a long name cannot push the buttons,
   // which are last and as wide as they need, out of the table.
   test("gives every column its share and the buttons their room", () => {
-    for (const tab of ["all", "suggested", "failing", "wires", "retired"] as const) {
+    for (const tab of ["sources", "suggested", "failing", "wires", "retired"] as const) {
       expect(columnsOf(tab).reduce((sum, c) => sum + c.share, 0)).toBe(100);
     }
     expect(tracks(columnsOf("suggested"))).toBe("minmax(0, 30fr) minmax(0, 40fr) minmax(0, 30fr) max-content");
     // Times, counts and sums have a floor, each at most 9 % of the
     // table, so with the buttons they never take the whole of it.
-    expect(columnsOf("all").filter((c) => c.least && !c.whole).map((c) => c.key)).toEqual(["checked", "items", "in_briefs", "cost"]);
-    expect(tracks(columnsOf("all"))).toContain("minmax(min(64px, 9%), 11fr)");
+    expect(columnsOf("sources").filter((c) => c.least && !c.whole).map((c) => c.key)).toEqual(["checked", "items", "in_briefs", "cost"]);
+    expect(tracks(columnsOf("sources"))).toContain("minmax(min(64px, 9%), 11fr)");
     // Health keeps room for its one word whole, never its first letter.
-    expect(tracks(columnsOf("all"))).toContain("minmax(128px, 15fr)");
+    expect(tracks(columnsOf("sources"))).toContain("minmax(128px, 15fr)");
   });
 
   // Under a suggestion's name, its kind and who found it, and under its
@@ -279,11 +284,11 @@ describe("Sources", () => {
     expect(nextSort(startSort, "newest")).toEqual({ key: "newest", down: true });
     expect(names("newest")).toEqual(["relay", "another", "blog", "forum"]);
     expect(keptSort(JSON.stringify({ key: "newest", down: true }))).toEqual({ key: "newest", down: true });
-    // Chosen on Suggested, Newest sorts nothing on All, which has no
+    // Chosen on Suggested, Newest sorts nothing on Sources, which has no
     // such column: All shows its rows by name.
-    expect(sortOn(columnsOf("all"), { key: "newest", down: true })).toEqual(startSort);
+    expect(sortOn(columnsOf("sources"), { key: "newest", down: true })).toEqual(startSort);
     expect(sortOn(columnsOf("suggested"), { key: "newest", down: true })).toEqual({ key: "newest", down: true });
-    expect(sortOn(columnsOf("all"), { key: "cost", down: true })).toEqual({ key: "cost", down: true });
+    expect(sortOn(columnsOf("sources"), { key: "cost", down: true })).toEqual({ key: "cost", down: true });
   });
 });
 
@@ -319,10 +324,12 @@ describe("a site's map", () => {
     expect(keptSort(JSON.stringify({ key: "moved", down: true }))).toEqual({ key: "moved", down: true });
   });
 
-  // Wires lists every news wire read for its links alone, the same way,
-  // with why it is one and since when.
-  test("Wires lists why and since when, like Retired", () => {
-    expect(columnsOf("wires").map((c) => c.label)).toEqual(["Source", "Why it is a wire", "Wire since"]);
-    expect(sortOn(columnsOf("wires"), { key: "health", down: false })).toEqual({ key: "moved", down: true });
+  // A wire is read as any source is, so Wires shows what Sources shows,
+  // its health and numbers, and why it is a wire and since when is behind
+  // its Health, as Tim asked on 16 December 2026.
+  test("Wires has the columns of Sources and says why behind Health", () => {
+    expect(columnsOf("wires")).toEqual(columnsOf("sources"));
+    const wire = row({ state: "wire", life: "A wire since 15 December, read for its links alone" });
+    expect(standing(wire).more).toContain("A wire since 15 December");
   });
 });

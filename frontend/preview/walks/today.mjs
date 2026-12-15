@@ -1261,7 +1261,7 @@ try {
   await page.mouse.move(4, 120);
   await page.getByRole("button", { name: "Sources", exact: true }).click();
   await page.mouse.move(700, 300);
-  const all = (n) => until((n) => Number(document.querySelector('[aria-label="Sources"] .tabs [data-tab="all"] .count')?.textContent) === n, n);
+  const all = (n) => until((n) => Number(document.querySelector('[aria-label="Sources"] .tabs [data-tab="sources"] .count')?.textContent) === n, n);
   await all(1);
   // Its trash can shows while the pointer is on the row, as a person's
   // hand brings it.
