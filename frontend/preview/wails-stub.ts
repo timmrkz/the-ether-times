@@ -211,6 +211,7 @@ const srcRow = (id: number, name: string, kind: string, health: string, says: st
   costly: false,
   by: "",
   newest: null as { title: string; at: string; url?: string } | null,
+  retired: null as string | null,
   places: null as { count: number; seen: number; failed: { name: string; why: string }[]; unread: string[] } | null,
 });
 // A dashboard the collections walk, with its map: a place that could not
@@ -227,7 +228,12 @@ const srcSite = (r: ReturnType<typeof srcRow>) => ({
 });
 // A source in another state of its life, see the spec's Finding new
 // sources: suggested with why, on probation, retired or paused.
-const srcLife = (r: ReturnType<typeof srcRow>, state: string, life: string) => ({ ...r, state, life });
+const srcLife = (r: ReturnType<typeof srcRow>, state: string, life: string) => ({
+  ...r,
+  state,
+  life,
+  retired: state === "retired" ? new Date(Date.now() - 4 * 24 * 3600 * 1000).toISOString() : null,
+});
 // A source Find sources found, the way it found it and its newest item,
 // days ago.
 const srcFound = (r: ReturnType<typeof srcRow>, by: string, newest: string, days: number) => ({

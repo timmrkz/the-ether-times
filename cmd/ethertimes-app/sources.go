@@ -77,6 +77,9 @@ type SourceRow struct {
 	// found, null when it was not read then, see store.Source.
 	By     string         `json:"by"`
 	Newest *istore.Newest `json:"newest"`
+	// Retired is when a retired source was retired, null for any other,
+	// which the Retired tab shows and sorts by.
+	Retired *time.Time `json:"retired"`
 
 	// Places is the map of a site the app walks, null for a source of
 	// any other kind.
@@ -165,6 +168,10 @@ func (s *EtherTimes) Sources() (SourcesPage, error) {
 			kinds[src.ID] = string(src.Kind)
 			r := s.row(*src, counts[src.ID], now)
 			r.Life = life(*src, sent)
+			if src.State == istore.Retired && !src.Since.IsZero() {
+				at := src.Since
+				r.Retired = &at
+			}
 			if costly[src.ID] {
 				r.Costly = true
 				r.Life = costlyWhy(r.Cost)

@@ -917,6 +917,9 @@ export interface SourceRow {
   // was not read then.
   by: string;
   newest: { title: string; at: string; url?: string } | null;
+  // When a retired source was retired, null for any other, which the
+  // Retired tab shows and sorts by.
+  retired: string | null;
   // The map of a site the app walks, null for any other kind: its
   // places, how many were visited, the places it could not read and why,
   // and the parts of the site no reader reads.
