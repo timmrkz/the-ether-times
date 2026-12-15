@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // state is a run's working state over the research it changes: the
@@ -78,7 +79,13 @@ func (st *state) note(text string) bool {
 	if note == "" || slices.ContainsFunc(st.res.Questions, func(q store.Question) bool { return q.Note && q.Text == note }) {
 		return false
 	}
-	st.res.Questions = slices.Insert(st.res.Questions, 0, store.Question{ID: st.nextQuestion(), Text: note, Note: true, State: store.QuestionOpen})
+	id := st.nextQuestion()
+	st.res.Questions = slices.Insert(st.res.Questions, 0, store.Question{ID: id, Text: note, Note: true, State: store.QuestionOpen})
+	// The links Tim puts in his note are where he says to look, read
+	// first for his question. For a story of his own they are its items.
+	for _, l := range stories.NoteLinks(text) {
+		st.lead(store.Lead{Link: l, Why: "linked in the note", Step: 0, For: []int{id}})
+	}
 	return true
 }
 

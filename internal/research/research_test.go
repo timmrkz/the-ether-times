@@ -483,3 +483,25 @@ func TestResearchAgainReadsFurtherWhenAllIsAnswered(t *testing.T) {
 		t.Errorf("counts %+v, trail %+v, want one more turn that read the lead left", c, res.Trail)
 	}
 }
+
+// A link in the note is where the note says to look: a story of the
+// user's own, with no items, reads it first, for the note's question.
+func TestALinkInTheNoteIsReadFirst(t *testing.T) {
+	t.Parallel()
+	s := store.Story{ID: "own", Note: "Why did devnet 3 start late? https://forum.example/t/devnet-3"}
+	m := &model{narrow: keepAll, plan: noPlan, note: func(string) string {
+		return `{"facts":[{"says":"Devnet 3 started a week late","quote":"a week late","answers":[1]}],"links":[],"note":"x"}`
+	}}
+	read := pages{"https://forum.example/t/devnet-3": {Text: "Devnet 3 started a week late because of a client bug."}}
+	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}}
+	res, _, err := run.Research(context.Background(), s, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Trail) == 0 || res.Trail[0].Link != "https://forum.example/t/devnet-3" {
+		t.Fatalf("trail %+v, want the note's link read first", res.Trail)
+	}
+	if len(res.Facts) == 0 {
+		t.Error("the note's page gave no fact")
+	}
+}
