@@ -185,13 +185,13 @@ func (f *Finder) origins(ctx context.Context, m *stories.Model, ask []asking, ha
 		if told != nil {
 			told(Progress{Step: StepExa, Done: i, Total: len(ask)})
 		}
-		// A maker's search is asked only with the model, which alone
-		// tells the maker's own page from a page about it.
-		if a.way == store.SearchHome && *m == nil {
-			continue
+		// With the model gone nothing more is asked: what Exa found
+		// would go unread, and the next run asks it with the model.
+		if *m == nil {
+			break
 		}
 		words, maker := f.opening(ctx, m, a, res)
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || *m == nil {
 			break
 		}
 		got, err, goes := search(a, words)

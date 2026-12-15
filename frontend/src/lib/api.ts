@@ -786,6 +786,7 @@ export interface SourceFindingEnd {
   spent?: number;
   // How many Exa searches it paid for. Absent when none.
   searched?: number;
+  // No language model was there, so it asked nothing.
   unjudged?: boolean;
   // Stopped by hand. What it found is kept.
   stopped?: boolean;

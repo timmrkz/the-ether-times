@@ -193,9 +193,9 @@ type FindEnd struct {
 	// which the run left out, by site, so Searches says whether a site
 	// still earns its place, see Data.Excluded.
 	Left map[string]int `json:"left,omitempty"`
-	// Unjudged is a run that searched Exa with no language model there:
-	// it asked with each story's headline and took the earliest page,
-	// unread, see docs/decisions/2026-12-13-the-model-in-find-sources.md.
+	// Unjudged is a run with no language model there: it asked nothing
+	// and suggested nothing, since every site is read by the model before
+	// it is suggested.
 	Unjudged bool `json:"unjudged,omitempty"`
 	// Nothing is a run that had nothing new to ask: every story asked,
 	// every site and team asked this month. The next collection brings

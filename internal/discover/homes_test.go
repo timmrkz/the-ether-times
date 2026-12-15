@@ -67,9 +67,8 @@ func TestAMakersSearchWaitsInBriefsAndNotOnceItFoundAHome(t *testing.T) {
 	}
 }
 
-// Searches lists a maker's search as next only when the model is there
-// to ask it.
-func TestSearchesListsAMakersSearchOnlyWithTheModel(t *testing.T) {
+// Searches lists a maker's search as next.
+func TestSearchesListsAMakersSearch(t *testing.T) {
 	t.Parallel()
 	next := func(f *Finder) bool {
 		list, err := f.Searches()
@@ -81,10 +80,6 @@ func TestSearchesListsAMakersSearchOnlyWithTheModel(t *testing.T) {
 	m := &modelStandIn{openings: map[string]string{}, verdicts: map[string]stories.Verdict{}}
 	f, _, _, _ := homes(t, m)
 	if !next(f) {
-		t.Error("with the model, Gattaca's home is not listed as next")
-	}
-	f.Model = func() stories.Model { return nil }
-	if next(f) {
-		t.Error("with no model, Gattaca's home is listed as next")
+		t.Error("Gattaca's home is not listed as next")
 	}
 }
