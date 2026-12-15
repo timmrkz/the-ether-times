@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { Collecting, StoryRow, Today } from "./api";
-import { after, busyIn, heardResearch, counts, dragged, dropAct, dropBefore, found, groupOf, sameRow, snapShare, sourceNames, stepTo, tabWork, todayKey, walked, workOn } from "./today";
+import { after, busyIn, heardResearch, counts, dragged, dropAct, dropBefore, found, groupOf, sameRow, snapShare, sourceNames, stepTo, tabWork, todayKey, unsent, walked, workOn } from "./today";
 
 const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryRow => ({
   id,
@@ -170,6 +170,22 @@ describe("Today", () => {
     expect(dropAct("brief", "left out")).toBe("reject");
     expect(dropAct("left out", "brief")).toBe("takeIn");
     expect(dropAct("brief", "brief")).toBeNull();
+  });
+
+  // A brief that went out is only read, but a story it did not send is
+  // still queued or rejected while it is the newest, so the next brief
+  // starts with it, Tim's report of 15 December 2026, 23:58. A story it
+  // sent, a story of Tim's own and any story of an earlier brief are not.
+  test("a story a sent brief did not send still takes Queue", () => {
+    const sent = { ...today(["a"], ["q"], ["r"]), went: "b" };
+    expect(unsent(sent, sent.left_out[0])).toBe(true);
+    expect(unsent(sent, sent.queued[0])).toBe(true);
+    expect(unsent(sent, sent.in_brief[0])).toBe(false);
+    expect(unsent(sent, { ...sent.left_out[0], own: true })).toBe(false);
+    expect(unsent({ ...sent, earlier: true }, sent.left_out[0])).toBe(false);
+    const open = today(["a"], ["q"], ["r"]);
+    expect(unsent(open, open.left_out[0])).toBe(false);
+    expect(unsent(sent, undefined)).toBe(false);
   });
 
   // The keys of the spec's Keys on Today, pressed alone, and Z with Shift

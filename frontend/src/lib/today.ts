@@ -203,6 +203,20 @@ export function dropAct(from: Group, on: Group): "takeIn" | "queue" | "reject" |
   return on === "brief" ? "takeIn" : on === "queued" ? "queue" : "reject";
 }
 
+// unsent says the story row still takes Queue and Reject, and their take
+// back, on a brief that went out: the newest brief, before a collection
+// opens the next, and a story it did not send, so Tim queues a story he
+// finds in Rejected after Publish for the next brief, as he asked on 15
+// December 2026. Everything else of a brief that went out is only read,
+// and so is a story of Tim's own, which Queue again would take into the
+// brief. The Go side refuses the rest too, see store.UpdateUnsent.
+export function unsent(t: Today | null | undefined, row: StoryRow | undefined): boolean {
+  return !!t?.went && !t.earlier && !!row && row.group !== "brief" && !row.own;
+}
+
+// UNSENT is the acts unsent lets through.
+export const UNSENT: readonly string[] = ["queue", "reject", "reopen"];
+
 // The story pane takes a share of the window that Tim sets by dragging its
 // edge, in steps of 5 %, up to half of it, see the spec's Today. The
 // least leaves the pane room for its controls.

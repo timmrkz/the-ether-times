@@ -4,7 +4,7 @@
   import { findingWords, paneChecks } from "../lib/brief";
   import { today } from "../lib/today.svelte";
   import { collecting } from "../lib/collecting.svelte";
-  import { busyIn, lifted, rowOf, sourceNames, workOn } from "../lib/today";
+  import { busyIn, lifted, rowOf, sourceNames, unsent, workOn } from "../lib/today";
   import { toasts } from "../lib/toast.svelte";
   import Drafts from "./Drafts.svelte";
   import Icon from "./Icon.svelte";
@@ -67,7 +67,8 @@
   // A brief that went out stays on Today, read only, as Tim chose on 11
   // December 2026, and so does an earlier one chosen by the arrows or the calendar:
   // the pane shows the wording in the brief, the one that went out, and
-  // offers no act, no other draft and no note to write.
+  // offers no act, no other draft and no note to write, but Queue and
+  // Reject on a story the newest brief did not send, see unsent.
   const readOnly = $derived(today.readOnly);
   const went = $derived(cards.find((c) => c.picked) ?? null);
 
@@ -231,7 +232,7 @@
 <svelte:window onpointermove={pillMove} />
 
 <div class="head">
-  {#if row && !readOnly}
+  {#if row && (!readOnly || unsent(today.now, row))}
     <button
       class:on={row.queued}
       aria-pressed={row.queued}
@@ -248,6 +249,8 @@
         onclick={() => today.act(row.rejected ? "reopen" : "reject", id)}><Icon name="reject" /><span class="word">Reject</span></button
       >
     {/if}
+  {/if}
+  {#if row && !readOnly}
     <button disabled={redrafting || researching || empty} onclick={research}
       ><Icon name="research" /><span class="word">{researching ? "Researching" : "Research"}</span><Rule on={researching} fraction={today.researchDone(id)} /></button
     >
