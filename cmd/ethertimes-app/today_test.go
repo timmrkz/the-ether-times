@@ -390,6 +390,15 @@ func TestAStoryTheModelCannotDraftIsAskedOnce(t *testing.T) {
 	}
 }
 
+// restart forgets the collecting state, as the app does when it quits,
+// and reads it back from the store, as it does when it starts.
+func restart(s *EtherTimes) {
+	s.collecting.mu.Lock()
+	s.collecting.state = Collecting{}
+	s.collecting.mu.Unlock()
+	s.collecting.atStart(s.store.data)
+}
+
 // countedReads is the two posts, counting how often the source is read.
 type countedReads struct{ reads *int }
 
@@ -427,6 +436,11 @@ func TestContinueAfterAStopInTheStoriesReadsNoSource(t *testing.T) {
 	if end.Last == nil || !end.Last.Stopped || end.Last.StoppedIn != stories.StageJudge {
 		t.Fatalf("after Stop in the judging it says %+v", end.Last)
 	}
+	// The app starts again: Collect still says Continue, issue #44.
+	restart(s)
+	if got := s.Collection(); got.Last == nil || !got.Last.Stopped || got.Last.StoppedIn != stories.StageJudge {
+		t.Fatalf("after a restart it says %+v", got.Last)
+	}
 	if started := s.Collect(); started.Stage != stories.StageGroup {
 		t.Errorf("Continue started %+v, want the stories", started)
 	}
@@ -436,6 +450,12 @@ func TestContinueAfterAStopInTheStoriesReadsNoSource(t *testing.T) {
 	}
 	if end.Last == nil || end.Last.Stopped || end.Last.StoppedIn != "" || end.Last.Error != "" {
 		t.Errorf("after Continue it says %+v", end.Last)
+	}
+	// Carried on to its end, the run is no longer stopped after a
+	// restart either.
+	restart(s)
+	if got := s.Collection(); got.Last == nil || got.Last.Stopped || got.Last.StoppedIn != "" {
+		t.Errorf("after Continue and a restart it says %+v", got.Last)
 	}
 	if td, err := s.Today(); err != nil || len(td.LeftOut) != 2 || td.LeftOut[0].Headline != "Devnet goes live" {
 		t.Errorf("Today after Continue: %+v %v", td, err)

@@ -160,8 +160,14 @@ type CollectionEnd struct {
 	Sources int       `json:"sources"`
 	Found   int       `json:"found"`
 	Failed  int       `json:"failed"`
-	// Stopped is a collection stopped by hand, which kept what it read.
+	// Stopped is a collection stopped by hand, which kept what it read,
+	// or the work on the stories after it stopped by hand.
 	Stopped bool `json:"stopped,omitempty"`
+	// StoppedIn is the stage of the work on the stories it was stopped
+	// in, empty when it was stopped while reading the sources, so
+	// Continue after a restart carries on with the stories and reads no
+	// source again.
+	StoppedIn string `json:"stopped_in,omitempty"`
 	// Took is how long its reading and each stage after it took, the
 	// reading as "read", see Took.
 	Took Took `json:"took,omitempty"`

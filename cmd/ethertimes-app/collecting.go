@@ -261,6 +261,25 @@ func (c *collecting) keepTook(end *CollectionEnd, took istore.Took) {
 	}
 }
 
+// keepStop keeps whether the work on the stories was stopped, and in
+// which stage, with how the last collection ended, so after a restart
+// Collect still says Continue and reads no source again, issue #44. Only
+// the collection's own end was kept before, by collect.Collector.
+func (c *collecting) keepStop(end *CollectionEnd) {
+	if c.collector == nil || c.collector.Store == nil {
+		return
+	}
+	err := c.collector.Store.Update(func(d *istore.Data) error {
+		if d.Collected != nil {
+			d.Collected.Stopped, d.Collected.StoppedIn = end.Stopped, end.StoppedIn
+		}
+		return nil
+	})
+	if err != nil {
+		theLog.line(zerolog.ErrorLevel, "collect").Err(err).Msg("how the work on the stories ended could not be kept")
+	}
+}
+
 // age moves the sources on by their yield, see discover.Finder.Age, and
 // says each move in the app's log.
 func (c *collecting) age() {
@@ -326,6 +345,7 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 			end.StoppedIn = stories.StageGroup
 		}
 	}
+	c.keepStop(end)
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "stories").Err(err).Msg("the stories could not be judged")
 		end.Error = "The stories could not be judged. " + err.Error()
@@ -411,7 +431,7 @@ func (c *collecting) atStart(st *istore.Store) {
 		return
 	}
 	c.mu.Lock()
-	c.state.Last = &CollectionEnd{At: last.At, Sources: last.Sources, Found: last.Found, Failed: last.Failed, Stopped: last.Stopped, Took: last.Took}
+	c.state.Last = &CollectionEnd{At: last.At, Sources: last.Sources, Found: last.Found, Failed: last.Failed, Stopped: last.Stopped, StoppedIn: last.StoppedIn, Took: last.Took}
 	c.mu.Unlock()
 }
 
