@@ -69,7 +69,10 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 	// is pressed, see review.DraftTakesIn. It used to wait for its
 	// drafts, a minute in Rejected. The window is told at once, without
 	// afterAct, and the drafting after an act leaves the story to this
-	// Draft while it runs, see redrafts.
+	// Draft while it runs, see redrafts, from before the move, so a
+	// drafting that starts as the story comes in leaves it too.
+	done := s.redrafts.begin(brief, id)
+	defer done()
 	moved, err := s.review.DraftTakesIn(brief, id)
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "today").Err(err).Msg("an act on a story could not be kept")
@@ -78,8 +81,6 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 	if moved {
 		s.storiesChanged()
 	}
-	done := s.redrafts.begin(brief, id)
-	defer done()
 	theLog.line(zerolog.InfoLevel, "today").Msg("a redraft starts")
 	round, unread, took, err := s.editor().Redraft(context.Background(), brief, id, asked)
 	theLog.line(zerolog.InfoLevel, "today").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("fact_checks", took.FactChecks).Int("fact_check_fails", took.FactCheckFails).Int("unbacked", took.Unbacked).Msg("the redraft's asks ended")
@@ -147,11 +148,13 @@ func (s *EtherTimes) Retitle(title string) error {
 // gets them, by the rule of stories.ToDraft. Only a brief with a story still to draft does, read from
 // Today as the act left it, so an act that drafts nothing reads nothing
 // more and does not show the work running on Collect, and each story is
-// asked for once, see collecting.draftsFor.
+// asked for once, see collecting.draftsFor. A story Draft writes now is
+// left to it, so if that Draft fails, the next act still asks for its
+// drafts.
 func (s *EtherTimes) afterAct(t review.Today) {
 	var todo []string
 	for _, row := range t.InBrief {
-		if row.ToDraft {
+		if row.ToDraft && !s.redrafts.has(t.Brief, row.ID) {
 			todo = append(todo, row.ID)
 		}
 	}
