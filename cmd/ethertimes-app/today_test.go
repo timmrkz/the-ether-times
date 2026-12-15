@@ -578,6 +578,7 @@ func TestAnEarlierBriefIsShownAndTakesNoAct(t *testing.T) {
 		"UndoAct":   func() error { _, err := s.UndoAct(); return err },
 		"RedoAct":   func() error { _, err := s.RedoAct(); return err },
 		"Redraft":   func() error { _, err := s.Redraft(story, ""); return err },
+		"Research":  func() error { _, err := s.Research(story); return err },
 		"Publish":   func() error { _, err := s.Publish("", "v"); return err },
 	} {
 		if err := act(); !errors.Is(err, istore.ErrEarlier) {

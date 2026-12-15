@@ -463,19 +463,19 @@ try {
   await countIs("left out", 3);
   await countIs("brief", 3);
 
-  say("The pane's head reads Queue, Reject, Draft, Done from its left edge, where the text under it starts, with no line of what the model made of the story, and Reject and Done stay pressed and are pressed again to take them back");
+  say("The pane's head reads Queue, Reject, Research, Draft, Done from its left edge, where the text under it starts, with no line of what the model made of the story, and Reject and Done stay pressed and are pressed again to take them back");
   await tab("brief");
   await page.locator(".today .row", { hasText: first[2] }).click();
   await openIs(first[2]);
   const named = await page.evaluate(() => [...document.querySelectorAll(".pane .head button:not(.close)")].map((b) => b.textContent.trim()));
-  expect(named.join() === "Queue,Reject,Draft,Done", `the pane's head reads ${named}`);
+  expect(named.join() === "Queue,Reject,Research,Draft,Done", `the pane's head reads ${named}`);
   const paneHead = await page.evaluate(() => {
     const words = document.querySelector(".pane .head").textContent.replace(/\s+/g, " ").trim();
     const first = document.querySelector(".pane .head button").getBoundingClientRect().left;
     const text = document.querySelector(".pane .body").getBoundingClientRect().left + parseFloat(getComputedStyle(document.querySelector(".pane .body")).paddingLeft);
     return { words, first: Math.round(first), text: Math.round(text) };
   });
-  expect(paneHead.words === "Queue Reject Draft Done", `the pane's head says ${paneHead.words}`);
+  expect(paneHead.words === "Queue Reject Research Draft Done", `the pane's head says ${paneHead.words}`);
   expect(paneHead.first === paneHead.text, `the pane's first button starts at ${paneHead.first}, the text under it at ${paneHead.text}`);
   await page.locator(".pane .head button", { hasText: "Done" }).click();
   await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "true");
@@ -998,6 +998,15 @@ try {
   await until(() => !document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Shorter: "));
   await briefIs(first);
 
+  say("S researches the story open, its button says Researching meanwhile, it drafts the story from what research found, and Z takes those drafts back");
+  await press("s");
+  await until(() => document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Other words: "));
+  expect(await page.evaluate(() => window.__calls.some((c) => c.name === "Research")), "Research was not asked");
+  await until(() => [...document.querySelectorAll(".pane .head button")].some((b) => b.textContent.trim() === "Research" && !b.disabled));
+  await press("z");
+  await until(() => !document.querySelector(".pane .card.on .headline")?.textContent.startsWith("Other words: "));
+  await briefIs(first);
+
   say("R reads the pages the note links to, and a link it could not read is said under the note until Z takes the redraft back");
   const gone = " https://example.org/gone";
   await press("n");
@@ -1132,8 +1141,8 @@ try {
   // A story of your own is removed, not rejected: its pane says Remove,
   // X takes it away to no list, and Z brings it back.
   expect(
-    await page.evaluate(() => [...document.querySelectorAll(".pane .head button")].map((b) => b.textContent.trim()).join() === "Queue,Remove,Draft,Done,"),
-    "the pane of a story of your own does not read Queue, Remove, Draft, Done",
+    await page.evaluate(() => [...document.querySelectorAll(".pane .head button")].map((b) => b.textContent.trim()).join() === "Queue,Remove,Research,Draft,Done,"),
+    "the pane of a story of your own does not read Queue, Remove, Research, Draft, Done",
   );
   const rejected = await page.evaluate(() => document.querySelector('.today .tabs [data-tab="left out"] .count')?.textContent);
   // The pane keeps its head as it gives way to the next story, every
@@ -1144,11 +1153,11 @@ try {
   // Today told of the act comes as an event, not as the answer of a
   // call, so the calls can be settled before the pane has heard it:
   // the walk waits for the next story in the pane, then reads the frames.
-  await until(() => window.__frames.at(-1)?.buttons === "Queue,Reject,Draft,Done");
+  await until(() => window.__frames.at(-1)?.buttons === "Queue,Reject,Research,Draft,Done");
   const xs = await watched();
   const headless = xs.filter((f) => f.buttons === "");
   expect(headless.length === 0, `as X removed the story of your own the pane drew ${JSON.stringify(headless[0])} in ${headless.length} frames`);
-  expect(xs.at(-1).buttons === "Queue,Reject,Draft,Done", `after X the pane shows ${JSON.stringify(xs.at(-1))}, not the story that took its place`);
+  expect(xs.at(-1).buttons === "Queue,Reject,Research,Draft,Done", `after X the pane shows ${JSON.stringify(xs.at(-1))}, not the story that took its place`);
   expect(
     (await page.evaluate(() => document.querySelector('.today .tabs [data-tab="left out"] .count')?.textContent)) === rejected,
     "the story of your own went to Rejected",

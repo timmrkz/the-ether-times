@@ -41,6 +41,11 @@ var recorded = map[string]string{
 	"https://api.ethbeat.org/v1/activity?range=max": "ethbeat-activity.json",
 	ethbeatProjects: "ethbeat-projects.json",
 	ethbeatAPI:      "ethbeat-openapi.json",
+	// Recorded on 15 December 2026, at 21:37 UTC.
+	ethproofsWeek:      "ethproofs-week.json",
+	ethproofsFortnight: "ethproofs-fortnight.json",
+	// Recorded on 15 December 2026, at 21:40 UTC.
+	validatorqueueData: "validatorqueue.html",
 }
 
 // answer is the file the recorded APIs answer address with: its recorded
@@ -144,8 +149,13 @@ func (a *apis) reader(seed uint64) Reader {
 	return Reader{Client: c, Now: func() time.Time { return recordedAt }, Rand: rand.New(rand.NewPCG(seed, seed))}
 }
 
-// recordedAt is when the answers in testdata were recorded.
-var recordedAt = time.Date(2026, 12, 12, 21, 0, 0, 0, time.UTC)
+// recordedAt is when the answers in testdata were recorded, and
+// lastRecorded when the newest of them was, validatorqueue.com's page,
+// which holds values up to the day before.
+var (
+	recordedAt   = time.Date(2026, 12, 12, 21, 0, 0, 0, time.UTC)
+	lastRecorded = time.Date(2026, 12, 15, 21, 40, 0, 0, time.UTC)
+)
 
 // The brief the recorded answers are read for: its window began at noon on
 // 8 December 2026, so a finding about a day from 5 December on is its own.
@@ -544,10 +554,14 @@ func parsers() map[string]struct {
 				}{address, func(doc []byte) (int, error) { p, err := k.parse(doc); return len(p), err }}
 				continue
 			}
+			boards := k.boards
+			if k.pair != nil {
+				boards = func(doc []byte) ([]board, error) { return k.pair(doc, doc) }
+			}
 			out[s.Name+" "+name] = struct {
 				address string
 				parse   func([]byte) (int, error)
-			}{address, func(doc []byte) (int, error) { b, err := k.boards(doc); return len(b), err }}
+			}{address, func(doc []byte) (int, error) { b, err := boards(doc); return len(b), err }}
 		}
 		for i, ix := range s.index {
 			out[s.Name+" index "+string(rune('0'+i))] = struct {
@@ -577,12 +591,13 @@ func TestEveryParserReadsItsAnswerAndRefusesOthers(t *testing.T) {
 	}
 }
 
-// BenchmarkWalkASite times what a collection adds for the three sites,
+// BenchmarkWalkASite times what a collection adds for every site,
 // each walked once from its map, from the recorded answers through a
 // local server: the parsing and the rules, not the network.
 func BenchmarkWalkASite(b *testing.B) {
 	a := serve(b)
 	r := a.reader(1)
+	r.Now = func() time.Time { return lastRecorded }
 	maps := map[string]*store.Map{}
 	for _, st := range sites {
 		res, err := read(b, r, st.Address, nil, 0)

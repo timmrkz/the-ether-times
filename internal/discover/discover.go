@@ -152,6 +152,9 @@ const (
 	ByExa = "Exa"
 	// ByNote is a link in the user's note on a story they kept.
 	ByNote = "Note"
+	// ByResearch is a page research on a kept story found a fact on,
+	// close to where news starts, see researched.
+	ByResearch = "Research"
 	// ByModel is the local language model, named when asking it failed.
 	ByModel = "the language model"
 )
@@ -422,7 +425,7 @@ func (f *Finder) read(sent []time.Time) held {
 // which is free, then by Exa for those whose links do not tell it, and
 // the room left of the run's MaxOrigins to the wider search for sites
 // like those read. A search paused on Searches is left out. It gives the
-// trace with the searches. A run with the model, judged, asks the makers' homes too, one before the
+// trace with the searches. It asks the makers' homes too, one before the
 // stories, so a month of many stories still asks one, and the rest
 // after them, see homeAsk.
 func (f *Finder) plan(briefs []store.Brief, in held, now time.Time) (Traced, []asking) {
@@ -436,7 +439,7 @@ func (f *Finder) plan(briefs []store.Brief, in held, now time.Time) (Traced, []a
 	traced := kinds{f.Kinds}.trace(stories, in.have, in.leave)
 	ask := yoursAsk(in.searches, in.looked, in.sent, now, MaxOrigins)
 	ask = append(ask, builtAsk(f.BuiltIn, in.searches, in.looked, in.sent, now, MaxOrigins-len(ask))...)
-	homes := homeAsk(in.searches, in.have, in.looked, in.sent, paused, MaxOrigins-len(ask))
+	homes := homeAsk(append(slices.Clone(in.searches), researchedMakers(stories, in.searches)...), in.have, in.looked, in.sent, paused, MaxOrigins-len(ask))
 	if len(homes) > 0 && len(ask) < MaxOrigins {
 		ask, homes = append(ask, homes[0]), homes[1:]
 	}

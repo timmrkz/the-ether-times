@@ -418,6 +418,9 @@ export const api = {
   // once the field is left.
   editDone: (id: string) => call<void>("EditDone", id),
   redraft: (id: string, asked: string) => call<Today>("Redraft", id, asked),
+  // research reads further than a story's items, then drafts it from
+  // what it found, minutes on the Mac, see EtherTimes.Research.
+  research: (id: string) => call<Today>("Research", id),
   retitle: (title: string) => call<void>("Retitle", title),
   // The email as it goes out, and its checks, which then run again on
   // what changed and tell the window with onPreview.
@@ -1107,4 +1110,17 @@ export interface StoryItem {
 
 export function onToday(fn: (t: Today) => void): () => void {
   return Events.On("today", (ev) => fn(ev.data as Today));
+}
+
+// Researching is how far the research of a story has come, from 0 to 1.
+// Research runs one at a time, so a story waiting its turn hears nothing
+// until its turn comes.
+export interface Researching {
+  brief: string;
+  story: string;
+  fraction: number;
+}
+
+export function onResearch(fn: (r: Researching) => void): () => void {
+  return Events.On("research", (ev) => fn(ev.data as Researching));
 }

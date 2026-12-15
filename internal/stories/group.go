@@ -151,7 +151,7 @@ func init() {
 // three letters or more.
 func wordsOf(text string) map[string]bool {
 	out := map[string]bool{}
-	for _, w := range words(text) {
+	for _, w := range Words(text) {
 		if len(w) >= 3 && !stopWords[w] {
 			out[w] = true
 		}

@@ -1,0 +1,135 @@
+package store
+
+import "time"
+
+// Research is what research found on a story and where it stands, kept
+// on the story so Research again starts where the last run stopped,
+// see internal/research. Everything in it came from a page read, the
+// file's facts each name theirs.
+type Research struct {
+	// Maker is the team, company or project whose own work the news is,
+	// as research named it, which Find sources looks for the home of once
+	// two kept stories name it, see discover's homes.
+	Maker string `json:"maker,omitempty"`
+	// Core is the story in one sentence, Background what a newcomer
+	// needs to follow it, both the model's words over the facts.
+	Core       string `json:"core,omitempty"`
+	Background string `json:"background,omitempty"`
+	// Facts are the facts of the file, each with the page behind it.
+	Facts []Fact `json:"facts,omitempty"`
+	// Sides is who sees the story how, each naming the facts it rests on.
+	Sides []Side `json:"sides,omitempty"`
+	// Questions is every question research asked, open, answered or
+	// dead, so none is asked twice.
+	Questions []Question `json:"questions,omitempty"`
+	// Trail is every page read, Frontier every link seen but not read.
+	Trail    []Read `json:"trail,omitempty"`
+	Frontier []Lead `json:"frontier,omitempty"`
+	// Runs is how many runs researched the story, Turns their turns.
+	Runs  int `json:"runs,omitempty"`
+	Turns int `json:"turns,omitempty"`
+	// At is when the last run ended.
+	At time.Time `json:"at"`
+	// Aside says Undo set it aside, as Tim asked on 15 December 2026:
+	// Draft writes from the items again, Find sources learns nothing from
+	// it, Research again starts afresh, and Redo brings it back.
+	Aside bool `json:"aside,omitempty"`
+}
+
+// Found is what research found on s, nil when it found nothing yet or
+// was set aside, see Research.Aside. Everything that reads research
+// reads it through Found.
+func (s *Story) Found() *Research {
+	if s.Research == nil || s.Research.Aside {
+		return nil
+	}
+	return s.Research
+}
+
+// Fact is one thing a page states, in the model's words and in the
+// page's own, Quote, which the page holds, so no fact is made up.
+type Fact struct {
+	// ID is the fact's number in the story's research, never given
+	// twice, so a turn's new facts can be counted.
+	ID    int    `json:"id"`
+	Says  string `json:"says"`
+	Quote string `json:"quote"`
+	// Page is the link of the page it came from, Kind what kind of page
+	// that is, see research.KindOf: the closer to the source, the surer.
+	Page string `json:"page"`
+	Kind string `json:"kind"`
+	// Also is every other page that states it, a second source that
+	// makes it surer but is no new fact.
+	Also []string `json:"also,omitempty"`
+}
+
+// Side is how someone sees the story, by the facts behind it.
+type Side struct {
+	Who   string `json:"who"`
+	Says  string `json:"says"`
+	Facts []int  `json:"facts,omitempty"`
+}
+
+// Question is one question research serves: one of the research
+// questions of Settings, Tim's note, or one the story raised.
+type Question struct {
+	ID   int    `json:"id"`
+	Text string `json:"text"`
+	// Serves is the research question of Settings it hangs under,
+	// counted from 1, 0 for one of Settings itself or Tim's note.
+	Serves int `json:"serves,omitempty"`
+	// Own says the story raised it, Note that it is Tim's note.
+	Own  bool `json:"own,omitempty"`
+	Note bool `json:"note,omitempty"`
+	// From is the fact it grows from, Guess the model's guess at the
+	// answer, both for one the story raised.
+	From  int    `json:"from,omitempty"`
+	Guess string `json:"guess,omitempty"`
+	// State is open, answered, unfound when no page had a lead to it,
+	// or dead after DeadPages pages read for it gave nothing.
+	State string `json:"state"`
+	// Answer is the facts that answer it.
+	Answer []int `json:"answer,omitempty"`
+	// Pages is how many pages were read for it, Dead how many of them
+	// gave nothing.
+	Pages int `json:"pages,omitempty"`
+	Dead  int `json:"dead,omitempty"`
+}
+
+// The states of a question. A question set aside is no longer asked: a
+// note rewritten or cleared, or a question taken out of Settings. It is
+// not served and the file does not name it, and asking it again opens it.
+const (
+	QuestionOpen     = "open"
+	QuestionAnswered = "answered"
+	QuestionUnfound  = "unfound"
+	QuestionDead     = "dead"
+	QuestionAside    = "aside"
+)
+
+// Read is a page research read, by its cleaned link and a fingerprint of
+// its text, so the same page under two links, or copied onto another
+// site, is read once.
+type Read struct {
+	Link  string `json:"link"`
+	Print string `json:"print,omitempty"`
+	// Note is what the page gave, in one line, Facts how many facts.
+	Note  string `json:"note,omitempty"`
+	Facts int    `json:"facts,omitempty"`
+	// Dead says it gave no fact and answered no question, Failed why it
+	// could not be read.
+	Dead   bool   `json:"dead,omitempty"`
+	Failed string `json:"failed,omitempty"`
+	Turn   int    `json:"turn"`
+}
+
+// Lead is a link research saw and may read: why, from which page, and
+// how many links from the story's own items it lies.
+type Lead struct {
+	Link string `json:"link"`
+	Why  string `json:"why,omitempty"`
+	From string `json:"from,omitempty"`
+	Step int    `json:"step"`
+	// For is the questions it may answer, by ID.
+	For []int `json:"for,omitempty"`
+}

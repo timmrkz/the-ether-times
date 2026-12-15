@@ -83,3 +83,21 @@ func TestSearchesListsAMakersSearch(t *testing.T) {
 		t.Error("Gattaca's home is not listed as next")
 	}
 }
+
+// A maker research named for kept stories counts as the stories'
+// searches name one, and a story whose search named the same maker
+// counts once.
+func TestTheMakersResearchNamedCountForTheirHomes(t *testing.T) {
+	a, b := story("a"), story("b")
+	a.story.Research = &store.Research{Maker: "The Gattaca team"}
+	b.story.Research = &store.Research{Maker: "Gattaca"}
+	searches := []store.Search{{Key: "a", Way: store.SearchStory, Maker: "Gattaca"}}
+	got := researchedMakers([]keptStory{a, b}, searches)
+	if len(got) != 1 || got[0].Key != "b" || got[0].Maker != "Gattaca" {
+		t.Fatalf("researched makers %+v, want only b's, since a's search named it", got)
+	}
+	asks := homeAsk(append(searches, got...), nil, nil, nil, nil, MaxOrigins)
+	if len(asks) != 1 || asks[0].story != "home gattaca" {
+		t.Errorf("asked %+v, want Gattaca's home, made by two stories", asks)
+	}
+}

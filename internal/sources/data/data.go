@@ -1,6 +1,7 @@
 // Package data reads the dashboards that measure Ethereum, DefiLlama,
-// growthepie and ETHBEAT, each through its free public API, and gives
-// what stands out in them as items, findings. A site is a source of its
+// growthepie, ETHBEAT, Ethproofs and validatorqueue.com, each through
+// what it serves anyone with no key, and gives what stands out in them
+// as items, findings. A site is a source of its
 // own, store.KindData, and a forest of places: one chart or one list on
 // one of its pages. The reader keeps a map of a site's places, read from
 // the site's own index, and each collection walks into a few of them,
@@ -21,6 +22,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -63,8 +65,11 @@ type kind struct {
 	unit  string
 	flow  string
 	parse func(doc []byte) ([]point, error)
-	// A list.
+	// A list, read by boards from one answer, or by pair from two, the
+	// one at address and the one at with.
 	boards func(doc []byte) ([]board, error)
+	with   func(subject string) string
+	pair   func(doc, with []byte) ([]board, error)
 	board  func(subject string) string
 }
 
@@ -115,7 +120,7 @@ const (
 )
 
 // sites is every site the reader knows, by its address.
-var sites = []site{llama, growthepie, ethbeat}
+var sites = []site{llama, growthepie, ethbeat, ethproofs, validatorqueue}
 
 // Starting is every site the reader knows, as sources, which the app
 // adds once, see collect.AddStarting.
@@ -139,6 +144,23 @@ func find(address string) (site, bool) {
 		return site{}, false
 	}
 	return sites[i], true
+}
+
+// Recognise gives the site the reader knows whose front page link is,
+// so a site typed in Sources is the one the app reads already, "" for
+// any other link. Its other pages are no source of their own.
+func Recognise(link string) (string, error) {
+	u, err := url.Parse(link)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.Path != "" && u.Path != "/" {
+		return "", nil
+	}
+	host := strings.TrimPrefix(strings.ToLower(u.Host), "www.")
+	for _, s := range sites {
+		if a, err := url.Parse(s.Address); err == nil && strings.TrimPrefix(a.Host, "www.") == host {
+			return s.Address, nil
+		}
+	}
+	return "", nil
 }
 
 // Title is how Sources names a site, its address for one it does not
@@ -436,7 +458,16 @@ func (st site) visit(fetch func(address string) ([]byte, error), p store.Place, 
 		return nil, nil, err
 	}
 	if !k.chart() {
-		boards, err := k.boards(body)
+		var boards []board
+		if k.pair != nil {
+			var with []byte
+			if with, err = fetch(k.with(p.Subject)); err != nil {
+				return nil, nil, err
+			}
+			boards, err = k.pair(body, with)
+		} else {
+			boards, err = k.boards(body)
+		}
 		if err != nil {
 			return nil, nil, fmt.Errorf("%s answered with no list the app can read: %w", p.Name, err)
 		}

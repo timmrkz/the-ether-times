@@ -5,6 +5,7 @@ import (
 	"embed"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -81,7 +82,7 @@ func TestAChannelsCastsOfTheWindow(t *testing.T) {
 	if link.Text != "" || len(link.Links) != 1 || link.URL != "https://farcaster.xyz/jessepollak/0x1a2b3c4d" {
 		t.Errorf("a cast of only a link %+v", link)
 	}
-	if len(link.Linked) != 1 || link.Linked[0] != (store.Linked{URL: link.Links[0], Title: "Fault proofs are live on Base", Text: "Withdrawals no longer wait on a single proposer."}) {
+	if len(link.Linked) != 1 || !reflect.DeepEqual(link.Linked[0], store.Linked{URL: link.Links[0], Title: "Fault proofs are live on Base", Text: "Withdrawals no longer wait on a single proposer."}) {
 		t.Errorf("linked %+v: want the card Neynar read from the page", link.Linked)
 	}
 	if len(post.Linked) != 0 {

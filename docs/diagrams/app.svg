@@ -60,15 +60,15 @@
 <text class="c" x="314" y="333">the test email</text>
 <rect class="box" x="64" y="374" width="672" height="90" rx="8"/>
 <text class="n" x="76" y="396">the stories, the brief and the review</text>
-<text class="p" x="76" y="414">internal/stories/, internal/brief/, internal/review/</text>
+<text class="p" x="76" y="414">internal/stories/, internal/research/, internal/brief/, internal/review/</text>
 <rect class="chip" x="76" y="424" width="200" height="22" rx="6"/>
 <text class="c" x="84" y="439">stories, the ties, the judge</text>
-<rect class="chip" x="282" y="424" width="54" height="22" rx="6"/>
-<text class="c" x="290" y="439">drafts</text>
-<rect class="chip" x="342" y="424" width="170" height="22" rx="6"/>
-<text class="c" x="350" y="439">the email and its checks</text>
-<rect class="chip" x="518" y="424" width="134" height="22" rx="6"/>
-<text class="c" x="526" y="439">acts and their undo</text>
+<rect class="chip" x="282" y="424" width="116" height="22" rx="6"/>
+<text class="c" x="290" y="439">research, drafts</text>
+<rect class="chip" x="404" y="424" width="170" height="22" rx="6"/>
+<text class="c" x="412" y="439">the email and its checks</text>
+<rect class="chip" x="580" y="424" width="134" height="22" rx="6"/>
+<text class="c" x="588" y="439">acts and their undo</text>
 <rect class="box" x="64" y="480" width="672" height="90" rx="8"/>
 <text class="n" x="76" y="502">the collection and the sources</text>
 <text class="p" x="76" y="520">internal/collect/, internal/discover/, internal/sources/</text>

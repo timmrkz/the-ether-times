@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -116,7 +117,7 @@ func TestANewItemsLinkIsReadInPlaceOfWhatItsSourceSaid(t *testing.T) {
 	}
 	repo := byID["https://x.com/a/status/https://github.com/a/b,https://example.org/post-0"]
 	want := store.Linked{URL: "https://github.com/a/b", Title: "title of https://github.com/a/b", Text: "README of https://github.com/a/b", Followed: true}
-	if len(repo.Linked) != 1 || repo.Linked[0] != want {
+	if len(repo.Linked) != 1 || !reflect.DeepEqual(repo.Linked[0], want) {
 		t.Errorf("linked %+v: want what the follower read, in place of the card", repo.Linked)
 	}
 	other := byID["https://x.com/a/status/https://github.com/a/b,https://example.org/post-1"]
