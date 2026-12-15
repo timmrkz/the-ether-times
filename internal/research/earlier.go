@@ -109,7 +109,7 @@ func Related(ctx context.Context, embed stories.Embed, s store.Story, items []st
 		if points, err := embed(ctx, texts); err == nil && len(points) == len(texts) {
 			near = true
 			for i := range earlier {
-				scores[i] = float64(cosine(points[0], points[i+1]))
+				scores[i] = float64(stories.Dot(points[0], points[i+1]))
 			}
 		}
 	}
@@ -143,7 +143,7 @@ const sharedNear = 0.4
 func shared(a, b string) float64 {
 	set := func(s string) map[string]bool {
 		m := map[string]bool{}
-		for _, w := range words(s) {
+		for _, w := range stories.Words(s) {
 			if len([]rune(w)) >= 4 {
 				m[w] = true
 			}
@@ -161,13 +161,4 @@ func shared(a, b string) float64 {
 		return 0
 	}
 	return float64(both) / float64(min(len(x), len(y)))
-}
-
-// cosine of two points of unit length.
-func cosine(a, b []float32) float32 {
-	var s float32
-	for i := range min(len(a), len(b)) {
-		s += a[i] * b[i]
-	}
-	return s
 }

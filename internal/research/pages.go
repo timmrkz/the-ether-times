@@ -5,7 +5,8 @@ import (
 	"encoding/hex"
 	"net/url"
 	"strings"
-	"unicode"
+
+	"ethertimes/internal/stories"
 )
 
 // clean is link as research keeps it, so one page under two links is
@@ -109,15 +110,10 @@ func closeness(kind string) int {
 	return 1
 }
 
-// words is the words of s in lower case, letters and digits only.
-func words(s string) []string {
-	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
-}
-
 // fingerprint is a hash of a page's words, the same for the same text
 // copied onto another site, empty for a page with too few words to tell.
 func fingerprint(text string) string {
-	w := words(text)
+	w := stories.Words(text)
 	if len(w) < 30 {
 		return ""
 	}
@@ -129,11 +125,11 @@ func fingerprint(text string) string {
 // and punctuation, and that it is at least 3 words: a fact whose quote
 // the page lacks was made up.
 func quoted(text, quote string) bool {
-	q := words(quote)
+	q := stories.Words(quote)
 	if len(q) < 3 {
 		return false
 	}
-	return strings.Contains(" "+strings.Join(words(text), " ")+" ", " "+strings.Join(q, " ")+" ")
+	return strings.Contains(" "+strings.Join(stories.Words(text), " ")+" ", " "+strings.Join(q, " ")+" ")
 }
 
 // alike says two questions share most of their words: their words in
@@ -141,7 +137,7 @@ func quoted(text, quote string) bool {
 func alike(a, b string) bool {
 	set := func(s string) map[string]bool {
 		m := map[string]bool{}
-		for _, w := range words(s) {
+		for _, w := range stories.Words(s) {
 			if len(w) > 2 {
 				m[w] = true
 			}
