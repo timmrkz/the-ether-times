@@ -16,7 +16,7 @@ import (
 // be let go of, and a keep gives way to it. Loading it took about 5 s on
 // an M2 Max, and a part of a clip heard in well under a second waited
 // that long first, every time, Tim's report of 9 November. It is one
-// copy of the model, about 0.9 GB, see asr.Open.
+// copy of the model, see asr.Open.
 type speechHost struct {
 	mu sync.Mutex
 	// dir is the folder of the model loaded or loading, rec the model,

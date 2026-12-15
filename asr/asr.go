@@ -52,9 +52,9 @@ type Options struct {
 // Open loads the model in dir the way the app runs it on this machine:
 // one copy, with as many threads as Threads says for its cores.
 // Dictation hears one pass at a time, so a second copy would only hold
-// the model in memory once more, about 0.9 GB each. Four were kept on
-// Tim's M2 Max, about 3.6 GB while the app was open, his report of 15
-// December 2026.
+// the model in memory once more, about 0.75 GB each, measured on Linux.
+// Four were kept on Tim's M2 Max, and the app held 4.12 GB, his report of
+// 15 December 2026.
 func Open(dir string) (engine.Recognizer, error) {
 	r, err := OpenWith(dir, Options{Threads: Threads(ThisMachine())})
 	if err != nil {
@@ -81,9 +81,9 @@ const maxThreads = 8
 
 // Threads is how many threads the one copy of the model hears with on a
 // machine: the performance cores, or every core where the system does
-// not tell them apart, and at most 8. Measured with make speechbench: on
-// an M2 Max one copy of 8 threads heard 47 times real time, and more
-// threads than its 8 performance cores were slower.
+// not tell them apart, and at most 8. Measured in Frame Fairy, the app
+// this one began as: on an M2 Max one copy of 8 threads heard 47 times
+// real time, and more threads than its 8 performance cores were slower.
 func Threads(m Machine) int {
 	total := m.Fast
 	if total <= 0 {
