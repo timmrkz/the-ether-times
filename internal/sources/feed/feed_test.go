@@ -219,6 +219,7 @@ func FuzzParse(f *testing.F) {
 		}
 		f.Add(b)
 	}
+	f.Add(rssOf(`<title>a</title><link>https://wire.example/a</link><pubDate>Mon, 14 Dec 2026 10:00:00 GMT</pubDate><description><![CDATA[<a href="https://client.example/v2">out</a> <a href="/tag/eth">own</a> <a href="https://client.example/v2">again</a>]]></description>`))
 	base, _ := url.Parse("https://example.org/feed.xml")
 	f.Fuzz(func(t *testing.T, doc []byte) {
 		items, err := Parse(doc, base, since, since)
@@ -246,6 +247,24 @@ func FuzzParse(f *testing.F) {
 			}
 			if it.Title == "" && it.Text == "" {
 				t.Fatal("an item with neither a title nor a text")
+			}
+			// The links kept lead off the item's own site, each a page on
+			// the web, once, and no more than MaxLinks of them.
+			if len(it.Links) > MaxLinks {
+				t.Fatalf("%d links, more than %d", len(it.Links), MaxLinks)
+			}
+			own, _ := url.Parse(it.URL)
+			for i, link := range it.Links {
+				u, err := url.Parse(link)
+				if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || len(link) > sources.MaxLink {
+					t.Fatalf("link %q is no page on the web", link)
+				}
+				if sources.Site(u.Hostname()) == sources.Site(own.Hostname()) {
+					t.Fatalf("link %q is on the item's own site, %s", link, it.URL)
+				}
+				if slices.Contains(it.Links[:i], link) {
+					t.Fatalf("link %q kept twice", link)
+				}
 			}
 		}
 	})
