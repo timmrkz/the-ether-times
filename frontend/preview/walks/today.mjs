@@ -311,7 +311,7 @@ try {
   const hover = await look();
   expect(!(await last.evaluate((r) => r.classList.contains("open"))) && hover.line === rest.line && hover.fill !== rest.fill, `the row under the pointer went from ${JSON.stringify(rest)} to ${JSON.stringify(hover)}`);
 
-  say("While the list is scrolled under the tabs it fades out under them over a button's padding, with no line, and the fade goes once the list is back at its top");
+  say("While the list is scrolled under the tabs it fades out under them over as much room as stands over them, with no line, and the fade goes once the list is back at its top");
   await page.setViewportSize({ width: 1280, height: 320 });
   await page.evaluate(() => document.querySelector(".today .rows").scrollTo(0, 24));
   await until(() => document.querySelector(".today .tabs.under"));
@@ -321,7 +321,8 @@ try {
     return {
       line: getComputedStyle(tabs).boxShadow,
       high: after.height,
-      pad: getComputedStyle(document.documentElement).getPropertyValue("--control-pad").trim(),
+      // As tall as the room over the tabs, from the foot of the buttons.
+      pad: `${Math.round(document.querySelector(".today .tabs .lane").getBoundingClientRect().top - document.querySelector(".today .bar .acts button").getBoundingClientRect().bottom)}px`,
       fades: after.backgroundImage.includes("gradient"),
     };
   });

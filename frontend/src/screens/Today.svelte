@@ -665,10 +665,13 @@
   }
 
   /* No line under a head. While the list is scrolled under the tabs it
-     fades out as it goes under them, over as much room as a button keeps
-     round its words, --control-pad, as Tim asked on 14 December 2026: a
-     line there read as one more thing on screen. The fade comes and goes
-     eased, as the list leaves its top and comes back to it. */
+     fades out as it goes under them, as Tim asked on 14 December 2026: a
+     line there read as one more thing on screen. The fade is as tall as
+     the room over the tabs, --gap from the foot of the buttons, and the
+     bar's ground stays whole over its first part, so the tabs stand in
+     the middle of the two, as Tim asked on 15 December 2026: a fade of a
+     button's padding read as no room at all. It comes and goes eased, as
+     the list leaves its top and comes back to it. */
   .tabs {
     position: relative;
     z-index: 1;
@@ -680,8 +683,8 @@
     top: 100%;
     left: 0;
     right: 0;
-    height: var(--control-pad);
-    background: linear-gradient(var(--ink-0), transparent);
+    height: var(--gap);
+    background: linear-gradient(var(--ink-0) 50%, transparent);
     opacity: 0;
     pointer-events: none;
   }
