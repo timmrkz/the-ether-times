@@ -142,6 +142,8 @@ describe("Today", () => {
     // A story Tim marked done keeps its tick while it is only ranked.
     const done = { ...brief, accepted: true };
     expect(workOn(done, [], judgingBoth, busyIn(judgingBoth))).toBe("");
+    // A story Tim asked to research says so, over the run's judging.
+    expect(workOn(close, [], judging, busyIn(judging), ["c"])).toBe("Researching");
     // Reading the sources and grouping name no story, and Go may say so
     // with null. A run that ended names none, whatever it said last.
     expect(busyIn(run("", null)).size).toBe(0);
@@ -156,6 +158,7 @@ describe("Today", () => {
     expect(tabWork(t, ["q"], c, busyIn(c))).toEqual({ brief: false, queued: true, "left out": true });
     const ended = { ...c, running: false };
     expect(tabWork(t, [], ended, busyIn(ended))["left out"]).toBe(false);
+    expect(tabWork(t, [], ended, busyIn(ended), ["a"])).toEqual({ brief: true, queued: false, "left out": false });
   });
 
   // A story dropped on a tab goes to that list: Brief takes it in, not

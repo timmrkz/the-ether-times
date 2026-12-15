@@ -864,6 +864,18 @@ const Answers = {
             if (!stubOrder.includes(st.id)) stubOrder.push(st.id);
           }
         });
+      case "Research":
+        return stubAct(() => {
+          const st = stubById(String(args[0]));
+          (window as any).__researched = args[0];
+          st.drafts = stubDraftsOf(st.headline, "what research found");
+          if (!st.mine) st.picked = 0;
+          const group = stubGroup(st);
+          if (group === "queued" || group === "left out") {
+            st.state = "brief";
+            if (!stubOrder.includes(st.id)) stubOrder.push(st.id);
+          }
+        });
       case "Retitle":
         stubBrief.title = String(args[0]);
         return null;

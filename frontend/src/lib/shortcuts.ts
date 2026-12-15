@@ -22,6 +22,7 @@ export type Act =
   | "queue"
   | "reject"
   | "draft"
+  | "research"
   | "variant"
   | "edit"
   | "note"
@@ -58,6 +59,7 @@ export const SHORTCUTS: Shortcut[] = [
   { act: "queue", area: "Details page", name: "Queue", key: "q" },
   { act: "reject", area: "Details page", name: "Reject", key: "x" },
   { act: "draft", area: "Details page", name: "Draft", key: "r" },
+  { act: "research", area: "Details page", name: "Research", key: "s" },
   { act: "variant", area: "Details page", name: "Next draft", key: "v" },
   { act: "edit", area: "Details page", name: "Edit the draft", key: "e" },
   { act: "note", area: "Details page", name: "Note", key: "n" },

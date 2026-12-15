@@ -31,6 +31,8 @@ class TodayState {
   // The stories a Redraft runs for, which their Redraft says while the
   // model drafts, wherever the pane went meanwhile.
   redrafting = $state<string[]>([]);
+  // The stories Research runs for, the same way.
+  researching = $state<string[]>([]);
   // The story open that a Draft took into the brief from the list shown,
   // and that list as it stood, so J and K go on from its place, see
   // stepTo.
@@ -325,6 +327,26 @@ class TodayState {
       toasts.say("today", errorText(e), { report: true });
     } finally {
       this.redrafting = this.redrafting.filter((r) => r !== id);
+    }
+  }
+
+  // research reads pages beyond a story's items and drafts it from what
+  // it found, minutes of the model's time. Its Research says so
+  // meanwhile, and the story leaves Queued or Rejected at the press, as
+  // with redraft. The note is read while it runs, so it waits only for
+  // the note to be saved.
+  async research(id: string) {
+    if (this.researching.includes(id) || this.redrafting.includes(id) || this.readOnly) return;
+    this.researching = [...this.researching, id];
+    const rows = walked(this.now, this.tab, this.query).map((r) => r.id);
+    if (this.open === id && rows.includes(id)) this.stood = { id, rows };
+    try {
+      await this.notes;
+      this.take(await api.research(id));
+    } catch (e) {
+      toasts.say("today", errorText(e), { report: true });
+    } finally {
+      this.researching = this.researching.filter((r) => r !== id);
     }
   }
 }

@@ -660,7 +660,10 @@ messages, pull request text, code comments and chat replies.
   cards. The space bar marks the story open done, and pressed again
   leaves it in the brief, not done. A story dropped on Brief's tab, or
   taken in with A, is in the brief and not done, and so is one drafted
-  from Queued or Rejected, the moment Draft is pressed. Queue on the pane, or
+  from Queued or Rejected, the moment Draft is pressed. Research on the
+  pane, or S, reads further than the story's items, the note its first
+  question, keeps what it found on the story and drafts it from that,
+  taking it in the same way. Queue on the pane, or
   Q, keeps a story in Queued, where it stays as the brief goes out and
   the next brief starts with it, note and drafts and all, until the
   user acts on it. Rejected holds the rest in the order of the judge's

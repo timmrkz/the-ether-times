@@ -418,6 +418,9 @@ export const api = {
   // once the field is left.
   editDone: (id: string) => call<void>("EditDone", id),
   redraft: (id: string, asked: string) => call<Today>("Redraft", id, asked),
+  // research reads further than a story's items, then drafts it from
+  // what it found, minutes on the Mac, see EtherTimes.Research.
+  research: (id: string) => call<Today>("Research", id),
   retitle: (title: string) => call<void>("Retitle", title),
   // The email as it goes out, and its checks, which then run again on
   // what changed and tell the window with onPreview.
