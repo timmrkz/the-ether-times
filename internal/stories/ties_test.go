@@ -195,3 +195,26 @@ func TestAnItemTiedToAStorysLaterItemJoinsIt(t *testing.T) {
 		t.Errorf("stories %+v, want d in the story with c", br.Stories)
 	}
 }
+
+// A lead's item, a news wire's, makes no story and ties none: here it
+// links the page A links and names the EIP C names, and A and C still
+// make two stories, with the lead's item in neither. A brief with only
+// a lead's item left has nothing to group.
+func TestALeadsItemMakesNoStoryAndTiesNone(t *testing.T) {
+	t.Parallel()
+	a := item("a", "https://a.example/1", "", "One", "https://blog.example/fork")
+	w := item("w", "https://wire.example/2", "", "Retold on EIP-7928", "https://blog.example/fork")
+	w.Lead = true
+	c := item("c", "https://c.example/3", "", "Three on EIP-7928", "")
+	for i, it := range []*store.Item{&a, &w, &c} {
+		it.At = day.Add(time.Duration(i) * time.Minute)
+	}
+	br := &store.Brief{Items: []store.Item{a, w, c}}
+	planned(br, nil)
+	if len(br.Stories) != 2 || !slices.Equal(br.Stories[0].Items, []string{"a"}) || !slices.Equal(br.Stories[1].Items, []string{"c"}) {
+		t.Errorf("stories %+v, want a and c apart and w in none", br.Stories)
+	}
+	if hasLoose(br) {
+		t.Error("the lead's item counts as one to group")
+	}
+}

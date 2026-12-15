@@ -64,8 +64,9 @@ func (ps *Points) pointsOf(ctx context.Context, b *store.Brief, embed Embed) (ma
 	var texts []string
 	sums := map[string][32]byte{}
 	for _, it := range b.Items {
-		if it.Kind == "finding" {
-			// A finding is numbers of a dashboard, told by its place.
+		if it.Kind == "finding" || it.Lead {
+			// A finding is numbers of a dashboard, told by its place,
+			// and a lead's item makes no story, see store.Lead.
 			continue
 		}
 		text := meaningText(it)

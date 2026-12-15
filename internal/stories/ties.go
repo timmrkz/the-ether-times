@@ -62,7 +62,9 @@ func Plan(b *store.Brief, named map[string]bool, near func(i, j int) bool) Group
 	}
 	stories := len(units)
 	for i := range b.Items {
-		if unitOf[i] < 0 {
+		// A lead's item makes no story, see store.Lead, and ties
+		// leaves it untied.
+		if unitOf[i] < 0 && !b.Items[i].Lead {
 			unitOf[i] = len(units)
 			units = append(units, []int{i})
 		}
@@ -206,9 +208,16 @@ func freeID(taken map[string]bool, it store.Item) string {
 }
 
 // ties is, for each item, the items it is tied to: by a key both have,
-// by their words, or by their meaning when near says so.
+// by their words, or by their meaning when near says so. A lead's item
+// is tied to none and counts for nothing, see store.Lead.
 func ties(items []store.Item, near func(i, j int) bool) [][]int {
 	n := len(items)
+	told := 0
+	for _, it := range items {
+		if !it.Lead {
+			told++
+		}
+	}
 	pairs := make([]map[int]bool, n)
 	tie := func(i, j int) {
 		if i == j {
@@ -222,9 +231,12 @@ func ties(items []store.Item, near func(i, j int) bool) [][]int {
 		}
 		pairs[i][j], pairs[j][i] = true, true
 	}
-	hub := max(hubLeast, int(math.Ceil(hubShare*float64(n))))
+	hub := max(hubLeast, int(math.Ceil(hubShare*float64(told))))
 	byKey := map[string][]int{}
 	for i, it := range items {
+		if it.Lead {
+			continue
+		}
 		for _, k := range keys(it) {
 			byKey[k] = append(byKey[k], i)
 		}
@@ -240,8 +252,18 @@ func ties(items []store.Item, near func(i, j int) bool) [][]int {
 		}
 	}
 	vecs := weighed(items)
+	lead := make([]bool, n)
+	for i, it := range items {
+		lead[i] = it.Lead
+	}
 	for i := range n {
+		if lead[i] {
+			continue
+		}
 		for j := i + 1; j < n; j++ {
+			if lead[j] {
+				continue
+			}
 			if cosine(vecs[i], vecs[j]) >= wordTie || (near != nil && near(i, j)) {
 				tie(i, j)
 			}
@@ -259,11 +281,16 @@ func ties(items []store.Item, near func(i, j int) bool) [][]int {
 
 // weighed is each item's words, each weighed by how rare it is among the
 // items, and the whole of unit length, nil for an item too short to
-// tell or a finding, see itemWords.
+// tell, a finding, see itemWords, or a lead's item.
 func weighed(items []store.Item) []map[string]float64 {
 	words := make([]map[string]bool, len(items))
 	df := map[string]int{}
+	told := 0
 	for i, it := range items {
+		if it.Lead {
+			continue
+		}
+		told++
 		w := itemWords(it)
 		if len(w) < minWords {
 			continue
@@ -283,7 +310,7 @@ func weighed(items []store.Item) []map[string]float64 {
 		for k := range w {
 			// Smoothed, so a word every item has still counts a little,
 			// and two items alone can be compared.
-			idf := 1 + math.Log(float64(len(items)+1)/float64(df[k]+1))
+			idf := 1 + math.Log(float64(told+1)/float64(df[k]+1))
 			v[k] = idf
 			sum += idf * idf
 		}

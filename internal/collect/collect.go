@@ -490,6 +490,8 @@ func (w *writer) fresh(src store.Source, r read) []store.Item {
 		}
 		once[it.ID] = true
 		it.Source = src.ID
+		// A lead's items make no story, see store.Lead.
+		it.Lead = src.State == store.Lead
 		if it.At.After(r.at) {
 			it.At = r.at
 		}

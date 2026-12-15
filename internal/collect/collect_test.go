@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -237,6 +238,34 @@ func TestACollectionForgetsTheWordsOfOldItems(t *testing.T) {
 		if !it.Forgotten() || it.Title != "" || it.URL != "" {
 			t.Errorf("%s kept its words: %+v", it.ID, it)
 		}
+	}
+}
+
+// A lead, a news wire, is read like any source, and each item it gives
+// is marked as a lead's, so grouping leaves it in no story.
+func TestALeadsItemsAreMarked(t *testing.T) {
+	st, _ := open(t)
+	ids := add(t, st, store.KindFeed, "wire", "blog")
+	if err := st.Update(func(d *store.Data) error {
+		d.Source(ids[0]).State = store.Lead
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	one := reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
+		return sources.Result{Items: []store.Item{item(req.Source.Address, start)}}, nil
+	})
+	col := &Collector{Store: st, Parallel: 1, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: one}}}
+	res, err := col.Collect(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lead := map[string]bool{}
+	for _, it := range items(t, st, res.Brief) {
+		lead[it.ID] = it.Lead
+	}
+	if !maps.Equal(lead, map[string]bool{"wire": true, "blog": false}) {
+		t.Errorf("marked %v, want only the wire's item", lead)
 	}
 }
 
