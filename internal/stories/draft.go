@@ -26,9 +26,9 @@ const VariantsSetting = "draft_variants"
 // What a draft may be, as Tim set the rules on 10 December 2026: a
 // headline of a couple of words a reader understands, and a blurb that
 // says what the thing is or how it works, with no fluff, see hype. Its
-// length is BlurbWordsSetting, a target the blurb lands within a tenth
-// of, as Tim chose on 11 December 2026, when blurbs asked for 50 words
-// at most came back with half of that.
+// length is BlurbWordsSetting, a target the blurb lands within
+// blurbBand of, as Tim chose on 11 December 2026, when blurbs asked for
+// 50 words at most came back with half of that.
 const (
 	draftHeadlineWords = 6
 	headlineMost       = 80
@@ -44,12 +44,14 @@ const BlurbWordsSetting = "blurb_words"
 // BlurbWords is how many words a blurb has, from Settings, from 10 to 80.
 func BlurbWords(n int) int { return min(max(n, 10), 80) }
 
-// blurbBand is how far a blurb may be from its words, in percent: 45 to
-// 55 words of 50. Tim chose it on 11 December 2026, over 5 and 15.
-const blurbBand = 10
+// blurbBand is how far a blurb may be from its words, in percent: 59 to
+// 81 words of 70. Tim chose 10 on 11 December 2026, over 5 and 15, and
+// 15 on 15 December 2026: at 10 most answers of the model missed, and
+// each miss asked it again for 7 to 10 s, up to 8 asks a story.
+const blurbBand = 15
 
 // Band is the fewest and the most words a blurb of words words has:
-// words and a tenth of it either side, rounded, at least one.
+// words and blurbBand percent of it either side, rounded, at least one.
 func Band(words int) (least, most int) {
 	off := max((words*blurbBand+50)/100, 1)
 	return words - off, words + off
@@ -588,9 +590,14 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 	note := asked
 	// Drafts again with nothing asked are other words for the drafts
 	// shown. A story with none yet, drafted after its research, gets its
-	// first drafts as a collection writes them.
-	if strings.TrimSpace(asked) == "" && len(s.Shown()) > 0 {
-		asked = "other words"
+	// first drafts as a collection writes them, steered by its note,
+	// whose pages only Tim's Draft reads.
+	if strings.TrimSpace(asked) == "" {
+		if len(s.Shown()) > 0 {
+			asked = "other words"
+		} else {
+			asked, note = s.Note, s.Note
+		}
 	}
 	want, at := set.variants, -1
 	var under store.Draft
@@ -660,9 +667,10 @@ func missed(off []int, words int) string {
 const draftAsks = 4
 
 // nearBand is how far a blurb that stands in for a missing draft may be
-// from its words, in percent: twice the band, 40 to 60 words of 50, so
-// a blurb of half the words never does.
-const nearBand = 2 * blurbBand
+// from its words, in percent: 56 to 84 words of 70, so a blurb of half
+// the words never does. It was twice the band of 10, and stayed when
+// the band grew.
+const nearBand = 20
 
 // closest is the drafts of near nearest words in length, the nearest
 // first, at most n, none more than nearBand off and none a repeat of
