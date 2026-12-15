@@ -8,7 +8,8 @@
   import Rule from "./Rule.svelte";
 
   // The drafts of a story as cards, two side by side, as the spec's Story
-  // and the mockup's story pane draw them: a click on a card puts it in
+  // and the mockup's story pane draw them, or one under the other in a
+  // pane too narrow for two: a click on a card puts it in
   // the brief, and the card picked is edited in place, its headline and
   // its blurb typed into where they stand. What is typed is Tim's own
   // wording, kept as typed and never overwritten by a redraft, see
@@ -203,11 +204,20 @@
 
 <style>
   /* Two cards side by side, so four fit at half the window without
-     scrolling, as the mockup draws them. */
+     scrolling, as the mockup draws them. In a pane too narrow for two
+     cards of a readable width, about 240 px of words each, they stand
+     one under the other, the whole width of the pane, as Tim asked on
+     15 December 2026. */
   .cards {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
+  }
+
+  @container pane (width < 600px) {
+    .cards {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 
   /* A card as the mockup draws it: its name and reading time on top, the

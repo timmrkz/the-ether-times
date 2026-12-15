@@ -605,6 +605,27 @@ try {
   expect((await email()) === shownEmail, "the preview of an earlier brief took the newest brief's email");
   await press("p");
 
+  say("A note written on the newest brief, with H pressed at once, is logged on that brief, and the pane going after H logs nothing on the brief before");
+  await press("t");
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, newestDate);
+  // The newest brief has no story of the collection's, so the note is
+  // on a story of Tim's own, which C adds with the keyboard in its note.
+  const notedFrom = await page.evaluate(() => window.__calls.length);
+  await press("c");
+  await until(() => document.activeElement?.matches(".pane textarea") && !document.activeElement.readOnly);
+  await page.keyboard.type("We reported on this yesterday already.");
+  await press("Escape");
+  await press("h");
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, unsentDate);
+  await settled();
+  const noted = await page.evaluate(
+    (n) => window.__calls.slice(n).filter((c) => ["Note", "NoteDone", "LeaveStory"].includes(c.name)).map((c) => ({ name: c.name, brief: c.args[0], failed: c.failed ?? "" })),
+    notedFrom,
+  );
+  expect(noted.some((c) => c.name === "NoteDone"), "the note was never logged");
+  expect(noted.every((c) => !c.failed), `a note's call failed after H: ${JSON.stringify(noted)}`);
+  expect(new Set(noted.map((c) => c.brief)).size === 1, `the note's calls named more than one brief: ${JSON.stringify(noted)}`);
+
   // The one Publish refused on purpose, for the brief that changed, is
   // the walk's own doing.
   const failed = await page.evaluate(() =>

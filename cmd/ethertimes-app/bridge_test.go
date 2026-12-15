@@ -263,8 +263,22 @@ func (walkItems) Read(_ context.Context, req sources.Request) (sources.Result, e
 	// walk can drag one to the front of its pills.
 	out = append(out, istore.Item{ID: "walk:again", Title: walkAgain, URL: "https://example.org/again", At: req.Since, Kind: "article",
 		Links: []string{"https://example.org/0"}})
+	// More reports of it, so the story has more sources than fit in one
+	// row of its pane, and the walk scrolls to the last of them. Each
+	// links to the report before it: a link that many items share ties
+	// nothing, see stories.hubLeast.
+	before := "https://example.org/again"
+	for i, team := range walkTeams {
+		url := fmt.Sprintf("https://example.org/team/%d", i)
+		out = append(out, istore.Item{ID: fmt.Sprintf("walk:team:%d", i), Title: "Devnet for the next fork live, as " + team + " tells it",
+			URL: url, At: req.Since, Kind: "article", Links: []string{before}})
+		before = url
+	}
 	return sources.Result{Items: out}, nil
 }
+
+// walkTeams tell of the devnet too, each in a report of its own.
+var walkTeams = []string{"Geth", "Nethermind", "Besu", "Erigon", "Reth", "Lighthouse"}
 
 // walkAgain is the title of the second report of the devnet.
 const walkAgain = "Devnet for the next fork live, as its client teams tell it"

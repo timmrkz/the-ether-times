@@ -390,6 +390,21 @@ func TestAStoryTheModelCannotDraftIsAskedOnce(t *testing.T) {
 	}
 }
 
+// restart forgets the collecting state, as the app does when it quits,
+// and reads it back from ethertimes.json opened again, as it does when
+// it starts.
+func restart(t *testing.T, s *EtherTimes) {
+	t.Helper()
+	again, err := istore.Open(s.store.files, s.store.dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.collecting.mu.Lock()
+	s.collecting.state = Collecting{}
+	s.collecting.mu.Unlock()
+	s.collecting.atStart(again)
+}
+
 // countedReads is the two posts, counting how often the source is read.
 type countedReads struct{ reads *int }
 
@@ -427,6 +442,11 @@ func TestContinueAfterAStopInTheStoriesReadsNoSource(t *testing.T) {
 	if end.Last == nil || !end.Last.Stopped || end.Last.StoppedIn != stories.StageJudge {
 		t.Fatalf("after Stop in the judging it says %+v", end.Last)
 	}
+	// The app starts again: Collect still says Continue, issue #44.
+	restart(t, s)
+	if got := s.Collection(); got.Last == nil || !got.Last.Stopped || got.Last.StoppedIn != stories.StageJudge {
+		t.Fatalf("after a restart it says %+v", got.Last)
+	}
 	if started := s.Collect(); started.Stage != stories.StageGroup {
 		t.Errorf("Continue started %+v, want the stories", started)
 	}
@@ -436,6 +456,12 @@ func TestContinueAfterAStopInTheStoriesReadsNoSource(t *testing.T) {
 	}
 	if end.Last == nil || end.Last.Stopped || end.Last.StoppedIn != "" || end.Last.Error != "" {
 		t.Errorf("after Continue it says %+v", end.Last)
+	}
+	// Carried on to its end, the run is no longer stopped after a
+	// restart either.
+	restart(t, s)
+	if got := s.Collection(); got.Last == nil || got.Last.Stopped || got.Last.StoppedIn != "" {
+		t.Errorf("after Continue and a restart it says %+v", got.Last)
 	}
 	if td, err := s.Today(); err != nil || len(td.LeftOut) != 2 || td.LeftOut[0].Headline != "Devnet goes live" {
 		t.Errorf("Today after Continue: %+v %v", td, err)
@@ -542,8 +568,8 @@ func TestAnEarlierBriefIsShownAndTakesNoAct(t *testing.T) {
 		"Split":     func() error { _, err := s.Split(story, "an item"); return err },
 		"Move":      func() error { _, err := s.Move(story, 1); return err },
 		"Place":     func() error { _, err := s.Place(story, ""); return err },
-		"Note":      func() error { return s.Note(story, "keep") },
-		"NoteDone":  func() error { return s.NoteDone(story) },
+		"Note":      func() error { return s.Note(first, story, "keep") },
+		"NoteDone":  func() error { return s.NoteDone(first, story) },
 		"PickDraft": func() error { _, err := s.PickDraft(story, 0); return err },
 		"NextDraft": func() error { _, err := s.NextDraft(story); return err },
 		"EditDraft": func() error { return s.EditDraft(story, "A headline", "A blurb") },
@@ -590,6 +616,47 @@ func TestAnEarlierBriefIsShownAndTakesNoAct(t *testing.T) {
 	}
 }
 
+// A note is kept and logged on the brief it was written on, though H
+// showed the brief before it first: the note's pane, going, logs it
+// after ShowBrief, as Tim's log of 14 December 2026 shows, issue #77.
+func TestANoteLandsOnItsBriefAfterH(t *testing.T) {
+	s, _ := publishingWith(t)
+	newest := s.newest()
+	b, err := s.store.data.Brief(newest)
+	if err != nil || len(b.Stories) == 0 {
+		t.Fatalf("the brief %+v, err %v", b, err)
+	}
+	story := b.Stories[0].ID
+	if _, err := s.store.data.NewBrief(b.Window.To.Add(-72*time.Hour), b.Window.From.Add(-72*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if s.newest() != newest {
+		t.Fatalf("the brief made before it became the newest, %q", s.newest())
+	}
+	if err := s.Note(newest, story, "We reported on this yesterday already."); err != nil {
+		t.Fatal(err)
+	}
+	shown, err := s.Today()
+	if err != nil || shown.Prev == "" {
+		t.Fatalf("Today has no brief before it: %+v, err %v", shown, err)
+	}
+	earlier, err := s.ShowBrief(shown.Prev)
+	if err != nil || !earlier.Earlier {
+		t.Fatalf("H showed %+v, err %v", earlier, err)
+	}
+	if err := s.NoteDone(newest, story); err != nil {
+		t.Fatalf("the note's pane, going after H, answered %v", err)
+	}
+	logged, _ := s.store.data.Decisions().All()
+	if len(logged) == 0 || logged[len(logged)-1].Note != "We reported on this yesterday already." || logged[len(logged)-1].Brief != newest {
+		t.Errorf("the log ends %+v, want the note on %s", logged[len(logged)-1:], newest)
+	}
+	// The brief shown, an earlier one, takes no note by its name.
+	if err := s.Note(earlier.Brief, story, "x"); !errors.Is(err, istore.ErrEarlier) {
+		t.Errorf("a note named on the earlier brief answered %v", err)
+	}
+}
+
 // wait returns once no checks run, the one asked for meanwhile too.
 func (c *checking) wait() { c.runs.Wait() }
 
@@ -626,8 +693,8 @@ func TestShowingABriefFromManyGoroutines(t *testing.T) {
 				case 5:
 					_, _ = s.UndoAct()
 				case 6:
-					_ = s.Note(story, "a note")
-					_ = s.NoteDone(story)
+					_ = s.Note(first, story, "a note")
+					_ = s.NoteDone(first, story)
 				default:
 					if n == 10 {
 						_, _ = s.store.data.NewBrief(time.Now().Add(96*time.Hour), time.Now())

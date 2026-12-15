@@ -32,6 +32,10 @@
   import CornerDownLeft from "@lucide/svelte/icons/corner-down-left";
   import Pause from "@lucide/svelte/icons/pause";
   import Play from "@lucide/svelte/icons/play";
+  import Clock from "@lucide/svelte/icons/clock";
+  import Eject from "@lucide/svelte/icons/eject";
+  import Pencil from "@lucide/svelte/icons/pencil";
+  import FlaskConical from "@lucide/svelte/icons/flask-conical";
   import type { Component } from "svelte";
 
   const glyphs: Record<string, Component<any>> = {
@@ -91,6 +95,14 @@
     // player, filled as Frame Fairy drew them.
     pause: Pause,
     play: Play,
+    // The acts on a story, alone in a pane too narrow for their words,
+    // as Tim asked on 15 December 2026: a clock for Queue, which keeps
+    // the story for later, as Mail's Remind Me draws it, eject for
+    // Reject, a pencil for Draft, and the flask of a lab for Research.
+    queue: Clock,
+    reject: Eject,
+    draft: Pencil,
+    research: FlaskConical,
   };
 
   // The marks drawn filled, as Frame Fairy drew play and pause.

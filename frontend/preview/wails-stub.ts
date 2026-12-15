@@ -984,7 +984,7 @@ const Answers = {
           stubOrder.splice(at < 0 ? stubOrder.length : at, 0, id);
         });
       case "Note":
-        stubById(String(args[0])).note = String(args[1]);
+        stubById(String(args[1])).note = String(args[2]);
         return null;
       case "AddStory": {
         const group = String(args[0]);
@@ -1001,7 +1001,7 @@ const Answers = {
         // Left as it came, it goes, as review.Leave takes back its add.
         // The stand-in keeps its steps as whole snapshots, so it takes
         // the story out of the lists and leaves the steps as they are.
-        const st = stubById(String(args[0]));
+        const st = stubById(String(args[1]));
         if (stubOwn(st) && st.state !== "removed" && !st.note.trim() && st.drafts.length === 0) {
           st.state = "removed";
           stubOrder = stubOrder.filter((o) => o !== st.id);

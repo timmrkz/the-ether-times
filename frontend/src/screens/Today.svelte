@@ -552,8 +552,10 @@
         <BriefPreview />
       {:else if today.shown}
         <!-- The story shown, which is the story open once what the pane
-             shows of it has come, see today.shown. -->
-        {#key today.shown}
+             shows of it has come, see today.shown. A pane is of one
+             story on one brief, which its note is kept on, so another
+             brief with the same story makes it again. -->
+        {#key `${today.now?.brief ?? ""}/${today.shown}`}
           <Story id={today.shown} bind:this={pane} />
         {/key}
       {/if}
@@ -930,8 +932,11 @@
   }
 
   /* The story beside the list takes its share of the room beside the
-     rail, rounded down to a whole pixel, see CLAUDE.md. */
+     rail, rounded down to a whole pixel, see CLAUDE.md. What is in it
+     reads the pane's width, not the window's, to lay itself out: its
+     acts and its drafts, see Story and Drafts. */
   .pane {
+    container: pane / inline-size;
     position: relative;
     flex: none;
     width: round(down, calc((100dvw - var(--rail)) * var(--share)), 1px);
