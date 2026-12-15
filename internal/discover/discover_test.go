@@ -4,6 +4,7 @@ import (
 	"context"
 	"embed"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -543,5 +544,44 @@ func TestTheFirstItemOfAStoryCountsDouble(t *testing.T) {
 	}
 	if weights["told.example"] != 2 || weights["retold.example"] != 1 {
 		t.Errorf("weights %v, want told.example 2 and retold.example 1", weights)
+	}
+}
+
+// The items of a lead, a news wire, point at what they link to in any
+// brief of the last month, sent or not, 1 for each item: a site two of
+// them link to is a trail, one that one links to is not, and a
+// repository needs the same two. Each says it was linked from leads.
+func TestALeadsItemsPointAtWhatTheyLinkTo(t *testing.T) {
+	t.Parallel()
+	day := now.Add(-24 * time.Hour)
+	wire := func(id, link string) store.Item {
+		return store.Item{ID: id, Source: 2, Lead: true, URL: "https://wire.example/" + id, At: day, Links: []string{link, "https://wire.example/more"}}
+	}
+	b := store.Brief{
+		ID: day.In(store.Berlin).Format("2006-01-02"), Window: store.Window{From: day.Add(-24 * time.Hour), To: day},
+		Items: []store.Item{
+			wire("1", "https://client.example/blog/v2"),
+			wire("2", "https://client.example/blog/v2-notes"),
+			wire("3", "https://aside.example/post"),
+			wire("4", "https://github.com/client/node"),
+			wire("5", "https://github.com/client/node/pull/12"),
+			wire("6", "https://github.com/lone/repo"),
+		},
+	}
+	have := []store.Source{{ID: 2, Kind: store.KindFeed, Address: "https://wire.example/feed", State: store.Lead}}
+	found := Candidates(collect.Readers(nil), have, []store.Brief{b}, now)
+	whys := map[string]string{}
+	for _, site := range found.Sites {
+		whys[site.Site] = site.why()
+	}
+	for _, c := range found.Sources {
+		whys[c.Source.Address] = c.Source.Why
+	}
+	want := map[string]string{
+		"client.example":                 "Linked from 2 items of leads",
+		"https://github.com/client/node": "Linked from 2 items of leads",
+	}
+	if !maps.Equal(whys, want) {
+		t.Errorf("found %v, want %v", whys, want)
 	}
 }
