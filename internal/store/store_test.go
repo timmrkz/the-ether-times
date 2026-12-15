@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -671,7 +672,7 @@ func TestSourceCounts(t *testing.T) {
 	at := c.now()
 	_ = s.UpdateBrief(b.ID, func(b *Brief) error {
 		b.Items = []Item{{ID: "a", Source: 1, At: at}, {ID: "b", Source: 1, At: at}, {ID: "c", Source: 2, At: at}, {ID: "d", Source: 3, At: at}}
-		b.Stories = []Story{{ID: "s1", Items: []string{"a", "b", "c"}}, {ID: "s2", Items: []string{"d"}}}
+		b.Stories = []Story{{ID: "s1", Items: []string{"a", "b", "c"}, Score: 3}, {ID: "s2", Items: []string{"d"}, Elsewhere: true}}
 		b.Order = []string{"s1"}
 		return nil
 	})
@@ -679,13 +680,17 @@ func TestSourceCounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if counts[1] != (SourceCount{Items: 2}) || counts[3] != (SourceCount{Items: 1}) {
-		t.Errorf("before it went out %+v: want items and no stories in briefs", counts)
+	// Every story the judge scored counts once for each source, by the
+	// end of its brief's window, before the brief goes out too.
+	to := b.Window.To
+	good, weak := []Judged{{At: to}}, []Judged{{At: to, Weak: true}}
+	if !reflect.DeepEqual(counts[1], SourceCount{Items: 2, Judged: good}) || !reflect.DeepEqual(counts[3], SourceCount{Items: 1, Judged: weak}) {
+		t.Errorf("before it went out %+v: want items, judged stories and no stories in briefs", counts)
 	}
 	_ = s.UpdateBrief(b.ID, func(b *Brief) error { b.Link = "https://paragraph.com/@x/1"; return nil })
 	counts, _ = s.SourceCounts(at.Add(-time.Hour))
-	if counts[1] != (SourceCount{Items: 2, InBriefs: 1, Last: at}) || counts[2] != (SourceCount{Items: 1, InBriefs: 1, Last: at}) ||
-		counts[3] != (SourceCount{Items: 1}) {
+	if !reflect.DeepEqual(counts[1], SourceCount{Items: 2, InBriefs: 1, Last: at, Judged: good}) || !reflect.DeepEqual(counts[2], SourceCount{Items: 1, InBriefs: 1, Last: at, Judged: good}) ||
+		!reflect.DeepEqual(counts[3], SourceCount{Items: 1, Judged: weak}) {
 		t.Errorf("after %+v: want one story for 1 and 2, when it was posted, none for 3, which was left out", counts)
 	}
 	ids, _ := s.ItemIDs(at.Add(-time.Hour))

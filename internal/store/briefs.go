@@ -590,6 +590,16 @@ type briefIndex struct {
 	items []itemRef
 	// sent are the items of each story in a brief that went out.
 	sent [][]string
+	// judged are the stories the judge scored, in any brief.
+	judged []judgedRef
+}
+
+// judgedRef is a story the judge scored: its id, its items, and whether
+// it is weak, see Story.Weak.
+type judgedRef struct {
+	id    string
+	items []string
+	weak  bool
 }
 
 type itemRef struct {
@@ -605,6 +615,11 @@ func (s *Store) keepIndex(b *Brief) {
 	x := &briefIndex{out: b.Out(), to: b.Window.To, items: make([]itemRef, 0, len(b.Items))}
 	for _, it := range b.Items {
 		x.items = append(x.items, itemRef{it.ID, it.Source, it.At, PlaceKind(it.Place)})
+	}
+	for _, st := range b.Stories {
+		if st.Score > 0 || st.Elsewhere {
+			x.judged = append(x.judged, judgedRef{st.ID, slices.Clone(st.Items), st.Weak()})
+		}
 	}
 	if b.Out() {
 		inBrief := make(map[string]bool, len(b.Order))
@@ -825,6 +840,39 @@ type SourceCount struct {
 	// briefs.
 	InBriefs int       `json:"in_briefs"`
 	Last     time.Time `json:"-"`
+	// Judged are the stories with an item of it the judge scored, each
+	// by the end of its brief's window, the oldest first, for Data.Age.
+	Judged []Judged `json:"-"`
+}
+
+// Judged is a story the judge scored: the end of its brief's window, and
+// whether it was weak, see Story.Weak.
+type Judged struct {
+	At   time.Time
+	Weak bool
+}
+
+// Weak says the judge found s is not news of Ethereum, or gave it the
+// lowest score. A source whose stories are mostly weak is noise in
+// Today's lists, see Data.Age.
+func (s *Story) Weak() bool { return s.Elsewhere || (s.Score > 0 && s.Score <= WeakScore) }
+
+// WeakScore is the judge's lowest score, the one a weak story has.
+const WeakScore = 1
+
+// weakIn is how many of c's judged stories since t there are, and how
+// many of them were weak.
+func (c SourceCount) weakIn(t time.Time) (judged, weak int) {
+	for _, j := range c.Judged {
+		if !j.At.After(t) {
+			continue
+		}
+		judged++
+		if j.Weak {
+			weak++
+		}
+	}
+	return judged, weak
 }
 
 // PlaceKind is the kind of place of Item.Place, "" for an item that is
@@ -884,11 +932,14 @@ func (s *Store) PlaceCounts(since time.Time) (map[int64]map[string]PlaceCount, e
 }
 
 // SourceCounts counts, for every source, the items of the briefs from the
-// day of since on, and the stories of those that went out.
+// day of since on, the stories of those that went out, and the stories
+// the judge scored.
 func (s *Store) SourceCounts(since time.Time) (map[int64]SourceCount, error) {
 	counts := map[int64]SourceCount{}
 	// An item in several briefs, a finding offered again, is one item.
 	counted := map[string]bool{}
+	// A story in several briefs, one carried over, is judged once.
+	judged := map[string]bool{}
 	err := s.briefsSince(since, func(x *briefIndex) {
 		from := make(map[string]itemRef, len(x.items))
 		for _, it := range x.items {
@@ -920,6 +971,23 @@ func (s *Store) SourceCounts(since time.Time) (map[int64]SourceCount, error) {
 					once[it.source] = true
 					c.InBriefs++
 				}
+				counts[it.source] = c
+			}
+		}
+		for _, story := range x.judged {
+			if judged[story.id] {
+				continue
+			}
+			judged[story.id] = true
+			once := map[int64]bool{}
+			for _, id := range story.items {
+				it, ok := from[id]
+				if !ok || once[it.source] {
+					continue
+				}
+				once[it.source] = true
+				c := counts[it.source]
+				c.Judged = append(c.Judged, Judged{At: x.to, Weak: story.weak})
 				counts[it.source] = c
 			}
 		}
