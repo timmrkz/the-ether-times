@@ -12,9 +12,11 @@
   // once emptied. Tim found a blank field to retype the whole subject in
   // no use, 11 December 2026. The checks
   // are in each story's pane and in the box Publish asks in, so the email
-  // has the pane, as Tim asked on 11 December 2026. A test is sent from
-  // the button by Preview, with Test picked beside it, see Publish.svelte,
-  // and the head says when the last went.
+  // has the pane, as Tim asked on 11 December 2026. Publish is first in
+  // the head, and only there, as Tim asked on 15 December 2026: the brief
+  // is sent from where it is read. A test is sent from it, with Send a
+  // test picked on its arrow, see Publish.svelte, and the head says when
+  // the last went.
   //
   // Everything here is what the brief says, so the pane is data-private.
   import { onMount, untrack } from "svelte";
@@ -25,6 +27,7 @@
   import { today } from "../lib/today.svelte";
   import { toasts } from "../lib/toast.svelte";
   import Icon from "./Icon.svelte";
+  import Publish from "./Publish.svelte";
   import ReadingTime from "./ReadingTime.svelte";
 
   // Whether the app wears its dark theme, from Settings or the system,
@@ -183,17 +186,21 @@
   const went = $derived(
     !p?.step ? "" : out(p.step, p.link) ? wentWords(p.step, today.now?.brief === p.brief ? today.now.sent_at : undefined, new Date()) : stepWords(p.step),
   );
+  // The test sent last is the newest brief's, so an earlier brief does
+  // not say it.
   const tested = $derived(
-    preview.tested ? `Test sent at ${preview.tested.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "",
+    preview.tested && !today.now?.earlier ? `Test sent at ${preview.tested.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "",
   );
 </script>
 
 <svelte:window onmessage={heard} />
 
 <div class="head">
-  <!-- The reading time first, where the pane's head starts, and after it
-       how far publishing got. No title: the pane shows the preview, which
-       Tim found said nothing, 12 December 2026. -->
+  <!-- Publish first, where the pane's head starts, the only place it is,
+       as Tim asked on 15 December 2026, then the reading time beside it,
+       and after them how far publishing got. No title: the pane shows
+       the preview, which Tim found said nothing, 12 December 2026. -->
+  <Publish />
   <ReadingTime />
   <span class="status">{[went, tested].filter(Boolean).join(" · ")}</span>
   <button class="quiet close" aria-label="Close" onclick={() => today.preview(false)}>
@@ -226,7 +233,7 @@
     height: var(--head-h);
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--gap);
     padding: 0 var(--close-in) 0 var(--edge);
   }
 
