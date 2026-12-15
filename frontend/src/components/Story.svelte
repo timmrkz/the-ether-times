@@ -26,7 +26,10 @@
   // Under the head the sources as pills, each a link, the first filled:
   // the main one, which the headline links to, in the email too, and
   // another is made the main one by dragging it to the front, as Tim
-  // picked on 15 December 2026. Then the drafts as cards, or for a story
+  // picked on 15 December 2026. They stand in one row, never two: the
+  // main one stays at its start, always there to drop on, and the rest
+  // scroll sideways in the room it leaves, as Tim chose on 15 December
+  // 2026, since a second row lay under the cards. Then the drafts as cards, or for a story
   // with none its headline, which links to its main source, over the
   // cards waiting for its drafts, the note with Dictate in its corner,
   // which Draft takes as what to change, and what was done with the
@@ -138,6 +141,21 @@
     if (pills && n === pills.length - 1) pills[n - 1]?.focus();
     void splitOff(n);
   }
+  // A wheel that only turns up and down scrolls the row sideways while
+  // the pointer is on it, as the tabs of a browser do, so a mouse reaches
+  // the last pill too. A trackpad's sideways swipe scrolls it by itself.
+  function sideways(e: WheelEvent) {
+    const row = e.currentTarget as HTMLElement;
+    if (e.deltaX !== 0 || e.deltaY === 0 || row.scrollWidth <= row.clientWidth) return;
+    e.preventDefault();
+    row.scrollLeft += e.deltaY;
+  }
+  // A pill the keyboard takes is scrolled into view. One a press takes
+  // stays where it is, under the hand that may be about to drag it.
+  function reveal(e: FocusEvent) {
+    const pill = e.currentTarget as HTMLElement;
+    if (pill.matches(":focus-visible")) pill.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
   function makeMain(n: number) {
     const item = story?.items[n]?.id;
     if (item && n > 0 && sorts) void today.setMain(id, item);
@@ -233,35 +251,38 @@
       {#if held?.moved && held.front}
         <span class="room" style:--held-w="{held.width}px"></span>
       {/if}
-      {#each items as it (it.n)}
-        {#if it.n === 0}
-          <button
-            class="pill main"
-            data-item={story?.items[0]?.id}
-            class:giving={held?.moved && held.front}
-            bind:this={first}
-            onpointerdown={(e) => pillDown(e, 0)}
-            onpointerup={() => pillUp(0)}
-            onpointercancel={() => (held = null)}
-            onclick={(e) => e.detail === 0 && openItem(0)}>{it.name}</button
-          >
-        {:else}
-          <button
-            class="pill"
-            data-item={story?.items[it.n]?.id}
-            class:held={held?.moved && held.n === it.n}
-            bind:this={pillEls[it.n]}
-            onpointerdown={(e) => pillDown(e, it.n)}
-            onpointerup={() => pillUp(it.n)}
-            onkeydown={(e) => {
-              if (e.key === "Home") (e.preventDefault(), makeMain(it.n));
-              else if (e.key === "Delete" || e.key === "Backspace") (e.preventDefault(), e.stopPropagation(), deletePill(it.n));
-            }}
-            onpointercancel={() => (held = null)}
-            onclick={(e) => e.detail === 0 && openItem(it.n)}>{it.name}</button
-          >
-        {/if}
-      {/each}
+      <button
+        class="pill main"
+        data-item={story?.items[0]?.id}
+        class:giving={held?.moved && held.front}
+        bind:this={first}
+        onpointerdown={(e) => pillDown(e, 0)}
+        onpointerup={() => pillUp(0)}
+        onpointercancel={() => (held = null)}
+        onclick={(e) => e.detail === 0 && openItem(0)}>{items[0].name}</button
+      >
+      {#if items.length > 1}
+        <!-- The rest scroll sideways in the room the main one leaves. -->
+        <span class="rest" onwheel={sideways}>
+          {#each items.slice(1) as it (it.n)}
+            <button
+              class="pill"
+              data-item={story?.items[it.n]?.id}
+              class:held={held?.moved && held.n === it.n}
+              bind:this={pillEls[it.n]}
+              onpointerdown={(e) => pillDown(e, it.n)}
+              onpointerup={() => pillUp(it.n)}
+              onfocus={reveal}
+              onkeydown={(e) => {
+                if (e.key === "Home") (e.preventDefault(), makeMain(it.n));
+                else if (e.key === "Delete" || e.key === "Backspace") (e.preventDefault(), e.stopPropagation(), deletePill(it.n));
+              }}
+              onpointercancel={() => (held = null)}
+              onclick={(e) => e.detail === 0 && openItem(it.n)}>{it.name}</button
+            >
+          {/each}
+        </span>
+      {/if}
       {#if sorts}
         <span class="ask end"
           ><Info label="About the sources" side="left"
@@ -420,8 +441,6 @@
     overflow-wrap: anywhere;
   }
 
-  /* The sources in one line, a dot between two, like the links under a
-     story in the email. */
   /* The blurb that went out, under its headline, and the note on the
      story as it was left, both only read. */
   .blurb,
@@ -437,13 +456,37 @@
     white-space: pre-wrap;
   }
 
+  /* One row as high as a pill, whatever the number of sources, so the
+     cards start at the same place under it. */
   .sources {
+    flex: none;
     margin: 0;
-    min-height: var(--control-h);
+    height: var(--control-h);
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
+  }
+
+  /* The pills after the main one, in the room it and the mark leave,
+     scrolled sideways with no bar: the pill cut at the edge says there
+     is more. The room reaches 4 px past the row on every side, so the
+     focus ring of a pill, 4 px out, is not clipped, and gives it back
+     in its margin, so the pills stand where they would. */
+  .rest {
+    flex: 0 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: -4px -4px -4px -4px;
+    padding: 4px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+
+  .rest::-webkit-scrollbar {
+    display: none;
   }
 
   /* A source as a pill, a link to it. The main one, first, is filled
@@ -452,10 +495,12 @@
      as wide as the pill held. */
   /* The mark that explains the pills, at the end of their line. */
   .end {
+    flex: none;
     margin-left: auto;
   }
 
   .pill {
+    flex: none;
     padding: 0 var(--control-pad);
     border-radius: calc(var(--control-h) / 2);
     font-size: var(--size-s);
