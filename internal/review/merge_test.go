@@ -345,3 +345,37 @@ func TestAMergeLeavesTheWorseList(t *testing.T) {
 		t.Errorf("undone: open %+v, dropped %+v, Queued's hand %v", o, d, got.Hand[GroupQueued])
 	}
 }
+
+// What research found on the story dropped goes to the open story when
+// it has none of its own, and back with Undo. The log never holds it,
+// since it quotes pages.
+func TestResearchFollowsTheMergeOutOfTheLog(t *testing.T) {
+	t.Parallel()
+	r, brief := mergeBrief(t,
+		[]store.Item{{ID: "a", At: now}, {ID: "b", At: now}},
+		[]store.Story{
+			{ID: "open", Items: []string{"a"}},
+			{ID: "dropped", Items: []string{"b"}, Research: &store.Research{Core: "The devnet page says forty clients joined."}},
+		}, nil)
+	if err := r.Merge(brief, "open", "dropped"); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := r.Store.Brief(brief)
+	if o, _ := story(&got, "open"); o.Research == nil || o.Research.Core != "The devnet page says forty clients joined." {
+		t.Errorf("open story's research %+v, want the dropped story's", o.Research)
+	}
+	for _, d := range acts(t, r) {
+		if strings.Contains(string(d.Before)+string(d.After), "forty clients") {
+			t.Errorf("the log holds what research found: %s", d.Before)
+		}
+	}
+	if ok, err := r.Undo(brief); !ok || err != nil {
+		t.Fatalf("undo: %v %v", ok, err)
+	}
+	got, _ = r.Store.Brief(brief)
+	o, _ := story(&got, "open")
+	d, _ := story(&got, "dropped")
+	if o.Research != nil || d.Research == nil || d.Research.Core != "The devnet page says forty clients joined." {
+		t.Errorf("undone: open's research %+v, dropped's %+v, want it back on the dropped story", o.Research, d.Research)
+	}
+}

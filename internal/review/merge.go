@@ -20,12 +20,16 @@ type mergeMark struct {
 	In   bool   `json:"in,omitempty"`
 	// Story is the story that went as it was, at its index in the
 	// brief's stories, Index. Its headline is left out when its first
-	// item's title gave it, so the log keeps no words of a post, see
-	// issue 111, and Undo gives it back from that item.
+	// item's title gave it, and what research found always, since that
+	// quotes pages, so the log keeps no words of a post, see issue 111.
+	// Undo gives the headline back from that item. What research found
+	// goes to the story that kept the items when it had none, Took, and
+	// back with Undo. Otherwise it is lost, and Research finds it again.
 	Story *store.Story `json:"story,omitempty"`
 	Index int          `json:"index,omitempty"`
 	// Items is the items the story that went gave the one that kept them.
 	Items []string `json:"items,omitempty"`
+	Took  bool     `json:"took,omitempty"`
 	// State, Note, Apart, Merged, Score and Judged are the story that
 	// kept them, before.
 	State  string   `json:"state,omitempty"`
@@ -55,14 +59,15 @@ func rank(group string) int {
 // Merge puts the story gone into the story keep, as a row of Today's
 // list dropped on the sources of the story open on the pane does, which
 // Tim asked for and chose on 15 December 2026, issue 117: the
-// counterpart of Split, for what grouping did not join. keep takes gone's items and its note, keeps its own
-// headline, drafts and main item, and stands in the better list of the
-// two, the brief before Queued before Rejected, where gone stood when
-// that was better. gone leaves the brief. The two are never kept apart
-// again, and keep stays apart from what either was split from. The
-// judge reads keep again, since its items changed. Undo gives gone back
-// as it was, Redo merges it again. A story of Tim's own has no items to
-// merge.
+// counterpart of Split, for what grouping did not join. keep takes
+// gone's items and its note, and what research found on gone when it
+// has none of its own. It keeps its own headline, drafts and main item,
+// and stands in the better list of the two, the brief before Queued
+// before Rejected, where gone stood when that was better. gone leaves
+// the brief. The two are never kept apart again, and keep stays apart
+// from what either was split from. The judge reads keep again, since its
+// items changed. Undo gives gone back as it was, Redo merges it again. A
+// story of Tim's own has no items to merge.
 func (r *Review) Merge(brief, keep, gone string) error {
 	if keep == gone {
 		return errors.New("a story cannot be merged into itself")
@@ -114,6 +119,7 @@ func (r *Review) Merge(brief, keep, gone string) error {
 		if len(was.Items) > 0 && was.Headline == headOf(b, was.Items[0]) {
 			was.Headline = ""
 		}
+		was.Research = nil
 		var gave []string
 		for _, id := range was.Items {
 			if !slices.Contains(k.Items, id) {
@@ -121,7 +127,7 @@ func (r *Review) Merge(brief, keep, gone string) error {
 			}
 		}
 		before = mark{Merge: &mergeMark{
-			Gone: gone, Story: &was, Index: i, Items: gave,
+			Gone: gone, Story: &was, Index: i, Items: gave, Took: k.Research == nil && b.Stories[i].Research != nil,
 			State: k.State, Note: k.Note, Apart: slices.Clone(k.Apart), Merged: slices.Clone(k.Merged), Score: k.Score, Judged: k.Judged,
 			Order: slices.Clone(b.Order), Hand: cloneHands(b.Hand),
 		}}
@@ -151,6 +157,9 @@ func merge(b *store.Brief, keep, gone string) error {
 	}
 	if n := strings.TrimSpace(g.Note); n != "" && !strings.Contains(k.Note, n) {
 		k.Note = strings.TrimSpace(strings.TrimSpace(k.Note) + "\n\n" + n)
+	}
+	if k.Research == nil {
+		k.Research = g.Research
 	}
 	for _, id := range g.Apart {
 		if !slices.Contains(k.Apart, id) {
@@ -208,6 +217,9 @@ func unmerge(b *store.Brief, keep string, m mergeMark) error {
 	k.State, k.Note, k.Apart, k.Merged, k.Score, k.Judged = m.State, m.Note, slices.Clone(m.Apart), slices.Clone(m.Merged), m.Score, m.Judged
 	g := *m.Story
 	g.Items = slices.Clone(g.Items)
+	if m.Took {
+		g.Research, k.Research = k.Research, nil
+	}
 	if g.Headline == "" && len(g.Items) > 0 {
 		g.Headline = headOf(b, g.Items[0])
 	}
