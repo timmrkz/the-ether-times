@@ -2,8 +2,8 @@
   // Today, where the daily work happens: the stories of the day, one list
   // at a time under its tab, Brief, Queued and Rejected, and the story
   // chosen beside them. Tim chose this layout, A on the mockup, on 11
-  // December 2026: the tabs and the search in the bar with Preview and
-  // Publish, only the list of the tab chosen shown, and while a search
+  // December 2026: the tabs and the search in the bar with Preview, only
+  // the list of the tab chosen shown, and while a search
   // runs each tab counts what it holds of it. With no story open the list
   // stands in the middle of the window, as wide as it is beside a story,
   // and moves to the side when one opens. Collect is on Sources only, as
@@ -21,7 +21,6 @@
   import DayStep from "../components/DayStep.svelte";
   import Empty from "../components/Empty.svelte";
   import Mark from "../components/Mark.svelte";
-  import Publish from "../components/Publish.svelte";
   import SearchField from "../components/SearchField.svelte";
   import Story from "../components/Story.svelte";
   import Tabs from "../components/Tabs.svelte";
@@ -95,19 +94,6 @@
   // What the language model does with a story now, whose row's mark
   // runs while it lasts and says so, see lib/today.ts.
   const working = (row: StoryRow) => workOn(row, today.redrafting, collecting.now, busy);
-
-  // Whether Preview and Publish slide back in over the search that let
-  // the keyboard go, still out of the row, until their slide ends, so
-  // the search narrows only under them. Only beside an open story, and
-  // only where there is a slide, since with Reduce Motion none ends.
-  let back = $state(false);
-  const still = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  function searchLetGo(e: FocusEvent) {
-    if (!still && page?.classList.contains("open") && (e.target as Element | null)?.closest(".search")) back = true;
-  }
-  function slid(e: TransitionEvent) {
-    if (e.target === e.currentTarget && e.propertyName === "transform") back = false;
-  }
 
   // Whether the list is scrolled under the tabs, read from the list as it
   // scrolls. It only puts on the fade under them.
@@ -247,6 +233,12 @@
       case "variant":
         if (!id || today.previewing || !rowOf(t, id)?.drafted) return;
         void today.pick(id, "next");
+        break;
+      case "pickDraft":
+        // 2 picks Draft 2, with the guards of V, in the pane, which knows
+        // the cards and the one typed into.
+        if (!inPane || !rowOf(t, id)?.drafted) return;
+        pane?.pickAt(Number(e.key));
         break;
       case "preview":
         if (!t?.brief) return;
@@ -405,17 +397,18 @@
   <section class="list" aria-label="Stories">
     <!-- The head of the list, level with the story's head beside it: the
          day of the brief with its arrows and calendar, the search, and
-         Preview and Publish. The tabs stand under it, as Speaker Trail's
+         Preview. Publish is in the head of the preview, see
+         BriefPreview.svelte. The tabs stand under it, as Speaker Trail's
          People has them, Tim's example, 11 December 2026. The day came
          down out of the title bar, first in the row, 12 December. -->
     <div class="bar">
       <div class="lane">
         <DayStep />
-        <!-- With a story or the email open the list is narrow, so the
-             search, while it has the keyboard, slides over Preview and
-             Publish to the end of the row, as Tim asked on 14 December
-             2026, and gives them back when it lets the keyboard go. -->
-        <div class="find" onfocusout={searchLetGo}>
+        <!-- The search keeps its shape and size with the keyboard in it:
+             with Publish gone from the row there is room for it beside
+             Preview, as Tim said on 15 December 2026, so it no longer
+             slides over the buttons. -->
+        <div class="find">
           {#if t?.brief}
             <SearchField
               framed
@@ -427,15 +420,13 @@
           {:else}
             <span class="grow"></span>
           {/if}
-          <div class="acts" class:back ontransitionend={slid} ontransitioncancel={slid}>
-            <button
-              class:on={today.previewing}
-              aria-pressed={today.previewing}
-              disabled={!t?.brief}
-              onclick={() => today.preview(!today.previewing)}>Preview</button
-            >
-            <Publish />
-          </div>
+          <button
+            class="preview"
+            class:on={today.previewing}
+            aria-pressed={today.previewing}
+            disabled={!t?.brief}
+            onclick={() => today.preview(!today.previewing)}>Preview</button
+          >
         </div>
       </div>
     </div>
@@ -548,8 +539,10 @@
         <BriefPreview />
       {:else if today.shown}
         <!-- The story shown, which is the story open once what the pane
-             shows of it has come, see today.shown. -->
-        {#key today.shown}
+             shows of it has come, see today.shown. A pane is of one
+             story on one brief, which its note is kept on, so another
+             brief with the same story makes it again. -->
+        {#key `${today.now?.brief ?? ""}/${today.shown}`}
           <Story id={today.shown} bind:this={pane} />
         {/key}
       {/if}
@@ -591,61 +584,18 @@
     gap: var(--gap);
   }
 
-  /* The search and the buttons after it. While the search has the
-     keyboard beside an open story, the buttons leave the row and lie over
-     its end, on the ground of the bar, and slide out to the right: the
-     search under them already reaches the end of the row, so it shows
-     more of itself as they go. When it lets go they slide back in over
-     it, still out of the row, back, and only once they cover its end
-     again does it narrow, under them. Nothing is measured, and the
-     slide is a share of the buttons' own width. A width that comes from
-     the words in it cannot be eased in this webview, and a grid track of
-     0fr folded the track but not the buttons' room in a row. Hidden, the
-     buttons take no Tab, and come back when the search lets go. The row
-     cuts what slides past its end, a ring's width out, so a focus ring is
-     never cut. */
+  /* The search, which takes the room the row leaves, and Preview after
+     it, as wide as its words. */
   .find {
-    position: relative;
     flex: 1;
     min-width: 0;
     display: flex;
     align-items: center;
-    clip-path: inset(-8px -4px -8px -8px);
-  }
-
-  .acts {
-    flex: none;
-    display: flex;
-    align-items: center;
     gap: var(--gap);
-    padding-left: var(--gap);
-    background: var(--ink-0);
   }
 
-  .today.open .find:has(:global(.search:focus-within)) .acts,
-  .acts.back {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-  }
-
-  .today.open .find:has(:global(.search:focus-within)) .acts {
-    transform: translateX(100%);
-    visibility: hidden;
-    pointer-events: none;
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    .acts {
-      transition: transform 180ms cubic-bezier(0.2, 0, 0, 1);
-    }
-
-    .today.open .find:has(:global(.search:focus-within)) .acts {
-      transition:
-        transform 180ms cubic-bezier(0.2, 0, 0, 1),
-        visibility 0s linear 180ms;
-    }
+  .preview {
+    flex: none;
   }
 
   /* The list, with its head and its tabs, stands in a column of its own,
@@ -926,8 +876,11 @@
   }
 
   /* The story beside the list takes its share of the room beside the
-     rail, rounded down to a whole pixel, see CLAUDE.md. */
+     rail, rounded down to a whole pixel, see CLAUDE.md. What is in it
+     reads the pane's width, not the window's, to lay itself out: its
+     acts and its drafts, see Story and Drafts. */
   .pane {
+    container: pane / inline-size;
     position: relative;
     flex: none;
     width: round(down, calc((100dvw - var(--rail)) * var(--share)), 1px);

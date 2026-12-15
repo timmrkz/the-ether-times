@@ -339,7 +339,7 @@ try {
       line: getComputedStyle(tabs).boxShadow,
       high: after.height,
       // As tall as the room over the tabs, from the foot of the buttons.
-      pad: `${Math.round(document.querySelector(".today .tabs .lane").getBoundingClientRect().top - document.querySelector(".today .bar .acts button").getBoundingClientRect().bottom)}px`,
+      pad: `${Math.round(document.querySelector(".today .tabs .lane").getBoundingClientRect().top - document.querySelector(".today .bar .preview").getBoundingClientRect().bottom)}px`,
       fades: after.backgroundImage.includes("gradient"),
     };
   });
@@ -652,57 +652,36 @@ try {
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Search the stories");
   await briefIs(first);
 
-  say("Beside an open story the search, while it has the keyboard, slides over Preview and Publish to the end of the row, and gives them back when it lets go");
+  say("Beside an open story the search keeps its shape and size with the keyboard in it, Preview stays beside it, and Publish is not in the bar");
   await page.locator(".today .row", { hasText: first[0] }).click();
   await openIs(first[0]);
-  // How far the search's right edge stands from the end of the row, and
-  // whether Preview and Publish are there to be pressed.
+  // Where the search stands, and whether Preview is there to be pressed.
   const reach = () =>
     page.evaluate(() => {
-      const lane = document.querySelector(".today .bar .lane");
-      const end = lane.getBoundingClientRect().right - parseFloat(getComputedStyle(lane).paddingRight);
-      return {
-        short: Math.round(end - document.querySelector(".today .bar .search").getBoundingClientRect().right),
-        acts: getComputedStyle(document.querySelector(".today .bar .acts")).visibility,
-      };
+      const r = document.querySelector(".today .bar .search").getBoundingClientRect();
+      const preview = document.querySelector(".today .bar .preview");
+      return { left: r.left, right: r.right, height: r.height, preview: !!preview && getComputedStyle(preview).visibility === "visible" };
     });
-  const narrow = await reach();
-  expect(narrow.short > 0 && narrow.acts === "visible", `at rest the search stands ${JSON.stringify(narrow)}`);
+  const still = await reach();
+  expect(still.preview, `at rest the bar shows ${JSON.stringify(still)}`);
+  expect(!(await page.evaluate(() => !!document.querySelector(".today .bar .split"))), "Publish is still in the bar over the list");
   await page.locator(".today .list .bar").click({ position: { x: 4, y: 4 } });
   await press("/");
   await until(() => document.activeElement?.getAttribute("aria-label") === "Search the stories");
-  await until(() => getComputedStyle(document.querySelector(".today .bar .acts")).visibility === "hidden");
-  const over = await reach();
-  expect(over.short === 0, `with the keyboard in it the search stands ${JSON.stringify(over)}`);
+  const typing = await reach();
+  expect(JSON.stringify(typing) === JSON.stringify(still), `with the keyboard in it the search stands ${JSON.stringify(typing)}, at rest ${JSON.stringify(still)}`);
   await page.keyboard.press("Escape");
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Search the stories");
-  // The buttons slide back in over the search, and only then does it
-  // narrow, under them: never a strip of empty bar beside a narrow search.
-  const gap = await page.evaluate(
-    () =>
-      new Promise((done) => {
-        let worst = 0;
-        const tick = () => {
-          const acts = document.querySelector(".today .bar .acts");
-          const search = document.querySelector(".today .bar .search").getBoundingClientRect();
-          // The buttons' own ground starts a gap before Preview.
-          worst = Math.max(worst, Math.round(acts.getBoundingClientRect().left - search.right));
-          if (acts.classList.contains("back") || getComputedStyle(acts).position === "absolute") requestAnimationFrame(tick);
-          else done(worst);
-        };
-        tick();
-      }),
-  );
-  expect(gap <= 0, `on the way back the bar showed ${gap} px of nothing between the search and the buttons' ground`);
-  const back = await reach();
-  expect(back.short === narrow.short && back.acts === "visible", `the search let go and stands ${JSON.stringify(back)}`);
 
   say("The sources are pills, the main one first, a click opens one, a drag to the front makes another the main one, and Z takes it back");
   const devnet = first.find((h) => h.startsWith("Devnet"));
   await page.locator(".today .row", { hasText: devnet }).click();
   await openIs(devnet);
   const pillsNow = () => page.evaluate(() => [...document.querySelectorAll(".pane .sources .pill")].map((p) => ({ item: p.dataset.item, main: p.classList.contains("main") })));
-  await until(() => document.querySelectorAll(".pane .sources .pill").length === 2);
+  // The devnet has eight reports, one in the bridge's titles and seven
+  // more that link to it, see walkItems.
+  const pillsAll = 8;
+  await until((n) => document.querySelectorAll(".pane .sources .pill").length === n, pillsAll);
   const [pillWas, pillOther] = await pillsNow();
   expect(pillWas.main && !pillOther.main, "the first pill is not the only one filled");
   // A press that does not move opens the source.
@@ -759,20 +738,63 @@ try {
   await page.mouse.up();
   await settled();
   await until(() => window.__calls.some((c) => c.name === "Split"));
-  await until(() => document.querySelectorAll(".pane .sources .pill").length === 1);
+  await until((n) => document.querySelectorAll(".pane .sources .pill").length === n - 1, pillsAll);
   await countIs("left out", rejectedWas + 1);
   await openIs(devnet);
   await press("z");
-  await until(() => document.querySelectorAll(".pane .sources .pill").length === 2);
+  await until((n) => document.querySelectorAll(".pane .sources .pill").length === n, pillsAll);
   await countIs("left out", rejectedWas);
   await page.locator(".pane .sources .pill").nth(1).focus();
   await press("Delete");
-  await until(() => document.querySelectorAll(".pane .sources .pill").length === 1);
+  await until((n) => document.querySelectorAll(".pane .sources .pill").length === n - 1, pillsAll);
   await until(() => document.activeElement?.matches(".pane .sources .pill"));
   await countIs("left out", rejectedWas + 1);
   await press("z");
-  await until(() => document.querySelectorAll(".pane .sources .pill").length === 2);
+  await until((n) => document.querySelectorAll(".pane .sources .pill").length === n, pillsAll);
   await countIs("left out", rejectedWas);
+
+  say("More sources than fit stay in one row as high as a pill: the main one stays, the rest scroll, and the last can be scrolled to, opened and dragged onto the main one");
+  const pillRow = () =>
+    page.evaluate(() => {
+      const row = document.querySelector(".pane .sources").getBoundingClientRect();
+      const rest = document.querySelector(".pane .sources .rest");
+      const tops = [...document.querySelectorAll(".pane .sources .pill")].map((p) => Math.round(p.getBoundingClientRect().top));
+      const card = document.querySelector(".pane .sources + *")?.getBoundingClientRect();
+      return { high: row.height, tops: new Set(tops).size, scrolls: !!rest && rest.scrollWidth > rest.clientWidth, under: !card || card.top >= row.bottom };
+    });
+  const pillControlH = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--control-h")));
+  const rowWas = await pillRow();
+  expect(rowWas.high === pillControlH && rowWas.tops === 1 && rowWas.under, `the sources took more than one row: ${JSON.stringify(rowWas)}`);
+  expect(rowWas.scrolls, "the walk's eight sources all fit, so the row was never made to scroll");
+  // The keyboard on the last pill scrolls it into view, and the main one
+  // stays where it was.
+  const mainAt = await pillBox(0);
+  await page.locator(".pane .sources .pill").nth(1).focus();
+  for (let i = 2; i < pillsAll; i++) await press("Tab");
+  await until((n) => document.activeElement === document.querySelectorAll(".pane .sources .pill")[n - 1], pillsAll);
+  const lastSeen = await page.evaluate(() => {
+    const rest = document.querySelector(".pane .sources .rest").getBoundingClientRect();
+    const last = [...document.querySelectorAll(".pane .sources .pill")].at(-1).getBoundingClientRect();
+    return { inside: last.left >= rest.left && last.right <= rest.right, left: document.querySelector(".pane .sources .rest").scrollLeft };
+  });
+  expect(lastSeen.inside && lastSeen.left > 0, `the last pill was not scrolled into view: ${JSON.stringify(lastSeen)}`);
+  const mainNow = await pillBox(0);
+  expect(mainNow.x === mainAt.x && mainNow.y === mainAt.y, "the main pill moved as the rest scrolled");
+  // A click on the last one opens it.
+  await page.locator(".pane .sources .pill").nth(pillsAll - 1).click();
+  await until((n) => window.__calls.some((c) => c.name === "OpenItem" && c.args?.[1] === n - 1), pillsAll);
+  // And dragged onto the main one, it is the main one.
+  const pillLastMain = (await pillsNow())[pillsAll - 1];
+  const lastBox = await pillBox(pillsAll - 1);
+  await page.mouse.move(lastBox.x + lastBox.width / 2, lastBox.y + lastBox.height / 2);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++)
+    await page.mouse.move(lastBox.x + lastBox.width / 2 + ((mainNow.x + 6 - (lastBox.x + lastBox.width / 2)) * i) / 8, mainNow.y + mainNow.height / 2);
+  await page.mouse.up();
+  await settled();
+  await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, pillLastMain.item);
+  await press("z");
+  await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, pillWas.item);
 
   say("N puts the keyboard in the note, what is typed is kept, and Z takes the note back");
   await page.locator(".today .row", { hasText: first[0] }).click();
@@ -836,6 +858,72 @@ try {
   await press("z");
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
   await briefIs(first);
+
+  say("2 puts Draft 2 in the brief, 3 with no third card does nothing, Z takes it back, and a 2 typed in the note stays text");
+  await press("2");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 2");
+  await until(() => [...document.querySelectorAll(".today .rows .row .headline")].some((h) => h.textContent.startsWith("Also: ")));
+  const picks = await page.evaluate(() => window.__calls.filter((c) => c.name === "PickDraft").length);
+  await press("2");
+  await press("3");
+  await settled();
+  expect(
+    (await page.evaluate(() => window.__calls.filter((c) => c.name === "PickDraft").length)) === picks,
+    "a card already picked, or a number with no card, asked for a pick",
+  );
+  await press("z");
+  await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
+  await briefIs(first);
+  await press("n");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
+  await page.keyboard.type("2");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Escape");
+  await settled();
+  expect((await picked()) === "Draft 1", `a 2 typed in the note picked ${await picked()}`);
+
+  say("At its widest the pane shows the drafts two side by side and its acts in words. Dragged to its narrowest, 30 % of the window, the drafts stand one under the other, the whole width of the pane, and each act is its icon alone, named by its words, every one in the pane, as Tim asked on 15 December 2026");
+  // What the pane shows: how many columns its cards stand in, how wide
+  // the first is against the pane's text, the acts' names and widths, and
+  // how far its head runs past its right edge.
+  const paneLayout = () =>
+    page.evaluate(() => {
+      const body = document.querySelector(".pane .body");
+      const pad = parseFloat(getComputedStyle(body).paddingLeft) + parseFloat(getComputedStyle(body).paddingRight);
+      const cards = [...document.querySelectorAll(".pane .card")].map((c) => c.getBoundingClientRect());
+      const head = document.querySelector(".pane .head");
+      const acts = [...head.querySelectorAll("button:not(.close)")];
+      return {
+        columns: new Set(cards.map((r) => Math.round(r.left))).size,
+        full: Math.round(cards[0].width) === Math.round(body.clientWidth - pad),
+        words: acts.map((b) => (b.querySelector(".word")?.getBoundingClientRect().width ?? 0) > 1),
+        widths: acts.map((b) => Math.round(b.getBoundingClientRect().width)),
+        past: head.scrollWidth - head.clientWidth,
+        close: Math.round(head.querySelector(".close").getBoundingClientRect().width),
+        square: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--control-h")),
+      };
+    });
+  const edge = page.getByRole("separator", { name: "Width of the story" });
+  await edge.focus();
+  await page.keyboard.press("Home");
+  let laid = await paneLayout();
+  expect(laid.columns === 2 && !laid.full, `at its widest the pane's drafts stand in ${laid.columns} columns`);
+  expect(laid.words.every(Boolean), `at its widest the pane's acts show their words: ${laid.words}`);
+  await page.keyboard.press("End");
+  await until(() => document.querySelector(".pane .edge")?.getAttribute("aria-valuenow") === "30");
+  laid = await paneLayout();
+  expect(laid.columns === 1 && laid.full, `at its narrowest the pane's drafts stand in ${laid.columns} columns, the whole width: ${laid.full}`);
+  expect(laid.words.every((w) => !w), `at its narrowest the pane's acts still show their words: ${laid.words}`);
+  expect(laid.past <= 0, `at its narrowest the pane's head runs ${laid.past} px past its edge`);
+  expect(laid.widths.concat(laid.close).every((w) => w === laid.square), `at its narrowest the pane's buttons are ${laid.widths},${laid.close} px wide, want ${laid.square}`);
+  for (const name of ["Queue", "Reject", "Draft", "Done"]) await page.getByRole("button", { name, exact: true }).waitFor();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "true");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "false");
+  await edge.focus();
+  await page.keyboard.press("Home");
+  await until(() => document.querySelector(".pane .edge")?.getAttribute("aria-valuenow") === "50");
 
   say("A click on a card picks it, and the picked card is typed into: E puts the keyboard there, and Z takes the words back");
   await page.locator(".pane .card", { hasText: "Draft 2" }).click();
@@ -1053,6 +1141,10 @@ try {
   await watch();
   await held(() => page.keyboard.press("x"));
   await countIs("brief", inBrief);
+  // Today told of the act comes as an event, not as the answer of a
+  // call, so the calls can be settled before the pane has heard it:
+  // the walk waits for the next story in the pane, then reads the frames.
+  await until(() => window.__frames.at(-1)?.buttons === "Queue,Reject,Draft,Done");
   const xs = await watched();
   const headless = xs.filter((f) => f.buttons === "");
   expect(headless.length === 0, `as X removed the story of your own the pane drew ${JSON.stringify(headless[0])} in ${headless.length} frames`);

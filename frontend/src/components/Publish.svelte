@@ -1,5 +1,8 @@
 <script lang="ts">
-  // Publish, in the bar over the list: it sends the brief through Kit to
+  // Publish, first in the head of the preview of the email and nowhere
+  // else, as Tim asked on 15 December 2026, so the brief is sent from
+  // where it is read. When the last test went is said beside it, in the
+  // head, see BriefPreview.svelte. It sends the brief through Kit to
   // every subscriber, and onto Kit's page of past briefs. It cannot be
   // taken back, so it asks first, in the one box there is, naming when
   // the brief goes out and every check that fails, see the spec's Checks
@@ -18,7 +21,7 @@
   // The rule of its work runs along the foot of both halves, since the
   // two are one button, and stopping at the arrow read as broken, Tim
   // found on 12 December 2026. Both halves are plain buttons, as Preview
-  // beside them is, in every state: the white of a highlighted button in
+  // is, in every state: the white of a highlighted button in
   // the dark theme stood on one half and not the other, and came and went
   // as stories came into the brief during a collection, found by Tim on
   // 14 December 2026. A half that cannot be pressed says so by its words.
@@ -62,9 +65,6 @@
 
   const now = () => new Date();
   const testing = $derived(preview.to === "test");
-  const tested = $derived(
-    preview.tested ? `Test sent at ${preview.tested.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "",
-  );
   const aims = [
     { value: "test", label: "Send a test", detail: "to the test tag" },
     { value: "all", label: "Publish", detail: "to everyone, asks first" },
@@ -72,11 +72,6 @@
   const checks = $derived(failing(asking));
 </script>
 
-<!-- The test sent last is the newest brief's, so an earlier brief does
-     not say it. -->
-{#if testing && tested && !t?.earlier}
-  <span class="went">{tested}</span>
-{/if}
 <span class="split">
   {#if t?.earlier && !gone}
     <!-- An earlier brief that never went out, chosen by the arrows or the calendar:
@@ -108,7 +103,6 @@
     face="icon"
     icon="more"
     split
-    align="right"
     disabled={!t?.brief || (t?.earlier && !gone)}
   />
   <Rule on={testing ? preview.testing : busy} />
@@ -163,14 +157,6 @@
 {/if}
 
 <style>
-  /* How the brief went out, in the muted ink of a status, where Publish
-     stood. */
-  .went {
-    font-size: var(--size-s);
-    color: var(--muted);
-    white-space: nowrap;
-  }
-
   /* The two halves of the split button meet with no corners between
      them, the arrow's side in Pick.svelte. */
   .split {

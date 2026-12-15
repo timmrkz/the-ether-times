@@ -209,7 +209,7 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 	// Each step is timed as it is told, and kept with how the run ended,
 	// so the next run's rule fills by the share each step takes.
 	var laps istore.Laps
-	defer func() { c.keepTook(&end, laps.End(time.Now())) }()
+	defer func() { c.keepEnd(&end, laps.End(time.Now())) }()
 	if collecting {
 		laps.At(stepRead, time.Now())
 		end = c.collect(ctx)
@@ -231,33 +231,40 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 // the stages of the stories.
 const stepRead = "read"
 
-// keepTook puts the times of the steps a run went through over those
+// keepEnd puts the times of the steps a run went through over those
 // end had, and keeps them with how the last collection ended, so they
 // are there after a restart. A run of the work after an act times only
 // its stages, and the reading keeps the time of the collection before.
-func (c *collecting) keepTook(end *CollectionEnd, took istore.Took) {
-	if len(took) == 0 {
-		return
+// It keeps whether the work on the stories was stopped, and in which
+// stage, too, so after a restart Collect still says Continue and reads
+// no source again, issue #44: collect.Collector keeps only the end of
+// the reading.
+func (c *collecting) keepEnd(end *CollectionEnd, took istore.Took) {
+	if len(took) > 0 {
+		merged := istore.Took{}
+		for k, ms := range end.Took {
+			merged[k] = ms
+		}
+		for k, ms := range took {
+			merged[k] = ms
+		}
+		end.Took = merged
 	}
-	merged := istore.Took{}
-	for k, ms := range end.Took {
-		merged[k] = ms
-	}
-	for k, ms := range took {
-		merged[k] = ms
-	}
-	end.Took = merged
 	if c.collector == nil || c.collector.Store == nil {
 		return
 	}
 	err := c.collector.Store.Update(func(d *istore.Data) error {
-		if d.Collected != nil {
-			d.Collected.Took = merged
+		if d.Collected == nil {
+			return nil
 		}
+		if len(end.Took) > 0 {
+			d.Collected.Took = end.Took
+		}
+		d.Collected.Stopped, d.Collected.StoppedIn = end.Stopped, end.StoppedIn
 		return nil
 	})
 	if err != nil {
-		theLog.line(zerolog.ErrorLevel, "collect").Err(err).Msg("how long the steps took could not be kept")
+		theLog.line(zerolog.ErrorLevel, "collect").Err(err).Msg("how the run ended could not be kept")
 	}
 }
 
@@ -292,8 +299,11 @@ func (c *collecting) collect(ctx context.Context) CollectionEnd {
 		theLog.line(zerolog.ErrorLevel, "collect").Err(err).Msg("what was collected could not be written")
 		end.Error = "What was collected could not be saved. " + err.Error()
 	}
+	if res.ForgetFailed != "" {
+		theLog.line(zerolog.ErrorLevel, "collect").Str("error", res.ForgetFailed).Msg("the words of old items could not be taken out")
+	}
 	theLog.line(zerolog.InfoLevel, "collect").Int("sources", res.Sources).Int("found", res.Found).
-		Int("carried", res.Carried).Int("failed", res.Failed).Int("followed", res.Followed.Read).
+		Int("carried", res.Carried).Int("forgot", res.Forgot).Int("failed", res.Failed).Int("followed", res.Followed.Read).
 		Int("follow_unread", res.Followed.Unread).Int("follow_left", res.Followed.Left).Int("follow_unknown", res.Followed.Unknown).Bool("stopped", res.Stopped).Int64("ms", time.Since(started).Milliseconds()).
 		Msg("the collection ended")
 	return end
@@ -411,7 +421,7 @@ func (c *collecting) atStart(st *istore.Store) {
 		return
 	}
 	c.mu.Lock()
-	c.state.Last = &CollectionEnd{At: last.At, Sources: last.Sources, Found: last.Found, Failed: last.Failed, Stopped: last.Stopped, Took: last.Took}
+	c.state.Last = &CollectionEnd{At: last.At, Sources: last.Sources, Found: last.Found, Failed: last.Failed, Stopped: last.Stopped, StoppedIn: last.StoppedIn, Took: last.Took}
 	c.mu.Unlock()
 }
 

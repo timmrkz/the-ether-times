@@ -592,6 +592,9 @@ type briefIndex struct {
 	sent [][]string
 	// judged are the stories the judge scored, in any brief.
 	judged []judgedRef
+	// words says an item holds words Forget would take out once the
+	// brief is old, see forget.go.
+	words bool
 }
 
 // judgedRef is a story the judge scored: its id, its items, and whether
@@ -612,7 +615,7 @@ type itemRef struct {
 
 // keepIndex keeps b's index, with the briefs lock held.
 func (s *Store) keepIndex(b *Brief) {
-	x := &briefIndex{out: b.Out(), to: b.Window.To, items: make([]itemRef, 0, len(b.Items))}
+	x := &briefIndex{out: b.Out(), to: b.Window.To, items: make([]itemRef, 0, len(b.Items)), words: b.unforgotten()}
 	for _, it := range b.Items {
 		x.items = append(x.items, itemRef{it.ID, it.Source, it.At, PlaceKind(it.Place)})
 	}
@@ -621,16 +624,8 @@ func (s *Store) keepIndex(b *Brief) {
 			x.judged = append(x.judged, judgedRef{st.ID, slices.Clone(st.Items), st.Weak()})
 		}
 	}
-	if b.Out() {
-		inBrief := make(map[string]bool, len(b.Order))
-		for _, id := range b.Order {
-			inBrief[id] = true
-		}
-		for _, st := range b.Stories {
-			if inBrief[st.ID] {
-				x.sent = append(x.sent, slices.Clone(st.Items))
-			}
-		}
+	for _, st := range b.Ran() {
+		x.sent = append(x.sent, slices.Clone(st.Items))
 	}
 	if s.index == nil {
 		s.index = map[string]*briefIndex{}

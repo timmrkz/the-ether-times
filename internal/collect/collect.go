@@ -43,7 +43,8 @@ import (
 )
 
 // Kept is how long an item is known again: a source that gives a post
-// again within it is not news twice. Item texts are kept as long.
+// again within it is not news twice. Item texts are kept as long, and
+// each collection takes out those of older briefs, see store.Forget.
 const Kept = 60 * 24 * time.Hour
 
 // Parallel is how many sources are read at once when the collector does
@@ -193,6 +194,11 @@ type Result struct {
 	// Stopped says the collection was stopped before it read every
 	// source. What it read is kept.
 	Stopped bool `json:"stopped"`
+	// Forgot is how many items of briefs older than Kept had their
+	// words taken out, see store.Forget, and ForgetFailed why that
+	// stopped, for the app's log. The collection stands either way.
+	Forgot       int    `json:"forgot"`
+	ForgetFailed string `json:"forget_failed,omitempty"`
 }
 
 // The reasons a source was not read, which are not its failure: the
@@ -283,6 +289,14 @@ feed:
 	close(work)
 	wg.Wait()
 	w.result.Stopped = ctx.Err() != nil && w.done < len(due)
+	// Items are kept Kept, then only what a brief ran keeps its words,
+	// as part of a collection, so nothing runs on a timer. Once what was
+	// read is written: a brief that cannot be written now keeps its
+	// words until the next collection, and the day's items are not lost
+	// for it.
+	if w.result.Forgot, err = c.Store.Forget(now.Add(-Kept)); err != nil {
+		w.result.ForgetFailed = err.Error()
+	}
 	w.result.Followed = fl.following()
 	if w.err == nil {
 		end := &store.CollectionEnd{At: c.Store.Now(), Sources: w.result.Sources, Found: w.result.Found,

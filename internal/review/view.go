@@ -232,6 +232,10 @@ func listIDs(ss []store.Story) []string {
 	return out
 }
 
+// Forgotten is the headline of a story whose words were taken out once
+// its brief was 60 days old, see store.Forget.
+const Forgotten = "Words removed after 60 days"
+
 func rowOf(b *store.Brief, s store.Story, names map[int64]string, at map[string]int) Row {
 	from := map[int64]bool{}
 	data := false
@@ -245,8 +249,10 @@ func rowOf(b *store.Brief, s store.Story, names map[int64]string, at map[string]
 		}
 	}
 	slices.Sort(its)
+	gone := len(its) > 0
 	for _, i := range slices.Compact(its) {
 		it := &b.Items[i]
+		gone = gone && it.Forgotten()
 		from[it.Source] = true
 		data = data || it.Kind == "finding"
 		find = append(find, it.Title, it.Author, names[it.Source], siteOf(it.URL))
@@ -258,6 +264,10 @@ func rowOf(b *store.Brief, s store.Story, names map[int64]string, at map[string]
 		find = append(find, d.Headline, d.Blurb)
 	} else if s.Own() {
 		row.Headline = firstLine(s.Note)
+	} else if row.Headline == "" && gone {
+		// A story an old brief did not run has had its words taken out,
+		// its headline with them, see store.Forget.
+		row.Headline = Forgotten
 	}
 	if s.Own() {
 		// Its row is named by its note's first line until Draft words it,

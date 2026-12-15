@@ -59,7 +59,9 @@ func (c *Collector) carry(open store.Brief) (int, error) {
 	var offered []store.Item
 	for _, b := range before {
 		for _, it := range b.Items {
-			if it.Kind == "finding" && !done[it.ID] {
+			// A finding of a brief long gone has had its words taken out,
+			// see store.Forget, and is nothing to offer again.
+			if it.Kind == "finding" && !done[it.ID] && !it.Forgotten() {
 				done[it.ID] = true
 				offered = append(offered, it)
 			}

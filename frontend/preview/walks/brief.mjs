@@ -144,6 +144,32 @@ try {
   const asked = await page.evaluate((from) => window.__calls.slice(from).map((c) => c.name), beforeCap);
   expect(!asked.some((n) => ["Accept", "TakeIn", "Reject", "Queue", "Reopen", "Place", "UndoAct", "RedoAct"].includes(n)), `Today asked ${asked.join(", ")} to show the new cap`);
 
+  say("The head of the preview starts with Publish, the reading time beside it as numbers alone, and a click on them makes them a pill whose foot is the bar, kept, and back again");
+  const head = () =>
+    page.evaluate(() => {
+      const h = document.querySelector(".pane .head");
+      const m = h.querySelector(".meter");
+      const split = h.querySelector(".split");
+      const ctl = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--control-h"));
+      return {
+        first: h.firstElementChild === split,
+        next: split?.nextElementSibling === m,
+        pill: m.classList.contains("pill"),
+        bar: !!m.querySelector(".fill"),
+        tall: Math.round(m.getBoundingClientRect().height) === ctl,
+        title: m.hasAttribute("title"),
+      };
+    });
+  let looks = await head();
+  expect(looks.first && looks.next && !looks.pill && !looks.bar && !looks.title, `the head of the preview starts ${JSON.stringify(looks)}`);
+  await page.locator(".pane .head .meter").click();
+  await until(() => document.querySelector(".pane .head .meter")?.classList.contains("pill"));
+  looks = await head();
+  expect(looks.bar && looks.tall, `the pill is ${JSON.stringify(looks)}`);
+  expect(await page.evaluate(() => localStorage.getItem("reading-look") === "pill"), "the pill is not kept");
+  await page.locator(".pane .head .meter").click();
+  await until(() => !document.querySelector(".pane .head .meter")?.classList.contains("pill"));
+
   say("The email is a page of the pane, not a box in it: no edge round it, the pane's colour under it, its words starting where the subject's do, and its headlines in the app's face at the size of the rows'");
   const box = await page.evaluate(() => {
     const f = document.querySelector(".pane iframe.email");
@@ -237,10 +263,10 @@ try {
   await until(() => window.__calls.filter((c) => c.name === "Retitle").at(-1)?.args?.[0] === "A title of my own");
   await settled();
 
-  say("Publish is one split button, Send a test at first: it sends to the test tag only, at once, and the bar and the pane say so");
+  say("Publish is one split button, Send a test at first: it sends to the test tag only, at once, and the head of the preview says so");
   expect(
     await page.evaluate(() => {
-      const split = document.querySelector(".today .bar .split");
+      const split = document.querySelector(".pane .head .split");
       const [main, arrow] = split ? [...split.children] : [];
       const a = main?.getBoundingClientRect();
       const b = arrow?.getBoundingClientRect();
@@ -255,7 +281,7 @@ try {
     await page.evaluate(
       () =>
         new Promise((done) => {
-          const split = document.querySelector(".today .bar .split");
+          const split = document.querySelector(".pane .head .split");
           const main = [...split.querySelectorAll(":scope > button")].find((b) => b.textContent.trim() === "Send a test");
           const rest = [getComputedStyle(main).color, getComputedStyle(main).backgroundColor].join();
           const seen = new MutationObserver(() => {
@@ -274,14 +300,13 @@ try {
     "the rule of a test does not run along both halves of the split button, or the button greys while it runs",
   );
   await until(() => document.querySelector(".pane .status")?.textContent.includes("Test sent at"));
-  await until(() => /^Test sent at \d\d:\d\d$/.test(document.querySelector(".today .bar .went")?.textContent.trim() ?? ""));
   expect(!(await page.evaluate(() => !!document.querySelector("dialog"))), "a test asked first");
   expect(!(await page.evaluate(() => window.__calls.some((c) => c.name === "Publish"))), "a test published");
 
   say("Publish is picked on the arrow, and kept: the app opened again still publishes");
-  await page.locator('.today .bar [aria-label="What the button does"]').click();
+  await page.locator('.pane .head [aria-label="What the button does"]').click();
   await page.locator('[role="option"]', { hasText: "Publish" }).click();
-  await until(() => [...document.querySelectorAll(".today .bar button")].some((b) => b.textContent.trim() === "Publish"));
+  await until(() => [...document.querySelectorAll(".pane .head button")].some((b) => b.textContent.trim() === "Publish"));
   expect(
     await page.evaluate(() => localStorage.getItem("send-to") === "all"),
     "the pick of Publish is not kept",
@@ -294,11 +319,11 @@ try {
     await page.emulateMedia({ colorScheme: scheme });
     const faces = await page.evaluate(() => {
       const face = (b) => [getComputedStyle(b).backgroundColor, getComputedStyle(b).borderTopColor].join(" ");
-      const split = document.querySelector(".today .bar .split");
+      const split = document.querySelector(".pane .head .split");
       // A plain button at rest, put in the bar for a moment, since
       // Preview may be pressed.
       const plain = document.createElement("button");
-      document.querySelector(".today .bar .lane").append(plain);
+      document.querySelector(".pane .head").append(plain);
       const seen = { publish: face(split.querySelector(":scope > button")), arrow: face(split.querySelector('[aria-label="What the button does"]')), plain: face(plain) };
       plain.remove();
       return seen;
@@ -307,7 +332,7 @@ try {
   }
 
   say("Publish asks first, Cancel sends nothing, and Send now sends it once");
-  await page.locator(".today .bar button", { hasText: "Publish" }).click();
+  await page.locator(".pane .head button", { hasText: "Publish" }).click();
   await until(() => document.querySelector("dialog")?.open);
   expect(
     await page.evaluate(() => document.activeElement?.textContent === "Cancel"),
@@ -346,7 +371,7 @@ try {
   expect(!(await page.evaluate(() => window.__calls.some((c) => c.name === "Publish"))), "Cancel published");
 
   say("A brief that changes while the box is open is not sent: the toast says why, and the preview shows the brief as it is now");
-  await page.locator(".today .bar button", { hasText: "Publish" }).click();
+  await page.locator(".pane .head button", { hasText: "Publish" }).click();
   await until(() => document.querySelector("dialog")?.open);
   // Work in the background changes the brief, as drafting after a
   // collection would: straight to the Go side, past the interface.
@@ -365,24 +390,24 @@ try {
     "a changed brief was published",
   );
 
-  await page.locator(".today .bar button", { hasText: "Publish" }).click();
+  await page.locator(".pane .head button", { hasText: "Publish" }).click();
   await until(() => document.querySelector("dialog")?.open);
   await page.locator("dialog button", { hasText: "Send now" }).click();
   const published = await page.evaluate(() => window.__calls.filter((c) => c.name === "Publish" && !c.failed).length);
   expect(published === 1, `Publish went through ${published} times`);
 
   say("Sent, the brief stays on Today, read only: its stories, its wording and On the web, and no act");
-  await until(() => [...document.querySelectorAll(".today .bar button")].some((b) => b.textContent.trim() === "On the web"));
+  await until(() => [...document.querySelectorAll(".pane .head button")].some((b) => b.textContent.trim() === "On the web"));
   expect(
-    !(await page.evaluate(() => [...document.querySelectorAll(".today .bar button")].some((b) => b.textContent.trim() === "Publish" && !b.disabled))),
+    !(await page.evaluate(() => [...document.querySelectorAll(".pane .head button")].some((b) => b.textContent.trim() === "Publish" && !b.disabled))),
     "Publish is offered again",
   );
   expect(
     await page.evaluate(() => {
-      const b = document.querySelector(".today .bar .split > button");
+      const b = document.querySelector(".pane .head .split > button");
       return b?.textContent?.trim() === "Sent" && !b.hasAttribute("title");
     }),
-    "the bar does not say Sent alone, with no hover text",
+    "the head of the preview does not say Sent alone, with no hover text",
   );
   await until(() => /^Sent today at \d\d:\d\d/.test(document.querySelector(".pane .status")?.textContent?.trim() ?? ""));
   await until(() => document.querySelectorAll(".rows .row").length > 0);
@@ -403,11 +428,11 @@ try {
   say("With Send a test picked again, the email that went out is sent to the test tag, again and again");
   await press("p");
   await until(() => document.querySelector(".pane .status")?.textContent.startsWith("Sent"));
-  await page.locator('.today .bar [aria-label="What the button does"]').click();
+  await page.locator('.pane .head [aria-label="What the button does"]').click();
   await page.locator('[role="option"]', { hasText: "Send a test" }).click();
   const tests = await page.evaluate(() => window.__calls.filter((c) => c.name === "TestEmail" && !c.failed).length);
   for (const n of [1, 2]) {
-    await page.locator(".today .bar button", { hasText: "Send a test" }).click();
+    await page.locator(".pane .head button", { hasText: "Send a test" }).click();
     await until((n) => window.__calls.filter((c) => c.name === "TestEmail" && !c.failed).length === n, tests + n);
   }
   expect(
@@ -446,15 +471,18 @@ try {
   const newestDate = await title();
   await page.getByRole("button", { name: "The brief before" }).click();
   await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, unsentDate);
-  await until(() => [...document.querySelectorAll(".today .bar button")].some((b) => b.textContent.trim() === "Not sent" && b.disabled));
+  // Publish is in the head of the preview, and only there.
+  await press("p");
+  await until(() => [...document.querySelectorAll(".pane .head button")].some((b) => b.textContent.trim() === "Not sent" && b.disabled));
   expect(
-    await page.evaluate(() => ![...document.querySelectorAll(".today .bar button")].some((b) => /^(Publish|Send a test)/.test(b.textContent.trim()))),
+    await page.evaluate(() => ![...document.querySelectorAll(".pane .head button")].some((b) => /^(Publish|Send a test)/.test(b.textContent.trim()))),
     "an earlier brief that never went out offers to be sent",
   );
   expect(
-    await page.evaluate(() => document.querySelector('.today .split [aria-label="What the button does"]')?.disabled === true),
+    await page.evaluate(() => document.querySelector('.pane .head .split [aria-label="What the button does"]')?.disabled === true),
     "the arrow of the split button still picks for an earlier brief that never went out",
   );
+  await press("p");
   let seen = await page.evaluate(() => window.__calls.length);
   // The collection found one story, which waits in Rejected: its tab is
   // the one with a story in it.
@@ -604,6 +632,27 @@ try {
   await page.evaluate(() => window.__settled());
   expect((await email()) === shownEmail, "the preview of an earlier brief took the newest brief's email");
   await press("p");
+
+  say("A note written on the newest brief, with H pressed at once, is logged on that brief, and the pane going after H logs nothing on the brief before");
+  await press("t");
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, newestDate);
+  // The newest brief has no story of the collection's, so the note is
+  // on a story of Tim's own, which C adds with the keyboard in its note.
+  const notedFrom = await page.evaluate(() => window.__calls.length);
+  await press("c");
+  await until(() => document.activeElement?.matches(".pane textarea") && !document.activeElement.readOnly);
+  await page.keyboard.type("We reported on this yesterday already.");
+  await press("Escape");
+  await press("h");
+  await until((d) => document.querySelector(".today .step-day .date")?.textContent === d, unsentDate);
+  await settled();
+  const noted = await page.evaluate(
+    (n) => window.__calls.slice(n).filter((c) => ["Note", "NoteDone", "LeaveStory"].includes(c.name)).map((c) => ({ name: c.name, brief: c.args[0], failed: c.failed ?? "" })),
+    notedFrom,
+  );
+  expect(noted.some((c) => c.name === "NoteDone"), "the note was never logged");
+  expect(noted.every((c) => !c.failed), `a note's call failed after H: ${JSON.stringify(noted)}`);
+  expect(new Set(noted.map((c) => c.brief)).size === 1, `the note's calls named more than one brief: ${JSON.stringify(noted)}`);
 
   // The one Publish refused on purpose, for the brief that changed, is
   // the walk's own doing.
