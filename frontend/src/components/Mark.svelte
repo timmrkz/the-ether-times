@@ -9,6 +9,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { onFrame } from "../lib/frames";
+  import { inView } from "../lib/inview";
   import { dashes, leave, left, next, ring, turn, type Phase, type Ring } from "../lib/ring";
 
   // How a story stands, first on its row on Today, as Reminders puts its
@@ -18,15 +19,15 @@
   //   not done   a disc tinted the green of what is settled, with no
   //              edge, Tim's pick, 13 December 2026
   //   done       the disc in the full green grows in, and its tick draws
-  //   drafting   the strokes of the rule run round the ring while the
-  //              language model drafts the story, see lib/ring.ts, and
-  //              when it has done they run off at the top, the ring fills
-  //              once and gives a little bounce as it fades, and the mark
-  //              is back at rest
+  //   working    the strokes of the rule run round the ring while the
+  //              language model judges, simulates or drafts the story,
+  //              see lib/ring.ts, and when its turn is over they run off
+  //              at the top, the ring fills once and gives a little
+  //              bounce as it fades, and the mark is back at rest
   //
   // The strokes move on the one frame loop, see lib/frames.ts, and only
   // while there are strokes to move, so a list at rest runs nothing. Under
-  // Reduce Motion no stroke runs and nothing grows or bounces: a drafting
+  // Reduce Motion no stroke runs and nothing grows or bounces: a working
   // mark has its edge in the full green, and Done stands at once.
   //
   // The disc is green, and blue for a story told from a dashboard's
@@ -35,7 +36,11 @@
   // What the mark says to a screen reader comes from where it stands,
   // Today's to word. It shows no hover text, see No hover text in
   // CLAUDE.md.
-  let { done, busy, data = false, label }: { done: boolean; busy: boolean; data?: boolean; label: string } = $props();
+  //
+  // Bare is the ring alone, with no disc and no tick, so it shows only
+  // while work runs, on a tab of Today whose stories are worked on, as
+  // Tim asked on 15 December 2026.
+  let { done, busy, data = false, label, bare = false }: { done: boolean; busy: boolean; data?: boolean; label: string; bare?: boolean } = $props();
 
   // Where the mark stands, see next in lib/ring.ts, and what the frame
   // loop and the end of the bounce know, kept apart from the props, since
@@ -47,7 +52,7 @@
   // Moves to the phase that follows, and does what entering it takes: a
   // new set of strokes for waiting, the strokes sent off for leaving.
   function go(left: boolean, ended: boolean) {
-    const to = next(phase, { busy: busyNow, still, left, ended });
+    const to = next(phase, { busy: busyNow, still, seen: seenNow, left, ended });
     if (to === phase) return;
     if (to === "waiting") r = ring(seeds++ % 23);
     else if (to === "leaving") leave(r!, performance.now() / 1000);
@@ -55,15 +60,26 @@
     phase = to;
   }
 
+  // Whether the mark is on screen, see lib/inview.ts. A mark out of
+  // sight moves no stroke, see next in lib/ring.ts, so only the marks in
+  // view cost a frame.
+  let seen = $state(true);
+  let seenNow = true;
+  const watch = (node: HTMLElement) => inView(node, (v) => (seen = v));
+
   $effect.pre(() => {
     busyNow = busy;
+    seenNow = seen;
     untrack(() => go(false, false));
   });
 
-  const runs = $derived(!still && (phase === "waiting" || phase === "leaving"));
+  const runs = $derived(!still && seen && (phase === "waiting" || phase === "leaving"));
   const els: SVGCircleElement[] = [];
   $effect(() => {
     if (!runs) return;
+    // Strokes that stood while the mark was out of sight go on from
+    // where they stood, with no leap for the time away.
+    if (r) r.last = -1;
     return onFrame((now) => {
       const at = r;
       if (!at) return;
@@ -112,9 +128,11 @@
   class:data
   class:working={phase !== "rest"}
   class:bounce={phase === "finishing"}
+  class:bare
   role={label ? "img" : undefined}
   aria-label={label || undefined}
   {@attach ends}
+  {@attach watch}
 >
   <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
     <g>
@@ -152,7 +170,19 @@
     transition: opacity 200ms ease;
   }
 
-  /* An edge only shows under Reduce Motion, on a mark that drafts. The
+  /* The ring alone: no disc, no tick, and the ink of the words beside
+     it. */
+  .mark.bare {
+    --mark: var(--text);
+  }
+
+  .bare .wash,
+  .bare .disc,
+  .bare .tick {
+    display: none;
+  }
+
+  /* An edge only shows under Reduce Motion, on a mark that works. The
      strokes, the fill and that edge are one width, and end where the
      disc ends. */
   .ring {
@@ -253,8 +283,8 @@
   }
 
   /* Under Reduce Motion nothing grows, draws or bounces. A mark that
-     drafts shows an edge in the full green, and its name says
-     Drafting. */
+     works shows an edge in the full green, and its name says what the
+     model does, Judging, Simulating or Drafting. */
   @media (prefers-reduced-motion: reduce) {
     .disc,
     .disc.off,

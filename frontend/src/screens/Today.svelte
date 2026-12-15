@@ -30,7 +30,7 @@
   import { asleep, keysElsewhere } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { isHeld } from "../lib/shortcuts";
-  import { counts, dragged, drafting, dropAct, dropBefore, LEAST, MOST, rowOf, snapShare, STEP, stepTo, TABS, todayKey, walked, type Group } from "../lib/today";
+  import { busyIn, counts, dragged, dropAct, dropBefore, LEAST, MOST, rowOf, snapShare, STEP, stepTo, TABS, tabWork, todayKey, walked, workOn, type Group } from "../lib/today";
   import { today } from "../lib/today.svelte";
   import type { StoryRow } from "../lib/api";
 
@@ -41,11 +41,16 @@
   const t = $derived(today.now);
   const empty = $derived(!!t && t.in_brief.length + t.queued.length + t.left_out.length === 0);
   const held = $derived(counts(t, today.query));
+  // The stories the language model works on now, and what each tab shows
+  // of that work, see lib/today.ts.
+  const busy = $derived(busyIn(collecting.now));
+  const work = $derived(tabWork(t, today.redrafting, collecting.now, busy));
   const tabs = $derived(
     TABS.map(([value, label]) => ({
       value,
       label,
       count: held[value],
+      busy: work[value],
     })),
   );
 
@@ -87,9 +92,9 @@
     if (handMoved(e)) onSlot = !!(e.target as Element | null)?.closest?.(".slot");
   }
 
-  // A story the language model drafts now, whose row's mark says so,
-  // see lib/today.ts.
-  const working = (row: StoryRow) => drafting(row, today.redrafting, !!collecting.now?.running);
+  // What the language model does with a story now, whose row's mark
+  // runs while it lasts and says so, see lib/today.ts.
+  const working = (row: StoryRow) => workOn(row, today.redrafting, collecting.now, busy);
 
   // Whether the list is scrolled under the tabs, read from the list as it
   // scrolls. It only puts on the line under them.
@@ -436,7 +441,7 @@
         <div class="lane">
           {#if shown.length > 0}<div class="stack"><div class="card">
             {#each shown as row (row.id)}
-              {@const busy = working(row)}
+              {@const doing = working(row)}
               <button
                 id="story-{row.id}"
                 class="item row"
@@ -450,7 +455,7 @@
                 <!-- How the story stands, first on the row, as Reminders
                      puts its check, on every tab so every headline starts
                      in one column: Tim chose it, 12 December 2026. -->
-                <Mark done={row.accepted} {busy} data={row.data} label={busy ? "Drafting" : row.accepted ? "Done" : today.tab === "brief" ? "Not done yet" : ""} />
+                <Mark done={row.accepted} busy={!!doing} data={row.data} label={doing || (row.accepted ? "Done" : today.tab === "brief" ? "Not done yet" : "")} />
                 <span class="words">
                   {#if row.headline}
                     <span class="headline">{row.headline}</span>
@@ -466,7 +471,7 @@
                  make room for it. -->
             <div class="card float" style:translate="0 {Math.round(drag?.top ?? 0)}px" aria-hidden="true">
               <div class="item row">
-                <Mark done={dragging.accepted} busy={working(dragging)} data={dragging.data} label="" />
+                <Mark done={dragging.accepted} busy={!!working(dragging)} data={dragging.data} label="" />
                 <span class="words"><span class="headline" class:untitled={!dragging.headline}>{dragging.headline || "New story"}</span></span>
               </div>
             </div>

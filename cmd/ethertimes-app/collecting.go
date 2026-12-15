@@ -33,6 +33,10 @@ type Collecting struct {
 	Stage      string `json:"stage"`
 	StageDone  int    `json:"stage_done"`
 	StageTotal int    `json:"stage_total"`
+	// Working is the IDs of the stories the stage still works on, see
+	// stories.Progress, whose marks run on Today. Empty while it
+	// collects and groups.
+	Working []string `json:"working"`
 	// Last is how the last collection ended, null before the first.
 	Last *CollectionEnd `json:"last"`
 }
@@ -305,7 +309,7 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 	ed := c.editor()
 	res, err := ed.Run(ctx, func(p stories.Progress) {
 		c.mu.Lock()
-		c.state.Stage, c.state.StageDone, c.state.StageTotal = p.Stage, p.Done, p.Total
+		c.state.Stage, c.state.StageDone, c.state.StageTotal, c.state.Working = p.Stage, p.Done, p.Total, p.Stories
 		laps.At(string(p.Stage), time.Now())
 		c.unlockTell()
 		if c.changed != nil {

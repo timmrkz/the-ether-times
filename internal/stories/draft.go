@@ -450,7 +450,7 @@ func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, 
 		if err != nil {
 			return err
 		}
-		tell(Progress{Stage: StageDraft, Total: len(todo)})
+		tell(Progress{Stage: StageDraft, Total: len(todo), Stories: ids(todo)})
 		for i, s := range todo {
 			if err := ctx.Err(); err != nil {
 				return err
@@ -477,7 +477,7 @@ func (e *Editor) draft(ctx context.Context, id string, set settings, r *Result, 
 				r.Drafted++
 				r.Drafts += len(drafts)
 			}
-			tell(Progress{Stage: StageDraft, Done: i + 1, Total: len(todo)})
+			tell(Progress{Stage: StageDraft, Done: i + 1, Total: len(todo), Stories: ids(todo[i+1:])})
 		}
 	}
 	return nil
