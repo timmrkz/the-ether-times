@@ -992,6 +992,15 @@ func TestTodaySaysHowManyDraftsARoundWrites(t *testing.T) {
 	if got := today(t, r, id).Drafts; got != 2 {
 		t.Errorf("Today says %d drafts a round after Settings said 2", got)
 	}
+	// More than the drafting writes is as many as it writes.
+	if err := r.Store.Update(func(d *store.Data) error {
+		return d.SetSetting(stories.VariantsSetting, json.RawMessage("1000000"), now.Add(2*time.Hour))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := today(t, r, id).Drafts, stories.DraftsWanted(1000000); got != want {
+		t.Errorf("Today says %d drafts a round after Settings said a million, want the drafting's %d", got, want)
+	}
 }
 
 // Today and the preview say the reading time against the cap the brief

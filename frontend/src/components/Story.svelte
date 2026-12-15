@@ -3,7 +3,8 @@
   import { api, errorText, type StoryRow } from "../lib/api";
   import { findingWords, paneChecks } from "../lib/brief";
   import { today } from "../lib/today.svelte";
-  import { rowOf, sourceNames } from "../lib/today";
+  import { collecting } from "../lib/collecting.svelte";
+  import { drafting, lifted, rowOf, sourceNames } from "../lib/today";
   import { toasts } from "../lib/toast.svelte";
   import Drafts from "./Drafts.svelte";
   import Icon from "./Icon.svelte";
@@ -52,6 +53,9 @@
   const inBrief = $derived(row?.group === "brief");
   const cards = $derived(story?.cards ?? []);
   const redrafting = $derived(today.redrafting.includes(id));
+  // Drafted now, asked for or by the work after a collection, as the
+  // row's mark says it, so the cards waiting say Drafting with it.
+  const working = $derived(!!row && drafting(row, today.redrafting, !!collecting.now?.running));
   // A brief that went out stays on Today, read only, as Tim chose on 11
   // December 2026, and so does an earlier one chosen by the arrows or the calendar:
   // the pane shows the wording in the brief, the one that went out, and
@@ -75,8 +79,11 @@
   // pill, or before it. A press that does not move is a click, which
   // opens the source: the pill held takes the pointer once it moves, so
   // the click is the pill's own let go, see the interface skill's What a
-  // hand feels. The main pill, a brief read only and a story of Tim's
-  // own, whose sources are the links of its note, take no drag.
+  // hand feels. The hand is followed on the window, as a row's drag is,
+  // so a press near a pill's edge that leaves it at once is still a drag.
+  // Home on a pill makes it the main one from the keyboard. The main
+  // pill, a brief read only and a story of Tim's own, whose sources are
+  // the links of its note, take no drag.
   const sorts = $derived(items.length > 1 && !readOnly && !row?.own);
   type Held = { n: number; x: number; y: number; left: number; top: number; moved: boolean; front: boolean; width: number };
   let held = $state<Held | null>(null);
@@ -86,10 +93,11 @@
     const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
     held = { n, x: e.clientX, y: e.clientY, left: box.left, top: box.top, moved: false, front: false, width: box.width };
   }
+  let pillEls: HTMLElement[] = $state([]);
   function pillMove(e: PointerEvent) {
     if (!held || held.n === 0 || !sorts) return;
-    if (!held.moved && Math.hypot(e.clientX - held.x, e.clientY - held.y) < 4) return;
-    if (!held.moved) (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    if (!held.moved && !lifted(held.x, held.y, e)) return;
+    if (!held.moved) pillEls[held.n]?.setPointerCapture?.(e.pointerId);
     held.moved = true;
     held.left += e.clientX - held.x;
     held.top += e.clientY - held.y;
@@ -103,8 +111,11 @@
     held = null;
     if (!was || was.n !== n) return;
     if (!was.moved) return openItem(n);
+    if (was.front) makeMain(n);
+  }
+  function makeMain(n: number) {
     const item = story?.items[n]?.id;
-    if (was.front && item) void today.setMain(id, item);
+    if (item && n > 0 && sorts) void today.setMain(id, item);
   }
 
   // The note on the story, logged once the field is left, see
@@ -154,6 +165,9 @@
     queueMicrotask(() => void today.notes.then(() => api.leaveStory(id)).catch(() => {}));
   });
 </script>
+
+<!-- A pill held is followed on the window, see pillMove. -->
+<svelte:window onpointermove={pillMove} />
 
 <div class="head">
   {#if row && !readOnly}
@@ -211,9 +225,10 @@
             class="pill"
             data-item={story?.items[it.n]?.id}
             class:held={held?.moved && held.n === it.n}
+            bind:this={pillEls[it.n]}
             onpointerdown={(e) => pillDown(e, it.n)}
-            onpointermove={pillMove}
             onpointerup={() => pillUp(it.n)}
+            onkeydown={(e) => e.key === "Home" && (e.preventDefault(), makeMain(it.n))}
             onpointercancel={() => (held = null)}
             onclick={(e) => e.detail === 0 && openItem(it.n)}>{it.name}</button
           >
@@ -222,8 +237,8 @@
       {#if sorts}
         <span class="ask end"
           ><Info label="About the sources" side="left"
-            >The filled source is the one the headline links to, in the email too. Drag another to the front to make it the
-            main one.</Info
+            >The filled source is the one the headline links to, in the email too. Drag another to the front, or press Home
+            on it, to make it the main one.</Info
           ></span
         >
       {/if}
@@ -253,7 +268,7 @@
       <h2 class="headline">{story?.headline ?? row?.headline ?? ""}</h2>
     {/if}
     {#if story && !readOnly}
-      <Drafts {id} cards={[]} waiting={today.now?.drafts ?? 0} drafting={redrafting} />
+      <Drafts {id} cards={[]} waiting={today.now?.drafts ?? 0} drafting={working} />
     {/if}
   {/if}
   {#if checks.length > 0 && !readOnly}
@@ -411,12 +426,10 @@
   }
 
   .pill {
-    height: 24px;
     padding: 0 var(--control-pad);
-    border-radius: 12px;
+    border-radius: calc(var(--control-h) / 2);
     font-size: var(--size-s);
     font-weight: 400;
-    line-height: 22px;
     touch-action: none;
   }
 
@@ -443,10 +456,10 @@
 
   .room {
     width: var(--held-w);
-    height: 24px;
+    height: var(--control-h);
     box-sizing: border-box;
     border: var(--line-w) dashed var(--faint);
-    border-radius: 12px;
+    border-radius: calc(var(--control-h) / 2);
   }
 
   /* The copy that follows the hand lies over the app, as a list does. */
@@ -455,6 +468,7 @@
     left: 0;
     top: 0;
     z-index: 30;
+    height: var(--control-h);
     display: inline-flex;
     align-items: center;
     box-sizing: border-box;

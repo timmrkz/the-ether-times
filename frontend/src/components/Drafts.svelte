@@ -18,10 +18,11 @@
   // keyboard in the picked one, see Today.
   //
   // A story with no drafts yet shows the cards they will stand in,
-  // waiting, as many as Settings' count, so the pane has the drafts'
-  // place from the start and nothing moves when they come: they say Not
-  // drafted yet, and Drafting with the rule along their foot while the
-  // model writes, as Tim picked on 15 December 2026.
+  // waiting, as many as Settings' count, so the pane shows where the
+  // drafts will stand from the start: they say Not drafted yet, and
+  // Drafting with the rule along their foot while the model writes, as
+  // Tim picked on 15 December 2026. The headline over them goes when the
+  // drafts come, since each draft has its own.
   //
   // Every card shows what a story says, so the pane around it is
   // data-private.

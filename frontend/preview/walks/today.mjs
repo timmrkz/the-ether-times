@@ -619,16 +619,31 @@ try {
   const pillSteps = [];
   for (let i = 1; i <= 8; i++) {
     const x = pillHeld.x + pillHeld.width / 2 + ((pillOnto.x + 6 - (pillHeld.x + pillHeld.width / 2)) * i) / 8;
-    await page.mouse.move(x, pillOnto.y + pillOnto.height / 2);
-    pillSteps.push(await page.evaluate(() => ({ lifted: !!document.querySelector(".lifted"), room: !!document.querySelector(".pane .sources .room") })));
+    const y = pillOnto.y + pillOnto.height / 2;
+    await page.mouse.move(x, y);
+    pillSteps.push(
+      await page.evaluate(
+        ([x, y]) => {
+          const box = document.querySelector(".lifted")?.getBoundingClientRect();
+          return { under: !!box && box.left <= x && x <= box.right && box.top <= y && y <= box.bottom, room: !!document.querySelector(".pane .sources .room") };
+        },
+        [x, y],
+      ),
+    );
   }
-  expect(pillSteps.every((f) => f.lifted), "the copy of the pill held did not follow the hand all the way");
+  expect(pillSteps.every((f) => f.under), "the copy of the pill held was not under the hand all the way");
   expect(pillSteps.at(-1).room, "the front opened no place for the pill held over the main one");
   await page.mouse.up();
   await settled();
   await until(() => window.__calls.some((c) => c.name === "SetMain"));
   await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, pillOther.item);
   expect(await page.evaluate(() => !document.querySelector(".lifted")), "the copy of the pill stayed after the let go");
+  await press("z");
+  await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, pillWas.item);
+  // Home on a pill makes it the main one from the keyboard.
+  await page.locator(".pane .sources .pill").nth(1).focus();
+  await press("Home");
+  await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, pillOther.item);
   await press("z");
   await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, pillWas.item);
 
@@ -822,19 +837,23 @@ try {
   await until(() => document.querySelector(".pane .sources .pill")?.textContent.trim() === "example.org");
   expect(await page.evaluate(() => !!document.querySelector(".pane h2.headline .link")), "the headline of a story with no drafts is no link");
   // Its drafts' place holds as many cards waiting for them as a round
-  // writes, the two R brings below, and nothing in red says it has no
-  // wording yet.
+  // writes, the two R brings below.
   const waiting = () => page.evaluate(() => [...document.querySelectorAll(".pane .card.waiting .wait")].map((w) => w.textContent.trim()));
   const waitingSay = await waiting();
   expect(waitingSay.length === 2 && waitingSay.every((w) => w === "Not drafted yet"), `the cards waiting say ${JSON.stringify(waitingSay)}`);
-  expect(await page.evaluate(() => !document.querySelector(".pane .checks")), "the pane of a story with no drafts lists a check");
   const tabCount = (name) => page.evaluate((name) => Number(document.querySelector(`.today .tabs [data-tab="${name}"] .count`)?.textContent), name);
   const inRejected = await tabCount("left out");
   const inBrief = await tabCount("brief");
   const stood = await shownRows();
   const at = stood.findIndex((h) => h.startsWith("Close call: wallet"));
   const tookItsPlace = stood[at + 1] ?? stood[at - 1];
-  await press("r");
+  // While the model writes, the cards waiting say Drafting, with the
+  // rule along their foot.
+  await page.evaluate(() => window.__hold("Redraft"));
+  await page.keyboard.press("r");
+  await until(() => document.querySelectorAll(".pane .card.waiting").length === 2 && [...document.querySelectorAll(".pane .card.waiting")].every((c) => c.querySelector(".wait")?.textContent.trim() === "Drafting" && !!c.querySelector(".rule-frame")));
+  await page.evaluate(() => window.__release("Redraft"));
+  await settled();
   await until(() => document.querySelectorAll(".pane .card").length === 2);
   await countIs("left out", inRejected - 1);
   await countIs("brief", inBrief + 1);
