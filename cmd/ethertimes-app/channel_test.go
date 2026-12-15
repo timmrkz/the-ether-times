@@ -512,6 +512,7 @@ var filledWhereBuilt = map[string]bool{
 	"main.Dictation.said":        true,
 	"main.LinksWhere.browsers":   true,
 	"main.ModelsState.downloads": true,
+	"main.ModelsState.embedding": true,
 	"main.ModelsState.language":  true,
 	"main.ModelsState.speech":    true,
 	"main.ReportDraft.pictures":  true,

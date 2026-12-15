@@ -72,10 +72,13 @@ or costs minutes. 4 and 5 lose what a shared link says for certain. So:
      ethereum/EIPs holds many of them about unrelated things
   2. one item links the other
   3. words: TF-IDF cosine of 0.35 or more over the day's items
-  4. meaning: cosine of the embedding model's vectors, through `Plan`'s
-     `near`, which a later pull request fills and this one leaves nil.
-     The ties of all kinds feed one clustering, so the results merge by
-     themselves
+  4. meaning: cosine of 0.80 or more between the points the embedding
+     model, Qwen3 Embedding 0.6B, gives two items, through `Plan`'s
+     `near`. The ties of all kinds feed one clustering, so the results
+     merge by themselves, as the user asked. The 0.80 is reasoned, not
+     measured, since the model cannot be run in the cloud: the log counts
+     the pairs of items at 0.70 to 0.90 on every run, so the first runs
+     on the Mac say where it belongs
 - **Steps.** A story is every item reachable from its first by at most
   2 ties. With 2, A and C join when both are tied to B. Clusters start
   from the earliest item not yet in one, so a story's first item is its
@@ -91,6 +94,14 @@ or costs minutes. 4 and 5 lose what a shared link says for certain. So:
   other design, grouping only the new items into the stories there are,
   never joins two stories a new item ties, which is the duplicates in
   Rejected this record began with.
+- **The embedding model runs beside the language model.** llama-server
+  gives embeddings only when it is started for them, and then gives
+  nothing else, so it is a second server, started for one grouping and
+  stopped after it, about 0.6 GB beside the language model. It is
+  downloaded from Settings into a folder of its own. Without it,
+  grouping uses the other three ties, and a failure of it is logged and
+  leaves grouping to them. What it said of each item is kept while the
+  app runs, so a second collection asks it only about the new items.
 - **The guard.** A key that more than 5 % of the day's items share, at
   least 4 items, makes no tie, so etherscan.io or one big repository does
   not tie the whole day together.
@@ -144,4 +155,6 @@ pair of items is compared by its words. It is worked out before the
 brief is held, so a key pressed on Today waits on none of it, and runs
 only when an item is new. Reasoned, not measured: the run loses the
 join asks and 8 simulations, minutes of the model, and has fewer
-stories to judge.
+stories to judge. The embedding model reads about 600 tokens of each
+item, a few hundred items a day, on a 0.6B model: reasoned to seconds
+to tens of seconds, plus its start, measured only on the Mac.

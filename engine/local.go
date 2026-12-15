@@ -49,6 +49,9 @@ type LocalModel struct {
 	// Seed and Temperature, see Options.
 	Seed        int
 	Temperature *float64
+	// Embeddings starts the server to give embeddings and nothing else,
+	// see Engine.Embed.
+	Embeddings bool
 }
 
 // serverToRun is the llama-server an ask runs: the one named on the command
@@ -294,6 +297,13 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 		// Without the cache the server says at every start that it cannot
 		// keep idle slots in it, a warning about nothing.
 		"--no-cache-idle-slots"}
+	if m.Embeddings {
+		// Every text is read whole in one batch, its meaning taken off
+		// its last token, as the embedding model's maker runs it.
+		args = []string{"-m", m.Model, "--host", "127.0.0.1", "--port", itoa(port),
+			"-c", itoa(contextSize), "-b", itoa(contextSize), "-ub", itoa(contextSize), "-ngl", "999",
+			"-np", "1", "--embeddings", "--pooling", "last", "--no-slots"}
+	}
 	e.Log.Detail("%s %s", server, strings.Join(args, " "))
 	key, err := newServerKey()
 	if err != nil {

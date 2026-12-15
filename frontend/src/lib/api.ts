@@ -229,8 +229,24 @@ export interface ModelRow {
   warn?: boolean;
 }
 
-// The two kinds of model, one download of each at a time.
-export type ModelKind = "speech" | "language";
+// The kinds of model, one download of each at a time.
+export type ModelKind = "speech" | "language" | "embedding";
+
+// The embedding model, which groups items by meaning, see
+// EmbeddingModelView in models.go. There is one, in use once it is here.
+export interface EmbeddingModel {
+  name: string;
+  title: string;
+  maker: string;
+  about: string;
+  // Bytes to fetch. Needs is left at 0: it is small and not judged.
+  download: number;
+  needs: number;
+  url: string;
+  installed: boolean;
+  inUse: boolean;
+  standing: Standing;
+}
 
 // A model on its way, see Download in models.go. A download that ended
 // well is no download any more: its model is installed.
@@ -250,6 +266,7 @@ export interface Download {
 export interface ModelsState {
   speech: SpeechModel[];
   language: LanguageModel[];
+  embedding: EmbeddingModel[];
   memory: number;
   hasServer: boolean;
   downloads: Download[];
@@ -304,6 +321,8 @@ export const api = {
   removeSpeechModel: (name: string) => call<void>("RemoveSpeechModel", name),
   removeLanguageModel: (name: string) => call<void>("RemoveLanguageModel", name),
   useLanguageModel: (name: string) => call<string>("UseLanguageModel", name),
+  installEmbeddingModel: (name: string) => call<void>("InstallEmbeddingModel", name),
+  removeEmbeddingModel: (name: string) => call<void>("RemoveEmbeddingModel", name),
   // The settings of the brief, the budgets and the keys, see settings.go.
   editorSettings: () => call<EditorSetting[]>("EditorSettings"),
   setEditorSetting: (key: string, text: string) => call<void>("SetEditorSetting", key, text),
@@ -569,6 +588,19 @@ export function fitNote(
 // A model as a row of a list, in the words the setup and the settings
 // both use, so one fact is never worded two ways. The row says who made
 // it, what it needs and how big it is.
+export function embeddingRow(m: EmbeddingModel): ModelRow {
+  return {
+    name: m.name,
+    label: m.title,
+    title: m.title,
+    maker: m.maker,
+    memory: "",
+    size: size(m.download),
+    room: size(m.download),
+    installed: m.installed,
+  };
+}
+
 export function speechRow(m: SpeechModel): ModelRow {
   return {
     name: m.name,

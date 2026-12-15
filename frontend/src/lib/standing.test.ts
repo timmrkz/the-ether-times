@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import type { LanguageModel, SpeechModel, Standing } from "./api";
-import { languageOptions, languageStanding, speechOptions, speechStanding } from "./standing";
+import type { EmbeddingModel, LanguageModel, SpeechModel, Standing } from "./api";
+import { embeddingStanding, languageOptions, languageStanding, speechOptions, speechStanding } from "./standing";
 
 function model(name: string, over: Partial<LanguageModel> = {}): LanguageModel {
   return {
@@ -116,5 +116,33 @@ describe("the line under the speech model", () => {
     expect(speechOptions([speech()])).toEqual([
       { value: "parakeet", label: "Parakeet TDT 0.6B v3", detail: "670 MB", group: "On this Mac", mark: { icon: "check", label: "Downloaded" } },
     ]);
+  });
+});
+
+describe("the line under the embedding model", () => {
+  const em = (installed: boolean): EmbeddingModel => ({
+    name: "e",
+    title: "Qwen3 Embedding 0.6B",
+    maker: "Alibaba",
+    about: "",
+    download: 639150592,
+    needs: 0,
+    url: "",
+    installed,
+    inUse: true,
+    standing: installed ? { state: "ok", says: "ready" } : { state: "warn", says: "fetch" },
+  });
+  const rest = { running: false, starting: false, failed: "" };
+  test("not downloaded says how stories are grouped without it, as a warning", () => {
+    const line = embeddingStanding(em(false), rest);
+    expect(line.state).toBe("warn");
+    expect(line.text).toContain("links, names and words");
+  });
+  test("downloaded says it groups by meaning", () => {
+    expect(embeddingStanding(em(true), rest)).toEqual({ text: "By Alibaba. Groups by meaning too.", tone: "", state: "ok" });
+  });
+  test("a download on its way and one that failed are said in the line", () => {
+    expect(embeddingStanding(em(false), { ...rest, running: true }).state).toBe("busy");
+    expect(embeddingStanding(em(false), { ...rest, failed: "The network went away." }).text).toBe("The network went away.");
   });
 });

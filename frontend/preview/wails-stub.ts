@@ -78,12 +78,27 @@ const languageModels = () => [
 ];
 const installed = new Set<string>(["parakeet", "gemma-4-26b-a4b"]);
 let languageInUse = "gemma-4-26b-a4b";
-type StubDownload = { kind: "speech" | "language"; name: string; state: string; fraction: number; remaining: number; error?: string };
+type StubDownload = { kind: "speech" | "language" | "embedding"; name: string; state: string; fraction: number; remaining: number; error?: string };
 const downloads: StubDownload[] = [];
 const modelsListeners = new Set<(ev: unknown) => void>();
 const modelsNow = () => ({
   speech: speechModels(),
   language: languageModels(),
+  // The embedding model, not downloaded until Download is pressed.
+  embedding: [
+    {
+      name: "qwen3-embedding",
+      title: "Qwen3 Embedding 0.6B",
+      maker: "Alibaba",
+      about: "Says which items tell the same news in other words.",
+      download: 639150592,
+      needs: 0,
+      url: "https://huggingface.co/",
+      installed: installed.has("qwen3-embedding"),
+      inUse: true,
+      standing: installed.has("qwen3-embedding") ? { state: "ok", says: "ready" } : { state: "warn", says: "fetch" },
+    },
+  ],
   memory: 32 * 2 ** 30,
   hasServer: true,
   downloads: downloads.map((d) => ({ ...d })),
@@ -95,7 +110,7 @@ const modelsSend = () => modelsListeners.forEach((fn) => fn({ data: modelsNow() 
 // models.go tells it, about once a second. Its share is unknown until the
 // first bytes come, as models.go starts it.
 const downloadTimers = new Map<string, ReturnType<typeof setInterval>>();
-function startDownload(kind: "speech" | "language", name: string) {
+function startDownload(kind: "speech" | "language" | "embedding", name: string) {
   if (downloads.some((d) => d.kind === kind && d.state === "running")) throw new Error(`a ${kind} model is already on its way`);
   const d: StubDownload = { kind, name, state: "running", fraction: -1, remaining: -1 };
   downloads.splice(0, downloads.length, ...downloads.filter((o) => o.kind !== kind), d);
@@ -720,6 +735,13 @@ const Answers = {
         return null;
       case "InstallLanguageModel":
         startDownload("language", String(args[0]));
+        return null;
+      case "InstallEmbeddingModel":
+        startDownload("embedding", String(args[0]));
+        return null;
+      case "RemoveEmbeddingModel":
+        installed.delete(String(args[0]));
+        modelsSend();
         return null;
       case "CancelDownload": {
         const kind = String(args[0]);

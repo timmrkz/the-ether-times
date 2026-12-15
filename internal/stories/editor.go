@@ -76,7 +76,14 @@ type Result struct {
 	FactChecks     int `json:"fact_checks"`
 	FactCheckFails int `json:"fact_check_fails"`
 	Unbacked       int `json:"unbacked"`
-	Unfit          int `json:"unfit"`
+	// Near is how many pairs of the day's items the embedding model put
+	// at each of nearSteps or closer, empty when it was not asked, so the
+	// log shows where the tie of meaning belongs. NoMeaning is why the
+	// embedding model gave nothing, when it was asked and failed: the
+	// items were then grouped without it.
+	Near      []int  `json:"near,omitempty"`
+	NoMeaning string `json:"no_meaning,omitempty"`
+	Unfit     int    `json:"unfit"`
 	// Elsewhere is how many stories this run's judge found are not about
 	// Ethereum, and Joins the stories grouping joined to another, for
 	// the log.
@@ -110,6 +117,11 @@ type Editor struct {
 	// brief now, nil when none is. The first drafts leave such a story
 	// to it, so it is not drafted twice, see draft.
 	Drafting func(brief, story string) bool
+	// Embed asks the embedding model what items mean, and Points keeps
+	// what it said, nil when there is no embedding model: then items are
+	// grouped by their keys and words alone, see meaning.go.
+	Embed  Embed
+	Points *Points
 }
 
 // settings are what the editor reads of Settings for one run.
@@ -258,10 +270,22 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) error {
 	if err != nil {
 		return err
 	}
-	g := Plan(&seen, named, nil)
+	var points map[string][]float32
+	if e.Embed != nil && e.Points != nil {
+		p, err := e.Points.pointsOf(ctx, &seen, e.Embed)
+		switch {
+		case ctx.Err() != nil:
+			return ctx.Err()
+		case err != nil:
+			r.NoMeaning = err.Error()
+		default:
+			points, r.Near = p, nearCounts(&seen, p)
+		}
+	}
+	g := Plan(&seen, named, nearFor(&seen, points))
 	return e.Store.UpdateOpen(id, func(b *store.Brief) error {
 		if shape(b) != shape(&seen) {
-			g = Plan(b, named, nil)
+			g = Plan(b, named, nearFor(b, points))
 		}
 		Apply(b, g.Joinings)
 		for _, j := range g.Joins {

@@ -334,6 +334,14 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 		Int("drafted", res.Drafted).Int("drafts", res.Drafts).Int("draft_asks", res.DraftAsks).Int("off_words", res.OffWords).Int("copies", res.Copies).Int("echoes", res.Echoes).Int("fact_checks", res.FactChecks).Int("fact_check_fails", res.FactCheckFails).Int("unbacked", res.Unbacked).Int("elsewhere", res.Elsewhere).Int("joined", len(res.Joins)).Int("unfit", res.Unfit).Bool("no_model", res.NoModel).Bool("stopped", res.Stopped).
 		Int64("ms", time.Since(started).Milliseconds()).Msg("the work on the stories ended")
 	logJoins(res)
+	// How close the embedding model put the day's items, by pairs at each
+	// step, so the tie of meaning can be set from the Mac's own runs.
+	if res.Near != nil {
+		theLog.line(zerolog.InfoLevel, "stories").Ints("near", res.Near).Msg("pairs of items at cosine 0.70, 0.75, 0.80, 0.85 and 0.90 or more")
+	}
+	if res.NoMeaning != "" {
+		theLog.line(zerolog.WarnLevel, "stories").Str("error", res.NoMeaning).Msg("the items were grouped without the embedding model")
+	}
 }
 
 // logJoins puts in the log each story a run joined to another that

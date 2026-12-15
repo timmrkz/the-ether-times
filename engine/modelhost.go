@@ -85,7 +85,9 @@ type hostedModel struct {
 	saved *time.Timer
 }
 
-// One model at a time, never two. Two of them do not fit in the memory of
+// One language model at a time, never two. The embedding model, about
+// 0.6 GB, is the one exception: it runs beside it for as long as one
+// grouping takes, outside the host, see Engine.Embed. Two language models do not fit in the memory of
 // the machines this is for: a second llama-server beside the first is
 // swapping, a frozen machine or one of the two killed for memory. So an
 // ask that needs another model, or more room, waits until the one loaded

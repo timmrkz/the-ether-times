@@ -5,7 +5,7 @@
 // here rather than in the page, so the tests in standing.test.ts can walk
 // every state somebody can click their way into: a model chosen and not
 // downloaded, downloading, failed, or ready.
-import { clock, fitNote, memorySize, size, type Download, type LanguageModel, type SpeechModel, type Standing } from "./api";
+import { clock, fitNote, memorySize, size, type Download, type EmbeddingModel, type LanguageModel, type SpeechModel, type Standing } from "./api";
 
 export interface ModelOption {
   value: string;
@@ -140,3 +140,32 @@ function downloading(total: number, p?: Progress): Line {
 }
 
 const toneOf = (state: LineState): Tone => (state === "ok" ? "" : state === "warn" ? "warn" : "err");
+
+// The embedding model, in the shape of the others: one in the list, its
+// size, and a line that says whether it groups by meaning now. Without it
+// the items are grouped by their links, names and words, which is no
+// failure, so a model not downloaded is a warning, not an error.
+export function embeddingOptions(models: EmbeddingModel[]): ModelOption[] {
+  return models.map((m) => ({
+    value: m.name,
+    label: m.title,
+    detail: size(m.download),
+    group: "On this Mac",
+    mark: modelMark(m.installed),
+  }));
+}
+
+export function embeddingStanding(
+  m: EmbeddingModel | undefined,
+  work: { progress?: Progress; running: boolean; starting: boolean; failed: string },
+): Line {
+  if (!m) return { text: "No embedding model is offered.", tone: "err", state: "err" };
+  if (work.running || work.starting) return downloading(m.download, work.progress);
+  if (work.failed) return { text: work.failed, tone: "err", state: "err" };
+  const rest = m.standing;
+  const text =
+    rest.says === "fetch"
+      ? `Not downloaded yet. ${size(m.download)}. Stories are grouped by links, names and words.`
+      : `By ${m.maker}. Groups by meaning too.`;
+  return { text, tone: toneOf(rest.state), state: rest.state };
+}

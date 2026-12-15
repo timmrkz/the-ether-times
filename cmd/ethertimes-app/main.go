@@ -318,6 +318,10 @@ type EtherTimes struct {
 	collecting collecting
 	// redrafts are the stories Tim's Draft is writing now, see briefing.go.
 	redrafts redrafts
+	// points are what the embedding model said the items mean, kept
+	// while the app runs, so a second collection of the day asks it only
+	// about the items new since, see stories.Points.
+	points stories.Points
 	// finding runs Find sources, see finding.go, and searches lists what
 	// its runs ask Exa, discover.Finder.Searches, for the Searches page.
 	finding  finding
@@ -340,6 +344,9 @@ type EtherTimes struct {
 	// askModel stands in for the local model when a test sets it, so the
 	// stories are judged without one, see editor.
 	askModel stories.Model
+	// embed stands in for the embedding model when a test sets it, nil
+	// for none.
+	embed stories.Embed
 	// checking runs the checks of the brief, see briefing.go, and getLink
 	// stands in for the web when a test sets it.
 	checking checking

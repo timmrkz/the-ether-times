@@ -26,17 +26,24 @@ import (
 // items are grouped by what they share and Today says why nothing is
 // judged.
 func (s *EtherTimes) editor() *stories.Editor {
-	e := &stories.Editor{Store: s.store.data, Pages: s.pages, Drafting: s.redrafts.has}
+	e := &stories.Editor{Store: s.store.data, Pages: s.pages, Drafting: s.redrafts.has, Points: &s.points}
 	if s.askModel != nil {
-		e.Model = s.askModel
+		e.Model, e.Embed = s.askModel, s.embed
 		return e
 	}
 	opts := s.store.Settings().options()
+	eng := engine.NewEngine(engineLog("stories", ""), s.store.machine)
+	s.store.setUp(eng, &opts)
+	// The embedding model groups by meaning when it is on this Mac, with
+	// or without the language model.
+	if engine.EmbeddingModel().Installed(engine.EmbeddingDir()) && s.store.machine.HasLlamaServer() {
+		e.Embed = func(ctx context.Context, texts []string) ([][]float32, error) {
+			return eng.Embed(ctx, opts.LLMServer, texts)
+		}
+	}
 	if !s.hasModel(opts) {
 		return e
 	}
-	eng := engine.NewEngine(engineLog("stories", ""), s.store.machine)
-	s.store.setUp(eng, &opts)
 	e.Model = func(ctx context.Context, a stories.Ask) (string, error) {
 		answer, err := eng.Ask(ctx, opts, engine.Question{
 			Messages:  []engine.Message{{Role: "system", Content: a.System}, {Role: "user", Content: a.User}},

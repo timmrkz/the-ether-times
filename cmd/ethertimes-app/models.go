@@ -17,9 +17,9 @@ import (
 	"ethertimes/engine/runlog"
 )
 
-// The two models the app runs on the Mac: the speech model, which Dictate
-// hears with, and the language model, which judges and drafts.
-// Settings lists both, says what this machine can hold, and downloads,
+// The models the app runs on the Mac: the speech model, which Dictate
+// hears with, the language model, which judges and drafts, and the
+// embedding model, which groups items by meaning. Settings lists them, says what this machine can hold, and downloads,
 // removes and picks them. No model ships with the app, see
 // docs/PACKAGING.md.
 
@@ -49,9 +49,18 @@ type LanguageModelView struct {
 	Standing Standing `json:"standing"`
 }
 
+// EmbeddingModelView is the embedding model as Settings sees it. There
+// is one, so it is in use whenever it is here.
+type EmbeddingModelView struct {
+	engine.LanguageModel
+	Installed bool     `json:"installed"`
+	InUse     bool     `json:"inUse"`
+	Standing  Standing `json:"standing"`
+}
+
 // Download is a model on its way.
 type Download struct {
-	// Kind is "speech" or "language", Name the model's.
+	// Kind is "speech", "language" or "embedding", Name the model's.
 	Kind string `json:"kind"`
 	Name string `json:"name"`
 	// State is "running", "failed" or "stopped". A download that
@@ -71,6 +80,8 @@ type Download struct {
 type ModelsState struct {
 	Speech   []SpeechModelView   `json:"speech"`
 	Language []LanguageModelView `json:"language"`
+	// Embedding is the one embedding model, in a list like the others.
+	Embedding []EmbeddingModelView `json:"embedding"`
 	// Memory is what this machine has, in bytes, or zero where it would
 	// not say, so a model called too big stands next to the number.
 	Memory int64 `json:"memory"`
@@ -120,6 +131,10 @@ func (s *EtherTimes) Models() ModelsState {
 		view.Standing = hereStanding(view.Installed, view.InUse, language, state.HasServer)
 		state.Language = append(state.Language, view)
 	}
+	em := engine.EmbeddingModel()
+	installed := em.Installed(engine.EmbeddingDir())
+	state.Embedding = []EmbeddingModelView{{LanguageModel: em, Installed: installed, InUse: true,
+		Standing: hereStanding(installed, true, Check{OK: true}, state.HasServer)}}
 	return state
 }
 
@@ -266,8 +281,9 @@ func (d *downloads) running(kind string) bool {
 
 // The kinds of model.
 const (
-	kindSpeech   = "speech"
-	kindLanguage = "language"
+	kindSpeech    = "speech"
+	kindLanguage  = "language"
+	kindEmbedding = "embedding"
 )
 
 // InstallSpeechModel downloads a speech model, checks it and unpacks it,
@@ -315,8 +331,42 @@ func (s *EtherTimes) InstallLanguageModel(name string) error {
 	}, s.keeping.ask)
 }
 
-// CancelDownload stops the download of a model of kind, speech or
-// language. What arrived stays, and the next download carries on from it.
+// InstallEmbeddingModel downloads the embedding model in the
+// background, into a folder of its own, see engine.EmbeddingDir. The next
+// collection groups by meaning with it.
+func (s *EtherTimes) InstallEmbeddingModel(name string) error {
+	model := engine.EmbeddingModel()
+	if name != model.Name {
+		return fmt.Errorf("there is no embedding model called %s", name)
+	}
+	if model.Installed(engine.EmbeddingDir()) {
+		return fmt.Errorf("%s is already installed", model.Title)
+	}
+	install := s.installLanguage
+	if install == nil {
+		install = (*engine.Machine).InstallLanguageModel
+	}
+	return s.downloads.start(kindEmbedding, model.Name, func(ctx context.Context, log *runlog.Log) error {
+		return install(s.store.machine, ctx, log, model, engine.EmbeddingDir())
+	}, s.tellModels)
+}
+
+// RemoveEmbeddingModel takes the embedding model off the machine. Items
+// are then grouped by their keys and words alone.
+func (s *EtherTimes) RemoveEmbeddingModel(name string) error {
+	model := engine.EmbeddingModel()
+	if name != model.Name {
+		return fmt.Errorf("there is no embedding model called %s", name)
+	}
+	if s.downloads.running(kindEmbedding) {
+		return fmt.Errorf("the embedding model is being downloaded. Remove it once that is done")
+	}
+	defer s.tellModels()
+	return engine.RemoveLanguageModel(model, engine.EmbeddingDir())
+}
+
+// CancelDownload stops the download of a model of kind, speech,
+// language or embedding. What arrived stays, and the next download carries on from it.
 func (s *EtherTimes) CancelDownload(kind string) { s.downloads.cancel(kind) }
 
 // keepInUse names the model that was in use before an install, when the

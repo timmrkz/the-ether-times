@@ -150,7 +150,7 @@ func (o *outside) answer(name string, args []json.RawMessage) (any, bool) {
 		"CheckForUpdates": func() any { return nil },
 		"Updates":         func() any { return UpdateState{} },
 		"Models": func() any {
-			return ModelsState{Speech: []SpeechModelView{}, Language: []LanguageModelView{}, Downloads: []Download{}}
+			return ModelsState{Speech: []SpeechModelView{}, Language: []LanguageModelView{}, Embedding: []EmbeddingModelView{}, Downloads: []Download{}}
 		},
 	}
 	fn, ok := answers[name]

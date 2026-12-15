@@ -53,6 +53,12 @@ func fetch(ctx context.Context, log *runlog.Log) error {
 			return err
 		}
 	}
+	// The embedding model, which groups items by meaning, in its folder.
+	if em := engine.EmbeddingModel(); em.Installed(engine.EmbeddingDir()) {
+		fmt.Println("Embedding model already there")
+	} else if err := machine.InstallLanguageModel(ctx, log, em, engine.EmbeddingDir()); err != nil {
+		return err
+	}
 	if found := engine.LocalModelFiles(engine.ModelsDir()); len(found) > 0 {
 		fmt.Println("Language model already there")
 		return nil

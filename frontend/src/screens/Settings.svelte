@@ -17,6 +17,7 @@
     languageRow,
     memorySize,
     size,
+    embeddingRow,
     speechRow,
     onAppLog,
     type Budget,
@@ -26,7 +27,7 @@
     type LinksWhere,
   } from "../lib/api";
   import { Install } from "../lib/install.svelte";
-  import { languageOptions, languageStanding, speechOptions, speechStanding } from "../lib/standing";
+  import { embeddingOptions, embeddingStanding, languageOptions, languageStanding, speechOptions, speechStanding } from "../lib/standing";
   import { models } from "../lib/downloads.svelte";
   import { shownFolder, shownPath } from "../lib/paths";
   import { reporting } from "../lib/reporting.svelte";
@@ -256,6 +257,26 @@
   );
   const speechRows = $derived(speech.filter((m) => m.installed).map(speechRow));
   const speechRoom = $derived(size(speech.filter((m) => m.installed).reduce((sum, m) => sum + m.unpacked, 0)));
+
+  // The embedding model, in the shape of the speech model: one model,
+  // Download beside it while it is not here, folded under it once it is.
+  const embedding = $derived(known?.embedding ?? []);
+  const embeddingModel = $derived(embedding[0]);
+  const embeddingInstall = new Install("embedding");
+  function downloadEmbedding() {
+    const m = embeddingModel;
+    if (m && !m.installed) embeddingInstall.start(() => api.installEmbeddingModel(m.name));
+  }
+  const embeddingLine = $derived(
+    embeddingStanding(embeddingModel, {
+      progress: embeddingInstall.running,
+      running: !!embeddingInstall.running,
+      starting: embeddingInstall.starting,
+      failed: embeddingInstall.failed,
+    }),
+  );
+  const embeddingRows = $derived(embedding.filter((m) => m.installed).map(embeddingRow));
+  const embeddingRoom = $derived(size(embedding.filter((m) => m.installed).reduce((sum, m) => sum + m.download, 0)));
 
   // The theme, a choice of the view, see lib/theme.ts.
   let theme = $state<Theme>(readTheme());
@@ -538,6 +559,42 @@
           </div>
         {/if}
       </ModelCard>
+    </div>
+
+    <div class="group asks">
+      <div class="headrow">
+        <h2>Embedding model</h2>
+        <span class="ask">
+          <Info label="About the embedding model" side="left">
+            A small model on this Mac that says which items tell the same news in other words, so Collect
+            groups them into one story. Without it, stories are grouped by their links, names and words
+            alone. It is downloaded once from its source into <b>{modelsFolder}</b>.
+          </Info>
+        </span>
+      </div>
+      <ModelCard
+        head="Group with"
+        line={embeddingLine}
+        install={embeddingInstall}
+        download={embeddingModel && !embeddingModel.installed ? { onclick: downloadEmbedding } : undefined}
+        oncancel={() => embeddingInstall.cancel((why) => (problem = why))}
+        pick={{
+          value: embeddingModel?.name ?? "",
+          options: embeddingOptions(embedding),
+          label: "Group with",
+          placeholder: "Choose a model",
+        }}
+        rows={embeddingRows}
+        room={embeddingRoom}
+        list={{
+          kind: "embedding",
+          oninstall: api.installEmbeddingModel,
+          oncancel: () => api.cancelDownload("embedding"),
+          onchange: modelsChanged,
+          onremove: api.removeEmbeddingModel,
+          removeSays: "Stories are then grouped by their links, names and words alone.",
+        }}
+      />
     </div>
 
     <div class="group asks">
