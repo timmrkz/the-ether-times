@@ -252,6 +252,7 @@ func main() {
 	}
 	svc.collecting.atStart(st.data)
 	svc.finding.atStart(st.data)
+	svc.researchAtStart()
 	err = app.Run()
 	quit()
 	if err != nil {

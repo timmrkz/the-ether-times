@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"iter"
+	"math"
 	"slices"
 	"strings"
 
@@ -93,16 +94,17 @@ func storyParts(s store.Story, items []store.Item) []string {
 }
 
 // Related is the earlier stories that tell of the same thing as s, the
-// closest first, at most three, and the score of the closest of all: by
+// closest first, at most three, and the scores of the three closest of
+// all, near the line or not, the best first: by
 // meaning, the cosine of their points, when embed gives them, or else by
 // the words they share. An earlier story is held to the story's headline
 // and to each of its items on its own, and its score is the best of
 // them, since one earlier blurb tells of one thing and a story of seven
 // items read as one text told of all seven, so nothing came near it,
 // report of 15 December 2026.
-func Related(ctx context.Context, embed stories.Embed, s store.Story, items []store.Item, earlier []Earlier) ([]Earlier, float64) {
+func Related(ctx context.Context, embed stories.Embed, s store.Story, items []store.Item, earlier []Earlier) ([]Earlier, []float64) {
 	if len(earlier) == 0 {
-		return nil, 0
+		return nil, nil
 	}
 	now := storyParts(s, items)
 	scores := make([]float64, len(earlier))
@@ -128,9 +130,7 @@ func Related(ctx context.Context, embed stories.Embed, s store.Story, items []st
 		}
 	}
 	var at []int
-	best := 0.0
 	for i, sc := range scores {
-		best = max(best, sc)
 		if (near && sc >= earlierNear) || (!near && sc >= sharedNear) {
 			at = append(at, i)
 		}
@@ -139,6 +139,12 @@ func Related(ctx context.Context, embed stories.Embed, s store.Story, items []st
 	var out []Earlier
 	for _, i := range at[:min(len(at), earlierMost)] {
 		out = append(out, earlier[i])
+	}
+	best := slices.Clone(scores)
+	slices.SortFunc(best, func(a, b float64) int { return cmp.Compare(b, a) })
+	best = best[:min(len(best), earlierMost)]
+	for i := range best {
+		best[i] = math.Round(best[i]*100) / 100
 	}
 	return out, best
 }

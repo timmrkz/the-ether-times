@@ -668,8 +668,9 @@ messages, pull request text, code comments and chat replies.
   taking it in the same way. A story taken into the brief with no drafts
   is researched and drafted the same way by itself, one research at a
   time, as the user asked on 15 December 2026, and Draft words it again
-  from what research found. Undo takes those drafts back and sets what
-  research found aside, and Redo brings both back. Queue on the pane, or
+  from what research found. Undo after Research takes its drafts back
+  and sets what research found aside, and Redo brings both back. The
+  drafts of a story taken in are no act: Undo takes back the taking in. Queue on the pane, or
   Q, keeps a story in Queued, where it stays as the brief goes out and
   the next brief starts with it, note and drafts and all, until the
   user acts on it. Rejected holds the rest in the order of the judge's

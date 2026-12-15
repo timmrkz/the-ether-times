@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
+	"runtime/debug"
 	"slices"
 	"sync"
 	"time"
@@ -65,11 +65,17 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 	defer researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: 1, Done: true})
 	waited := time.Now()
 	defer s.researchTurn.take(func() { tell(-1) })()
-	tell(0)
 	story, items, err := s.storyOf(brief, id)
 	if err != nil {
 		return review.Today{}, err
 	}
+	// A story taken in that left the brief while it waited its turn, by
+	// Undo, Reject or Queue, is not researched: nobody asks for it now.
+	if !pressed && !s.inBrief(brief, id) {
+		theLog.line(zerolog.InfoLevel, "research").Msg("a story taken in left the brief before its research")
+		return review.Today{}, nil
+	}
+	tell(0)
 	var questions string
 	s.store.data.Read(func(d *istore.Data) { questions = d.Text(istore.ResearchQuestions) })
 	run := research.Run{
@@ -95,19 +101,19 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 	if err != nil {
 		return review.Today{}, err
 	}
-	var best float64
+	var best []float64
 	run.Earlier, best = research.Related(context.Background(), e.Embed, story, items, earlier)
-	// The best score says how near the line the closest earlier story
+	// The best scores say how near the line the closest earlier stories
 	// came, to set the line from a report.
 	theLog.line(zerolog.InfoLevel, "research").Int("items", len(items)).Bool("again", story.Found() != nil).Int64("waited_ms", time.Since(waited).Milliseconds()).
-		Int("earlier_stories", len(earlier)).Int("earlier_related", len(run.Earlier)).Float64("earlier_best", math.Round(best*100)/100).Msg("research starts")
+		Int("earlier_stories", len(earlier)).Int("earlier_related", len(run.Earlier)).Floats64("earlier_best", best).Msg("research starts")
 	res, c, err := run.Research(context.Background(), story, items)
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "research").Err(err).Int("turns", c.Turns).Msg("research failed")
 		// What the whole turns before found is kept, so Research again
 		// goes on from there.
 		if c.Turns > 0 {
-			if _, kept := s.acted(s.review.Researched(brief, id, res)); kept != nil {
+			if _, kept := s.acted(s.review.Researched(brief, id, res, pressed)); kept != nil {
 				return review.Today{}, kept
 			}
 		}
@@ -125,7 +131,7 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 	theLog.line(zerolog.InfoLevel, "research").Int("turns", c.Turns).Int("pages", c.Pages).Int("dead", c.Dead).Int("failed", c.Failed).
 		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Int("closed", c.Closed).Int("open", open).Int("frontier", len(res.Frontier)).
 		Str("stopped", c.Stopped).Msg("research ended")
-	if _, err := s.acted(s.review.Researched(brief, id, res)); err != nil {
+	if _, err := s.acted(s.review.Researched(brief, id, res, pressed)); err != nil {
 		return review.Today{}, err
 	}
 	tell(researchShare)
@@ -169,9 +175,10 @@ func (t *turn) take(waiting func()) func() {
 // takenIn researches the stories an act took into the brief with no
 // drafts, each once, and drafts them from what it found, as Tim asked on
 // 15 December 2026: a story taken in is researched, whether by Research
-// or by a drag, A or a pull in. Each runs on its own goroutine and waits
-// its turn, see research. One that fails says why in a toast, and the
-// next collection drafts it from its items, or Research or Draft does.
+// or by a drag, A or a pull in. Each runs on its own goroutine, behind a
+// recover, and waits its turn, see research. One that fails says why in
+// a toast, and Research or Draft on its pane, or the next collection,
+// drafts it.
 func (s *EtherTimes) takenIn(brief string, ids []string) {
 	e := s.editor()
 	if e.Model == nil {
@@ -182,13 +189,49 @@ func (s *EtherTimes) takenIn(brief string, ids []string) {
 			continue
 		}
 		s.researchRuns.Go(func() {
-			if _, err := s.research(brief, id, e, false); err != nil {
-				theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("the research of a story taken in failed")
-				researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: 1, Done: true, Error: err.Error()})
+			defer s.storiesChanged()
+			failed := func(why string) {
+				theLog.line(zerolog.WarnLevel, "research").Str("why", why).Msg("the research of a story taken in failed")
+				researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: 1, Done: true, Error: why})
 			}
-			s.storiesChanged()
+			defer func() {
+				if v := recover(); v != nil {
+					theLog.line(zerolog.ErrorLevel, "research").Str("stack", string(debug.Stack())).Msgf("the research of a story taken in stopped unexpectedly: %v", v)
+					failed(fmt.Sprintf("the research stopped unexpectedly: %v", v))
+				}
+			}()
+			if _, err := s.research(brief, id, e, false); err != nil {
+				failed(err.Error())
+			}
 		})
 	}
+}
+
+// researchAtStart counts the stories in the newest brief with no drafts
+// as researched already, as the app starts, so the first act after a
+// restart starts no research of stories Tim did not take in this time,
+// which would run for minutes he never asked for. Research or Draft on
+// a story's pane drafts it.
+func (s *EtherTimes) researchAtStart() {
+	brief := s.newest()
+	if brief == "" {
+		return
+	}
+	t, err := s.review.Today(brief)
+	if err != nil {
+		return
+	}
+	for _, row := range t.InBrief {
+		if row.ToDraft {
+			s.researchAsked.first(brief + "/" + row.ID)
+		}
+	}
+}
+
+// inBrief says whether story id is in brief now.
+func (s *EtherTimes) inBrief(brief, id string) bool {
+	t, err := s.review.Today(brief)
+	return err == nil && slices.ContainsFunc(t.InBrief, func(r review.Row) bool { return r.ID == id })
 }
 
 // once tells the first time a key is asked for apart from every later.

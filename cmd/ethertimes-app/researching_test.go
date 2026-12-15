@@ -355,6 +355,118 @@ func TestAStoryTakenInIsResearchedThenDrafted(t *testing.T) {
 	}
 }
 
+// A story taken in that leaves the brief while it waits its turn, by
+// Undo, is not researched, and the story after it gets its turn at once.
+// Stories in the brief with no drafts as the app starts are no story an
+// act took in, so the first act after a restart researches none of them.
+func TestResearchIsOnlyForAStoryTakenInThatStaysIn(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	s.Collect()
+	ended(t, s, idle)
+	now, err := s.Today()
+	if err != nil {
+		t.Fatal(err)
+	}
+	devnet, rollup := now.LeftOut[0].ID, now.LeftOut[1].ID
+	var mu sync.Mutex
+	researched := map[string]int{}
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		if strings.Contains(a.Schema, `"quote"`) {
+			mu.Lock()
+			for _, h := range []string{"Devnet", "Rollup"} {
+				if strings.Contains(a.User, h) {
+					researched[h]++
+				}
+			}
+			mu.Unlock()
+			return `{"facts":[],"links":[],"note":"nothing new"}`, nil
+		}
+		return standInModel(ctx, a)
+	}
+	// A research that holds the turn, so the one taken in waits.
+	hold, holding := make(chan struct{}), make(chan struct{})
+	waits := make(chan struct{})
+	s.researchTurn.waits = func() { close(waits) }
+	go func() {
+		unlock := s.researchTurn.take(func() {})
+		close(holding)
+		<-hold
+		unlock()
+	}()
+	<-holding
+	if _, err := s.TakeIn(rollup); err != nil {
+		t.Fatal(err)
+	}
+	<-waits
+	if _, err := s.UndoAct(); err != nil {
+		t.Fatal(err)
+	}
+	close(hold)
+	s.researchRuns.Wait()
+	mu.Lock()
+	if researched["Rollup"] != 0 {
+		t.Errorf("the story taken back out was researched, %d asks", researched["Rollup"])
+	}
+	mu.Unlock()
+	// The app starts again with the devnet in the brief and no drafts.
+	if err := s.store.data.UpdateOpen(now.Brief, func(b *istore.Brief) error {
+		b.Order = append(b.Order, devnet)
+		for i := range b.Stories {
+			if b.Stories[i].ID == devnet {
+				b.Stories[i].State = istore.StateBrief
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if row := slices.IndexFunc(mustToday(t, s).InBrief, func(r review.Row) bool { return r.ID == devnet && r.ToDraft }); row < 0 {
+		t.Fatalf("the devnet is not in the brief to draft: %+v", mustToday(t, s))
+	}
+	s.researchAsked = once{}
+	s.researchAtStart()
+	if _, err := s.Queue(rollup); err != nil {
+		t.Fatal(err)
+	}
+	s.researchRuns.Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	if researched["Devnet"] != 0 {
+		t.Errorf("the first act after a restart researched a story it did not take in, %d asks", researched["Devnet"])
+	}
+}
+
+// Acts on Today from several at once, while the research they start
+// runs, leave every research ended and nothing raced.
+func TestActsAtOnceWhileResearchRuns(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	s.Collect()
+	ended(t, s, idle)
+	now := mustToday(t, s)
+	var wg sync.WaitGroup
+	for _, row := range now.LeftOut {
+		wg.Go(func() { _, _ = s.TakeIn(row.ID) })
+		wg.Go(func() { _, _ = s.Queue(row.ID) })
+		wg.Go(func() { _, _ = s.UndoAct() })
+		wg.Go(func() { _, _ = s.Today() })
+	}
+	wg.Wait()
+	s.researchRuns.Wait()
+	if _, err := s.Today(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// mustToday is Today, or the test ends.
+func mustToday(t *testing.T, s *EtherTimes) review.Today {
+	t.Helper()
+	td, err := s.Today()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return td
+}
+
 // firstOf is the first of data when it is a T.
 func firstOf[T any](data []any) (T, bool) {
 	var zero T

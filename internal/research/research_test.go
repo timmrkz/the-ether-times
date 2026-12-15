@@ -383,7 +383,9 @@ func TestRelatedFindsTheEarlierStoriesOfTheSameThing(t *testing.T) {
 	embed := func(_ context.Context, texts []string) ([][]float32, error) {
 		points := make([][]float32, len(texts))
 		for i, text := range texts {
-			if strings.Contains(text, "Stablecoin") {
+			// What starts with the word is about stablecoins: the story read
+			// as one text starts with its headline, which is not.
+			if strings.HasPrefix(text, "Stablecoin") {
 				points[i] = []float32{1, 0}
 			} else {
 				points[i] = []float32{0, 1}
@@ -392,7 +394,7 @@ func TestRelatedFindsTheEarlierStoriesOfTheSameThing(t *testing.T) {
 		return points, nil
 	}
 	got, best := Related(context.Background(), embed, s, items, earlier)
-	if len(got) != 2 || got[0].Story == "a" || got[1].Story == "a" || best != 1 {
+	if len(got) != 2 || got[0].Story == "a" || got[1].Story == "a" || !slices.Equal(best, []float64{1, 1, 0}) {
 		t.Errorf("by meaning got %+v, best %v, want the two devnet stories at 1", got, best)
 	}
 	// One item of a story of several is held to the earlier stories on

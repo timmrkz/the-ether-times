@@ -386,6 +386,8 @@ func TestAStoryTheModelCannotDraftIsAskedOnce(t *testing.T) {
 	if _, err := s.RedoAct(); err != nil {
 		t.Fatal(err)
 	}
+	// Whatever the acts started ends before it is counted.
+	s.researchRuns.Wait()
 	if s.Collection().Running {
 		t.Error("an act ran the work again for a story already asked for")
 	}

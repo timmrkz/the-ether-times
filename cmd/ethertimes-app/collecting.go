@@ -97,7 +97,8 @@ func (c Collecting) stopping() Collecting {
 }
 
 // redo runs the work after a collection again, without the collection,
-// so a story an act took into the brief gets its drafts. While a run is
+// so a story Split made is judged. A story an act took into the brief
+// is researched and drafted outside it, see takenIn. While a run is
 // on, it is run once more when that one ends, since the running one may
 // have passed the story already.
 func (c *collecting) redo() {
