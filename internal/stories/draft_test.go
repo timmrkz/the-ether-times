@@ -290,6 +290,7 @@ func TestParseDraftsKeepsTheRules(t *testing.T) {
 		{"a long headline is left out", `{"drafts":[{"headline":"one two three four five six seven","blurb":"` + aBlurb + `"}]}`, 0, nil},
 		{"hype is left out", `{"drafts":[{"headline":"Major upgrade","blurb":"` + aBlurb + `"},{"headline":"Fork date","blurb":"` + blurbOf(39) + ` Game-Changing."},{"headline":"Fork date","blurb":"` + aBlurb + `"}]}`, 1, nil},
 		{"none", `{"drafts":[]}`, 0, nil},
+		{"a count of its words is taken off, issue 123", `{"drafts":[{"headline":"Fork date","blurb":"` + aBlurb + ` (40 words)"},{"headline":"Fork date","blurb":"` + aBlurb + ` [about 40 words]."}]}`, 2, nil},
 		{"more after it", draftsOf(1, "A", aBlurb) + "{}", 0, nil},
 		{"another field", `{"drafts":[{"headline":"Fork","blurb":"` + aBlurb + `","x":1}]}`, 0, nil},
 	} {
@@ -297,6 +298,11 @@ func TestParseDraftsKeepsTheRules(t *testing.T) {
 		var off []int
 		for _, d := range near {
 			off = append(off, wordsIn(d.Blurb))
+		}
+		for _, d := range got {
+			if counted.MatchString(d.Blurb) {
+				t.Errorf("%s: a blurb ends with a count of its words: %q", c.name, d.Blurb)
+			}
 		}
 		if len(got) != c.want || (c.want == 0) != (err != nil) || fmt.Sprint(off) != fmt.Sprint(c.off) {
 			t.Errorf("%s: %d drafts, off %v, err %v, want %d, off %v", c.name, len(got), off, err, c.want, c.off)
@@ -529,6 +535,7 @@ func FuzzParseDrafts(f *testing.F) {
 	f.Add(draftsOf(4, "Fork date set", aBlurb))
 	f.Add(`{"drafts":[{"headline":"\u202eA","blurb":"` + strings.Repeat("x", 300) + `"}]}`)
 	f.Add(`{"drafts":null}`)
+	f.Add(`{"drafts":[{"headline":"Fork date","blurb":"` + aBlurb + ` (40 words) (41 words)"}]}`)
 	least, most := Band(40)
 	f.Fuzz(func(t *testing.T, answer string) {
 		ds, near, err := ParseDrafts(answer, 40)
@@ -541,6 +548,9 @@ func FuzzParseDrafts(f *testing.F) {
 			return
 		}
 		for _, d := range ds {
+			if counted.MatchString(d.Blurb) {
+				t.Errorf("a blurb ends with a count of its words: %q", d.Blurb)
+			}
 			if d.Headline == "" || strings.ContainsAny(d.Headline+d.Blurb, "\n\r\t") || wordsIn(d.Blurb) < least || wordsIn(d.Blurb) > most || wordsIn(d.Headline) > draftHeadlineWords {
 				t.Errorf("a draft that breaks the rules: %+v", d)
 			}

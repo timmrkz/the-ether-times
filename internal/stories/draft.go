@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -407,7 +408,7 @@ func ParseDrafts(answer string, words int) (drafts, near []store.Draft, err erro
 			return nil, nil, errors.New("it left out a part of a draft")
 		}
 		h := strings.TrimRight(oneLine(*d.Headline), ".")
-		b := oneLine(*d.Blurb)
+		b := uncounted(oneLine(*d.Blurb))
 		angle := ""
 		if d.Angle != nil && slices.ContainsFunc(Angles, func(a Angle) bool { return a.Key == *d.Angle }) {
 			angle = *d.Angle
@@ -431,6 +432,19 @@ func ParseDrafts(answer string, words int) (drafts, near []store.Draft, err erro
 		return nil, near, errors.New(broke)
 	}
 	return drafts, near, nil
+}
+
+// counted is a count of its words the model put at the end of a blurb,
+// "(74 words)", told to count them when it asked again, see missed.
+var counted = regexp.MustCompile(`(?i)\s*[(\[]\s*(?:about\s+|~\s*)?\d+\s+words?\s*[)\]]\.?$`)
+
+// uncounted is the blurb b without a count of its words at its end, the
+// user's report of 15 December 2026, issue 123.
+func uncounted(b string) string {
+	for counted.MatchString(b) {
+		b = counted.ReplaceAllString(b, "")
+	}
+	return b
 }
 
 // draft writes the first round of every story in the brief that has
@@ -658,7 +672,7 @@ func missed(off []int, words int) string {
 		counts[i] = fmt.Sprint(n)
 	}
 	return fmt.Sprintf("\n\nBlurbs of %s words were left out. A blurb has %d words, never fewer than %d and never more than %d. "+
-		"Make a short one longer by explaining a term or saying who it affects, as far as the items say, never with a sentence that only says it matters, and a long one shorter by what matters least. Count the words of each blurb before you answer.",
+		"Make a short one longer by explaining a term or saying who it affects, as far as the items say, never with a sentence that only says it matters, and a long one shorter by what matters least. Count the words of each blurb before you answer, and never write the count in the blurb.",
 		strings.Join(counts, ", "), words, least, most)
 }
 
