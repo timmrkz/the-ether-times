@@ -274,6 +274,25 @@ try {
     "the pick of Publish is not kept",
   );
 
+  say("In both themes the two halves of Publish wear the face of a plain button, never the white of a highlighted one beside a grey half");
+  // Tim found the arrow white beside a greyed Publish in the dark theme,
+  // and the whole button white once stories came in, 14 December 2026.
+  for (const scheme of ["dark", "light"]) {
+    await page.emulateMedia({ colorScheme: scheme });
+    const faces = await page.evaluate(() => {
+      const face = (b) => [getComputedStyle(b).backgroundColor, getComputedStyle(b).borderTopColor].join(" ");
+      const split = document.querySelector(".today .bar .split");
+      // A plain button at rest, put in the bar for a moment, since
+      // Preview may be pressed.
+      const plain = document.createElement("button");
+      document.querySelector(".today .bar .lane").append(plain);
+      const seen = { publish: face(split.querySelector(":scope > button")), arrow: face(split.querySelector('[aria-label="What the button does"]')), plain: face(plain) };
+      plain.remove();
+      return seen;
+    });
+    expect(faces.publish === faces.arrow && faces.arrow === faces.plain, `in the ${scheme} theme the faces are ${JSON.stringify(faces)}`);
+  }
+
   say("Publish asks first, Cancel sends nothing, and Send now sends it once");
   await page.locator(".today .bar button", { hasText: "Publish" }).click();
   await until(() => document.querySelector("dialog")?.open);

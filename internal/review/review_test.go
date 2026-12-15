@@ -199,27 +199,60 @@ func TestEveryActIsUndoneAndDoneAgain(t *testing.T) {
 	}
 }
 
-// A story moves past any other, whatever its section, a move at the
-// edge of the brief changes nothing, and an act that changes nothing is
-// not logged.
+// A story moves past any other, whatever its section, and a move past
+// an end of the brief goes round to the other end, as Shift K and Shift
+// J do on Today, which Tim asked for on 14 December 2026.
 func TestAStoryMovesPastAnyOther(t *testing.T) {
 	t.Parallel()
-	r, brief := briefOf(t, picked("a", "protocol"), picked("b", "security"))
-	before := len(acts(t, r))
-	if err := r.Move(brief, "a", -1); err != nil {
-		t.Fatal(err)
-	}
-	if n := len(acts(t, r)); n != before {
-		t.Errorf("%d lines logged for a move that moved nothing", n-before)
-	}
-	if err := r.Move(brief, "a", 1); err != nil {
-		t.Fatal(err)
-	}
-	if got := ids(today(t, r, brief).InBrief); !slices.Equal(got, []string{"b", "a"}) {
-		t.Errorf("after D the brief is %v", got)
+	r, brief := briefOf(t, picked("a", "protocol"), picked("b", "security"), picked("c", "security"))
+	for _, step := range []struct {
+		by   int
+		want []string
+	}{
+		{1, []string{"b", "a", "c"}},
+		{1, []string{"b", "c", "a"}},
+		{1, []string{"a", "b", "c"}},
+		{-1, []string{"b", "c", "a"}},
+		{-1, []string{"b", "a", "c"}},
+	} {
+		if err := r.Move(brief, "a", step.by); err != nil {
+			t.Fatal(err)
+		}
+		if got := ids(today(t, r, brief).InBrief); !slices.Equal(got, step.want) {
+			t.Fatalf("after a move by %d the brief is %v, want %v", step.by, got, step.want)
+		}
 	}
 	if err := r.Move(brief, "a", 2); err == nil {
 		t.Error("a move by two")
+	}
+	// Z takes a move round the end back.
+	if err := r.Move(brief, "b", -1); err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(today(t, r, brief).InBrief); !slices.Equal(got, []string{"a", "c", "b"}) {
+		t.Fatalf("after b went round the brief is %v", got)
+	}
+	if ok, err := r.Undo(brief); !ok || err != nil {
+		t.Fatalf("undo: %v %v", ok, err)
+	}
+	if got := ids(today(t, r, brief).InBrief); !slices.Equal(got, []string{"b", "a", "c"}) {
+		t.Errorf("after undoing the move round the brief is %v", got)
+	}
+}
+
+// A story alone in the brief has nowhere to go, and an act that changes
+// nothing is not logged.
+func TestAStoryAloneInTheBriefStays(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, picked("a", "protocol"))
+	before := len(acts(t, r))
+	for _, by := range []int{-1, 1} {
+		if err := r.Move(brief, "a", by); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := len(acts(t, r)); n != before {
+		t.Errorf("%d lines logged for moves that moved nothing", n-before)
 	}
 }
 
