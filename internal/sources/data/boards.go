@@ -34,6 +34,8 @@ type board struct {
 	// Week says the board compares with a week before, not a month: a
 	// row's Month and MonthBefore are its number now and a week before.
 	Week bool
+	// Note says what a row's number is, where the board's name does not.
+	Note string
 	Rows []row
 }
 
@@ -242,6 +244,8 @@ func (b board) item(dashboard string, day time.Time, o standout, s standing, now
 	r := s.row
 	span, before, then5 := "now", "A month before", "a month before"
 	switch {
+	case b.Week && b.Flow:
+		span, before, then5 = "in the last 7 days", "In the 7 days before", "in the 7 days before"
 	case b.Week:
 		before, then5 = "A week before", "a week before"
 	case b.Flow:
@@ -255,6 +259,9 @@ func (b board) item(dashboard string, day time.Time, o standout, s standing, now
 	}
 	if s.weekKnown && !b.Week {
 		fmt.Fprintf(&t, " Over the last week: %s, %s.", amount(r.Week, b.Unit), signed(s.weekChange))
+	}
+	if b.Note != "" {
+		fmt.Fprintf(&t, " %s", b.Note)
 	}
 	fmt.Fprintf(&t, " Its share of the top %d: %s.", top, percent(s.share))
 	fmt.Fprintf(&t, " The top 5 now: %s.", leaders(now, b.Unit, func(r row) float64 { return r.Month }))
@@ -276,9 +283,14 @@ func (b board) item(dashboard string, day time.Time, o standout, s standing, now
 
 // least is the smallest number a row of b is read at, and the smallest a
 // week of it is compared at: what a finding in a chart must be about, see
-// the function least, over 30 days for a flow. A protocol that earned
+// the function least, over 30 days for a flow, or over a week where the
+// board compares weeks. A protocol that earned
 // $40 is no leader, and a week from $10 to $40,000 is no move.
 func (b board) least() (float64, float64) {
+	if b.Flow && b.Week {
+		week := least(b.Unit, Sum)
+		return week, week
+	}
 	if b.Flow {
 		week := least(b.Unit, Sum)
 		return 4 * week, week
