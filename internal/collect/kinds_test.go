@@ -19,7 +19,8 @@ import (
 // kinds is the app's table, for what does not read.
 var kinds = Readers(http.DefaultClient)
 
-// What is typed in Sources is recognised by the kind it names. Words
+// What is typed in Sources is recognised by the kind it names, and a
+// dashboard the app reads by its front page. Words
 // alone name no source: they only search the list, since a search costs
 // money each time it runs.
 func TestWhatIsTypedToAddASource(t *testing.T) {
@@ -37,6 +38,10 @@ func TestWhatIsTypedToAddASource(t *testing.T) {
 		"tweets: Ethereum client releases":         {Kind: store.KindExa, Address: "tweets: Ethereum client releases"},
 		"https://blog.ethereum.org/en/feed.xml":    {Address: "https://blog.ethereum.org/en/feed.xml"},
 		"http://ethresear.ch":                      {Address: "https://ethresear.ch"},
+		"https://ethproofs.org/":                   {Kind: store.KindData, Address: "https://ethproofs.org"},
+		"ethproofs.org":                            {Kind: store.KindData, Address: "https://ethproofs.org"},
+		"https://growthepie.com":                   {Kind: store.KindData, Address: "https://www.growthepie.com"},
+		"https://ethproofs.org/teams":              {Address: "https://ethproofs.org/teams"},
 	} {
 		got, err := kinds.Recognise(in)
 		if err != nil || got.Kind != want.Kind || got.Address != want.Address {

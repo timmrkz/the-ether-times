@@ -242,6 +242,8 @@ func (b board) item(dashboard string, day time.Time, o standout, s standing, now
 	r := s.row
 	span, before, then5 := "now", "A month before", "a month before"
 	switch {
+	case b.Week && b.Flow:
+		span, before, then5 = "in the last 7 days", "In the 7 days before", "in the 7 days before"
 	case b.Week:
 		before, then5 = "A week before", "a week before"
 	case b.Flow:
@@ -276,9 +278,14 @@ func (b board) item(dashboard string, day time.Time, o standout, s standing, now
 
 // least is the smallest number a row of b is read at, and the smallest a
 // week of it is compared at: what a finding in a chart must be about, see
-// the function least, over 30 days for a flow. A protocol that earned
+// the function least, over 30 days for a flow, or over a week where the
+// board compares weeks. A protocol that earned
 // $40 is no leader, and a week from $10 to $40,000 is no move.
 func (b board) least() (float64, float64) {
+	if b.Flow && b.Week {
+		week := least(b.Unit, Sum)
+		return week, week
+	}
 	if b.Flow {
 		week := least(b.Unit, Sum)
 		return 4 * week, week

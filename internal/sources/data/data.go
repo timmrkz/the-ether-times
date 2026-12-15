@@ -1,5 +1,5 @@
 // Package data reads the dashboards that measure Ethereum, DefiLlama,
-// growthepie and ETHBEAT, each through its free public API, and gives
+// growthepie, ETHBEAT and Ethproofs, each through its free public API, and gives
 // what stands out in them as items, findings. A site is a source of its
 // own, store.KindData, and a forest of places: one chart or one list on
 // one of its pages. The reader keeps a map of a site's places, read from
@@ -21,6 +21,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -115,7 +116,7 @@ const (
 )
 
 // sites is every site the reader knows, by its address.
-var sites = []site{llama, growthepie, ethbeat}
+var sites = []site{llama, growthepie, ethbeat, ethproofs}
 
 // Starting is every site the reader knows, as sources, which the app
 // adds once, see collect.AddStarting.
@@ -139,6 +140,23 @@ func find(address string) (site, bool) {
 		return site{}, false
 	}
 	return sites[i], true
+}
+
+// Recognise gives the site the reader knows whose front page link is,
+// so a site typed in Sources is the one the app reads already, "" for
+// any other link. Its other pages are no source of their own.
+func Recognise(link string) (string, error) {
+	u, err := url.Parse(link)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.Path != "" && u.Path != "/" {
+		return "", nil
+	}
+	host := strings.TrimPrefix(strings.ToLower(u.Host), "www.")
+	for _, s := range sites {
+		if a, err := url.Parse(s.Address); err == nil && strings.TrimPrefix(a.Host, "www.") == host {
+			return s.Address, nil
+		}
+	}
+	return "", nil
 }
 
 // Title is how Sources names a site, its address for one it does not

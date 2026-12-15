@@ -482,3 +482,27 @@ internal/store                 maps/<source id>.json: Map, Place. PlaceCounts fr
 - It would be wrong if a kind of place the user never keeps were still
   drawn as often after 20 briefs. The lots show it, in the counts of
   the briefs.
+
+## Later: Ethproofs
+
+On 15 December 2026 the user asked for Ethproofs, where teams prove
+Ethereum's blocks with zkVMs, as a site like the three others, so a
+story about proving can be told from its numbers now and then.
+
+- Ethproofs documents an API, but it is for provers sending their
+  proofs, and its lists of proofs need a key. Its pages read their
+  charts from calls of their own, open to anyone, with no key. The
+  reader reads one of them, the proofs each team made in 7 and in 30
+  days and in the span before, as two lists of teams, at fixed
+  addresses on ethproofs.org.
+- Its other charts, the proofs a day, the cost of a proof and the
+  proving time, reach back 90 days at most. The rules of a chart need a
+  year, so they would only ever bring a week's move, and a finding's
+  text would call a high of 90 days its record. The map names them as
+  unread instead, for a change that reads a short chart.
+- A list that compares a week with the week before, of a number
+  counted over the week, reads a team from 1,000 proofs a week, the
+  least of a week, not of 30 days.
+- A site the reader knows, typed in Sources by its front page, is that
+  site, so the app says it has it already rather than that it has no
+  feed.
