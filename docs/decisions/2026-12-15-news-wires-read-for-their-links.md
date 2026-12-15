@@ -35,7 +35,7 @@ What the code at c580807 does and does not do:
 - Find sources has the model read every site before it suggests it,
   `FitAsk`, so a link to another wire is not suggested as a start.
 
-## Five simulations
+## Five simulations, and a sixth
 
 Each works the change through from one principle of its own, see
 Changing the architecture in [ARCHITECTURE.md](../ARCHITECTURE.md).
@@ -91,6 +91,18 @@ of its own, where the first is the brief's items. Rejected for now. If
 the size of a brief comes to matter, a wire's item texts can be
 dropped first, the way an item's text is after 60 days.
 
+### 6. The simplest rule: every weak free source is a wire
+
+The review of the pull request asked for the smallest rule. Rather than
+measure, at the moment a source turns weak, whether its items link out,
+every weak source of a free kind becomes a wire, and a wire is judged
+afterwards by what it does: one whose `WireItems` items or more since it
+became one linked to no other site is retired, since it leads nowhere.
+Nothing about a story's links is kept for the rule, only whether each
+item links out, and a source whose feed gave no links before feeds kept
+them is not retired for that. Taken, see below, with a button for the
+user beside it.
+
 ## What converges
 
 Simulations 1, 4 and 5 agree that a wire is read by the collection
@@ -98,7 +110,7 @@ like any source and that its links reach Find sources through
 `Candidates`, the one path from a link to a suggestion. 2 and 3 show
 what not to do: a second field that shadows the state, and model time
 spent on what nobody reads. 1 is the one where every part keeps its
-one job.
+one job, and 6 is the smallest rule for when it applies.
 
 ## The decision
 
@@ -110,17 +122,24 @@ one job.
   wire is collected and its health shows as any source's does. On
   Sources a wire offers Bring back, and its trash can removes it.
 - `Data.Age` moves a source the weak-story rule takes to `Wire` when
-  it is of a free kind and, in at least half of its judged stories
-  since its state began, an item of it links to a site other than its
-  own. Otherwise it retires it, as before. A paid kind, X, never
-  becomes a wire: a wire is read at every Collect and is never in a
-  brief, so it would cost money that no brief shows, and the user
-  chose on 15 December 2026 that the rule holds for the X accounts
-  they picked, with no exception. Its why says how many of its stories
-  were weak and that its links are followed. Whether an item links out
-  is kept in the index of its brief, `Judged.Out`, cut from the link's
-  text rather than parsed, since the index is made on every brief
-  written or read.
+  it is of a free kind, and retires it otherwise, as before. A paid
+  kind, X, never becomes a wire: a wire is read at every Collect and
+  is never in a brief, so it would cost money that no brief shows, and
+  the user chose on 15 December 2026 that the rule holds for the X
+  accounts they picked, with no exception. Its why says how many of its
+  stories were weak and that its links are followed.
+- A wire whose `WireItems` items, 20, or more since it became one
+  linked to no other site is retired, since it leads nowhere. Whether
+  an item links out is kept in the index of its brief, cut from the
+  link's text rather than parsed, since the index is made on every
+  brief written or read, and `Store.Judged` gives each source's items
+  with it, `SourceCount.Gave`.
+- Every source the user has taken in that is not a wire offers Wire on
+  its row, the mark of a link, which makes it a wire at once, paused or
+  retired too, and Undo takes it back. The answer to "Is this just a
+  button?" is both: the rule decides by itself, and the button is
+  there for a source the user already knows is a wire, like the ones
+  they paused.
 - The collection marks each item it writes from a wire, `Item.Wire`.
   Grouping leaves such an item in no story, and nothing measures its
   meaning. An item keeps its mark, so a wire brought back makes
@@ -128,14 +147,19 @@ one job.
 - `Candidates` counts every link of a wire's item in a brief of the
   last 30 days, sent or not, once per item, at weight 1, which is
   half of a link from a story the user took in. What only wires point
-  at needs two of their items, `WireItems`, so one wire's aside is no
-  trail. The suggestion's why says "Linked from N wire items".
+  at needs two of their items, so one wire's aside is no trail. A link
+  to a site that retells news, `sources.Retellers`, counts for nothing,
+  as it does in a story. The suggestion's why says "Linked from N wire
+  items".
 - A feed's item keeps the links of its article that lead off its site,
   at most 20, `sources.LinksOut`. Until now a feed's item kept no link
   at all: the user's report of 15 December 2026 had none in 719 items
   of feeds, though mempoolbrief, crypto-economy and coinaconda give
   whole articles. Links to the site's own pages, its tags and other
-  posts, are left out, so they tie none of its posts together. Every
+  posts, are left out, so they tie none of its posts together. An
+  article with more than three links is a roundup, like a weekly
+  digest, and ties stories by none of them, so one roundup does not
+  join every story it lists into one. Every
   feed gains them, so a primary blog's links now point Find sources at
   what it cites, and tie its posts to the stories that link the same.
 - The model still reads every site before it is suggested, so a link
@@ -143,19 +167,18 @@ one job.
 - Sources has a Wires tab beside Retired, with the why, since when,
   and Bring back, which puts the source on probation. The user picks
   nothing per source: the rule decides at each Collect and Find
-  sources, and Bring back is the one switch.
+  sources, and Wire and Bring back are the switches by hand.
 - A source the user paused keeps its pause. Resumed, it is judged by
   its stories since its state began, so a news wire with enough weak
   stories becomes a wire at the next Collect.
 
 ## What follows
 
-- A wire never leaves by itself. A wire whose links lead to nothing new
-  is read for nothing, and the count of what it led to, by source,
-  would show it. Not before the counts show it matters.
-- The user can not make a source a wire by hand. The rule does it, and
-  a source the user wants read as stories is brought back.
+- The count of what a wire's links led to, by source, would show which
+  wires earn their reading. Not before the counts show it matters.
 - The collection does not read what a wire's links lead to, since its
   items make no story, so they leave a collection's 120 links to the
   sources that make stories. The model reads the linked pages only in
   Find sources.
+- A feed's links now start the collection's follows of GitHub links,
+  up to three an article, from the same 120.
