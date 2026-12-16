@@ -66,7 +66,7 @@ func (k kinds) probing() []store.SourceKind {
 
 // known is every source the app has, by kind and address, and by what
 // its kind's Candidate makes of its address, so a repository read for
-// its merged pull requests is not suggested again for its releases.
+// its merged pull requests is not suggested again as a whole.
 func (k kinds) known(have []store.Source) map[string]bool {
 	out := make(map[string]bool, len(have))
 	for _, s := range have {
