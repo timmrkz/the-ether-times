@@ -1,0 +1,4 @@
+[
+{"id":9101,"number":33120,"html_url":"https://github.com/ethereum/go-ethereum/issues/33120","title":"Snap sync stalls after the Fusaka fork block","user":{"login":"lightclient"},"state":"open","created_at":"2026-12-10T09:00:00Z","body":"Several nodes stop at the fork block.\n\nSteps to reproduce follow."},
+{"id":9100,"number":33119,"html_url":"https://github.com/ethereum/go-ethereum/pull/33119","title":"eth: a pull request in the list of issues","user":{"login":"fjl"},"state":"open","created_at":"2026-12-10T08:00:00Z","body":"","pull_request":{"url":"https://api.github.com/repos/ethereum/go-ethereum/pulls/33119"}}
+]
