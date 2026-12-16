@@ -651,8 +651,8 @@ type tally struct {
 // link to, 2 for a story pulled in from Left out, and at the author of
 // each item, as much as its kind needs. An item of a wire, a news wire,
 // in a brief of the last Accepted, sent or not, points at what it links
-// to by 1, and what only wires point at needs WireItems of them, see
-// store.Wire. A wire's link to a site of leave, a reteller, see
+// to by 1, unless a story of a brief that went out counts it, and what
+// only wires point at needs WireItems of them, see store.Wire. A wire's link to a site of leave, a reteller, see
 // sources.Retold, points at nothing: it is a wire linking another wire.
 func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, leave []string, now time.Time) Found {
 	k := kinds{table}
@@ -678,9 +678,25 @@ func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, 
 		for _, it := range b.Items {
 			items[it.ID] = it
 		}
+		// A wire's item in a story of a brief that went out is counted
+		// with that story below, so it is not counted twice.
+		told := map[string]bool{}
+		if b.Out() {
+			inBrief := map[string]bool{}
+			for _, id := range b.Order {
+				inBrief[id] = true
+			}
+			for _, st := range b.Stories {
+				if inBrief[st.ID] {
+					for _, id := range st.Items {
+						told[id] = true
+					}
+				}
+			}
+		}
 		if !b.Window.To.Before(now.Add(-Accepted)) {
 			for _, it := range b.Items {
-				if !it.Wire {
+				if !it.Wire || told[it.ID] {
 					continue
 				}
 				once := map[string]bool{}

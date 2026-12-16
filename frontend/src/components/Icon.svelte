@@ -60,9 +60,9 @@
     "next-day": ChevronRight,
     folder: Folder,
     trash: Trash2,
-    // A source read for its links alone, a wire, the link of the web.
+    // A wire, a source whose links are followed, the link of the web.
     wire: Link,
-    // A wire read for stories again: the link broken.
+    // A wire made a source again: the link broken.
     unwire: Unlink,
     plus: Plus,
     leave: Ban,

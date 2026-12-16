@@ -229,7 +229,7 @@ func life(src istore.Source, sent []time.Time) string {
 	case istore.Wire:
 		// Behind the info mark of its Health on Wires, as a source's life
 		// is on Sources.
-		said := "A wire since " + src.Since.In(istore.Berlin).Format("2 January") + ", read for its links alone"
+		said := "A wire since " + src.Since.In(istore.Berlin).Format("2 January") + ", its links followed to where its news started"
 		if src.Why != "" {
 			return said + ". " + src.Why
 		}
@@ -256,7 +256,7 @@ func (s *EtherTimes) ResumeSource(id int64) error { return s.live(id, istore.Lif
 // BringBackSource puts a retired source or a wire on probation from now.
 func (s *EtherTimes) BringBackSource(id int64) error { return s.live(id, istore.LifeBringBack) }
 
-// WireSource reads a source for its links alone from now, a wire, as the
+// WireSource makes a source a wire from now, its links followed, as the
 // app does by itself with a source of mostly weak stories, see
 // store.Wire.
 func (s *EtherTimes) WireSource(id int64) error { return s.live(id, istore.LifeWire) }

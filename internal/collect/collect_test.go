@@ -242,7 +242,7 @@ func TestACollectionForgetsTheWordsOfOldItems(t *testing.T) {
 }
 
 // A wire, a news wire, is read like any source, and each item it gives
-// is marked as a wire's, so grouping leaves it in no story.
+// is marked as a wire's, so Find sources follows its links.
 func TestAWiresItemsAreMarked(t *testing.T) {
 	st, _ := open(t)
 	ids := add(t, st, store.KindFeed, "wire", "blog")

@@ -284,7 +284,7 @@ const srcRows = location.search.includes("nosources")
       srcFound(srcLife(srcRow(13, "example-labs/relay", "GitHub", "new", "New", 0, 0, -1), "suggested", "Linked from 2 stories in briefs"), "Briefs", "v0.4.0", 0),
       srcLife(srcRow(14, "example/node", "GitHub", "good", "OK", 6, 1, -1), "probation", "On probation, 12 briefs left"),
       srcLife(srcRow(15, "forum.example-dao.org", "Forum", "good", "OK", 0, 0, -1), "retired", "Retired. In no brief in its 30 days on probation"),
-      srcLife(srcRow(18, "example-wire.news", "Feed", "good", "OK", 212, 0, -1), "wire", "A wire since 15 December, read for its links alone. 15 of its last 20 stories were not Ethereum or scored lowest, so its links are followed instead"),
+      srcLife(srcRow(18, "example-wire.news", "Feed", "good", "OK", 212, 0, -1), "wire", "A wire since 15 December, its links followed to where its news started. 15 of its last 20 stories were not Ethereum or scored lowest, so its links are followed instead"),
       srcLife(srcRow(16, "@example_paused", "X", "good", "OK", 12, 0, 40_000), "paused", "Paused"),
     ];
 // The account that costs the most and was in no brief is suggested for
@@ -1097,7 +1097,7 @@ const Answers = {
         if (!r || !["active", "probation", "paused", "retired"].includes(r.state)) throw new Error(`the source ${args[0]} cannot be made a wire`);
         srcActs.set(r.id, { state: r.state, life: r.life, moved: r.moved });
         r.state = "wire";
-        r.life = "A wire since today, read for its links alone";
+        r.life = "A wire since today, its links followed to where its news started";
         r.moved = new Date().toISOString();
         return null;
       }

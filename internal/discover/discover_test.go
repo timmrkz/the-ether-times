@@ -589,3 +589,26 @@ func TestAWiresItemsPointAtWhatTheyLinkTo(t *testing.T) {
 		t.Errorf("found %v, want %v", whys, want)
 	}
 }
+
+// A wire's item in a story of a brief that went out is counted once,
+// with the story, not again as a wire's: what it links to stands as
+// linked from 1 story, at the story's weight.
+func TestAWiresItemInASentStoryCountsOnce(t *testing.T) {
+	t.Parallel()
+	day := now.Add(-24 * time.Hour)
+	it := store.Item{ID: "w", Source: 2, Wire: true, URL: "https://wire.example/w", At: day, Links: []string{"https://client.example/blog/v2"}}
+	st := store.Story{ID: "s", Items: []string{"w"}, Score: 4}
+	b := store.Brief{
+		ID: day.In(store.Berlin).Format("2006-01-02"), Window: store.Window{From: day.Add(-24 * time.Hour), To: day},
+		Step: store.StepSent, Items: []store.Item{it}, Stories: []store.Story{st}, Order: []string{"s"},
+	}
+	have := []store.Source{{ID: 2, Kind: store.KindFeed, Address: "https://wire.example/feed", State: store.Wire}}
+	found := Candidates(collect.Readers(nil), have, []store.Brief{b}, sources.Retellers, now)
+	got := map[string][2]int{}
+	for _, site := range found.Sites {
+		got[site.Site] = [2]int{site.Stories, site.Wires}
+	}
+	if got["client.example"] != [2]int{1, 0} {
+		t.Errorf("found %v, want client.example linked from 1 story and no wire item", got)
+	}
+}

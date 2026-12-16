@@ -179,7 +179,7 @@ func TestASuggestedSourceIsAddedAndTakenBack(t *testing.T) {
 	if page.Sources[1].State != string(istore.Probation) {
 		t.Fatalf("resumed as %s, want back on probation", page.Sources[1].State)
 	}
-	// Wire reads it for its links alone, says so on the row, and Undo
+	// Wire makes it a wire, says so on the row, and Undo
 	// puts it back on probation as it was.
 	if err := s.WireSource(2); err != nil {
 		t.Fatal(err)

@@ -301,8 +301,7 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) error {
 	})
 }
 
-// hasLoose says whether b has an item in no story, a wire's left out,
-// since it makes none, see store.Wire.
+// hasLoose says whether b has an item in no story.
 func hasLoose(b *store.Brief) bool {
 	in := map[string]bool{}
 	for _, s := range b.Stories {
@@ -310,7 +309,7 @@ func hasLoose(b *store.Brief) bool {
 			in[id] = true
 		}
 	}
-	return slices.ContainsFunc(b.Items, func(it store.Item) bool { return !in[it.ID] && !it.Wire })
+	return slices.ContainsFunc(b.Items, func(it store.Item) bool { return !in[it.ID] })
 }
 
 // shape is what Plan reads of b besides the items' words: which items

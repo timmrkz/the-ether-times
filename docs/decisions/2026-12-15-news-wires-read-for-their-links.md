@@ -123,9 +123,8 @@ one job, and 6 is the smallest rule for when it applies.
   Sources a wire offers Bring back, and its trash can removes it.
 - `Data.Age` moves a source the weak-story rule takes to `Wire` when
   it is of a free kind, and retires it otherwise, as before. A paid
-  kind, X, never becomes a wire: a wire is read at every Collect and
-  is never in a brief, so it would cost money that no brief shows, and
-  the user chose on 15 December 2026 that the rule holds for the X
+  kind, X, never becomes a wire: its stories were mostly weak, and
+  reading it costs money at every Collect, and the user chose on 15 December 2026 that the rule holds for the X
   accounts they picked, with no exception. Its why says how many of its
   stories were weak and that its links are followed.
 - A wire whose `WireItems` items, 20, or more since it became one
@@ -140,10 +139,9 @@ one job, and 6 is the smallest rule for when it applies.
   button?" is both: the rule decides by itself, and the button is
   there for a source the user already knows is a wire, like the ones
   they paused.
-- The collection marks each item it writes from a wire, `Item.Wire`.
-  Grouping leaves such an item in no story, and nothing measures its
-  meaning. An item keeps its mark, so a wire brought back makes
-  stories of what it gives from then on, not of what it gave before.
+- The collection marks each item it writes from a wire, `Item.Wire`,
+  for Find sources. Grouping and judging treat it as any item, see the
+  user's choice of 16 December 2026 below.
 - `Candidates` counts every link of a wire's item in a brief of the
   last 30 days, sent or not, once per item, at weight 1, which is
   half of a link from a story the user took in. What only wires point
@@ -169,7 +167,7 @@ one job, and 6 is the smallest rule for when it applies.
   what is read for stories, and Wires holds the wires, with the same
   columns, since a wire is read as any source is. Why it is a wire and
   since when are behind its Health. The mark of a link makes a source a
-  wire, and the same mark crossed out on a wire reads it for stories
+  wire, and the same mark crossed out on a wire makes it a source
   again, on probation. The user picks nothing per source: the rule
   decides at each Collect and Find sources, and the two marks are the
   switch by hand.
@@ -183,13 +181,39 @@ one job, and 6 is the smallest rule for when it applies.
   none of them news, and they chose to stop them. A client's news is in
   its main repository's releases, which the app reads.
 
+## Wires make stories again
+
+The user, 16 December 2026: "I'm also not sure or not convinced at the
+moment that taking the wires out of the news stories helps making the
+brief better", "when I sort the sources table by the in briefs column,
+those wires were quite at the top", and "I personally don't care where
+the news is coming from. It's just that it needs to be high quality."
+
+Their report of 16 December 2026 bore it out: of the 40 stories they
+took into their six briefs, 8 had come from wires alone, among them an
+Aave borrower losing 54,262 ETH, the Etherscan breach and the OCC
+taking stablecoin licences. A rule that kept wires out of stories
+would have lost them. They chose on a card that wires make stories
+again, with their links still followed.
+
+- A wire's item is grouped, measured by meaning and judged as any item
+  is, and the judge ranks its stories on Today. A wire's item about the
+  same news as a primary's joins that story.
+- `Candidates` counts a wire's item in a story of a brief that went out
+  once, with the story, not again as a wire's.
+- What the weak-story rule does is unchanged: a weak free source
+  becomes a wire, on its own tab, and is retired once its items link
+  nowhere. So a wire that leads nowhere still leaves Today.
+- The collection still does not read what a wire's links lead to: its
+  articles retell and link many pages, and would spend the
+  collection's 120 reads before the sources that tell first.
+
 ## What follows
 
 - The count of what a wire's links led to, by source, would show which
   wires earn their reading. Not before the counts show it matters.
-- The collection does not read what a wire's links lead to, since its
-  items make no story, so they leave a collection's 120 links to the
-  sources that make stories. The model reads the linked pages only in
-  Find sources.
+- Stories that are not about Ethereum, many of them from wires, could
+  be kept out of grouping or put at the foot of Rejected. The user
+  asked for that as work of its own on 16 December 2026.
 - A feed's links now start the collection's follows of GitHub links,
   up to three an article, from the same 120.

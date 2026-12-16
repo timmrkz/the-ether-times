@@ -18,12 +18,12 @@ import (
 // The life counts briefs, not days, so days with no brief, a holiday,
 // age nothing. With a brief every day they are 20 and 40 days. A source
 // whose last WeakStories judged stories or more were mostly weak, not
-// Ethereum or scored lowest, leaves Today whatever its state, since it
-// fills it with stories the user passes over, as the news wires did in
-// the user's report of 15 December 2026. One of a free kind becomes a
-// wire, read for its links alone, see Wire, and one that costs money to
-// read is retired. A wire whose WireItems items or more since it became
-// one linked to no other site is retired, since it leads nowhere.
+// Ethereum or scored lowest, is a news wire, as the user's report of 15
+// December 2026 showed. One of a free kind becomes a wire, see Wire: its
+// stories still come to Today, where the judge ranks them, and Find
+// sources follows its links. One that costs money to read is retired. A
+// wire whose WireItems items or more since it became one linked to no
+// other site is retired, since it leads nowhere.
 const (
 	ProbationBriefs = 20
 	QuietBriefs     = 40
@@ -136,7 +136,7 @@ type LifeAct string
 // The acts on a source's life: Add takes a suggested source in, on
 // probation, Pause and Resume stop and start one, Bring back puts a
 // retired one or a wire on probation, Wire makes one the user reads, has
-// paused or retired a wire, read for its links alone, and Keep removes
+// paused or retired a wire, whose links Find sources follows, and Keep removes
 // the app's suggestion to remove one for its cost, so it is not
 // suggested again for ProbationBriefs briefs.
 const (

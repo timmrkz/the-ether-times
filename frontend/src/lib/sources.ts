@@ -24,11 +24,13 @@ export function lastCollected(checked: string | null, now: Date): string {
 const whole = (micros: number) => `$${Math.round(micros / 1_000_000)}`;
 
 // Sources holds the sources read for stories, active, on probation or
-// paused, and Wires the ones read for their links alone, apart, since
-// they mean different things, as Tim asked on 16 December 2026.
+// paused, and Wires the news wires, read for stories too and their links
+// followed, apart, since they mean different things, as Tim asked on 16
+// December 2026.
 export type Tab = "sources" | "suggested" | "failing" | "wires" | "retired";
 
-// Whether a row is on Sources: a source read for stories, or paused.
+// Whether a row is on Sources: a source read for stories that is no
+// wire, or paused.
 const readForStories = (r: SourceRow) => r.state === "active" || r.state === "probation" || r.state === "paused";
 
 // A kind asked for in the search, kind:forum, the way Finder's search
@@ -117,7 +119,7 @@ export function lifeAct(r: SourceRow, suggesting: boolean): { act: LifeAct; labe
     case "retired":
       return { act: "bring back", label: "Bring back" };
     case "wire":
-      return { act: "bring back", label: "Read for stories" };
+      return { act: "bring back", label: "Make a source" };
     case "active":
     case "probation":
       return { act: "pause", label: "Pause" };
@@ -125,8 +127,8 @@ export function lifeAct(r: SourceRow, suggesting: boolean): { act: LifeAct; labe
   return null;
 }
 
-// Whether a row offers Wire, the mark of a link, which reads the source
-// for its links alone from now, as the app does by itself with a source
+// Whether a row offers Wire, the mark of a link, which follows the
+// source's links from now, as the app does by itself with a source
 // of mostly weak stories: any source the user has taken in and is not a
 // wire yet, paused and retired too, as Tim asked on 15 December 2026,
 // "Is this just a button?".
@@ -164,7 +166,7 @@ export function actSaid(act: LifeAct, briefs: number): string {
     resume: "Resumed",
     "bring back": `Brought back, on probation for ${briefs} briefs`,
     keep: `Removed from Suggested for ${briefs} briefs`,
-    wire: "Read for its links alone, under Wires",
+    wire: "A wire, its links followed, under Wires",
   }[act];
 }
 

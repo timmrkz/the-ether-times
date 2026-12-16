@@ -131,8 +131,8 @@ func TestANewItemsLinkIsReadInPlaceOfWhatItsSourceSaid(t *testing.T) {
 
 // Ten posts of one day share a repository: it is read once, from
 // sources read side by side, and not again in a later collection.
-// A wire's items make no story, so their links are not read, and leave
-// what a collection reads to the sources that make stories.
+// A wire's items retell and link many pages, so their links are not
+// read, and leave what a collection reads to the sources that tell first.
 func TestAWiresLinksAreNotRead(t *testing.T) {
 	st, _ := open(t)
 	ids := add(t, st, store.KindX, "https://github.com/a/wire", "https://github.com/a/told")

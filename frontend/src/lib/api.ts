@@ -347,7 +347,7 @@ export const api = {
   removeSource: (id: number) => call<void>("RemoveSource", id),
   putBackSource: (id: number) => call<void>("PutBackSource", id),
   // A source's life, see sources.go: a suggested source added, one read
-  // paused or resumed, one read for its links alone, a wire, a retired
+  // paused or resumed, one made a wire, its links followed, a retired
   // one or a wire brought back, and the last of these taken back.
   acceptSource: (id: number) => call<void>("AcceptSource", id),
   pauseSource: (id: number) => call<void>("PauseSource", id),

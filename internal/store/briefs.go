@@ -35,9 +35,9 @@ type Item struct {
 	Text   string    `json:"text,omitempty"`
 	Links  []string  `json:"links,omitempty"`
 	// Wire says the item came from a wire, a news wire, see Wire: it
-	// makes no story, and Find sources follows its links. An item keeps
-	// it, so a wire brought back makes stories only of what it gives
-	// from then on.
+	// makes stories as any item does, and Find sources follows its links
+	// too. An item keeps it, so a wire made a source again leads Find
+	// sources only by what it gave as a wire.
 	Wire bool `json:"wire,omitempty"`
 	// Linked is what some of Links lead to, as far as the collection
 	// read it: what the source sent beside a link, or what the kind that

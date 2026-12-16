@@ -32,9 +32,9 @@ const (
 	Probation SourceState = "probation"
 	Active    SourceState = "active"
 	Retired   SourceState = "retired"
-	// Wire is a news wire: read at every collection, but its items make
-	// no story, and Find sources follows their links to where the news
-	// started, see Data.Age and
+	// Wire is a news wire: read at every collection, its items make
+	// stories as any source's do, and Find sources follows their links
+	// to where the news started too, see Data.Age and
 	// docs/decisions/2026-12-15-news-wires-read-for-their-links.md.
 	Wire   SourceState = "wire"
 	Paused SourceState = "paused"

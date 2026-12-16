@@ -196,42 +196,24 @@ func TestAnItemTiedToAStorysLaterItemJoinsIt(t *testing.T) {
 	}
 }
 
-// A wire's item, a news wire's, makes no story and ties none: here it
-// links the page A links and names the EIP C names, and A and C still
-// make two stories, with the wire's item in neither. A brief with only
-// a wire's item left has nothing to group.
-func TestAWiresItemMakesNoStoryAndTiesNone(t *testing.T) {
+// A wire's item, a news wire's, makes stories as any item does, as the
+// user chose on 16 December 2026, since 8 of the 40 stories they took
+// in had come from wires alone: here it links the page A links and
+// joins A's story, and one about nothing else told is a story of its own.
+func TestAWiresItemJoinsTheStoryItTells(t *testing.T) {
 	t.Parallel()
 	a := item("a", "https://a.example/1", "", "One", "https://blog.example/fork")
-	w := item("w", "https://wire.example/2", "", "Retold on EIP-7928", "https://blog.example/fork")
+	w := item("w", "https://wire.example/2", "", "Retold", "https://blog.example/fork")
 	w.Wire = true
-	c := item("c", "https://c.example/3", "", "Three on EIP-7928", "")
-	for i, it := range []*store.Item{&a, &w, &c} {
+	alone := item("alone", "https://wire.example/3", "", "Only a wire told it", "")
+	alone.Wire = true
+	for i, it := range []*store.Item{&a, &w, &alone} {
 		it.At = day.Add(time.Duration(i) * time.Minute)
 	}
-	br := &store.Brief{Items: []store.Item{a, w, c}}
+	br := &store.Brief{Items: []store.Item{a, w, alone}}
 	planned(br, nil)
-	if len(br.Stories) != 2 || !slices.Equal(br.Stories[0].Items, []string{"a"}) || !slices.Equal(br.Stories[1].Items, []string{"c"}) {
-		t.Errorf("stories %+v, want a and c apart and w in none", br.Stories)
-	}
-	if hasLoose(br) {
-		t.Error("the wire's item counts as one to group")
-	}
-
-	// Nor by its words, nor by its meaning: here it shares the rare
-	// words of A and of C, and near says it means the same as both.
-	a2 := item("a", "https://a.example/1", "", "Pectra blob fees doubled overnight on mainnet")
-	w2 := item("w", "https://wire.example/2", "", "Pectra blob fees doubled overnight on mainnet as Fusaka testnets stall on Holesky")
-	w2.Wire = true
-	c2 := item("c", "https://c.example/3", "", "Fusaka testnets stall on Holesky after a client bug")
-	for i, it := range []*store.Item{&a2, &w2, &c2} {
-		it.At = day.Add(time.Duration(i) * time.Minute)
-	}
-	br = &store.Brief{Items: []store.Item{a2, w2, c2}}
-	g := Plan(br, nil, func(i, j int) bool { return i == 1 || j == 1 })
-	Apply(br, g.Joinings)
-	if len(br.Stories) != 2 || !slices.Equal(br.Stories[0].Items, []string{"a"}) || !slices.Equal(br.Stories[1].Items, []string{"c"}) {
-		t.Errorf("stories %+v, want a and c apart, not tied through the wire's words or meaning", br.Stories)
+	if len(br.Stories) != 2 || !slices.Equal(br.Stories[0].Items, []string{"a", "w"}) || !slices.Equal(br.Stories[1].Items, []string{"alone"}) {
+		t.Errorf("stories %+v, want the wire's item with a and the other a story of its own", br.Stories)
 	}
 }
 

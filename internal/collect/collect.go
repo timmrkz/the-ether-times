@@ -264,9 +264,10 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 		wg.Go(func() {
 			for src := range work {
 				r := c.read(ctx, src, brief.Window.From, budgets, len(sent), ran[src.ID], w.isSeen)
-				// A wire's items make no story, so what their links
-				// lead to is never read here, and leaves the links a
-				// collection reads to the sources that make them.
+				// A wire's items retell, and link many pages, so what
+				// their links lead to is never read here, and leaves the
+				// links a collection reads to the sources that tell
+				// first. Find sources follows them, see store.Wire.
 				if r.err == nil && r.skipped == "" && src.State != store.Wire {
 					fl.follow(ctx, r.res.Items, w.isSeen)
 				}
@@ -489,7 +490,7 @@ func (w *writer) fresh(src store.Source, r read) []store.Item {
 		}
 		once[it.ID] = true
 		it.Source = src.ID
-		// A wire's items make no story, see store.Wire.
+		// A wire's links lead Find sources, see store.Wire.
 		it.Wire = src.State == store.Wire
 		if it.At.After(r.at) {
 			it.At = r.at

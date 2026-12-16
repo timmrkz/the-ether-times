@@ -392,10 +392,10 @@
                         onclick={() => live(r, life.act)}><Icon name={life.act === "pause" ? "pause" : "play"} /></button
                       >
                     {:else if life && r.state === "wire"}
-                      <!-- A wire is read for stories again by the other
-                           half of Wire, the link crossed out, shown while
-                           the pointer is on the row as Pause is. -->
-                      <button class="quiet bin" aria-label="Read {r.name} for stories" onclick={() => live(r, life.act)}><Icon name="unwire" /></button>
+                      <!-- A wire is a source again by the other half of
+                           Wire, the link crossed out, shown while the
+                           pointer is on the row as Pause is. -->
+                      <button class="quiet bin" aria-label="Make {r.name} a source again" onclick={() => live(r, life.act)}><Icon name="unwire" /></button>
                     {:else if life}
                       <button
                         class="word shown"
@@ -404,9 +404,9 @@
                       >
                     {/if}
                     {#if wires(r, suggesting)}
-                      <!-- Read for its links alone, the hand's way to what
-                           the app does with a source of weak stories. -->
-                      <button class="quiet bin" aria-label="Read {r.name} for its links alone" onclick={() => live(r, "wire")}><Icon name="wire" /></button>
+                      <!-- Follow its links as a wire's, the hand's way to
+                           what the app does with a source of weak stories. -->
+                      <button class="quiet bin" aria-label="Make {r.name} a wire" onclick={() => live(r, "wire")}><Icon name="wire" /></button>
                     {/if}
                     {#if asked}
                       <button class="word shown" aria-label="Remove {r.name}" onclick={() => remove(r)}
