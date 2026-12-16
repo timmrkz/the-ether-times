@@ -176,7 +176,7 @@ func TestARunMarksTheStoriesThatCouldWaitAndMovesNone(t *testing.T) {
 			t.Error(err)
 		}
 	}}
-	e := &Editor{Store: st, Model: m.ask, Embed: emb.embed, Points: &Points{}}
+	e := &Editor{Store: st, Model: m.ask, Embed: emb.embed}
 	r, err := e.Run(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -238,7 +238,7 @@ func TestAFailingEmbeddingModelMarksNoStory(t *testing.T) {
 	id := withItems(t, st, now, item("a", "https://a.example/1", "Foundation plans to ship post-quantum keys by Q3 2027", ""))
 	m := &model{judge: func(string) string { return judgement("protocol", 4) }}
 	emb := &waitEmbedder{fail: errors.New("the embedding model did not answer")}
-	r, err := (&Editor{Store: st, Model: m.ask, Embed: emb.embed, Points: &Points{}}).Run(context.Background(), nil)
+	r, err := (&Editor{Store: st, Model: m.ask, Embed: emb.embed}).Run(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
