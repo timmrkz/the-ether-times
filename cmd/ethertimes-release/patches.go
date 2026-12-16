@@ -31,7 +31,7 @@ import (
 // builds, see updates/patch.go and
 // docs/decisions/2026-11-28-an-update-downloads-the-bytes-that-changed.md.
 //
-// Which builds are patched against is worked out by publish-plan, which
+// Which builds are patched against is worked out by publish-next, which
 // may read the release's list of files, and handed to pack as names. pack
 // reads their parts and the pieces those name from the release's public
 // addresses, as an app does, in a step that holds no token. Whatever of
@@ -131,7 +131,7 @@ func basesOf(l updates.List, all []asset, first ...string) []string {
 	return append(front, slices.DeleteFunc(out, func(name string) bool { return slices.Contains(front, name) })...)
 }
 
-// channelOfParts is the channel of a build's parts file, as publish-plan
+// channelOfParts is the channel of a build's parts file, as publish-next
 // names it, app-, the channel, a dash and the version, or empty for a
 // file that is no parts file of a build.
 func channelOfParts(name string) string {

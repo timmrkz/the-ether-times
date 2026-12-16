@@ -356,9 +356,10 @@ issued by anybody: they are made once, on the user's Mac, with one command.
   `publish.yml` publishes only a run of `.github/workflows/builds.yml` for a push or an opening,
   and only a commit that main's history holds, or the history of the pull
   request's newest commit, by GitHub's compare, which
-  `ethertimes-release publish-plan` asks. main is compared by its commit, never by
-  its name, which the tag takes. A commit main does not hold fails main's
-  publish with an error that says to look at the tags.
+  `ethertimes-release publish-next` asks. main is compared by its commit, never by
+  its name, which the tag takes. A commit main does not hold is not
+  published, and its commit says it is not in main's history, so look
+  at the tags.
   A commit older than the build its channel has, a run of it run again
   or a tag named `main` at an old commit of main, is not published
   either, so a build never takes a newer one's place.
@@ -692,29 +693,24 @@ with its newest build, so one fetch is the whole check:
 }
 ```
 
-- **The workflow keeps it true.** A push to a pull request builds it and
-  refreshes its entry. `newest` is there while a pull request, or main,
-  has a commit whose build has not come yet: the list is written again
-  the moment a push starts, beside its build, and once more when the
-  build is published, which takes it away. A build run again is the
-  same run, and GitHub starts nothing when it is requested, so the list
-  is written again when its next attempt starts on a runner: a failed
-  attempt was once the commit's last word until its re-run ended, and
-  the page said Up to date meanwhile. A publish that waits half an
-  hour to enter the `updates` environment is cancelled, because it would
-  hold its channel's queue for good, which kept main on one build for
-  three days in October. The page then says **A newer commit is
-  being built** and names it, rather than offering the build before as
-  the newest. That build can still be installed. A commit that only
-  changes the docs has no build coming and is never named. A commit
-  whose build already ended without one, because it failed, was
-  cancelled or was refused by the signer, is named as `failed` instead
-  of `newest`, see `ended` in `cmd/ethertimes-release/channels.go`. The
-  list is written again whenever a build ends, however it ended, so the
-  page stops saying a build is coming as soon as it is known that none
-  is, and says **The build of** it **failed** in red, rather than Up to
-  date, until a build of the channel comes or its next commit is being
-  built. Such a commit was once said to be coming until the next push,
+- **The workflow keeps it true.** Every start and end of a build runs
+  `publish.yml`, which publishes the newest finished build of every
+  channel that is not up yet and then writes the list from what GitHub
+  says at that moment. `newest` is there while a pull request, or main,
+  has a newest commit whose build is queued, running, or finished and
+  not up yet. It is `failed` instead when that build failed, was
+  cancelled, or its publish refused it and said so on the commit. A
+  commit that needed no build, or whose build GitHub has not started or
+  cannot say, is named as neither, so the page never says for good that
+  a build is coming. See `becameOf` in `cmd/ethertimes-release/channels.go`.
+  A build run again is the same run, and GitHub starts nothing when it
+  is requested, so the list is written again when its next attempt starts
+  on a runner. The page says **A newer commit is being built** and names
+  it, rather than offering the build before as the newest. That build
+  can still be installed. It says **The build of** it **failed** in red,
+  rather than Up to date, until a build of the channel comes or its next
+  commit is being built. Such a commit was once said to be coming until
+  the next push,
   and later the page said Up to date. A pull request that is merged or closed has its
   entry taken away, and its builds go an hour later. Every writing of the
   list also takes away the entry of any pull request that is not open,
@@ -1047,19 +1043,21 @@ minutes. Once a channel is picked, another channel is what follows it.
 - **The key and the signing**, `cmd/ethertimes-release`: every decision
   the two workflows make, one command a step. `key` makes the pair,
   `build-plan` says what a push is a build of and whether it needs one,
-  `publish-plan` what a finished build is published as and refuses a
-  commit its channel's history does not hold, `pack` writes the build
+  and stands down for a push its branch has moved past, `publish-next`
+  which channel's newest finished build is not up yet and what it is
+  published as, and refuses a commit its channel's history does not
+  hold, `pack` writes the build
   again with each file stored as it is, its parts, its pieces, its
-  patches against the builds `publish-plan` named and the zip packed
+  patches against the builds `publish-next` named and the zip packed
   with zstd, `check` refuses a build that could reach past the app,
   before the key is there, `sign` signs a build `check` passed, and the
   stored zip `pack` wrote beside it, and refuses a key that is not the
   app's, `publish` uploads the pieces and patches the release lacks, the
   zip, the stored zip packed, its parts, then its entry, then marks the
   commit, `not-published` marks a commit whose publishing failed and
-  says why, `channels` writes the channel list and names a newest commit
-  whose build ended without one as `failed`, not as `newest`, and
-  `unstick` cancels a publish stuck before its environment. What they
+  says why, `channels` writes the channel list from what GitHub says now,
+  and `publish-again` starts the publishing once more when another
+  build waits. What they
   ask GitHub is in `github.go`, behind an interface the tests replace. A
   decision about a build goes here, never into a script, see [the
   decision record](decisions/2026-11-14-update-decisions-in-go.md).
@@ -1072,16 +1070,21 @@ minutes. Once a channel is picked, another channel is what follows it.
   `publish.yml`. A commit built already, or one that only changes docs
   against the build there is, gets no build, decided by `needsBuild` in
   `cmd/ethertimes-release`.
-- **The publishing**, `.github/workflows/publish.yml`: runs from main
-  whenever a build starts or ends. It works out which channel, commit
-  and version a build is from GitHub's record of the run, packs the zip
+- **The publishing**, `.github/workflows/publish.yml`: one job on Linux,
+  in one queue, run from main whenever a build starts or ends. Each run
+  looks at every channel and publishes the newest finished build that
+  is not up yet, so a run GitHub dropped or cancelled loses nothing the
+  next does not do, see [the decision
+  record](decisions/2026-12-14-how-a-build-reaches-the-app.md). It works
+  out which channel, commit and version a build is from GitHub's record
+  of the run, packs the zip
   in parts, signs it and the stored zip, uploads the pieces and patches
   the release lacks, the zip, the stored zip packed, its parts and its
   entry to the `dev` release, takes away the zips, packed zips, parts,
   pieces and patches no entry reaches, keeping the parts and pieces of
-  the builds a new build is patched against, writes the list at the
-  start of a push and when its build is done, and marks a pull request's
-  commit Ready to update to the moment its entry is up.
+  the builds a new build is patched against, writes the list every run,
+  and marks a pull request's commit Ready to update to the moment its
+  entry is up.
 - **The make targets**, `make install`, `make update-key`: the app into
   `/Applications`, and the key.
 

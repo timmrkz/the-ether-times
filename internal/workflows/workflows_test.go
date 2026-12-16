@@ -628,104 +628,109 @@ func TestNoJobInASharedQueueMarksACommit(t *testing.T) {
 // The commands of ethertimes-release that mark a commit.
 var marks = regexp.MustCompile(`ethertimes-release (publish|not-published)(\s|$)`)
 
-// publish.yml signs only what builds.yml built on a push, and only a
-// commit the channel's own history holds. GitHub starts it for a run of
-// any workflow with the name it waits on, and a tag pushed with the name
-// main gives a record that reads like a push to main, at any commit.
+// publishSteps are the condition and the steps of publish.yml's one
+// job, publish.
 //
-// On the real disk: what is read is the repository's own workflows.
-func TestOnlyACommitOfTheChannelIsPublished(t *testing.T) {
-	t.Parallel()
+// On the real disk: what is read is the repository's own workflow.
+func publishSteps(t *testing.T) (string, []publishStep) {
+	t.Helper()
 	b, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "publish.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var wf struct {
 		Jobs map[string]struct {
-			If    string `yaml:"if"`
-			Steps []struct {
-				Run string `yaml:"run"`
-			} `yaml:"steps"`
+			If    string        `yaml:"if"`
+			Steps []publishStep `yaml:"steps"`
 		} `yaml:"jobs"`
 	}
 	if err := yaml.Unmarshal(b, &wf); err != nil {
 		t.Fatal(err)
+	}
+	if len(wf.Jobs) != 1 {
+		t.Errorf("publish.yml has %d jobs, want the one that converges, see docs/decisions/2026-12-14-how-a-build-reaches-the-app.md", len(wf.Jobs))
 	}
 	publish, ok := wf.Jobs["publish"]
 	if !ok {
 		t.Fatal("publish.yml has no job called publish")
 	}
-	for _, want := range []string{
-		"(github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'pull_request')",
-		"github.event.workflow_run.path == '.github/workflows/builds.yml'",
-	} {
-		if !strings.Contains(publish.If, want) {
-			t.Errorf("publish runs without %s, so a run of another workflow file, or of no push or opening, is signed", want)
+	return publish.If, publish.Steps
+}
+
+type publishStep struct {
+	ID   string `yaml:"id"`
+	Name string `yaml:"name"`
+	If   string `yaml:"if"`
+	Run  string `yaml:"run"`
+}
+
+// stepRunning is where the step that runs an ethertimes-release command
+// stands in the job, -1 when none does.
+func stepRunning(steps []publishStep, command string) int {
+	return slices.IndexFunc(steps, func(s publishStep) bool {
+		return regexp.MustCompile(`ethertimes-release ` + command + `(\s|$)`).MatchString(s.Run)
+	})
+}
+
+// publish.yml signs only what builds.yml built on a push, and only a
+// commit the channel's own history holds. GitHub starts it for a run of
+// any workflow with the name it waits on, and a tag pushed with the name
+// main gives a record that reads like a push to main, at any commit. So
+// publish-next, which checks both, see next.go, comes before the build
+// is read or signed, and every step that reads or signs a build runs only
+// when publish-next named one.
+//
+// On the real disk: what is read is the repository's own workflows.
+func TestOnlyACommitOfTheChannelIsPublished(t *testing.T) {
+	t.Parallel()
+	_, steps := publishSteps(t)
+	next := stepRunning(steps, "publish-next")
+	if next < 0 {
+		t.Fatal("publish never asks publish-next what to publish, so a tag named main is signed as main's build")
+	}
+	if id := steps[next].ID; id == "" {
+		t.Fatal("publish-next's step has no id to be asked by")
+	}
+	for _, command := range []string{"check", "sign", "harden", "publish"} {
+		if i := stepRunning(steps, command); i >= 0 && i < next {
+			t.Errorf("publish runs %s before it asks publish-next what to publish", command)
 		}
 	}
-	// The step that asks whether the channel holds the commit comes before
-	// the build is read or signed.
-	asked := false
-	for _, s := range publish.Steps {
-		if strings.Contains(s.Run, "ethertimes-release publish-plan") {
-			asked = true
-		}
-		if strings.Contains(s.Run, "ethertimes-release check") || strings.Contains(s.Run, "ethertimes-release sign") {
-			if !asked {
-				t.Errorf("publish runs %q before it asks whether the channel holds the commit, with ethertimes-release publish-plan", s.Run)
-			}
-			break
-		}
-	}
-	if !asked {
-		t.Error("publish never asks whether the channel holds the commit, so a tag named main is signed as main's build")
+	if i := stepRunning(steps, "check"); i < 0 || !strings.Contains(steps[i].If, "steps."+steps[next].ID+".outputs.run == 'true'") {
+		t.Error("the check of the build runs whether or not publish-next named one")
 	}
 }
 
 // A publish that fails says so on the commit that was built, whatever
-// failed, so the pull request shows why and the channel list stops
-// saying a build is coming, see ended in cmd/ethertimes-release. The step that
-// says so is the last of the job, so it hears every step before it.
+// failed, so the pull request shows why, the channel list stops saying a
+// build is coming, and the next run tries it only once nothing else
+// waits. The step that says so comes after every step that publishes,
+// so it hears each of them.
 //
 // On the real disk: what is read is the repository's own workflows.
 func TestAFailedPublishMarksItsCommit(t *testing.T) {
 	t.Parallel()
-	b, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "publish.yml"))
-	if err != nil {
-		t.Fatal(err)
+	_, steps := publishSteps(t)
+	marks := stepRunning(steps, "not-published")
+	if marks < 0 || !strings.Contains(steps[marks].If, "failure()") {
+		t.Fatal("publish has no step that marks the commit when a step before it failed")
 	}
-	var wf struct {
-		Jobs map[string]struct {
-			Steps []struct {
-				Name string `yaml:"name"`
-				If   string `yaml:"if"`
-				Run  string `yaml:"run"`
-			} `yaml:"steps"`
-		} `yaml:"jobs"`
-	}
-	if err := yaml.Unmarshal(b, &wf); err != nil {
-		t.Fatal(err)
-	}
-	steps := wf.Jobs["publish"].Steps
-	if len(steps) == 0 {
-		t.Fatal("publish.yml has no job called publish")
-	}
-	last := steps[len(steps)-1]
-	if strings.TrimSpace(last.If) != "failure()" || !strings.Contains(last.Run, "ethertimes-release not-published") {
-		t.Errorf("the last step of publish, %q, is not one that marks the commit when any step before it failed", last.Name)
+	for _, command := range []string{"publish-next", "check", "harden", "pack", "sign", "publish"} {
+		if i := stepRunning(steps, command); i > marks {
+			t.Errorf("%s runs after the step that marks a failed publish, which so never hears of it", command)
+		}
 	}
 }
 
-// A build run again is announced when it starts, so the channel list
-// says its commit is coming for the whole of the re-run. GitHub requests
-// no run for a re-run, so announce also runs on in_progress, for an
-// attempt after the first. Every other job waits for completed, so the
-// start of a run takes no Mac and publishes nothing. A failed build was
-// once the commit's last word until its re-run ended, and the Updates
-// page said Up to date meanwhile.
+// Every start and end of a build runs publish.yml's one job, the start of
+// a build run again too, which GitHub requests no run for, so the list
+// says its commit is coming for the whole of its re-run. The start of a
+// first attempt runs nothing more than its request did. A run started by
+// hand, or by a run that published a build while another waited, runs
+// too, and a build of another repository's branch runs nothing.
 //
 // On the real disk: what is read is the repository's own workflows.
-func TestABuildRunAgainIsAnnouncedWhenItStarts(t *testing.T) {
+func TestEveryBuildStartsAndEndsARun(t *testing.T) {
 	t.Parallel()
 	b, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "publish.yml"))
 	if err != nil {
@@ -736,33 +741,73 @@ func TestABuildRunAgainIsAnnouncedWhenItStarts(t *testing.T) {
 			WorkflowRun struct {
 				Types []string `yaml:"types"`
 			} `yaml:"workflow_run"`
+			Dispatch *struct{} `yaml:"workflow_dispatch"`
 		} `yaml:"on"`
+	}
+	if err := yaml.Unmarshal(b, &wf); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(wf.On.WorkflowRun.Types, " "); got != "requested in_progress completed" {
+		t.Errorf("publish.yml starts on %s, want every request, start and end of a build", got)
+	}
+	if !strings.Contains(string(b), "\n  workflow_dispatch:") {
+		t.Error("publish.yml cannot be started by a run that leaves a build waiting")
+	}
+	cond, _ := publishSteps(t)
+	// Whole, so the check of the repository holds for every event: a
+	// parenthesis lost would leave it on one of them.
+	want := "github.event_name == 'workflow_dispatch' || " +
+		"(github.event.workflow_run.head_repository.full_name == github.repository && " +
+		"(github.event.action != 'in_progress' || github.event.workflow_run.run_attempt > 1))"
+	if got := strings.Join(strings.Fields(cond), " "); got != want {
+		t.Errorf("publish runs on %q, want %q", got, want)
+	}
+}
+
+// The list is written whatever a run published or failed to, and the
+// next run is started only by one that put its own build up: a build
+// that cannot be published would otherwise start publish.yml again and
+// again. The job has one queue that is never stopped half way, since it
+// writes the release.
+//
+// On the real disk: what is read is the repository's own workflow.
+func TestTheListIsWrittenWhateverARunPublished(t *testing.T) {
+	t.Parallel()
+	_, steps := publishSteps(t)
+	list := stepRunning(steps, "channels")
+	if list < 0 || strings.TrimSpace(steps[list].If) != "${{ !cancelled() }}" {
+		t.Error("publish writes the list only when every step before it passed")
+	}
+	again := stepRunning(steps, "publish-again")
+	upload := stepRunning(steps, "publish")
+	if again < 0 || upload < 0 {
+		t.Fatal("publish has no step that uploads, or none that starts the next run")
+	}
+	// Whether or not the list was written: a step's if with no status
+	// function in it runs only when every step before it passed.
+	if want := "${{ !cancelled() && steps." + steps[upload].ID + ".outcome == 'success' &&"; steps[upload].ID == "" || !strings.HasPrefix(strings.TrimSpace(steps[again].If), want) {
+		t.Errorf("the next run is started if %q, want it to start with %s", steps[again].If, want)
+	}
+	if again < list {
+		t.Error("the next run is started before this one wrote the list")
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "publish.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf struct {
 		Jobs map[string]struct {
-			If string `yaml:"if"`
+			Concurrency struct {
+				Group  string `yaml:"group"`
+				Cancel bool   `yaml:"cancel-in-progress"`
+			} `yaml:"concurrency"`
 		} `yaml:"jobs"`
 	}
 	if err := yaml.Unmarshal(b, &wf); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(wf.On.WorkflowRun.Types, "in_progress") {
-		t.Errorf("publish.yml starts on %v, so a build run again, which GitHub requests no run for, is never announced", wf.On.WorkflowRun.Types)
-	}
-	announce, ok := wf.Jobs["announce"]
-	if !ok {
-		t.Fatal("publish.yml has no job called announce")
-	}
-	// Whole, so the check of the repository holds for both events: a
-	// parenthesis lost around the two would leave it on one of them.
-	want := "(github.event.action == 'requested' || " +
-		"(github.event.action == 'in_progress' && github.event.workflow_run.run_attempt > 1)) && " +
-		"github.event.workflow_run.head_repository.full_name == github.repository"
-	if got := strings.Join(strings.Fields(announce.If), " "); got != want {
-		t.Errorf("announce runs on %q, want %q, so the start of a build run again writes the list, and only for a run of this repository", got, want)
-	}
-	for name, j := range wf.Jobs {
-		if name != "announce" && !strings.Contains(j.If, "github.event.action == 'completed'") {
-			t.Errorf("the job %s does not wait for completed, so the start of a build runs it", name)
-		}
+	if c := wf.Jobs["publish"].Concurrency; c.Group == "" || c.Cancel {
+		t.Errorf("publish runs in the queue %q, stopped half way %v, want one queue never stopped", c.Group, c.Cancel)
 	}
 }
 
@@ -1221,46 +1266,5 @@ func TestAScheduledRunThatFailsTellsOfItself(t *testing.T) {
 	}
 	if scheduled < 3 {
 		t.Errorf("found %d workflows on a schedule, fewer than the three there are", scheduled)
-	}
-}
-
-// A publish stuck before the environment is cancelled whatever the step
-// before did. unstick comes after channels in both jobs that write the
-// list, and a step runs only when every step before it passed unless its
-// if says otherwise. So a list that failed to write once left a stuck
-// publish waiting until the next build ended.
-//
-// On the real disk: what is read is the repository's own workflow.
-func TestAStuckPublishIsCancelledWhateverTheListDid(t *testing.T) {
-	t.Parallel()
-	b, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "publish.yml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var wf struct {
-		Jobs map[string]struct {
-			Steps []struct {
-				If  string `yaml:"if"`
-				Run string `yaml:"run"`
-			} `yaml:"steps"`
-		} `yaml:"jobs"`
-	}
-	if err := yaml.Unmarshal(b, &wf); err != nil {
-		t.Fatal(err)
-	}
-	found := 0
-	for name, job := range wf.Jobs {
-		for _, s := range job.Steps {
-			if !strings.Contains(s.Run, "ethertimes-release unstick") {
-				continue
-			}
-			found++
-			if strings.TrimSpace(s.If) != "${{ !cancelled() }}" {
-				t.Errorf("unstick in the job %s runs only when every step before it passed, its if is %q", name, s.If)
-			}
-		}
-	}
-	if found == 0 {
-		t.Fatal("publish.yml runs no ethertimes-release unstick")
 	}
 }
