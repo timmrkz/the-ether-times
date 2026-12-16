@@ -122,7 +122,7 @@ type narrowed struct {
 const narrowSystem = `You keep the research file of a news story about Ethereum, for readers who do not follow Ethereum every day.
 Rewrite the file from its old facts and the new facts the last pages gave. Keep what such a reader needs most: what happened exactly, what the key terms and numbers mean, compared to what, why it is this way, the context, and what it changes for those who hold, use or build on Ethereum. Drop what matters less: at most 30 facts and 1200 words in all.
 Every fact you keep is an old or a new fact by its id. You may reword it, never add to it. A new fact that only repeats an old one goes in same, with the id of the old one as as.
-Core is the story in one sentence. Background is what a newcomer needs to follow it, from the facts only. Sides are who sees it how, each with the ids of the facts behind it in facts. Background and what a side says are plain words, with no fact ids in them. Maker is the team, company or project whose own work the news is, by its name as the facts give it, empty when the facts do not name one.`
+Core is the story in one sentence. Background is what a newcomer needs to follow it, from the facts only. Sides are who sees it how, each with the ids of the facts behind it in facts. The core, the background, every fact and what a side says are plain words, with no fact ids in them, in no kind of bracket. Maker is the team, company or project whose own work the news is, by its name as the facts give it, empty when the facts do not name one.`
 
 const narrowSchema = `{"type":"object","properties":{"core":{"type":"string"},"background":{"type":"string"},"facts":{"type":"array","maxItems":30,"items":{"type":"object","properties":{"id":{"type":"integer"},"says":{"type":"string"}},"required":["id","says"]}},"same":{"type":"array","items":{"type":"object","properties":{"id":{"type":"integer"},"as":{"type":"integer"}},"required":["id","as"]}},"sides":{"type":"array","maxItems":4,"items":{"type":"object","properties":{"who":{"type":"string"},"says":{"type":"string"},"facts":{"type":"array","items":{"type":"integer"}}},"required":["who","says","facts"]}},"maker":{"type":"string"}},"required":["core","background","facts","same","sides","maker"]}`
 
@@ -164,7 +164,7 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact) (int, err
 		if !ok || slices.ContainsFunc(facts, func(k store.Fact) bool { return k.ID == g.ID }) {
 			continue
 		}
-		if says := oneLine(g.Says, 400); says != "" {
+		if says := oneLine(stories.Uncited(g.Says), 400); says != "" {
 			f.Says = says
 		}
 		words += len(strings.Fields(f.Says))
@@ -185,13 +185,14 @@ func (r Run) narrow(ctx context.Context, st *state, pool []store.Fact) (int, err
 		facts[i].Also = append(facts[i].Also, n.Page)
 	}
 	st.res.Facts = facts
-	st.res.Core = oneLine(got.Core, 400)
+	st.res.Core = oneLine(stories.Uncited(got.Core), 400)
 	if maker := oneLine(got.Maker, 100); maker != "" {
 		st.res.Maker = maker
 	}
-	// The model numbers its text by the facts it was shown, "[6, 15]",
-	// and a draft copied those numbers as footnotes, report of 16
-	// December 2026. The ids of a side are in its Facts.
+	// The model numbers its text by the facts it was shown, "[6, 15]"
+	// or "(21, 44)", in the core, the background, the facts and the
+	// sides, and a draft copied those numbers as footnotes, report of
+	// 16 December 2026. The ids of a side are in its Facts.
 	st.res.Background = oneLine(stories.Uncited(got.Background), 1500)
 	st.res.Sides = st.res.Sides[:0]
 	for _, s := range got.Sides {

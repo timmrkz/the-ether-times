@@ -772,20 +772,22 @@ func TestEachDraftTellsTheStoryFromAnAngleOfItsOwn(t *testing.T) {
 
 // A blurb goes into the email as it is, and the email has no notes, so
 // the numbers the model cites the facts or items it read by are taken
-// off, report of 16 December 2026: "stole $157,000 [6, 15]." Numbers
-// that are the story's own stay.
+// off, in square or round brackets, report of 16 December 2026: "stole
+// $157,000 [6, 15]." Numbers that are the story's own stay.
 func TestFootnoteNumbersAreTakenOffADraft(t *testing.T) {
 	t.Parallel()
 	answer := `{"drafts":[` +
 		`{"headline":"PoolTogether hack [14]","blurb":"` + blurbOf(30) + ` stole $157,000 [6, 15]. Old Pods [14] fell. [1][2][5]"},` +
-		`{"headline":"PoolTogether hack","blurb":"` + blurbOf(30) + ` lost 1,200 ETH [3 - 4] in 2026 (EIP-7702) [7;9] [12]."}]}`
+		`{"headline":"PoolTogether hack","blurb":"` + blurbOf(30) + ` lost 1,200 ETH [3 - 4] in 2026 (EIP-7702) [7;9] [12]."},` +
+		`{"headline":"Quantum keys (2)","blurb":"` + blurbOf(30) + ` keys outlast attacks (21, 44). Slots (1,375) went in May (2026) (42)."}]}`
 	got, _, err := ParseDrafts(answer, 40)
-	if err != nil || len(got) != 2 {
-		t.Fatalf("%d drafts, err %v, want 2", len(got), err)
+	if err != nil || len(got) != 3 {
+		t.Fatalf("%d drafts, err %v, want 3", len(got), err)
 	}
 	for i, want := range []store.Draft{
 		{Headline: "PoolTogether hack", Blurb: blurbOf(30) + " stole $157,000. Old Pods fell."},
 		{Headline: "PoolTogether hack", Blurb: blurbOf(30) + " lost 1,200 ETH in 2026 (EIP-7702)."},
+		{Headline: "Quantum keys", Blurb: blurbOf(30) + " keys outlast attacks. Slots (1,375) went in May (2026)."},
 	} {
 		if got[i].Headline != want.Headline || got[i].Blurb != want.Blurb {
 			t.Errorf("draft %d is %q: %q, want %q: %q", i+1, got[i].Headline, got[i].Blurb, want.Headline, want.Blurb)

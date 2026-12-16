@@ -694,14 +694,16 @@ func TestAnItemIsReadFromItsPageForItsLinks(t *testing.T) {
 	}
 }
 
-// The model writes the background and the sides by the numbers of the
-// facts it was shown, and a draft copied them as footnotes, report of 16
-// December 2026. They are kept without them: a side's ids are its Facts.
+// The model writes the core, the background, the facts and the sides by
+// the numbers of the facts it was shown, in square or round brackets, and
+// a draft copied them as footnotes, report of 16 December 2026. They are
+// kept without them: a side's ids are its Facts.
 func TestTheBackgroundAndSidesKeepNoFactIDs(t *testing.T) {
 	t.Parallel()
 	s, items := story()
 	m := &model{plan: noPlan, narrow: func(user string) string {
-		kept := keepAll(user)
+		kept := strings.Replace(keepAll(user), `"says":"Devnet 3 started on Monday"`, `"says":"Devnet 3 started on Monday (1)"`, 1)
+		kept = strings.Replace(kept, `"core":"A devnet started"`, `"core":"A devnet started (1, 2)"`, 1)
 		kept = strings.Replace(kept, `"background":""`, `"background":"Client teams test a fork on a devnet [1, 2]."`, 1)
 		return strings.Replace(kept, `"sides":[]`, `"sides":[{"who":"Client teams","says":"Devnet 3 runs every change [1].","facts":[1]}]`, 1)
 	}, note: func(user string) string {
@@ -715,8 +717,11 @@ func TestTheBackgroundAndSidesKeepNoFactIDs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Background != "Client teams test a fork on a devnet." {
-		t.Errorf("background %q, want it without the fact ids", res.Background)
+	if res.Core != "A devnet started" || res.Background != "Client teams test a fork on a devnet." {
+		t.Errorf("core %q, background %q, want them without the fact ids", res.Core, res.Background)
+	}
+	if len(res.Facts) != 1 || res.Facts[0].Says != "Devnet 3 started on Monday" {
+		t.Errorf("facts %+v, want the one without its id", res.Facts)
 	}
 	if len(res.Sides) != 1 || res.Sides[0].Says != "Devnet 3 runs every change." || fmt.Sprint(res.Sides[0].Facts) != "[1]" {
 		t.Errorf("sides %+v, want one without the fact ids in its words, with them in its facts", res.Sides)
