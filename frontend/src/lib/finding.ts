@@ -8,9 +8,10 @@ import { clock } from "./collecting";
 import { stepOf, wholeRun } from "./rule";
 import { dollars } from "./sources";
 
-// The steps of a run, in the order they run, see discover.Step: Exa,
-// GitHub, the sites, and reading what was found.
-const steps = ["exa", "github", "sites", "read"] as const;
+// The steps of a run, in the order they run, see discover.Step: the
+// trails behind the wires' items, Exa, the sites, and reading what was
+// found.
+const steps = ["trail", "exa", "sites", "read"] as const;
 
 export type FindView = {
   button: string;
@@ -29,9 +30,9 @@ export type FindView = {
 // is, so the line says how many there are and the rule how far the
 // whole run came.
 const doings: Record<string, string> = {
-  "": "Asking Exa",
+  "": "Following your wires' links",
+  trail: "Following your wires' links",
   exa: "Asking Exa",
-  github: "Asking GitHub",
   sites: "Asking the sites",
   read: "Reading what was found",
 };

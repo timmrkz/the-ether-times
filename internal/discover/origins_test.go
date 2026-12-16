@@ -254,8 +254,10 @@ func TestWhereAStoryStartedIsSuggested(t *testing.T) {
 	if _, exa := end.Took[string(StepExa)]; !exa {
 		t.Errorf("the run kept the times %v, want the searches among them", end.Took)
 	}
-	if told[0] != (Progress{Step: StepExa, Done: 0, Total: 2}) {
-		t.Errorf("told %v, want the searches first", told)
+	// The trails behind the wires come first, with none to follow here,
+	// then the searches.
+	if len(told) < 2 || told[0] != (Progress{Step: StepTrail, Total: MaxTrailPages}) || told[1] != (Progress{Step: StepExa, Done: 0, Total: 2}) {
+		t.Errorf("told %v, want the trails, then the searches", told)
 	}
 	// A story is asked once: the next run searches nothing.
 	again, err := f.Find(context.Background(), nil)
@@ -368,73 +370,41 @@ func (r *items) Read(_ context.Context, req sources.Request) (sources.Result, er
 	return sources.Result{Items: r.has[req.Source.Address]}, nil
 }
 
-// related is the fixture with the key of GitHub saved, the repositories
-// of the same owner as those read given by owner, and the repositories
-// read by r.
-func related(t *testing.T, r *items, owners map[string][]string) (*Finder, *store.Store) {
+// reading is the fixture with the key of GitHub saved and the
+// repositories read by r.
+func reading(t *testing.T, r *items) (*Finder, *store.Store) {
 	t.Helper()
 	srv, _ := site(t)
 	st, _ := fixture(t, srv.URL)
 	table := collect.Readers(srv.Client())
 	gh := table[store.KindGitHub]
 	gh.Reader = r
-	gh.Related = func(_ context.Context, key, address string, since time.Time) ([]string, error) {
-		if key != "gh-secret" || !since.Equal(now.Add(-Pushed)) {
-			return nil, errors.New("asked without the key or for another month")
-		}
-		return owners[address], nil
-	}
 	table[store.KindGitHub] = gh
 	return &Finder{Model: fitting(), Store: st, Kinds: table, Reading: table, Client: srv.Client(), Keys: keyring{ikeys.GitHub: "gh-secret"}, Budgets: &collect.Budgets{Store: st}}, st
 }
 
-// The same owner's repositories, pushed in the last month, are found by
-// GitHub, read once from 90 days back, and suggested only when they gave
-// an item, with their newest. A repository removed by hand is not asked
-// for its owner's.
-func TestTheSameOwnersRepositoriesAreFoundAndReadOnce(t *testing.T) {
+// A repository the briefs point at is read once from 90 days back and
+// suggested with its newest, and the other repositories of the team of
+// one the app reads are not asked for: they were test suites and
+// libraries, not news, as Tim chose on 16 December 2026.
+func TestARepositoryIsFoundByTheBriefsNotByItsTeam(t *testing.T) {
 	t.Parallel()
 	r := &items{has: map[string][]store.Item{
-		"https://github.com/ethereum/execution-specs": {
-			{ID: "a", Title: "ethereum/execution-specs: v1.1.0", At: now.Add(-40 * 24 * time.Hour)},
-			{ID: "b", Title: "ethereum/execution-specs: v1.2.0", At: now.Add(-2 * 24 * time.Hour)},
-		},
-		"https://github.com/newclient/node": {{ID: "c", Title: "newclient/node: v0.9", At: now.Add(-24 * time.Hour)}},
+		"https://github.com/ethereum/execution-specs": {{ID: "a", Title: "ethereum/execution-specs: v1.2.0", At: now.Add(-2 * 24 * time.Hour)}},
+		"https://github.com/newclient/node":           {{ID: "c", Title: "newclient/node: v0.9", At: now.Add(-24 * time.Hour)}},
 	}}
-	f, st := related(t, r, map[string][]string{
-		"https://github.com/ethereum/EIPs/pulls": {"https://github.com/ethereum/execution-specs", "https://github.com/ethereum/quiet-repo"},
-		"https://github.com/dismissed/repo":      {"https://github.com/dismissed/other"},
-	})
-	var told []Progress
-	if _, err := f.Find(context.Background(), func(p Progress) { told = append(told, p) }); err != nil {
-		t.Fatal(err)
-	}
-	got := suggested(st)
-	specs, ok := got["github https://github.com/ethereum/execution-specs"]
-	if !ok || specs.By != ByGitHub || specs.Why != "Same team as ethereum/EIPs merged, which you read" {
-		t.Fatalf("the owner's repository is %+v, suggested %v", specs, keys(got))
-	}
-	if specs.Newest == nil || specs.Newest.Title != "ethereum/execution-specs: v1.2.0" {
-		t.Errorf("its newest is %+v, want the newest release", specs.Newest)
-	}
-	for _, gone := range []string{"github https://github.com/ethereum/quiet-repo", "github https://github.com/dismissed/other"} {
-		if _, ok := got[gone]; ok {
-			t.Errorf("%s was suggested", gone)
-		}
-	}
-	if node := got["github https://github.com/newclient/node"]; node.Newest == nil || node.By != ByBriefs {
-		t.Errorf("the briefs' repository is %+v, want it read and found by the briefs", node)
-	}
-	if !slices.Contains(told, Progress{Step: StepGitHub, Done: 0, Total: 1}) {
-		t.Errorf("told %v, want the one repository read asked for its owner's", told)
-	}
-	// Asked once a month: the next run asks GitHub nothing.
-	before := len(r.asked)
+	f, st := reading(t, r)
 	if _, err := f.Find(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if len(r.asked) != before {
-		t.Errorf("the next run read %q again", r.asked[before:])
+	got := suggested(st)
+	if node := got["github https://github.com/newclient/node"]; node.Newest == nil || node.By != ByBriefs {
+		t.Errorf("the briefs' repository is %+v, want it read and found by the briefs", node)
+	}
+	for k, s := range got {
+		if strings.HasPrefix(s.Why, "Same team") || k == "github https://github.com/ethereum/execution-specs" {
+			t.Errorf("%s was suggested for its team: %q", k, s.Why)
+		}
 	}
 }
 
@@ -447,7 +417,7 @@ func TestAStopWhileReadingFindsTheRestNextTime(t *testing.T) {
 		"https://github.com/ethereum/execution-specs": {{ID: "a", Title: "Version 1.0.0 is out", At: now.Add(-time.Hour)}},
 		"https://github.com/newclient/node":           {{ID: "c", Title: "Version 0.9.0 is out", At: now.Add(-time.Hour)}},
 	}}
-	f, st := related(t, r, map[string][]string{"https://github.com/ethereum/EIPs/pulls": {"https://github.com/ethereum/execution-specs"}})
+	f, st := reading(t, r)
 	ctx, stop := context.WithCancel(context.Background())
 	if _, err := f.Find(ctx, func(p Progress) {
 		if p.Step == StepRead && p.Done == 1 {
@@ -461,7 +431,7 @@ func TestAStopWhileReadingFindsTheRestNextTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := suggested(st)
-	for _, want := range []string{"feed", "github https://github.com/ethereum/execution-specs", "github https://github.com/newclient/node"} {
+	for _, want := range []string{"feed", "github https://github.com/newclient/node"} {
 		if !slices.ContainsFunc(keys(got), func(k string) bool { return strings.HasPrefix(k, want) }) {
 			t.Errorf("%s was not suggested after Continue, got %v", want, keys(got))
 		}
@@ -497,8 +467,8 @@ func TestWhatIsFoundIsReadThroughTheFindersClient(t *testing.T) {
 	t.Parallel()
 	srv, _ := site(t)
 	st, _ := fixture(t, srv.URL)
-	// Neither way out reaches anything: the app's readers, which ask
-	// GitHub for the same owner's repositories, and the finder's own.
+	// Neither way out reaches anything: the app's readers and the
+	// finder's own.
 	app, out := &seen{}, &seen{}
 	f := &Finder{Model: fitting(), Store: st, Kinds: collect.Readers(&http.Client{Transport: app}), Client: &http.Client{Transport: out}, Keys: keyring{ikeys.GitHub: "gh-secret"}}
 	if _, err := f.Find(context.Background(), nil); err != nil {
@@ -507,8 +477,8 @@ func TestWhatIsFoundIsReadThroughTheFindersClient(t *testing.T) {
 	if !slices.Contains(out.hosts, "api.github.com") {
 		t.Errorf("the finder's client asked %v, want the found repository read through it", out.hosts)
 	}
-	if len(app.hosts) != 1 {
-		t.Errorf("the app's readers asked %v, want only the one list of the owner's repositories", app.hosts)
+	if len(app.hosts) != 0 {
+		t.Errorf("the app's readers asked %v, want nothing", app.hosts)
 	}
 	// An account on X costs money to read and is suggested unread, so
 	// it is the one suggestion.
@@ -596,7 +566,7 @@ func TestWhatExaFoundIsNeverCutByTheCapsOfARun(t *testing.T) {
 	}
 
 	r := &items{has: map[string][]store.Item{}}
-	f, _ := related(t, r, nil)
+	f, _ := reading(t, r)
 	var found []Candidate
 	for i := range MaxRead + 5 {
 		address := fmt.Sprintf("https://github.com/briefs/r%d", i)

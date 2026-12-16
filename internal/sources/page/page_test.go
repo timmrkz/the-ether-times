@@ -185,10 +185,44 @@ func TestAPageKeepsTheLinksOfItsText(t *testing.T) {
 	doc := `<html><body><nav><a href="/menu">Menu</a></nav><article><p>` + strings.Repeat("The fork moves the gas limit for every client team. ", 6) +
 		`<a href="/posts/devnet-3">the devnet</a> <a href="https://github.com/ethereum/pm/issues/1#c">the call</a> <a href="#top">top</a> <a href="mailto:a@b.example">mail</a></p></article>` +
 		`<a href="https://elsewhere.example/">outside the article</a></body></html>`
-	l := Parse([]byte(doc))
-	got := absolute("https://blog.example/fork", l.Links)
+	l, raw := parse([]byte(doc))
+	if !slices.Equal(Parse([]byte(doc)).Links, []string{"/posts/devnet-3", "https://github.com/ethereum/pm/issues/1#c", "#top", "mailto:a@b.example"}) {
+		t.Errorf("Parse kept links %q", Parse([]byte(doc)).Links)
+	}
+	if l.Text == "" {
+		t.Fatal("no text")
+	}
+	cites := absolute("https://blog.example/fork", raw)
+	var got []string
+	for _, c := range cites {
+		got = append(got, c.Link)
+	}
 	want := []string{"https://blog.example/posts/devnet-3", "https://github.com/ethereum/pm/issues/1"}
 	if !slices.Equal(got, want) {
 		t.Errorf("links %q, want %q", got, want)
+	}
+}
+
+// Each link keeps what the page says where it stands, the words before
+// it and its own in brackets, as a person reads it, so the model can
+// tell a link an article cites from an advertisement or a menu.
+func TestALinkKeepsWhatThePageSaysAroundIt(t *testing.T) {
+	t.Parallel()
+	doc := `<html><body><article><p>` + strings.Repeat("Stablecoins moved a lot this week. ", 8) +
+		`The regulator said at the <a href="https://senate.example/hearings/oversight">hearing on <b>Tuesday</b></a> that the coin is fully backed.</p>` +
+		`<p>Sponsored: <a href="https://ads.example/x">Buy now</a></p></article></body></html>`
+	_, raw := parse([]byte(doc))
+	cites := absolute("https://news.example/a", raw)
+	if len(cites) != 2 {
+		t.Fatalf("cites %+v, want two", cites)
+	}
+	if want := "this week. The regulator said at the [hearing on Tuesday]"; !strings.HasSuffix(cites[0].Said, want) {
+		t.Errorf("said %q, want it to end %q", cites[0].Said, want)
+	}
+	if len([]rune(cites[0].Said)) > citeBefore+citeWords+3 {
+		t.Errorf("said %d runes, want at most a sentence", len([]rune(cites[0].Said)))
+	}
+	if want := "Sponsored: [Buy now]"; !strings.HasSuffix(cites[1].Said, want) {
+		t.Errorf("said %q, want it to end %q", cites[1].Said, want)
 	}
 }

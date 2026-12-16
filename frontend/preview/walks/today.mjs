@@ -1406,7 +1406,7 @@ try {
   await page.mouse.move(4, 120);
   await page.getByRole("button", { name: "Sources", exact: true }).click();
   await page.mouse.move(700, 300);
-  const all = (n) => until((n) => Number(document.querySelector('[aria-label="Sources"] .tabs [data-tab="all"] .count')?.textContent) === n, n);
+  const all = (n) => until((n) => Number(document.querySelector('[aria-label="Sources"] .tabs [data-tab="sources"] .count')?.textContent) === n, n);
   await all(1);
   // Its trash can shows while the pointer is on the row, as a person's
   // hand brings it.
@@ -1430,7 +1430,7 @@ try {
   await settled();
   expect(!(await page.evaluate(() => (window.__watching.disconnect(), window.__emptied))), "the list went empty for a moment after Undo");
 
-  say("On a narrow window every column of Sources keeps its share, Health its one word whole, and the row's buttons stay in the table, and a click on a source's kind shows that kind alone, kind:feed in the search, and a second click every kind again");
+  say("On a narrow window every column of Sources keeps its share, Health its one word whole, the tabs end before the search, and the row's buttons stay in the table, and a click on a source's kind shows that kind alone, kind:feed in the search, and a second click every kind again");
   const wide = page.viewportSize();
   await page.setViewportSize({ width: 700, height: wide.height });
   await page.locator('[aria-label="Sources"] tbody tr').first().hover();
@@ -1441,6 +1441,19 @@ try {
   });
   expect(past <= 0, `the row's buttons end ${past} px past the table's edge`);
   // Health keeps its one word whole on a narrow window too.
+  // The tabs keep to their own room and end before the search starts,
+  // however many there are.
+  const intoSearch = await page.evaluate(() => {
+    const tabs = [...document.querySelectorAll('[aria-label="Sources"] .bar .tabs button')].map((b) => b.getBoundingClientRect().right);
+    return Math.max(...tabs) - document.querySelector('[aria-label="Sources"] .bar .field').getBoundingClientRect().left;
+  });
+  expect(intoSearch < 0, `the tabs run ${intoSearch} px into the search at 700 px`);
+  // A name that opens ends in an ellipsis inside its column, never cut
+  // mid-letter past it.
+  const pastLine = await page.$$eval('[aria-label="Sources"] tbody .line > .link', (links) =>
+    Math.max(0, ...links.map((l) => l.getBoundingClientRect().right - l.parentElement.getBoundingClientRect().right)),
+  );
+  expect(pastLine <= 0, `a name runs ${pastLine} px past its column at 700 px`);
   const cutHealth = await page.$$eval('[aria-label="Sources"] td.health .words', (words) => words.filter((w) => w.scrollWidth > w.clientWidth).map((w) => w.textContent));
   expect(cutHealth.length === 0, `Health is cut short at 700 px: ${cutHealth.join(", ")}`);
   await page.setViewportSize(wide);

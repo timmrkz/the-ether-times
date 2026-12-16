@@ -35,7 +35,12 @@ const (
 	Probation SourceState = "probation"
 	Active    SourceState = "active"
 	Retired   SourceState = "retired"
-	Paused    SourceState = "paused"
+	// Wire is a news wire: read at every collection, its items make
+	// stories as any source's do, and Find sources follows their links
+	// to where the news started too, see Data.Age and
+	// docs/decisions/2026-12-15-news-wires-read-for-their-links.md.
+	Wire   SourceState = "wire"
+	Paused SourceState = "paused"
 	// Removed is a source Tim removed. It is kept, with its cursor and
 	// its health, but neither read nor listed, so Put it back, or adding
 	// it again, brings it back as it was.
@@ -224,11 +229,11 @@ func (s Source) since() time.Time {
 	return s.Since
 }
 
-// Due says whether a collection reads the source: one that is active or
-// on probation. A suggested one waits for Tim, and a retired or paused
-// one is not read.
+// Due says whether a collection reads the source: one that is active,
+// on probation or a wire. A suggested one waits for Tim, and a retired
+// or paused one is not read.
 func (s Source) Due() bool {
-	return s.State == Active || s.State == Probation
+	return s.State == Active || s.State == Probation || s.State == Wire
 }
 
 // NeedsLook says Tim should look at the source at now: one collections

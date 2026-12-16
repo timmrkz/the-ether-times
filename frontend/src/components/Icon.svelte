@@ -36,6 +36,8 @@
   import Eject from "@lucide/svelte/icons/eject";
   import Pencil from "@lucide/svelte/icons/pencil";
   import FlaskConical from "@lucide/svelte/icons/flask-conical";
+  import Link from "@lucide/svelte/icons/link";
+  import Unlink from "@lucide/svelte/icons/unlink";
   import Merge from "@lucide/svelte/icons/merge";
   import type { Component } from "svelte";
 
@@ -59,6 +61,10 @@
     "next-day": ChevronRight,
     folder: Folder,
     trash: Trash2,
+    // A wire, a source whose links are followed, the link of the web.
+    wire: Link,
+    // A wire made a source again: the link broken.
+    unwire: Unlink,
     plus: Plus,
     leave: Ban,
     return: CornerDownLeft,

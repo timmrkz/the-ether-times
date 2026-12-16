@@ -60,7 +60,14 @@ func keys(it store.Item) []string {
 		add("event:" + it.ID)
 		return out
 	}
-	for _, l := range append([]string{it.URL}, it.Links...) {
+	links := it.Links
+	// An article that links more than mostLinks pages is a roundup, a
+	// week's news in one post, about none of them: tied by them, it
+	// would chain every story it names into one.
+	if it.Kind == "article" && len(links) > mostLinks {
+		links = nil
+	}
+	for _, l := range append([]string{it.URL}, links...) {
 		add(pageKey(l))
 		add(repoKey(l))
 	}
@@ -78,8 +85,13 @@ func keys(it store.Item) []string {
 	return out
 }
 
-// mostEIPs is the most EIPs a text can name and still be about each.
-const mostEIPs = 3
+// mostEIPs is the most EIPs a text can name and still be about each,
+// and mostLinks the most pages an article can link and still be about
+// each.
+const (
+	mostEIPs  = 3
+	mostLinks = 3
+)
 
 // repoKey is the GitHub repository link leads into, "" for none: two
 // items about one repository's code are about one piece of work, its

@@ -55,7 +55,7 @@ func TestASourceOfMostlyWeakStoriesIsRetired(t *testing.T) {
 			src.ID = 7
 			d := &Data{Sources: []*Source{&src}}
 			counts := map[int64]SourceCount{7: {InBriefs: 1, Last: now.Add(-time.Hour), Judged: c.judged}}
-			moved := d.Age(now, counts, daily(now, 30), func(k SourceKind) bool { return k == KindData })
+			moved := d.Age(now, counts, daily(now, 30), func(k SourceKind) bool { return k == KindData }, nil)
 			if src.State != c.want {
 				t.Fatalf("state %s, want %s", src.State, c.want)
 			}
@@ -64,6 +64,82 @@ func TestASourceOfMostlyWeakStoriesIsRetired(t *testing.T) {
 			}
 			if len(moved) != 1 || !src.Since.Equal(now) || src.Why != "11 of its last 20 stories were not Ethereum or scored lowest" {
 				t.Errorf("moved %d, since %v, why %q", len(moved), src.Since, src.Why)
+			}
+		})
+	}
+}
+
+// A source of mostly weak stories is a news wire: one of a free kind
+// becomes a wire, its links followed, and one that costs money to read
+// is retired. A wire stays one, however weak its stories, see
+// docs/decisions/2026-12-15-news-wires-read-for-their-links.md.
+func TestAWeakSourceBecomesAWire(t *testing.T) {
+	now := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
+	since := now.Add(-5 * 24 * time.Hour)
+	cases := []struct {
+		name  string
+		src   Source
+		count SourceCount
+		want  SourceState
+		why   string
+	}{
+		{"a feed, 11 of 20 weak", Source{State: Active, Kind: KindFeed, Since: since}, SourceCount{Judged: judgedOf(since, 20, 11)}, Wire,
+			"11 of its last 20 stories were not Ethereum or scored lowest, so its links are followed instead"},
+		{"an X account, 11 of 20 weak", Source{State: Probation, Kind: KindX, Since: since}, SourceCount{Judged: judgedOf(since, 20, 11)}, Retired,
+			"11 of its last 20 stories were not Ethereum or scored lowest"},
+		{"a wire, 20 of 20 weak", Source{State: Wire, Kind: KindFeed, Since: since}, SourceCount{Judged: judgedOf(since, 20, 20)}, Wire, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			src := c.src
+			src.ID = 7
+			d := &Data{Sources: []*Source{&src}}
+			moved := d.Age(now, map[int64]SourceCount{7: c.count}, daily(now, 30), nil, func(k SourceKind) bool { return k != KindX })
+			if src.State != c.want {
+				t.Fatalf("state %s, want %s", src.State, c.want)
+			}
+			if c.want == c.src.State {
+				if len(moved) != 0 {
+					t.Errorf("moved %d, want none", len(moved))
+				}
+				return
+			}
+			if len(moved) != 1 || !src.Since.Equal(now) || src.Why != c.why {
+				t.Errorf("moved %d, since %v, why %q", len(moved), src.Since, src.Why)
+			}
+		})
+	}
+	wire := Source{ID: 7, State: Wire, Since: since, Why: "a wire"}
+	d := &Data{Sources: []*Source{&wire}}
+	if _, after, err := d.Live(7, LifeBringBack, now); err != nil || after.State != Probation || after.Why != "" {
+		t.Errorf("brought back %+v, %v, want on probation", after, err)
+	}
+}
+
+// The user makes a source a wire by hand from any state they read it in,
+// paused or retired too, with no why of the app's, and Undo puts it back
+// as it was. A suggestion is not theirs yet, and a wire is one already.
+func TestTheUserMakesASourceAWire(t *testing.T) {
+	now := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
+	was := now.Add(-48 * time.Hour)
+	for _, state := range []SourceState{Active, Probation, Paused, Retired} {
+		t.Run(string(state), func(t *testing.T) {
+			src := Source{ID: 3, State: state, Since: was, Why: "the app's why", Resumes: "tomorrow", Paused: was}
+			d := &Data{Sources: []*Source{&src}}
+			before, after, err := d.Live(3, LifeWire, now)
+			if err != nil || after.State != Wire || !after.Since.Equal(now) || after.Why != "" || after.Resumes != "" || !after.Paused.IsZero() {
+				t.Fatalf("made a wire %+v, %v", after, err)
+			}
+			if err := d.TakeBack(3, before, after); err != nil || src.State != state || !src.Since.Equal(was) || src.Why != "the app's why" {
+				t.Errorf("taken back %+v, %v, want %s as it was", src, err, state)
+			}
+		})
+	}
+	for _, state := range []SourceState{Suggested, Wire} {
+		t.Run(string(state)+" refused", func(t *testing.T) {
+			d := &Data{Sources: []*Source{{ID: 3, State: state, Since: was}}}
+			if _, _, err := d.Live(3, LifeWire, now); err == nil {
+				t.Errorf("made a %s a wire", state)
 			}
 		})
 	}
@@ -111,7 +187,7 @@ func TestASourceLivesByItsYield(t *testing.T) {
 			if !c.last.IsZero() {
 				counts[7] = SourceCount{InBriefs: 1, Last: c.last}
 			}
-			moved := d.Age(now, counts, c.sent, func(k SourceKind) bool { return k == KindData })
+			moved := d.Age(now, counts, c.sent, func(k SourceKind) bool { return k == KindData }, nil)
 			if src.State != c.want {
 				t.Fatalf("state %s, want %s", src.State, c.want)
 			}
@@ -359,7 +435,7 @@ func TestAgeLetsTheLatestPostOfASourceTakenInGo(t *testing.T) {
 		{ID: 1, State: Suggested, Newest: post},
 		{ID: 2, State: Probation, Since: now, Newest: post},
 	}}
-	d.Age(now, nil, nil, nil)
+	d.Age(now, nil, nil, nil, nil)
 	if d.Sources[0].Newest == nil || d.Sources[1].Newest != nil {
 		t.Errorf("after Age the suggestion's post is %v and the added source's %v, want kept and gone", d.Sources[0].Newest, d.Sources[1].Newest)
 	}

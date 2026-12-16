@@ -18,9 +18,12 @@ import (
 // The life counts briefs, not days, so days with no brief, a holiday,
 // age nothing. With a brief every day they are 20 and 40 days. A source
 // whose last WeakStories judged stories or more were mostly weak, not
-// Ethereum or scored lowest, is retired whatever its state, since it
-// fills Today with stories the user passes over, as the news wires did in
-// the user's report of 15 December 2026.
+// Ethereum or scored lowest, is a news wire, as the user's report of 15
+// December 2026 showed. One of a free kind becomes a wire, see Wire: its
+// stories still come to Today, where the judge ranks them, and Find
+// sources follows its links. One that costs money to read is retired. A
+// wire stays one: whether its links lead anywhere is not known before
+// Find sources reads them, and its stories are the user's to judge.
 const (
 	ProbationBriefs = 20
 	QuietBriefs     = 40
@@ -40,9 +43,10 @@ type Moved struct {
 // ProbationBriefs briefs is retired. An active source in none of the last
 // QuietBriefs briefs goes back on probation, unless quiet says its kind
 // gives nothing most days and is well all the same, like a series of a
-// dashboard's numbers, kept until the user removes it. It gives
+// dashboard's numbers, kept until the user removes it. free says a kind
+// costs nothing to read, so it may be a wire, nil for none. It gives
 // what it moved, for the app's log.
-func (d *Data) Age(now time.Time, counts map[int64]SourceCount, sent []time.Time, quiet func(SourceKind) bool) []Moved {
+func (d *Data) Age(now time.Time, counts map[int64]SourceCount, sent []time.Time, quiet, free func(SourceKind) bool) []Moved {
 	var out []Moved
 	for _, src := range d.Sources {
 		// The newest item of a suggestion was only for Suggested to show.
@@ -51,9 +55,12 @@ func (d *Data) Age(now time.Time, counts map[int64]SourceCount, sent []time.Time
 		}
 		before := *src
 		since, last := src.since(), counts[src.ID].Last
-		if src.Due() && (quiet == nil || !quiet(src.Kind)) {
+		if src.Due() && src.State != Wire && (quiet == nil || !quiet(src.Kind)) {
 			if judged, weak := counts[src.ID].weakIn(since); judged >= WeakStories && 2*weak > judged {
 				src.State, src.Since, src.Why = Retired, now, fmt.Sprintf("%d of its last %d stories were not Ethereum or scored lowest", weak, judged)
+				if free != nil && free(src.Kind) {
+					src.State, src.Why = Wire, src.Why+", so its links are followed instead"
+				}
 				out = append(out, Moved{Before: before, After: *src})
 				continue
 			}
@@ -123,15 +130,17 @@ type LifeAct string
 
 // The acts on a source's life: Add takes a suggested source in, on
 // probation, Pause and Resume stop and start one, Bring back puts a
-// retired one on probation, and Keep removes the app's suggestion to
-// remove one for its cost, so it is not suggested again for
-// ProbationBriefs briefs.
+// retired one or a wire on probation, Wire makes one the user reads, has
+// paused or retired a wire, whose links Find sources follows, and Keep removes
+// the app's suggestion to remove one for its cost, so it is not
+// suggested again for ProbationBriefs briefs.
 const (
 	LifeAdd       LifeAct = "add"
 	LifePause     LifeAct = "pause"
 	LifeResume    LifeAct = "resume"
 	LifeBringBack LifeAct = "bring_back"
 	LifeKeep      LifeAct = "keep"
+	LifeWire      LifeAct = "wire"
 )
 
 // Live does the user's act on the life of the listed source id at now,
@@ -145,7 +154,7 @@ func (d *Data) Live(id int64, act LifeAct, now time.Time) (before, after Source,
 	}
 	before = *src
 	switch {
-	case act == LifeAdd && src.State == Suggested, act == LifeBringBack && src.State == Retired:
+	case act == LifeAdd && src.State == Suggested, act == LifeBringBack && (src.State == Retired || src.State == Wire):
 		// What it was found by stays, for the log. Its newest item was
 		// only for Suggested to show, and is a person's words, so Age
 		// lets it go, not the act: an Undo of Add shows it again, and the
@@ -161,6 +170,9 @@ func (d *Data) Live(id int64, act LifeAct, now time.Time) (before, after Source,
 			src.Since = now
 		}
 		src.Resumes, src.Paused = "", time.Time{}
+	case act == LifeWire && src.State != Wire && (src.Due() || src.State == Paused || src.State == Retired):
+		// By hand, so with no why of the app's.
+		src.State, src.Since, src.Why, src.Resumes, src.Paused = Wire, now, "", "", time.Time{}
 	case act == LifeKeep && src.Due():
 		src.Kept = now
 	default:
@@ -186,7 +198,7 @@ func (d *Data) TakeBack(id int64, was, is Source) error {
 // the one it had, active when that is not known.
 func (s Source) Resumed() SourceState {
 	switch s.Resumes {
-	case Probation, Active:
+	case Probation, Active, Wire:
 		return s.Resumes
 	}
 	return Active
@@ -273,7 +285,7 @@ func unlogged(raw json.RawMessage) (Source, error) {
 }
 
 // UndoLife takes back the last act on the life of source id that is not
-// taken back yet, Add, Pause, Resume, Bring back or Keep, while the source is
+// taken back yet, Add, Pause, Resume, Bring back, Wire or Keep, while the source is
 // still as that act left it, see Data.TakeBack, and logs the undo as a
 // line of its own. A removal is put back by PutBackSource.
 func (s *Store) UndoLife(id int64) error {

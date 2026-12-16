@@ -63,50 +63,77 @@ func (r Reader) Follow(ctx context.Context, link, _ string) (store.Linked, error
 // it was published too, as the page says it, Published, or the zero
 // Date for a page that does not say.
 func (r Reader) Article(ctx context.Context, link string) (store.Linked, Date, error) {
+	l, at, _, err := r.read(ctx, link)
+	return l, at, err
+}
+
+// Cite is a link of a page with what the page says where it stands:
+// the words before it and the link's own words, in brackets, as a
+// person reads a link in an article, "the OCC said in a [statement]".
+type Cite struct {
+	Link, Said string
+}
+
+// Cites reads the page link leads to as Follow does, and gives its links
+// with what the page says around each, the first of each link, in the
+// order of Links.
+func (r Reader) Cites(ctx context.Context, link string) (store.Linked, []Cite, error) {
+	l, _, cites, err := r.read(ctx, link)
+	return l, cites, err
+}
+
+func (r Reader) read(ctx context.Context, link string) (store.Linked, Date, []Cite, error) {
 	if !r.Follows(link) {
-		return store.Linked{}, Date{}, sources.ErrNotFollowed
+		return store.Linked{}, Date{}, nil, sources.ErrNotFollowed
 	}
 	ans, err := sources.Fetch(ctx, httpsOnly(r.Client), sources.Call{Address: link})
 	if err != nil {
-		return store.Linked{}, Date{}, err
+		return store.Linked{}, Date{}, nil, err
 	}
 	kind := http.DetectContentType(ans.Body)
 	var (
-		l  store.Linked
-		at Date
+		l     store.Linked
+		at    Date
+		cites []Cite
 	)
 	switch {
 	case strings.HasPrefix(kind, "text/html"):
-		l, at = Parse(ans.Body), Published(ans.Body)
-		l.Links = absolute(link, l.Links)
+		var raw []Cite
+		l, raw = parse(ans.Body)
+		at = Published(ans.Body)
+		cites = absolute(link, raw)
+		l.Links = make([]string, len(cites))
+		for i, c := range cites {
+			l.Links[i] = c.Link
+		}
 	case strings.HasPrefix(kind, "text/plain"):
 		l = store.Linked{Text: sources.Plain(string(ans.Body), MaxText)}
 	default:
-		return store.Linked{}, Date{}, fmt.Errorf("it is %s, which the app does not read", strings.TrimSpace(strings.Split(kind, ";")[0]))
+		return store.Linked{}, Date{}, nil, fmt.Errorf("it is %s, which the app does not read", strings.TrimSpace(strings.Split(kind, ";")[0]))
 	}
 	if l.Title == "" && l.Text == "" {
-		return store.Linked{}, Date{}, ErrNoText
+		return store.Linked{}, Date{}, nil, ErrNoText
 	}
-	return l, at, nil
+	return l, at, cites, nil
 }
 
 // absolute is each of links as a whole https link, read from the page
 // at base, without the links that lead nowhere else: an anchor of the
 // page itself, a mail address or a script.
-func absolute(base string, links []string) []string {
+func absolute(base string, links []Cite) []Cite {
 	b, err := url.Parse(base)
 	if err != nil {
 		return nil
 	}
-	var out []string
+	var out []Cite
 	for _, l := range links {
-		u, err := b.Parse(l)
+		u, err := b.Parse(l.Link)
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil {
 			continue
 		}
 		u.Scheme, u.Fragment = "https", ""
-		if s := u.String(); s != base && !slices.Contains(out, s) {
-			out = append(out, s)
+		if s := u.String(); s != base && !slices.ContainsFunc(out, func(c Cite) bool { return c.Link == s }) {
+			out = append(out, Cite{Link: s, Said: l.Said})
 		}
 	}
 	return out
@@ -152,13 +179,46 @@ const enough = 200
 // more than MaxText runes, so a long page costs no more than a short
 // one past that point. Everything it gives is plain text.
 func Parse(doc []byte) store.Linked {
+	l, cites := parse(doc)
+	l.Links = make([]string, len(cites))
+	for i, c := range cites {
+		l.Links[i] = c.Link
+	}
+	return l
+}
+
+// citeBefore is how many runes of the text before a link a Cite keeps,
+// about a sentence, and citeWords how many of the link's own words.
+const (
+	citeBefore = 160
+	citeWords  = 100
+)
+
+// cite is a link as parse reads it: its address, the text of its part
+// before it, and its own words, until the link ends.
+type cite struct {
+	href          string
+	before, words strings.Builder
+}
+
+func (c *cite) said() string {
+	before := []rune(sources.Plain(c.before.String(), citeBefore*4))
+	before = before[max(0, len(before)-citeBefore):]
+	return strings.TrimSpace(string(before) + " [" + sources.Plain(c.words.String(), citeWords) + "]")
+}
+
+// parse is Parse with the links as cites, of the part its text is read
+// from, in the order they stand.
+func parse(doc []byte) (store.Linked, []Cite) {
 	var (
 		title, ogTitle, desc, ogDesc string
 		inTitle                      bool
 		skip, inArticle, inMain      int
 		article, main, body          strings.Builder
-		// The links in each part, in the order they stand.
-		articleLinks, mainLinks, bodyLinks []string
+		// The links in each part, in the order they stand, and the ones
+		// whose words are being read.
+		articleLinks, mainLinks, bodyLinks []*cite
+		open                               []*cite
 	)
 	most := MaxText * 8
 	z := xhtml.NewTokenizer(strings.NewReader(string(doc)))
@@ -180,11 +240,18 @@ func Parse(doc []byte) store.Linked {
 		}
 		switch tt {
 		case xhtml.TextToken:
+			// Text gives the token's text once: a second call gives none.
+			text := string(z.Text())
 			if inTitle && title == "" {
-				title = string(z.Text())
+				title = text
 			}
 			if skip == 0 {
-				put(string(z.Text()))
+				put(text)
+				for _, c := range open {
+					if c.words.Len() < citeWords*4 {
+						c.words.WriteString(text)
+					}
+				}
 			}
 		case xhtml.StartTagToken, xhtml.SelfClosingTagToken, xhtml.EndTagToken:
 			name, hasAttr := z.TagName()
@@ -204,20 +271,28 @@ func Parse(doc []byte) store.Linked {
 			if a == atom.Title {
 				inTitle = start
 			}
+			if a == atom.A && !start {
+				open = nil
+			}
 			if a == atom.A && start && hasAttr && skip == 0 {
 				if href := attr(z, "href"); href != "" {
-					add := func(to *[]string) {
+					open = nil
+					add := func(to *[]*cite, part *strings.Builder) {
 						if len(*to) < maxLinks {
-							*to = append(*to, href)
+							c := &cite{href: href}
+							tail := part.String()
+							c.before.WriteString(strings.ToValidUTF8(tail[max(0, len(tail)-citeBefore*8):], ""))
+							*to = append(*to, c)
+							open = append(open, c)
 						}
 					}
 					if inArticle > 0 {
-						add(&articleLinks)
+						add(&articleLinks, &article)
 					}
 					if inMain > 0 {
-						add(&mainLinks)
+						add(&mainLinks, &main)
 					}
-					add(&bodyLinks)
+					add(&bodyLinks, &body)
 				}
 			}
 			if tt != xhtml.SelfClosingTagToken {
@@ -245,15 +320,18 @@ func Parse(doc []byte) store.Linked {
 	text, links := sources.Plain(body.String(), MaxText), bodyLinks
 	for i, part := range []string{article.String(), main.String()} {
 		if t := sources.Plain(part, MaxText); len([]rune(t)) >= enough {
-			text, links = t, [][]string{articleLinks, mainLinks}[i]
+			text, links = t, [][]*cite{articleLinks, mainLinks}[i]
 			break
 		}
+	}
+	cites := make([]Cite, len(links))
+	for i, c := range links {
+		cites[i] = Cite{Link: c.href, Said: c.said()}
 	}
 	return store.Linked{
 		Title: sources.Plain(first(ogTitle, title), sources.MaxTitle),
 		Text:  joined(sources.Plain(first(ogDesc, desc), sources.MaxTitle), text),
-		Links: links,
-	}
+	}, cites
 }
 
 // maxLinks is the most links of a page kept, from the part its text is
