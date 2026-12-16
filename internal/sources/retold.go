@@ -10,7 +10,9 @@ import (
 // news. A page there is never where a story started, so a search for
 // the start leaves them out, and so does the start a story's own links
 // show. Tim asked for sources where the news starts on 12
-// December 2026.
+// December 2026. A post on X is the exception, where news can start,
+// see collect.Kind.Post and
+// docs/decisions/2026-12-16-posts-on-x-where-news-starts.md.
 var Retellers = []string{
 	"x.com", "twitter.com", "farcaster.xyz", "warpcast.com",
 	"reddit.com", "youtube.com", "linkedin.com", "facebook.com", "t.me",
@@ -36,7 +38,8 @@ func Retold(link string, leave []string) (string, bool) {
 	}
 	host := strings.ToLower(strings.TrimPrefix(u.Hostname(), "www."))
 	for _, d := range leave {
-		if host == d || strings.HasSuffix(host, "."+d) {
+		// host is d or a host under it, told without a new string.
+		if n := len(host) - len(d); host == d || (n > 0 && host[n-1] == '.' && host[n:] == d) {
 			return d, true
 		}
 	}

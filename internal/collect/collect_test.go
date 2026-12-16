@@ -850,3 +850,37 @@ func TestAFindingReadAgainTakesItsNewPage(t *testing.T) {
 		t.Errorf("the brief's items are %+v, want one, linking to %s", b.Items, page)
 	}
 }
+
+// A link Tim fixed by hand stays as he gave it when a walk gives its
+// finding again with a page of its own, issue #119.
+func TestAFixedLinkOutlivesTheNextWalk(t *testing.T) {
+	st, _ := open(t)
+	add(t, st, store.KindData, "site")
+	page := "https://ethbeat.org"
+	walker := reader(func(context.Context, sources.Request) (sources.Result, error) {
+		return sources.Result{Items: []store.Item{{ID: "data:a", Kind: "finding", Title: "Starknet", URL: page, At: start}}}, nil
+	})
+	col := &Collector{Store: st, Kinds: map[store.SourceKind]Kind{store.KindData: {Reader: walker, Quiet: true, Walks: true, Most: 3}}}
+	res, err := col.Collect(context.Background(), nil)
+	if err != nil || res.Found != 1 {
+		t.Fatalf("first walk found %d, %v", res.Found, err)
+	}
+	mine := "https://ethbeat.org/scaling/projects/starknet?view=fees"
+	if err := st.UpdateBrief(res.Brief, func(b *store.Brief) error {
+		b.Items[0].URL, b.Items[0].Fixed = mine, true
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	page = "https://ethbeat.org/scaling/projects/starknet"
+	if res, err = col.Collect(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	b, err := st.Brief(res.Brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Items) != 1 || b.Items[0].URL != mine || !b.Items[0].Fixed {
+		t.Errorf("the brief's items are %+v, want one, linking to %s as fixed", b.Items, mine)
+	}
+}

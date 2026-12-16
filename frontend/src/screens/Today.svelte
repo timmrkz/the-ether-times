@@ -253,6 +253,9 @@
         if (!inPane) return;
         pane?.research();
         break;
+      case "link":
+        if (!inPane || !pane?.fixLink()) return;
+        break;
       case "variant":
         if (!id || today.previewing || !rowOf(t, id)?.drafted) return;
         void today.pick(id, "next");
