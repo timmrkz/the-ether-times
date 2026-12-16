@@ -164,8 +164,8 @@ func (s *Source) readEntry(ctx context.Context) <-chan ownEntry {
 // fresher is the list with the followed channel's own entry in the place
 // of the list's, when the entry is of a newer build. The publish workflow
 // uploads a build and then its entry, and writes the list from every
-// entry only after that, in one queue that every build of every channel
-// shares. On 20 October the list took two minutes to follow a build of a
+// entry only after that, in a job of its own once every build of the run
+// is up. On 20 October the list took two minutes to follow a build of a
 // pull request, and Tim picked it in between: the list still named the
 // build before, which was kept in the cache, so the app came back as that
 // at once. The entry is as untrusted as the list and is

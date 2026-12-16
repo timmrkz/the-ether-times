@@ -64,12 +64,13 @@ type gitHub interface {
 	// upload puts a file into the release dev, in place of one of the
 	// same name, and makes the release first if there is none.
 	upload(name string, data []byte) error
+	// uploadNew uploads a file named by what it holds, unless the release
+	// holds it already, see uploadNew of restGitHub.
+	uploadNew(name string, data []byte) error
 	// remove takes a file away from the release.
 	remove(a asset) error
 	// rename gives a file of the release another name.
 	rename(a asset, name string) error
-	// publishAgain starts publish.yml on main once more.
-	publishAgain() error
 	// failedJobs are the jobs of a run that failed or ran out of time.
 	failedJobs(run int64) ([]job, error)
 	// openIssue is the number of the open issue with exactly this title
@@ -514,6 +515,32 @@ func (g *restGitHub) download(a asset) ([]byte, error) {
 }
 
 func (g *restGitHub) upload(name string, data []byte) error {
+	return g.put(name, data, true)
+}
+
+// uploadNew uploads a file named by what it holds, a piece or a patch,
+// unless the release holds it already. Builds are published side by
+// side, so another publish may upload the same file at the same moment:
+// GitHub refuses the second upload of a name, and the file there is the
+// same file, so neither is taken away and the refusal is no failure.
+func (g *restGitHub) uploadNew(name string, data []byte) error {
+	err := g.put(name, data, false)
+	if err == nil {
+		return nil
+	}
+	if r, rerr := g.current(); rerr == nil {
+		for _, a := range r.Assets {
+			if a.Name == name {
+				return nil
+			}
+		}
+	}
+	return err
+}
+
+// put uploads a file to the release, made first when there is none, and
+// with replace takes away the file of the same name before it.
+func (g *restGitHub) put(name string, data []byte, replace bool) error {
 	r, err := g.current()
 	if errors.Is(err, errNotFound) {
 		body, _ := json.Marshal(map[string]any{
@@ -532,10 +559,14 @@ func (g *restGitHub) upload(name string, data []byte) error {
 		return err
 	}
 	for _, a := range r.Assets {
-		if a.Name == name {
-			if err := g.remove(asset{id: a.ID, name: a.Name}); err != nil {
-				return err
-			}
+		if a.Name != name {
+			continue
+		}
+		if !replace {
+			return nil
+		}
+		if err := g.remove(asset{id: a.ID, name: a.Name}); err != nil {
+			return err
 		}
 	}
 	at, _, _ := strings.Cut(r.UploadURL, "{")
@@ -560,13 +591,6 @@ func (g *restGitHub) remove(a asset) error {
 func (g *restGitHub) rename(a asset, name string) error {
 	body, _ := json.Marshal(map[string]string{"name": name})
 	return g.call(http.MethodPatch, "releases/assets/"+strconv.FormatInt(a.id, 10), bytes.NewReader(body), "application/json", nil)
-}
-
-func (g *restGitHub) publishAgain() error {
-	// The branch by its whole name, so a tag called main is never what
-	// runs, as mainCommit reads it.
-	body, _ := json.Marshal(map[string]string{"ref": "refs/heads/main"})
-	return g.call(http.MethodPost, "actions/workflows/publish.yml/dispatches", bytes.NewReader(body), "application/json", nil)
 }
 
 func (g *restGitHub) failedJobs(run int64) ([]job, error) {

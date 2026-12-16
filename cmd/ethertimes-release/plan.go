@@ -340,8 +340,9 @@ func decodeBase64Lines(s string) ([]byte, error) {
 	return base64.StdEncoding.DecodeString(strings.NewReplacer("\n", "", "\r", "").Replace(s))
 }
 
-// planCommand runs buildPlan, or publishNext for publish-next, from the
-// flags a workflow step gives, and writes the plan where GitHub reads it.
+// planCommand runs buildPlan, publishWaiting for publish-waiting, or
+// publishNext for publish-next, from the flags a workflow step gives, and
+// writes the plan where GitHub reads it.
 func planCommand(name string, args []string, gh gitHub) error {
 	fs := flag.NewFlagSet(name, flag.ExitOnError)
 	event := fs.String("event", "", "the event that started the run, push or pull_request")
@@ -349,15 +350,19 @@ func planCommand(name string, args []string, gh gitHub) error {
 	pushed := fs.Int64("pushed", 0, "for a push, when it happened, in seconds since 1970")
 	branch := fs.String("branch", "", "the branch pushed, or the pull request's")
 	commit := fs.String("commit", "", "the commit built")
-	retry := fs.Bool("retry", false, "for publish-next, try again a build whose publish failed before")
+	retry := fs.Bool("retry", false, "for publish-waiting and publish-next, try again a build whose publish failed before")
+	channel := fs.String("channel", "", "for publish-next, the channel to publish for, main or pr-N")
 	_ = fs.Parse(args)
 	var p plan
 	var err error
-	if name == "publish-next" {
-		p, err = publishNext(gh, *retry, os.Stdout)
-	} else if *commit == "" {
+	switch {
+	case name == "publish-waiting":
+		p, err = publishWaiting(gh, *retry, os.Stdout)
+	case name == "publish-next":
+		p, err = publishNext(gh, *channel, *retry, os.Stdout)
+	case *commit == "":
 		return errors.New("say which commit with -commit")
-	} else {
+	default:
 		p, err = buildPlan(gh, gitTrees{gh}, trigger{event: *event, action: *action, branch: *branch, commit: *commit, pushed: *pushed})
 	}
 	if err != nil {
