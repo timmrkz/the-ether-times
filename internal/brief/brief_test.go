@@ -419,3 +419,18 @@ func TestTheCapABriefIsHeldTo(t *testing.T) {
 		}
 	}
 }
+
+// A hack DefiLlama lists, dated at the start of its day, and the post
+// that broke it are one story, and the story links to the post: the
+// event's link is a dashboard's page of what was hacked, not anybody's
+// account of the hack.
+func TestAStoryOfAHackLinksToWhoReportedIt(t *testing.T) {
+	items := map[string]store.Item{
+		"hack": {ID: "hack", Kind: "event", URL: "https://defillama.com/protocol/pooltogether-v3", At: time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)},
+		"post": {ID: "post", Kind: "post", URL: "https://x.com/peckshieldalert/status/9", At: time.Date(2026, 12, 15, 9, 30, 0, 0, time.UTC)},
+	}
+	s := store.Story{Items: []string{"hack", "post"}}
+	if got := Main(&s, items); got != "post" {
+		t.Errorf("the story links to %q, want the post", got)
+	}
+}

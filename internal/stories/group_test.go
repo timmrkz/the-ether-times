@@ -126,6 +126,23 @@ func FuzzKeys(f *testing.F) {
 // chart, a list and its chart, read the same words with other numbers and
 // link one page, and are each a story of their own. Two findings of one
 // place are one story.
+// Two hacks DefiLlama lists with no page of their own both link to its
+// page of hacks, and are two stories all the same. A post that links to
+// the same page is not about either.
+func TestEventsJoinNothingByTheirLink(t *testing.T) {
+	t.Parallel()
+	hack := func(id, title string) store.Item {
+		return store.Item{ID: id, Source: 7, Kind: "event", At: day, URL: "https://defillama.com/hacks", Title: title}
+	}
+	if grouped(t, hack("a", "Bebop hacked: $5,300,000 lost"), hack("b", "Dory hacked: $2,314,164 lost on Arbitrum")) {
+		t.Error("two hacks became one story")
+	}
+	post := store.Item{ID: "p", Source: 8, Kind: "post", At: day, URL: "https://x.com/a/status/1", Links: []string{"https://defillama.com/hacks"}, Text: "This year's hacks"}
+	if grouped(t, hack("a", "Bebop hacked: $5,300,000 lost"), post) {
+		t.Error("a post linking to the list of hacks joined a hack")
+	}
+}
+
 func TestFindingsJoinOnlyByTheirPlace(t *testing.T) {
 	t.Parallel()
 	finding := func(id, place, title string) store.Item {

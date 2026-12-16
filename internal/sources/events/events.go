@@ -2,7 +2,7 @@
 // item, the news that starts on chain rather than in somebody's words:
 // for now the hacks and exploits DefiLlama lists, each with what was
 // lost, where and how. A list of events is a source of its own,
-// store.KindChain, which the app adds by itself and Tim can remove. It
+// store.KindEvents, which the app adds by itself and Tim can remove. It
 // is one more kind read through sources.Reader, as the decision record
 // 2026-12-09-sources-read-through-one-interface.md lays a kind out.
 //
@@ -10,7 +10,7 @@
 // source or an answer can never point it at a host of somebody else's
 // choosing. Every answer is untrusted: it is read by a parser made for
 // it, held to a size, and fuzzed.
-package chain
+package events
 
 import (
 	"bytes"
@@ -45,7 +45,7 @@ var lists = map[string]string{Hacks: "DefiLlama hacks"}
 // Starting is the lists of events the app reads from its first
 // collection on.
 func Starting() []store.Source {
-	return []store.Source{{Kind: store.KindChain, Address: Hacks}}
+	return []store.Source{{Kind: store.KindEvents, Address: Hacks}}
 }
 
 // Known says the reader knows the list at address.
@@ -84,8 +84,10 @@ func Page(address string) string {
 // Lag is the days DefiLlama lists a hack after it happened, at the most
 // the reader waits for: a hack is dated by its day, and listed hours or
 // days later, so a read takes the hacks of the window's first day and the
-// Lag days before it. The collection drops one it has seen before.
-const Lag = 3
+// Lag days before it. The collection drops one it has seen before. The
+// list of 16 December 2026 has a hack of the 6th after one of the 11th,
+// listed 5 days late at the least, so a week leaves room.
+const Lag = 7
 
 // Floor is the least a hack must have cost, in dollars, to be news. A
 // hack of a few thousand dollars is somebody's bad day and no story. One
@@ -237,17 +239,20 @@ func dollars(x *float64) *float64 {
 // never lead the link anywhere but DefiLlama's own pages.
 var slug = regexp.MustCompile(`^[a-z0-9][a-z0-9.+()_-]{0,79}$`)
 
-// page is DefiLlama's page of what was hacked: a chain's page for a chain
-// it names by "chain#", a protocol's for a protocol it names by
-// "parent#", and else the protocol's page by its name, which is the slug
-// DefiLlama gives nearly every protocol. Each hack has a page of its own,
-// so two hacks are two stories, and two of one protocol are one.
+// page is DefiLlama's page of what was hacked, "" for none: a chain's page
+// for a chain it names by "chain#", a protocol's for a protocol it names
+// by "parent#", and for one it names by a number the protocol's page by
+// its name, which is the slug of 603 of the 610 protocols it numbers. A
+// hack with no ID is of something DefiLlama has no page of.
 func page(id, name string) string {
 	if c, ok := strings.CutPrefix(id, "chain#"); ok && slug.MatchString(c) {
 		return "https://defillama.com/chain/" + c
 	}
 	if p, ok := strings.CutPrefix(id, "parent#"); ok && slug.MatchString(p) {
 		return "https://defillama.com/protocol/" + p
+	}
+	if id == "" || strings.Trim(id, "0123456789") != "" {
+		return ""
 	}
 	s := strings.ToLower(strings.Join(strings.Fields(name), "-"))
 	if !slug.MatchString(s) {
@@ -285,7 +290,7 @@ func (h Hack) Item() store.Item {
 	}
 	link := cmp.Or(h.page, Hacks)
 	return store.Item{
-		ID:    "hack:" + h.At.Format(time.DateOnly) + ":" + strings.ToLower(h.Name),
+		ID:    sources.ItemID("hack", h.At.Format(time.DateOnly), h.Name),
 		At:    h.At,
 		URL:   link,
 		Title: sources.Plain(title, sources.MaxTitle),

@@ -296,7 +296,9 @@ func Main(s *store.Story, items map[string]store.Item) string {
 }
 
 // kindRank is how near a kind of item is to the news itself: the thing
-// that happened before the article on it, and that before a post.
+// that happened before the article on it, and that before a post. An
+// event comes last: it links to a dashboard's page of what it happened
+// to, not to anybody's account of it.
 func kindRank(kind string) int {
 	switch kind {
 	case "release", "issue":
@@ -305,6 +307,8 @@ func kindRank(kind string) int {
 		return 1
 	case "article":
 		return 2
+	case "event":
+		return 4
 	}
 	return 3
 }

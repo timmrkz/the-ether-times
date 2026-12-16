@@ -1,4 +1,4 @@
-package chain
+package events
 
 import (
 	"context"
@@ -87,21 +87,23 @@ func titles(items []store.Item) []string {
 	return out
 }
 
-// The brief of 16 December, whose window starts at 13:00 on the 15th,
-// gets the hacks DefiLlama dated from the 12th on, since it lists a hack
-// up to days late: the newest first, each saying what was lost and where,
-// linking to the page of what was hacked. Those of a few thousand
-// dollars, NiftyConnect's $12,900 and Choice Exchange's $36,800, are no
-// news, and Hylo's of the 11th is too old.
+// A brief whose window starts on 15 December gets the hacks DefiLlama
+// dated from the 8th on, since it lists a hack up to days late: the
+// newest first, each saying what was lost and where, linking to the page
+// of what was hacked. Those of a few thousand dollars, NiftyConnect's
+// $12,900 and Choice Exchange's $36,800, are no news, and MSTFinance's of
+// the 7th is too old.
 func TestTheHacksOfTheWindowAreNews(t *testing.T) {
 	l := serve(t)
-	res := l.read(t, store.Source{Kind: store.KindChain, Address: Hacks}, time.Date(2026, 12, 15, 13, 0, 0, 0, time.UTC))
+	res := l.read(t, store.Source{Kind: store.KindEvents, Address: Hacks}, time.Date(2026, 12, 15, 13, 0, 0, 0, time.UTC))
 	want := []string{
 		"PoolTogether V3 hacked: $157,000 lost on Ethereum",
 		"Dymension hacked: $379,000 lost on Dymension",
 		"Omnipair hacked: $165,000 lost on Solana",
 		"Lavarage hacked: $262,000 lost on Solana",
 		"Bitpanda hacked: $37,000,000 lost on Kaspa",
+		"Hylo Protocol hacked: $5,190,000 lost on Solana",
+		"Skate AMM hacked on Skate",
 	}
 	if got := titles(res.Items); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -117,8 +119,14 @@ func TestTheHacksOfTheWindowAreNews(t *testing.T) {
 	if got := res.Items[1].URL; got != "https://defillama.com/chain/dymension" {
 		t.Errorf("a chain hacked links to %q, want its chain's page", got)
 	}
-	if res.Items[1].ID == res.Items[2].ID || res.Items[1].URL == res.Items[2].URL {
-		t.Errorf("two hacks of one day are one item: %q, %q", res.Items[1].ID, res.Items[2].ID)
+	if res.Items[1].ID == res.Items[2].ID {
+		t.Errorf("two hacks of one day are one item: %q", res.Items[1].ID)
+	}
+	if got := res.Items[4].URL; got != Hacks {
+		t.Errorf("a hack DefiLlama has no page of links to %q, want its list of hacks", got)
+	}
+	if got := res.Items[5].URL; got != "https://defillama.com/protocol/hylo-protocol" {
+		t.Errorf("a protocol DefiLlama numbers links to %q, want its page by its name", got)
 	}
 	if res.Cursor == "" {
 		t.Error("no cursor, so the next read asks for the whole list again")
@@ -126,10 +134,10 @@ func TestTheHacksOfTheWindowAreNews(t *testing.T) {
 }
 
 // A hack whose loss is not known yet is read, since it may be the
-// largest, while those under the floor are not, here on the 6th to 8th.
+// largest, while those under the floor are not, here from the 2nd on.
 func TestAHackOfAnUnknownLossIsNews(t *testing.T) {
 	l := serve(t)
-	res := l.read(t, store.Source{Kind: store.KindChain, Address: Hacks}, time.Date(2026, 12, 9, 13, 0, 0, 0, time.UTC))
+	res := l.read(t, store.Source{Kind: store.KindEvents, Address: Hacks}, time.Date(2026, 12, 9, 13, 0, 0, 0, time.UTC))
 	got := strings.Join(titles(res.Items), "\n")
 	for _, want := range []string{"Skate AMM hacked on Skate", "Hylo Protocol hacked: $5,190,000 lost on Solana", "IOTA EVM hacked on IOTA EVM"} {
 		if !strings.Contains(got, want) {
@@ -141,18 +149,13 @@ func TestAHackOfAnUnknownLossIsNews(t *testing.T) {
 			t.Errorf("a hack under %s is news:\n%s", Money(Floor), got)
 		}
 	}
-	for _, it := range res.Items {
-		if it.Title == "Hylo Protocol hacked: $5,190,000 lost on Solana" && it.URL != "https://defillama.com/protocol/hylo-protocol" {
-			t.Errorf("a protocol links to %q, want its page by its name", it.URL)
-		}
-	}
 }
 
 // A list that did not change since the last read costs nothing and gives
 // nothing, and the next read still asks only for something newer.
 func TestAnUnchangedListGivesNothing(t *testing.T) {
 	l := serve(t)
-	src := store.Source{Kind: store.KindChain, Address: Hacks}
+	src := store.Source{Kind: store.KindEvents, Address: Hacks}
 	since := time.Date(2026, 12, 15, 13, 0, 0, 0, time.UTC)
 	src.Cursor = l.read(t, src, since).Cursor
 	again := l.read(t, src, since)
@@ -164,7 +167,7 @@ func TestAnUnchangedListGivesNothing(t *testing.T) {
 // Only the lists the reader knows are read, and only their pages are
 // known as one when Tim types or pastes them.
 func TestOnlyTheListsTheReaderKnows(t *testing.T) {
-	_, err := Reader{Client: sources.Client()}.Read(context.Background(), sources.Request{Source: store.Source{Kind: store.KindChain, Address: "https://example.org/hacks"}})
+	_, err := Reader{Client: sources.Client()}.Read(context.Background(), sources.Request{Source: store.Source{Kind: store.KindEvents, Address: "https://example.org/hacks"}})
 	if err == nil {
 		t.Error("a list the reader does not know was read")
 	}
@@ -196,7 +199,7 @@ func TestMoneyIsReadAsAPersonReadsIt(t *testing.T) {
 func FuzzParseHacks(f *testing.F) {
 	f.Add(string(fixture(f, "llama-hacks.json")))
 	f.Add(`[{"date":1797292800,"name":"A B","amount":-1,"chain":["x","x"],"defillamaId":"chain#../x"}]`)
-	f.Add(`[{"date":99999999999999,"name":"a"},{"date":1797292800,"name":"été","defillamaId":"parent#a/b"}] []`)
+	f.Add(`[{"date":99999999999999,"name":"a"},{"date":1797292800,"name":"été","defillamaId":"parent#../x"},{"date":1797292800,"name":"../x","defillamaId":"7"}]`)
 	f.Fuzz(func(t *testing.T, doc string) {
 		hacks, err := ParseHacks([]byte(doc))
 		if err != nil {
