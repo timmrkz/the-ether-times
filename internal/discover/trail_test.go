@@ -135,6 +135,14 @@ func TestAWiresTrailIsFollowedToWhereItsNewsStarted(t *testing.T) {
 	if res.TrailPages != 5 {
 		t.Fatalf("counted %d pages, want 5", res.TrailPages)
 	}
+	// Each page read is kept for the log: how far from the wire, how
+	// many links the model was given, and which it named.
+	if w := res.Trail[0]; w.Link != wire || w.Step != 0 || w.Offered != 3 || !slices.Equal(w.Cited, []string{retold}) {
+		t.Fatalf("the wire's page kept as %+v", w)
+	}
+	if s := res.Trail[4]; s.Link != senate || s.Step != 3 || s.Verdict != stories.Origin || s.Offered != 0 {
+		t.Fatalf("the Senate's page kept as %+v", s)
+	}
 	if len(got.Sites) != 1 || got.Sites[0].Site != "senate.example.com" || got.Sites[0].Link != senate || got.Sites[0].By != ByWires {
 		t.Fatalf("found %+v, want the Senate's site, found behind the wire", got.Sites)
 	}

@@ -38,6 +38,19 @@ const (
 	trailSteps = 4
 )
 
+// TrailPage is a page a trail read: its link, how many links from the
+// wire item's page it is, how many of its links the model was given,
+// the ones it named as where the page's news came from, and its verdict
+// on the page, or why the page could not be read or judged.
+type TrailPage struct {
+	Link    string
+	Step    int
+	Offered int
+	Cited   []string
+	Verdict stories.Verdict
+	Failed  string
+}
+
 // trailKey is the key of Data.Looked for a wire item whose trail was
 // followed to its end, so it is not followed again within the month, and
 // pageKey the key of a page read on a trail, read once a month.
@@ -130,10 +143,14 @@ func (f *Finder) trails(ctx context.Context, m *stories.Model, briefs []store.Br
 			res.TrailPages++
 			pages = append(pages, h.link)
 			tell()
+			res.Trail = append(res.Trail, TrailPage{Link: h.link, Step: h.step})
+			was := &res.Trail[len(res.Trail)-1]
 			if err != nil {
+				was.Failed = err.Error()
 				continue
 			}
 			cites := citable(h.link, all)
+			was.Offered = len(cites)
 			said := make([]string, len(cites))
 			for i, c := range cites {
 				said[i] = c.Said
@@ -144,11 +161,16 @@ func (f *Finder) trails(ctx context.Context, m *stories.Model, briefs []store.Br
 				break
 			}
 			if err != nil {
+				was.Failed = err.Error()
 				if f.gone(m, err, res) {
 					cut = true
 					break
 				}
 				continue
+			}
+			was.Verdict = j.Verdict
+			for _, c := range j.Cites {
+				was.Cited = append(was.Cited, cites[c].Link)
 			}
 			_, retold := sources.Retold(h.link, leave)
 			switch {

@@ -208,6 +208,9 @@ type Result struct {
 	// pages on the trails of wires' items, see trails.
 	Read       int
 	TrailPages int
+	// Trail is each page a trail read, in order, for the log, so a
+	// report shows where the trails went.
+	Trail []TrailPage
 	// Failed are the ways in whose asking failed, ByExa or ByModel, in
 	// the order they failed, and Errors the first error of each, for the
 	// app's log and the title beside the button. What failed is asked
