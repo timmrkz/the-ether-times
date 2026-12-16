@@ -63,7 +63,7 @@
   const researching = $derived(today.researching.includes(id));
   // Drafted now, asked for or by the work after a collection, as the
   // row's mark says it, so the cards waiting say Drafting with it.
-  const working = $derived(!!row && workOn(row, today.redrafting, collecting.now, busyIn(collecting.now)) === "Drafting");
+  const working = $derived(!!row && workOn(today.now, row, today.redrafting, collecting.now, busyIn(collecting.now)) === "Drafting");
   // A brief that went out stays on Today, read only, as Tim chose on 11
   // December 2026, and so does an earlier one chosen by the arrows or the calendar:
   // the pane shows the wording in the brief, the one that went out, and

@@ -109,7 +109,7 @@
 
   // What the language model does with a story now, whose row's mark
   // runs while it lasts and says so, see lib/today.ts.
-  const working = (row: StoryRow) => workOn(row, today.redrafting, collecting.now, busy, today.researching);
+  const working = (row: StoryRow) => workOn(t, row, today.redrafting, collecting.now, busy, today.researching);
 
   // Whether the list is scrolled under the tabs, read from the list as it
   // scrolls. It only puts on the fade under them.
@@ -471,7 +471,7 @@
     {#if t?.brief}
       <div class="tabs" class:under>
         <div class="lane">
-          <Tabs {tabs} value={today.tab} onpick={(v) => (today.tab = v)} over={drag?.over ?? null} />
+          <Tabs {tabs} value={today.tab} onpick={(v) => (today.tab = v)} over={drag?.over ?? null} of={t.brief} />
         </div>
       </div>
     {/if}
@@ -490,7 +490,10 @@
       <div class="rows" class:sorting={!!drag?.moved} data-private onscroll={(e) => (under = e.currentTarget.scrollTop > 0)}>
         <div class="lane">
           {#if shown.length > 0}<div class="stack"><div class="card">
-            {#each shown as row (row.id)}
+            <!-- Keyed by the brief too: a story queued into the next brief
+                 keeps its id, and its mark on another brief is another
+                 mark, at rest, not the last one running off. -->
+            {#each shown as row (`${t?.brief}/${row.id}`)}
               {@const doing = working(row)}
               <button
                 id="story-{row.id}"

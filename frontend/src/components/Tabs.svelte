@@ -15,18 +15,26 @@
   // running round it, see Mark.svelte and tabWork in lib/today.ts. Tim
   // asked for it on 15 December 2026, over the rule along the tab's foot.
   // It stands outside the words, so they never move as it comes and goes.
+  //
+  // of names whose lists the tabs count, the brief on Today. When it
+  // changes, the tabs count other lists, and a ring stops at once rather
+  // than running off and filling, since the work did not end, it is only
+  // not on what is shown. Tim saw it play out on another day, 16
+  // December 2026.
   let {
     tabs,
     value,
     onpick,
     label = "Show",
     over = null,
+    of = "",
   }: {
     tabs: { value: T; label: string; count: number; busy?: boolean }[];
     value: T;
     onpick: (value: T) => void;
     label?: string;
     over?: T | null;
+    of?: string;
   } = $props();
 </script>
 
@@ -39,7 +47,7 @@
       data-tab={t.value}
       onclick={() => onpick(t.value)}
       ><span class="words"
-        >{#if t.busy !== undefined}<span class="ring"><Mark done={false} busy={t.busy} label="" bare /></span>{/if}{t.label}
+        >{#if t.busy !== undefined}{#key of}<span class="ring"><Mark done={false} busy={t.busy} label="" bare /></span>{/key}{/if}{t.label}
         <span class="count num">{t.count}</span></span
       ></button
     >
