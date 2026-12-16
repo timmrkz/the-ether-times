@@ -164,6 +164,9 @@ found it too static the same evening, and the dashboards are now walked,
 see [Later: the dashboards walked](#later-the-dashboards-walked). What
 that changed is said there. What it did not change, the rules, the
 judge's question, the carry and the quiet kind, holds as written here.
+Since 16 December 2026 a story of findings alone is scored by their
+history, not by the judge, see
+[Numbers scored by their history](2026-12-16-numbers-scored-by-their-history.md).
 
 ```
 internal/stories               judges a data story like any story, reading its series
@@ -458,6 +461,10 @@ internal/store                 maps/<source id>.json: Map, Place. PlaceCounts fr
   judge is told such a number need not stand out and judges it as news
   or not. The user chose it on 13 December 2026, since walks that found
   nothing gave about 6 collections in 10 with no data story at all.
+  Since 16 December 2026 it brings only a move that stands out at least
+  as a filler, and a walk whose places told nothing visits 4 places
+  more, twice at most, as the user chose then, see
+  [Numbers scored by their history](2026-12-16-numbers-scored-by-their-history.md).
 - The log says, for each place a walk visited, its name and what it
   gave, or why it could not be read, and for every source how many
   items it gave and how many of them the app had already, so a

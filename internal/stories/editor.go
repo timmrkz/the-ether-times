@@ -99,6 +99,9 @@ type Result struct {
 	Waits   int    `json:"waits"`
 	NoWaits string `json:"no_waits,omitempty"`
 	Unfit   int    `json:"unfit"`
+	// Numbered is how many data stories were scored by their numbers
+	// rather than judged, see byNumbers.
+	Numbered int `json:"numbered"`
 	// Elsewhere is how many stories this run's judge found are not about
 	// Ethereum, Aside how many items grouping set aside as not about
 	// crypto, see aside.go, and Joins the stories grouping joined to
@@ -413,15 +416,18 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 	if len(todo) == 0 {
 		return nil
 	}
+	items := map[string]store.Item{}
+	for _, it := range b.Items {
+		items[it.ID] = it
+	}
+	if todo, err = e.byNumbers(id, todo, items, set.brief, r); err != nil || len(todo) == 0 {
+		return err
+	}
 	recent, err := briefsBefore(e.Store, id, decisionBriefs, false)
 	if err != nil {
 		return err
 	}
 	decisions := Decisions(append([]store.Brief{b}, recent...))
-	items := map[string]store.Item{}
-	for _, it := range b.Items {
-		items[it.ID] = it
-	}
 	names := e.sourceNames()
 	today := e.Store.Now()
 	tell(Progress{Stage: StageJudge, Total: len(todo), Stories: ids(todo)})

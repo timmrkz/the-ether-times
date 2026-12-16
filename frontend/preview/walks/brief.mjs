@@ -33,15 +33,9 @@ async function press(key) {
   await page.keyboard.press(key);
   await settled();
 }
-// Collect is on Sources alone: the walk goes there through the sidebar,
-// presses it, and comes back to Today.
+// Collect is in the head of Today's list, where the walk presses it.
 async function collect() {
-  await page.mouse.move(4, 120);
-  await page.getByRole("button", { name: "Sources", exact: true }).click();
-  await page.getByRole("button", { name: "Collect", exact: true }).click();
-  await page.mouse.move(4, 120);
-  await page.getByRole("button", { name: "Today", exact: true }).click();
-  await page.mouse.move(700, 300);
+  await page.locator(".today .bar").getByRole("button", { name: "Collect", exact: true }).click();
 }
 
 function expect(ok, what) {
@@ -60,7 +54,7 @@ try {
   await page.goto(url);
   await page.evaluate(() => window.__listening);
 
-  say("Collect, on Sources, puts every story in Rejected, A takes five into the brief and they are drafted, and the head of the list starts with the date between its arrows, the date the button of the calendar, with nothing in the title bar");
+  say("Collect, on Today, puts every story in Rejected, A takes five into the brief and they are drafted, and the head of the list starts with the date between its arrows, the date the button of the calendar, with nothing in the title bar");
   await collect();
   await until(() => Number(document.querySelector('.today .tabs [data-tab="left out"] .count')?.textContent) === 6);
   await page.locator('.today .tabs [data-tab="left out"]').click();

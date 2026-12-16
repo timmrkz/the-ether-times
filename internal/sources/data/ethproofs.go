@@ -34,6 +34,7 @@ func ethproofsTeamPage(slug string) string {
 var ethproofs = site{
 	Address: "https://ethproofs.org",
 	Name:    "Ethproofs",
+	Section: "protocol",
 	kinds: map[string]kind{
 		"provers-week": {address: fixedAddress(ethproofsWeek), with: fixedAddress(ethproofsFortnight), pair: ethproofsBoards,
 			board: func(string) string { return "ethproofs:week" }},

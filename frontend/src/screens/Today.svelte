@@ -6,8 +6,9 @@
   // the list of the tab chosen shown, and while a search
   // runs each tab counts what it holds of it. With no story open the list
   // stands in the middle of the window, as wide as it is beside a story,
-  // and moves to the side when one opens. Collect is on Sources only, as
-  // Tim asked, and the app collects only when it is pressed.
+  // and moves to the side when one opens. Collect is in the bar beside
+  // Preview, where its stories land, as Tim chose on 16 December 2026,
+  // and the app collects only when it is pressed.
   //
   // The list shows Today as the Go side tells it, see
   // internal/review/view.go and lib/today.svelte.ts. Every act is a key,
@@ -18,6 +19,7 @@
   // What a story says is data-private, so the log names a row by its
   // kind alone, see docs/LOGGING.md.
   import BriefPreview from "../components/BriefPreview.svelte";
+  import Collect from "../components/Collect.svelte";
   import DayStep from "../components/DayStep.svelte";
   import Empty from "../components/Empty.svelte";
   import Icon from "../components/Icon.svelte";
@@ -110,6 +112,13 @@
   // What the language model does with a story now, whose row's mark
   // runs while it lasts and says so, see lib/today.ts.
   const working = (row: StoryRow) => workOn(t, row, today.redrafting, collecting.now, busy, today.researching);
+
+  // How wide Collect and Preview are together, which the search grows
+  // over while it has the keyboard beside an open story, see .find. It
+  // changes only with their words, Collect to Collecting, never with the
+  // window, so it is set where it changes, as CLAUDE.md's The layout is
+  // the stylesheet's work allows.
+  let actsWidth = $state(0);
 
   // Whether the list is scrolled under the tabs, read from the list as it
   // scrolls. It only puts on the fade under them.
@@ -434,19 +443,19 @@
 <div class="today" class:sizing class:open={!!today.open || today.previewing} style:--share={share} bind:this={page}>
   <section class="list" aria-label="Stories">
     <!-- The head of the list, level with the story's head beside it: the
-         day of the brief with its arrows and calendar, the search, and
-         Preview. Publish is in the head of the preview, see
+         day of the brief with its arrows and calendar, the search,
+         Collect and Preview. Publish is in the head of the preview, see
          BriefPreview.svelte. The tabs stand under it, as Speaker Trail's
          People has them, Tim's example, 11 December 2026. The day came
          down out of the title bar, first in the row, 12 December. -->
     <div class="bar">
       <div class="lane">
         <DayStep />
-        <!-- The search keeps its shape and size with the keyboard in it:
-             with Publish gone from the row there is room for it beside
-             Preview, as Tim said on 15 December 2026, so it no longer
-             slides over the buttons. -->
-        <div class="find">
+        <!-- With a story or the email open the list is narrow, so the
+             search, while it has the keyboard, grows over Collect and
+             Preview to the end of the row, which stay where they are, as
+             Tim asked on 14 and again on 16 December 2026. -->
+        <div class="find" style:--acts="{actsWidth}px">
           {#if t?.brief}
             <SearchField
               framed
@@ -458,13 +467,16 @@
           {:else}
             <span class="grow"></span>
           {/if}
-          <button
-            class="preview"
-            class:on={today.previewing}
-            aria-pressed={today.previewing}
-            disabled={!t?.brief}
-            onclick={() => today.preview(!today.previewing)}>Preview</button
-          >
+          <div class="acts" bind:offsetWidth={actsWidth}>
+            <Collect />
+            <button
+              class="preview"
+              class:on={today.previewing}
+              aria-pressed={today.previewing}
+              disabled={!t?.brief}
+              onclick={() => today.preview(!today.previewing)}>Preview</button
+            >
+          </div>
         </div>
       </div>
     </div>
@@ -640,8 +652,15 @@
     gap: var(--gap);
   }
 
-  /* The search, which takes the room the row leaves, and Preview after
-     it, as wide as its words. */
+  /* The search, which takes the room the row leaves, and Collect and
+     Preview after it, as wide as their words. While the search has the
+     keyboard beside an open story, it grows over them to the end of the
+     row: its right margin goes as far below zero as the buttons and the
+     gap before them are wide, so the row gives it their room, and it lies
+     over them, its frame and its ring growing with it. The buttons never
+     move. Hidden under it they take no Tab, and they are back the moment
+     the search lets go, uncovered as it narrows. Tim found buttons that
+     slid away and back over the search broken, on 16 December 2026. */
   .find {
     flex: 1;
     min-width: 0;
@@ -650,8 +669,35 @@
     gap: var(--gap);
   }
 
-  .preview {
+  .find :global(.search) {
+    position: relative;
+    z-index: 1;
+    margin-right: 0;
+  }
+
+  .acts {
     flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--gap);
+  }
+
+  .today.open .find:has(:global(.search:focus-within)) :global(.search) {
+    margin-right: calc(-1 * (var(--acts) + var(--gap)));
+  }
+
+  .today.open .find:has(:global(.search:focus-within)) .acts {
+    visibility: hidden;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .find :global(.search) {
+      transition: margin-right 180ms cubic-bezier(0.2, 0, 0, 1);
+    }
+
+    .today.open .find:has(:global(.search:focus-within)) .acts {
+      transition: visibility 0s linear 180ms;
+    }
   }
 
   /* The list, with its head and its tabs, stands in a column of its own,
