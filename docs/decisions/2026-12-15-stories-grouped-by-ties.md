@@ -70,7 +70,10 @@ or costs minutes. 4 and 5 lose what a shared link says for certain. So:
      named. A pull request, an issue or a discussion ties by its own page
      only, never by its repository, since one repository like
      ethereum/EIPs holds many of them about unrelated things
-  2. one item links the other
+  2. one item links the other, or carries it on: an X post its author
+     wrote as a reply to their own post, the way a thread is written,
+     added on 16 December 2026 when a thread's reply with the link was
+     judged apart from its first post
   3. words: TF-IDF cosine of 0.35 or more over the day's items
   4. meaning: cosine of 0.70 or more between the points the embedding
      model, Qwen3 Embedding 0.6B, gives two items, through `Plan`'s

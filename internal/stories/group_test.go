@@ -13,6 +13,12 @@ func item(id, url, title, text string, links ...string) store.Item {
 	return store.Item{ID: id, URL: url, Title: title, Text: text, Links: links, At: day, Kind: "post"}
 }
 
+// continued is it as a reply of its author to their own post at post.
+func continued(it store.Item, post string) store.Item {
+	it.Continues = post
+	return it
+}
+
 // grouped puts a and b into a brief and says whether they became one
 // story.
 func grouped(t *testing.T, a, b store.Item) bool {
@@ -48,6 +54,8 @@ func TestItemPairsGroupAsExpected(t *testing.T) {
 			item("b", "https://b.example/two", "", "Two", "https://ethereum.org"), false},
 		{"two posts of one account", item("a", "https://x.com/alice/status/1", "", "One", "https://x.com/alice"),
 			item("b", "https://x.com/alice/status/2", "", "Two", "https://x.com/alice"), false},
+		{"a post and its author's reply under it", item("a", "https://x.com/alice/status/1", "", "The audit of our core contracts is complete"),
+			continued(item("b", "https://x.com/alice/status/2", "", "Find the report here", "https://github.com/alice/core/tree/main/audits"), "https://x.com/alice/status/1"), true},
 		{"a text that names a few EIPs", item("a", "https://a.example/1", "", "EIP-1 and EIP-2 compared"),
 			item("b", "https://b.example/2", "", "EIP-1 again"), true},
 		{"a roundup of many EIPs", item("a", "https://a.example/1", "", "This week: EIP-1, EIP-2, EIP-3 and EIP-4"),
