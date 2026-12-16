@@ -652,21 +652,32 @@ try {
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Search the stories");
   await briefIs(first);
 
-  say("While the search holds words a cross at its end empties it with the keyboard elsewhere, and the keyboard stays where it was");
+  say("While the search holds words a cross at its end clears it, and the keyboard stays where it was, in the search or out of it");
   const cross = ".today .bar .search .clear";
+  const searchHasKeys = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "Search the stories");
   expect(!(await page.evaluate((c) => !!document.querySelector(c), cross)), "the empty search shows a cross");
+  // Typing in the search, the cross clears it and the keyboard stays in it.
   await press("/");
   await until(() => document.activeElement?.getAttribute("aria-label") === "Search the stories");
   await page.keyboard.type(word.toLowerCase());
   await until((c) => !!document.querySelector(c), cross);
+  await page.locator(cross).click();
+  await countIs("brief", 3);
+  expect((await page.locator('[aria-label="Search the stories"]').inputValue()) === "", "the cross left words in the search");
+  expect(await searchHasKeys(), "the cross took the keyboard out of the search it was typing in");
+  await until((c) => !document.querySelector(c), cross);
+  // With the keyboard elsewhere, the cross clears it and the keyboard stays out.
+  await page.keyboard.type(word.toLowerCase());
   await until((n) => Number(document.querySelector('.today .tabs [data-tab="brief"] .count').textContent) === n, narrowed);
   await page.locator(".today .list .bar").click({ position: { x: 4, y: 4 } });
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Search the stories");
+  const keysBefore = await page.evaluate(() => document.activeElement?.tagName);
   await page.locator(cross).click();
   await countIs("brief", 3);
   await briefIs(first);
   expect((await page.locator('[aria-label="Search the stories"]').inputValue()) === "", "the cross left words in the search");
-  expect(!(await page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "Search the stories")), "the cross put the keyboard in the search");
+  const keysAfter = await page.evaluate(() => document.activeElement?.tagName);
+  expect(keysAfter === keysBefore && !(await searchHasKeys()), `the cross moved the keyboard from ${keysBefore} to ${keysAfter}`);
   await until((c) => !document.querySelector(c), cross);
 
   say("Beside an open story the search keeps its shape and size with the keyboard in it, Preview stays beside it, and Publish is not in the bar");
