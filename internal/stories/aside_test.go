@@ -255,7 +255,7 @@ func BenchmarkSetAside(b *testing.B) {
 		return p
 	}
 	m := meanings{event: map[string][]float32{}, topic: map[string][]float32{},
-		centres: &centres{crypto: unit(0), other: unit(1)}}
+		centres: &poles{yes: unit(0), no: unit(1)}}
 	var items []store.Item
 	for i := range 500 {
 		text := fmt.Sprintf("Client team %d ships release %d of the Ethereum node with faster sync, lower memory and a fix for peers", i%30, i)

@@ -1,9 +1,7 @@
 package stories
 
 import (
-	"math"
 	"regexp"
-	"slices"
 	"strings"
 	"unicode"
 
@@ -255,56 +253,9 @@ var (
 	}
 )
 
-// centres are the centres of the examples' points, asked what they are
-// about.
-type centres struct {
-	crypto, other []float32
-}
-
-// exampleTexts is the examples as they are asked about, the crypto
-// examples first, the order centresOf reads them in.
-func exampleTexts() []string {
-	var out []string
-	for _, e := range slices.Concat(cryptoExamples, otherExamples) {
-		out = append(out, Meant(topicTask, e))
-	}
-	return out
-}
-
-// centresOf is the centres of the examples' points, given in the order
-// of exampleTexts.
-func centresOf(points [][]float32) *centres {
-	n := len(cryptoExamples)
-	if len(points) != n+len(otherExamples) {
-		return nil
-	}
-	return &centres{crypto: centre(points[:n]), other: centre(points[n:])}
-}
-
-// centre is the mean of points, of unit length again.
-func centre(points [][]float32) []float32 {
-	if len(points) == 0 {
-		return nil
-	}
-	out := make([]float32, len(points[0]))
-	for _, p := range points {
-		for i := range min(len(p), len(out)) {
-			out[i] += p[i]
-		}
-	}
-	var sum float64
-	for _, v := range out {
-		sum += float64(v) * float64(v)
-	}
-	if sum == 0 {
-		return out
-	}
-	norm := float32(1 / math.Sqrt(sum))
-	for i := range out {
-		out[i] *= norm
-	}
-	return out
-}
+// topicExamples are what an item's point for what it is about is held
+// against, see poles.go.
+var topicExamples = examples{task: topicTask, yes: cryptoExamples, no: otherExamples}
 
 // about says whether the item is about crypto, by its words or its
 // meaning. An item the model gave no point for is, since nothing says
@@ -315,7 +266,7 @@ func (m meanings) about(it store.Item, worded bool) bool {
 		return true
 	}
 	t, ok := m.topic[it.ID]
-	return !ok || Dot(t, c.crypto)-Dot(t, c.other) > topicLeast
+	return !ok || c.lean(t) > topicLeast
 }
 
 // setAside is the items of b in no story that are not about crypto, by

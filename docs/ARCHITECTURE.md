@@ -64,7 +64,7 @@ rest.
 | 4 what the app keeps | `internal/store/` | `ethertimes.json` with the settings, the shortcuts chosen, the sources, what each paid API spent, the searches of Find sources and the sites they leave out, one folder for each brief, and the decision log, `decisions.jsonl`, see the package's own comment | anything about the screen or a binding |
 | 4 | `internal/keys/` | the five API keys, each in a file of its own of mode 0600 | a key in the log, the settings or the keychain |
 | 4 | `updates/`, `notices/` | finding, checking and fetching a newer build, see [UPDATES.md](UPDATES.md), and the licences of what the app is made of | a second check of trust beside Wails' |
-| 5 the engine | `engine/` | the models: the speech model that dictation hears with, through `asr/`, the local language model, run by llama-server and kept loaded, and the embedding model, in a llama-server of its own for one grouping, with their downloads and checks | anything about the screen, a binding or a click |
+| 5 the engine | `engine/` | the models: the speech model that dictation hears with, through `asr/`, the local language model, run by llama-server and kept loaded, and the embedding model, in a llama-server of its own for each call, with their downloads and checks | anything about the screen, a binding or a click |
 | 5 | `engine.Machine` | what a program keeps for its whole life: the files, the clock, the running servers, what was learned about the machine, made once in `main` | what belongs to one call, and a rule of its own |
 | 6 small libraries | `engine/fileio/` | a path and a file in whatever `afero.Fs` it is handed: where a path really leads, `SafeChild`, a file replaced in one step, one edit of a file at a time | anything about a brief |
 | 6 | `internal/browser/` | the browser profile a link opens in: the profiles of Chrome, Brave, Edge, Vivaldi and Chromium read from each one's `Local State`, names only, and a link opened in one of them with `open`, ported from Speaker Trail. See [the decision record](decisions/2026-12-11-the-brief-and-publishing.md#later-links-open-in-one-browser-profile) | a profile folder it did not read, which the browser would make anew, or a link that is not https |
@@ -107,7 +107,7 @@ the Go side, with the speech model in the same process. A panic on a
 goroutine nothing recovers ends all of it. Wails recovers its callbacks,
 and the app's `PanicHandler` logs them. The engine starts llama-server
 for the local model and keeps it loaded, and a second one for the
-embedding model, for as long as one grouping takes, `engine/embed.go`. The speech model is no program
+embedding model, for as long as one call takes, `engine/embed.go`. The speech model is no program
 of its own: it is loaded into the app and kept loaded the same way,
 `engine/speechhost.go`. The app's Go side starts a few programs of its
 own, for a recording, a report, showing a file in Finder and opening a
