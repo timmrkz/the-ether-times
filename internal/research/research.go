@@ -67,6 +67,9 @@ type Run struct {
 	// thing, see Related, read first, so research knows what readers
 	// were told already.
 	Earlier []Earlier
+	// Archive is every item the app keeps, searched for each open
+	// question, see state.search. nil searches nothing.
+	Archive *Archive
 	// Progress hears, after every page, how many pages the run has read
 	// and how many it may read at most as it stands, so the button can
 	// show how far it has come. The most grows when a note adds a
@@ -77,10 +80,11 @@ type Run struct {
 	Told func(Turn)
 }
 
-// Turn is what one turn did, for the log: counts, never text.
+// Turn is what one turn did, for the log: counts, never text. Archive
+// is how many leads the archive gave as the turn started.
 type Turn struct {
-	Turn, Pages, Dead, Failed, Facts, Closed int
-	Explore                                  bool
+	Turn, Pages, Dead, Failed, Facts, Closed, Archive int
+	Explore                                           bool
 }
 
 // Counts is what a run did, and why it stopped.
@@ -120,6 +124,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 			// A note's question brings its pages, as every question does.
 			budget += pagesPerQuestion
 		}
+		found := st.search(r.Archive, s.Headline)
 		if st.open() == 0 {
 			// Research again with every question answered still reads
 			// further once, from the leads left, so pressing it again
@@ -141,6 +146,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 			break
 		}
 		t, err := r.turn(ctx, st, picks, c.Turns+1, explore)
+		t.Archive = found
 		if err != nil {
 			whole.Turns += c.Turns
 			whole.At = r.now()

@@ -93,7 +93,7 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 		// read, up to researchShare, and the drafts fill the rest.
 		Progress: func(read, most int) { tell(researchShare * float64(read) / float64(most)) },
 		Told: func(t research.Turn) {
-			theLog.line(zerolog.InfoLevel, "research").Int("turn", t.Turn).Int("pages", t.Pages).Int("dead", t.Dead).Int("failed", t.Failed).
+			theLog.line(zerolog.InfoLevel, "research").Int("turn", t.Turn).Int("archive", t.Archive).Int("pages", t.Pages).Int("dead", t.Dead).Int("failed", t.Failed).
 				Int("facts", t.Facts).Int("closed", t.Closed).Bool("explore", t.Explore).Msg("a turn of research ended")
 		},
 	}
@@ -103,10 +103,16 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 	}
 	var best []float64
 	run.Earlier, best = research.Related(context.Background(), e.Embed, story, items, earlier)
+	built := time.Now()
+	run.Archive, err = s.archive()
+	if err != nil {
+		return review.Today{}, err
+	}
 	// The best scores say how near the line the closest earlier stories
 	// came, to set the line from a report.
 	theLog.line(zerolog.InfoLevel, "research").Int("items", len(items)).Bool("again", story.Found() != nil).Int64("waited_ms", time.Since(waited).Milliseconds()).
-		Int("earlier_stories", len(earlier)).Int("earlier_related", len(run.Earlier)).Floats64("earlier_best", best).Msg("research starts")
+		Int("earlier_stories", len(earlier)).Int("earlier_related", len(run.Earlier)).Floats64("earlier_best", best).
+		Int("archive_items", run.Archive.Len()).Int64("archive_ms", time.Since(built).Milliseconds()).Msg("research starts")
 	res, c, err := run.Research(context.Background(), story, items)
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "research").Err(err).Int("turns", c.Turns).Msg("research failed")
@@ -286,6 +292,27 @@ func (s *EtherTimes) earlierStories(brief string) ([]research.Earlier, error) {
 	}
 	return research.EarlierFrom(func(yield func(istore.Brief) bool) {
 		for i := at - 1; i >= 0; i-- {
+			b, err := s.store.data.Brief(ids[i])
+			if err != nil {
+				continue
+			}
+			if !yield(b) {
+				return
+			}
+		}
+	}), nil
+}
+
+// archive is every item the app keeps, in every brief, newest first,
+// for research to search, see research.Archive: built for one run, each
+// brief read from disk as it is reached.
+func (s *EtherTimes) archive() (*research.Archive, error) {
+	ids, err := s.store.data.Briefs()
+	if err != nil {
+		return nil, err
+	}
+	return research.ArchiveFrom(func(yield func(istore.Brief) bool) {
+		for i := len(ids) - 1; i >= 0; i-- {
 			b, err := s.store.data.Brief(ids[i])
 			if err != nil {
 				continue

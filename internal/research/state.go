@@ -22,6 +22,11 @@ type state struct {
 	items       map[string]Page
 	shown       []string
 	deadAt      map[string]int
+	// own are the links of the story's own items, which the archive
+	// is not asked for, and searched the questions it was asked for in
+	// this run.
+	own      map[string]bool
+	searched map[int]bool
 	// lastFact is the last fact ID given in this run.
 	lastFact int
 }
@@ -36,7 +41,7 @@ const maxFrontier = 100
 // of Settings and Tim's note open, the questions not found last time
 // open again, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string) *state {
-	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}}
+	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, own: map[string]bool{}, searched: map[int]bool{}}
 	for _, r := range res.Trail {
 		if r.Dead {
 			st.deadAt[host(r.Link)]++
@@ -73,6 +78,7 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 			continue
 		}
 		st.items[link] = Page{Link: link, Title: it.Title, Text: itemText(it), Links: it.Links}
+		st.own[link] = true
 		st.lead(store.Lead{Link: link, Why: "an item of the story", Step: 0})
 	}
 	for _, it := range items {
@@ -91,6 +97,42 @@ func (st *state) earlier(earlier []Earlier) {
 		st.items[p.Link] = p
 		st.lead(store.Lead{Link: p.Link, Why: "what an earlier brief told its readers", Step: 0})
 	}
+}
+
+// archivePerQuestion is the most pages the archive gives one question
+// in a run, the two pages a question is read for: no score tells that
+// the archive holds no answer, only reading the page does.
+const archivePerQuestion = 2
+
+// FromArchive is why a lead the archive gave is on the frontier.
+const FromArchive = "found in the app's archive"
+
+// search asks the archive once a run for each open question it was not
+// asked for yet, in the words of the question, the model's guess at its
+// answer and the story's headline, which finds the same news told in
+// other briefs, and puts the best pages on the frontier for that
+// question, a step from the story, read from what the app kept. It
+// says how many leads it gave.
+func (st *state) search(a *Archive, headline string) int {
+	if a.Len() == 0 {
+		return 0
+	}
+	n := 0
+	for _, q := range st.res.Questions {
+		if q.State != store.QuestionOpen || st.searched[q.ID] {
+			continue
+		}
+		st.searched[q.ID] = true
+		skip := func(link string) bool { return st.own[link] || st.read(link) }
+		for _, p := range a.Search(q.Text+"\n"+q.Guess+"\n"+headline, archivePerQuestion, skip) {
+			if _, ok := st.items[p.Link]; !ok {
+				st.items[p.Link] = p
+			}
+			st.lead(store.Lead{Link: p.Link, Why: FromArchive, Step: 1, For: []int{q.ID}})
+			n++
+		}
+	}
+	return n
 }
 
 // note makes Tim's note the first question, unless it is one already,

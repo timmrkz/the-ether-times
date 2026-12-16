@@ -157,9 +157,21 @@ func init() {
 // three letters or more.
 func wordsOf(text string) map[string]bool {
 	out := map[string]bool{}
+	for _, w := range Terms(text) {
+		out[w] = true
+	}
+	return out
+}
+
+// Terms are the words of a text that say what it is about, in their
+// order and as often as they come: lower case, three letters or more,
+// and none of the stop words. Grouping compares items by them, and
+// research searches the archive by them.
+func Terms(text string) []string {
+	var out []string
 	for _, w := range Words(text) {
 		if len(w) >= 3 && !stopWords[w] {
-			out[w] = true
+			out = append(out, w)
 		}
 	}
 	return out
