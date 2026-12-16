@@ -693,3 +693,32 @@ func TestAnItemIsReadFromItsPageForItsLinks(t *testing.T) {
 		t.Errorf("trail %+v, want the report the item's page links to read", res.Trail)
 	}
 }
+
+// The model writes the background and the sides by the numbers of the
+// facts it was shown, and a draft copied them as footnotes, report of 16
+// December 2026. They are kept without them: a side's ids are its Facts.
+func TestTheBackgroundAndSidesKeepNoFactIDs(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	m := &model{plan: noPlan, narrow: func(user string) string {
+		kept := keepAll(user)
+		kept = strings.Replace(kept, `"background":""`, `"background":"Client teams test a fork on a devnet [1, 2]."`, 1)
+		return strings.Replace(kept, `"sides":[]`, `"sides":[{"who":"Client teams","says":"Devnet 3 runs every change [1].","facts":[1]}]`, 1)
+	}, note: func(user string) string {
+		if strings.Contains(user, "Page: https://news.example/devnet") {
+			return `{"facts":[{"says":"Devnet 3 started on Monday","quote":"started devnet 3 on Monday","answers":[1]}],"links":[],"note":"a news post"}`
+		}
+		return `{"facts":[],"links":[],"note":"nothing"}`
+	}}
+	run := Run{Model: m.ask, Read: pages{}.read, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return day }}
+	res, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Background != "Client teams test a fork on a devnet." {
+		t.Errorf("background %q, want it without the fact ids", res.Background)
+	}
+	if len(res.Sides) != 1 || res.Sides[0].Says != "Devnet 3 runs every change." || fmt.Sprint(res.Sides[0].Facts) != "[1]" {
+		t.Errorf("sides %+v, want one without the fact ids in its words, with them in its facts", res.Sides)
+	}
+}

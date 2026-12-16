@@ -10,7 +10,9 @@ import (
 // ResearchFile is the research file of res, see internal/research, as
 // drafting, the fact check and research itself read it: the core, the
 // background, the facts each with the kind of page behind it, and the
-// sides. Empty when it has no fact.
+// sides. Empty when it has no fact. The background and the sides are
+// read without the fact ids research once wrote into them, which the
+// drafts copied as footnotes, report of 16 December 2026.
 func ResearchFile(res *store.Research) string {
 	if res == nil || len(res.Facts) == 0 {
 		return ""
@@ -20,7 +22,7 @@ func ResearchFile(res *store.Research) string {
 		fmt.Fprintf(&w, "Core: %s\n", res.Core)
 	}
 	if res.Background != "" {
-		fmt.Fprintf(&w, "Background: %s\n", res.Background)
+		fmt.Fprintf(&w, "Background: %s\n", Uncited(res.Background))
 	}
 	w.WriteString("Facts:\n")
 	// Each fact carries the page's own words that state it, so a draft
@@ -33,7 +35,7 @@ func ResearchFile(res *store.Research) string {
 		}
 	}
 	for _, s := range res.Sides {
-		fmt.Fprintf(&w, "Side of %s: %s\n", s.Who, s.Says)
+		fmt.Fprintf(&w, "Side of %s: %s\n", s.Who, Uncited(s.Says))
 	}
 	for _, q := range res.Questions {
 		if q.State == store.QuestionUnfound || q.State == store.QuestionDead {

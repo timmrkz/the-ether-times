@@ -407,8 +407,8 @@ func ParseDrafts(answer string, words int) (drafts, near []store.Draft, err erro
 		if d.Headline == nil || d.Blurb == nil {
 			return nil, nil, errors.New("it left out a part of a draft")
 		}
-		h := strings.TrimRight(oneLine(*d.Headline), ".")
-		b := uncounted(oneLine(*d.Blurb))
+		h := strings.TrimRight(Uncited(oneLine(*d.Headline)), ".")
+		b := Uncited(uncounted(oneLine(*d.Blurb)))
 		angle := ""
 		if d.Angle != nil && slices.ContainsFunc(Angles, func(a Angle) bool { return a.Key == *d.Angle }) {
 			angle = *d.Angle
@@ -445,6 +445,32 @@ func uncounted(b string) string {
 		b = counted.ReplaceAllString(b, "")
 	}
 	return b
+}
+
+// cites is a footnote, numbers in square brackets like "[6, 15]" or
+// each of "[1][2][5]", that the model added because what it read was
+// numbered, the items of a story and the facts of its research. The
+// email has no notes for them to point to, report of 16 December 2026.
+var cites = regexp.MustCompile(`\[\s*\d+(?:\s*[,;–-]\s*\d+)*\s*\]`)
+
+// Uncited is s without footnote numbers, see cites. Where it takes one
+// off, the spaces close up to one. A text with none comes back as it
+// was.
+func Uncited(s string) string {
+	at := cites.FindAllStringIndex(s, -1)
+	if at == nil {
+		return s
+	}
+	var b strings.Builder
+	from := 0
+	for _, a := range at {
+		// The space before a footnote goes with it, so no space is
+		// left before the full stop after it.
+		b.WriteString(strings.TrimRight(s[from:a[0]], " \t\n"))
+		from = a[1]
+	}
+	b.WriteString(s[from:])
+	return strings.Join(strings.Fields(b.String()), " ")
 }
 
 // draft writes the first round of every story in the brief that has
