@@ -568,8 +568,9 @@
         <span class="ask">
           <Info label="About the embedding model" side="left">
             A small model on this Mac that says which items tell the same news in other words, so Collect
-            groups them into one story. Without it, stories are grouped by their links, names and words
-            alone. It is downloaded once from its source into <b>{modelsFolder}</b>.
+            groups them into one story, and which are not about crypto at all, so they wait at the foot
+            of Rejected unjudged. Without it, stories are grouped by their links, names and words
+            alone, and nothing is set aside. It is downloaded once from its source into <b>{modelsFolder}</b>.
           </Info>
         </span>
       </div>

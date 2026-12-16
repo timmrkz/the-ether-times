@@ -87,9 +87,6 @@ type collecting struct {
 	// again asks for the work after a collection once more when the
 	// running one ends, see redo.
 	again bool
-	// asked is every story, by brief and ID, an act asked drafts for,
-	// see draftsFor.
-	asked map[string]bool
 }
 
 func (c Collecting) running() bool { return c.Running }
@@ -99,29 +96,9 @@ func (c Collecting) stopping() Collecting {
 	return c
 }
 
-// draftsFor runs the work after a collection again for the stories of
-// brief that an act took into the brief undrafted, once for each: a story
-// the model could not draft, or with no model there, is not asked for
-// again at every key. The next collection, or Draft on the story, does.
-func (c *collecting) draftsFor(brief string, ids []string) {
-	c.mu.Lock()
-	fresh := false
-	for _, id := range ids {
-		if key := brief + "/" + id; !c.asked[key] {
-			if c.asked == nil {
-				c.asked = map[string]bool{}
-			}
-			c.asked[key], fresh = true, true
-		}
-	}
-	c.mu.Unlock()
-	if fresh {
-		c.redo()
-	}
-}
-
 // redo runs the work after a collection again, without the collection,
-// so a story an act took into the brief gets its drafts. While a run is
+// so a story Split made is judged. A story an act took into the brief
+// is researched and drafted outside it, see takenIn. While a run is
 // on, it is run once more when that one ends, since the running one may
 // have passed the story already.
 func (c *collecting) redo() {
@@ -341,7 +318,7 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 		end.Error = "The stories could not be judged. " + err.Error()
 	}
 	theLog.line(zerolog.InfoLevel, "stories").Int("stories", res.Stories).Int("judged", res.Judged).
-		Int("drafted", res.Drafted).Int("drafts", res.Drafts).Int("draft_asks", res.DraftAsks).Int("off_words", res.OffWords).Int("copies", res.Copies).Int("echoes", res.Echoes).Int("fact_checks", res.FactChecks).Int("fact_check_fails", res.FactCheckFails).Int("unbacked", res.Unbacked).Int("elsewhere", res.Elsewhere).Int("joined", len(res.Joins)).Int("unfit", res.Unfit).Bool("no_model", res.NoModel).Bool("stopped", res.Stopped).
+		Int("drafted", res.Drafted).Int("drafts", res.Drafts).Int("draft_asks", res.DraftAsks).Int("off_words", res.OffWords).Int("copies", res.Copies).Int("echoes", res.Echoes).Int("fact_checks", res.FactChecks).Int("fact_check_fails", res.FactCheckFails).Int("unbacked", res.Unbacked).Int("elsewhere", res.Elsewhere).Int("aside", res.Aside).Int("looked", res.Looked).Int("waits", res.Waits).Int("joined", len(res.Joins)).Int("unfit", res.Unfit).Bool("no_model", res.NoModel).Bool("stopped", res.Stopped).
 		Int64("ms", time.Since(started).Milliseconds()).Msg("the work on the stories ended")
 	logJoins(res)
 	// How close the embedding model put the day's items, by pairs at each
@@ -351,6 +328,9 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 	}
 	if res.NoMeaning != "" {
 		theLog.line(zerolog.WarnLevel, "stories").Str("error", res.NoMeaning).Msg("the items were grouped without the embedding model")
+	}
+	if res.NoWaits != "" {
+		theLog.line(zerolog.WarnLevel, "stories").Str("error", res.NoWaits).Msg("no story was marked for whether it could wait: the embedding model gave nothing")
 	}
 }
 

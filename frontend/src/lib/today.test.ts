@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { Collecting, StoryRow, Today } from "./api";
-import { after, busyIn, heardResearch, counts, dragged, dropAct, dropBefore, found, groupOf, merges, sameRow, snapShare, sourceNames, stepTo, tabWork, todayKey, unsent, walked, workOn } from "./today";
+import { after, busyIn, heardDraft, heardResearch, type Heard, counts, dragged, dropAct, dropBefore, found, groupOf, merges, sameRow, snapShare, sourceNames, stepTo, tabWork, todayKey, unsent, walked, workOn } from "./today";
 
 const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryRow => ({
   id,
@@ -322,14 +322,39 @@ describe("sourceNames", () => {
   });
 });
 
-describe("heardResearch", () => {
-  test("a research's rule only moves forward, stops at full, and only while it runs", () => {
-    let done = heardResearch({}, ["a"], "a", 0.4);
-    expect(done).toEqual({ a: 0.4 });
-    done = heardResearch(done, ["a"], "a", 0.2);
-    expect(done.a).toBe(0.4);
-    done = heardResearch(done, ["a"], "a", 1.5);
+describe("heardDraft", () => {
+  test("a Draft's rule only moves forward, stops at full, and only while it runs", () => {
+    let done = heardDraft({}, ["a"], "a", 0.5);
+    expect(done).toEqual({ a: 0.5 });
+    done = heardDraft(done, ["a"], "a", 0.25);
+    expect(done.a).toBe(0.5);
+    done = heardDraft(done, ["a"], "a", 1.5);
     expect(done.a).toBe(1);
-    expect(heardResearch(done, ["a"], "b", 0.5)).toBe(done);
+    expect(heardDraft(done, ["a"], "b", 0.5)).toBe(done);
+  });
+});
+
+describe("heardResearch", () => {
+  test("a pressed research's rule only moves forward, stops at full, and its end leaves it to the press", () => {
+    let h: Heard = { started: [], done: {} };
+    h = heardResearch(h, ["a"], { story: "a", fraction: 0.4 });
+    expect(h).toEqual({ started: [], done: { a: 0.4 } });
+    h = heardResearch(h, ["a"], { story: "a", fraction: 0.2 });
+    expect(h.done.a).toBe(0.4);
+    h = heardResearch(h, ["a"], { story: "a", fraction: 1.5 });
+    expect(h.done.a).toBe(1);
+    expect(heardResearch(h, ["a"], { story: "a", fraction: 1, done: true })).toBe(h);
+  });
+
+  test("a research nobody pressed for shows from its first word, waiting its turn, until it ends", () => {
+    let h: Heard = { started: [], done: {} };
+    h = heardResearch(h, [], { story: "b", fraction: -1 });
+    expect(h).toEqual({ started: ["b"], done: { b: -1 } });
+    h = heardResearch(h, [], { story: "b", fraction: 0.5 });
+    expect(h).toEqual({ started: ["b"], done: { b: 0.5 } });
+    h = heardResearch(h, [], { story: "b", fraction: 1, done: true });
+    expect(h).toEqual({ started: [], done: {} });
+    // A word after the end, the failure said again, brings nothing back.
+    expect(heardResearch(h, [], { story: "b", fraction: 1, done: true })).toBe(h);
   });
 });

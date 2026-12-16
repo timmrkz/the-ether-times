@@ -1,0 +1,240 @@
+# How a build reaches the app
+
+Status: accepted by the user on 15 December 2026. The first of its two pull
+requests, the Developer ID on Linux, comes with this record.
+
+## The problem
+
+In the user's words, after the report of 22:22 and the first fix:
+
+> I already don't like that there's like a fairly long chain of jobs that
+> have to be run in sequence in order to publish something, and it's just
+> not getting better adding like more to this pile of complexity. And I
+> would think that this needs to be like re-architected or rethought from
+> the ground up in order to just have a more robust design and solution
+> at the end.
+
+What went wrong at 22:22: a pull request's newest commit, afa7ea1, was built, but
+GitHub found no Intel Mac for its publish. It cancelled the job after 15
+minutes, before any step had run. Nothing marked the commit, so the
+channel list said for five hours that afa7ea1 was being built.
+
+### The chain as it is
+
+A push goes through two workflows and six jobs, two of them on a Mac:
+
+| Step | Workflow | Machine | What it does |
+| --- | --- | --- | --- |
+| which | builds.yml | Linux | decides whether the push needs a build |
+| build | builds.yml | Intel Mac | builds the app from the branch's code |
+| announce | publish.yml | Linux | writes the list again when a build starts |
+| plan | publish.yml | Linux | decides again whether there is anything to publish |
+| publish | publish.yml | Intel Mac | Developer ID, packs, signs, uploads, marks the commit |
+| list | publish.yml | Linux | writes the list again, cancels stuck publishes |
+
+The state of one build is kept in four places: the run history, the
+release's files, a status on the commit, and the channel list. The list
+works out from the other three whether a build is still coming, by rules
+in `ended` in `channels.go`. Each hole in those rules has been one more
+rule: a build run again, a failed publish, a publish stuck before its
+environment, and now a publish that never found a machine. The first fix
+added three more steps and a workflow, which is why it was closed.
+
+The chain is edge-triggered. Each event does one piece of work once, and
+a lost event loses that piece for good. GitHub loses events by design: it
+keeps one pending run per concurrency group and cancels the rest, and it
+cancels a job it finds no machine for.
+
+### Measured
+
+From GitHub's record of the last 40 builds of a push that succeeded,
+25 of them published. Seconds, from the push to the commit's Ready to
+update to:
+
+| | Median | Fastest | Slowest |
+| --- | --- | --- | --- |
+| The build job alone | 196 | 115 | 3,033 |
+| Push to ready | 378 | 207 | 17,027 |
+
+About 145 seconds of the median go after the build: a second Mac to
+find, the Developer ID, the packing and the hops between jobs. The
+slowest is afa7ea1.
+
+## Five simulations
+
+### 1. Where state lives: the list says only what happened
+
+The list holds the builds that were published and, for each channel, its
+newest commit and what GitHub says of that commit's build: queued,
+running, failed or none. Nothing is inferred. No commit status is ever
+read, and `ended` goes.
+
+- What moves: `ended`, `ready`, the statuses as state. The list's
+  `newest` and `failed` become one field, the newest commit and its run's
+  state, read at the moment the list is written.
+- What it leaves: the list is only right as of its last writing. If the
+  writing after a build is lost, it stays wrong until the next event.
+- Cost: one pull request, mostly removal.
+
+### 2. What runs together: one job per push
+
+Build, Developer ID, update-key signing and upload in one Mac job of
+`builds.yml`. One machine, no hops.
+
+- It fails on security. That job runs the branch's code, and a branch's
+  code could read any key handed to the same job, or leave a process
+  behind that does. The keys are behind the environment `updates`, which
+  only main may enter, and a pull request's run cannot. This is why the
+  chain is split, and it stays split.
+- What it teaches: the split is needed at one point only, between running
+  a branch's code and holding a key. Everything else on either side of
+  that point can be one job.
+
+### 3. What runs where: a Mac only to build
+
+The Developer ID signature is made on Linux with `rcodesign`, from
+apple-codesign, which signs Mach-O programs and app bundles with a
+Developer ID `.p12` and the hardened runtime, `--code-signature-flags
+runtime`, on Linux. Then publish needs no Mac at all.
+
+- What moves: `harden` in `devid.go` calls `rcodesign` in place of
+  `codesign` and `security`. The keychain steps go. `codesign --verify`
+  stays in `mac-nightly.yml`, which already runs on a Mac.
+- What it buys: one Mac job per push instead of two. The Mac that never
+  came at 22:22 was the second one. Linux machines are rarely missing.
+  The 145 seconds after the build should fall to under a minute. That is
+  reasoned, not measured.
+- What it risks: a second signer. Its signature has to pass the same
+  `codesign --verify --strict` on a Mac, and the kept bytes of unchanged
+  libraries, which make updates small, have to survive it. Both are
+  checked once on the Mac before the switch.
+- Cost: one pull request.
+
+### 4. What happens when an event is lost: publishing that converges
+
+Publishing becomes one command that looks at what should be and makes it
+so. Each run looks at every channel: main and each open pull request.
+When a channel's newest commit has a finished build that is not
+published, it publishes it. When everything is published, it only writes
+the list. It does not matter which event started it, or how many were
+lost or cancelled before it.
+
+- What moves: `announce`, `plan` and `list` become one job that runs on
+  every start and end of a build, in one queue. GitHub keeps only the
+  newest pending run, which is now exactly right, since that run does
+  the work of all the ones it replaced. `unstick` and the re-run rules
+  have nothing left to do and go.
+- What it leaves: a run is still needed after the last event. A build
+  that ends always starts one, so only a run lost after the day's last
+  build stays lost, until the next push. With publish on Linux, that is
+  rare.
+- Cost: one pull request, and `publish.yml` shrinks from 439 lines.
+
+### 5. Who may know about whom: the app reads GitHub itself
+
+The app asks GitHub's API for its channel's newest commit and that
+commit's run, and the list holds only published builds.
+
+- What it buys: the app is never told something stale about a build.
+- What it costs: the app learns about GitHub's API, its rate limit of 60
+  requests an hour without a token, and its outages. Every person
+  running a development build makes those calls. The engine and the
+  updater gain a dependency they do not have now.
+- It moves the problem rather than removing it: the app would still
+  have to decide when a run that GitHub calls queued will never start.
+
+## What converges
+
+- Simulations 1, 3 and 4 each remove a kind of state or a kind of job,
+  and none adds one. They fit together: 3 takes the second Mac away, 4
+  makes a lost run harmless, and 1 makes the list say only facts.
+- 2 is kept for its lesson. The chain splits once, at the key, and no
+  more.
+- 5 is dropped. It puts GitHub into the app to fix what 1 and 4 fix in
+  CI.
+- A failure read while a publish runs again has nothing left to happen
+  in: no status is read.
+- An older build cancelling a newer one keeps its one small fix in
+  `which`: a push its branch has moved past is not built.
+- Two pull requests that break main together is CI and not publishing.
+  It is not part of this, and stays a choice for the user.
+
+## The decision
+
+Two workflows, three jobs, one Mac:
+
+```
+builds.yml   (the branch's code, no key)
+  which      Linux   needs a build? not when the branch has moved past
+  build      Mac     builds the app, leaves the zip
+
+publish.yml  (main's code, the keys, no branch code)
+  publish    Linux   on every start and end of a build, one queue:
+                     for each channel, publish its newest finished build
+                     if it is not up, with rcodesign and the update key,
+                     then write the list from what GitHub says now
+```
+
+The list holds, for each channel, the build that is up, the channel's
+newest commit, and that commit's build as GitHub reports it. The app
+reads it as it does today.
+
+## What follows
+
+- Two pull requests, in this order. First, the Developer ID on Linux
+  with `rcodesign`, checked once on the Mac. That alone removes the cause
+  of 22:22. Then publishing that converges, which removes `announce`,
+  `plan`, `list`, `unstick`, `ended` and the statuses as state.
+- What it costs: a second signer to trust, and a test on the Mac before
+  the switch.
+- What it buys: one Mac per push instead of two, about a minute and a
+  half less from push to ready (reasoned), and fewer jobs and lines than
+  today.
+- It was wrong if a build that finished is ever not on the Updates page
+  after the next build of any channel, or if a channel says a build is
+  coming that GitHub no longer runs.
+
+## What the first pull request found
+
+Read in apple-codesign's own code, release 0.29.0, and tried on Linux on
+a bundle of programs built for a Mac:
+
+- Signing a bundle, rcodesign signs again every program and library in
+  it, unlike codesign. `--exclude '**'` makes it seal them as they are,
+  the way codesign does without `--deep`, so the libraries signed first,
+  and the ones kept from an earlier build, stay as they were. Tried: a
+  second signing kept both earlier copies, byte for byte.
+- It signs the app's own program as the `CFBundleIdentifier` of its
+  `Info.plist`, whatever it is told. The program is read back after, and
+  an app signed as anything but `com.ethertimes.app` is refused, as
+  before.
+- It adds Apple's certificates between a Developer ID and Apple's root by
+  itself, so nothing is fetched from apple.com any more.
+- It reads a `.p12` packed with the ciphers Keychain Access exports with,
+  RC2 and triple DES. A `.p12` made with OpenSSL 3's defaults, AES, it
+  does not read, and publishing says so.
+- codesign checked each program against the user's team with a
+  requirement. On Linux the same is checked in Go: the certificate the
+  signature carries is the team's, for signing code, and leads to Apple
+  Root CA, kept in the repository by its SHA-256.
+- Its signature of the same code is the same bytes but for its CMS, so a
+  library kept from a build rcodesign signed is kept again. Whether one
+  codesign signed is kept too is not known: at worst every library is
+  downloaded once more, about 45 MB, with the first build it signs.
+- Its release is fetched by the release tool from the project's own
+  releases and taken only by its SHA-256. Its last release is from
+  November 2024, though its code still moves: a risk to watch, not a
+  reason to wait.
+
+What is checked before the merge and what only after it:
+
+- Before, on a Mac, in `mac-nightly.yml` on the branch: Apple's codesign
+  takes what rcodesign wrote, strict and deep, with a certificate the
+  test makes, and a library rcodesign signed twice is kept.
+- Before, in Go: the team check takes a Developer ID Application
+  certificate Apple really issued, under Apple's real root.
+- Only after: the user's own `.p12`, Apple's time stamp, and whether
+  libraries codesign signed are kept. `publish.yml` always runs from
+  main, and the Developer ID is main's alone. If the first publish after
+  the merge fails, reverting the merge on main publishes with codesign
+  on a Mac again.
