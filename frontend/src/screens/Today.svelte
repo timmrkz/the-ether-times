@@ -20,6 +20,7 @@
   import BriefPreview from "../components/BriefPreview.svelte";
   import DayStep from "../components/DayStep.svelte";
   import Empty from "../components/Empty.svelte";
+  import Icon from "../components/Icon.svelte";
   import Mark from "../components/Mark.svelte";
   import SearchField from "../components/SearchField.svelte";
   import Story from "../components/Story.svelte";
@@ -543,18 +544,18 @@
   </section>
   {#if dragging && (drag?.over || drag?.into || today.query)}
     <!-- The story dragged, raised off the list under the pointer, on its
-         way to a tab, or to the story open, where it says Merge while
-         letting go would merge it, as a source dragged out of the sources
-         says New story. -->
+         way to a tab, or to the story open, whose pane then says what
+         letting go does. -->
     <div class="ghost" data-private style:translate="{Math.round(drag?.x ?? 0)}px {Math.round(drag?.y ?? 0)}px" aria-hidden="true"
-      ><span class="lifted" {@attach cut}>{drag?.into ? `Merge: ${dragging.headline || "New story"}` : dragging.headline}</span></div
+      ><span class="lifted" {@attach cut}>{dragging.headline}</span></div
     >
   {/if}
 
   {#if today.open || today.previewing}
     <!-- The whole pane of a story is where a row is let go of to merge
-         it in: while one is over it, what it shows fades under a dashed
-         frame, as Tim asked on 15 December 2026. On a brief that went
+         it in: while one is over it, what it shows fades and the pane
+         says Drop to merge, as Tim asked on 15 and 16 December 2026, see
+         .drop. On a brief that went
          out, a story it did not send still takes one, see unsent. -->
     <section
       class="pane"
@@ -593,7 +594,7 @@
         {/key}
       {/if}
       {#if drag?.into}
-        <div class="drop" aria-hidden="true"></div>
+        <div class="drop" aria-hidden="true"><span class="say"><Icon name="merge" />Drop to merge</span></div>
       {/if}
     </section>
   {/if}
@@ -940,19 +941,45 @@
     box-shadow: inset 1px 0 var(--line);
   }
 
-  /* While a row is over the pane, what it shows fades and a dashed frame
-     inside its edges says it takes the row, as the place a pill opens
-     among the sources is drawn. */
+  /* While a row is over the pane, what it shows fades, its acts all the
+     way, and the pane is edged in ink with a soft halo, as a tab a row
+     is over is, with what letting go does in its middle, as Tim chose on
+     16 December 2026. The edge is the pane's own, so nothing in it has
+     to line up with a frame of its own. */
   .pane.taking > :global(:not(.drop, .edge)) {
     opacity: var(--dimmed);
   }
 
+  .pane.taking > :global(.head) {
+    opacity: 0;
+  }
+
   .drop {
     position: absolute;
-    inset: var(--gap);
-    border: var(--line-w) dashed var(--faint);
-    border-radius: var(--radius-m);
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow:
+      inset 0 0 0 var(--line-w) var(--muted),
+      inset 0 0 0 4px var(--accent-wash);
     pointer-events: none;
+  }
+
+  /* The words stand on the pane's own paper, so the faded story under
+     them does not run through them. */
+  .say {
+    height: var(--control-h);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 var(--control-pad);
+    border-radius: calc(var(--control-h) / 2);
+    background: var(--ink-0);
+    box-shadow: 0 0 0 var(--line-w) var(--line);
+    color: var(--text);
+    font-size: var(--size-m);
+    font-weight: 600;
   }
 
   /* In a window too narrow for both, the story lies over the list,

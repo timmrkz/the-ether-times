@@ -753,7 +753,7 @@ try {
   await until((n) => document.querySelectorAll(".pane .sources .pill").length === n, pillsAll);
   await countIs("left out", rejectedWas);
 
-  say("A story dragged from the list anywhere onto the pane merges into the story open: the copy that follows the hand says Merge, the pane fades under a dashed frame, the story leaves the list, its sources join, and Z takes it back");
+  say("A story dragged from the list anywhere onto the pane merges into the story open: the copy that follows the hand is its headline, the pane is edged in ink, its acts go and the rest fades, with Drop to merge in its middle, the story leaves the list, its sources join, and Z takes it back");
   const otherRow = page.locator(".today .rows .row", { hasNot: page.locator(".untitled") }).filter({ hasNotText: devnet }).first();
   const otherHead = await otherRow.locator(".headline").textContent();
   const rowsWas = await shownRows();
@@ -772,13 +772,22 @@ try {
     mergeSteps.push(
       await page.evaluate(() => ({
         says: document.querySelector(".ghost .lifted")?.textContent ?? "",
-        room: !!document.querySelector(".today .pane .drop"),
+        room: document.querySelector(".today .pane .drop")?.textContent.trim() ?? "",
+        acts: getComputedStyle(document.querySelector(".today .pane > .head") ?? document.body).opacity,
+        middle: (() => {
+          const words = document.querySelector(".today .pane .drop .say")?.getBoundingClientRect();
+          const pane = document.querySelector(".today .pane").getBoundingClientRect();
+          return !!words && Math.abs(words.x + words.width / 2 - (pane.x + pane.width / 2)) < 16 && Math.abs(words.y + words.height / 2 - (pane.y + pane.height / 2)) < 2;
+        })(),
         faded: getComputedStyle(document.querySelector(".today .pane .body") ?? document.body).opacity !== "1",
       })),
     );
   }
   const overPane = mergeSteps.at(-1);
-  expect(overPane.says === `Merge: ${otherHead}` && overPane.room && overPane.faded, `over the pane the copy says "${overPane.says}", frame ${overPane.room}, faded ${overPane.faded}`);
+  expect(
+    overPane.says === otherHead && overPane.room === "Drop to merge" && overPane.faded && overPane.acts === "0" && overPane.middle,
+    `over the pane the copy says "${overPane.says}", the pane "${overPane.room}", faded ${overPane.faded}, acts at ${overPane.acts}, words in the middle ${overPane.middle}`,
+  );
   expect(!mergeSteps[0].room && !mergeSteps[0].faded, "the pane took the story before it was over it");
   await page.mouse.up();
   await settled();

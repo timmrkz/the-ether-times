@@ -36,6 +36,7 @@
   import Eject from "@lucide/svelte/icons/eject";
   import Pencil from "@lucide/svelte/icons/pencil";
   import FlaskConical from "@lucide/svelte/icons/flask-conical";
+  import Merge from "@lucide/svelte/icons/merge";
   import type { Component } from "svelte";
 
   const glyphs: Record<string, Component<any>> = {
@@ -103,6 +104,9 @@
     reject: Eject,
     draft: Pencil,
     research: FlaskConical,
+    // A story dragged onto the pane of another, two paths joining into
+    // one, as Tim chose on 16 December 2026.
+    merge: Merge,
   };
 
   // The marks drawn filled, as Frame Fairy drew play and pause.
