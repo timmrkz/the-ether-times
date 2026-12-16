@@ -115,7 +115,7 @@ func uploadPieces(gh gitHub, packed string) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := gh.upload(name, file); err != nil {
+		if err := gh.uploadNew(name, file); err != nil {
 			return nil, err
 		}
 		there[name] = true

@@ -54,7 +54,7 @@ func TestItemsOfOneMeaningAreOneStory(t *testing.T) {
 	c := store.Item{ID: "c", URL: "https://c.example/3", Title: "Lido changes how it pays node operators", At: now.Add(2 * time.Minute), Kind: "post"}
 	id := withItems(t, st, now, a, b, c)
 	m := &embedder{}
-	e := &Editor{Store: st, Embed: m.embed, Points: &Points{}}
+	e := &Editor{Store: st, Embed: m.embed}
 	res, err := e.Run(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -83,6 +83,85 @@ func TestItemsOfOneMeaningAreOneStory(t *testing.T) {
 	}
 }
 
+// A Collect after a restart asks the embedding model only about the
+// items new since: the points of the others were kept in the brief's
+// folder, the point for what it is about of an item that names nothing
+// of crypto and the examples with them. Points another embedder said are
+// asked again.
+func TestPointsOutliveARestart(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	st := openStore(t, now)
+	id := withItems(t, st, now,
+		store.Item{ID: "a", URL: "https://a.example/1", Title: "Devnet 3 for the next fork starts today", At: now, Kind: "post"},
+		store.Item{ID: "x", URL: "https://x.example/2", Title: "Bread prices rise in the bakeries of Berlin", At: now, Kind: "post"})
+	examples := len(topicExamples.texts())
+	m := &embedder{}
+	// Each run is the app opened again: nothing is kept but the files.
+	run := func(embedder string) Result {
+		t.Helper()
+		res, err := (&Editor{Store: st, Embed: m.embed, Embedder: embedder}).Run(context.Background(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	run("qwen3")
+	if want := 3 + examples; m.asked != want {
+		t.Fatalf("asked about %d texts, want %d: two items, the topic of the one about bread, and the examples", m.asked, want)
+	}
+	if err := st.UpdateBrief(id, func(b *store.Brief) error {
+		b.Items = append(b.Items, store.Item{ID: "c", URL: "https://c.example/3", Title: "A rollup turns on proofs", At: now, Kind: "post"})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	res := run("qwen3")
+	if want := 4 + examples; m.asked != want || res.PointsKept != 3+examples || res.PointsUnkept != "" {
+		t.Errorf("asked about %d texts in all, %d kept, unkept %q, want %d and every point from before", m.asked, res.PointsKept, res.PointsUnkept, want)
+	}
+	if err := st.UpdateBrief(id, func(b *store.Brief) error {
+		b.Items = append(b.Items, store.Item{ID: "d", URL: "https://d.example/4", Title: "Lido adds a module", At: now, Kind: "post"})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if res := run("another"); m.asked != 4+examples+5+examples || res.PointsKept != 0 {
+		t.Errorf("asked about %d texts in all, %d kept, want every text of the brief asked of another embedder", m.asked, res.PointsKept)
+	}
+}
+
+// The points of texts the brief no longer has are not kept, so the file
+// holds the brief's texts and no more.
+func TestPointsOfTextsGoneAreNotKept(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	st := openStore(t, now)
+	a := store.Item{ID: "a", URL: "https://a.example/1", Title: "Devnet 3 for the next fork starts today", At: now, Kind: "post"}
+	b := store.Item{ID: "b", URL: "https://b.example/2", Title: "Lido changes how it pays node operators", At: now, Kind: "post"}
+	id := withItems(t, st, now, a, b)
+	m := &embedder{}
+	brief, err := st.Brief(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := meaningsOf(context.Background(), st, &brief, m.embed, "qwen3"); err != nil {
+		t.Fatal(err)
+	}
+	b.Title = "Lido changes how it pays node operators, and when"
+	brief.Items = []store.Item{a, b}
+	if _, err := meaningsOf(context.Background(), st, &brief, m.embed, "qwen3"); err != nil {
+		t.Fatal(err)
+	}
+	kept, err := st.Points(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(kept.Of) != 2 || m.asked != 3 {
+		t.Errorf("%d points kept after asking about %d texts, want the 2 of the texts the brief has now, the changed one asked again", len(kept.Of), m.asked)
+	}
+}
+
 // When the embedding model fails, the items are grouped by their keys
 // and words, and the run says why meaning was left out.
 func TestAFailingEmbeddingModelLeavesGroupingByWords(t *testing.T) {
@@ -93,7 +172,7 @@ func TestAFailingEmbeddingModelLeavesGroupingByWords(t *testing.T) {
 		store.Item{ID: "a", URL: "https://a.example/1", Title: "Devnet 3 for the next fork starts today", At: now, Kind: "post"},
 		store.Item{ID: "b", URL: "https://b.example/2", Text: "Client teams opened a new devnet with every change of Glamsterdam", At: now, Kind: "post"})
 	m := &embedder{fail: errors.New("the embedding model did not answer")}
-	res, err := (&Editor{Store: st, Embed: m.embed, Points: &Points{}}).Run(context.Background(), nil)
+	res, err := (&Editor{Store: st, Embed: m.embed}).Run(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
