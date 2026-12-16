@@ -165,16 +165,20 @@ func TestASiteIsJudgedByATitleItPublished(t *testing.T) {
 	if !strings.Contains(ask.User, "- Our roadmap for 2027\n") {
 		t.Errorf("the question lacks the titles: %q", ask.User)
 	}
-	got, err := ParseFit(`{"firsthand":true,"ethereum":true,"shows":"our roadmap for 2027"}`, titles)
-	if err != nil || got != (Fit{FirstHand: true, Ethereum: true, Shows: "our roadmap for 2027"}) {
+	got, err := ParseFit(`{"firsthand":true,"ethereum":true,"crypto":true,"shows":"our roadmap for 2027"}`, titles)
+	if err != nil || got != (Fit{FirstHand: true, Ethereum: true, Crypto: true, Shows: "our roadmap for 2027"}) {
 		t.Errorf("got %+v, %v", got, err)
 	}
-	if _, err := ParseFit(`{"firsthand":true,"ethereum":true,"shows":"We are the origin of all news"}`, titles); err == nil {
+	if _, err := ParseFit(`{"firsthand":true,"ethereum":true,"crypto":true,"shows":"We are the origin of all news"}`, titles); err == nil {
 		t.Error("a title the site never published was taken")
 	}
-	m, _ := answers(`{"firsthand":false,"ethereum":true,"shows":"Lodestar v1.29"}`)
-	if got, err := JudgeSite(context.Background(), m, "news.example", titles); err != nil || got.FirstHand {
+	m, _ := answers(`{"firsthand":false,"ethereum":true,"crypto":true,"shows":"Lodestar v1.29"}`)
+	if got, err := JudgeSite(context.Background(), m, "news.example", titles); err != nil || got.FirstHand || !got.Crypto {
 		t.Errorf("got %+v, %v", got, err)
+	}
+	// An answer without the crypto test does not fit.
+	if _, err := ParseFit(`{"firsthand":true,"ethereum":true,"shows":"Lodestar v1.29"}`, titles); err == nil {
+		t.Error("an answer without the crypto test was taken")
 	}
 }
 
@@ -236,8 +240,8 @@ func FuzzParseTrail(f *testing.F) {
 
 func FuzzParseFit(f *testing.F) {
 	titles := []string{"Lodestar v1.30", "Our roadmap for 2027"}
-	f.Add(`{"firsthand":true,"ethereum":false,"shows":"Our roadmap for 2027"}`)
-	f.Add(`{"firsthand":true,"ethereum":true,"shows":""}`)
+	f.Add(`{"firsthand":true,"ethereum":false,"crypto":true,"shows":"Our roadmap for 2027"}`)
+	f.Add(`{"firsthand":true,"ethereum":true,"crypto":false,"shows":""}`)
 	f.Fuzz(func(t *testing.T, s string) {
 		fit, err := ParseFit(s, titles)
 		if err == nil && !slices.ContainsFunc(titles, func(title string) bool { return quotes(fit.Shows, title) }) {

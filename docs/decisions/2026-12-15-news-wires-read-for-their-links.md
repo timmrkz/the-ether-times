@@ -293,10 +293,25 @@ wire pages above: the trail starts at the wire item's own page.
   branch. A link of a site a kind knows, a repository, is where the
   news started without reading it. A site the app reads already ends
   the branch.
-- Where the news started is asked at once, after Exa's starts, outside
-  `MaxProbes`, as `ByWires`, said on Suggested as found behind your
-  wires. It still passes the model's reading of the site before it is
-  suggested, as everything does.
+- Every site on the trail is suggested, as the user asked on 16
+  December 2026: what matters is whether a site writes about the crypto
+  industry and Ethereum at large, not whether it is a regulator, a wire
+  or where the news started. A page that retold the news is a wire of
+  its own, suggested and followed on, and a page where it started ends
+  its branch. Each is suggested with how it was reached, Cited by
+  cryptonews.net, telling a story your wire mempoolbrief.com told, or
+  Where a story your wire mempoolbrief.com told started, cited by
+  bsc.news. A site the user leaves out is only followed on.
+- Each is asked at once, after Exa's starts, outside `MaxProbes`, as
+  `ByWires`, said on Suggested as found behind your wires. One that a
+  kind reads passes the model's reading of the site, `FitAsk`, which
+  now also answers whether the site writes about crypto at all, and a
+  site found behind a wire fits on that alone. Others fit when first-hand
+  and about Ethereum, as before.
+- A site no kind reads is suggested all the same, at the page the trail
+  found, said with No reader reads it yet. The user asked for that too:
+  a site worth reading that the app cannot read is work to do on a
+  reader, not a site to lose.
 - A trail goes at most four links from the wire's page, reads at most
   eight pages, and a run at most `MaxTrailPages`, 8. The user asked on
   16 December 2026 that no run of Find sources grow longer: a run does
@@ -311,10 +326,12 @@ seconds, so up to about a minute a run while there are trails to
 follow, and nothing once they are followed. The question is about 1000
 tokens longer for its 20 links.
 
-What it will find is not known yet. The Senate's page of the user's
-trail is where that news started, but the site is rarely about
-Ethereum, so the model's reading of the site would leave it out as a
-source. The log's `trail_pages` and what Suggested shows will tell.
+The first runs on the user's Mac, 16 December 2026, read 8 pages each
+and suggested nothing: the pages the wires cite are mostly regulators
+and other wires, which the reading of a site as first-hand and about
+Ethereum left out. That reading is what changed above. What fills
+Suggested now is more, and less sure: the user removes what is not
+worth it, and a removed suggestion is never suggested again.
 
 ## What follows
 

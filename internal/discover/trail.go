@@ -95,12 +95,29 @@ func (f *Finder) trails(ctx context.Context, m *stories.Model, briefs []store.Br
 		if ctx.Err() != nil || *m == nil || read == MaxTrailPages {
 			break
 		}
+		// A hop is a link to read, how far from the wire's page, and the
+		// site of the page that cited it, said with what it suggests.
 		type hop struct {
 			link string
 			step int
+			from string
 		}
-		why := "Where a story your wire " + s.wire + " told started"
-		next := []hop{{s.item.URL, 0}}
+		next := []hop{{s.item.URL, 0, s.wire}}
+		// suggest takes the page at link to ask as a source, with why,
+		// once a run. A site not asked, cut by a stop, takes back the
+		// trail it was found on, so the next run finds it again.
+		suggest := func(link, why string, noted ...string) {
+			start, ok := k.start(link, why, ByWires, s.item.At, enough)
+			switch {
+			case !ok:
+			case start.source != nil:
+				start.source.noted = noted
+				out.Sources = append(out.Sources, *start.source)
+			case !slices.ContainsFunc(out.Sites, func(o Site) bool { return o.Site == start.site.Site }):
+				start.site.noted = noted
+				out.Sites = append(out.Sites, *start.site)
+			}
+		}
 		var pages []string
 		cut := false
 		for len(next) > 0 && len(pages) < trailPages {
@@ -118,10 +135,7 @@ func (f *Finder) trails(ctx context.Context, m *stories.Model, briefs []store.Br
 					// A repository or an account is where the news
 					// started by itself: what it is, its kind reads when
 					// it is asked.
-					if start, ok := k.start(h.link, why, ByWires, s.item.At, enough); ok && start.source != nil {
-						start.source.noted = []string{trailKey(s.item.URL)}
-						out.Sources = append(out.Sources, *start.source)
-					}
+					suggest(h.link, startedWhy(s.wire, h.from), trailKey(s.item.URL))
 					continue
 				}
 				if followed[siteOf(h.link)] {
@@ -174,26 +188,32 @@ func (f *Finder) trails(ctx context.Context, m *stories.Model, briefs []store.Br
 			}
 			_, retold := sources.Retold(h.link, leave)
 			switch {
-			case j.Verdict == stories.Unrelated && h.step > 0:
-				// Other news ends the branch. The wire's own page told
-				// the news, whatever the model made of it.
-			case j.Verdict == stories.Origin && h.step > 0 && !retold:
-				start, ok := k.start(h.link, why, ByWires, s.item.At, enough)
-				switch {
-				case !ok:
-				case start.source != nil:
-					start.source.noted = []string{trailKey(s.item.URL), pageKey(h.link)}
-					out.Sources = append(out.Sources, *start.source)
-				case !slices.ContainsFunc(out.Sites, func(o Site) bool { return o.Site == start.site.Site }):
-					// A site not asked, cut by a stop, takes back the
-					// trail it was found on, so the next run finds it
-					// again.
-					start.site.noted = []string{trailKey(s.item.URL), pageKey(h.link)}
-					out.Sites = append(out.Sites, *start.site)
+			case h.step == 0:
+				// The wire's own page told the news, whatever the model
+				// made of it: its links are followed.
+			case j.Verdict == stories.Unrelated:
+				// Other news ends the branch.
+				continue
+			case retold:
+				// A site the user leaves out is never suggested, only
+				// followed on.
+			case j.Verdict == stories.Origin:
+				suggest(h.link, startedWhy(s.wire, h.from), trailKey(s.item.URL), pageKey(h.link))
+				continue
+			default:
+				// A page that retold the news is a wire of its own, as
+				// the user asked on 16 December 2026: suggested, and its
+				// links followed further.
+				suggest(h.link, retoldWhy(s.wire, h.from), trailKey(s.item.URL), pageKey(h.link))
+			}
+			if h.step < trailSteps {
+				// The wire's own page is said by the wire's name.
+				from := s.wire
+				if h.step > 0 {
+					from = siteOf(h.link)
 				}
-			case h.step < trailSteps:
 				for _, c := range j.Cites {
-					next = append(next, hop{cites[c].Link, h.step + 1})
+					next = append(next, hop{cites[c].Link, h.step + 1, from})
 				}
 			}
 		}
@@ -208,6 +228,24 @@ func (f *Finder) trails(ctx context.Context, m *stories.Model, briefs []store.Br
 		}
 	}
 	return out
+}
+
+// startedWhy is why a page a trail found is suggested when the news
+// started there: the wire whose story it was and the site that cited it.
+func startedWhy(wire, from string) string {
+	if from == wire {
+		return "Where a story your wire " + wire + " told started"
+	}
+	return "Where a story your wire " + wire + " told started, cited by " + from
+}
+
+// retoldWhy is why a page a trail found is suggested when it retold the
+// news: the wire whose story it was and the site that cited it.
+func retoldWhy(wire, from string) string {
+	if from == wire {
+		return "Cited by your wire " + wire + ", telling the same story"
+	}
+	return "Cited by " + from + ", telling a story your wire " + wire + " told"
 }
 
 // trailStarts is the wire items of briefs whose trail was not followed

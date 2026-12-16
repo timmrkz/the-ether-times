@@ -96,8 +96,9 @@ func trailFinder(t *testing.T, srv *httptest.Server, items []store.Item, m *mode
 // 2026 went from mempoolbrief.com through cryptonews.net and bsc.news to
 // the Senate's page of the hearing. A run follows the trail the same
 // way: the model reads each page and names the links it cites, and only
-// those are followed. The site where the news started is asked at once.
-// A page of other news ends its branch, and a trail followed to its end
+// those are followed. Every site on the way is suggested and asked at
+// once, as the user asked on 16 December 2026, each saying how it was
+// reached. A page of other news ends its branch, and a trail followed to its end
 // is not followed again within the month.
 func TestAWiresTrailIsFollowedToWhereItsNewsStarted(t *testing.T) {
 	t.Parallel()
@@ -143,14 +144,29 @@ func TestAWiresTrailIsFollowedToWhereItsNewsStarted(t *testing.T) {
 	if s := res.Trail[4]; s.Link != senate || s.Step != 3 || s.Verdict != stories.Origin || s.Offered != 0 {
 		t.Fatalf("the Senate's page kept as %+v", s)
 	}
-	if len(got.Sites) != 1 || got.Sites[0].Site != "senate.example.com" || got.Sites[0].Link != senate || got.Sites[0].By != ByWires {
-		t.Fatalf("found %+v, want the Senate's site, found behind the wire", got.Sites)
+	// Every site on the trail is suggested, with how it was reached:
+	// the pages that retold the news as wires of their own, the Senate
+	// as where it started. The page of other news is not.
+	type found struct{ site, link, why string }
+	var sites []found
+	for _, s := range got.Sites {
+		if s.By != ByWires {
+			t.Fatalf("%s found by %q, want behind the wire", s.Site, s.By)
+		}
+		sites = append(sites, found{s.Site, s.Link, s.Why})
 	}
-	if why := got.Sites[0].Why; !strings.Contains(why, "mempoolbrief.com") {
-		t.Fatalf("why %q, want the wire named", why)
+	want := []found{
+		{"retold.example.com", retold, "Cited by your wire mempoolbrief.com, telling the same story"},
+		{"again.example.com", again, "Cited by retold.example.com, telling a story your wire mempoolbrief.com told"},
+		{"senate.example.com", senate, "Where a story your wire mempoolbrief.com told started, cited by again.example.com"},
 	}
-	if !(kinds{f.Kinds}).dueSite(got.Sites[0], nil, now) {
-		t.Fatal("the site where the news started is not asked at once")
+	if !slices.Equal(sites, want) {
+		t.Fatalf("found %+v, want %+v", sites, want)
+	}
+	for _, s := range got.Sites {
+		if !(kinds{f.Kinds}).dueSite(s, nil, now) {
+			t.Fatalf("%s found on the trail is not asked at once", s.Site)
+		}
 	}
 	if !probed[trailKey(wire)].Equal(now) || !probed[pageKey(senate)].Equal(now) {
 		t.Fatalf("noted %v, want the trail and its pages", probed)
@@ -243,5 +259,44 @@ func TestAWirePagesLinksToPickFrom(t *testing.T) {
 	}
 	if said := citable(srv.URL+"/told", all)[0].Said; !strings.HasSuffix(said, "set the date for the fork in [a post of its own]") {
 		t.Fatalf("said %q, want the words around the link", said)
+	}
+}
+
+// A run suggests every site a wire's trail reached, as the user asked on
+// 16 December 2026. One no reader can read is suggested all the same,
+// at the page the trail found, saying so: taken in, it is work to do on
+// a reader. One that can be read is judged by what it published, and is
+// welcome when it writes about crypto, first-hand or not, a regulator or
+// another wire too.
+func TestASiteOnAWiresTrailIsSuggestedReadOrNot(t *testing.T) {
+	t.Parallel()
+	const (
+		wire   = "https://wire.example.com/usd1"
+		senate = "https://senate.example.com/hearings/oversight"
+	)
+	srv, _ := trailSite(t, map[string]trailPage{
+		wire:   {"USD1 is fully backed, the regulator says", []trailLink{{senate, "at the hearing on Tuesday"}}},
+		senate: {"Oversight of prudential regulators", nil},
+	})
+	m := &modelStandIn{verdicts: map[string]stories.Verdict{senate: stories.Origin}, picks: map[string][]string{wire: {"hearing"}}}
+	f, _, _ := trailFinder(t, srv, []store.Item{{ID: "wired", Source: 1, At: now.Add(-time.Hour), URL: wire, Title: "USD1 is fully backed"}}, m)
+	if err := f.Store.Update(func(d *store.Data) error {
+		d.Sources = append(d.Sources,
+			&store.Source{ID: 1, Kind: store.KindFeed, Address: "https://wire.example.com/feed.xml", Name: "mempoolbrief.com", State: store.Wire, Added: now, Since: now},
+			&store.Source{ID: 2, Kind: store.KindFeed, Address: "https://team.example.com/feed.xml", State: store.Active, Added: now, Since: now})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	got := suggested(f.Store)
+	s, ok := got["site "+senate]
+	if !ok {
+		t.Fatalf("the Senate's page was not suggested, got %v", keys(got))
+	}
+	if s.By != ByWires || s.Why != "Where a story your wire mempoolbrief.com told started"+Unread {
+		t.Fatalf("suggested by %q, why %q", s.By, s.Why)
 	}
 }

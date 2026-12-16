@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"ethertimes/internal/collect"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -31,6 +33,8 @@ type modelStandIn struct {
 	// origin reads a page it has no verdict for as where its story
 	// started, see fitting.
 	origin bool
+	// noCrypto reads every site as not about crypto.
+	noCrypto bool
 	// picks are the words of the links each page cites, by its address,
 	// for the trail question.
 	picks map[string][]string
@@ -100,7 +104,7 @@ func (m *modelStandIn) ask(_ context.Context, a stories.Ask) (string, error) {
 		return answer(map[string]any{"sentence": line(a.User, "Title: "), "own": m.homes[link]})
 	default:
 		m.asked = append(m.asked, "site")
-		return answer(map[string]any{"firsthand": m.firstHand, "ethereum": true, "shows": line(a.User, "- ")})
+		return answer(map[string]any{"firsthand": m.firstHand, "ethereum": true, "crypto": !m.noCrypto, "shows": line(a.User, "- ")})
 	}
 }
 
@@ -448,5 +452,32 @@ func TestWithNoModelNoMakersSiteIsSearchedFor(t *testing.T) {
 	}
 	if slices.Contains(e.asked, homeWords("Gattaca")) {
 		t.Errorf("Exa was asked %q with no model there", e.asked)
+	}
+}
+
+// A site the briefs point at is suggested when it is first-hand and
+// about Ethereum. One a wire's trail reached is suggested when it writes
+// about crypto at all, first-hand or not, as the user asked on 16
+// December 2026: a regulator, or another wire, whose links the trail
+// goes on from.
+func TestASiteOnAWiresTrailFitsWhenItWritesAboutCrypto(t *testing.T) {
+	t.Parallel()
+	f := &Finder{Kinds: collect.Readers(http.DefaultClient)}
+	titles := []string{"Oversight of prudential regulators", "Stablecoin rules, a hearing"}
+	for _, c := range []struct {
+		by       string
+		noCrypto bool
+		want     bool
+	}{
+		{ByWires, false, true},
+		{ByWires, true, false},
+		{ByBriefs, false, false},
+	} {
+		m := (&modelStandIn{noCrypto: c.noCrypto}).ask
+		model := stories.Model(m)
+		src := store.Source{Kind: store.KindSite, Address: "https://senate.example.com/hearings", By: c.by}
+		if got := f.fits(context.Background(), &model, src, titles, &Result{}); got != c.want {
+			t.Errorf("found by %q, not about crypto %v: fits %v, want %v", c.by, c.noCrypto, got, c.want)
+		}
 	}
 }
