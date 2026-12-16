@@ -31,7 +31,7 @@ func EmbeddingModel() LanguageModel {
 		Name:  "Qwen3-Embedding-0.6B-Q8_0.gguf",
 		Title: "Qwen3 Embedding 0.6B",
 		Maker: "Alibaba",
-		About: "Says which items tell the same news in other words, so they are grouped into one story.",
+		About: "Says which items tell the same news in other words, so they are grouped into one story, and which are not about crypto, so they are set aside.",
 		// Read off the file through the Hugging Face API, at the commit
 		// the address names.
 		Download: 639150592,
@@ -50,17 +50,13 @@ func EmbeddingDir() string { return filepath.Join(ModelsDir(), "embedding") }
 // its batch: a text is embedded whole, in one batch.
 const embedContext = 8192
 
-// embedRunes is the most of a text that is embedded, about 600 tokens:
-// what an item is about is said at its start.
-const embedRunes = 2400
+// embedRunes is the most of a text that is embedded, its instruction
+// with it: a guard, since the one who asks cuts its text to what is
+// worth reading, see stories.Meant.
+const embedRunes = 3000
 
 // embedBatch is how many texts one request carries.
 const embedBatch = 16
-
-// embedTask is the instruction the model is given with every text, as
-// its maker asks: Instruct, the task, then Query and the text. Both
-// texts of a pair get the same one, since neither is the question.
-const embedTask = "Instruct: Find the news items that report the same event\nQuery:"
 
 // The model reads a text's meaning off its last token, the end of text.
 // llama-server adds that token itself, as the model's file asks: a text
@@ -68,7 +64,11 @@ const embedTask = "Instruct: Find the news items that report the same event\nQue
 // warning in a report of 15 December 2026 showed.
 
 // Embed gives each text its point, of unit length, in the order given.
-// It starts the embedding model's server, asks it, and stops it.
+// Each text comes with its instruction, as the model's maker asks:
+// Instruct, the task, then Query and the text. What is asked is the
+// asker's, so one start of the server answers texts of several tasks,
+// see stories.Meant. It starts the embedding model's server, asks it,
+// and stops it.
 func (e *Engine) Embed(ctx context.Context, server string, texts []string) ([][]float32, error) {
 	model := EmbeddingModel()
 	path := filepath.Join(EmbeddingDir(), model.Name)
@@ -104,7 +104,7 @@ func (e *Engine) embedAt(ctx context.Context, url string, texts []string) ([][]f
 	for i, t := range texts {
 		// A text that spells a special token, <|endoftext|> or the
 		// like, would be read as one: the server parses them.
-		input[i] = embedTask + strings.ReplaceAll(runes.Prefix(t, embedRunes), "<|", "< |")
+		input[i] = strings.ReplaceAll(runes.Prefix(t, embedRunes), "<|", "< |")
 	}
 	body, err := json.Marshal(map[string]any{"input": input})
 	if err != nil {

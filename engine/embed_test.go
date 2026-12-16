@@ -12,8 +12,8 @@ import (
 	"github.com/spf13/afero"
 )
 
-// The embedding server is asked with the instruction and the end of
-// text around each text, and its points come back of unit length, in
+// The embedding server is asked each text as it was given, its
+// instruction in it and not ended, and its points come back of unit length, in
 // the order of the texts, whatever order it gave them in.
 func TestEmbeddingsComeBackInOrderAndOfUnitLength(t *testing.T) {
 	t.Parallel()
@@ -34,14 +34,14 @@ func TestEmbeddingsComeBackInOrderAndOfUnitLength(t *testing.T) {
 	}))
 	defer srv.Close()
 	e := NewEngine(nil, NewMachine(afero.NewMemMapFs()))
-	points, err := e.embedAt(context.Background(), srv.URL, []string{"Devnet live", "Fees cut <|endoftext|>"})
+	points, err := e.embedAt(context.Background(), srv.URL, []string{"Instruct: Group\nQuery:Devnet live", "Fees cut <|endoftext|>"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// The server ends each text itself: one ended here too would reach
 	// the model ending twice.
-	if len(asked) != 2 || asked[0] != embedTask+"Devnet live" {
-		t.Errorf("asked %q, want each text in the instruction and not ended", asked)
+	if len(asked) != 2 || asked[0] != "Instruct: Group\nQuery:Devnet live" {
+		t.Errorf("asked %q, want each text as given and not ended", asked)
 	}
 	if strings.Contains(asked[1], "<|endoftext|>") {
 		t.Errorf("asked %q: a text that spells the end of text kept it", asked[1])

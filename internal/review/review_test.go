@@ -591,13 +591,15 @@ func BenchmarkPreviewAndBriefs(b *testing.B) {
 
 // Rejected is in score order, from the best to the worst, as Tim asked
 // on 14 December 2026: the judge's score, then the story of more items,
-// and a story not about Ethereum last. A story Tim rejects takes its place by score, and Z takes it
+// then a story not about Ethereum, and last a story set aside as not
+// about crypto at all, as he asked on 16 December. A story Tim rejects takes its place by score, and Z takes it
 // back into the brief.
 func TestRejectedIsInScoreOrder(t *testing.T) {
 	t.Parallel()
 	r, brief := briefOf(t,
 		store.Story{ID: "a", Section: "protocol", State: store.StateBrief, Score: 4},
 		store.Story{ID: "low", Score: 2},
+		store.Story{ID: "aside", Aside: true},
 		store.Story{ID: "chain", Score: 5, Elsewhere: true},
 		store.Story{ID: "close", Score: 3},
 		store.Story{ID: "new"},
@@ -612,13 +614,13 @@ func TestRejectedIsInScoreOrder(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if got := ids(today(t, r, brief).LeftOut); !slices.Equal(got, []string{"high", "close", "closer", "low", "new", "chain"}) {
+	if got := ids(today(t, r, brief).LeftOut); !slices.Equal(got, []string{"high", "close", "closer", "low", "new", "chain", "aside"}) {
 		t.Fatalf("Rejected lists %v, want the best first and the worst last", got)
 	}
 	if err := r.Reject(brief, "a"); err != nil {
 		t.Fatal(err)
 	}
-	if got := ids(today(t, r, brief).LeftOut); !slices.Equal(got, []string{"a", "high", "close", "closer", "low", "new", "chain"}) {
+	if got := ids(today(t, r, brief).LeftOut); !slices.Equal(got, []string{"a", "high", "close", "closer", "low", "new", "chain", "aside"}) {
 		t.Fatalf("after a is rejected Rejected lists %v, want it where its score puts it", got)
 	}
 	if ok, err := r.Undo(brief); !ok || err != nil {
@@ -1230,8 +1232,9 @@ func TestAStoryNotAboutEthereumWaitsInRejected(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
-		b.Items = []store.Item{{ID: "s", URL: "https://a.example/s", Title: "Lender opens on Solana", At: now}}
-		b.Stories = []store.Story{{ID: "s", Items: []string{"s"}, Headline: "Lender opens on Solana", Judged: "j", Score: 5, Elsewhere: true}}
+		b.Items = []store.Item{{ID: "s", URL: "https://a.example/s", Title: "Lender opens on Solana", At: now}, {ID: "w", URL: "https://a.example/w", Title: "Airflow fixes a flaw", At: now}}
+		b.Stories = []store.Story{{ID: "s", Items: []string{"s"}, Headline: "Lender opens on Solana", Judged: "j", Score: 5, Elsewhere: true},
+			{ID: "w", Items: []string{"w"}, Headline: "Airflow fixes a flaw", Aside: true}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -1250,15 +1253,21 @@ func TestAStoryNotAboutEthereumWaitsInRejected(t *testing.T) {
 	if s, _ := r.Story(b.ID, "s"); s.Group != GroupBrief {
 		t.Errorf("taken in by hand, it is in %q, want the brief", s.Group)
 	}
-	// The log keeps what the judge said, so how often it was wrong can
-	// be counted later.
+	if err := r.Accept(b.ID, "w"); err != nil {
+		t.Fatal(err)
+	}
+	// The log keeps what the judge said, and what grouping set aside, so
+	// how often each was wrong can be counted later.
 	lines, err := st.Decisions().All()
-	if err != nil || len(lines) != 1 {
+	if err != nil || len(lines) != 2 {
 		t.Fatalf("log %v, err %v", lines, err)
 	}
-	var prop proposed
+	var prop, aside proposed
 	if err := json.Unmarshal(lines[0].Proposed, &prop); err != nil || !prop.Elsewhere {
 		t.Errorf("the accept proposed %s, want elsewhere", lines[0].Proposed)
+	}
+	if err := json.Unmarshal(lines[1].Proposed, &aside); err != nil || !aside.Aside {
+		t.Errorf("the accept of the story set aside proposed %s, want aside", lines[1].Proposed)
 	}
 }
 

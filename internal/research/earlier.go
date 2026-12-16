@@ -102,9 +102,9 @@ func Related(ctx context.Context, embed stories.Embed, s store.Story, items []st
 	scores := make([]float64, len(earlier))
 	near := false
 	if embed != nil {
-		texts := []string{now}
+		texts := []string{stories.SameEvent(now)}
 		for _, e := range earlier {
-			texts = append(texts, e.Headline+"\n"+e.Blurb)
+			texts = append(texts, stories.SameEvent(e.Headline+"\n"+e.Blurb))
 		}
 		if points, err := embed(ctx, texts); err == nil && len(points) == len(texts) {
 			near = true
