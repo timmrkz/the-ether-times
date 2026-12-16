@@ -69,7 +69,7 @@ The query of the page tells the fake Go side what to pretend,
 
 Without `?nosources`, Sources lists the mockup's eleven, the costliest X
 account suggested for removal, two suggested sources, one found in the
-briefs and one on GitHub, one on probation, one retired and one paused,
+briefs and one on GitHub, one on probation, a wire, one retired and one paused,
 and a dashboard, growthepie, whose Places opens its map with a place that
 could not be read and parts of the site no reader reads. Collect reads
 one every quarter of a second, then judges four stories. Find sources asks Exa where six stories started, GitHub for
@@ -148,8 +148,8 @@ are not.
   share it was given and what is done fades out with the line. See
   `follow` in `lib/rule.ts`.
 - A run of several steps fills its rule once, from the start of the
-  run to its end, and its line says which step it is on, Asking GitHub,
-  step 2 of 4. Each step takes the share of the time it took the last
+  run to its end, and its line says which step it is on, Asking the sites,
+  step 2 of 3. Each step takes the share of the time it took the last
   run, kept with how that run ended, `store.Took`, and an equal share
   before any run was timed. A rule that filled again for each step told
   the user how far one step was and never how long the whole run would

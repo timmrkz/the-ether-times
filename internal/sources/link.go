@@ -8,6 +8,9 @@ import (
 	"slices"
 	"strings"
 
+	xhtml "golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
+
 	"ethertimes/internal/store"
 )
 
@@ -143,4 +146,47 @@ const MaxLinked = 600
 func Said(link, title, description string) (store.Linked, bool) {
 	l := store.Linked{URL: link, Title: Plain(title, MaxTitle), Text: Plain(description, MaxLinked)}
 	return l, l.Title != "" || l.Text != ""
+}
+
+// LinksOut is the links of a piece of HTML, an article in a feed, that
+// lead off the site of the page at page: each read against it as Page
+// reads a link, once, in the order they stand, at most most of them. A
+// link to the page's own site is its own navigation, a tag or another
+// of its posts, and is left out, so the posts of one site are not tied
+// together by it. What is left is where a post points, the start of the
+// news a news wire retells, see store.Wire.
+func LinksOut(s string, page *url.URL, most int) []string {
+	if page == nil || most <= 0 {
+		return nil
+	}
+	own := Site(page.Hostname())
+	var out []string
+	z := xhtml.NewTokenizer(strings.NewReader(s))
+	for len(out) < most {
+		tt := z.Next()
+		if tt == xhtml.ErrorToken {
+			break
+		}
+		if tt != xhtml.StartTagToken && tt != xhtml.SelfClosingTagToken {
+			continue
+		}
+		name, hasAttr := z.TagName()
+		if atom.Lookup(name) != atom.A || !hasAttr {
+			continue
+		}
+		for {
+			k, v, more := z.TagAttr()
+			if string(k) == "href" {
+				link, ok := Page(page, string(v))
+				if u, err := url.Parse(link); ok && err == nil && Site(u.Hostname()) != own && !slices.Contains(out, link) {
+					out = append(out, link)
+				}
+				break
+			}
+			if !more {
+				break
+			}
+		}
+	}
+	return out
 }

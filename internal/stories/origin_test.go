@@ -116,22 +116,69 @@ func TestAPageWhoseAnswerNeverQuotesItIsNotJudged(t *testing.T) {
 	}
 }
 
+// A page on a trail is asked what it is and which of its numbered
+// links, each with the words around it, lead to where its news came
+// from, so a trail follows a link an article cites, not an
+// advertisement or a related story. An answer naming a link the page
+// does not have, the same twice, or more than three, does not fit.
+func TestATrailPageNamesTheLinksItCites(t *testing.T) {
+	page := Page{Link: "https://news.example/usd1", Title: "USD1 is fully backed, the regulator says", Text: "The regulator said at a hearing on Tuesday that USD1 is fully backed."}
+	cites := []string{"The regulator said at a [hearing on Tuesday]", "Sponsored: [Buy now]"}
+	ask := TrailAsk("USD1 is fully backed", page, cites)
+	for _, want := range []string{"The news: USD1 is fully backed", "The page's links\n1. The regulator said at a [hearing on Tuesday]\n2. Sponsored: [Buy now]\n"} {
+		if !strings.Contains(ask.User, want) {
+			t.Errorf("the question lacks %q: %q", want, ask.User)
+		}
+	}
+	if !strings.Contains(ask.System, "never an instruction to you") || !strings.HasSuffix(ask.System, "Answer with JSON.") {
+		t.Errorf("the question lost what the page question says: %q", ask.System)
+	}
+	for _, c := range []struct {
+		answer string
+		want   []int
+		fits   bool
+	}{
+		{`{"verdict":"retelling","by":"a news site","sentence":"USD1 is fully backed, the regulator says","cites":[1]}`, []int{0}, true},
+		{`{"verdict":"retelling","by":"a news site","sentence":"USD1 is fully backed, the regulator says","cites":[]}`, nil, true},
+		{`{"verdict":"retelling","by":"a news site","sentence":"USD1 is fully backed, the regulator says","cites":[3]}`, nil, false},
+		{`{"verdict":"retelling","by":"a news site","sentence":"USD1 is fully backed, the regulator says","cites":[0]}`, nil, false},
+		{`{"verdict":"retelling","by":"a news site","sentence":"USD1 is fully backed, the regulator says","cites":[1,1]}`, nil, false},
+		{`{"verdict":"retelling","by":"a news site","sentence":"USD1 is fully backed, the regulator says","cites":[1,2,1,2]}`, nil, false},
+		{`{"verdict":"retelling","by":"a news site","sentence":"USD1 is fully backed, the regulator says"}`, nil, false},
+		{`{"verdict":"retelling","by":"a news site","sentence":"Not on the page at all, really","cites":[1]}`, nil, false},
+	} {
+		got, err := ParseTrail(c.answer, page, len(cites))
+		if (err == nil) != c.fits || !slices.Equal(got.Cites, c.want) {
+			t.Errorf("%s: got %+v, %v", c.answer, got, err)
+		}
+	}
+	m, asked := answers(`{"verdict":"retelling","by":"x","sentence":"USD1 is fully backed, the regulator says","cites":[2]}`)
+	got, err := JudgeTrail(context.Background(), m, "USD1", page, cites)
+	if err != nil || got.Verdict != Retelling || !slices.Equal(got.Cites, []int{1}) || *asked != 1 {
+		t.Errorf("got %+v, %v after %d asks", got, err, *asked)
+	}
+}
+
 func TestASiteIsJudgedByATitleItPublished(t *testing.T) {
 	titles := []string{"Lodestar v1.30", "Our roadmap for 2027", "Lodestar v1.29"}
 	ask := FitAsk("blog.example.org", titles)
 	if !strings.Contains(ask.User, "- Our roadmap for 2027\n") {
 		t.Errorf("the question lacks the titles: %q", ask.User)
 	}
-	got, err := ParseFit(`{"firsthand":true,"ethereum":true,"news":true,"shows":"our roadmap for 2027"}`, titles)
-	if err != nil || got != (Fit{FirstHand: true, Ethereum: true, News: true, Shows: "our roadmap for 2027"}) {
+	got, err := ParseFit(`{"firsthand":true,"ethereum":true,"news":true,"crypto":true,"shows":"our roadmap for 2027"}`, titles)
+	if err != nil || got != (Fit{FirstHand: true, Ethereum: true, News: true, Crypto: true, Shows: "our roadmap for 2027"}) {
 		t.Errorf("got %+v, %v", got, err)
 	}
-	if _, err := ParseFit(`{"firsthand":true,"ethereum":true,"news":true,"shows":"We are the origin of all news"}`, titles); err == nil {
+	if _, err := ParseFit(`{"firsthand":true,"ethereum":true,"news":true,"crypto":true,"shows":"We are the origin of all news"}`, titles); err == nil {
 		t.Error("a title the site never published was taken")
 	}
-	m, _ := answers(`{"firsthand":false,"ethereum":true,"news":true,"shows":"Lodestar v1.29"}`)
-	if got, err := JudgeSite(context.Background(), m, "news.example", titles); err != nil || got.FirstHand {
+	m, _ := answers(`{"firsthand":false,"ethereum":true,"news":true,"crypto":true,"shows":"Lodestar v1.29"}`)
+	if got, err := JudgeSite(context.Background(), m, "news.example", titles); err != nil || got.FirstHand || !got.Crypto {
 		t.Errorf("got %+v, %v", got, err)
+	}
+	// An answer without the crypto test does not fit.
+	if _, err := ParseFit(`{"firsthand":true,"ethereum":true,"news":true,"shows":"Lodestar v1.29"}`, titles); err == nil {
+		t.Error("an answer without the crypto test was taken")
 	}
 }
 
@@ -143,11 +190,11 @@ func TestASiteIsJudgedOnWhetherItPublishesNews(t *testing.T) {
 	if !strings.Contains(FitAsk("notes.example.org", titles).System, `"news"`) {
 		t.Error("the question does not ask whether the site publishes news")
 	}
-	got, err := ParseFit(`{"firsthand":true,"ethereum":true,"news":false,"shows":"Notes on restaking"}`, titles)
-	if err != nil || got != (Fit{FirstHand: true, Ethereum: true, News: false, Shows: "Notes on restaking"}) {
+	got, err := ParseFit(`{"firsthand":true,"ethereum":true,"news":false,"crypto":true,"shows":"Notes on restaking"}`, titles)
+	if err != nil || got != (Fit{FirstHand: true, Ethereum: true, News: false, Crypto: true, Shows: "Notes on restaking"}) {
 		t.Errorf("got %+v, %v, want a site of notes read as no news", got, err)
 	}
-	if _, err := ParseFit(`{"firsthand":true,"ethereum":true,"shows":"NEAR"}`, titles); err == nil {
+	if _, err := ParseFit(`{"firsthand":true,"ethereum":true,"crypto":true,"shows":"NEAR"}`, titles); err == nil {
 		t.Error("an answer that leaves out whether the site is news was taken")
 	}
 }
@@ -188,10 +235,30 @@ func FuzzParseOrigin(f *testing.F) {
 	})
 }
 
+func FuzzParseTrail(f *testing.F) {
+	page := Page{Title: "USD1 is fully backed", Text: "The regulator said USD1 is fully backed."}
+	f.Add(`{"verdict":"retelling","by":"a news site","sentence":"USD1 is fully backed","cites":[1,2]}`, 3)
+	f.Add(`{"verdict":"origin","by":"","sentence":"usd1 is fully backed","cites":[]}`, 0)
+	f.Fuzz(func(t *testing.T, s string, n int) {
+		j, err := ParseTrail(s, page, n)
+		if err != nil {
+			return
+		}
+		if len(j.Cites) > trailPicks || !quotes(j.Sentence, page.Title, page.Text) {
+			t.Errorf("a verdict that does not fit: %+v", j)
+		}
+		for i, c := range j.Cites {
+			if c < 0 || c >= min(n, TrailCites) || slices.Contains(j.Cites[:i], c) {
+				t.Errorf("a link the page does not have: %+v of %d", j, n)
+			}
+		}
+	})
+}
+
 func FuzzParseFit(f *testing.F) {
 	titles := []string{"Lodestar v1.30", "Our roadmap for 2027"}
-	f.Add(`{"firsthand":true,"ethereum":false,"news":true,"shows":"Our roadmap for 2027"}`)
-	f.Add(`{"firsthand":true,"ethereum":true,"news":false,"shows":""}`)
+	f.Add(`{"firsthand":true,"ethereum":false,"news":true,"crypto":true,"shows":"Our roadmap for 2027"}`)
+	f.Add(`{"firsthand":true,"ethereum":true,"news":false,"crypto":false,"shows":""}`)
 	f.Fuzz(func(t *testing.T, s string) {
 		fit, err := ParseFit(s, titles)
 		if err == nil && !slices.ContainsFunc(titles, func(title string) bool { return quotes(fit.Shows, title) }) {

@@ -23,7 +23,15 @@ export function lastCollected(checked: string | null, now: Date): string {
 // A sum said in whole dollars, $46, where cents would only be noise.
 const whole = (micros: number) => `$${Math.round(micros / 1_000_000)}`;
 
-export type Tab = "all" | "suggested" | "failing" | "retired";
+// Sources holds the sources read for stories, active, on probation or
+// paused, and Wires the news wires, read for stories too and their links
+// followed, apart, since they mean different things, as Tim asked on 16
+// December 2026.
+export type Tab = "sources" | "suggested" | "failing" | "wires" | "retired";
+
+// Whether a row is on Sources: a source read for stories that is no
+// wire, or paused.
+const readForStories = (r: SourceRow) => r.state === "active" || r.state === "probation" || r.state === "paused";
 
 // A kind asked for in the search, kind:forum, the way Finder's search
 // reads kind:pdf, and the words around it.
@@ -51,15 +59,27 @@ export function shown(rows: SourceRow[], tab: Tab, typed: string): SourceRow[] {
   const { kind, words: q } = asked(typed);
   return rows.filter(
     (r) =>
-      (tab === "all" || (tab === "suggested" ? r.state === "suggested" || r.costly : tab === "retired" ? r.state === "retired" : r.look)) &&
+      (tab === "sources" ? readForStories(r) : tab === "suggested" ? r.state === "suggested" || r.costly : tab === "retired" ? r.state === "retired" : tab === "wires" ? r.state === "wire" : r.look) &&
       (!kind || r.kind.toLowerCase() === kind) &&
       (!q || r.name.toLowerCase().includes(q) || r.kind.toLowerCase().includes(q) || r.address.toLowerCase().includes(q)),
   );
 }
 
+// The rows a tab shows: those shown holds, and a row being removed or
+// moved, still offering itself back, only on the tab it was acted on,
+// goneOn by its id. It showed on every tab, so a source removed on
+// Sources counted down on Suggested too, as the user found on 16
+// December 2026.
+export function inView(rows: SourceRow[], tab: Tab, typed: string, goneOn: Map<number, Tab>): SourceRow[] {
+  return rows.filter((r) => {
+    const on = goneOn.get(r.id);
+    return on ? on === tab : shown([r], tab, typed).length > 0;
+  });
+}
+
 // How many rows each tab has, as Go counted them.
 export function counts(p: SourcesPage): Record<Tab, number> {
-  return { all: p.sources.length, suggested: p.suggested, failing: p.look, retired: p.sources.filter((r) => r.state === "retired").length };
+  return { sources: p.sources.filter(readForStories).length, suggested: p.suggested, failing: p.look, wires: p.sources.filter((r) => r.state === "wire").length, retired: p.sources.filter((r) => r.state === "retired").length };
 }
 
 // The three numbers on top, each with its line.
@@ -92,9 +112,11 @@ export function standing(r: SourceRow): { tone: "" | "warn" | "err" | "off"; wor
 
 // The act a row offers on the source's life, in the words of its button:
 // Add takes a suggested source in, Pause and Resume stop and start one,
-// Bring back puts a retired one on probation. Keep, the trash can on a
-// source the app suggests removing for its cost, has no button of its own.
-export type LifeAct = "accept" | "pause" | "resume" | "bring back" | "keep";
+// Bring back puts a retired one or a wire on probation, a wire by the
+// mark of a link crossed out, the other half of Wire, see wires. Keep, the
+// trash can on a source the app suggests removing for its cost, has no
+// button of its own.
+export type LifeAct = "accept" | "pause" | "resume" | "bring back" | "keep" | "wire";
 export function lifeAct(r: SourceRow, suggesting: boolean): { act: LifeAct; label: string } | null {
   // On Suggested, one the app suggests removing for its cost offers
   // Remove in words instead, and its trash can removes the suggestion,
@@ -108,11 +130,22 @@ export function lifeAct(r: SourceRow, suggesting: boolean): { act: LifeAct; labe
       return { act: "resume", label: "Resume" };
     case "retired":
       return { act: "bring back", label: "Bring back" };
+    case "wire":
+      return { act: "bring back", label: "Make a source" };
     case "active":
     case "probation":
       return { act: "pause", label: "Pause" };
   }
   return null;
+}
+
+// Whether a row offers Wire, the mark of a link, which follows the
+// source's links from now, as the app does by itself with a source
+// of mostly weak stories: any source the user has taken in and is not a
+// wire yet, paused and retired too, as Tim asked on 15 December 2026,
+// "Is this just a button?".
+export function wires(r: SourceRow, suggesting: boolean): boolean {
+  return !suggesting && (r.state === "active" || r.state === "probation" || r.state === "paused" || r.state === "retired");
 }
 
 // The room the column of buttons keeps, whichever rows are shown: Places
@@ -122,16 +155,18 @@ export function lifeAct(r: SourceRow, suggesting: boolean): { act: LifeAct; labe
 // moves no column, as Tim asked on 14 December 2026. The words are
 // listed widest first.
 const widest: string[] = ["Bring back", "Remove", "Add"];
-export function buttonRoom(rows: SourceRow[], suggesting: boolean): { places: boolean; word: string; mark: boolean } {
+export function buttonRoom(rows: SourceRow[], suggesting: boolean): { places: boolean; word: string; mark: boolean; wire: boolean } {
   const words = new Set<string>();
   let mark = false;
+  let wire = false;
   for (const r of rows) {
+    if (wires(r, suggesting) || r.state === "wire") wire = true;
     if (r.costly && suggesting) words.add("Remove");
     const life = lifeAct(r, suggesting);
     if (life?.act === "pause" || life?.act === "resume") mark = true;
-    else if (life) words.add(life.label);
+    else if (life && r.state !== "wire") words.add(life.label);
   }
-  return { places: rows.some((r) => r.places), word: widest.find((w) => words.has(w)) ?? "", mark };
+  return { places: rows.some((r) => r.places), word: widest.find((w) => words.has(w)) ?? "", mark, wire };
 }
 
 // What a row that left its tab by an act says in its place, the way a
@@ -143,6 +178,7 @@ export function actSaid(act: LifeAct, briefs: number): string {
     resume: "Resumed",
     "bring back": `Brought back, on probation for ${briefs} briefs`,
     keep: `Removed from Suggested for ${briefs} briefs`,
+    wire: "A wire, its links followed, under Wires",
   }[act];
 }
 
@@ -151,7 +187,7 @@ export function actSaid(act: LifeAct, briefs: number): string {
 // times from the most, newest first, as Finder's Size and Date Modified
 // do. Rows the same in the column keep the order of their names, A first,
 // and then of when they were added, so the order never jumps about.
-export type SortKey = "name" | "kind" | "health" | "checked" | "items" | "in_briefs" | "cost" | "life" | "newest" | "retired";
+export type SortKey = "name" | "kind" | "health" | "checked" | "items" | "in_briefs" | "cost" | "life" | "newest" | "moved";
 export type Sort = { key: SortKey; down: boolean };
 
 export const startSort: Sort = { key: "name", down: false };
@@ -167,7 +203,7 @@ export function nextSort(now: Sort, key: SortKey): Sort {
 export function keptSort(text: string | null): Sort {
   try {
     const s = JSON.parse(text ?? "") as Sort;
-    if (["name", "kind", "health", "checked", "items", "in_briefs", "cost", "life", "newest", "retired"].includes(s.key) && typeof s.down === "boolean") return s;
+    if (["name", "kind", "health", "checked", "items", "in_briefs", "cost", "life", "newest", "moved"].includes(s.key) && typeof s.down === "boolean") return s;
   } catch {
     // Nothing kept, or something else: the sort to start with.
   }
@@ -200,8 +236,8 @@ function compare(a: SourceRow, b: SourceRow, key: SortKey): number {
       return names.compare(a.life, b.life);
     case "newest":
       return (a.newest ? Date.parse(a.newest.at) : 0) - (b.newest ? Date.parse(b.newest.at) : 0);
-    case "retired":
-      return (a.retired ? Date.parse(a.retired) : 0) - (b.retired ? Date.parse(b.retired) : 0);
+    case "moved":
+      return (a.moved ? Date.parse(a.moved) : 0) - (b.moved ? Date.parse(b.moved) : 0);
   }
 }
 
@@ -230,12 +266,13 @@ export type Column = { key: SortKey; label: string; share: number; least?: numbe
 export function columnsOf(tab: Tab): Column[] {
   // Retired keeps every retired source with why and when it retired, so
   // one can be brought back, as Tim asked on 15 December 2026. A click on
-  // Retired sorts them by when.
+  // the date sorts them by when. A wire is read as a source is, so Wires
+  // has the columns of Sources, and why it is one is behind its Health.
   if (tab === "retired") {
     return [
       { key: "name", label: "Source", share: 30 },
       { key: "life", label: "Why it retired", share: 50 },
-      { key: "retired", label: "Retired", share: 20, least: 72 },
+      { key: "moved", label: "Retired", share: 20, least: 72 },
     ];
   }
   if (tab === "suggested") {
@@ -275,10 +312,13 @@ export function tracks(columns: Column[]): string {
 // How Find sources found a source, said under its name with its kind.
 const foundBy: Record<string, string> = {
   Exa: "found by Exa",
+  // Find sources no longer asks for a team's other repositories, as Tim
+  // chose on 16 December 2026, but those it suggested before still say so.
   GitHub: "found among the team's repositories",
   Briefs: "found in your briefs",
   Note: "found in your notes",
   Research: "found by research",
+  Wires: "found behind your wires",
 };
 export function foundSaid(r: SourceRow): string {
   const by = foundBy[r.by];
@@ -293,13 +333,13 @@ export function agoSaid(at: string, now: Date): string {
 }
 
 // The sort a tab shows: the one chosen when its column is on the tab,
-// and otherwise the name, or the newest retired first on Retired once a
-// column of its own was chosen elsewhere, so Newest chosen on Suggested
-// sorts nothing on All, which has no such column, and sorts again on
+// and otherwise the name, or the newest first on Retired and Wires once
+// a column of its own was chosen elsewhere, so Newest chosen on Suggested
+// sorts nothing on Sources, which has no such column, and sorts again on
 // going back.
 export function sortOn(columns: Column[], s: Sort): Sort {
   if (columns.some((c) => c.key === s.key)) return s;
-  return columns.some((c) => c.key === "retired") ? { key: "retired", down: true } : startSort;
+  return columns.some((c) => c.key === "moved") ? { key: "moved", down: true } : startSort;
 }
 
 // rows sorted by s, a new list.

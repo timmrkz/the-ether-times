@@ -347,12 +347,13 @@ export const api = {
   removeSource: (id: number) => call<void>("RemoveSource", id),
   putBackSource: (id: number) => call<void>("PutBackSource", id),
   // A source's life, see sources.go: a suggested source added, one read
-  // paused or resumed, a retired one brought back, and the last of these
-  // taken back.
+  // paused or resumed, one made a wire, its links followed, a retired
+  // one or a wire brought back, and the last of these taken back.
   acceptSource: (id: number) => call<void>("AcceptSource", id),
   pauseSource: (id: number) => call<void>("PauseSource", id),
   resumeSource: (id: number) => call<void>("ResumeSource", id),
   bringBackSource: (id: number) => call<void>("BringBackSource", id),
+  wireSource: (id: number) => call<void>("WireSource", id),
   keepSource: (id: number) => call<void>("KeepSource", id),
   undoSource: (id: number) => call<void>("UndoSource", id),
   // The Searches page, see searches.go: every search Find sources asks,
@@ -780,7 +781,7 @@ export interface SourceFinding {
   stopping: boolean;
   // What the run is doing, with done of total done in it, 0 of 0 while
   // that is not known yet.
-  step: "" | "exa" | "github" | "sites" | "read";
+  step: "" | "trail" | "exa" | "sites" | "read";
   done: number;
   total: number;
   last: SourceFindingEnd | null;
@@ -926,9 +927,9 @@ export interface SourceRow {
   // was not read then.
   by: string;
   newest: { title: string; at: string; url?: string } | null;
-  // When a retired source was retired, null for any other, which the
-  // Retired tab shows and sorts by.
-  retired: string | null;
+  // When a retired source was retired, or a wire became one, null for
+  // any other, which the Retired and Wires tabs show and sort by.
+  moved: string | null;
   // The map of a site the app walks, null for any other kind: its
   // places, how many were visited, the places it could not read and why,
   // and the parts of the site no reader reads.

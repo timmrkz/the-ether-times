@@ -131,6 +131,26 @@ func TestANewItemsLinkIsReadInPlaceOfWhatItsSourceSaid(t *testing.T) {
 
 // Ten posts of one day share a repository: it is read once, from
 // sources read side by side, and not again in a later collection.
+// A wire's items retell and link many pages, so their links are not
+// read, and leave what a collection reads to the sources that tell first.
+func TestAWiresLinksAreNotRead(t *testing.T) {
+	st, _ := open(t)
+	ids := add(t, st, store.KindX, "https://github.com/a/wire", "https://github.com/a/told")
+	if err := st.Update(func(d *store.Data) error {
+		d.Source(ids[0]).State = store.Wire
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p := &pages{}
+	if _, err := following(st, p, 1).Collect(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if p.times("https://github.com/a/wire") != 0 || p.times("https://github.com/a/told") != 1 {
+		t.Errorf("asked %v, want only the link of the source that is no wire", p.asked)
+	}
+}
+
 func TestALinkIsReadOncePerBrief(t *testing.T) {
 	st, c := open(t)
 	var addresses []string

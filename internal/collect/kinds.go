@@ -15,6 +15,7 @@ import (
 	"ethertimes/internal/keys"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/data"
+	"ethertimes/internal/sources/events"
 	"ethertimes/internal/sources/exa"
 	"ethertimes/internal/sources/farcaster"
 	"ethertimes/internal/sources/feed"
@@ -34,13 +35,15 @@ func Readers(client *http.Client) Kinds {
 		store.KindForum: {Name: "Forum", Reader: forum.Reader{Client: client}, Probe: forum.Probe, Title: forum.Title, Page: forum.Page, Suggest: 1},
 		store.KindGitHub: {Name: "GitHub", Reader: github.Reader{Client: client}, Key: keys.GitHub,
 			Recognise: github.Recognise, Title: github.Title, Page: github.Page, Follow: github.Reader{Client: client},
-			Suggest: 1, Candidate: github.Candidate, Related: github.Reader{Client: client}.Related},
+			Suggest: 1, Candidate: github.Candidate},
 		store.KindX: {Name: "X", Reader: x.Reader{Client: client}, Key: keys.X, Paid: store.PaidX, Recognise: x.Recognise, Page: x.Page,
 			Given: x.Embed{Client: client}, Suggest: 2, Post: x.Post},
 		store.KindFarcaster: {Name: "Farcaster", Reader: farcaster.Reader{Client: client}, Key: keys.Neynar,
 			Recognise: farcaster.Recognise, Title: farcaster.Title, Page: farcaster.Page},
 		store.KindData: {Name: "Data", Reader: data.Reader{Client: client}, Title: data.Title, Page: data.Page, Quiet: true, Walks: true, Most: 3, PlaceName: data.PlaceName,
 			Starting: data.Starting(), Knows: data.Known, Recognise: data.Recognise},
+		store.KindEvents: {Name: "Events", Reader: events.Reader{Client: client}, Title: events.Title, Page: events.Page, Quiet: true,
+			Starting: events.Starting(), Knows: events.Known, Recognise: events.Recognise},
 		store.KindSite: {Name: "Site", Reader: site.Reader{Client: client}, Probe: site.Probe, ProbeLast: true, Title: site.Title, Page: site.Page},
 		store.KindExa: {Name: "Search", Reader: exa.Reader{Client: client}, Key: keys.Exa, Paid: store.PaidExa, Recognise: exa.Recognise,
 			Origins: exa.Reader{Client: client}.Origins},
@@ -167,26 +170,6 @@ func (k Kinds) Origins(ctx context.Context, keyring Keys, budgets *Budgets, word
 		return got, cost, err
 	}
 	return nil, 0, ErrNoOrigins
-}
-
-// Related asks the kind of src, by its Related, for the other sources of
-// the people behind it, of the same kind, active since since, with its
-// key from keys. A kind that cannot tell gives none, and one without its
-// key keys.ErrNoKey.
-func (k Kinds) Related(ctx context.Context, keyring Keys, src store.Source, since time.Time) ([]string, error) {
-	t := k[src.Kind]
-	if t.Related == nil {
-		return nil, nil
-	}
-	key := ""
-	if t.Key != "" {
-		got, err := keyring.Get(t.Key)
-		if err != nil {
-			return nil, err
-		}
-		key = got
-	}
-	return t.Related(ctx, key, src.Address, since)
 }
 
 // Paid says whether a source of kind costs money to read.

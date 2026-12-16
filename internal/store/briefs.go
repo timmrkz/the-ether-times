@@ -40,7 +40,8 @@ type Item struct {
 	// knows its site read behind it. Other people's words, kept as long
 	// as Text, see docs/decisions/2026-12-11-what-a-link-leads-to.md.
 	Linked []Linked `json:"linked,omitempty"`
-	// Kind is post, cast, topic, release, issue, article or finding.
+	// Kind is post, cast, topic, release, issue, article, finding or
+	// event, something that happened on chain, like a hack.
 	Kind string `json:"kind"`
 	// Series is the series a finding was found in, up to the day it is
 	// about, nil for every other item. The judge reads it, so it can tell
