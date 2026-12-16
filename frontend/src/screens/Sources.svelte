@@ -43,7 +43,7 @@
   import { asleep, findKey, keysElsewhere, pressedAlone } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { newsShows } from "../lib/removed";
-  import { actSaid, asked as askedOf, buttonRoom, wires, cannotRead, columnsOf, numbersSaid, tracks, withKind, placesSaid, counts, dollars, keptSort, lastCollected, lifeAct, agoSaid, foundSaid, nextSort, shown, sortOn, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
+  import { actSaid, asked as askedOf, buttonRoom, wires, cannotRead, columnsOf, numbersSaid, tracks, withKind, placesSaid, counts, dollars, keptSort, lastCollected, lifeAct, agoSaid, foundSaid, nextSort, inView, sortOn, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
   import { sourcesShow } from "../lib/sources.svelte";
   import Tabs from "../components/Tabs.svelte";
   import { toasts } from "../lib/toast.svelte";
@@ -77,7 +77,7 @@
   // Sources removed, added or brought back, still offering themselves
   // back, each where it was. act is the act on its life, none for a
   // removal.
-  let gone = $state<{ row: SourceRow; at: number; act?: LifeAct }[]>([]);
+  let gone = $state<{ row: SourceRow; at: number; act?: LifeAct; tab: Tab }[]>([]);
 
   // A ticket on every read, so an answer older than one already shown is
   // dropped, see the interface skill. It gives the read, so Undo can wait
@@ -127,9 +127,8 @@
   const tabs = $derived(page ? counts(page) : { sources: 0, suggested: 0, failing: 0, wires: 0, retired: 0 });
   // The room of the buttons of every source on the page, see buttonRoom.
   const room = $derived(buttonRoom(page?.sources ?? [], suggesting));
-  const isGone = (id: number) => gone.some((g) => g.row.id === id);
   // A removed row stays in whatever tab and search it was removed from.
-  const visible = $derived(rows.filter((r) => isGone(r.id) || shown([r], sourcesShow.tab, typed).length > 0));
+  const visible = $derived(inView(rows, sourcesShow.tab, typed, new Map(gone.map((g) => [g.row.id, g.tab]))));
 
   // A search for a kind, kind:forum, only narrows the rows, as words do,
   // and adds nothing.
@@ -154,7 +153,7 @@
   // the row came back from the page read before, to be removed a second
   // time, which Go refused, as Tim found on 11 December 2026.
   function remove(row: SourceRow) {
-    gone = [...gone, { row, at: rows.indexOf(row) }];
+    gone = [...gone, { row, at: rows.indexOf(row), tab: sourcesShow.tab }];
     api.removeSource(row.id).finally(load).catch((e) => {
       gone = gone.filter((g) => g.row.id !== row.id);
       problem = errorText(e);
@@ -167,7 +166,7 @@
   function live(r: SourceRow, act: LifeAct) {
     problem = "";
     if (act === "accept" || act === "bring back" || act === "keep" || act === "wire") {
-      gone = [...gone, { row: r, at: rows.indexOf(r), act }];
+      gone = [...gone, { row: r, at: rows.indexOf(r), act, tab: sourcesShow.tab }];
       ({ accept: api.acceptSource, "bring back": api.bringBackSource, keep: api.keepSource, wire: api.wireSource })[act](r.id).then(load).catch((e) => {
         gone = gone.filter((g) => g.row.id !== r.id);
         problem = errorText(e);

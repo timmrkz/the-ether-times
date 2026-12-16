@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 
 import type { SourceRow, SourcesPage } from "./api";
-import { wires, actSaid, agoSaid, asked, buttonRoom, cannotRead, placesSaid, columnsOf, tracks, withKind, counts, dollars, keptSort, lastCollected, lifeAct, foundSaid, nextSort, numbersSaid, shown, sortOn, sorted, standing, startSort, stats } from "./sources";
+import type { Tab } from "./sources";
+import { wires, actSaid, agoSaid, asked, buttonRoom, cannotRead, placesSaid, columnsOf, tracks, withKind, counts, dollars, keptSort, lastCollected, lifeAct, foundSaid, nextSort, numbersSaid, inView, shown, sortOn, sorted, standing, startSort, stats } from "./sources";
 
 const row = (r: Partial<SourceRow>): SourceRow => ({
   id: 1,
@@ -66,6 +67,13 @@ describe("Sources", () => {
     expect(ids(shown(rows, "failing", "blog"))).toEqual([3]);
     const page = { spent: 0, budget: 0, on_course: 0, read: 3, healthy: 1, failing: 1, empty: 1, look: 2, suggested: 1, sources: rows, probation: 20 };
     expect(counts(page)).toEqual({ sources: 3, suggested: 1, failing: 2, wires: 1, retired: 1 });
+    // A row removed on Sources counts down there and on no other tab,
+    // as it did on Suggested in the user's report of 16 December 2026.
+    const costly = row({ id: 7, name: "@paid", costly: true });
+    const goneOn = new Map<number, Tab>([[7, "sources"]]);
+    expect(ids(inView([...rows, costly], "sources", "", goneOn))).toEqual([1, 2, 3, 7]);
+    expect(ids(inView([...rows, costly], "suggested", "", goneOn))).toEqual([4]);
+    expect(ids(inView([...rows, costly], "suggested", "", new Map()))).toEqual([4, 7]);
   });
 
   // The column of buttons keeps the room of every source on the page,

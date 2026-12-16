@@ -65,6 +65,18 @@ export function shown(rows: SourceRow[], tab: Tab, typed: string): SourceRow[] {
   );
 }
 
+// The rows a tab shows: those shown holds, and a row being removed or
+// moved, still offering itself back, only on the tab it was acted on,
+// goneOn by its id. It showed on every tab, so a source removed on
+// Sources counted down on Suggested too, as the user found on 16
+// December 2026.
+export function inView(rows: SourceRow[], tab: Tab, typed: string, goneOn: Map<number, Tab>): SourceRow[] {
+  return rows.filter((r) => {
+    const on = goneOn.get(r.id);
+    return on ? on === tab : shown([r], tab, typed).length > 0;
+  });
+}
+
 // How many rows each tab has, as Go counted them.
 export function counts(p: SourcesPage): Record<Tab, number> {
   return { sources: p.sources.filter(readForStories).length, suggested: p.suggested, failing: p.look, wires: p.sources.filter((r) => r.state === "wire").length, retired: p.sources.filter((r) => r.state === "retired").length };
