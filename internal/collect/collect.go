@@ -89,10 +89,18 @@ type Kind struct {
 	// before the app suggests it, see internal/discover: a link from a
 	// story in a brief counts 1, 2 for a story pulled in from Left out,
 	// and a post of its own in a story in a brief all of it. 0 for a kind
-	// the app never suggests: a search, an account on X, which costs
-	// money to read and mostly retells what started elsewhere, and a
-	// Farcaster channel, whose links do not open a cast yet.
+	// the app never suggests: a search, and a Farcaster channel, whose
+	// links do not open a cast yet. A kind that costs money is suggested
+	// only as far as its budget has room, see internal/discover.
 	Suggest int
+	// Post reads a link to one post of a source of this kind, for a kind
+	// whose posts are where news can start though its site mostly
+	// retells it, X: the post's ID, the same however the link is
+	// written, the link written one way, and whether it names the
+	// source. Find sources takes such a post for where a story started,
+	// and a source of the kind for one the app reads first-hand, see
+	// internal/discover. Nil for every other kind.
+	Post func(link string) (id, page string, named bool)
 	// Origins gives the pages published about some words between two
 	// times, outside the sites leave names, earliest first, with the
 	// kind's Key and spending from its Paid month: where a story started.
@@ -420,7 +428,9 @@ func (w *writer) write(ctx context.Context, src store.Source, r read) {
 	if len(fresh) > 0 || len(moved) > 0 {
 		err := w.c.Store.UpdateBrief(w.brief, func(b *store.Brief) error {
 			for i, it := range b.Items {
-				if url, ok := moved[it.ID]; ok && it.Source == src.ID {
+				// A link Tim fixed by hand stays as he gave it, one
+				// fixed while this collection ran too, see linked.
+				if url, ok := moved[it.ID]; ok && it.Source == src.ID && !it.Fixed {
 					b.Items[i].URL = url
 					w.linked[it.ID] = url
 				}
@@ -519,11 +529,13 @@ func (w *writer) moved(src store.Source, r read) map[string]string {
 	return out
 }
 
-// linked is where each finding of b links to, by ID.
+// linked is where each finding of b links to, by ID, but for one whose
+// link Tim fixed by hand: that one never moves, so no walk rewrites the
+// brief for it.
 func linked(b store.Brief) map[string]string {
 	out := map[string]string{}
 	for _, it := range b.Items {
-		if it.Kind == "finding" {
+		if it.Kind == "finding" && !it.Fixed {
 			out[it.ID] = it.URL
 		}
 	}

@@ -300,8 +300,8 @@ func TestNoRoomOrNoKeyAsksNoSearch(t *testing.T) {
 				}
 			}
 		})
-		if len(e.asked) != 0 || res.Searched != 0 || res.Spent != 0 || looked != 0 || len(res.Suggested) != 2 {
-			t.Errorf("%s: asked %q, %+v, %d stories noted: want no search and the briefs' two", c.name, e.asked, res, looked)
+		if len(e.asked) != 0 || res.Searched != 0 || res.Spent != 0 || looked != 0 || len(res.Suggested) != 3 {
+			t.Errorf("%s: asked %q, %+v, %d stories noted: want no search and the briefs' three", c.name, e.asked, res, looked)
 		}
 		// The run says why, beside Find sources.
 		var end *store.FindEnd
@@ -513,8 +513,10 @@ func TestWhatIsFoundIsReadThroughTheFindersClient(t *testing.T) {
 	if len(app.hosts) != 1 {
 		t.Errorf("the app's readers asked %v, want only the one list of the owner's repositories", app.hosts)
 	}
-	if got := suggested(st); len(got) != 0 {
-		t.Errorf("suggested %v, want nothing, since nothing could be read", keys(got))
+	// An account on X costs money to read and is suggested unread, so
+	// it is the one suggestion.
+	if got := suggested(st); len(got) != 1 || got["x @newvoice"].Address != "@NewVoice" {
+		t.Errorf("suggested %v, want only the account on X, since nothing else could be read", keys(got))
 	}
 }
 

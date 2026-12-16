@@ -383,6 +383,9 @@ export const api = {
   reopen: (id: string) => call<Today>("Reopen", id),
   // The item a story's headline links to, in the pane and in the email.
   setMain: (id: string, item: string) => call<Today>("SetMain", id, item),
+  // fixLink gives the main source of a story the link Tim typed, or adds
+  // it as the main source when it is on another site, see review.FixLink.
+  fixLink: (id: string, link: string) => call<Today>("FixLink", id, link),
   // A source taken out of a story into a story of its own, see review.Split.
   split: (id: string, item: string) => call<Today>("Split", id, item),
   // A story put into another, keep, which takes its sources and its

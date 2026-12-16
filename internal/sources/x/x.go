@@ -105,6 +105,23 @@ func Recognise(text string) (string, error) {
 	return "@" + h, nil
 }
 
+// Post reads a link to one post on x.com or twitter.com, which a story's
+// items link to or are: the post's number, the same however the link is
+// written, and the link written one way, https://x.com/<account>/status/<number>.
+// named says the link names the account. A link of X's own,
+// x.com/i/status/<number>, names none and is written with i. A link to
+// no post gives no number.
+func Post(link string) (id, page string, named bool) {
+	name, id, ok := postOf(link)
+	switch {
+	case !ok:
+		return "", "", false
+	case name == "":
+		return id, "https://x.com/i/status/" + id, false
+	}
+	return id, "https://x.com/" + name + "/status/" + id, true
+}
+
 func onX(text string) bool {
 	u, err := url.Parse(text)
 	return err == nil && u.Host != "" && sources.Site(u.Host) == "x.com"

@@ -108,7 +108,9 @@ const ahead = 24 * time.Hour
 // newest reads src once, through its kind's reader, from Read back, and
 // gives its newest item, and whether it is worth suggesting: it gave an
 // item dated no later than ahead from now, or it cannot be read here, a
-// kind without its key, which the person adding it then gives.
+// kind without its key, which the person adding it then gives, or a kind
+// that costs money to read, an account on X, which is suggested unread,
+// held to its budget, see room.
 func (f *Finder) newest(ctx context.Context, src store.Source) (*store.Newest, []string, bool) {
 	table := f.Reading
 	if table == nil {
@@ -116,7 +118,7 @@ func (f *Finder) newest(ctx context.Context, src store.Source) (*store.Newest, [
 	}
 	k := table[src.Kind]
 	if k.Reader == nil || k.Paid != "" {
-		return nil, nil, k.Paid == ""
+		return nil, nil, true
 	}
 	now := f.Store.Now()
 	req := sources.Request{Source: src, Since: now.Add(-Read)}
