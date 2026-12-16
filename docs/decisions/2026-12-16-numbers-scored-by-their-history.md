@@ -7,8 +7,8 @@ data that declined or rose significantly on the week", and he asked
 collection can be as fast as possible". He chose, on a card, to score
 the stories of a dashboard's numbers in Go and no longer ask the
 language model of them, and to queue the best few of them by
-themselves. This record covers the score. The queueing is a second
-pull request, which names it.
+themselves. This record covers the score. The queueing is
+[Data stories queued by themselves](2026-12-16-data-stories-queued-by-themselves.md).
 
 It changes what [Stories told by numbers](2026-12-12-stories-told-by-numbers.md)
 decided, that "the judge, not Go, decides what is a story" of

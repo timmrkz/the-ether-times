@@ -12,9 +12,11 @@
 // The acts are adding and removing a story of the user's own, accept,
 // reject, move, place and note a story, pick a draft, word it by hand,
 // ask for a redraft and retitle the brief, each logged with what the
-// model proposed. Undo and Redo are read back from the log. Today shows
-// the brief with the briefs before and after it, Story a story with its
-// checks, Preview the email, and Days the calendar in the head of Today.
+// model proposed, and one act of the app's own, the data story it
+// queues after a Collect, QueueByNumbers, which Z takes back the same.
+// Undo and Redo are read back from the log. Today shows the brief with
+// the briefs before and after it, Story a story with its checks,
+// Preview the email, and Days the calendar in the head of Today.
 // A story of the user's own, Add, has no items and its links are those
 // of its note, and it is taken back when it is left empty, Leave. The
 // rule of the order is stories.Order, only adding at the end and taking
@@ -478,6 +480,42 @@ func (r *Review) Queue(brief, id string) error {
 	return r.settle(brief, id, store.ActQueue, store.StateQueued)
 }
 
+// QueueByNumbers puts in Queued the data story the app queues by itself
+// after a Collect, stories.NumbersToQueue, and says which, "" for none.
+// It is logged as the app's act, ActAutoQueue, so Z takes it back, and a
+// story taken back is never queued by itself again, since the log names
+// it. A brief that went out queues nothing.
+func (r *Review) QueueByNumbers(brief string) (string, error) {
+	b, err := r.Store.Brief(brief)
+	if err != nil || b.Out() {
+		return "", err
+	}
+	named, err := r.Store.Decisions().Named(brief)
+	if err != nil {
+		return "", err
+	}
+	id := stories.NumbersToQueue(&b, named)
+	if id == "" {
+		return "", nil
+	}
+	act := store.ActAutoQueue
+	queued := false
+	err = r.act(brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
+		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
+		// Tim acted on it since it was picked: it is his.
+		if b.Touched(id) {
+			return before, before, nil
+		}
+		s.State = store.StateQueued
+		queued = true
+		return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil
+	})
+	if err != nil || !queued {
+		return "", err
+	}
+	return id, nil
+}
+
 // Reopen takes back what was decided of the story, a Done, a Reject or
 // a Queue pressed again. Done pressed again leaves the story in the
 // brief, not done, as the user expects of a toggle: Done had sent it to
@@ -871,7 +909,7 @@ func isAct(act string) bool {
 	switch act {
 	case store.ActAccept, store.ActReject, store.ActPullIn, store.ActTakeIn, store.ActQueue, store.ActUndecide, store.ActReopen, store.ActMain,
 		store.ActMove, store.ActNote, store.ActVariant, store.ActHandEdit, store.ActRedraft, store.ActAddStory, store.ActRemoveStory, store.ActSplit, store.ActMerge,
-		store.ActFixLink:
+		store.ActFixLink, store.ActAutoQueue:
 		return true
 	}
 	return false

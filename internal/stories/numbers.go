@@ -2,6 +2,7 @@ package stories
 
 import (
 	"slices"
+	"strings"
 
 	"ethertimes/internal/store"
 )
@@ -93,4 +94,63 @@ func (e *Editor) byNumbers(id string, todo []store.Story, items map[string]store
 		}
 		return nil
 	})
+}
+
+// The data story the app queues by itself, as Tim chose on 16 December
+// 2026: a week's number that stands out is news for the whole week, so
+// after each Collect the one that stands out most goes into Queued,
+// where it waits for a day with room. queueScore is the least score of
+// one, and queuedMost how many data stories wait in Queued at most, so
+// a queue Tim does not use stops filling. The queueing itself is
+// review.QueueByNumbers. See
+// docs/decisions/2026-12-16-data-stories-queued-by-themselves.md.
+const (
+	queueScore = 3
+	queuedMost = 5
+)
+
+// NumbersToQueue is the data story of b that the app queues by itself
+// after a Collect, "" for none: of those scored queueScore or more that
+// nobody acted on, that no line of the log names, named, and that are
+// about a subject no data story in Queued is about, the one whose
+// finding stands out most. None while queuedMost data stories wait in
+// Queued already.
+func NumbersToQueue(b *store.Brief, named map[string]bool) string {
+	items := make(map[string]store.Item, len(b.Items))
+	for _, it := range b.Items {
+		items[it.ID] = it
+	}
+	queued, about := 0, map[string]bool{}
+	for _, s := range b.Stories {
+		if s.State == store.StateQueued && dataStory(s, items) {
+			queued++
+			for _, id := range s.Items {
+				about[subject(items[id].Place)] = true
+			}
+		}
+	}
+	if queued >= queuedMost {
+		return ""
+	}
+	best, most := "", 0.0
+	for _, s := range b.Stories {
+		if s.Judged == "" || s.Score < queueScore || s.Elsewhere || s.Aside || named[s.ID] || b.Touched(s.ID) || !dataStory(s, items) {
+			continue
+		}
+		stands, taken := 0.0, false
+		for _, id := range s.Items {
+			stands = max(stands, items[id].Stands)
+			taken = taken || about[subject(items[id].Place)]
+		}
+		if !taken && (best == "" || stands > most || stands == most && s.ID < best) {
+			best, most = s.ID, stands
+		}
+	}
+	return best
+}
+
+// subject is what a finding's place is about, the last part of
+// Item.Place: a protocol of a chart, or the row of a list.
+func subject(place string) string {
+	return place[strings.LastIndex(place, "/")+1:]
 }

@@ -135,6 +135,7 @@ func main() {
 	// today.go.
 	svc.review = &review.Review{Store: st.data}
 	svc.collecting.editor = svc.editor
+	svc.collecting.queue = svc.review.QueueByNumbers
 	svc.collecting.changed = svc.storiesChanged
 	// A language model that arrives judges what waited for one.
 	svc.keeping.loaded = svc.collecting.modelHere

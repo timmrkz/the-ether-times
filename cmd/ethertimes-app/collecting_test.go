@@ -522,3 +522,30 @@ func TestTheLogSaysWhereAWalkLooked(t *testing.T) {
 		t.Errorf("the place gone says %v", l)
 	}
 }
+
+// A Collect queues a data story once, after its stories are judged, and
+// the work an act asks for again queues none, so at most one data story
+// goes into Queued by itself for each Collect, as Tim chose on 16
+// December 2026.
+func TestACollectQueuesADataStoryOnce(t *testing.T) {
+	h := held{asked: make(chan struct{}, 1), let: make(chan struct{})}
+	close(h.let)
+	s, _, _, idle := collectingWith(t, h)
+	s.collecting.editor = func() *stories.Editor { return &stories.Editor{Store: s.store.data} }
+	var asked []string
+	s.collecting.queue = func(brief string) (string, error) {
+		asked = append(asked, brief)
+		return "", nil
+	}
+	s.Collect()
+	ended(t, s, idle)
+	ids, err := s.store.data.Briefs()
+	if err != nil || len(ids) != 1 || !slices.Equal(asked, ids) {
+		t.Fatalf("the queue was asked of %q, want the open brief once", asked)
+	}
+	s.collecting.redo()
+	ended(t, s, idle)
+	if len(asked) != 1 {
+		t.Errorf("the work after an act asked the queue again, %q", asked)
+	}
+}
