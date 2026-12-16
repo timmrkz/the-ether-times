@@ -398,7 +398,8 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 	s, err = gh.ready("c")
 	check("Ready to update to", s, "failure", err)
 	r, err := gh.buildRun("c")
-	check("the newest build of a commit", r.id+" "+r.status+" "+r.conclusion, "4 completed cancelled", err)
+	// A run of a schedule, or of a fork, says nothing of a channel.
+	check("the newest build of a commit", r.id+" "+r.status+" "+r.conclusion, "5 completed success", err)
 	// Only a run of a push or an opening, of this repository, that left
 	// a build.
 	r, ok, err := gh.finished("b")
@@ -457,7 +458,7 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 		`DELETE /repos/o/r/releases/assets/3`,
 		`POST /uploads/1/assets?name=channels.json application/json new`,
 		`PATCH /repos/o/r/releases/assets/3 application/json {"name":"channels-a.json"}`,
-		`POST /repos/o/r/actions/workflows/publish.yml/dispatches application/json {"ref":"main"}`,
+		`POST /repos/o/r/actions/workflows/publish.yml/dispatches application/json {"ref":"refs/heads/main"}`,
 		`POST /repos/o/r/issues/22/comments application/json {"body":"Failed again"}`,
 		`PATCH /repos/o/r/issues/22 application/json {"body":"Now"}`,
 		`POST /repos/o/r/issues/22/comments application/json {"body":"Done"}`,

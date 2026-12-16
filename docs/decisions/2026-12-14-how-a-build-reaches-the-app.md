@@ -270,11 +270,13 @@ Three choices the record left open:
   waiting in the queue does the same, so either way nothing waits for the
   next push.
 - **A failed publish is said on its commit, and read.** Ready to update
-  to is the publish's own word on the commit, not a rule about it. The
-  list names such a commit as failed, and `publish-next` tries it again
-  only once no other build waits, and never starts a run for it. Without
-  that, a build the signer refuses would be tried on every run before
-  any other, and the queue would hold every pull request behind it.
+  to is the publish's own word on the commit, not a rule about it, so
+  the one status the record meant to drop as state stays, read as a
+  fact. The list names such a commit as failed, and `publish-next`
+  leaves it alone until the channel's next push, or until a run is
+  started by hand with retry, which tries it after every other. A
+  refusal fails the same way every time, and tried on every run it
+  would cost each run a minute and a red mark.
 - **What cannot be read says nothing.** `becameOf` says a newest commit
   is coming only when GitHub says its build is queued, running, or ended
   well with a build that is not up yet. No run yet, a run that left no

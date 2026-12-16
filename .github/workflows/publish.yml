@@ -46,8 +46,8 @@
 # A run publishes one build, so the step that reads the build holds no
 # key and the steps that hold one come after it. When another build
 # waits, a run that published its own starts this workflow once more.
-# A build whose publish failed says so on its commit, waits behind every
-# other, and is tried again by the next run with nothing else to do.
+# A build whose publish failed says so on its commit and is left alone,
+# until its channel's next push or a run started by hand with retry.
 name: Publish builds
 
 on:
@@ -59,8 +59,14 @@ on:
     # publishes.
     types: [requested, in_progress, completed]
   # A run that published a build starts the next one itself when another
-  # build waits, see publish-again.
+  # build waits, see publish-again. Started by hand with retry, a run also
+  # tries again a build whose publish failed before.
   workflow_dispatch:
+    inputs:
+      retry:
+        description: Try again a build whose publish failed
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -114,7 +120,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: ethertimes-release publish-next
+          RETRY: ${{ github.event.inputs.retry == 'true' }}
+        run: ethertimes-release publish-next -retry="$RETRY"
 
       - if: steps.which.outputs.run == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -238,7 +245,7 @@ jobs:
       # Whatever failed, the refusal of the check or the signer, or any
       # step on the way, says so on the commit that was built, where the
       # pull request shows it. The list reads it, and so does the next
-      # run, which tries it again only once nothing else waits.
+      # run, which leaves it alone unless it was started with retry.
       - name: Say on the commit why it is not published
         if: failure() && steps.which.outputs.run == 'true'
         env:
@@ -259,10 +266,11 @@ jobs:
         run: ethertimes-release channels
 
       # Another build waits, and this run put its own up: the next run
-      # publishes it. A run that failed starts none, so a build that
-      # cannot be published is never tried again and again.
+      # publishes it, whether or not the list was written. A run whose
+      # publish failed starts none, so a build that cannot be published
+      # is never tried again and again.
       - name: Publish the next build that waits
-        if: steps.upload.outcome == 'success' && steps.which.outputs.more == 'true'
+        if: ${{ !cancelled() && steps.upload.outcome == 'success' && steps.which.outputs.more == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

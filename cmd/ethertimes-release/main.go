@@ -16,10 +16,11 @@
 //	ethertimes-release build-plan -event E [-action A] [-pushed T] -branch B -commit X
 //	    for builds.yml: what a push or a pull request's opening is a build
 //	    of, and whether it needs one
-//	ethertimes-release publish-next
+//	ethertimes-release publish-next [-retry]
 //	    for publish.yml: which channel's newest finished build is not up
 //	    yet and is published now, only a commit its channel's history
-//	    holds, and whether another waits, see next.go
+//	    holds, and whether another waits. A build whose publish failed
+//	    before only with -retry, see next.go
 //	ethertimes-release check -zip F [-refusal F]
 //	    refuse a build that could read input meant for other apps, watch
 //	    the screen or the camera, or ask for administrator rights, see

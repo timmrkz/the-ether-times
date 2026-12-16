@@ -349,11 +349,12 @@ func planCommand(name string, args []string, gh gitHub) error {
 	pushed := fs.Int64("pushed", 0, "for a push, when it happened, in seconds since 1970")
 	branch := fs.String("branch", "", "the branch pushed, or the pull request's")
 	commit := fs.String("commit", "", "the commit built")
+	retry := fs.Bool("retry", false, "for publish-next, try again a build whose publish failed before")
 	_ = fs.Parse(args)
 	var p plan
 	var err error
 	if name == "publish-next" {
-		p, err = publishNext(gh, os.Stdout)
+		p, err = publishNext(gh, *retry, os.Stdout)
 	} else if *commit == "" {
 		return errors.New("say which commit with -commit")
 	} else {

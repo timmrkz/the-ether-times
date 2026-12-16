@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"slices"
@@ -12,6 +13,8 @@ import (
 // A channel to publish for: main, or an open pull request and its branch.
 type channelOf struct {
 	name, branch string
+	// number is the pull request's, 0 for main.
+	number int
 }
 
 // waitingBuild is a channel's newest finished build that is not up yet.
@@ -19,7 +22,7 @@ type waitingBuild struct {
 	channel channelOf
 	run     buildRun
 	// refused is a build whose publish failed before and said so on its
-	// commit. It is tried again, but after every other.
+	// commit. It is tried again only when asked, after every other.
 	refused bool
 }
 
@@ -30,18 +33,20 @@ type waitingBuild struct {
 // run looks at all of them. One build is published a run, so the steps
 // that hold a key stay apart from the one that reads the build, and more
 // says whether another waits, for the run to start publish.yml once more
-// when it has put this one up. A build whose publish failed waits behind
-// every other, so it holds none of them back, and is tried again by the
-// next run that has nothing else to do. See
+// when it has put this one up. A build whose publish failed, and said so
+// on its commit, is left alone: a refusal fails the same way every time,
+// and trying it on every run would cost each run a minute and a red
+// mark. It is tried again, after every other, when publish.yml is
+// started by hand with retry, or by the channel's next push. See
 // docs/decisions/2026-12-14-how-a-build-reaches-the-app.md.
-func publishNext(gh gitHub, log io.Writer) (plan, error) {
+func publishNext(gh gitHub, retry bool, log io.Writer) (plan, error) {
 	var p plan
 	if !hasKey() {
 		p.notice = "No update key yet, so nothing is published. See docs/UPDATES.md, The keys."
 		p.set("run", "false")
 		return p, nil
 	}
-	waiting, err := waitingBuilds(gh, log)
+	waiting, err := waitingBuilds(gh, retry, log)
 	if err != nil {
 		return p, err
 	}
@@ -79,18 +84,29 @@ func (p plan) runs() bool {
 }
 
 // waitingBuilds are the channels' newest finished builds that are not up
-// yet, main first, then the pull requests by number, and those whose
-// publish failed before at the end.
-func waitingBuilds(gh gitHub, log io.Writer) ([]waitingBuild, error) {
+// yet, main first, then the pull requests by number, and, with retry,
+// those whose publish failed before at the end.
+func waitingBuilds(gh gitHub, retry bool, log io.Writer) ([]waitingBuild, error) {
 	open, err := gh.pulls()
 	if err != nil {
 		return nil, err
 	}
-	slices.SortFunc(open, func(a, b pull) int { return a.number - b.number })
-	channels := []channelOf{{name: "main", branch: "main"}}
+	// A branch's builds are of the pull request pullOf finds for it, the
+	// first GitHub lists. A second pull request of the same branch has no
+	// build of its own, and taking it as one would publish the first's
+	// build again on every run.
+	var channels []channelOf
+	seen := map[string]bool{"main": true}
 	for _, p := range open {
-		channels = append(channels, channelOf{name: fmt.Sprintf("pr-%d", p.number), branch: p.branch})
+		if seen[p.branch] {
+			fmt.Fprintf(log, "pr-%d: its branch %s is another pull request's, whose builds it is\n", p.number, p.branch)
+			continue
+		}
+		seen[p.branch] = true
+		channels = append(channels, channelOf{name: fmt.Sprintf("pr-%d", p.number), branch: p.branch, number: p.number})
 	}
+	channels = append(channels, channelOf{name: "main", branch: "main"})
+	slices.SortFunc(channels, func(a, b channelOf) int { return cmp.Compare(a.number, b.number) })
 	built, err := builtCommits(gh)
 	if err != nil {
 		return nil, err
@@ -119,6 +135,10 @@ func waitingBuilds(gh gitHub, log io.Writer) ([]waitingBuild, error) {
 		state, err := gh.ready(r.commit)
 		if err != nil {
 			fmt.Fprintf(log, "%s: what became of the publish of %s cannot be read: %v\n", c.name, r.commit, err)
+		}
+		if state == "failure" && !retry {
+			fmt.Fprintf(log, "%s: the publish of %s failed before, see its Ready to update to. Start publish.yml by hand with retry to try it again\n", c.name, r.commit)
+			continue
 		}
 		fmt.Fprintf(log, "%s: the build of %s, run %s, is not up yet\n", c.name, r.commit, r.id)
 		waiting = append(waiting, waitingBuild{channel: c, run: r, refused: state == "failure"})

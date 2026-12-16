@@ -283,16 +283,31 @@ func (g *restGitHub) buildRun(commit string) (buildRun, error) {
 	// GitHub lists the newest run first, and a run run again is still
 	// one run. A commit is built by its push or by the opening of its
 	// pull request, so the run of either event counts.
-	q := url.Values{"head_sha": {commit}, "per_page": {"1"}}
-	if err := g.get("actions/workflows/builds.yml/runs?"+q.Encode(), &runs); err != nil || len(runs.Runs) == 0 {
+	q := url.Values{"head_sha": {commit}, "per_page": {"10"}}
+	if err := g.get("actions/workflows/builds.yml/runs?"+q.Encode(), &runs); err != nil {
 		return buildRun{}, err
 	}
-	r := runs.Runs[0]
-	b := buildRun{id: strconv.FormatInt(r.ID, 10), commit: r.HeadSHA, status: r.Status, created: r.Created}
-	if r.Conclusion != nil {
-		b.conclusion = *r.Conclusion
+	for _, r := range runs.Runs {
+		if !g.ours(r.Event, r.HeadRepo) {
+			continue
+		}
+		b := buildRun{id: strconv.FormatInt(r.ID, 10), commit: r.HeadSHA, status: r.Status, created: r.Created}
+		if r.Conclusion != nil {
+			b.conclusion = *r.Conclusion
+		}
+		return b, nil
 	}
-	return b, nil
+	return buildRun{}, nil
+}
+
+// ours says whether a run of builds.yml is a build of a push or of the
+// opening of a pull request, of a branch of this repository. A fork's
+// pull request, or a workflow started some other way, can run builds.yml
+// at the same commit, and says nothing about a channel.
+func (g *restGitHub) ours(event string, repo *struct {
+	FullName string `json:"full_name"`
+}) bool {
+	return (event == "push" || event == "pull_request") && repo != nil && repo.FullName == g.repo
 }
 
 func (g *restGitHub) finished(branch string) (buildRun, bool, error) {
@@ -304,7 +319,7 @@ func (g *restGitHub) finished(branch string) (buildRun, bool, error) {
 		return buildRun{}, false, err
 	}
 	for _, r := range runs.Runs {
-		if r.Event != "push" && r.Event != "pull_request" || r.HeadRepo == nil || r.HeadRepo.FullName != g.repo {
+		if !g.ours(r.Event, r.HeadRepo) {
 			continue
 		}
 		id := strconv.FormatInt(r.ID, 10)
@@ -548,7 +563,9 @@ func (g *restGitHub) rename(a asset, name string) error {
 }
 
 func (g *restGitHub) publishAgain() error {
-	body, _ := json.Marshal(map[string]string{"ref": "main"})
+	// The branch by its whole name, so a tag called main is never what
+	// runs, as mainCommit reads it.
+	body, _ := json.Marshal(map[string]string{"ref": "refs/heads/main"})
 	return g.call(http.MethodPost, "actions/workflows/publish.yml/dispatches", bytes.NewReader(body), "application/json", nil)
 }
 

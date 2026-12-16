@@ -783,8 +783,10 @@ func TestTheListIsWrittenWhateverARunPublished(t *testing.T) {
 	if again < 0 || upload < 0 {
 		t.Fatal("publish has no step that uploads, or none that starts the next run")
 	}
-	if want := "steps." + steps[upload].ID + ".outcome == 'success'"; steps[upload].ID == "" || !strings.HasPrefix(strings.TrimSpace(steps[again].If), want+" &&") {
-		t.Errorf("the next run is started if %q, want only after %s", steps[again].If, want)
+	// Whether or not the list was written: a step's if with no status
+	// function in it runs only when every step before it passed.
+	if want := "${{ !cancelled() && steps." + steps[upload].ID + ".outcome == 'success' &&"; steps[upload].ID == "" || !strings.HasPrefix(strings.TrimSpace(steps[again].If), want) {
+		t.Errorf("the next run is started if %q, want it to start with %s", steps[again].If, want)
 	}
 	if again < list {
 		t.Error("the next run is started before this one wrote the list")

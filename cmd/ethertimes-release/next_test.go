@@ -34,7 +34,7 @@ func TestEveryRunPublishesTheBuildStillWaiting(t *testing.T) {
 	// main's build is up, so pull request 7 is next, the lower number
 	// first, and 8 still waits.
 	gh.put("channel-main.json", []byte(`{"commit":"`+m[:12]+`"}`), now)
-	got, err := publishNext(gh, io.Discard)
+	got, err := publishNext(gh, false, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,24 +45,26 @@ func TestEveryRunPublishesTheBuildStillWaiting(t *testing.T) {
 	}
 	// Once 7 is up, 8 is the last.
 	gh.put("channel-pr-7.json", []byte(`{"commit":"`+p7[:12]+`"}`), now)
-	got, err = publishNext(gh, io.Discard)
+	got, err = publishNext(gh, false, io.Discard)
 	if err != nil || outputs(got)["channel"] != "pr-8" || outputs(got)["more"] != "false" {
 		t.Errorf("planned %v, %v, want pr-8 and no more", outputs(got), err)
 	}
 	// Once every one is up, nothing is published.
 	gh.put("channel-pr-8.json", []byte(`{"commit":"`+p8[:12]+`"}`), now)
-	got, err = publishNext(gh, io.Discard)
+	got, err = publishNext(gh, false, io.Discard)
 	if err != nil || outputs(got)["run"] != "false" || got.notice == "" {
 		t.Errorf("with every build up, planned %v, %v, %q", outputs(got), err, got.notice)
 	}
 }
 
-// A build whose publish failed waits behind every other, so it holds
-// none of them back, and is not counted as one more to start a run for:
-// a refusal would otherwise start publish.yml again and again.
+// A build whose publish failed, and said so on its commit, is left alone:
+// a refusal fails the same way every time, and trying it on every run
+// would cost each a minute and a red mark. Started by hand with retry, a
+// run tries it again, after every other, and never counts it as one more
+// to start a run for.
 //
 // On the real disk: the release tool reads the public key from its file in the repository.
-func TestARefusedBuildWaitsBehindTheRest(t *testing.T) {
+func TestARefusedBuildIsTriedAgainOnlyWhenAsked(t *testing.T) {
 	release(t)
 	m, p7 := strings.Repeat("a", 40), strings.Repeat("7", 40)
 	gh := &fakeGitHub{
@@ -74,14 +76,37 @@ func TestARefusedBuildWaitsBehindTheRest(t *testing.T) {
 		compares: map[string]string{m + "..." + m: "identical", p7 + "..." + p7: "identical"},
 		files:    map[string]string{"engine/doc.go@" + m: doc, "engine/doc.go@" + p7: doc},
 	}
-	got, err := publishNext(gh, io.Discard)
+	got, err := publishNext(gh, true, io.Discard)
 	if err != nil || outputs(got)["channel"] != "pr-7" || outputs(got)["more"] != "false" {
-		t.Errorf("planned %v, %v, want pr-7 first and no more to start a run for", outputs(got), err)
+		t.Errorf("with retry, planned %v, %v, want pr-7 first and no more to start a run for", outputs(got), err)
 	}
-	// With nothing else waiting, it is tried again.
 	gh.put("channel-pr-7.json", []byte(`{"commit":"`+p7[:12]+`"}`), now)
-	if got, err := publishNext(gh, io.Discard); err != nil || outputs(got)["channel"] != "main" {
-		t.Errorf("planned %v, %v, want main tried again", outputs(got), err)
+	if got, err := publishNext(gh, false, io.Discard); err != nil || outputs(got)["run"] != "false" {
+		t.Errorf("without retry, planned %v, %v, want main's refused build left alone", outputs(got), err)
+	}
+	if got, err := publishNext(gh, true, io.Discard); err != nil || outputs(got)["channel"] != "main" {
+		t.Errorf("with retry, planned %v, %v, want main tried again", outputs(got), err)
+	}
+}
+
+// Two open pull requests of one branch: the builds are the first's, and
+// the second is no channel of its own, or the first's build would be
+// published again on every run.
+//
+// On the real disk: the release tool reads the public key from its file in the repository.
+func TestABranchIsTheChannelOfOnePullRequest(t *testing.T) {
+	release(t)
+	p := strings.Repeat("7", 40)
+	gh := &fakeGitHub{
+		open:     []pull{{number: 9, title: "Nine", head: p, branch: "b"}, {number: 5, title: "Five", head: p, branch: "b"}},
+		done:     map[string]buildRun{"b": {id: "17", commit: p}},
+		zips:     map[string]int{"17": 1},
+		compares: map[string]string{p + "..." + p: "identical"},
+		files:    map[string]string{"engine/doc.go@" + p: doc},
+	}
+	got, err := publishNext(gh, false, io.Discard)
+	if err != nil || outputs(got)["channel"] != "pr-9" || outputs(got)["more"] != "false" {
+		t.Errorf("planned %v, %v, want pr-9, the pull request pullOf finds, and nothing more", outputs(got), err)
 	}
 }
 
@@ -105,7 +130,7 @@ func TestOnlyANewerBuildOfTheChannelIsPublished(t *testing.T) {
 		files:    map[string]string{"engine/doc.go@" + tag: doc},
 	}
 	gh.put("channel-main.json", []byte(`{"commit":"`+m[:12]+`"}`), now)
-	got, err := publishNext(gh, io.Discard)
+	got, err := publishNext(gh, false, io.Discard)
 	if err != nil || outputs(got)["run"] != "false" {
 		t.Errorf("planned %v, %v, want nothing published", outputs(got), err)
 	}
@@ -120,7 +145,7 @@ func TestOnlyANewerBuildOfTheChannelIsPublished(t *testing.T) {
 // On the real disk: the release tool reads the public key from its file in the repository.
 func TestPublishNextFailsWhenGitHubCannotBeRead(t *testing.T) {
 	release(t)
-	if _, err := publishNext(&fakeGitHub{down: true}, io.Discard); err == nil {
+	if _, err := publishNext(&fakeGitHub{down: true}, false, io.Discard); err == nil {
 		t.Error("with GitHub down, publish-next said nothing failed")
 	}
 }
