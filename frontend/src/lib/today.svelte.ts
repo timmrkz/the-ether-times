@@ -3,7 +3,7 @@
 // open in the pane, see lib/today.ts.
 
 import { api, errorText, onPreview, onResearch, onToday, type StoryView, type Today } from "./api";
-import { after, groupOf, heardResearch, rowOf, sameRow, UNSENT, unsent, walked, type Group } from "./today";
+import { after, groupOf, heardResearch, merges, rowOf, sameRow, UNSENT, unsent, walked, type Group } from "./today";
 import { toasts } from "./toast.svelte";
 
 export type Act = "accept" | "takeIn" | "reject" | "remove" | "queue" | "reopen" | "up" | "down";
@@ -283,7 +283,10 @@ class TodayState {
   // merge puts the story gone into the story keep, which takes its
   // sources and note and stands in the better list of the two.
   async merge(keep: string, gone: string) {
-    if (this.readOnly) return;
+    // Not readOnly: a brief that went out still merges the stories it did
+    // not send, see merges.
+    const t = this.now;
+    if (!merges(t, rowOf(t, keep)) || !merges(t, rowOf(t, gone))) return;
     try {
       await this.notes;
       this.take(await api.merge(keep, gone));
