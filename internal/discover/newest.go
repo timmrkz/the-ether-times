@@ -79,15 +79,16 @@ func read(ctx context.Context, r sources.Reader, req sources.Request) (res sourc
 }
 
 // forget takes out of looked what no longer counts: a story asked where
-// it started once its brief is past Accepted, which toAsk never reads
-// again, and a source asked for its related once Asked has passed. A
+// it started, and the page of a wire's item read, once past Accepted,
+// which no run reads again, and a source asked for its related once
+// Asked has passed. A
 // wider search and one of the user's stay, since their turn comes again
 // by the briefs sent since, see again.
 func forget(looked map[string]time.Time, now time.Time) {
 	for k, at := range looked {
 		switch {
 		case strings.HasPrefix(k, originKey("like ")) || strings.HasPrefix(k, originKey("yours ")) || strings.HasPrefix(k, originKey("built ")) || strings.HasPrefix(k, originKey("home ")):
-		case strings.HasPrefix(k, "origin ") && now.Sub(at) > Accepted,
+		case (strings.HasPrefix(k, "origin ") || strings.HasPrefix(k, "page ")) && now.Sub(at) > Accepted,
 			strings.HasPrefix(k, "related ") && now.Sub(at) >= Asked:
 			delete(looked, k)
 		}

@@ -193,8 +193,10 @@ type Result struct {
 	// Left is how many links of those stories each site the user leaves
 	// out took, see trace.
 	Left map[string]int
-	// Read is how many sources found it read.
-	Read int
+	// Read is how many sources found it read, and WirePages how many
+	// pages of wires' items, see wirePages.
+	Read      int
+	WirePages int
 	// Failed are the ways in whose asking failed, ByExa or ByModel, in
 	// the order they failed, and Errors the first error of each, for the
 	// app's log and the title beside the button. What failed is asked
@@ -273,7 +275,6 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 	}
 	in := f.read(sent)
 	have, looked := in.have, in.looked
-	found := Candidates(f.Kinds, have, briefs, in.leave, now)
 	probed := map[string]time.Time{}
 	// Every site is read by the model before it is suggested, so with no
 	// model the run asks nothing, pays for nothing and suggests nothing:
@@ -288,6 +289,8 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 			return nil
 		})
 	}
+	briefs, res.WirePages = f.wirePages(ctx, briefs, have, looked, probed, now)
+	found := Candidates(f.Kinds, have, briefs, in.leave, now)
 	traced, ask := f.plan(briefs, in, now)
 	res.Traced, res.Yours, res.Left = traced.Stories, traced.Yours, traced.Left
 	started := f.origins(ctx, &m, ask, have, in.leave, probed, &res, told)
@@ -382,7 +385,7 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 		}
 		d.Found = &store.FindEnd{At: now, Suggested: len(res.Suggested), Spent: res.Spent, Searched: res.Searched, Stopped: stopped, Unasked: res.Unasked, Failed: res.Failed, Took: laps.End(f.Store.Now()),
 			Traced: res.Traced, Yours: res.Yours, Left: res.Left,
-			Nothing: !stopped && res.Searched+res.Asked+res.Read == 0 && res.Unasked == "" && len(res.Failed) == 0}
+			Nothing: !stopped && res.Searched+res.Asked+res.Read+res.WirePages == 0 && res.Unasked == "" && len(res.Failed) == 0}
 		if len(res.Errors) > 0 {
 			d.Found.Why = res.Errors[0].Error()
 		}

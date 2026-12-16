@@ -234,6 +234,22 @@ So two parts went:
   chosen to keep. It took the index of every brief a field, and saving
   a brief 6 % longer.
 
+Then the user chose on a card that Find sources reads the wires'
+pages, and that a link to an X post may count as where news started,
+the second as work of its own.
+
+- A run reads the page of each wire item that came with no link, at
+  most `MaxWirePages`, 16, the newest first, 4 at a time, through the
+  public client, before it counts what the briefs point at. It keeps
+  the links of the page's article that lead off the wire's site, at
+  most 20, on the item in its brief, so `Candidates` counts them as it
+  counts a feed's. A page read is noted in `Data.Looked`, links or
+  not, and not read again within `Accepted`, the 30 days an item
+  counts for. It runs only with the model, as the rest of a run.
+- The page reader is the one a note's links and a site with no feed
+  use, `page.Reader`. No new step shows on Find's rule: 16 pages take
+  seconds. The log's line of a run ending says how many were read.
+
 ## What follows
 
 - The count of what a wire's links led to, by source, would show which

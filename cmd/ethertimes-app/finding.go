@@ -118,7 +118,7 @@ func (f *finding) run(ctx context.Context, cancel context.CancelFunc) {
 		end.Error = "New sources could not be found. " + err.Error()
 	}
 	theLog.line(zerolog.InfoLevel, "sources").Int("suggested", len(res.Suggested)).Int("asked", res.Asked).
-		Int("unread", res.Unread).Bool("stopped", end.Stopped).Int64("ms", time.Since(started).Milliseconds()).Msg("finding sources ended")
+		Int("unread", res.Unread).Int("wire_pages", res.WirePages).Bool("stopped", end.Stopped).Int64("ms", time.Since(started).Milliseconds()).Msg("finding sources ended")
 }
 
 // atStart is the search as the app starts: how the last one ended, kept
