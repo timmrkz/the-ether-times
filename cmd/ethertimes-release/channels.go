@@ -16,35 +16,39 @@ import (
 	"ethertimes/updates"
 )
 
-// ended says whether the build of a commit ended without a build to
-// update to, and why: it failed, it was cancelled, or its publishing
-// failed and marked the commit. Then no build is coming until the next
-// push, and the list must not say one is. Every doubt answers that
-// one is still coming, which is how it was before. A build run again
-// is the same run, so its newest attempt is what counts: one that runs
-// is coming, whatever the attempt before it ended as, and the commit's
-// mark from a publish that failed counts only once the build is done.
-func ended(gh gitHub, commit string) (bool, string) {
-	status, conclusion, err := gh.buildRun(commit)
+// becameOf says what GitHub says now of the build of a channel's newest
+// commit, the one its entry is not of: it is still coming, it ended
+// without one, or there is none to come. Each answer is a fact read at
+// this moment and nothing is worked out from rules, so nothing that is
+// not read, a run GitHub has not made yet or a run that cannot be read,
+// says a build is coming. A run that built and ended well is coming
+// until its publish puts it up, unless its publish refused it and said
+// so on the commit. A build run again is the same run, so its newest
+// attempt is what counts. See
+// docs/decisions/2026-12-14-how-a-build-reaches-the-app.md.
+func becameOf(gh gitHub, commit string) (coming, failed bool, why string) {
+	r, err := gh.buildRun(commit)
 	switch {
 	case err != nil:
-		return false, fmt.Sprintf("the builds of %s cannot be read: %v", commit, err)
-	case status == "":
-		return false, "the build of " + commit + " is not there yet"
-	case status != "completed":
-		return false, "the build of " + commit + " is " + strings.ReplaceAll(status, "_", " ")
-	case conclusion != "success":
-		return true, "the build of " + commit + " ended as " + strings.ReplaceAll(conclusion, "_", " ")
+		return false, false, fmt.Sprintf("the builds of %s cannot be read, so the list says nothing of them: %v", commit, err)
+	case r.status == "":
+		return false, false, "no build of " + commit + " has started"
+	case r.status != "completed":
+		return true, false, "the build of " + commit + " is " + strings.ReplaceAll(r.status, "_", " ")
+	case r.conclusion != "success":
+		return false, true, "the build of " + commit + " ended as " + strings.ReplaceAll(r.conclusion, "_", " ")
 	}
-	state, err := gh.ready(commit)
+	n, err := gh.builds(r.id)
 	switch {
 	case err != nil:
-		return false, fmt.Sprintf("the statuses of %s cannot be read: %v", commit, err)
-	case state == "failure":
-		return true, commit + " was not published, see its Ready to update to"
-	default:
-		return false, "the build of " + commit + " ended well and is being published"
+		return false, false, fmt.Sprintf("what the build of %s left cannot be read, so the list says nothing of it: %v", commit, err)
+	case n == 0:
+		return false, false, commit + " needed no build"
 	}
+	if state, err := gh.ready(commit); err == nil && state == "failure" {
+		return false, true, commit + " was not published, see its Ready to update to"
+	}
+	return true, false, "the build of " + commit + " ended well and is being published"
 }
 
 // makeList is the channel list from every channel's entry. Each entry is
@@ -142,12 +146,13 @@ func endedChannels(gone []endedPull) (merged, closed []string) {
 }
 
 // writeChannels writes the channel list again from every channel's entry
-// in the release dev, and uploads it. publish.yml runs it the moment a
-// build starts, so the list says a newer commit is on its way for the
-// whole of its build, and whenever a build ends, however it ended. It
-// also takes away the entry of a pull request that is not open any more,
-// and every zip no entry points at that is over an hour old.
-func writeChannels(gh gitHub, t trees, public ed25519.PublicKey, now time.Time, log io.Writer) error {
+// in the release dev, and uploads it. publish.yml runs it at the end of
+// every run, which every start and end of a build starts, so the list
+// says a newer commit is on its way for the whole of its build, and
+// stops saying so once GitHub says it ended. It also takes away the entry
+// of a pull request that is not open any more, and every zip no entry
+// points at that is over an hour old.
+func writeChannels(gh gitHub, public ed25519.PublicKey, now time.Time, log io.Writer) error {
 	all, err := gh.assets()
 	if err != nil {
 		return err
@@ -203,35 +208,20 @@ func writeChannels(gh gitHub, t trees, public ed25519.PublicKey, now time.Time, 
 				fmt.Fprintf(log, "%s no longer merges into main\n", channel)
 				conflict[channel] = true
 			}
-			// A newer commit than the one built, with a build to come, by
-			// the same rule the build goes by, unless its build already
-			// ended without one.
-			if answer, _ := needsBuild(t, builtFrom(a.name), p.head); answer == needed {
-				if gone, why := ended(gh, p.head); gone {
-					fmt.Fprintf(log, "%s: %s\n", channel, why)
-					failed[channel] = p.head
-				} else {
-					fmt.Fprintf(log, "%s has %s still to be built\n", channel, p.head)
-					newest[channel] = p.head
-				}
+			// A newer commit than the one built, and what GitHub says of
+			// its build.
+			if from := builtFrom(a.name); from == "" || !strings.HasPrefix(p.head, from) {
+				noteNewest(gh, channel, p.head, newest, failed, log)
 			}
 		}
 	}
-	// main's newest commit, when it is not the one built. Every push to
-	// main is built, docs too, so any other commit is one still to come,
-	// unless its build ended without one. Without this the page said main
-	// was up to date for three days while every publish of main waited
-	// behind one that never started.
+	// main's newest commit, when it is not the one built. Without this
+	// the page said main was up to date for three days while every
+	// publish of main waited behind one that never started.
 	if _, ok := entries["channel-main.json"]; ok {
 		if head, err := gh.mainCommit(); err == nil {
 			if from := builtFrom("channel-main.json"); from == "" || !strings.HasPrefix(head, from) {
-				if gone, why := ended(gh, head); gone {
-					fmt.Fprintf(log, "main: %s\n", why)
-					failed["main"] = head
-				} else {
-					fmt.Fprintf(log, "main has %s still to be built\n", head)
-					newest["main"] = head
-				}
+				noteNewest(gh, "main", head, newest, failed, log)
 			}
 		}
 	}
@@ -255,6 +245,19 @@ func writeChannels(gh gitHub, t trees, public ed25519.PublicKey, now time.Time, 
 		return err
 	}
 	return removeUnreachable(gh, l, now, log)
+}
+
+// noteNewest keeps a channel's newest commit as coming or as failed, by
+// what GitHub says of its build now, and says which in log.
+func noteNewest(gh gitHub, channel, head string, newest, failed map[string]string, log io.Writer) {
+	coming, gone, why := becameOf(gh, head)
+	fmt.Fprintf(log, "%s: %s\n", channel, why)
+	switch {
+	case coming:
+		newest[channel] = head
+	case gone:
+		failed[channel] = head
+	}
 }
 
 // uploadList puts the list where the apps read it. GitHub cannot replace
@@ -374,31 +377,6 @@ func removeUnreachable(gh gitHub, l updates.List, now time.Time, log io.Writer) 
 			fmt.Fprintf(log, "removing %s\n", a.name)
 			if err := gh.remove(a); err != nil {
 				fmt.Fprintf(log, "removing %s failed: %v\n", a.name, err)
-			}
-		}
-	}
-	return nil
-}
-
-// unstick cancels any publish that has waited to enter the environment
-// for half an hour. updates has no reviewers and no wait timer, so a
-// publish waits there for seconds, but on 7 October one of main waited
-// for good. publish never stops half way, so it holds its channel's queue
-// while it waits, and every publish of main after it waited behind it and
-// was replaced by the next: main stayed on that day's build for three days
-// while the page said it was up to date. A wait is not a running job, so
-// timeout-minutes does not end it.
-func unstick(gh gitHub, now time.Time, log io.Writer) error {
-	runs, err := gh.waiting()
-	if err != nil {
-		return err
-	}
-	for _, r := range runs {
-		if now.Sub(r.created) > 30*time.Minute {
-			fmt.Fprintf(log, "::warning::Publish run %s has waited for the environment since %s, so it is cancelled.\n",
-				strconv.FormatInt(r.id, 10), r.created.Format(time.RFC3339))
-			if err := gh.cancel(r.id); err != nil {
-				fmt.Fprintf(log, "cancelling %d failed: %v\n", r.id, err)
 			}
 		}
 	}

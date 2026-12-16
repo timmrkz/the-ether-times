@@ -1,7 +1,9 @@
 # How a build reaches the app
 
 Status: accepted by the user on 15 December 2026. The first of its two pull
-requests, the Developer ID on Linux, comes with this record.
+requests, the Developer ID on Linux, came with this record and was merged
+on 16 December. The second, publishing that converges, is written up at
+the end.
 
 ## The problem
 
@@ -238,3 +240,60 @@ What is checked before the merge and what only after it:
   main, and the Developer ID is main's alone. If the first publish after
   the merge fails, reverting the merge on main publishes with codesign
   on a Mac again.
+
+## What the second pull request does
+
+`publish.yml` is one job on Linux, `publish`, in one queue that is never
+stopped half way. Every request, start of a re-run and end of a build
+runs it, and so does a run started by hand. It does what is left to do,
+whatever started it:
+
+```
+publish   Linux   publish-next    which channel's newest finished build
+                                  is not up yet, main first, then the
+                                  pull requests by number
+                  check, harden, pack, sign, publish, as before, for it
+                  not-published   when any of those failed
+                  channels        the list, from what GitHub says now
+                  publish-again   when another build waits, and this one
+                                  is up
+```
+
+Three choices the record left open:
+
+- **One build a run.** The step that reads a build holds no key, and the
+  steps that hold one come after it, as before. Several builds in one run
+  would need each step to loop over every build, or one process that reads
+  them while it holds a key. So a run publishes one, and when another
+  waits and its own is up, it starts the workflow once more,
+  `workflow_dispatch`, which GitHub's own token may start. The newest run
+  waiting in the queue does the same, so either way nothing waits for the
+  next push.
+- **A failed publish is said on its commit, and read.** Ready to update
+  to is the publish's own word on the commit, not a rule about it. The
+  list names such a commit as failed, and `publish-next` tries it again
+  only once no other build waits, and never starts a run for it. Without
+  that, a build the signer refuses would be tried on every run before
+  any other, and the queue would hold every pull request behind it.
+- **What cannot be read says nothing.** `becameOf` says a newest commit
+  is coming only when GitHub says its build is queued, running, or ended
+  well with a build that is not up yet. No run yet, a run that left no
+  build and an answer that could not be read say nothing at all, where
+  every doubt said coming before. A page that says Up to date for one
+  run is wrong for a minute, and one that says a build is coming that
+  never comes was wrong for five hours.
+
+What goes: the jobs `announce`, `plan` and `list`, `unstick`, `ended`,
+and `needsBuild` in the list. `builds.yml` keeps one small change: a push
+its branch has moved past is not built, so an older push whose build
+started late no longer stops the newer one's.
+
+What it leaves:
+
+- A run that waits to enter the `updates` environment holds the queue.
+  On 7 October one waited for good, which `unstick` was for, and no run
+  in the same queue can cancel it. It has not happened since, and a run
+  cancelled by hand loses nothing now, since the next run does its work.
+- The first build after a quiet spell is published by the run its end
+  starts. If GitHub drops that one too, it waits for the next build of
+  any channel. A run started by hand publishes it at once.
