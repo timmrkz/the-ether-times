@@ -149,10 +149,21 @@ try {
   await page.locator(".name .link", { hasText: "example.org" }).first().click();
   await until(() => window.__calls.some((c) => c.name === "OpenSource"));
 
-  say("Collect, on Sources, says Collecting with what is done on its rule from its left edge, and Sources pulses in the sidebar while it reads, Today not yet. It reads the source, and the stories are grouped and judged, every one in Rejected, the judge's best first, and none in the brief");
+  say("Collect, on Sources, says Collecting with what is done on its rule from its left edge, and Sources pulses in the sidebar while it reads, Today not yet. Once the stories are worked on Today pulses and Sources not, and neither once the run ends. It reads the source, and the stories are grouped and judged, every one in Rejected, the judge's best first, and none in the brief");
+  // The model held, so the run waits in the work on the stories, where
+  // the pulse has moved to Today, as Tim asked on 16 December 2026.
+  await fetch(new URL("/model/hold-all", url), { method: "POST" });
   const collected = await collect();
   expect(collected.words === "Collecting" && collected.done && !collected.waiting, `pressed, Collect showed ${JSON.stringify(collected)}`);
   expect(collected.sources && !collected.today, `pressed, Collect left the sidebar's pulse on ${JSON.stringify(collected)}`);
+  const pulsingIs = (today) =>
+    until((today) => {
+      const on = (p) => !!document.querySelector(`aside [aria-label="${p}"] .dot.busy`);
+      return on("Today") === today && !on("Sources");
+    }, today);
+  await pulsingIs(true);
+  await fetch(new URL("/model/release", url), { method: "POST" });
+  await pulsingIs(false);
   await countIs("left out", 6);
   await countIs("brief", 0);
   await countIs("queued", 0);
@@ -1201,7 +1212,7 @@ try {
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
   await briefIs(first);
 
-  say("A story in Rejected drafted with R goes into the brief the moment R is pressed, not done, Today pulses in the sidebar while its drafts are written and Sources does not, its drafts fill in there, the pane stays on it, and Z takes it back");
+  say("A story in Rejected drafted with R goes into the brief the moment R is pressed, not done, Today pulses in the sidebar while its drafts are written and Sources does not, until they land, its drafts fill in there, the pane stays on it, and Z takes it back");
   await tab("left out");
   await page.locator(".today .row", { hasText: "Close call: wallet" }).click();
   await openIs("Close call: wallet adds passkeys");
@@ -1252,6 +1263,7 @@ try {
   await until((h) => document.querySelector(".today .rows .row.open .headline")?.textContent === h, tookItsPlace);
   await fetch(new URL("/model/release", url), { method: "POST" });
   await settled();
+  await until(() => !document.querySelector('aside [aria-label="Today"] .dot.busy'));
   await countIs("left out", inRejected - 1);
   await countIs("brief", inBrief + 1);
   // In Brief it is headed by its first draft, not done, and says nothing

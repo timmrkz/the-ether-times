@@ -57,7 +57,9 @@ const runSteps = ["", "group", "judge", "draft"] as const;
 // Draft or Research runs for. A collection moves from Sources to Today
 // the moment it leaves the sources for the stories, so the page that
 // pulses is the one where the work shows, as Tim asked on 16 December
-// 2026.
+// 2026. It asks less than tabWork in lib/today.ts, which marks the rows
+// and tabs: grouping names no story yet and is still Today's work, and a
+// story judged after Done keeps its tick but is still worked on.
 export function pulses(c: Collecting | null, finding: boolean, worked: number): { sources: boolean; today: boolean } {
   const run = !!c?.running;
   return { sources: finding || (run && !c?.stage), today: worked > 0 || (run && !!c?.stage) };
