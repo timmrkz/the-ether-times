@@ -27,9 +27,15 @@ type gitHub interface {
 	compare(base, head string) (string, error)
 	// mergeBase is the commit of main a commit branched from.
 	mergeBase(head string) (string, error)
-	// buildRun is the status and the conclusion of the newest run of
-	// builds.yml on a push of the commit, both empty when it has none.
-	buildRun(commit string) (status, conclusion string, err error)
+	// buildRun is the newest run of builds.yml of the commit, by its push
+	// or by the opening of its pull request, with an empty status when it
+	// has none.
+	buildRun(commit string) (buildRun, error)
+	// finished is the newest run of builds.yml of a branch of this
+	// repository that ended well and left a build, by a push or by the
+	// opening of a pull request, and false when none of its newest runs
+	// did.
+	finished(branch string) (buildRun, bool, error)
 	// ready is the state of the commit's Ready to update to, empty when
 	// it has none.
 	ready(commit string) (string, error)
@@ -62,11 +68,8 @@ type gitHub interface {
 	remove(a asset) error
 	// rename gives a file of the release another name.
 	rename(a asset, name string) error
-	// waiting are the runs of publish.yml that wait to enter the
-	// environment updates, and since when.
-	waiting() ([]waitingRun, error)
-	// cancel stops a run of a workflow.
-	cancel(run int64) error
+	// publishAgain starts publish.yml on main once more.
+	publishAgain() error
 	// failedJobs are the jobs of a run that failed or ran out of time.
 	failedJobs(run int64) ([]job, error)
 	// openIssue is the number of the open issue with exactly this title
@@ -111,8 +114,12 @@ type asset struct {
 	updated time.Time
 }
 
-type waitingRun struct {
-	id      int64
+// buildRun is a run of builds.yml as GitHub records it.
+type buildRun struct {
+	id                 string
+	commit             string
+	status, conclusion string
+	// created is when the run was made, which a run made again keeps.
 	created time.Time
 }
 
@@ -255,28 +262,76 @@ func (g *restGitHub) mergeBase(head string) (string, error) {
 	return c.MergeBase.SHA, nil
 }
 
-func (g *restGitHub) buildRun(commit string) (string, string, error) {
-	var runs struct {
-		Runs []struct {
-			Status     string  `json:"status"`
-			Conclusion *string `json:"conclusion"`
-		} `json:"workflow_runs"`
-	}
+// runsOf are the runs of builds.yml GitHub lists for the query, newest
+// first.
+type runsOf struct {
+	Runs []struct {
+		ID         int64     `json:"id"`
+		Event      string    `json:"event"`
+		HeadSHA    string    `json:"head_sha"`
+		Status     string    `json:"status"`
+		Conclusion *string   `json:"conclusion"`
+		Created    time.Time `json:"created_at"`
+		HeadRepo   *struct {
+			FullName string `json:"full_name"`
+		} `json:"head_repository"`
+	} `json:"workflow_runs"`
+}
+
+func (g *restGitHub) buildRun(commit string) (buildRun, error) {
+	var runs runsOf
 	// GitHub lists the newest run first, and a run run again is still
 	// one run. A commit is built by its push or by the opening of its
 	// pull request, so the run of either event counts.
-	q := url.Values{"head_sha": {commit}, "per_page": {"1"}}
+	q := url.Values{"head_sha": {commit}, "per_page": {"10"}}
 	if err := g.get("actions/workflows/builds.yml/runs?"+q.Encode(), &runs); err != nil {
-		return "", "", err
+		return buildRun{}, err
 	}
-	if len(runs.Runs) == 0 {
-		return "", "", nil
+	for _, r := range runs.Runs {
+		if !g.ours(r.Event, r.HeadRepo) {
+			continue
+		}
+		b := buildRun{id: strconv.FormatInt(r.ID, 10), commit: r.HeadSHA, status: r.Status, created: r.Created}
+		if r.Conclusion != nil {
+			b.conclusion = *r.Conclusion
+		}
+		return b, nil
 	}
-	r := runs.Runs[0]
-	if r.Conclusion == nil {
-		return r.Status, "", nil
+	return buildRun{}, nil
+}
+
+// ours says whether a run of builds.yml is a build of a push or of the
+// opening of a pull request, of a branch of this repository. A fork's
+// pull request, or a workflow started some other way, can run builds.yml
+// at the same commit, and says nothing about a channel.
+func (g *restGitHub) ours(event string, repo *struct {
+	FullName string `json:"full_name"`
+}) bool {
+	return (event == "push" || event == "pull_request") && repo != nil && repo.FullName == g.repo
+}
+
+func (g *restGitHub) finished(branch string) (buildRun, bool, error) {
+	var runs runsOf
+	// The newest few: a commit that needed no build ends well and leaves
+	// none, and the build before it is the branch's newest.
+	q := url.Values{"branch": {branch}, "status": {"success"}, "per_page": {"10"}}
+	if err := g.get("actions/workflows/builds.yml/runs?"+q.Encode(), &runs); err != nil {
+		return buildRun{}, false, err
 	}
-	return r.Status, *r.Conclusion, nil
+	for _, r := range runs.Runs {
+		if !g.ours(r.Event, r.HeadRepo) {
+			continue
+		}
+		id := strconv.FormatInt(r.ID, 10)
+		n, err := g.builds(id)
+		if err != nil {
+			return buildRun{}, false, err
+		}
+		if n > 0 {
+			return buildRun{id: id, commit: r.HeadSHA, status: r.Status, conclusion: "success", created: r.Created}, true, nil
+		}
+	}
+	return buildRun{}, false, nil
 }
 
 func (g *restGitHub) ready(commit string) (string, error) {
@@ -507,25 +562,11 @@ func (g *restGitHub) rename(a asset, name string) error {
 	return g.call(http.MethodPatch, "releases/assets/"+strconv.FormatInt(a.id, 10), bytes.NewReader(body), "application/json", nil)
 }
 
-func (g *restGitHub) waiting() ([]waitingRun, error) {
-	var runs struct {
-		Runs []struct {
-			ID      int64     `json:"id"`
-			Created time.Time `json:"created_at"`
-		} `json:"workflow_runs"`
-	}
-	if err := g.get("actions/workflows/publish.yml/runs?status=waiting&per_page=100", &runs); err != nil {
-		return nil, err
-	}
-	all := make([]waitingRun, 0, len(runs.Runs))
-	for _, r := range runs.Runs {
-		all = append(all, waitingRun{id: r.ID, created: r.Created})
-	}
-	return all, nil
-}
-
-func (g *restGitHub) cancel(run int64) error {
-	return g.call(http.MethodPost, "actions/runs/"+strconv.FormatInt(run, 10)+"/cancel", nil, "", nil)
+func (g *restGitHub) publishAgain() error {
+	// The branch by its whole name, so a tag called main is never what
+	// runs, as mainCommit reads it.
+	body, _ := json.Marshal(map[string]string{"ref": "refs/heads/main"})
+	return g.call(http.MethodPost, "actions/workflows/publish.yml/dispatches", bytes.NewReader(body), "application/json", nil)
 }
 
 func (g *restGitHub) failedJobs(run int64) ([]job, error) {
