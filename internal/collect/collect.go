@@ -420,7 +420,8 @@ func (w *writer) write(ctx context.Context, src store.Source, r read) {
 	if len(fresh) > 0 || len(moved) > 0 {
 		err := w.c.Store.UpdateBrief(w.brief, func(b *store.Brief) error {
 			for i, it := range b.Items {
-				if url, ok := moved[it.ID]; ok && it.Source == src.ID {
+				// A link Tim fixed by hand stays as he gave it.
+				if url, ok := moved[it.ID]; ok && it.Source == src.ID && !it.Fixed {
 					b.Items[i].URL = url
 					w.linked[it.ID] = url
 				}
