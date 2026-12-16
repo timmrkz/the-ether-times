@@ -282,7 +282,6 @@ func apply(b *store.Brief, id string, m mark) error {
 	if m.Done != nil {
 		s.Done = *m.Done
 	}
-	s.KeepDone()
 	if m.Note != nil {
 		s.Note = *m.Note
 	}
@@ -418,9 +417,10 @@ func (r *Review) Accept(brief, id string) error {
 	})
 }
 
-// TakeIn takes the story into the brief, not done, as a drop on Brief's
-// tab and A do. Done stays Tim's own mark that the work on a story is
-// done, so a story just taken in is not done until he says so. A story
+// TakeIn takes the story into the brief as a drop on Brief's tab and A
+// do, and keeps its Done. Done stays Tim's own mark that the work on a
+// story is done, so a story just taken in is not done until he says so,
+// unless he said so before it moved. A story
 // in the brief already stays as it is, and one the judge did not propose
 // or Tim rejected is logged as a pull in, since the source behind a missed
 // story counts double.
@@ -438,13 +438,12 @@ func (r *Review) TakeIn(brief, id string) error {
 	})
 }
 
-// takeIn puts the story into the brief, not done, the one way A, a drop
+// takeIn puts the story into the brief, keeping its Done, the one way A, a drop
 // on Brief's tab and a Draft on a story outside the brief take one in,
 // and says whether it was missed, a pull in.
 func takeIn(b *store.Brief, s *store.Story) (pulled bool) {
 	pulled = missed(*s)
 	s.State = store.StateBrief
-	s.KeepDone()
 	stories.Order(b)
 	return pulled
 }
@@ -456,8 +455,8 @@ func missed(s store.Story) bool {
 	return s.State == store.StateReject || s.State == "" && !stories.Proposed(s)
 }
 
-// DraftTakesIn takes a story in Queued or Rejected into the brief, not
-// done, as TakeIn does, when Tim presses Draft on it, since a story he
+// DraftTakesIn takes a story in Queued or Rejected into the brief, as
+// TakeIn does, when Tim presses Draft on it, since a story he
 // drafts is one he means to run, as he asked on 15 December 2026, and
 // says whether it moved. Its drafts fill in there, see Redrafted. A story
 // in the brief stays where it stands, and nothing is logged for it.
@@ -490,29 +489,25 @@ func (r *Review) Queue(brief, id string) error {
 	return r.settle(brief, id, store.ActQueue, store.StateQueued)
 }
 
-// Reopen takes back what was decided of the story, a Done, a Reject or
-// a Queue pressed again. Done pressed again leaves the story in the
-// brief, not done, as the user expects of a toggle: Done had sent it to
-// Undecided or Rejected when the user had taken it in from there, so the
-// space bar seemed to throw stories out of the brief, report of 11
-// December 2026, 17:14. Queue or Reject pressed again leaves the story
-// in Rejected, by its score, where nothing is decided of it and where
-// the judge alone puts a story since the simulations were removed. Z
-// takes it back to where it was.
+// Reopen takes back a Reject or a Queue pressed again. It leaves the
+// story in Rejected, by its score, where nothing is decided of it and
+// where the judge alone puts a story since the simulations were removed,
+// and keeps its Done, Tim's own mark. A story in the brief stays where it
+// stands: Done pressed again is Undone. Z takes it back to where it was.
 func (r *Review) Reopen(brief, id string) error {
 	act := store.ActReopen
 	return r.actUnsent(brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
 		before := stand(b, s)
 		switch {
-		case s.State == store.StateAccept || s.State == store.StateBrief:
-			s.Done, s.State = false, store.StateBrief
+		case stories.InBrief(*s):
+			// It stays where it stands, done or not: Done pressed again
+			// is Undone.
 		case s.Own():
 			// A story of Tim's own is never judged: Queue pressed again
 			// takes it into the brief, Reject pressed again leaves it in
 			// Queued, where he keeps it.
 			if s.State == store.StateQueued {
 				s.State = store.StateBrief
-				s.KeepDone()
 			} else {
 				s.State = store.StateQueued
 			}

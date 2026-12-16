@@ -378,8 +378,7 @@ export const api = {
   // A story of Tim's own taken away, to no list, which Z brings back.
   remove: (id: string) => call<Today>("RemoveStory", id),
   // A story queued for the next brief, as Q, the Queue button and a drop
-  // on its tab do, and a Done, a Reject or a Queue taken back, see
-  // review.Reopen.
+  // on its tab do, and a Reject or a Queue taken back, see review.Reopen.
   queue: (id: string) => call<Today>("Queue", id),
   reopen: (id: string) => call<Today>("Reopen", id),
   // Done pressed again, which takes the mark off and leaves the story

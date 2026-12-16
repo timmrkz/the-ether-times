@@ -183,9 +183,7 @@ func merge(b *store.Brief, keep, gone string) error {
 	// keep takes the place gone had, in the brief's order or in its
 	// list's hand order, when gone's list is the better one.
 	if rank(to) < rank(from) {
-		// keep takes gone's place, and its Done when it was done.
-		k.State, k.Done = g.State, k.Done || g.Done
-		k.KeepDone()
+		k.State = g.State
 		if at := slices.Index(b.Order, gone); at >= 0 {
 			b.Order[at] = keep
 		}
@@ -196,6 +194,8 @@ func merge(b *store.Brief, keep, gone string) error {
 			setHand(b, from, slices.DeleteFunc(slices.Clone(b.Hand[from]), func(id string) bool { return id == keep }))
 		}
 	}
+	// Done is Tim's own mark, so the story is done when either was.
+	k.Done = k.Done || g.Done
 	for grp, list := range b.Hand {
 		if slices.Contains(list, gone) {
 			setHand(b, grp, slices.DeleteFunc(slices.Clone(list), func(id string) bool { return id == gone }))
@@ -223,8 +223,7 @@ func unmerge(b *store.Brief, keep string, m mergeMark) error {
 		return err
 	}
 	k.Items = slices.DeleteFunc(k.Items, func(id string) bool { return slices.Contains(m.Items, id) })
-	k.State, k.Done, k.Note, k.Apart, k.Merged, k.Score, k.Judged = m.State, m.Done, m.Note, slices.Clone(m.Apart), slices.Clone(m.Merged), m.Score, m.Judged
-	k.KeepDone()
+	k.State, k.Done, k.Note, k.Apart, k.Merged, k.Score, k.Judged = m.State, m.Done || m.State == store.StateAccept, m.Note, slices.Clone(m.Apart), slices.Clone(m.Merged), m.Score, m.Judged
 	g := *m.Story
 	g.Items = slices.Clone(g.Items)
 	if m.Took {

@@ -219,7 +219,7 @@
         void today.add(today.tab);
         break;
       case "takeIn":
-        // A takes the story into the brief, not done: Done is the space bar's.
+        // A takes the story into the brief, done only if it was: Done is the space bar's.
         if (id) void today.act("takeIn", id);
         break;
       case "queue":

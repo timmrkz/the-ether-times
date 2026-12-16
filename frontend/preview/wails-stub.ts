@@ -958,12 +958,11 @@ const Answers = {
       case "Reopen":
         return stubAct(() => {
           const st = stubById(String(args[0]));
-          // Done pressed again leaves the story in the brief, Queue or
-          // Reject pressed again in Rejected, and a story of Tim's own
-          // goes from Queued to the brief and back, as review.Reopen does.
+          // Queue or Reject pressed again leaves the story in Rejected, a
+          // story in the brief stays, and a story of Tim's own goes from
+          // Queued to the brief and back, as review.Reopen does.
           const own = stubOwn(st);
           const back = st.state === "accept" || st.state === "brief" || (own && st.state === "queued");
-          if (st.state === "accept") st.done = false;
           st.state = back ? (st.done ? "accept" : "brief") : own ? "queued" : "";
           if (back && st.drafts.length === 0) st.drafts = stubDraftsOf(st.headline);
           const inBrief = st.state === "brief";
