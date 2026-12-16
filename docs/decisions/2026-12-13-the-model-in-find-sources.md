@@ -238,3 +238,8 @@ alive, free and readable, new to the user.
 Alive no longer counts a post dated more than a day ahead, `ahead` in
 `internal/discover/related.go`: it says nothing of when the site last
 published. One a few hours ahead is dated now, as Collect dates it.
+
+A run no longer reads more sites to make up for those the tests leave
+out. It reads at most `MaxRead`, now `MaxNew`, ten, and stops, and
+the next run reads the rest, as the user asked: each run does the
+least work, and Find sources pressed again does more.

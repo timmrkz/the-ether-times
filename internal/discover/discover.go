@@ -450,8 +450,10 @@ func (f *Finder) plan(briefs []store.Brief, in held, now time.Time) (Traced, []a
 }
 
 // MaxRead is how many sources found one run reads at most, the most
-// pointed at first, to find MaxNew worth suggesting.
-const MaxRead = 2 * MaxNew
+// pointed at first. No source is read to make up for one left out: a
+// run does its share and stops, and the next run reads the rest, as
+// the user asked on 16 December 2026.
+const MaxRead = MaxNew
 
 // readFound reads the sources found that the app does not have, the
 // most pointed at first, and gives those worth suggesting, at most
@@ -478,7 +480,7 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 	// What Exa found was paid for, so it is always read, and suggested
 	// when it gave an item, outside MaxRead and MaxNew: Exa's searches
 	// are held to MaxOrigins a run, which holds it. The rest are read
-	// up to MaxRead, to find MaxNew, after Exa's.
+	// up to MaxRead, after Exa's.
 	paid := 0
 	for i, c := range todo {
 		if c.Source.By == ByExa {
@@ -489,9 +491,9 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 	}
 	total := min(len(todo), paid+MaxRead)
 	var keep []store.Source
-	reached, kept := 0, 0
+	reached := 0
 	for i, c := range todo[:total] {
-		if ctx.Err() != nil || *m == nil || (c.Source.By != ByExa && (kept == MaxNew || i-paid >= MaxRead)) {
+		if ctx.Err() != nil || *m == nil || (c.Source.By != ByExa && i-paid >= MaxRead) {
 			break
 		}
 		if told != nil {
@@ -505,8 +507,8 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 		if worth {
 			// The model reads what the site published before it is
 			// suggested, and a site that is not first-hand, not about
-			// Ethereum or not news is left out, see FitAsk. With the model gone, the
-			// site is left for the next run, unsuggested.
+			// Ethereum or not news is left out, see FitAsk. With the
+			// model gone, the site is left for the next run, unsuggested.
 			worth = f.fits(ctx, m, src, titles, res)
 			if ctx.Err() != nil || *m == nil {
 				break
@@ -521,11 +523,8 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 		}
 		src.Newest = newest
 		keep = append(keep, src)
-		if c.Source.By != ByExa {
-			kept++
-		}
 	}
-	// What was not read, cut by a stop, MaxRead or MaxNew, is found
+	// What was not read, cut by a stop or MaxRead, is found
 	// again by the next run: what was noted of it is taken back. Of
 	// Exa's, only a stop leaves one unread.
 	for _, c := range todo[reached:] {

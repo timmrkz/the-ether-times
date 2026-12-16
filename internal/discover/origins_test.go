@@ -17,6 +17,7 @@ import (
 	ikeys "ethertimes/internal/keys"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // keyring has the keys it was given.
@@ -726,5 +727,36 @@ func TestAPostDatedMonthsAheadDoesNotMakeASiteLookAlive(t *testing.T) {
 	}
 	if len(r.asked) != 2 {
 		t.Errorf("read %q, want each site read once", r.asked)
+	}
+}
+
+// A run reads MaxRead sources found and stops, however many of them the
+// model leaves out: it reads none more to make up for them, and the
+// next run reads the rest, as the user asked on 16 December 2026.
+func TestARunReadsNoMoreSitesForThoseLeftOut(t *testing.T) {
+	t.Parallel()
+	r := &items{has: map[string][]store.Item{}}
+	f, _ := related(t, r, nil)
+	var found []Candidate
+	for i := range MaxRead + 5 {
+		address := fmt.Sprintf("https://github.com/briefs/r%d", i)
+		r.has[address] = []store.Item{{ID: "a", Title: "Notes on restaking", At: now.Add(-time.Hour)}}
+		found = append(found, Candidate{Source: store.Source{Kind: store.KindGitHub, Address: address}, Weight: 9, noted: []string{"origin " + address}})
+	}
+	probed := map[string]time.Time{}
+	for _, c := range found {
+		probed[c.noted[0]] = now
+	}
+	notes := &modelStandIn{verdicts: map[string]stories.Verdict{}, firstHand: true, notNews: true}
+	var m stories.Model = notes.ask
+	keep, reached := f.readFound(context.Background(), &m, found, probed, &Result{}, nil)
+	if len(keep) != 0 {
+		t.Errorf("suggested %d sites the model read as no news", len(keep))
+	}
+	if len(r.asked) != 10 || reached != 10 {
+		t.Errorf("read %d sites and reached %d, want 10, none more for those left out", len(r.asked), reached)
+	}
+	if len(probed) != 10 {
+		t.Errorf("%d sites are noted as asked, want the 10 read, the 5 unread left for the next run", len(probed))
 	}
 }
