@@ -1,0 +1,308 @@
+// Package chain reads what happened on Ethereum's chains, one event an
+// item, the news that starts on chain rather than in somebody's words:
+// for now the hacks and exploits DefiLlama lists, each with what was
+// lost, where and how. A list of events is a source of its own,
+// store.KindChain, which the app adds by itself and Tim can remove. It
+// is one more kind read through sources.Reader, as the decision record
+// 2026-12-09-sources-read-through-one-interface.md lays a kind out.
+//
+// The reader asks only the host it knows, at an address it holds, so a
+// source or an answer can never point it at a host of somebody else's
+// choosing. Every answer is untrusted: it is read by a parser made for
+// it, held to a size, and fuzzed.
+package chain
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"ethertimes/internal/sources"
+	"ethertimes/internal/store"
+)
+
+// The addresses of DefiLlama's hacks: the page a person reads, which is
+// the source's address, and the answer the reader reads, the whole list,
+// open to anyone with no key.
+const (
+	Hacks    = "https://defillama.com/hacks"
+	hacksAPI = "https://api.llama.fi/hacks"
+)
+
+// lists are the lists of events the reader knows, by their address.
+var lists = map[string]string{Hacks: "DefiLlama hacks"}
+
+// Starting is the lists of events the app reads from its first
+// collection on.
+func Starting() []store.Source {
+	return []store.Source{{Kind: store.KindChain, Address: Hacks}}
+}
+
+// Known says the reader knows the list at address.
+func Known(address string) bool {
+	_, ok := lists[address]
+	return ok
+}
+
+// Recognise knows a list of events by its page, "" for any other link.
+func Recognise(link string) (string, error) {
+	u, err := url.Parse(link)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.RawQuery != "" {
+		return "", nil
+	}
+	host := strings.TrimPrefix(strings.ToLower(u.Host), "www.")
+	if address := "https://" + host + strings.TrimRight(u.Path, "/"); Known(address) {
+		return address, nil
+	}
+	return "", nil
+}
+
+// Title is the list's name, its address for a list the reader does not
+// know.
+func Title(address string) string {
+	return cmp.Or(lists[address], address)
+}
+
+// Page is the list's own page, "" for a list the reader does not know.
+func Page(address string) string {
+	if Known(address) {
+		return address
+	}
+	return ""
+}
+
+// Lag is the days DefiLlama lists a hack after it happened, at the most
+// the reader waits for: a hack is dated by its day, and listed hours or
+// days later, so a read takes the hacks of the window's first day and the
+// Lag days before it. The collection drops one it has seen before.
+const Lag = 3
+
+// Floor is the least a hack must have cost, in dollars, to be news. A
+// hack of a few thousand dollars is somebody's bad day and no story. One
+// whose loss is not known yet is read, since it may be the largest.
+const Floor = 100_000
+
+// Reader reads the lists of events.
+type Reader struct {
+	Client *http.Client
+}
+
+// Read reads the hacks DefiLlama listed from the window's first day, less
+// Lag days, the newest first, those under Floor left out. An unchanged
+// list costs nothing.
+func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
+	if req.Source.Address != Hacks {
+		return sources.Result{}, fmt.Errorf("the app does not read %q", req.Source.Address)
+	}
+	cur := sources.ParseValidators(req.Source.Cursor)
+	ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: hacksAPI, Validators: cur})
+	if err != nil {
+		return sources.Result{Cursor: req.Source.Cursor}, err
+	}
+	if ans.Unchanged {
+		return sources.Result{Cursor: req.Source.Cursor, Unchanged: true}, nil
+	}
+	hacks, err := ParseHacks(ans.Body)
+	if err != nil {
+		return sources.Result{Cursor: req.Source.Cursor}, err
+	}
+	since := req.Since.UTC()
+	from := time.Date(since.Year(), since.Month(), since.Day(), 0, 0, 0, 0, time.UTC).AddDate(0, 0, -Lag)
+	var items []store.Item
+	for _, h := range hacks {
+		if h.At.Before(from) || h.Lost != nil && *h.Lost < Floor {
+			continue
+		}
+		items = append(items, h.Item())
+	}
+	return sources.Result{Items: items, Cursor: ans.Validators.Cursor()}, nil
+}
+
+// Hack is one hack of DefiLlama's list, as the reader keeps it.
+type Hack struct {
+	Name string
+	// At is the day it happened, at its start in UTC.
+	At time.Time
+	// Lost is what was taken, in dollars, nil when it is not known yet,
+	// and Returned what came back, nil for nothing or not known.
+	Lost, Returned *float64
+	Chains         []string
+	// How is what kind of flaw it was and the technique, Target what was
+	// hit, a DeFi protocol or a chain, and Bridge says it was a bridge.
+	How    []string
+	Target string
+	Bridge bool
+	Text   string
+	// page is DefiLlama's page of what was hacked, see page.
+	page string
+}
+
+// The most a list can hold, and the most chains one hack names.
+const (
+	MaxHacks  = 10_000
+	maxChains = 20
+)
+
+// ErrNotAList is an answer that is not DefiLlama's list of hacks.
+var ErrNotAList = errors.New("the answer is not a list of hacks")
+
+// llamaHack is one hack as DefiLlama's /hacks gives it.
+type llamaHack struct {
+	Date           *int64   `json:"date"`
+	Name           string   `json:"name"`
+	Classification *string  `json:"classification"`
+	Technique      *string  `json:"technique"`
+	Amount         *float64 `json:"amount"`
+	Chain          []string `json:"chain"`
+	BridgeHack     bool     `json:"bridgeHack"`
+	TargetType     *string  `json:"targetType"`
+	ReturnedFunds  *float64 `json:"returnedFunds"`
+	DefillamaID    *string  `json:"defillamaId"`
+	Description    *string  `json:"description"`
+}
+
+// ParseHacks reads DefiLlama's list of hacks, the newest first. A hack
+// with no name or no day, or a day that is no day, is left out, and so
+// is a number that is no amount.
+func ParseHacks(doc []byte) ([]Hack, error) {
+	d := json.NewDecoder(bytes.NewReader(doc))
+	var raw []llamaHack
+	if err := d.Decode(&raw); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrNotAList, err)
+	}
+	if d.More() {
+		return nil, ErrNotAList
+	}
+	if len(raw) > MaxHacks {
+		raw = raw[:MaxHacks]
+	}
+	out := make([]Hack, 0, len(raw))
+	for _, r := range raw {
+		name := sources.Plain(r.Name, sources.MaxTitle)
+		// A date before 2010 or after the year 3000 is no hack's.
+		if name == "" || r.Date == nil || *r.Date < 1_262_304_000 || *r.Date > 32_503_680_000 {
+			continue
+		}
+		at := time.Unix(*r.Date, 0).UTC()
+		h := Hack{Name: name, At: time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, time.UTC),
+			Lost: dollars(r.Amount), Returned: dollars(r.ReturnedFunds), Bridge: r.BridgeHack,
+			Target: plain(r.TargetType, 60), Text: plain(r.Description, sources.MaxText-200)}
+		for _, c := range r.Chain {
+			if c := sources.Plain(c, 60); c != "" && !slices.Contains(h.Chains, c) && len(h.Chains) < maxChains {
+				h.Chains = append(h.Chains, c)
+			}
+		}
+		for _, w := range []*string{r.Classification, r.Technique} {
+			if w := plain(w, 80); w != "" && w != "Unknown" && !slices.Contains(h.How, w) {
+				h.How = append(h.How, w)
+			}
+		}
+		h.page = page(plain(r.DefillamaID, 120), name)
+		out = append(out, h)
+	}
+	slices.SortStableFunc(out, func(a, b Hack) int { return b.At.Compare(a.At) })
+	return out, nil
+}
+
+// plain is a text DefiLlama gave, made plain and held to most runes, ""
+// for none.
+func plain(s *string, most int) string {
+	if s == nil {
+		return ""
+	}
+	return sources.Plain(*s, most)
+}
+
+// dollars is an amount DefiLlama gave, nil for none, for one below zero
+// and for one too large to be any hack's.
+func dollars(x *float64) *float64 {
+	if x == nil || !(*x >= 0 && *x < 1e12) {
+		return nil
+	}
+	return x
+}
+
+// slug is what DefiLlama names a protocol or a chain by in an address.
+// One the reader builds an address from must be one, so an answer can
+// never lead the link anywhere but DefiLlama's own pages.
+var slug = regexp.MustCompile(`^[a-z0-9][a-z0-9.+()_-]{0,79}$`)
+
+// page is DefiLlama's page of what was hacked: a chain's page for a chain
+// it names by "chain#", a protocol's for a protocol it names by
+// "parent#", and else the protocol's page by its name, which is the slug
+// DefiLlama gives nearly every protocol. Each hack has a page of its own,
+// so two hacks are two stories, and two of one protocol are one.
+func page(id, name string) string {
+	if c, ok := strings.CutPrefix(id, "chain#"); ok && slug.MatchString(c) {
+		return "https://defillama.com/chain/" + c
+	}
+	if p, ok := strings.CutPrefix(id, "parent#"); ok && slug.MatchString(p) {
+		return "https://defillama.com/protocol/" + p
+	}
+	s := strings.ToLower(strings.Join(strings.Fields(name), "-"))
+	if !slug.MatchString(s) {
+		return ""
+	}
+	return "https://defillama.com/protocol/" + url.PathEscape(s)
+}
+
+// Item is the hack as an item: what was hacked, for how much and where in
+// its title, and in its text what kind of flaw it was, what came back and
+// DefiLlama's account of it.
+func (h Hack) Item() store.Item {
+	title := h.Name + " hacked"
+	if h.Lost != nil {
+		title += ": " + Money(*h.Lost) + " lost"
+	}
+	if len(h.Chains) > 0 {
+		title += " on " + strings.Join(h.Chains, " and ")
+	}
+	var says []string
+	if len(h.How) > 0 {
+		says = append(says, "What failed: "+strings.Join(h.How, ", ")+".")
+	}
+	if h.Target != "" {
+		says = append(says, "What was hit: "+h.Target+".")
+	}
+	if h.Bridge {
+		says = append(says, "It was a bridge.")
+	}
+	if h.Returned != nil && *h.Returned > 0 {
+		says = append(says, Money(*h.Returned)+" came back.")
+	}
+	if h.Text != "" {
+		says = append(says, h.Text)
+	}
+	link := cmp.Or(h.page, Hacks)
+	return store.Item{
+		ID:    "hack:" + h.At.Format(time.DateOnly) + ":" + strings.ToLower(h.Name),
+		At:    h.At,
+		URL:   link,
+		Title: sources.Plain(title, sources.MaxTitle),
+		Text:  sources.Plain(strings.Join(says, " "), sources.MaxText),
+		Kind:  "event",
+	}
+}
+
+// Money is an amount in dollars as a person reads it, "$157,000".
+func Money(x float64) string {
+	s := strconv.FormatFloat(x, 'f', 0, 64)
+	var b strings.Builder
+	for i, r := range s {
+		if i > 0 && (len(s)-i)%3 == 0 {
+			b.WriteByte(',')
+		}
+		b.WriteRune(r)
+	}
+	return "$" + b.String()
+}
