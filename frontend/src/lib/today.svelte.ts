@@ -223,7 +223,7 @@ class TodayState {
   async act(what: Act, id: string) {
     const before = this.now;
     const row = rowOf(before, id);
-    if (!before || !row || (this.readOnly && !(UNSENT.includes(what) && unsent(before, row)))) return;
+    if (!before || !row || (this.readOnly && !(UNSENT.includes(what) && unsent(row)))) return;
     try {
       await this.notes;
       const t = await (what === "up" || what === "down" ? api.move(id, what === "up" ? -1 : 1) : api[what](id));
@@ -311,7 +311,9 @@ class TodayState {
   // undo takes back the last act, and redo does the last one undone
   // again.
   async step(how: "undo" | "redo") {
-    if (!this.now?.[how] || this.readOnly) return;
+    // The Go side says what Z reaches: on a brief that went out, only
+    // what was done after Publish, see review.Today's Undo.
+    if (!this.now?.[how]) return;
     try {
       await this.notes;
       this.take(await (how === "undo" ? api.undoAct() : api.redoAct()));

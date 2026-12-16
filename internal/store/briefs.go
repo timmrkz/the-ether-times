@@ -522,8 +522,9 @@ var ErrEarlier = errors.New("an earlier brief is only read, only the newest take
 // Tim's, refused with ErrOut once the brief went out, and with
 // ErrEarlier when it is not the newest. Work still running when the
 // brief is sent, a drafting or a redraft, then writes nothing into it,
-// and no act on it reaches the decision log. Only publishing writes a
-// brief that is out, through UpdateBrief.
+// and no act on it reaches the decision log. Publishing writes a brief
+// that is out, through UpdateBrief, and Queue and Reject reach a story
+// it did not send, through UpdateUnsent.
 func (s *Store) UpdateOpen(id string, fn func(b *Brief) error) error {
 	return s.UpdateBrief(id, func(b *Brief) error {
 		if b.Out() {

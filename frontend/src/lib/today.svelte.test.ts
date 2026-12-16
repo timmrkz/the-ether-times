@@ -40,7 +40,7 @@ describe("merge", () => {
   // Tim, 15 December 2026: a brief that went out still merges the stories
   // it did not send. The window held the merge back as read only.
   test("a sent brief merges the stories it did not send, and only those", async () => {
-    today.now = brief({ went: "b" });
+    today.now = brief({ went: "b", queued: [{ ...row("q", "queued"), unsent: true }], left_out: [{ ...row("r", "left out"), unsent: true }] });
     await today.merge("q", "r");
     await today.merge("a", "r");
     await today.merge("q", "a");

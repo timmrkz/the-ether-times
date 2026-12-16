@@ -237,7 +237,7 @@
 <svelte:window onpointermove={pillMove} />
 
 <div class="head">
-  {#if row && (!readOnly || unsent(today.now, row))}
+  {#if row && (!readOnly || unsent(row))}
     <button
       class:on={row.queued}
       aria-pressed={row.queued}
