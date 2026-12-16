@@ -1,5 +1,6 @@
 // What Collect shows, worked out from the collection as the Go side tells
-// it, see collecting.go. Collect is on Sources alone, and reads this.
+// it, see collecting.go. Collect on Today and its line on Sources read
+// this.
 
 import type { Collecting } from "./api";
 import { stepOf, wholeRun } from "./rule";

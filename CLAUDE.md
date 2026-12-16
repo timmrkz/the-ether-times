@@ -498,7 +498,7 @@ messages, pull request text, code comments and chat replies.
   said at the field. Work called off by hand says Stopped with Continue,
   because what it did stays and can be carried on.
 - **What the app can do by itself, it does, once asked.** Collect on
-  Sources starts the chain: the collection, then grouping, judging and
+  Today starts the chain: the collection, then grouping, judging and
   drafting in the background. Opening the app starts
   nothing, so a restart or an update costs nothing and runs nothing the
   user did not ask for, and every collection in the log is one they
@@ -653,11 +653,14 @@ messages, pull request text, code comments and chat replies.
   stories, Brief, Queued and Rejected, and the story chosen on
   the right, whose left edge is dragged to change its width. The list
   is laid out as People in Speaker Trail: the date with its arrows, the
-  search and Preview, in a head level with the story's, the tabs in a row under
+  search, Collect and Preview, in a head level with the story's, the tabs in a row under
   it, and the rows on the app's one card. No line under a head: what
   stands under it starts `--under-head` below, so the tabs and what
   heads the story pane start level, and so do the first row and the
-  cards. Publish, one split button whose arrow picks Send a test or
+  cards. Beside an open story, the search with the keyboard in it
+  slides over Collect and Preview to the end of the row, as the user
+  asked on 16 December 2026, when Collect moved from Sources to Today.
+  How the last collection went stays on Sources, under its bar. Publish, one split button whose arrow picks Send a test or
   Publish, kept, is first in the head of the preview of the email and
   nowhere else, as the user asked on 15 December 2026. The space bar marks the story open done, and pressed again
   leaves it in the brief, not done. A story dropped on Brief's tab, or
