@@ -1119,13 +1119,28 @@ export function onToday(fn: (t: Today) => void): () => void {
   return Events.On("today", (ev) => fn(ev.data as Today));
 }
 
-// Researching is how far the research of a story has come, from 0 to 1.
-// Research runs one at a time, so a story waiting its turn hears nothing
-// until its turn comes.
+// Researching is how far the research of a story has come, -1 while it
+// waits its turn behind another and then from 0 to 1, and done once it
+// ended. A research a story taken into the brief started by itself says
+// why it failed in error, since no press waits for its answer.
 export interface Researching {
   brief: string;
   story: string;
   fraction: number;
+  done?: boolean;
+  error?: string;
+}
+
+// Drafting is how far Draft has come on a story, from 0 to 1, as the
+// model answers, never full before the drafts land.
+export interface Drafting {
+  brief: string;
+  story: string;
+  fraction: number;
+}
+
+export function onDrafting(fn: (d: Drafting) => void): () => void {
+  return Events.On("drafting", (ev) => fn(ev.data as Drafting));
 }
 
 export function onResearch(fn: (r: Researching) => void): () => void {

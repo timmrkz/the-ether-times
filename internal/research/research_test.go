@@ -376,14 +376,17 @@ func TestRelatedFindsTheEarlierStoriesOfTheSameThing(t *testing.T) {
 		{Brief: "2026-12-12", Story: "b", Headline: "Devnet 2 starts", Blurb: "Client teams started devnet 2 with most changes of the fork."},
 		{Brief: "2026-12-14", Story: "c", Headline: "Devnet 3 planned", Blurb: "Client teams plan devnet 3 with every change of the fork."},
 	}
-	got := Related(context.Background(), nil, s, items, earlier)
+	got, _ := Related(context.Background(), nil, s, items, earlier)
 	if len(got) != 2 || got[0].Story == "a" || got[1].Story == "a" {
 		t.Errorf("by words got %+v, want the two devnet stories", got)
 	}
 	embed := func(_ context.Context, texts []string) ([][]float32, error) {
 		points := make([][]float32, len(texts))
 		for i, text := range texts {
-			if strings.Contains(text, "Stablecoin") {
+			// What starts with the word, after the task the text is asked
+			// under, is about stablecoins: the story read as one text starts
+			// with its headline, which is not.
+			if strings.HasPrefix(strings.TrimPrefix(text, stories.SameEvent("")), "Stablecoin") {
 				points[i] = []float32{1, 0}
 			} else {
 				points[i] = []float32{0, 1}
@@ -391,8 +394,16 @@ func TestRelatedFindsTheEarlierStoriesOfTheSameThing(t *testing.T) {
 		}
 		return points, nil
 	}
-	if got := Related(context.Background(), embed, s, items, earlier); len(got) != 2 || got[0].Story == "a" || got[1].Story == "a" {
-		t.Errorf("by meaning got %+v, want the two devnet stories", got)
+	got, best := Related(context.Background(), embed, s, items, earlier)
+	if len(got) != 2 || got[0].Story == "a" || got[1].Story == "a" || !slices.Equal(best, []float64{1, 1, 0}) {
+		t.Errorf("by meaning got %+v, best %v, want the two devnet stories at 1", got, best)
+	}
+	// One item of a story of several is held to the earlier stories on
+	// its own, so the stablecoin item finds the stablecoin story, which
+	// the story read as one text would not.
+	more := append(slices.Clone(items), store.Item{ID: "coin", Title: "Stablecoin supply grows again", Text: "Supply passed another record."})
+	if got, _ := Related(context.Background(), embed, s, more, earlier); !slices.ContainsFunc(got, func(e Earlier) bool { return e.Story == "a" }) {
+		t.Errorf("by meaning, with a stablecoin item, got %+v, want the stablecoin story among them", got)
 	}
 }
 

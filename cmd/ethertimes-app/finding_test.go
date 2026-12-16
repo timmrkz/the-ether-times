@@ -122,7 +122,7 @@ func TestDraftsAskedForWhileFindingNeitherWaitNorStopIt(t *testing.T) {
 	s.collecting.editor = func() *stories.Editor { return &stories.Editor{Store: s.store.data} }
 	s.FindSources()
 	<-w.began
-	s.collecting.draftsFor("brief", []string{"story"})
+	s.collecting.redo()
 	s.collecting.runs.Wait()
 	if !s.SourceFinding().Running || len(w.cut) != 0 {
 		t.Fatal("the drafts stopped the search for sources")

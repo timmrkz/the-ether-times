@@ -18,8 +18,8 @@ collect new posts from curated X accounts, forums, GitHub, feeds,
 Farcaster and a few Exa searches, group the items about the same thing
 into one story, judge every story with the local language model, so
 Rejected lists them the best first, let the user take into the brief
-the stories they want, draft a headline and a short blurb for every
-story taken in, let the user review, and publish
+the stories they want, research every story taken in and draft a
+headline and a short blurb from what it found, let the user review, and publish
 the brief through Kit, which emails every subscriber and keeps it on its
 page of past briefs.
 
@@ -665,8 +665,12 @@ messages, pull request text, code comments and chat replies.
   from Queued or Rejected, the moment Draft is pressed. Research on the
   pane, or S, reads further than the story's items, the note its first
   question, keeps what it found on the story and drafts it from that,
-  taking it in the same way. Undo takes those drafts back and sets what
-  research found aside, and Redo brings both back. Queue on the pane, or
+  taking it in the same way. A story taken into the brief with no drafts
+  is researched and drafted the same way by itself, one research at a
+  time, as the user asked on 15 December 2026, and Draft words it again
+  from what research found. Undo after Research takes its drafts back
+  and sets what research found aside, and Redo brings both back. The
+  drafts of a story taken in are no act: Undo takes back the taking in. Queue on the pane, or
   Q, keeps a story in Queued, where it stays as the brief goes out and
   the next brief starts with it, note and drafts and all, until the
   user acts on it. A story the brief did not send is still queued, or

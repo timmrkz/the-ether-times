@@ -2,8 +2,8 @@
 // them, on the today event and in the answer to every act, the story
 // open in the pane, see lib/today.ts.
 
-import { api, errorText, onPreview, onResearch, onToday, type StoryView, type Today } from "./api";
-import { after, groupOf, heardResearch, merges, rowOf, sameRow, UNSENT, unsent, walked, type Group } from "./today";
+import { api, errorText, onDrafting, onPreview, onResearch, onToday, type Researching, type StoryView, type Today } from "./api";
+import { after, groupOf, heardDraft, heardResearch, merges, rowOf, sameRow, UNSENT, unsent, walked, type Group, type Heard } from "./today";
 import { toasts } from "./toast.svelte";
 
 export type Act = "accept" | "takeIn" | "reject" | "remove" | "queue" | "reopen" | "up" | "down";
@@ -31,11 +31,17 @@ class TodayState {
   // The stories a Redraft runs for, which their Redraft says while the
   // model drafts, wherever the pane went meanwhile.
   redrafting = $state<string[]>([]);
-  // The stories Research runs for, the same way.
-  researching = $state<string[]>([]);
-  // researched is how far each research running has come, from 0 to 1,
-  // by story, -1 while it waits its turn, see researchDone.
-  researched = $state<Record<string, number>>({});
+  // drafted is how far each Draft running has come, from 0 to 1, by
+  // story, see draftDone.
+  drafted = $state<Record<string, number>>({});
+  // The stories Research was pressed for, the same way.
+  pressed = $state<string[]>([]);
+  // What the window heard of the research running, a story taken into
+  // the brief researched with no press too, see heardResearch.
+  heardOf = $state<Heard>({ started: [], done: {} });
+  // The stories researched now, pressed or taken in, which their
+  // Research and their mark say.
+  researching = $derived([...this.pressed, ...this.heardOf.started.filter((s) => !this.pressed.includes(s))]);
   // The story open that a Draft took into the brief from the list shown,
   // and that list as it stood, so J and K go on from its place, see
   // stepTo.
@@ -54,7 +60,8 @@ class TodayState {
   constructor() {
     if (typeof window === "undefined") return;
     onToday((t) => this.take(t));
-    onResearch((r) => this.heard(r.story, r.fraction));
+    onResearch((r) => this.heard(r));
+    onDrafting((d) => (this.drafted = heardDraft(this.drafted, this.redrafting, d.story, d.fraction)));
     // A check that lands tells the preview, and the open story shows its
     // own checks, so it is read again.
     onPreview(() => {
@@ -353,7 +360,16 @@ class TodayState {
       toasts.say("today", errorText(e), { report: true });
     } finally {
       this.redrafting = this.redrafting.filter((r) => r !== id);
+      const done = { ...this.drafted };
+      delete done[id];
+      this.drafted = done;
     }
+  }
+
+  // draftDone is how far the Draft of story has come, -1, the rule's
+  // waiting strokes, until the model first answers.
+  draftDone(story: string): number {
+    return this.drafted[story] ?? -1;
   }
 
   // research reads pages beyond a story's items and drafts it from what
@@ -363,7 +379,7 @@ class TodayState {
   // the note to be saved.
   async research(id: string) {
     if (this.researching.includes(id) || this.redrafting.includes(id) || this.readOnly) return;
-    this.researching = [...this.researching, id];
+    this.pressed = [...this.pressed, id];
     const rows = walked(this.now, this.tab, this.query).map((r) => r.id);
     if (this.open === id && rows.includes(id)) this.stood = { id, rows };
     try {
@@ -372,21 +388,24 @@ class TodayState {
     } catch (e) {
       toasts.say("today", errorText(e), { report: true });
     } finally {
-      this.researching = this.researching.filter((r) => r !== id);
-      this.researched = Object.fromEntries(Object.entries(this.researched).filter(([s]) => s !== id));
+      this.pressed = this.pressed.filter((r) => r !== id);
+      const done = { ...this.heardOf.done };
+      delete done[id];
+      this.heardOf = { ...this.heardOf, done };
     }
   }
 
-  // heard keeps how far the research of story has come, only forward,
-  // and only while its Research runs.
-  heard(story: string, fraction: number) {
-    this.researched = heardResearch(this.researched, this.researching, story, fraction);
+  // heard keeps what the window heard of a research, and says why one
+  // that started by itself failed, as Research says it for a press.
+  heard(r: Researching) {
+    this.heardOf = heardResearch(this.heardOf, this.pressed, r);
+    if (r.done && r.error) toasts.say("today", r.error, { report: true });
   }
 
   // researchDone is how far the research of story has come, -1 while it
   // waits its turn behind another.
   researchDone(story: string): number {
-    return this.researched[story] ?? -1;
+    return this.heardOf.done[story] ?? -1;
   }
 }
 

@@ -87,9 +87,6 @@ type collecting struct {
 	// again asks for the work after a collection once more when the
 	// running one ends, see redo.
 	again bool
-	// asked is every story, by brief and ID, an act asked drafts for,
-	// see draftsFor.
-	asked map[string]bool
 }
 
 func (c Collecting) running() bool { return c.Running }
@@ -99,29 +96,9 @@ func (c Collecting) stopping() Collecting {
 	return c
 }
 
-// draftsFor runs the work after a collection again for the stories of
-// brief that an act took into the brief undrafted, once for each: a story
-// the model could not draft, or with no model there, is not asked for
-// again at every key. The next collection, or Draft on the story, does.
-func (c *collecting) draftsFor(brief string, ids []string) {
-	c.mu.Lock()
-	fresh := false
-	for _, id := range ids {
-		if key := brief + "/" + id; !c.asked[key] {
-			if c.asked == nil {
-				c.asked = map[string]bool{}
-			}
-			c.asked[key], fresh = true, true
-		}
-	}
-	c.mu.Unlock()
-	if fresh {
-		c.redo()
-	}
-}
-
 // redo runs the work after a collection again, without the collection,
-// so a story an act took into the brief gets its drafts. While a run is
+// so a story Split made is judged. A story an act took into the brief
+// is researched and drafted outside it, see takenIn. While a run is
 // on, it is run once more when that one ends, since the running one may
 // have passed the story already.
 func (c *collecting) redo() {

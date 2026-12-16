@@ -60,7 +60,7 @@ func collected(t *testing.T, s *EtherTimes, idle chan Collecting) {
 	if _, err := s.TakeIn(td.LeftOut[i].ID); err != nil {
 		t.Fatal(err)
 	}
-	ended(t, s, idle)
+	s.researchRuns.Wait()
 }
 
 // todayWith is the app with the two posts to collect and the stand-in
@@ -68,6 +68,9 @@ func collected(t *testing.T, s *EtherTimes, idle chan Collecting) {
 func todayWith(t *testing.T) (*EtherTimes, chan Collecting, func() []review.Today) {
 	t.Helper()
 	s, _, _, idle := collectingWith(t, twoPosts{})
+	// The research an act started in the background ends before the
+	// test does.
+	t.Cleanup(s.researchRuns.Wait)
 	s.review = &review.Review{Store: s.store.data}
 	s.askModel = standInModel
 	s.collecting.editor = s.editor
@@ -128,7 +131,7 @@ func TestAfterACollectionTodayShowsTheStoriesDecided(t *testing.T) {
 	if _, err := s.TakeIn(today.LeftOut[0].ID); err != nil {
 		t.Fatal(err)
 	}
-	ended(t, s, idle)
+	s.researchRuns.Wait()
 	if today, err = s.Today(); err != nil || len(today.InBrief) != 1 || today.InBrief[0].Headline != "Devnet date set" || !today.InBrief[0].Drafted {
 		t.Errorf("Today after the devnet was taken in %+v, %v", today, err)
 	}
@@ -151,6 +154,9 @@ func TestAnActOnTodayIsShownAndUndone(t *testing.T) {
 	if last := told(); last[len(last)-1].InBrief == nil || len(last[len(last)-1].InBrief) != 2 {
 		t.Error("the window was not told Today after the act")
 	}
+	// The story taken in is researched and drafted, as Research does,
+	// with no act of its own, so Undo takes back the accept.
+	s.researchRuns.Wait()
 	undone, err := s.UndoAct()
 	if err != nil || len(undone.InBrief) != 1 || !undone.Redo {
 		t.Errorf("undone %+v, err %v", undone, err)
@@ -250,9 +256,9 @@ func TestDraftTakesAStoryInAtThePress(t *testing.T) {
 					if now, err := s.Today(); err == nil {
 						s.afterAct(now)
 					}
-					s.collecting.mu.Lock()
-					actAsked = s.collecting.asked[brief+"/"+out]
-					s.collecting.mu.Unlock()
+					s.researchAsked.mu.Lock()
+					actAsked = s.researchAsked.seen[brief+"/"+out]
+					s.researchAsked.mu.Unlock()
 				}
 				if c.fails {
 					return "", errors.New("the model is gone")
@@ -304,7 +310,7 @@ func TestDraftTakesAStoryInAtThePress(t *testing.T) {
 					t.Fatal(err)
 				}
 				s.afterAct(now)
-				ended(t, s, idle)
+				s.researchRuns.Wait()
 				if st, err := s.Story(out); err != nil || len(st.Cards) == 0 {
 					t.Errorf("after the next act the story has %d cards, %v", len(st.Cards), err)
 				}
@@ -367,7 +373,7 @@ func TestAStoryTheModelCannotDraftIsAskedOnce(t *testing.T) {
 	if _, err := s.Accept(out); err != nil {
 		t.Fatal(err)
 	}
-	ended(t, s, idle)
+	s.researchRuns.Wait()
 	mu.Lock()
 	first := asked
 	mu.Unlock()
@@ -380,6 +386,8 @@ func TestAStoryTheModelCannotDraftIsAskedOnce(t *testing.T) {
 	if _, err := s.RedoAct(); err != nil {
 		t.Fatal(err)
 	}
+	// Whatever the acts started ends before it is counted.
+	s.researchRuns.Wait()
 	if s.Collection().Running {
 		t.Error("an act ran the work again for a story already asked for")
 	}

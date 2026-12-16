@@ -1158,8 +1158,8 @@ try {
   // In Brief it is headed by its first draft, not done, and says nothing
   // of what was asked over its cards.
   await tab("brief");
-  await page.locator(".today .row", { hasText: "Other words: Close call" }).click();
-  await until(() => document.querySelector(".pane .headline")?.textContent.startsWith("Other words: Close call"));
+  await page.locator(".today .row", { hasText: "Close call: wallet" }).click();
+  await until(() => document.querySelector(".pane .headline")?.textContent.startsWith("Close call: wallet"));
   await until(() => document.querySelectorAll(".pane .card").length === 2);
   expect(await page.evaluate(() => !document.querySelector(".pane .head button[aria-pressed='true']")), "the story drafted into the brief is marked done or rejected");
   expect(await page.evaluate(() => !document.querySelector(".pane .asked")), "the redraft says what was asked over the cards");
@@ -1168,8 +1168,8 @@ try {
   await countIs("brief", inBrief);
   await tab("left out");
   // Back in Rejected, the story drafted is opened again.
-  await page.locator(".today .rows .row", { hasText: "Other words: Close call" }).click();
-  await until(() => document.querySelector(".today .rows .row.open .headline")?.textContent.startsWith("Other words: Close call"));
+  await page.locator(".today .rows .row", { hasText: "Close call: wallet" }).click();
+  await until(() => document.querySelector(".today .rows .row.open .headline")?.textContent.startsWith("Close call: wallet"));
 
   say("A story of your own: C adds it under the tab shown, its note is its prompt, R drafts it into the brief and its links are its sources, New story under the list shows with the pointer on it and goes when it leaves, Remove takes one away, and one left empty goes");
   const wallet = await open();

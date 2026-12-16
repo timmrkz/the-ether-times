@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime/debug"
 	"slices"
 	"sync"
 	"time"
@@ -35,6 +36,17 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 	if e.Model == nil {
 		return review.Today{}, errors.New("research needs the language model. Download it in Settings")
 	}
+	return s.research(brief, id, e, true)
+}
+
+// research researches the story id of brief and drafts it from what it
+// found, for Research, pressed, and for a story taken into the brief,
+// see takenIn. The window hears how far it has come, and when it ends.
+// The drafts of a pressed research are Tim's act, which Undo takes back
+// with what research found. A story taken in gets its first drafts with
+// no act, as drafting after an act always did, so Undo (⌘Z) goes on
+// taking back what Tim did, not work that ended meanwhile.
+func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool) (review.Today, error) {
 	done := s.redrafts.begin(brief, id)
 	defer done()
 	moved, err := s.review.DraftTakesIn(brief, id)
@@ -49,14 +61,21 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 	// each wait behind the other's asks and both end late. A run waiting
 	// its turn shows the rule's waiting strokes, and the story is read
 	// once its turn comes, with what changed meanwhile.
-	waited := time.Now()
-	defer s.researchTurn.take()()
 	tell := func(f float64) { researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: f}) }
-	tell(0)
+	defer researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: 1, Done: true})
+	waited := time.Now()
+	defer s.researchTurn.take(func() { tell(-1) })()
 	story, items, err := s.storyOf(brief, id)
 	if err != nil {
 		return review.Today{}, err
 	}
+	// A story taken in that left the brief while it waited its turn, by
+	// Undo, Reject or Queue, is not researched: nobody asks for it now.
+	if !pressed && !s.inBrief(brief, id) {
+		theLog.line(zerolog.InfoLevel, "research").Msg("a story taken in left the brief before its research")
+		return review.Today{}, nil
+	}
+	tell(0)
 	var questions string
 	s.store.data.Read(func(d *istore.Data) { questions = d.Text(istore.ResearchQuestions) })
 	run := research.Run{
@@ -82,16 +101,19 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 	if err != nil {
 		return review.Today{}, err
 	}
-	run.Earlier = research.Related(context.Background(), e.Embed, story, items, earlier)
+	var best []float64
+	run.Earlier, best = research.Related(context.Background(), e.Embed, story, items, earlier)
+	// The best scores say how near the line the closest earlier stories
+	// came, to set the line from a report.
 	theLog.line(zerolog.InfoLevel, "research").Int("items", len(items)).Bool("again", story.Found() != nil).Int64("waited_ms", time.Since(waited).Milliseconds()).
-		Int("earlier_stories", len(earlier)).Int("earlier_related", len(run.Earlier)).Msg("research starts")
+		Int("earlier_stories", len(earlier)).Int("earlier_related", len(run.Earlier)).Floats64("earlier_best", best).Msg("research starts")
 	res, c, err := run.Research(context.Background(), story, items)
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "research").Err(err).Int("turns", c.Turns).Msg("research failed")
 		// What the whole turns before found is kept, so Research again
 		// goes on from there.
 		if c.Turns > 0 {
-			if _, kept := s.acted(s.review.Researched(brief, id, res)); kept != nil {
+			if _, kept := s.acted(s.review.Researched(brief, id, res, pressed)); kept != nil {
 				return review.Today{}, kept
 			}
 		}
@@ -109,11 +131,12 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 	theLog.line(zerolog.InfoLevel, "research").Int("turns", c.Turns).Int("pages", c.Pages).Int("dead", c.Dead).Int("failed", c.Failed).
 		Int("facts_added", c.Facts).Int("facts", len(res.Facts)).Int("closed", c.Closed).Int("open", open).Int("frontier", len(res.Frontier)).
 		Str("stopped", c.Stopped).Msg("research ended")
-	if _, err := s.acted(s.review.Researched(brief, id, res)); err != nil {
+	if _, err := s.acted(s.review.Researched(brief, id, res, pressed)); err != nil {
 		return review.Today{}, err
 	}
 	tell(researchShare)
-	round, _, took, err := e.Redraft(context.Background(), brief, id, "")
+	drafting := asksTold(e, func(f float64) { tell(researchShare + (1-researchShare)*f) })
+	round, _, took, err := drafting.Redraft(context.Background(), brief, id, "")
 	theLog.line(zerolog.InfoLevel, "research").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("fact_checks", took.FactChecks).Int("fact_check_fails", took.FactCheckFails).Msg("the drafts from the research file ended")
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("the drafts from the research file failed")
@@ -123,6 +146,9 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 		return review.Today{}, err
 	}
 	tell(1)
+	if !pressed {
+		return s.acted(s.review.Redrafted(brief, id, round, ""))
+	}
 	return s.acted(s.review.ResearchDrafted(brief, id, round))
 }
 
@@ -134,9 +160,11 @@ type turn struct {
 	waits func()
 }
 
-// take waits for the turn and gives what hands it on.
-func (t *turn) take() func() {
+// take waits for the turn, telling waiting first when it is taken, and
+// gives what hands it on.
+func (t *turn) take(waiting func()) func() {
 	if !t.mu.TryLock() {
+		waiting()
 		if t.waits != nil {
 			t.waits()
 		}
@@ -145,12 +173,98 @@ func (t *turn) take() func() {
 	return t.mu.Unlock
 }
 
-// Researching is how far the research of a story has come, from 0 to 1,
-// what its button's rule shows.
+// takenIn researches the stories an act took into the brief with no
+// drafts, each once, and drafts them from what it found, as Tim asked on
+// 15 December 2026: a story taken in is researched, whether by Research
+// or by a drag, A or a pull in. Each runs on its own goroutine, behind a
+// recover, and waits its turn, see research. One that fails says why in
+// a toast, and Research or Draft on its pane, or the next collection,
+// drafts it.
+func (s *EtherTimes) takenIn(brief string, ids []string) {
+	e := s.editor()
+	if e.Model == nil {
+		return
+	}
+	for _, id := range ids {
+		if !s.researchAsked.first(brief + "/" + id) {
+			continue
+		}
+		s.researchRuns.Go(func() {
+			defer s.storiesChanged()
+			failed := func(why string) {
+				theLog.line(zerolog.WarnLevel, "research").Str("why", why).Msg("the research of a story taken in failed")
+				researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: 1, Done: true, Error: why})
+			}
+			defer func() {
+				if v := recover(); v != nil {
+					theLog.line(zerolog.ErrorLevel, "research").Str("stack", string(debug.Stack())).Msgf("the research of a story taken in stopped unexpectedly: %v", v)
+					failed(fmt.Sprintf("the research stopped unexpectedly: %v", v))
+				}
+			}()
+			if _, err := s.research(brief, id, e, false); err != nil {
+				failed(err.Error())
+			}
+		})
+	}
+}
+
+// researchAtStart counts the stories in the newest brief with no drafts
+// as researched already, as the app starts, so the first act after a
+// restart starts no research of stories Tim did not take in this time,
+// which would run for minutes he never asked for. Research or Draft on
+// a story's pane drafts it.
+func (s *EtherTimes) researchAtStart() {
+	brief := s.newest()
+	if brief == "" {
+		return
+	}
+	t, err := s.review.Today(brief)
+	if err != nil {
+		return
+	}
+	for _, row := range t.InBrief {
+		if row.ToDraft {
+			s.researchAsked.first(brief + "/" + row.ID)
+		}
+	}
+}
+
+// inBrief says whether story id is in brief now.
+func (s *EtherTimes) inBrief(brief, id string) bool {
+	t, err := s.review.Today(brief)
+	return err == nil && slices.ContainsFunc(t.InBrief, func(r review.Row) bool { return r.ID == id })
+}
+
+// once tells the first time a key is asked for apart from every later.
+type once struct {
+	mu   sync.Mutex
+	seen map[string]bool
+}
+
+// first says whether key is asked for the first time.
+func (o *once) first(key string) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.seen[key] {
+		return false
+	}
+	if o.seen == nil {
+		o.seen = map[string]bool{}
+	}
+	o.seen[key] = true
+	return true
+}
+
+// Researching is how far the research of a story has come, -1 while it
+// waits its turn and then from 0 to 1, what its button's rule shows,
+// and Done once it ended, with Error when it failed by itself, since no
+// press waits for its answer.
 type Researching struct {
 	Brief    string  `json:"brief"`
 	Story    string  `json:"story"`
 	Fraction float64 `json:"fraction"`
+	Done     bool    `json:"done,omitempty"`
+	Error    string  `json:"error,omitempty"`
 }
 
 // researchShare is the part of the rule research fills, the drafts

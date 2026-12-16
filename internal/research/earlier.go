@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"iter"
+	"math"
 	"slices"
 	"strings"
 
@@ -32,11 +33,12 @@ const KindBrief = "earlier brief"
 const earlierScheme = "brief:"
 
 // The most earlier stories a run reads, and the cosine of points from
-// which one tells of the same thing, the line the grouping ties themes
-// at, see stories.Plan.
+// which one tells of the same thing or of its background: under the
+// line the grouping ties themes at, 0.70, see stories.Plan, as the user
+// asked on 15 December 2026, when no story of 4 found one of 32.
 const (
 	earlierMost = 3
-	earlierNear = 0.70
+	earlierNear = 0.65
 )
 
 // EarlierBriefs is how many briefs that went out research reads for what
@@ -80,42 +82,54 @@ func (e Earlier) page() Page {
 	return Page{Link: e.link(), Title: "The Ether Times of " + e.Brief + ": " + e.Headline, Text: text}
 }
 
-// storyText is what a story is compared to earlier ones by: its headline
-// and the titles and first words of its items.
-func storyText(s store.Story, items []store.Item) string {
+// storyParts are what a story is compared to earlier ones by: its
+// headline, and the title and first words of each of its items.
+func storyParts(s store.Story, items []store.Item) []string {
 	parts := []string{s.Headline}
 	for _, it := range items {
 		w := strings.Fields(it.Text)
-		parts = append(parts, it.Title, strings.Join(w[:min(len(w), 60)], " "))
+		parts = append(parts, strings.TrimSpace(it.Title+"\n"+strings.Join(w[:min(len(w), 60)], " ")))
 	}
-	return strings.Join(parts, "\n")
+	return parts
 }
 
 // Related is the earlier stories that tell of the same thing as s, the
-// closest first, at most three: by meaning, the cosine of their points,
-// when embed gives them, or else by the words they share.
-func Related(ctx context.Context, embed stories.Embed, s store.Story, items []store.Item, earlier []Earlier) []Earlier {
+// closest first, at most three, and the scores of the three closest of
+// all, near the line or not, the best first: by
+// meaning, the cosine of their points, when embed gives them, or else by
+// the words they share. An earlier story is held to the story's headline
+// and to each of its items on its own, and its score is the best of
+// them, since one earlier blurb tells of one thing and a story of seven
+// items read as one text told of all seven, so nothing came near it,
+// report of 15 December 2026.
+func Related(ctx context.Context, embed stories.Embed, s store.Story, items []store.Item, earlier []Earlier) ([]Earlier, []float64) {
 	if len(earlier) == 0 {
-		return nil
+		return nil, nil
 	}
-	now := storyText(s, items)
+	now := storyParts(s, items)
 	scores := make([]float64, len(earlier))
 	near := false
 	if embed != nil {
-		texts := []string{stories.SameEvent(now)}
+		var texts []string
+		for _, part := range now {
+			texts = append(texts, stories.SameEvent(part))
+		}
 		for _, e := range earlier {
 			texts = append(texts, stories.SameEvent(e.Headline+"\n"+e.Blurb))
 		}
 		if points, err := embed(ctx, texts); err == nil && len(points) == len(texts) {
 			near = true
 			for i := range earlier {
-				scores[i] = float64(stories.Dot(points[0], points[i+1]))
+				for j := range now {
+					scores[i] = max(scores[i], float64(stories.Dot(points[j], points[len(now)+i])))
+				}
 			}
 		}
 	}
 	if !near {
+		all := strings.Join(now, "\n")
 		for i, e := range earlier {
-			scores[i] = shared(now, e.Headline+" "+e.Blurb)
+			scores[i] = shared(all, e.Headline+" "+e.Blurb)
 		}
 	}
 	var at []int
@@ -129,7 +143,13 @@ func Related(ctx context.Context, embed stories.Embed, s store.Story, items []st
 	for _, i := range at[:min(len(at), earlierMost)] {
 		out = append(out, earlier[i])
 	}
-	return out
+	best := slices.Clone(scores)
+	slices.SortFunc(best, func(a, b float64) int { return cmp.Compare(b, a) })
+	best = best[:min(len(best), earlierMost)]
+	for i := range best {
+		best[i] = math.Round(best[i]*100) / 100
+	}
+	return out, best
 }
 
 // sharedNear is the share of words from which two texts tell of the same
