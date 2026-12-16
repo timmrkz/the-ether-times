@@ -665,6 +665,9 @@ type publishJob struct {
 		Group  string `yaml:"group"`
 		Cancel bool   `yaml:"cancel-in-progress"`
 	} `yaml:"concurrency"`
+	Strategy struct {
+		FailFast *bool `yaml:"fail-fast"`
+	} `yaml:"strategy"`
 	Steps []publishStep `yaml:"steps"`
 }
 
@@ -791,6 +794,15 @@ func TestEveryChannelIsPublishedBesideTheOthers(t *testing.T) {
 	}
 	if fmt.Sprint(publish.Needs) != "plan" {
 		t.Errorf("publish needs %v, want plan", publish.Needs)
+	}
+	// A run that finds nothing to publish, as at the start of every
+	// build, starts no job that publishes: a matrix of nothing fails.
+	if strings.TrimSpace(publish.If) != "needs.plan.outputs.channels != '[]'" {
+		t.Errorf("publish runs if %q, want only when plan named a channel", publish.If)
+	}
+	// One channel's failure stops no other channel's publish.
+	if f := publish.Strategy.FailFast; f == nil || *f {
+		t.Error("publish does not say fail-fast: false, so one channel's failure cancels the others'")
 	}
 	if fmt.Sprint(list.Needs) != "[plan publish]" {
 		t.Errorf("list needs %v, want plan and publish, so it says what became of each", list.Needs)

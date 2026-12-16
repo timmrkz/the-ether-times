@@ -388,3 +388,14 @@ list alone.
 What it changes in what the second left: a job stuck entering the
 `updates` environment holds only its own channel's queue, not every
 channel's.
+
+A sixth way came up in the review, the fourth and the fifth together:
+the build that just ended starts its own publish job at once, in its
+channel's queue, beside the plan, which still looks at every channel.
+It would save the plan's 25 seconds for almost every build, and still
+converge. It needs the publish job twice in the file, or in a workflow
+of its own that both call, so it waits until the fourth is measured.
+
+The plan's job is not where most of the time goes. In a publish of 16
+December, 180 s in all, packing took 73 s and the earlier copies of
+the libraries 42 s. The copies are now downloaded four at a time.
