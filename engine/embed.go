@@ -17,12 +17,13 @@ import (
 
 // The embedding model, which says what a text means as a point in a
 // space of numbers, so two items that tell one piece of news in other
-// words land close together. Grouping asks it, see stories.Editor.Embed,
-// and the language model never does: llama-server gives embeddings only
+// words land close together. Grouping asks it, and after the drafts
+// whether each story could wait, see stories.Editor.Embed, and the
+// language model never does: llama-server gives embeddings only
 // when it is started for them, and then gives nothing else, so the same
 // model cannot chat and embed in one server. It is small, about 0.6 GB,
-// and runs in a llama-server of its own for as long as one grouping
-// takes, beside the language model, the one exception to one model at a
+// and runs in a llama-server of its own for as long as one call of
+// Embed takes, beside the language model, the one exception to one model at a
 // time, see modelHost.
 
 // EmbeddingModel is the model grouping asks what items mean.

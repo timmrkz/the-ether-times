@@ -64,7 +64,7 @@ type Points struct {
 	mu      sync.Mutex
 	got     map[string]point
 	topic   map[string]point
-	centres *centres
+	centres *poles
 }
 
 type point struct {
@@ -86,7 +86,7 @@ func meaningText(it store.Item) string {
 // the examples, nil when no item needed them.
 type meanings struct {
 	event, topic map[string][]float32
-	centres      *centres
+	centres      *poles
 }
 
 // meaningsOf gives the points of every item of b that has one, asking
@@ -128,7 +128,7 @@ func (ps *Points) meaningsOf(ctx context.Context, b *store.Brief, embed Embed) (
 	}
 	examples := unworded && ps.centres == nil
 	if examples {
-		texts = append(texts, exampleTexts()...)
+		texts = append(texts, topicExamples.texts()...)
 	}
 	ps.mu.Unlock()
 	var got [][]float32
@@ -147,7 +147,7 @@ func (ps *Points) meaningsOf(ctx context.Context, b *store.Brief, embed Embed) (
 		a.into[a.id] = point{sum: sums[a.id], p: got[i]}
 	}
 	if examples && ps.centres == nil {
-		ps.centres = centresOf(got[len(ask):])
+		ps.centres = topicExamples.poles(got[len(ask):])
 	}
 	m := meanings{event: map[string][]float32{}, topic: map[string][]float32{}}
 	for _, kept := range []struct {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -56,51 +55,65 @@ func TestTheWordsOfAStoryLeanTowardTheDayOrLater(t *testing.T) {
 	}
 }
 
-// A headline's point nearer the examples that can wait leans toward
-// later by the difference of its cosines with the two centres.
-func TestTheMeaningLeansByTheDifferenceOfTheTwoCosines(t *testing.T) {
+// "In" and the year of the day leans toward later, a look over the
+// year, in every year alike: the rule reads the year off the day, so it
+// does not shift on 1 January. Last year's leans nowhere.
+func TestTheYearOfTheDayLeansTheSameInEveryYear(t *testing.T) {
 	t.Parallel()
-	c := centre([][]float32{{1, 0}, {0, 1}})
-	if math.Abs(float64(c[0])-0.7071) > 1e-3 || math.Abs(float64(c[1])-0.7071) > 1e-3 {
-		t.Errorf("centre %v, want both 0.7071", c)
-	}
-	if got := meaningLean([]float32{0.6, 0.8}, []float32{1, 0}, []float32{0, 1}); math.Abs(float64(got)-0.2) > 1e-6 {
-		t.Errorf("lean %v, want 0.2", got)
+	for _, year := range []int{2026, 2027, 2031} {
+		day := time.Date(year, 12, 16, 9, 0, 0, 0, time.UTC)
+		this := store.Story{Headline: fmt.Sprintf("Tokenized treasuries grew fivefold in %d", year)}
+		if got := wordsLean(this, nil, day); got != -3 {
+			t.Errorf("%d: the year's own lean %d, want -3, once and twice more", year, got)
+		}
+		last := store.Story{Headline: fmt.Sprintf("Tokenized treasuries grew fivefold in %d", year-1)}
+		if got := wordsLean(last, nil, day); got != 0 {
+			t.Errorf("%d: last year's lean %d, want 0", year, got)
+		}
 	}
 }
 
-// waitEmbedder is an embedding model for the two tasks: for grouping
-// every text its own axis, so nothing joins by meaning, and for whether
-// a story can wait the examples of the day on one axis, those that can
-// wait on another, and a headline on the second when it plans.
+// waitEmbedder is an embedding model for every task: for whether a
+// story can wait, the examples of the day on one axis, those that can
+// wait on another, and a headline on the second when it plans, and for
+// any other task every text its own axis, so nothing joins by meaning.
+// during, when set, runs once as it is first asked whether stories can
+// wait, as if something happened while the model worked.
 type waitEmbedder struct {
-	mu    sync.Mutex
-	asked map[string]int
-	fail  error
+	mu     sync.Mutex
+	asked  int
+	fail   error
+	during func()
 }
 
-func (m *waitEmbedder) embed(_ context.Context, task string, texts []string) ([][]float32, error) {
+func (m *waitEmbedder) embed(_ context.Context, texts []string) ([][]float32, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.asked == nil {
-		m.asked = map[string]int{}
-	}
-	m.asked[task] += len(texts)
-	if task == canWaitTask && m.fail != nil {
-		return nil, m.fail
-	}
 	out := make([][]float32, len(texts))
+	waits := false
 	for i, t := range texts {
 		p := make([]float32, 64)
+		q, ok := strings.CutPrefix(t, canWaitTask)
 		switch {
-		case task != canWaitTask:
+		case !ok:
 			p[2+i%62] = 1
-		case slices.Contains(laterExamples, t) || strings.Contains(t, "plans"):
-			p[1] = 1
+		case slices.Contains(laterExamples, q) || strings.Contains(q, "plans"):
+			p[1], waits = 1, true
 		default:
-			p[0] = 1
+			p[0], waits = 1, true
 		}
 		out[i] = p
+	}
+	if !waits {
+		return out, nil
+	}
+	m.asked += len(texts)
+	if m.during != nil {
+		m.during()
+		m.during = nil
+	}
+	if m.fail != nil {
+		return nil, m.fail
 	}
 	return out, nil
 }
@@ -108,21 +121,33 @@ func (m *waitEmbedder) embed(_ context.Context, task string, texts []string) ([]
 // After a run, a story judged worth a brief that plans something for
 // later is marked as one that could wait, one that tells what happened
 // is marked as one that could not, and neither moves: Tim's acts are
-// measured against the marks first. A story judged too low, one Tim
-// touched and one of a dashboard's numbers get no mark, and a second
-// run asks nothing more.
+// measured against the marks first. Both checks must agree, so a
+// headline that plans in words of the day does not wait. A story judged
+// too low, one about another chain, one Tim touched and one of a
+// dashboard's numbers get no mark. One judged again while the model
+// worked is marked by the next run, which asks of nothing else.
 func TestARunMarksTheStoriesThatCouldWaitAndMovesNone(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
 	st := openStore(t, now)
 	finding := item("d", "https://d.example/4", "Fees on Base up 40 % in a week", "")
 	finding.Kind = "finding"
+	const (
+		plan    = "Foundation plans to ship post-quantum keys by Q3 2027"
+		exploit = "Exchange drained in an exploit today"
+		mixed   = "Team plans to relaunch today after the exploit drained the pool"
+		solana  = "Solana lender plans to open vaults next year"
+		study   = "Rollup team plans a fee market study"
+	)
 	id := withItems(t, st, now,
-		item("a", "https://a.example/1", "Foundation plans to ship post-quantum keys by Q3 2027", ""),
-		item("b", "https://b.example/2", "Exchange drained in an exploit today", ""),
+		item("a", "https://a.example/1", plan, ""),
+		item("b", "https://b.example/2", exploit, ""),
 		item("c", "https://c.example/3", "Filler", ""),
 		finding,
-		item("e", "https://e.example/5", "Council plans a vote on fees next year", ""))
+		item("e", "https://e.example/5", "Council plans a vote on fees next year", ""),
+		item("f", "https://f.example/6", mixed, ""),
+		item("g", "https://g.example/7", solana, ""),
+		item("h", "https://h.example/8", study, ""))
 	if err := st.UpdateBrief(id, func(b *store.Brief) error {
 		b.Stories = append(b.Stories, store.Story{ID: "rejected", Items: []string{"e"}, Headline: "Council plans a vote on fees next year", State: store.StateReject})
 		return nil
@@ -130,51 +155,77 @@ func TestARunMarksTheStoriesThatCouldWaitAndMovesNone(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := &model{judge: func(user string) string {
-		if strings.Contains(user, "Filler") {
+		switch {
+		case strings.Contains(user, "Filler"):
 			return judgement("defi", 2)
+		case strings.Contains(user, "Solana"):
+			return `{"chain": "Solana", "section": "defi", "score": 4}`
 		}
 		return judgement("protocol", 4)
 	}}
-	emb := &waitEmbedder{}
+	emb := &waitEmbedder{during: func() {
+		// The story is judged again while the model works.
+		if err := st.UpdateOpen(id, func(b *store.Brief) error {
+			for i := range b.Stories {
+				if b.Stories[i].Headline == study {
+					b.Stories[i].Judged = "judged again"
+				}
+			}
+			return nil
+		}); err != nil {
+			t.Error(err)
+		}
+	}}
 	e := &Editor{Store: st, Model: m.ask, Embed: emb.embed, Points: &Points{}}
 	r, err := e.Run(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Looked != 2 || r.Waits != 1 || r.NoWaits != "" {
-		t.Errorf("looked at %d, %d could wait, no waits %q, want 2 looked at and 1", r.Looked, r.Waits, r.NoWaits)
+	if r.Looked != 3 || r.Waits != 1 || r.NoWaits != "" {
+		t.Errorf("looked at %d, %d could wait, no waits %q, want 3 looked at and 1", r.Looked, r.Waits, r.NoWaits)
 	}
-	b, _ := st.Brief(id)
-	marks := map[string]*store.Wait{}
-	for _, s := range b.Stories {
-		marks[s.Headline] = s.Wait
-		if s.ID != "rejected" && s.State != "" {
-			t.Errorf("%s: state %q, want it left to Tim", s.Headline, s.State)
+	marks := func() map[string]*store.Wait {
+		b, _ := st.Brief(id)
+		out := map[string]*store.Wait{}
+		for _, s := range b.Stories {
+			out[s.Headline] = s.Wait
+			if s.ID != "rejected" && s.State != "" {
+				t.Errorf("%s: state %q, want it left to Tim", s.Headline, s.State)
+			}
 		}
+		if len(b.Order) != 0 {
+			t.Errorf("order %v, want the brief left empty", b.Order)
+		}
+		return out
 	}
-	if w := marks["Foundation plans to ship post-quantum keys by Q3 2027"]; w == nil || !w.Would || w.Meaning != 1 || w.Words != -8 {
+	got := marks()
+	if w := got[plan]; w == nil || !w.Would || w.Meaning != 1 || w.Words != -8 {
 		t.Errorf("the plan's mark %+v, want it could wait, meaning 1 and words -8: plans to and Q3 2027 in the headline and the title", w)
 	}
-	if w := marks["Exchange drained in an exploit today"]; w == nil || w.Would || w.Meaning != -1 {
+	if w := got[exploit]; w == nil || w.Would || w.Meaning != -1 {
 		t.Errorf("the exploit's mark %+v, want it could not wait, meaning -1", w)
 	}
-	for _, h := range []string{"Filler", "Fees on Base up 40 % in a week", "Council plans a vote on fees next year"} {
-		if w := marks[h]; w != nil {
+	if w := got[mixed]; w == nil || w.Would || w.Meaning != 1 || w.Words != 8 {
+		t.Errorf("the mixed story's mark %+v, want it could not wait: meaning 1 leans later, words 8 lean to the day", w)
+	}
+	for _, h := range []string{"Filler", "Fees on Base up 40 % in a week", "Council plans a vote on fees next year", solana, study} {
+		if w := got[h]; w != nil {
 			t.Errorf("%s: mark %+v, want none", h, w)
 		}
 	}
-	if len(b.Order) != 0 {
-		t.Errorf("order %v, want the brief left empty", b.Order)
+	asked := emb.asked
+	if want := len(todayExamples) + len(laterExamples) + 4; asked != want {
+		t.Errorf("asked about %d texts, want %d: the examples and four headlines", asked, want)
 	}
-	asked := emb.asked[canWaitTask]
-	if want := len(todayExamples) + len(laterExamples) + 2; asked != want {
-		t.Errorf("asked about %d texts, want %d: the examples and the two headlines", asked, want)
-	}
-	if _, err := e.Run(context.Background(), nil); err != nil {
+	r, err = e.Run(context.Background(), nil)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if again := emb.asked[canWaitTask]; again != asked {
-		t.Errorf("a second run asked about %d more texts, want none", again-asked)
+	if again := emb.asked - asked; again != len(todayExamples)+len(laterExamples)+1 || r.Looked != 1 {
+		t.Errorf("a second run asked about %d more texts and looked at %d, want the examples and the study's headline", again, r.Looked)
+	}
+	if w := marks()[study]; w == nil || !w.Would {
+		t.Errorf("the study's mark %+v after the second run, want it could wait", w)
 	}
 }
 

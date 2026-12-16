@@ -3,7 +3,6 @@ package stories
 import (
 	"context"
 	"fmt"
-	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -22,8 +21,10 @@ import (
 // story's headline, embedded with canWaitTask, lies nearer the examples
 // that can wait than those of the day, by more than waitMargin, and the
 // words of its items, wordsLean, do not lean toward the day by
-// waitWords or more. On 235 stories of Tim's labelled by hand, the two
-// together marked 70, of which 69 could wait.
+// waitWords or more. On 235 stories of Tim's briefs, labelled by
+// Claude and with these limits chosen on them, the two together marked
+// 70, of which 69 could wait. Both checks of meaning in this package
+// share poles.go.
 
 // waitScore is the judge's score from which a story is looked at: one
 // scored lower is no story Tim would queue.
@@ -31,7 +32,7 @@ const waitScore = 3
 
 // canWaitTask is what the embedding model is asked of a headline and
 // of the examples.
-const canWaitTask = "Decide whether this news reports something that happened today, or a plan, goal, analysis or opinion that can wait"
+const canWaitTask = "Instruct: Decide whether this news reports something that happened today, or a plan, goal, analysis or opinion that can wait\nQuery:"
 
 // waitMargin is how much nearer the examples that can wait than those
 // of the day a headline's point must be, in cosine. waitWords is the
@@ -73,12 +74,15 @@ var (
 		"Interview: the founder argues institutions will move onchain within five years",
 		"Weekly newsletter: a roundup of papers, articles and resources from the past week",
 	}
+	// waitExamples are what a headline's point is held against, see
+	// poles.go: it leans toward later when it can wait.
+	waitExamples = examples{task: canWaitTask, yes: laterExamples, no: todayExamples}
 )
 
 // todayWords and laterWords are the words that tell news of the day and
 // news that can wait apart, each counted once for every time it is said.
 var (
-	todayWords = words(`\btoday\b`, `\btonight\b`, `\bthis morning\b`, `\bjust (?:launched|released|shipped|went)`,
+	todayWords = patterns(`\btoday\b`, `\btonight\b`, `\bthis morning\b`, `\bjust (?:launched|released|shipped|went)`,
 		`\bis (?:now )?live\b`, `\bgoes live\b`, `\bwent live\b`, `\bnow live\b`, `\blive on\b`, `\bnow available\b`,
 		`\blaunch(?:es|ed)\b`, `\breleas(?:es|ed)\b`, `\bship(?:s|ped)\b`, `\bdropped\b`,
 		`\bexploit(?:s|ed)?\b`, `\bhack(?:s|ed)?\b`, `\bdrain(?:s|ed)\b`, `\bbreach(?:ed|es)?\b`, `\bstolen\b`,
@@ -88,15 +92,15 @@ var (
 		`\bdisclos(?:es|ed)\b`, `\bpatch(?:es|ed)\b`, `\bcve-\d`, `\bvulnerabilit(?:y|ies)\b`, `\bwarns?\b`,
 		`\bfine[sd]\b`, `\bsues?\b`, `\bcharged\b`, `\barrested\b`, `\bcompletes?\b`, `\bcompleted\b`, `\bopens\b`,
 		`\bstarts?\b`, `\bbegins?\b`, `\bv?\d+\.\d+\.\d+\b`)
-	laterWords = words(`\bwill\b`, `\bplans? to\b`, `\baims? to\b`, `\btarget(?:s|ed|ing)?\b`, `\broadmap\b`,
+	laterWords = patterns(`\bwill\b`, `\bplans? to\b`, `\baims? to\b`, `\btarget(?:s|ed|ing)?\b`, `\broadmap\b`,
 		`\bpropos(?:al|als|es|ed)\b`, `\bdraft\b`, `\brfc\b`, `\beip-\d+`, `\berc-\d+`, `\bshould\b`, `\bcould\b`,
 		`\bmight\b`, `\bargues?\b`, `\bwhy\b`, `\bhow\b`, `\banalysis\b`, `\bopinion\b`, `\bresearch\b`, `\bpaper\b`,
 		`\bbenchmarks?\b`, `\bcomparison\b`, `\bnotes? on\b`, `\bdeadline\b`, `\bin a week\b`, `\bin \d+ days\b`,
-		`\bin 2026\b`, `\bnext year\b`, `\bnext week\b`, `\bupcoming\b`, `\bfuture\b`, `\blong[- ]term\b`,
+		`\bnext year\b`, `\bnext week\b`, `\bupcoming\b`, `\bfuture\b`, `\blong[- ]term\b`,
 		`\brecord\b`, `\bmilestone\b`, `\bgrant\b`, `\bdiscussion\b`, `\bthread\b`, `\bmotivation\b`, `\btl;?dr\b`)
 )
 
-func words(rx ...string) []*regexp.Regexp {
+func patterns(rx ...string) []*regexp.Regexp {
 	out := make([]*regexp.Regexp, len(rx))
 	for i, r := range rx {
 		out[i] = regexp.MustCompile(r)
@@ -109,6 +113,7 @@ func words(rx ...string) []*regexp.Regexp {
 var (
 	dayMonth = regexp.MustCompile(`\b(?:(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s*(20\d\d)?|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s*(20\d\d)?)\b`)
 	partYear = regexp.MustCompile(`\b(?:q[1-4]|h[12]|early|mid|late|end of|by|in)\s+(20\d\d)\b`)
+	inYear   = regexp.MustCompile(`\bin (20\d\d)\b`)
 	months   = "janfebmaraprmayjunjulaugsepoctnovdec"
 )
 
@@ -144,6 +149,10 @@ func wordsLean(s store.Story, items map[string]store.Item, day time.Time) int {
 		if r.MatchString(head) {
 			lean -= 2
 		}
+	}
+	lean -= thisYear(text, day)
+	if thisYear(head, day) > 0 {
+		lean -= 2
 	}
 	same, ahead := dates(text, day)
 	lean += 2*same - 2*ahead
@@ -197,47 +206,23 @@ func dates(text string, day time.Time) (same, ahead int) {
 	return same, ahead
 }
 
+// thisYear counts how often text says "in" and the year of day: a look
+// over the year, or ahead within it, leans toward later like a word of
+// later. The year is the day's, so the rule reads the same in every year.
+func thisYear(text string, day time.Time) int {
+	n := 0
+	for _, m := range inYear.FindAllStringSubmatch(text, -1) {
+		if atoi(m[1]) == day.Year() {
+			n++
+		}
+	}
+	return n
+}
+
 // atoi reads the digits the patterns above matched, 0 for none.
 func atoi(s string) int {
 	n, _ := strconv.Atoi(s)
 	return n
-}
-
-// meaningLean is how much nearer the centre of the examples that can
-// wait a headline's point lies than the centre of those of the day.
-func meaningLean(point, today, later []float32) float32 {
-	return Dot(point, later) - Dot(point, today)
-}
-
-// centre is the point in the middle of points, of unit length.
-func centre(points [][]float32) []float32 {
-	if len(points) == 0 {
-		return nil
-	}
-	c := make([]float32, len(points[0]))
-	for _, p := range points {
-		for i := range c {
-			if i < len(p) {
-				c[i] += p[i]
-			}
-		}
-	}
-	return unit(c)
-}
-
-func unit(p []float32) []float32 {
-	var n float64
-	for _, x := range p {
-		n += float64(x) * float64(x)
-	}
-	if n == 0 {
-		return p
-	}
-	k := float32(1 / math.Sqrt(n))
-	for i := range p {
-		p[i] *= k
-	}
-	return p
 }
 
 // waits finds, for every story of the brief id that has none of its
@@ -271,11 +256,11 @@ func (e *Editor) waits(ctx context.Context, id string, r *Result) error {
 	if len(todo) == 0 {
 		return nil
 	}
-	texts := slices.Concat(todayExamples, laterExamples)
+	texts := waitExamples.texts()
 	for _, s := range todo {
-		texts = append(texts, s.Headline)
+		texts = append(texts, Meant(canWaitTask, s.Headline))
 	}
-	points, err := e.Embed(ctx, canWaitTask, texts)
+	points, err := e.Embed(ctx, texts)
 	switch {
 	case ctx.Err() != nil:
 		return ctx.Err()
@@ -286,11 +271,11 @@ func (e *Editor) waits(ctx context.Context, id string, r *Result) error {
 		r.NoWaits = fmt.Sprintf("the embedding model gave %d points for %d texts", len(points), len(texts))
 		return nil
 	}
-	n, m := len(todayExamples), len(todayExamples)+len(laterExamples)
-	today, later := centre(points[:n]), centre(points[n:m])
+	m := len(laterExamples) + len(todayExamples)
+	p := waitExamples.poles(points[:m])
 	found := make(map[string]store.Wait, len(todo))
 	for i, s := range todo {
-		w := store.Wait{Of: s.Judged, Meaning: meaningLean(points[m+i], today, later), Words: wordsLean(s, items, b.Window.To)}
+		w := store.Wait{Of: s.Judged, Meaning: p.lean(points[m+i]), Words: wordsLean(s, items, b.Window.To)}
 		w.Would = w.Meaning > waitMargin && w.Words < waitWords
 		found[s.ID] = w
 	}
