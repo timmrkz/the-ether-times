@@ -1,0 +1,382 @@
+package stories
+
+import (
+	"math"
+	"regexp"
+	"strings"
+	"unicode"
+
+	"ethertimes/internal/store"
+)
+
+// Items not about crypto are set aside before grouping, as Tim asked on
+// 16 December 2026: the wires bring news of Ethereum and with it news of
+// anything, a flaw in a web server, a central bank's rate, a fintech's
+// round. An item set aside is a story of its own, never grouped and
+// never judged, at the foot of Rejected, see store.Story.Aside. Taking it
+// in makes it a story like any other. Nothing is set aside without the
+// embedding model, and an item is set aside only when every check says
+// it is not about crypto, see setAside. Measured on 1,314 items of Tim's
+// report of 16 December 2026, labelled by hand: about 60 % of the items
+// not about crypto were set aside, and none of the items about Ethereum
+// or another chain. See
+// docs/decisions/2026-12-16-items-not-about-crypto-set-aside.md.
+
+// strongWords are words and names that are about crypto wherever they
+// stand: one is enough. Ethereum is more than its name, so its layer 2s,
+// its protocols, its clients, its upgrades and the words of the EVM are
+// here, and so are other chains, whose news the judge sends to the foot
+// of Rejected itself, see Elsewhere. Words that are everyday English as
+// well, base, safe, scroll, near, sky, are not.
+var strongWords = words(`
+crypto cryptocurrency cryptocurrencies cryptoasset cryptoassets blockchain blockchains
+onchain on-chain offchain off-chain tokenized tokenised tokenization tokenisation tokenomics
+stablecoin stablecoins altcoin altcoins memecoin memecoins airdrop airdrops web3 dapp dapps
+defi dex dexs nft nfts rwa rwas
+ethereum eth gwei evm solidity vyper zkevm zkvm erc20 erc721 calldata blobspace
+smart_contract smart_contracts smart_account smart_accounts account_abstraction
+rollup rollups l2 l2s layer_2 layer-2 layer_1 layer-1 layer_2s superchain op_stack
+mainnet testnet testnets devnet devnets hardfork hard_fork beacon_chain
+execution_layer consensus_layer all_core_devs acdc acde acdt peerdas focil epbs verkle
+restaking liquid_staking mev mempool mempools multisig self-custody seed_phrase
+hardware_wallet cold_wallet hot_wallet hashrate hash_rate
+zk zkp snark snarks zk-snark zk-stark zero-knowledge
+sepolia holesky hoodi dencun pectra fusaka glamsterdam hegota hegotá pqai
+geth nethermind besu erigon reth prysm teku grandine
+arbitrum zksync starknet linea taiko unichain zora celo
+megaeth berachain soneium eigenlayer eigenda celestia
+aave lido uniswap makerdao sparklend morpho pendle ethena etherfi ether.fi rocket_pool
+chainlink metamask rabby opensea polymarket etherscan blockscout flashbots gitcoin
+tornado_cash railgun 1inch cowswap curve_finance convex_finance compound_finance
+consensys vitalik buterin
+usdc usdt usde usds pyusd usd1 eurc
+coinbase binance okx bybit bitget upbit bitfinex kucoin
+bitcoin bitcoins satoshi satoshis solana xrp cardano avax bnb tron zcash monero
+litecoin dogecoin aptos hyperliquid polkadot kaspa
+cbdc cbdcs e-cny e-hkd digital_yuan digital_euro digital_pound genius_act`)
+
+// weakWords are words crypto shares with other fields, a token of an
+// API, a wallet of leather, a validator of a form: two different ones
+// are enough.
+var weakWords = words(`
+token tokens wallet wallets validator validators staking staked stakers slashing
+mining miner miners halving custody custodian stake ether ens dao daos
+exchange exchanges contract contracts consensus ledger signature signatures
+post-quantum quantum btc sol dai kraken mica attestation attestations
+finality proposer proposers sequencer sequencers blob blobs gas_fee gas_fees
+optimism polygon mantle gnosis monad aztec avalanche tether lighthouse nimbus lodestar`)
+
+// numbered is an EIP, an ERC or a RIP by its number, and an address of
+// Ethereum: each about crypto alone.
+var numbered = regexp.MustCompile(`(?i)\b(?:eip|erc|rip)-?\d{2,5}\b|\b0x[0-9a-f]{40}\b`)
+
+// mayBeNumbered says a word starts the way an EIP, an ERC, a RIP or an
+// address does, so numbered is worth asking, which is slow beside the
+// words.
+func mayBeNumbered(words []string) bool {
+	for _, w := range words {
+		for _, p := range []string{"eip", "erc", "rip", "0x"} {
+			if strings.HasPrefix(w, p) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// cashtag is a ticker as posts write it, $ETH or $AAVE, a weak word,
+// since shares are written so too.
+var cashtag = regexp.MustCompile(`(?:^|[^\w$])\$[A-Z]{2,6}\b`)
+
+// wordList is a list of words and phrases, each held as its words in
+// lower case with one space between them, and how many words the
+// longest has.
+type wordList struct {
+	phrases map[string]bool
+	longest int
+}
+
+// words is the list, written with _ for a space. A hyphen or a dot in a
+// word parts it as a space does, so on-chain is found in "on chain" and
+// "on-chain" alike, and eth in "eth-hw-signer".
+func words(list string) wordList {
+	w := wordList{phrases: map[string]bool{}}
+	for _, f := range strings.Fields(list) {
+		parts := Words(f)
+		w.phrases[strings.Join(parts, " ")] = true
+		w.longest = max(w.longest, len(parts))
+	}
+	return w
+}
+
+// plainWords is the words of t as Words finds them, but for a word
+// written right after a $, a ticker, which is left out: $ETH is a
+// cashtag, a weak word, not the strong word eth.
+func plainWords(t string) []string {
+	var out []string
+	start, dollar := -1, false
+	for i, r := range t + " " {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			if start < 0 {
+				start, dollar = i, i > 0 && t[i-1] == '$'
+			}
+			continue
+		}
+		if start >= 0 && !dollar {
+			out = append(out, strings.ToLower(t[start:i]))
+		}
+		start = -1
+	}
+	return out
+}
+
+// found is the different phrases of the list among words, each once.
+// Where phrases overlap the longest is taken and the words in it are
+// not read again, so post-quantum is one word, not post-quantum and
+// quantum.
+func (w wordList) found(words []string) map[string]bool {
+	var out map[string]bool
+	for i := 0; i < len(words); {
+		match, phrase, n := "", words[i], 1
+		for ; n <= w.longest && i+n <= len(words); n++ {
+			if n > 1 {
+				phrase += " " + words[i+n-1]
+			}
+			if w.phrases[phrase] {
+				match = phrase
+			}
+		}
+		if match == "" {
+			i++
+			continue
+		}
+		if out == nil {
+			out = map[string]bool{}
+		}
+		out[match] = true
+		i += len(strings.Fields(match))
+	}
+	return out
+}
+
+// wordText is all an item says that the words are looked for in: its
+// title, its text and what its links lead to.
+func wordText(it store.Item) string {
+	var b strings.Builder
+	b.WriteString(it.Title)
+	b.WriteByte('\n')
+	b.WriteString(it.Text)
+	for _, l := range it.Linked {
+		b.WriteByte('\n')
+		b.WriteString(l.Title)
+		b.WriteByte('\n')
+		b.WriteString(l.Text)
+	}
+	return b.String()
+}
+
+// CryptoWords says an item says it is about crypto in so many words: a
+// strong word, an EIP or an address, or two different weak words.
+func CryptoWords(it store.Item) bool {
+	t := wordText(it)
+	all := plainWords(t)
+	if len(strongWords.found(all)) > 0 || mayBeNumbered(all) && numbered.MatchString(t) {
+		return true
+	}
+	weak := len(weakWords.found(all))
+	if strings.Contains(t, "$") && cashtag.MatchString(t) {
+		weak++
+	}
+	return weak >= 2
+}
+
+// The checks of meaning, chosen on the briefs of 10 to 14 December and
+// tried on the two after, see the decision record. An item is about
+// crypto when its point for grouping is closer to the centre of the
+// crypto examples than to the other examples' by more than eventLeast,
+// or its point for what it is about by more than topicLeast.
+const (
+	eventLeast = 0.04
+	topicLeast = 0.02
+)
+
+// asideWords is the fewest words an item set aside has: a post of a few
+// words, "Hoodi was indeed goodi", says too little for any check.
+const asideWords = 12
+
+// A source vouches for its item unless at least sourceMates of its
+// other items are in the brief and fewer than sourceShare of them are
+// about crypto: short posts in Ethereum's own words, from the people Tim
+// follows for them, read to the checks like anything else, and a source
+// with a few items in the brief has not shown what it is.
+const (
+	sourceMates = 3
+	sourceShare = 0.7
+)
+
+// cryptoExamples and otherExamples are what the points are held
+// against: news about crypto, and news about anything else.
+var (
+	cryptoExamples = []string{
+		"Ethereum core developers schedule the next network upgrade",
+		"A DeFi lending protocol on Ethereum loses funds in an exploit",
+		"Bitcoin price falls as ETF outflows grow",
+		"Stablecoin issuer publishes its reserves",
+		"A new EIP proposes a change to gas pricing",
+		"Validators and staking withdrawals on the beacon chain",
+		"A crypto exchange lists a new token",
+		"A layer 2 rollup cuts fees and launches on mainnet",
+		"Regulators set rules for crypto asset service providers",
+		"Wallet makers patch a flaw that exposed private keys",
+		"Tokenized treasury funds grow on public blockchains",
+		"A DAO votes on its treasury and token buybacks",
+	}
+	otherExamples = []string{
+		"A software vulnerability lets attackers run code on web servers",
+		"The central bank holds interest rates and the currency drifts",
+		"A fintech startup raises a Series B round",
+		"An AI lab releases a new language model",
+		"The government publishes customs tariffs and excise tax rates",
+		"Quarterly earnings and revenue beat expectations",
+		"A ransomware group attacks hospitals",
+		"Congress debates a bill on free speech",
+		"A phone update fixes Bluetooth calling",
+		"Stocks and bond yields move after inflation data",
+		"An opinion about technology founders and culture",
+		"A review of a consumer gadget",
+	}
+)
+
+// centres are the centres of the examples' points, for each of the two
+// tasks the items are asked about.
+type centres struct {
+	eventCrypto, eventOther, topicCrypto, topicOther []float32
+}
+
+// exampleTexts is the examples as they are asked about: the crypto and
+// the other examples for grouping, then the same for what they are
+// about, the order centresOf reads them in.
+func exampleTexts() []string {
+	var out []string
+	for _, task := range []string{eventTask, topicTask} {
+		for _, list := range [][]string{cryptoExamples, otherExamples} {
+			for _, e := range list {
+				out = append(out, Meant(task, e))
+			}
+		}
+	}
+	return out
+}
+
+// centresOf is the centres of the examples' points, given in the order
+// of exampleTexts.
+func centresOf(points [][]float32) *centres {
+	n, m := len(cryptoExamples), len(otherExamples)
+	if len(points) != 2*(n+m) {
+		return nil
+	}
+	return &centres{
+		eventCrypto: centre(points[:n]), eventOther: centre(points[n : n+m]),
+		topicCrypto: centre(points[n+m : 2*n+m]), topicOther: centre(points[2*n+m:]),
+	}
+}
+
+// centre is the mean of points, of unit length again.
+func centre(points [][]float32) []float32 {
+	if len(points) == 0 {
+		return nil
+	}
+	out := make([]float32, len(points[0]))
+	for _, p := range points {
+		for i := range min(len(p), len(out)) {
+			out[i] += p[i]
+		}
+	}
+	var sum float64
+	for _, v := range out {
+		sum += float64(v) * float64(v)
+	}
+	if sum == 0 {
+		return out
+	}
+	norm := float32(1 / math.Sqrt(sum))
+	for i := range out {
+		out[i] *= norm
+	}
+	return out
+}
+
+// about says whether the item is about crypto, by its words or its
+// meaning. An item the model gave no point for is, since nothing says
+// it is not.
+func (m meanings) about(it store.Item, worded bool) bool {
+	c := m.centres
+	if worded || c == nil {
+		return true
+	}
+	e, ok := m.event[it.ID]
+	if !ok || Dot(e, c.eventCrypto)-Dot(e, c.eventOther) > eventLeast {
+		return true
+	}
+	t, ok := m.topic[it.ID]
+	return !ok || Dot(t, c.topicCrypto)-Dot(t, c.topicOther) > topicLeast
+}
+
+// setAside is the items of b in no story that are not about crypto, by
+// every check: no word of crypto, no meaning of it, at least asideWords
+// words, and no source that vouches for it. Nothing is set aside when
+// the embedding model gave nothing.
+func setAside(b *store.Brief, m meanings) map[string]bool {
+	if m.centres == nil {
+		return nil
+	}
+	in := map[string]bool{}
+	for _, s := range b.Stories {
+		for _, id := range s.Items {
+			in[id] = true
+		}
+	}
+	about := map[string]bool{}
+	for _, it := range b.Items {
+		if it.Kind != "finding" {
+			about[it.ID] = m.about(it, CryptoWords(it))
+		}
+	}
+	var out map[string]bool
+	for _, it := range b.Items {
+		if in[it.ID] || it.Kind == "finding" || about[it.ID] || wordCount(it) < asideWords || vouched(b, it, about) {
+			continue
+		}
+		if out == nil {
+			out = map[string]bool{}
+		}
+		out[it.ID] = true
+	}
+	return out
+}
+
+// vouched says the item's source vouches for it, see sourceMates.
+func vouched(b *store.Brief, it store.Item, about map[string]bool) bool {
+	mates, yes := 0, 0
+	for _, o := range b.Items {
+		if o.ID == it.ID || o.Source != it.Source || o.Kind == "finding" {
+			continue
+		}
+		mates++
+		if about[o.ID] {
+			yes++
+		}
+	}
+	return mates < sourceMates || float64(yes) >= sourceShare*float64(mates)
+}
+
+// link is a link written out in a text, which is no word of it.
+var link = regexp.MustCompile(`https?://\S+`)
+
+// wordCount is how many words the item's title and text have, its links
+// left out.
+func wordCount(it store.Item) int {
+	return len(strings.FieldsFunc(link.ReplaceAllString(it.Title+" "+it.Text, " "), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsNumber(r)
+	}))
+}

@@ -341,7 +341,7 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 		end.Error = "The stories could not be judged. " + err.Error()
 	}
 	theLog.line(zerolog.InfoLevel, "stories").Int("stories", res.Stories).Int("judged", res.Judged).
-		Int("drafted", res.Drafted).Int("drafts", res.Drafts).Int("draft_asks", res.DraftAsks).Int("off_words", res.OffWords).Int("copies", res.Copies).Int("echoes", res.Echoes).Int("fact_checks", res.FactChecks).Int("fact_check_fails", res.FactCheckFails).Int("unbacked", res.Unbacked).Int("elsewhere", res.Elsewhere).Int("joined", len(res.Joins)).Int("unfit", res.Unfit).Bool("no_model", res.NoModel).Bool("stopped", res.Stopped).
+		Int("drafted", res.Drafted).Int("drafts", res.Drafts).Int("draft_asks", res.DraftAsks).Int("off_words", res.OffWords).Int("copies", res.Copies).Int("echoes", res.Echoes).Int("fact_checks", res.FactChecks).Int("fact_check_fails", res.FactCheckFails).Int("unbacked", res.Unbacked).Int("elsewhere", res.Elsewhere).Int("aside", res.Aside).Int("joined", len(res.Joins)).Int("unfit", res.Unfit).Bool("no_model", res.NoModel).Bool("stopped", res.Stopped).
 		Int64("ms", time.Since(started).Milliseconds()).Msg("the work on the stories ended")
 	logJoins(res)
 	// How close the embedding model put the day's items, by pairs at each

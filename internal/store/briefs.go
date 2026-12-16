@@ -175,6 +175,11 @@ type Story struct {
 	// propose it and it waits in Rejected, as Tim asked on 13 December 2026. See
 	// stories.Elsewhere for when the judge's answer takes a story out.
 	Elsewhere bool `json:"elsewhere,omitempty"`
+	// Aside is a story of one item grouping found is not about crypto at
+	// all, by its words, its meaning and its source, as Tim asked on 16
+	// December 2026: never grouped, never judged until Tim takes it up,
+	// and at the very foot of Rejected. See internal/stories/aside.go.
+	Aside bool `json:"aside,omitempty"`
 	// Research is what research found on the story, nil before Tim first
 	// asked for it, see internal/research. Research again starts from it.
 	Research *Research `json:"research,omitempty"`
@@ -676,7 +681,7 @@ func (s *Store) keepIndex(b *Brief) {
 		x.items = append(x.items, itemRef{it.ID, it.Source, it.At, PlaceKind(it.Place)})
 	}
 	for _, st := range b.Stories {
-		if st.Score > 0 || st.Elsewhere {
+		if st.Score > 0 || st.Elsewhere || st.Aside {
 			x.judged = append(x.judged, judgedRef{st.ID, slices.Clone(st.Items), st.Weak()})
 		}
 	}
@@ -906,9 +911,9 @@ type Judged struct {
 }
 
 // Weak says the judge found s is not news of Ethereum, or gave it the
-// lowest score. A source whose stories are mostly weak is noise in
+// lowest score, or grouping set it aside as not about crypto. A source whose stories are mostly weak is noise in
 // Today's lists, see Data.Age.
-func (s *Story) Weak() bool { return s.Elsewhere || (s.Score > 0 && s.Score <= WeakScore) }
+func (s *Story) Weak() bool { return s.Elsewhere || s.Aside || (s.Score > 0 && s.Score <= WeakScore) }
 
 // WeakScore is the judge's lowest score, the one a weak story has.
 const WeakScore = 1

@@ -196,6 +196,9 @@ type proposed struct {
 	// Elsewhere says the judge found the story is not about Ethereum,
 	// so an act that takes it in can later be counted against the judge.
 	Elsewhere bool `json:"elsewhere,omitempty"`
+	// Aside says grouping set the story aside as not about crypto, so
+	// an act that takes it up can be counted against that check.
+	Aside bool `json:"aside,omitempty"`
 	// Draft is the model's draft that was picked when Tim worded a story
 	// by hand, what his own wording took the place of.
 	Draft *store.Draft `json:"draft,omitempty"`
@@ -203,7 +206,7 @@ type proposed struct {
 
 // proposalOf is what the app proposed of s.
 func proposalOf(s *store.Story) proposed {
-	return proposed{Score: s.Score, Elsewhere: s.Elsewhere}
+	return proposed{Score: s.Score, Elsewhere: s.Elsewhere, Aside: s.Aside}
 }
 
 func ptr[T any](v T) *T { return &v }
