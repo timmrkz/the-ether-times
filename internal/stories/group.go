@@ -54,6 +54,12 @@ func keys(it store.Item) []string {
 		add("place:" + strconv.FormatInt(it.Source, 10) + "/" + it.Place)
 		return out
 	}
+	// An event links to its list's page or to what it happened to, a
+	// page many items share, so it joins others only by what it says.
+	if it.Kind == "event" {
+		add("event:" + it.ID)
+		return out
+	}
 	for _, l := range append([]string{it.URL}, it.Links...) {
 		add(pageKey(l))
 		add(repoKey(l))
