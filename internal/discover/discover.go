@@ -23,7 +23,8 @@
 // by the kind's Suggest, is read once, and written as a suggested source
 // with why and its newest item only when it gave one, for the user to
 // add on Sources or remove for good. A post on X is where news can
-// start, so an account on X a kept story's posts point at is suggested,
+// start, so an account on X the kept stories link to, or posted, or
+// started at, is suggested,
 // unread, since it costs money to read, and only as far as X's budget
 // has room, see room in paid.go and
 // docs/decisions/2026-12-16-posts-on-x-where-news-starts.md. What it

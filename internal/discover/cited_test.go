@@ -62,7 +62,11 @@ func TestAStoryStartedWhereMostOfItsPostsPoint(t *testing.T) {
 			tweet("2", at, "https://z-once.org/p"),
 			tweet("3", at, "https://z-once.org/p")), "https://z-once.org/p", 2},
 		{"only retold", story("e", store.Item{ID: "1", Source: 1, URL: "https://cointelegraph.com/a", At: at, Links: []string{"https://www.coindesk.com/a"}}), "", 0},
-		{"a post that links nowhere else", story("f", tweet("1", at, "https://x.com/other/status/9", "https://cointelegraph.com/a")), "https://x.com/other/status/9", 1},
+		{"a post that quotes another", story("f", tweet("1", at, "https://x.com/other/status/9", "https://cointelegraph.com/a")), "https://x.com/other/status/9", 1},
+		{"a post that links nowhere else", story("k", tweet("1", at, "https://x.com/someone/status/1/photo/1", "https://cointelegraph.com/a")), "https://x.com/someone/status/1", 1},
+		{"a post's picture is no start", story("l",
+			store.Item{ID: "1", Source: 2, URL: "https://x.com/read/status/1", At: at.Add(-time.Hour), Links: []string{"https://x.com/read/status/1/photo/1", "https://z-forum.org/t/1"}},
+			store.Item{ID: "2", Source: 2, URL: "https://z-forum.org/t/1", At: at}), "https://z-forum.org/t/1", 2},
 		{"a post however its link is written", story("g",
 			tweet("1", at, "https://x.com/i/status/9"),
 			tweet("2", at, "https://twitter.com/Other/status/9?s=20", "https://x.com/Other/status/9/photo/1"),
@@ -74,11 +78,11 @@ func TestAStoryStartedWhereMostOfItsPostsPoint(t *testing.T) {
 			store.Item{ID: "1", Source: 2, URL: "https://x.com/read/status/1", At: at, Links: []string{"https://z-blog.org/p"}},
 			tweet("2", at.Add(-time.Hour), "https://x.com/elsewhere/status/7")), "https://x.com/elsewhere/status/7", 1},
 		{"a post read itself", story("j",
-			store.Item{ID: "1", Source: 2, URL: "https://x.com/read/status/1", At: at, Links: []string{"https://x.com/i/status/5"}},
+			store.Item{ID: "1", Source: 2, URL: "https://x.com/read/status/1", At: at, Links: []string{"https://x.com/read/status/1/photo/1"}},
 			tweet("2", at.Add(-time.Hour), "https://x.com/i/status/5"),
 			tweet("3", at, "https://x.com/read/status/1")), "https://x.com/read/status/1", 2},
 	} {
-		got, ok := originOf(c.story, func(id int64) bool { return id == 2 }, kinds{collect.Readers(http.DefaultClient)}.post, sources.Retellers, map[string]bool{})
+		got, ok := originOf(c.story, func(id int64) bool { return id == 2 }, kinds{collect.Readers(http.DefaultClient)}.poster(), sources.Retellers, map[string]bool{})
 		if ok != (c.want != "") || got.link != c.want || got.cites != c.cites {
 			t.Errorf("%s: started at %q cited %d (%v), want %q cited %d", c.name, got.link, got.cites, ok, c.want, c.cites)
 		}
@@ -166,8 +170,8 @@ func TestTheStoriesThatStartedAtASourceReadAreCounted(t *testing.T) {
 // note, or any other. It is suggested, or its site asked, on that word
 // alone, found in your notes. A note is no start, so Exa is still asked
 // where the story started. A page that retells news and a source the
-// app has are not suggested from a note, but a post on X suggests its
-// account like any other link, and a story counts
+// app has are not suggested from a note, but a post or the page of an
+// account on X suggests the account like any other link, and a story counts
 // once for a site: two links of its note there, or the start its posts
 // already point at, however written, weigh it once. The why says the
 // story, or its day before it has a headline, and never what the note
@@ -180,17 +184,17 @@ func TestTheLinksOfANoteArePossibleSources(t *testing.T) {
 	own := keptStory{brief: "2026-12-13", story: &store.Story{ID: store.OwnPrefix + "1",
 		Note: "Secret plans. Staking moves https://research.newteam.dev/p/0x02 and https://github.com/newteam/staking/pull/7 " +
 			"https://research.newteam.dev/p/0x01 " +
-			"https://x.com/donnoh/status/1 https://blog.read.org/posts/z (see https://www.coindesk.com/a)."}, items: map[string]store.Item{}}
+			"https://x.com/donnoh/status/1 https://x.com/NewDev https://blog.read.org/posts/z (see https://www.coindesk.com/a)."}, items: map[string]store.Item{}}
 	collected := story("Collected", post(at, "1", "http://started.example.org/a"), post(at, "2", "http://started.example.org/a"))
 	collected.story.Note = "Same as https://started.example.org/b, more at https://research.newteam.dev/q"
 	traced := k.trace([]keptStory{own, collected}, have, sources.Retellers)
 
-	if len(traced.Sources) != 2 || traced.Sources[0].Source.Address != "https://github.com/newteam/staking" ||
+	if len(traced.Sources) != 3 || traced.Sources[0].Source.Address != "https://github.com/newteam/staking" ||
 		traced.Sources[0].Source.By != ByNote || traced.Sources[0].Weight != k.enough() {
 		t.Fatalf("sources %+v, want the repository, found in the note, weighing enough", traced.Sources)
 	}
-	if x := traced.Sources[1].Source; x.Address != "@donnoh" || x.By != ByNote {
-		t.Errorf("account %+v, want the one of the note's post on X, found in the note", x)
+	if x, page := traced.Sources[1].Source, traced.Sources[2].Source; x.Address != "@donnoh" || x.By != ByNote || page.Address != "@NewDev" || page.By != ByNote {
+		t.Errorf("accounts %+v and %+v, want those of the note's post and page on X, found in the note", x, page)
 	}
 	sites := map[string]Site{}
 	for _, s := range traced.Sites {

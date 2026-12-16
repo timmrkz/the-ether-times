@@ -40,13 +40,10 @@ func (k kinds) candidate(link string) (kind store.SourceKind, address string, mi
 	return "", "", false
 }
 
-// post reads link as a post of a kind whose posts can be where a story
-// started, see collect.Kind.Post: its key, the kind and the post's ID,
-// "" for a link that is none, the link written one way, and whether it
-// names the source.
-func (k kinds) post(link string) (key, page string, named bool) { return k.poster()(link) }
-
-// poster is post with the kinds that have posts looked up once, for a
+// poster reads a link as a post of a kind whose posts can be where a
+// story started, see collect.Kind.Post: its key, the kind and the post's
+// ID, "" for a link that is none, the link written one way, and whether
+// it names the source. The kinds with posts are looked up once, for a
 // caller that reads many links.
 func (k kinds) poster() func(link string) (key, page string, named bool) {
 	type posting struct {

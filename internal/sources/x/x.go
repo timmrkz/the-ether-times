@@ -112,43 +112,14 @@ func Recognise(text string) (string, error) {
 // x.com/i/status/<number>, names none and is written with i. A link to
 // no post gives no number.
 func Post(link string) (id, page string, named bool) {
-	// Most links lead elsewhere, and are told without being parsed. A
-	// link is read by hand, since Find sources reads every link of a
-	// month of stories: a scheme, a host with no user or port, a path.
-	if !strings.Contains(link, "/status/") {
-		return "", "", false
-	}
-	rest, ok := strings.CutPrefix(link, "https://")
-	if !ok {
-		if rest, ok = strings.CutPrefix(link, "http://"); !ok {
-			return "", "", false
-		}
-	}
-	host, path, _ := strings.Cut(rest, "/")
-	path, _, _ = strings.Cut(path, "?")
-	path, _, _ = strings.Cut(path, "#")
-	if strings.ContainsAny(host, "@:?#") || sources.Site(host) != "x.com" {
-		return "", "", false
-	}
-	parts := strings.Split(strings.Trim(path, "/"), "/")
-	account := ""
+	name, id, ok := postOf(link)
 	switch {
-	case len(parts) >= 3 && parts[0] == "i" && parts[1] == "status":
-		parts = parts[2:]
-	case len(parts) >= 4 && parts[0] == "i" && parts[1] == "web" && parts[2] == "status":
-		parts = parts[3:]
-	case len(parts) >= 3 && parts[1] == "status" && handle.MatchString(parts[0]) && !reserved[strings.ToLower(parts[0])]:
-		account, parts = parts[0], parts[2:]
-	default:
+	case !ok:
 		return "", "", false
+	case name == "":
+		return id, "https://x.com/i/status/" + id, false
 	}
-	if !number.MatchString(parts[0]) {
-		return "", "", false
-	}
-	if account == "" {
-		return parts[0], "https://x.com/i/status/" + parts[0], false
-	}
-	return parts[0], "https://x.com/" + account + "/status/" + parts[0], true
+	return id, "https://x.com/" + name + "/status/" + id, true
 }
 
 func onX(text string) bool {

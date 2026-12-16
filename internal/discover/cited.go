@@ -112,8 +112,9 @@ func (o origin) sure() bool { return o.own || o.cites > 1 }
 // story's own posts are, so it counts the stories a site took a link
 // of. A post of a kind whose posts can be where news starts, an X post,
 // post, is a page all the same, however its link is written: one an
-// item links to, and an item that is one, unless it links to a page
-// that is not, which is nearer where the news started. An item counts
+// item links to, and an item that is one, unless it links to another
+// page, a post it quotes too, which is nearer where the news started. A
+// link of a post to itself, to its picture, is the post. An item counts
 // once for each page. Only posts of X and Farcaster carry links. An
 // item of any other kind shows its start by being it.
 func originOf(k keptStory, read func(source int64) bool, post func(link string) (string, string, bool), leave []string, left map[string]bool) (origin, bool) {
@@ -147,17 +148,19 @@ func originOf(k keptStory, read func(source int64) bool, post func(link string) 
 		clear(once)
 		out = out[:0]
 		self := linkOf(it.URL, post, leave)
-		// A post that links to a page nearer the start is not one.
+		// A post that links to another page, a post it quotes too, points
+		// nearer the start than itself. A link to the post itself, to its
+		// picture, is the post.
 		pointsOut := false
 		for _, link := range slices.Compact(slices.Sorted(slices.Values(it.Links))) {
-			if link == it.URL {
+			l := linkOf(link, post, leave)
+			if link == it.URL || (self.key != "" && l.key == self.key) {
 				continue
 			}
-			l := linkOf(link, post, leave)
 			if l.retold != "" {
 				left[l.retold] = true
 			}
-			pointsOut = pointsOut || (l.key != "" && !l.post)
+			pointsOut = pointsOut || l.key != ""
 			out = append(out, l)
 		}
 		if !self.post || !pointsOut {
@@ -323,7 +326,8 @@ func (k kinds) researched(s keptStory, leave []string, p *pointing, out *Traced,
 // for a story of their own, and a link put to any other. Each weighs
 // enough, the pickiest kind's Suggest, so it is suggested, or its site
 // asked, on the user's word alone. A link to a site of leave is no
-// source, like a start, but for a post there, see originOf. A story counts once for a source
+// source, like a start, but for one a kind knows, an account on X or a
+// post of it. A story counts once for a source
 // or a site, counted, which holds the start its posts point at too, so
 // a note that links where the posts do, or twice to one site, does not
 // weigh it again. A note is no start: Exa is still asked where the
@@ -335,7 +339,7 @@ func (k kinds) noted(s keptStory, leave []string, p *pointing, out *Traced, coun
 	}
 	why := notedIn(s.brief, headlineOf(s.story, s.first))
 	for _, link := range stories.NoteLinks(s.story.Note) {
-		if id, _, _ := k.post(link); id == "" {
+		if kind, _, _ := k.candidate(link); kind == "" {
 			if _, retold := sources.Retold(link, leave); retold {
 				continue
 			}

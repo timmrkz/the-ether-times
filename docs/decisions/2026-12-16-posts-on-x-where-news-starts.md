@@ -59,19 +59,29 @@ source: an account on probation in none of its 20 briefs is retired,
 and one whose 20 judged stories are mostly weak is retired at once.
 Simulations 3, 4 and 5 each cost more than the 5 cents they would save.
 
+Simpler still is to let `Candidates` alone suggest accounts, by giving
+the X kind a `Suggest`: on the report it finds all five accounts, and
+the user's notes two more. The trace finds none of them there. What
+the trace adds is which stories count as started: one that started at
+a post of an account the app reads is its own, and is not asked of Exa.
+So both go in. A post's account named by no link, `i/status`, could be
+asked of X's oEmbed through `x.Embed`, which is free, in a later change.
+
 ## The decision
 
 - `x.Post` reads a link to a post: its number, the link written one
   way, and whether it names the account. `collect.Kind.Post` carries it
   for X.
 - `originOf` takes a post for a page, an item that is one too, unless
-  that item links to a page that is neither a post nor retold, which is
-  nearer the start. An item counts once for each page, so a link to a
-  post's picture is the post.
+  that item links to another page, a post it quotes too, which is
+  nearer the start. An item counts once for each page, and a link of a
+  post to its own picture is the post.
 - A source of a kind with `Post` counts as read first-hand, so a story
   that started at a post of an account the app reads is the app's own.
-- The X kind's `Suggest` is 2, like a feed's. A note's link to a post
-  suggests its account, like any link of a note.
+- The X kind's `Suggest` is 2, like a feed's, so an account a story in
+  a brief that went out links to, or posted, is suggested. A note's
+  link to a post or to an account's page suggests the account, like any
+  link of a note.
 - `kinds.room` holds what a run suggests of a paid API to what its
   budget leaves on course, over what one of its sources spends a month,
   less the suggestions still waiting. An account is suggested unread.
