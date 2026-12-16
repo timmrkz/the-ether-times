@@ -291,14 +291,16 @@ try {
 
   say("A headline too long for the list stays on one line and fades at its end, so every row is one height, and no row has a grip");
   // A copy of the first row with a headline longer than any list is
-  // wide, on a copy of its piece of card put second and drawn by the same
-  // rules, measured beside the row that was second, and taken away again.
+  // wide, put second and drawn by the same rules, on Brief with the piece
+  // of card it stands on, measured beside the row that was second, and
+  // taken away again.
   const long = await page.evaluate(() => {
     const [row, second] = document.querySelectorAll(".today .rows .row");
-    const piece = row.closest(".piece").cloneNode(true);
-    const copy = piece.querySelector(".row");
+    const holder = row.closest(".piece") ?? row;
+    const piece = holder.cloneNode(true);
+    const copy = piece.classList.contains("row") ? piece : piece.querySelector(".row");
     copy.querySelector(".headline").textContent = "A headline far longer than the list beside the story is wide, ".repeat(3);
-    row.closest(".piece").after(piece);
+    holder.after(piece);
     const h = copy.querySelector(".headline");
     const seen = {
       high: Math.round(copy.getBoundingClientRect().height),
@@ -328,10 +330,10 @@ try {
   expect(tone.open !== tone.other && !tone.on, `the open row is ${tone.open} beside ${tone.other}`);
   const gives = await page.evaluate(() => {
     const rows = [...document.querySelectorAll(".today .rows .row")];
-    // The line over a row is the top edge of the piece of card it
-    // stands on, see .piece in Today.svelte.
+    // On Brief the line over a row is the top edge of the piece of card
+    // it stands on, see .piece in Today.svelte.
     const next = rows[rows.findIndex((r) => r.classList.contains("open")) + 1];
-    return next && getComputedStyle(next.closest(".piece")).borderTopColor;
+    return next && getComputedStyle(next.closest(".piece") ?? next).borderTopColor;
   });
   expect(gives === "rgba(0, 0, 0, 0)", `the line under the open row is ${gives}`);
   const last = page.locator(".today .rows .row").last();

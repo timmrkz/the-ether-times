@@ -95,7 +95,7 @@
   // breaks, which stay where the counts are, see cards in lib/today.ts.
   // A brief that went out keeps no lines: Settings now is not what it
   // went out under, see TestASentBriefKeepsItsCap.
-  const laid = $derived(cards(shown, today.tab === "brief" && !today.query && !today.readOnly && t ? [t.least, t.most] : []));
+  const laid = $derived(today.tab === "brief" ? cards(shown, !today.query && !today.readOnly && t ? [t.least, t.most] : []) : []);
 
   // New story, the last row of Brief and of Queued, adds a story of
   // Tim's own to the list shown, as he asked on 13 December 2026, "a
@@ -508,43 +508,46 @@
     {:else}
       <div class="rows" class:sorting={!!drag?.moved} data-private onscroll={(e) => (under = e.currentTarget.scrollTop > 0)}>
         <div class="lane">
-          {#if shown.length > 0}<div class="stack">{#each laid as e (e.key)}
+          {#snippet story(row: StoryRow)}
+            {@const doing = working(row)}
+            <button
+              id="story-{row.id}"
+              class="item row"
+              class:open={today.open === row.id}
+              class:held={drag?.moved && drag.id === row.id}
+              data-id={row.id}
+              data-drafted={row.drafted}
+              onclick={() => choose(row)}
+              onpointerdown={(e) => grab(e, row)}
+            >
+              <!-- How the story stands, first on the row, as Reminders
+                   puts its check, on every tab so every headline starts
+                   in one column: Tim chose it, 12 December 2026. -->
+              <Mark done={row.accepted} busy={!!doing} data={row.data} label={doing || (row.accepted ? "Done" : today.tab === "brief" ? "Not done yet" : "")} />
+              <span class="words">
+                {#if row.headline}
+                  <span class="headline">{row.headline}</span>
+                {:else}
+                  <span class="headline untitled">New story</span>
+                {/if}
+              </span>
+            </button>
+          {/snippet}
+          {#if shown.length > 0}<div class="stack">{#if today.tab === "brief"}{#each laid as e (e.key)}
             {#if "at" in e}
               <!-- A break in the brief at the least or the most stories
                    Settings asks for, the number in the middle of its line. -->
               <div class="break" class:end={e.end} role="separator" aria-label="{e.at} stories"><span class="num">{e.at}</span></div>
             {:else}
-              {@const row = e.row}
-              {@const doing = working(row)}
-              <!-- Each row on a piece of the app's one card, the pieces
-                   joined into one card between two breaks, so a row a
-                   drag moves past a break stays the same element. -->
-              <div class="card piece" class:top={e.top} class:foot={e.foot}>
-              <button
-                id="story-{row.id}"
-                class="item row"
-                class:open={today.open === row.id}
-                class:held={drag?.moved && drag.id === row.id}
-                data-id={row.id}
-                data-drafted={row.drafted}
-                onclick={() => choose(row)}
-                onpointerdown={(e) => grab(e, row)}
-              >
-                <!-- How the story stands, first on the row, as Reminders
-                     puts its check, on every tab so every headline starts
-                     in one column: Tim chose it, 12 December 2026. -->
-                <Mark done={row.accepted} busy={!!doing} data={row.data} label={doing || (row.accepted ? "Done" : today.tab === "brief" ? "Not done yet" : "")} />
-                <span class="words">
-                  {#if row.headline}
-                    <span class="headline">{row.headline}</span>
-                  {:else}
-                    <span class="headline untitled">New story</span>
-                  {/if}
-                </span>
-              </button>
-              </div>
+              <!-- On Brief each row stands on a piece of the app's one
+                   card, the pieces joined into one card between two
+                   breaks, so a row a drag moves past a break stays the
+                   same element. The other lists, long, are one card. -->
+              <div class="card piece" class:top={e.top} class:foot={e.foot}>{@render story(e.row)}</div>
             {/if}
-          {/each}
+          {/each}{:else}<div class="card">
+            {#each shown as row (row.id)}{@render story(row)}{/each}
+          </div>{/if}
           {#if dragging && !drag?.over && !drag?.into && !today.query}
             <!-- The story held, lifted under the pointer while the rows
                  make room for it. -->
@@ -816,7 +819,8 @@
      pointer a row takes --lift, a shade darker in light and lighter in
      dark, and the story open the grey of the page chosen in the sidebar,
      --rail-on. The lines over and under the open row give way to it, so
-     its fill never meets a line of another grey, see .piece below. The open row is named
+     its fill never meets a line of another grey, on Brief see .piece
+     below. The open row is named
      open, not on: button.on in app.css is a pressed toggle, whose edge
      drew a dark line over the row under the pointer, found by Tim, 13
      December 2026. */
@@ -826,6 +830,11 @@
 
   .row.open {
     background: var(--rail-on);
+  }
+
+  .row.open,
+  .row.open + .row {
+    border-top-color: transparent;
   }
 
   /* The story being dragged leaves its room in the list, tinted with
