@@ -86,7 +86,13 @@ type Result struct {
 	Near      []int    `json:"near,omitempty"`
 	Pairs     []string `json:"pairs,omitempty"`
 	NoMeaning string   `json:"no_meaning,omitempty"`
-	Unfit     int      `json:"unfit"`
+	// Looked is how many stories were looked at for whether they could
+	// wait, and Waits how many of them could, see waits. NoWaits is why
+	// the embedding model gave nothing for it, when it failed.
+	Looked  int    `json:"looked"`
+	Waits   int    `json:"waits"`
+	NoWaits string `json:"no_waits,omitempty"`
+	Unfit   int    `json:"unfit"`
 	// Elsewhere is how many stories this run's judge found are not about
 	// Ethereum, Aside how many items grouping set aside as not about
 	// crypto, see aside.go, and Joins the stories grouping joined to
@@ -233,6 +239,9 @@ func (e *Editor) Run(ctx context.Context, told func(Progress)) (Result, error) {
 		return e.ended(ctx, r, err)
 	}
 	if err := e.draft(ctx, id, set, &r, tell); err != nil {
+		return e.ended(ctx, r, err)
+	}
+	if err := e.waits(ctx, id, &r); err != nil {
 		return e.ended(ctx, r, err)
 	}
 	return r, nil

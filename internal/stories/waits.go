@@ -1,0 +1,327 @@
+package stories
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"ethertimes/engine/runes"
+	"ethertimes/internal/store"
+)
+
+// Whether a story can wait a day, as Tim asked on 16 December 2026:
+// news that happened that day breaks that day, and a plan, a goal, a
+// proposal, research or an opinion reads the same tomorrow, so it can
+// fill the queue. Two checks decide it, both with no language model,
+// see the decision record 2026-12-16-stories-that-can-wait.md: the
+// story's headline, embedded with canWaitTask, lies nearer the examples
+// that can wait than those of the day, by more than waitMargin, and the
+// words of its items, wordsLean, do not lean toward the day by
+// waitWords or more. On 235 stories of Tim's labelled by hand, the two
+// together marked 70, of which 69 could wait.
+
+// waitScore is the judge's score from which a story is looked at: one
+// scored lower is no story Tim would queue.
+const waitScore = 3
+
+// canWaitTask is what the embedding model is asked of a headline and
+// of the examples.
+const canWaitTask = "Decide whether this news reports something that happened today, or a plan, goal, analysis or opinion that can wait"
+
+// waitMargin is how much nearer the examples that can wait than those
+// of the day a headline's point must be, in cosine. waitWords is the
+// lean of the words toward the day from which a story does not wait.
+const (
+	waitMargin = 0.02
+	waitWords  = 2
+)
+
+// todayExamples and laterExamples are the two kinds, written by hand so
+// they name no story of Tim's. A headline is compared with the centre of
+// each kind's points.
+var (
+	todayExamples = []string{
+		"Protocol drained of $12 million in an exploit hours ago, attacker funds moving through Tornado Cash",
+		"Mainnet upgrade activated today at epoch 412,000, all clients in sync",
+		"Exchange halts withdrawals after hot wallet breach, investigation under way",
+		"Version 2.4.0 released today with a fix for a critical consensus bug, node operators urged to update now",
+		"Governance vote passed: the DAO approved the fee switch, which takes effect immediately",
+		"Core developers agreed on today's call to delay the upgrade by two weeks",
+		"Network outage: block production stopped for three hours this morning and has now resumed",
+		"The new lending market is now live on mainnet, deposits open",
+		"Security researcher discloses a wallet vulnerability with working exploit code, patch shipped today",
+		"SEC sues token issuer, charges filed in federal court on Monday",
+		"Testnet devnet launched this morning with the new signature scheme",
+		"Stablecoin depegs to 0.92 as liquidations cascade across lending markets",
+	}
+	laterExamples = []string{
+		"The foundation plans to ship post-quantum signatures by the third quarter of 2027",
+		"A proposal to change the fee market is open for comments until next month",
+		"Why rollups need shared sequencing: an analysis of the trade-offs",
+		"Draft EIP: a new precompile for hash-based signatures, motivation and specification",
+		"The company targets a mainnet launch next year after a two-year roadmap",
+		"Research post: benchmarks of three proof systems and notes on their security",
+		"Opinion: the industry should adopt account abstraction before regulators force it",
+		"Tokenized treasuries have grown fivefold in 2026, a look at the trend",
+		"An explainer on how restaking works and the risks it carries",
+		"The team is hiring and gathering contributors for a ceremony that starts in January",
+		"Interview: the founder argues institutions will move onchain within five years",
+		"Weekly newsletter: a roundup of papers, articles and resources from the past week",
+	}
+)
+
+// todayWords and laterWords are the words that tell news of the day and
+// news that can wait apart, each counted once for every time it is said.
+var (
+	todayWords = words(`\btoday\b`, `\btonight\b`, `\bthis morning\b`, `\bjust (?:launched|released|shipped|went)`,
+		`\bis (?:now )?live\b`, `\bgoes live\b`, `\bwent live\b`, `\bnow live\b`, `\blive on\b`, `\bnow available\b`,
+		`\blaunch(?:es|ed)\b`, `\breleas(?:es|ed)\b`, `\bship(?:s|ped)\b`, `\bdropped\b`,
+		`\bexploit(?:s|ed)?\b`, `\bhack(?:s|ed)?\b`, `\bdrain(?:s|ed)\b`, `\bbreach(?:ed|es)?\b`, `\bstolen\b`,
+		`\bcompromised?\b`, `\boutage\b`, `\boffline\b`, `\bhalt(?:s|ed)\b`, `\bpaused?\b`, `\bsuspend(?:s|ed)\b`,
+		`\bfreez(?:es|ing)\b`, `\bfroze\b`, `\bshut(?:s)? down\b`, `\bcollaps(?:es|ed)\b`, `\bliquidat(?:ed|ion)\b`,
+		`\bapprov(?:es|ed)\b`, `\bpass(?:es|ed)\b`, `\bagreed\b`, `\bconfirm(?:s|ed)\b`, `\bannounc(?:es|ed)\b`,
+		`\bdisclos(?:es|ed)\b`, `\bpatch(?:es|ed)\b`, `\bcve-\d`, `\bvulnerabilit(?:y|ies)\b`, `\bwarns?\b`,
+		`\bfine[sd]\b`, `\bsues?\b`, `\bcharged\b`, `\barrested\b`, `\bcompletes?\b`, `\bcompleted\b`, `\bopens\b`,
+		`\bstarts?\b`, `\bbegins?\b`, `\bv?\d+\.\d+\.\d+\b`)
+	laterWords = words(`\bwill\b`, `\bplans? to\b`, `\baims? to\b`, `\btarget(?:s|ed|ing)?\b`, `\broadmap\b`,
+		`\bpropos(?:al|als|es|ed)\b`, `\bdraft\b`, `\brfc\b`, `\beip-\d+`, `\berc-\d+`, `\bshould\b`, `\bcould\b`,
+		`\bmight\b`, `\bargues?\b`, `\bwhy\b`, `\bhow\b`, `\banalysis\b`, `\bopinion\b`, `\bresearch\b`, `\bpaper\b`,
+		`\bbenchmarks?\b`, `\bcomparison\b`, `\bnotes? on\b`, `\bdeadline\b`, `\bin a week\b`, `\bin \d+ days\b`,
+		`\bin 2026\b`, `\bnext year\b`, `\bnext week\b`, `\bupcoming\b`, `\bfuture\b`, `\blong[- ]term\b`,
+		`\brecord\b`, `\bmilestone\b`, `\bgrant\b`, `\bdiscussion\b`, `\bthread\b`, `\bmotivation\b`, `\btl;?dr\b`)
+)
+
+func words(rx ...string) []*regexp.Regexp {
+	out := make([]*regexp.Regexp, len(rx))
+	for i, r := range rx {
+		out[i] = regexp.MustCompile(r)
+	}
+	return out
+}
+
+// A day and month, 14 December or Dec. 14, with or without the year,
+// and a quarter, a half or a part of a year, Q1 2027 or by 2028.
+var (
+	dayMonth = regexp.MustCompile(`\b(?:(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s*(20\d\d)?|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s*(20\d\d)?)\b`)
+	partYear = regexp.MustCompile(`\b(?:q[1-4]|h[12]|early|mid|late|end of|by|in)\s+(20\d\d)\b`)
+	months   = "janfebmaraprmayjunjulaugsepoctnovdec"
+)
+
+// waitText is what wordsLean reads of a story: its headline, and each
+// item's title and the start of its text, where what happened is said.
+func waitText(s store.Story, items map[string]store.Item) string {
+	parts := []string{s.Headline}
+	for _, id := range s.Items {
+		it := items[id]
+		parts = append(parts, it.Title, runes.Prefix(it.Text, 600))
+	}
+	return strings.ToLower(strings.Join(parts, "\n"))
+}
+
+// wordsLean is how far the words of s lean toward news of the day,
+// below zero toward news that can wait. A word of either kind counts
+// once for each time it is said, twice more in the headline, a date
+// within two days of the day counts twice for the day and one further
+// ahead twice for later. A release leans toward the day, a change on
+// GitHub or a forum topic toward later. day is the brief's window's end.
+func wordsLean(s store.Story, items map[string]store.Item, day time.Time) int {
+	text := waitText(s, items)
+	head := strings.ToLower(s.Headline)
+	lean := 0
+	for _, r := range todayWords {
+		lean += len(r.FindAllStringIndex(text, -1))
+		if r.MatchString(head) {
+			lean += 2
+		}
+	}
+	for _, r := range laterWords {
+		lean -= len(r.FindAllStringIndex(text, -1))
+		if r.MatchString(head) {
+			lean -= 2
+		}
+	}
+	same, ahead := dates(text, day)
+	lean += 2*same - 2*ahead
+	kinds := map[string]bool{}
+	for _, id := range s.Items {
+		kinds[items[id].Kind] = true
+	}
+	if kinds["release"] {
+		lean += 3
+	}
+	if kinds["merged"] || kinds["issue"] || kinds["topic"] {
+		lean -= 3
+	}
+	return lean
+}
+
+// dates counts the dates text names within two days of day, and those
+// further ahead. A date with no year is of day's year.
+func dates(text string, day time.Time) (same, ahead int) {
+	today := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, time.UTC)
+	for _, m := range dayMonth.FindAllStringSubmatch(text, -1) {
+		dd, mon, yr := m[1], m[2], m[3]
+		if mon == "" {
+			dd, mon, yr = m[5], m[4], m[6]
+		}
+		year := day.Year()
+		if yr != "" {
+			year = atoi(yr)
+		}
+		d := atoi(dd)
+		month := time.Month(strings.Index(months, mon)/3 + 1)
+		if d < 1 || d > 31 {
+			continue
+		}
+		at := time.Date(year, month, d, 0, 0, 0, 0, time.UTC)
+		if at.Day() != d {
+			continue
+		}
+		switch diff := at.Sub(today).Hours() / 24; {
+		case diff > 2:
+			ahead++
+		case diff >= -2:
+			same++
+		}
+	}
+	for _, m := range partYear.FindAllStringSubmatch(text, -1) {
+		if atoi(m[1]) > day.Year() {
+			ahead++
+		}
+	}
+	return same, ahead
+}
+
+// atoi reads the digits the patterns above matched, 0 for none.
+func atoi(s string) int {
+	n, _ := strconv.Atoi(s)
+	return n
+}
+
+// meaningLean is how much nearer the centre of the examples that can
+// wait a headline's point lies than the centre of those of the day.
+func meaningLean(point, today, later []float32) float32 {
+	return Dot(point, later) - Dot(point, today)
+}
+
+// centre is the point in the middle of points, of unit length.
+func centre(points [][]float32) []float32 {
+	if len(points) == 0 {
+		return nil
+	}
+	c := make([]float32, len(points[0]))
+	for _, p := range points {
+		for i := range c {
+			if i < len(p) {
+				c[i] += p[i]
+			}
+		}
+	}
+	return unit(c)
+}
+
+func unit(p []float32) []float32 {
+	var n float64
+	for _, x := range p {
+		n += float64(x) * float64(x)
+	}
+	if n == 0 {
+		return p
+	}
+	k := float32(1 / math.Sqrt(n))
+	for i := range p {
+		p[i] *= k
+	}
+	return p
+}
+
+// waits finds, for every story of the brief id that has none of its
+// judgement yet, whether it could wait a day, and keeps it on the
+// story, Story.Wait. It looks only at stories scored waitScore or more
+// that Tim has not touched, and never at a story of his own or of a
+// dashboard's numbers. It moves nothing: Tim's acts are measured
+// against the marks first, as he chose on 16 December 2026. With no
+// embedding model it marks nothing, since both checks must agree.
+func (e *Editor) waits(ctx context.Context, id string, r *Result) error {
+	if e.Embed == nil {
+		return nil
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	b, err := e.Store.Brief(id)
+	if err != nil {
+		return err
+	}
+	items := make(map[string]store.Item, len(b.Items))
+	for _, it := range b.Items {
+		items[it.ID] = it
+	}
+	var todo []store.Story
+	for _, s := range b.Stories {
+		if looksAt(&b, s, items) {
+			todo = append(todo, s)
+		}
+	}
+	if len(todo) == 0 {
+		return nil
+	}
+	texts := slices.Concat(todayExamples, laterExamples)
+	for _, s := range todo {
+		texts = append(texts, s.Headline)
+	}
+	points, err := e.Embed(ctx, canWaitTask, texts)
+	switch {
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case err != nil:
+		r.NoWaits = err.Error()
+		return nil
+	case len(points) != len(texts):
+		r.NoWaits = fmt.Sprintf("the embedding model gave %d points for %d texts", len(points), len(texts))
+		return nil
+	}
+	n, m := len(todayExamples), len(todayExamples)+len(laterExamples)
+	today, later := centre(points[:n]), centre(points[n:m])
+	found := make(map[string]store.Wait, len(todo))
+	for i, s := range todo {
+		w := store.Wait{Of: s.Judged, Meaning: meaningLean(points[m+i], today, later), Words: wordsLean(s, items, b.Window.To)}
+		w.Would = w.Meaning > waitMargin && w.Words < waitWords
+		found[s.ID] = w
+	}
+	return e.Store.UpdateOpen(id, func(b *store.Brief) error {
+		for i := range b.Stories {
+			s := &b.Stories[i]
+			w, ok := found[s.ID]
+			// A story judged again or touched meanwhile is looked at
+			// again by the next run, or not at all.
+			if !ok || s.Judged != w.Of || b.Touched(s.ID) {
+				continue
+			}
+			s.Wait = &w
+			r.Looked++
+			if w.Would {
+				r.Waits++
+			}
+		}
+		return nil
+	})
+}
+
+// looksAt says whether waits looks at s of b: a story judged waitScore
+// or more, about Ethereum, untouched, not Tim's own and of no
+// dashboard's numbers, with no Wait of its judgement yet.
+func looksAt(b *store.Brief, s store.Story, items map[string]store.Item) bool {
+	if s.Own() || s.Judged == "" || s.Score < waitScore || s.Elsewhere || b.Touched(s.ID) {
+		return false
+	}
+	if s.Wait != nil && s.Wait.Of == s.Judged {
+		return false
+	}
+	return !slices.ContainsFunc(s.Items, func(id string) bool { return items[id].Kind == "finding" })
+}

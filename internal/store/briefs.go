@@ -187,6 +187,26 @@ type Story struct {
 	// Research is what research found on the story, nil before Tim first
 	// asked for it, see internal/research. Research again starts from it.
 	Research *Research `json:"research,omitempty"`
+	// Wait is whether the story could wait a day, as the app judged it
+	// after the judge, see stories.Editor's waits. Nil before it was
+	// judged so. Nothing moves on it yet, and nothing shows it: Tim's
+	// acts on the next briefs are measured against it first.
+	Wait *Wait `json:"wait,omitempty"`
+}
+
+// Wait is what the app found of whether a story could wait a day.
+type Wait struct {
+	// Of is the judgement, Story.Judged, it was found of, so a story is
+	// looked at again when an item joins it.
+	Of string `json:"of"`
+	// Meaning is how much nearer the examples that can wait than those
+	// of the day the headline's point lies, in cosine, and Words how far
+	// the words of its items lean toward the day, below zero toward
+	// later.
+	Meaning float32 `json:"meaning"`
+	Words   int     `json:"words"`
+	// Would says both checks agree it could wait.
+	Would bool `json:"would"`
 }
 
 // Touched says Tim acted on the story id of b, by what Tim's acts on
