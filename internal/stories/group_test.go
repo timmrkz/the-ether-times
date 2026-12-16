@@ -137,6 +137,16 @@ func TestEventsJoinNothingByTheirLink(t *testing.T) {
 	if grouped(t, hack("a", "Bebop hacked: $5,300,000 lost"), hack("b", "Dory hacked: $2,314,164 lost on Arbitrum")) {
 		t.Error("two hacks became one story")
 	}
+	says := " What failed: Protocol Logic. What was hit: DeFi Protocol. An attacker drained the lending pools on Solana through unauthorized withdrawals, and the team paused the protocol."
+	omni, lava := hack("o", "Omnipair hacked: $165,000 lost on Solana"), hack("l", "Lavarage hacked: $262,000 lost on Solana")
+	omni.Text, lava.Text = omni.Title+says, lava.Title+says
+	if grouped(t, omni, lava) {
+		t.Error("two hacks told in alike words became one story")
+	}
+	omni.Kind = "article"
+	if !grouped(t, omni, lava) {
+		t.Error("the words of the two hacks are not alike enough to show anything")
+	}
 	post := store.Item{ID: "p", Source: 8, Kind: "post", At: day, URL: "https://x.com/a/status/1", Links: []string{"https://defillama.com/hacks"}, Text: "This year's hacks"}
 	if grouped(t, hack("a", "Bebop hacked: $5,300,000 lost"), post) {
 		t.Error("a post linking to the list of hacks joined a hack")
