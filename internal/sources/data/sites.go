@@ -63,6 +63,7 @@ var growthepieKinds = map[string]kind{
 var growthepie = site{
 	Address: "https://www.growthepie.com",
 	Name:    "growthepie",
+	Section: "layer2",
 	kinds:   growthepieKinds,
 	index:   []index{{address: growthepieMaster, read: growthepieMap}},
 }
@@ -150,6 +151,7 @@ func ethbeatProject(kind string) func(string) string {
 var ethbeat = site{
 	Address: "https://ethbeat.org",
 	Name:    "ETHBEAT",
+	Section: "layer2",
 	kinds: map[string]kind{
 		"tvs": {address: fixedAddress("https://api.ethbeat.org/v1/tvs?range=max"), page: fixedAddress(ethbeatPage),
 			name: named("Value secured by layer 2s"), unit: USD, parse: parseEthbeatTVS},

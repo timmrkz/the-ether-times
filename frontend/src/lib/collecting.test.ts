@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { Collecting, CollectionEnd } from "./api";
-import { collectView, ended, pressed } from "./collecting";
+import { collectView, ended, pressed, pulses } from "./collecting";
 
 const end = (e: Partial<CollectionEnd>): CollectionEnd => ({
   at: new Date(2026, 11, 10, 13, 2).toISOString(),
@@ -108,5 +108,32 @@ describe("Collect", () => {
     expect(collectView(idle(end({ found: 3, no_model: true })), today).info).toMatch(/^The stories were grouped and not judged/);
     expect(collectView(idle(end({ found: 3 })), today)).toMatchObject({ noModel: false, info: "" });
     expect(collectView(idle(end({ unfit: 2 })), today).info).toBe("2 answers of the language model did not fit, and are asked again next time.");
+  });
+});
+
+describe("the pulse in the sidebar", () => {
+  // Sources pulses while Collect reads the sources, Today once the run
+  // works on the stories, and Today alone, as Tim asked on 16 December
+  // 2026. Draft and Research pressed on Today pulse Today too.
+  test("moves from Sources to Today as a collection leaves the sources", () => {
+    const run = pressed(idle(null), "collect")!;
+    expect(pulses(run, false, 0)).toEqual({ sources: true, today: false });
+    for (const stage of ["group", "judge", "draft"] as const) {
+      expect(pulses({ ...run, stage }, false, 0), stage).toEqual({ sources: false, today: true });
+    }
+    expect(pulses({ ...run, stage: "judge", stopping: true }, false, 0)).toEqual({ sources: false, today: true });
+    expect(pulses(idle(null), false, 0)).toEqual({ sources: false, today: false });
+    expect(pulses(null, false, 0)).toEqual({ sources: false, today: false });
+  });
+
+  test("Continue in the stories' stage pulses Today from the press", () => {
+    const stopped = idle(end({ stopped: true, stopped_in: "judge" }));
+    expect(pulses(pressed(stopped, "collect"), false, 0)).toEqual({ sources: false, today: true });
+  });
+
+  test("Find sources pulses Sources, Draft and Research pulse Today", () => {
+    expect(pulses(idle(null), true, 0)).toEqual({ sources: true, today: false });
+    expect(pulses(idle(null), false, 1)).toEqual({ sources: false, today: true });
+    expect(pulses(pressed(idle(null), "collect"), false, 2)).toEqual({ sources: true, today: true });
   });
 });

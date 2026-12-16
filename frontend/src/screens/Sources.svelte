@@ -1,9 +1,11 @@
 <script lang="ts">
   // Sources, where the news is read from, see the spec's Sources and the
   // mockup's sources page, which this draws as it is: a bar with All,
-  // Suggested and Failing, the field that searches or adds, and Collect,
-  // then the cost and the health on top and a row for every source. The
-  // mockup's Sync is Collect, the one collection there is.
+  // Suggested and Failing, and the field that searches or adds, then the
+  // cost and the health on top and a row for every source. The mockup's
+  // Sync is Collect, the one collection there is, which is on Today since
+  // Tim chose so on 16 December 2026. How the last collection went stays
+  // here, under the bar, with the sources that failed.
   //
   // Typing narrows the rows, and Enter adds what was typed: an @account,
   // a Farcaster /channel, a link, or search: and words for the Exa scout.
@@ -246,14 +248,18 @@
         {#if adding}<span class="muted">Adding</span>{:else if problem}<span class="problem">{problem}</span><Info label="Why it was not added" side="left">{problem}</Info>{/if}
       </SearchField>
     </span>
-    <!-- Find sources stands in Collect's place on Suggested, where what
-         it finds lands, as Tim picked on 12 December 2026. -->
-    {#if suggesting}<Find />{:else}<Collect />{/if}
+    <!-- Find sources is on every tab, as Tim asked on 16 December 2026,
+         once Collect had gone to Today. What it finds lands on
+         Suggested. -->
+    <Find />
   </div>
 
   <!-- How the run in the bar goes or how it ended, under its button, as
        on Searches, so the bar keeps its room for the field. -->
-  <p class="run-line">{#if suggesting}<Find line />{:else}<Collect line />{/if}</p>
+  <!-- Under it, how Find sources goes or went on Suggested, where what
+       it finds lands, and while it runs on any tab. Elsewhere how the
+       last collection went, beside the sources it read. -->
+  <p class="run-line">{#if suggesting || finding.now?.running}<Find line />{:else}<Collect line />{/if}</p>
   {#if page && page.sources.length === 0 && gone.length === 0}
     <Empty head="No sources yet" line="Paste a link, an @account, a /channel, or search: and words into the field above, and press Enter." />
   {:else if page}
@@ -464,11 +470,11 @@
   }
 
   /* The bar over the page, as the mockup draws it, the switch on the
-     left and the field and Collect on the right. --head-h, with no line
+     left and the field and Find sources on the right. --head-h, with no line
      at its foot since 11 December 2026: Tim found it one too many. The
      same bar as Today's, --edge from the app's edge on both sides, so the
-     switch lines up with the cards' left edge and Collect with their
-     right. */
+     switch lines up with the cards' left edge and the field or Find
+     sources with their right. */
   .bar {
     flex: none;
     height: var(--head-h);
