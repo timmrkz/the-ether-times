@@ -18,8 +18,8 @@ import (
 // PointsFile is the file in a brief's folder that holds what the
 // embedding model said of the brief's texts, see Points. Only the newest
 // brief has one while it is open: a brief that went out is never grouped
-// again, so the next brief takes its points away as it starts, see
-// newBrief, and Forget would find nothing of it.
+// again, so the next brief takes the points of every brief before it
+// away as it starts, see newBrief, long before Forget would.
 const PointsFile = "points.bin"
 
 // Points is what the embedding model said of the texts of one brief, so
@@ -43,13 +43,16 @@ type Points struct {
 // last byte. A layout this build does not know is no file.
 var pointsMagic = [4]byte{'E', 'T', 'P', 1}
 
-// The most the file may hold, so a file that went wrong cannot make the
-// app read gigabytes: points of a few thousand numbers each, and a few
-// times the items a busy day brings.
+// The most the file may hold: points of up to 8192 numbers, the
+// embedding model's are 1024, up to 16384 of them, a few times the
+// texts of a busy brief, and at most pointsMostBytes in all, about 20
+// times a busy brief's 2.9 MB. A larger file is not read at all, so one
+// that went wrong cannot make the app read gigabytes.
 const (
-	pointsMostLength = 1 << 14
-	pointsMostCount  = 1 << 17
+	pointsMostLength = 1 << 13
+	pointsMostCount  = 1 << 14
 	pointsMostModel  = 1 << 10
+	pointsMostBytes  = 64 << 20
 )
 
 // pointsHead is the fixed start of the file after the model's name:
@@ -72,6 +75,16 @@ func (s *Store) Points(id string) (Points, error) {
 	path, err := s.pointsPath(id)
 	if err != nil {
 		return Points{}, err
+	}
+	info, err := s.files.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return Points{}, nil
+	}
+	if err != nil {
+		return Points{}, err
+	}
+	if info.Size() > pointsMostBytes {
+		return Points{}, nil
 	}
 	raw, err := afero.ReadFile(s.files, path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -155,6 +168,9 @@ func encodePoints(p Points) ([]byte, error) {
 		return nil, fmt.Errorf("a point of %d numbers is longer than %d", length, pointsMostLength)
 	}
 	length = max(length, 0)
+	if size := len(pointsMagic) + 2 + len(p.Model) + 8 + len(keys)*(32+4*length); size > pointsMostBytes {
+		return nil, fmt.Errorf("the points would take %d bytes, more than %d", size, pointsMostBytes)
+	}
 	slices.SortFunc(keys, func(a, b [32]byte) int { return bytes.Compare(a[:], b[:]) })
 	var w bytes.Buffer
 	w.Grow(len(pointsMagic) + 2 + len(p.Model) + 8 + len(keys)*(32+4*length))

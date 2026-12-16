@@ -528,12 +528,14 @@ func (s *Store) newBrief(ids []string, at, from time.Time, last *Brief) (Brief, 
 		// In its first and only write, so a brief never stands on the
 		// disk without the stories queued for it.
 		carryQueued(last, &b)
-		// The brief before went out and is never grouped again, so its
-		// points go, before anything is written, see PointsFile.
-		if last.ID != "" {
-			if err := s.removePoints(last.ID); err != nil {
-				return Brief{}, err
-			}
+	}
+	// The briefs before are never grouped again, so their points go,
+	// before anything is written, see PointsFile. Every brief's, not only
+	// the last one's: an older build may have started a brief without
+	// taking the points of the one before it away.
+	for _, old := range ids {
+		if err := s.removePoints(old); err != nil {
+			return Brief{}, err
 		}
 	}
 	if err := s.writeBrief(b); err != nil {

@@ -61,8 +61,70 @@ func TestPointsStayWithTheOpenBriefUntilItGoesOut(t *testing.T) {
 	if ok, _ := afero.Exists(files, "/app/briefs/"+b.ID+"/"+PointsFile); ok {
 		t.Errorf("the points of %s are still there once %s started", b.ID, next.ID)
 	}
-	if err := again.WritePoints(b.ID, want); !errors.Is(err, ErrEarlier) && !errors.Is(err, ErrOut) {
-		t.Errorf("points written for an earlier brief: %v, want it refused", err)
+}
+
+// Only the newest brief takes points, as only it is grouped: an earlier
+// one is refused even before it went out.
+func TestPointsOfAnEarlierBriefAreRefused(t *testing.T) {
+	t.Parallel()
+	s, _, c := open(t)
+	first, err := s.NewBrief(c.now(), c.now().Add(-FirstWindow))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.NewBrief(c.now(), c.now().Add(-FirstWindow)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.WritePoints(first.ID, pointsOf("a")); !errors.Is(err, ErrEarlier) {
+		t.Errorf("points written for an earlier brief: %v, want ErrEarlier", err)
+	}
+}
+
+// Points an older build left with a brief that is not the one before
+// go too, once a brief starts.
+func TestANewBriefTakesAwayThePointsOfEveryBriefBefore(t *testing.T) {
+	t.Parallel()
+	s, files, c := open(t)
+	var ids []string
+	for range 3 {
+		b, err := s.NewBrief(c.now(), c.now().Add(-FirstWindow))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, b.ID)
+	}
+	body, err := encodePoints(pointsOf("a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range ids {
+		if err := afero.WriteFile(files, "/app/briefs/"+id+"/"+PointsFile, body, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.NewBrief(c.now(), c.now().Add(-FirstWindow)); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range ids {
+		if ok, _ := afero.Exists(files, "/app/briefs/"+id+"/"+PointsFile); ok {
+			t.Errorf("the points of %s are still there", id)
+		}
+	}
+}
+
+// A file larger than any points could be is not read at all.
+func TestAFileTooLargeForPointsIsNotRead(t *testing.T) {
+	t.Parallel()
+	s, files, c := open(t)
+	b, err := s.OpenBrief(c.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := afero.WriteFile(files, "/app/briefs/"+b.ID+"/"+PointsFile, make([]byte, pointsMostBytes+1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := s.Points(b.ID); err != nil || p.Of != nil {
+		t.Errorf("read %d points, %v, want none", len(p.Of), err)
 	}
 }
 

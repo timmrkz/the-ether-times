@@ -88,8 +88,8 @@ type Result struct {
 	NoMeaning string   `json:"no_meaning,omitempty"`
 	// PointsKept is how many texts grouping had a point for from before,
 	// kept in the brief's folder, rather than asked the embedding model,
-	// and PointsUnkept why the points it has could not be kept for the
-	// next time, see Points.
+	// and PointsUnkept why the points kept could not be read, or the
+	// points it has kept for the next time, see meaningsOf.
 	PointsKept   int    `json:"points_kept"`
 	PointsUnkept string `json:"points_unkept,omitempty"`
 	// Looked is how many stories were looked at for whether they could
@@ -134,14 +134,13 @@ type Editor struct {
 	// brief now, nil when none is. The first drafts leave such a story
 	// to it, so it is not drafted twice, see draft.
 	Drafting func(brief, story string) bool
-	// Embed asks the embedding model what items mean, and Points keeps
-	// what it said, nil when there is no embedding model: then items are
-	// grouped by their keys and words alone, see meaning.go.
-	// EmbedModel names the embedding model, so the points one model
-	// said are never read as another's.
-	Embed      Embed
-	EmbedModel string
-	Points     *Points
+	// Embed asks the embedding model what items mean, nil when there is
+	// none: then items are grouped by their keys and words alone, see
+	// meaning.go. Embedder names what makes its points, see
+	// engine.Embedder, so the points kept in a brief's folder are never
+	// read as another's.
+	Embed    Embed
+	Embedder string
 }
 
 // settings are what the editor reads of Settings for one run.
@@ -294,8 +293,8 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) error {
 		return err
 	}
 	var m meanings
-	if e.Embed != nil && e.Points != nil {
-		got, err := e.Points.meaningsOf(ctx, e.Store, &seen, e.Embed, e.EmbedModel)
+	if e.Embed != nil {
+		got, err := meaningsOf(ctx, e.Store, &seen, e.Embed, e.Embedder)
 		switch {
 		case ctx.Err() != nil:
 			return ctx.Err()
