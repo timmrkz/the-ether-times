@@ -225,7 +225,7 @@ the next run.
 ## Later: a third test, news, on 16 December 2026
 
 The user removed a site Find sources suggested, a person's notes about
-many chains, with a post dated four months ahead, issue 126. It passed
+many chains, with a post dated four months ahead. It passed
 first-hand, since a researcher's own site is, and about Ethereum. So
 `stories.FitAsk` asks a third test, `news`: most posts tell of
 something that happened, a release, a finding, a proposal, a vote, an
