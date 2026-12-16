@@ -82,6 +82,11 @@ const (
 	// Tim's, so what measures his decisions leaves it out, and Z takes
 	// it back like an act of his.
 	ActAutoQueue = "auto_queue"
+	// ActAutoUnqueue takes a data story the app queued, and nobody
+	// touched since, out of Queued and back to Rejected a week of briefs
+	// later, as Tim chose on 16 December 2026, see review.QueueByNumbers.
+	// It is the app's act too, and Z takes it back.
+	ActAutoUnqueue = "auto_unqueue"
 )
 
 // Decision is one line of the log: one act of Tim's, with their note and

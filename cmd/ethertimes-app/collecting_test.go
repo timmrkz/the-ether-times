@@ -536,9 +536,9 @@ func TestACollectQueuesADataStoryOnce(t *testing.T) {
 	s.collecting.editor = func() *stories.Editor { return &stories.Editor{Store: s.store.data} }
 	var asked []string
 	var fail error
-	s.collecting.queue = func(brief string) (string, error) {
+	s.collecting.queue = func(brief string) (string, []string, error) {
 		asked = append(asked, brief)
-		return "", fail
+		return "", nil, fail
 	}
 	s.Collect()
 	ended(t, s, idle)

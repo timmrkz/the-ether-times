@@ -12,8 +12,9 @@
 // The acts are adding and removing a story of the user's own, accept,
 // reject, move, place and note a story, pick a draft, word it by hand,
 // ask for a redraft and retitle the brief, each logged with what the
-// model proposed, and one act of the app's own, the data story it
-// queues after a Collect, QueueByNumbers, which Z takes back the same.
+// model proposed, and the app's own acts after a Collect, a data story
+// queued and one taken out of Queued a week later, QueueByNumbers,
+// which Z takes back the same.
 // Undo and Redo are read back from the log. Today shows the brief with
 // the briefs before and after it, Story a story with its checks,
 // Preview the email, and Days the calendar in the head of Today.
@@ -403,7 +404,10 @@ func (r *Review) log(d store.Decision, prop proposed, before, after mark) error 
 // forgetsUndone says an act forgets what was undone, so Redo has nothing
 // left: every act of Tim's, and never the app's own, which would take
 // his Redo away while he looks elsewhere.
-func forgetsUndone(act string) bool { return act != store.ActAutoQueue }
+func forgetsUndone(act string) bool { return !appAct(act) }
+
+// appAct says the act is the app's own, not Tim's.
+func appAct(act string) bool { return act == store.ActAutoQueue || act == store.ActAutoUnqueue }
 
 // Accept marks the story done, in the brief, where its rank puts it. A
 // story the judge did not propose or Tim rejected is logged as a pull
@@ -885,7 +889,7 @@ func isAct(act string) bool {
 	switch act {
 	case store.ActAccept, store.ActReject, store.ActPullIn, store.ActTakeIn, store.ActQueue, store.ActUndecide, store.ActReopen, store.ActMain,
 		store.ActMove, store.ActNote, store.ActVariant, store.ActHandEdit, store.ActRedraft, store.ActAddStory, store.ActRemoveStory, store.ActSplit, store.ActMerge,
-		store.ActFixLink, store.ActAutoQueue:
+		store.ActFixLink, store.ActAutoQueue, store.ActAutoUnqueue:
 		return true
 	}
 	return false

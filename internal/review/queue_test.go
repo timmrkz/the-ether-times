@@ -2,6 +2,7 @@ package review
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -45,7 +46,7 @@ func groupOf(t *testing.T, r *Review, brief, id string) string {
 func TestADataStoryQueuedByItselfIsTakenBackWithZ(t *testing.T) {
 	t.Parallel()
 	r, brief := numbersOf(t, []float64{2.5, 1.8}, store.Story{ID: "pancake", Score: 4}, store.Story{ID: "base", Score: 3}, store.Story{ID: "news", Score: 5})
-	id, err := r.QueueByNumbers(brief, 7)
+	id, _, err := r.QueueByNumbers(brief, 7)
 	if err != nil || id != "pancake" || groupOf(t, r, brief, "pancake") != GroupQueued {
 		t.Fatalf("queued %q, %v, want pancake in Queued", id, err)
 	}
@@ -55,10 +56,10 @@ func TestADataStoryQueuedByItselfIsTakenBackWithZ(t *testing.T) {
 	if undone, err := r.Undo(brief); err != nil || !undone || groupOf(t, r, brief, "pancake") != GroupLeftOut {
 		t.Fatalf("Z took it back %v, %v, want pancake back in Rejected", undone, err)
 	}
-	if id, err = r.QueueByNumbers(brief, 7); err != nil || id != "base" {
+	if id, _, err = r.QueueByNumbers(brief, 7); err != nil || id != "base" {
 		t.Errorf("after Z the app queued %q, %v, want base and never pancake again", id, err)
 	}
-	if id, err = r.QueueByNumbers(brief, 7); err != nil || id != "" {
+	if id, _, err = r.QueueByNumbers(brief, 7); err != nil || id != "" {
 		t.Errorf("with nothing left the app queued %q, %v, want none", id, err)
 	}
 }
@@ -69,7 +70,7 @@ func TestADataStoryQueuedByItselfIsTakenBackWithZ(t *testing.T) {
 func TestADataStoryTakenBackIsNotQueuedInTheNextBrief(t *testing.T) {
 	t.Parallel()
 	r, first := numbersOf(t, []float64{2.5}, store.Story{ID: "pancake", Score: 4})
-	if id, err := r.QueueByNumbers(first, 7); err != nil || id != "pancake" {
+	if id, _, err := r.QueueByNumbers(first, 7); err != nil || id != "pancake" {
 		t.Fatalf("queued %q, %v, want pancake", id, err)
 	}
 	if undone, err := r.Undo(first); err != nil || !undone {
@@ -96,10 +97,10 @@ func TestADataStoryTakenBackIsNotQueuedInTheNextBrief(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id, err := r.QueueByNumbers(next.ID, 7); err != nil || id != "" {
+	if id, _, err := r.QueueByNumbers(next.ID, 7); err != nil || id != "" {
 		t.Errorf("the next brief queued %q, %v, want none", id, err)
 	}
-	if id, err := r.QueueByNumbers(next.ID, 1); err != nil || id != "pancake-again" {
+	if id, _, err := r.QueueByNumbers(next.ID, 1); err != nil || id != "pancake-again" {
 		t.Errorf("looking back no further than its own brief queued %q, %v, want pancake-again", id, err)
 	}
 }
@@ -115,7 +116,7 @@ func TestADataStoryQueuedByItselfLeavesRedoAlone(t *testing.T) {
 	if undone, err := r.Undo(brief); err != nil || !undone {
 		t.Fatalf("Z took nothing back, %v", err)
 	}
-	if id, err := r.QueueByNumbers(brief, 7); err != nil || id != "pancake" {
+	if id, _, err := r.QueueByNumbers(brief, 7); err != nil || id != "pancake" {
 		t.Fatalf("queued %q, %v, want pancake", id, err)
 	}
 	if redone, err := r.Redo(brief); err != nil || !redone || groupOf(t, r, brief, "news") != GroupBrief {
@@ -128,6 +129,56 @@ func TestADataStoryQueuedByItselfLeavesRedoAlone(t *testing.T) {
 	}
 	if undone, err := fresh.Undo(brief); err != nil || !undone || groupOf(t, r, brief, "news") == GroupBrief {
 		t.Errorf("read back, Z took back %v, %v, want news taken out again first", undone, err)
+	}
+}
+
+// A data story the app queued goes back to Rejected a week of briefs
+// later when nobody touched it, as Tim chose on 16 December 2026, so a
+// queue left alone does not block a bigger move. Z brings it back for
+// good, and one Tim acted on stays.
+func TestADataStoryQueuedAWeekAgoGoesBackToRejected(t *testing.T) {
+	t.Parallel()
+	r, brief := numbersOf(t, []float64{2.5}, store.Story{ID: "pancake", Score: 4}, store.Story{ID: "kept", Score: 4, State: store.StateQueued})
+	if id, _, err := r.QueueByNumbers(brief, 3); err != nil || id != "pancake" {
+		t.Fatalf("queued %q, %v, want pancake", id, err)
+	}
+	if err := r.Note(brief, "kept", "for Friday"); err != nil {
+		t.Fatal(err)
+	}
+	// next sends the open brief and opens the next one, which starts with
+	// what waits in Queued.
+	day := now
+	next := func() {
+		t.Helper()
+		if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error { b.Step = store.StepSent; return nil }); err != nil {
+			t.Fatal(err)
+		}
+		day = day.Add(24 * time.Hour)
+		b, err := r.Store.OpenBrief(day)
+		if err != nil {
+			t.Fatal(err)
+		}
+		brief = b.ID
+	}
+	next()
+	next()
+	if _, out, err := r.QueueByNumbers(brief, 3); err != nil || len(out) != 0 || groupOf(t, r, brief, "pancake") != GroupQueued {
+		t.Fatalf("two briefs on, %v went back, %v, want pancake still in Queued", out, err)
+	}
+	next()
+	id, out, err := r.QueueByNumbers(brief, 3)
+	if err != nil || !slices.Equal(out, []string{"pancake"}) || id != "" || groupOf(t, r, brief, "pancake") != GroupLeftOut {
+		t.Fatalf("three briefs on, %v went back and %q was queued, %v, want pancake back in Rejected and not queued again", out, id, err)
+	}
+	if groupOf(t, r, brief, "kept") != GroupQueued {
+		t.Errorf("the story Tim wrote a note on left Queued")
+	}
+	if undone, err := r.Undo(brief); err != nil || !undone || groupOf(t, r, brief, "pancake") != GroupQueued {
+		t.Fatalf("Z brought it back %v, %v, want pancake in Queued", undone, err)
+	}
+	next()
+	if _, out, err := r.QueueByNumbers(brief, 3); err != nil || len(out) != 0 || groupOf(t, r, brief, "pancake") != GroupQueued {
+		t.Errorf("brought back with Z, %v went back again, %v, want it kept", out, err)
 	}
 }
 
@@ -146,7 +197,7 @@ func BenchmarkQueueByNumbers(b *testing.B) {
 		}
 	}
 	for b.Loop() {
-		if id, err := r.QueueByNumbers(brief, 7); err != nil || id != "" {
+		if id, _, err := r.QueueByNumbers(brief, 7); err != nil || id != "" {
 			b.Fatal(id, err)
 		}
 	}

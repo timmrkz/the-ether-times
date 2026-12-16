@@ -263,7 +263,8 @@ const (
 	StateReject = "reject"
 	// StateQueued is a story Tim queued, with Q, the Queue button or a
 	// drop on Queued's tab, or a data story the app queued by itself
-	// after a Collect, ActAutoQueue: it waits in
+	// after a Collect, ActAutoQueue, until a week later, ActAutoUnqueue:
+	// it waits in
 	// Queued, and when the brief goes out the next brief starts with it,
 	// see OpenBrief. Tim asked for it on 14 December 2026, in place of
 	// Undecided, see

@@ -83,8 +83,9 @@ type collecting struct {
 		Age() ([]istore.Moved, error)
 	}
 	// queue puts the data story that stands out most in Queued after a
-	// Collect, and says which, see review.QueueByNumbers. Nil queues none.
-	queue func(brief string) (string, error)
+	// Collect, and takes back to Rejected those it queued a week ago, and
+	// says which, see review.QueueByNumbers. Nil queues none.
+	queue func(brief string) (string, []string, error)
 	// changed is told when that work changed the stories.
 	changed func()
 	// again asks for the work after a collection once more when the
@@ -359,7 +360,10 @@ func (c *collecting) queueNumbers(brief string) {
 	if !owed {
 		return
 	}
-	id, err := c.queue(brief)
+	id, out, err := c.queue(brief)
+	for _, o := range out {
+		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", o).Msg("a data story queued a week ago went back to Rejected by itself")
+	}
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "stories").Err(err).Msg("no data story could be queued")
 		return
@@ -375,6 +379,8 @@ func (c *collecting) queueNumbers(brief string) {
 	}
 	if id != "" {
 		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", id).Msg("a data story was queued by itself")
+	}
+	if id != "" || len(out) > 0 {
 		if c.changed != nil {
 			c.changed()
 		}

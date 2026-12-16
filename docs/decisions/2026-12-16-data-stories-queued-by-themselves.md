@@ -76,8 +76,15 @@ Ethereum, that nobody acted on, the one whose finding stands out most.
   "arbitrum", are not caught.
 - **Five at most.** None while five data stories wait in Queued, so a
   queue the user leaves alone stops filling rather than growing.
+- **A week in Queued.** A data story the app queued that nobody touched
+  since goes back to Rejected seven briefs later, the week a finding is
+  carried, `auto_unqueue`, as the user chose on a card that evening. So
+  a queue he leaves alone never blocks a bigger move for good. Z brings
+  it back, and then it stays, since a line of his names it. A story he
+  acted on in any way, a note included, stays where he put it.
 
 It is logged as `auto_queue`, `review.QueueByNumbers`, the app's act,
+and the week's end as `auto_unqueue`, the app's too,
 so a measure of the user's decisions can leave it out, while Undo and
 Redo take it back and do it again like any act. It leaves Redo as it
 was: what the user undid while Collect ran is still his to do again.
@@ -108,5 +115,5 @@ and its own count. It needs no second queue.
 - Cost grows with the decision log, which is read whole: about 28 ms
   after 20,000 acts, still a hundredth of a percent of a Collect.
 - Wrong if the user rejects most of what is queued: then the least
-  score goes up to 4. Wrong too if the queue sits full of stale weeks:
-  then a data story queued more than a week ago leaves it by itself.
+  score goes up to 4. Wrong too if he takes back with Z most of what
+  leaves after a week: then the week is too short.
