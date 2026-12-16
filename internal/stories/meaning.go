@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sync"
 
+	"ethertimes/engine/runes"
 	"ethertimes/internal/store"
 )
 
@@ -17,7 +18,29 @@ import (
 // together. The two kinds of tie feed one clustering, see Plan's near.
 
 // Embed gives each text its point, of unit length, see engine.Embed.
+// Each text carries its instruction, see Meant.
 type Embed func(ctx context.Context, texts []string) ([][]float32, error)
+
+// The instructions the embedding model is given, as its maker asks:
+// Instruct, the task, then Query and the text. eventTask is grouping's,
+// and both texts of a pair get it, since neither is the question.
+// topicTask is the one that asks what a text is about, see aside.go.
+const (
+	eventTask = "Instruct: Find the news items that report the same event\nQuery:"
+	topicTask = "Instruct: Decide whether this news is about cryptocurrency, blockchains or Ethereum\nQuery:"
+)
+
+// meaningRunes is the most of a text that is embedded, about 600
+// tokens: what an item is about is said at its start.
+const meaningRunes = 2400
+
+// Meant is text as the embedding model is asked about it for task: the
+// instruction, then the text's start.
+func Meant(task, text string) string { return task + runes.Prefix(text, meaningRunes) }
+
+// SameEvent is text as it is asked about when what matters is whether
+// two texts tell the same news, as grouping asks.
+func SameEvent(text string) string { return Meant(eventTask, text) }
 
 // meaningTie is the cosine of two items' points from which they are
 // tied. Measured on the first runs on the Mac, 15 December 2026: pairs
@@ -31,12 +54,17 @@ const meaningTie = 0.70
 // nearSteps are the cosines Result.Near counts the pairs of items from.
 var nearSteps = [...]float32{0.70, 0.75, 0.80, 0.85, 0.90}
 
-// Points keeps the point of each item, by its ID and its text, so a
-// second grouping of the day asks the model only of the items new since.
-// It is the app's, kept while it runs, and safe from several goroutines.
+// Points keeps the points of each item, by its ID and its text, so a
+// second grouping of the day asks the model only of the items new since:
+// its point for grouping, and for an item that names nothing of crypto
+// its point for what it is about, see aside.go, with the centres of the
+// examples it is held against. It is the app's, kept while it runs, and
+// safe from several goroutines.
 type Points struct {
-	mu  sync.Mutex
-	got map[string]point
+	mu      sync.Mutex
+	got     map[string]point
+	topic   map[string]point
+	centres *centres
 }
 
 type point struct {
@@ -52,17 +80,31 @@ func meaningText(it store.Item) string {
 	return it.Title + "\n" + it.Text
 }
 
-// pointsOf gives the point of every item of b that has one, by item ID,
-// asking embed of those not kept yet, and forgets the points of items
-// b no longer has.
-func (ps *Points) pointsOf(ctx context.Context, b *store.Brief, embed Embed) (map[string][]float32, error) {
+// meanings is what the embedding model said of a brief's items: the
+// point of each for grouping, event, and of those that name nothing of
+// crypto for what they are about, topic, by item ID, and the centres of
+// the examples, nil when no item needed them.
+type meanings struct {
+	event, topic map[string][]float32
+	centres      *centres
+}
+
+// meaningsOf gives the points of every item of b that has one, asking
+// embed, in one call, of those not kept yet, and forgets the points of
+// items b no longer has.
+func (ps *Points) meaningsOf(ctx context.Context, b *store.Brief, embed Embed) (meanings, error) {
 	ps.mu.Lock()
 	if ps.got == nil {
-		ps.got = map[string]point{}
+		ps.got, ps.topic = map[string]point{}, map[string]point{}
 	}
-	var ask []store.Item
+	type asked struct {
+		into map[string]point
+		id   string
+	}
+	var ask []asked
 	var texts []string
 	sums := map[string][32]byte{}
+	unworded := false
 	for _, it := range b.Items {
 		if it.Kind == "finding" {
 			// A finding is numbers of a dashboard, told by its place.
@@ -71,36 +113,59 @@ func (ps *Points) pointsOf(ctx context.Context, b *store.Brief, embed Embed) (ma
 		text := meaningText(it)
 		sum := sha256.Sum256([]byte(text))
 		sums[it.ID] = sum
-		if have, ok := ps.got[it.ID]; ok && have.sum == sum {
+		if have, ok := ps.got[it.ID]; !ok || have.sum != sum {
+			ask = append(ask, asked{ps.got, it.ID})
+			texts = append(texts, SameEvent(text))
+		}
+		if CryptoWords(it) {
 			continue
 		}
-		ask = append(ask, it)
-		texts = append(texts, text)
+		unworded = true
+		if have, ok := ps.topic[it.ID]; !ok || have.sum != sum {
+			ask = append(ask, asked{ps.topic, it.ID})
+			texts = append(texts, Meant(topicTask, text))
+		}
+	}
+	examples := unworded && ps.centres == nil
+	if examples {
+		texts = append(texts, exampleTexts()...)
 	}
 	ps.mu.Unlock()
 	var got [][]float32
 	if len(texts) > 0 {
 		var err error
 		if got, err = embed(ctx, texts); err != nil {
-			return nil, err
+			return meanings{}, err
+		}
+		if len(got) != len(texts) {
+			return meanings{}, fmt.Errorf("the embedding model gave %d points for %d texts", len(got), len(texts))
 		}
 	}
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
-	for i, it := range ask {
-		if i < len(got) {
-			ps.got[it.ID] = point{sum: sums[it.ID], p: got[i]}
+	for i, a := range ask {
+		a.into[a.id] = point{sum: sums[a.id], p: got[i]}
+	}
+	if examples && ps.centres == nil {
+		ps.centres = centresOf(got[len(ask):])
+	}
+	m := meanings{event: map[string][]float32{}, topic: map[string][]float32{}}
+	for _, kept := range []struct {
+		from map[string]point
+		to   map[string][]float32
+	}{{ps.got, m.event}, {ps.topic, m.topic}} {
+		for id, p := range kept.from {
+			if sum, ok := sums[id]; !ok || sum != p.sum {
+				delete(kept.from, id)
+				continue
+			}
+			kept.to[id] = p.p
 		}
 	}
-	out := map[string][]float32{}
-	for id, p := range ps.got {
-		if sum, ok := sums[id]; !ok || sum != p.sum {
-			delete(ps.got, id)
-			continue
-		}
-		out[id] = p.p
+	if unworded {
+		m.centres = ps.centres
 	}
-	return out, nil
+	return m, nil
 }
 
 // nearFor is Plan's near over the items of b, by their points: two items

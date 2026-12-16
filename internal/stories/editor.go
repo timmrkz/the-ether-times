@@ -88,9 +88,11 @@ type Result struct {
 	NoMeaning string   `json:"no_meaning,omitempty"`
 	Unfit     int      `json:"unfit"`
 	// Elsewhere is how many stories this run's judge found are not about
-	// Ethereum, and Joins the stories grouping joined to another, for
-	// the log.
+	// Ethereum, Aside how many items grouping set aside as not about
+	// crypto, see aside.go, and Joins the stories grouping joined to
+	// another, for the log.
 	Elsewhere int      `json:"elsewhere"`
+	Aside     int      `json:"aside"`
 	Joins     []Joined `json:"joins,omitempty"`
 	// NoModel says no language model is there to ask: the items were
 	// grouped by what they share, and nothing was judged.
@@ -273,23 +275,25 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) error {
 	if err != nil {
 		return err
 	}
-	var points map[string][]float32
+	var m meanings
 	if e.Embed != nil && e.Points != nil {
-		p, err := e.Points.pointsOf(ctx, &seen, e.Embed)
+		got, err := e.Points.meaningsOf(ctx, &seen, e.Embed)
 		switch {
 		case ctx.Err() != nil:
 			return ctx.Err()
 		case err != nil:
 			r.NoMeaning = err.Error()
 		default:
-			points = p
-			r.Near, r.Pairs = nearCounts(&seen, p)
+			m = got
+			r.Near, r.Pairs = nearCounts(&seen, m.event)
 		}
 	}
-	g := Plan(&seen, named, nearFor(&seen, points))
+	aside := setAside(&seen, m)
+	g := plannedApart(&seen, named, m.event, aside)
 	return e.Store.UpdateOpen(id, func(b *store.Brief) error {
 		if shape(b) != shape(&seen) {
-			g = Plan(b, named, nearFor(b, points))
+			aside = setAside(b, m)
+			g = plannedApart(b, named, m.event, aside)
 		}
 		Apply(b, g.Joinings)
 		for _, j := range g.Joins {
@@ -297,8 +301,56 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) error {
 				r.Joins = append(r.Joins, j)
 			}
 		}
+		// After the stories grouping made, so FreeID sees their IDs: an
+		// item set aside with the link of an item about crypto would take
+		// the ID of that item's story, and the item with it.
+		r.Aside = putAside(b, aside)
 		return nil
 	})
+}
+
+// plannedApart is Plan over b without the items set aside, now or before:
+// they tie to nothing and nothing ties to them.
+func plannedApart(b *store.Brief, named map[string]bool, points map[string][]float32, aside map[string]bool) Grouping {
+	out := map[string]bool{}
+	for id := range aside {
+		out[id] = true
+	}
+	for _, s := range b.Stories {
+		if s.Aside {
+			for _, id := range s.Items {
+				out[id] = true
+			}
+		}
+	}
+	if len(out) == 0 {
+		return Plan(b, named, nearFor(b, points))
+	}
+	v := *b
+	v.Items = slices.DeleteFunc(slices.Clone(b.Items), func(it store.Item) bool { return out[it.ID] })
+	return Plan(&v, named, nearFor(&v, points))
+}
+
+// putAside makes each item of aside still in no story a story of its
+// own, set aside, and says how many it made.
+func putAside(b *store.Brief, aside map[string]bool) int {
+	if len(aside) == 0 {
+		return 0
+	}
+	in := map[string]bool{}
+	for _, s := range b.Stories {
+		for _, id := range s.Items {
+			in[id] = true
+		}
+	}
+	n := 0
+	for _, it := range b.Items {
+		if aside[it.ID] && !in[it.ID] {
+			b.Stories = append(b.Stories, store.Story{ID: FreeID(b, it), Items: []string{it.ID}, Headline: Headline(it), Aside: true})
+			n++
+		}
+	}
+	return n
 }
 
 // hasLoose says whether b has an item in no story.
@@ -334,8 +386,9 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 	}
 	var todo []store.Story
 	for _, s := range b.Stories {
-		// A story of Tim's own has no items to judge: he chose it.
-		if !s.Own() && s.Judged != Judged(s, set.brief) {
+		// A story of Tim's own has no items to judge: he chose it. A
+		// story set aside is not judged until he takes it up.
+		if !s.Own() && !(s.Aside && !takenUp(s)) && s.Judged != Judged(s, set.brief) {
 			todo = append(todo, s)
 		}
 	}
@@ -374,6 +427,9 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 						st.Section, st.Score = j.Section, j.Score
 						st.Elsewhere = out
 						st.Judged = fp
+						// Judged, it is a story like any other: grouped,
+						// in Rejected by its score, weak only by it.
+						st.Aside = false
 					}
 				}
 				return nil

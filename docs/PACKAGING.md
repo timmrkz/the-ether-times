@@ -29,7 +29,7 @@ memory, and the speech model is 490 MB. Neither belongs in an app that
 updates itself with every pull request. The app fetches both from
 Settings, once, into `~/.ethertimes/models`, and says what each costs to
 fetch before anything starts. The embedding model, 639 MB, which groups
-items by meaning, is fetched the same way into
+items by meaning and sets aside the items not about crypto, is fetched the same way into
 `~/.ethertimes/models/embedding`, a folder of its own, so the language
 model is still the only model file in the models folder. A download nobody agreed to is a download
 nobody wanted.
