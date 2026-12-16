@@ -117,13 +117,39 @@ func TestALinkToAnotherSiteIsTheNewMainSource(t *testing.T) {
 	}
 }
 
+// On X a site is many people: a link to the same account's post fixes
+// the main source's link, one to another account's is added as the main
+// source, so the email never credits one person with another's post.
+func TestOnXTheSameSourceIsTheSameAccount(t *testing.T) {
+	t.Parallel()
+	r, brief := mergeBrief(t,
+		[]store.Item{
+			{ID: "post", Kind: "post", Author: "@someone", URL: "https://x.com/someone/status/1", At: now},
+			{ID: "topic", Kind: "topic", URL: "https://forum.example.org/t/eip-7928/24081", At: now},
+		},
+		[]store.Story{{ID: "open", Items: []string{"post", "topic"}, Main: "post", State: store.StateBrief}},
+		nil)
+	if err := r.FixLink(brief, "open", "https://twitter.com/SomeOne/status/2"); err != nil {
+		t.Fatal(err)
+	}
+	if got, b := links(t, r, brief); !slices.Equal(got, []string{"https://x.com/SomeOne/status/2", "https://forum.example.org/t/eip-7928/24081"}) || len(b.Items) != 2 {
+		t.Errorf("the same account: the email links %v", got)
+	}
+	if err := r.FixLink(brief, "open", "https://x.com/other/status/9"); err != nil {
+		t.Fatal(err)
+	}
+	if got, b := links(t, r, brief); len(got) != 3 || got[0] != "https://x.com/other/status/9" || len(b.Items) != 3 {
+		t.Errorf("another account: the email links %v", got)
+	}
+}
+
 // What is no link to a web page is refused, said at the field, and
 // nothing is logged. A link the same as the one there changes nothing.
 // A story of Tim's own takes its sources from its note.
 func TestWhatIsNoLinkToFix(t *testing.T) {
 	t.Parallel()
 	r, brief := linkBrief(t)
-	for _, link := range []string{"", "the forum thread", "javascript:alert(1)", "ftp://example.org/a", "https://user@example.org/a", "localhost"} {
+	for _, link := range []string{"", "the forum thread", "javascript:alert(1)", "ftp://example.org/a", "https://user@example.org/a", "localhost", "localhost/a.html", "https:/example.org/a", "http:/example.org", "https//example.org"} {
 		if err := r.FixLink(brief, "open", link); !errors.Is(err, ErrNotALink) {
 			t.Errorf("FixLink(%q) answered %v", link, err)
 		}

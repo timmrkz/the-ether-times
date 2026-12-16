@@ -48,9 +48,10 @@
 // change, and Store.UpdateUnsent for Queue, Reject and their take back
 // on a story the newest brief did not send once it went out:
 //
-//   - Its items: only the collection, internal/collect, which also has
+//   - Its items: the collection, internal/collect, which also has
 //     Store.Forget take the words out of the items of old briefs, see
-//     forget.go.
+//     forget.go, and internal/review, as the user fixes a source's link
+//     or adds the real source, see Item.Fixed.
 //   - Which story holds an item: internal/stories, as it groups them,
 //     and internal/review, as the user splits one out of a story, see
 //     Story.Apart.

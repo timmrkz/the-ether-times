@@ -681,10 +681,14 @@
      the name over 12 px, so the end of the name hides under them
      and nothing moves. Their fill follows the pill's, at rest and under
      the pointer. */
+  /* Over the rest, whose fade makes it a layer of its own painted after
+     the main pill, so the tools of a short name, which reach past the
+     pill, lie over the next pill and not under it. */
   .lead {
     --fill: var(--accent);
     flex: none;
     position: relative;
+    z-index: 1;
     display: flex;
   }
 

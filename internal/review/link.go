@@ -13,10 +13,13 @@ import (
 
 // A story's main source is fixed by hand on its pane: the pencil on the
 // main pill, or Cmd+K, as Tim chose on 16 December 2026, issue #119. A
-// link on the main source's own site fixes its link, a post scrolled to
-// or a share mark that the cleaning of sources.Page did not catch. A link
-// to another site is the real source, added as the story's main one, and
-// the source it took the place of stays, second, with its words. Only the
+// link from the main source itself fixes its link, a post scrolled to or
+// a share mark that the cleaning of sources.Page did not catch: from its
+// site, and on X, Farcaster and GitHub from its account or repository
+// too, see source. A link from any other is the real source, added as
+// the story's main one, and the source it took the place of stays,
+// second, with its words. Why the item's own link, and not a link kept
+// on the story: docs/decisions/2026-12-16-a-source-link-fixed-by-hand.md. Only the
 // main source is fixed, as Tim asked: another is made the main one first.
 
 // ErrNotALink is a link typed that leads to no web page.
@@ -60,7 +63,7 @@ func (r *Review) FixLink(brief, id, link string) error {
 			return mark{}, mark{}, errors.New("this story has no source on the web to fix")
 		}
 		it := byID[main]
-		if site(it.URL) == site(page) {
+		if source(it.URL) == source(page) {
 			if it.URL == page {
 				return mark{}, mark{}, nil
 			}
@@ -101,19 +104,38 @@ func handLink(link string) (string, error) {
 		link = "https://" + rest
 	}
 	page, ok := sources.Page(nil, link)
-	if !ok || !strings.HasPrefix(page, "https://") || !strings.Contains(strings.TrimPrefix(page, "https://"), ".") {
+	if !ok || !strings.HasPrefix(page, "https://") {
+		return "", ErrNotALink
+	}
+	// A host with a dot in it: "https:/example.org" with a slash missing
+	// is read as the host "https", and localhost is no page on the web.
+	if u, err := url.Parse(page); err != nil || !strings.Contains(u.Hostname(), ".") {
 		return "", ErrNotALink
 	}
 	return page, nil
 }
 
-// site is the one name of the host of link, see sources.Site.
-func site(link string) string {
+// source is who a link is from: its site, see sources.Site, and on a
+// site of many people's posts the account too, or on GitHub the
+// repository, so a link to Bob's post does not take the place of
+// Alice's, whom the email credits, and is added as the main source.
+func source(link string) string {
 	u, err := url.Parse(link)
 	if err != nil {
 		return ""
 	}
-	return sources.Site(u.Hostname())
+	site := sources.Site(u.Hostname())
+	parts := strings.Split(strings.Trim(strings.ToLower(u.Path), "/"), "/")
+	switch site {
+	case "x.com", "farcaster.xyz":
+		return site + "/" + parts[0]
+	case "github.com":
+		if len(parts) > 1 {
+			return site + "/" + parts[0] + "/" + parts[1]
+		}
+		return site + "/" + parts[0]
+	}
+	return site
 }
 
 // setLink puts m on the item it names.

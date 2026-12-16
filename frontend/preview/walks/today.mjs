@@ -914,6 +914,27 @@ try {
   await press("z");
   await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, linkWas);
   await until((n) => document.querySelectorAll(".pane .sources .pill").length === n, pillsAll);
+  // A short name keeps its start, and the pencil and the mark that reach
+  // past its pill lie over the next one, where the pointer finds them.
+  await press("Meta+k");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Link of the main source");
+  await page.keyboard.type("a.io/x");
+  await page.keyboard.press("Enter");
+  await until(() => document.querySelector(".pane .sources .pill.main")?.textContent === "a.io");
+  await settled();
+  const shortPill = await page.locator(".pane .sources .pill.main").boundingBox();
+  await page.mouse.move(shortPill.x + 6, shortPill.y + shortPill.height / 2);
+  await until(() => getComputedStyle(document.querySelector(".pane .sources .tools")).opacity === "1");
+  const reached = await page.evaluate(() =>
+    [...document.querySelectorAll(".pane .sources .tools .tool, .pane .sources .tools .mark")].map((el) => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    }),
+  );
+  expect(reached.length === 2 && reached.every(Boolean), `the pencil and the mark of a short name lie under another pill: ${JSON.stringify(reached)}`);
+  await page.mouse.move(4, 700);
+  await press("z");
+  await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, linkWas);
 
   say("N puts the keyboard in the note, what is typed is kept, and Z takes the note back");
   await page.locator(".today .row", { hasText: first[0] }).click();

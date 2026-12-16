@@ -420,7 +420,8 @@ func (w *writer) write(ctx context.Context, src store.Source, r read) {
 	if len(fresh) > 0 || len(moved) > 0 {
 		err := w.c.Store.UpdateBrief(w.brief, func(b *store.Brief) error {
 			for i, it := range b.Items {
-				// A link Tim fixed by hand stays as he gave it.
+				// A link Tim fixed by hand stays as he gave it, one
+				// fixed while this collection ran too, see linked.
 				if url, ok := moved[it.ID]; ok && it.Source == src.ID && !it.Fixed {
 					b.Items[i].URL = url
 					w.linked[it.ID] = url
@@ -520,11 +521,13 @@ func (w *writer) moved(src store.Source, r read) map[string]string {
 	return out
 }
 
-// linked is where each finding of b links to, by ID.
+// linked is where each finding of b links to, by ID, but for one whose
+// link Tim fixed by hand: that one never moves, so no walk rewrites the
+// brief for it.
 func linked(b store.Brief) map[string]string {
 	out := map[string]string{}
 	for _, it := range b.Items {
-		if it.Kind == "finding" {
+		if it.Kind == "finding" && !it.Fixed {
 			out[it.ID] = it.URL
 		}
 	}

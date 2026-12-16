@@ -271,7 +271,13 @@ func (s *EtherTimes) SetMain(id, item string) (review.Today, error) {
 // FixLink gives the main source of a story the link Tim typed, on its
 // pane, see review.FixLink.
 func (s *EtherTimes) FixLink(id, link string) (review.Today, error) {
-	return s.acted(s.review.FixLink(s.shown(), id, link))
+	err := s.review.FixLink(s.shown(), id, link)
+	if errors.Is(err, review.ErrNotALink) {
+		// A link typed wrong is said at the field, and is no failure of
+		// the app to keep in its log.
+		return review.Today{}, err
+	}
+	return s.acted(err)
 }
 
 // Split takes a source out of a story into a story of its own, see
