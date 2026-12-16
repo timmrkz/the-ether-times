@@ -28,7 +28,9 @@ import (
 // its protocols, its clients, its upgrades and the words of the EVM are
 // here, and so are other chains, whose news the judge sends to the foot
 // of Rejected itself, see Elsewhere. Words that are everyday English as
-// well, base, safe, scroll, near, sky, are not.
+// well, base, safe, scroll, near, sky, are not alone, but are in the
+// phrases crypto names them with, Base chain, Safe wallet, as the user
+// pointed out on 16 December 2026.
 var strongWords = words(`
 crypto cryptocurrency cryptocurrencies cryptoasset cryptoassets blockchain blockchains
 onchain on-chain offchain off-chain tokenized tokenised tokenization tokenisation tokenomics
@@ -54,7 +56,14 @@ usdc usdt usde usds pyusd usd1 eurc
 coinbase binance okx bybit bitget upbit bitfinex kucoin
 bitcoin bitcoins satoshi satoshis solana xrp cardano avax bnb tron zcash monero
 litecoin dogecoin aptos hyperliquid polkadot kaspa
-cbdc cbdcs e-cny e-hkd digital_yuan digital_euro digital_pound genius_act`)
+cbdc cbdcs e-cny e-hkd digital_yuan digital_euro digital_pound genius_act
+base_chain base_network base_mainnet base_sepolia base_app base_l2 base_builders
+safe_wallet safe_wallets safe_multisig safe_account safe_accounts safe_smart_account
+op_mainnet op_labs op_sepolia optimism_collective optimism_superchain retropgf
+polygon_pos polygon_labs polygon_cdk polygon_agglayer agglayer gnosis_chain gnosis_pay
+mantle_network aztec_network aztec_labs aztec_foundation monad_mainnet scroll_mainnet
+near_protocol near_intents near_blockchain avalanche_c-chain sky_protocol sky_dollar
+lighthouse_client nimbus_client lodestar_client`)
 
 // weakWords are words crypto shares with other fields, a token of an
 // API, a wallet of leather, a validator of a form: two different ones
