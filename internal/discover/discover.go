@@ -22,9 +22,13 @@
 // the kinds cannot tell from the link alone. What is pointed at enough,
 // by the kind's Suggest, is read once, and written as a suggested source
 // with why and its newest item only when it gave one, for the user to
-// add on Sources or remove for good. An account on X is never
-// suggested, its kind's Suggest is 0: it costs money to read, and mostly
-// retells what started elsewhere.
+// add on Sources or remove for good. A post on X is where news can
+// start, so an account on X the kept stories link to, or posted, or
+// started at, is suggested,
+// unread, since it costs money to read, and only as far as X's budget
+// has room, see room in paid.go and
+// docs/decisions/2026-12-16-posts-on-x-where-news-starts.md. What it
+// gives once added is judged by its life, store.Data.Age.
 //
 // With the local model, Finder.Model, a story's search asks Exa with the
 // opening of the page that would have told it first, the pages Exa
@@ -460,10 +464,13 @@ const MaxRead = 2 * MaxNew
 // could read, is taken out of probed, so the next run finds it again.
 func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candidate, probed map[string]time.Time, res *Result, told func(Progress)) ([]store.Source, int) {
 	var all []store.Source
+	var room map[string]int
+	now := f.Store.Now()
 	f.Store.Read(func(d *store.Data) {
 		for _, s := range d.Sources {
 			all = append(all, *s)
 		}
+		room = kinds{f.Kinds}.room(d, now)
 	})
 	known := kinds{f.Kinds}.known(all)
 	var todo []Candidate
@@ -471,6 +478,14 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 		key := keyOf(c.Source.Kind, c.Source.Address)
 		if known[key] {
 			continue
+		}
+		// A source that costs money is suggested only as far as its
+		// budget has room, the most pointed at first, see room.
+		if paid := f.Kinds[c.Source.Kind].Paid; paid != "" {
+			if room[paid] == 0 {
+				continue
+			}
+			room[paid]--
 		}
 		known[key] = true
 		todo = append(todo, c)

@@ -31,31 +31,47 @@ type Embed struct {
 	Endpoints []string
 }
 
-// postOf is the account and the post's number a link to a post names,
-// x.com/name/status/1 or the same on twitter.com.
+// postOf is the account and the post's number a link to a post on
+// x.com or twitter.com names, and whether it is one. A link of X's own,
+// x.com/i/status/<number> or x.com/i/web/status/<number>, names no
+// account, and gives none. Most links lead elsewhere, and are told
+// without being parsed.
 func postOf(link string) (name, id string, ok bool) {
+	if !strings.Contains(link, "/status/") {
+		return "", "", false
+	}
 	u, err := url.Parse(link)
-	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil || sources.Site(u.Host) != "x.com" {
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil || u.Port() != "" || sources.Site(u.Hostname()) != "x.com" {
 		return "", "", false
 	}
 	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
-	if len(parts) < 3 || parts[1] != "status" || !handle.MatchString(parts[0]) || reserved[strings.ToLower(parts[0])] || !number.MatchString(parts[2]) {
+	switch {
+	case len(parts) >= 3 && parts[0] == "i" && parts[1] == "status":
+		parts = parts[2:]
+	case len(parts) >= 4 && parts[0] == "i" && parts[1] == "web" && parts[2] == "status":
+		parts = parts[3:]
+	case len(parts) >= 3 && parts[1] == "status" && handle.MatchString(parts[0]) && !reserved[strings.ToLower(parts[0])]:
+		name, parts = parts[0], parts[2:]
+	default:
 		return "", "", false
 	}
-	return parts[0], parts[2], true
+	if !number.MatchString(parts[0]) {
+		return "", "", false
+	}
+	return name, parts[0], true
 }
 
 // Follows says whether link is a post on X.
 func (Embed) Follows(link string) bool {
-	_, _, ok := postOf(link)
-	return ok
+	name, _, ok := postOf(link)
+	return ok && name != ""
 }
 
 // Follow reads the post link names. The post's address is made again
 // from its account and number, so only those two of the link reach X.
 func (e Embed) Follow(ctx context.Context, link, _ string) (store.Linked, error) {
 	name, id, ok := postOf(link)
-	if !ok {
+	if !ok || name == "" {
 		return store.Linked{}, sources.ErrNotFollowed
 	}
 	q := url.Values{"url": {"https://x.com/" + name + "/status/" + id}, "omit_script": {"1"}, "dnt": {"true"}}
