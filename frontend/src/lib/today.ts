@@ -213,6 +213,18 @@ export function unsent(row: StoryRow | undefined): boolean {
   return !!row?.unsent;
 }
 
+// merges says the story row takes part in a merge, dragged onto the pane
+// of another or taking one in, see review.Merge: never a story of Tim's
+// own, which has no sources, and on a brief that went out only a story
+// it did not send, which the Go side marks, see unsent, as Tim asked on
+// 15 December 2026, so what went out stays as it went. An earlier brief
+// takes none.
+export function merges(t: Today | null | undefined, row: StoryRow | undefined): boolean {
+  if (!t || !row || row.own || t.earlier) return false;
+  return !t.went || unsent(row);
+}
+
+// UNSENT is the acts unsent lets through.
 export const UNSENT: readonly string[] = ["queue", "reject", "reopen"];
 
 // The story pane takes a share of the window that Tim sets by dragging its

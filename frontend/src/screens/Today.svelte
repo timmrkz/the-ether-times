@@ -20,6 +20,7 @@
   import BriefPreview from "../components/BriefPreview.svelte";
   import DayStep from "../components/DayStep.svelte";
   import Empty from "../components/Empty.svelte";
+  import Icon from "../components/Icon.svelte";
   import Mark from "../components/Mark.svelte";
   import SearchField from "../components/SearchField.svelte";
   import Story from "../components/Story.svelte";
@@ -29,7 +30,7 @@
   import { asleep, keysElsewhere } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { isHeld } from "../lib/shortcuts";
-  import { busyIn, counts, dragged, dropAct, dropBefore, lifted, LEAST, MOST, rowOf, snapShare, STEP, stepTo, TABS, tabWork, todayKey, unsent, walked, workOn, type Group } from "../lib/today";
+  import { busyIn, counts, dragged, dropAct, dropBefore, lifted, LEAST, merges, MOST, rowOf, snapShare, STEP, stepTo, TABS, tabWork, todayKey, unsent, walked, workOn, type Group } from "../lib/today";
   import { today } from "../lib/today.svelte";
   import type { StoryRow } from "../lib/api";
 
@@ -57,13 +58,28 @@
   // is over, if any. In the brief, with no search, the rows make room for
   // it as the pointer passes them.
   // dy is where in the row it was held, and top where the lifted story
-  // stands in the list, read as the pointer moves.
-  type Drag = { id: string; from: Group; x: number; y: number; dy: number; top: number; to: number; moved: boolean; row: HTMLElement; over: Group | null };
+  // stands in the list, read as the pointer moves. into is the story open
+  // on the pane when the pointer is anywhere over the pane, which the
+  // story held merges into once let go of, as Tim asked on 15 December
+  // 2026: the whole pane is the place to throw it, not only its sources.
+  type Drag = {
+    id: string;
+    from: Group;
+    x: number;
+    y: number;
+    dy: number;
+    top: number;
+    to: number;
+    moved: boolean;
+    row: HTMLElement;
+    over: Group | null;
+    into: string | null;
+  };
   let drag = $state<Drag | null>(null);
   // Brief and Queued are sorted by a drag, Tim's ask, 13 December 2026.
   // Rejected is in score order, as he asked on 14 December 2026, so a
   // story there is dragged only onto a tab.
-  const sorting = $derived(!!drag?.moved && !drag.over && !today.query && drag.from !== "left out" && !today.readOnly);
+  const sorting = $derived(!!drag?.moved && !drag.over && !drag.into && !today.query && drag.from !== "left out" && !today.readOnly);
   // The rows of the tab chosen that answer the search, in the order a
   // drag shows them while it lasts.
   const shown = $derived.by(() => {
@@ -297,6 +313,7 @@
       moved: false,
       row: e.currentTarget as HTMLElement,
       over: null,
+      into: null,
     };
   }
   function dragMove(e: PointerEvent) {
@@ -310,10 +327,15 @@
     drag.y = e.clientY;
     // Which tab and which row the pointer is over, read from where they
     // are now. Only read, never turned into a size, see CLAUDE.md.
-    const under = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-tab]");
-    const tab = (under?.dataset.tab as Group | undefined) ?? null;
+    const at = document.elementFromPoint(e.clientX, e.clientY);
+    const tab = (at?.closest<HTMLElement>("[data-tab]")?.dataset.tab as Group | undefined) ?? null;
     drag.over = tab && dropAct(drag.from, tab) && !(today.readOnly && tab === "brief") ? tab : null;
-    if (drag.over || today.query) return;
+    // Over the pane of the story open, the story held merges into it. A
+    // story of Tim's own has no sources to give or take, and on a brief
+    // read only only the stories it did not send merge, see unsent.
+    const onto = at?.closest<HTMLElement>("[data-merge]")?.dataset.merge ?? null;
+    drag.into = !drag.over && onto && onto !== drag.id && merges(t, rowOf(t, drag.id)) && merges(t, rowOf(t, onto)) ? onto : null;
+    if (drag.over || drag.into || today.query) return;
     const stack = page?.querySelector<HTMLElement>(".rows .stack");
     if (stack) drag.top = e.clientY - drag.dy - stack.getBoundingClientRect().top;
     const rows = [...(page?.querySelectorAll<HTMLElement>(".rows .row[data-id]") ?? [])];
@@ -331,6 +353,10 @@
     if (!d?.moved || !t) return;
     justDragged = true;
     requestAnimationFrame(() => (justDragged = false));
+    if (d.into) {
+      void today.merge(d.into, d.id);
+      return;
+    }
     if (d.over) {
       const act = dropAct(d.from, d.over);
       if (act) void today.act(act, d.id);
@@ -487,7 +513,7 @@
               </button>
             {/each}
           </div>
-          {#if dragging && !drag?.over && !today.query}
+          {#if dragging && !drag?.over && !drag?.into && !today.query}
             <!-- The story held, lifted under the pointer while the rows
                  make room for it. -->
             <div class="card float" style:translate="0 {Math.round(drag?.top ?? 0)}px" aria-hidden="true">
@@ -516,16 +542,28 @@
       </div>
     {/if}
   </section>
-  {#if dragging && (drag?.over || today.query)}
+  {#if dragging && (drag?.over || drag?.into || today.query)}
     <!-- The story dragged, raised off the list under the pointer, on its
-         way to a tab. -->
+         way to a tab, or to the story open, whose pane then says what
+         letting go does. -->
     <div class="ghost" data-private style:translate="{Math.round(drag?.x ?? 0)}px {Math.round(drag?.y ?? 0)}px" aria-hidden="true"
       ><span class="lifted" {@attach cut}>{dragging.headline}</span></div
     >
   {/if}
 
   {#if today.open || today.previewing}
-    <section class="pane" aria-label={today.previewing ? "Preview" : "Story"} data-private>
+    <!-- The whole pane of a story is where a row is let go of to merge
+         it in: while one is over it, what it shows fades under a dashed
+         frame that says Drop to merge, as Tim asked on 15 and 16 December 2026, see
+         .drop. On a brief that went
+         out, a story it did not send still takes one, see unsent. -->
+    <section
+      class="pane"
+      class:taking={!!drag?.into}
+      aria-label={today.previewing ? "Preview" : "Story"}
+      data-private
+      data-merge={!today.previewing && today.shown && merges(t, rowOf(t, today.shown)) ? today.shown : undefined}
+    >
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
       <div
         class="edge"
@@ -554,6 +592,9 @@
         {#key `${today.now?.brief ?? ""}/${today.shown}`}
           <Story id={today.shown} bind:this={pane} />
         {/key}
+      {/if}
+      {#if drag?.into}
+        <div class="drop" aria-hidden="true"><span class="say"><Icon name="merge" />Drop to merge</span></div>
       {/if}
     </section>
   {/if}
@@ -898,6 +939,46 @@
     min-height: 0;
     background: var(--ink-0);
     box-shadow: inset 1px 0 var(--line);
+  }
+
+  /* While a row is over the pane, what it shows fades, its acts all the
+     way, so the dashed frame 12 px in, over a soft wash, crosses none of
+     them, with what letting go does in its middle, as Tim chose on 16
+     December 2026. */
+  .pane.taking > :global(:not(.drop, .edge)) {
+    opacity: var(--dimmed);
+  }
+
+  .pane.taking > :global(.head) {
+    opacity: 0;
+  }
+
+  .drop {
+    position: absolute;
+    inset: var(--gap);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: var(--line-w) dashed var(--muted);
+    border-radius: var(--radius-m);
+    background: var(--accent-wash);
+    pointer-events: none;
+  }
+
+  /* The words stand on the pane's own paper, so the faded story under
+     them does not run through them. */
+  .say {
+    height: var(--control-h);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 var(--control-pad);
+    border-radius: calc(var(--control-h) / 2);
+    background: var(--ink-0);
+    box-shadow: 0 0 0 var(--line-w) var(--line);
+    color: var(--text);
+    font-size: var(--size-m);
+    font-weight: 600;
   }
 
   /* In a window too narrow for both, the story lies over the list,

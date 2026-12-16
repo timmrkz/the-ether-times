@@ -157,6 +157,9 @@ type mark struct {
 	// Split is an item taken out of a story into the story the act
 	// names, or put back.
 	Split *splitMark `json:"split,omitempty"`
+	// Merge is a story put into the story the act names, or taken out
+	// again.
+	Merge *mergeMark `json:"merge,omitempty"`
 	// Aside says whether what research found on the story is set aside,
 	// see store.Research.Aside.
 	Aside *bool `json:"aside,omitempty"`
@@ -237,6 +240,12 @@ func apply(b *store.Brief, id string, m mark) error {
 	}
 	if m.Split != nil {
 		return split(b, id, *m.Split)
+	}
+	if m.Merge != nil {
+		if m.Merge.In {
+			return merge(b, id, m.Merge.Gone)
+		}
+		return unmerge(b, id, *m.Merge)
 	}
 	s, err := story(b, id)
 	if err != nil {
@@ -852,7 +861,7 @@ func noteLogged(done []store.Decision, id string) string {
 func isAct(act string) bool {
 	switch act {
 	case store.ActAccept, store.ActReject, store.ActPullIn, store.ActTakeIn, store.ActQueue, store.ActUndecide, store.ActReopen, store.ActMain,
-		store.ActMove, store.ActNote, store.ActVariant, store.ActHandEdit, store.ActRedraft, store.ActAddStory, store.ActRemoveStory:
+		store.ActMove, store.ActNote, store.ActVariant, store.ActHandEdit, store.ActRedraft, store.ActAddStory, store.ActRemoveStory, store.ActSplit, store.ActMerge:
 		return true
 	}
 	return false

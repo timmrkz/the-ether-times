@@ -141,6 +141,9 @@ type Story struct {
 	// with S on a source of its pane: grouping never puts them together
 	// again, see stories.Plan. A story kept apart counts as touched.
 	Apart []string `json:"apart,omitempty"`
+	// Merged is the stories Tim merged into this one by hand, see
+	// review.Merge. A story that took another in counts as touched.
+	Merged []string `json:"merged,omitempty"`
 	// Default is what the simulations' votes decided of the story in a
 	// build before they were removed, only ever read: Brief.fill turns
 	// "picked" into the brief, so a past brief keeps the stories it ran.
@@ -183,8 +186,8 @@ type Story struct {
 // Touched says Tim acted on the story id of b, by what Tim's acts on
 // Today leave in the brief: a decision, a note, a wording of Tim's own, a
 // draft or a round picked, a redraft, a main item chosen, a place in a
-// list ordered by hand, a story split, research asked for, or a story
-// Tim added. Every act
+// list ordered by hand, a story split or merged, research asked for,
+// or a story Tim added. Every act
 // is also a line of the decision log, see Log.Named, which says the same
 // once the line is written. A story nobody touched is the model's alone.
 func (b *Brief) Touched(id string) bool {
@@ -197,7 +200,7 @@ func (b *Brief) Touched(id string) bool {
 		s := &b.Stories[i]
 		if s.ID == id {
 			return s.State != "" || s.Own() || s.Note != "" || s.HandEdit != nil || s.EditOf != nil || s.Main != "" ||
-				s.Picked != 0 || s.Round != 0 || s.Mine || len(s.Apart) > 0 || s.Research != nil
+				s.Picked != 0 || s.Round != 0 || s.Mine || len(s.Apart) > 0 || len(s.Merged) > 0 || s.Research != nil
 		}
 	}
 	return false
