@@ -1,7 +1,7 @@
 // Package chain reads what happened on Ethereum's chains, one event an
 // item, the news that starts on chain rather than in somebody's words:
-// for now the hacks and exploits DefiLlama lists, each with what was
-// lost, where and how. A list of events is a source of its own,
+// for now the hacks and exploits DefiLlama lists on Ethereum and the
+// chains that run on it, each with what was lost, where and how. A list of events is a source of its own,
 // store.KindEvents, which the app adds by itself and Tim can remove. It
 // is one more kind read through sources.Reader, as the decision record
 // 2026-12-09-sources-read-through-one-interface.md lays a kind out.
@@ -97,22 +97,74 @@ const Floor = 100_000
 // Reader reads the lists of events.
 type Reader struct {
 	Client *http.Client
+	// Now is the time the list is read at, time.Now when nil.
+	Now func() time.Time
+}
+
+func (r Reader) now() time.Time {
+	if r.Now != nil {
+		return r.Now()
+	}
+	return time.Now()
+}
+
+// Remap is how long the reader keeps the chains on Ethereum it read
+// before it asks DefiLlama for them again. A new layer 2 is rare, and
+// the list of every chain is large.
+const Remap = 7 * 24 * time.Hour
+
+// cursor is where the next read carries on: the validators of the list of
+// hacks, and the chains that run on Ethereum, as DefiLlama said when it
+// was asked.
+type cursor struct {
+	sources.Validators
+	Chains []string  `json:"chains,omitempty"`
+	Asked  time.Time `json:"asked,omitzero"`
+}
+
+func parseCursor(s string) cursor {
+	c := cursor{Validators: sources.ParseValidators(s)}
+	var raw cursor
+	if s != "" && json.Unmarshal([]byte(s), &raw) == nil && len(raw.Chains) <= MaxChains {
+		c.Chains, c.Asked = raw.Chains, raw.Asked
+	}
+	return c
+}
+
+func (c cursor) String() string {
+	b, _ := json.Marshal(c)
+	return string(b)
 }
 
 // Read reads the hacks DefiLlama listed from the window's first day, less
-// Lag days, the newest first, those under Floor left out. An unchanged
-// list costs nothing.
+// Lag days, the newest first: only those on Ethereum, its layer 2s and
+// the chains on them, and none under Floor. An unchanged list costs
+// nothing. The chains on Ethereum are asked for once in Remap. A read that
+// cannot learn them uses those it learned before, and with none it fails,
+// since a hack is news only on Ethereum.
 func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
 	if req.Source.Address != Hacks {
 		return sources.Result{}, fmt.Errorf("the app does not read %q", req.Source.Address)
 	}
-	cur := sources.ParseValidators(req.Source.Cursor)
-	ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: hacksAPI, Validators: cur})
+	cur := parseCursor(req.Source.Cursor)
+	now := r.now()
+	if len(cur.Chains) == 0 || now.Sub(cur.Asked) >= Remap {
+		chains, err := r.chains(ctx)
+		switch {
+		case err == nil:
+			// Hacks left out before may be on a chain that is new to the
+			// list, so the whole list is read again.
+			cur = cursor{Chains: chains, Asked: now}
+		case len(cur.Chains) == 0:
+			return sources.Result{Cursor: req.Source.Cursor}, fmt.Errorf("the app could not learn which chains run on Ethereum: %w", err)
+		}
+	}
+	ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: hacksAPI, Validators: cur.Validators})
 	if err != nil {
 		return sources.Result{Cursor: req.Source.Cursor}, err
 	}
 	if ans.Unchanged {
-		return sources.Result{Cursor: req.Source.Cursor, Unchanged: true}, nil
+		return sources.Result{Cursor: cur.String(), Unchanged: true}, nil
 	}
 	hacks, err := ParseHacks(ans.Body)
 	if err != nil {
@@ -122,12 +174,81 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	from := time.Date(since.Year(), since.Month(), since.Day(), 0, 0, 0, 0, time.UTC).AddDate(0, 0, -Lag)
 	var items []store.Item
 	for _, h := range hacks {
-		if h.At.Before(from) || h.Lost != nil && *h.Lost < Floor {
+		if h.At.Before(from) || h.Lost != nil && *h.Lost < Floor || !slices.ContainsFunc(h.Chains, func(c string) bool { return slices.Contains(cur.Chains, c) }) {
 			continue
 		}
 		items = append(items, h.Item())
 	}
-	return sources.Result{Items: items, Cursor: ans.Validators.Cursor()}, nil
+	cur.Validators = ans.Validators
+	return sources.Result{Items: items, Cursor: cur.String()}, nil
+}
+
+// chainsAPI is DefiLlama's index of everything it lists, which says of
+// each chain the chain it runs on, open to anyone with no key. It is
+// about 9 MB, so it is read once in Remap, and up to maxIndex.
+const (
+	chainsAPI = "https://api.llama.fi/config"
+	maxIndex  = 32 << 20
+)
+
+// chains asks DefiLlama which chains run on Ethereum.
+func (r Reader) chains(ctx context.Context) ([]string, error) {
+	ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: chainsAPI, Most: maxIndex})
+	if err != nil {
+		return nil, err
+	}
+	return ParseChains(ans.Body)
+}
+
+// MaxChains is the most chains on Ethereum the reader keeps, and
+// maxDepth how many chains deep one may run on it: a layer 3 runs on a
+// layer 2, which runs on Ethereum.
+const (
+	MaxChains = 2000
+	maxDepth  = 4
+)
+
+// ErrNoEthereum is an index that names no chain on Ethereum, which
+// DefiLlama's never is: an answer that is not its index.
+var ErrNoEthereum = errors.New("the answer names no chain on Ethereum")
+
+// ParseChains reads DefiLlama's index of everything it lists and gives
+// Ethereum and every chain that runs on it, a layer 2 or a chain on one,
+// in the names its hacks use, sorted.
+func ParseChains(doc []byte) ([]string, error) {
+	var v struct {
+		Chains map[string]struct {
+			Parent *struct {
+				Chain string `json:"chain"`
+			} `json:"parent"`
+		} `json:"chainCoingeckoIds"`
+	}
+	if err := json.Unmarshal(doc, &v); err != nil {
+		return nil, err
+	}
+	on := func(name string) bool {
+		for range maxDepth {
+			c, ok := v.Chains[name]
+			if !ok || c.Parent == nil {
+				return false
+			}
+			if name = c.Parent.Chain; name == "Ethereum" {
+				return true
+			}
+		}
+		return false
+	}
+	out := []string{"Ethereum"}
+	for name := range v.Chains {
+		if n := sources.Plain(name, 60); n != "" && name != "Ethereum" && on(name) && len(out) < MaxChains {
+			out = append(out, n)
+		}
+	}
+	if len(out) == 1 {
+		return nil, ErrNoEthereum
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
 }
 
 // Hack is one hack of DefiLlama's list, as the reader keeps it.

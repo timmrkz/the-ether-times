@@ -103,6 +103,14 @@ func TestFetch(t *testing.T) {
 			t.Errorf("read %d bytes", len(a.Body))
 		}
 	})
+	t.Run("a call that allows more reads an answer over the limit, and no more than it allows", func(t *testing.T) {
+		if a, err := Fetch(ctx, client, Call{Address: srv.URL + "/declared", Most: MaxAnswer + 1}); err != nil || len(a.Body) != MaxAnswer+1 {
+			t.Errorf("read %d bytes, %v, want all %d", len(a.Body), err, MaxAnswer+1)
+		}
+		if a, err := Fetch(ctx, client, Call{Address: srv.URL + "/big", Most: MaxAnswer}); err == nil {
+			t.Errorf("read %d bytes", len(a.Body))
+		}
+	})
 	t.Run("an answer that says it is over the limit is refused unread", func(t *testing.T) {
 		_, err := Fetch(ctx, client, Call{Address: srv.URL + "/declared"})
 		if err == nil || !strings.Contains(err.Error(), strconv.Itoa(len(big))+" bytes") {
