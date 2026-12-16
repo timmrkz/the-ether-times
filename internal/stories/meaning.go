@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sync"
 
+	"ethertimes/engine/runes"
 	"ethertimes/internal/store"
 )
 
@@ -17,7 +18,29 @@ import (
 // together. The two kinds of tie feed one clustering, see Plan's near.
 
 // Embed gives each text its point, of unit length, see engine.Embed.
+// Each text carries its instruction, see Meant.
 type Embed func(ctx context.Context, texts []string) ([][]float32, error)
+
+// The instructions the embedding model is given, as its maker asks:
+// Instruct, the task, then Query and the text. eventTask is grouping's,
+// and both texts of a pair get it, since neither is the question.
+// topicTask is the one that asks what a text is about, see aside.go.
+const (
+	eventTask = "Instruct: Find the news items that report the same event\nQuery:"
+	topicTask = "Instruct: Decide whether this news is about cryptocurrency, blockchains or Ethereum\nQuery:"
+)
+
+// meaningRunes is the most of a text that is embedded, about 600
+// tokens: what an item is about is said at its start.
+const meaningRunes = 2400
+
+// Meant is text as the embedding model is asked about it for task: the
+// instruction, then the text's start.
+func Meant(task, text string) string { return task + runes.Prefix(text, meaningRunes) }
+
+// SameEvent is text as it is asked about when what matters is whether
+// two texts tell the same news, as grouping asks.
+func SameEvent(text string) string { return Meant(eventTask, text) }
 
 // meaningTie is the cosine of two items' points from which they are
 // tied. Measured on the first runs on the Mac, 15 December 2026: pairs
@@ -75,7 +98,7 @@ func (ps *Points) pointsOf(ctx context.Context, b *store.Brief, embed Embed) (ma
 			continue
 		}
 		ask = append(ask, it)
-		texts = append(texts, text)
+		texts = append(texts, SameEvent(text))
 	}
 	ps.mu.Unlock()
 	var got [][]float32
