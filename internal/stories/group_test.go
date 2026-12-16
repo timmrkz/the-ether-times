@@ -1,6 +1,7 @@
 package stories
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -73,6 +74,31 @@ func TestItemPairsGroupAsExpected(t *testing.T) {
 		if got := grouped(t, c.a, c.b); got != c.one {
 			t.Errorf("%s: one story %v, want %v", c.name, got, c.one)
 		}
+	}
+}
+
+// A recap thread, its author's replies each linking another piece of
+// news, does not pull them all into one story: its posts stand apart,
+// each with the news it links, as the review of 16 December 2026 found.
+func TestARecapThreadKeepsItsNewsApart(t *testing.T) {
+	t.Parallel()
+	release := "https://github.com/ethereum/go-ethereum/releases/tag/v1.17.0"
+	forum := "https://governance.aave.com/t/raise-the-supply-cap/24001"
+	br := &store.Brief{Items: []store.Item{
+		item("head", "https://x.com/alice/status/1", "", "What happened this week, a thread"),
+		continued(item("geth", "https://x.com/alice/status/2", "", "Geth shipped", release), "https://x.com/alice/status/1"),
+		continued(item("aave", "https://x.com/alice/status/3", "", "Aave votes", forum), "https://x.com/alice/status/2"),
+		item("release", release, "Geth v1.17.0", ""),
+		item("topic", forum, "Raise the supply cap", ""),
+	}}
+	Apply(br, Plan(br, nil, nil).Joinings)
+	for _, s := range br.Stories {
+		if slices.Contains(s.Items, "release") && slices.Contains(s.Items, "topic") {
+			t.Fatalf("the thread joined two pieces of news into one story: %v", s.Items)
+		}
+	}
+	if len(br.Stories) != 3 {
+		t.Errorf("%d stories, want the thread's first post, the release and the vote", len(br.Stories))
 	}
 }
 

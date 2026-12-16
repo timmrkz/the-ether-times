@@ -73,7 +73,9 @@ or costs minutes. 4 and 5 lose what a shared link says for certain. So:
   2. one item links the other, or carries it on: an X post its author
      wrote as a reply to their own post, the way a thread is written,
      added on 16 December 2026 when a thread's reply with the link was
-     judged apart from its first post
+     judged apart from its first post. A thread whose posts link more
+     than one page between them is a recap, and its posts stay apart,
+     so it chains no stories into one
   3. words: TF-IDF cosine of 0.35 or more over the day's items
   4. meaning: cosine of 0.70 or more between the points the embedding
      model, Qwen3 Embedding 0.6B, gives two items, through `Plan`'s
