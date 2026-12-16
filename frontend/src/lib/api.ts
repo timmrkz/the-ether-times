@@ -428,6 +428,9 @@ export const api = {
   // research reads further than a story's items, then drafts it from
   // what it found, minutes on the Mac, see EtherTimes.Research.
   research: (id: string) => call<Today>("Research", id),
+  // stopStory stops the Research or the Draft running on a story at
+  // once, and the press that started it answers, see EtherTimes.StopStory.
+  stopStory: (id: string) => call<void>("StopStory", id),
   retitle: (title: string) => call<void>("Retitle", title),
   // The email as it goes out, and its checks, which then run again on
   // what changed and tell the window with onPreview.

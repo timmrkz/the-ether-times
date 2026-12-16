@@ -669,7 +669,10 @@ messages, pull request text, code comments and chat replies.
   is researched and drafted the same way by itself, one research at a
   time, as the user asked on 15 December 2026, and Draft words it again
   from what research found. Undo after Research takes its drafts back
-  and sets what research found aside, and Redo brings both back. The
+  and sets what research found aside, and Redo brings both back.
+  Research or Draft pressed again while it runs, or S and R, asks in
+  the box, and Stop ends the work at once, keeping what research found
+  in its finished rounds, as the user asked on 16 December 2026. The
   drafts of a story taken in are no act: Undo takes back the taking in. Queue on the pane, or
   Q, keeps a story in Queued, where it stays as the brief goes out and
   the next brief starts with it, note and drafts and all, until the

@@ -42,6 +42,9 @@ class TodayState {
   // The stories researched now, pressed or taken in, which their
   // Research and their mark say.
   researching = $derived([...this.pressed, ...this.heardOf.started.filter((s) => !this.pressed.includes(s))]);
+  // The stories whose Research or Draft Tim stopped, until the work has
+  // ended, which their button says, Stopping, from the click on.
+  stopping = $state<string[]>([]);
   // The story open that a Draft took into the brief from the list shown,
   // and that list as it stood, so J and K go on from its place, see
   // stepTo.
@@ -376,6 +379,7 @@ class TodayState {
       toasts.say("today", errorText(e), { report: true });
     } finally {
       this.redrafting = this.redrafting.filter((r) => r !== id);
+      this.stopping = this.stopping.filter((r) => r !== id);
       const done = { ...this.drafted };
       delete done[id];
       this.drafted = done;
@@ -405,6 +409,7 @@ class TodayState {
       toasts.say("today", errorText(e), { report: true });
     } finally {
       this.pressed = this.pressed.filter((r) => r !== id);
+      this.stopping = this.stopping.filter((r) => r !== id);
       const done = { ...this.heardOf.done };
       delete done[id];
       this.heardOf = { ...this.heardOf, done };
@@ -415,7 +420,23 @@ class TodayState {
   // that started by itself failed, as Research says it for a press.
   heard(r: Researching) {
     this.heardOf = heardResearch(this.heardOf, this.pressed, r);
+    if (r.done && !this.pressed.includes(r.story)) this.stopping = this.stopping.filter((s) => s !== r.story);
     if (r.done && r.error) toasts.say("today", r.error, { report: true });
+  }
+
+  // stop stops the Research or the Draft running on a story at once, as
+  // Tim asked on 16 December 2026, once he answered Stop. Its button says
+  // Stopping from the click until the work has ended and the press that
+  // started it answers, with Today as it is and no toast.
+  async stop(id: string) {
+    if (this.stopping.includes(id)) return;
+    this.stopping = [...this.stopping, id];
+    try {
+      await api.stopStory(id);
+    } catch (e) {
+      this.stopping = this.stopping.filter((s) => s !== id);
+      toasts.say("today", errorText(e), { report: true });
+    }
   }
 
   // researchDone is how far the research of story has come, -1 while it
