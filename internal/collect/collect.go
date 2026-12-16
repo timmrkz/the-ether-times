@@ -106,10 +106,6 @@ type Kind struct {
 	// kind's Key and spending from its Paid month: where a story started.
 	// Nil for a kind that cannot tell, see Kinds.Origins.
 	Origins func(ctx context.Context, key string, budget sources.Budget, words string, from, to time.Time, leave []string) ([]sources.Origin, error)
-	// Related gives the other sources of the people behind a source of
-	// this kind, read since a time, with the kind's Key: the same owner's
-	// repositories. Nil for a kind that cannot tell, see Kinds.Related.
-	Related func(ctx context.Context, key, address string, since time.Time) ([]string, error)
 	// Quiet says a source of this kind gives nothing most days and is
 	// well all the same: a series of numbers gives an item only when
 	// something stands out in it. A read that worked counts as found for
@@ -276,7 +272,11 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 		wg.Go(func() {
 			for src := range work {
 				r := c.read(ctx, src, brief.Window.From, budgets, len(sent), ran[src.ID], w.isSeen)
-				if r.err == nil && r.skipped == "" {
+				// A wire's items retell, and link many pages, so what
+				// their links lead to is never read here, and leaves the
+				// links a collection reads to the sources that tell
+				// first. Find sources follows them, see store.Wire.
+				if r.err == nil && r.skipped == "" && src.State != store.Wire {
 					fl.follow(ctx, r.res.Items, w.isSeen)
 				}
 				w.write(ctx, src, r)

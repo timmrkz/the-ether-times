@@ -664,6 +664,34 @@ try {
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Search the stories");
   await briefIs(first);
 
+  say("While the search holds words a cross at its end clears it, and the keyboard stays where it was, in the search or out of it");
+  const cross = ".today .bar .search .clear";
+  const searchHasKeys = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "Search the stories");
+  expect(!(await page.evaluate((c) => !!document.querySelector(c), cross)), "the empty search shows a cross");
+  // Typing in the search, the cross clears it and the keyboard stays in it.
+  await press("/");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Search the stories");
+  await page.keyboard.type(word.toLowerCase());
+  await until((c) => !!document.querySelector(c), cross);
+  await page.locator(cross).click();
+  await countIs("brief", 3);
+  expect((await page.locator('[aria-label="Search the stories"]').inputValue()) === "", "the cross left words in the search");
+  expect(await searchHasKeys(), "the cross took the keyboard out of the search it was typing in");
+  await until((c) => !document.querySelector(c), cross);
+  // With the keyboard elsewhere, the cross clears it and the keyboard stays out.
+  await page.keyboard.type(word.toLowerCase());
+  await until((n) => Number(document.querySelector('.today .tabs [data-tab="brief"] .count').textContent) === n, narrowed);
+  await page.locator(".today .list .bar").click({ position: { x: 4, y: 4 } });
+  await until(() => document.activeElement?.getAttribute("aria-label") !== "Search the stories");
+  const keysBefore = await page.evaluate(() => document.activeElement?.tagName);
+  await page.locator(cross).click();
+  await countIs("brief", 3);
+  await briefIs(first);
+  expect((await page.locator('[aria-label="Search the stories"]').inputValue()) === "", "the cross left words in the search");
+  const keysAfter = await page.evaluate(() => document.activeElement?.tagName);
+  expect(keysAfter === keysBefore && !(await searchHasKeys()), `the cross moved the keyboard from ${keysBefore} to ${keysAfter}`);
+  await until((c) => !document.querySelector(c), cross);
+
   say("Beside an open story the search, while it has the keyboard, slides over Collect and Preview to the end of the row, and gives them back when it lets go, as Tim asked again on 16 December 2026 when Collect joined them. Publish is not in the bar");
   await page.locator(".today .row", { hasText: first[0] }).click();
   await openIs(first[0]);
@@ -708,6 +736,7 @@ try {
   );
   expect(gap <= 0, `on the way back the bar showed ${gap} px of nothing between the search and the buttons' ground`);
   const back = await reach();
+  expect(back.short === narrow.short && back.acts === "visible", `the search let go and stands ${JSON.stringify(back)}`);
 
   say("The sources are pills, the main one first, a click opens one, a drag to the front makes another the main one, and Z takes it back");
   const devnet = first.find((h) => h.startsWith("Devnet"));
@@ -1447,7 +1476,7 @@ try {
   await page.mouse.move(4, 120);
   await page.getByRole("button", { name: "Sources", exact: true }).click();
   await page.mouse.move(700, 300);
-  const all = (n) => until((n) => Number(document.querySelector('[aria-label="Sources"] .tabs [data-tab="all"] .count')?.textContent) === n, n);
+  const all = (n) => until((n) => Number(document.querySelector('[aria-label="Sources"] .tabs [data-tab="sources"] .count')?.textContent) === n, n);
   await all(1);
   // Its trash can shows while the pointer is on the row, as a person's
   // hand brings it.
@@ -1471,7 +1500,7 @@ try {
   await settled();
   expect(!(await page.evaluate(() => (window.__watching.disconnect(), window.__emptied))), "the list went empty for a moment after Undo");
 
-  say("On a narrow window every column of Sources keeps its share, Health its one word whole, and the row's buttons stay in the table, and a click on a source's kind shows that kind alone, kind:feed in the search, and a second click every kind again");
+  say("On a narrow window every column of Sources keeps its share, Health its one word whole, the tabs end before the search, and the row's buttons stay in the table, and a click on a source's kind shows that kind alone, kind:feed in the search, and a second click every kind again");
   const wide = page.viewportSize();
   await page.setViewportSize({ width: 700, height: wide.height });
   await page.locator('[aria-label="Sources"] tbody tr').first().hover();
@@ -1482,6 +1511,19 @@ try {
   });
   expect(past <= 0, `the row's buttons end ${past} px past the table's edge`);
   // Health keeps its one word whole on a narrow window too.
+  // The tabs keep to their own room and end before the search starts,
+  // however many there are.
+  const intoSearch = await page.evaluate(() => {
+    const tabs = [...document.querySelectorAll('[aria-label="Sources"] .bar .tabs button')].map((b) => b.getBoundingClientRect().right);
+    return Math.max(...tabs) - document.querySelector('[aria-label="Sources"] .bar .field').getBoundingClientRect().left;
+  });
+  expect(intoSearch < 0, `the tabs run ${intoSearch} px into the search at 700 px`);
+  // A name that opens ends in an ellipsis inside its column, never cut
+  // mid-letter past it.
+  const pastLine = await page.$$eval('[aria-label="Sources"] tbody .line > .link', (links) =>
+    Math.max(0, ...links.map((l) => l.getBoundingClientRect().right - l.parentElement.getBoundingClientRect().right)),
+  );
+  expect(pastLine <= 0, `a name runs ${pastLine} px past its column at 700 px`);
   const cutHealth = await page.$$eval('[aria-label="Sources"] td.health .words', (words) => words.filter((w) => w.scrollWidth > w.clientWidth).map((w) => w.textContent));
   expect(cutHealth.length === 0, `Health is cut short at 700 px: ${cutHealth.join(", ")}`);
   await page.setViewportSize(wide);

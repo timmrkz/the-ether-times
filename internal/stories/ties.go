@@ -242,6 +242,11 @@ func ties(items []store.Item, near func(i, j int) bool) [][]int {
 	vecs := weighed(items)
 	for i := range n {
 		for j := i + 1; j < n; j++ {
+			// Two events, two hacks DefiLlama lists, are two things that
+			// happened, however alike their words: it lists each once.
+			if items[i].Kind == "event" && items[j].Kind == "event" {
+				continue
+			}
 			if cosine(vecs[i], vecs[j]) >= wordTie || (near != nil && near(i, j)) {
 				tie(i, j)
 			}

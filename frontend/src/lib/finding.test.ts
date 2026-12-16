@@ -20,13 +20,13 @@ describe("Find sources", () => {
     let f: SourceFinding | null = null;
     expect(findView(f, now)).toMatchObject({ button: "Find sources", press: "find", busy: false, status: "" });
     f = pressed(f, findView(f, now).press);
-    expect(findView(f, now)).toMatchObject({ button: "Finding", press: "stop", busy: true, fraction: 0, status: "Asking Exa, step 1 of 4" });
+    expect(findView(f, now)).toMatchObject({ button: "Finding", press: "stop", busy: true, fraction: 0, status: "Following your wires' links, step 1 of 4" });
     // The rule fills once over the whole run, each of its four steps a
     // quarter, and the line says which step it is at.
+    f = { ...f!, step: "trail", done: 12, total: 24 };
+    expect(findView(f, now)).toMatchObject({ button: "Finding", fraction: 0.125, status: "Following your wires' links, step 1 of 4" });
     f = { ...f!, step: "exa", done: 6, total: 12 };
-    expect(findView(f, now)).toMatchObject({ button: "Finding", fraction: 0.125, status: "Asking Exa, step 1 of 4" });
-    f = { ...f!, step: "github", done: 0, total: 0 };
-    expect(findView(f, now)).toMatchObject({ fraction: 0.25, status: "Asking GitHub, step 2 of 4" });
+    expect(findView(f, now)).toMatchObject({ button: "Finding", fraction: 0.375, status: "Asking Exa, step 2 of 4" });
     f = { ...f!, step: "sites", done: 2, total: 4 };
     expect(findView(f, now)).toMatchObject({ fraction: 0.625, status: "Asking the sites, step 3 of 4" });
     f = { ...f!, step: "read", done: 9, total: 9 };

@@ -9,6 +9,7 @@
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import Info from "@lucide/svelte/icons/info";
   import X from "@lucide/svelte/icons/x";
+  import CircleX from "@lucide/svelte/icons/circle-x";
   import ChevronsUpDown from "@lucide/svelte/icons/chevrons-up-down";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
@@ -36,6 +37,8 @@
   import Eject from "@lucide/svelte/icons/eject";
   import Pencil from "@lucide/svelte/icons/pencil";
   import FlaskConical from "@lucide/svelte/icons/flask-conical";
+  import Link from "@lucide/svelte/icons/link";
+  import Unlink from "@lucide/svelte/icons/unlink";
   import Merge from "@lucide/svelte/icons/merge";
   import type { Component } from "svelte";
 
@@ -59,6 +62,10 @@
     "next-day": ChevronRight,
     folder: Folder,
     trash: Trash2,
+    // A wire, a source whose links are followed, the link of the web.
+    wire: Link,
+    // A wire made a source again: the link broken.
+    unwire: Unlink,
     plus: Plus,
     leave: Ban,
     return: CornerDownLeft,
@@ -92,6 +99,10 @@
     // The field over a list long enough to search, the magnifier of
     // Spotlight and of every search field on the Mac.
     search: Search,
+    // What clears a search, the filled circle with a cross of every
+    // search field on the Mac, filled where it is used, see
+    // SearchField.svelte.
+    clear: CircleX,
     // Pause and Resume on a source or a search, the marks of every
     // player, filled as Frame Fairy drew them.
     pause: Pause,

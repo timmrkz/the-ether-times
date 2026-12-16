@@ -218,7 +218,7 @@ const srcRow = (id: number, name: string, kind: string, health: string, says: st
   costly: false,
   by: "",
   newest: null as { title: string; at: string; url?: string } | null,
-  retired: null as string | null,
+  moved: null as string | null,
   places: null as { count: number; seen: number; failed: { name: string; why: string }[]; unread: string[] } | null,
 });
 // A dashboard the collections walk, with its map: a place that could not
@@ -234,12 +234,12 @@ const srcSite = (r: ReturnType<typeof srcRow>) => ({
   },
 });
 // A source in another state of its life, see the spec's Finding new
-// sources: suggested with why, on probation, retired or paused.
+// sources: suggested with why, on probation, a wire, retired or paused.
 const srcLife = (r: ReturnType<typeof srcRow>, state: string, life: string) => ({
   ...r,
   state,
   life,
-  retired: state === "retired" ? new Date(Date.now() - 4 * 24 * 3600 * 1000).toISOString() : null,
+  moved: state === "retired" || state === "wire" ? new Date(Date.now() - 4 * 24 * 3600 * 1000).toISOString() : null,
 });
 // A source Find sources found, the way it found it and its newest item,
 // days ago.
@@ -281,9 +281,10 @@ const srcRows = location.search.includes("nosources")
       srcRow(11, "example-client.dev/blog", "Feed", "warn", "Empty", 0, 0, -1),
       srcSite(srcRow(17, "growthepie", "Data", "good", "OK", 9, 1, -1)),
       srcFound(srcLife(srcRow(12, "blog.example-client.dev", "Feed", "new", "New", 0, 0, -1), "suggested", "Linked from 2 stories in briefs"), "Briefs", "Example Client v2.3, the release notes", 2),
-      srcFound(srcLife(srcRow(13, "example-labs/relay", "GitHub", "new", "New", 0, 0, -1), "suggested", "Same team as example/node, which you read"), "GitHub", "v0.4.0", 0),
+      srcFound(srcLife(srcRow(13, "example-labs/relay", "GitHub", "new", "New", 0, 0, -1), "suggested", "Linked from 2 stories in briefs"), "Briefs", "v0.4.0", 0),
       srcLife(srcRow(14, "example/node", "GitHub", "good", "OK", 6, 1, -1), "probation", "On probation, 12 briefs left"),
       srcLife(srcRow(15, "forum.example-dao.org", "Forum", "good", "OK", 0, 0, -1), "retired", "Retired. In no brief in its 30 days on probation"),
+      srcLife(srcRow(18, "example-wire.news", "Feed", "good", "OK", 212, 0, -1), "wire", "A wire since 15 December, its links followed to where its news started. 15 of its last 20 stories were not Ethereum or scored lowest, so its links are followed instead"),
       srcLife(srcRow(16, "@example_paused", "X", "good", "OK", 12, 0, 40_000), "paused", "Paused"),
     ];
 // The account that costs the most and was in no brief is suggested for
@@ -291,7 +292,7 @@ const srcRows = location.search.includes("nosources")
 if (srcRows[9]) Object.assign(srcRows[9], { costly: true, life: "Costs $1.73 this month, in none of the last 20 briefs" });
 // The last act on each source's life, for Undo, as Go reads it from the
 // log.
-const srcActs = new Map<number, { state: string; life: string; costly?: boolean }>();
+const srcActs = new Map<number, { state: string; life: string; costly?: boolean; moved?: string | null }>();
 const srcRemoved = new Map<number, { row: (typeof srcRows)[number]; at: number }>();
 const sourcesNow = () => ({
   spent: 13_400_000,
@@ -350,9 +351,9 @@ function findStart() {
     if (found.stopping || (found.step === "read" && found.done === found.total)) {
       clearInterval(findTimer);
       found = { running: false, stopping: false, step: "", done: 0, total: 0, last: { at: new Date().toISOString(), suggested: found.stopping ? 1 : 2, spent: 42000, stopped: found.stopping, error: "" } };
-    } else if (found.step === "") found = { ...found, step: "exa", done: 0, total: 6 };
-    else if (found.step === "exa" && found.done === found.total) found = { ...found, step: "github", done: 0, total: 3 };
-    else if (found.step === "github" && found.done === found.total) found = { ...found, step: "sites", done: 0, total: 4 };
+    } else if (found.step === "") found = { ...found, step: "trail", done: 0, total: 6 };
+    else if (found.step === "trail" && found.done === found.total) found = { ...found, step: "exa", done: 0, total: 6 };
+    else if (found.step === "exa" && found.done === found.total) found = { ...found, step: "sites", done: 0, total: 4 };
     else if (found.step === "sites" && found.done === found.total) found = { ...found, step: "read", done: 0, total: 5 };
     else found = { ...found, done: found.done + 1 };
     findSend();
@@ -1123,10 +1124,19 @@ const Answers = {
       case "BringBackSource": {
         const r = srcRows.find((o) => o.id === args[0]);
         const to = { AcceptSource: ["suggested", "probation"], PauseSource: ["", "paused"], ResumeSource: ["paused", "active"], BringBackSource: ["retired", "probation"] }[method as string]!;
-        if (!r || (to[0] && r.state !== to[0]) || (!to[0] && r.state !== "active" && r.state !== "probation")) throw new Error(`the source ${args[0]} cannot be moved so`);
+        if (!r || (to[0] && r.state !== to[0] && !(method === "BringBackSource" && r.state === "wire")) || (!to[0] && r.state !== "active" && r.state !== "probation")) throw new Error(`the source ${args[0]} cannot be moved so`);
         srcActs.set(r.id, { state: r.state, life: r.life });
         r.state = to[1];
         r.life = to[1] === "probation" ? "On probation, 20 briefs left" : to[1] === "paused" ? "Paused" : "";
+        return null;
+      }
+      case "WireSource": {
+        const r = srcRows.find((o) => o.id === args[0]);
+        if (!r || !["active", "probation", "paused", "retired"].includes(r.state)) throw new Error(`the source ${args[0]} cannot be made a wire`);
+        srcActs.set(r.id, { state: r.state, life: r.life, moved: r.moved });
+        r.state = "wire";
+        r.life = "A wire since today, its links followed to where its news started";
+        r.moved = new Date().toISOString();
         return null;
       }
       case "KeepSource": {

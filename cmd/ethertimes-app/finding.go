@@ -104,6 +104,15 @@ func (f *finding) run(ctx context.Context, cancel context.CancelFunc) {
 	for i, by := range res.Failed {
 		theLog.line(zerolog.WarnLevel, "sources").Str("by", by).Err(res.Errors[i]).Msg("asking for new sources failed")
 	}
+	// Where each trail went, page by page: addresses only, as a source
+	// suggested is logged, never what a page says.
+	for _, t := range res.Trail {
+		line := theLog.line(zerolog.InfoLevel, "sources").Str("page", t.Link).Int("step", t.Step).Int("offered", t.Offered).Strs("cited", t.Cited).Str("verdict", string(t.Verdict))
+		if t.Failed != "" {
+			line = line.Str("failed", t.Failed)
+		}
+		line.Msg("a trail page was read")
+	}
 	for _, src := range res.Suggested {
 		line := theLog.line(zerolog.InfoLevel, "sources").Int64("source", src.ID).Str("kind", string(src.Kind)).Str("by", src.By)
 		// A source found in a note says where the note linked and the
@@ -118,7 +127,7 @@ func (f *finding) run(ctx context.Context, cancel context.CancelFunc) {
 		end.Error = "New sources could not be found. " + err.Error()
 	}
 	theLog.line(zerolog.InfoLevel, "sources").Int("suggested", len(res.Suggested)).Int("asked", res.Asked).
-		Int("unread", res.Unread).Bool("stopped", end.Stopped).Int64("ms", time.Since(started).Milliseconds()).Msg("finding sources ended")
+		Int("unread", res.Unread).Int("trail_pages", res.TrailPages).Bool("stopped", end.Stopped).Int64("ms", time.Since(started).Milliseconds()).Msg("finding sources ended")
 }
 
 // atStart is the search as the app starts: how the last one ended, kept

@@ -45,7 +45,7 @@
   import { asleep, findKey, keysElsewhere, pressedAlone } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { newsShows } from "../lib/removed";
-  import { actSaid, asked as askedOf, buttonRoom, cannotRead, columnsOf, numbersSaid, tracks, withKind, placesSaid, counts, dollars, keptSort, lastCollected, lifeAct, agoSaid, foundSaid, nextSort, shown, sortOn, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
+  import { actSaid, asked as askedOf, buttonRoom, wires, cannotRead, columnsOf, numbersSaid, tracks, withKind, placesSaid, counts, dollars, keptSort, lastCollected, lifeAct, agoSaid, foundSaid, nextSort, inView, sortOn, sorted, standing, stats, type LifeAct, type Sort, type SortKey, type Tab } from "../lib/sources";
   import { sourcesShow } from "../lib/sources.svelte";
   import Tabs from "../components/Tabs.svelte";
   import { toasts } from "../lib/toast.svelte";
@@ -79,7 +79,7 @@
   // Sources removed, added or brought back, still offering themselves
   // back, each where it was. act is the act on its life, none for a
   // removal.
-  let gone = $state<{ row: SourceRow; at: number; act?: LifeAct }[]>([]);
+  let gone = $state<{ row: SourceRow; at: number; act?: LifeAct; tab: Tab }[]>([]);
 
   // A ticket on every read, so an answer older than one already shown is
   // dropped, see the interface skill. It gives the read, so Undo can wait
@@ -126,12 +126,11 @@
     const list = [...(page?.sources ?? [])].filter((r) => !gone.some((g) => g.row.id === r.id));
     return sorted([...list, ...gone.map((g) => g.row)], shownSort);
   });
-  const tabs = $derived(page ? counts(page) : { all: 0, suggested: 0, failing: 0, retired: 0 });
+  const tabs = $derived(page ? counts(page) : { sources: 0, suggested: 0, failing: 0, wires: 0, retired: 0 });
   // The room of the buttons of every source on the page, see buttonRoom.
   const room = $derived(buttonRoom(page?.sources ?? [], suggesting));
-  const isGone = (id: number) => gone.some((g) => g.row.id === id);
   // A removed row stays in whatever tab and search it was removed from.
-  const visible = $derived(rows.filter((r) => isGone(r.id) || shown([r], sourcesShow.tab, typed).length > 0));
+  const visible = $derived(inView(rows, sourcesShow.tab, typed, new Map(gone.map((g) => [g.row.id, g.tab]))));
 
   // A search for a kind, kind:forum, only narrows the rows, as words do,
   // and adds nothing.
@@ -144,7 +143,7 @@
       .addSource(text)
       .then(() => {
         typed = "";
-        sourcesShow.tab = "all";
+        sourcesShow.tab = "sources";
         load();
       })
       .catch((e) => (problem = errorText(e)))
@@ -156,21 +155,21 @@
   // the row came back from the page read before, to be removed a second
   // time, which Go refused, as Tim found on 11 December 2026.
   function remove(row: SourceRow) {
-    gone = [...gone, { row, at: rows.indexOf(row) }];
+    gone = [...gone, { row, at: rows.indexOf(row), tab: sourcesShow.tab }];
     api.removeSource(row.id).finally(load).catch((e) => {
       gone = gone.filter((g) => g.row.id !== row.id);
       problem = errorText(e);
     });
   }
 
-  // An act on a source's life. Add and Bring back leave the row saying so
-  // in its place with Undo. Pause and Resume, each the other's undo, turn
+  // An act on a source's life. Add, Bring back and Wire leave the row
+  // saying so in its place with Undo. Pause and Resume, each the other's undo, turn
   // the row's button over in the frame of the click.
   function live(r: SourceRow, act: LifeAct) {
     problem = "";
-    if (act === "accept" || act === "bring back" || act === "keep") {
-      gone = [...gone, { row: r, at: rows.indexOf(r), act }];
-      ({ accept: api.acceptSource, "bring back": api.bringBackSource, keep: api.keepSource })[act](r.id).then(load).catch((e) => {
+    if (act === "accept" || act === "bring back" || act === "keep" || act === "wire") {
+      gone = [...gone, { row: r, at: rows.indexOf(r), act, tab: sourcesShow.tab }];
+      ({ accept: api.acceptSource, "bring back": api.bringBackSource, keep: api.keepSource, wire: api.wireSource })[act](r.id).then(load).catch((e) => {
         gone = gone.filter((g) => g.row.id !== r.id);
         problem = errorText(e);
       });
@@ -220,9 +219,10 @@
   let mapped = $state<number | null>(null);
 
   const names: [Tab, string][] = [
-    ["all", "All"],
+    ["sources", "Sources"],
     ["suggested", "Suggested"],
     ["failing", "Failing"],
+    ["wires", "Wires"],
     ["retired", "Retired"],
   ];
 </script>
@@ -294,6 +294,7 @@
                 <div class="acts">
                   {#if room.places}<button class="word" tabindex="-1">Places</button>{/if}
                   {#if room.word}<button class="word" tabindex="-1">{room.word}</button>{:else if room.mark}<button class="quiet bin" tabindex="-1"><Icon name="pause" /></button>{/if}
+                  {#if room.wire}<button class="quiet bin" tabindex="-1"><Icon name="wire" /></button>{/if}
                   <button class="quiet danger bin" tabindex="-1"><Icon name="trash" /></button>
                 </div>
               </td>
@@ -347,7 +348,7 @@
                     <!-- Why it retired, said whole, and when, with Bring
                          back at the row's end. -->
                     <td class="why"><span class="lines">{r.life}</span></td>
-                    <td class="muted num">{r.retired ? agoSaid(r.retired, now) : "—"}</td>
+                    <td class="muted num">{r.moved ? agoSaid(r.moved, now) : "—"}</td>
                   {:else}
                     <td class="muted"
                       ><button class="quiet kind" class:on={askedOf(typed).kind === r.kind.toLowerCase()} aria-pressed={askedOf(typed).kind === r.kind.toLowerCase()} onclick={() => (typed = withKind(typed, r.kind))}
@@ -391,12 +392,22 @@
                         aria-label="{life.label} {r.name}"
                         onclick={() => live(r, life.act)}><Icon name={life.act === "pause" ? "pause" : "play"} /></button
                       >
+                    {:else if life && r.state === "wire"}
+                      <!-- A wire is a source again by the other half of
+                           Wire, the link crossed out, shown while the
+                           pointer is on the row as Pause is. -->
+                      <button class="quiet bin" aria-label="Make {r.name} a source again" onclick={() => live(r, life.act)}><Icon name="unwire" /></button>
                     {:else if life}
                       <button
                         class="word shown"
                         aria-label="{life.label} {r.name}"
                         onclick={() => live(r, life.act)}>{life.label}</button
                       >
+                    {/if}
+                    {#if wires(r, suggesting)}
+                      <!-- Follow its links as a wire's, the hand's way to
+                           what the app does with a source of weak stories. -->
+                      <button class="quiet bin" aria-label="Make {r.name} a wire" onclick={() => live(r, "wire")}><Icon name="wire" /></button>
                     {/if}
                     {#if asked}
                       <button class="word shown" aria-label="Remove {r.name}" onclick={() => remove(r)}
@@ -469,12 +480,15 @@
     padding: 0 var(--edge);
   }
 
-  /* All, Suggested and Failing, one of them on: the mockup's switch, its
-     three parts sharing a well as tall as a control. */
+  /* The tabs, one of them on: the mockup's switch, its parts sharing a
+     well as tall as a control. It is as wide as its tabs' words and
+     counts, never a width of its own: a fixed 340px held four tabs, and
+     the fifth, Wires, ran into the search, as Tim found on 16 December
+     2026. The search gives up the room. */
   .tabs {
     flex: none;
     display: flex;
-    width: 340px;
+    width: max-content;
   }
 
   /* The search takes all the room between the tabs and the buttons, as
@@ -702,6 +716,17 @@
     display: block;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  /* A name or a post that opens is a button, which the line's ellipsis
+     does not reach: it was cut mid-letter at the column's edge, as Tim
+     found on 16 December 2026. The button ends in its own ellipsis. */
+  .line > .link {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: left;
   }
 
   /* The line under a name or a post is said the way a card's line under
