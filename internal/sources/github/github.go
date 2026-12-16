@@ -235,7 +235,9 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		return sources.Result{Items: items, Cursor: next.String()}, nil
 	}
 	// The three lists are asked at once, so a repository takes as long
-	// to read as one list.
+	// to read as one list. Each goroutine has its own recover, since the
+	// collection's recover reaches only the goroutine that called Read: a
+	// fault in one list fails the read, not the app.
 	cursors := parseCursors(req.Source.Cursor)
 	type answer struct {
 		items     []store.Item
@@ -249,6 +251,11 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		one, cur := Repo{Owner: repo.Owner, Name: repo.Name, What: what}, cursors[what]
 		wg.Go(func() {
 			a := &answers[i]
+			defer func() {
+				if p := recover(); p != nil {
+					a.err = ErrFault
+				}
+			}()
 			a.items, a.next, a.unchanged, a.err = r.list(ctx, api, header, one, cur, req.Since)
 		})
 	}
@@ -335,6 +342,9 @@ func writeCursors(cursors map[string]sources.Cursor) string {
 	b, _ := json.Marshal(keep)
 	return string(b)
 }
+
+// ErrFault is a list whose read panicked, a fault of the app's own.
+var ErrFault = errors.New("reading it went wrong inside the app")
 
 // ErrNotAList is an answer that is not the API's list.
 var ErrNotAList = errors.New("GitHub did not answer with a list")

@@ -17,10 +17,10 @@ import (
 const MaxRelated = 5
 
 // Related gives the other repositories of the owner of address, as their
-// own addresses, which read their releases, issues and pull requests: those pushed since since, neither a fork
-// nor archived, at most MaxRelated, the most recently pushed first. The
-// teams behind a client or a library mostly release the rest of their
-// work there too.
+// own addresses, which read their releases, issues and pull requests:
+// those pushed since since, neither a fork nor archived, at most
+// MaxRelated, the most recently pushed first. The teams behind a client
+// or a library mostly release the rest of their work there too.
 func (r Reader) Related(ctx context.Context, key, address string, since time.Time) ([]string, error) {
 	repo, err := ParseAddress(address)
 	if err != nil {

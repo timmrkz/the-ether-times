@@ -208,10 +208,11 @@ func TestACursorOfItsReleasesCarriesOver(t *testing.T) {
 }
 
 // A repository with its issues turned off still brings its releases and
-// pull requests, and a list that fails fails the read and says which.
+// pull requests, and forgets the cursor of its issues, and a list that
+// fails fails the read and says which.
 func TestAListAway(t *testing.T) {
 	a := serve(t)
-	res := read(t, a, "https://github.com/example/quiet", "")
+	res := read(t, a, "https://github.com/example/quiet", `{"issues":{"etag":"\"i0\""}}`)
 	if strings.Contains(res.Cursor, `"issues"`) {
 		t.Errorf("cursor %s keeps the issues, which are not there", res.Cursor)
 	}
@@ -223,6 +224,32 @@ func TestAListAway(t *testing.T) {
 	if !errors.Is(err, sources.ErrStatus) || !strings.Contains(err.Error(), "issues") {
 		t.Errorf("error %v, want one that names the issues", err)
 	}
+}
+
+// A list's goroutine that panics fails the read with ErrFault, and does
+// not end the app, since the collection's recover does not reach it.
+func TestAListThatPanicsFailsOnlyTheRead(t *testing.T) {
+	a := serve(t)
+	r := a.reader()
+	r.Client.Transport = panicking{on: "/issues", next: r.Client.Transport}
+	src := store.Source{ID: 4, Kind: store.KindGitHub, Address: "https://github.com/ethereum/go-ethereum"}
+	_, err := r.Read(context.Background(), sources.Request{Source: src, Key: "secret-token", Since: since})
+	if !errors.Is(err, ErrFault) || !strings.Contains(err.Error(), "issues") {
+		t.Errorf("error %v, want ErrFault for the issues", err)
+	}
+}
+
+// panicking panics on every request for a path that ends in on.
+type panicking struct {
+	on   string
+	next http.RoundTripper
+}
+
+func (p panicking) RoundTrip(r *http.Request) (*http.Response, error) {
+	if strings.HasSuffix(r.URL.Path, p.on) {
+		panic("a fault in the transport")
+	}
+	return p.next.RoundTrip(r)
 }
 
 func TestTheAgendasOfEthereumPM(t *testing.T) {
@@ -319,7 +346,7 @@ func FuzzParse(f *testing.F) {
 	})
 }
 
-// A link anywhere in a repository points at its releases, and a page of
+// A link anywhere in a repository points at the repository, and a page of
 // GitHub's own, or a link elsewhere, at none.
 func TestCandidate(t *testing.T) {
 	for link, want := range map[string]string{
