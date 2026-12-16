@@ -10,7 +10,7 @@ import (
 )
 
 // linkBrief is a brief of one story, open, whose main source is a forum
-// topic linked at a reply with a share mark, and a second source.
+// topic linked at a reply, and a second source.
 func linkBrief(t *testing.T) (*Review, string) {
 	t.Helper()
 	return mergeBrief(t,
@@ -46,12 +46,12 @@ func links(t *testing.T, r *Review, brief string) ([]string, store.Brief) {
 }
 
 // A link on the main source's own site fixes its link: the email's
-// headline links to it, it is cleaned on the way, the item keeps its
+// headline links to it, as Tim typed it but for https, the item keeps its
 // words, and Z takes it back, after a restart too. Redo puts it again.
 func TestALinkOnTheSameSiteFixesTheMainSource(t *testing.T) {
 	t.Parallel()
 	r, brief := linkBrief(t)
-	if err := r.FixLink(brief, "open", " forum.example.org/t/eip-7928/24081?u=tim#post_1 "); err != nil {
+	if err := r.FixLink(brief, "open", " forum.example.org/t/eip-7928/24081?u=tim "); err != nil {
 		t.Fatal(err)
 	}
 	check := func(when, want string, fixed bool) {
@@ -64,7 +64,7 @@ func TestALinkOnTheSameSiteFixesTheMainSource(t *testing.T) {
 			t.Errorf("%s: the items are %+v", when, b.Items)
 		}
 	}
-	check("fixed", "https://forum.example.org/t/eip-7928/24081", true)
+	check("fixed", "https://forum.example.org/t/eip-7928/24081?u=tim", true)
 	if d := acts(t, r); len(d) != 1 || d[0].Act != store.ActFixLink {
 		t.Errorf("the log holds %+v, want one fix_link", d)
 	}
@@ -76,7 +76,7 @@ func TestALinkOnTheSameSiteFixesTheMainSource(t *testing.T) {
 	if ok, err := r.Redo(brief); !ok || err != nil {
 		t.Fatalf("redo: %v %v", ok, err)
 	}
-	check("redone", "https://forum.example.org/t/eip-7928/24081", true)
+	check("redone", "https://forum.example.org/t/eip-7928/24081?u=tim", true)
 }
 
 // A link to another site is the real source: it becomes the main one,
@@ -132,7 +132,7 @@ func TestOnXTheSameSourceIsTheSameAccount(t *testing.T) {
 	if err := r.FixLink(brief, "open", "https://twitter.com/SomeOne/status/2"); err != nil {
 		t.Fatal(err)
 	}
-	if got, b := links(t, r, brief); !slices.Equal(got, []string{"https://x.com/SomeOne/status/2", "https://forum.example.org/t/eip-7928/24081"}) || len(b.Items) != 2 {
+	if got, b := links(t, r, brief); !slices.Equal(got, []string{"https://twitter.com/SomeOne/status/2", "https://forum.example.org/t/eip-7928/24081"}) || len(b.Items) != 2 {
 		t.Errorf("the same account: the email links %v", got)
 	}
 	if err := r.FixLink(brief, "open", "https://x.com/other/status/9"); err != nil {

@@ -178,7 +178,7 @@
   // 2026, issue #119: the pencil on the main pill, laid over the end of
   // its name with the info mark while the pointer is on it, or Cmd+K,
   // turns the row into a field with the link in it, selected. Return
-  // saves it, cleaned, and Escape, or a click away, leaves it as it was.
+  // saves it as typed, and Escape, or a click away, leaves it as it was.
   // A link on the main source's own site fixes its link, one to another
   // site is the real source, made the main one, and the source it took
   // the place of stays second, see review.FixLink. Z takes it back. Only

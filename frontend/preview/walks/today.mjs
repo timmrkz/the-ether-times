@@ -880,8 +880,8 @@ try {
   await until(() => document.querySelector(".pane .sources .fix .said")?.textContent === "Not a link");
   await press("Escape");
   await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, linkWas);
-  // A link on the main source's own site fixes it, cleaned of what only
-  // scrolls the page, and the field shows it so the next time.
+  // A link on the main source's own site fixes it, kept as typed, and
+  // the field shows it so the next time.
   const fixedTo = `${new URL(fieldWas.value).origin}/fixed-by-hand`;
   await press("Meta+k");
   await until(() => document.activeElement?.getAttribute("aria-label") === "Link of the main source");
@@ -897,7 +897,7 @@ try {
     await until(() => !document.querySelector(".pane .sources .fix"));
     return value;
   };
-  expect((await linkNow()) === fixedTo, "the main source's link was not fixed, cleaned");
+  expect((await linkNow()) === `${fixedTo}#:~:text=devnet`, "the main source's link was not fixed as typed");
   await press("z");
   expect((await linkNow()) === fieldWas.value, "Z did not give the main source its link back");
   // A link to another site is the real source: the main one, and the
@@ -910,7 +910,7 @@ try {
   await settled();
   const pillsAdded = await pillsNow();
   expect(pillsAdded.length === pillsAll + 1 && pillsAdded[1].item === linkWas, `the source it took the place of is not second: ${JSON.stringify(pillsAdded)}`);
-  expect((await linkNow()) === "https://blog.ethereum.org/2026/12/16/devnet", "the source added keeps a share mark, or is not https");
+  expect((await linkNow()) === "https://blog.ethereum.org/2026/12/16/devnet?utm_source=x", "the source added is not as typed, with https");
   await press("z");
   await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, linkWas);
   await until((n) => document.querySelectorAll(".pane .sources .pill").length === n, pillsAll);

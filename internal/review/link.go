@@ -13,14 +13,15 @@ import (
 
 // A story's main source is fixed by hand on its pane: the pencil on the
 // main pill, or Cmd+K, as Tim chose on 16 December 2026, issue #119. A
-// link from the main source itself fixes its link, a post scrolled to or
-// a share mark that the cleaning of sources.Page did not catch: from its
-// site, and on X, Farcaster and GitHub from its account or repository
-// too, see source. A link from any other is the real source, added as
+// link from the main source itself fixes its link, one that scrolled
+// down to a reply say: from its site, and on X, Farcaster and GitHub
+// from its account or repository too, see source. The link is kept as
+// Tim typed it, nothing cleaned out of it, see handLink. A link from any other is the real source, added as
 // the story's main one, and the source it took the place of stays,
 // second, with its words. Why the item's own link, and not a link kept
-// on the story: docs/decisions/2026-12-16-a-source-link-fixed-by-hand.md. Only the
-// main source is fixed, as Tim asked: another is made the main one first.
+// on the story: docs/decisions/2026-12-16-a-source-link-fixed-by-hand.md.
+// Only the main source is fixed, as Tim asked: another is made the main
+// one first.
 
 // ErrNotALink is a link typed that leads to no web page.
 var ErrNotALink = errors.New("not a link")
@@ -91,10 +92,11 @@ func (r *Review) FixLink(brief, id, link string) error {
 	})
 }
 
-// handLink is a link Tim typed or pasted, as an item keeps it: cleaned by
-// sources.Page, as every collected link is, and https. A link without
+// handLink is a link Tim typed or pasted, kept as he gave it, as he
+// asked on 16 December 2026: nothing is taken out of it. A link without
 // its https:// gets it, and an http link is made https, never opened
-// insecure.
+// insecure. It must lead to a page on the web: https, a host with a dot
+// in it, and no name or password in it.
 func handLink(link string) (string, error) {
 	link = strings.TrimSpace(link)
 	if !strings.Contains(link, "://") {
@@ -103,16 +105,13 @@ func handLink(link string) (string, error) {
 	if rest, ok := strings.CutPrefix(link, "http://"); ok {
 		link = "https://" + rest
 	}
-	page, ok := sources.Page(nil, link)
-	if !ok || !strings.HasPrefix(page, "https://") {
+	u, err := url.Parse(link)
+	// "https:/example.org", a slash missing, is read as the host "https",
+	// and localhost is no page on the web.
+	if err != nil || u.Scheme != "https" || u.User != nil || !strings.Contains(u.Hostname(), ".") || strings.ContainsAny(link, " \t\n") {
 		return "", ErrNotALink
 	}
-	// A host with a dot in it: "https:/example.org" with a slash missing
-	// is read as the host "https", and localhost is no page on the web.
-	if u, err := url.Parse(page); err != nil || !strings.Contains(u.Hostname(), ".") {
-		return "", ErrNotALink
-	}
-	return page, nil
+	return link, nil
 }
 
 // source is who a link is from: its site, see sources.Site, and on a
