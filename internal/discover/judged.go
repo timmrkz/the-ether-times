@@ -89,29 +89,37 @@ func (f *Finder) started(ctx context.Context, m *stories.Model, headline string,
 	return nil, ""
 }
 
-// fits says whether the model reads src as a good source by its newest
-// titles: first-hand and about Ethereum, or one found on a wire's trail
-// about crypto. A source the run could not read
-// for want of a key gave no titles, and is taken as before, unjudged. A
-// site whose answer does not fit is left out, since the run cannot say
-// why it would be worth reading, and so is one the model went before it
-// read.
-func (f *Finder) fits(ctx context.Context, m *stories.Model, src store.Source, titles []string, res *Result) bool {
+// fits gives the tests the model reads src as failing by its newest
+// titles, none when it is a good source: first-hand, about Ethereum and
+// news, or for one found on a wire's trail, about crypto. A source the
+// run could not read for want of a key gave no titles, and is taken as
+// before, unjudged. A site whose answer does not fit is left out,
+// NoAnswer, since the run cannot say why it would be worth reading, and
+// so is one the model went before it read.
+func (f *Finder) fits(ctx context.Context, m *stories.Model, src store.Source, titles []string, res *Result) []string {
 	if len(titles) == 0 {
-		return true
+		return nil
 	}
 	fit, err := stories.JudgeSite(ctx, *m, f.Kinds.Page(src), titles)
 	if err != nil {
 		f.gone(m, err, res)
-		return false
+		return []string{NoAnswer}
 	}
 	// A site found on a wire's trail is welcome if it writes about
 	// crypto, a regulator or another wire too, as the user asked on 16
 	// December 2026: the trail goes on from it.
+	tests := map[string]bool{"firsthand": fit.FirstHand, "ethereum": fit.Ethereum, "news": fit.News}
+	order := []string{"firsthand", "ethereum", "news"}
 	if src.By == ByWires {
-		return fit.Crypto
+		tests, order = map[string]bool{"crypto": fit.Crypto}, []string{"crypto"}
 	}
-	return fit.FirstHand && fit.Ethereum
+	var failed []string
+	for _, name := range order {
+		if !tests[name] {
+			failed = append(failed, name)
+		}
+	}
+	return failed
 }
 
 // gone notes err from asking the model. An answer that did not fit is
