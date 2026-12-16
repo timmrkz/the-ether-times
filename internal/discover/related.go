@@ -148,6 +148,11 @@ func (f *Finder) newest(ctx context.Context, src store.Source) (*store.Newest, [
 		}
 	}
 	last := items[0]
+	// A post dated a few hours ahead is newest as of now, as Collect
+	// dates it, see collect's fresh.
+	if last.At.After(now) {
+		last.At = now
+	}
 	// Only its title, never a post's text, which is a person's words
 	// kept as long as the source.
 	return &store.Newest{Title: last.Title, At: last.At, URL: last.URL}, titles, true

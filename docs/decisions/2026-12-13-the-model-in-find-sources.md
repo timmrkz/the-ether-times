@@ -221,3 +221,20 @@ one of the ways they came in. So a run now needs the model: with none
 it asks nothing and says so, and with the model gone halfway it asks
 Exa nothing more and suggests no site unread, leaving what it found for
 the next run.
+
+## Later: a third test, news, on 16 December 2026
+
+The user removed a site Find sources suggested, a person's notes about
+many chains, with a post dated four months ahead, issue 126. It passed
+first-hand, since a researcher's own site is, and about Ethereum. So
+`stories.FitAsk` asks a third test, `news`: most posts tell of
+something that happened, a release, a finding, a proposal, a vote, an
+incident or a disclosure, not notes, explainers, guides or opinion. A
+site passes only with all three. The test about Ethereum now says a
+site or repository about many chains, or another chain, is not. The
+tests of a good source are six: first-hand, about Ethereum, news,
+alive, free and readable, new to the user.
+
+Alive no longer counts a post dated more than a day ahead, `ahead` in
+`internal/discover/related.go`: it says nothing of when the site last
+published. One a few hours ahead is dated now, as Collect dates it.

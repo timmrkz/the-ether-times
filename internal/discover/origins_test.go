@@ -699,7 +699,8 @@ func TestOnlyAnActiveFreeSourceIsAskedForSitesLikeIt(t *testing.T) {
 // it is not the site's newest, it is not among the titles the model
 // reads, and a site that gave only such posts is not suggested, as a
 // site of notes dated April 2027 was on 16 December 2026. A post a few
-// hours ahead, a time zone written wrong, still counts.
+// hours ahead, a time zone written wrong, still counts, dated now as
+// Collect dates it.
 func TestAPostDatedMonthsAheadDoesNotMakeASiteLookAlive(t *testing.T) {
 	t.Parallel()
 	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
@@ -720,8 +721,8 @@ func TestAPostDatedMonthsAheadDoesNotMakeASiteLookAlive(t *testing.T) {
 		t.Errorf("a site of posts dated months ahead: newest %+v, titles %q, worth %v, want it not worth suggesting", newest, titles, worth)
 	}
 	newest, titles, worth = f.newest(context.Background(), store.Source{Kind: store.KindFeed, Address: "https://blog.example.org/feed.xml"})
-	if !worth || newest == nil || newest.Title != "Lodestar v1.31" || !slices.Equal(titles, []string{"Lodestar v1.31", "Lodestar v1.30"}) {
-		t.Errorf("newest %+v, titles %q, worth %v, want the post hours ahead newest and the one months ahead left out", newest, titles, worth)
+	if !worth || newest == nil || newest.Title != "Lodestar v1.31" || !newest.At.Equal(now) || !slices.Equal(titles, []string{"Lodestar v1.31", "Lodestar v1.30"}) {
+		t.Errorf("newest %+v, titles %q, worth %v, want the post hours ahead newest, dated now, and the one months ahead left out", newest, titles, worth)
 	}
 	if len(r.asked) != 2 {
 		t.Errorf("read %q, want each site read once", r.asked)

@@ -85,7 +85,7 @@ func (m *modelStandIn) ask(_ context.Context, a stories.Ask) (string, error) {
 // model, since Find sources asks nothing without one: it writes no
 // opening, so a story is searched by its headline, reads the first page
 // a search gives as where the story started, and every site as
-// first-hand and about Ethereum.
+// first-hand, about Ethereum and news.
 func fitting() func() stories.Model {
 	m := &modelStandIn{verdicts: map[string]stories.Verdict{}, firstHand: true, origin: true}
 	return func() stories.Model { return m.ask }
