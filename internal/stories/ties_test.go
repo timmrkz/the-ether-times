@@ -196,27 +196,6 @@ func TestAnItemTiedToAStorysLaterItemJoinsIt(t *testing.T) {
 	}
 }
 
-// A wire's item, a news wire's, makes stories as any item does, as the
-// user chose on 16 December 2026, since 8 of the 40 stories they took
-// in had come from wires alone: here it links the page A links and
-// joins A's story, and one about nothing else told is a story of its own.
-func TestAWiresItemJoinsTheStoryItTells(t *testing.T) {
-	t.Parallel()
-	a := item("a", "https://a.example/1", "", "One", "https://blog.example/fork")
-	w := item("w", "https://wire.example/2", "", "Retold", "https://blog.example/fork")
-	w.Wire = true
-	alone := item("alone", "https://wire.example/3", "", "Only a wire told it", "")
-	alone.Wire = true
-	for i, it := range []*store.Item{&a, &w, &alone} {
-		it.At = day.Add(time.Duration(i) * time.Minute)
-	}
-	br := &store.Brief{Items: []store.Item{a, w, alone}}
-	planned(br, nil)
-	if len(br.Stories) != 2 || !slices.Equal(br.Stories[0].Items, []string{"a", "w"}) || !slices.Equal(br.Stories[1].Items, []string{"alone"}) {
-		t.Errorf("stories %+v, want the wire's item with a and the other a story of its own", br.Stories)
-	}
-}
-
 // An article that links more than three pages is a roundup, a week's
 // news in one post: the stories it names stay apart, as on Tim's feed
 // of a weekly, and one that links a few pages still joins by them.

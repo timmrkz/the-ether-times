@@ -124,23 +124,22 @@ one job, and 6 is the smallest rule for when it applies.
 - `Data.Age` moves a source the weak-story rule takes to `Wire` when
   it is of a free kind, and retires it otherwise, as before. A paid
   kind, X, never becomes a wire: its stories were mostly weak, and
-  reading it costs money at every Collect, and the user chose on 15 December 2026 that the rule holds for the X
+  reading it costs money at every Collect, and the user chose on 15
+  December 2026 that the rule holds for the X
   accounts they picked, with no exception. Its why says how many of its
   stories were weak and that its links are followed.
-- A wire whose `WireItems` items, 20, or more since it became one
-  linked to no other site is retired, since it leads nowhere. Whether
-  an item links out is kept in the index of its brief, cut from the
-  link's text rather than parsed, since the index is made on every
-  brief written or read, and `Store.Judged` gives each source's items
-  with it, `SourceCount.Gave`.
+- A wire stays one. A rule that retired a wire whose items linked to
+  no other site was built and taken out again, see Two wires' feeds
+  below.
 - Every source the user has taken in that is not a wire offers Wire on
   its row, the mark of a link, which makes it a wire at once, paused or
   retired too, and Undo takes it back. The answer to "Is this just a
   button?" is both: the rule decides by itself, and the button is
   there for a source the user already knows is a wire, like the ones
   they paused.
-- The collection marks each item it writes from a wire, `Item.Wire`,
-  for Find sources. Grouping and judging treat it as any item, see the
+- Find sources tells a wire's item by its source as it is now. A mark
+  on each item was built first and taken out, see Two wires' feeds
+  below. Grouping and judging treat a wire's item as any item, see the
   user's choice of 16 December 2026 below.
 - `Candidates` counts every link of a wire's item in a brief of the
   last 30 days, sent or not, once per item, at weight 1, which is
@@ -202,11 +201,38 @@ again, with their links still followed.
 - `Candidates` counts a wire's item in a story of a brief that went out
   once, with the story, not again as a wire's.
 - What the weak-story rule does is unchanged: a weak free source
-  becomes a wire, on its own tab, and is retired once its items link
-  nowhere. So a wire that leads nowhere still leaves Today.
+  becomes a wire, on its own tab.
 - The collection still does not read what a wire's links lead to: its
   articles retell and link many pages, and would spend the
   collection's 120 reads before the sources that tell first.
+
+## Two wires' feeds
+
+The user's report of 16 December 2026, 13.43, had Find sources find
+next to nothing on the wires, and a second run ask nothing at all:
+
+- None of the 51 items of the six wires in that day's brief had a link
+  to another site. Their feeds carry the article's text without the
+  links, or cite nothing. The cloud session could not open the sites
+  to tell which.
+- Research had read the pages of three wire stories. Their links led
+  to the wire's own tags, glossary and other posts, and to stock
+  photos. Of some 30 pages, two led out to where the news started: a
+  repository of Circle's and a post of Circle's on X, which is a site
+  left out, `sources.Retellers`.
+- The items had lost the mark `Item.Wire`: the user ran the build of
+  another pull request in between, which does not know the field, and
+  its save of the brief left it out.
+
+So two parts went:
+
+- The mark on each item, for the source's state. It cannot be lost,
+  and the items a wire gave before it became one lead too.
+- The rule that retired a wire whose 20 items linked to no other site.
+  On these feeds it would have retired all six wires within a
+  collection, and their stories with them, which the user had just
+  chosen to keep. It took the index of every brief a field, and saving
+  a brief 6 % longer.
 
 ## What follows
 

@@ -238,7 +238,7 @@ func (f *Finder) Age() ([]store.Moved, error) {
 	}
 	for id, j := range judged {
 		c := counts[id]
-		c.Judged, c.Gave = j.Judged, j.Gave
+		c.Judged = j
 		counts[id] = c
 	}
 	var moved []store.Moved
@@ -657,6 +657,15 @@ type tally struct {
 func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, leave []string, now time.Time) Found {
 	k := kinds{table}
 	known := k.known(have)
+	// A wire is told by its source as it is now, not by a mark on each
+	// item, so a wire's items from before it became one lead too, and a
+	// build that does not know the mark cannot lose it.
+	wire := map[int64]bool{}
+	for _, s := range have {
+		if s.State == store.Wire {
+			wire[s.ID] = true
+		}
+	}
 	followed := k.followed(have)
 	tallies := map[string]*tally{}
 	sites := map[string]*Site{}
@@ -696,7 +705,7 @@ func Candidates(table collect.Kinds, have []store.Source, briefs []store.Brief, 
 		}
 		if !b.Window.To.Before(now.Add(-Accepted)) {
 			for _, it := range b.Items {
-				if !it.Wire || told[it.ID] {
+				if !wire[it.Source] || told[it.ID] {
 					continue
 				}
 				once := map[string]bool{}

@@ -22,13 +22,12 @@ import (
 // December 2026 showed. One of a free kind becomes a wire, see Wire: its
 // stories still come to Today, where the judge ranks them, and Find
 // sources follows its links. One that costs money to read is retired. A
-// wire whose WireItems items or more since it became one linked to no
-// other site is retired, since it leads nowhere.
+// wire stays one: whether its links lead anywhere is not known before
+// Find sources reads them, and its stories are the user's to judge.
 const (
 	ProbationBriefs = 20
 	QuietBriefs     = 40
 	WeakStories     = 20
-	WireItems       = 20
 )
 
 // Moved is a source the app moved on by itself, as it was and as it is.
@@ -67,10 +66,6 @@ func (d *Data) Age(now time.Time, counts map[int64]SourceCount, sent []time.Time
 			}
 		}
 		switch src.State {
-		case Wire:
-			if items, linking := counts[src.ID].gaveIn(since); items >= WireItems && linking == 0 {
-				src.State, src.Since, src.Why = Retired, now, fmt.Sprintf("None of its %d items since it became a wire linked to another site", items)
-			}
 		case Probation:
 			switch {
 			case !last.IsZero() && !last.Before(since):

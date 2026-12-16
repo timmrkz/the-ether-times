@@ -34,11 +34,6 @@ type Item struct {
 	Title  string    `json:"title,omitempty"`
 	Text   string    `json:"text,omitempty"`
 	Links  []string  `json:"links,omitempty"`
-	// Wire says the item came from a wire, a news wire, see Wire: it
-	// makes stories as any item does, and Find sources follows its links
-	// too. An item keeps it, so a wire made a source again leads Find
-	// sources only by what it gave as a wire.
-	Wire bool `json:"wire,omitempty"`
 	// Linked is what some of Links lead to, as far as the collection
 	// read it: what the source sent beside a link, or what the kind that
 	// knows its site read behind it. Other people's words, kept as long
@@ -623,15 +618,13 @@ type itemRef struct {
 	at     time.Time
 	// kind is the kind of place of a finding, see Item.Place.
 	kind string
-	// out says it links to a site other than its own, see linksOut.
-	out bool
 }
 
 // keepIndex keeps b's index, with the briefs lock held.
 func (s *Store) keepIndex(b *Brief) {
 	x := &briefIndex{out: b.Out(), to: b.Window.To, items: make([]itemRef, 0, len(b.Items)), words: b.unforgotten()}
 	for _, it := range b.Items {
-		x.items = append(x.items, itemRef{it.ID, it.Source, it.At, PlaceKind(it.Place), linksOut(it)})
+		x.items = append(x.items, itemRef{it.ID, it.Source, it.At, PlaceKind(it.Place)})
 	}
 	for _, st := range b.Stories {
 		if st.Score > 0 || st.Elsewhere {
@@ -854,17 +847,6 @@ type SourceCount struct {
 	// see Store.Judged. SourceCounts leaves them out, since Sources does
 	// not show them.
 	Judged []Judged `json:"-"`
-	// Gave are its items, each by when it came and whether it links to
-	// another site, for Data.Age, which retires a wire
-	// that links nowhere, see Store.Judged.
-	Gave []Gave `json:"-"`
-}
-
-// Gave is an item a source gave: when, and whether it links to a site
-// other than its own, see linksOut.
-type Gave struct {
-	At  time.Time
-	Out bool
 }
 
 // Judged is a story the judge scored: the end of its brief's window, and
@@ -895,62 +877,6 @@ func (c SourceCount) weakIn(t time.Time) (judged, weak int) {
 		}
 	}
 	return judged, weak
-}
-
-// gaveIn is how many items c gave after t, and how many of them link to
-// another site.
-func (c SourceCount) gaveIn(t time.Time) (items, out int) {
-	for _, g := range c.Gave {
-		if !g.At.After(t) {
-			continue
-		}
-		items++
-		if g.Out {
-			out++
-		}
-	}
-	return items, out
-}
-
-// linksOut says it links to a site other than its own, by host, www.
-// left out: what a news wire does when it retells another's news.
-func linksOut(it Item) bool {
-	own := hostOf(it.URL)
-	for _, l := range it.Links {
-		if h := hostOf(l); h != "" && !strings.EqualFold(h, own) {
-			return true
-		}
-	}
-	return false
-}
-
-// hostOf is a link's host, www. left out, "" for no link on the web. It
-// cuts the text rather than parse it, and leaves the case as it is, since
-// the index of every brief written or read asks it of every link, see
-// keepIndex. sources.Site says what a site is everywhere else, and the
-// store cannot import it, since sources imports the store. They differ
-// only on a mirror, twitter.com for x.com, and an X account is never a
-// wire, so they agree on every source this is asked of.
-func hostOf(link string) string {
-	rest, ok := strings.CutPrefix(link, "https://")
-	if !ok {
-		if rest, ok = strings.CutPrefix(link, "http://"); !ok {
-			return ""
-		}
-	}
-	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
-		rest = rest[:i]
-	}
-	if i := strings.LastIndexByte(rest, '@'); i >= 0 {
-		rest = rest[i+1:]
-	}
-	if i := strings.LastIndexByte(rest, ':'); i >= 0 {
-		rest = rest[:i]
-	}
-	if len(rest) > 4 && strings.EqualFold(rest[:4], "www.") {
-		rest = rest[4:]
-	}
-	return rest
 }
 
 // PlaceKind is the kind of place of Item.Place, "" for an item that is
@@ -1055,33 +981,19 @@ func (s *Store) SourceCounts(since time.Time) (map[int64]SourceCount, error) {
 
 // Judged gives, for every source, the stories of the briefs from the day
 // of since on that the judge scored, with an item of it from then on,
-// each once, by the end of its brief's window, the oldest first, and the
-// items it gave from then on, each once. Age reads them, see
-// SourceCount.Judged and SourceCount.Gave.
-func (s *Store) Judged(since time.Time) (map[int64]SourceCount, error) {
-	out := map[int64]SourceCount{}
-	judged, gave := map[int64][]Judged{}, map[int64][]Gave{}
+// each once, by the end of its brief's window, the oldest first. Age
+// reads them, see SourceCount.Judged.
+func (s *Store) Judged(since time.Time) (map[int64][]Judged, error) {
+	out := map[int64][]Judged{}
 	// A story in several briefs, one carried over, is judged once.
 	seen := map[string]bool{}
-	// An item in several briefs came with a story carried over, and was
-	// collected for the first, in its window. In a later brief it is
-	// dated before the end of the brief before, so it is given once by
-	// leaving it out there. An undated item is dated at the start of its
-	// window, the end of the brief before, and stays in. A map of every
-	// item's id did the same at more than twice the time of all of this.
-	var before time.Time
 	err := s.briefsSince(since, func(x *briefIndex) {
 		from := make(map[string]int64, len(x.items))
 		for _, it := range x.items {
-			if it.at.Before(since) {
-				continue
-			}
-			from[it.id] = it.source
-			if !it.at.Before(before) {
-				gave[it.source] = append(gave[it.source], Gave{At: it.at, Out: it.out})
+			if !it.at.Before(since) {
+				from[it.id] = it.source
 			}
 		}
-		before = x.to
 		for _, story := range x.judged {
 			if seen[story.id] {
 				continue
@@ -1094,20 +1006,10 @@ func (s *Store) Judged(since time.Time) (map[int64]SourceCount, error) {
 					continue
 				}
 				once[src] = true
-				judged[src] = append(judged[src], Judged{At: x.to, Weak: story.weak})
+				out[src] = append(out[src], Judged{At: x.to, Weak: story.weak})
 			}
 		}
 	})
-	for src, j := range judged {
-		c := out[src]
-		c.Judged = j
-		out[src] = c
-	}
-	for src, g := range gave {
-		c := out[src]
-		c.Gave = g
-		out[src] = c
-	}
 	return out, err
 }
 

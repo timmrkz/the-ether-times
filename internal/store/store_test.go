@@ -691,9 +691,8 @@ func TestSourceCounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, want := map[int64][]Judged{1: judged[1].Judged, 2: judged[2].Judged, 3: judged[3].Judged}, map[int64][]Judged{1: good, 2: good, 3: weak}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("judged %+v, want %+v", got, want)
+	if want := map[int64][]Judged{1: good, 2: good, 3: weak}; !reflect.DeepEqual(judged, want) {
+		t.Errorf("judged %+v, want %+v", judged, want)
 	}
 	_ = s.UpdateBrief(b.ID, func(b *Brief) error { b.Link = "https://paragraph.com/@x/1"; return nil })
 	counts, _ = s.SourceCounts(at.Add(-time.Hour))
@@ -778,19 +777,6 @@ func TestTheMonthIsOnCourseForItsRate(t *testing.T) {
 // 500 items in 100 scored stories each, in memory: the counts of the
 // last 30 days.
 func BenchmarkSourceCounts(b *testing.B) {
-	s := countsBriefs(b)
-	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
-	for b.Loop() {
-		if _, err := s.SourceCounts(now.AddDate(0, 0, -30)); err != nil {
-			b.Fatal(err)
-		}
-	}
-}
-
-// countsBriefs is 30 briefs of 500 items in 100 scored stories each, in
-// memory, for the benchmarks of what reads every brief.
-func countsBriefs(b *testing.B) *Store {
-	b.Helper()
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	s, err := Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
 	if err != nil {
@@ -820,57 +806,8 @@ func countsBriefs(b *testing.B) *Store {
 			b.Fatal(err)
 		}
 	}
-	return s
-}
-
-// What Age asks of the same briefs at each collection: the stories the
-// judge scored and the items each source gave.
-func BenchmarkJudged(b *testing.B) {
-	s := countsBriefs(b)
 	for b.Loop() {
-		if _, err := s.Judged(time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)); err != nil {
-			b.Fatal(err)
-		}
-	}
-}
-
-// Saving a brief of 500 items in 100 scored stories, each item with a
-// link to its own site and two to others, in memory: what every act on
-// Today waits on, the index of the brief made again included, which asks
-// each item whether it links to another site, see linksOut.
-func BenchmarkUpdateBrief(b *testing.B) {
-	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
-	s, err := Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
-	if err != nil {
-		b.Fatal(err)
-	}
-	br, err := s.NewBrief(now, now.Add(-24*time.Hour))
-	if err != nil {
-		b.Fatal(err)
-	}
-	err = s.UpdateBrief(br.ID, func(br *Brief) error {
-		for i := range 500 {
-			site := fmt.Sprintf("https://site%d.example", i%80)
-			br.Items = append(br.Items, Item{
-				ID: fmt.Sprintf("i-%d", i), Source: int64(i % 80), At: now, URL: fmt.Sprintf("%s/post/%d", site, i),
-				Title: "A title of a post", Text: strings.Repeat("words ", 200),
-				Links: []string{site + "/tag/eth", "https://WWW.client.example/v2", fmt.Sprintf("https://github.com/org/repo/pull/%d", i)},
-			})
-		}
-		for i := range 100 {
-			st := Story{ID: fmt.Sprintf("s-%d", i), Score: i%5 + 1}
-			for j := range 5 {
-				st.Items = append(st.Items, fmt.Sprintf("i-%d", 5*i+j))
-			}
-			br.Stories = append(br.Stories, st)
-		}
-		return nil
-	})
-	if err != nil {
-		b.Fatal(err)
-	}
-	for b.Loop() {
-		if err := s.UpdateBrief(br.ID, func(br *Brief) error { br.Stories[0].Note = "a note"; return nil }); err != nil {
+		if _, err := s.SourceCounts(now.AddDate(0, 0, -30)); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -969,8 +906,7 @@ func TestJudgedCountsAStoryOnceAndOnlyItemsSince(t *testing.T) {
 			t.Fatal(err)
 		}
 		if err := s.UpdateBrief(b.ID, func(b *Brief) error {
-			// The carried item keeps when it came, in the first window.
-			b.Items = []Item{{ID: "a", Source: 1, At: now.AddDate(0, 0, -1).Add(-time.Hour)}, {ID: "old", Source: 2, At: since.Add(-time.Hour)}}
+			b.Items = []Item{{ID: "a", Source: 1, At: at}, {ID: "old", Source: 2, At: since.Add(-time.Hour)}}
 			b.Stories = []Story{{ID: "carried", Items: []string{"a", "old"}, Elsewhere: true}}
 			return nil
 		}); err != nil {
@@ -981,61 +917,7 @@ func TestJudgedCountsAStoryOnceAndOnlyItemsSince(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if j := judged[1].Judged; len(j) != 1 || !j[0].Weak || len(judged[2].Judged) != 0 {
+	if len(judged[1]) != 1 || !judged[1][0].Weak || len(judged[2]) != 0 {
 		t.Errorf("judged %+v, want the carried story once for source 1 and nothing for source 2's old item", judged)
-	}
-	if len(judged[1].Gave) != 1 || len(judged[2].Gave) != 0 {
-		t.Errorf("gave %+v, want source 1's item once though in two briefs, and not source 2's old one", judged)
-	}
-}
-
-// Each item a source gave says whether it links to a site other than its
-// own, www. or not, and an item in two briefs is given once, so Age can
-// tell a wire that leads somewhere from one that only links to itself.
-func TestJudgedSaysWhetherAnItemLinkedOut(t *testing.T) {
-	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
-	came := now.Add(-time.Hour)
-	s, err := Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, err := s.NewBrief(now, now.Add(-24*time.Hour))
-	if err != nil {
-		t.Fatal(err)
-	}
-	again, err := s.NewBrief(now.Add(time.Hour), now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := s.UpdateBrief(again.ID, func(b *Brief) error {
-		b.Items = []Item{{ID: "out", Source: 1, At: came, URL: "https://wire.example/c", Links: []string{"https://blog.client.example/v2"}}}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.UpdateBrief(b.ID, func(b *Brief) error {
-		b.Items = []Item{
-			{ID: "own", Source: 1, At: came, URL: "https://wire.example/a", Links: []string{"https://www.wire.example/b"}},
-			{ID: "out", Source: 1, At: came, URL: "https://wire.example/c", Links: []string{"https://WIRE.example/d", "https://blog.client.example/v2"}},
-			{ID: "bare", Source: 2, At: came, URL: "https://forum.example/t/1"},
-		}
-		b.Stories = []Story{
-			{ID: "one", Items: []string{"own", "bare"}, Score: 1},
-			{ID: "two", Items: []string{"own", "out"}, Score: 3},
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	judged, err := s.Judged(now.AddDate(0, 0, -1))
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := map[int64]SourceCount{
-		1: {Judged: []Judged{{At: now, Weak: true}, {At: now}}, Gave: []Gave{{At: came}, {At: came, Out: true}}},
-		2: {Judged: []Judged{{At: now, Weak: true}}, Gave: []Gave{{At: came}}},
-	}
-	if !reflect.DeepEqual(judged, want) {
-		t.Errorf("judged %+v, want %+v", judged, want)
 	}
 }

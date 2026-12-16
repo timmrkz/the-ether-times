@@ -548,7 +548,7 @@ func TestTheFirstItemOfAStoryCountsDouble(t *testing.T) {
 	}
 }
 
-// The items of a wire, a news wire, point at what they link to in any
+// The items of a wire, a news wire, told by its source, point at what they link to in any
 // brief of the last month, sent or not, 1 for each item: a site two of
 // them link to is a trail, one that one links to is not, and a
 // repository needs the same two. A reteller two link to is a wire
@@ -557,7 +557,7 @@ func TestAWiresItemsPointAtWhatTheyLinkTo(t *testing.T) {
 	t.Parallel()
 	day := now.Add(-24 * time.Hour)
 	wire := func(id, link string) store.Item {
-		return store.Item{ID: id, Source: 2, Wire: true, URL: "https://wire.example/" + id, At: day, Links: []string{link, "https://wire.example/more"}}
+		return store.Item{ID: id, Source: 2, URL: "https://wire.example/" + id, At: day, Links: []string{link, "https://wire.example/more"}}
 	}
 	b := store.Brief{
 		ID: day.In(store.Berlin).Format("2006-01-02"), Window: store.Window{From: day.Add(-24 * time.Hour), To: day},
@@ -596,7 +596,7 @@ func TestAWiresItemsPointAtWhatTheyLinkTo(t *testing.T) {
 func TestAWiresItemInASentStoryCountsOnce(t *testing.T) {
 	t.Parallel()
 	day := now.Add(-24 * time.Hour)
-	it := store.Item{ID: "w", Source: 2, Wire: true, URL: "https://wire.example/w", At: day, Links: []string{"https://client.example/blog/v2"}}
+	it := store.Item{ID: "w", Source: 2, URL: "https://wire.example/w", At: day, Links: []string{"https://client.example/blog/v2"}}
 	st := store.Story{ID: "s", Items: []string{"w"}, Score: 4}
 	b := store.Brief{
 		ID: day.In(store.Berlin).Format("2006-01-02"), Window: store.Window{From: day.Add(-24 * time.Hour), To: day},

@@ -70,20 +70,12 @@ func TestASourceOfMostlyWeakStoriesIsRetired(t *testing.T) {
 }
 
 // A source of mostly weak stories is a news wire: one of a free kind
-// becomes a wire, read for its links, and one that costs money to read
-// is retired. A wire stays one while it links somewhere, and one whose
-// 20 items or more since it became a wire link nowhere is retired, see
+// becomes a wire, its links followed, and one that costs money to read
+// is retired. A wire stays one, however weak its stories, see
 // docs/decisions/2026-12-15-news-wires-read-for-their-links.md.
 func TestAWeakSourceBecomesAWire(t *testing.T) {
 	now := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
 	since := now.Add(-5 * 24 * time.Hour)
-	gave := func(t time.Time, n, out int) []Gave {
-		var g []Gave
-		for i := range n {
-			g = append(g, Gave{At: t.Add(time.Duration(i+1) * time.Minute), Out: i < out})
-		}
-		return g
-	}
 	cases := []struct {
 		name  string
 		src   Source
@@ -95,11 +87,7 @@ func TestAWeakSourceBecomesAWire(t *testing.T) {
 			"11 of its last 20 stories were not Ethereum or scored lowest, so its links are followed instead"},
 		{"an X account, 11 of 20 weak", Source{State: Probation, Kind: KindX, Since: since}, SourceCount{Judged: judgedOf(since, 20, 11)}, Retired,
 			"11 of its last 20 stories were not Ethereum or scored lowest"},
-		{"a wire, 20 of 20 weak", Source{State: Wire, Kind: KindFeed, Since: since}, SourceCount{Judged: judgedOf(since, 20, 20), Gave: gave(since, 20, 1)}, Wire, ""},
-		{"a wire, 20 items, none linking out", Source{State: Wire, Kind: KindFeed, Since: since}, SourceCount{Gave: gave(since, 20, 0)}, Retired,
-			"None of its 20 items since it became a wire linked to another site"},
-		{"a wire, 19 items, none linking out", Source{State: Wire, Kind: KindFeed, Since: since}, SourceCount{Gave: gave(since, 19, 0)}, Wire, ""},
-		{"a wire, 20 items before it became one", Source{State: Wire, Kind: KindFeed, Since: since}, SourceCount{Gave: gave(since.Add(-time.Hour), 20, 0)}, Wire, ""},
+		{"a wire, 20 of 20 weak", Source{State: Wire, Kind: KindFeed, Since: since}, SourceCount{Judged: judgedOf(since, 20, 20)}, Wire, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
