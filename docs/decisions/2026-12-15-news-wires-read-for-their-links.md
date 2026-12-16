@@ -253,8 +253,52 @@ the second as work of its own.
   other wires, cryptonews.net for mempoolbrief and cointelegraph for
   basisdesk, and a few times to a regulator, sec.gov and cftc.gov.
 - The page reader is the one a note's links and a site with no feed
-  use, `page.Reader`. No new step shows on Find's rule: 16 pages take
-  seconds. The log's line of a run ending says how many were read.
+  use, `page.Reader`. The log's line of a run ending says how many were
+  read.
+
+## The trail behind a wire
+
+Three runs on those pages suggested nothing. The user then followed one
+wire story by hand: mempoolbrief.com linked to cryptonews.net, which
+linked to bsc.news and bloomingbit.io, which linked to the Senate's
+page of the hearing where the news was said. Find sources stopped
+after the first link: it counted cryptonews.net, a site that retells
+news, and asked it whether it was a source. Where the news started was
+three links further.
+
+So a run follows the trail, before Exa, as the step "trail" on its
+rule, said as Following your wires' links:
+
+- It starts at the links of each wire item, of the stories the user
+  kept first, then the newest, with the story's headline or the item's
+  title as the news it looks for.
+- Each page is read, and the model says what it is, with the question
+  Exa's pages are asked, `stories.JudgePage`: where the news started,
+  a page that retold it, or other news. A page that retold it has its
+  first three links that cite something followed on, a home page or a
+  picture is no citation. Other news ends that branch.
+- A page of a site that retells news, `sources.Retellers` and what the
+  user leaves out, is followed on without asking the model. A page of
+  a site a kind knows, a repository, is where the news started without
+  reading it. A site the app reads already ends the branch.
+- Where the news started is asked at once, after Exa's starts, outside
+  `MaxProbes`, as `ByWires`, said on Suggested as found behind your
+  wires. It still passes the model's reading of the site before it is
+  suggested, as everything does.
+- A trail goes at most four links from the item, reads at most eight
+  pages, and a run at most `MaxTrailPages`, 24. A trail followed to its
+  end is noted in `Data.Looked` and not followed again within
+  `Accepted`, nor its pages read again. A trail a stop or the run's
+  pages cut short is followed again by the next run.
+
+The cost is time: a page read and one answer of the model each, some
+seconds, so up to a few minutes a run while there are trails to
+follow, and nothing once they are followed.
+
+What it will find is not known yet. The Senate's page of the user's
+trail is where that news started, but the site is rarely about
+Ethereum, so the model's reading of the site would leave it out as a
+source. The log's `trail_pages` and what Suggested shows will tell.
 
 ## What follows
 

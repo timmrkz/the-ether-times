@@ -23,9 +23,9 @@ const (
 	wireReaders = 4
 )
 
-// wirePageKey is the key of Data.Looked for the page of a wire's item,
-// read once, so a page with no link out is not read again.
-func wirePageKey(link string) string { return "page " + link }
+// pageKey is the key of Data.Looked for a page read for its links, a
+// wire item's or one on a trail, see trails, read once a month.
+func pageKey(link string) string { return "page " + link }
 
 // wirePages reads the pages of the wires' items in briefs that came with
 // no link, at most MaxWirePages, the newest first, each once, through
@@ -51,7 +51,7 @@ func (f *Finder) wirePages(ctx context.Context, briefs []store.Brief, have []sto
 			if !wire[it.Source] || len(it.Links) > 0 || it.URL == "" {
 				continue
 			}
-			if when, ok := looked[wirePageKey(it.URL)]; ok && now.Sub(when) < Accepted {
+			if when, ok := looked[pageKey(it.URL)]; ok && now.Sub(when) < Accepted {
 				continue
 			}
 			todo = append(todo, at{bi, ii})
@@ -104,7 +104,7 @@ func (f *Finder) wirePages(ctx context.Context, briefs []store.Brief, have []sto
 		}
 		n++
 		it := &briefs[t.brief].Items[t.item]
-		probed[wirePageKey(it.URL)] = now
+		probed[pageKey(it.URL)] = now
 		if len(got[i]) == 0 {
 			continue
 		}

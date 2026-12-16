@@ -254,8 +254,10 @@ func TestWhereAStoryStartedIsSuggested(t *testing.T) {
 	if _, exa := end.Took[string(StepExa)]; !exa {
 		t.Errorf("the run kept the times %v, want the searches among them", end.Took)
 	}
-	if told[0] != (Progress{Step: StepExa, Done: 0, Total: 2}) {
-		t.Errorf("told %v, want the searches first", told)
+	// The trails behind the wires come first, with none to follow here,
+	// then the searches.
+	if len(told) < 2 || told[0] != (Progress{Step: StepTrail, Total: MaxTrailPages}) || told[1] != (Progress{Step: StepExa, Done: 0, Total: 2}) {
+		t.Errorf("told %v, want the trails, then the searches", told)
 	}
 	// A story is asked once: the next run searches nothing.
 	again, err := f.Find(context.Background(), nil)

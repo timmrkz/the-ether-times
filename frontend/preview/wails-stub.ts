@@ -351,7 +351,8 @@ function findStart() {
     if (found.stopping || (found.step === "read" && found.done === found.total)) {
       clearInterval(findTimer);
       found = { running: false, stopping: false, step: "", done: 0, total: 0, last: { at: new Date().toISOString(), suggested: found.stopping ? 1 : 2, spent: 42000, stopped: found.stopping, error: "" } };
-    } else if (found.step === "") found = { ...found, step: "exa", done: 0, total: 6 };
+    } else if (found.step === "") found = { ...found, step: "trail", done: 0, total: 6 };
+    else if (found.step === "trail" && found.done === found.total) found = { ...found, step: "exa", done: 0, total: 6 };
     else if (found.step === "exa" && found.done === found.total) found = { ...found, step: "sites", done: 0, total: 4 };
     else if (found.step === "sites" && found.done === found.total) found = { ...found, step: "read", done: 0, total: 5 };
     else found = { ...found, done: found.done + 1 };

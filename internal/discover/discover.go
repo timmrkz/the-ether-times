@@ -157,6 +157,9 @@ const (
 	ByExa = "Exa"
 	// ByNote is a link in the user's note on a story they kept.
 	ByNote = "Note"
+	// ByWires is where a story a wire told started, found by following
+	// the links of its item page after page, see trails.
+	ByWires = "Wires"
 	// ByResearch is a page research on a kept story found a fact on,
 	// close to where news starts, see researched.
 	ByResearch = "Research"
@@ -167,9 +170,17 @@ const (
 // The steps of a run: StepExa asks Exa where the stories of the briefs
 // started, and StepSites asks the sites found whether they are a source.
 const (
+	StepTrail Step = "trail"
 	StepExa   Step = "exa"
 	StepSites Step = "sites"
 )
+
+// atStart says a source or site was found as where a story started, by
+// Exa, which was paid for, or on a wire's trail, whose pages the model
+// read: it is asked and read in the run that found it, outside
+// MaxProbes, MaxRead and MaxNew, which Exa's MaxOrigins and
+// MaxTrailPages hold instead.
+func atStart(by string) bool { return by == ByExa || by == ByWires }
 
 // Result is what a run did.
 type Result struct {
@@ -193,10 +204,12 @@ type Result struct {
 	// Left is how many links of those stories each site the user leaves
 	// out took, see trace.
 	Left map[string]int
-	// Read is how many sources found it read, and WirePages how many
-	// pages of wires' items, see wirePages.
-	Read      int
-	WirePages int
+	// Read is how many sources found it read, WirePages how many pages
+	// of wires' items, see wirePages, and TrailPages how many pages on
+	// the trails behind them, see trails.
+	Read       int
+	WirePages  int
+	TrailPages int
 	// Failed are the ways in whose asking failed, ByExa or ByModel, in
 	// the order they failed, and Errors the first error of each, for the
 	// app's log and the title beside the button. What failed is asked
@@ -289,14 +302,26 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 			return nil
 		})
 	}
+	if told != nil {
+		told(Progress{Step: StepTrail, Total: MaxTrailPages})
+	}
 	briefs, res.WirePages = f.wirePages(ctx, briefs, have, looked, probed, now)
+	trailed := f.trails(ctx, &m, briefs, have, in.leave, looked, probed, now, &res, told)
 	found := Candidates(f.Kinds, have, briefs, in.leave, now)
 	traced, ask := f.plan(briefs, in, now)
 	res.Traced, res.Yours, res.Left = traced.Stories, traced.Yours, traced.Left
 	started := f.origins(ctx, &m, ask, have, in.leave, probed, &res, told)
 	found.Sources = append(found.Sources, traced.Sources...)
 	found.Sources = append(found.Sources, started.Sources...)
+	found.Sources = append(found.Sources, trailed.Sources...)
 	found.Sites = traced.merge(found.Sites)
+	// Where a wire's story started, as the model read it on the trail,
+	// is asked after Exa's starts, which were paid for.
+	for _, s := range trailed.Sites {
+		if !slices.ContainsFunc(started.Sites, func(o Site) bool { return o.Site == s.Site }) {
+			started.Sites = append(started.Sites, s)
+		}
+	}
 	// Where a story started is asked first: it is the site the news
 	// started at, and a link in a story mostly a page that retold it.
 	for _, s := range found.Sites {
@@ -385,7 +410,7 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 		}
 		d.Found = &store.FindEnd{At: now, Suggested: len(res.Suggested), Spent: res.Spent, Searched: res.Searched, Stopped: stopped, Unasked: res.Unasked, Failed: res.Failed, Took: laps.End(f.Store.Now()),
 			Traced: res.Traced, Yours: res.Yours, Left: res.Left,
-			Nothing: !stopped && res.Searched+res.Asked+res.Read+res.WirePages == 0 && res.Unasked == "" && len(res.Failed) == 0}
+			Nothing: !stopped && res.Searched+res.Asked+res.Read+res.WirePages+res.TrailPages == 0 && res.Unasked == "" && len(res.Failed) == 0}
 		if len(res.Errors) > 0 {
 			d.Found.Why = res.Errors[0].Error()
 		}
@@ -486,7 +511,7 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 	// up to MaxRead, to find MaxNew, after Exa's.
 	paid := 0
 	for i, c := range todo {
-		if c.Source.By == ByExa {
+		if atStart(c.Source.By) {
 			copy(todo[paid+1:i+1], todo[paid:i])
 			todo[paid] = c
 			paid++
@@ -496,7 +521,7 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 	var keep []store.Source
 	reached, kept := 0, 0
 	for i, c := range todo[:total] {
-		if ctx.Err() != nil || *m == nil || (c.Source.By != ByExa && (kept == MaxNew || i-paid >= MaxRead)) {
+		if ctx.Err() != nil || *m == nil || (!atStart(c.Source.By) && (kept == MaxNew || i-paid >= MaxRead)) {
 			break
 		}
 		if told != nil {
@@ -526,7 +551,7 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 		}
 		src.Newest = newest
 		keep = append(keep, src)
-		if c.Source.By != ByExa {
+		if !atStart(c.Source.By) {
 			kept++
 		}
 	}
@@ -855,7 +880,7 @@ func ranked(found []Candidate) []Candidate {
 		if a.Weight != b.Weight {
 			return b.Weight - a.Weight
 		}
-		if ae, be := a.Source.By == ByExa, b.Source.By == ByExa; ae != be {
+		if ae, be := atStart(a.Source.By), atStart(b.Source.By); ae != be {
 			if ae {
 				return -1
 			}
@@ -882,12 +907,12 @@ func (k kinds) due(sites []Site, looked map[string]time.Time, now time.Time) []S
 	for _, s := range sites {
 		// A site Exa named was paid for, so it is always asked: Exa's
 		// searches are held to MaxOrigins a run, which holds them.
-		if s.By != ByExa && cut == MaxProbes {
+		if !atStart(s.By) && cut == MaxProbes {
 			continue
 		}
 		if k.dueSite(s, looked, now) {
 			out = append(out, s)
-			if s.By != ByExa {
+			if !atStart(s.By) {
 				cut++
 			}
 		}

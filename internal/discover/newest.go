@@ -88,7 +88,7 @@ func forget(looked map[string]time.Time, now time.Time) {
 	for k, at := range looked {
 		switch {
 		case strings.HasPrefix(k, originKey("like ")) || strings.HasPrefix(k, originKey("yours ")) || strings.HasPrefix(k, originKey("built ")) || strings.HasPrefix(k, originKey("home ")):
-		case (strings.HasPrefix(k, "origin ") || strings.HasPrefix(k, "page ")) && now.Sub(at) > Accepted,
+		case (strings.HasPrefix(k, "origin ") || strings.HasPrefix(k, "page ") || strings.HasPrefix(k, "trail ")) && now.Sub(at) > Accepted,
 			strings.HasPrefix(k, "related ") && now.Sub(at) >= Asked:
 			delete(looked, k)
 		}

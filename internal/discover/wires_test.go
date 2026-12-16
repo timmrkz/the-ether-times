@@ -86,7 +86,7 @@ func TestAWiresPagesAreReadForTheirLinks(t *testing.T) {
 		}
 	}
 	for _, page := range []string{"/told", "/bare"} {
-		if !probed[wirePageKey(srv.URL+page)].Equal(now) {
+		if !probed[pageKey(srv.URL+page)].Equal(now) {
 			t.Errorf("%s not noted as read: %v", page, probed)
 		}
 	}

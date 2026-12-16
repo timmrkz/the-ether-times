@@ -306,6 +306,7 @@ const foundBy: Record<string, string> = {
   Briefs: "found in your briefs",
   Note: "found in your notes",
   Research: "found by research",
+  Wires: "found behind your wires",
 };
 export function foundSaid(r: SourceRow): string {
   const by = foundBy[r.by];
