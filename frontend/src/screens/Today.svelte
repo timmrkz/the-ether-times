@@ -113,18 +113,12 @@
   // runs while it lasts and says so, see lib/today.ts.
   const working = (row: StoryRow) => workOn(row, today.redrafting, collecting.now, busy, today.researching);
 
-  // Whether Collect and Preview slide back in over the search that let
-  // the keyboard go, still out of the row, until their slide ends, so
-  // the search narrows only under them. Only beside an open story, and
-  // only where there is a slide, since with Reduce Motion none ends.
-  let back = $state(false);
-  const still = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  function searchLetGo(e: FocusEvent) {
-    if (!still && page?.classList.contains("open") && (e.target as Element | null)?.closest(".search")) back = true;
-  }
-  function slid(e: TransitionEvent) {
-    if (e.target === e.currentTarget && e.propertyName === "transform") back = false;
-  }
+  // How wide Collect and Preview are together, which the search grows
+  // over while it has the keyboard beside an open story, see .find. It
+  // changes only with their words, Collect to Collecting, never with the
+  // window, so it is set where it changes, as CLAUDE.md's The layout is
+  // the stylesheet's work allows.
+  let actsWidth = $state(0);
 
   // Whether the list is scrolled under the tabs, read from the list as it
   // scrolls. It only puts on the fade under them.
@@ -458,11 +452,10 @@
       <div class="lane">
         <DayStep />
         <!-- With a story or the email open the list is narrow, so the
-             search, while it has the keyboard, slides over Collect and
-             Preview to the end of the row, as Tim asked on 14 and again
-             on 16 December 2026, and gives them back when it lets the
-             keyboard go. -->
-        <div class="find" onfocusout={searchLetGo}>
+             search, while it has the keyboard, grows over Collect and
+             Preview to the end of the row, which stay where they are, as
+             Tim asked on 14 and again on 16 December 2026. -->
+        <div class="find" style:--acts="{actsWidth}px">
           {#if t?.brief}
             <SearchField
               framed
@@ -474,7 +467,7 @@
           {:else}
             <span class="grow"></span>
           {/if}
-          <div class="acts" class:back ontransitionend={slid} ontransitioncancel={slid}>
+          <div class="acts" bind:offsetWidth={actsWidth}>
             <Collect />
             <button
               class="preview"
@@ -658,26 +651,25 @@
 
   /* The search, which takes the room the row leaves, and Collect and
      Preview after it, as wide as their words. While the search has the
-     keyboard beside an open story, the buttons leave the row and lie over
-     its end, on the ground of the bar, and slide out to the right: the
-     search under them already reaches the end of the row, so it shows
-     more of itself as they go. When it lets go they slide back in over
-     it, still out of the row, back, and only once they cover its end
-     again does it narrow, under them. Nothing is measured, and the
-     slide is a share of the buttons' own width. A width that comes from
-     the words in it cannot be eased in this webview, and a grid track of
-     0fr folded the track but not the buttons' room in a row. Hidden, the
-     buttons take no Tab, and come back when the search lets go. The row
-     cuts what slides past its end, a ring's width out, so a focus ring is
-     never cut. Brought back from #91 on 16 December 2026, when Collect
-     joined the row, as Tim asked. */
+     keyboard beside an open story, it grows over them to the end of the
+     row: its right margin goes as far below zero as the buttons and the
+     gap before them are wide, so the row gives it their room, and it lies
+     over them, its frame and its ring growing with it. The buttons never
+     move. Hidden under it they take no Tab, and they are back the moment
+     the search lets go, uncovered as it narrows. Tim found buttons that
+     slid away and back over the search broken, on 16 December 2026. */
   .find {
-    position: relative;
     flex: 1;
     min-width: 0;
     display: flex;
     align-items: center;
-    clip-path: inset(-8px -4px -8px -8px);
+    gap: var(--gap);
+  }
+
+  .find :global(.search) {
+    position: relative;
+    z-index: 1;
+    margin-right: 0;
   }
 
   .acts {
@@ -685,33 +677,23 @@
     display: flex;
     align-items: center;
     gap: var(--gap);
-    padding-left: var(--gap);
-    background: var(--ink-0);
   }
 
-  .today.open .find:has(:global(.search:focus-within)) .acts,
-  .acts.back {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
+  .today.open .find:has(:global(.search:focus-within)) :global(.search) {
+    margin-right: calc(-1 * (var(--acts) + var(--gap)));
   }
 
   .today.open .find:has(:global(.search:focus-within)) .acts {
-    transform: translateX(100%);
     visibility: hidden;
-    pointer-events: none;
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .acts {
-      transition: transform 180ms cubic-bezier(0.2, 0, 0, 1);
+    .find :global(.search) {
+      transition: margin-right 180ms cubic-bezier(0.2, 0, 0, 1);
     }
 
     .today.open .find:has(:global(.search:focus-within)) .acts {
-      transition:
-        transform 180ms cubic-bezier(0.2, 0, 0, 1),
-        visibility 0s linear 180ms;
+      transition: visibility 0s linear 180ms;
     }
   }
 

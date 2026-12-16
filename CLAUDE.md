@@ -658,9 +658,10 @@ messages, pull request text, code comments and chat replies.
   stands under it starts `--under-head` below, so the tabs and what
   heads the story pane start level, and so do the first row and the
   cards. Beside an open story, the search with the keyboard in it
-  slides over Collect and Preview to the end of the row, as the user
-  asked on 16 December 2026, when Collect moved from Sources to Today.
-  How the last collection went stays on Sources, under its bar. Publish, one split button whose arrow picks Send a test or
+  grows over Collect and Preview to the end of the row, and they never
+  move, as the user asked on 16 December 2026, when Collect moved from
+  Sources to Today. How the last collection went stays on Sources,
+  under its bar, and Find sources is on every tab there. Publish, one split button whose arrow picks Send a test or
   Publish, kept, is first in the head of the preview of the email and
   nowhere else, as the user asked on 15 December 2026. The space bar marks the story open done, and pressed again
   leaves it in the brief, not done. A story dropped on Brief's tab, or

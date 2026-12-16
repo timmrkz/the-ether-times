@@ -692,24 +692,39 @@ try {
   expect(keysAfter === keysBefore && !(await searchHasKeys()), `the cross moved the keyboard from ${keysBefore} to ${keysAfter}`);
   await until((c) => !document.querySelector(c), cross);
 
-  say("Beside an open story the search, while it has the keyboard, slides over Collect and Preview to the end of the row, and gives them back when it lets go, as Tim asked again on 16 December 2026 when Collect joined them. Publish is not in the bar");
+  say("Beside an open story the search, while it has the keyboard, grows over Collect and Preview to the end of the row, its frame with it, and the buttons never move, and narrows again when it lets go, as Tim asked on 16 December 2026. Publish is not in the bar");
   await page.locator(".today .row", { hasText: first[0] }).click();
   await openIs(first[0]);
-  // How far the search's right edge stands from the end of the row, and
-  // whether Collect and Preview are there to be pressed.
+  // Where the search's frame ends against the end of the row, where the
+  // buttons stand, and whether they are there to be pressed.
   const reach = () =>
     page.evaluate(() => {
       const lane = document.querySelector(".today .bar .lane");
       const end = lane.getBoundingClientRect().right - parseFloat(getComputedStyle(lane).paddingRight);
+      const acts = document.querySelector(".today .bar .acts");
+      const r = acts.getBoundingClientRect();
       return {
         short: Math.round(end - document.querySelector(".today .bar .search").getBoundingClientRect().right),
-        acts: getComputedStyle(document.querySelector(".today .bar .acts")).visibility,
+        acts: getComputedStyle(acts).visibility,
+        at: [Math.round(r.left), Math.round(r.width)],
       };
     });
   const narrow = await reach();
   expect(narrow.short > 0 && narrow.acts === "visible", `at rest the search stands ${JSON.stringify(narrow)}`);
   expect(!(await page.evaluate(() => !!document.querySelector(".today .bar .split"))), "Publish is still in the bar over the list");
   await page.locator(".today .list .bar").click({ position: { x: 4, y: 4 } });
+  // Every frame while the search grows and narrows: the buttons' place,
+  // which must never change, and the search's right edge, which only
+  // moves one way at a time.
+  await page.evaluate(() => {
+    const frames = (window.__grow = []);
+    const tick = () => {
+      const a = document.querySelector(".today .bar .acts").getBoundingClientRect();
+      frames.push({ acts: [Math.round(a.left), Math.round(a.width)], right: Math.round(document.querySelector(".today .bar .search").getBoundingClientRect().right) });
+      if (window.__grow === frames) requestAnimationFrame(tick);
+    };
+    tick();
+  });
   await press("/");
   await until(() => document.activeElement?.getAttribute("aria-label") === "Search the stories");
   await until(() => getComputedStyle(document.querySelector(".today .bar .acts")).visibility === "hidden");
@@ -717,26 +732,20 @@ try {
   expect(over.short === 0, `with the keyboard in it the search stands ${JSON.stringify(over)}`);
   await page.keyboard.press("Escape");
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Search the stories");
-  // The buttons slide back in over the search, and only then does it
-  // narrow, under them: never a strip of empty bar beside a narrow search.
-  const gap = await page.evaluate(
-    () =>
-      new Promise((done) => {
-        let worst = 0;
-        const tick = () => {
-          const acts = document.querySelector(".today .bar .acts");
-          const search = document.querySelector(".today .bar .search").getBoundingClientRect();
-          // The buttons' own ground starts a gap before Collect.
-          worst = Math.max(worst, Math.round(acts.getBoundingClientRect().left - search.right));
-          if (acts.classList.contains("back") || getComputedStyle(acts).position === "absolute") requestAnimationFrame(tick);
-          else done(worst);
-        };
-        tick();
-      }),
-  );
-  expect(gap <= 0, `on the way back the bar showed ${gap} px of nothing between the search and the buttons' ground`);
+  await until((short) => {
+    const lane = document.querySelector(".today .bar .lane");
+    const end = lane.getBoundingClientRect().right - parseFloat(getComputedStyle(lane).paddingRight);
+    return Math.round(end - document.querySelector(".today .bar .search").getBoundingClientRect().right) === short;
+  }, narrow.short);
+  const frames = await page.evaluate(() => {
+    const f = window.__grow;
+    window.__grow = null;
+    return f;
+  });
+  const moved = frames.filter((f) => f.acts[0] !== narrow.at[0] || f.acts[1] !== narrow.at[1]);
+  expect(moved.length === 0, `the buttons moved while the search grew and narrowed: ${JSON.stringify(moved.slice(0, 3))}, at rest ${JSON.stringify(narrow.at)}`);
   const back = await reach();
-  expect(back.short === narrow.short && back.acts === "visible", `the search let go and stands ${JSON.stringify(back)}`);
+  expect(back.short === narrow.short && back.acts === "visible" && back.at.join() === narrow.at.join(), `the search let go and stands ${JSON.stringify(back)}`);
 
   say("The sources are pills, the main one first, a click opens one, a drag to the front makes another the main one, and Z takes it back");
   const devnet = first.find((h) => h.startsWith("Devnet"));
@@ -1550,11 +1559,13 @@ try {
   await page.getByText("count the last 30 days").waitFor();
   await page.keyboard.press("Escape");
 
-  say("Find sources is on Suggested and Collect on no tab of Sources, Find sources says Finding with what is done on its rule in the frame it is pressed in, and says how it ended beside it");
-  await page.locator('[aria-label="Sources"] .tabs [data-tab="suggested"]').click();
+  say("Find sources is on every tab of Sources and Collect on none, as Tim asked on 16 December 2026, Find sources says Finding with what is done on its rule in the frame it is pressed in, and says how it ended beside it on Suggested");
   const find = page.getByRole("button", { name: "Find sources", exact: true });
-  await find.waitFor();
-  expect((await page.getByRole("button", { name: "Collect", exact: true }).count()) === 0, "Collect is still on Sources");
+  for (const tab of ["sources", "failing", "wires", "retired", "suggested"]) {
+    await page.locator(`[aria-label="Sources"] .tabs [data-tab="${tab}"]`).click();
+    await find.waitFor();
+    expect((await page.getByRole("button", { name: "Collect", exact: true }).count()) === 0, `Collect is still on ${tab} of Sources`);
+  }
   const finding = await pressRun("Find sources");
   expect(finding.words === "Finding" && finding.done && !finding.waiting, `pressed, Find sources showed ${JSON.stringify(finding)}`);
   // The walk's app has no brief and no key, so the run has nothing to
