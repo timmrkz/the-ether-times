@@ -562,6 +562,41 @@ func TestStopEndsADraftAtOnce(t *testing.T) {
 	}
 }
 
+// Draft stopped while the model checks its drafts' facts keeps none of
+// them either: the drafts written are thrown away, as the box says, not
+// kept unchecked, as the review of PR 152 found.
+func TestStopDuringTheFactCheckKeepsNoDrafts(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	out := mustToday(t, s).LeftOut[0].ID
+	checking := make(chan struct{})
+	var once sync.Once
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		if strings.Contains(a.Schema, `"unbacked"`) {
+			once.Do(func() { close(checking) })
+			<-ctx.Done()
+			return "", ctx.Err()
+		}
+		return standInModel(ctx, a)
+	}
+	done := make(chan error, 1)
+	go func() { _, err := s.Redraft(out, ""); done <- err }()
+	<-checking
+	if err := s.StopStory(out); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("Draft stopped in its fact check failed with %v", err)
+	}
+	st, err := s.Story(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Cards) != 0 {
+		t.Errorf("Draft stopped in its fact check landed %d drafts, want none", len(st.Cards))
+	}
+}
+
 // Research pressed again and answered Stop ends it at once, while it
 // reads a page, and the window hears it ended, so its button rests.
 func TestStopEndsResearchAtOnce(t *testing.T) {

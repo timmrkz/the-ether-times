@@ -686,6 +686,12 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 	if err != nil {
 		return 0, unread, r, err
 	}
+	// A Redraft called off while its facts were checked keeps nothing:
+	// checked gives the round unchecked to a collection that stops, but
+	// Tim stopped this one, and was told its drafts are thrown away.
+	if ctx.Err() != nil {
+		return 0, unread, r, context.Cause(ctx)
+	}
 	if at >= 0 {
 		drafts = slices.Insert(drafts, min(at, len(drafts)), store.Draft{Headline: under.Headline, Blurb: under.Blurb, Kept: true})
 	}
