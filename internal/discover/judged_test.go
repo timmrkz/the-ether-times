@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -30,8 +31,11 @@ type modelStandIn struct {
 	// origin reads a page it has no verdict for as where its story
 	// started, see fitting.
 	origin bool
-	err    error
-	asked  []string
+	// picks are the words of the links each page cites, by its address,
+	// for the trail question.
+	picks map[string][]string
+	err   error
+	asked []string
 }
 
 func (m *modelStandIn) ask(_ context.Context, a stories.Ask) (string, error) {
@@ -53,6 +57,27 @@ func (m *modelStandIn) ask(_ context.Context, a stories.Ask) (string, error) {
 			}
 		}
 		return answer(map[string]string{"maker": "", "kind": "blog post", "opening": ""})
+	case strings.Contains(a.Schema, `"cites"`):
+		link := line(a.User, "Address: ")
+		m.asked = append(m.asked, "trail "+link)
+		v, ok := m.verdicts[link]
+		if !ok {
+			v = stories.Retelling
+		}
+		cites := []int{}
+		links := a.User[strings.Index(a.User, "The page's links\n")+1:]
+		for _, words := range m.picks[link] {
+			for l := range strings.Lines(links) {
+				n, said, ok := strings.Cut(l, ". ")
+				var i int
+				// A link's own words are the last in brackets.
+				own := said[max(0, strings.LastIndex(said, "[")):]
+				if _, err := fmt.Sscan(n, &i); ok && err == nil && strings.Contains(own, words) && !slices.Contains(cites, i) {
+					cites = append(cites, i)
+				}
+			}
+		}
+		return answer(map[string]any{"verdict": string(v), "by": "a news site", "sentence": line(a.User, "Title: "), "cites": cites})
 	case strings.Contains(a.Schema, `"verdict"`):
 		link := line(a.User, "Address: ")
 		m.asked = append(m.asked, "page "+link)

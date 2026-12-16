@@ -204,11 +204,9 @@ type Result struct {
 	// Left is how many links of those stories each site the user leaves
 	// out took, see trace.
 	Left map[string]int
-	// Read is how many sources found it read, WirePages how many pages
-	// of wires' items, see wirePages, and TrailPages how many pages on
-	// the trails behind them, see trails.
+	// Read is how many sources found it read, and TrailPages how many
+	// pages on the trails of wires' items, see trails.
 	Read       int
-	WirePages  int
 	TrailPages int
 	// Failed are the ways in whose asking failed, ByExa or ByModel, in
 	// the order they failed, and Errors the first error of each, for the
@@ -305,7 +303,6 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 	if told != nil {
 		told(Progress{Step: StepTrail, Total: MaxTrailPages})
 	}
-	briefs, res.WirePages = f.wirePages(ctx, briefs, have, looked, probed, now)
 	trailed := f.trails(ctx, &m, briefs, have, in.leave, looked, probed, now, &res, told)
 	found := Candidates(f.Kinds, have, briefs, in.leave, now)
 	traced, ask := f.plan(briefs, in, now)
@@ -410,7 +407,7 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 		}
 		d.Found = &store.FindEnd{At: now, Suggested: len(res.Suggested), Spent: res.Spent, Searched: res.Searched, Stopped: stopped, Unasked: res.Unasked, Failed: res.Failed, Took: laps.End(f.Store.Now()),
 			Traced: res.Traced, Yours: res.Yours, Left: res.Left,
-			Nothing: !stopped && res.Searched+res.Asked+res.Read+res.WirePages+res.TrailPages == 0 && res.Unasked == "" && len(res.Failed) == 0}
+			Nothing: !stopped && res.Searched+res.Asked+res.Read+res.TrailPages == 0 && res.Unasked == "" && len(res.Failed) == 0}
 		if len(res.Errors) > 0 {
 			d.Found.Why = res.Errors[0].Error()
 		}

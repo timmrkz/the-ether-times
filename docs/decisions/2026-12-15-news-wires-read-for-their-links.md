@@ -238,7 +238,7 @@ Then the user chose on a card that Find sources reads the wires'
 pages, and that a link to an X post may count as where news started,
 the second as work of its own.
 
-- A run reads the page of each wire item that came with no link, at
+- (Replaced by the trail below.) A run reads the page of each wire item that came with no link, at
   most `MaxWirePages`, 16, the newest first, 4 at a time, through the
   public client, before it counts what the briefs point at. It keeps
   the links of the page's article that lead off the wire's site, at
@@ -267,33 +267,46 @@ news, and asked it whether it was a source. Where the news started was
 three links further.
 
 So a run follows the trail, before Exa, as the step "trail" on its
-rule, said as Following your wires' links:
+rule, said as Following your wires' links. It replaces the reading of
+wire pages above: the trail starts at the wire item's own page.
 
-- It starts at the links of each wire item, of the stories the user
-  kept first, then the newest, with the story's headline or the item's
-  title as the news it looks for.
-- Each page is read, and the model says what it is, with the question
-  Exa's pages are asked, `stories.JudgePage`: where the news started,
-  a page that retold it, or other news. A page that retold it has its
-  first three links that cite something followed on, a home page or a
-  picture is no citation. Other news ends that branch.
-- A page of a site that retells news, `sources.Retellers` and what the
-  user leaves out, is followed on without asking the model. A page of
-  a site a kind knows, a repository, is where the news started without
-  reading it. A site the app reads already ends the branch.
+- It starts at each wire item, of the stories the user kept first,
+  then the newest, with the story's headline or the item's title as
+  the news it looks for.
+- Each page is read with its links, each with what the page says
+  around it: the words before it and the link's own words, in
+  brackets, `page.Reader.Cites`. Of those, the links off the page's
+  site, but share buttons, home pages and pictures, at most 20, are
+  numbered for the model.
+- The model is asked Exa's question of the page, where the news
+  started, a page that retold it, or other news, and in the same
+  answer which of the numbered links, at most three, the page gives as
+  where its news came from, `stories.JudgeTrail`. Only those are
+  followed. Taking the first links of the page was the first try, and
+  the user asked how a link was known to be the source, with hundreds
+  of links on a page: it was not, and an advertisement or a related
+  story inside the article would have been followed as readily. The
+  answer names links by number, so it can only name one the page has.
+- The wire's own page, and a page of a site that retells news,
+  `sources.Retellers` and what the user leaves out, is never where
+  news started, only a page to follow on from. Other news ends the
+  branch. A link of a site a kind knows, a repository, is where the
+  news started without reading it. A site the app reads already ends
+  the branch.
 - Where the news started is asked at once, after Exa's starts, outside
   `MaxProbes`, as `ByWires`, said on Suggested as found behind your
   wires. It still passes the model's reading of the site before it is
   suggested, as everything does.
-- A trail goes at most four links from the item, reads at most eight
-  pages, and a run at most `MaxTrailPages`, 24. A trail followed to its
-  end is noted in `Data.Looked` and not followed again within
+- A trail goes at most four links from the wire's page, reads at most
+  eight pages, and a run at most `MaxTrailPages`, 24. A trail followed
+  to its end is noted in `Data.Looked` and not followed again within
   `Accepted`, nor its pages read again. A trail a stop or the run's
   pages cut short is followed again by the next run.
 
 The cost is time: a page read and one answer of the model each, some
 seconds, so up to a few minutes a run while there are trails to
-follow, and nothing once they are followed.
+follow, and nothing once they are followed. The question is about 1000
+tokens longer for its 20 links.
 
 What it will find is not known yet. The Senate's page of the user's
 trail is where that news started, but the site is rarely about

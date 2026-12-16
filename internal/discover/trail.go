@@ -14,47 +14,52 @@ import (
 	"ethertimes/internal/stories"
 )
 
-// The trail behind a wire's items: a page a wire links to mostly retold
-// the news too, and links on to where it heard it, as the user followed
-// a wire's story by hand on 16 December 2026, from mempoolbrief.com to
-// cryptonews.net, bsc.news and bloomingbit.io, to the Senate's own page
-// of the hearing. A run follows the links the same way, page after page,
-// and the model reads each page as where the news started, a page that
-// retold it, whose links are followed on, or other news, where the trail
-// ends.
+// The trail behind a wire's items. A wire's feed carries its articles
+// without their links, as all six of the user's did on 16 December 2026,
+// and a page a wire links to mostly retold the news too, and links on to
+// where it heard it. The user followed one wire story by hand that day,
+// from mempoolbrief.com to cryptonews.net, bsc.news and bloomingbit.io,
+// to the Senate's own page of the hearing. A run follows the trail the
+// same way, from the wire item's own page: the model reads each page,
+// says whether it is where the news started, a page that retold it or
+// other news, and names the links the page cites as where its news came
+// from, as a person picks the link a sentence gives as its source. Only
+// those are followed, never an advertisement, a related story or a
+// share button.
 const (
 	// MaxTrailPages is how many pages one run reads on the trails, and
 	// trailPages how many one wire item's trail reads, so one item does
 	// not take a run's pages.
 	MaxTrailPages = 24
 	trailPages    = 8
-	// trailSteps is how many links from the wire item a trail goes, and
-	// trailFan how many links of each page that retold the news it
-	// follows, the first in the page's order, where a page cites.
+	// trailSteps is how many links from the wire item's page a trail
+	// goes.
 	trailSteps = 4
-	trailFan   = 3
 )
 
 // trailKey is the key of Data.Looked for a wire item whose trail was
-// followed to its end, so it is not followed again within the month.
+// followed to its end, so it is not followed again within the month, and
+// pageKey the key of a page read on a trail, read once a month.
 func trailKey(link string) string { return "trail " + link }
+func pageKey(link string) string  { return "page " + link }
 
-// trailStart is a wire item whose links a trail follows, and the news it
-// told, as the model is asked it.
+// trailStart is a wire item whose trail is followed, the news it told,
+// as the model is asked it, and the wire's name.
 type trailStart struct {
 	item     store.Item
 	headline string
 	wire     string
 }
 
-// trails follows the links of the wires' items in briefs, the items of
+// trails follows the trail of the wires' items in briefs, the items of
 // stories the user kept first and then the newest, to the pages where
 // their news started, and gives what those point at, as Exa's searches
-// do. It reads at most MaxTrailPages pages. A page of a site a kind
-// knows, like a repository, is where the news started without reading
-// it, and one of a site that retells news, leave, is followed on
-// without asking the model. An item whose trail a stop or the run's
-// pages cut short is followed again by the next run.
+// do. It reads at most MaxTrailPages pages. The wire's own page, and a
+// page of a site that retells news, leave, is never where news started,
+// only a page to follow on from. A link of a site a kind knows, like a
+// repository, is where the news started without reading it, and a site
+// the app reads already ends the branch. An item whose trail a stop or
+// the run's pages cut short is followed again by the next run.
 func (f *Finder) trails(ctx context.Context, m *stories.Model, briefs []store.Brief, have []store.Source, leave []string, looked, probed map[string]time.Time, now time.Time, res *Result, told func(Progress)) Found {
 	var out Found
 	todo := trailStarts(briefs, have, looked, now)
@@ -72,7 +77,6 @@ func (f *Finder) trails(ctx context.Context, m *stories.Model, briefs []store.Br
 			told(Progress{Step: StepTrail, Done: read, Total: MaxTrailPages})
 		}
 	}
-	tell()
 	for _, s := range todo {
 		if ctx.Err() != nil || *m == nil || read == MaxTrailPages {
 			break
@@ -81,10 +85,8 @@ func (f *Finder) trails(ctx context.Context, m *stories.Model, briefs []store.Br
 			link string
 			step int
 		}
-		var next []hop
-		for _, l := range cites(s.item.Links, trailFan+1) {
-			next = append(next, hop{l, 1})
-		}
+		why := "Where a story your wire " + s.wire + " told started"
+		next := []hop{{s.item.URL, 0}}
 		var pages []string
 		cut := false
 		for len(next) > 0 && len(pages) < trailPages {
@@ -97,25 +99,27 @@ func (f *Finder) trails(ctx context.Context, m *stories.Model, briefs []store.Br
 			if when, ok := looked[pageKey(h.link)]; ok && now.Sub(when) < Accepted {
 				continue
 			}
-			why := "Where a story your wire " + s.wire + " told started"
-			if kind, _, _ := k.candidate(h.link); kind != "" {
-				// A repository or an account is where the news started
-				// by itself: what it is, its kind reads when it is asked.
-				if start, ok := k.start(h.link, why, ByWires, s.item.At, enough); ok && start.source != nil {
-					start.source.noted = []string{trailKey(s.item.URL)}
-					out.Sources = append(out.Sources, *start.source)
+			if h.step > 0 {
+				if kind, _, _ := k.candidate(h.link); kind != "" {
+					// A repository or an account is where the news
+					// started by itself: what it is, its kind reads when
+					// it is asked.
+					if start, ok := k.start(h.link, why, ByWires, s.item.At, enough); ok && start.source != nil {
+						start.source.noted = []string{trailKey(s.item.URL)}
+						out.Sources = append(out.Sources, *start.source)
+					}
+					continue
 				}
-				continue
-			}
-			if followed[siteOf(h.link)] {
-				continue
+				if followed[siteOf(h.link)] {
+					continue
+				}
 			}
 			if read == MaxTrailPages || ctx.Err() != nil || *m == nil {
 				cut = true
 				break
 			}
 			pctx, cancel := context.WithTimeout(ctx, probeTime)
-			l, err := reader.Follow(pctx, h.link, "")
+			l, all, err := reader.Cites(pctx, h.link)
 			cancel()
 			if ctx.Err() != nil {
 				cut = true
@@ -128,18 +132,12 @@ func (f *Finder) trails(ctx context.Context, m *stories.Model, briefs []store.Br
 			if err != nil {
 				continue
 			}
-			on := func() {
-				if h.step < trailSteps {
-					for _, c := range cites(linksOff(h.link, l.Links), trailFan) {
-						next = append(next, hop{c, h.step + 1})
-					}
-				}
+			cites := citable(h.link, all)
+			said := make([]string, len(cites))
+			for i, c := range cites {
+				said[i] = c.Said
 			}
-			if _, retold := sources.Retold(h.link, leave); retold {
-				on()
-				continue
-			}
-			j, err := stories.JudgePage(ctx, *m, s.headline, stories.Page{Link: h.link, Title: l.Title, Text: l.Text})
+			j, err := stories.JudgeTrail(ctx, *m, s.headline, stories.Page{Link: h.link, Title: l.Title, Text: l.Text}, said)
 			if ctx.Err() != nil {
 				cut = true
 				break
@@ -151,8 +149,12 @@ func (f *Finder) trails(ctx context.Context, m *stories.Model, briefs []store.Br
 				}
 				continue
 			}
-			switch j.Verdict {
-			case stories.Origin:
+			_, retold := sources.Retold(h.link, leave)
+			switch {
+			case j.Verdict == stories.Unrelated && h.step > 0:
+				// Other news ends the branch. The wire's own page told
+				// the news, whatever the model made of it.
+			case j.Verdict == stories.Origin && h.step > 0 && !retold:
 				start, ok := k.start(h.link, why, ByWires, s.item.At, enough)
 				switch {
 				case !ok:
@@ -161,12 +163,15 @@ func (f *Finder) trails(ctx context.Context, m *stories.Model, briefs []store.Br
 					out.Sources = append(out.Sources, *start.source)
 				case !slices.ContainsFunc(out.Sites, func(o Site) bool { return o.Site == start.site.Site }):
 					// A site not asked, cut by a stop, takes back the
-					// trail it was found on, so the next run finds it again.
+					// trail it was found on, so the next run finds it
+					// again.
 					start.site.noted = []string{trailKey(s.item.URL), pageKey(h.link)}
 					out.Sites = append(out.Sites, *start.site)
 				}
-			case stories.Retelling:
-				on()
+			case h.step < trailSteps:
+				for _, c := range j.Cites {
+					next = append(next, hop{cites[c].Link, h.step + 1})
+				}
 			}
 		}
 		if cut {
@@ -182,10 +187,10 @@ func (f *Finder) trails(ctx context.Context, m *stories.Model, briefs []store.Br
 	return out
 }
 
-// trailStarts is the wire items of briefs with links, whose trail was
-// not followed within the month: first those of the stories the user
-// kept, as kept gives them, with the story's headline, then the rest,
-// the newest first, with their own title.
+// trailStarts is the wire items of briefs whose trail was not followed
+// within the month: first those of the stories the user kept, as kept
+// gives them, with the story's headline, then the rest, the newest
+// first, with their own title.
 func trailStarts(briefs []store.Brief, have []store.Source, looked map[string]time.Time, now time.Time) []trailStart {
 	wire := map[int64]string{}
 	for _, s := range have {
@@ -204,7 +209,7 @@ func trailStarts(briefs []store.Brief, have []store.Source, looked map[string]ti
 	taken := map[string]bool{}
 	take := func(it store.Item, headline string) {
 		name, ok := wire[it.Source]
-		if !ok || len(it.Links) == 0 || it.URL == "" || taken[it.URL] {
+		if !ok || it.URL == "" || taken[it.URL] {
 			return
 		}
 		if when, ok := looked[trailKey(it.URL)]; ok && now.Sub(when) < Accepted {
@@ -240,24 +245,42 @@ func trailStarts(briefs []store.Brief, have []store.Source, looked map[string]ti
 	return out
 }
 
-// cites is the first n of links that may cite a piece of news: a page
-// of a site, not its home page, which a page links to as its own
-// navigation does, nor a picture.
-func cites(links []string, n int) []string {
-	var out []string
-	for _, l := range links {
-		if len(out) == n {
+// citable is the links of the page at link the model is asked to pick
+// from, at most stories.TrailCites, in the page's order: those that lead
+// off its site, on https, once each, but a button that shares the page,
+// whose query carries the page's own site, as six on every wire page of
+// the user's report of 16 December 2026 did, a site's home page, which a
+// page links to as its own navigation does, and a picture.
+func citable(link string, all []page.Cite) []page.Cite {
+	u, err := url.Parse(link)
+	if err != nil {
+		return nil
+	}
+	own := sources.Site(u.Hostname())
+	var out []page.Cite
+	for _, c := range all {
+		if len(out) == stories.TrailCites {
 			break
 		}
-		u, err := url.Parse(l)
-		if err != nil || strings.Trim(u.Path, "/") == "" {
+		v, err := url.Parse(c.Link)
+		if err != nil || v.Scheme != "https" || sources.Site(v.Hostname()) == own || shares(v, own) || strings.Trim(v.Path, "/") == "" {
 			continue
 		}
-		switch strings.ToLower(path.Ext(u.Path)) {
+		switch strings.ToLower(path.Ext(v.Path)) {
 		case ".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".avif", ".ico", ".css", ".js":
 			continue
 		}
-		out = append(out, l)
+		if slices.ContainsFunc(out, func(o page.Cite) bool { return o.Link == c.Link }) {
+			continue
+		}
+		out = append(out, c)
 	}
 	return out
+}
+
+// shares says whether u is a button that shares a page of site: its
+// query names the site, as a share link carries the page it shares.
+func shares(u *url.URL, site string) bool {
+	q, err := url.QueryUnescape(u.RawQuery)
+	return err == nil && strings.Contains(strings.ToLower(q), strings.ToLower(site))
 }

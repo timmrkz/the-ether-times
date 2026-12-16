@@ -14,15 +14,21 @@ import (
 	"github.com/spf13/afero"
 
 	"ethertimes/internal/collect"
+	"ethertimes/internal/sources/page"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
+
+// trailLink is a link of a trail's page with the words it stands in.
+type trailLink struct {
+	link, words string
+}
 
 // trailPage is a page of a trail: its title, and the links of its
 // article.
 type trailPage struct {
 	title string
-	links []string
+	links []trailLink
 }
 
 // trailSite serves pages on hosts under example.com, which the test
@@ -43,10 +49,10 @@ func trailSite(t *testing.T, pages map[string]trailPage) (*httptest.Server, func
 		}
 		var body strings.Builder
 		for _, l := range p.links {
-			fmt.Fprintf(&body, `<p>As <a href="%s">reported here</a>, the news moved on.</p>`, l)
+			fmt.Fprintf(&body, `<p>Meanwhile, <a href="%s">%s</a>, and more.</p>`, l.link, l.words)
 		}
 		w.Header().Set("Content-Type", "text/html")
-		fmt.Fprintf(w, "<html><head><title>%s</title></head><body><article><h1>%s</h1>%s</article></body></html>", p.title, p.title, body.String())
+		fmt.Fprintf(w, "<html><head><title>%s</title></head><body><article><h1>%s</h1><p>%s</p>%s</article></body></html>", p.title, p.title, strings.Repeat("The stablecoin moved this week. ", 8), body.String())
 	}))
 	t.Cleanup(srv.Close)
 	return srv, func() []string {
@@ -56,9 +62,10 @@ func trailSite(t *testing.T, pages map[string]trailPage) (*httptest.Server, func
 	}
 }
 
-// trailFinder is a finder whose briefs hold one item of the wire, with
-// links, and whose model reads each page by its address.
-func trailFinder(t *testing.T, srv *httptest.Server, links []string, verdicts map[string]stories.Verdict) (*Finder, []store.Brief, []store.Source, *modelStandIn) {
+// trailFinder is a finder whose briefs hold item of the wire, and an
+// item of a source that is no wire, and whose model reads each page by
+// its address.
+func trailFinder(t *testing.T, srv *httptest.Server, items []store.Item, m *modelStandIn) (*Finder, []store.Brief, []store.Source) {
 	t.Helper()
 	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
 	if err != nil {
@@ -69,63 +76,64 @@ func trailFinder(t *testing.T, srv *httptest.Server, links []string, verdicts ma
 		t.Fatal(err)
 	}
 	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
-		b.Items = []store.Item{
-			{ID: "wired", Source: 1, At: now.Add(-time.Hour), URL: "https://wire.example.com/usd1", Title: "USD1 is fully backed, the regulator says", Links: links},
-			{ID: "own", Source: 2, At: now.Add(-time.Hour), URL: "https://team.example.com/post", Title: "Not a wire's", Links: links},
-		}
+		b.Items = append(items, store.Item{ID: "own", Source: 2, At: now.Add(-time.Hour), URL: "https://team.example.com/post", Title: "Not a wire's"})
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
-	m := &modelStandIn{verdicts: verdicts, firstHand: true}
 	f := &Finder{Store: st, Client: srv.Client(), Kinds: collect.Readers(srv.Client()), Model: func() stories.Model { return m.ask }}
 	briefs, err := f.briefs(now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	have := []store.Source{{ID: 1, State: store.Wire, Name: "mempoolbrief.com"}, {ID: 2, State: store.Active}}
-	return f, briefs, have, m
+	return f, briefs, have
 }
 
-// A wire's item links to a page that retold its news, which links to
-// another that retold it, which links to where it started, as the
-// user's trail of 16 December 2026 went from mempoolbrief.com through
-// cryptonews.net and bsc.news to the Senate's page of the hearing. A
-// run follows the links the same way, the model reading each page, and
-// gives the site where the news started, to ask at once. A page of
-// other news ends its trail, a home page or a picture is no citation,
-// and a page read is not read again on the trail. A trail followed to
-// its end is not followed again within the month.
+// A wire's page cites a page that retold its news, among an
+// advertisement and a related story, which cites another that retold
+// it, which cites where it started, as the user's trail of 16 December
+// 2026 went from mempoolbrief.com through cryptonews.net and bsc.news to
+// the Senate's page of the hearing. A run follows the trail the same
+// way: the model reads each page and names the links it cites, and only
+// those are followed. The site where the news started is asked at once.
+// A page of other news ends its branch, and a trail followed to its end
+// is not followed again within the month.
 func TestAWiresTrailIsFollowedToWhereItsNewsStarted(t *testing.T) {
 	t.Parallel()
 	const (
+		wire    = "https://wire.example.com/usd1"
 		retold  = "https://retold.example.com/news/usd1"
 		again   = "https://again.example.com/news/usd1-backed"
 		senate  = "https://senate.example.com/hearings/oversight"
 		other   = "https://other.example.com/markets/today"
 		beyond  = "https://beyond.example.com/never/read"
-		home    = "https://retold.example.com/"
-		picture = "https://images.example.com/usd1.png"
+		ad      = "https://ads.example.com/buy/now"
+		related = "https://related.example.com/stories/other"
 	)
 	srv, asked := trailSite(t, map[string]trailPage{
-		retold: {"USD1 depegs, then the regulator speaks", []string{again, other}},
-		again:  {"The regulator says USD1 is fully backed", []string{senate, retold}},
+		wire:   {"USD1 is fully backed, the regulator says", []trailLink{{ad, "Buy tokens now"}, {related, "read our other story"}, {retold, "as cryptonews reported"}}},
+		retold: {"USD1 depegs, then the regulator speaks", []trailLink{{again, "bsc.news said"}, {other, "markets moved today"}}},
+		again:  {"The regulator says USD1 is fully backed", []trailLink{{senate, "at the hearing on Tuesday"}, {retold, "as cryptonews reported"}}},
 		senate: {"Oversight of prudential regulators", nil},
-		other:  {"Markets today", []string{beyond}},
-		beyond: {"Never read", nil},
+		other:  {"Markets today, all of them", []trailLink{{beyond, "never read past other news"}}},
 	})
-	f, briefs, have, m := trailFinder(t, srv, []string{home, picture, retold}, map[string]stories.Verdict{
-		retold: stories.Retelling, again: stories.Retelling, senate: stories.Origin, other: stories.Unrelated,
-	})
+	m := &modelStandIn{
+		verdicts: map[string]stories.Verdict{senate: stories.Origin, other: stories.Unrelated},
+		picks: map[string][]string{
+			wire: {"cryptonews"}, retold: {"bsc.news", "markets"}, again: {"hearing"}, other: {"never read"},
+		},
+	}
+	f, briefs, have := trailFinder(t, srv, []store.Item{{ID: "wired", Source: 1, At: now.Add(-time.Hour), URL: wire, Title: "USD1 is fully backed"}}, m)
 	probed := map[string]time.Time{}
 	var res Result
 	model := f.model()
 	got := f.trails(context.Background(), &model, briefs, have, nil, nil, probed, now, &res, nil)
-	if want := []string{retold, again, other, senate}; !slices.Equal(asked(), want) {
-		t.Fatalf("read %v, want the trail %v and nothing past other news", asked(), want)
+	if want := []string{wire, retold, again, other, senate}; !slices.Equal(asked(), want) {
+		t.Fatalf("read %v, want the trail %v, nothing it does not cite and nothing past other news", asked(), want)
 	}
-	if res.TrailPages != 4 {
-		t.Fatalf("counted %d pages, want 4", res.TrailPages)
+	if res.TrailPages != 5 {
+		t.Fatalf("counted %d pages, want 5", res.TrailPages)
 	}
 	if len(got.Sites) != 1 || got.Sites[0].Site != "senate.example.com" || got.Sites[0].Link != senate || got.Sites[0].By != ByWires {
 		t.Fatalf("found %+v, want the Senate's site, found behind the wire", got.Sites)
@@ -136,18 +144,11 @@ func TestAWiresTrailIsFollowedToWhereItsNewsStarted(t *testing.T) {
 	if !(kinds{f.Kinds}).dueSite(got.Sites[0], nil, now) {
 		t.Fatal("the site where the news started is not asked at once")
 	}
-	// The model was asked of each page with the item's own title, as
-	// the news it looks for.
-	for _, a := range m.asked {
-		if !strings.HasPrefix(a, "page ") {
-			t.Fatalf("asked %q, want pages only", a)
-		}
-	}
-	if !probed[trailKey("https://wire.example.com/usd1")].Equal(now) || !probed[pageKey(senate)].Equal(now) {
+	if !probed[trailKey(wire)].Equal(now) || !probed[pageKey(senate)].Equal(now) {
 		t.Fatalf("noted %v, want the trail and its pages", probed)
 	}
 	if _, ok := probed[trailKey("https://team.example.com/post")]; ok {
-		t.Fatal("followed the links of an item that is no wire's")
+		t.Fatal("followed the trail of an item that is no wire's")
 	}
 	before := len(asked())
 	again2 := f.trails(context.Background(), &model, briefs, have, nil, probed, map[string]time.Time{}, now, &Result{}, nil)
@@ -156,55 +157,83 @@ func TestAWiresTrailIsFollowedToWhereItsNewsStarted(t *testing.T) {
 	}
 }
 
-// A trail goes at most trailSteps links from the wire's item, and a run
-// reads at most MaxTrailPages pages: an item whose trail the run's
+// A trail goes at most trailSteps links from the wire item's page, and a
+// run reads at most MaxTrailPages pages: an item whose trail the run's
 // pages cut short is followed again by the next run.
 func TestATrailStopsAfterItsStepsAndTheRunsPages(t *testing.T) {
 	t.Parallel()
 	pages := map[string]trailPage{}
-	verdicts := map[string]stories.Verdict{}
+	picks := map[string][]string{}
 	var chain []string
-	for i := range trailSteps + 2 {
+	for i := range trailSteps + 3 {
 		chain = append(chain, fmt.Sprintf("https://hop%d.example.com/news", i))
 	}
 	for i, l := range chain {
-		var next []string
+		var next []trailLink
 		if i+1 < len(chain) {
-			next = []string{chain[i+1]}
+			next = []trailLink{{chain[i+1], "the next hop said"}}
 		}
 		pages[l] = trailPage{fmt.Sprintf("A page that retold the news, hop %d", i), next}
-		verdicts[l] = stories.Retelling
+		picks[l] = []string{"next hop"}
 	}
 	srv, asked := trailSite(t, pages)
-	f, briefs, have, _ := trailFinder(t, srv, chain[:1], verdicts)
-	probed := map[string]time.Time{}
+	f, briefs, have := trailFinder(t, srv, []store.Item{{ID: "wired", Source: 1, At: now.Add(-time.Hour), URL: chain[0], Title: "News"}}, &modelStandIn{picks: picks})
 	model := f.model()
-	f.trails(context.Background(), &model, briefs, have, nil, nil, probed, now, &Result{}, nil)
-	if got := asked(); !slices.Equal(got, chain[:trailSteps]) {
-		t.Fatalf("read %v, want the first %d steps", got, trailSteps)
+	f.trails(context.Background(), &model, briefs, have, nil, nil, map[string]time.Time{}, now, &Result{}, nil)
+	if got := asked(); !slices.Equal(got, chain[:trailSteps+1]) {
+		t.Fatalf("read %v, want the wire's page and %d steps", got, trailSteps)
 	}
 
 	// Wires with more items than the run has pages: the items past it
-	// keep their trail for the next run.
+	// keep their trail for the next run, the newest first.
 	srv2, asked2 := trailSite(t, map[string]trailPage{})
-	f2, _, _, _ := trailFinder(t, srv2, nil, nil)
 	var items []store.Item
 	for i := range MaxTrailPages + 2 {
-		items = append(items, store.Item{ID: fmt.Sprint(i), Source: 1, At: now.Add(-time.Duration(i) * time.Minute), URL: fmt.Sprintf("https://wire.example.com/%d", i), Title: "News", Links: []string{fmt.Sprintf("https://gone%d.example.com/page", i)}})
+		items = append(items, store.Item{ID: fmt.Sprint(i), Source: 1, At: now.Add(-time.Duration(i) * time.Minute), URL: fmt.Sprintf("https://wire.example.com/%d", i), Title: "News"})
 	}
-	briefs2 := []store.Brief{{ID: "b", Window: store.Window{From: now.Add(-24 * time.Hour), To: now}, Items: items}}
-	probed2 := map[string]time.Time{}
+	f2, briefs2, _ := trailFinder(t, srv2, items, &modelStandIn{})
+	probed := map[string]time.Time{}
 	model2 := f2.model()
 	var res Result
-	f2.trails(context.Background(), &model2, briefs2, have, nil, nil, probed2, now, &res, nil)
+	f2.trails(context.Background(), &model2, briefs2, have, nil, nil, probed, now, &res, nil)
 	if len(asked2()) != MaxTrailPages || res.TrailPages != MaxTrailPages {
 		t.Fatalf("read %d pages, counted %d, want %d", len(asked2()), res.TrailPages, MaxTrailPages)
 	}
-	// The newest first: the item past the run's pages is followed next time.
-	if _, ok := probed2[trailKey(fmt.Sprintf("https://wire.example.com/%d", MaxTrailPages))]; ok {
+	if _, ok := probed[trailKey(fmt.Sprintf("https://wire.example.com/%d", MaxTrailPages))]; ok {
 		t.Fatal("noted a trail the run did not follow")
 	}
-	if _, ok := probed2[trailKey("https://wire.example.com/0")]; !ok {
+	if _, ok := probed[trailKey("https://wire.example.com/0")]; !ok {
 		t.Fatal("did not note the newest item's trail")
+	}
+}
+
+// The model picks from a wire page's links that lead off its site, as
+// https, once each, with what the page says around each, but the buttons
+// that share the page, home pages and pictures.
+func TestAWirePagesLinksToPickFrom(t *testing.T) {
+	t.Parallel()
+	html, err := testdata.ReadFile("testdata/wire.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write(html)
+	}))
+	t.Cleanup(srv.Close)
+	_, all, err := page.Reader{Client: srv.Client()}.Cites(context.Background(), srv.URL+"/told")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, c := range citable(srv.URL+"/told", all) {
+		got = append(got, c.Link)
+	}
+	want := []string{"https://blog.client.example/fork-date", "https://github.com/client/node/releases/tag/v2.0.0", "https://insecure.example/page"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("links %v, want %v", got, want)
+	}
+	if said := citable(srv.URL+"/told", all)[0].Said; !strings.HasSuffix(said, "set the date for the fork in [a post of its own]") {
+		t.Fatalf("said %q, want the words around the link", said)
 	}
 }
