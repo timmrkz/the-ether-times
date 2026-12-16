@@ -553,8 +553,8 @@
 
   {#if today.open || today.previewing}
     <!-- The whole pane of a story is where a row is let go of to merge
-         it in: while one is over it, what it shows fades and the pane
-         says Drop to merge, as Tim asked on 15 and 16 December 2026, see
+         it in: while one is over it, what it shows fades under a dashed
+         frame that says Drop to merge, as Tim asked on 15 and 16 December 2026, see
          .drop. On a brief that went
          out, a story it did not send still takes one, see unsent. -->
     <section
@@ -942,10 +942,9 @@
   }
 
   /* While a row is over the pane, what it shows fades, its acts all the
-     way, and the pane is edged in ink with a soft halo, as a tab a row
-     is over is, with what letting go does in its middle, as Tim chose on
-     16 December 2026. The edge is the pane's own, so nothing in it has
-     to line up with a frame of its own. */
+     way, so the dashed frame 12 px in, over a soft wash, crosses none of
+     them, with what letting go does in its middle, as Tim chose on 16
+     December 2026. */
   .pane.taking > :global(:not(.drop, .edge)) {
     opacity: var(--dimmed);
   }
@@ -956,13 +955,13 @@
 
   .drop {
     position: absolute;
-    inset: 0;
+    inset: var(--gap);
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow:
-      inset 0 0 0 var(--line-w) var(--muted),
-      inset 0 0 0 4px var(--accent-wash);
+    border: var(--line-w) dashed var(--muted);
+    border-radius: var(--radius-m);
+    background: var(--accent-wash);
     pointer-events: none;
   }
 
