@@ -122,16 +122,33 @@ func TestASiteIsJudgedByATitleItPublished(t *testing.T) {
 	if !strings.Contains(ask.User, "- Our roadmap for 2027\n") {
 		t.Errorf("the question lacks the titles: %q", ask.User)
 	}
-	got, err := ParseFit(`{"firsthand":true,"ethereum":true,"shows":"our roadmap for 2027"}`, titles)
-	if err != nil || got != (Fit{FirstHand: true, Ethereum: true, Shows: "our roadmap for 2027"}) {
+	got, err := ParseFit(`{"firsthand":true,"ethereum":true,"news":true,"shows":"our roadmap for 2027"}`, titles)
+	if err != nil || got != (Fit{FirstHand: true, Ethereum: true, News: true, Shows: "our roadmap for 2027"}) {
 		t.Errorf("got %+v, %v", got, err)
 	}
-	if _, err := ParseFit(`{"firsthand":true,"ethereum":true,"shows":"We are the origin of all news"}`, titles); err == nil {
+	if _, err := ParseFit(`{"firsthand":true,"ethereum":true,"news":true,"shows":"We are the origin of all news"}`, titles); err == nil {
 		t.Error("a title the site never published was taken")
 	}
-	m, _ := answers(`{"firsthand":false,"ethereum":true,"shows":"Lodestar v1.29"}`)
+	m, _ := answers(`{"firsthand":false,"ethereum":true,"news":true,"shows":"Lodestar v1.29"}`)
 	if got, err := JudgeSite(context.Background(), m, "news.example", titles); err != nil || got.FirstHand {
 		t.Errorf("got %+v, %v", got, err)
+	}
+}
+
+// A site of notes and explainers is first-hand and about Ethereum and
+// still no source of news, so the answer says so, and an answer that
+// leaves the test out does not fit.
+func TestASiteIsJudgedOnWhetherItPublishesNews(t *testing.T) {
+	titles := []string{"NEAR", "What is a DAO", "Notes on restaking"}
+	if !strings.Contains(FitAsk("notes.example.org", titles).System, `"news"`) {
+		t.Error("the question does not ask whether the site publishes news")
+	}
+	got, err := ParseFit(`{"firsthand":true,"ethereum":true,"news":false,"shows":"Notes on restaking"}`, titles)
+	if err != nil || got != (Fit{FirstHand: true, Ethereum: true, News: false, Shows: "Notes on restaking"}) {
+		t.Errorf("got %+v, %v, want a site of notes read as no news", got, err)
+	}
+	if _, err := ParseFit(`{"firsthand":true,"ethereum":true,"shows":"NEAR"}`, titles); err == nil {
+		t.Error("an answer that leaves out whether the site is news was taken")
 	}
 }
 
@@ -173,8 +190,8 @@ func FuzzParseOrigin(f *testing.F) {
 
 func FuzzParseFit(f *testing.F) {
 	titles := []string{"Lodestar v1.30", "Our roadmap for 2027"}
-	f.Add(`{"firsthand":true,"ethereum":false,"shows":"Our roadmap for 2027"}`)
-	f.Add(`{"firsthand":true,"ethereum":true,"shows":""}`)
+	f.Add(`{"firsthand":true,"ethereum":false,"news":true,"shows":"Our roadmap for 2027"}`)
+	f.Add(`{"firsthand":true,"ethereum":true,"news":false,"shows":""}`)
 	f.Fuzz(func(t *testing.T, s string) {
 		fit, err := ParseFit(s, titles)
 		if err == nil && !slices.ContainsFunc(titles, func(title string) bool { return quotes(fit.Shows, title) }) {

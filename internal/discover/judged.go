@@ -90,7 +90,7 @@ func (f *Finder) started(ctx context.Context, m *stories.Model, headline string,
 }
 
 // fits says whether the model reads src as a good source by its newest
-// titles: first-hand and about Ethereum. A source the run could not read
+// titles: first-hand, about Ethereum and news. A source the run could not read
 // for want of a key gave no titles, and is taken as before, unjudged. A
 // site whose answer does not fit is left out, since the run cannot say
 // why it would be worth reading, and so is one the model went before it
@@ -104,7 +104,7 @@ func (f *Finder) fits(ctx context.Context, m *stories.Model, src store.Source, t
 		f.gone(m, err, res)
 		return false
 	}
-	return fit.FirstHand && fit.Ethereum
+	return fit.FirstHand && fit.Ethereum && fit.News
 }
 
 // gone notes err from asking the model. An answer that did not fit is

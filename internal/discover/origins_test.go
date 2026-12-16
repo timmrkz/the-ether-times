@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spf13/afero"
+
 	"ethertimes/internal/collect"
 	ikeys "ethertimes/internal/keys"
 	"ethertimes/internal/sources"
@@ -690,5 +692,38 @@ func TestOnlyAnActiveFreeSourceIsAskedForSitesLikeIt(t *testing.T) {
 	}
 	if want := []string{"like " + keyOf(store.KindForum, "https://ethresear.ch")}; !slices.Equal(got, want) {
 		t.Errorf("asked for sites like %q, want %q", got, want)
+	}
+}
+
+// A post dated months ahead says nothing of when a site last published:
+// it is not the site's newest, it is not among the titles the model
+// reads, and a site that gave only such posts is not suggested, as a
+// site of notes dated April 2027 was on 16 December 2026. A post a few
+// hours ahead, a time zone written wrong, still counts.
+func TestAPostDatedMonthsAheadDoesNotMakeASiteLookAlive(t *testing.T) {
+	t.Parallel()
+	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	later := store.Item{ID: "later", Title: "NEAR", At: time.Date(2027, 4, 27, 0, 0, 0, 0, time.UTC)}
+	soon := store.Item{ID: "soon", Title: "Lodestar v1.31", At: now.Add(5 * time.Hour)}
+	past := store.Item{ID: "past", Title: "Lodestar v1.30", At: now.Add(-3 * 24 * time.Hour)}
+	r := &items{has: map[string][]store.Item{
+		"https://notes.example.org/index.xml": {later},
+		"https://blog.example.org/feed.xml":   {past, later, soon},
+	}}
+	f := &Finder{Store: st, Reading: collect.Kinds{store.KindFeed: {Reader: r}}}
+
+	newest, titles, worth := f.newest(context.Background(), store.Source{Kind: store.KindFeed, Address: "https://notes.example.org/index.xml"})
+	if worth || newest != nil || len(titles) != 0 {
+		t.Errorf("a site of posts dated months ahead: newest %+v, titles %q, worth %v, want it not worth suggesting", newest, titles, worth)
+	}
+	newest, titles, worth = f.newest(context.Background(), store.Source{Kind: store.KindFeed, Address: "https://blog.example.org/feed.xml"})
+	if !worth || newest == nil || newest.Title != "Lodestar v1.31" || !slices.Equal(titles, []string{"Lodestar v1.31", "Lodestar v1.30"}) {
+		t.Errorf("newest %+v, titles %q, worth %v, want the post hours ahead newest and the one months ahead left out", newest, titles, worth)
+	}
+	if len(r.asked) != 2 {
+		t.Errorf("read %q, want each site read once", r.asked)
 	}
 }

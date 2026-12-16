@@ -25,6 +25,8 @@ type modelStandIn struct {
 	openings  map[string]string
 	verdicts  map[string]stories.Verdict
 	firstHand bool
+	// notNews reads every site as notes or opinion, not news.
+	notNews bool
 	// homes are the pages that are their maker's own site, by address.
 	homes map[string]bool
 	// origin reads a page it has no verdict for as where its story
@@ -75,7 +77,7 @@ func (m *modelStandIn) ask(_ context.Context, a stories.Ask) (string, error) {
 		return answer(map[string]any{"sentence": line(a.User, "Title: "), "own": m.homes[link]})
 	default:
 		m.asked = append(m.asked, "site")
-		return answer(map[string]any{"firsthand": m.firstHand, "ethereum": true, "shows": line(a.User, "- ")})
+		return answer(map[string]any{"firsthand": m.firstHand, "ethereum": true, "news": !m.notNews, "shows": line(a.User, "- ")})
 	}
 }
 
@@ -196,6 +198,25 @@ func TestARetellingOrASiteNotFirstHandIsNotSuggested(t *testing.T) {
 	// titles say it is not first-hand, so it is left out.
 	if _, ok := suggested(st)["feed "+strings.ToLower(blog)+"/feed.xml"]; ok {
 		t.Error("a site the model read as not first-hand was suggested")
+	}
+}
+
+// A site the model reads as first-hand and about Ethereum is still not
+// suggested when its posts are notes or opinion, not news, as a
+// researcher's site of notes about many chains was on 16 December.
+func TestASiteThatPublishesNoNewsIsNotSuggested(t *testing.T) {
+	t.Parallel()
+	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	m := &modelStandIn{openings: map[string]string{}, verdicts: map[string]stories.Verdict{}, firstHand: true, notNews: true}
+	f, st, blog := judging(t, e, m)
+	if _, err := f.Find(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(m.asked, "site") {
+		t.Fatalf("the model was asked %q, want the blog judged by its titles", m.asked)
+	}
+	if _, ok := suggested(st)["feed "+strings.ToLower(blog)+"/feed.xml"]; ok {
+		t.Error("a site the model read as no news was suggested")
 	}
 }
 

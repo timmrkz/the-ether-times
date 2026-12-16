@@ -98,10 +98,17 @@ func (f *Finder) related(ctx context.Context, have []store.Source, looked, probe
 // Read is how far back a source found is read before it is suggested.
 const Read = 90 * 24 * time.Hour
 
+// ahead is how far past the moment it is read an item may be dated and
+// still count. A day leaves room for a time zone written wrong. A post
+// dated months ahead, like a page of notes the site dated for later,
+// says nothing of when the site last published, and would make one
+// that publishes no news look alive.
+const ahead = 24 * time.Hour
+
 // newest reads src once, through its kind's reader, from Read back, and
 // gives its newest item, and whether it is worth suggesting: it gave an
-// item, or it cannot be read here, a kind without its key, which the
-// person adding it then gives.
+// item dated no later than ahead from now, or it cannot be read here, a
+// kind without its key, which the person adding it then gives.
 func (f *Finder) newest(ctx context.Context, src store.Source) (*store.Newest, []string, bool) {
 	table := f.Reading
 	if table == nil {
@@ -111,7 +118,8 @@ func (f *Finder) newest(ctx context.Context, src store.Source) (*store.Newest, [
 	if k.Reader == nil || k.Paid != "" {
 		return nil, nil, k.Paid == ""
 	}
-	req := sources.Request{Source: src, Since: f.Store.Now().Add(-Read)}
+	now := f.Store.Now()
+	req := sources.Request{Source: src, Since: now.Add(-Read)}
 	if k.Key != "" {
 		if f.Keys == nil {
 			return nil, nil, true
@@ -125,10 +133,13 @@ func (f *Finder) newest(ctx context.Context, src store.Source) (*store.Newest, [
 	rctx, cancel := context.WithTimeout(ctx, probeTime)
 	defer cancel()
 	res, err := read(rctx, k.Reader, req)
-	if err != nil || len(res.Items) == 0 {
+	if err != nil {
 		return nil, nil, false
 	}
-	items := slices.Clone(res.Items)
+	items := slices.DeleteFunc(slices.Clone(res.Items), func(it store.Item) bool { return it.At.After(now.Add(ahead)) })
+	if len(items) == 0 {
+		return nil, nil, false
+	}
 	slices.SortStableFunc(items, func(a, b store.Item) int { return b.At.Compare(a.At) })
 	var titles []string
 	for _, it := range items {

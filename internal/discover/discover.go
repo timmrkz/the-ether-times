@@ -504,8 +504,8 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 		src := c.Source
 		if worth {
 			// The model reads what the site published before it is
-			// suggested, and a site that is not first-hand or not about
-			// Ethereum is left out, see FitAsk. With the model gone, the
+			// suggested, and a site that is not first-hand, not about
+			// Ethereum or not news is left out, see FitAsk. With the model gone, the
 			// site is left for the next run, unsuggested.
 			worth = f.fits(ctx, m, src, titles, res)
 			if ctx.Err() != nil || *m == nil {
