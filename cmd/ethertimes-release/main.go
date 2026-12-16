@@ -31,9 +31,12 @@
 //	ethertimes-release signed-before -channel C -out D
 //	    download the libraries of main's build and the channel's as
 //	    they were signed, for harden -kept, see kept.go
-//	ethertimes-release harden -zip F [-team-file F] [-kept D] [-refusal F] | -app A -p12 F
+//	ethertimes-release get-rcodesign -out F
+//	    put rcodesign, which harden signs with, at F, the release and
+//	    the SHA-256 written in rcodesign.go
+//	ethertimes-release harden -zip F -rcodesign P [-team-file F] [-kept D] [-refusal F]
 //	    sign the app again with the Developer ID and the hardened
-//	    runtime, on a Mac, before pack, see devid.go
+//	    runtime, with rcodesign, before pack, see devid.go
 //	ethertimes-release sign -zip F -channel C -name N -version V -commit X -url U -out F [-parts F] [-made T] [-team-file F] [-refusal F]
 //	    sign a build that check passed with the private half, read from
 //	    ETHERTIMES_UPDATE_KEY, and write its entry for the channel list.
@@ -86,7 +89,7 @@
 //	    speech library of BINDIR into OUTDIR/The Ether Times.app, see
 //	    internal/appbuild
 //
-// Every command but key, check, signed-before, harden, sign, walks, fits, self, toolchain, carry-libs and bundle asks GitHub,
+// Every command but key, check, signed-before, get-rcodesign, harden, sign, walks, fits, self, toolchain, carry-libs and bundle asks GitHub,
 // with GH_TOKEN and GH_REPO, through the interface in github.go.
 package main
 
@@ -137,6 +140,8 @@ func main() {
 		err = check(args)
 	case "signed-before":
 		err = signedBeforeCommand(args)
+	case "get-rcodesign":
+		err = getRcodesignCommand(args)
 	case "harden":
 		err = harden(args)
 	case "sign":

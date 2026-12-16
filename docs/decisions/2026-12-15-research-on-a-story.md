@@ -195,3 +195,10 @@ internal/store          Story.Research, written whole in brief.json
 - It was wrong if drafts from research read further from the user's own
   words than drafts from items did. The user chose on 15 December 2026
   to build it all without a test run first, and to judge it in use.
+- Measured on the user's Mac on 15 December 2026, research took 4 to 5
+  minutes a story, in 2 to 4 turns of 1 to 14 pages. The user then chose
+  that every story taken into the brief is researched before it is
+  drafted, not only one Research was pressed for, since drafts from the
+  items alone retell one source. Research of a story taken in runs on
+  its own after the act, in the same turn as a pressed one, and Draft
+  stays to word a story again from what research found.

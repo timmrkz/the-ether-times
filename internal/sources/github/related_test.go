@@ -55,7 +55,7 @@ func FuzzParseRelated(f *testing.F) {
 		}
 		for _, a := range got {
 			r, err := ParseAddress(a)
-			if err != nil || r.Owner != "example" || r.What != Releases || Candidate(a) != a {
+			if err != nil || r.Owner != "example" || r.What != Everything || Candidate(a) != a {
 				t.Fatalf("related %q", a)
 			}
 		}

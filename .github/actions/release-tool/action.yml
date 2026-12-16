@@ -3,9 +3,9 @@
 # write. See docs/decisions/2026-11-24-the-release-tool-built-once.md and
 # docs/decisions/2026-11-25-the-release-tool-keys-itself.md.
 #
-# The tool is built by release-tool.yml on main, for Linux and for an
-# Intel Mac, signed there with a build attestation, and kept as the
-# assets ethertimes-release-<runner.os>-<runner.arch> of the release
+# The tool is built by release-tool.yml on main, for Linux, signed
+# there with a build attestation, and kept as the asset
+# ethertimes-release-<runner.os>-<runner.arch> of the release
 # release-tool. A runner with no build of its own builds the tool here.
 # It carries the key of what it was built from, which it works out
 # itself from its imports, see cmd/ethertimes-release/self.go, so

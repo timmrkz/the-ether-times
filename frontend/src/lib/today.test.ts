@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { Collecting, StoryRow, Today } from "./api";
-import { after, busyIn, heardResearch, counts, dragged, dropAct, dropBefore, found, groupOf, sameRow, snapShare, sourceNames, stepTo, tabWork, todayKey, unsent, walked, workOn } from "./today";
+import { after, busyIn, heardDraft, heardResearch, type Heard, counts, dragged, dropAct, dropBefore, found, groupOf, merges, sameRow, snapShare, sourceNames, stepTo, tabWork, todayKey, unsent, walked, workOn } from "./today";
 
 const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryRow => ({
   id,
@@ -183,6 +183,24 @@ describe("Today", () => {
     expect(unsent(undefined)).toBe(false);
   });
 
+  // A story merges into another, or takes one in, on a brief still open,
+  // and after Publish only where the brief did not send it, Tim's ask of
+  // 15 December 2026. A story of Tim's own never does, nor any story of
+  // an earlier brief.
+  test("a story merges where it can change", () => {
+    const open = today(["a"], ["q"], ["r"]);
+    expect(merges(open, open.in_brief[0])).toBe(true);
+    expect(merges(open, open.left_out[0])).toBe(true);
+    expect(merges(open, { ...open.left_out[0], own: true })).toBe(false);
+    const sent = { ...open, went: "b" };
+    expect(merges(sent, { ...sent.queued[0], unsent: true })).toBe(true);
+    expect(merges(sent, { ...sent.left_out[0], unsent: true })).toBe(true);
+    expect(merges(sent, sent.left_out[0])).toBe(false);
+    expect(merges(sent, sent.in_brief[0])).toBe(false);
+    expect(merges({ ...open, earlier: true }, open.left_out[0])).toBe(false);
+    expect(merges(open, undefined)).toBe(false);
+  });
+
   // The keys of the spec's Keys on Today, pressed alone, and Z with Shift
   // to redo. Cmd and its kind belong to the menus.
   test("knows its keys", () => {
@@ -304,14 +322,39 @@ describe("sourceNames", () => {
   });
 });
 
-describe("heardResearch", () => {
-  test("a research's rule only moves forward, stops at full, and only while it runs", () => {
-    let done = heardResearch({}, ["a"], "a", 0.4);
-    expect(done).toEqual({ a: 0.4 });
-    done = heardResearch(done, ["a"], "a", 0.2);
-    expect(done.a).toBe(0.4);
-    done = heardResearch(done, ["a"], "a", 1.5);
+describe("heardDraft", () => {
+  test("a Draft's rule only moves forward, stops at full, and only while it runs", () => {
+    let done = heardDraft({}, ["a"], "a", 0.5);
+    expect(done).toEqual({ a: 0.5 });
+    done = heardDraft(done, ["a"], "a", 0.25);
+    expect(done.a).toBe(0.5);
+    done = heardDraft(done, ["a"], "a", 1.5);
     expect(done.a).toBe(1);
-    expect(heardResearch(done, ["a"], "b", 0.5)).toBe(done);
+    expect(heardDraft(done, ["a"], "b", 0.5)).toBe(done);
+  });
+});
+
+describe("heardResearch", () => {
+  test("a pressed research's rule only moves forward, stops at full, and its end leaves it to the press", () => {
+    let h: Heard = { started: [], done: {} };
+    h = heardResearch(h, ["a"], { story: "a", fraction: 0.4 });
+    expect(h).toEqual({ started: [], done: { a: 0.4 } });
+    h = heardResearch(h, ["a"], { story: "a", fraction: 0.2 });
+    expect(h.done.a).toBe(0.4);
+    h = heardResearch(h, ["a"], { story: "a", fraction: 1.5 });
+    expect(h.done.a).toBe(1);
+    expect(heardResearch(h, ["a"], { story: "a", fraction: 1, done: true })).toBe(h);
+  });
+
+  test("a research nobody pressed for shows from its first word, waiting its turn, until it ends", () => {
+    let h: Heard = { started: [], done: {} };
+    h = heardResearch(h, [], { story: "b", fraction: -1 });
+    expect(h).toEqual({ started: ["b"], done: { b: -1 } });
+    h = heardResearch(h, [], { story: "b", fraction: 0.5 });
+    expect(h).toEqual({ started: ["b"], done: { b: 0.5 } });
+    h = heardResearch(h, [], { story: "b", fraction: 1, done: true });
+    expect(h).toEqual({ started: [], done: {} });
+    // A word after the end, the failure said again, brings nothing back.
+    expect(heardResearch(h, [], { story: "b", fraction: 1, done: true })).toBe(h);
   });
 });

@@ -18,8 +18,8 @@ collect new posts from curated X accounts, forums, GitHub, feeds,
 Farcaster and a few Exa searches, group the items about the same thing
 into one story, judge every story with the local language model, so
 Rejected lists them the best first, let the user take into the brief
-the stories they want, draft a headline and a short blurb for every
-story taken in, let the user review, and publish
+the stories they want, research every story taken in and draft a
+headline and a short blurb from what it found, let the user review, and publish
 the brief through Kit, which emails every subscriber and keeps it on its
 page of past briefs.
 
@@ -665,8 +665,12 @@ messages, pull request text, code comments and chat replies.
   from Queued or Rejected, the moment Draft is pressed. Research on the
   pane, or S, reads further than the story's items, the note its first
   question, keeps what it found on the story and drafts it from that,
-  taking it in the same way. Undo takes those drafts back and sets what
-  research found aside, and Redo brings both back. Queue on the pane, or
+  taking it in the same way. A story taken into the brief with no drafts
+  is researched and drafted the same way by itself, one research at a
+  time, as the user asked on 15 December 2026, and Draft words it again
+  from what research found. Undo after Research takes its drafts back
+  and sets what research found aside, and Redo brings both back. The
+  drafts of a story taken in are no act: Undo takes back the taking in. Queue on the pane, or
   Q, keeps a story in Queued, where it stays as the brief goes out and
   the next brief starts with it, note and drafts and all, until the
   user acts on it. A story the brief did not send is still queued, or
@@ -880,15 +884,15 @@ request.
   update to, without warnings, when it changes what the app is built
   from, and a second, the Go tests on a Mac, only when it changes code
   only a Mac builds, a `_darwin` file, `go.mod` or `go.sum`. A build
-  that is published takes one more after its own, the job that signs it
-  with the Developer ID, because codesign is only on a Mac, see The
-  Developer ID in docs/UPDATES.md. What a Mac does differently is in a
+  that is published takes no Mac: it is signed with the Developer ID on
+  Linux, see The Developer ID in docs/UPDATES.md. What a Mac does differently is in a
   file named for it, `*_darwin.go` or `*_darwin_test.go`, never behind
   `runtime.GOOS` in a file every system builds, and `internal/maccode`
   fails a pull request that breaks that. What no file says is the
   Mac's, the bundle and the hardened runtime, runs every night on main,
   in `mac-nightly.yml`. A session whose change touches the bundle,
-  `bundle.go` in `internal/appbuild`, starts `mac-nightly.yml` on its
+  `bundle.go` in `internal/appbuild`, or how a build is signed,
+  `devid.go` or `rcodesign.go` in `cmd/ethertimes-release`, starts `mac-nightly.yml` on its
   branch through the GitHub API, and reads the run before it says the
   pull request is ready. The race detector runs on Linux only, which
   covers the same Go code. A new Mac job needs a reason that can be said

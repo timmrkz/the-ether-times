@@ -8,13 +8,20 @@
 // in the brief, the draft he picks, his own wording and his note, is
 // internal/review's.
 //
-// In order: the items grouped into stories, each judged once. A story
+// In order: the items not about crypto set aside first, each a story of
+// its own that is never grouped or judged and stands at the foot of
+// Rejected, see docs/decisions/2026-12-16-items-not-about-crypto-set-aside.md.
+// Then the other items grouped into stories, each judged once. A story
 // about what a sent brief already had is marked covered, with how that
 // was found, or an update. Nothing is in the brief until Tim takes it
 // in: the simulations and their votes were removed on 15 December 2026,
 // see docs/decisions/2026-12-15-stories-grouped-by-ties.md. Then the
 // drafts of each story in the brief, added in rounds. A story of the
 // user's own is never judged, and is drafted only by Draft, from its note.
+// Last, each story judged worth a brief is marked with whether it could
+// wait a day, Story.Wait, by its headline's meaning and its words, and
+// none is moved: Tim's acts are measured against the marks first, see
+// docs/decisions/2026-12-16-stories-that-can-wait.md.
 // A redraft is a round of its own, of any story, in the brief or not,
 // with the pages the links of the user's note lead to, read through
 // Editor.Pages, and which of them could not be read.

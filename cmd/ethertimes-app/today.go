@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/rs/zerolog"
 
@@ -38,7 +39,14 @@ func (s *EtherTimes) editor() *stories.Editor {
 	// or without the language model.
 	if engine.EmbeddingModel().Installed(engine.EmbeddingDir()) && s.store.machine.HasLlamaServer() {
 		e.Embed = func(ctx context.Context, texts []string) ([][]float32, error) {
-			return eng.Embed(ctx, opts.LLMServer, texts)
+			// Each start of the embedding model is a line of the log, with
+			// how many texts it was asked and how long it took, so its
+			// cost on the Mac is read off the runs: grouping's start and
+			// the one after the drafts, see internal/stories/waits.go.
+			started := time.Now()
+			points, err := eng.Embed(ctx, opts.LLMServer, texts)
+			theLog.line(zerolog.InfoLevel, "stories").Int("texts", len(texts)).Int64("ms", time.Since(started).Milliseconds()).Bool("failed", err != nil).Msg("the embedding model answered")
+			return points, err
 		}
 	}
 	if !s.hasModel(opts) {
@@ -266,6 +274,18 @@ func (s *EtherTimes) SetMain(id, item string) (review.Today, error) {
 func (s *EtherTimes) Split(id, item string) (review.Today, error) {
 	_, err := s.review.Split(s.shown(), id, item)
 	t, err := s.acted(err)
+	if err == nil {
+		s.collecting.redo()
+	}
+	return t, err
+}
+
+// Merge puts the story gone into the story keep, as a row dropped on the
+// sources of the story open on the pane does, see review.Merge, and runs
+// the work after a collection again, so the judge reads the story that
+// took the other in.
+func (s *EtherTimes) Merge(keep, gone string) (review.Today, error) {
+	t, err := s.acted(s.review.Merge(s.shown(), keep, gone))
 	if err == nil {
 		s.collecting.redo()
 	}

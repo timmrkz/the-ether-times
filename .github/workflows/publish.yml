@@ -41,9 +41,9 @@
 #    announce also runs when a later attempt starts on a runner. Without it
 #    the list said a failed build was the commit's last word for the whole
 #    of its re-run, and the page said Up to date.
-# 2. plan, on Linux, asks whether there is anything to publish, so a run
-#    that publishes nothing takes no Mac.
-# 3. publish, on a Mac, per channel, one after another and never stopped
+# 2. plan asks whether there is anything to publish, so a run that
+#    publishes nothing never enters the environment that holds the keys.
+# 3. publish, on Linux, per channel, one after another and never stopped
 #    half way, checks that the commit is its channel's, checks the build,
 #    signs it again with the Developer ID, packs it in parts, signs the
 #    zip and the stored zip with the update key, uploads the zip with
@@ -116,10 +116,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: ethertimes-release unstick
 
-  # Whether there is anything to publish, asked on Linux, so a run that
-  # publishes nothing, a commit built already, a branch with no open pull
-  # request, takes no Mac. publish asks again on the Mac, where its answer
-  # is the one that counts, since a pull request can close in between.
+  # Whether there is anything to publish, so a run that publishes
+  # nothing, a commit built already, a branch with no open pull request,
+  # never enters the environment that holds the keys. publish asks again,
+  # and its answer is the one that counts, since a pull request can close
+  # in between.
   plan:
     if: >-
       github.event.action == 'completed' &&
@@ -172,14 +173,12 @@ jobs:
       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'pull_request') &&
       github.event.workflow_run.path == '.github/workflows/builds.yml' &&
       github.event.workflow_run.head_repository.full_name == github.repository
-    # On a Mac, for codesign and the keychain, see "Sign it with the
-    # Developer ID" below. Only a build that is published takes it. An
-    # Intel Mac, since nothing here runs the app, whose programs are for
-    # Apple silicon, and Apple's tools sign and check them on either.
-    # GitHub says its Apple silicon Macs queue for want of capacity, see
-    # The Developer ID in docs/UPDATES.md. macOS 26, which the build's
-    # macos-latest was on 3 December 2026, so codesign was the same.
-    runs-on: macos-26-intel
+    # On Linux: rcodesign signs with the Developer ID on any system, so
+    # a publish waits for no Mac. GitHub once gave a publish no Mac for
+    # fifteen minutes and cancelled it before its first step, and nothing
+    # said the build was never published. See The Developer ID in
+    # docs/UPDATES.md and docs/decisions/2026-12-14-how-a-build-reaches-the-app.md.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: updates
     concurrency:
@@ -201,7 +200,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # main's own build of the tool for a Mac, signed, from no cache
+      # main's own build of the tool for Linux, signed, from no cache
       # anybody else wrote, see .github/actions/release-tool.
       - uses: ./.github/actions/release-tool
 
@@ -261,13 +260,22 @@ jobs:
       # stays signed ad hoc, the way it is made. Once it does, a build
       # without the Developer ID is never published. See
       # cmd/ethertimes-release/devid.go and docs/UPDATES.md, The Developer ID.
+      #
+      # It signs with rcodesign, the release and the SHA-256 that
+      # rcodesign.go names, taken in a step that holds no secret.
+      - id: rcodesign
+        if: steps.check.outcome == 'success'
+        name: Get rcodesign
+        run: ethertimes-release get-rcodesign -out "$RUNNER_TEMP/rcodesign/rcodesign"
       - id: harden
         if: steps.check.outcome == 'success'
         name: Sign it with the Developer ID
         env:
           ETHERTIMES_DEVELOPER_ID: ${{ secrets.ETHERTIMES_DEVELOPER_ID }}
           ETHERTIMES_DEVELOPER_ID_PASSWORD: ${{ secrets.ETHERTIMES_DEVELOPER_ID_PASSWORD }}
-        run: ethertimes-release harden -zip "$RUNNER_TEMP/build/app.zip" -kept "$RUNNER_TEMP/kept" -refusal "$RUNNER_TEMP/refused.txt"
+        run: >-
+          ethertimes-release harden -zip "$RUNNER_TEMP/build/app.zip" -rcodesign "$RUNNER_TEMP/rcodesign/rcodesign"
+          -kept "$RUNNER_TEMP/kept" -refusal "$RUNNER_TEMP/refused.txt"
 
       # The zip the build left deflates every file. Packed again, each
       # file is stored as it is, and its parts and pieces let an app that

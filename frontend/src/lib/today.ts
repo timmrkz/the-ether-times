@@ -165,8 +165,8 @@ export function dropBefore(order: StoryRow[], id: string): string {
 // names, judging or drafting them. The mark runs while it
 // lasts, so Tim can move on and see where work goes on, as he asked on
 // 11 and 14 December 2026. busy is the stories the work names, see
-// Collecting's working in api.ts. researched is the stories Tim asked to
-// research.
+// Collecting's working in api.ts. researched is the stories researched
+// now, by Research or as they were taken into the brief.
 export type Work = "" | "Judging" | "Drafting" | "Researching";
 
 const doing: Record<Collecting["stage"], Work> = { "": "", group: "", judge: "Judging", draft: "Drafting" };
@@ -213,6 +213,18 @@ export function unsent(row: StoryRow | undefined): boolean {
   return !!row?.unsent;
 }
 
+// merges says the story row takes part in a merge, dragged onto the pane
+// of another or taking one in, see review.Merge: never a story of Tim's
+// own, which has no sources, and on a brief that went out only a story
+// it did not send, which the Go side marks, see unsent, as Tim asked on
+// 15 December 2026, so what went out stays as it went. An earlier brief
+// takes none.
+export function merges(t: Today | null | undefined, row: StoryRow | undefined): boolean {
+  if (!t || !row || row.own || t.earlier) return false;
+  return !t.went || unsent(row);
+}
+
+// UNSENT is the acts unsent lets through.
 export const UNSENT: readonly string[] = ["queue", "reject", "reopen"];
 
 // The story pane takes a share of the window that Tim sets by dragging its
@@ -260,11 +272,37 @@ function hostOf(url: string): string {
   }
 }
 
-// heardResearch is how far each research running has come once the
-// research of story says it is at fraction: only forward, never past 1,
-// and only for a story whose Research runs, so a word that comes after
-// it ended does not bring its rule back.
-export function heardResearch(done: Record<string, number>, running: readonly string[], story: string, fraction: number): Record<string, number> {
+// heardDraft is how far each Draft running has come once the drafting
+// of story says it is at fraction: only forward, never past 1, and only
+// for a story whose Draft runs, so a word that comes after it ended does
+// not bring its rule back.
+export function heardDraft(done: Record<string, number>, running: readonly string[], story: string, fraction: number): Record<string, number> {
   if (!running.includes(story)) return done;
   return { ...done, [story]: Math.max(done[story] ?? -1, Math.min(1, fraction)) };
+}
+
+// Heard is what the window heard of the research running: the stories
+// researched with no press of Research, a story taken into the brief,
+// and how far each research has come, -1 while it waits its turn.
+export interface Heard {
+  started: string[];
+  done: Record<string, number>;
+}
+
+// heardResearch is what the window knows once the research of r.story
+// says where it stands. pressed is the stories whose Research runs. A
+// research nobody pressed for shows from its first word until it ends.
+// How far one has come only moves forward, never past 1, and a word
+// that comes after a pressed research ended does not bring its rule
+// back.
+export function heardResearch(h: Heard, pressed: readonly string[], r: { story: string; fraction: number; done?: boolean }): Heard {
+  const ours = pressed.includes(r.story);
+  if (r.done) {
+    if (!h.started.includes(r.story)) return h;
+    const done = { ...h.done };
+    if (!ours) delete done[r.story];
+    return { started: h.started.filter((s) => s !== r.story), done };
+  }
+  const started = ours || h.started.includes(r.story) ? h.started : [...h.started, r.story];
+  return { started, done: { ...h.done, [r.story]: Math.max(h.done[r.story] ?? -1, Math.min(1, r.fraction)) } };
 }

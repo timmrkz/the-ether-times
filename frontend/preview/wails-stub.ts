@@ -90,7 +90,7 @@ const modelsNow = () => ({
       name: "qwen3-embedding",
       title: "Qwen3 Embedding 0.6B",
       maker: "Alibaba",
-      about: "Says which items tell the same news in other words.",
+      about: "Says which items tell the same news in other words, and which are not about crypto.",
       download: 639150592,
       needs: 0,
       url: "https://huggingface.co/",
@@ -158,7 +158,7 @@ const editorSettings = [
   { key: "story_count_min", value: 8, description: "The fewest stories a brief aims for", kind: "number", group: "brief", min: 1 },
   { key: "story_count_max", value: 12, description: "The most stories a brief aims for", kind: "number", group: "brief", min: 1 },
   { key: "reading_seconds", value: 90, description: "The longest the brief may take to read, in seconds", kind: "number", group: "brief", min: 0 },
-  { key: "blurb_words", value: 40, description: "How many words a blurb has, from 10 to 80. The language model writes to it, and a draft more than a tenth off is written again. If the model misses again, the closest within a fifth takes its place. Your own edits are never held to it", kind: "number", group: "brief", min: 0 },
+  { key: "blurb_words", value: 40, description: "How many words a blurb has, from 10 to 80. The language model writes to it, and a draft more than 15 % off is written again. If the model misses again, the closest within a fifth takes its place. Your own edits are never held to it", kind: "number", group: "brief", min: 0 },
   { key: "kit_test_tag", value: "Test", description: "The tag in Kit that a test email goes to. Give your own address that tag in Kit", kind: "text", group: "brief" },
   { key: "footer", value: "Reply to this email with a tip or a correction.", description: "The text at the foot of every brief, under a line. Markdown links work, like [Kit](https://kit.com)", kind: "text", group: "brief" },
   { key: "draft_variants", value: 4, description: "How many drafts the language model writes for each story", kind: "number", group: "editor", min: 1 },
@@ -978,6 +978,24 @@ const Answers = {
           st.sources -= 1;
           if (st.main === at) st.main = 0;
           stubStories.push({ id: `${st.id}-split${stubStories.length}`, headline: `${st.headline}, as another source tells it`, section: st.section, sources: 1, score: 0, state: "", note: "", drafts: [], picked: 0, own: null, mine: false });
+        });
+      case "Merge":
+        // The story that goes is kept out of every list rather than taken
+        // out of the stand-in's stories, so its steps, whole snapshots,
+        // give it back.
+        return stubAct(() => {
+          const keep = stubById(String(args[0]));
+          const gone = stubById(String(args[1]));
+          if (keep === gone) throw new Error("a story cannot be merged into itself");
+          if (stubOwn(keep) || stubOwn(gone)) throw new Error("a story of your own has no sources to merge");
+          const rank = (s: StubStory) => ({ brief: 0, queued: 1 } as Record<string, number>)[stubGroup(s)] ?? 2;
+          keep.sources += gone.sources;
+          if (rank(gone) < rank(keep)) {
+            keep.state = gone.state;
+            stubOrder = stubOrder.map((o) => (o === gone.id ? keep.id : o));
+          }
+          gone.state = "removed";
+          stubOrder = stubOrder.filter((o) => o !== gone.id);
         });
       case "Move":
         return stubAct(() => stubMove(String(args[0]), Number(args[1])));
