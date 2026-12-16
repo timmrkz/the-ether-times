@@ -86,13 +86,6 @@ func (f *fakeGitHub) finished(branch string) (buildRun, bool, error) {
 	return r, ok, f.failing()
 }
 
-func (f *fakeGitHub) publishAgain() error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.did = append(f.did, "publish again")
-	return f.failing()
-}
-
 func (f *fakeGitHub) ready(commit string) (string, error) { return f.readies[commit], f.failing() }
 
 func (f *fakeGitHub) setReady(commit, state, description, target string) error {
@@ -162,6 +155,16 @@ func (f *fakeGitHub) upload(name string, data []byte) error {
 	f.did = append(f.did, "upload "+name)
 	f.mu.Unlock()
 	return nil
+}
+
+func (f *fakeGitHub) uploadNew(name string, data []byte) error {
+	f.mu.Lock()
+	_, there := f.release[name]
+	f.mu.Unlock()
+	if there {
+		return f.failing()
+	}
+	return f.upload(name, data)
 }
 
 func (f *fakeGitHub) remove(a asset) error {
@@ -441,7 +444,6 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 		gh.setReady("c", "success", "On the Updates page as pr-7", ""),
 		gh.upload("channels.json", []byte("new")),
 		gh.rename(as[0], "channels-a.json"),
-		gh.publishAgain(),
 		gh.comment(22, "Failed again"),
 		gh.editIssue(22, "Now"),
 		gh.closeIssue(22, "Done"),
@@ -458,7 +460,6 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 		`DELETE /repos/o/r/releases/assets/3`,
 		`POST /uploads/1/assets?name=channels.json application/json new`,
 		`PATCH /repos/o/r/releases/assets/3 application/json {"name":"channels-a.json"}`,
-		`POST /repos/o/r/actions/workflows/publish.yml/dispatches application/json {"ref":"refs/heads/main"}`,
 		`POST /repos/o/r/issues/22/comments application/json {"body":"Failed again"}`,
 		`PATCH /repos/o/r/issues/22 application/json {"body":"Now"}`,
 		`POST /repos/o/r/issues/22/comments application/json {"body":"Done"}`,
@@ -468,6 +469,59 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 	if n, err := gh.newIssue("T", "B", []string{"tests"}); err != nil || n != 23 {
 		t.Errorf("a new issue read as #%d, %v, want #23", n, err)
 	}
+	if !slices.Equal(heard, want) {
+		t.Errorf("GitHub heard\n  %s\nwant\n  %s", strings.Join(heard, "\n  "), strings.Join(want, "\n  "))
+	}
+}
+
+// Builds are published side by side, so two publishes can upload the same
+// piece or patch at the same moment. GitHub refuses the second upload of
+// a name. The file there is the same file, named by what it holds, so
+// the refusal is no failure, and a piece another publish just uploaded is
+// never taken away to be uploaded again.
+func TestAPieceUploadedBesideIsNoFailure(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	var heard []string
+	listed := ""
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		heard = append(heard, r.Method+" "+r.URL.RequestURI())
+		switch {
+		case r.URL.Path == "/repos/o/r/releases/tags/dev":
+			_, _ = w.Write([]byte(`{"id":1,"upload_url":"` + srv.URL + `/uploads/1/assets{?name,label}","assets":[` + listed + `]}`))
+		case r.Method == http.MethodPost && r.URL.Query().Get("name") == "piece-raced.zst":
+			// The publish beside it got there first.
+			listed = `{"id":4,"name":"piece-raced.zst"}`
+			http.Error(w, `{"errors":[{"code":"already_exists"}]}`, http.StatusUnprocessableEntity)
+		case r.Method == http.MethodPost && r.URL.Query().Get("name") == "piece-refused.zst":
+			http.Error(w, `{"message":"no"}`, http.StatusUnprocessableEntity)
+		default:
+			w.WriteHeader(http.StatusCreated)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	gh := &restGitHub{api: srv.URL, repo: "o/r", token: "t", client: srv.Client(), release: devBuilds}
+
+	if err := gh.uploadNew("piece-raced.zst", []byte("p")); err != nil {
+		t.Errorf("a piece another publish uploaded a moment before failed the upload: %v", err)
+	}
+	if err := gh.uploadNew("piece-raced.zst", []byte("p")); err != nil {
+		t.Errorf("a piece the release holds failed the upload: %v", err)
+	}
+	if err := gh.uploadNew("piece-refused.zst", []byte("p")); err == nil {
+		t.Error("a piece GitHub refused, and that is not there, said nothing failed")
+	}
+	want := []string{
+		"GET /repos/o/r/releases/tags/dev", "POST /uploads/1/assets?name=piece-raced.zst", "GET /repos/o/r/releases/tags/dev",
+		// Held already: neither taken away nor uploaded again.
+		"GET /repos/o/r/releases/tags/dev",
+		"GET /repos/o/r/releases/tags/dev", "POST /uploads/1/assets?name=piece-refused.zst", "GET /repos/o/r/releases/tags/dev",
+	}
+	mu.Lock()
+	defer mu.Unlock()
 	if !slices.Equal(heard, want) {
 		t.Errorf("GitHub heard\n  %s\nwant\n  %s", strings.Join(heard, "\n  "), strings.Join(want, "\n  "))
 	}

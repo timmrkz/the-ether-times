@@ -2,8 +2,10 @@
 
 Status: accepted by the user on 15 December 2026. The first of its two pull
 requests, the Developer ID on Linux, came with this record and was merged
-on 16 December. The second, publishing that converges, is written up at
-the end.
+on 16 December. The second, publishing that converges, was merged the
+same day and is written up at the end, and so is a third, which publishes
+the builds of a run side by side, as the user chose after the second was
+measured.
 
 ## The problem
 
@@ -299,3 +301,101 @@ What it leaves:
 - The first build after a quiet spell is published by the run its end
   starts. If GitHub drops that one too, it waits for the next build of
   any channel. A run started by hand publishes it at once.
+
+## What the third pull request does
+
+The second pull request was measured on 16 December, in the first burst
+after its merge: eight builds ended between 14:40 and 14:52 UTC, and
+every one was published with no step by hand. But each run took about
+3.3 minutes, the packing alone 78 seconds, and the runs went one after
+the other, main first and then the pull requests by number. Measured
+from the end of a build to its entry going up, in one burst, one run
+each, so with no spread:
+
+| build    | waited, s |
+| -------- | --------: |
+| main     |       139 |
+| pr-121   |       315 |
+| pr-137   |       649 |
+| pr-144   |      1135 |
+| pr-139   |      1179 |
+| pr-138   |      1205 |
+
+A single publish before the second pull request took 117 to 205
+seconds. The estimate of five to eight minutes for the last of a burst
+was wrong by more than half. The user chose, when shown these, to
+publish the builds of a burst side by side again.
+
+Five ways to do it, each from a principle of its own:
+
+1. **Change least: keep the queue and tune it.** Oldest build first,
+   and a build of main that a newer one has replaced skipped. The order
+   is fairer, but the last of eight builds still waits for seven runs,
+   about twenty minutes.
+2. **Fewest jobs: one run publishes every build that waits, one after
+   the other in one job.** Every step loops over the builds. The step
+   that reads a build would hold a key while it reads the next one, or
+   every step would have to be repeated in the file for each, and the
+   time is the same sum as now.
+3. **One writer: every build that waits in its own job, under one queue
+   for the whole run.** The builds a run finds go up together. One that
+   ends while a run works waits for that run and then its own, up to
+   seven minutes, and a run stuck entering the `updates` environment
+   still holds every channel.
+4. **Nothing waits on what it does not need: every build in its own job,
+   in a queue of its channel, and the list in a queue of its own.** A
+   build waits only for the build of its own channel before it, which
+   must go up first anyway. Two builds of one channel never go up at
+   once, so an older one never goes up after a newer one. GitHub keeps
+   one job a queue waiting and cancels the one before it, which loses
+   nothing: a job asks what to publish only once it holds its channel's
+   queue, so the one that waits publishes the newest build, as the ones
+   it replaced would have.
+5. **The event is the work: each build's end publishes that build, with
+   no planning.** Simplest to read, and no job looks at other channels.
+   But a run GitHub drops loses its build again, which is what happened
+   at 22:22 on 14 December and what the second pull request ended.
+
+They converge on the fourth. It keeps what the second pull request
+bought, every run looks at every channel, and adds back only a short
+job that names the channels, which holds no key and writes nothing:
+
+```
+plan      Linux   publish-waiting   which channels' newest finished
+                                    builds are not up yet
+publish   Linux   one job a channel, side by side, a queue a channel
+                  publish-next      whether the channel's newest build is
+                                    still not up, asked once it holds the
+                                    queue
+                  check, harden, pack, sign, publish, not-published, as
+                  before
+list      Linux   channels          once every job that publishes is
+                                    done, whatever became of it, in a
+                                    queue of its own
+```
+
+What goes: `publish-again`, and the right of the publish to start
+workflows. A run publishes every build it finds, and a build that ends
+while one works starts a run of its own, so no run needs to start
+another.
+
+What it costs: every run starts two machines more than before, the plan
+and the list, about 20 and 35 seconds each, on Linux, where the
+repository's runs cost nothing and wait for no Mac. A run whose plan
+finds nothing, as at the start of every build, starts the plan and the
+list alone.
+
+What it changes in what the second left: a job stuck entering the
+`updates` environment holds only its own channel's queue, not every
+channel's.
+
+A sixth way came up in the review, the fourth and the fifth together:
+the build that just ended starts its own publish job at once, in its
+channel's queue, beside the plan, which still looks at every channel.
+It would save the plan's 25 seconds for almost every build, and still
+converge. It needs the publish job twice in the file, or in a workflow
+of its own that both call, so it waits until the fourth is measured.
+
+The plan's job is not where most of the time goes. In a publish of 16
+December, 180 s in all, packing took 73 s and the earlier copies of
+the libraries 42 s. The copies are now downloaded four at a time.
