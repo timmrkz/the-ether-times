@@ -13,7 +13,7 @@ import (
 // clean is link as research keeps it, so one page under two links is
 // one page: cleaned the way every item's link is, by sources.Page, so
 // the two cannot drift, and then https, the host without www, no
-// fragment at all and no slash at the end. Empty for a link that is no
+// fragment at all, the parameters in one order and no slash at the end. Empty for a link that is no
 // web page.
 func clean(link string) string {
 	if strings.HasPrefix(link, earlierScheme) {
@@ -31,6 +31,9 @@ func clean(link string) string {
 	u.Scheme = "https"
 	u.Host = sources.Site(u.Host)
 	u.Fragment, u.RawFragment = "", ""
+	// One order of the parameters, so a page is one page however a
+	// link wrote them.
+	u.RawQuery = u.Query().Encode()
 	if u.Path != "/" {
 		u.Path = strings.TrimSuffix(u.Path, "/")
 		u.RawPath = ""

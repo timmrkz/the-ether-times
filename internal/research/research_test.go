@@ -255,6 +255,8 @@ func TestLinksAreKeptOnePerPage(t *testing.T) {
 		"https://example.org/":                              "https://example.org/",
 		"https://ethresear.ch/t/a-topic/5/1?u=bob#post_1":   "https://ethresear.ch/t/a-topic/5",
 		"https://example.org/search?s=ethereum":             "https://example.org/search?s=ethereum",
+		"https://example.org/a?b=2&a=1":                     "https://example.org/a?a=1&b=2",
+		"https://github.com/x/y/blob/a.md?ref=v2":           "https://github.com/x/y/blob/a.md?ref=v2",
 		"mailto:a@example.org":                              "",
 		"https://user:pw@example.org/":                      "",
 	} {

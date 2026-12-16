@@ -290,6 +290,7 @@ func TestPage(t *testing.T) {
 		{"https://forum.example.org/t/1/1", "https://forum.example.org/t/1/1"},
 		{"https://example.org/a?u=7#post_2", "https://example.org/a?u=7#post_2"},
 		{"https://example.org/docs/page/1", "https://example.org/docs/page/1"},
+		{"https://ethresear.ch/t/12345?u=bob#post_3", "https://ethresear.ch/t/12345"},
 		{"javascript:alert(1)", ""},
 		{"https://user@example.org/", ""},
 		{"https://example.org/" + strings.Repeat("a", MaxLink), ""},
@@ -298,6 +299,48 @@ func TestPage(t *testing.T) {
 		got, ok := Page(base, c.in)
 		if got != c.want || ok != (c.want != "") {
 			t.Errorf("Page(%q) = %q, %v, want %q", c.in, got, ok, c.want)
+		}
+	}
+}
+
+// A forum topic is known by its link the one way, whoever reads it:
+// cleaning a link and grouping items.
+func TestTopic(t *testing.T) {
+	cases := []struct{ path, id, post string }{
+		{"/t/some-topic/123", "123", ""},
+		{"/t/some-topic/123/7", "123", "7"},
+		{"/t/some-topic/123/7/", "123", "7"},
+		{"/t/12345", "12345", ""},
+		{"/t/12345/", "12345", ""},
+		{"/t/some-topic", "", ""},
+		{"/t//5", "", ""},
+		{"/t/a/1/2/3", "", ""},
+		{"/t/some-topic/123/latest", "", ""},
+		{"/x/t/5", "", ""},
+		{"/docs/page/1", "", ""},
+	}
+	for _, c := range cases {
+		id, post, ok := Topic(c.path)
+		if id != c.id || post != c.post || ok != (c.id != "") {
+			t.Errorf("Topic(%q) = %q, %q, %v, want %q, %q", c.path, id, post, ok, c.id, c.post)
+		}
+	}
+}
+
+// BenchmarkPage cleans the links of the usual kinds of source, the way a
+// collection does for every item.
+func BenchmarkPage(b *testing.B) {
+	base, _ := url.Parse("https://blog.example.org/feed/")
+	links := []string{
+		"/post/1?utm_source=rss&utm_medium=feed",
+		"https://ethresear.ch/t/some-topic/123/1?u=bob",
+		"https://x.com/alice/status/1?s=20&t=xyz",
+		"https://example.org/a?id=7&fbclid=abc#part",
+		"https://github.com/ethereum/go-ethereum/releases/tag/v1.15.0",
+	}
+	for b.Loop() {
+		for _, l := range links {
+			Page(base, l)
 		}
 	}
 }

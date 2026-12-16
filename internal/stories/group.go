@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
 
@@ -33,7 +34,6 @@ var (
 	eipText = regexp.MustCompile(`(?i)\b(?:EIP|ERC)[- ]?(\d{1,5})\b`)
 	eipPage = regexp.MustCompile(`^/(?:EIPS|ERCS)/(?:eip|erc)-(\d{1,5})(?:\.md)?$`)
 	xPost   = regexp.MustCompile(`^/[^/]+/status/(\d+)`)
-	topic   = regexp.MustCompile(`^/t/(?:[^/]+/)?(\d+)(?:/\d+)?/?$`)
 )
 
 // keys are what makes two items one story: the pages they are and point
@@ -126,8 +126,8 @@ func pageKey(link string) string {
 			return ""
 		}
 	}
-	if m := topic.FindStringSubmatch(path); m != nil {
-		return "topic:" + host + "/" + m[1]
+	if id, _, ok := sources.Topic(path); ok {
+		return "topic:" + host + "/" + id
 	}
 	key := host + path
 	if u.RawQuery != "" {

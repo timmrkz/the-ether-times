@@ -21,9 +21,10 @@ const MaxLink = 2048
 // with a host and no user in it, of at most MaxLink bytes. Anything else,
 // javascript:, data:, a file or a link too long, is no page. Every kind
 // of source keeps an item's link through it, so it is where links are
-// normalised, see the spec's Items: tracking parameters are dropped and
-// a mirror is named by its one domain, so two items that share a page
-// say the same link.
+// normalised, see the spec's Items: tracking parameters are dropped, a
+// mirror is named by its one domain and what only scrolls the page is
+// dropped, see scrolls, so two items that share a page say the same
+// link.
 func Page(base *url.URL, link string) (string, bool) {
 	link = strings.TrimSpace(link)
 	if link == "" || len(link) > MaxLink {
@@ -105,33 +106,52 @@ func normalise(u *url.URL) {
 }
 
 // scrolls drops what only scrolls the page u leads to, and says whether
-// it is a topic on a Discourse forum, /t/<slug>/<id>, where ?u= only
-// says who shared it. A text fragment, #:~:text=, scrolls to words
-// somebody picked, on any page. On a topic, the fragment, #post_7, and
-// the first post's own number, /1, only scroll to a post: the topic is
-// the page. A post number over 1 stays, since that reply may be the
-// news. Any other fragment stays, since it may be what tells two items
-// on one page apart, a changelog's versions or a pull request's
-// comments.
+// it is a topic on a Discourse forum, see Topic, where ?u= only says who
+// shared it. A text fragment, #:~:text=, scrolls to words somebody
+// picked, on any page. On a topic, the fragment, #post_7, and the first
+// post's own number, /1, only scroll to a post: the topic is the page. A
+// post number over 1 stays, since that reply may be the news. Any other
+// fragment stays: some kinds of source make an item's ID from its link,
+// a feed entry with no guid, an Exa result, a site's article, so two
+// items on one page told apart by an anchor, a changelog's versions,
+// would become one.
 func scrolls(u *url.URL) bool {
 	if i := strings.Index(u.Fragment, ":~:"); i >= 0 {
 		u.Fragment = u.Fragment[:i]
 		u.RawFragment = ""
 	}
-	if !strings.HasPrefix(u.Path, "/t/") {
+	_, post, ok := Topic(u.Path)
+	if !ok {
 		return false
 	}
-	parts := strings.Split(strings.TrimSuffix(u.Path, "/"), "/")
-	// "", "t", slug, id and maybe the post's number.
-	if len(parts) < 4 || len(parts) > 5 || parts[0] != "" || parts[1] != "t" || parts[2] == "" || !number(parts[3]) || (len(parts) == 5 && !number(parts[4])) {
-		return false
-	}
-	if len(parts) == 5 && parts[4] == "1" {
-		u.Path = strings.Join(parts[:4], "/")
+	if post == "1" {
+		u.Path = strings.TrimSuffix(strings.TrimSuffix(u.Path, "/"), "/1")
 		u.RawPath = ""
 	}
 	u.Fragment, u.RawFragment = "", ""
 	return true
+}
+
+// Topic reads the path of a topic on a Discourse forum, /t/<id>,
+// /t/<slug>/<id> or /t/<slug>/<id>/<post>, with one slash at the end or
+// none: the topic's ID, the post's number, empty when there is none,
+// and whether it is a topic at all. Every part of the app that knows a
+// forum topic by its link knows it by this.
+func Topic(path string) (id, post string, ok bool) {
+	rest, found := strings.CutPrefix(path, "/t/")
+	if !found {
+		return "", "", false
+	}
+	parts := strings.Split(strings.TrimSuffix(rest, "/"), "/")
+	switch {
+	case len(parts) == 1 && number(parts[0]):
+		return parts[0], "", true
+	case len(parts) == 2 && parts[0] != "" && number(parts[1]):
+		return parts[1], "", true
+	case len(parts) == 3 && parts[0] != "" && number(parts[1]) && number(parts[2]):
+		return parts[1], parts[2], true
+	}
+	return "", "", false
 }
 
 // number says whether s is a whole number, as a forum writes an ID.
