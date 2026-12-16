@@ -164,6 +164,9 @@ found it too static the same evening, and the dashboards are now walked,
 see [Later: the dashboards walked](#later-the-dashboards-walked). What
 that changed is said there. What it did not change, the rules, the
 judge's question, the carry and the quiet kind, holds as written here.
+Since 16 December 2026 a story of findings alone is scored by their
+history, not by the judge, see
+[Numbers scored by their history](2026-12-16-numbers-scored-by-their-history.md).
 
 ```
 internal/stories               judges a data story like any story, reading its series

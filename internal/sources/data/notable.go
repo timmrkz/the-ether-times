@@ -333,7 +333,68 @@ func (f Finding) Item(s series) store.Item {
 		Text:   f.text(s.Name),
 		Kind:   "finding",
 		Series: &kept,
+		Stands: f.stands(least(s.Unit, s.Flow)),
 	}
+}
+
+// How a finding in a chart stands out, see stands.
+const (
+	// rarest is the least share of days a move can be said to happen
+	// on, so a move larger than any before is not without end.
+	rarest = 1.0 / moveBack
+	// historyLeast is the fewest days of a series' own moves a move is
+	// held against: with fewer, how rare it is cannot be said.
+	historyLeast = 90
+	// rangeBack is the days before a move's span whose range it must
+	// leave to break out of it.
+	rangeBack = 30
+	// sizeSpan is how many powers of ten over its floor a number grows
+	// before its size adds nothing more.
+	sizeSpan = 4
+)
+
+// stands is how strongly f stands out, from its series alone, as Tim
+// chose on 16 December 2026: how rare it is in the series' own history,
+// as the powers of ten of one in how many days, 1.3 for once in 20 days
+// and 2.6 for once a year, halved when the number stays inside the
+// range of the month before the move, and weighed by its size over
+// floor, the least a finding may be about, from half for a number at
+// its floor to whole for one sizeSpan powers of ten over it. A record, a
+// round number or a year's high or low is rare by its rule. 0 for a
+// move whose series is too young to say.
+func (f Finding) stands(floor float64) float64 {
+	v, i := f.Series.Values, f.At
+	rare := rarest
+	breaks := true
+	switch f.Rule {
+	case RuleMilestone, RuleYear:
+		rare = 1.0 / year
+	case RuleMove, RuleWeek:
+		n, of := 0, 0
+		for j := max(i-moveBack, f.Days); j < i; j++ {
+			if c, ok := change(v, j, f.Days); ok {
+				of++
+				if math.Abs(c) >= math.Abs(f.Change) {
+					n++
+				}
+			}
+		}
+		if of < historyLeast {
+			return 0
+		}
+		rare = max(float64(n)/float64(of), rarest)
+		before := v[max(i-f.Days-rangeBack, 0) : i-f.Days+1]
+		breaks = f.Up && v[i] > slices.Max(before) || !f.Up && v[i] < slices.Min(before)
+	}
+	score := -math.Log10(rare)
+	if !breaks {
+		score /= 2
+	}
+	size := 0.0
+	if floor > 0 && v[i] > floor {
+		size = min(math.Log10(v[i]/floor)/sizeSpan, 1)
+	}
+	return score * (0.5 + 0.5*size)
 }
 
 // title says the finding in a line.

@@ -56,6 +56,15 @@ type Item struct {
 	// the walk learns from its kind which kinds of place give stories Tim
 	// keeps, see PlaceCounts and internal/sources/data.
 	Place string `json:"place,omitempty"`
+	// Stands is how strongly a finding stands out, worked out by the
+	// reader that found it from its numbers alone, and Section the
+	// section of the brief it belongs in, a key of stories.Sections.
+	// Both are empty for every other item. A story of findings alone is
+	// scored by them, not by the language model, as Tim chose on 16
+	// December 2026, see
+	// docs/decisions/2026-12-16-numbers-scored-by-their-history.md.
+	Stands  float64 `json:"stands,omitempty"`
+	Section string  `json:"section,omitempty"`
 	// Fixed says Tim gave the item its URL by hand, see review.FixLink:
 	// a collection that reads the item again leaves the URL as he gave it.
 	Fixed bool `json:"fixed,omitempty"`

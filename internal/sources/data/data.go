@@ -104,6 +104,9 @@ const unreadMost = 40
 type site struct {
 	Address string
 	Name    string
+	// Section is the section of the brief its findings belong in, a key
+	// of stories.Sections.
+	Section string
 	kinds   map[string]kind
 	fixed   []store.Place
 	index   []index
@@ -315,7 +318,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 			moves = append(moves, placed{mover: *mv, place: p.Key(), visit: len(visits) - 1})
 		}
 		for _, f := range got {
-			f.item.Place = p.Key()
+			f.item.Place, f.item.Section = p.Key(), st.Section
 			if f.about != "" {
 				f.item.Place += "/" + f.about
 			}
@@ -344,7 +347,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 			if known(f) {
 				continue
 			}
-			f.item.Place = mv.place
+			f.item.Place, f.item.Section = mv.place, st.Section
 			if f.about != "" {
 				f.item.Place += "/" + f.about
 			}

@@ -278,6 +278,9 @@ func (b board) item(dashboard string, day time.Time, o standout, s standing, now
 		Title:  o.title,
 		Text:   t.String(),
 		Kind:   "finding",
+		// Half its weight, so a new leader, 4, stands out as much as a
+		// move seen once in a hundred days, 2, see Finding.stands.
+		Stands: o.weight / 2,
 	}
 }
 

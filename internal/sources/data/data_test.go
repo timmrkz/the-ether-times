@@ -208,7 +208,7 @@ func TestASiteIsMappedFromItsIndexAndWalked(t *testing.T) {
 	}
 	for _, it := range res.Items {
 		u, err := url.Parse(it.URL)
-		if it.Kind != "finding" || it.Place == "" || err != nil || u.Scheme != "https" || u.Host != "defillama.com" || it.Title == "" || strings.ContainsAny(it.Title+it.Text, "\n\t") {
+		if it.Kind != "finding" || it.Place == "" || it.Section != "defi" || err != nil || u.Scheme != "https" || u.Host != "defillama.com" || it.Title == "" || strings.ContainsAny(it.Title+it.Text, "\n\t") {
 			t.Errorf("item %+v is no finding of DefiLlama", it)
 		}
 	}
