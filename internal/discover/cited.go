@@ -84,7 +84,10 @@ func closeCall(st store.Story) bool {
 // search: a page, the earliest time an item was it or linked to it, how
 // many of its items did, and whether it is an item the app read itself.
 type origin struct {
-	link  string
+	link string
+	// named says the link names its source, false only for a post whose
+	// links never named its account, x.com/i/status.
+	named bool
 	at    time.Time
 	cites int
 	own   bool
@@ -99,32 +102,36 @@ func (o origin) sure() bool { return o.own || o.cites > 1 }
 // them are or link to, since posts about one piece of news point at
 // where it came from. Of pages as many point at, an item the app read
 // itself comes first, then the earliest. An item is the app's own only
-// when read, says which of its sources read it first-hand: a free
-// source it reads, not a search whose results are anybody's pages. A
-// page of a site the user leaves out, leave, which are at first the
-// sites that retell news, X and Farcaster too, store.Exclusions.Leave, is
-// never where a story started, so a story of posts there with no other
-// link has no start its items show. The site of each such link an item
+// when read, says which of its sources read it first-hand: a source it
+// reads, not a search whose results are anybody's pages. A page of a
+// site the user leaves out, leave, which are at first the sites that
+// retell news, X and Farcaster too, store.Exclusions.Leave, is never
+// where a story started, so a story of posts there with no other link
+// has no start its items show. The site of each such link an item
 // points to, not the item's own address, is noted in left, which the
 // story's own posts are, so it counts the stories a site took a link
-// of. Only posts of X and Farcaster
-// carry links. An item of any other kind shows its start by being it.
-func originOf(k keptStory, read func(source int64) bool, leave []string, left map[string]bool) (origin, bool) {
+// of. A post of a kind whose posts can be where news starts, an X post,
+// post, is a page all the same, however its link is written: one an
+// item links to, and an item that is one, unless it links to a page
+// that is not, which is nearer where the news started. An item counts
+// once for each page. Only posts of X and Farcaster carry links. An
+// item of any other kind shows its start by being it.
+func originOf(k keptStory, read func(source int64) bool, post func(link string) (string, string, bool), leave []string, left map[string]bool) (origin, bool) {
 	pages := map[string]*origin{}
-	note := func(link string, it store.Item, own bool) {
-		if link == "" {
+	once := map[string]bool{}
+	var out []linked
+	note := func(l linked, it store.Item, own bool) {
+		if l.key == "" || once[l.key] {
 			return
 		}
-		if site, retold := sources.Retold(link, leave); retold {
-			if site != "" && link != it.URL {
-				left[site] = true
-			}
-			return
-		}
-		o := pages[link]
+		once[l.key] = true
+		o := pages[l.key]
 		if o == nil {
-			o = &origin{link: link, at: it.At}
-			pages[link] = o
+			o = &origin{link: l.page, named: l.named, at: it.At}
+			pages[l.key] = o
+		}
+		if l.named && !o.named {
+			o.link, o.named = l.page, true
 		}
 		o.cites++
 		o.own = o.own || own
@@ -137,11 +144,27 @@ func originOf(k keptStory, read func(source int64) bool, leave []string, left ma
 		if !ok {
 			continue
 		}
-		note(it.URL, it, read(it.Source))
+		clear(once)
+		out = out[:0]
+		self := linkOf(it.URL, post, leave)
+		// A post that links to a page nearer the start is not one.
+		pointsOut := false
 		for _, link := range slices.Compact(slices.Sorted(slices.Values(it.Links))) {
-			if link != it.URL {
-				note(link, it, false)
+			if link == it.URL {
+				continue
 			}
+			l := linkOf(link, post, leave)
+			if l.retold != "" {
+				left[l.retold] = true
+			}
+			pointsOut = pointsOut || (l.key != "" && !l.post)
+			out = append(out, l)
+		}
+		if !self.post || !pointsOut {
+			note(self, it, read(it.Source))
+		}
+		for _, l := range out {
+			note(l, it, false)
 		}
 	}
 	var best *origin
@@ -154,6 +177,30 @@ func originOf(k keptStory, read func(source int64) bool, leave []string, left ma
 		return origin{}, false
 	}
 	return *best, true
+}
+
+// linked is a link as originOf reads it: the page it counts for, by key
+// and as it is written, whether it names its source, and whether it is a
+// post. A link of a site left out counts for none, key "", and retold is
+// that site, "" for a link that cannot be read.
+type linked struct {
+	key, page   string
+	named, post bool
+	retold      string
+}
+
+// linkOf reads link for originOf, see linked.
+func linkOf(link string, post func(string) (string, string, bool), leave []string) linked {
+	if link == "" {
+		return linked{}
+	}
+	if key, page, named := post(link); key != "" {
+		return linked{key: key, page: page, named: named, post: true}
+	}
+	if site, retold := sources.Retold(link, leave); retold {
+		return linked{retold: site}
+	}
+	return linked{key: link, page: link, named: true}
 }
 
 // better says whether a is where a story started rather than b.
@@ -198,16 +245,17 @@ type Traced struct {
 func (k kinds) trace(stories []keptStory, have []store.Source, leave []string) Traced {
 	read := map[int64]bool{}
 	for _, s := range have {
-		if s.Due() && k.Kinds[s.Kind].Paid == "" {
+		if kd := k.Kinds[s.Kind]; s.Due() && (kd.Paid == "" || kd.Post != nil) {
 			read[s.ID] = true
 		}
 	}
 	p := pointing{known: k.known(have), knownSite: k.followed(have), seen: map[string]int{}, dead: deadSites(stories)}
 	out := Traced{ids: map[string]bool{}, Left: map[string]int{}}
 	counted := map[string]bool{}
+	post := k.poster()
 	for _, s := range stories {
 		left := map[string]bool{}
-		o, ok := originOf(s, func(id int64) bool { return read[id] }, leave, left)
+		o, ok := originOf(s, func(id int64) bool { return read[id] }, post, leave, left)
 		for site := range left {
 			out.Left[site]++
 		}
@@ -275,7 +323,7 @@ func (k kinds) researched(s keptStory, leave []string, p *pointing, out *Traced,
 // for a story of their own, and a link put to any other. Each weighs
 // enough, the pickiest kind's Suggest, so it is suggested, or its site
 // asked, on the user's word alone. A link to a site of leave is no
-// source, like a start, see originOf. A story counts once for a source
+// source, like a start, but for a post there, see originOf. A story counts once for a source
 // or a site, counted, which holds the start its posts point at too, so
 // a note that links where the posts do, or twice to one site, does not
 // weigh it again. A note is no start: Exa is still asked where the
@@ -287,8 +335,10 @@ func (k kinds) noted(s keptStory, leave []string, p *pointing, out *Traced, coun
 	}
 	why := notedIn(s.brief, headlineOf(s.story, s.first))
 	for _, link := range stories.NoteLinks(s.story.Note) {
-		if _, retold := sources.Retold(link, leave); retold {
-			continue
+		if id, _, _ := k.post(link); id == "" {
+			if _, retold := sources.Retold(link, leave); retold {
+				continue
+			}
 		}
 		start, ok := k.start(link, why, ByNote, s.first.At, k.enough())
 		if !ok {
@@ -463,16 +513,17 @@ type pointed struct {
 }
 
 // start is what the page link, where a story started, points at, with
-// why, how it was found and how much it weighs: a source of a free kind
-// that suggests, by its Candidate or Recognise, or a site no kind knows,
-// to ask. ok is false for a page of a kind that is not suggested, like
-// an account on X, or of a site a kind knows without naming a source.
-// Exa's searches and the trace both make their finds through it.
+// why, how it was found and how much it weighs: a source of a kind that
+// suggests, by its Candidate or Recognise, an account on X too, whose
+// posts are where news can start, or a site no kind knows, to ask. ok is
+// false for a page of a kind that is not suggested, like a Farcaster
+// channel, or of a site a kind knows without naming a source. Exa's
+// searches and the trace both make their finds through it.
 func (k kinds) start(link, why, by string, at time.Time, weight int) (pointed, bool) {
 	kind, address, mine := k.candidate(link)
 	switch {
 	case kind != "":
-		if k.Kinds[kind].Suggest == 0 || k.Kinds[kind].Paid != "" {
+		if k.Kinds[kind].Suggest == 0 {
 			return pointed{}, false
 		}
 		return pointed{source: &Candidate{Source: store.Source{Kind: kind, Address: address, Why: why, By: by}, Weight: weight}}, true

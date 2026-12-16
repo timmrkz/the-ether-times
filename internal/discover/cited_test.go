@@ -30,9 +30,11 @@ func story(headline string, items ...store.Item) keptStory {
 
 // Where a story started is the page most of its posts are or point at.
 // Of pages as many point at, a post the app read itself comes first,
-// then the earliest. A page where news is retold, X and Farcaster too,
-// is never the start, so posts there with no other link tell none. The
-// pages are named so their order is never what decides.
+// then the earliest. A page where news is retold is never the start, but
+// for a post on X, which is one post however its link is written, and
+// named by its account when any link names it. A post that links to a
+// page that is not one points nearer the start than itself. The pages
+// are named so their order is never what decides.
 func TestAStoryStartedWhereMostOfItsPostsPoint(t *testing.T) {
 	t.Parallel()
 	at := now.Add(-time.Hour)
@@ -59,9 +61,24 @@ func TestAStoryStartedWhereMostOfItsPostsPoint(t *testing.T) {
 			tweet("1", at, "https://a-twice.org/p", "https://a-twice.org/p"),
 			tweet("2", at, "https://z-once.org/p"),
 			tweet("3", at, "https://z-once.org/p")), "https://z-once.org/p", 2},
-		{"only retold", story("e", tweet("1", at, "https://x.com/other/status/9", "https://cointelegraph.com/a")), "", 0},
+		{"only retold", story("e", store.Item{ID: "1", Source: 1, URL: "https://cointelegraph.com/a", At: at, Links: []string{"https://www.coindesk.com/a"}}), "", 0},
+		{"a post that links nowhere else", story("f", tweet("1", at, "https://x.com/other/status/9", "https://cointelegraph.com/a")), "https://x.com/other/status/9", 1},
+		{"a post however its link is written", story("g",
+			tweet("1", at, "https://x.com/i/status/9"),
+			tweet("2", at, "https://twitter.com/Other/status/9?s=20", "https://x.com/Other/status/9/photo/1"),
+			tweet("3", at, "https://a-blog.org/p")), "https://x.com/Other/status/9", 2},
+		{"a post's account named by none", story("h",
+			tweet("1", at, "https://x.com/i/status/9"),
+			tweet("2", at, "https://x.com/i/web/status/9")), "https://x.com/i/status/9", 2},
+		{"a post that links a page out", story("i",
+			store.Item{ID: "1", Source: 2, URL: "https://x.com/read/status/1", At: at, Links: []string{"https://z-blog.org/p"}},
+			tweet("2", at.Add(-time.Hour), "https://x.com/elsewhere/status/7")), "https://x.com/elsewhere/status/7", 1},
+		{"a post read itself", story("j",
+			store.Item{ID: "1", Source: 2, URL: "https://x.com/read/status/1", At: at, Links: []string{"https://x.com/i/status/5"}},
+			tweet("2", at.Add(-time.Hour), "https://x.com/i/status/5"),
+			tweet("3", at, "https://x.com/read/status/1")), "https://x.com/read/status/1", 2},
 	} {
-		got, ok := originOf(c.story, func(id int64) bool { return id == 2 }, sources.Retellers, map[string]bool{})
+		got, ok := originOf(c.story, func(id int64) bool { return id == 2 }, kinds{collect.Readers(http.DefaultClient)}.post, sources.Retellers, map[string]bool{})
 		if ok != (c.want != "") || got.link != c.want || got.cites != c.cites {
 			t.Errorf("%s: started at %q cited %d (%v), want %q cited %d", c.name, got.link, got.cites, ok, c.want, c.cites)
 		}
@@ -69,15 +86,17 @@ func TestAStoryStartedWhereMostOfItsPostsPoint(t *testing.T) {
 }
 
 // A story the app read first-hand counts as started at a source it
-// reads: one of its items is the start, read by a free source the app
-// reads. A page of a site it reads that it did not read itself does not
-// count, so a source added later never changes what it read then, and
-// an item a paid search found is anybody's page, not one it reads. A
-// start it does not read is asked once, or suggested when its kind
+// reads: one of its items is the start, read by a source the app reads,
+// an account on X too, whose post that links nowhere else is the news
+// itself. A page of a site it reads that it did not read itself does
+// not count, so a source added later never changes what it read then,
+// and an item a paid search found is anybody's page, not one it reads.
+// A start it does not read is asked once, or suggested when its kind
 // knows it, with the story as why, weighed by how many posts point at
-// it. A source the app has in any state is not suggested again. One
-// link of one post is not sure enough to keep Exa from asking, and the
-// stories still Queued are not counted, only those chosen.
+// it: a post on X suggests its account when a link names it. A source
+// the app has in any state is not suggested again. One link of one post
+// is not sure enough to keep Exa from asking, and the stories still
+// Queued are not counted, only those chosen.
 func TestTheStoriesThatStartedAtASourceReadAreCounted(t *testing.T) {
 	t.Parallel()
 	at := now.Add(-time.Hour)
@@ -105,6 +124,8 @@ func TestTheStoriesThatStartedAtASourceReadAreCounted(t *testing.T) {
 		story("One link of one post", post("11", "https://etherscan.io/tx/0x1")),
 		story("Retold", post("13", "https://www.coindesk.com/a"), post("14", "https://coindesk.com/b")),
 		story("Unknown", post("12")),
+		story("Started on X", post("20", "https://x.com/i/status/77"), post("21", "https://x.com/NewDev/status/77/photo/1")),
+		story("A post no link names", post("22", "https://x.com/i/status/78"), post("23", "https://x.com/i/web/status/78")),
 		queued,
 	}, have, sources.Retellers)
 	// A post's own address on X is not a link left out, and a story
@@ -112,11 +133,11 @@ func TestTheStoriesThatStartedAtASourceReadAreCounted(t *testing.T) {
 	if !maps.Equal(traced.Left, map[string]int{"coindesk.com": 1}) {
 		t.Errorf("left out %v, want the one story that linked to CoinDesk", traced.Left)
 	}
-	if traced.Stories != 7 || traced.Yours != 2 {
-		t.Errorf("traced %d, %d of them read first-hand, want 7 and 2", traced.Stories, traced.Yours)
+	if traced.Stories != 11 || traced.Yours != 4 {
+		t.Errorf("traced %d, %d of them read first-hand, want 11 and 4", traced.Stories, traced.Yours)
 	}
-	if traced.ids["Unknown"] || traced.ids["One link of one post"] || !traced.ids["Elsewhere"] || !traced.ids["Queued"] {
-		t.Errorf("stories sure %v, want all but Unknown and One link of one post", traced.ids)
+	if !traced.ids["Unknown"] || !traced.ids["Retold"] || !traced.ids["A post no link names"] || traced.ids["One link of one post"] || !traced.ids["Elsewhere"] || !traced.ids["Queued"] {
+		t.Errorf("stories sure %v, want all but One link of one post", traced.ids)
 	}
 	var sites []string
 	for _, s := range traced.Sites {
@@ -131,8 +152,12 @@ func TestTheStoriesThatStartedAtASourceReadAreCounted(t *testing.T) {
 	if why := traced.Sites[1].Why; why != "“Elsewhere” started here, in the brief of 9 December, 2 of its posts point here" {
 		t.Errorf("why %q", why)
 	}
-	if len(traced.Sources) != 1 || traced.Sources[0].Source.Address != "https://github.com/new/repo" || traced.Sources[0].Weight != 2 {
-		t.Errorf("sources %+v", traced.Sources)
+	if len(traced.Sources) != 2 || traced.Sources[0].Source.Address != "https://github.com/new/repo" || traced.Sources[0].Weight != 2 {
+		t.Fatalf("sources %+v", traced.Sources)
+	}
+	if x := traced.Sources[1]; x.Source.Kind != store.KindX || x.Source.Address != "@NewDev" || x.Weight != 2 ||
+		x.Source.Why != "“Started on X” started here, in the brief of 9 December, 2 of its posts point here" {
+		t.Errorf("account %+v, want the one a post's link named, weighing the two that point at it", x)
 	}
 }
 
@@ -140,8 +165,9 @@ func TestTheStoriesThatStartedAtASourceReadAreCounted(t *testing.T) {
 // is where to read such news: a story of their own, written from its
 // note, or any other. It is suggested, or its site asked, on that word
 // alone, found in your notes. A note is no start, so Exa is still asked
-// where the story started. A page that retells news, X too, and a
-// source the app has are not suggested from a note, and a story counts
+// where the story started. A page that retells news and a source the
+// app has are not suggested from a note, but a post on X suggests its
+// account like any other link, and a story counts
 // once for a site: two links of its note there, or the start its posts
 // already point at, however written, weigh it once. The why says the
 // story, or its day before it has a headline, and never what the note
@@ -159,9 +185,12 @@ func TestTheLinksOfANoteArePossibleSources(t *testing.T) {
 	collected.story.Note = "Same as https://started.example.org/b, more at https://research.newteam.dev/q"
 	traced := k.trace([]keptStory{own, collected}, have, sources.Retellers)
 
-	if len(traced.Sources) != 1 || traced.Sources[0].Source.Address != "https://github.com/newteam/staking" ||
+	if len(traced.Sources) != 2 || traced.Sources[0].Source.Address != "https://github.com/newteam/staking" ||
 		traced.Sources[0].Source.By != ByNote || traced.Sources[0].Weight != k.enough() {
 		t.Fatalf("sources %+v, want the repository, found in the note, weighing enough", traced.Sources)
+	}
+	if x := traced.Sources[1].Source; x.Address != "@donnoh" || x.By != ByNote {
+		t.Errorf("account %+v, want the one of the note's post on X, found in the note", x)
 	}
 	sites := map[string]Site{}
 	for _, s := range traced.Sites {

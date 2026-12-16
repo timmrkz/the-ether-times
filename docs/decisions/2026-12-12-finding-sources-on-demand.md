@@ -2,6 +2,8 @@
 
 Partly replaced by [an engine that finds where news starts](2026-12-12-an-engine-for-primary-sources.md): how a story's start is found.
 
+Partly replaced by [posts on X are where news can start](2026-12-16-posts-on-x-where-news-starts.md): an account on X is suggested again, held to its budget.
+
 12 December 2026, after the spec's batch 4.
 
 ## The problem

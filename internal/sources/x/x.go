@@ -105,6 +105,52 @@ func Recognise(text string) (string, error) {
 	return "@" + h, nil
 }
 
+// Post reads a link to one post on x.com or twitter.com, which a story's
+// items link to or are: the post's number, the same however the link is
+// written, and the link written one way, https://x.com/<account>/status/<number>.
+// named says the link names the account. A link of X's own,
+// x.com/i/status/<number>, names none and is written with i. A link to
+// no post gives no number.
+func Post(link string) (id, page string, named bool) {
+	// Most links lead elsewhere, and are told without being parsed. A
+	// link is read by hand, since Find sources reads every link of a
+	// month of stories: a scheme, a host with no user or port, a path.
+	if !strings.Contains(link, "/status/") {
+		return "", "", false
+	}
+	rest, ok := strings.CutPrefix(link, "https://")
+	if !ok {
+		if rest, ok = strings.CutPrefix(link, "http://"); !ok {
+			return "", "", false
+		}
+	}
+	host, path, _ := strings.Cut(rest, "/")
+	path, _, _ = strings.Cut(path, "?")
+	path, _, _ = strings.Cut(path, "#")
+	if strings.ContainsAny(host, "@:?#") || sources.Site(host) != "x.com" {
+		return "", "", false
+	}
+	parts := strings.Split(strings.Trim(path, "/"), "/")
+	account := ""
+	switch {
+	case len(parts) >= 3 && parts[0] == "i" && parts[1] == "status":
+		parts = parts[2:]
+	case len(parts) >= 4 && parts[0] == "i" && parts[1] == "web" && parts[2] == "status":
+		parts = parts[3:]
+	case len(parts) >= 3 && parts[1] == "status" && handle.MatchString(parts[0]) && !reserved[strings.ToLower(parts[0])]:
+		account, parts = parts[0], parts[2:]
+	default:
+		return "", "", false
+	}
+	if !number.MatchString(parts[0]) {
+		return "", "", false
+	}
+	if account == "" {
+		return parts[0], "https://x.com/i/status/" + parts[0], false
+	}
+	return parts[0], "https://x.com/" + account + "/status/" + parts[0], true
+}
+
 func onX(text string) bool {
 	u, err := url.Parse(text)
 	return err == nil && u.Host != "" && sources.Site(u.Host) == "x.com"

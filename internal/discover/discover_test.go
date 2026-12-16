@@ -162,10 +162,10 @@ func suggested(st *store.Store) map[string]store.Source {
 // went out link to a client's blog, one of them pulled in from Left out,
 // so its feed is found in the page's head, and a repository linked from
 // one suggests its releases. What was linked from a story left out of
-// the brief, removed by hand, or read already, is not. Nor is an account
-// on X, since 12 December 2026: not the author of a post Exa found in a
-// story, nor one the followed accounts named three times this week. X
-// costs money to read and mostly retells news that started elsewhere.
+// the brief, removed by hand, or read already, is not. The author of a
+// post Exa found in a story is an account on X the story points at, so
+// it is suggested, unread, since X costs money to read, but not one the
+// followed accounts only named this week.
 func TestAcceptedStoriesSuggestTheExpectedFeedAndRepository(t *testing.T) {
 	t.Parallel()
 	srv, _ := site(t)
@@ -182,6 +182,7 @@ func TestAcceptedStoriesSuggestTheExpectedFeedAndRepository(t *testing.T) {
 		// enough to say the story started there.
 		"feed " + strings.ToLower(srv.URL) + "/feed.xml": "Linked from 2 stories in briefs",
 		"github https://github.com/newclient/node":       "Linked from a story in a brief",
+		"x @newvoice": "Posted in a story of the brief of 9 December",
 	}
 	if len(got) != len(want) {
 		t.Errorf("suggested %d sources, want %d: %v", len(got), len(want), keys(got))
@@ -202,11 +203,14 @@ func TestAcceptedStoriesSuggestTheExpectedFeedAndRepository(t *testing.T) {
 			t.Errorf("%s: %+v, want suggested now, with an ID, and not read", key, s)
 		}
 	}
-	if res.Asked != 1 || res.Unread != 0 || len(res.Suggested) != 2 {
-		t.Errorf("result %+v, want one site asked and two suggested", res)
+	if res.Asked != 1 || res.Unread != 0 || len(res.Suggested) != 3 {
+		t.Errorf("result %+v, want one site asked and three suggested", res)
 	}
-	if !slices.Contains(told, Progress{Step: StepSites, Done: 1, Total: 1}) || told[len(told)-1] != (Progress{Step: StepRead, Done: 2, Total: 2}) {
-		t.Errorf("told %v, want the one site asked, then the two found read", told)
+	if !slices.Contains(told, Progress{Step: StepSites, Done: 1, Total: 1}) || told[len(told)-1] != (Progress{Step: StepRead, Done: 3, Total: 3}) {
+		t.Errorf("told %v, want the one site asked, then the three found read", told)
+	}
+	if x := got["x @newvoice"]; x.Newest != nil {
+		t.Errorf("the account on X was read before it was suggested: %+v", x.Newest)
 	}
 	// Each is read once before it is suggested, and shows its newest
 	// item. The repository waits for the key of GitHub, which is not

@@ -261,3 +261,56 @@ func FuzzParseUser(f *testing.F) {
 		}
 	})
 }
+
+// A link to a post names the post by its number however it is written,
+// with the account when the link names one, so a quote, a link to its
+// picture and the post itself are one post. A page of the account, of
+// X's own, or of another site is no post.
+func TestALinkToAPostNamesThePost(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		link, id, page string
+		named          bool
+	}{
+		{"https://x.com/VitalikButerin/status/2131050822008263015", "2131050822008263015", "https://x.com/VitalikButerin/status/2131050822008263015", true},
+		{"https://twitter.com/ethlabs_org/status/21?s=20", "21", "https://x.com/ethlabs_org/status/21", true},
+		{"https://www.x.com/ethlabs_org/status/21/photo/1", "21", "https://x.com/ethlabs_org/status/21", true},
+		{"http://x.com/ethlabs_org/status/21", "21", "https://x.com/ethlabs_org/status/21", true},
+		{"https://x.com/i/status/21", "21", "https://x.com/i/status/21", false},
+		{"https://x.com/i/web/status/21", "21", "https://x.com/i/status/21", false},
+		{"https://x.com/ethlabs_org", "", "", false},
+		{"https://x.com/search/status/21", "", "", false},
+		{"https://x.com/ethlabs_org/status/abc", "", "", false},
+		{"https://x.com/a-b/status/21", "", "", false},
+		{"https://example.org/ethlabs_org/status/21", "", "", false},
+		{"ftp://x.com/ethlabs_org/status/21", "", "", false},
+	} {
+		id, page, named := Post(c.link)
+		if id != c.id || page != c.page || named != c.named {
+			t.Errorf("Post(%q) = %q, %q, %v, want %q, %q, %v", c.link, id, page, named, c.id, c.page, c.named)
+		}
+	}
+}
+
+// Untrusted text: a link from anybody's post names a post only by a
+// number, as a link to x.com with nothing else in it.
+func FuzzPost(f *testing.F) {
+	f.Add("https://x.com/ethlabs_org/status/21/photo/1")
+	f.Add("https://x.com/i/web/status/21")
+	f.Fuzz(func(t *testing.T, link string) {
+		id, page, named := Post(link)
+		if id == "" {
+			if page != "" || named {
+				t.Fatalf("no post but %q, %v", page, named)
+			}
+			return
+		}
+		again, same, alike := Post(page)
+		if !number.MatchString(id) || again != id || same != page || alike != named {
+			t.Fatalf("%q gave %q, %q, %v, read again %q, %q, %v", link, id, page, named, again, same, alike)
+		}
+		if !strings.HasPrefix(page, "https://x.com/") || !strings.HasSuffix(page, "/status/"+id) {
+			t.Fatalf("page %q", page)
+		}
+	})
+}
