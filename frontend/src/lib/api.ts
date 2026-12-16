@@ -385,6 +385,9 @@ export const api = {
   setMain: (id: string, item: string) => call<Today>("SetMain", id, item),
   // A source taken out of a story into a story of its own, see review.Split.
   split: (id: string, item: string) => call<Today>("Split", id, item),
+  // A story put into another, keep, which takes its sources and its
+  // note, see review.Merge.
+  merge: (keep: string, gone: string) => call<Today>("Merge", keep, gone),
   move: (id: string, by: number) => call<Today>("Move", id, by),
   place: (id: string, before: string) => call<Today>("Place", id, before),
   note: (brief: string, id: string, text: string) => call<void>("Note", brief, id, text),
@@ -1116,13 +1119,28 @@ export function onToday(fn: (t: Today) => void): () => void {
   return Events.On("today", (ev) => fn(ev.data as Today));
 }
 
-// Researching is how far the research of a story has come, from 0 to 1.
-// Research runs one at a time, so a story waiting its turn hears nothing
-// until its turn comes.
+// Researching is how far the research of a story has come, -1 while it
+// waits its turn behind another and then from 0 to 1, and done once it
+// ended. A research a story taken into the brief started by itself says
+// why it failed in error, since no press waits for its answer.
 export interface Researching {
   brief: string;
   story: string;
   fraction: number;
+  done?: boolean;
+  error?: string;
+}
+
+// Drafting is how far Draft has come on a story, from 0 to 1, as the
+// model answers, never full before the drafts land.
+export interface Drafting {
+  brief: string;
+  story: string;
+  fraction: number;
+}
+
+export function onDrafting(fn: (d: Drafting) => void): () => void {
+  return Events.On("drafting", (ev) => fn(ev.data as Drafting));
 }
 
 export function onResearch(fn: (r: Researching) => void): () => void {

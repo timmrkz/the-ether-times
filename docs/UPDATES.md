@@ -467,26 +467,28 @@ again for Documents and for the keys the app keeps in the keychain. The
 first build signed with the Developer ID asks once more, then no update
 does.
 
-`codesign` and the keychain are only on a Mac, so the job that publishes
-runs on one. The job `plan` asks on Linux first whether there is
-anything to publish, so a run that publishes nothing takes no Mac. The
-Mac is GitHub's Intel Mac, `macos-26-intel`. Nothing in the publish runs
-the app, and Apple's `codesign`, `security` and `ditto` sign and check
-programs for Apple silicon on an Intel Mac too. From 30 November 2026
-GitHub's Apple silicon Macs often kept a job waiting 5 or 10 minutes,
-or cancelled it after 15 with no runner, while no other Mac job of the
-account ran, and GitHub said on each such job that its Apple silicon
-Macs queue for want of capacity. Its Intel Macs are expected to come
-sooner, which the first publishes on them measure. The Mac runs main's
-signed build of the release tool for an Intel Mac, which
-`release-tool.yml` makes beside the one for Linux.
+The job that publishes runs on Linux. `harden` signs with `rcodesign`,
+from [apple-codesign](https://github.com/indygreg/apple-platform-rs),
+which writes Apple's code signatures on any system, so a publish waits
+for no Mac. On 14 December 2026 GitHub found no Mac for a publish,
+cancelled it after 15 minutes before its first step, and the build was
+never published, see
+[the decision record](decisions/2026-12-14-how-a-build-reaches-the-app.md).
+`ethertimes-release get-rcodesign` puts it on the runner, the release
+and the SHA-256 that `cmd/ethertimes-release/rcodesign.go` names, and
+nothing else. What only a Mac can say, that macOS takes what rcodesign
+wrote, the job `app` of `mac-nightly.yml` checks with Apple's own
+`codesign --verify --strict`, see `hardened_real_darwin_test.go`. A pull
+request that changes the signing starts it on its branch.
 
-They did. On 9 and 10 December 2026, 14 of 40 jobs on the Apple silicon
+The build to update to still needs a Mac. From 30 November 2026
+GitHub's Apple silicon Macs often kept a job waiting, and GitHub said on
+each such job that they queue for want of capacity. On 9 and 10 December 2026, 14 of 40 jobs on the Apple silicon
 Macs, `macos-latest`, waited 303 to 701 s before they started, at five
 and ten minutes and a few seconds, which is a Mac that never came up and
 GitHub trying again five minutes later. On the Intel Macs 1 of 22
 waited, 268 s, while Dependabot held all five of the account's Macs. So
-the build to update to in `builds.yml` runs on `macos-26-intel` too, and
+the build to update to in `builds.yml` runs on `macos-26-intel`, and
 builds for Apple silicon there: `BUILD_ARCH=arm64` has make hand Go
 `GOARCH=arm64`, `scripts/build-llama.sh` hands cmake
 `CMAKE_OSX_ARCHITECTURES=arm64`, and the release tool's build steps
@@ -505,7 +507,7 @@ change. CI's Mac tests and the nightly `app` of
 its Intel Macs in 2027, and the build goes back to `macos-latest` by
 that one line and that one flag.
 
-codesign puts Apple's time stamp into every signature, so a library
+The signer puts Apple's time stamp into every signature, so a library
 signed again is a new file even when its code did not change, and an
 update would download llama-server and the speech libraries
 every time. So `ethertimes-release signed-before` first downloads the
@@ -515,7 +517,7 @@ such a copy in place of the one it just signed when the two are the same
 signed code: the same bytes up to the signature, nothing after it, the
 same blobs in the signature but the CMS one, which holds the time, and
 the same certificates in the CMS. The rest of the CMS is not compared,
-since `codesign --verify` checks it. A library signed before a
+since it is the signer's own, made a moment before. A library signed before a
 certificate was renewed is never kept. The kept copy is checked against
 the team like every other, and the app is sealed around it. See
 `cmd/ethertimes-release/kept.go`.
@@ -551,7 +553,10 @@ To set it up once:
    can be revoked without the certificates of other apps or of a
    customer release. Apple allows five.
 2. In Keychain Access, right-click the certificate, **Export**, and save
-   it as `developer-id.p12` on the Desktop with a new password. The file
+   it as `developer-id.p12` on the Desktop with a new password. Keychain
+   Access packs it with RC2 and triple DES, which rcodesign reads. One
+   made with OpenSSL 3 needs its `-legacy`, since rcodesign does not read
+   its AES. The file
    holds the private key too, which Apple cannot give out again, so it is
    the backup. Put it and its password in the password manager.
 3. In Terminal, `base64 -i ~/Desktop/developer-id.p12 | pbcopy` puts the
@@ -574,37 +579,41 @@ its part of it.
 
 Every build of a pull request is signed with the Developer ID too, so
 the user can try it. Its zip comes from the pull request's branch and is
-unpacked on the Mac that holds the certificate, so `harden` trusts
+unpacked on the runner that holds the certificate, so `harden` trusts
 nothing in it:
 
 - It runs after `check`, unpacks the zip itself, and only files and
   folders inside `The Ether Times.app`. A link, or a name that leads out of
   the .app, stops it before anything is written.
-- It runs only `security`, `codesign` and `ditto`, from `/usr/bin`,
-  never a program found through `PATH`.
+- It runs only `rcodesign`, by the full path `get-rcodesign` wrote it to
+  once its SHA-256 was checked, never a program found through `PATH`,
+  and packs the zip again in Go.
 - It reads both secrets once and takes them out of its environment, so
   no program it starts sees them. Every step that holds a key runs the
   release tool built before them, so `go` and its compiler never see
-  either key. The key goes into a keychain made for the run, marked so it
-  cannot be exported again, and the keychain is deleted at the end, also
-  when signing fails.
-- It takes Apple's certificate between the Developer ID and Apple's root
-  only when it is signed by the Apple Root CA that macOS itself ships.
-- It signs the app as `com.ethertimes.app`, whatever its `Info.plist`
-  says, and each program and library in it as a part of it, by its file
-  name, like `com.ethertimes.app.llama-server`. macOS gives code of the
+  either key. The certificate and its password go to rcodesign in files
+  only the runner's user can read, never on its command line, and both
+  are deleted at the end, also when signing fails.
+- rcodesign adds Apple's certificates between the Developer ID and
+  Apple's root itself, so nothing is fetched.
+- It signs each program and library in the app as a part of it, by its
+  file name, like `com.ethertimes.app.llama-server`, and refuses an app
+  signed as anything but `com.ethertimes.app`, which rcodesign takes from
+  its `Info.plist`. macOS gives code of the
   team the microphone and the keychain items of the app it is signed as,
   so no build, and nothing in one, can be signed as another app of the
   same team.
 - It refuses a build with a program anywhere but `Contents/MacOS` and
   the libraries of `Contents/Frameworks`, which it signs itself.
-- Once signed, codesign checks every program and the app against
-  Apple's certificate of the team, not only the team the signature
-  names, which is a string.
+- Once signed, it reads the certificates every program and the app are
+  signed with and takes them only when one is the team's, for signing
+  code, and leads to Apple Root CA, kept in the repository by its
+  SHA-256, not only the team the signature names, which is a string.
 
-The job `outside` of `mac-nightly.yml` signs a bundle the same way, with
-a certificate the test makes, and has the release tool read what
-codesign wrote, see `hardened_real_darwin_test.go`.
+The job `app` of `mac-nightly.yml` signs a bundle the same way, with
+rcodesign and a certificate the test makes, has Apple's codesign verify
+it, strict and deep, and has the release tool read what rcodesign wrote,
+see `hardened_real_darwin_test.go`.
 
 If a build signed this way does not open, the app cannot update away
 from it. `make install` in a checkout puts a build made on the Mac back

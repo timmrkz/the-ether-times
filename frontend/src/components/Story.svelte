@@ -103,6 +103,11 @@
   // pill, a brief read only and a story of Tim's own, whose sources are
   // the links of its note, take no drag.
   const sorts = $derived(items.length > 1 && !readOnly && !row?.own);
+  // A story dragged from the list onto the pane merges into this one,
+  // the counterpart of a source dragged out, see Today. Not on a brief
+  // read only, and not into a story of Tim's own, whose sources are the
+  // links of its note, so the info mark says so only where it can.
+  const merges = $derived(!readOnly && !row?.own);
   type Held = { n: number; x: number; y: number; left: number; top: number; moved: boolean; front: boolean; out: boolean; width: number; height: number };
   let line = $state<HTMLElement>();
   let held = $state<Held | null>(null);
@@ -255,7 +260,7 @@
       ><Icon name="research" /><span class="word">{researching ? "Researching" : "Research"}</span><Rule on={researching} fraction={today.researchDone(id)} /></button
     >
     <button disabled={redrafting || researching || empty} onclick={redraft}
-      ><Icon name="draft" /><span class="word">{redrafting ? "Drafting" : "Draft"}</span><Rule on={redrafting} /></button
+      ><Icon name="draft" /><span class="word">{redrafting ? "Drafting" : "Draft"}</span><Rule on={redrafting} fraction={today.draftDone(id)} /></button
     >
     <button
       class="done"
@@ -307,11 +312,12 @@
           {/each}
         </span>
       {/if}
-      {#if sorts}
+      {#if merges}
         <span class="ask end"
           ><Info label="About the sources" side="left"
-            >The filled source is the one the headline links to, in the email too. Drag another to the front, or press Home
-            on it, to make it the main one. Drag one out of the line, or press Delete on it, to make it a story of its own.</Info
+            >The filled source is the one the headline links to, in the email too.{#if sorts}
+              Drag another to the front, or press Home on it, to make it the main one. Drag one out of the line, or press
+              Delete on it, to make it a story of its own.{/if} Drag a story from the list onto this one to merge it in.</Info
           ></span
         >
       {/if}
@@ -341,7 +347,7 @@
       <h2 class="headline">{story?.headline ?? row?.headline ?? ""}</h2>
     {/if}
     {#if story && !readOnly}
-      <Drafts {id} cards={[]} waiting={today.now?.drafts ?? 0} drafting={working} />
+      <Drafts {id} cards={[]} waiting={today.now?.drafts ?? 0} drafting={working} fraction={redrafting ? today.draftDone(id) : -1} />
     {/if}
   {/if}
   {#if checks.length > 0 && !readOnly}

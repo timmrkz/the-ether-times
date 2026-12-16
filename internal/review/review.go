@@ -157,6 +157,9 @@ type mark struct {
 	// Split is an item taken out of a story into the story the act
 	// names, or put back.
 	Split *splitMark `json:"split,omitempty"`
+	// Merge is a story put into the story the act names, or taken out
+	// again.
+	Merge *mergeMark `json:"merge,omitempty"`
 	// Aside says whether what research found on the story is set aside,
 	// see store.Research.Aside.
 	Aside *bool `json:"aside,omitempty"`
@@ -196,6 +199,9 @@ type proposed struct {
 	// Elsewhere says the judge found the story is not about Ethereum,
 	// so an act that takes it in can later be counted against the judge.
 	Elsewhere bool `json:"elsewhere,omitempty"`
+	// Aside says grouping set the story aside as not about crypto, so
+	// an act that takes it up can be counted against that check.
+	Aside bool `json:"aside,omitempty"`
 	// Draft is the model's draft that was picked when Tim worded a story
 	// by hand, what his own wording took the place of.
 	Draft *store.Draft `json:"draft,omitempty"`
@@ -203,7 +209,7 @@ type proposed struct {
 
 // proposalOf is what the app proposed of s.
 func proposalOf(s *store.Story) proposed {
-	return proposed{Score: s.Score, Elsewhere: s.Elsewhere}
+	return proposed{Score: s.Score, Elsewhere: s.Elsewhere, Aside: s.Aside}
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -237,6 +243,12 @@ func apply(b *store.Brief, id string, m mark) error {
 	}
 	if m.Split != nil {
 		return split(b, id, *m.Split)
+	}
+	if m.Merge != nil {
+		if m.Merge.In {
+			return merge(b, id, m.Merge.Gone)
+		}
+		return unmerge(b, id, *m.Merge)
 	}
 	s, err := story(b, id)
 	if err != nil {
@@ -852,7 +864,7 @@ func noteLogged(done []store.Decision, id string) string {
 func isAct(act string) bool {
 	switch act {
 	case store.ActAccept, store.ActReject, store.ActPullIn, store.ActTakeIn, store.ActQueue, store.ActUndecide, store.ActReopen, store.ActMain,
-		store.ActMove, store.ActNote, store.ActVariant, store.ActHandEdit, store.ActRedraft, store.ActAddStory, store.ActRemoveStory:
+		store.ActMove, store.ActNote, store.ActVariant, store.ActHandEdit, store.ActRedraft, store.ActAddStory, store.ActRemoveStory, store.ActSplit, store.ActMerge:
 		return true
 	}
 	return false

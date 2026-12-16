@@ -141,6 +141,9 @@ type Story struct {
 	// with S on a source of its pane: grouping never puts them together
 	// again, see stories.Plan. A story kept apart counts as touched.
 	Apart []string `json:"apart,omitempty"`
+	// Merged is the stories Tim merged into this one by hand, see
+	// review.Merge. A story that took another in counts as touched.
+	Merged []string `json:"merged,omitempty"`
 	// Default is what the simulations' votes decided of the story in a
 	// build before they were removed, only ever read: Brief.fill turns
 	// "picked" into the brief, so a past brief keeps the stories it ran.
@@ -175,16 +178,42 @@ type Story struct {
 	// propose it and it waits in Rejected, as Tim asked on 13 December 2026. See
 	// stories.Elsewhere for when the judge's answer takes a story out.
 	Elsewhere bool `json:"elsewhere,omitempty"`
+	// Aside is a story of one item grouping found is not about crypto at
+	// all, by its words, its meaning and its source, as Tim asked on 16
+	// December 2026: never grouped, never judged, and at the very foot
+	// of Rejected. Taken into the brief or Queued, it is judged and the
+	// mark goes. See internal/stories/aside.go.
+	Aside bool `json:"aside,omitempty"`
 	// Research is what research found on the story, nil before Tim first
 	// asked for it, see internal/research. Research again starts from it.
 	Research *Research `json:"research,omitempty"`
+	// Wait is whether the story could wait a day, as the app judged it
+	// after the judge, see stories.Editor's waits. Nil before it was
+	// judged so. Nothing moves on it yet, and nothing shows it: Tim's
+	// acts on the next briefs are measured against it first.
+	Wait *Wait `json:"wait,omitempty"`
+}
+
+// Wait is what the app found of whether a story could wait a day.
+type Wait struct {
+	// Of is the judgement, Story.Judged, it was found of, so a story is
+	// looked at again when an item joins it.
+	Of string `json:"of"`
+	// Meaning is how much nearer the examples that can wait than those
+	// of the day the headline's point lies, in cosine, and Words how far
+	// the words of its items lean toward the day, below zero toward
+	// later.
+	Meaning float32 `json:"meaning"`
+	Words   int     `json:"words"`
+	// Would says both checks agree it could wait.
+	Would bool `json:"would"`
 }
 
 // Touched says Tim acted on the story id of b, by what Tim's acts on
 // Today leave in the brief: a decision, a note, a wording of Tim's own, a
 // draft or a round picked, a redraft, a main item chosen, a place in a
-// list ordered by hand, a story split, research asked for, or a story
-// Tim added. Every act
+// list ordered by hand, a story split or merged, research asked for,
+// or a story Tim added. Every act
 // is also a line of the decision log, see Log.Named, which says the same
 // once the line is written. A story nobody touched is the model's alone.
 func (b *Brief) Touched(id string) bool {
@@ -197,7 +226,7 @@ func (b *Brief) Touched(id string) bool {
 		s := &b.Stories[i]
 		if s.ID == id {
 			return s.State != "" || s.Own() || s.Note != "" || s.HandEdit != nil || s.EditOf != nil || s.Main != "" ||
-				s.Picked != 0 || s.Round != 0 || s.Mine || len(s.Apart) > 0 || s.Research != nil
+				s.Picked != 0 || s.Round != 0 || s.Mine || len(s.Apart) > 0 || len(s.Merged) > 0 || s.Research != nil
 		}
 	}
 	return false
@@ -646,15 +675,16 @@ type briefIndex struct {
 	items []itemRef
 	// sent are the items of each story in a brief that went out.
 	sent [][]string
-	// judged are the stories the judge scored, in any brief.
+	// judged are the stories the judge scored or grouping set aside, in
+	// any brief.
 	judged []judgedRef
 	// words says an item holds words Forget would take out once the
 	// brief is old, see forget.go.
 	words bool
 }
 
-// judgedRef is a story the judge scored: its id, its items, and whether
-// it is weak, see Story.Weak.
+// judgedRef is a story the judge scored or grouping set aside: its id,
+// its items, and whether it is weak, see Story.Weak.
 type judgedRef struct {
 	id    string
 	items []string
@@ -676,7 +706,7 @@ func (s *Store) keepIndex(b *Brief) {
 		x.items = append(x.items, itemRef{it.ID, it.Source, it.At, PlaceKind(it.Place)})
 	}
 	for _, st := range b.Stories {
-		if st.Score > 0 || st.Elsewhere {
+		if st.Score > 0 || st.Elsewhere || st.Aside {
 			x.judged = append(x.judged, judgedRef{st.ID, slices.Clone(st.Items), st.Weak()})
 		}
 	}
@@ -891,14 +921,15 @@ type SourceCount struct {
 	// briefs.
 	InBriefs int       `json:"in_briefs"`
 	Last     time.Time `json:"-"`
-	// Judged are the stories with an item of it the judge scored, each
+	// Judged are the stories with an item of it the judge scored or
+	// grouping set aside, each
 	// by the end of its brief's window, the oldest first, for Data.Age,
 	// see Store.Judged. SourceCounts leaves them out, since Sources does
 	// not show them.
 	Judged []Judged `json:"-"`
 }
 
-// Judged is a story the judge scored: the end of its brief's window, and
+// Judged is a story the judge scored or grouping set aside: the end of its brief's window, and
 // whether it was weak, see Story.Weak.
 type Judged struct {
 	At   time.Time
@@ -906,9 +937,9 @@ type Judged struct {
 }
 
 // Weak says the judge found s is not news of Ethereum, or gave it the
-// lowest score. A source whose stories are mostly weak is noise in
+// lowest score, or grouping set it aside as not about crypto. A source whose stories are mostly weak is noise in
 // Today's lists, see Data.Age.
-func (s *Story) Weak() bool { return s.Elsewhere || (s.Score > 0 && s.Score <= WeakScore) }
+func (s *Story) Weak() bool { return s.Elsewhere || s.Aside || (s.Score > 0 && s.Score <= WeakScore) }
 
 // WeakScore is the judge's lowest score, the one a weak story has.
 const WeakScore = 1
@@ -1029,7 +1060,8 @@ func (s *Store) SourceCounts(since time.Time) (map[int64]SourceCount, error) {
 }
 
 // Judged gives, for every source, the stories of the briefs from the day
-// of since on that the judge scored, with an item of it from then on,
+// of since on that the judge scored or grouping set aside, with an item
+// of it from then on,
 // each once, by the end of its brief's window, the oldest first. Age
 // reads them, see SourceCount.Judged.
 func (s *Store) Judged(since time.Time) (map[int64][]Judged, error) {

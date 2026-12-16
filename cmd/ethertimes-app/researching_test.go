@@ -108,7 +108,7 @@ func TestResearchKeepsWhatItFoundAndDraftsFromIt(t *testing.T) {
 		if len(data) == 0 {
 			return true
 		}
-		if r, ok := data[0].(Researching); ok && name == string(researchEvent) && r.Story == out {
+		if r, ok := data[0].(Researching); ok && name == string(researchEvent) && r.Story == out && !r.Done {
 			steps = append(steps, r.Fraction)
 		}
 		return true
@@ -238,7 +238,7 @@ func TestResearchRunsOneStoryAtATime(t *testing.T) {
 		return istore.Linked{}, errors.New("not found")
 	}
 	s.tell = emitterFunc(func(name string, data ...any) bool {
-		if r, ok := firstOf[Researching](data); ok && name == string(researchEvent) && (r.Fraction == 0 || r.Fraction == 1) {
+		if r, ok := firstOf[Researching](data); ok && name == string(researchEvent) && !r.Done && (r.Fraction == 0 || r.Fraction == 1) {
 			mu.Lock()
 			order = append(order, fmt.Sprintf("%s %.0f", r.Story, r.Fraction))
 			mu.Unlock()
@@ -264,6 +264,209 @@ func TestResearchRunsOneStoryAtATime(t *testing.T) {
 	}
 }
 
+// A story taken into the brief is researched and then drafted from what
+// research found, as Research does, as Tim asked on 15 December 2026.
+// The window hears it from its start to its end on the story, and no
+// collection runs for it, so Sources shows nothing, issue #116. Another
+// act researches it no second time.
+func TestAStoryTakenInIsResearchedThenDrafted(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	s.Collect()
+	ended(t, s, idle)
+	now, err := s.Today()
+	if err != nil {
+		t.Fatal(err)
+	}
+	devnet := now.LeftOut[0].ID
+	var mu sync.Mutex
+	var heard []Researching
+	var collected bool
+	var researchAsks int
+	s.tell = emitterFunc(func(name string, data ...any) bool {
+		if r, ok := firstOf[Researching](data); ok && name == string(researchEvent) {
+			mu.Lock()
+			heard = append(heard, r)
+			mu.Unlock()
+		}
+		return true
+	})
+	inner := s.collecting.told
+	s.collecting.told = func(c Collecting) {
+		mu.Lock()
+		collected = true
+		mu.Unlock()
+		inner(c)
+	}
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		if strings.Contains(a.Schema, `"quote"`) {
+			mu.Lock()
+			researchAsks++
+			mu.Unlock()
+			return `{"facts":[],"links":[],"note":"nothing new"}`, nil
+		}
+		return standInModel(ctx, a)
+	}
+	if _, err := s.TakeIn(devnet); err != nil {
+		t.Fatal(err)
+	}
+	s.researchRuns.Wait()
+	b, err := s.store.data.Brief(now.Brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(b.Stories, func(st istore.Story) bool { return st.ID == devnet })
+	if b.Stories[i].Found() == nil {
+		t.Error("the story taken in keeps nothing research found")
+	}
+	if st, err := s.Story(devnet); err != nil || len(st.Cards) == 0 {
+		t.Errorf("the story taken in has %d cards, %v", len(st.Cards), err)
+	}
+	mu.Lock()
+	if researchAsks == 0 {
+		t.Error("the story taken in was never researched")
+	}
+	if len(heard) < 2 || heard[0].Fraction != 0 || !heard[len(heard)-1].Done || heard[len(heard)-1].Error != "" {
+		t.Errorf("the window heard %+v, want 0 first and a done without error last", heard)
+	}
+	if collected {
+		t.Error("taking a story in ran a collection, which Sources shows")
+	}
+	asks := researchAsks
+	mu.Unlock()
+	// Its drafts are no act, so Undo (⌘Z) still takes back what Tim did.
+	logged, err := s.store.data.Decisions().All()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range logged {
+		if d.Story == devnet && d.Act == istore.ActRedraft {
+			t.Error("the drafts of a story taken in were logged as an act")
+		}
+	}
+	// Another act researches the story no second time.
+	if _, err := s.Queue(now.LeftOut[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	s.researchRuns.Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	if researchAsks != asks {
+		t.Errorf("another act researched the story again, %d asks after %d", researchAsks, asks)
+	}
+}
+
+// A story taken in that leaves the brief while it waits its turn, by
+// Undo, is not researched, and the story after it gets its turn at once.
+// Stories in the brief with no drafts as the app starts are no story an
+// act took in, so the first act after a restart researches none of them.
+func TestResearchIsOnlyForAStoryTakenInThatStaysIn(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	s.Collect()
+	ended(t, s, idle)
+	now, err := s.Today()
+	if err != nil {
+		t.Fatal(err)
+	}
+	devnet, rollup := now.LeftOut[0].ID, now.LeftOut[1].ID
+	var mu sync.Mutex
+	researched := map[string]int{}
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		if strings.Contains(a.Schema, `"quote"`) {
+			mu.Lock()
+			for _, h := range []string{"Devnet", "Rollup"} {
+				if strings.Contains(a.User, h) {
+					researched[h]++
+				}
+			}
+			mu.Unlock()
+			return `{"facts":[],"links":[],"note":"nothing new"}`, nil
+		}
+		return standInModel(ctx, a)
+	}
+	// A research that holds the turn, so the one taken in waits.
+	hold, holding := make(chan struct{}), make(chan struct{})
+	waits := make(chan struct{})
+	s.researchTurn.waits = func() { close(waits) }
+	go func() {
+		unlock := s.researchTurn.take(func() {})
+		close(holding)
+		<-hold
+		unlock()
+	}()
+	<-holding
+	if _, err := s.TakeIn(rollup); err != nil {
+		t.Fatal(err)
+	}
+	<-waits
+	if _, err := s.UndoAct(); err != nil {
+		t.Fatal(err)
+	}
+	close(hold)
+	s.researchRuns.Wait()
+	mu.Lock()
+	if researched["Rollup"] != 0 {
+		t.Errorf("the story taken back out was researched, %d asks", researched["Rollup"])
+	}
+	mu.Unlock()
+	// The app starts again with the devnet in the brief and no drafts.
+	if err := s.store.data.UpdateOpen(now.Brief, func(b *istore.Brief) error {
+		b.Order = append(b.Order, devnet)
+		for i := range b.Stories {
+			if b.Stories[i].ID == devnet {
+				b.Stories[i].State = istore.StateBrief
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if row := slices.IndexFunc(mustToday(t, s).InBrief, func(r review.Row) bool { return r.ID == devnet && r.ToDraft }); row < 0 {
+		t.Fatalf("the devnet is not in the brief to draft: %+v", mustToday(t, s))
+	}
+	s.researchAsked = once{}
+	s.researchAtStart()
+	if _, err := s.Queue(rollup); err != nil {
+		t.Fatal(err)
+	}
+	s.researchRuns.Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	if researched["Devnet"] != 0 {
+		t.Errorf("the first act after a restart researched a story it did not take in, %d asks", researched["Devnet"])
+	}
+}
+
+// Acts on Today from several at once, while the research they start
+// runs, leave every research ended and nothing raced.
+func TestActsAtOnceWhileResearchRuns(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	s.Collect()
+	ended(t, s, idle)
+	now := mustToday(t, s)
+	var wg sync.WaitGroup
+	for _, row := range now.LeftOut {
+		wg.Go(func() { _, _ = s.TakeIn(row.ID) })
+		wg.Go(func() { _, _ = s.Queue(row.ID) })
+		wg.Go(func() { _, _ = s.UndoAct() })
+		wg.Go(func() { _, _ = s.Today() })
+	}
+	wg.Wait()
+	s.researchRuns.Wait()
+	if _, err := s.Today(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// mustToday is Today, or the test ends.
+func mustToday(t *testing.T, s *EtherTimes) review.Today {
+	t.Helper()
+	td, err := s.Today()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return td
+}
+
 // firstOf is the first of data when it is a T.
 func firstOf[T any](data []any) (T, bool) {
 	var zero T
@@ -272,4 +475,36 @@ func firstOf[T any](data []any) (T, bool) {
 	}
 	v, ok := data[0].(T)
 	return v, ok
+}
+
+// Draft says how far it has come as the model answers, forward only and
+// never full before its drafts land, as Tim asked on 15 December 2026,
+// when Draft only spun.
+func TestDraftSaysHowFarItHasCome(t *testing.T) {
+	for asks := 1; asks < 8; asks++ {
+		if a, b := draftShare(asks), draftShare(asks+1); a <= 0 || b <= a || b >= 1 {
+			t.Errorf("after %d and %d answers the rule is at %v and %v, want rising, under full", asks, asks+1, a, b)
+		}
+	}
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	out := mustToday(t, s).LeftOut[0].ID
+	var mu sync.Mutex
+	var steps []float64
+	s.tell = emitterFunc(func(name string, data ...any) bool {
+		if d, ok := firstOf[Drafting](data); ok && name == string(draftingEvent) && d.Story == out {
+			mu.Lock()
+			steps = append(steps, d.Fraction)
+			mu.Unlock()
+		}
+		return true
+	})
+	if _, err := s.Redraft(out, ""); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(steps) == 0 || !slices.IsSorted(steps) || steps[0] <= 0 || steps[len(steps)-1] >= 1 {
+		t.Errorf("the window heard the drafting at %v, want rising from above 0, under full", steps)
+	}
 }

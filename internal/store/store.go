@@ -54,8 +54,8 @@
 //   - Which story holds an item: internal/stories, as it groups them,
 //     and internal/review, as the user splits one out of a story, see
 //     Story.Apart.
-//   - What the model said of a story and its drafts: only
-//     internal/stories.
+//   - What the model said of a story, whether it could wait, and its
+//     drafts: only internal/stories.
 //   - A story's state, its note, the draft picked, the user's own
 //     wording, a story of the user's own, and the brief's title, note
 //     and order: only internal/review. After the brief went out, only

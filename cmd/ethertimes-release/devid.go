@@ -1,9 +1,10 @@
 package main
 
 // Every build the user updates to is signed again with their Developer ID
-// and Apple's hardened runtime, by harden, which publish.yml runs on a Mac
+// and Apple's hardened runtime, by harden, which publish.yml runs on Linux
 // before it packs and signs the build for updates. See docs/UPDATES.md,
-// The Developer ID.
+// The Developer ID, and
+// docs/decisions/2026-12-14-how-a-build-reaches-the-app.md.
 //
 // The hardened runtime keeps other programs from putting their own code
 // into the app: macOS ignores the DYLD_ settings it is started with,
@@ -11,6 +12,13 @@ package main
 // same developer as the app. So every library and every program beside the
 // app is signed with the same Developer ID first, and the app around them
 // last. Inside out, as Apple asks, and as docs/PACKAGING.md plans it.
+//
+// It signs with rcodesign, from apple-codesign, which writes what Apple's
+// codesign writes on any system, so publishing waits for no Mac. GitHub's
+// Macs are few and were once not given to a publish at all, and nothing
+// then said the build was never published. What only a Mac can say, that
+// macOS takes what rcodesign wrote, mac-nightly.yml checks with Apple's own
+// codesign, see hardened_real_darwin_test.go.
 //
 // Builds made on the Mac with make stay signed ad hoc and without the
 // hardened runtime, the way Xcode's Sign to Run Locally does, because under
@@ -20,19 +28,16 @@ package main
 import (
 	"archive/zip"
 	"bytes"
-	"crypto"
-	"crypto/rand"
-	"crypto/rsa"
-	"crypto/sha1"
 	"crypto/x509"
+	"crypto/x509/pkix"
+	_ "embed"
+	"encoding/asn1"
 	"encoding/base64"
-	"encoding/hex"
-	"encoding/pem"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"net/http"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path"
@@ -50,65 +55,51 @@ const (
 	appProgram = appbuild.AppProgram
 )
 
-// appleCAs are Apple's certificates between a Developer ID and Apple's
-// root, which a certificate exported from Keychain Access does not carry,
-// and codesign needs the whole chain. They are public, and each is taken
-// only when the Mac finds it issued by Apple's root, see appleCA.
-var appleCAs = []string{
-	"https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer",
-	"https://www.apple.com/certificateauthority/DeveloperIDCA.cer",
-}
+// appleRoot is Apple Root CA, which every Developer ID certificate is
+// issued under, as Apple publishes it at
+// https://www.apple.com/appleca/AppleIncRootCertificate.cer. Its SHA-256
+// is B0B1730E…01F024, which TestTheAppleRootIsApplesOwn holds it to.
+//
+//go:embed apple-root-ca.cer
+var appleRoot []byte
 
-// macOS runs the Mac's own tools, security, codesign and ditto, and
-// fetches Apple's certificates. Tests hand in their own.
-type macOS struct {
-	// run runs a program and gives back what it wrote, both streams.
-	run func(name string, args ...string) ([]byte, error)
-	// fetch downloads a file.
-	fetch func(url string) ([]byte, error)
-}
+// signer runs rcodesign. Tests hand in their own.
+type signer func(args ...string) ([]byte, error)
 
-// macTools are the real ones. Each tool is the Mac's own, by its full
-// path, never one found through PATH, which a build's files must never be
-// able to put a program of their own ahead of.
-var macTools = macOS{
-	run: func(name string, args ...string) ([]byte, error) {
-		if !slices.Contains([]string{"security", "codesign", "ditto"}, name) {
-			return nil, fmt.Errorf("%s is no tool harden runs", name)
-		}
-		out, err := exec.Command("/usr/bin/"+name, args...).CombinedOutput()
+// rcodesign is the real one, by the full path the workflow installed it
+// at after it checked its SHA-256, never one found through PATH, which a
+// build's files must never be able to put a program of their own ahead
+// of.
+func rcodesign(program string) (signer, error) {
+	if !filepath.IsAbs(program) {
+		return nil, fmt.Errorf("-rcodesign %q is no full path", program)
+	}
+	return func(args ...string) ([]byte, error) {
+		out, err := exec.Command(program, args...).CombinedOutput()
 		if err != nil {
-			return out, fmt.Errorf("%s %s: %w\n%s", name, args[0], err, strings.TrimSpace(string(out)))
+			return out, fmt.Errorf("rcodesign %s: %w\n%s", filepath.Base(args[len(args)-1]), err, strings.TrimSpace(string(out)))
 		}
 		return out, nil
-	},
-	fetch: func(url string) ([]byte, error) {
-		c := http.Client{Timeout: 30 * time.Second}
-		r, err := c.Get(url)
-		if err != nil {
-			return nil, err
-		}
-		defer r.Body.Close()
-		if r.StatusCode != http.StatusOK {
-			return nil, fmt.Errorf("%s: %s", url, r.Status)
-		}
-		return io.ReadAll(io.LimitReader(r.Body, 1<<20))
-	},
+	}, nil
 }
 
-// devID says how to sign: with which certificate, under which name, and
-// whether with Apple's time stamp, which a real build has, so its
-// signature stays good after the certificate runs out. The test in CI
-// signs with a certificate made for it and no time stamp.
+// devID says how to sign: with which certificate, and whether with
+// Apple's time stamp, which a real build has, so its signature stays good
+// after the certificate runs out. The test on a Mac signs with a
+// certificate made for it and no time stamp.
 type devID struct {
-	macOS
-	p12, password, identity string
-	entitlements            string
-	timestamp               bool
-	// requirement, when set, is what codesign checks every program and
-	// the app against once they are signed: the user's team in Apple's own
-	// certificate, see teamRequirement.
-	requirement string
+	sign          signer
+	p12, password string
+	entitlements  string
+	timestamp     bool
+	// team, when set, is the user's team, which every program and the
+	// app must be signed by, through Apple's own authority, see
+	// signedByTeam. roots are the authorities that is checked against,
+	// Apple's own but in tests.
+	team  string
+	roots *x509.CertPool
+	// at is when the certificates are checked, now but in tests.
+	at time.Time
 	// kept is the folder signed-before wrote earlier copies of the
 	// libraries to, or empty, see keepSigned.
 	kept string
@@ -116,46 +107,37 @@ type devID struct {
 
 // harden is the command.
 //
-//	harden -zip F -team-file F [-kept D]
+//	harden -zip F -team-file F -rcodesign P [-kept D]
 //	    in publish.yml: sign the app in a build's zip with the Developer ID
 //	    from ETHERTIMES_DEVELOPER_ID, base64, and its password from
-//	    ETHERTIMES_DEVELOPER_ID_PASSWORD, and write the team to
-//	    GITHUB_OUTPUT. With no team in the file, it says so and signs
-//	    nothing. With a team and no certificate, it fails.
-//	harden -app A -p12 F -identity N -timestamp=false
-//	    in CI: sign a bundle with a certificate made for the test.
+//	    ETHERTIMES_DEVELOPER_ID_PASSWORD. With no team in the file, it
+//	    says so and signs nothing. With a team and no certificate, it
+//	    fails.
 func harden(args []string) error {
-	return hardenWith(macTools, args)
+	return hardenWith(nil, nil, args)
 }
 
-// hardenWith is harden with the Mac's tools handed in, which tests
-// stand in for.
-func hardenWith(tools macOS, args []string) (err error) {
+// hardenWith is harden with rcodesign and the roots handed in, which
+// tests stand in for. With none, it runs the one -rcodesign names, and
+// checks against Apple's root.
+func hardenWith(sign signer, roots *x509.CertPool, args []string) (err error) {
 	fs := flag.NewFlagSet("harden", flag.ExitOnError)
 	refusal := fs.String("refusal", "", "where to keep why the build was not signed, for not-published")
 	zipPath := fs.String("zip", "", "the build's zip, signed in place")
 	teamFile := fs.String("team-file", "build/team-id.txt", "the file that names the user's team")
-	app := fs.String("app", "", "a bundle to sign, in place of a zip")
-	p12 := fs.String("p12", "", "the certificate with its key, for -app")
-	identity := fs.String("identity", "Developer ID Application", "the certificate's name, or the start of it")
+	program := fs.String("rcodesign", "", "the full path of rcodesign")
 	entitlements := fs.String("entitlements", "build/entitlements.plist", "what the app is signed as entitled to")
-	timestamp := fs.Bool("timestamp", true, "with Apple's time stamp")
-	requirement := fs.String("requirement", "", "what codesign checks the signed code against, for -app")
 	kept := fs.String("kept", "", "the folder signed-before wrote earlier copies of the libraries to")
 	_ = fs.Parse(args)
 	defer func() { err = refused(*refusal, err, os.Stderr) }()
 	// The secrets are read once and leave the environment at once, so no
 	// program harden starts inherits them.
 	cert := os.Getenv("ETHERTIMES_DEVELOPER_ID")
-	d := devID{macOS: tools, p12: *p12, password: os.Getenv("ETHERTIMES_DEVELOPER_ID_PASSWORD"),
-		identity: *identity, entitlements: *entitlements, timestamp: *timestamp, requirement: *requirement, kept: *kept}
+	password := os.Getenv("ETHERTIMES_DEVELOPER_ID_PASSWORD")
 	for _, k := range []string{"ETHERTIMES_DEVELOPER_ID", "ETHERTIMES_DEVELOPER_ID_PASSWORD"} {
 		if err := os.Unsetenv(k); err != nil {
 			return err
 		}
-	}
-	if *app != "" {
-		return d.signApp(*app)
 	}
 	team, err := teamOf(*teamFile)
 	if err != nil {
@@ -165,13 +147,36 @@ func hardenWith(tools macOS, args []string) (err error) {
 		fmt.Printf("::notice::No team in %s, so the build stays signed ad hoc, without the hardened runtime. See docs/UPDATES.md, The Developer ID.\n", *teamFile)
 		return nil
 	}
-	if d.requirement, err = teamRequirement(team); err != nil {
+	if _, err := teamRequirement(team); err != nil {
 		return fmt.Errorf("%s: %w", *teamFile, err)
 	}
 	if cert == "" {
 		return fmt.Errorf("%s names team %s, but ETHERTIMES_DEVELOPER_ID is not set. See docs/UPDATES.md, The Developer ID", *teamFile, team)
 	}
+	if sign == nil {
+		if sign, err = rcodesign(*program); err != nil {
+			return err
+		}
+	}
+	if roots == nil {
+		if roots, err = appleRoots(); err != nil {
+			return err
+		}
+	}
+	d := devID{sign: sign, password: password, entitlements: *entitlements, timestamp: true,
+		team: team, roots: roots, kept: *kept}
 	return d.signZip(*zipPath, cert)
+}
+
+// appleRoots holds Apple Root CA alone.
+func appleRoots() (*x509.CertPool, error) {
+	root, err := x509.ParseCertificate(appleRoot)
+	if err != nil {
+		return nil, fmt.Errorf("apple-root-ca.cer: %w", err)
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(root)
+	return roots, nil
 }
 
 // teamRequirement is what codesign checks code signed with the Developer
@@ -179,7 +184,8 @@ func hardenWith(tools macOS, args []string) (err error) {
 // Apple gave to the team. That is read from the certificate, which
 // nobody but Apple can make, not from the team a code directory names,
 // which is only a string. The team goes into it as written, so only a
-// team ID as Apple gives them is taken.
+// team ID as Apple gives them is taken. harden checks the same in Go,
+// see signedByTeam, and the app on a Mac with codesign.
 func teamRequirement(team string) (string, error) {
 	if len(team) != 10 || strings.Trim(team, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") != "" {
 		return "", fmt.Errorf("%q is no team ID, which is ten capital letters and digits", team)
@@ -197,8 +203,7 @@ func teamOf(file string) (string, error) {
 }
 
 // signZip unpacks the build, signs the app in it and packs it again in its
-// place, the way builds.yml packed it: one entry at the top, the .app, and
-// no ._ files beside the files.
+// place, the way builds.yml packed it: one entry at the top, the .app.
 func (d devID) signZip(zipPath, cert string) error {
 	dir, err := os.MkdirTemp("", "developer-id")
 	if err != nil {
@@ -208,6 +213,9 @@ func (d devID) signZip(zipPath, cert string) error {
 	p12, err := base64.StdEncoding.DecodeString(strings.TrimSpace(cert))
 	if err != nil {
 		return fmt.Errorf("ETHERTIMES_DEVELOPER_ID is not base64: %w", err)
+	}
+	if err := readableP12(p12); err != nil {
+		return fmt.Errorf("ETHERTIMES_DEVELOPER_ID %w. Export it again from Keychain Access, or with openssl pkcs12 -legacy. See docs/UPDATES.md, The Developer ID", err)
 	}
 	d.p12 = filepath.Join(dir, "developer-id.p12")
 	if err := os.WriteFile(d.p12, p12, 0o600); err != nil {
@@ -224,99 +232,35 @@ func (d devID) signZip(zipPath, cert string) error {
 		return err
 	}
 	packed := filepath.Join(dir, "signed.zip")
-	if _, err := d.run("ditto", "-c", "-k", "--norsrc", "--keepParent", app, packed); err != nil {
+	if err := zipApp(app, packed); err != nil {
 		return err
 	}
-	b, err := os.ReadFile(packed)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(zipPath, b, 0o644)
+	return os.Rename(packed, zipPath)
 }
 
-// signApp signs the bundle in a keychain of its own, made here and gone
-// when it returns, whatever happens, the way GitHub's own guide to signing
-// on its Macs does it, and reads every program back.
+// signApp signs the bundle inside out and reads every program back. The
+// certificate's password goes to rcodesign in a file only this user can
+// read, made here and gone when it returns, never on its command line.
 func (d devID) signApp(app string) (err error) {
 	if _, err := os.Stat(filepath.Join(app, "Contents", "MacOS", appProgram)); err != nil {
 		return fmt.Errorf("%s holds no %s: %w", app, appProgram, err)
 	}
-	dir, err := os.MkdirTemp("", "keychain")
+	dir, err := os.MkdirTemp("", "password")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	keychain := filepath.Join(dir, "signing.keychain-db")
-	pass := make([]byte, 24)
-	if _, err := rand.Read(pass); err != nil {
+	password := filepath.Join(dir, "password")
+	if err := os.WriteFile(password, []byte(d.password), 0o600); err != nil {
 		return err
 	}
-	password := hex.EncodeToString(pass)
-	listed, err := d.run("security", "list-keychains", "-d", "user")
-	if err != nil {
-		return err
-	}
-	before := keychains(listed)
-	if _, err := d.run("security", "create-keychain", "-p", password, keychain); err != nil {
-		return err
-	}
-	defer func() {
-		_, _ = d.run("security", append([]string{"list-keychains", "-d", "user", "-s"}, before...)...)
-		_, _ = d.run("security", "delete-keychain", keychain)
-	}()
-	// The keychain's password and the certificate's go on security's
-	// command line, which takes them no other way, as GitHub's own guide
-	// to signing on its Macs does. Only processes of this job can read a
-	// command line on its runner, the runner is made for the job and gone
-	// after it, and the keychain's password is made here for the run.
-	steps := [][]string{
-		{"set-keychain-settings", "-lut", "1800", keychain},
-		{"unlock-keychain", "-p", password, keychain},
-		// -x: the key can be used to sign but never exported again.
-		{"import", d.p12, "-P", d.password, "-f", "pkcs12", "-x", "-k", keychain, "-T", "/usr/bin/codesign"},
-	}
-	for _, s := range steps {
-		if _, err := d.run("security", s...); err != nil {
-			return err
-		}
-	}
-	roots, err := d.appleRoots()
-	if err != nil {
-		fmt.Printf("::warning::Apple's root: %v\n", err)
-	}
-	for i, url := range appleCAs {
-		cer, err := d.fetch(url)
-		if err == nil {
-			err = appleCA(cer, roots)
-		}
-		if err != nil {
-			fmt.Printf("::warning::%s: %v\n", url, err)
-			continue
-		}
-		file := filepath.Join(dir, fmt.Sprintf("ca%d.cer", i))
-		if err := os.WriteFile(file, cer, 0o644); err == nil {
-			// One already in the keychain says so, and that is no failure.
-			_, _ = d.run("security", "import", file, "-k", keychain)
-		}
-	}
-	if _, err := d.run("security", "set-key-partition-list", "-S", "apple-tool:,apple:", "-k", password, keychain); err != nil {
-		return err
-	}
-	if _, err := d.run("security", append([]string{"list-keychains", "-d", "user", "-s", keychain}, before...)...); err != nil {
-		return err
-	}
-
 	inner, err := innerCode(app)
 	if err != nil {
 		return err
 	}
-	stamp := "--timestamp"
+	with := []string{"sign", "--p12-file", d.p12, "--p12-password-file", password, "--code-signature-flags", "runtime"}
 	if !d.timestamp {
-		stamp = "--timestamp=none"
-	}
-	sign := func(extra ...string) error {
-		_, err := d.run("codesign", append([]string{"--force", "--options", "runtime", stamp, "--keychain", keychain, "-s", d.identity}, extra...)...)
-		return err
+		with = append(with, "--timestamp-url", "none")
 	}
 	// The sums the app was built with are of the tools as they are now,
 	// before signing changes them, see resum.
@@ -327,7 +271,7 @@ func (d devID) signApp(app string) (err error) {
 	// Each part of the app is signed as a part of it, never as what its
 	// name or an Info.plist built into it says, see codeIdentifier.
 	for _, code := range inner {
-		if err := sign("--identifier", codeIdentifier(code), code); err != nil {
+		if _, err := d.sign(slices.Concat(with, []string{"--binary-identifier", codeIdentifier(code), code})...); err != nil {
 			return err
 		}
 	}
@@ -343,40 +287,103 @@ func (d devID) signApp(app string) (err error) {
 		return err
 	}
 	// Signing the bundle signs its program, with the entitlements, and
-	// seals everything else in it.
-	// And as com.ethertimes.app whatever its Info.plist says, so no
-	// build is ever signed as another app of the same team, which macOS
-	// would trust with that app's permissions and keychain items.
-	if err := sign("--identifier", bundleID, "--entitlements", d.entitlements, app); err != nil {
+	// seals everything else in it as it is now, the way codesign does
+	// without --deep: --exclude '**' keeps rcodesign from signing again
+	// what was signed above, which would undo the keeping. The program is
+	// signed as the Info.plist's CFBundleIdentifier, which rcodesign
+	// takes over anything it is told, and readBack refuses an app signed
+	// as anything but com.ethertimes.app, so no build is ever signed as
+	// another app of the same team, which macOS would trust with that
+	// app's permissions and keychain items.
+	if _, err := d.sign(slices.Concat(with, []string{"--entitlements-xml-file", d.entitlements, "--exclude", "**", app})...); err != nil {
 		return err
-	}
-	if _, err := d.run("codesign", "--verify", "--strict", "--deep", app); err != nil {
-		return err
-	}
-	if d.requirement != "" {
-		own := filepath.Join(app, "Contents", "MacOS", appProgram)
-		for _, code := range slices.Concat(inner, []string{own, app}) {
-			if _, err := d.run("codesign", "--verify", "--strict", "-R="+d.requirement, code); err != nil {
-				return err
-			}
-		}
 	}
 	if err := readBack(app, inner); err != nil {
 		return err
+	}
+	if d.team != "" {
+		own := filepath.Join(app, "Contents", "MacOS", appProgram)
+		for _, code := range append([]string{own}, inner...) {
+			if err := d.signedByTeam(code); err != nil {
+				return err
+			}
+		}
 	}
 	fmt.Printf("Signed %s with the hardened runtime: %d programs and libraries, then the app\n", app, len(inner))
 	return nil
 }
 
-// keychains are the paths security lists, one a line, each in quotes.
-func keychains(listed []byte) []string {
-	var paths []string
-	for _, l := range strings.Split(string(listed), "\n") {
-		if p := strings.Trim(strings.TrimSpace(l), `"`); p != "" {
-			paths = append(paths, p)
+// signedByTeam says whether every architecture of code is signed by a
+// certificate Apple's own authority gave to the team for signing code,
+// the requirement teamRequirement writes for codesign, read from the
+// certificates the signature carries. A Developer ID of another team,
+// or one not Apple's, is refused, and nothing of it is published.
+func (d devID) signedByTeam(code string) error {
+	data, err := os.ReadFile(code)
+	if err != nil {
+		return err
+	}
+	arches, err := archesOf(data)
+	if err != nil || len(arches) == 0 {
+		return fmt.Errorf("%s is no program: %v", code, err)
+	}
+	for _, a := range arches {
+		blob, err := signatureBlob(a.f, a.data, cmsSlot, cmsMagic)
+		if err != nil || blob == nil {
+			return fmt.Errorf("%s carries no certificate: %v", code, err)
+		}
+		ders, err := cmsCertificates(blob)
+		if err != nil {
+			return fmt.Errorf("%s: %w", code, err)
+		}
+		certs := make([]*x509.Certificate, 0, len(ders))
+		for _, der := range ders {
+			c, err := x509.ParseCertificate(der)
+			if err != nil {
+				return fmt.Errorf("%s carries a certificate that is none: %w", code, err)
+			}
+			certs = append(certs, c)
+		}
+		if err := d.byTeam(certs); err != nil {
+			return fmt.Errorf("%s: %w", code, err)
 		}
 	}
-	return paths
+	return nil
+}
+
+// developerIDApplication is the extension Apple marks a Developer ID
+// Application certificate with, as critical, which is what
+// anchor apple generic reads it by. Go's own check does not know it, so
+// it is taken as known here, and a certificate without it is no
+// Developer ID Application certificate.
+var developerIDApplication = asn1.ObjectIdentifier{1, 2, 840, 113635, 100, 6, 1, 13}
+
+// byTeam is nil when one of certs is the team's Developer ID
+// Application certificate, for signing code, and leads through the
+// others to one of the roots.
+func (d devID) byTeam(certs []*x509.Certificate) error {
+	between := x509.NewCertPool()
+	for _, c := range certs {
+		between.AddCert(c)
+	}
+	for _, c := range certs {
+		if !slices.Contains(c.Subject.OrganizationalUnit, d.team) {
+			continue
+		}
+		if !slices.ContainsFunc(c.Extensions, func(e pkix.Extension) bool { return e.Id.Equal(developerIDApplication) }) {
+			return fmt.Errorf("its certificate of team %s is no Developer ID Application certificate", d.team)
+		}
+		leaf := *c
+		leaf.UnhandledCriticalExtensions = slices.DeleteFunc(slices.Clone(c.UnhandledCriticalExtensions),
+			func(id asn1.ObjectIdentifier) bool { return id.Equal(developerIDApplication) })
+		_, err := leaf.Verify(x509.VerifyOptions{Roots: d.roots, Intermediates: between, CurrentTime: d.at,
+			KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageCodeSigning}})
+		if err != nil {
+			return fmt.Errorf("its certificate of team %s is not Apple's: %w", d.team, err)
+		}
+		return nil
+	}
+	return fmt.Errorf("it is signed by no certificate of team %s", d.team)
 }
 
 // innerCode is what is signed before the app: every library in
@@ -462,69 +469,64 @@ func readBack(app string, inner []string) error {
 	return nil
 }
 
-// appleRoots are the certificates named Apple Root CA among the roots
-// macOS itself ships.
-func (d devID) appleRoots() ([]*x509.Certificate, error) {
-	out, err := d.run("security", "find-certificate", "-a", "-p", "-c", "Apple Root CA",
-		"/System/Library/Keychains/SystemRootCertificates.keychain")
+// zipApp packs the app into out the way builds.yml packed it, with ditto
+// on a Mac: one entry at the top, the .app, then its folders and files in
+// order, each with its mode and its time, every file deflated. A file
+// that is not a file or a folder is refused, as unpack refuses it.
+func zipApp(app, out string) error {
+	f, err := os.OpenFile(out, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	var roots []*x509.Certificate
-	for rest := out; ; {
-		var b *pem.Block
-		b, rest = pem.Decode(rest)
-		if b == nil {
-			break
+	w := zip.NewWriter(f)
+	root := filepath.Dir(app)
+	err = filepath.WalkDir(app, func(file string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
 		}
-		c, err := x509.ParseCertificate(b.Bytes)
-		if err != nil || c.Subject.CommonName != "Apple Root CA" || !c.IsCA {
-			continue
+		info, err := e.Info()
+		if err != nil {
+			return err
 		}
-		roots = append(roots, c)
-	}
-	if len(roots) == 0 {
-		return nil, errors.New("macOS's own roots hold no Apple Root CA")
-	}
-	return roots, nil
-}
-
-// appleCA says whether a certificate fetched from apple.com is Apple's
-// Developer ID authority, signed by Apple's root as macOS ships it, so
-// nothing else is put in the keychain the Developer ID signs from. The
-// signature is checked here, not by the Mac's verifier, which judges a
-// certificate as one for a web site and refuses Apple's own.
-func appleCA(der []byte, roots []*x509.Certificate) error {
-	c, err := x509.ParseCertificate(der)
-	if err != nil {
-		return fmt.Errorf("it is no certificate: %w", err)
-	}
-	if c.Subject.CommonName != "Developer ID Certification Authority" || !c.IsCA {
-		return fmt.Errorf("it is %q, not Apple's Developer ID authority", c.Subject.CommonName)
-	}
-	for _, root := range roots {
-		if signedBy(c, root) == nil {
-			return nil
+		if !info.IsDir() && !info.Mode().IsRegular() {
+			return fmt.Errorf("%s is no file", file)
 		}
+		rel, err := filepath.Rel(root, file)
+		if err != nil {
+			return err
+		}
+		h, err := zip.FileInfoHeader(info)
+		if err != nil {
+			return err
+		}
+		h.Name = filepath.ToSlash(rel)
+		if info.IsDir() {
+			h.Name += "/"
+			_, err = w.CreateHeader(h)
+			return err
+		}
+		h.Method = zip.Deflate
+		zw, err := w.CreateHeader(h)
+		if err != nil {
+			return err
+		}
+		r, err := os.Open(file)
+		if err != nil {
+			return err
+		}
+		_, err = io.Copy(zw, r)
+		if cerr := r.Close(); err == nil {
+			err = cerr
+		}
+		return err
+	})
+	if cerr := w.Close(); err == nil {
+		err = cerr
 	}
-	return fmt.Errorf("it is not signed by Apple's root, %v", c.SignatureAlgorithm)
-}
-
-// signedBy checks c's signature with parent's key. Apple's root of 2006
-// signs with SHA-1, which Go's own check no longer takes, so that one is
-// checked here: SHA-1 is broken for collisions, which only matter to
-// someone who can get Apple to sign what they made, not for a signature
-// Apple already made.
-func signedBy(c, parent *x509.Certificate) error {
-	key, isRSA := parent.PublicKey.(*rsa.PublicKey)
-	if c.SignatureAlgorithm != x509.SHA1WithRSA || !isRSA {
-		return c.CheckSignatureFrom(parent)
+	if cerr := f.Close(); err == nil {
+		err = cerr
 	}
-	if !bytes.Equal(c.RawIssuer, parent.RawSubject) {
-		return errors.New("it names another issuer")
-	}
-	sum := sha1.Sum(c.RawTBSCertificate)
-	return rsa.VerifyPKCS1v15(key, crypto.SHA1, sum[:], c.Signature)
+	return err
 }
 
 // unpack writes the files of the build's zip into dir, refusing any entry
@@ -571,6 +573,45 @@ func unpack(zipPath, dir string) error {
 		if err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// The OIDs a .p12 names what it is sealed with by: SHA-1 for its MAC,
+// and PBES2, which OpenSSL 3 packs with by default, with AES.
+var (
+	oidSHA1  = asn1.ObjectIdentifier{1, 3, 14, 3, 2, 26}
+	oidPBES2 = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 5, 13}
+)
+
+// readableP12 says when a .p12 is sealed in a way rcodesign cannot
+// read: with PBES2, AES among it, or with a MAC that is not SHA-1.
+// rcodesign then says only that the password is wrong, which sends the
+// user to the wrong place. Keychain Access packs a .p12 with RC2,
+// triple DES and SHA-1, which it reads. What this cannot read it leaves
+// to rcodesign.
+func readableP12(data []byte) error {
+	var pfx struct {
+		Version  int
+		AuthSafe asn1.RawValue
+		MacData  struct {
+			Mac struct {
+				Algorithm pkix.AlgorithmIdentifier
+				Digest    []byte
+			}
+			Salt       []byte
+			Iterations int `asn1:"optional,default:1"`
+		} `asn1:"optional"`
+	}
+	if _, err := asn1.Unmarshal(data, &pfx); err != nil {
+		return nil
+	}
+	if alg := pfx.MacData.Mac.Algorithm.Algorithm; len(alg) > 0 && !alg.Equal(oidSHA1) {
+		return fmt.Errorf("is sealed with a MAC of %v, not SHA-1, which rcodesign cannot read", alg)
+	}
+	pbes2, err := asn1.Marshal(oidPBES2)
+	if err == nil && bytes.Contains(data, pbes2) {
+		return errors.New("is packed with PBES2, AES among it, which rcodesign cannot read")
 	}
 	return nil
 }

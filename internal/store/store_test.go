@@ -671,8 +671,8 @@ func TestSourceCounts(t *testing.T) {
 	b, _ := s.OpenBrief(c.now())
 	at := c.now()
 	_ = s.UpdateBrief(b.ID, func(b *Brief) error {
-		b.Items = []Item{{ID: "a", Source: 1, At: at}, {ID: "b", Source: 1, At: at}, {ID: "c", Source: 2, At: at}, {ID: "d", Source: 3, At: at}}
-		b.Stories = []Story{{ID: "s1", Items: []string{"a", "b", "c"}, Score: 3}, {ID: "s2", Items: []string{"d"}, Elsewhere: true}}
+		b.Items = []Item{{ID: "a", Source: 1, At: at}, {ID: "b", Source: 1, At: at}, {ID: "c", Source: 2, At: at}, {ID: "d", Source: 3, At: at}, {ID: "e", Source: 4, At: at}}
+		b.Stories = []Story{{ID: "s1", Items: []string{"a", "b", "c"}, Score: 3}, {ID: "s2", Items: []string{"d"}, Elsewhere: true}, {ID: "s3", Items: []string{"e"}, Aside: true}}
 		b.Order = []string{"s1"}
 		return nil
 	})
@@ -684,14 +684,15 @@ func TestSourceCounts(t *testing.T) {
 		t.Errorf("before it went out %+v: want items and no stories in briefs", counts)
 	}
 	// Every story the judge scored counts once for each source, by the
-	// end of its brief's window, before the brief goes out too.
+	// end of its brief's window, before the brief goes out too, and a
+	// story set aside as not about crypto counts as weak.
 	to := b.Window.To
 	good, weak := []Judged{{At: to}}, []Judged{{At: to, Weak: true}}
 	judged, err := s.Judged(at.Add(-time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := map[int64][]Judged{1: good, 2: good, 3: weak}; !reflect.DeepEqual(judged, want) {
+	if want := map[int64][]Judged{1: good, 2: good, 3: weak, 4: weak}; !reflect.DeepEqual(judged, want) {
 		t.Errorf("judged %+v, want %+v", judged, want)
 	}
 	_ = s.UpdateBrief(b.ID, func(b *Brief) error { b.Link = "https://paragraph.com/@x/1"; return nil })
@@ -701,7 +702,7 @@ func TestSourceCounts(t *testing.T) {
 		t.Errorf("after %+v: want one story for 1 and 2, when it was posted, none for 3, which was left out", counts)
 	}
 	ids, _ := s.ItemIDs(at.Add(-time.Hour))
-	if len(ids) != 4 || !ids["d"] {
+	if len(ids) != 5 || !ids["d"] {
 		t.Errorf("item IDs %v", ids)
 	}
 }

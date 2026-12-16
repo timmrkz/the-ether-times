@@ -91,11 +91,12 @@ func (r *Review) Redrafted(brief, id string, round int, asked string) error {
 	}, strings.TrimSpace(asked))
 }
 
-// Researched keeps what research found of a story, a line of its own in
-// the log, before the drafts it writes from that, ResearchDrafted. Undo
-// passes over this line, see isAct, and takes back the drafts, which
-// sets what research found aside.
-func (r *Review) Researched(brief, id string, found store.Research) error {
+// Researched keeps what research found of a story, before the drafts it
+// writes from that, ResearchDrafted. Research Tim asked for is a line of
+// its own in the log. Undo passes over this line, see isAct, and takes
+// back the drafts, which sets what research found aside. Research of a
+// story taken into the brief, which he did not ask for, logs nothing.
+func (r *Review) Researched(brief, id string, found store.Research, asked bool) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err := r.Store.UpdateOpen(brief, func(b *store.Brief) error {
@@ -107,6 +108,9 @@ func (r *Review) Researched(brief, id string, found store.Research) error {
 		return nil
 	}); err != nil {
 		return err
+	}
+	if !asked {
+		return nil
 	}
 	_, err := r.Store.Decisions().Append(store.Decision{Act: store.ActResearch, Brief: brief, Story: id})
 	return err
