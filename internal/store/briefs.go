@@ -55,6 +55,9 @@ type Item struct {
 	// the walk learns from its kind which kinds of place give stories Tim
 	// keeps, see PlaceCounts and internal/sources/data.
 	Place string `json:"place,omitempty"`
+	// Fixed says Tim gave the item its URL by hand, see review.FixLink:
+	// a collection that reads the item again leaves the URL as he gave it.
+	Fixed bool `json:"fixed,omitempty"`
 }
 
 // Series is a number a source gives day by day: Values, one a day from

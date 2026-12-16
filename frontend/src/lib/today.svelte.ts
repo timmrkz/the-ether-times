@@ -275,6 +275,22 @@ class TodayState {
     }
   }
 
+  // fixLink gives the main source of story id the link Tim typed, or
+  // adds it as the main source when it is on another site, see
+  // review.FixLink. What went wrong is said at the field it was typed
+  // in, as a field typed wrong is, so it comes back rather than as a
+  // toast: "" when the link is saved.
+  async fixLink(id: string, link: string): Promise<string> {
+    if (this.readOnly) return "";
+    try {
+      await this.notes;
+      this.take(await api.fixLink(id, link));
+      return "";
+    } catch (e) {
+      return errorText(e);
+    }
+  }
+
   // split takes a source out of a story into a story of its own, which
   // waits in Rejected until the judge has read it.
   async split(id: string, item: string) {

@@ -36,7 +36,7 @@ func Readers(client *http.Client) Kinds {
 			Recognise: github.Recognise, Title: github.Title, Page: github.Page, Follow: github.Reader{Client: client},
 			Suggest: 1, Candidate: github.Candidate},
 		store.KindX: {Name: "X", Reader: x.Reader{Client: client}, Key: keys.X, Paid: store.PaidX, Recognise: x.Recognise, Page: x.Page,
-			Given: x.Embed{Client: client}},
+			Given: x.Embed{Client: client}, Suggest: 2, Post: x.Post},
 		store.KindFarcaster: {Name: "Farcaster", Reader: farcaster.Reader{Client: client}, Key: keys.Neynar,
 			Recognise: farcaster.Recognise, Title: farcaster.Title, Page: farcaster.Page},
 		store.KindData: {Name: "Data", Reader: data.Reader{Client: client}, Title: data.Title, Page: data.Page, Quiet: true, Walks: true, Most: 3, PlaceName: data.PlaceName,

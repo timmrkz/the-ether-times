@@ -109,6 +109,9 @@
     queue: Clock,
     reject: Eject,
     draft: Pencil,
+    // The pencil on the main source fixes its link, as a pencil edits
+    // in every app on the Mac, as Tim chose on 16 December 2026.
+    edit: Pencil,
     research: FlaskConical,
     // A story dragged onto the pane of another, two paths joining into
     // one, as Tim chose on 16 December 2026.

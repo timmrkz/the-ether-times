@@ -74,6 +74,9 @@ const (
 	// from what it found are an ActRedraft of their own. Undo passes
 	// over it: undoing those drafts sets what research found aside.
 	ActResearch = "research"
+	// ActFixLink gives the main source of a story the link Tim typed in
+	// place of the one it was collected with, see review.FixLink.
+	ActFixLink = "fix_link"
 )
 
 // Decision is one line of the log: one act of Tim's, with their note and

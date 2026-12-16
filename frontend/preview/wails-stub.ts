@@ -384,6 +384,8 @@ type StubStory = {
   mine: boolean;
   // The item the headline links to, by its place, see brief.Main.
   main?: number;
+  // Links Tim fixed, by the item's place, see review.FixLink.
+  fixed?: Record<number, string>;
 };
 const stubStories: StubStory[] = location.search.includes("nostories")
   ? []
@@ -498,7 +500,7 @@ function stubItems(s: StubStory) {
     kind: ["topic", "post", "article", "release"][i % 4],
     author: "example",
     at: at630(),
-    url: `https://example.org/${s.id}/${i}`,
+    url: s.fixed?.[i] ?? `https://example.org/${s.id}/${i}`,
     title: `${s.headline}, as source ${i + 1} put it`,
     text: "",
   }));
@@ -969,6 +971,23 @@ const Answers = {
           const at = Array.from({ length: st.sources }, (_, i) => `${st.id}-i${i}`).indexOf(String(args[1]));
           if (at < 0) throw new Error(`${args[1]} is not an item of this story`);
           st.main = at;
+        });
+      case "FixLink":
+        // As review.FixLink: the link given is the main source's link.
+        return stubAct(() => {
+          const st = stubById(String(args[0]));
+          let link = String(args[1]).trim();
+          if (!link.includes("://")) link = `https://${link}`;
+          link = link.replace(/^http:\/\//, "https://");
+          let url: URL;
+          try {
+            url = new URL(link);
+          } catch {
+            throw new Error("not a link");
+          }
+          if (url.protocol !== "https:" || !url.hostname.includes(".")) throw new Error("not a link");
+          if (stubOwn(st)) throw new Error("a story of your own takes its sources from its note");
+          st.fixed = { ...st.fixed, [st.main ?? 0]: link };
         });
       case "Split":
         return stubAct(() => {
