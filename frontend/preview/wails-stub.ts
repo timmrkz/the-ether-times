@@ -383,6 +383,10 @@ type StubStory = {
   mine: boolean;
   // The item the headline links to, by its place, see brief.Main.
   main?: number;
+  // Links Tim fixed, by the item's place, and links he added from another
+  // site, as items of their own, see review.FixLink.
+  fixed?: Record<number, string>;
+  added?: string[];
 };
 const stubStories: StubStory[] = location.search.includes("nostories")
   ? []
@@ -497,10 +501,11 @@ function stubItems(s: StubStory) {
     kind: ["topic", "post", "article", "release"][i % 4],
     author: "example",
     at: at630(),
-    url: `https://example.org/${s.id}/${i}`,
+    url: s.fixed?.[i] ?? `https://example.org/${s.id}/${i}`,
     title: `${s.headline}, as source ${i + 1} put it`,
     text: "",
   }));
+  for (const url of s.added ?? []) items.push({ id: `link-${url}`, main: false, source: new URL(url).host.replace(/^www\./, ""), kind: "page", author: "", at: at630(), url, title: "", text: "" });
   const main = s.main ?? 0;
   const first = items.splice(main, 1)[0];
   return first ? [{ ...first, main: true }, ...items] : items;
@@ -968,6 +973,31 @@ const Answers = {
           const at = Array.from({ length: st.sources }, (_, i) => `${st.id}-i${i}`).indexOf(String(args[1]));
           if (at < 0) throw new Error(`${args[1]} is not an item of this story`);
           st.main = at;
+        });
+      case "FixLink":
+        // As review.FixLink: a link on the main source's own site fixes
+        // it, one to another site is added as the main source.
+        return stubAct(() => {
+          const st = stubById(String(args[0]));
+          let link = String(args[1]).trim();
+          if (!link.includes("://")) link = `https://${link}`;
+          link = link.replace(/^http:\/\//, "https://");
+          let url: URL;
+          try {
+            url = new URL(link);
+          } catch {
+            throw new Error("not a link");
+          }
+          if (url.protocol !== "https:" || !url.hostname.includes(".")) throw new Error("not a link");
+          if (stubOwn(st)) throw new Error("a story of your own takes its sources from its note");
+          const main = st.main ?? 0;
+          const items = stubItems(st);
+          if (new URL(items[0].url).hostname === url.hostname) {
+            if (main < st.sources) st.fixed = { ...st.fixed, [main]: url.href };
+            return;
+          }
+          st.added = [...(st.added ?? []).filter((a) => a !== url.href), url.href];
+          st.main = st.sources + st.added.length - 1;
         });
       case "Split":
         return stubAct(() => {

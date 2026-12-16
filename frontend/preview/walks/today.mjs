@@ -848,6 +848,73 @@ try {
   await press("z");
   await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, pillWas.item);
 
+  say("The pencil and the mark lie over the end of the main pill only while the pointer is on it. The pencil, or Cmd+K, makes the row a field with the main source's link selected: what is no link is said in red at the field, a link on the same site fixes the link, one to another site becomes the main source and keeps the old one second, and Z takes each back, as Tim chose on 16 December 2026");
+  await page.locator(".today .row", { hasText: devnet }).click();
+  await openIs(devnet);
+  await until((n) => document.querySelectorAll(".pane .sources .pill").length === n, pillsAll);
+  await page.mouse.move(4, 700);
+  await until(() => getComputedStyle(document.querySelector(".pane .sources .tools")).opacity === "0");
+  const mainPill = await page.locator(".pane .sources .pill.main").boundingBox();
+  const restAt = await pillBox(1);
+  await page.mouse.move(mainPill.x + 8, mainPill.y + mainPill.height / 2);
+  await until(() => getComputedStyle(document.querySelector(".pane .sources .tools")).opacity === "1");
+  const toolsAt = await page.evaluate(() => {
+    const pill = document.querySelector(".pane .sources .pill.main").getBoundingClientRect();
+    const tools = document.querySelector(".pane .sources .tools").getBoundingClientRect();
+    return { over: tools.left > pill.left && tools.left < pill.right, level: tools.top === pill.top && tools.height === pill.height };
+  });
+  expect(toolsAt.over && toolsAt.level, `the pencil and the mark are not laid over the end of the main pill: ${JSON.stringify(toolsAt)}`);
+  const restNow = await pillBox(1);
+  const mainNowHovered = await page.locator(".pane .sources .pill.main").boundingBox();
+  expect(restNow.x === restAt.x && mainNowHovered.width === mainPill.width, "the pills moved as the pencil and the mark came");
+  const linkWas = await page.evaluate(() => document.querySelector(".pane .sources .pill.main").dataset.item);
+  await page.locator(".pane .sources .tools .tool").click();
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Link of the main source");
+  const fieldWas = await page.evaluate(() => {
+    const f = document.activeElement;
+    return { value: f.value, all: f.selectionStart === 0 && f.selectionEnd === f.value.length };
+  });
+  expect(fieldWas.value.startsWith("https://") && fieldWas.all, `the field does not hold the main link, selected: ${JSON.stringify(fieldWas)}`);
+  await page.keyboard.type("the forum thread");
+  await page.keyboard.press("Enter");
+  await until(() => document.querySelector(".pane .sources .fix .said")?.textContent === "Not a link");
+  await press("Escape");
+  await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, linkWas);
+  // A link on the main source's own site fixes it, cleaned of what only
+  // scrolls the page, and the field shows it so the next time.
+  const fixedTo = `${new URL(fieldWas.value).origin}/fixed-by-hand`;
+  await press("Meta+k");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Link of the main source");
+  await page.keyboard.type(`${fixedTo}#:~:text=devnet`);
+  await page.keyboard.press("Enter");
+  await until(() => !document.querySelector(".pane .sources .fix"));
+  await settled();
+  const linkNow = async () => {
+    await press("Meta+k");
+    await until(() => document.activeElement?.getAttribute("aria-label") === "Link of the main source");
+    const value = await page.evaluate(() => document.activeElement.value);
+    await press("Escape");
+    await until(() => !document.querySelector(".pane .sources .fix"));
+    return value;
+  };
+  expect((await linkNow()) === fixedTo, "the main source's link was not fixed, cleaned");
+  await press("z");
+  expect((await linkNow()) === fieldWas.value, "Z did not give the main source its link back");
+  // A link to another site is the real source: the main one, and the
+  // one it took the place of stays, second.
+  await press("Meta+k");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Link of the main source");
+  await page.keyboard.type("blog.ethereum.org/2026/12/16/devnet?utm_source=x");
+  await page.keyboard.press("Enter");
+  await until(() => document.querySelector(".pane .sources .pill.main")?.textContent === "blog.ethereum.org");
+  await settled();
+  const pillsAdded = await pillsNow();
+  expect(pillsAdded.length === pillsAll + 1 && pillsAdded[1].item === linkWas, `the source it took the place of is not second: ${JSON.stringify(pillsAdded)}`);
+  expect((await linkNow()) === "https://blog.ethereum.org/2026/12/16/devnet", "the source added keeps a share mark, or is not https");
+  await press("z");
+  await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, linkWas);
+  await until((n) => document.querySelectorAll(".pane .sources .pill").length === n, pillsAll);
+
   say("N puts the keyboard in the note, what is typed is kept, and Z takes the note back");
   await page.locator(".today .row", { hasText: first[0] }).click();
   await openIs(first[0]);
@@ -1476,7 +1543,11 @@ try {
   await page.locator('nav.pages button[aria-label="Sources"]').click();
   await page.getByRole("button", { name: "Collect", exact: true }).or(page.getByRole("button", { name: "Find sources", exact: true })).first().waitFor();
 
-  const failed = await page.evaluate(() => window.__calls.filter((c) => c.failed && !["Updates", "Chrome"].includes(c.name)).map((c) => `${c.name}: ${c.failed}`));
+  // The forum thread typed as a link was refused on purpose, and said at
+  // the field, see the step on fixing the main source's link.
+  const failed = await page.evaluate(() =>
+    window.__calls.filter((c) => c.failed && !["Updates", "Chrome"].includes(c.name) && !(c.name === "FixLink" && c.failed === "not a link")).map((c) => `${c.name}: ${c.failed}`),
+  );
   expect(failed.length === 0, `calls failed: ${failed.join("; ")}`);
   expect(errors.length === 0, `the page threw: ${errors.join("; ")}`);
   console.log("walk: done");

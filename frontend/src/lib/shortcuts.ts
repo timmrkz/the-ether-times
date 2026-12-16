@@ -27,6 +27,7 @@ export type Act =
   | "edit"
   | "note"
   | "dictate"
+  | "link"
   | "up"
   | "down"
   | "undo"
@@ -64,6 +65,9 @@ export const SHORTCUTS: Shortcut[] = [
   { act: "edit", area: "Details page", name: "Edit the draft", key: "e" },
   { act: "note", area: "Details page", name: "Note", key: "n" },
   { act: "dictate", area: "Details page", name: "Dictate into the note", key: "m" },
+  // Cmd+K edits a link in Mail, Notes and Pages, so it fixes the link of
+  // the main source here, as Tim chose on 16 December 2026.
+  { act: "link", area: "Details page", name: "Fix the main source's link", key: "cmd+k" },
   { act: "up", area: "Details page", name: "Move story up", key: "shift+k" },
   { act: "down", area: "Details page", name: "Move story down", key: "shift+j" },
   { act: "undo", area: "History", name: "Undo", key: "z", also: ["⌘ Z"] },
@@ -196,7 +200,12 @@ function actsByKey(chosen: Record<string, string>): Map<string, Act> {
   let acts = byKey.get(chosen);
   if (!acts) {
     const now = current(chosen);
-    acts = new Map(SHORTCUTS.filter((s) => now[s.act]).map((s) => [now[s.act], s.act]));
+    // A key chosen in Settings goes before the key a newer act came with,
+    // so an act added with a key Tim had already given away, as Cmd+K
+    // came to "link", does not take it from him.
+    const mine = (s: Shortcut) => (s.act in chosen ? 1 : 0);
+    const order = SHORTCUTS.filter((s) => now[s.act]).sort((a, b) => mine(a) - mine(b));
+    acts = new Map(order.map((s) => [now[s.act], s.act]));
     byKey.set(chosen, acts);
   }
   return acts;
