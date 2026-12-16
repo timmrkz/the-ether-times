@@ -94,20 +94,25 @@ func builtCommit(gh gitHub, channel string) (string, error) {
 		return "", err
 	}
 	for _, a := range all {
-		if a.name != "channel-"+channel+".json" {
-			continue
+		if a.name == "channel-"+channel+".json" {
+			return entryCommit(gh, a)
 		}
-		data, err := gh.download(a)
-		if err != nil {
-			return "", err
-		}
-		var b updates.Build
-		if err := json.Unmarshal(data, &b); err != nil {
-			return "", nil
-		}
-		return b.Commit, nil
 	}
 	return "", nil
+}
+
+// entryCommit is the commit an entry of the release says its build was
+// made from, empty when it cannot be read as one.
+func entryCommit(gh gitHub, a asset) (string, error) {
+	data, err := gh.download(a)
+	if err != nil {
+		return "", err
+	}
+	var b updates.Build
+	if err := json.Unmarshal(data, &b); err != nil {
+		return "", nil
+	}
+	return b.Commit, nil
 }
 
 // trigger is what started a run of builds.yml, as GitHub says it.
@@ -152,6 +157,11 @@ func buildPlan(gh gitHub, t trees, r trigger) (plan, error) {
 	}
 	commit := r.commit
 	channel, number := "main", ""
+	if r.branch == "main" && !opening {
+		if head, err := gh.mainCommit(); err == nil && movedPast(gh, commit, head) {
+			return no("main has moved past this push, to " + head + ", whose own push builds it.")
+		}
+	}
 	if r.branch != "main" || opening {
 		pr, ok, err := pullOf(gh, r.branch)
 		if err != nil {
@@ -161,6 +171,12 @@ func buildPlan(gh gitHub, t trees, r trigger) (plan, error) {
 			return no(r.branch + " has no open pull request, so it has no channel to build for.")
 		}
 		channel, number = fmt.Sprintf("pr-%d", pr.number), fmt.Sprint(pr.number)
+		// A push whose branch moved on before its build started builds
+		// nothing: its build would stop the newer push's, which is of the
+		// same channel, and leave the older commit to be published.
+		if !opening && movedPast(gh, commit, pr.head) {
+			return no(fmt.Sprintf("Pull request %s has moved past this push, to %s, whose own push builds it.", number, pr.head))
+		}
 		// A doubt builds: a push whose time is not known is built.
 		if !opening && r.pushed > 0 && !pr.created.IsZero() && pr.created.Unix() >= r.pushed {
 			return no(fmt.Sprintf("Pull request %s was opened at or after this push, so its opening builds it.", number))
@@ -211,6 +227,16 @@ func buildPlan(gh gitHub, t trees, r trigger) (plan, error) {
 	p.set("version", versionOf(engine, channel, commit))
 	p.set("commit", commit[:min(len(commit), 12)])
 	return p, nil
+}
+
+// movedPast says whether head is a newer commit than commit, of which
+// it holds the history. A doubt says no, so a doubt builds.
+func movedPast(gh gitHub, commit, head string) bool {
+	if head == "" || head == commit {
+		return false
+	}
+	status, err := gh.compare(commit, head)
+	return err == nil && status == "ahead"
 }
 
 // publishPlan says what a finished build is, for publish.yml, from
@@ -314,8 +340,8 @@ func decodeBase64Lines(s string) ([]byte, error) {
 	return base64.StdEncoding.DecodeString(strings.NewReplacer("\n", "", "\r", "").Replace(s))
 }
 
-// planCommand runs buildPlan or publishPlan from the flags a workflow
-// step gives, and writes the plan where GitHub reads it.
+// planCommand runs buildPlan, or publishNext for publish-next, from the
+// flags a workflow step gives, and writes the plan where GitHub reads it.
 func planCommand(name string, args []string, gh gitHub) error {
 	fs := flag.NewFlagSet(name, flag.ExitOnError)
 	event := fs.String("event", "", "the event that started the run, push or pull_request")
@@ -323,17 +349,16 @@ func planCommand(name string, args []string, gh gitHub) error {
 	pushed := fs.Int64("pushed", 0, "for a push, when it happened, in seconds since 1970")
 	branch := fs.String("branch", "", "the branch pushed, or the pull request's")
 	commit := fs.String("commit", "", "the commit built")
-	run := fs.String("run", "", "the run of builds.yml that made the build")
+	retry := fs.Bool("retry", false, "for publish-next, try again a build whose publish failed before")
 	_ = fs.Parse(args)
-	if *commit == "" {
-		return errors.New("say which commit with -commit")
-	}
 	var p plan
 	var err error
-	if name == "build-plan" {
-		p, err = buildPlan(gh, gitTrees{gh}, trigger{event: *event, action: *action, branch: *branch, commit: *commit, pushed: *pushed})
+	if name == "publish-next" {
+		p, err = publishNext(gh, *retry, os.Stdout)
+	} else if *commit == "" {
+		return errors.New("say which commit with -commit")
 	} else {
-		p, err = publishPlan(gh, *run, *branch, *commit)
+		p, err = buildPlan(gh, gitTrees{gh}, trigger{event: *event, action: *action, branch: *branch, commit: *commit, pushed: *pushed})
 	}
 	if err != nil {
 		return err
