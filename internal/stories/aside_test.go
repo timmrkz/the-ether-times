@@ -133,7 +133,7 @@ func TestItemsNotAboutCryptoAreSetAside(t *testing.T) {
 		store.Item{ID: "e4", Source: 4, URL: "https://x.example/w4", Title: "Ethereum client teams ship the fix", At: at(16), Kind: "article"})
 	m := &topicEmbedder{}
 	j := &model{judge: func(string) string { return judgement("protocol", 2) }}
-	e := &Editor{Store: st, Model: j.ask, Embed: m.embed, Points: &Points{}}
+	e := &Editor{Store: st, Model: j.ask, Embed: m.embed}
 	res, err := e.Run(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)

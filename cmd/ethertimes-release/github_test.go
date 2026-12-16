@@ -24,6 +24,7 @@ type fakeGitHub struct {
 	compares map[string]string    // base...head to GitHub's word
 	bases    map[string]string    // a commit to main's commit it branched from
 	runs     map[string][2]string // a commit's newest build: status, conclusion
+	done     map[string]buildRun  // a branch's newest build that ended well and left one
 	readies  map[string]string    // a commit's Ready to update to
 	open     []pull
 	ended    []endedPull
@@ -32,7 +33,6 @@ type fakeGitHub struct {
 	files    map[string]string
 	release  map[string]asset
 	data     map[string][]byte
-	stuck    []waitingRun
 	jobs     map[int64][]job // a run to its jobs that failed
 	issues   map[string]int  // the open issues a workflow opened, by title
 	said     map[int]string  // the comments of an issue or a pull request
@@ -71,9 +71,19 @@ func (f *fakeGitHub) mergeBase(head string) (string, error) {
 	return "", errNotFound
 }
 
-func (f *fakeGitHub) buildRun(commit string) (string, string, error) {
-	r := f.runs[commit]
-	return r[0], r[1], f.failing()
+// buildRun names a commit's run run-<commit>, which zips counts the
+// builds of.
+func (f *fakeGitHub) buildRun(commit string) (buildRun, error) {
+	r, ok := f.runs[commit]
+	if !ok {
+		return buildRun{}, f.failing()
+	}
+	return buildRun{id: "run-" + commit, commit: commit, status: r[0], conclusion: r[1]}, f.failing()
+}
+
+func (f *fakeGitHub) finished(branch string) (buildRun, bool, error) {
+	r, ok := f.done[branch]
+	return r, ok, f.failing()
 }
 
 func (f *fakeGitHub) ready(commit string) (string, error) { return f.readies[commit], f.failing() }
@@ -147,6 +157,16 @@ func (f *fakeGitHub) upload(name string, data []byte) error {
 	return nil
 }
 
+func (f *fakeGitHub) uploadNew(name string, data []byte) error {
+	f.mu.Lock()
+	_, there := f.release[name]
+	f.mu.Unlock()
+	if there {
+		return f.failing()
+	}
+	return f.upload(name, data)
+}
+
 func (f *fakeGitHub) remove(a asset) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -163,13 +183,6 @@ func (f *fakeGitHub) rename(a asset, name string) error {
 	delete(f.release, a.name)
 	delete(f.data, a.name)
 	f.did = append(f.did, "rename "+a.name+" "+name)
-	return f.failing()
-}
-
-func (f *fakeGitHub) waiting() ([]waitingRun, error) { return f.stuck, f.failing() }
-
-func (f *fakeGitHub) cancel(run int64) error {
-	f.did = append(f.did, fmt.Sprint("cancel ", run))
 	return f.failing()
 }
 
@@ -261,43 +274,54 @@ func TestOnlyACommitItsChannelHoldsIsPublished(t *testing.T) {
 	}
 }
 
-// A build that ended without one is no longer said to be coming, so the
-// Updates page stops saying "A newer commit is being built". Every
-// doubt says it is coming, which is how it was before.
-func TestABuildThatEndedIsNotComing(t *testing.T) {
+// The list says of a channel's newest commit only what GitHub says of
+// its build now: still coming, ended without one, or none to come. What
+// cannot be read says nothing, so no doubt says for good that a build is
+// on its way, which the Updates page did for five hours on 14 December.
+func TestTheListSaysWhatBecameOfTheNewestBuild(t *testing.T) {
 	t.Parallel()
+	const coming, failed, none = "coming", "failed", "none"
 	cases := []struct {
 		name  string
 		run   [2]string
+		zips  int
 		ready string
-		ended bool
+		want  string
 	}{
-		{"a build that failed", [2]string{"completed", "failure"}, "", true},
-		{"a build cancelled by hand", [2]string{"completed", "cancelled"}, "", true},
-		{"a build that timed out", [2]string{"completed", "timed_out"}, "", true},
-		{"a build whose publishing failed", [2]string{"completed", "success"}, "failure", true},
-		{"a build still running", [2]string{"in_progress", ""}, "", false},
-		{"a build waiting for a runner", [2]string{"queued", ""}, "", false},
-		{"a build that ended well, being published", [2]string{"completed", "success"}, "", false},
-		{"a pull request's build already up", [2]string{"completed", "success"}, "success", false},
-		{"a commit with no build yet", [2]string{}, "", false},
+		{"a build that failed", [2]string{"completed", "failure"}, 0, "", failed},
+		{"a build cancelled by hand", [2]string{"completed", "cancelled"}, 0, "", failed},
+		{"a build that timed out", [2]string{"completed", "timed_out"}, 0, "", failed},
+		{"a build whose publishing failed", [2]string{"completed", "success"}, 1, "failure", failed},
+		{"a build still running", [2]string{"in_progress", ""}, 0, "", coming},
+		{"a build waiting for a runner", [2]string{"queued", ""}, 0, "", coming},
+		{"a build that ended well, being published", [2]string{"completed", "success"}, 1, "", coming},
+		{"a commit that needed no build", [2]string{"completed", "success"}, 0, "", none},
+		{"a commit with no build yet", [2]string{}, 0, "", none},
 		// A build run again keeps its run, whose newest attempt is what
-		// GitHub answers with. Its publishing failed before, and the
-		// commit still says so, but a new build is on its way.
-		{"a build run again after its publishing failed", [2]string{"in_progress", ""}, "failure", false},
-		{"a build run again, waiting for a runner", [2]string{"queued", ""}, "failure", false},
-		{"a build run again that failed in turn", [2]string{"completed", "failure"}, "failure", true},
+		// GitHub answers with.
+		{"a build run again after its publishing failed", [2]string{"in_progress", ""}, 0, "failure", coming},
+		{"a build run again that failed in turn", [2]string{"completed", "failure"}, 0, "failure", failed},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			gh := &fakeGitHub{runs: map[string][2]string{"c": c.run}, readies: map[string]string{"c": c.ready}}
-			if got, why := ended(gh, "c"); got != c.ended {
-				t.Errorf("said %v, %s, want %v", got, why, c.ended)
+			gh := &fakeGitHub{runs: map[string][2]string{}, zips: map[string]int{"run-c": c.zips}, readies: map[string]string{"c": c.ready}}
+			if c.run != [2]string{} {
+				gh.runs["c"] = c.run
+			}
+			got := none
+			switch isComing, isFailed, _ := becameOf(gh, "c"); {
+			case isComing:
+				got = coming
+			case isFailed:
+				got = failed
+			}
+			if got != c.want {
+				t.Errorf("said %s, want %s", got, c.want)
 			}
 		})
 	}
-	if got, _ := ended(&fakeGitHub{down: true}, "c"); got {
-		t.Error("with GitHub down, a build was said to have ended")
+	if isComing, isFailed, _ := becameOf(&fakeGitHub{down: true}, "c"); isComing || isFailed {
+		t.Error("with GitHub down, the list said something of a build it could not read")
 	}
 }
 
@@ -319,19 +343,21 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 			return
 		}
 		answer := map[string]string{
-			"/repos/o/r/git/ref/heads/main":                `{"object":{"sha":"m2"}}`,
-			"/repos/o/r/commits/abc":                       `{"sha":"abcdef"}`,
-			"/repos/o/r/compare/m1...m2":                   `{"status":"ahead"}`,
-			"/repos/o/r/commits/c/status":                  `{"statuses":[{"context":"build","state":"success"},{"context":"Ready to update to","state":"failure"}]}`,
-			"/repos/o/r/actions/workflows/builds.yml/runs": `{"workflow_runs":[{"status":"completed","conclusion":"cancelled"}]}`,
+			"/repos/o/r/git/ref/heads/main": `{"object":{"sha":"m2"}}`,
+			"/repos/o/r/commits/abc":        `{"sha":"abcdef"}`,
+			"/repos/o/r/compare/m1...m2":    `{"status":"ahead"}`,
+			"/repos/o/r/commits/c/status":   `{"statuses":[{"context":"build","state":"success"},{"context":"Ready to update to","state":"failure"}]}`,
+			"/repos/o/r/actions/workflows/builds.yml/runs": `{"workflow_runs":[` +
+				`{"id":4,"event":"schedule","head_sha":"x","status":"completed","conclusion":"cancelled","head_repository":{"full_name":"o/r"}},` +
+				`{"id":9,"event":"push","head_sha":"y","status":"completed","conclusion":"success","head_repository":{"full_name":"fork/r"}},` +
+				`{"id":5,"event":"push","head_sha":"c","status":"completed","conclusion":"success","created_at":"2026-11-14T10:00:00Z","head_repository":{"full_name":"o/r"}}]}`,
 			"/repos/o/r/pulls": `[{"number":7,"title":"T","created_at":"2026-11-14T10:00:00Z","base":{"ref":"main"},"head":{"ref":"b","sha":"h","repo":{"full_name":"o/r"}}},` +
 				`{"number":8,"title":"F","head":{"ref":"b","sha":"f","repo":{"full_name":"fork/r"}}},` +
 				`{"number":9,"title":"G","head":{"ref":"g","sha":"g","repo":null}}]`,
-			"/repos/o/r/pulls/7":                            `{"mergeable_state":"dirty"}`,
-			"/repos/o/r/actions/runs/5/artifacts":           `{"artifacts":[{"name":"build","expired":false},{"name":"build","expired":true},{"name":"logs","expired":false}]}`,
-			"/repos/o/r/contents/engine/doc.go":             `{"encoding":"base64","content":"Y29uc3QgVmVyc2lv\nbiA9ICIwLjMuMCIK\n"}`,
-			"/repos/o/r/releases/tags/dev":                  `{"id":1,"upload_url":"` + srv.URL + `/uploads/1/assets{?name,label}","assets":[{"id":3,"name":"channels.json","created_at":"2026-11-14T10:00:00Z","updated_at":"2026-11-14T11:00:00Z"}]}`,
-			"/repos/o/r/actions/workflows/publish.yml/runs": `{"workflow_runs":[{"id":44,"created_at":"2026-11-14T10:00:00Z"}]}`,
+			"/repos/o/r/pulls/7":                  `{"mergeable_state":"dirty"}`,
+			"/repos/o/r/actions/runs/5/artifacts": `{"artifacts":[{"name":"build","expired":false},{"name":"build","expired":true},{"name":"logs","expired":false}]}`,
+			"/repos/o/r/contents/engine/doc.go":   `{"encoding":"base64","content":"Y29uc3QgVmVyc2lv\nbiA9ICIwLjMuMCIK\n"}`,
+			"/repos/o/r/releases/tags/dev":        `{"id":1,"upload_url":"` + srv.URL + `/uploads/1/assets{?name,label}","assets":[{"id":3,"name":"channels.json","created_at":"2026-11-14T10:00:00Z","updated_at":"2026-11-14T11:00:00Z"}]}`,
 			"/repos/o/r/actions/runs/6/jobs": `{"jobs":[{"name":"unit","conclusion":"failure","html_url":"u"},{"name":"outside","conclusion":"timed_out","html_url":"o"},` +
 				`{"name":"image","conclusion":"success","html_url":"i"},{"name":"late","conclusion":null,"html_url":"l"},{"name":"stopped","conclusion":"cancelled","html_url":"s"}]}`,
 			"/repos/o/r/issues": `[{"number":20,"title":"Nightly on a Mac failed on main","pull_request":{}},{"number":21,"title":"Nightly on a Mac failed"},` +
@@ -374,8 +400,13 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 	check("the compare", s, "ahead", err)
 	s, err = gh.ready("c")
 	check("Ready to update to", s, "failure", err)
-	st, con, err := gh.buildRun("c")
-	check("the build", st+" "+con, "completed cancelled", err)
+	r, err := gh.buildRun("c")
+	// A run of a schedule, or of a fork, says nothing of a channel.
+	check("the newest build of a commit", r.id+" "+r.status+" "+r.conclusion, "5 completed success", err)
+	// Only a run of a push or an opening, of this repository, that left
+	// a build.
+	r, ok, err := gh.finished("b")
+	check("a branch's newest finished build", fmt.Sprint(r.id, " ", r.commit, " ", r.created.Format(time.RFC3339), " ", ok), "5 c 2026-11-14T10:00:00Z true", err)
 	ps, err := gh.pulls()
 	check("the open pull requests of this repository", ps, []pull{{number: 7, title: "T", head: "h", branch: "b", base: "main", created: time.Date(2026, 11, 14, 10, 0, 0, 0, time.UTC)}}, err)
 	es, err := gh.endedPulls()
@@ -392,8 +423,6 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 	check("the release's files", len(as), 1, err)
 	b, err := gh.download(as[0])
 	check("a file of the release, where it is stored", string(b), "the list", err)
-	w, err := gh.waiting()
-	check("the publish runs that wait", len(w), 1, err)
 	js, err := gh.failedJobs(6)
 	check("the jobs of a run that failed or ran out of time", js, []job{{name: "unit", url: "u"}, {name: "outside", url: "o"}}, err)
 	// A pull request of the same title is no issue, and nor is one whose
@@ -415,7 +444,6 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 		gh.setReady("c", "success", "On the Updates page as pr-7", ""),
 		gh.upload("channels.json", []byte("new")),
 		gh.rename(as[0], "channels-a.json"),
-		gh.cancel(44),
 		gh.comment(22, "Failed again"),
 		gh.editIssue(22, "Now"),
 		gh.closeIssue(22, "Done"),
@@ -432,7 +460,6 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 		`DELETE /repos/o/r/releases/assets/3`,
 		`POST /uploads/1/assets?name=channels.json application/json new`,
 		`PATCH /repos/o/r/releases/assets/3 application/json {"name":"channels-a.json"}`,
-		`POST /repos/o/r/actions/runs/44/cancel`,
 		`POST /repos/o/r/issues/22/comments application/json {"body":"Failed again"}`,
 		`PATCH /repos/o/r/issues/22 application/json {"body":"Now"}`,
 		`POST /repos/o/r/issues/22/comments application/json {"body":"Done"}`,
@@ -442,6 +469,59 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 	if n, err := gh.newIssue("T", "B", []string{"tests"}); err != nil || n != 23 {
 		t.Errorf("a new issue read as #%d, %v, want #23", n, err)
 	}
+	if !slices.Equal(heard, want) {
+		t.Errorf("GitHub heard\n  %s\nwant\n  %s", strings.Join(heard, "\n  "), strings.Join(want, "\n  "))
+	}
+}
+
+// Builds are published side by side, so two publishes can upload the same
+// piece or patch at the same moment. GitHub refuses the second upload of
+// a name. The file there is the same file, named by what it holds, so
+// the refusal is no failure, and a piece another publish just uploaded is
+// never taken away to be uploaded again.
+func TestAPieceUploadedBesideIsNoFailure(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	var heard []string
+	listed := ""
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		heard = append(heard, r.Method+" "+r.URL.RequestURI())
+		switch {
+		case r.URL.Path == "/repos/o/r/releases/tags/dev":
+			_, _ = w.Write([]byte(`{"id":1,"upload_url":"` + srv.URL + `/uploads/1/assets{?name,label}","assets":[` + listed + `]}`))
+		case r.Method == http.MethodPost && r.URL.Query().Get("name") == "piece-raced.zst":
+			// The publish beside it got there first.
+			listed = `{"id":4,"name":"piece-raced.zst"}`
+			http.Error(w, `{"errors":[{"code":"already_exists"}]}`, http.StatusUnprocessableEntity)
+		case r.Method == http.MethodPost && r.URL.Query().Get("name") == "piece-refused.zst":
+			http.Error(w, `{"message":"no"}`, http.StatusUnprocessableEntity)
+		default:
+			w.WriteHeader(http.StatusCreated)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	gh := &restGitHub{api: srv.URL, repo: "o/r", token: "t", client: srv.Client(), release: devBuilds}
+
+	if err := gh.uploadNew("piece-raced.zst", []byte("p")); err != nil {
+		t.Errorf("a piece another publish uploaded a moment before failed the upload: %v", err)
+	}
+	if err := gh.uploadNew("piece-raced.zst", []byte("p")); err != nil {
+		t.Errorf("a piece the release holds failed the upload: %v", err)
+	}
+	if err := gh.uploadNew("piece-refused.zst", []byte("p")); err == nil {
+		t.Error("a piece GitHub refused, and that is not there, said nothing failed")
+	}
+	want := []string{
+		"GET /repos/o/r/releases/tags/dev", "POST /uploads/1/assets?name=piece-raced.zst", "GET /repos/o/r/releases/tags/dev",
+		// Held already: neither taken away nor uploaded again.
+		"GET /repos/o/r/releases/tags/dev",
+		"GET /repos/o/r/releases/tags/dev", "POST /uploads/1/assets?name=piece-refused.zst", "GET /repos/o/r/releases/tags/dev",
+	}
+	mu.Lock()
+	defer mu.Unlock()
 	if !slices.Equal(heard, want) {
 		t.Errorf("GitHub heard\n  %s\nwant\n  %s", strings.Join(heard, "\n  "), strings.Join(want, "\n  "))
 	}

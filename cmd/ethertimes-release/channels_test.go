@@ -53,9 +53,8 @@ func TestTheChannelListIsWrittenFromWhatGitHubSays(t *testing.T) {
 	gh.put("channels.json", []byte("{}"), old)
 	gh.put("channels-a.json", []byte("{}"), now.Add(-time.Hour))
 	gh.put("channels-b.json", []byte("{}"), old)
-	trees := fakeTrees{"abc1234def56.." + head7: {"engine/run.go"}}
 
-	if err := writeChannels(gh, trees, public, now, io.Discard); err != nil {
+	if err := writeChannels(gh, public, now, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 
@@ -123,7 +122,7 @@ func TestTheListKeepsEveryEntryWhenThePullRequestsCannotBeRead(t *testing.T) {
 	}
 	gh := &pullsDown{fakeGitHub: &fakeGitHub{}}
 	gh.put("channel-pr-7.json", data, now)
-	if err := writeChannels(gh, fakeTrees{}, private.Public().(ed25519.PublicKey), now, io.Discard); err != nil {
+	if err := writeChannels(gh, private.Public().(ed25519.PublicKey), now, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := gh.release["channel-pr-7.json"]; !ok {
@@ -183,21 +182,5 @@ func TestABuildNotPublishedSaysWhy(t *testing.T) {
 		if want := "mark c failure: " + c.want + " https://run"; len(gh.did) != 1 || gh.did[0] != want {
 			t.Errorf("marked %q, want %q", gh.did, want)
 		}
-	}
-}
-
-// A publish that waits half an hour to enter its environment is
-// cancelled, and one that waits less is left alone.
-func TestAPublishStuckBeforeItsEnvironmentIsCancelled(t *testing.T) {
-	t.Parallel()
-	gh := &fakeGitHub{stuck: []waitingRun{
-		{id: 1, created: now.Add(-31 * time.Minute)},
-		{id: 2, created: now.Add(-29 * time.Minute)},
-	}}
-	if err := unstick(gh, now, io.Discard); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(gh.did, []string{"cancel 1"}) {
-		t.Errorf("did %v, want only run 1 cancelled", gh.did)
 	}
 }
