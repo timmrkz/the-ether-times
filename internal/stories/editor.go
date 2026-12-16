@@ -86,6 +86,12 @@ type Result struct {
 	Near      []int    `json:"near,omitempty"`
 	Pairs     []string `json:"pairs,omitempty"`
 	NoMeaning string   `json:"no_meaning,omitempty"`
+	// PointsKept is how many texts grouping had a point for from before,
+	// kept in the brief's folder, rather than asked the embedding model,
+	// and PointsUnkept why the points it has could not be kept for the
+	// next time, see Points.
+	PointsKept   int    `json:"points_kept"`
+	PointsUnkept string `json:"points_unkept,omitempty"`
 	// Looked is how many stories were looked at for whether they could
 	// wait, and Waits how many of them could, see waits. NoWaits is why
 	// the embedding model gave nothing for it, when it failed.
@@ -131,8 +137,11 @@ type Editor struct {
 	// Embed asks the embedding model what items mean, and Points keeps
 	// what it said, nil when there is no embedding model: then items are
 	// grouped by their keys and words alone, see meaning.go.
-	Embed  Embed
-	Points *Points
+	// EmbedModel names the embedding model, so the points one model
+	// said are never read as another's.
+	Embed      Embed
+	EmbedModel string
+	Points     *Points
 }
 
 // settings are what the editor reads of Settings for one run.
@@ -286,7 +295,7 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) error {
 	}
 	var m meanings
 	if e.Embed != nil && e.Points != nil {
-		got, err := e.Points.meaningsOf(ctx, &seen, e.Embed)
+		got, err := e.Points.meaningsOf(ctx, e.Store, &seen, e.Embed, e.EmbedModel)
 		switch {
 		case ctx.Err() != nil:
 			return ctx.Err()
@@ -295,6 +304,7 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) error {
 		default:
 			m = got
 			r.Near, r.Pairs = nearCounts(&seen, m.event)
+			r.PointsKept, r.PointsUnkept = m.kept, m.unkept
 		}
 	}
 	aside := setAside(&seen, m)

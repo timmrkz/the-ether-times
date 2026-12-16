@@ -327,9 +327,10 @@ type EtherTimes struct {
 	// researchRuns are the research runs takenIn started, which a test
 	// waits for.
 	researchRuns sync.WaitGroup
-	// points are what the embedding model said the items mean, kept
-	// while the app runs, so a second collection of the day asks it only
-	// about the items new since, see stories.Points.
+	// points are what the embedding model said the items mean, kept in
+	// the open brief's folder and read once while the app runs, so the
+	// next collection asks it only about the items new since, after a
+	// restart too, see stories.Points.
 	points stories.Points
 	// finding runs Find sources, see finding.go, and searches lists what
 	// its runs ask Exa, discover.Finder.Searches, for the Searches page.

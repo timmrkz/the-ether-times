@@ -38,6 +38,8 @@ func (s *EtherTimes) editor() *stories.Editor {
 	// The embedding model groups by meaning when it is on this Mac, with
 	// or without the language model.
 	if engine.EmbeddingModel().Installed(engine.EmbeddingDir()) && s.store.machine.HasLlamaServer() {
+		// By the hash of its file, which names its weights exactly.
+		e.EmbedModel = engine.EmbeddingModel().SHA256
 		e.Embed = func(ctx context.Context, texts []string) ([][]float32, error) {
 			// Each start of the embedding model is a line of the log, with
 			// how many texts it was asked and how long it took, so its

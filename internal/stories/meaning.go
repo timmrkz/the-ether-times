@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"slices"
 	"sync"
@@ -54,22 +55,22 @@ const meaningTie = 0.70
 // nearSteps are the cosines Result.Near counts the pairs of items from.
 var nearSteps = [...]float32{0.70, 0.75, 0.80, 0.85, 0.90}
 
-// Points keeps the points of each item, by its ID and its text, so a
-// second grouping of the day asks the model only of the items new since:
-// its point for grouping, and for an item that names nothing of crypto
-// its point for what it is about, see aside.go, with the centres of the
-// examples it is held against. It is the app's, kept while it runs, and
-// safe from several goroutines.
+// Points keeps what the embedding model said of the open brief's
+// texts, so a grouping asks it only of the items new since: each item's
+// point for grouping, and for an item that names nothing of crypto its
+// point for what it is about, with the examples it is held against, see
+// aside.go. Each point is kept by the hash of the text as the model was
+// asked it, so an item whose text changed is asked again. They are kept
+// in the brief's folder, store.Points, so a restart, which comes between
+// nearly every two Collects, loses none, as Tim asked on 15 December
+// 2026, and in memory while the app runs, so the file is read once. It
+// is the app's, and safe from several goroutines.
 type Points struct {
-	mu      sync.Mutex
-	got     map[string]point
-	topic   map[string]point
-	centres *poles
-}
-
-type point struct {
-	sum [32]byte
-	p   []float32
+	mu sync.Mutex
+	// brief is the brief kept holds the points of, empty before the
+	// first grouping.
+	brief string
+	kept  store.Points
 }
 
 // meaningText is what an item is embedded from: its title and its text.
@@ -83,27 +84,32 @@ func meaningText(it store.Item) string {
 // meanings is what the embedding model said of a brief's items: the
 // point of each for grouping, event, and of those that name nothing of
 // crypto for what they are about, topic, by item ID, and the centres of
-// the examples, nil when no item needed them.
+// the examples, nil when no item needed them. Kept is how many of the
+// points were kept from before rather than asked, and Unkept why the
+// points could not be kept for the next time, for the log.
 type meanings struct {
 	event, topic map[string][]float32
 	centres      *poles
+	kept         int
+	unkept       string
 }
 
 // meaningsOf gives the points of every item of b that has one, asking
-// embed, in one call, of those not kept yet, and forgets the points of
-// items b no longer has.
-func (ps *Points) meaningsOf(ctx context.Context, b *store.Brief, embed Embed) (meanings, error) {
-	ps.mu.Lock()
-	if ps.got == nil {
-		ps.got, ps.topic = map[string]point{}, map[string]point{}
-	}
+// embed, in one call, of the texts with no point kept yet from model,
+// and keeps the points of b's texts in its folder, and none of texts b
+// no longer has.
+func (ps *Points) meaningsOf(ctx context.Context, st *store.Store, b *store.Brief, embed Embed, model string) (meanings, error) {
 	type asked struct {
-		into map[string]point
+		into map[string][]float32
 		id   string
+		sum  [32]byte
 	}
-	var ask []asked
+	m := meanings{event: map[string][]float32{}, topic: map[string][]float32{}}
+	var all []asked
+	add := func(into map[string][]float32, id, text string) {
+		all = append(all, asked{into, id, sha256.Sum256([]byte(text))})
+	}
 	var texts []string
-	sums := map[string][32]byte{}
 	unworded := false
 	for _, it := range b.Items {
 		if it.Kind == "finding" {
@@ -111,59 +117,86 @@ func (ps *Points) meaningsOf(ctx context.Context, b *store.Brief, embed Embed) (
 			continue
 		}
 		text := meaningText(it)
-		sum := sha256.Sum256([]byte(text))
-		sums[it.ID] = sum
-		if have, ok := ps.got[it.ID]; !ok || have.sum != sum {
-			ask = append(ask, asked{ps.got, it.ID})
-			texts = append(texts, SameEvent(text))
-		}
+		texts = append(texts, SameEvent(text))
+		add(m.event, it.ID, texts[len(texts)-1])
 		if CryptoWords(it) {
 			continue
 		}
 		unworded = true
-		if have, ok := ps.topic[it.ID]; !ok || have.sum != sum {
-			ask = append(ask, asked{ps.topic, it.ID})
-			texts = append(texts, Meant(topicTask, text))
-		}
-	}
-	examples := unworded && ps.centres == nil
-	if examples {
-		texts = append(texts, topicExamples.texts()...)
-	}
-	ps.mu.Unlock()
-	var got [][]float32
-	if len(texts) > 0 {
-		var err error
-		if got, err = embed(ctx, texts); err != nil {
-			return meanings{}, err
-		}
-		if len(got) != len(texts) {
-			return meanings{}, fmt.Errorf("the embedding model gave %d points for %d texts", len(got), len(texts))
-		}
-	}
-	ps.mu.Lock()
-	defer ps.mu.Unlock()
-	for i, a := range ask {
-		a.into[a.id] = point{sum: sums[a.id], p: got[i]}
-	}
-	if examples && ps.centres == nil {
-		ps.centres = topicExamples.poles(got[len(ask):])
-	}
-	m := meanings{event: map[string][]float32{}, topic: map[string][]float32{}}
-	for _, kept := range []struct {
-		from map[string]point
-		to   map[string][]float32
-	}{{ps.got, m.event}, {ps.topic, m.topic}} {
-		for id, p := range kept.from {
-			if sum, ok := sums[id]; !ok || sum != p.sum {
-				delete(kept.from, id)
-				continue
-			}
-			kept.to[id] = p.p
-		}
+		texts = append(texts, Meant(topicTask, text))
+		add(m.topic, it.ID, texts[len(texts)-1])
 	}
 	if unworded {
-		m.centres = ps.centres
+		for _, text := range topicExamples.texts() {
+			texts = append(texts, text)
+			add(nil, "", text)
+		}
+	}
+	// Held while the model answers too, so a second grouping of the
+	// brief waits for the first and then finds every point kept.
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	if ps.brief != b.ID || ps.kept.Model != model {
+		kept, err := st.Points(b.ID)
+		if err != nil || kept.Model != model || kept.Of == nil {
+			// Points that cannot be read are asked again, and so are
+			// another model's: they mean nothing to this one.
+			kept = store.Points{Model: model, Of: map[[32]byte][]float32{}}
+		}
+		ps.brief, ps.kept = b.ID, kept
+	}
+	var ask []string
+	var askOf [][32]byte
+	needs := map[[32]byte]bool{}
+	for i, a := range all {
+		if needs[a.sum] {
+			continue
+		}
+		needs[a.sum] = true
+		if _, ok := ps.kept.Of[a.sum]; ok {
+			m.kept++
+			continue
+		}
+		ask, askOf = append(ask, texts[i]), append(askOf, a.sum)
+	}
+	if len(ask) > 0 {
+		got, err := embed(ctx, ask)
+		if err != nil {
+			return meanings{}, err
+		}
+		if len(got) != len(ask) {
+			return meanings{}, fmt.Errorf("the embedding model gave %d points for %d texts", len(got), len(ask))
+		}
+		for i, sum := range askOf {
+			ps.kept.Of[sum] = got[i]
+		}
+	}
+	gone := 0
+	for sum := range ps.kept.Of {
+		if !needs[sum] {
+			delete(ps.kept.Of, sum)
+			gone++
+		}
+	}
+	var examples [][]float32
+	for _, a := range all {
+		p := ps.kept.Of[a.sum]
+		if a.into == nil {
+			examples = append(examples, p)
+			continue
+		}
+		a.into[a.id] = p
+	}
+	if unworded {
+		m.centres = topicExamples.poles(examples)
+	}
+	if len(ask) > 0 || gone > 0 {
+		// A brief that went out meanwhile is grouped no more, and keeps
+		// no points.
+		err := st.WritePoints(b.ID, ps.kept)
+		if err != nil && !errors.Is(err, store.ErrOut) && !errors.Is(err, store.ErrEarlier) {
+			m.unkept = err.Error()
+		}
 	}
 	return m, nil
 }

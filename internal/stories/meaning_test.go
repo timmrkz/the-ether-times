@@ -83,6 +83,48 @@ func TestItemsOfOneMeaningAreOneStory(t *testing.T) {
 	}
 }
 
+// A Collect after a restart asks the embedding model only about the
+// items new since: the points of the others were kept in the brief's
+// folder. Points another model said are asked again.
+func TestPointsOutliveARestart(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	st := openStore(t, now)
+	id := withItems(t, st, now,
+		store.Item{ID: "a", URL: "https://a.example/1", Title: "Devnet 3 for the next fork starts today", At: now, Kind: "post"},
+		store.Item{ID: "b", URL: "https://b.example/2", Title: "Lido changes how it pays node operators", At: now, Kind: "post"})
+	m := &embedder{}
+	run := func(model string) Result {
+		t.Helper()
+		// A new Points is the app opened again, with nothing in memory.
+		res, err := (&Editor{Store: st, Embed: m.embed, EmbedModel: model, Points: &Points{}}).Run(context.Background(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	run("qwen3")
+	if err := st.UpdateBrief(id, func(b *store.Brief) error {
+		b.Items = append(b.Items, store.Item{ID: "c", URL: "https://c.example/3", Title: "A rollup turns on proofs", At: now, Kind: "post"})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	res := run("qwen3")
+	if m.asked != 3 || res.PointsKept != 2 || res.PointsUnkept != "" {
+		t.Errorf("asked about %d texts in all, %d kept, unkept %q, want 3 and the 2 points from before", m.asked, res.PointsKept, res.PointsUnkept)
+	}
+	if err := st.UpdateBrief(id, func(b *store.Brief) error {
+		b.Items = append(b.Items, store.Item{ID: "d", URL: "https://d.example/4", Title: "Lido adds a module", At: now, Kind: "post"})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if res := run("another"); m.asked != 7 || res.PointsKept != 0 {
+		t.Errorf("asked about %d texts in all, %d kept, want every text of the brief asked of another model", m.asked, res.PointsKept)
+	}
+}
+
 // When the embedding model fails, the items are grouped by their keys
 // and words, and the run says why meaning was left out.
 func TestAFailingEmbeddingModelLeavesGroupingByWords(t *testing.T) {

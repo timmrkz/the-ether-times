@@ -10,6 +10,9 @@
 //   - briefs/<id>/brief.json holds one brief with its items and stories,
 //     see briefs.go. A few hundred posts a day would make
 //     every save of one file slow, so each brief has a file of its own.
+//   - briefs/<id>/points.bin holds what the embedding model said of the
+//     open brief's texts, see points.go. Only internal/stories writes
+//     it, and the next brief removes it.
 //   - decisions.jsonl is the decision log, one line per act, only ever
 //     appended to, see decisions.go.
 //
