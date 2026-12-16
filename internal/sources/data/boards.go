@@ -146,7 +146,7 @@ func (b board) Mover(dashboard string, day time.Time) *mover {
 		if change < 0 {
 			way = "down"
 		}
-		o := standout{rule: RuleWeek, way: way, weight: ruleWeight[RuleWeek],
+		o := standout{rule: RuleWeek, way: way, weight: ruleWeight[RuleWeek], stands: min(math.Abs(change), 1) / 2,
 			title: fmt.Sprintf("%s %s %s in a week in %s", s.row.Name, way, percent(math.Abs(change)), b.Name)}
 		return found{item: b.item(dashboard, day, o, s, now, then), about: s.row.Name, weight: o.weight}
 	}}
@@ -196,6 +196,11 @@ func (b board) standings() ([]standing, []row, []row, []float64) {
 type standout struct {
 	rule, way, title string
 	weight           float64
+	// stands is how strongly it stands out beside a chart's moves, see
+	// Finding.stands: a new leader as much as a move seen once in a
+	// hundred days, a share of the top that moved by a few points about
+	// as much as an ordinary week.
+	stands float64
 }
 
 // rule is the strongest rule s stands out by.
@@ -203,23 +208,23 @@ func (b board) rule(s standing, then []row, mid, spread float64) (standout, bool
 	name := s.row.Name
 	switch {
 	case s.now == 1 && s.then > 1:
-		return standout{rule: RuleLeader, weight: 4,
+		return standout{rule: RuleLeader, weight: 4, stands: 2,
 			title: fmt.Sprintf("%s passes %s to lead %s", name, then[0].Name, b.Name)}, true
 	case s.now <= lead && s.then == 0:
-		return standout{rule: RuleNewcomer, weight: 3,
+		return standout{rule: RuleNewcomer, weight: 3, stands: 1.5,
 			title: fmt.Sprintf("%s enters the top %d of %s", name, lead, b.Name)}, true
 	case s.now <= lead && s.then > lead && s.then-s.now >= climbLeast:
-		return standout{rule: RuleNewcomer, weight: 2.5 + float64(min(s.then-lead, 20))/10,
+		return standout{rule: RuleNewcomer, weight: 2.5 + float64(min(s.then-lead, 20))/10, stands: 1.3 + float64(min(s.then-lead, 20))/50,
 			title: fmt.Sprintf("%s enters the top %d of %s, from %s", name, lead, b.Name, nth(s.then))}, true
 	case s.now <= lead && s.then-s.now >= climbLeast:
-		return standout{rule: RuleClimb, weight: 2 + float64(s.then-s.now)/5,
+		return standout{rule: RuleClimb, weight: 2 + float64(s.then-s.now)/5, stands: 1.2 + float64(min(s.then-s.now, 16))/20,
 			title: fmt.Sprintf("%s climbs to %s in %s, from %s", name, nth(s.now), b.Name, nth(s.then))}, true
 	case s.now <= shareOf && s.then > 0 && math.Abs(s.share-s.shareThen) >= shareLeast:
 		way := "grows"
 		if s.share < s.shareThen {
 			way = "shrinks"
 		}
-		return standout{rule: RuleShare, way: way, weight: 2 + 10*math.Abs(s.share-s.shareThen),
+		return standout{rule: RuleShare, way: way, weight: 2 + 10*math.Abs(s.share-s.shareThen), stands: 0.5 + 5*math.Abs(s.share-s.shareThen),
 			title: fmt.Sprintf("%s's share of the top %d in %s %s to %s", name, top, b.Name, way, percent(s.share))}, true
 	case s.weekKnown && spread > 0 && math.Abs(s.weekChange) >= apartMove && math.Abs(s.weekChange-mid)/spread >= apartLeast:
 		way := "up"
@@ -227,7 +232,7 @@ func (b board) rule(s standing, then []row, mid, spread float64) (standout, bool
 			way = "down"
 		}
 		z := math.Abs(s.weekChange-mid) / spread
-		return standout{rule: RuleApart, way: way, weight: 1.5 + min(z, 10)/5,
+		return standout{rule: RuleApart, way: way, weight: 1.5 + min(z, 10)/5, stands: min(math.Abs(s.weekChange), 1) + min(z, 10)/20,
 			title: fmt.Sprintf("%s %s %s in a week in %s, while the top %d moved %s", name, way, percent(math.Abs(s.weekChange)), b.Name, top, signed(mid))}, true
 	}
 	return standout{}, false
@@ -278,9 +283,7 @@ func (b board) item(dashboard string, day time.Time, o standout, s standing, now
 		Title:  o.title,
 		Text:   t.String(),
 		Kind:   "finding",
-		// Half its weight, so a new leader, 4, stands out as much as a
-		// move seen once in a hundred days, 2, see Finding.stands.
-		Stands: o.weight / 2,
+		Stands: o.stands,
 	}
 }
 

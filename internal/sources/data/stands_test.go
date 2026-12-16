@@ -25,34 +25,53 @@ func weekUp(s store.Series) Finding {
 }
 
 // How strongly a number stands out is how rare its move is in its own
-// history, whether it leaves the range of the month before, and how big
-// the number is, so Tim's queue gets the few numbers that are news, as
-// he chose on 16 December 2026. A move as large as Aztec's +125 %, on a
-// series that moves that much every few days, is no news.
+// history, whether it leaves the range of the month before, how big the
+// number is, and how large the move, so Tim's queue gets the few
+// numbers that are news, as he chose on 16 December 2026. A 2 % week on
+// a series that moves that much every other week is no news.
 func TestAFindingStandsByHowRareItsMoveIs(t *testing.T) {
-	// A count of a million that never moved rises 30 % in a week: the
-	// rarest move there is, 1 in 730 days, 2.86, out of its range, at
-	// 1.3 million, three powers of ten over the floor of 1,000, 0.89.
-	never := weekUp(flat(400, 1.3e6))
-	if got := never.stands(1_000); math.Abs(got-2.546) > 0.001 {
-		t.Errorf("a first move of a series that never moved stands %.3f, want 2.546", got)
+	for _, tc := range []struct {
+		name  string
+		f     Finding
+		floor float64
+		want  float64
+	}{
+		// Never moved before: the rarest, 1 in 730, 2.86, out of its
+		// range, at 1.3 million, three powers of ten over the floor of
+		// 1,000, 0.889, and the 30 % itself.
+		{"a first move", weekUp(flat(400, 1.3e6)), 1_000, 2.846},
+		// The same at its floor weighs half, and the move adds as much.
+		{"a first move at its floor", weekUp(flat(400, 1.3e6)), 1.3e6, 1.732},
+		// A step as large a year before: once in 386 days of weeks,
+		// 7 in 386, 1.74.
+		{"a move seen once a year", weekUp(stepped(flat(400, 1.3e6), 30, 59)), 1_000, 1.849},
+		// Too young to say how rare: the move alone.
+		{"a young series", weekUp(flat(60, 1.3e6)), 1_000, 0.3},
+		// A record is the rarest by its rule, a round number or a
+		// year's high 1 in 365, 2.56, at 700,000 weighing 0.856.
+		// Neither adds a move.
+		{"a record", Finding{Rule: RuleRecord, At: 399, Up: true, Series: flat(400, 1.3e6)}, 1_000, 2.546},
+		{"a round number", Finding{Rule: RuleMilestone, At: 399, Up: true, Series: flat(400, 1.3e6)}, 1_000, 2.279},
+		{"a year's low", Finding{Rule: RuleYear, At: 399, Series: flat(400, 0.7e6)}, 1_000, 2.192},
+	} {
+		if got := tc.f.stands(tc.floor); math.Abs(got-tc.want) > 0.001 {
+			t.Errorf("%s stands %.3f, want %.3f", tc.name, got, tc.want)
+		}
 	}
 
 	// The same rise, a month after the number stood at 1.5 million for
-	// a week: two weeks of moves as large, 12 of 392 days, and back
-	// inside its range, so less than half.
-	back := flat(400, 1.3e6)
-	for i := 365; i <= 370; i++ {
-		back.Values[i] = 1.5e6
-	}
-	if got := weekUp(back).stands(1_000); got >= never.stands(1_000)/2 || got <= 0 {
-		t.Errorf("a rise back inside last month's range stands %.3f, want above 0 and under half of %.3f", got, never.stands(1_000))
+	// a week: back inside its range, so its rarity counts half.
+	high := flat(400, 1.3e6)
+	high.Values = slicesWith(high.Values, 365, 370, 1.5e6)
+	back := weekUp(high)
+	if got, first := back.stands(1_000), weekUp(flat(400, 1.3e6)).stands(1_000); got >= first/2 || got <= 0.3 {
+		t.Errorf("a rise back inside last month's range stands %.3f, want over the move alone, 0.3, and under half of %.3f", got, first)
 	}
 
-	// A series that swings 30 % every other week: the same move is
-	// ordinary.
+	// A series that swings 30 % every other week: the same move is a
+	// filler at most.
 	swings := flat(400, 1.3e6)
-	for i := 0; i < 399; i++ {
+	for i := range 399 {
 		if i/7%2 == 1 {
 			swings.Values[i] = 1.3e6
 		}
@@ -61,34 +80,61 @@ func TestAFindingStandsByHowRareItsMoveIs(t *testing.T) {
 		t.Errorf("a move the series makes every other week stands %.3f, want under 0.5, a filler at most", got)
 	}
 
-	// At its floor a number weighs half: 2.86 halved.
-	if got := never.stands(1.3e6); math.Abs(got-1.432) > 0.001 {
-		t.Errorf("a number at its floor stands %.3f, want 1.432", got)
-	}
-
-	// A series too young to know its own moves says nothing.
-	if got := weekUp(flat(60, 1.3e6)).stands(1_000); got != 0 {
-		t.Errorf("a series of 60 days stands %.3f, want 0", got)
+	// A step stands the same on whichever day of its week it is read.
+	step := stepped(flat(400, 1e6), 394, 399)
+	third, sixth := step, step
+	third.Values = step.Values[:397]
+	if a, b := weekUp(third).stands(1_000), weekUp(sixth).stands(1_000); math.Abs(a-b) > 1e-9 {
+		t.Errorf("a step stands %.3f on its third day and %.3f on its sixth, want the same", a, b)
 	}
 }
 
+// stepped is s at 1.3 million from the day from to the day to.
+func stepped(s store.Series, from, to int) store.Series {
+	s.Values = slicesWith(s.Values, from, to, 1.3e6)
+	return s
+}
+
+// slicesWith is a copy of v at x from the index from to to.
+func slicesWith(v []float64, from, to int, x float64) []float64 {
+	out := append([]float64(nil), v...)
+	for i := from; i <= to; i++ {
+		out[i] = x
+	}
+	return out
+}
+
 // A new leader of a list stands out as much as a move seen once in a
-// hundred days, a newcomer to the top ten less.
-func TestALeaderStandsByItsRule(t *testing.T) {
+// hundred weeks, a newcomer or a climb into the top ten is worth a
+// line, a share of the top that moved by a few points is an ordinary
+// week, and a list's largest weekly move of 2 % is nothing.
+func TestAListsFindingStandsByItsRule(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		change func(b *board)
 		want   float64
 	}{
 		{"a new leader", func(b *board) { b.Rows[1].Month = 120e6 }, 2},
-		{"a climb of five", func(b *board) { b.Rows[8].Month = 97.5e6 }, 1.5},
+		{"a newcomer from far down", func(b *board) { b.Rows[24].Month = 95.5e6 }, 1.6},
+		{"a climb of five", func(b *board) { b.Rows[8].Month = 97.5e6 }, 1.45},
 	} {
 		b := steady(30)
 		tc.change(&b)
 		got := b.Leaders("https://defillama.com", firstDay)
 		if len(got) != 1 || math.Abs(got[0].item.Stands-tc.want) > 1e-9 {
-			t.Errorf("%s: %d findings, want one standing %.1f: %+v", tc.name, len(got), tc.want, got)
+			t.Errorf("%s: %d findings, want one standing %.2f: %+v", tc.name, len(got), tc.want, got)
 		}
+	}
+	share, _ := steady(30).rule(standing{row: row{Name: "P"}, now: 3, then: 3, share: 0.20, shareThen: 0.14}, nil, 0, 0)
+	if math.Abs(share.stands-0.8) > 1e-9 {
+		t.Errorf("a share of the top moved 6 points stands %.2f, want 0.80", share.stands)
+	}
+	mv := steady(30).Mover("https://defillama.com", firstDay)
+	if mv == nil {
+		t.Fatal("a steady board has no largest week")
+	}
+	if got := mv.bring().item.Stands; got >= 0.5 {
+		t.Errorf("a list's largest week of 2 %% stands %.3f, want under 0.5, a filler at most", got)
 	}
 }
 

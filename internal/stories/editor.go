@@ -99,8 +99,8 @@ type Result struct {
 	Waits   int    `json:"waits"`
 	NoWaits string `json:"no_waits,omitempty"`
 	Unfit   int    `json:"unfit"`
-	// Numbered is how many stories of a dashboard's numbers alone were
-	// scored by them rather than judged, see byNumbers.
+	// Numbered is how many data stories were scored by their numbers
+	// rather than judged, see byNumbers.
 	Numbered int `json:"numbered"`
 	// Elsewhere is how many stories this run's judge found are not about
 	// Ethereum, Aside how many items grouping set aside as not about

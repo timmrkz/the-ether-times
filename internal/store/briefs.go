@@ -59,8 +59,8 @@ type Item struct {
 	// Stands is how strongly a finding stands out, worked out by the
 	// reader that found it from its numbers alone, and Section the
 	// section of the brief it belongs in, a key of stories.Sections.
-	// Both are empty for every other item. A story of findings alone is
-	// scored by them, not by the language model, as Tim chose on 16
+	// Both are empty for every other item. A data story, its items all
+	// findings, is scored by them, not by the language model, as Tim chose on 16
 	// December 2026, see
 	// docs/decisions/2026-12-16-numbers-scored-by-their-history.md.
 	Stands  float64 `json:"stands,omitempty"`

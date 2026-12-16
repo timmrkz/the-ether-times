@@ -397,8 +397,8 @@ func JudgeAsk(s store.Story, brief, decisions string, today time.Time, items map
 // a number that stands out in a dashboard's series, or the largest move
 // of a walk that found nothing standing out, see
 // docs/decisions/2026-12-12-stories-told-by-numbers.md. Only a story
-// where a finding was grouped with news reaches it: one of findings
-// alone is scored by their history, see numbers.go. It is in the
+// where a finding was grouped with news reaches it: a data story is
+// scored by its numbers' history, see numbers.go. It is in the
 // user's turn, not in judgeFormat, so the stories without one read as
 // they did and are not judged again.
 const findingAsk = "One of the items is a number from a dashboard: one that stands out in a series of its history or in a ranking, " +

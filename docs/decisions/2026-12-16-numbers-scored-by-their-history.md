@@ -27,12 +27,19 @@ Measured on main at cc158af, and in the user's report of 16 December
   stand out at all. Each has a weight that orders a site's findings, and
   nothing else reads it.
 - `collect.carry` offers a finding no brief ran again for 7 briefs, so
-  the report's brief held 41 stories of findings alone among 249.
-- The judge asked the model of each, about 1 s a story, 41 of the 191
-  asks of that run, about 40 s of 219 s of work on the stories.
-- The model scored Aztec's weekly operations +125 % a 3, a move that
-  size the series makes on 23 % of its days, and weekly fees of mETH
-  Protocol -12 %, which it makes on 37 %, a 2.
+  the report's brief held 40 data stories, stories of findings alone,
+  41 findings in all, among 249.
+- The judge asked the model of each, about 1 s a story, 40 of the 191
+  asks of that run, about 40 s of the run's 248 s.
+- The model scored "Stablecoins on Arbitrum One down 2 % in a week" a
+  3, a move that series makes in about half of all weeks. The user
+  found it in the top quarter of Rejected that evening and called it
+  spam.
+- The user took Aztec's weekly operations +125 % into the brief, and
+  queued Convex's weekly fees +48 % and Unichain's value secured +24 %.
+  Rarity alone scored them 1, 1 and 2, since Aztec and Convex move that
+  much often. Asked on a card, he chose that a large percent counts on
+  its own, beside how rare it is.
 
 ## Five designs
 
@@ -53,7 +60,7 @@ Measured on main at cc158af, and in the user's report of 16 December
    `Judged`, so nothing is scored twice and an older build reads a
    score as it always did.
 4. **What runs together.** Scoring before the judge's loop, in one
-   write, takes the stories of numbers out of the model's queue, so
+   write, takes the data stories out of the model's queue, so
    the judge's progress counts only what the model reads. A story that
    mixes news with a finding is still judged, since the news is the
    model's to read.
@@ -75,37 +82,53 @@ section the brief has.
 
 ## The decision
 
-    internal/stories               numbers.go: a story of findings alone gets
-            |                      the score of its strongest finding, no model
+    internal/stories               numbers.go: a data story gets the score
+            |                      of its strongest finding, no model
     internal/sources/data          Finding.stands: rarity in its own history,
-            |                      breakout, size; a list's rule weight halved
+            |                      breakout, size and the move, a list's by rule
     internal/store                 Item.Stands, Item.Section
 
-How strongly a finding in a chart stands out is the powers of ten of
-one in how many days its move happens, in up to 730 days of its own
-history: 1.3 for once in 20 days, 2.6 for once a year, 2.86 at most.
-It is halved when the number stays inside the range of the month
-before the move, and weighed by its size, from half at its floor to
-whole four powers of ten over it. A record, a round number, or a
-year's high or low is rare by its rule. A series of fewer than 90 days
-of moves stands at 0. A finding in a list stands at half its rule's
-weight: a new leader 2, a newcomer to the top ten or a climb 1.3 to 2.3, a share of
-the top that moved 1 or a little more.
+How strongly a move in a chart stands out starts from how rare it is:
+the powers of ten of one in how many spans of the move one as large
+came, in up to 730 days of its own history before the move's own span.
+A move is counted once however many days it stayed as large, so a
+week's move seen once a year is 1.7, and 2.86 at most. That is halved
+when the number stays inside the range of the month before the move,
+and weighed by the number's size, from half at its floor to whole four
+powers of ten over it. Then the move adds itself, 1 for a doubling or
+more. A record, a round number, or a year's high or low is rare by its
+rule, 2.86 or 2.56, weighed the same, with no move added. A series of
+fewer than 90 days of moves has the move alone.
 
-A story of findings alone scores 4 from 2, 3 from 1.2, 2 from 0.5,
-and 1 below. No number alone is a 5.
+A finding in a list stands by its rule: a new leader 2, a newcomer to
+the top ten 1.5, from far down up to 1.7, a climb of three or more
+places 1.35 to 2, a share of the top that moved 0.5 and 5 times its
+points, a week far from the rest its move and up to 0.5 more for how
+far, and a list's largest week that stands out by no rule half its
+move.
+
+A data story scores 4 from 2, 3 from 1.2, 2 from 0.5, and 1 below. No
+number alone is a 5.
+
+On the report's brief this gives PancakeSwap's year low 4, Base's
+fees +117 % and Unichain +24 % 3, Aztec +125 % and Convex +48 % 2, and
+Arbitrum's stablecoins -2 % 1, read from series of 366 days, the most
+an item keeps.
 
 ## What follows
 
-- Faster: about 40 s less model work in a run like the report's, 41 of
-  191 asks of about 1 s each, reasoned from its log, not timed. Working
-  out how a finding stands takes 1.2 µs on 760 days, in a Go benchmark
-  in a cloud session.
+- Faster: about 40 s less model work in a run like the report's, 40 of
+  191 asks of about 1 s each, about 16 % of its 248 s, reasoned from
+  its log, not timed. Working out how a finding stands takes
+  1.2 µs on 760 days, in a Go benchmark in a cloud session.
+- The text of a move now says how many times a move as large came,
+  counted the same way, "came twice in the 386 days before", where it
+  said on how many days.
 - A finding written by an older build has no `Stands` and scores 1, so
   the findings carried from before this build sit at the foot of
   Rejected until their 7 briefs are over.
 - The model no longer reads why a number moved in the news of the day.
   A story where news and a finding were grouped together still goes to
   it.
-- Wrong if: the user takes into the brief stories of numbers scored 1
-  or 2, or rejects most of those scored 4.
+- Wrong if: the user takes into the brief data stories scored 1, or
+  rejects most of those scored 4.

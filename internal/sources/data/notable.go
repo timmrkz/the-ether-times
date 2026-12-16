@@ -354,35 +354,33 @@ const (
 )
 
 // stands is how strongly f stands out, from its series alone, as Tim
-// chose on 16 December 2026: how rare it is in the series' own history,
-// as the powers of ten of one in how many days, 1.3 for once in 20 days
-// and 2.6 for once a year, halved when the number stays inside the
-// range of the month before the move, and weighed by its size over
-// floor, the least a finding may be about, from half for a number at
-// its floor to whole for one sizeSpan powers of ten over it. A record, a
-// round number or a year's high or low is rare by its rule. 0 for a
-// move whose series is too young to say.
+// chose on 16 December 2026. For a move: how rare it is in the series'
+// own history, as the powers of ten of one in how many spans of the
+// move it comes, 1.3 for a week's move seen once in 20 weeks and 1.7
+// for one seen once a year, halved when the number stays
+// inside the range of the month before the move. A record, a round
+// number or a year's high or low is rare by its rule. Either is weighed
+// by its number's size over floor, the least a finding may be about,
+// from half for a number at its floor to whole for one sizeSpan powers
+// of ten over it. A move then adds itself, 1 for a doubling or more, as
+// Tim chose on 16 December 2026: a large percent is news to him even on
+// a series that often moves that much, or one too young to say.
 func (f Finding) stands(floor float64) float64 {
 	v, i := f.Series.Values, f.At
 	rare := rarest
 	breaks := true
+	moved := 0.0
 	switch f.Rule {
 	case RuleMilestone, RuleYear:
 		rare = 1.0 / year
 	case RuleMove, RuleWeek:
-		n, of := 0, 0
-		for j := max(i-moveBack, f.Days); j < i; j++ {
-			if c, ok := change(v, j, f.Days); ok {
-				of++
-				if math.Abs(c) >= math.Abs(f.Change) {
-					n++
-				}
-			}
-		}
+		moved = min(math.Abs(f.Change), 1)
+		n, of := times(v, i, f.Days, f.Change)
 		if of < historyLeast {
-			return 0
+			// Too young to say how rare: the move alone counts.
+			return moved
 		}
-		rare = max(float64(n)/float64(of), rarest)
+		rare = max(float64(n*f.Days)/float64(of), rarest)
 		before := v[max(i-f.Days-rangeBack, 0) : i-f.Days+1]
 		breaks = f.Up && v[i] > slices.Max(before) || !f.Up && v[i] < slices.Min(before)
 	}
@@ -390,11 +388,54 @@ func (f Finding) stands(floor float64) float64 {
 	if !breaks {
 		score /= 2
 	}
+	return score*weigh(v[i], floor) + moved
+}
+
+// weigh is how much a number x weighs by its size over floor, from half
+// at its floor to whole sizeSpan powers of ten over it.
+func weigh(x, floor float64) float64 {
 	size := 0.0
-	if floor > 0 && v[i] > floor {
-		size = min(math.Log10(v[i]/floor)/sizeSpan, 1)
+	if floor > 0 && x > floor {
+		size = min(math.Log10(x/floor)/sizeSpan, 1)
 	}
-	return score * (0.5 + 0.5*size)
+	return 0.5 + 0.5*size
+}
+
+// times is how many times a move over days as large as change came in
+// the days of v before i's own span, up to moveBack of them, and in how
+// many days. A move is counted once, however many days it stayed as
+// large, so a step seen once a year counts once a year, and the days of
+// the move at i are none of its past, so a move stands the same on
+// whichever day of its span it is read.
+func times(v []float64, i, days int, c float64) (n, of int) {
+	was := false
+	for j := max(i-moveBack, days); j <= i-days; j++ {
+		p, ok := change(v, j, days)
+		if !ok {
+			was = false
+			continue
+		}
+		of++
+		large := math.Abs(p) >= math.Abs(c)
+		if large && !was {
+			n++
+		}
+		was = large
+	}
+	return n, of
+}
+
+// timesName says n times in words, "never", "once", "twice" or "5 times".
+func timesName(n int) string {
+	switch n {
+	case 0:
+		return "never"
+	case 1:
+		return "once"
+	case 2:
+		return "twice"
+	}
+	return fmt.Sprintf("%d times", n)
 }
 
 // title says the finding in a line.
@@ -448,16 +489,8 @@ func (f Finding) text(name string) string {
 	top := slices.Index(v[:i+1], slices.Max(v[:i+1]))
 	fmt.Fprintf(&b, " Its record: %s on %s.", amount(v[top], unit), f.Series.Day(top).Format("2 January 2006"))
 	if f.Rule == RuleMove || f.Rule == RuleWeek {
-		n, of := 0, 0
-		for j := max(i-moveBack, f.Days); j < i; j++ {
-			if c, ok := change(v, j, f.Days); ok {
-				of++
-				if math.Abs(c) >= math.Abs(f.Change) {
-					n++
-				}
-			}
-		}
-		fmt.Fprintf(&b, " A move this large over %s happened on %d of the %d days before.", spanName(f.Days), n, of)
+		n, of := times(v, i, f.Days, f.Change)
+		fmt.Fprintf(&b, " A move this large over %s came %s in the %d days before.", spanName(f.Days), timesName(n), of)
 	}
 	if f.Rule == RuleMilestone && f.Up {
 		fmt.Fprintf(&b, " It was never over %s before.", amount(f.Round, unit))
