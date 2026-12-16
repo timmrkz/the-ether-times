@@ -165,7 +165,7 @@ const editorSettings = [
   {
     key: "editorial_brief",
     value:
-      "The Ether Times is a daily email that explains what happened on Ethereum in the past 24 hours, in plain words, for curious people who do not follow it every day. It covers what changed in the protocol, in layer 2s, in DeFi and apps, in security and in governance, and the dates that matter next. It picks the news that changes something for people who hold, use or build on Ethereum, and leaves out prices, trading, hype and insider talk that changes nothing yet.",
+      "The Ether Times is a daily email that explains what happened on Ethereum in the past 24 hours, in plain words, for curious people who do not follow it every day. It covers what changed in the protocol, in layer 2s, in DeFi and apps, in security and in governance, and the dates that matter next. It picks the news that changes something for people who hold, use or build on Ethereum, and leaves out prices, trading, hype and insider talk that changes nothing yet. It follows two subjects closely and ranks their real news among the day's stories: the Ethereum Economic Zone (EEZ), where rollups and Ethereum call each other in one transaction, and prop AMMs, where market makers quote their own prices onchain.",
     description: "What the newsletter covers and for whom. The language model reads it when it judges and drafts a story",
     kind: "text",
     group: "editor",

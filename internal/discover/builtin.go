@@ -10,7 +10,8 @@ import (
 // BuiltIn is the searches the app comes with, on the subjects the user
 // asked the briefs to follow on 12 and 13 December 2026: prop AMMs, a
 // security researcher's own disclosure, the clients' releases, the data
-// dashboards, real-world assets on Ethereum and protocol research. Each
+// dashboards, real-world assets on Ethereum and protocol research, and
+// on 16 December 2026 the Ethereum Economic Zone. Each
 // is written as the opening of the page it looks for, the way Exa reads
 // a search best, and From names its subject. The user pauses or removes
 // one on Searches, and only that is kept, store.Search, so the words
@@ -26,6 +27,7 @@ var BuiltIn = []store.Search{
 	{Key: "built dashboards", From: "Data dashboards", Words: "A dashboard of Ethereum onchain data, updated every day and free to read"},
 	{Key: "built real-world-assets", From: "Real-world assets", Words: "A fund or treasury product is tokenized on Ethereum: the issuer, the assets and how much is onchain"},
 	{Key: "built protocol-research", From: "Protocol research", Words: "A research post proposing a change to the Ethereum protocol, with the reasoning and open questions"},
+	{Key: "built eez", From: "Ethereum Economic Zone", Words: "A rollup or an app joins the Ethereum Economic Zone (EEZ), where it calls Ethereum mainnet and other rollups in one transaction"},
 }
 
 func init() {
@@ -36,8 +38,8 @@ func init() {
 
 // builtAsk is the built-in searches, in their order, but those the user
 // paused or removed, each due, see again, at most room. Each asks for
-// the pages of the last Pushed. Ten of them leave a first run room for
-// two stories, and once asked each waits store.ProbationBriefs briefs.
+// the pages of the last Pushed. Eleven of them leave a first run room
+// for one story, and once asked each waits store.ProbationBriefs briefs.
 func builtAsk(builtIn, searches []store.Search, looked map[string]time.Time, sent []time.Time, now time.Time, room int) []asking {
 	var out []asking
 	for _, b := range builtIn {
