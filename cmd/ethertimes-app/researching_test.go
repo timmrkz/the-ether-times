@@ -632,6 +632,74 @@ func TestStopEndsResearchAtOnce(t *testing.T) {
 	<-ended
 }
 
+// Research stopped in its second round keeps what the first round
+// found on the story, so Research again goes on from there, as Tim
+// asked on 16 December 2026: the work stops, what it found stays.
+func TestStopKeepsWhatResearchFoundInItsFinishedRounds(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	before := mustToday(t, s)
+	out := before.LeftOut[0].ID
+	const first, next = "https://github.com/example/rollup/pull/7", "https://github.com/example/rollup/pull/8"
+	if err := s.store.data.UpdateOpen(before.Brief, func(b *istore.Brief) error {
+		for i := range b.Items {
+			b.Items[i].Links = []string{first}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// The first page states a fact and links to the next, which only a
+	// second round reads, and which is held until the stop.
+	reading := make(chan struct{})
+	s.pages = func(ctx context.Context, link string) (istore.Linked, error) {
+		switch link {
+		case first:
+			return istore.Linked{Title: "Lower the fee floor", Text: "This change lowers the fee floor of the rollup to a tenth of what it was.", Links: []string{next}}, nil
+		case next:
+			close(reading)
+			<-ctx.Done()
+			return istore.Linked{}, ctx.Err()
+		}
+		return istore.Linked{}, errors.New("not found")
+	}
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		switch {
+		case strings.Contains(a.Schema, `"quote"`):
+			if strings.Contains(a.User, "fee floor") {
+				return `{"facts":[{"says":"The fee floor falls to a tenth","quote":"lowers the fee floor of the rollup to a tenth","answers":[1]}],"links":[{"n":1,"why":"the next change","for":[2]}],"note":"the change itself"}`, nil
+			}
+			return `{"facts":[],"links":[],"note":"nothing"}`, nil
+		case strings.Contains(a.Schema, `"background"`):
+			return `{"core":"A rollup cuts its fees","background":"","facts":[{"id":1,"says":"The fee floor falls to a tenth"}],"same":[],"sides":[],"maker":""}`, nil
+		case strings.Contains(a.Schema, `"answered"`):
+			return `{"answered":[],"leads":[],"own":[]}`, nil
+		}
+		return standInModel(ctx, a)
+	}
+	done := make(chan error, 1)
+	go func() { _, err := s.Research(out); done <- err }()
+	<-reading
+	if err := s.StopStory(out); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("Research stopped by hand failed with %v", err)
+	}
+	b, err := s.store.data.Brief(before.Brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(b.Stories, func(st istore.Story) bool { return st.ID == out })
+	res := b.Stories[i].Found()
+	if res == nil || res.Turns != 1 || len(res.Facts) != 1 || res.Facts[0].Page != first {
+		t.Fatalf("after the stop the story keeps %+v, want the first round's fact", res)
+	}
+	if !slices.ContainsFunc(res.Frontier, func(l istore.Lead) bool { return l.Link == next }) {
+		t.Errorf("after the stop the page the second round was reading is no lead left: %+v", res.Frontier)
+	}
+}
+
 // A research stopped while it waits its turn behind another leaves the
 // line at once, and never reads.
 func TestStopEndsResearchWaitingItsTurn(t *testing.T) {
