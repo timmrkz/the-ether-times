@@ -49,6 +49,20 @@ const stages: Record<Collecting["stage"], { says: (c: Collecting) => string }> =
 // The steps of a collection, in the order they run.
 const runSteps = ["", "group", "judge", "draft"] as const;
 
+// Which pages of the sidebar wear the pulse, `.dot.busy` in app.css,
+// for work running out of sight. Sources pulses while Collect reads the
+// sources and while Find sources runs. Today pulses while the language
+// model groups, judges, drafts or researches the stories, whether a
+// collection or a press on Today started it: worked is how many stories
+// Draft or Research runs for. A collection moves from Sources to Today
+// the moment it leaves the sources for the stories, so the page that
+// pulses is the one where the work shows, as Tim asked on 16 December
+// 2026.
+export function pulses(c: Collecting | null, finding: boolean, worked: number): { sources: boolean; today: boolean } {
+  const run = !!c?.running;
+  return { sources: finding || (run && !c?.stage), today: worked > 0 || (run && !!c?.stage) };
+}
+
 // at as the clock on the wall says it, 13:02.
 export const clock = (at: Date) => `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
 

@@ -578,7 +578,7 @@ messages, pull request text, code comments and chat replies.
   rule only ever moves forward, never past where the work stands and
   back. Nothing pulses, shimmers or bounces, but for two marks the user
   asked for. One is the dot in the sidebar on a page with work running
-  out of sight, Updates, Settings or Sources, `.dot.busy` in `app.css`,
+  out of sight, Updates, Settings, Sources or Today, `.dot.busy` in `app.css`,
   whose ring widens and fades. The other is the mark of a story on
   Today, `Mark.svelte`: while the language model judges or drafts the
   story, the rule's own strokes run round its ring,

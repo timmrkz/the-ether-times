@@ -69,7 +69,8 @@ const pressRun = (name) =>
     button.click();
     await new Promise((done) => queueMicrotask(done));
     const frame = button.querySelector(".rule-frame");
-    return { words: button.textContent.trim(), waiting: !!frame?.querySelector(".ahead"), done: !!frame?.querySelector(".done") };
+    const pulse = (page) => !!document.querySelector(`aside [aria-label="${page}"] .dot.busy`);
+    return { words: button.textContent.trim(), waiting: !!frame?.querySelector(".ahead"), done: !!frame?.querySelector(".done"), sources: pulse("Sources"), today: pulse("Today") };
   }, name);
 
 // Collect is on Sources alone: the walk goes there through the sidebar,
@@ -148,9 +149,10 @@ try {
   await page.locator(".name .link", { hasText: "example.org" }).first().click();
   await until(() => window.__calls.some((c) => c.name === "OpenSource"));
 
-  say("Collect, on Sources, says Collecting with what is done on its rule from its left edge, reads the source, and the stories are grouped and judged, every one in Rejected, the judge's best first, and none in the brief");
+  say("Collect, on Sources, says Collecting with what is done on its rule from its left edge, and Sources pulses in the sidebar while it reads, Today not yet. It reads the source, and the stories are grouped and judged, every one in Rejected, the judge's best first, and none in the brief");
   const collected = await collect();
   expect(collected.words === "Collecting" && collected.done && !collected.waiting, `pressed, Collect showed ${JSON.stringify(collected)}`);
+  expect(collected.sources && !collected.today, `pressed, Collect left the sidebar's pulse on ${JSON.stringify(collected)}`);
   await countIs("left out", 6);
   await countIs("brief", 0);
   await countIs("queued", 0);
@@ -1199,7 +1201,7 @@ try {
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
   await briefIs(first);
 
-  say("A story in Rejected drafted with R goes into the brief the moment R is pressed, not done, its drafts fill in there, the pane stays on it, and Z takes it back");
+  say("A story in Rejected drafted with R goes into the brief the moment R is pressed, not done, Today pulses in the sidebar while its drafts are written and Sources does not, its drafts fill in there, the pane stays on it, and Z takes it back");
   await tab("left out");
   await page.locator(".today .row", { hasText: "Close call: wallet" }).click();
   await openIs("Close call: wallet adds passkeys");
@@ -1238,6 +1240,10 @@ try {
   await countIs("left out", inRejected - 1);
   await countIs("brief", inBrief + 1);
   await until(() => document.querySelectorAll(".pane .card.waiting").length === 2 && [...document.querySelectorAll(".pane .card.waiting")].every((c) => c.querySelector(".wait")?.textContent.trim() === "Drafting" && !!c.querySelector(".rule-frame")));
+  // Today pulses in the sidebar while the story is drafted, and Sources,
+  // which reads nothing now, does not, as Tim asked on 16 December 2026.
+  const pulsing = await page.evaluate(() => ["Today", "Sources"].map((p) => !!document.querySelector(`aside [aria-label="${p}"] .dot.busy`)));
+  expect(pulsing[0] && !pulsing[1], `while Draft ran, Today and Sources pulsed ${JSON.stringify(pulsing)}`);
   // The pane stays on the story, whose row has left Rejected, and J goes
   // on from where it stood there, to the story that took its place, not
   // back to the top of the list, while the model still writes.
