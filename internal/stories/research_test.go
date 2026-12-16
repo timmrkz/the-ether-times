@@ -29,3 +29,29 @@ func TestAResearchedStoryIsDraftedFromItsFile(t *testing.T) {
 		}
 	}
 }
+
+// Research saved before its background and sides were kept free of fact
+// ids is drafted without them: the facts are listed with no numbers, so
+// "[2, 8]" points to nothing and the drafts copied it as footnotes,
+// report of 16 December 2026.
+func TestTheResearchFileHasNoFactIDs(t *testing.T) {
+	t.Parallel()
+	file := ResearchFile(&store.Research{
+		Core:       "Old PoolTogether Pods were drained (1, 7, 16).",
+		Background: "PoolTogether runs prize games [2, 8, 10].",
+		Facts:      []store.Fact{{ID: 6, Says: "$157,000 was stolen (15)", Quote: "about $157,000 stolen (2)", Page: "https://defillama.com/hacks", Kind: "dashboard"}},
+		Sides:      []store.Side{{Who: "The protocol", Says: "Only old Pods were hit [7, 16].", Facts: []int{7, 16}}},
+	})
+	for _, want := range []string{
+		"Core: Old PoolTogether Pods were drained.\n",
+		"Background: PoolTogether runs prize games.\n",
+		"- $157,000 was stolen (dashboard, https://defillama.com/hacks)\n",
+		// A quote is the page's own words, never changed.
+		`The page: "about $157,000 stolen (2)"`,
+		"Side of The protocol: Only old Pods were hit.\n",
+	} {
+		if !strings.Contains(file, want) {
+			t.Errorf("file %q, want %q in it", file, want)
+		}
+	}
+}

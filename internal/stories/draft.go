@@ -407,8 +407,8 @@ func ParseDrafts(answer string, words int) (drafts, near []store.Draft, err erro
 		if d.Headline == nil || d.Blurb == nil {
 			return nil, nil, errors.New("it left out a part of a draft")
 		}
-		h := strings.TrimRight(oneLine(*d.Headline), ".")
-		b := uncounted(oneLine(*d.Blurb))
+		h := strings.TrimRight(Uncited(oneLine(*d.Headline)), ".")
+		b := Uncited(uncounted(oneLine(*d.Blurb)))
 		angle := ""
 		if d.Angle != nil && slices.ContainsFunc(Angles, func(a Angle) bool { return a.Key == *d.Angle }) {
 			angle = *d.Angle
@@ -445,6 +445,58 @@ func uncounted(b string) string {
 		b = counted.ReplaceAllString(b, "")
 	}
 	return b
+}
+
+// cites is a footnote: the numbers the model cites the facts or items
+// it read by, "[6, 15]", each of "[1][2][5]", or "(21, 44)" and "(2)".
+// The email has no notes for them to point to, report of 16 December
+// 2026. A number in round brackets is a footnote only with at most three
+// digits and, in a list, a space after each comma, so "(2026)" and
+// "(1,375)" are the story's own and stay.
+var cites = regexp.MustCompile(`\[\s*\d+(?:\s*[,;–-]\s*\d+)*\s*\]|\(\s*\d{1,3}(?:\s*(?:,\s+|;\s*|[–-]\s*)\d{1,3})*\s*\)`)
+
+// Uncited is s without footnote numbers, see cites. Where it takes one
+// off, the spaces close up to one. A text with none comes back as it
+// was, and one with no bracket before a digit is not searched.
+func Uncited(s string) string {
+	if !opensNumber(s) {
+		return s
+	}
+	at := cites.FindAllStringIndex(s, -1)
+	if at == nil {
+		return s
+	}
+	var b strings.Builder
+	from := 0
+	for _, a := range at {
+		// The space before a footnote goes with it, so no space is
+		// left before the full stop after it.
+		b.WriteString(strings.TrimRight(s[from:a[0]], " \t\n"))
+		from = a[1]
+	}
+	b.WriteString(s[from:])
+	return strings.Join(strings.Fields(b.String()), " ")
+}
+
+// opensNumber says s has a bracket with a digit after it, spaces
+// between, which every footnote starts with. Most texts have none, and
+// this scan is cheaper than the search of cites.
+func opensNumber(s string) bool {
+	for i := strings.IndexAny(s, "[("); i >= 0; {
+		j := i + 1
+		for j < len(s) && s[j] == ' ' {
+			j++
+		}
+		if j < len(s) && s[j] >= '0' && s[j] <= '9' {
+			return true
+		}
+		k := strings.IndexAny(s[j:], "[(")
+		if k < 0 {
+			return false
+		}
+		i = j + k
+	}
+	return false
 }
 
 // draft writes the first round of every story in the brief that has

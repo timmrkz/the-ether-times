@@ -10,30 +10,33 @@ import (
 // ResearchFile is the research file of res, see internal/research, as
 // drafting, the fact check and research itself read it: the core, the
 // background, the facts each with the kind of page behind it, and the
-// sides. Empty when it has no fact.
+// sides. Empty when it has no fact. The model's own words in it are read
+// without the fact ids research once wrote into them, which the drafts
+// copied as footnotes, report of 16 December 2026. A quote is the page's
+// and stays as it is.
 func ResearchFile(res *store.Research) string {
 	if res == nil || len(res.Facts) == 0 {
 		return ""
 	}
 	var w strings.Builder
 	if res.Core != "" {
-		fmt.Fprintf(&w, "Core: %s\n", res.Core)
+		fmt.Fprintf(&w, "Core: %s\n", Uncited(res.Core))
 	}
 	if res.Background != "" {
-		fmt.Fprintf(&w, "Background: %s\n", res.Background)
+		fmt.Fprintf(&w, "Background: %s\n", Uncited(res.Background))
 	}
 	w.WriteString("Facts:\n")
 	// Each fact carries the page's own words that state it, so a draft
 	// and the fact check hold to what the page said, not to the model's
 	// retelling of it.
 	for _, f := range res.Facts {
-		fmt.Fprintf(&w, "- %s (%s, %s)\n", f.Says, f.Kind, f.Page)
+		fmt.Fprintf(&w, "- %s (%s, %s)\n", Uncited(f.Says), f.Kind, f.Page)
 		if f.Quote != "" {
 			fmt.Fprintf(&w, "  The page: %q\n", f.Quote)
 		}
 	}
 	for _, s := range res.Sides {
-		fmt.Fprintf(&w, "Side of %s: %s\n", s.Who, s.Says)
+		fmt.Fprintf(&w, "Side of %s: %s\n", s.Who, Uncited(s.Says))
 	}
 	for _, q := range res.Questions {
 		if q.State == store.QuestionUnfound || q.State == store.QuestionDead {
