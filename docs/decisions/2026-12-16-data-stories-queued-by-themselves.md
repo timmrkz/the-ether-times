@@ -54,35 +54,59 @@ repository, the third and fifth fall short of what he asked.
 
 ## The decision
 
-After each Collect, and never after the work an act asks for again,
-the app queues at most one data story, `stories.NumbersToQueue`: of
-the data stories scored 3 or more, about Ethereum, that nobody acted
-on and no line of the log names, the one whose finding stands out
-most. None whose subject, the last part of its finding's place, a data
-story in Queued is already about, so one week of Base's fees and one of
-Base's value secured do not both wait. None while five data stories
-wait in Queued, so a queue the user leaves alone stops filling rather
-than growing for good.
+Once for each Collect the app queues at most one data story,
+`stories.NumbersToQueue`: of the data stories scored 3 or more, about
+Ethereum, that nobody acted on, the one whose finding stands out most.
+
+- **Once a Collect.** The collection says, `CollectionEnd.Queue`, that it
+  has not queued yet, and the first run of the work on the stories that
+  gets through queues and clears it. A Collect stopped while judging
+  queues when Continue gets through, one whose queueing failed on the
+  next run an act asks for, and none queues twice.
+- **Never what was acted on.** A finding is carried for a week of briefs,
+  each time in a new story of the brief it is offered in. So the app
+  skips a story with a finding of any story the log names, in this
+  brief or the six before it, `review.actedOn`. A story taken back with
+  Z, queued and taken out again, or opened in any way, stays where it
+  was left, also on the next day.
+- **One for each thing.** None about what a data story in Queued is
+  already about, the last part of its finding's place, in small letters,
+  `store.PlaceAbout`, so a list's row "Base" and a chart's "base" are
+  one thing. Two sites that name one thing apart, like "Arbitrum One" and
+  "arbitrum", are not caught.
+- **Five at most.** None while five data stories wait in Queued, so a
+  queue the user leaves alone stops filling rather than growing.
 
 It is logged as `auto_queue`, `review.QueueByNumbers`, the app's act,
 so a measure of the user's decisions can leave it out, while Undo and
-Redo take it back and do it again like any act. A story taken back
-with Z is named in the log, so it is never queued by itself again in
-that brief, and the next Collect queues the next that stands out.
+Redo take it back and do it again like any act. It leaves Redo as it
+was: what the user undid while Collect ran is still his to do again.
+The review's lock is held from the pick to the act, so no act of his
+comes between.
 
 The score of 3 is where a move breaks out of its month or a list
 gains a newcomer. A score of 2, a move that stands out only a little,
 stays in Rejected for the user to take, as he took Aztec's +125 % on
 16 December.
 
+## The stories that can wait
+
+The app's marks of stories that can wait were built to queue such
+stories by themselves once they hold. That queueing is this step with a
+second picker: the same act, `auto_queue`, the same lock and log, the
+same call once a Collect, with its own picker beside `NumbersToQueue`
+and its own count. It needs no second queue.
+
 ## What follows
 
-- Cost: about 2.8 ms a Collect, the brief and the log read once and
+- Cost: about 3.5 ms a Collect, the briefs and the log read once and
   every story looked at, `BenchmarkQueueByNumbers` in a cloud session,
   250 stories after 2,000 acts. A Collect and its stories took about
   248 s in the user's report.
 - The interface does not change: the story shows in Queued as one the
   user queued, and its mark is blue as every data story's is.
+- Cost grows with the decision log, which is read whole: about 28 ms
+  after 20,000 acts, still a hundredth of a percent of a Collect.
 - Wrong if the user rejects most of what is queued: then the least
   score goes up to 4. Wrong too if the queue sits full of stale weeks:
   then a data story queued more than a week ago leaves it by itself.

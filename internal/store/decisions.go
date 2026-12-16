@@ -85,7 +85,7 @@ const (
 )
 
 // Decision is one line of the log: one act of Tim's, with their note and
-// what the app proposed at that moment.
+// what the app proposed at that moment, or the app's own, ActAutoQueue.
 type Decision struct {
 	// Seq numbers the lines from 1, in the order they were written.
 	Seq   int64     `json:"seq"`

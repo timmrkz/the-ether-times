@@ -2,7 +2,6 @@ package stories
 
 import (
 	"slices"
-	"strings"
 
 	"ethertimes/internal/store"
 )
@@ -111,11 +110,11 @@ const (
 
 // NumbersToQueue is the data story of b that the app queues by itself
 // after a Collect, "" for none: of those scored queueScore or more that
-// nobody acted on, that no line of the log names, named, and that are
-// about a subject no data story in Queued is about, the one whose
-// finding stands out most. None while queuedMost data stories wait in
-// Queued already.
-func NumbersToQueue(b *store.Brief, named map[string]bool) string {
+// nobody acted on in b, with no finding in acted, the findings of
+// stories Tim or the app acted on before, and about nothing a data story
+// in Queued is about, store.PlaceAbout, the one whose finding stands out
+// most. None while queuedMost data stories wait in Queued already.
+func NumbersToQueue(b *store.Brief, acted map[string]bool) string {
 	items := make(map[string]store.Item, len(b.Items))
 	for _, it := range b.Items {
 		items[it.ID] = it
@@ -125,7 +124,7 @@ func NumbersToQueue(b *store.Brief, named map[string]bool) string {
 		if s.State == store.StateQueued && dataStory(s, items) {
 			queued++
 			for _, id := range s.Items {
-				about[subject(items[id].Place)] = true
+				about[store.PlaceAbout(items[id].Place)] = true
 			}
 		}
 	}
@@ -134,23 +133,17 @@ func NumbersToQueue(b *store.Brief, named map[string]bool) string {
 	}
 	best, most := "", 0.0
 	for _, s := range b.Stories {
-		if s.Judged == "" || s.Score < queueScore || s.Elsewhere || s.Aside || named[s.ID] || b.Touched(s.ID) || !dataStory(s, items) {
+		if s.Judged == "" || s.Score < queueScore || s.Elsewhere || s.Aside || b.Touched(s.ID) || !dataStory(s, items) {
 			continue
 		}
-		stands, taken := 0.0, false
+		stands, skip := 0.0, false
 		for _, id := range s.Items {
 			stands = max(stands, items[id].Stands)
-			taken = taken || about[subject(items[id].Place)]
+			skip = skip || acted[id] || about[store.PlaceAbout(items[id].Place)]
 		}
-		if !taken && (best == "" || stands > most || stands == most && s.ID < best) {
+		if !skip && (best == "" || stands > most || stands == most && s.ID < best) {
 			best, most = s.ID, stands
 		}
 	}
 	return best
-}
-
-// subject is what a finding's place is about, the last part of
-// Item.Place: a protocol of a chart, or the row of a list.
-func subject(place string) string {
-	return place[strings.LastIndex(place, "/")+1:]
 }

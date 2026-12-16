@@ -28,8 +28,8 @@ func numbers(id, place string, score int) store.Story {
 
 // After a Collect the app queues the one data story that stands out
 // most, as Tim chose on 16 December 2026, and only one that scored 3 or
-// more, that nobody acted on or took back, about a subject no data
-// story in Queued is about, and none once five wait in Queued.
+// more, that nobody acted on or took back, about nothing a data story in
+// Queued is about, and none once five wait in Queued.
 func TestTheDataStoryThatStandsOutMostIsQueued(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -40,14 +40,16 @@ func TestTheDataStoryThatStandsOutMostIsQueued(t *testing.T) {
 	}{
 		{"the one that stands out most", numbersBrief(numbers("base", "fees/base", 3), numbers("pancake", "volume/pancake", 4), numbers("mantle", "ops/mantle", 1)), nil, "pancake"},
 		{"none scored under 3", numbersBrief(numbers("convex", "fees/convex", 2), numbers("mantle", "ops/mantle", 1)), nil, ""},
-		{"none the log names, taken back with Z", numbersBrief(numbers("pancake", "volume/pancake", 4), numbers("base", "fees/base", 3)), map[string]bool{"pancake": true}, "base"},
+		{"none of a finding acted on, taken back with Z here or in a brief before", numbersBrief(numbers("pancake", "volume/pancake", 4), numbers("base", "fees/base", 3)), map[string]bool{"i0": true}, "base"},
 		{"none Tim acted on", func() *store.Brief {
 			b := numbersBrief(numbers("pancake", "volume/pancake", 4), numbers("base", "fees/base", 3))
 			b.Stories[0].State = store.StateReject
 			return b
 		}(), nil, "base"},
 		{"none about a subject a data story in Queued is about", func() *store.Brief {
-			b := numbersBrief(numbers("base-fees", "fees/base", 4), numbers("base-tvl", "projects/layer2/base", 4), numbers("linea", "fees/linea", 3))
+			// A list's row names a layer 2 as the site shows it, a
+			// chart by its slug, and both are about Base.
+			b := numbersBrief(numbers("base-fees", "projects/layer2/Base", 4), numbers("base-tvl", "project-tvs/base", 4), numbers("linea", "fees/linea", 3))
 			b.Stories[0].State = store.StateQueued
 			return b
 		}(), nil, "linea"},

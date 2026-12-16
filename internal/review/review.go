@@ -331,6 +331,11 @@ func Unsent(b *store.Brief, s store.Story) bool {
 func (r *Review) actIn(update func(string, func(*store.Brief) error) error, brief, id string, act *string, change func(b *store.Brief, s *store.Story) (before, after mark, err error), asked ...string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.actHeld(update, brief, id, act, change, asked...)
+}
+
+// actHeld is actIn, called with r.mu held.
+func (r *Review) actHeld(update func(string, func(*store.Brief) error) error, brief, id string, act *string, change func(b *store.Brief, s *store.Story) (before, after mark, err error), asked ...string) error {
 	var before, after mark
 	var prop proposed
 	var note string
@@ -389,9 +394,16 @@ func (r *Review) log(d store.Decision, prop proposed, before, after mark) error 
 		return err
 	}
 	bk.done = append(bk.done, d)
-	bk.undone = nil
+	if forgetsUndone(d.Act) {
+		bk.undone = nil
+	}
 	return nil
 }
+
+// forgetsUndone says an act forgets what was undone, so Redo has nothing
+// left: every act of Tim's, and never the app's own, which would take
+// his Redo away while he looks elsewhere.
+func forgetsUndone(act string) bool { return act != store.ActAutoQueue }
 
 // Accept marks the story done, in the brief, where its rank puts it. A
 // story the judge did not propose or Tim rejected is logged as a pull
@@ -478,42 +490,6 @@ func (r *Review) DraftTakesIn(brief, id string) (bool, error) {
 // store.Store.UpdateUnsent.
 func (r *Review) Queue(brief, id string) error {
 	return r.settle(brief, id, store.ActQueue, store.StateQueued)
-}
-
-// QueueByNumbers puts in Queued the data story the app queues by itself
-// after a Collect, stories.NumbersToQueue, and says which, "" for none.
-// It is logged as the app's act, ActAutoQueue, so Z takes it back, and a
-// story taken back is never queued by itself again, since the log names
-// it. A brief that went out queues nothing.
-func (r *Review) QueueByNumbers(brief string) (string, error) {
-	b, err := r.Store.Brief(brief)
-	if err != nil || b.Out() {
-		return "", err
-	}
-	named, err := r.Store.Decisions().Named(brief)
-	if err != nil {
-		return "", err
-	}
-	id := stories.NumbersToQueue(&b, named)
-	if id == "" {
-		return "", nil
-	}
-	act := store.ActAutoQueue
-	queued := false
-	err = r.act(brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
-		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
-		// Tim acted on it since it was picked: it is his.
-		if b.Touched(id) {
-			return before, before, nil
-		}
-		s.State = store.StateQueued
-		queued = true
-		return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil
-	})
-	if err != nil || !queued {
-		return "", err
-	}
-	return id, nil
 }
 
 // Reopen takes back what was decided of the story, a Done, a Reject or
@@ -927,7 +903,9 @@ func stacks(all []store.Decision, brief string) (done, undone []store.Decision) 
 		switch {
 		case isAct(d.Act):
 			done = append(done, d)
-			undone = nil
+			if forgetsUndone(d.Act) {
+				undone = nil
+			}
 		case d.Act == store.ActUndo:
 			if i := slices.IndexFunc(done, func(x store.Decision) bool { return x.Seq == d.Undoes }); i >= 0 {
 				undone = append(undone, done[i])
