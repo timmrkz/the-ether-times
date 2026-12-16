@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/url"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -131,7 +132,11 @@ func (f *Finder) wirePages(ctx context.Context, briefs []store.Brief, have []sto
 }
 
 // linksOff is links of the page at link that lead off its site, once
-// each, at most wireLinks.
+// each, at most wireLinks, but a button that shares the page: a link
+// whose query carries the page's own site, like a post on X, Telegram or
+// WhatsApp written with the page's address. The user's report of 16
+// December 2026 had six of them on every wire page, and no other link
+// on most.
 func linksOff(link string, links []string) []string {
 	u, err := url.Parse(link)
 	if err != nil {
@@ -144,10 +149,17 @@ func linksOff(link string, links []string) []string {
 			break
 		}
 		v, err := url.Parse(l)
-		if err != nil || v.Scheme != "https" || sources.Site(v.Hostname()) == own || slices.Contains(out, l) {
+		if err != nil || v.Scheme != "https" || sources.Site(v.Hostname()) == own || shares(v, own) || slices.Contains(out, l) {
 			continue
 		}
 		out = append(out, l)
 	}
 	return out
+}
+
+// shares says whether u is a button that shares a page of site: its
+// query names the site, as a share link carries the page it shares.
+func shares(u *url.URL, site string) bool {
+	q, err := url.QueryUnescape(u.RawQuery)
+	return err == nil && strings.Contains(strings.ToLower(q), strings.ToLower(site))
 }

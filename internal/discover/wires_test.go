@@ -20,7 +20,7 @@ import (
 // the user's did on 16 December 2026, so a run reads the page of each
 // wire item with none, the newest first, and keeps the links of its
 // article that lead off the wire's site, as https, once each, in its
-// brief. A page read, with links or not, is not read again within the
+// brief, but the buttons that share the page. A page read, with links or not, is not read again within the
 // month, and an item of a source that is no wire is not read.
 func TestAWiresPagesAreReadForTheirLinks(t *testing.T) {
 	t.Parallel()

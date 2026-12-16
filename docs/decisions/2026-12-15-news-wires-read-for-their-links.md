@@ -246,6 +246,12 @@ the second as work of its own.
   counts a feed's. A page read is noted in `Data.Looked`, links or
   not, and not read again within `Accepted`, the 30 days an item
   counts for. It runs only with the model, as the rest of a run.
+- A link on the page whose query names the wire's own site is a
+  button that shares the page, on X, Telegram, VK or WhatsApp, and is
+  left out. The user's report of 16 December 2026, 14.09, after three
+  runs had read 48 pages, had six on every page. The rest led mostly to
+  other wires, cryptonews.net for mempoolbrief and cointelegraph for
+  basisdesk, and a few times to a regulator, sec.gov and cftc.gov.
 - The page reader is the one a note's links and a site with no feed
   use, `page.Reader`. No new step shows on Find's rule: 16 pages take
   seconds. The log's line of a run ending says how many were read.
