@@ -6,34 +6,34 @@ import (
 	"net/url"
 	"strings"
 
+	"ethertimes/internal/sources"
 	"ethertimes/internal/stories"
 )
 
 // clean is link as research keeps it, so one page under two links is
-// one page: https, the host in lower case without www, no fragment, no
-// tracking parameters and no slash at the end. Empty for a link that is
-// no web page.
+// one page: cleaned the way every item's link is, by sources.Page, so
+// the two cannot drift, and then https, the host without www, no
+// fragment at all and no slash at the end. Empty for a link that is no
+// web page.
 func clean(link string) string {
 	if strings.HasPrefix(link, earlierScheme) {
 		// An earlier brief's story, as research keeps it, see Earlier.
 		return link
 	}
-	u, err := url.Parse(strings.TrimSpace(link))
-	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil {
+	page, ok := sources.Page(nil, link)
+	if !ok {
+		return ""
+	}
+	u, err := url.Parse(page)
+	if err != nil {
 		return ""
 	}
 	u.Scheme = "https"
-	u.Host = strings.TrimPrefix(strings.ToLower(u.Host), "www.")
+	u.Host = sources.Site(u.Host)
 	u.Fragment, u.RawFragment = "", ""
-	q := u.Query()
-	for k := range q {
-		if k = strings.ToLower(k); strings.HasPrefix(k, "utm_") || k == "ref" || k == "ref_src" || k == "fbclid" || k == "gclid" || k == "s" || k == "t" {
-			q.Del(k)
-		}
-	}
-	u.RawQuery = q.Encode()
 	if u.Path != "/" {
 		u.Path = strings.TrimSuffix(u.Path, "/")
+		u.RawPath = ""
 	}
 	return u.String()
 }

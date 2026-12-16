@@ -267,8 +267,8 @@ func BenchmarkPlainHTML(b *testing.B) {
 }
 
 // Two items that share a page say the same link: tracking parameters
-// dropped, a mirror named by its one domain, see the spec's Items. What
-// is no page is refused.
+// dropped, a mirror named by its one domain, what only scrolls dropped,
+// see the spec's Items. What is no page is refused.
 func TestPage(t *testing.T) {
 	base, _ := url.Parse("https://blog.example.org/feed/")
 	cases := []struct{ in, want string }{
@@ -279,6 +279,17 @@ func TestPage(t *testing.T) {
 		{"https://Mobile.Twitter.com/alice", "https://x.com/alice"},
 		{"https://warpcast.com/alice/0xab12", "https://farcaster.xyz/alice/0xab12"},
 		{"https://example.org/search?s=ethereum", "https://example.org/search?s=ethereum"},
+		// A text fragment only scrolls to words someone picked, on any page.
+		{"https://example.org/a#:~:text=fees%20fall", "https://example.org/a"},
+		{"https://example.org/a#part:~:text=x", "https://example.org/a#part"},
+		// A Discourse topic: the post scrolled to, who shared it and the
+		// first post's own number fall away. A reply over the first stays.
+		{"https://ethereum-magicians.org/t/eip-7928-block-level-access-lists/24081/37?u=reader#post_37", "https://ethereum-magicians.org/t/eip-7928-block-level-access-lists/24081/37"},
+		{"https://ethresear.ch/t/some-topic/123/1?u=bob", "https://ethresear.ch/t/some-topic/123"},
+		{"https://forum.example.org/t/some-topic/5?u=a&page=2", "https://forum.example.org/t/some-topic/5?page=2"},
+		{"https://forum.example.org/t/1/1", "https://forum.example.org/t/1/1"},
+		{"https://example.org/a?u=7#post_2", "https://example.org/a?u=7#post_2"},
+		{"https://example.org/docs/page/1", "https://example.org/docs/page/1"},
 		{"javascript:alert(1)", ""},
 		{"https://user@example.org/", ""},
 		{"https://example.org/" + strings.Repeat("a", MaxLink), ""},
@@ -289,4 +300,27 @@ func TestPage(t *testing.T) {
 			t.Errorf("Page(%q) = %q, %v, want %q", c.in, got, ok, c.want)
 		}
 	}
+}
+
+// A link from outside is cleaned once and for all: what Page gives is a
+// web page, and Page leaves it as it is, so an item collected again, or a
+// link typed by hand, says the same link.
+func FuzzPage(f *testing.F) {
+	f.Add("https://ethereum-magicians.org/t/eip-7928/24081/1?u=reader#post_1")
+	f.Add("https://example.org/a?b=2&a=1&utm_source=x#part:~:text=y")
+	f.Add("/t/topic/5/37?u=a")
+	f.Fuzz(func(t *testing.T, link string) {
+		base, _ := url.Parse("https://forum.example.org/latest")
+		got, ok := Page(base, link)
+		if !ok {
+			return
+		}
+		u, err := url.Parse(got)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || len(got) > MaxLink {
+			t.Fatalf("Page(%q) = %q, no page", link, got)
+		}
+		if again, ok := Page(nil, got); !ok || again != got {
+			t.Fatalf("Page(%q) = %q, and again %q, %v", link, got, again, ok)
+		}
+	})
 }

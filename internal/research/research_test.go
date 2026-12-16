@@ -253,6 +253,8 @@ func TestLinksAreKeptOnePerPage(t *testing.T) {
 		"https://www.Blog.example/a/?utm_source=x&id=2#top": "https://blog.example/a?id=2",
 		"http://x.com/v/status/1?s=20":                      "https://x.com/v/status/1",
 		"https://example.org/":                              "https://example.org/",
+		"https://ethresear.ch/t/a-topic/5/1?u=bob#post_1":   "https://ethresear.ch/t/a-topic/5",
+		"https://example.org/search?s=ethereum":             "https://example.org/search?s=ethereum",
 		"mailto:a@example.org":                              "",
 		"https://user:pw@example.org/":                      "",
 	} {

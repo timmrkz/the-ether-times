@@ -78,20 +78,22 @@ var (
 )
 
 // normalise names u's site by its one domain and drops the parameters
-// that track who followed it.
+// that track who followed it, and what only scrolls the page, see
+// scrolls.
 func normalise(u *url.URL) {
 	host := strings.ToLower(u.Host)
 	if to, ok := mirrors[host]; ok {
 		host = to
 	}
 	u.Host = host
+	topic := scrolls(u)
 	if u.RawQuery == "" {
 		return
 	}
 	q, dropped := u.Query(), false
 	for name := range q {
 		lower := strings.ToLower(name)
-		if strings.HasPrefix(lower, "utm_") || slices.Contains(tracking, lower) || (host == "x.com" && slices.Contains(xTracking, lower)) {
+		if strings.HasPrefix(lower, "utm_") || slices.Contains(tracking, lower) || (host == "x.com" && slices.Contains(xTracking, lower)) || (topic && lower == "u") {
 			q.Del(name)
 			dropped = true
 		}
@@ -100,6 +102,49 @@ func normalise(u *url.URL) {
 	if dropped {
 		u.RawQuery = q.Encode()
 	}
+}
+
+// scrolls drops what only scrolls the page u leads to, and says whether
+// it is a topic on a Discourse forum, /t/<slug>/<id>, where ?u= only
+// says who shared it. A text fragment, #:~:text=, scrolls to words
+// somebody picked, on any page. On a topic, the fragment, #post_7, and
+// the first post's own number, /1, only scroll to a post: the topic is
+// the page. A post number over 1 stays, since that reply may be the
+// news. Any other fragment stays, since it may be what tells two items
+// on one page apart, a changelog's versions or a pull request's
+// comments.
+func scrolls(u *url.URL) bool {
+	if i := strings.Index(u.Fragment, ":~:"); i >= 0 {
+		u.Fragment = u.Fragment[:i]
+		u.RawFragment = ""
+	}
+	if !strings.HasPrefix(u.Path, "/t/") {
+		return false
+	}
+	parts := strings.Split(strings.TrimSuffix(u.Path, "/"), "/")
+	// "", "t", slug, id and maybe the post's number.
+	if len(parts) < 4 || len(parts) > 5 || parts[0] != "" || parts[1] != "t" || parts[2] == "" || !number(parts[3]) || (len(parts) == 5 && !number(parts[4])) {
+		return false
+	}
+	if len(parts) == 5 && parts[4] == "1" {
+		u.Path = strings.Join(parts[:4], "/")
+		u.RawPath = ""
+	}
+	u.Fragment, u.RawFragment = "", ""
+	return true
+}
+
+// number says whether s is a whole number, as a forum writes an ID.
+func number(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // ItemID is the ID of an item: its kind and a hash of what the source
