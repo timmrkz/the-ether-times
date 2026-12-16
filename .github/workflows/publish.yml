@@ -31,36 +31,34 @@
 # request, of this repository, and only a commit that main's history
 # holds, or the history of the pull request's newest commit.
 #
-# One job, in one queue, that converges, see
-# docs/decisions/2026-12-14-how-a-build-reaches-the-app.md. Every start
-# and every end of a build runs it, and each run looks at every channel,
-# main and each open pull request, and does what is left to do, whatever
-# event started it: it publishes the newest finished build of a channel
-# that is not up yet, and then writes the channel list from what GitHub
-# says now. GitHub keeps one run waiting in a queue and cancels the one
-# before, which loses nothing, since the run that waits does the work of
-# the ones it replaced. Each step is one command of cmd/ethertimes-release,
-# which makes every decision in Go, see
+# Every start and every end of a build runs it, and each run looks at
+# every channel, main and each open pull request, and does what is left
+# to do, whatever event started it, so a run GitHub drops loses nothing
+# the next run does not do. See
+# docs/decisions/2026-12-14-how-a-build-reaches-the-app.md. Three jobs:
+# plan names each channel whose newest finished build is not up yet,
+# publish signs and uploads each of them at the same time, one job a
+# channel, and list writes the channel list from what GitHub says once
+# they are done. Each step is one command of cmd/ethertimes-release, which
+# makes every decision in Go, see
 # docs/decisions/2026-11-14-update-decisions-in-go.md.
 #
-# A run publishes one build, so the step that reads the build holds no
-# key and the steps that hold one come after it. When another build
-# waits, a run that published its own starts this workflow once more.
-# A build whose publish failed says so on its commit and is left alone,
-# until its channel's next push or a run started by hand with retry.
+# A job publishes one build, so the step that reads the build holds no
+# key and the steps that hold one come after it. A build whose publish
+# failed says so on its commit and is left alone, until its channel's
+# next push or a run started by hand with retry.
 name: Publish builds
 
 on:
-  # zizmor: ignore[dangerous-triggers] on purpose, see the head of this file, publish-next checks head_repository
+  # zizmor: ignore[dangerous-triggers] on purpose, see the head of this file, the job plan checks head_repository
   workflow_run:
     workflows: ["Builds to update to"]
     # Every start and end, and the start of a build run again, which
     # GitHub requests no run for: each writes the list, and an end
     # publishes.
     types: [requested, in_progress, completed]
-  # A run that published a build starts the next one itself when another
-  # build waits, see publish-again. Started by hand with retry, a run also
-  # tries again a build whose publish failed before.
+  # Started by hand with retry, a run also tries again a build whose
+  # publish failed before.
   workflow_dispatch:
     inputs:
       retry:
@@ -71,7 +69,10 @@ on:
 permissions: {}
 
 jobs:
-  publish:
+  # Which channels have a finished build that is not up yet, from
+  # GitHub's record of the runs and not from anything a build wrote. It
+  # holds no key and writes nothing, so it waits on no queue.
+  plan:
     # The first attempt of a build starts no run when it starts on a
     # runner, its request did already. An attempt after it starts one,
     # since GitHub requests none.
@@ -79,6 +80,42 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.head_repository.full_name == github.repository &&
       (github.event.action != 'in_progress' || github.event.workflow_run.run_attempt > 1))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+      statuses: read
+      # To check the release tool's signature.
+      attestations: read
+    outputs:
+      channels: ${{ steps.waiting.outputs.channels }}
+    steps:
+      # main, the default for a workflow_run, never the branch.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/release-tool
+      - id: waiting
+        name: Which channels wait
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RETRY: ${{ github.event.inputs.retry == 'true' }}
+        run: ethertimes-release publish-waiting -retry="$RETRY"
+
+  publish:
+    needs: plan
+    if: needs.plan.outputs.channels != '[]'
+    # Every channel that waits at the same time, each in a job of its own,
+    # so a build that finishes beside others is up as soon as one alone
+    # would be. One that fails takes no other with it.
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: ${{ fromJSON(needs.plan.outputs.channels) }}
+    name: Publish ${{ matrix.channel }}
     # On Linux: rcodesign signs with the Developer ID on any system, so
     # a publish waits for no Mac. GitHub once gave a publish no Mac for
     # fifteen minutes and cancelled it before its first step, and nothing
@@ -87,17 +124,20 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: updates
-    # One queue for every channel, never stopped half way: GitHub keeps
-    # the newest run waiting, which does what the ones it replaced would.
+    # One queue a channel, never stopped half way, so two builds of one
+    # channel never go up at once and an older one never after a newer.
+    # GitHub keeps one job of a channel waiting and cancels the one before,
+    # which loses nothing: a job asks what to publish only once it holds
+    # the queue, so the one that waits publishes the channel's newest
+    # build, which is what the ones it replaced would have.
     concurrency:
-      group: publish
+      group: publish-${{ matrix.channel }}
       cancel-in-progress: false
     permissions:
       contents: write
       pull-requests: read
-      # The runs of builds.yml and their builds, and starting this
-      # workflow once more.
-      actions: write
+      # The runs of builds.yml and their builds.
+      actions: read
       statuses: write
       # To check the release tool's signature.
       attestations: read
@@ -112,16 +152,17 @@ jobs:
       # anybody else wrote, see .github/actions/release-tool.
       - uses: ./.github/actions/release-tool
 
-      # Which channel's newest finished build is not up yet, from GitHub's
-      # record of the runs and not from anything a build wrote, and only a
+      # Whether the channel's newest finished build is still not up,
+      # asked again now this job holds the channel's queue, and only a
       # commit its channel's history holds. See next.go.
       - id: which
         name: What to publish
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          CHANNEL: ${{ matrix.channel }}
           RETRY: ${{ github.event.inputs.retry == 'true' }}
-        run: ethertimes-release publish-next -retry="$RETRY"
+        run: ethertimes-release publish-next -channel "$CHANNEL" -retry="$RETRY"
 
       - if: steps.which.outputs.run == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -255,23 +296,35 @@ jobs:
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: ethertimes-release not-published -commit "$SHA" -run "$RUN" -refusal "$RUNNER_TEMP/refused.txt"
 
-      # Whatever was published or failed: the list says what GitHub says
-      # now of every channel's newest commit, takes away the entry of a
-      # pull request that is not open any more, and what nobody can reach.
+  # Whatever was published or failed: the list says what GitHub says now
+  # of every channel's newest commit, takes away the entry of a pull
+  # request that is not open any more, and what nobody can reach. Once
+  # the jobs that publish are done, whatever became of them, and once
+  # before, when none ran. One queue, so two lists are never written at
+  # once, and the one that waits reads GitHub only once it runs, so it
+  # says what the ones it replaced would have and more.
+  list:
+    needs: [plan, publish]
+    if: always() && needs.plan.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency:
+      group: publish-list
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: read
+      actions: read
+      statuses: read
+      # To check the release tool's signature.
+      attestations: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/release-tool
       - name: Write the channel list
-        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: ethertimes-release channels
-
-      # Another build waits, and this run put its own up: the next run
-      # publishes it, whether or not the list was written. A run whose
-      # publish failed starts none, so a build that cannot be published
-      # is never tried again and again.
-      - name: Publish the next build that waits
-        if: ${{ !cancelled() && steps.upload.outcome == 'success' && steps.which.outputs.more == 'true' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: ethertimes-release publish-again

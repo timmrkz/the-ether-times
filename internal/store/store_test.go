@@ -111,7 +111,8 @@ func TestANewerFileIsNotOpened(t *testing.T) {
 }
 
 // Everything the window can do to the store at once: settings, sources,
-// budgets, briefs and decisions, from several goroutines, while it is
+// budgets, briefs, the embedding model's points and decisions, from
+// several goroutines, while it is
 // read. Under the race detector.
 func TestTheFilesAreWrittenAndReadFromSeveralGoroutines(t *testing.T) {
 	s, files, c := open(t)
@@ -146,6 +147,17 @@ func TestTheFilesAreWrittenAndReadFromSeveralGoroutines(t *testing.T) {
 			for i := range each {
 				if _, err := s.Decisions().Append(Decision{Act: ActAccept, Brief: b.ID, Story: fmt.Sprintf("s%d-%d", g, i)}); err != nil {
 					t.Error(err)
+				}
+			}
+		})
+		wg.Go(func() {
+			for i := range each {
+				p := Points{Model: "qwen3", Of: map[[32]byte][]float32{{byte(g), byte(i)}: {1, 0}, {9}: {0, 1}}}
+				if err := s.WritePoints(b.ID, p); err != nil {
+					t.Error(err)
+				}
+				if got, err := s.Points(b.ID); err != nil || len(got.Of) != 2 {
+					t.Errorf("read %d points, %v, want the 2 of a write, whole", len(got.Of), err)
 				}
 			}
 		})
