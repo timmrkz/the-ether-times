@@ -1231,8 +1231,9 @@ func TestAStoryNotAboutEthereumWaitsInRejected(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := st.UpdateBrief(b.ID, func(b *store.Brief) error {
-		b.Items = []store.Item{{ID: "s", URL: "https://a.example/s", Title: "Lender opens on Solana", At: now}}
-		b.Stories = []store.Story{{ID: "s", Items: []string{"s"}, Headline: "Lender opens on Solana", Judged: "j", Score: 5, Elsewhere: true}}
+		b.Items = []store.Item{{ID: "s", URL: "https://a.example/s", Title: "Lender opens on Solana", At: now}, {ID: "w", URL: "https://a.example/w", Title: "Airflow fixes a flaw", At: now}}
+		b.Stories = []store.Story{{ID: "s", Items: []string{"s"}, Headline: "Lender opens on Solana", Judged: "j", Score: 5, Elsewhere: true},
+			{ID: "w", Items: []string{"w"}, Headline: "Airflow fixes a flaw", Aside: true}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -1251,15 +1252,21 @@ func TestAStoryNotAboutEthereumWaitsInRejected(t *testing.T) {
 	if s, _ := r.Story(b.ID, "s"); s.Group != GroupBrief {
 		t.Errorf("taken in by hand, it is in %q, want the brief", s.Group)
 	}
-	// The log keeps what the judge said, so how often it was wrong can
-	// be counted later.
+	if err := r.Accept(b.ID, "w"); err != nil {
+		t.Fatal(err)
+	}
+	// The log keeps what the judge said, and what grouping set aside, so
+	// how often each was wrong can be counted later.
 	lines, err := st.Decisions().All()
-	if err != nil || len(lines) != 1 {
+	if err != nil || len(lines) != 2 {
 		t.Fatalf("log %v, err %v", lines, err)
 	}
-	var prop proposed
+	var prop, aside proposed
 	if err := json.Unmarshal(lines[0].Proposed, &prop); err != nil || !prop.Elsewhere {
 		t.Errorf("the accept proposed %s, want elsewhere", lines[0].Proposed)
+	}
+	if err := json.Unmarshal(lines[1].Proposed, &aside); err != nil || !aside.Aside {
+		t.Errorf("the accept of the story set aside proposed %s, want aside", lines[1].Proposed)
 	}
 }
 

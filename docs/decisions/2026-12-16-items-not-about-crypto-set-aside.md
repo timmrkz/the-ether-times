@@ -31,13 +31,19 @@ Every check below was tried on those labels, chosen on the briefs of
 | --- | --- | --- | --- |
 | words alone, briefs chosen on | 35 of 273 | 27 of 196 | 159 of 169 |
 | words alone, briefs after | 13 of 173 | 7 of 339 | 100 of 111 |
-| words, meaning and source, briefs chosen on | 0 of 273 | 0 of 196 | 102 of 169 |
-| words, meaning and source, briefs after | 0 of 173 | 0 of 339 | 64 of 111 |
+| words, meaning and source, briefs chosen on | 0 of 273 | 0 of 196 | 109 of 169 |
+| words, meaning and source, briefs after | 0 of 173 | 0 of 339 | 66 of 111 |
+| the same without the source, briefs chosen on | 8 of 273 | 12 of 196 | 137 of 169 |
+| the same without the source, briefs after | 2 of 173 | 3 of 339 | 85 of 111 |
 
 Words alone lose posts in Ethereum's own words, ACDT calls, Lido grants,
-"Hoodi was indeed goodi". Meaning alone, the embedding model's points
-held against example sentences, lost a few posts of the people the user
-follows, like the naming of Izar. Their source vouches for those.
+"Hoodi was indeed goodi". Meaning alone, the embedding model's point of
+an item asked what it is about, held against example sentences, lost a
+few posts of the people the user follows, like the naming of Izar. Their
+source vouches for those: without it 25 items about crypto would be set
+aside. Grouping's own point, held to the examples as well, was tried
+too. It set aside 9 items fewer and kept no item the topic did not, so
+it is not used.
 
 ## Five simulations
 
@@ -67,31 +73,40 @@ Rejected, so the story would read the mark of its item anyway. A field
 on the story, written by grouping, the one writer of what the model
 made of a story, keeps one writer for each.
 
-### 4. What runs together: inside grouping, in the same call
+### 4. What runs together: items, inside grouping, in the same call
 
 Grouping already asks the embedding model for a point of every item.
 The check asks, in the same call, a second point of only the items that
 name nothing of crypto, and once a run the points of the example
 sentences. The engine stops writing the instruction itself and the one
 who asks writes it, so one start of the server answers both tasks,
-`stories.Meant`. The rule reads the brief and the points and returns the
-items to set aside, which are made stories of their own under the
-brief's hold and left out of `Plan`.
+`stories.Meant`. `setAside(brief, meanings)` reads the brief and the
+points and returns the items to set aside, a function with no model
+that a test hands points it chose. They are left out of `Plan`, and made
+stories of their own under the brief's hold after the stories `Plan`
+made, so no ID is taken twice.
 
-### 5. What a test has to build: a function of the brief and the points
+### 5. What is simplest: whole stories, after grouping
 
-`setAside(brief, meanings)` is a function with no model: a test hands it
-points it chose and reads the answer, and an editor run with a stand-in
-embedding model shows the stories made, the judge not asked, and the
-examples asked once. The words are a table test of `CryptoWords`.
+Group as now, then mark a new story nobody touched set aside when every
+item in it fails every check, and look again when it gains an item. No
+`plannedApart` and no `putAside`, and spam about one flaw is one story.
+It spares only grouping, about 50 ms for 500 items, so what it gives up
+in time is nothing. What it gives up is what the user asked for: grouping
+joins whole themes, at 0.70, so a post on quantum computers ties to the
+story of Ethereum's post-quantum work, the story is no longer wholly
+set aside, and the post's words go to the judge and to Draft with it.
+Kept out of grouping, an item not about crypto never joins a story about
+crypto.
 
 ## What converges
 
-Candidates 3, 4 and 5 meet in one place: a function in
+Candidates 3 and 4 meet in one place: a function in
 `internal/stories/` over the brief and the points grouping already
-asks for, its answer a field on the story. 1 is dropped because a drop
-cannot be undone and the collection would reach the model. 2 is kept
-for later, as the net for what slips through, not built now.
+asks for, its answer a field on the story. 5 would be smaller, but lets
+items not about crypto into stories about it. 1 is dropped because a
+drop cannot be undone and the collection would reach the model. 2 is
+kept for later, as the net for what slips through, not built now.
 
 ## The decision
 
@@ -101,27 +116,33 @@ internal/stories  Editor.group
                   for items with no crypto word, the examples once
   setAside        words, meaning, source
   plannedApart    Plan over the items not set aside
-  putAside        each item set aside a story of its own, Story.Aside
-internal/stories  Editor.judge skips a story set aside the user has not touched
+  putAside        after Plan's stories, each item set aside a story of
+                  its own, Story.Aside
+internal/stories  Editor.judge skips a story set aside until it is taken
+                  into the brief or Queued, then judges it and clears Aside
 internal/review   Rejected: the rest, then Elsewhere, then Aside
 internal/store    Story.Aside, counted weak for its source
 engine            Embed asks each text as it is given, its task in it
 ```
 
 An item is set aside when it has no word of crypto, a strong word or
-two weak ones, its points are not nearer the crypto examples by the
-margins measured, it has at least 12 words, and its source does not
-vouch for it: a source vouches unless at least 3 of its other items are
-in the brief and fewer than 70 % of them are about crypto. Without the
-embedding model nothing is set aside.
+two weak ones, its point asked what it is about is not nearer the
+crypto examples by more than 0.02, it has at least 12 words, and its
+source does not vouch for it: a source vouches unless at least 3 of its
+other items are in the brief and fewer than 70 % of them are about
+crypto. Without the embedding model nothing is set aside. A reject, a
+note or a split leave a story set aside as it is. An older build reads
+a brief without the field: it groups nothing again and judges those
+stories, so nothing is lost.
 
 ## What follows
 
-It buys judgements: the stories set aside on the briefs of the report
-were 9 to 43 % of each brief's stories, each a call to the language
-model of a few seconds on the Mac. It costs one more point for each item
-that names nothing of crypto, about a third of the items, and 48
-example sentences once an app run, in the call grouping makes anyway.
+It buys judgements: the stories wholly set aside on the briefs of the
+report were 0 to 47 % of each brief's stories, 0 on 16 December, each a
+call to the language model of a few seconds on the Mac. It costs one
+more point for each item that names nothing of crypto, about a third of
+the items, and 24 example sentences once an app run, in the call
+grouping makes anyway.
 
 It was wrong if the user finds Ethereum news at the foot of Rejected, or if
 spam still crowds Rejected: the log line of each run says how many were

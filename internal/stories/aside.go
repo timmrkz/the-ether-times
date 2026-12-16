@@ -3,6 +3,7 @@ package stories
 import (
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -190,15 +191,13 @@ func CryptoWords(it store.Item) bool {
 	return weak >= 2
 }
 
-// The checks of meaning, chosen on the briefs of 10 to 14 December and
-// tried on the two after, see the decision record. An item is about
-// crypto when its point for grouping is closer to the centre of the
-// crypto examples than to the other examples' by more than eventLeast,
-// or its point for what it is about by more than topicLeast.
-const (
-	eventLeast = 0.04
-	topicLeast = 0.02
-)
+// topicLeast is the check of meaning, chosen on the briefs of 10 to 14
+// December and tried on the two after, see the decision record: an item
+// is about crypto when its point for what it is about is closer to the
+// centre of the crypto examples than to the other examples' by more
+// than this. Grouping's own point, held to the examples as well, set
+// aside fewer items and kept no item about crypto the topic did not.
+const topicLeast = 0.02
 
 // asideWords is the fewest words an item set aside has: a post of a few
 // words, "Hoodi was indeed goodi", says too little for any check.
@@ -247,23 +246,18 @@ var (
 	}
 )
 
-// centres are the centres of the examples' points, for each of the two
-// tasks the items are asked about.
+// centres are the centres of the examples' points, asked what they are
+// about.
 type centres struct {
-	eventCrypto, eventOther, topicCrypto, topicOther []float32
+	crypto, other []float32
 }
 
-// exampleTexts is the examples as they are asked about: the crypto and
-// the other examples for grouping, then the same for what they are
-// about, the order centresOf reads them in.
+// exampleTexts is the examples as they are asked about, the crypto
+// examples first, the order centresOf reads them in.
 func exampleTexts() []string {
 	var out []string
-	for _, task := range []string{eventTask, topicTask} {
-		for _, list := range [][]string{cryptoExamples, otherExamples} {
-			for _, e := range list {
-				out = append(out, Meant(task, e))
-			}
-		}
+	for _, e := range slices.Concat(cryptoExamples, otherExamples) {
+		out = append(out, Meant(topicTask, e))
 	}
 	return out
 }
@@ -271,14 +265,11 @@ func exampleTexts() []string {
 // centresOf is the centres of the examples' points, given in the order
 // of exampleTexts.
 func centresOf(points [][]float32) *centres {
-	n, m := len(cryptoExamples), len(otherExamples)
-	if len(points) != 2*(n+m) {
+	n := len(cryptoExamples)
+	if len(points) != n+len(otherExamples) {
 		return nil
 	}
-	return &centres{
-		eventCrypto: centre(points[:n]), eventOther: centre(points[n : n+m]),
-		topicCrypto: centre(points[n+m : 2*n+m]), topicOther: centre(points[2*n+m:]),
-	}
+	return &centres{crypto: centre(points[:n]), other: centre(points[n:])}
 }
 
 // centre is the mean of points, of unit length again.
@@ -314,12 +305,8 @@ func (m meanings) about(it store.Item, worded bool) bool {
 	if worded || c == nil {
 		return true
 	}
-	e, ok := m.event[it.ID]
-	if !ok || Dot(e, c.eventCrypto)-Dot(e, c.eventOther) > eventLeast {
-		return true
-	}
 	t, ok := m.topic[it.ID]
-	return !ok || Dot(t, c.topicCrypto)-Dot(t, c.topicOther) > topicLeast
+	return !ok || Dot(t, c.crypto)-Dot(t, c.other) > topicLeast
 }
 
 // setAside is the items of b in no story that are not about crypto, by
@@ -368,6 +355,17 @@ func vouched(b *store.Brief, it store.Item, about map[string]bool) bool {
 		}
 	}
 	return mates < sourceMates || float64(yes) >= sourceShare*float64(mates)
+}
+
+// takenUp says Tim took a story set aside up, into the brief or into
+// Queued: then it is judged, and from then on it is a story like any
+// other. A reject, a note or a split leave it set aside, unjudged.
+func takenUp(s store.Story) bool {
+	switch s.State {
+	case store.StateAccept, store.StateBrief, store.StateQueued:
+		return true
+	}
+	return false
 }
 
 // link is a link written out in a text, which is no word of it.

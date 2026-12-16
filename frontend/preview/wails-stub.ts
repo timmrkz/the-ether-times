@@ -90,7 +90,7 @@ const modelsNow = () => ({
       name: "qwen3-embedding",
       title: "Qwen3 Embedding 0.6B",
       maker: "Alibaba",
-      about: "Says which items tell the same news in other words.",
+      about: "Says which items tell the same news in other words, and which are not about crypto.",
       download: 639150592,
       needs: 0,
       url: "https://huggingface.co/",

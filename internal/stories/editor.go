@@ -295,13 +295,16 @@ func (e *Editor) group(ctx context.Context, id string, r *Result) error {
 			aside = setAside(b, m)
 			g = plannedApart(b, named, m.event, aside)
 		}
-		r.Aside = putAside(b, aside)
 		Apply(b, g.Joinings)
 		for _, j := range g.Joins {
 			if Join(b, j.Into, j.Story, named) {
 				r.Joins = append(r.Joins, j)
 			}
 		}
+		// After the stories grouping made, so FreeID sees their IDs: an
+		// item set aside with the link of an item about crypto would take
+		// the ID of that item's story, and the item with it.
+		r.Aside = putAside(b, aside)
 		return nil
 	})
 }
@@ -385,7 +388,7 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 	for _, s := range b.Stories {
 		// A story of Tim's own has no items to judge: he chose it. A
 		// story set aside is not judged until he takes it up.
-		if !s.Own() && !(s.Aside && !b.Touched(s.ID)) && s.Judged != Judged(s, set.brief) {
+		if !s.Own() && !(s.Aside && !takenUp(s)) && s.Judged != Judged(s, set.brief) {
 			todo = append(todo, s)
 		}
 	}
@@ -424,6 +427,9 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 						st.Section, st.Score = j.Section, j.Score
 						st.Elsewhere = out
 						st.Judged = fp
+						// Judged, it is a story like any other: grouped,
+						// in Rejected by its score, weak only by it.
+						st.Aside = false
 					}
 				}
 				return nil

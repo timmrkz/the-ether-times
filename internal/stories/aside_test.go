@@ -50,9 +50,8 @@ func TestCryptoWords(t *testing.T) {
 // topicEmbedder puts the crypto examples on one axis, the other
 // examples on a second, and each item a little apart on a third of its
 // own, so no two items mean the same news, and nearer the first axis
-// when it has "chain" in it and is asked for grouping, or "settle" and
-// is asked what it is about. It counts the texts it was asked about by
-// task.
+// when it has "settle" in it and is asked what it is about. It counts
+// the texts it was asked about by task.
 type topicEmbedder struct {
 	mu    sync.Mutex
 	asked map[string]int
@@ -80,8 +79,7 @@ func (m *topicEmbedder) embed(_ context.Context, texts []string) ([][]float32, e
 				m.axes[text] = 2 + len(m.axes)
 			}
 			k := 1
-			if strings.Contains(task, "same event") && strings.Contains(text, "chain") ||
-				strings.Contains(task, "about") && strings.Contains(text, "settle") {
+			if strings.Contains(task, "about") && strings.Contains(text, "settle") {
 				k = 0
 			}
 			p[k], p[m.axes[text]] = 0.6, 0.8
@@ -100,8 +98,10 @@ func spam(n int) string {
 // An item that is not about crypto by its words, its meaning or its
 // source is a story of its own, set aside: never grouped, never judged
 // until Tim takes it up. Its meaning keeps an item that names nothing,
-// its source vouches for a post in Ethereum's own words, and a post too
-// short to read is left to the judge.
+// its source vouches for a post in Ethereum's own words, a source with
+// too few items in the brief vouches for them all, and a post too short
+// to read is left to the judge. An item about Ethereum with the link of
+// an item set aside stays out of its story.
 func TestItemsNotAboutCryptoAreSetAside(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
@@ -120,10 +120,13 @@ func TestItemsNotAboutCryptoAreSetAside(t *testing.T) {
 		post("e2", 2, "Rollup teams test blobs on the new Ethereum devnet and say the fees came down by half", 7),
 		post("e3", 2, "Ethereum core developers move the upgrade to January after a long call with every team", 8),
 		post("jargon", 2, "We chose the name Izar for the I star upgrade on today's call, a word that means veil in old Arabic", 9),
-		// The wire's items about crypto in meaning alone, one for each
-		// way of asking.
-		post("c1", 1, "A chain of banks lets every client move deposits at night from this week, its chief says", 10),
-		post("c2", 1, "Banks will settle payments at night from this week, the central bank of the island says", 11))
+		// The wire's item about crypto in meaning alone.
+		post("c2", 1, "Banks will settle payments at night from this week, the central bank of the island says", 11),
+		// A source with two items besides each: it has not shown what
+		// it is.
+		post("few1", 3, spam(11), 13), post("few2", 3, spam(12), 14), post("few3", 3, spam(13), 15),
+		// Ethereum news from another source, with the link of a flaw.
+		store.Item{ID: "e4", Source: 4, URL: "https://x.example/w4", Title: "Ethereum client teams ship the fix", At: at(16), Kind: "article"})
 	m := &topicEmbedder{}
 	j := &model{judge: func(string) string { return judgement("protocol", 2) }}
 	e := &Editor{Store: st, Model: j.ask, Embed: m.embed, Points: &Points{}}
@@ -145,15 +148,24 @@ func TestItemsNotAboutCryptoAreSetAside(t *testing.T) {
 	if len(aside) != len(want) || !aside["w1"] || !aside["w2"] || !aside["w3"] || !aside["w4"] {
 		t.Errorf("set aside %v, want the four flaws of the wire alone", aside)
 	}
+	for _, s := range b.Stories {
+		if slices.Contains(s.Items, "e4") && s.Aside {
+			t.Errorf("e4 is in story %s set aside, with %v: an item about Ethereum with a flaw's link was set aside with it", s.ID, s.Items)
+		}
+	}
 	if res.Aside != 4 || j.asked["judge"] != len(b.Stories)-4 {
 		t.Errorf("result says %d set aside, judge asked %d times for %d stories, want 4 set aside and the rest judged", res.Aside, j.asked["judge"], len(b.Stories))
 	}
 
-	// Tim takes one up: it is judged then, and stays a story of its own.
+	// Tim takes one up and rejects another: the first is judged then and
+	// is a story like any other, the second stays set aside, unjudged.
 	if err := st.UpdateBrief(id, func(b *store.Brief) error {
 		for i := range b.Stories {
-			if slices.Equal(b.Stories[i].Items, []string{"w1"}) {
+			switch {
+			case slices.Equal(b.Stories[i].Items, []string{"w1"}):
 				b.Stories[i].State = store.StateQueued
+			case slices.Equal(b.Stories[i].Items, []string{"w2"}):
+				b.Stories[i].State = store.StateReject
 			}
 		}
 		return nil
@@ -166,6 +178,15 @@ func TestItemsNotAboutCryptoAreSetAside(t *testing.T) {
 	}
 	if j.asked["judge"] != before+1 {
 		t.Errorf("judge asked %d more times, want once for the story Tim took up", j.asked["judge"]-before)
+	}
+	b, _ = st.Brief(id)
+	for _, s := range b.Stories {
+		if slices.Equal(s.Items, []string{"w1"}) && (s.Aside || s.Score == 0) {
+			t.Errorf("the story Tim took up: set aside %v, score %d, want judged and no longer set aside", s.Aside, s.Score)
+		}
+		if slices.Equal(s.Items, []string{"w2"}) && (!s.Aside || s.Score != 0) {
+			t.Errorf("the story Tim rejected: set aside %v, score %d, want it set aside and unjudged", s.Aside, s.Score)
+		}
 	}
 
 	// A new flaw from the same wire is set aside too, and asks the model
@@ -191,8 +212,8 @@ func TestItemsNotAboutCryptoAreSetAside(t *testing.T) {
 			}
 		}
 	}
-	if res.Aside != 1 || set != 5 {
-		t.Errorf("the new flaw: %d set aside, %d stories set aside in all, want 1 and 5", res.Aside, set)
+	if res.Aside != 1 || set != 4 {
+		t.Errorf("the new flaw: %d set aside, %d stories set aside in all, want 1 and 4, w1 taken up", res.Aside, set)
 	}
 	if got := m.asked["Instruct: Decide whether this news is about cryptocurrency, blockchains or Ethereum\n"] - examples; got != 1 {
 		t.Errorf("asked about the topic of %d texts more, want the new item's alone", got)
@@ -230,7 +251,7 @@ func BenchmarkSetAside(b *testing.B) {
 		return p
 	}
 	m := meanings{event: map[string][]float32{}, topic: map[string][]float32{},
-		centres: &centres{eventCrypto: unit(0), eventOther: unit(1), topicCrypto: unit(0), topicOther: unit(1)}}
+		centres: &centres{crypto: unit(0), other: unit(1)}}
 	var items []store.Item
 	for i := range 500 {
 		text := fmt.Sprintf("Client team %d ships release %d of the Ethereum node with faster sync, lower memory and a fix for peers", i%30, i)

@@ -31,7 +31,7 @@ func EmbeddingModel() LanguageModel {
 		Name:  "Qwen3-Embedding-0.6B-Q8_0.gguf",
 		Title: "Qwen3 Embedding 0.6B",
 		Maker: "Alibaba",
-		About: "Says which items tell the same news in other words, so they are grouped into one story.",
+		About: "Says which items tell the same news in other words, so they are grouped into one story, and which are not about crypto, so they are set aside.",
 		// Read off the file through the Hugging Face API, at the commit
 		// the address names.
 		Download: 639150592,
