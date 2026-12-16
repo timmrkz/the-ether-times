@@ -186,6 +186,23 @@ const (
 // MaxTrailPages hold instead.
 func atStart(by string) bool { return by == ByExa || by == ByWires }
 
+// LeftOut is a source found that a run read and did not suggest, and
+// the tests it failed: Quiet, or the model's tests it did not pass,
+// firsthand, ethereum, news or crypto, or NoAnswer.
+type LeftOut struct {
+	Source store.Source
+	Failed []string
+}
+
+// Why a source read was left out, besides the model's tests by name.
+const (
+	// Quiet is a source that gave nothing dated in the last Read up to
+	// a day ahead.
+	Quiet = "quiet"
+	// NoAnswer is a site the model gave no answer for that fits.
+	NoAnswer = "no answer"
+)
+
 // Result is what a run did.
 type Result struct {
 	// Suggested are the sources it suggested, Asked how many sites it
@@ -215,6 +232,11 @@ type Result struct {
 	// Trail is each page a trail read, in order, for the log, so a
 	// report shows where the trails went.
 	Trail []TrailPage
+	// LeftOut is each source found that the run read and did not
+	// suggest, with why, for the log, so a report shows whether the
+	// tests leave out a good source, as the user asked on 16 December
+	// 2026.
+	LeftOut []LeftOut
 	// Failed are the ways in whose asking failed, ByExa or ByModel, in
 	// the order they failed, and Errors the first error of each, for the
 	// app's log and the title beside the button. What failed is asked
@@ -487,8 +509,10 @@ func (f *Finder) plan(briefs []store.Brief, in held, now time.Time) (Traced, []a
 }
 
 // MaxRead is how many sources found one run reads at most, the most
-// pointed at first, to find MaxNew worth suggesting.
-const MaxRead = 2 * MaxNew
+// pointed at first. No source is read to make up for one left out: a
+// run does its share and stops, and the next run reads the rest, as
+// the user asked on 16 December 2026.
+const MaxRead = MaxNew
 
 // readFound reads the sources found that the app does not have, the
 // most pointed at first, and gives those worth suggesting, at most
@@ -526,7 +550,7 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 	// What Exa found was paid for, so it is always read, and suggested
 	// when it gave an item, outside MaxRead and MaxNew: Exa's searches
 	// are held to MaxOrigins a run, which holds it. The rest are read
-	// up to MaxRead, to find MaxNew, after Exa's.
+	// up to MaxRead, after Exa's.
 	paid := 0
 	for i, c := range todo {
 		if atStart(c.Source.By) {
@@ -537,9 +561,9 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 	}
 	total := min(len(todo), paid+MaxRead)
 	var keep []store.Source
-	reached, kept := 0, 0
+	reached := 0
 	for i, c := range todo[:total] {
-		if ctx.Err() != nil || *m == nil || (!atStart(c.Source.By) && (kept == MaxNew || i-paid >= MaxRead)) {
+		if ctx.Err() != nil || *m == nil || (!atStart(c.Source.By) && i-paid >= MaxRead) {
 			break
 		}
 		if told != nil {
@@ -557,18 +581,20 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 			break
 		}
 		src := c.Source
+		failed := []string{Quiet}
 		if worth {
 			// The model reads what the site published before it is
-			// suggested, and a site that is not first-hand or not about
-			// Ethereum is left out, see FitAsk. With the model gone, the
-			// site is left for the next run, unsuggested.
-			worth = f.fits(ctx, m, src, titles, res)
+			// suggested, and a site that is not first-hand, not about
+			// Ethereum or not news is left out, see FitAsk. With the
+			// model gone, the site is left for the next run, unsuggested.
+			failed = f.fits(ctx, m, src, titles, res)
 			if ctx.Err() != nil || *m == nil {
 				break
 			}
 		}
 		reached = i + 1
-		if !worth {
+		if len(failed) > 0 {
+			res.LeftOut = append(res.LeftOut, LeftOut{Source: src, Failed: failed})
 			continue
 		}
 		if src.By == "" {
@@ -576,11 +602,8 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 		}
 		src.Newest = newest
 		keep = append(keep, src)
-		if !atStart(c.Source.By) {
-			kept++
-		}
 	}
-	// What was not read, cut by a stop, MaxRead or MaxNew, is found
+	// What was not read, cut by a stop or MaxRead, is found
 	// again by the next run: what was noted of it is taken back. Of
 	// Exa's, only a stop leaves one unread.
 	for _, c := range todo[reached:] {

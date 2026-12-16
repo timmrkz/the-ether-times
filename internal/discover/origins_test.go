@@ -11,10 +11,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spf13/afero"
+
 	"ethertimes/internal/collect"
 	ikeys "ethertimes/internal/keys"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
+	"ethertimes/internal/stories"
 )
 
 // keyring has the keys it was given.
@@ -662,5 +665,91 @@ func TestOnlyAnActiveFreeSourceIsAskedForSitesLikeIt(t *testing.T) {
 	}
 	if want := []string{"like " + keyOf(store.KindForum, "https://ethresear.ch")}; !slices.Equal(got, want) {
 		t.Errorf("asked for sites like %q, want %q", got, want)
+	}
+}
+
+// A post dated months ahead says nothing of when a site last published:
+// it is not the site's newest, it is not among the titles the model
+// reads, and a site that gave only such posts is not suggested, as a
+// site of notes dated April 2027 was on 16 December 2026. A post a few
+// hours ahead, a time zone written wrong, still counts, dated now as
+// Collect dates it.
+func TestAPostDatedMonthsAheadDoesNotMakeASiteLookAlive(t *testing.T) {
+	t.Parallel()
+	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	later := store.Item{ID: "later", Title: "NEAR", At: time.Date(2027, 4, 27, 0, 0, 0, 0, time.UTC)}
+	soon := store.Item{ID: "soon", Title: "Lodestar v1.31", At: now.Add(5 * time.Hour)}
+	past := store.Item{ID: "past", Title: "Lodestar v1.30", At: now.Add(-3 * 24 * time.Hour)}
+	r := &items{has: map[string][]store.Item{
+		"https://notes.example.org/index.xml": {later},
+		"https://blog.example.org/feed.xml":   {past, later, soon},
+	}}
+	f := &Finder{Store: st, Reading: collect.Kinds{store.KindFeed: {Reader: r}}}
+
+	newest, titles, worth := f.newest(context.Background(), store.Source{Kind: store.KindFeed, Address: "https://notes.example.org/index.xml"})
+	if worth || newest != nil || len(titles) != 0 {
+		t.Errorf("a site of posts dated months ahead: newest %+v, titles %q, worth %v, want it not worth suggesting", newest, titles, worth)
+	}
+	newest, titles, worth = f.newest(context.Background(), store.Source{Kind: store.KindFeed, Address: "https://blog.example.org/feed.xml"})
+	if !worth || newest == nil || newest.Title != "Lodestar v1.31" || !newest.At.Equal(now) || !slices.Equal(titles, []string{"Lodestar v1.31", "Lodestar v1.30"}) {
+		t.Errorf("newest %+v, titles %q, worth %v, want the post hours ahead newest, dated now, and the one months ahead left out", newest, titles, worth)
+	}
+	if len(r.asked) != 2 {
+		t.Errorf("read %q, want each site read once", r.asked)
+	}
+}
+
+// A run reads MaxRead sources found and stops, however many of them the
+// model leaves out: it reads none more to make up for them, and the
+// next run reads the rest, as the user asked on 16 December 2026.
+func TestARunReadsNoMoreSitesForThoseLeftOut(t *testing.T) {
+	t.Parallel()
+	r := &items{has: map[string][]store.Item{}}
+	f, _ := reading(t, r)
+	var found []Candidate
+	for i := range MaxRead + 5 {
+		address := fmt.Sprintf("https://github.com/briefs/r%d", i)
+		r.has[address] = []store.Item{{ID: "a", Title: "Notes on restaking", At: now.Add(-time.Hour)}}
+		found = append(found, Candidate{Source: store.Source{Kind: store.KindGitHub, Address: address}, Weight: 9, noted: []string{"origin " + address}})
+	}
+	probed := map[string]time.Time{}
+	for _, c := range found {
+		probed[c.noted[0]] = now
+	}
+	notes := &modelStandIn{verdicts: map[string]stories.Verdict{}, firstHand: true, notNews: true}
+	var m stories.Model = notes.ask
+	res := &Result{}
+	keep, reached := f.readFound(context.Background(), &m, found, probed, res, nil)
+	if len(res.LeftOut) != 10 || !slices.Equal(res.LeftOut[0].Failed, []string{"news"}) {
+		t.Errorf("left out %+v, want the 10 read, each for news", res.LeftOut)
+	}
+	if len(keep) != 0 {
+		t.Errorf("suggested %d sites the model read as no news", len(keep))
+	}
+	if len(r.asked) != 10 || reached != 10 {
+		t.Errorf("read %d sites and reached %d, want 10, none more for those left out", len(r.asked), reached)
+	}
+	if len(probed) != 10 {
+		t.Errorf("%d sites are noted as asked, want the 10 read, the 5 unread left for the next run", len(probed))
+	}
+}
+
+// A source found that gave nothing recent, only posts dated months
+// ahead, is left out as quiet, and the log says so.
+func TestAQuietSourceIsLeftOutAsQuiet(t *testing.T) {
+	t.Parallel()
+	r := &items{has: map[string][]store.Item{
+		"https://github.com/briefs/later": {{ID: "a", Title: "NEAR", At: time.Date(2027, 4, 27, 0, 0, 0, 0, time.UTC)}},
+	}}
+	f, _ := reading(t, r)
+	found := []Candidate{{Source: store.Source{Kind: store.KindGitHub, Address: "https://github.com/briefs/later"}, Weight: 9}}
+	m := fitting()()
+	res := &Result{}
+	keep, _ := f.readFound(context.Background(), &m, found, map[string]time.Time{}, res, nil)
+	if len(keep) != 0 || len(res.LeftOut) != 1 || !slices.Equal(res.LeftOut[0].Failed, []string{Quiet}) {
+		t.Errorf("kept %v, left out %+v, want it left out as quiet", keep, res.LeftOut)
 	}
 }
