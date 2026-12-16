@@ -44,6 +44,7 @@ type validatorqueueDay struct {
 var validatorqueue = site{
 	Address: validatorqueuePage,
 	Name:    "Validator Queue",
+	Section: "protocol",
 	kinds: map[string]kind{
 		"entry-queue": validatorqueueChart(func(d validatorqueueDay) *float64 { return d.Entry }, validatorqueueQueue, "ETH waiting to enter staking"),
 		"exit-queue":  validatorqueueChart(func(d validatorqueueDay) *float64 { return d.Exit }, validatorqueueQueue, "ETH waiting to exit staking"),

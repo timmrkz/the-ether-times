@@ -5,13 +5,11 @@ import (
 	"embed"
 	"errors"
 	"fmt"
-	"math"
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -208,7 +206,7 @@ func TestASiteIsMappedFromItsIndexAndWalked(t *testing.T) {
 	}
 	for _, it := range res.Items {
 		u, err := url.Parse(it.URL)
-		if it.Kind != "finding" || it.Place == "" || err != nil || u.Scheme != "https" || u.Host != "defillama.com" || it.Title == "" || strings.ContainsAny(it.Title+it.Text, "\n\t") {
+		if it.Kind != "finding" || it.Place == "" || it.Section != "defi" || err != nil || u.Scheme != "https" || u.Host != "defillama.com" || it.Title == "" || strings.ContainsAny(it.Title+it.Text, "\n\t") {
 			t.Errorf("item %+v is no finding of DefiLlama", it)
 		}
 	}
@@ -252,8 +250,9 @@ func TestTheOtherSitesAreMappedAndSayWhatTheyCannotRead(t *testing.T) {
 				t.Errorf("%s: %d places of %s, want %d at least: %v", tc.site.Name, kinds[k], k, n, kinds)
 			}
 		}
-		if visited != walkSize {
-			t.Errorf("%s: %d visited", tc.site.Name, visited)
+		// A walk whose places told nothing goes on into the site.
+		if len(res.Items) == 0 && visited != (further+1)*walkSize || visited < walkSize || visited > (further+1)*walkSize {
+			t.Errorf("%s: %d visited, bringing %d", tc.site.Name, visited, len(res.Items))
 		}
 		unread := strings.Join(res.Map.Unread, "\n")
 		for _, want := range tc.unread {
@@ -380,9 +379,9 @@ func TestAMapIsReadAgainEveryRemapBriefs(t *testing.T) {
 }
 
 // A map of no more places than a walk is walked whole each time. On 8
-// December 2026 nothing in its charts stands out, so the walk brings the
-// largest move of a week of what it visited, as Tim chose, for the judge
-// to weigh, and nothing once that move was brought before.
+// December 2026 nothing in its charts stands out, and none of their
+// weeks moved more than they often do, so the walk brings nothing, as
+// Tim chose on 16 December 2026, rather than a move that is no news.
 func TestASmallMapIsWalkedWhole(t *testing.T) {
 	a := serve(t)
 	for _, tc := range []struct {
@@ -401,50 +400,29 @@ func TestASmallMapIsWalkedWhole(t *testing.T) {
 				t.Errorf("%s: %+v", tc.site.Name, p)
 			}
 		}
-		if len(res.Items) != 1 || !strings.Contains(res.Items[0].Title, "in a week") || res.Items[0].Place == "" {
-			t.Fatalf("%s found %v, want the week's largest move", tc.site.Name, res.Items)
-		}
-		// The largest of the moves of the places visited.
-		top := res.Items[0]
-		for _, p := range tc.places {
-			kind := tc.site.kinds[p.Kind]
-			s := series{Address: kind.address(p.Subject), Name: kind.name(p.Name), Unit: kind.unit, Flow: kind.flow, parse: kind.parse}
-			body := fixture(t, kind.address(p.Subject))
-			points, err := s.parse(body)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if f, ok := weekMove(s.series(points)); ok && math.Abs(f.Change) > math.Abs(moveOf(t, top)) {
-				t.Errorf("%s brought %q, but %s moved %s", tc.site.Name, top.Title, s.Name, signed(f.Change))
-			}
-		}
-		res, err = read(t, a.reader(5), tc.site.Address, &store.Map{Mapped: 0, Places: tc.places}, 1, func(id string) bool { return id == top.ID })
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, it := range res.Items {
-			if it.ID == top.ID {
-				t.Errorf("%s brought the move it brought before", tc.site.Name)
-			}
+		if len(res.Items) != 0 {
+			t.Errorf("%s brought %q, want no move that is no news", tc.site.Name, res.Items[0].Title)
 		}
 	}
 }
 
-// moveOf is the move a week's finding says, from its text's "A week
-// before: …, +7 %.".
-func moveOf(t *testing.T, it store.Item) float64 {
-	t.Helper()
-	_, after, ok := strings.Cut(it.Text, "A week before: ")
-	if !ok {
-		t.Fatalf("no week before in %q", it.Text)
+// Of the weeks a walk saw, it brings the one that stands out most and
+// was not brought before, and none that stands out less than a filler.
+func TestAWalkBringsTheMoveThatStandsOutMost(t *testing.T) {
+	move := func(id string, stands float64) placed {
+		return placed{mover: mover{stands: stands, bring: func() found { return found{item: store.Item{ID: id}} }}, place: id}
 	}
-	_, pc, _ := strings.Cut(after, ", ")
-	pc, _, _ = strings.Cut(pc, " %")
-	v, err := strconv.ParseFloat(strings.TrimPrefix(pc, "+"), 64)
-	if err != nil {
-		t.Fatalf("%q: %v", it.Text, err)
+	moves := []placed{move("common", 0.3), move("line", 0.9), move("story", 2.1), move("filler", 0.6)}
+	none := func(found) bool { return false }
+	if f, _, ok := bringing(moves, none); !ok || f.item.ID != "story" {
+		t.Errorf("brought %q, want the move that stands out most", f.item.ID)
 	}
-	return v / 100
+	if f, _, ok := bringing(moves, func(f found) bool { return f.item.ID == "story" }); !ok || f.item.ID != "line" {
+		t.Errorf("with the best brought before, brought %q, want the next", f.item.ID)
+	}
+	if f, _, ok := bringing(moves[:1], none); ok {
+		t.Errorf("brought %q, which stands out less than a filler", f.item.ID)
+	}
 }
 
 // A place that cannot be read says why on the map, and the source fails
@@ -759,10 +737,10 @@ func TestAnIndexThatCannotBeReadLeavesTheMapAsItWas(t *testing.T) {
 	}
 }
 
-// A walk whose findings were all brought before brings the largest move
-// of the week it saw instead, since the collection drops what it has,
-// and the move is about the row of the list that moved.
-func TestAWalkOfKnownFindingsBringsAMove(t *testing.T) {
+// A walk whose findings were all brought before brings the move of the
+// week that stands out most instead, since the collection drops what it
+// has, and only one that stands out, as Tim chose on 16 December 2026.
+func TestAWalkOfKnownFindingsBringsOnlyAMoveThatStands(t *testing.T) {
 	a := serve(t)
 	places := []store.Place{{Kind: "fees-list", Name: "Fees on Ethereum by protocol"}}
 	first, err := read(t, a.reader(5), llama.Address, &store.Map{Mapped: 0, Places: places}, 1)
@@ -789,7 +767,8 @@ func TestAWalkOfKnownFindingsBringsAMove(t *testing.T) {
 			fresh = append(fresh, it)
 		}
 	}
-	if len(fresh) != 1 || !strings.Contains(fresh[0].Title, "in a week in") || !strings.HasPrefix(fresh[0].Place, "fees-list//") {
-		t.Errorf("the second walk brought %+v", fresh)
+	// The list's weeks moved a few percent, so nothing is brought.
+	if len(fresh) != 0 {
+		t.Errorf("the second walk brought %+v, a move that is no news", fresh)
 	}
 }
