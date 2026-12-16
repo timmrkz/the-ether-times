@@ -150,9 +150,10 @@
     // A brief that went out, or an earlier one, is only read: moving
     // through it and to the briefs either side, its search, preview and
     // closing are all its keys do, but for Q and X on a story the newest
-    // did not send, see unsent.
-    const reads = ["next", "previous", "dayBefore", "dayAfter", "newest", "search", "preview", "close"].includes(k);
-    if (today.readOnly && !reads && !(["queue", "reject"].includes(k) && unsent(t, rowOf(t, today.open)))) return;
+    // did not send, see unsent, and Z and its redo where the Go side says
+    // there is an act after Publish to take back.
+    const reads = ["next", "previous", "dayBefore", "dayAfter", "newest", "search", "preview", "close", "undo", "redo"].includes(k);
+    if (today.readOnly && !reads && !(["queue", "reject"].includes(k) && unsent(rowOf(t, today.open)))) return;
     const id = today.open;
     // The keys that reach into the pane wait for it to show the story
     // open: for the moment its read takes it still shows the one before.
@@ -284,7 +285,7 @@
   function grab(e: PointerEvent, row: StoryRow) {
     // On a brief that went out, a story it did not send is still dragged
     // between Queued and Rejected, see unsent.
-    if (e.button !== 0 || (today.readOnly && !unsent(t, row))) return;
+    if (e.button !== 0 || (today.readOnly && !unsent(row))) return;
     drag = {
       id: row.id,
       from: today.tab,

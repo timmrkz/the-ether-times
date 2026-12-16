@@ -56,6 +56,57 @@ type Review struct {
 // last undone last, see stacks.
 type book struct {
 	done, undone []store.Decision
+	// sent is the line of the log that says the brief went out, 0 until
+	// it is found, see after.
+	sent int64
+}
+
+// after is the line of the log an act on brief must come after for Undo
+// and Redo to reach it, and whether any can: 0 for a brief that has not
+// gone out, the line Publish logged for one that did, since what was done
+// before it stays as it went, and none while the brief is still on its
+// way and that line is not written yet. Called with r.mu held.
+func (r *Review) after(brief string, bk *book) (int64, bool, error) {
+	b, err := r.Store.Brief(brief)
+	if err != nil {
+		return 0, false, err
+	}
+	if !b.Out() {
+		return 0, true, nil
+	}
+	if r.Store.Newest(brief) != nil {
+		// An earlier brief has nothing to take back, which is no failure.
+		return 0, false, nil
+	}
+	if bk.sent > 0 {
+		return bk.sent, true, nil
+	}
+	all, err := r.Store.Decisions().All()
+	if err != nil {
+		return 0, false, err
+	}
+	for _, d := range all {
+		if d.Act == store.ActPublish && d.Brief == brief {
+			bk.sent = d.Seq
+			return d.Seq, true, nil
+		}
+	}
+	return 0, false, nil
+}
+
+// reach is the acts done and undone on brief that Undo and Redo reach,
+// see after. Called with r.mu held.
+func (r *Review) reach(brief string) (bk *book, undo, redo bool, err error) {
+	if bk, err = r.bookOf(brief); err != nil {
+		return nil, false, false, err
+	}
+	from, ok, err := r.after(brief, bk)
+	if err != nil || !ok {
+		return bk, false, false, err
+	}
+	undo = len(bk.done) > 0 && bk.done[len(bk.done)-1].Seq > from
+	redo = len(bk.undone) > 0 && bk.undone[len(bk.undone)-1].Seq > from
+	return bk, undo, redo, nil
 }
 
 // bookOf is the book of brief, read from the log the first time. Called
@@ -234,10 +285,26 @@ func (r *Review) act(brief, id string, act *string, change func(b *store.Brief, 
 }
 
 // actUnsent is act for Queue, Reject and their take back, which also
-// reach a story a brief that went out did not send, see
+// reach a story a brief that went out did not send, see Unsent and
 // store.UpdateUnsent.
 func (r *Review) actUnsent(brief, id string, act *string, change func(b *store.Brief, s *store.Story) (before, after mark, err error)) error {
-	return r.actIn(r.Store.UpdateUnsent, brief, id, act, change)
+	return r.actIn(r.Store.UpdateUnsent, brief, id, act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
+		if b.Out() && !Unsent(b, *s) {
+			return mark{}, mark{}, store.ErrOut
+		}
+		return change(b, s)
+	})
+}
+
+// Unsent says the story s of the brief b still takes Queue and Reject,
+// and their take back, after b went out, as Tim asked on 15 December
+// 2026: a story b did not send, so one he finds in Rejected after
+// Publish is queued for the next brief, which starts with it. Not a
+// story of his own, which Queue again would take into the brief. The
+// store takes such an act only on the newest brief, see
+// store.UpdateUnsent, and Today marks the rows it reaches, Row.Unsent.
+func Unsent(b *store.Brief, s store.Story) bool {
+	return b.Out() && !slices.Contains(b.Order, s.ID) && !s.Own()
 }
 
 // actIn is act with the store's update it changes the brief through.
@@ -834,17 +901,17 @@ func (r *Review) step(brief string, undo bool) (bool, error) {
 
 // stepHeld is step, called with r.mu held.
 func (r *Review) stepHeld(brief string, undo bool) (bool, error) {
-	bk, err := r.bookOf(brief)
+	bk, canUndo, canRedo, err := r.reach(brief)
 	if err != nil {
 		return false, err
 	}
 	if undo {
-		if len(bk.done) == 0 {
+		if !canUndo {
 			return false, nil
 		}
 		return true, r.undoAt(brief, bk, len(bk.done)-1)
 	}
-	if len(bk.undone) == 0 {
+	if !canRedo {
 		return false, nil
 	}
 	d := bk.undone[len(bk.undone)-1]
@@ -852,7 +919,7 @@ func (r *Review) stepHeld(brief string, undo bool) (bool, error) {
 	if err := json.Unmarshal(d.After, &m); err != nil {
 		return false, fmt.Errorf("line %d of the log cannot be undone: %w", d.Seq, err)
 	}
-	if err := r.Store.UpdateOpen(brief, func(b *store.Brief) error { return apply(b, d.Story, m) }); err != nil {
+	if err := r.Store.UpdateUnsent(brief, func(b *store.Brief) error { return apply(b, d.Story, m) }); err != nil {
 		return false, err
 	}
 	if _, err := r.Store.Decisions().Redo(d.Seq, ""); err != nil {
@@ -872,7 +939,7 @@ func (r *Review) undoAt(brief string, bk *book, i int) error {
 	if err := json.Unmarshal(d.Before, &m); err != nil {
 		return fmt.Errorf("line %d of the log cannot be undone: %w", d.Seq, err)
 	}
-	if err := r.Store.UpdateOpen(brief, func(b *store.Brief) error { return apply(b, d.Story, m) }); err != nil {
+	if err := r.Store.UpdateUnsent(brief, func(b *store.Brief) error { return apply(b, d.Story, m) }); err != nil {
 		return err
 	}
 	if _, err := r.Store.Decisions().Undo(d.Seq, ""); err != nil {
@@ -887,11 +954,8 @@ func (r *Review) undoAt(brief string, bk *book, i int) error {
 func (r *Review) Steps(brief string) (undo, redo bool, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	bk, err := r.bookOf(brief)
-	if err != nil {
-		return false, false, err
-	}
-	return len(bk.done) > 0, len(bk.undone) > 0, nil
+	_, undo, redo, err = r.reach(brief)
+	return undo, redo, err
 }
 
 // placeInList puts the story s before the story before in the list

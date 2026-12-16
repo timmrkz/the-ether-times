@@ -857,7 +857,8 @@ func TestTheMainSourceIsChosenFromTheStorysItems(t *testing.T) {
 }
 
 // A brief that went out takes no act and no word: an act, a note, a
-// wording, its subject and an undo are refused with store.ErrOut, the
+// wording and its subject are refused with store.ErrOut, an undo finds
+// nothing to take back, the
 // brief stays as it went out and the decision log gains no line. So a
 // redraft still running when Tim pressed Send now writes nothing either,
 // as the review of 11 December 2026 found it could.
@@ -883,11 +884,14 @@ func TestASentBriefTakesNoChange(t *testing.T) {
 		"Note":    func() error { return r.Note(brief, "a", "later") },
 		"Edit":    func() error { return r.Edit(brief, "a", "Mine", "My words.") },
 		"Retitle": func() error { return r.Retitle(brief, "Another") },
-		"Undo":    func() error { _, err := r.Undo(brief); return err },
 	} {
 		if err := change(); !errors.Is(err, store.ErrOut) {
 			t.Errorf("%s on a sent brief answered %v, want store.ErrOut", name, err)
 		}
+	}
+	// What was done before it went out is not taken back.
+	if ok, err := r.Undo(brief); ok || err != nil {
+		t.Errorf("Undo on a sent brief undid %v, %v", ok, err)
 	}
 	now, _ := r.Store.Brief(brief)
 	if !reflect.DeepEqual(was, now) {
@@ -912,11 +916,24 @@ func TestAStoryNotSentIsQueuedAfterPublish(t *testing.T) {
 	done := drafted("a")
 	done.State = store.StateAccept
 	r, sent := briefOf(t, done, store.Story{ID: "b"}, store.Story{ID: "c"})
+	if err := r.Reject(sent, "c"); err != nil {
+		t.Fatal(err)
+	}
 	if err := r.Store.UpdateBrief(sent, func(b *store.Brief) error {
 		b.Step, b.SendAt, b.Link = store.StepSent, now, "https://example.kit.com/posts/1"
 		return nil
 	}); err != nil {
 		t.Fatal(err)
+	}
+	if today(t, r, sent).Undo {
+		t.Error("Z is offered while the brief is on its way, before Publish logged it")
+	}
+	published, err := r.Store.Decisions().Append(store.Decision{Act: store.ActPublish, Brief: sent})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if today(t, r, sent).Undo {
+		t.Error("Z is offered for what was done before Publish")
 	}
 	was, _ := r.Store.Brief(sent)
 	if err := r.Queue(sent, "a"); !errors.Is(err, store.ErrOut) {
@@ -952,13 +969,46 @@ func TestAStoryNotSentIsQueuedAfterPublish(t *testing.T) {
 	if was.Step != now2.Step || was.Link != now2.Link || !slices.Equal(was.Order, now2.Order) {
 		t.Error("what the brief sent changed")
 	}
+	if row := today(t, r, sent).LeftOut[0]; row.ID != "c" || !row.Rejected || !row.Unsent {
+		t.Errorf("c stands in Rejected as %+v", row)
+	}
+	if !today(t, r, sent).Undo {
+		t.Fatal("Z is not offered for an act after Publish")
+	}
+	if ok, err := r.Undo(sent); !ok || err != nil {
+		t.Fatalf("Z after Publish: %v, %v", ok, err)
+	}
+	if row := today(t, r, sent).LeftOut[0]; row.ID != "c" || row.Rejected {
+		t.Errorf("after Z c stands in Rejected as %+v", row)
+	}
+	if ok, err := r.Redo(sent); !ok || err != nil {
+		t.Fatalf("Redo after Publish: %v, %v", ok, err)
+	}
+	for range 4 {
+		if _, err := r.Undo(sent); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if td := today(t, r, sent); td.Undo || len(td.Queued) != 0 {
+		t.Errorf("after every act since Publish is taken back, Z is offered %v and Queued holds %v", td.Undo, ids(td.Queued))
+	}
+	if ok, err := r.Undo(sent); ok || err != nil {
+		t.Errorf("Z took back what was done before Publish: %v, %v", ok, err)
+	}
+	for range 4 {
+		if _, err := r.Redo(sent); err != nil {
+			t.Fatal(err)
+		}
+	}
 	var logged []string
 	for _, d := range acts(t, r) {
-		logged = append(logged, d.Act+" "+d.Story)
+		if d.Seq > published.Seq && isAct(d.Act) {
+			logged = append(logged, d.Act+" "+d.Story)
+		}
 	}
 	want := []string{store.ActQueue + " b", store.ActQueue + " c", store.ActReopen + " c", store.ActReject + " c"}
 	if !slices.Equal(logged, want) {
-		t.Errorf("the log holds %v, want %v", logged, want)
+		t.Errorf("the log holds %v after Publish, want %v", logged, want)
 	}
 	next, err := r.Store.OpenBrief(now.Add(24 * time.Hour))
 	if err != nil {

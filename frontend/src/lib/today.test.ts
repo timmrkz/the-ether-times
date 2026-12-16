@@ -18,6 +18,7 @@ const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryR
   find: id,
   own: false,
   data: false,
+  unsent: false,
 });
 
 const today = (brief: string[], queued: string[], left: string[]): Today => ({
@@ -174,18 +175,12 @@ describe("Today", () => {
 
   // A brief that went out is only read, but a story it did not send is
   // still queued or rejected while it is the newest, so the next brief
-  // starts with it, Tim's report of 15 December 2026, 23:58. A story it
-  // sent, a story of Tim's own and any story of an earlier brief are not.
-  test("a story a sent brief did not send still takes Queue", () => {
-    const sent = { ...today(["a"], ["q"], ["r"]), went: "b" };
-    expect(unsent(sent, sent.left_out[0])).toBe(true);
-    expect(unsent(sent, sent.queued[0])).toBe(true);
-    expect(unsent(sent, sent.in_brief[0])).toBe(false);
-    expect(unsent(sent, { ...sent.left_out[0], own: true })).toBe(false);
-    expect(unsent({ ...sent, earlier: true }, sent.left_out[0])).toBe(false);
-    const open = today(["a"], ["q"], ["r"]);
-    expect(unsent(open, open.left_out[0])).toBe(false);
-    expect(unsent(sent, undefined)).toBe(false);
+  // starts with it, Tim's report of 15 December 2026, 23:58. The Go side
+  // marks the rows that take it, and the window only reads the mark.
+  test("a story a sent brief did not send still takes Queue, as the Go side marks it", () => {
+    expect(unsent({ ...row("r", "left out"), unsent: true })).toBe(true);
+    expect(unsent(row("r", "left out"))).toBe(false);
+    expect(unsent(undefined)).toBe(false);
   });
 
   // The keys of the spec's Keys on Today, pressed alone, and Z with Shift
