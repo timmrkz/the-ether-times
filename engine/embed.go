@@ -59,6 +59,19 @@ const embedRunes = 3000
 // embedBatch is how many texts one request carries.
 const embedBatch = 16
 
+// embedWay is the way the engine asks the embedding model, beyond its
+// weights: the server's flags, its pooling, and what embedAt does to a
+// text. It is counted up whenever one of them changes, so the points
+// kept from before are asked again, see Embedder.
+const embedWay = 1
+
+// Embedder names what makes the points: the embedding model's weights,
+// by the hash of its file, and the way the engine asks it. Points kept
+// on the disk are read again only by the same, see stories.Editor.
+func Embedder() string {
+	return fmt.Sprintf("%s way %d runes %d", EmbeddingModel().SHA256, embedWay, embedRunes)
+}
+
 // The model reads a text's meaning off its last token, the end of text.
 // llama-server adds that token itself, as the model's file asks: a text
 // ended with it too reached the model ending twice, which the server's
