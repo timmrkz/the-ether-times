@@ -92,10 +92,10 @@ func (v Validators) Cursor() string {
 // ErrStatus is an answer that was neither the document nor a 304.
 var ErrStatus = errors.New("the source answered with an error")
 
-// ErrMissing is a 404, a page the source does not have, and ErrLimited
-// an answer that the source's limit of requests is spent for now: a 429,
-// or a 403 that says no requests are left, as GitHub answers. Both are
-// an ErrStatus too.
+// ErrMissing is a 404 or a 410, a page the source does not have or has
+// no more, and ErrLimited an answer that the source's limit of requests
+// is spent for now: a 429, or a 403 that says no requests are left, as
+// GitHub answers. Both are an ErrStatus too.
 var (
 	ErrMissing = fmt.Errorf("%w, it has no such page", ErrStatus)
 	ErrLimited = fmt.Errorf("%w, its limit of requests is spent for now", ErrStatus)
@@ -177,7 +177,7 @@ func Fetch(ctx context.Context, client *http.Client, c Call) (Answer, error) {
 	switch {
 	case res.StatusCode == http.StatusNotModified:
 		return Answer{Validators: v, Unchanged: true}, nil
-	case res.StatusCode == http.StatusNotFound:
+	case res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusGone:
 		return Answer{}, fmt.Errorf("%s: %w, %d %s", u.Host, ErrMissing, res.StatusCode, http.StatusText(res.StatusCode))
 	case res.StatusCode == http.StatusTooManyRequests || res.StatusCode == http.StatusForbidden && res.Header.Get("X-Ratelimit-Remaining") == "0":
 		return Answer{}, fmt.Errorf("%s: %w, %d %s", u.Host, ErrLimited, res.StatusCode, http.StatusText(res.StatusCode))

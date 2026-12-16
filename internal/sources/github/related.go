@@ -16,8 +16,8 @@ import (
 // the most recently pushed first.
 const MaxRelated = 5
 
-// Related gives the other repositories of the owner of address, as the
-// addresses of their releases: those pushed since since, neither a fork
+// Related gives the other repositories of the owner of address, as their
+// own addresses, which read their releases, issues and pull requests: those pushed since since, neither a fork
 // nor archived, at most MaxRelated, the most recently pushed first. The
 // teams behind a client or a library mostly release the rest of their
 // work there too.
@@ -50,7 +50,7 @@ var ErrNotRepos = errors.New("GitHub did not answer with a list of repositories"
 
 // ParseRelated reads the API's list of the repositories of repo's owner
 // and gives the others pushed since since, neither a fork nor archived,
-// at most MaxRelated, as the addresses of their releases.
+// at most MaxRelated, as their own addresses.
 func ParseRelated(doc []byte, repo Repo, since time.Time) ([]string, error) {
 	var list []struct {
 		Name     string    `json:"name"`

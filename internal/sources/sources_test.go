@@ -2,6 +2,7 @@ package sources
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -51,6 +52,8 @@ func TestFetch(t *testing.T) {
 			w.Header().Set("Last-Modified", "Mon, 08 Dec 2026 14:00:00 GMT")
 		case "/gone":
 			w.WriteHeader(http.StatusNotFound)
+		case "/removed":
+			w.WriteHeader(http.StatusGone)
 		case "/plain":
 			http.Redirect(w, r, "http://example.org/feed", http.StatusFound)
 		case "/away":
@@ -87,6 +90,12 @@ func TestFetch(t *testing.T) {
 		_, err := Fetch(ctx, client, Call{Address: srv.URL + "/gone", Header: auth})
 		if err == nil || !strings.Contains(err.Error(), "404") || strings.Contains(err.Error(), "secret") {
 			t.Errorf("error %v", err)
+		}
+	})
+	t.Run("a page gone for good is missing, like one never there", func(t *testing.T) {
+		_, err := Fetch(ctx, client, Call{Address: srv.URL + "/removed", Header: auth})
+		if !errors.Is(err, ErrMissing) || !strings.Contains(err.Error(), "410") {
+			t.Errorf("error %v, want ErrMissing with its status", err)
 		}
 	})
 	t.Run("an answer over the limit is refused, not cut short", func(t *testing.T) {

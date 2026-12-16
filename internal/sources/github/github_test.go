@@ -3,9 +3,12 @@ package github
 import (
 	"context"
 	"embed"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -32,17 +35,21 @@ func fixture(t testing.TB, name string) []byte {
 var since = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 
 // api answers each list with an ETag, a 304 when it comes back, and
-// keeps what it was asked and with which token.
+// keeps what it was asked and with which token. A repository's lists
+// are asked at once, so what it was asked is held behind a lock.
 type api struct {
 	*httptest.Server
+	mu    sync.Mutex
 	asked []*http.Request
 }
 
-func serve(t *testing.T) *api {
+func serve(t testing.TB) *api {
 	t.Helper()
 	a := &api{}
-	a.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	a.Server = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		a.mu.Lock()
 		a.asked = append(a.asked, r)
+		a.mu.Unlock()
 		if r.Header.Get("Authorization") != "Bearer secret-token" {
 			http.Error(w, `{"message":"Bad credentials"}`, http.StatusUnauthorized)
 			return
@@ -52,6 +59,20 @@ func serve(t *testing.T) *api {
 			return
 		}
 		w.Header().Set("ETag", `"g1"`)
+		switch r.URL.Path {
+		case "/repos/ethereum/go-ethereum/issues":
+			_, _ = w.Write(fixture(t, "go-ethereum-issues.json"))
+			return
+		case "/repos/ethereum/go-ethereum/pulls":
+			_, _ = w.Write(fixture(t, "go-ethereum-pulls.json"))
+			return
+		case "/repos/example/quiet/issues":
+			http.Error(w, `{"message":"Issues are disabled for this repo"}`, http.StatusGone)
+			return
+		case "/repos/example/broken/issues":
+			http.Error(w, `{"message":"Server Error"}`, http.StatusInternalServerError)
+			return
+		}
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/releases"):
 			_, _ = w.Write(fixture(t, "releases.json"))
@@ -63,6 +84,10 @@ func serve(t *testing.T) *api {
 			http.NotFound(w, r)
 		}
 	}))
+	// HTTP/2, as api.github.com answers, which asks a repository's lists
+	// over one connection.
+	a.EnableHTTP2 = true
+	a.StartTLS()
 	t.Cleanup(a.Close)
 	return a
 }
@@ -73,7 +98,7 @@ func (a *api) reader() Reader {
 	return Reader{Client: c, API: a.URL}
 }
 
-func read(t *testing.T, a *api, address, cursor string) sources.Result {
+func read(t testing.TB, a *api, address, cursor string) sources.Result {
 	t.Helper()
 	src := store.Source{ID: 4, Kind: store.KindGitHub, Address: address, Cursor: cursor, State: store.Active}
 	res, err := a.reader().Read(context.Background(), sources.Request{Source: src, Key: "secret-token", Since: since})
@@ -94,6 +119,7 @@ func titles(items []store.Item) string {
 func TestReleasesPublishedInTheWindow(t *testing.T) {
 	a := serve(t)
 	res := read(t, a, "https://github.com/ethereum/go-ethereum", "")
+	res.Items = slices.DeleteFunc(res.Items, func(it store.Item) bool { return it.Kind != "release" })
 	want := "ethereum/go-ethereum: v1.17.1 | ethereum/go-ethereum: Bucharest Rotor (v1.17.2)"
 	if got := titles(res.Items); got != want {
 		t.Fatalf("titles %q, want %q: oldest first, the tag when there is no name, no draft and nothing from November", got, want)
@@ -105,9 +131,9 @@ func TestReleasesPublishedInTheWindow(t *testing.T) {
 	if it.Text != "Geth v1.17.2 is a maintenance release. ### Fixes - Fusaka: a fix for blob pruning (#33012)" {
 		t.Errorf("text %q", it.Text)
 	}
-	q := a.asked[0].URL
-	if q.Path != "/repos/ethereum/go-ethereum/releases" || q.Query().Get("per_page") != "50" {
-		t.Errorf("asked %s", q)
+	i := slices.IndexFunc(a.asked, func(r *http.Request) bool { return r.URL.Path == "/repos/ethereum/go-ethereum/releases" })
+	if i < 0 || a.asked[i].URL.Query().Get("per_page") != "50" {
+		t.Errorf("asked %v, want the releases, 50 of them", a.asked)
 	}
 }
 
@@ -115,14 +141,87 @@ func TestReleasesPublishedInTheWindow(t *testing.T) {
 // costs nothing, which GitHub does not count against the token's limit.
 func TestASecondReadFindsNothingNew(t *testing.T) {
 	a := serve(t)
-	first := read(t, a, "ethereum/go-ethereum/releases", "")
-	second := read(t, a, "ethereum/go-ethereum/releases", first.Cursor)
+	first := read(t, a, "ethereum/go-ethereum", "")
+	second := read(t, a, "ethereum/go-ethereum", first.Cursor)
 	if !second.Unchanged || len(second.Items) != 0 || second.Cursor != first.Cursor {
 		t.Errorf("second %+v: want a 304", second)
 	}
-	changed := strings.Replace(first.Cursor, `\"g1\"`, `\"g0\"`, 1)
-	if third := read(t, a, "ethereum/go-ethereum/releases", changed); len(third.Items) != 0 {
+	changed := strings.ReplaceAll(first.Cursor, `\"g1\"`, `\"g0\"`)
+	if third := read(t, a, "ethereum/go-ethereum", changed); len(third.Items) != 0 {
 		t.Errorf("third %+v: the list was read again and nothing in it is newer than the cursor", third)
+	}
+}
+
+// Tim adds a repository by its address and it brings its releases, its
+// issues and its merged pull requests, each list asked once, oldest
+// first, with one cursor for each.
+func TestARepositoryReadsItsReleasesIssuesAndPullRequests(t *testing.T) {
+	a := serve(t)
+	res := read(t, a, "https://github.com/ethereum/go-ethereum", "")
+	want := "release ethereum/go-ethereum: v1.17.1 | release ethereum/go-ethereum: Bucharest Rotor (v1.17.2) | " +
+		"merged ethereum/go-ethereum: core: lower the default gas limit target | issue ethereum/go-ethereum: Snap sync stalls after the Fusaka fork block"
+	var got []string
+	for _, it := range res.Items {
+		got = append(got, it.Kind+" "+it.Title)
+		if it.Source != 4 {
+			t.Errorf("item %+v is not of its source", it)
+		}
+	}
+	if strings.Join(got, " | ") != want {
+		t.Fatalf("items %q,\nwant %q", strings.Join(got, " | "), want)
+	}
+	var paths []string
+	for _, r := range a.asked {
+		paths = append(paths, r.URL.Path)
+	}
+	slices.Sort(paths)
+	if strings.Join(paths, " ") != "/repos/ethereum/go-ethereum/issues /repos/ethereum/go-ethereum/pulls /repos/ethereum/go-ethereum/releases" {
+		t.Errorf("asked %v, want each list once", paths)
+	}
+	for _, what := range []string{`"releases":`, `"issues":`, `"pulls":`} {
+		if !strings.Contains(res.Cursor, what) {
+			t.Errorf("cursor %s has no %s", res.Cursor, what)
+		}
+	}
+}
+
+// A repository that read only its releases before keeps their cursor, so
+// they are not brought again, and its issues and pull requests start
+// from the window.
+func TestACursorOfItsReleasesCarriesOver(t *testing.T) {
+	a := serve(t)
+	old := sources.Cursor{Validators: sources.Validators{ETag: `"g1"`}, After: time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)}
+	res := read(t, a, "ethereum/go-ethereum", old.String())
+	for _, it := range res.Items {
+		if it.Kind == "release" {
+			t.Errorf("release %q brought again", it.Title)
+		}
+	}
+	if len(res.Items) != 2 || res.Unchanged {
+		t.Errorf("items %q, want the issue and the merged pull request", titles(res.Items))
+	}
+	for _, r := range a.asked {
+		if strings.HasSuffix(r.URL.Path, "/releases") && r.Header.Get("If-None-Match") != `"g1"` {
+			t.Errorf("releases asked with %q, want the old cursor's ETag", r.Header.Get("If-None-Match"))
+		}
+	}
+}
+
+// A repository with its issues turned off still brings its releases and
+// pull requests, and a list that fails fails the read and says which.
+func TestAListAway(t *testing.T) {
+	a := serve(t)
+	res := read(t, a, "https://github.com/example/quiet", "")
+	if strings.Contains(res.Cursor, `"issues"`) {
+		t.Errorf("cursor %s keeps the issues, which are not there", res.Cursor)
+	}
+	if len(a.asked) != 3 {
+		t.Errorf("asked %d times, want all three lists", len(a.asked))
+	}
+	src := store.Source{ID: 4, Kind: store.KindGitHub, Address: "https://github.com/example/broken"}
+	_, err := a.reader().Read(context.Background(), sources.Request{Source: src, Key: "secret-token", Since: since})
+	if !errors.Is(err, sources.ErrStatus) || !strings.Contains(err.Error(), "issues") {
+		t.Errorf("error %v, want one that names the issues", err)
 	}
 }
 
@@ -156,11 +255,13 @@ func TestMergedPullRequests(t *testing.T) {
 func TestTheTokenStaysInItsHeader(t *testing.T) {
 	a := serve(t)
 	read(t, a, "ethereum/go-ethereum", "")
-	if got := a.asked[0].Header.Get("Authorization"); got != "Bearer secret-token" {
-		t.Errorf("Authorization %q", got)
-	}
-	if strings.Contains(a.asked[0].URL.String(), "secret") {
-		t.Error("the token is in the address")
+	for _, r := range a.asked {
+		if got := r.Header.Get("Authorization"); got != "Bearer secret-token" {
+			t.Errorf("Authorization %q", got)
+		}
+		if strings.Contains(r.URL.String(), "secret") {
+			t.Error("the token is in the address")
+		}
 	}
 	src := store.Source{Kind: store.KindGitHub, Address: "ethereum/go-ethereum"}
 	_, err := a.reader().Read(context.Background(), sources.Request{Source: src, Key: "wrong-secret", Since: since})
@@ -171,10 +272,10 @@ func TestTheTokenStaysInItsHeader(t *testing.T) {
 
 func TestParseAddress(t *testing.T) {
 	for in, want := range map[string]Repo{
-		"ethereum/go-ethereum":                                 {"ethereum", "go-ethereum", Releases},
-		"https://github.com/ethereum/go-ethereum":              {"ethereum", "go-ethereum", Releases},
-		"https://github.com/ethereum/go-ethereum.git":          {"ethereum", "go-ethereum", Releases},
-		"https://github.com/ethereum/consensus-specs/releases": {"ethereum", "consensus-specs", Releases},
+		"ethereum/go-ethereum":                                 {"ethereum", "go-ethereum", Everything},
+		"https://github.com/ethereum/go-ethereum":              {"ethereum", "go-ethereum", Everything},
+		"https://github.com/ethereum/go-ethereum.git":          {"ethereum", "go-ethereum", Everything},
+		"https://github.com/ethereum/consensus-specs/releases": {"ethereum", "consensus-specs", Everything},
 		"https://github.com/ethereum/pm/issues":                {"ethereum", "pm", Issues},
 		"https://github.com/ethereum/ERCs/pulls":               {"ethereum", "ERCs", Merged},
 	} {
@@ -258,4 +359,12 @@ func FuzzCandidate(f *testing.F) {
 			t.Fatalf("Candidate(%q) = %q, but of that %q", link, got, again)
 		}
 	})
+}
+
+// A first read of a repository's address, every list answered in full.
+func BenchmarkReadRepository(b *testing.B) {
+	a := serve(b)
+	for b.Loop() {
+		read(b, a, "https://github.com/ethereum/go-ethereum", "")
+	}
 }

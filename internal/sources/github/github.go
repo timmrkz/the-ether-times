@@ -1,11 +1,12 @@
 // Package github reads GitHub repositories through its REST API with a
-// read-only token: the releases of the clients and the specs, the issues
-// of ethereum/pm, where the All Core Devs agendas are, and the merged
-// pull requests of ethereum/pm, ethereum/EIPs and ethereum/ERCs, which
-// bring the notes and the EIPs and ERCs. Tim names what to read by the
-// page he would read it on: a repository or its releases, its issues or
-// its pull requests. It also follows a link to GitHub, or to an EIP or an
-// ERC, that an item of any source holds, see follow.go.
+// read-only token: the releases, issues and merged pull requests of the
+// clients and the specs, the issues of ethereum/pm, where the All Core
+// Devs agendas are, and the merged pull requests of ethereum/EIPs and
+// ethereum/ERCs, which bring the EIPs and ERCs. Tim names what to read by
+// the page he would read it on: a repository, which reads all three of
+// its lists, or its issues or its pull requests alone. It also follows
+// a link to GitHub, or to an EIP or an ERC, that an item of any source
+// holds, see follow.go.
 package github
 
 import (
@@ -19,6 +20,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"ethertimes/internal/sources"
@@ -39,12 +41,20 @@ type Reader struct {
 	API    string
 }
 
-// What a source reads of its repository.
+// What a source reads of its repository: all three lists, the address
+// of the repository itself, or its issues or its merged pull requests
+// alone, the address of their page. Releases names the list of releases
+// read as one of the three, and in the ID of each.
 const (
-	Releases = "releases"
-	Issues   = "issues"
-	Merged   = "pulls"
+	Everything = "all"
+	Releases   = "releases"
+	Issues     = "issues"
+	Merged     = "pulls"
 )
+
+// lists are the lists a repository's own address reads, each with a
+// cursor of its own, in the order they are asked.
+var lists = []string{Releases, Issues, Merged}
 
 // Repo is a repository and what is read of it.
 type Repo struct {
@@ -54,8 +64,8 @@ type Repo struct {
 var name = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,100}$`)
 
 // Recognise reads what Tim typed to add a source as a repository on
-// github.com, its releases, its issues or its merged pull requests, and
-// gives its address. Text that is not a link on github.com gives "", and
+// github.com, or its issues or its merged pull requests alone, and gives
+// its address. Text that is not a link on github.com gives "", and
 // one that names no repository an error.
 func Recognise(text string) (string, error) {
 	u, err := url.Parse(text)
@@ -67,7 +77,7 @@ func Recognise(text string) (string, error) {
 		return "", err
 	}
 	address := "https://github.com/" + r.Owner + "/" + r.Name
-	if r.What != Releases {
+	if r.What != Everything {
 		address += "/" + r.What
 	}
 	return address, nil
@@ -83,8 +93,8 @@ var notRepos = map[string]bool{
 }
 
 // Candidate is the repository a link on github.com points into, as the
-// source that reads its releases, the address the app suggests for it,
-// see the spec's Discourse and GitHub links. A link to a pull request,
+// source that reads its releases, issues and pull requests, the address
+// the app suggests for it, see the spec's Discourse and GitHub links. A link to a pull request,
 // an issue, a file or a commit names its repository too. A link that
 // names no repository gives "".
 func Candidate(link string) string {
@@ -104,7 +114,7 @@ func Candidate(link string) string {
 }
 
 // Title is how Sources names a repository: owner/name, with what is read
-// of it when that is not its releases.
+// of it when that is one list alone.
 func Title(address string) string {
 	r, err := ParseAddress(address)
 	if err != nil {
@@ -119,8 +129,8 @@ func Title(address string) string {
 	return r.Owner + "/" + r.Name
 }
 
-// Page is the repository's page on github.com, or the page of what is
-// read of it: its issues, or its merged pull requests.
+// Page is the repository's page on github.com, or the page of the one
+// list read of it: its issues, or its merged pull requests.
 func Page(address string) string {
 	r, err := ParseAddress(address)
 	if err != nil {
@@ -137,8 +147,10 @@ func Page(address string) string {
 }
 
 // ParseAddress reads a source's address, a page of a repository on
-// github.com or owner/name, as what to read: the releases of a
-// repository by default, or its issues or its pull requests.
+// github.com or owner/name, as what to read: all of a repository's lists,
+// its releases, issues and merged pull requests, or its issues or its
+// pull requests alone. A link to its releases is the repository, since
+// that is what its releases were read as before it read all three.
 func ParseAddress(address string) (Repo, error) {
 	a := strings.TrimSpace(address)
 	if !strings.Contains(a, "://") {
@@ -152,7 +164,7 @@ func ParseAddress(address string) (Repo, error) {
 	if len(parts) < 2 || !name.MatchString(parts[0]) || !name.MatchString(parts[1]) || parts[1] == "." || parts[1] == ".." {
 		return Repo{}, fmt.Errorf("%q is not a repository on github.com", address)
 	}
-	r := Repo{Owner: parts[0], Name: strings.TrimSuffix(parts[1], ".git"), What: Releases}
+	r := Repo{Owner: parts[0], Name: strings.TrimSuffix(parts[1], ".git"), What: Everything}
 	if len(parts) > 2 {
 		switch parts[2] {
 		case "releases", "tags":
@@ -186,7 +198,12 @@ func (r Repo) list(api string) string {
 	return api + "/repos/" + url.PathEscape(r.Owner) + "/" + url.PathEscape(r.Name) + "/" + path + "?" + q.Encode()
 }
 
-// Read asks the repository for what is new since its cursor.
+// Read asks the repository for what is new since its cursor: the one
+// list its address names, or all three of a repository's own address,
+// each from a cursor of its own. A list the repository does not have,
+// issues turned off, gives nothing, and any other list that fails fails
+// the read, so the next collection asks every list again from where it
+// was.
 func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
 	repo, err := ParseAddress(req.Source.Address)
 	if err != nil {
@@ -196,7 +213,6 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	if api == "" {
 		api = API
 	}
-	cur := sources.ParseCursor(req.Source.Cursor)
 	header := http.Header{
 		"Accept":               {"application/vnd.github+json"},
 		"X-Github-Api-Version": {"2022-11-28"},
@@ -204,23 +220,120 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	if req.Key != "" {
 		header.Set("Authorization", "Bearer "+req.Key)
 	}
-	ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: repo.list(api), Header: header, Validators: cur.Validators})
-	if err != nil {
-		return sources.Result{}, err
+	if repo.What != Everything {
+		cur := sources.ParseCursor(req.Source.Cursor)
+		items, next, unchanged, err := r.list(ctx, api, header, repo, cur, req.Since)
+		if err != nil {
+			return sources.Result{}, err
+		}
+		if unchanged {
+			return sources.Result{Cursor: req.Source.Cursor, Unchanged: true}, nil
+		}
+		for i := range items {
+			items[i].Source = req.Source.ID
+		}
+		return sources.Result{Items: items, Cursor: next.String()}, nil
 	}
-	if ans.Unchanged {
-		return sources.Result{Cursor: req.Source.Cursor, Unchanged: true}, nil
+	// The three lists are asked at once, so a repository takes as long
+	// to read as one list.
+	cursors := parseCursors(req.Source.Cursor)
+	type answer struct {
+		items     []store.Item
+		next      sources.Cursor
+		unchanged bool
+		err       error
 	}
-	items, err := Parse(ans.Body, repo, cur.From(req.Since))
-	if err != nil {
-		return sources.Result{}, err
+	answers := make([]answer, len(lists))
+	var wg sync.WaitGroup
+	for i, what := range lists {
+		one, cur := Repo{Owner: repo.Owner, Name: repo.Name, What: what}, cursors[what]
+		wg.Go(func() {
+			a := &answers[i]
+			a.items, a.next, a.unchanged, a.err = r.list(ctx, api, header, one, cur, req.Since)
+		})
 	}
-	next := sources.Cursor{Validators: ans.Validators, After: cur.After}
+	wg.Wait()
+	var items []store.Item
+	unchanged := true
+	for i, what := range lists {
+		a := answers[i]
+		if what != Releases && errors.Is(a.err, sources.ErrMissing) {
+			delete(cursors, what)
+			continue
+		}
+		if a.err != nil {
+			return sources.Result{}, fmt.Errorf("its %s: %w", what, a.err)
+		}
+		cursors[what] = a.next
+		unchanged = unchanged && a.unchanged
+		items = append(items, a.items...)
+	}
 	for i := range items {
 		items[i].Source = req.Source.ID
-		next.Past(items[i].At)
 	}
-	return sources.Result{Items: items, Cursor: next.String()}, nil
+	slices.SortStableFunc(items, func(a, b store.Item) int { return a.At.Compare(b.At) })
+	return sources.Result{Items: items, Cursor: writeCursors(cursors), Unchanged: unchanged}, nil
+}
+
+// list asks for one list of repo, from its cursor, and gives what is new
+// in it, the cursor the next read carries on from, and whether the list
+// answered that nothing changed.
+func (r Reader) list(ctx context.Context, api string, header http.Header, repo Repo, cur sources.Cursor, since time.Time) ([]store.Item, sources.Cursor, bool, error) {
+	ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: repo.list(api), Header: header, Validators: cur.Validators})
+	if err != nil {
+		return nil, cur, false, err
+	}
+	if ans.Unchanged {
+		return nil, cur, true, nil
+	}
+	items, err := Parse(ans.Body, repo, cur.From(since))
+	if err != nil {
+		return nil, cur, false, err
+	}
+	next := sources.Cursor{Validators: ans.Validators, After: cur.After}
+	for _, it := range items {
+		next.Past(it.At)
+	}
+	return items, next, false, nil
+}
+
+// parseCursors reads the cursor of a repository's own address, one
+// cursor for each of its lists. A cursor of one list alone, as a
+// repository's address kept when it read only its releases, is the
+// cursor of its releases, so they are not read again from the start.
+func parseCursors(s string) map[string]sources.Cursor {
+	out := map[string]sources.Cursor{}
+	var raw map[string]json.RawMessage
+	if s == "" || json.Unmarshal([]byte(s), &raw) != nil {
+		return out
+	}
+	whole := false
+	for _, what := range lists {
+		if b, ok := raw[what]; ok {
+			out[what] = sources.ParseCursor(string(b))
+			whole = true
+		}
+	}
+	if !whole {
+		out[Releases] = sources.ParseCursor(s)
+	}
+	return out
+}
+
+// writeCursors writes the cursors of a repository's lists as its source
+// keeps them, leaving out a list with none.
+func writeCursors(cursors map[string]sources.Cursor) string {
+	keep := map[string]json.RawMessage{}
+	for what, c := range cursors {
+		if s := c.String(); s != "" {
+			keep[what] = json.RawMessage(s)
+		}
+	}
+	if len(keep) == 0 {
+		return ""
+	}
+	b, _ := json.Marshal(keep)
+	return string(b)
 }
 
 // ErrNotAList is an answer that is not the API's list.
