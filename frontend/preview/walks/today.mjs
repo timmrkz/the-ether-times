@@ -652,6 +652,23 @@ try {
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Search the stories");
   await briefIs(first);
 
+  say("While the search holds words a cross at its end empties it with the keyboard elsewhere, and the keyboard stays where it was");
+  const cross = ".today .bar .search .clear";
+  expect(!(await page.evaluate((c) => !!document.querySelector(c), cross)), "the empty search shows a cross");
+  await press("/");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Search the stories");
+  await page.keyboard.type(word.toLowerCase());
+  await until((c) => !!document.querySelector(c), cross);
+  await until((n) => Number(document.querySelector('.today .tabs [data-tab="brief"] .count').textContent) === n, narrowed);
+  await page.locator(".today .list .bar").click({ position: { x: 4, y: 4 } });
+  await until(() => document.activeElement?.getAttribute("aria-label") !== "Search the stories");
+  await page.locator(cross).click();
+  await countIs("brief", 3);
+  await briefIs(first);
+  expect((await page.locator('[aria-label="Search the stories"]').inputValue()) === "", "the cross left words in the search");
+  expect(!(await page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "Search the stories")), "the cross put the keyboard in the search");
+  await until((c) => !document.querySelector(c), cross);
+
   say("Beside an open story the search keeps its shape and size with the keyboard in it, Preview stays beside it, and Publish is not in the bar");
   await page.locator(".today .row", { hasText: first[0] }).click();
   await openIs(first[0]);

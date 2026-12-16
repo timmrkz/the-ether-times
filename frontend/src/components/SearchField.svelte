@@ -7,16 +7,23 @@
   `framed` gives it an edge of its own all round, which shows the
   keyboard is in it as every text field does, for a field that stands in
   a head among buttons. Without it the field is the top of a list and
-  only a line parts it from the rows. What comes after the text, the
-  count and the cross, are the children. Escape in a framed field empties
-  it first, and the next Escape lets go of it, as a search field on the
-  Mac does.
+  only a line parts it from the rows. What comes after the text, like a
+  count or why something was not added, are the children. Escape in a
+  framed field empties it first, and the next Escape lets go of it, as a
+  search field on the Mac does.
+
+  While it holds words, a cross at its end empties it, as the cross in a
+  search field on the Mac does, so a search is cleared with one click
+  when the keyboard is elsewhere and Escape would not reach it, which
+  Tim asked for on 16 December 2026. The cross takes no focus: the keys
+  never reach it, Escape does its work from the field, and a click on
+  it leaves the keyboard where it was, in the field or out of it.
 -->
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type { HTMLInputAttributes } from "svelte/elements";
   import Icon from "./Icon.svelte";
-  import { escapeEmpties } from "../lib/keys";
+  import { emptySearch, escapeEmpties } from "../lib/keys";
 
   let {
     value = $bindable(""),
@@ -44,6 +51,16 @@
     }}
   />
   {@render children?.()}
+  {#if value && !rest.disabled}
+    <button
+      type="button"
+      class="clear quiet"
+      aria-label="Clear the search"
+      tabindex="-1"
+      onmousedown={(e) => e.preventDefault()}
+      onclick={() => field && emptySearch(field)}><Icon name="close" size={12} /></button
+    >
+  {/if}
 </label>
 
 <style>
@@ -83,9 +100,23 @@
     box-shadow: none;
   }
 
-  /* A button inside sits within the edge, not over it. */
-  .framed :global(.glyph) {
+  /* The cross is a square as tall as the field inside its edge, so it
+     sits within the edge, not over it, and the frame's corners round it
+     off at the end. Quiet, in the colour of the magnifier, as the Mac
+     draws its own a step lighter than what is typed. */
+  .clear {
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: calc(var(--control-h) - 2px);
     height: calc(var(--control-h) - 2px);
+    padding: 0;
+    color: var(--muted);
+    border-radius: var(--radius-s);
+  }
+
+  .clear:hover {
+    color: var(--text);
   }
 
   /* It asks nothing of the width around it, which is the rows' or the
