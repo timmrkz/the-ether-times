@@ -115,6 +115,30 @@ fees +117 % and Unichain +24 % 3, Aztec +125 % and Convex +48 % 2, and
 Arbitrum's stablecoins -2 % 1, read from series of 366 days, the most
 an item keeps.
 
+## Later the same evening: a walk brings only what stands out
+
+The user found "Stablecoins on Arbitrum One down 2 % in a week" in the
+top quarter of Rejected and asked why the app would report a 2 % move.
+It was the largest week of a walk that found nothing standing out,
+which a walk brought since 13 December 2026 so every collection had a
+number. Asked on a card, he chose that a walk brings only moves that
+stand out, and added: when the places visited tell nothing, "explore a
+little more" in "other parts of the forest".
+
+So a walk brings the week that stands out most, `bringing` in
+`internal/sources/data/data.go`, and only one that stands at least 0.5,
+a filler. When nothing new stood out and no week does, it visits 4
+places more of the same site, drawn the same way from those not visited
+yet, `walkOn`, and again once more, `further`. A site whose 12 places
+tell nothing brings nothing.
+
+- Costs: up to 8 more places read a site, each one call of under
+  0.5 MB mostly, only on a Collect whose first 4 told nothing. The
+  sites are read side by side, so it adds the time of 8 calls to the
+  slowest site at most, not timed.
+- Wrong if: most Collects bring no number at all, or the moves brought
+  are still ones the user rejects.
+
 ## What follows
 
 - Faster: about 40 s less model work in a run like the report's, 40 of

@@ -140,7 +140,7 @@ func (b board) Mover(dashboard string, day time.Time) *mover {
 	if best < 0 {
 		return nil
 	}
-	return &mover{move: math.Abs(change), bring: func() found {
+	return &mover{move: math.Abs(change), stands: min(math.Abs(change), 1) / 2, bring: func() found {
 		s := st[best]
 		way := "up"
 		if change < 0 {
