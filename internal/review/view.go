@@ -119,6 +119,10 @@ type Row struct {
 	// Data is a story told from a dashboard's numbers, its items the
 	// findings of a walk, whose mark is blue.
 	Data bool `json:"data"`
+	// Unsent says the story still takes Queue and Reject, and their
+	// take back, on the newest brief after it went out, see
+	// Review.Unsent. Today reads it and decides nothing of its own.
+	Unsent bool `json:"unsent"`
 	// ToDraft says the drafting after a collection drafts it, by the
 	// rule of stories.ToDraft, for what an act took into the brief.
 	ToDraft bool `json:"-"`
@@ -148,9 +152,9 @@ func (r *Review) Today(brief string) (Today, error) {
 	if err != nil {
 		return Today{}, err
 	}
-	if t.Went != "" || t.Earlier {
-		// Nothing of a brief that was sent, or of an earlier one, is
-		// taken back.
+	if t.Earlier {
+		// Nothing of an earlier brief is taken back. Of a brief that
+		// went out only what was done after Publish is, see stacks.
 		t.Undo, t.Redo = false, false
 	}
 	names := r.sourceNames()
@@ -159,6 +163,12 @@ func (r *Review) Today(brief string) (Today, error) {
 	for _, s := range b.Stories {
 		byID[s.ID] = s
 	}
+	// unsent marks a row of a story the newest brief did not send, once
+	// it went out.
+	unsent := func(row Row, s store.Story) Row {
+		row.Unsent = !t.Earlier && Unsent(&b, s)
+		return row
+	}
 	for n, id := range InOrder(&b) {
 		row := rowOf(&b, byID[id], names, at)
 		row.Number = n + 1
@@ -166,10 +176,10 @@ func (r *Review) Today(brief string) (Today, error) {
 		t.InBrief = append(t.InBrief, row)
 	}
 	for _, s := range listed(&b, GroupQueued) {
-		t.Queued = append(t.Queued, rowOf(&b, s, names, at))
+		t.Queued = append(t.Queued, unsent(rowOf(&b, s, names, at), s))
 	}
 	for _, s := range listed(&b, GroupLeftOut) {
-		t.LeftOut = append(t.LeftOut, rowOf(&b, s, names, at))
+		t.LeftOut = append(t.LeftOut, unsent(rowOf(&b, s, names, at), s))
 	}
 	return t, nil
 }

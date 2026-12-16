@@ -386,6 +386,9 @@ export const api = {
   setMain: (id: string, item: string) => call<Today>("SetMain", id, item),
   // A source taken out of a story into a story of its own, see review.Split.
   split: (id: string, item: string) => call<Today>("Split", id, item),
+  // A story put into another, keep, which takes its sources and its
+  // note, see review.Merge.
+  merge: (keep: string, gone: string) => call<Today>("Merge", keep, gone),
   move: (id: string, by: number) => call<Today>("Move", id, by),
   place: (id: string, before: string) => call<Today>("Place", id, before),
   note: (brief: string, id: string, text: string) => call<void>("Note", brief, id, text),
@@ -1015,6 +1018,10 @@ export interface StoryRow {
   own: boolean;
   // A story told from a dashboard's numbers, whose mark is blue.
   data: boolean;
+  // The story still takes Queue and Reject, and their take back, on the
+  // newest brief after it went out: one it did not send, as the Go side
+  // decides, see review.Unsent.
+  unsent: boolean;
 }
 
 // One story as its pane shows it.

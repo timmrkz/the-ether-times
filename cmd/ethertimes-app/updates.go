@@ -158,6 +158,9 @@ type updating struct {
 	// own is the channel this build came from, empty for a build made on
 	// the Mac. It never changes.
 	own string
+	// version is the build running, runningVersion() when it is empty. A
+	// test names one of its own.
+	version string
 
 	mu    sync.Mutex
 	state UpdateState
@@ -175,6 +178,13 @@ type updating struct {
 	// even a build that did not start before. A check the app makes by
 	// itself does not, see trial.go.
 	byHand bool
+	// behind is set while a check runs when the list named an older build
+	// of this build's channel than one already taken, see
+	// updates.Source.Behind, so the check keeps a build that is ready.
+	behind bool
+	// behindSaid is the build listBehind last wrote to the log, so a list
+	// that stays behind is said once, not on every look.
+	behindSaid string
 	// changed tells whoever waits on the state of every change to it, of
 	// a check asked for while one runs, and of a check that has ended, see
 	// wake. Only the tests wait on it.
@@ -323,8 +333,11 @@ func (h quitHost) Quit() {
 // from a channel that read it.
 func (c *updating) setUp(u *updater.Updater, keyText string, src *updates.Source, exe, goos string) {
 	c.life, c.end = context.WithCancel(context.Background())
+	if c.version == "" {
+		c.version = runningVersion()
+	}
 	c.state = UpdateState{
-		Version: runningVersion(),
+		Version: c.version,
 		Commit:  buildCommit,
 		Channel: c.own,
 	}
@@ -354,6 +367,7 @@ func (c *updating) setUp(u *updater.Updater, keyText string, src *updates.Source
 	src.Seen = c.seen
 	src.Progress = c.progress
 	src.Newer, src.Refused = newerEntry, refusedEntry
+	src.Behind = c.listBehind
 	// The running app, whose files a build put together from its parts
 	// takes when they are the same, so an update downloads only what
 	// changed. See docs/UPDATES.md.
@@ -506,6 +520,24 @@ func (c *updating) seen(l updates.List) {
 func newerEntry(listed, entry updates.Build) {
 	theLog.line(zerolog.InfoLevel, "updates").Str("channel", entry.Channel).Str("listed", listed.Version).
 		Str("build", entry.Version).Msg("the channel's own entry is newer than the list, so its build is offered")
+}
+
+// listBehind says in the log that the list named a build of this build's
+// channel made before one this app took, so a report shows why a check
+// found nothing newer while the list named another build, and marks the
+// check in hand so a build that is ready stays.
+func (c *updating) listBehind(listed updates.Build, newest time.Time) {
+	c.mu.Lock()
+	c.behind = true
+	said := c.behindSaid == listed.Version
+	c.behindSaid = listed.Version
+	c.mu.Unlock()
+	if said {
+		return
+	}
+	theLog.line(zerolog.InfoLevel, "updates").Str("channel", listed.Channel).Str("listed", listed.Version).
+		Time("made", listed.Made).Time("taken", newest).Str("running", c.cfg.CurrentVersion).
+		Msg("the list names a build made before one this app took, so it is not installed and nothing newer is offered")
 }
 
 // refusedEntry says in the log why the followed channel's own entry was
@@ -743,6 +775,9 @@ func (c *updating) checkOnce() {
 	// finds something: once a minute, Checking made the dot on Updates
 	// pulse all day for looks that found nothing new.
 	var was string
+	c.mu.Lock()
+	c.behind = false
+	c.mu.Unlock()
 	mine(func(s *UpdateState) {
 		was = s.Phase
 		if s.Phase != "ready" && (hand || s.Phase == "") {
@@ -763,6 +798,16 @@ func (c *updating) checkOnce() {
 			s.Problem, s.Detail = updateProblem(err, false), plainUpdateError(err)
 			s.Checked = time.Now()
 		})
+		return
+	}
+	c.mu.Lock()
+	behind := c.behind
+	c.behind = false
+	c.mu.Unlock()
+	if rel == nil && behind && was == "ready" {
+		// The list has not caught up with the build that is ready, which
+		// is newer than what it names, so that build stays ready.
+		mine(func(s *UpdateState) { s.Checked = time.Now() })
 		return
 	}
 	if rel == nil {

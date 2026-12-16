@@ -753,6 +753,58 @@ try {
   await until((n) => document.querySelectorAll(".pane .sources .pill").length === n, pillsAll);
   await countIs("left out", rejectedWas);
 
+  say("A story dragged from the list anywhere onto the pane merges into the story open: the copy that follows the hand is its headline, its acts go and the rest fades under a dashed frame inside the pane, all four edges in sight, with Drop to merge in its middle, the story leaves the list, its sources join, and Z takes it back");
+  const otherRow = page.locator(".today .rows .row", { hasNot: page.locator(".untitled") }).filter({ hasNotText: devnet }).first();
+  const otherHead = await otherRow.locator(".headline").textContent();
+  const rowsWas = await shownRows();
+  const mergeFrom = await otherRow.boundingBox();
+  // Low in the pane, under the drafts or the headline, far from the
+  // sources.
+  const paneBox = await page.locator(".today .pane").boundingBox();
+  const mergeOnto = { x: paneBox.x + paneBox.width / 4, y: paneBox.y + paneBox.height * 0.75, width: 0, height: 0 };
+  const [fx, fy] = [mergeFrom.x + mergeFrom.width / 2, mergeFrom.y + mergeFrom.height / 2];
+  const [ox, oy] = [mergeOnto.x + mergeOnto.width / 2, mergeOnto.y + mergeOnto.height / 2];
+  await page.mouse.move(fx, fy);
+  await page.mouse.down();
+  const mergeSteps = [];
+  for (let i = 1; i <= 8; i++) {
+    await page.mouse.move(fx + ((ox - fx) * i) / 8, fy + ((oy - fy) * i) / 8);
+    mergeSteps.push(
+      await page.evaluate(() => ({
+        says: document.querySelector(".ghost .lifted")?.textContent ?? "",
+        room: document.querySelector(".today .pane .drop")?.textContent.trim() ?? "",
+        acts: getComputedStyle(document.querySelector(".today .pane > .head") ?? document.body).opacity,
+        inside: (() => {
+          const frame = document.querySelector(".today .pane .drop")?.getBoundingClientRect();
+          const pane = document.querySelector(".today .pane").getBoundingClientRect();
+          return !!frame && frame.left >= pane.left + 8 && frame.top >= pane.top + 8 && frame.right <= pane.right - 8 && frame.bottom <= Math.min(pane.bottom, window.innerHeight) - 8;
+        })(),
+        middle: (() => {
+          const words = document.querySelector(".today .pane .drop .say")?.getBoundingClientRect();
+          const pane = document.querySelector(".today .pane").getBoundingClientRect();
+          return !!words && Math.abs(words.x + words.width / 2 - (pane.x + pane.width / 2)) < 16 && Math.abs(words.y + words.height / 2 - (pane.y + pane.height / 2)) < 2;
+        })(),
+        faded: getComputedStyle(document.querySelector(".today .pane .body") ?? document.body).opacity !== "1",
+      })),
+    );
+  }
+  const overPane = mergeSteps.at(-1);
+  expect(
+    overPane.says === otherHead && overPane.room === "Drop to merge" && overPane.faded && overPane.acts === "0" && overPane.inside && overPane.middle,
+    `over the pane the copy says "${overPane.says}", the pane "${overPane.room}", faded ${overPane.faded}, acts at ${overPane.acts}, frame inside ${overPane.inside}, words in the middle ${overPane.middle}`,
+  );
+  expect(!mergeSteps[0].room && !mergeSteps[0].faded, "the pane took the story before it was over it");
+  await page.mouse.up();
+  await settled();
+  await until(() => window.__calls.some((c) => c.name === "Merge"));
+  await until((n) => document.querySelectorAll(".pane .sources .pill").length > n, pillsAll);
+  await openIs(devnet);
+  expect(!(await shownRows()).includes(otherHead), `"${otherHead}" is still in the list after it merged`);
+  expect(await page.evaluate(() => !document.querySelector(".ghost") && !document.querySelector(".today .pane .drop")), "the copy or the frame stayed after the let go");
+  await press("z");
+  await until((n) => document.querySelectorAll(".pane .sources .pill").length === n, pillsAll);
+  await listIs(rowsWas);
+
   say("More sources than fit stay in one row as high as a pill: the main one stays, the rest scroll, and the last can be scrolled to, opened and dragged onto the main one");
   const pillRow = () =>
     page.evaluate(() => {

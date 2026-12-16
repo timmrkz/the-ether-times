@@ -63,7 +63,7 @@ The query of the page tells the fake Go side what to pretend,
 | `?nostories` | no brief yet on Today. Otherwise Today has eleven stories: six in the brief, each with four drafts, and five in Rejected, and every act undoes from a stack |
 | `?failing` | a link of the brief's first story answers 404, so the preview and Publish name a failing check |
 | `?manyfailing` | the brief is too long, in stories and in seconds, every story has links that do not answer and every other one no wording, the first with a long headline, as the Go side words them, so the box Publish asks in has to keep its lines short and its buttons in the window |
-| `?sent` | Today shows a brief that went out, read only, with On the web in place of Publish |
+| `?sent` | Today shows a brief that went out, read only but for Queue and Reject on a story it did not send, with On the web in place of Publish |
 | `?monday` | the send time is three days on, so the confirm box offers to send on that day and names both subjects |
 | `?nobriefs` | there is no brief before the one of the day. Otherwise two went out before it, which the arrows and the calendar of the date in the head of Today go to |
 

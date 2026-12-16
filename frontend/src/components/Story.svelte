@@ -4,7 +4,7 @@
   import { findingWords, paneChecks } from "../lib/brief";
   import { today } from "../lib/today.svelte";
   import { collecting } from "../lib/collecting.svelte";
-  import { busyIn, lifted, rowOf, sourceNames, workOn } from "../lib/today";
+  import { busyIn, lifted, rowOf, sourceNames, unsent, workOn } from "../lib/today";
   import { toasts } from "../lib/toast.svelte";
   import Drafts from "./Drafts.svelte";
   import Icon from "./Icon.svelte";
@@ -67,7 +67,8 @@
   // A brief that went out stays on Today, read only, as Tim chose on 11
   // December 2026, and so does an earlier one chosen by the arrows or the calendar:
   // the pane shows the wording in the brief, the one that went out, and
-  // offers no act, no other draft and no note to write.
+  // offers no act, no other draft and no note to write, but Queue and
+  // Reject on a story the newest brief did not send, see unsent.
   const readOnly = $derived(today.readOnly);
   const went = $derived(cards.find((c) => c.picked) ?? null);
 
@@ -102,6 +103,11 @@
   // pill, a brief read only and a story of Tim's own, whose sources are
   // the links of its note, take no drag.
   const sorts = $derived(items.length > 1 && !readOnly && !row?.own);
+  // A story dragged from the list onto the pane merges into this one,
+  // the counterpart of a source dragged out, see Today. Not on a brief
+  // read only, and not into a story of Tim's own, whose sources are the
+  // links of its note, so the info mark says so only where it can.
+  const merges = $derived(!readOnly && !row?.own);
   type Held = { n: number; x: number; y: number; left: number; top: number; moved: boolean; front: boolean; out: boolean; width: number; height: number };
   let line = $state<HTMLElement>();
   let held = $state<Held | null>(null);
@@ -231,7 +237,7 @@
 <svelte:window onpointermove={pillMove} />
 
 <div class="head">
-  {#if row && !readOnly}
+  {#if row && (!readOnly || unsent(row))}
     <button
       class:on={row.queued}
       aria-pressed={row.queued}
@@ -248,6 +254,8 @@
         onclick={() => today.act(row.rejected ? "reopen" : "reject", id)}><Icon name="reject" /><span class="word">Reject</span></button
       >
     {/if}
+  {/if}
+  {#if row && !readOnly}
     <button disabled={redrafting || researching || empty} onclick={research}
       ><Icon name="research" /><span class="word">{researching ? "Researching" : "Research"}</span><Rule on={researching} fraction={today.researchDone(id)} /></button
     >
@@ -304,11 +312,12 @@
           {/each}
         </span>
       {/if}
-      {#if sorts}
+      {#if merges}
         <span class="ask end"
           ><Info label="About the sources" side="left"
-            >The filled source is the one the headline links to, in the email too. Drag another to the front, or press Home
-            on it, to make it the main one. Drag one out of the line, or press Delete on it, to make it a story of its own.</Info
+            >The filled source is the one the headline links to, in the email too.{#if sorts}
+              Drag another to the front, or press Home on it, to make it the main one. Drag one out of the line, or press
+              Delete on it, to make it a story of its own.{/if} Drag a story from the list onto this one to merge it in.</Info
           ></span
         >
       {/if}

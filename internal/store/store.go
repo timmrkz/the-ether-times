@@ -45,7 +45,8 @@
 //
 // Who writes what in a brief, through Store.UpdateBrief and
 // Store.UpdateOpen, with Store.Newest for an act logged without a
-// change:
+// change, and Store.UpdateUnsent for Queue, Reject and their take back
+// on a story the newest brief did not send once it went out:
 //
 //   - Its items: only the collection, internal/collect, which also has
 //     Store.Forget take the words out of the items of old briefs, see
@@ -57,7 +58,8 @@
 //     internal/stories.
 //   - A story's state, its note, the draft picked, the user's own
 //     wording, a story of the user's own, and the brief's title, note
-//     and order: only internal/review.
+//     and order: only internal/review. After the brief went out, only
+//     the state of a story it did not send, and Queued's hand order.
 //   - Taking a story out of the brief because it joined another that
 //     tells the same news: only internal/stories, and only a story no
 //     act of the user's names, Brief.Touched and Log.Named, so Undo

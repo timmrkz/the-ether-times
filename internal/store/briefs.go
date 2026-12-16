@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -140,6 +141,9 @@ type Story struct {
 	// with S on a source of its pane: grouping never puts them together
 	// again, see stories.Plan. A story kept apart counts as touched.
 	Apart []string `json:"apart,omitempty"`
+	// Merged is the stories Tim merged into this one by hand, see
+	// review.Merge. A story that took another in counts as touched.
+	Merged []string `json:"merged,omitempty"`
 	// Default is what the simulations' votes decided of the story in a
 	// build before they were removed, only ever read: Brief.fill turns
 	// "picked" into the brief, so a past brief keeps the stories it ran.
@@ -182,8 +186,8 @@ type Story struct {
 // Touched says Tim acted on the story id of b, by what Tim's acts on
 // Today leave in the brief: a decision, a note, a wording of Tim's own, a
 // draft or a round picked, a redraft, a main item chosen, a place in a
-// list ordered by hand, a story split, research asked for, or a story
-// Tim added. Every act
+// list ordered by hand, a story split or merged, research asked for,
+// or a story Tim added. Every act
 // is also a line of the decision log, see Log.Named, which says the same
 // once the line is written. A story nobody touched is the model's alone.
 func (b *Brief) Touched(id string) bool {
@@ -196,7 +200,7 @@ func (b *Brief) Touched(id string) bool {
 		s := &b.Stories[i]
 		if s.ID == id {
 			return s.State != "" || s.Own() || s.Note != "" || s.HandEdit != nil || s.EditOf != nil || s.Main != "" ||
-				s.Picked != 0 || s.Round != 0 || s.Mine || len(s.Apart) > 0 || s.Research != nil
+				s.Picked != 0 || s.Round != 0 || s.Mine || len(s.Apart) > 0 || len(s.Merged) > 0 || s.Research != nil
 		}
 	}
 	return false
@@ -518,8 +522,9 @@ var ErrEarlier = errors.New("an earlier brief is only read, only the newest take
 // Tim's, refused with ErrOut once the brief went out, and with
 // ErrEarlier when it is not the newest. Work still running when the
 // brief is sent, a drafting or a redraft, then writes nothing into it,
-// and no act on it reaches the decision log. Only publishing writes a
-// brief that is out, through UpdateBrief.
+// and no act on it reaches the decision log. Publishing writes a brief
+// that is out, through UpdateBrief, and Queue and Reject reach a story
+// it did not send, through UpdateUnsent.
 func (s *Store) UpdateOpen(id string, fn func(b *Brief) error) error {
 	return s.UpdateBrief(id, func(b *Brief) error {
 		if b.Out() {
@@ -530,6 +535,53 @@ func (s *Store) UpdateOpen(id string, fn func(b *Brief) error) error {
 		}
 		return fn(b)
 	})
+}
+
+// UpdateUnsent is UpdateOpen for an act that may also reach the stories
+// a brief that went out did not send, Queue, Reject and their take back,
+// as Tim asked on 15 December 2026: a story found in Rejected after
+// Publish is queued for the next brief, which starts with it, see
+// carryQueued. Only the newest brief takes it, and only while no
+// collection has opened the next one. What went out stays as it went:
+// a change to it, or to a story it sent, is refused with ErrOut.
+func (s *Store) UpdateUnsent(id string, fn func(b *Brief) error) error {
+	return s.UpdateBrief(id, func(b *Brief) error {
+		if err := s.newest(id); err != nil {
+			return err
+		}
+		if !b.Out() {
+			return fn(b)
+		}
+		was, err := b.sentPart()
+		if err != nil {
+			return err
+		}
+		if err := fn(b); err != nil {
+			return err
+		}
+		now, err := b.sentPart()
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(was, now) {
+			return ErrOut
+		}
+		return nil
+	})
+}
+
+// sentPart is b as it went out: everything but the stories it did not
+// send and the order Tim dragged Queued into, as bytes to compare.
+func (b *Brief) sentPart() ([]byte, error) {
+	c := *b
+	c.Hand = nil
+	c.Stories = nil
+	for _, st := range b.Stories {
+		if slices.Contains(b.Order, st.ID) {
+			c.Stories = append(c.Stories, st)
+		}
+	}
+	return json.Marshal(c)
 }
 
 // Newest refuses with ErrEarlier a brief that is not the newest, for
