@@ -95,7 +95,7 @@ func (r *Review) Merge(brief, keep, gone string) error {
 	if k.State == store.StateRemoved || g.State == store.StateRemoved {
 		return fmt.Errorf("%s: %w", gone, ErrNoStory)
 	}
-	if b.Out() && (slices.Contains(b.Order, keep) || slices.Contains(b.Order, gone)) {
+	if b.Out() && (!Unsent(&b, *k) || !Unsent(&b, *g)) {
 		return store.ErrOut
 	}
 	// A note or a wording typed and not logged yet goes into the log
