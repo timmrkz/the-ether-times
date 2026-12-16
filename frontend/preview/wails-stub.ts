@@ -373,6 +373,9 @@ type StubStory = {
   // The judge's score, from 1 to 5.
   score: number;
   state: string;
+  // Tim's own Done, which stays with the story in every list, as
+  // store.Story.Done.
+  done?: boolean;
   // Told from a dashboard's numbers, as the validator count is.
   data?: boolean;
   note: string;
@@ -475,7 +478,7 @@ function stubRow(s: StubStory) {
     sources: s.sources,
     group: stubGroup(s),
     number,
-    accepted: s.state === "accept",
+    accepted: s.state === "accept" || !!s.done,
     rejected: s.state === "reject",
     queued: s.state === "queued",
     seconds: chosen ? stubWords(chosen) : 0,
@@ -921,6 +924,7 @@ const Answers = {
         return stubAct(() => {
           const st = stubById(String(args[0]));
           st.state = "accept";
+          st.done = true;
           if (st.drafts.length === 0) st.drafts = stubDraftsOf(st.headline);
           if (!stubOrder.includes(st.id)) stubOrder.push(st.id);
         });
@@ -928,7 +932,7 @@ const Answers = {
         return stubAct(() => {
           const st = stubById(String(args[0]));
           if (st.state === "accept" || st.state === "brief") return;
-          st.state = "brief";
+          st.state = st.done ? "accept" : "brief";
           if (st.drafts.length === 0) st.drafts = stubDraftsOf(st.headline);
           if (!stubOrder.includes(st.id)) stubOrder.push(st.id);
         });
@@ -959,11 +963,20 @@ const Answers = {
           // goes from Queued to the brief and back, as review.Reopen does.
           const own = stubOwn(st);
           const back = st.state === "accept" || st.state === "brief" || (own && st.state === "queued");
-          st.state = back ? "brief" : own ? "queued" : "";
+          if (st.state === "accept") st.done = false;
+          st.state = back ? (st.done ? "accept" : "brief") : own ? "queued" : "";
           if (back && st.drafts.length === 0) st.drafts = stubDraftsOf(st.headline);
           const inBrief = st.state === "brief";
           if (inBrief && !stubOrder.includes(st.id)) stubOrder.push(st.id);
           if (!inBrief) stubOrder = stubOrder.filter((o) => o !== st.id);
+        });
+      case "Undone":
+        return stubAct(() => {
+          // Done pressed again takes the mark off where the story stands,
+          // as review.Undone does.
+          const st = stubById(String(args[0]));
+          st.done = false;
+          if (st.state === "accept") st.state = "brief";
         });
       case "SetMain":
         return stubAct(() => {

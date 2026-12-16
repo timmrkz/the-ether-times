@@ -211,7 +211,7 @@
         // A button with the keyboard on it would take the space bar too,
         // as a click as it comes up, and press itself after Done.
         if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
-        void today.act(row.accepted ? "reopen" : "accept", id);
+        void today.act(row.accepted ? "undone" : "accept", id);
         break;
       }
       case "add":

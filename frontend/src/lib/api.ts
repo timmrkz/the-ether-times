@@ -382,6 +382,9 @@ export const api = {
   // review.Reopen.
   queue: (id: string) => call<Today>("Queue", id),
   reopen: (id: string) => call<Today>("Reopen", id),
+  // Done pressed again, which takes the mark off and leaves the story
+  // where it is, see review.Undone.
+  undone: (id: string) => call<Today>("Undone", id),
   // The item a story's headline links to, in the pane and in the email.
   setMain: (id: string, item: string) => call<Today>("SetMain", id, item),
   // fixLink gives the main source of a story the link Tim typed, or adds

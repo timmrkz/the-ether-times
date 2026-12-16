@@ -782,6 +782,66 @@ func TestDoneAgainKeepsTheStoryInTheBrief(t *testing.T) {
 	}
 }
 
+// Done is Tim's own mark that he worked on a story, so it stays with the
+// story wherever he moves it, Queued and Rejected too, and back into the
+// brief, as he asked on 16 December 2026. Done pressed again takes the
+// mark off where the story stands, and Z puts it back.
+func TestDoneStaysWithTheStoryWhereverItGoes(t *testing.T) {
+	t.Parallel()
+	// old is a story a build before Done wrote: accepted, with no mark.
+	r, brief := briefOf(t, picked("a", "protocol"), picked("s", "protocol"),
+		store.Story{ID: "old", Section: "protocol", State: store.StateAccept})
+	at := func(id string) (string, Row) {
+		t.Helper()
+		td := today(t, r, brief)
+		for list, rows := range map[string][]Row{"brief": td.InBrief, "queued": td.Queued, "rejected": td.LeftOut} {
+			for _, row := range rows {
+				if row.ID == id {
+					return list, row
+				}
+			}
+		}
+		t.Fatalf("%s is in no list", id)
+		return "", Row{}
+	}
+	step := func(name string, err error, id, list string, done bool) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got, row := at(id); got != list || row.Accepted != done {
+			t.Fatalf("%s: %s is in %s, done %v, want %s, done %v", name, id, got, row.Accepted, list, done)
+		}
+	}
+	undo := func() error { _, err := r.Undo(brief); return err }
+	redo := func() error { _, err := r.Redo(brief); return err }
+
+	step("a story an older build accepted", nil, "old", "brief", true)
+	step("Done", r.Accept(brief, "s"), "s", "brief", true)
+	step("queued", r.Queue(brief, "s"), "s", "queued", true)
+	step("taken back in", r.TakeIn(brief, "s"), "s", "brief", true)
+	step("rejected", r.Reject(brief, "s"), "s", "rejected", true)
+	step("dropped on Queued's tab", r.Queue(brief, "s"), "s", "queued", true)
+	step("Queue pressed again", r.Reopen(brief, "s"), "s", "rejected", true)
+	step("Z", undo(), "s", "queued", true)
+	step("Done pressed again in Queued", r.Undone(brief, "s"), "s", "queued", false)
+	step("Z gives the mark back", undo(), "s", "queued", true)
+	step("Shift Z takes it off again", redo(), "s", "queued", false)
+	step("Z", undo(), "s", "queued", true)
+	step("dropped on Brief's tab", r.TakeIn(brief, "s"), "s", "brief", true)
+	step("Done pressed again in the brief", r.Undone(brief, "s"), "s", "brief", false)
+	step("Z", undo(), "s", "brief", true)
+	// Z takes back the take in, the queue, the reject, the take in, the
+	// queue and the Done.
+	for range 6 {
+		if err := undo(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	step("Z back to before Done", nil, "s", "brief", false)
+	step("Done pressed again on the older build's story", r.Undone(brief, "old"), "old", "brief", false)
+}
+
 // A story dropped on Brief's tab, or taken in with A, is in the brief and
 // not done, since Done is Tim's own mark. One done already stays done,
 // one from Left out is a pull in, and Z takes each back.

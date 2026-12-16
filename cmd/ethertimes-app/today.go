@@ -264,6 +264,12 @@ func (s *EtherTimes) Reopen(id string) (review.Today, error) {
 	return s.acted(s.review.Reopen(s.shown(), id))
 }
 
+// Undone takes the Done mark off a story and leaves it where it is,
+// Done pressed again, see review.Undone.
+func (s *EtherTimes) Undone(id string) (review.Today, error) {
+	return s.acted(s.review.Undone(s.shown(), id))
+}
+
 // SetMain chooses the item a story's headline links to.
 func (s *EtherTimes) SetMain(id, item string) (review.Today, error) {
 	return s.acted(s.review.SetMain(s.shown(), id, item))

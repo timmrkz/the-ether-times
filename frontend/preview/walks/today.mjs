@@ -508,6 +508,44 @@ try {
   await press("z");
   await briefIs(first);
 
+  say("Done is Tim's own mark and goes wherever the story goes: done and queued, it keeps its check in Queued, A takes it back into the brief with its check, and the space bar in Queued takes the check off and leaves it there, which Z gives back");
+  const doneIs = (n) => until((n) => document.querySelectorAll(".today .rows .row .mark.done").length === n, n);
+  await page.locator(".today .row", { hasText: first[2] }).click();
+  await openIs(first[2]);
+  await press(" ");
+  await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "true");
+  await press("q");
+  await countIs("queued", 1);
+  await tab("queued");
+  await listIs([first[2]]);
+  await doneIs(1);
+  await page.locator(".today .row", { hasText: first[2] }).click();
+  await openIs(first[2]);
+  await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "true");
+  await press("a");
+  await countIs("brief", 3);
+  await tab("brief");
+  await until((h) => [...document.querySelectorAll(".today .rows .row")].some((r) => r.textContent.includes(h) && r.querySelector(".mark.done")), first[2]);
+  await page.locator(".today .row", { hasText: first[2] }).click();
+  await openIs(first[2]);
+  await press("q");
+  await countIs("queued", 1);
+  await tab("queued");
+  await page.locator(".today .row", { hasText: first[2] }).click();
+  await openIs(first[2]);
+  await press(" ");
+  await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "false");
+  await doneIs(0);
+  await countIs("queued", 1);
+  await press("z");
+  await doneIs(1);
+  await countIs("queued", 1);
+  // Z takes back the queue, the take in, the queue and the Done.
+  for (let i = 0; i < 4; i++) await press("z");
+  await tab("brief");
+  await briefIs(first);
+  await doneIs(0);
+
   say("Q queues the story open for the next brief, the pane goes on to the next story as X does, in Queued its Queue stays pressed, Q again leaves it in Rejected, and Z and Shift Z take each back");
   await page.locator(".today .row", { hasText: first[2] }).click();
   await openIs(first[2]);
