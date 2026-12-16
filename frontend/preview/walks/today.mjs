@@ -848,7 +848,7 @@ try {
   await press("z");
   await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, pillWas.item);
 
-  say("The pencil and the mark lie over the end of the main pill only while the pointer is on it. The pencil, or Cmd+K, makes the row a field with the main source's link selected: what is no link is said in red at the field, a link on the same site fixes the link, one to another site becomes the main source and keeps the old one second, and Z takes each back, as Tim chose on 16 December 2026");
+  say("The pencil and the mark lie over the end of the main pill only while the pointer is on it. The pencil, or Cmd+K, makes the row a field with the main source's link selected: what is no link is said in red at the field, a link on the same site fixes the link, one to another site too, no pill added, and Z takes each back, as Tim chose on 16 December 2026");
   await page.locator(".today .row", { hasText: devnet }).click();
   await openIs(devnet);
   await until((n) => document.querySelectorAll(".pane .sources .pill").length === n, pillsAll);
@@ -900,29 +900,32 @@ try {
   expect((await linkNow()) === `${fixedTo}#:~:text=devnet`, "the main source's link was not fixed as typed");
   await press("z");
   expect((await linkNow()) === fieldWas.value, "Z did not give the main source its link back");
-  // A link to another site is the real source: the main one, and the
-  // one it took the place of stays, second.
+  // A link to another site is the main source's link too: the source
+  // keeps its place, and no pill is added.
   await press("Meta+k");
   await until(() => document.activeElement?.getAttribute("aria-label") === "Link of the main source");
   await page.keyboard.type("blog.ethereum.org/2026/12/16/devnet?utm_source=x");
   await page.keyboard.press("Enter");
-  await until(() => document.querySelector(".pane .sources .pill.main")?.textContent === "blog.ethereum.org");
+  await until(() => !document.querySelector(".pane .sources .fix"));
   await settled();
-  const pillsAdded = await pillsNow();
-  expect(pillsAdded.length === pillsAll + 1 && pillsAdded[1].item === linkWas, `the source it took the place of is not second: ${JSON.stringify(pillsAdded)}`);
-  expect((await linkNow()) === "https://blog.ethereum.org/2026/12/16/devnet?utm_source=x", "the source added is not as typed, with https");
+  const pillsFixed = await pillsNow();
+  expect(pillsFixed.length === pillsAll && pillsFixed[0].item === linkWas, `a link to another site changed the pills: ${JSON.stringify(pillsFixed)}`);
+  expect((await linkNow()) === "https://blog.ethereum.org/2026/12/16/devnet?utm_source=x", "the link is not as typed, with https");
   await press("z");
-  await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, linkWas);
-  await until((n) => document.querySelectorAll(".pane .sources .pill").length === n, pillsAll);
+  expect((await linkNow()) === fieldWas.value, "Z did not give the main source its link back");
   // A short name keeps its start, and the pencil and the mark that reach
   // past its pill lie over the next one, where the pointer finds them.
-  await press("Meta+k");
-  await until(() => document.activeElement?.getAttribute("aria-label") === "Link of the main source");
-  await page.keyboard.type("a.io/x");
-  await page.keyboard.press("Enter");
-  await until(() => document.querySelector(".pane .sources .pill.main")?.textContent === "a.io");
-  await settled();
+  // The walk's sources all have long names, so the main pill is given a
+  // short one for the moment it is measured.
+  const shortText = await page.evaluate(() => {
+    const pill = document.querySelector(".pane .sources .pill.main");
+    const text = [...pill.childNodes].find((n) => n.nodeType === Node.TEXT_NODE);
+    const was = text.data;
+    text.data = "a.io";
+    return was;
+  });
   const shortPill = await page.locator(".pane .sources .pill.main").boundingBox();
+  expect(shortPill.width < 60, `the main pill is not short: ${shortPill.width}`);
   await page.mouse.move(shortPill.x + 6, shortPill.y + shortPill.height / 2);
   await until(() => getComputedStyle(document.querySelector(".pane .sources .tools")).opacity === "1");
   const reached = await page.evaluate(() =>
@@ -933,8 +936,10 @@ try {
   );
   expect(reached.length === 2 && reached.every(Boolean), `the pencil and the mark of a short name lie under another pill: ${JSON.stringify(reached)}`);
   await page.mouse.move(4, 700);
-  await press("z");
-  await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, linkWas);
+  await page.evaluate((was) => {
+    const pill = document.querySelector(".pane .sources .pill.main");
+    [...pill.childNodes].find((n) => n.nodeType === Node.TEXT_NODE).data = was;
+  }, shortText);
 
   say("N puts the keyboard in the note, what is typed is kept, and Z takes the note back");
   await page.locator(".today .row", { hasText: first[0] }).click();

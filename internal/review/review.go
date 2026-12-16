@@ -164,10 +164,8 @@ type mark struct {
 	// see store.Research.Aside.
 	Aside *bool `json:"aside,omitempty"`
 	// Link is the link of an item of the story, as collected or as Tim
-	// fixed it, and Added an item Tim added, in the story or not, see
-	// FixLink.
-	Link  *linkMark  `json:"link,omitempty"`
-	Added *addedMark `json:"added,omitempty"`
+	// fixed it, see FixLink.
+	Link *linkMark `json:"link,omitempty"`
 }
 
 // splitMark is the item Item of the story From, in a story of its own
@@ -279,9 +277,6 @@ func apply(b *store.Brief, id string, m mark) error {
 	}
 	if m.Link != nil {
 		setLink(b, *m.Link)
-	}
-	if m.Added != nil {
-		setAdded(b, s, *m.Added)
 	}
 	if m.Main != nil {
 		s.Main = *m.Main
@@ -876,7 +871,7 @@ func isAct(act string) bool {
 	switch act {
 	case store.ActAccept, store.ActReject, store.ActPullIn, store.ActTakeIn, store.ActQueue, store.ActUndecide, store.ActReopen, store.ActMain,
 		store.ActMove, store.ActNote, store.ActVariant, store.ActHandEdit, store.ActRedraft, store.ActAddStory, store.ActRemoveStory, store.ActSplit, store.ActMerge,
-		store.ActFixLink, store.ActAddLink:
+		store.ActFixLink:
 		return true
 	}
 	return false

@@ -79,67 +79,27 @@ func TestALinkOnTheSameSiteFixesTheMainSource(t *testing.T) {
 	check("redone", "https://forum.example.org/t/eip-7928/24081?u=tim", true)
 }
 
-// A link to another site is the real source: it becomes the main one,
-// the source it took the place of stays second with its words, and Z
-// takes it out of the story and the brief, so grouping does not find it
-// in no story. Redo adds it again.
-func TestALinkToAnotherSiteIsTheNewMainSource(t *testing.T) {
+// A link to another site is the main source's link too: the source
+// keeps its place and its words, and nothing is added to the story, as
+// Tim asked on 16 December 2026. Z takes it back.
+func TestALinkToAnotherSiteIsTheMainSourcesLinkToo(t *testing.T) {
 	t.Parallel()
 	r, brief := linkBrief(t)
 	if err := r.FixLink(brief, "open", "http://eips.ethereum.org/EIPS/eip-7928"); err != nil {
 		t.Fatal(err)
 	}
-	added := []string{"https://eips.ethereum.org/EIPS/eip-7928", "https://forum.example.org/t/eip-7928/24081/37", "https://x.com/someone/status/1"}
 	got, b := links(t, r, brief)
-	if !slices.Equal(got, added) || len(b.Items) != 3 || !b.Items[2].Fixed {
-		t.Errorf("added: the email links %v, the items are %+v", got, b.Items)
+	if !slices.Equal(got, []string{"https://eips.ethereum.org/EIPS/eip-7928", "https://x.com/someone/status/1"}) || len(b.Items) != 2 {
+		t.Errorf("fixed: the email links %v, the items are %+v", got, b.Items)
 	}
-	if d := acts(t, r); len(d) != 1 || d[0].Act != store.ActAddLink {
-		t.Errorf("the log holds %+v, want one add_link", d)
+	if s, _ := story(&b, "open"); !slices.Equal(s.Items, []string{"topic", "post"}) {
+		t.Errorf("the story's items are %v", s.Items)
 	}
-	td := today(t, r, brief)
-	if len(td.InBrief) != 1 {
-		t.Fatalf("the brief shows %+v", td.InBrief)
-	}
-	r = &Review{Store: r.Store}
 	if ok, err := r.Undo(brief); !ok || err != nil {
 		t.Fatalf("undo: %v %v", ok, err)
 	}
-	got, b = links(t, r, brief)
-	if s, _ := story(&b, "open"); !slices.Equal(got, added[1:]) || len(b.Items) != 2 || !slices.Equal(s.Items, []string{"topic", "post"}) || s.Main != "" {
-		t.Errorf("undone: the email links %v, the items are %+v, the story %+v", got, b.Items, s)
-	}
-	if ok, err := r.Redo(brief); !ok || err != nil {
-		t.Fatalf("redo: %v %v", ok, err)
-	}
-	if got, _ = links(t, r, brief); !slices.Equal(got, added) {
-		t.Errorf("redone: the email links %v", got)
-	}
-}
-
-// On X a site is many people: a link to the same account's post fixes
-// the main source's link, one to another account's is added as the main
-// source, so the email never credits one person with another's post.
-func TestOnXTheSameSourceIsTheSameAccount(t *testing.T) {
-	t.Parallel()
-	r, brief := mergeBrief(t,
-		[]store.Item{
-			{ID: "post", Kind: "post", Author: "@someone", URL: "https://x.com/someone/status/1", At: now},
-			{ID: "topic", Kind: "topic", URL: "https://forum.example.org/t/eip-7928/24081", At: now},
-		},
-		[]store.Story{{ID: "open", Items: []string{"post", "topic"}, Main: "post", State: store.StateBrief}},
-		nil)
-	if err := r.FixLink(brief, "open", "https://twitter.com/SomeOne/status/2"); err != nil {
-		t.Fatal(err)
-	}
-	if got, b := links(t, r, brief); !slices.Equal(got, []string{"https://twitter.com/SomeOne/status/2", "https://forum.example.org/t/eip-7928/24081"}) || len(b.Items) != 2 {
-		t.Errorf("the same account: the email links %v", got)
-	}
-	if err := r.FixLink(brief, "open", "https://x.com/other/status/9"); err != nil {
-		t.Fatal(err)
-	}
-	if got, b := links(t, r, brief); len(got) != 3 || got[0] != "https://x.com/other/status/9" || len(b.Items) != 3 {
-		t.Errorf("another account: the email links %v", got)
+	if got, _ = links(t, r, brief); !slices.Equal(got, []string{"https://forum.example.org/t/eip-7928/24081/37", "https://x.com/someone/status/1"}) {
+		t.Errorf("undone: the email links %v", got)
 	}
 }
 

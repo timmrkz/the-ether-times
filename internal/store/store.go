@@ -50,8 +50,8 @@
 //
 //   - Its items: the collection, internal/collect, which also has
 //     Store.Forget take the words out of the items of old briefs, see
-//     forget.go, and internal/review, as the user fixes a source's link
-//     or adds the real source, see Item.Fixed.
+//     forget.go, and internal/review, as the user fixes the link of a
+//     story's main source, see Item.Fixed.
 //   - Which story holds an item: internal/stories, as it groups them,
 //     and internal/review, as the user splits one out of a story, see
 //     Story.Apart.

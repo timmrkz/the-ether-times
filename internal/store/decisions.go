@@ -75,9 +75,7 @@ const (
 	// over it: undoing those drafts sets what research found aside.
 	ActResearch = "research"
 	// ActFixLink gives the main source of a story the link Tim typed in
-	// place of the one it was collected with, on its own site, and
-	// ActAddLink adds a link to another site as the story's main source,
-	// see review.FixLink.
+	// place of the one it was collected with, see review.FixLink.
 	ActFixLink = "fix_link"
 )
 

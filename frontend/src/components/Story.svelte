@@ -179,10 +179,10 @@
   // its name with the info mark while the pointer is on it, or Cmd+K,
   // turns the row into a field with the link in it, selected. Return
   // saves it as typed, and Escape, or a click away, leaves it as it was.
-  // A link on the main source's own site fixes its link, one to another
-  // site is the real source, made the main one, and the source it took
-  // the place of stays second, see review.FixLink. Z takes it back. Only
-  // the main source is fixed: another is made the main one first. What
+  // Whatever link is given takes the place of the main source's link,
+  // and the source keeps its place, see review.FixLink. Z takes it back.
+  // Only the main source is fixed: another is made the main one first.
+  // Adding a source of his own Tim left for later. What
   // is no link is said at the field, in red, and nothing is saved.
   const fixes = $derived(merges && !!story?.items[0]?.url);
   let fixing = $state(false);
@@ -366,7 +366,7 @@
               {/if}
               <Info label="About the sources" side="left"
                 >The filled source is the one the headline links to, in the email too. The pencil, or Cmd+K, fixes its
-                link, and a link to another site becomes the main source and keeps this one.{#if sorts}
+                link.{#if sorts}
                   Drag another to the front, or press Home on it, to make it the main one. Drag one out of the line, or press
                   Delete on it, to make it a story of its own.{/if} Drag a story from the list onto this one to merge it in.</Info
               >

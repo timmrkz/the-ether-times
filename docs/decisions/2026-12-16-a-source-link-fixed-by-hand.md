@@ -8,9 +8,10 @@ The user, 15 December 2026, 23:23 Berlin: a story's source link must be
 fixable on the story pane, and the real source added by hand. A forum
 link scrolled the page down to a reply. On 16 December he chose how:
 the pencil on the main pill, or Cmd+K, edits the main source's link in
-place, "I only want the canonical source to be edited". A link on the
-same source fixes it. A link from another source is the real source,
-made the main one, and the old one stays second.
+place, "I only want the canonical source to be edited". Whatever link
+he gives is the main source's link, kept as he typed it. Adding a
+source of his own to a story he left for later: "I don't need this
+right now".
 
 Read from the code on main at f89e298:
 
@@ -29,8 +30,7 @@ Read from the code on main at f89e298:
 ## Five simulations
 
 **1. Who may know about whom: the item's own link.** `review` writes the
-link onto the item, marks it `Item.Fixed`, and adds an item of the kind
-`page` for a link from another source. The collection leaves a fixed
+link onto the item and marks it `Item.Fixed`. The collection leaves a fixed
 item's link alone. Every reader of a link reads the fixed one with no
 change. One field crosses into the store, one check into the
 collection. One pull request.
@@ -68,8 +68,8 @@ collection's alone, and both pay for it in every reader.
 
 ## The decision
 
-Simulation 1. `internal/review` writes an item's link, and adds an item
-of the kind `page`, only by the user's hand, through its marks, so Z and
+Simulation 1. `internal/review` writes an item's link, only by the
+user's hand, through its marks, so Z and
 Redo, after a restart too, take it back. `Item.Fixed` says the link was
 the user's, and the collection never moves it. The collection stays the
 one writer of what was collected.
