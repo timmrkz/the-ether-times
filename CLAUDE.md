@@ -664,7 +664,8 @@ messages, pull request text, code comments and chat replies.
   under its bar, and Find sources is on every tab there. Brief's rows
   break into cards after the least and the most stories Settings asks
   for, each break a line with its number in the middle, as the user
-  chose on 16 December 2026, so nobody counts rows.
+  chose on 16 December 2026, so nobody counts rows. A brief that went
+  out shows none, since Settings now is not what it went out under.
   Publish, one split button whose arrow picks Send a test or
   Publish, kept, is first in the head of the preview of the email and
   nowhere else, as the user asked on 15 December 2026. The space bar marks the story open done, and pressed again

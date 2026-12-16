@@ -151,13 +151,21 @@ try {
     await page.getByRole("button", { name: "Today", exact: true }).click();
     await page.mouse.move(700, 300);
   };
-  // The five stories of the brief, against no break at 8 and 12.
+  // The five stories of the brief, against no break at 8 and 12. A card
+  // is the count of its rows, a break its number between bars.
   const piles = () =>
-    page.evaluate(() =>
-      [...document.querySelectorAll(".today .rows .stack > .card, .today .rows .stack > .break")].map((e) =>
-        e.classList.contains("break") ? `|${e.textContent.trim()}|` : String(e.querySelectorAll(".row").length),
-      ).join(" "),
-    );
+    page.evaluate(() => {
+      const out = [];
+      let run = 0;
+      for (const e of document.querySelectorAll(".today .rows .stack > .piece, .today .rows .stack > .break")) {
+        if (e.classList.contains("break")) {
+          out.push(String(run), `|${e.textContent.trim()}|`);
+          run = 0;
+        } else run++;
+      }
+      if (run > 0) out.push(String(run));
+      return out.join(" ");
+    });
   expect((await piles()) === "5", `with 8 to 12 the brief reads ${await piles()}`);
   await countTo("Stories, at least", 2);
   await countTo("Stories, at most", 4);
@@ -171,11 +179,45 @@ try {
     const box = b.getBoundingClientRect();
     const num = b.querySelector(".num").getBoundingClientRect();
     const middle = (num.left + num.right) / 2 - (box.left + box.right) / 2;
-    return { above: box.top - over.bottom, below: under.top - box.bottom, gap, middle, whole: Number.isInteger(box.height) };
+    const line = getComputedStyle(b, "::before");
+    return {
+      above: box.top - over.bottom,
+      below: under.top - box.bottom,
+      gap,
+      middle,
+      whole: [box.top, box.height, parseFloat(line.marginTop), parseFloat(line.height)].every(Number.isInteger),
+      edges: [over, under].map((r) => r.height),
+    };
   });
   expect(spaced.above === spaced.gap && spaced.below === spaced.gap, `a break stands ${spaced.above} px under its card and ${spaced.below} px over the next, not the gap of ${spaced.gap}`);
   expect(Math.abs(spaced.middle) <= 0.5, `the number of a break is ${spaced.middle} px off its middle`);
-  expect(spaced.whole, "a break is not a whole number of pixels high");
+  expect(spaced.whole, "a break or its line stands between two pixels");
+
+  say("A story dragged down the brief past a break moves the rows past it, the breaks staying after the 2nd and the 4th row, the row that crosses one the same row all the while, and Z takes the move back");
+  const before = await page.evaluate(() => [...document.querySelectorAll(".today .rows .row .headline")].map((h) => h.textContent));
+  // The third row, the first under the break at 2, marked, so the walk
+  // sees whether it is the same element once the drag moves it over.
+  await page.evaluate(() => (document.querySelectorAll(".today .rows .row")[2].dataset.walked = "kept"));
+  const rowBox = (n) => page.evaluate((n) => {
+    const r = document.querySelectorAll(".today .rows .row[data-id]")[n].getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, h: r.height };
+  }, n);
+  const from = await rowBox(0);
+  const to = await rowBox(2);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x, from.y + 8);
+  await page.mouse.move(to.x, to.y + to.h / 4, { steps: 8 });
+  await until(() => document.querySelectorAll(".today .rows .row")[1]?.dataset.walked === "kept");
+  expect((await piles()) === "2 |2| 2 |4| 1", `while dragged the brief reads ${await piles()}`);
+  await page.mouse.up();
+  await settled();
+  const moved = [before[1], before[2], before[0], before[3], before[4]];
+  await until((order) => [...document.querySelectorAll(".today .rows .row .headline")].map((h) => h.textContent).join("|") === order.join("|"), moved);
+  expect((await piles()) === "2 |2| 2 |4| 1", `once let go of the brief reads ${await piles()}`);
+  expect(await page.evaluate(() => document.querySelectorAll(".today .rows .row")[1]?.dataset.walked === "kept"), "the row that crossed the break was made again");
+  await press("z");
+  await until((order) => [...document.querySelectorAll(".today .rows .row .headline")].map((h) => h.textContent).join("|") === order.join("|"), before);
   await page.locator('.today .tabs [data-tab="left out"]').click();
   await until(() => document.querySelector('.today .tabs [data-tab="left out"]')?.getAttribute("aria-pressed") === "true");
   expect(await page.evaluate(() => !document.querySelector(".today .rows .break")), "Rejected breaks into cards too");

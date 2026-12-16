@@ -364,32 +364,53 @@ describe("heardResearch", () => {
 });
 
 describe("cards", () => {
-  const ids = (n: number) => Array.from({ length: n }, (_, i) => `s${i + 1}`);
-  const shape = (rows: string[], breaks: number[]) => cards(rows, breaks).map((c) => `${c.rows.length}:${c.at}`).join(" ");
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `s${i + 1}` }));
+  // A card is its rows' count, a break its number between bars.
+  const shape = (rows: { id: string }[], breaks: number[]) => {
+    const out: string[] = [];
+    let run = 0;
+    for (const e of cards(rows, breaks)) {
+      if ("at" in e) {
+        out.push(String(run), `|${e.at}${e.end ? " end" : ""}|`);
+        run = 0;
+      } else run++;
+    }
+    if (run > 0) out.push(String(run));
+    return out.join(" ");
+  };
 
   test("breaks the brief after the least and the most, with the number at each break", () => {
-    expect(shape(ids(14), [8, 12])).toBe("8:8 4:12 2:0");
-    expect(shape(ids(11), [8, 12])).toBe("8:8 3:0");
+    expect(shape(ids(14), [8, 12])).toBe("8 |8| 4 |12| 2");
+    expect(shape(ids(11), [8, 12])).toBe("8 |8| 3");
   });
 
-  test("a number the brief reaches exactly ends its last card", () => {
-    expect(shape(ids(8), [8, 12])).toBe("8:8");
-    expect(shape(ids(12), [8, 12])).toBe("8:8 4:12");
+  test("a number the brief reaches exactly ends the list", () => {
+    expect(shape(ids(8), [8, 12])).toBe("8 |8 end|");
+    expect(shape(ids(12), [8, 12])).toBe("8 |8| 4 |12 end|");
   });
 
-  test("a brief short of the least is one card with no number", () => {
-    expect(shape(ids(5), [8, 12])).toBe("5:0");
-    expect(shape([], [8, 12])).toBe("0:0");
+  test("a brief short of the least has no break", () => {
+    expect(shape(ids(5), [8, 12])).toBe("5");
+    expect(shape([], [8, 12])).toBe("");
   });
 
-  test("keeps every row once, in order", () => {
+  test("each row says whether it starts or ends a card", () => {
+    const rows = cards(ids(5), [2]).filter((e) => "row" in e);
+    expect(rows.map((e) => ("row" in e ? `${e.top ? "t" : "-"}${e.foot ? "f" : "-"}` : ""))).toEqual(["t-", "-f", "t-", "--", "-f"]);
+    expect(cards(ids(1), []).map((e) => ("row" in e ? e.top && e.foot : false))).toEqual([true]);
+  });
+
+  test("keeps every row once, in order, keyed by its id, and every break keyed by its number", () => {
     const rows = ids(13);
-    expect(cards(rows, [12, 8, 8]).flatMap((c) => c.rows)).toEqual(rows);
+    const laid = cards(rows, [12, 8, 8]);
+    expect(laid.flatMap((e) => ("row" in e ? [e.row] : []))).toEqual(rows);
+    expect(laid.filter((e) => "at" in e).map((e) => e.key)).toEqual(["break 8", "break 12"]);
+    expect(new Set(laid.map((e) => e.key)).size).toBe(laid.length);
   });
 
   test("ignores numbers that cannot break a list: none, nothing, or not whole", () => {
-    expect(shape(ids(6), [])).toBe("6:0");
-    expect(shape(ids(6), [0, -2, 2.5, Number.NaN])).toBe("6:0");
-    expect(shape(ids(6), [3, 3])).toBe("3:3 3:0");
+    expect(shape(ids(6), [])).toBe("6");
+    expect(shape(ids(6), [0, -2, 2.5, Number.NaN])).toBe("6");
+    expect(shape(ids(6), [3, 3])).toBe("3 |3| 3");
   });
 });
