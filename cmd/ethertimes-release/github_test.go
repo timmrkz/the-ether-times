@@ -86,13 +86,6 @@ func (f *fakeGitHub) finished(branch string) (buildRun, bool, error) {
 	return r, ok, f.failing()
 }
 
-func (f *fakeGitHub) publishAgain() error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.did = append(f.did, "publish again")
-	return f.failing()
-}
-
 func (f *fakeGitHub) ready(commit string) (string, error) { return f.readies[commit], f.failing() }
 
 func (f *fakeGitHub) setReady(commit, state, description, target string) error {
@@ -441,7 +434,6 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 		gh.setReady("c", "success", "On the Updates page as pr-7", ""),
 		gh.upload("channels.json", []byte("new")),
 		gh.rename(as[0], "channels-a.json"),
-		gh.publishAgain(),
 		gh.comment(22, "Failed again"),
 		gh.editIssue(22, "Now"),
 		gh.closeIssue(22, "Done"),
@@ -458,7 +450,6 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 		`DELETE /repos/o/r/releases/assets/3`,
 		`POST /uploads/1/assets?name=channels.json application/json new`,
 		`PATCH /repos/o/r/releases/assets/3 application/json {"name":"channels-a.json"}`,
-		`POST /repos/o/r/actions/workflows/publish.yml/dispatches application/json {"ref":"refs/heads/main"}`,
 		`POST /repos/o/r/issues/22/comments application/json {"body":"Failed again"}`,
 		`PATCH /repos/o/r/issues/22 application/json {"body":"Now"}`,
 		`POST /repos/o/r/issues/22/comments application/json {"body":"Done"}`,

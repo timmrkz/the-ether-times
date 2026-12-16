@@ -68,8 +68,6 @@ type gitHub interface {
 	remove(a asset) error
 	// rename gives a file of the release another name.
 	rename(a asset, name string) error
-	// publishAgain starts publish.yml on main once more.
-	publishAgain() error
 	// failedJobs are the jobs of a run that failed or ran out of time.
 	failedJobs(run int64) ([]job, error)
 	// openIssue is the number of the open issue with exactly this title
@@ -560,13 +558,6 @@ func (g *restGitHub) remove(a asset) error {
 func (g *restGitHub) rename(a asset, name string) error {
 	body, _ := json.Marshal(map[string]string{"name": name})
 	return g.call(http.MethodPatch, "releases/assets/"+strconv.FormatInt(a.id, 10), bytes.NewReader(body), "application/json", nil)
-}
-
-func (g *restGitHub) publishAgain() error {
-	// The branch by its whole name, so a tag called main is never what
-	// runs, as mainCommit reads it.
-	body, _ := json.Marshal(map[string]string{"ref": "refs/heads/main"})
-	return g.call(http.MethodPost, "actions/workflows/publish.yml/dispatches", bytes.NewReader(body), "application/json", nil)
 }
 
 func (g *restGitHub) failedJobs(run int64) ([]job, error) {

@@ -628,33 +628,44 @@ func TestNoJobInASharedQueueMarksACommit(t *testing.T) {
 // The commands of ethertimes-release that mark a commit.
 var marks = regexp.MustCompile(`ethertimes-release (publish|not-published)(\s|$)`)
 
-// publishSteps are the condition and the steps of publish.yml's one
-// job, publish.
+// publishJobs are publish.yml's three jobs: plan, which names the
+// channels to publish, publish, which publishes each in a job of its own,
+// and list, which writes the channel list.
 //
 // On the real disk: what is read is the repository's own workflow.
-func publishSteps(t *testing.T) (string, []publishStep) {
+func publishJobs(t *testing.T) map[string]publishJob {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "publish.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var wf struct {
-		Jobs map[string]struct {
-			If    string        `yaml:"if"`
-			Steps []publishStep `yaml:"steps"`
-		} `yaml:"jobs"`
+		Jobs map[string]publishJob `yaml:"jobs"`
 	}
 	if err := yaml.Unmarshal(b, &wf); err != nil {
 		t.Fatal(err)
 	}
-	if len(wf.Jobs) != 1 {
-		t.Errorf("publish.yml has %d jobs, want the one that converges, see docs/decisions/2026-12-14-how-a-build-reaches-the-app.md", len(wf.Jobs))
+	for _, name := range []string{"plan", "publish", "list"} {
+		if _, ok := wf.Jobs[name]; !ok {
+			t.Fatalf("publish.yml has no job called %s, see docs/decisions/2026-12-14-how-a-build-reaches-the-app.md", name)
+		}
 	}
-	publish, ok := wf.Jobs["publish"]
-	if !ok {
-		t.Fatal("publish.yml has no job called publish")
+	if len(wf.Jobs) != 3 {
+		t.Errorf("publish.yml has %d jobs, want plan, publish and list", len(wf.Jobs))
 	}
-	return publish.If, publish.Steps
+	return wf.Jobs
+}
+
+type publishJob struct {
+	If          string            `yaml:"if"`
+	Needs       any               `yaml:"needs"`
+	Environment string            `yaml:"environment"`
+	Permissions map[string]string `yaml:"permissions"`
+	Concurrency struct {
+		Group  string `yaml:"group"`
+		Cancel bool   `yaml:"cancel-in-progress"`
+	} `yaml:"concurrency"`
+	Steps []publishStep `yaml:"steps"`
 }
 
 type publishStep struct {
@@ -683,7 +694,7 @@ func stepRunning(steps []publishStep, command string) int {
 // On the real disk: what is read is the repository's own workflows.
 func TestOnlyACommitOfTheChannelIsPublished(t *testing.T) {
 	t.Parallel()
-	_, steps := publishSteps(t)
+	steps := publishJobs(t)["publish"].Steps
 	next := stepRunning(steps, "publish-next")
 	if next < 0 {
 		t.Fatal("publish never asks publish-next what to publish, so a tag named main is signed as main's build")
@@ -710,7 +721,7 @@ func TestOnlyACommitOfTheChannelIsPublished(t *testing.T) {
 // On the real disk: what is read is the repository's own workflows.
 func TestAFailedPublishMarksItsCommit(t *testing.T) {
 	t.Parallel()
-	_, steps := publishSteps(t)
+	steps := publishJobs(t)["publish"].Steps
 	marks := stepRunning(steps, "not-published")
 	if marks < 0 || !strings.Contains(steps[marks].If, "failure()") {
 		t.Fatal("publish has no step that marks the commit when a step before it failed")
@@ -726,8 +737,7 @@ func TestAFailedPublishMarksItsCommit(t *testing.T) {
 // a build run again too, which GitHub requests no run for, so the list
 // says its commit is coming for the whole of its re-run. The start of a
 // first attempt runs nothing more than its request did. A run started by
-// hand, or by a run that published a build while another waited, runs
-// too, and a build of another repository's branch runs nothing.
+// hand runs too, and a build of another repository's branch runs nothing.
 //
 // On the real disk: what is read is the repository's own workflows.
 func TestEveryBuildStartsAndEndsARun(t *testing.T) {
@@ -751,63 +761,61 @@ func TestEveryBuildStartsAndEndsARun(t *testing.T) {
 		t.Errorf("publish.yml starts on %s, want every request, start and end of a build", got)
 	}
 	if !strings.Contains(string(b), "\n  workflow_dispatch:") {
-		t.Error("publish.yml cannot be started by a run that leaves a build waiting")
+		t.Error("publish.yml cannot be started by hand to try a refused build again")
 	}
-	cond, _ := publishSteps(t)
+	cond := publishJobs(t)["plan"].If
 	// Whole, so the check of the repository holds for every event: a
 	// parenthesis lost would leave it on one of them.
 	want := "github.event_name == 'workflow_dispatch' || " +
 		"(github.event.workflow_run.head_repository.full_name == github.repository && " +
 		"(github.event.action != 'in_progress' || github.event.workflow_run.run_attempt > 1))"
 	if got := strings.Join(strings.Fields(cond), " "); got != want {
-		t.Errorf("publish runs on %q, want %q", got, want)
+		t.Errorf("plan runs on %q, want %q", got, want)
 	}
 }
 
-// The list is written whatever a run published or failed to, and the
-// next run is started only by one that put its own build up: a build
-// that cannot be published would otherwise start publish.yml again and
-// again. The job has one queue that is never stopped half way, since it
-// writes the release.
+// Each channel that waits is published in a job of its own, at the same
+// time as the others: on 16 December, one build a run made the last of
+// eight wait twenty minutes. Each channel has its own queue, never
+// stopped half way, so two builds of one channel never go up at once.
+// The list is written once those jobs are done, whatever became of them,
+// in one queue of its own. Only the jobs that sign hold the keys.
 //
 // On the real disk: what is read is the repository's own workflow.
-func TestTheListIsWrittenWhateverARunPublished(t *testing.T) {
+func TestEveryChannelIsPublishedBesideTheOthers(t *testing.T) {
 	t.Parallel()
-	_, steps := publishSteps(t)
-	list := stepRunning(steps, "channels")
-	if list < 0 || strings.TrimSpace(steps[list].If) != "${{ !cancelled() }}" {
-		t.Error("publish writes the list only when every step before it passed")
+	jobs := publishJobs(t)
+	publish, list, plan := jobs["publish"], jobs["list"], jobs["plan"]
+	if c := publish.Concurrency; !strings.Contains(c.Group, "matrix.channel") || c.Cancel {
+		t.Errorf("publish runs in the queue %q, stopped half way %v, want one queue a channel, never stopped", c.Group, c.Cancel)
 	}
-	again := stepRunning(steps, "publish-again")
-	upload := stepRunning(steps, "publish")
-	if again < 0 || upload < 0 {
-		t.Fatal("publish has no step that uploads, or none that starts the next run")
+	if fmt.Sprint(publish.Needs) != "plan" {
+		t.Errorf("publish needs %v, want plan", publish.Needs)
 	}
-	// Whether or not the list was written: a step's if with no status
-	// function in it runs only when every step before it passed.
-	if want := "${{ !cancelled() && steps." + steps[upload].ID + ".outcome == 'success' &&"; steps[upload].ID == "" || !strings.HasPrefix(strings.TrimSpace(steps[again].If), want) {
-		t.Errorf("the next run is started if %q, want it to start with %s", steps[again].If, want)
+	if fmt.Sprint(list.Needs) != "[plan publish]" {
+		t.Errorf("list needs %v, want plan and publish, so it says what became of each", list.Needs)
 	}
-	if again < list {
-		t.Error("the next run is started before this one wrote the list")
+	if strings.TrimSpace(list.If) != "always() && needs.plan.result != 'skipped'" {
+		t.Errorf("list runs if %q, want whatever became of the jobs that publish", list.If)
 	}
-	b, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "publish.yml"))
-	if err != nil {
-		t.Fatal(err)
+	if c := list.Concurrency; c.Group == "" || c.Group == publish.Concurrency.Group || c.Cancel {
+		t.Errorf("list runs in the queue %q, stopped half way %v, want one queue of its own, never stopped", c.Group, c.Cancel)
 	}
-	var wf struct {
-		Jobs map[string]struct {
-			Concurrency struct {
-				Group  string `yaml:"group"`
-				Cancel bool   `yaml:"cancel-in-progress"`
-			} `yaml:"concurrency"`
-		} `yaml:"jobs"`
+	if stepRunning(list.Steps, "channels") < 0 {
+		t.Error("list does not write the channel list")
 	}
-	if err := yaml.Unmarshal(b, &wf); err != nil {
-		t.Fatal(err)
+	for name, j := range map[string]publishJob{"plan": plan, "list": list} {
+		if j.Environment != "" {
+			t.Errorf("%s runs in the environment %s, where the keys are, and signs nothing", name, j.Environment)
+		}
 	}
-	if c := wf.Jobs["publish"].Concurrency; c.Group == "" || c.Cancel {
-		t.Errorf("publish runs in the queue %q, stopped half way %v, want one queue never stopped", c.Group, c.Cancel)
+	if plan.Concurrency.Group != "" {
+		t.Errorf("plan waits on the queue %s, and writes nothing", plan.Concurrency.Group)
+	}
+	for k, v := range plan.Permissions {
+		if v == "write" {
+			t.Errorf("plan can write %s, and writes nothing", k)
+		}
 	}
 }
 

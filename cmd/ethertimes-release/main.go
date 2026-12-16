@@ -16,11 +16,14 @@
 //	ethertimes-release build-plan -event E [-action A] [-pushed T] -branch B -commit X
 //	    for builds.yml: what a push or a pull request's opening is a build
 //	    of, and whether it needs one
-//	ethertimes-release publish-next [-retry]
-//	    for publish.yml: which channel's newest finished build is not up
-//	    yet and is published now, only a commit its channel's history
-//	    holds, and whether another waits. A build whose publish failed
-//	    before only with -retry, see next.go
+//	ethertimes-release publish-waiting [-retry]
+//	    for publish.yml: which channels' newest finished builds are not
+//	    up yet, each published in a job of its own. A build whose publish
+//	    failed before only with -retry, see next.go
+//	ethertimes-release publish-next -channel C [-retry]
+//	    for publish.yml: whether channel C's newest finished build is not
+//	    up yet and is published now, only a commit its channel's history
+//	    holds, see next.go
 //	ethertimes-release check -zip F [-refusal F]
 //	    refuse a build that could read input meant for other apps, watch
 //	    the screen or the camera, or ask for administrator rights, see
@@ -52,8 +55,6 @@
 //	ethertimes-release channels
 //	    write the channel list again from every entry, and take away what
 //	    nobody can reach any more
-//	ethertimes-release publish-again
-//	    start publish.yml on main once more, when another build waits
 //	ethertimes-release failed -workflow W -run URL -commit X
 //	    open the issue that says a scheduled run of W failed on main, or
 //	    add the run to the one that is open, see failed.go
@@ -134,7 +135,7 @@ func main() {
 	switch os.Args[1] {
 	case "key":
 		err = makeKey()
-	case "build-plan", "publish-next":
+	case "build-plan", "publish-waiting", "publish-next":
 		err = planCommand(os.Args[1], args, gitHubFromEnv())
 	case "pack":
 		err = packCommand(args)
@@ -154,8 +155,6 @@ func main() {
 		err = notPublishedCommand(args, gitHubFromEnv())
 	case "channels":
 		err = channelsCommand(gitHubFromEnv())
-	case "publish-again":
-		err = gitHubFromEnv().publishAgain()
 	case "failed":
 		err = failedCommand(args, gitHubFromEnv(), time.Now(), os.Stdout)
 	case "behind":
@@ -184,7 +183,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: ethertimes-release key | build-plan | publish-next | pack | check | sign | publish | not-published | channels | publish-again | failed | behind | walks | fits | self | keep | conflicts | toolchain | carry-libs | bundle, see the head of main.go")
+	fmt.Fprintln(os.Stderr, "usage: ethertimes-release key | build-plan | publish-waiting | publish-next | pack | check | sign | publish | not-published | channels | failed | behind | walks | fits | self | keep | conflicts | toolchain | carry-libs | bundle, see the head of main.go")
 	os.Exit(2)
 }
 

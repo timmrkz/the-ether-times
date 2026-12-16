@@ -695,8 +695,9 @@ with its newest build, so one fetch is the whole check:
 
 - **The workflow keeps it true.** Every start and end of a build runs
   `publish.yml`, which publishes the newest finished build of every
-  channel that is not up yet and then writes the list from what GitHub
-  says at that moment. `newest` is there while a pull request, or main,
+  channel that is not up yet, each channel in a job of its own at the
+  same time, and then writes the list from what GitHub says at that
+  moment. `newest` is there while a pull request, or main,
   has a newest commit whose build is queued, running, or finished and
   not up yet. It is `failed` instead when that build failed, was
   cancelled, or its publish refused it and said so on the commit. A
@@ -727,8 +728,8 @@ with its newest build, so one fetch is the whole check:
   ago or GitHub could not be read, is said to be not open any more.
 - **The channel followed is read from its own entry too.** A build and
   its entry, `channel-<channel>.json`, are uploaded one after the other,
-  and the list is written from the entries only after that, in one queue that
-  every build of every channel shares. On 20 October the list took two
+  and the list is written from the entries only after that, in a job
+  of its own once every build of the run is up. On 20 October the list took two
   minutes to follow a build of a pull request, and a pick in between came back at
   once as the build before, which was kept in the cache. So every
   read of the list also reads the entry of the channel followed, and
@@ -1043,8 +1044,9 @@ minutes. Once a channel is picked, another channel is what follows it.
 - **The key and the signing**, `cmd/ethertimes-release`: every decision
   the two workflows make, one command a step. `key` makes the pair,
   `build-plan` says what a push is a build of and whether it needs one,
-  and stands down for a push its branch has moved past, `publish-next`
-  which channel's newest finished build is not up yet and what it is
+  and stands down for a push its branch has moved past,
+  `publish-waiting` which channels' newest finished builds are not up
+  yet, `publish-next` whether one channel's still is and what it is
   published as, and refuses a commit its channel's history does not
   hold, `pack` writes the build
   again with each file stored as it is, its parts, its pieces, its
@@ -1055,9 +1057,8 @@ minutes. Once a channel is picked, another channel is what follows it.
   app's, `publish` uploads the pieces and patches the release lacks, the
   zip, the stored zip packed, its parts, then its entry, then marks the
   commit, `not-published` marks a commit whose publishing failed and
-  says why, `channels` writes the channel list from what GitHub says now,
-  and `publish-again` starts the publishing once more when another
-  build waits. What they
+  says why, and `channels` writes the channel list from what GitHub says
+  now. What they
   ask GitHub is in `github.go`, behind an interface the tests replace. A
   decision about a build goes here, never into a script, see [the
   decision record](decisions/2026-11-14-update-decisions-in-go.md).
@@ -1070,11 +1071,12 @@ minutes. Once a channel is picked, another channel is what follows it.
   `publish.yml`. A commit built already, or one that only changes docs
   against the build there is, gets no build, decided by `needsBuild` in
   `cmd/ethertimes-release`.
-- **The publishing**, `.github/workflows/publish.yml`: one job on Linux,
-  in one queue, run from main whenever a build starts or ends. Each run
-  looks at every channel and publishes the newest finished build that
-  is not up yet, so a run GitHub dropped or cancelled loses nothing the
-  next does not do, see [the decision
+- **The publishing**, `.github/workflows/publish.yml`: three jobs on
+  Linux, run from main whenever a build starts or ends. Each run looks
+  at every channel, publishes the newest finished build of each that is
+  not up yet, every one in a job of its own at the same time, in a queue
+  of its channel, and then writes the list, so a run GitHub dropped or
+  cancelled loses nothing the next does not do, see [the decision
   record](decisions/2026-12-14-how-a-build-reaches-the-app.md). It works
   out which channel, commit and version a build is from GitHub's record
   of the run, packs the zip
