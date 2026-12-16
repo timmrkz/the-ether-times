@@ -174,6 +174,50 @@
     if (item && n > 0 && sorts) void today.setMain(id, item);
   }
 
+  // The main source's link is fixed by hand, as Tim chose on 16 December
+  // 2026, issue #119: the pencil on the main pill, laid over the end of
+  // its name with the info mark while the pointer is on it, or Cmd+K,
+  // turns the row into a field with the link in it, selected. Return
+  // saves it as typed, and Escape, or a click away, leaves it as it was.
+  // Whatever link is given takes the place of the main source's link,
+  // and the source keeps its place, see review.FixLink. Z takes it back.
+  // Only the main source is fixed: another is made the main one first.
+  // Adding a source of his own Tim left for later. What
+  // is no link is said at the field, in red, and nothing is saved.
+  const fixes = $derived(merges && !!story?.items[0]?.url);
+  let fixing = $state(false);
+  let typed = $state("");
+  let wrong = $state("");
+  let saving = false;
+  export function fixLink(): boolean {
+    if (!fixes || held) return false;
+    typed = story?.items[0]?.url ?? "";
+    wrong = "";
+    fixing = true;
+    return true;
+  }
+  // The field takes the keyboard as it comes, its link selected, so a
+  // link pasted takes its place at once.
+  function grab(field: HTMLInputElement) {
+    field.focus();
+    field.select();
+  }
+  async function saveLink() {
+    if (saving) return;
+    const link = typed.trim();
+    if (link === "" || link === story?.items[0]?.url) return void (fixing = false);
+    saving = true;
+    const err = await today.fixLink(id, link);
+    saving = false;
+    if (err) wrong = err.charAt(0).toUpperCase() + err.slice(1);
+    else fixing = false;
+  }
+  function linkKey(e: KeyboardEvent) {
+    if (e.key !== "Enter" || e.isComposing) return;
+    e.preventDefault();
+    void saveLink();
+  }
+
   // The note on the story, logged once the field is left, see
   // review.NoteDone, and the acts wait for it, see today.notes.
   let note = $state<Note>();
@@ -276,56 +320,89 @@
 </div>
 <div class="body">
   {#if items.length > 0}
-    <p class="sources asks" aria-label="Sources" bind:this={line}>
-      {#if held?.moved && held.front}
-        <span class="room" style:--held-w="{held.width}px"></span>
-      {/if}
-      <button
-        class="pill main"
-        data-item={story?.items[0]?.id}
-        class:giving={held?.moved && held.front}
-        bind:this={first}
-        onpointerdown={(e) => pillDown(e, 0)}
-        onpointerup={() => pillUp(0)}
-        onpointercancel={() => (held = null)}
-        onclick={(e) => e.detail === 0 && openItem(0)}>{items[0].name}</button
-      >
-      {#if items.length > 1}
-        <!-- The rest scroll sideways in the room the main one leaves. -->
-        <span class="rest" onwheel={sideways}>
-          {#each items.slice(1) as it (it.n)}
-            <button
-              class="pill"
-              data-item={story?.items[it.n]?.id}
-              class:held={held?.moved && held.n === it.n}
-              bind:this={pillEls[it.n]}
-              onpointerdown={(e) => pillDown(e, it.n)}
-              onpointerup={() => pillUp(it.n)}
-              onfocus={reveal}
-              onkeydown={(e) => {
-                if (e.key === "Home") (e.preventDefault(), makeMain(it.n));
-                else if (e.key === "Delete" || e.key === "Backspace") (e.preventDefault(), e.stopPropagation(), deletePill(it.n));
-              }}
-              onpointercancel={() => (held = null)}
-              onclick={(e) => e.detail === 0 && openItem(it.n)}>{it.name}</button
-            >
-          {/each}
+    <p class="sources" aria-label="Sources" bind:this={line}>
+      {#if fixing}
+        <!-- The row is the field while the link is fixed, as wide as the
+             row and shaped like a pill. -->
+        <span class="fix" class:wrong={!!wrong}>
+          <input
+            class="selectable"
+            type="url"
+            aria-label="Link of the main source"
+            aria-invalid={!!wrong}
+            spellcheck="false"
+            autocomplete="off"
+            bind:value={typed}
+            use:grab
+            oninput={() => (wrong = "")}
+            onkeydown={linkKey}
+            onblur={() => !saving && (fixing = false)}
+          />
+          {#if wrong}<span class="said" role="alert">{wrong}</span>{/if}
         </span>
-      {/if}
-      {#if merges}
-        <span class="ask end"
-          ><Info label="About the sources" side="left"
-            >The filled source is the one the headline links to, in the email too.{#if sorts}
-              Drag another to the front, or press Home on it, to make it the main one. Drag one out of the line, or press
-              Delete on it, to make it a story of its own.{/if} Drag a story from the list onto this one to merge it in.</Info
-          ></span
-        >
+      {:else}
+        {#if held?.moved && held.front}
+          <span class="room" style:--held-w="{held.width}px"></span>
+        {/if}
+        <!-- The main source, with its pencil and the mark that explains
+             the row laid over the end of its name while the pointer is
+             on it: nothing moves, and no room is kept for them. -->
+        <span class="lead asks">
+          <button
+            class="pill main"
+            data-item={story?.items[0]?.id}
+            class:giving={held?.moved && held.front}
+            bind:this={first}
+            onpointerdown={(e) => pillDown(e, 0)}
+            onpointerup={() => pillUp(0)}
+            onpointercancel={() => (held = null)}
+            onclick={(e) => e.detail === 0 && openItem(0)}
+            >{items[0].name}{#if items[0].nth}<span class="nth">{items[0].nth}</span>{/if}</button
+          >
+          {#if merges && !held?.moved}
+            <span class="tools ask">
+              {#if fixes}
+                <button class="tool" aria-label="Fix the link" onclick={fixLink}><Icon name="edit" size={13} /></button>
+              {/if}
+              <Info label="About the sources" side="left"
+                >The filled source is the one the headline links to, in the email too. The pencil, or Cmd+K, fixes its
+                link.{#if sorts}
+                  Drag another to the front, or press Home on it, to make it the main one. Drag one out of the line, or press
+                  Delete on it, to make it a story of its own.{/if} Drag a story from the list onto this one to merge it in.</Info
+              >
+            </span>
+          {/if}
+        </span>
+        {#if items.length > 1}
+          <!-- The rest scroll sideways in the room the main one leaves,
+               and fade at the edge while there is more. -->
+          <span class="rest" onwheel={sideways}>
+            {#each items.slice(1) as it (it.n)}
+              <button
+                class="pill"
+                data-item={story?.items[it.n]?.id}
+                class:held={held?.moved && held.n === it.n}
+                bind:this={pillEls[it.n]}
+                onpointerdown={(e) => pillDown(e, it.n)}
+                onpointerup={() => pillUp(it.n)}
+                onfocus={reveal}
+                onkeydown={(e) => {
+                  if (e.key === "Home") (e.preventDefault(), makeMain(it.n));
+                  else if (e.key === "Delete" || e.key === "Backspace") (e.preventDefault(), e.stopPropagation(), deletePill(it.n));
+                }}
+                onpointercancel={() => (held = null)}
+                onclick={(e) => e.detail === 0 && openItem(it.n)}
+                >{it.name}{#if it.nth}<span class="nth">{it.nth}</span>{/if}</button
+              >
+            {/each}
+          </span>
+        {/if}
       {/if}
     </p>
     {#if held?.moved}
       <!-- The copy of the pill held, which follows the hand. -->
       <span class="pill lifted" class:out={held.out} aria-hidden="true" style:transform="translate({held.left}px, {held.top}px)"
-        >{held.out ? `New story: ${items[held.n]?.name}` : items[held.n]?.name}</span
+        >{held.out ? "New story: " : ""}{items[held.n]?.name}{#if items[held.n]?.nth}<span class="nth">{items[held.n].nth}</span>{/if}</span
       >
     {/if}
   {/if}
@@ -539,11 +616,14 @@
     gap: 6px;
   }
 
-  /* The pills after the main one, in the room it and the mark leave,
-     scrolled sideways with no bar: the pill cut at the edge says there
-     is more. The room reaches 4 px past the row on every side, so the
-     focus ring of a pill, 4 px out, is not clipped, and gives it back
-     in its margin, so the pills stand where they would. */
+  /* The pills after the main one, in the room it leaves, scrolled
+     sideways with no bar. The room reaches 4 px past the row on every
+     side, so the focus ring of a pill, 4 px out, is not clipped, and
+     gives it back in its margin, so the pills stand where they would.
+     While there is more to the right, the row fades out over its last
+     40 px, as Tim chose on 16 December 2026, and nothing stands at its
+     end: the scroll itself moves the fade, see the keyframes, so nothing
+     measures the row. A row that fits has no scroll and no fade. */
   .rest {
     flex: 0 1 auto;
     min-width: 0;
@@ -555,6 +635,25 @@
     overflow-x: auto;
     overflow-y: hidden;
     scrollbar-width: none;
+    mask-image: linear-gradient(to right, #000 calc(100% - var(--fade)), transparent);
+    animation: fade linear both;
+    animation-timeline: scroll(self inline);
+  }
+
+  @property --fade {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+  }
+
+  @keyframes fade {
+    from,
+    95% {
+      --fade: 40px;
+    }
+    to {
+      --fade: 0px;
+    }
   }
 
   .rest::-webkit-scrollbar {
@@ -565,10 +664,121 @@
      with ink, as what is chosen is. While another is held over the
      front, the main one lets go of its fill and a place opens before it,
      as wide as the pill held. */
-  /* The mark that explains the pills, at the end of their line. */
-  .end {
+  /* A second source from one site is numbered, the number faint, as
+     Finder numbers a copy. */
+  .nth {
+    margin-left: 4px;
+    color: var(--faint);
+  }
+
+  .main .nth {
+    color: var(--on-ink);
+    opacity: 0.6;
+  }
+
+  /* The main pill and what is laid over its end while the pointer is on
+     it: the pencil and the mark, on the pill's own fill, which runs into
+     the name over 12 px, so the end of the name hides under them
+     and nothing moves. Their fill follows the pill's, at rest and under
+     the pointer. */
+  /* Over the rest, whose fade makes it a layer of its own painted after
+     the main pill, so the tools of a short name, which reach past the
+     pill, lie over the next pill and not under it. */
+  .lead {
+    --fill: var(--accent);
     flex: none;
-    margin-left: auto;
+    position: relative;
+    z-index: 1;
+    display: flex;
+  }
+
+  .lead:hover {
+    --fill: var(--accent-hi);
+  }
+
+  /* Over the end of the name, and past the pill's end for a short name,
+     so the start of a name always shows: x.com keeps its x. */
+  .tools.ask {
+    --tools-w: 60px;
+    position: absolute;
+    top: 0;
+    left: max(calc(100% - var(--tools-w)), 26px);
+    width: var(--tools-w);
+    box-sizing: border-box;
+    height: var(--control-h);
+    padding: 0 4px 0 12px;
+    gap: 2px;
+    border-radius: 0 calc(var(--control-h) / 2) calc(var(--control-h) / 2) 0;
+    background: linear-gradient(to right, transparent, var(--fill) 12px);
+    color: var(--on-ink);
+  }
+
+  .tool {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    opacity: 0.75;
+  }
+
+  .tool:hover:not(:disabled) {
+    background: transparent;
+    opacity: 1;
+  }
+
+  .tools :global(.mark),
+  .tools :global(.info:hover .mark) {
+    color: inherit;
+    opacity: 0.75;
+  }
+
+  .tools :global(.mark:hover) {
+    opacity: 1;
+  }
+
+  /* The row as a field while the main source's link is fixed: a pill
+     the whole row wide, framed as a field the keyboard is in. What is
+     no link is said in it, at its end, in red, and its edge turns red. */
+  .fix {
+    flex: 1;
+    min-width: 0;
+    position: relative;
+    display: flex;
+  }
+
+  .fix input {
+    flex: 1;
+    min-width: 0;
+    height: var(--control-h);
+    box-sizing: border-box;
+    padding: 0 var(--control-pad);
+    border-radius: calc(var(--control-h) / 2);
+    font-size: var(--size-s);
+  }
+
+  .fix.wrong input,
+  .fix.wrong input:focus-visible {
+    border-color: var(--err);
+    padding-right: 120px;
+  }
+
+  .said {
+    position: absolute;
+    top: 0;
+    right: var(--control-pad);
+    height: var(--control-h);
+    display: flex;
+    align-items: center;
+    font-size: var(--size-s);
+    font-weight: 500;
+    color: var(--err);
+    pointer-events: none;
   }
 
   .pill {
@@ -586,7 +796,7 @@
     color: var(--on-ink);
   }
 
-  .pill.main:hover:not(.giving) {
+  .lead:hover .pill.main:not(.giving) {
     background: var(--accent-hi);
     border-color: var(--accent-hi);
   }

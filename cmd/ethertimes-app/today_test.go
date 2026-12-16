@@ -574,6 +574,7 @@ func TestAnEarlierBriefIsShownAndTakesNoAct(t *testing.T) {
 		"Reopen":    func() error { _, err := s.Reopen(story); return err },
 		"SetMain":   func() error { _, err := s.SetMain(story, "an item"); return err },
 		"Split":     func() error { _, err := s.Split(story, "an item"); return err },
+		"FixLink":   func() error { _, err := s.FixLink(story, "https://example.org/a"); return err },
 		"Move":      func() error { _, err := s.Move(story, 1); return err },
 		"Place":     func() error { _, err := s.Place(story, ""); return err },
 		"Note":      func() error { return s.Note(first, story, "keep") },

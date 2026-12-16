@@ -848,6 +848,99 @@ try {
   await press("z");
   await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, pillWas.item);
 
+  say("The pencil and the mark lie over the end of the main pill only while the pointer is on it. The pencil, or Cmd+K, makes the row a field with the main source's link selected: what is no link is said in red at the field, a link on the same site fixes the link, one to another site too, no pill added, and Z takes each back, as Tim chose on 16 December 2026");
+  await page.locator(".today .row", { hasText: devnet }).click();
+  await openIs(devnet);
+  await until((n) => document.querySelectorAll(".pane .sources .pill").length === n, pillsAll);
+  await page.mouse.move(4, 700);
+  await until(() => getComputedStyle(document.querySelector(".pane .sources .tools")).opacity === "0");
+  const mainPill = await page.locator(".pane .sources .pill.main").boundingBox();
+  const restAt = await pillBox(1);
+  await page.mouse.move(mainPill.x + 8, mainPill.y + mainPill.height / 2);
+  await until(() => getComputedStyle(document.querySelector(".pane .sources .tools")).opacity === "1");
+  const toolsAt = await page.evaluate(() => {
+    const pill = document.querySelector(".pane .sources .pill.main").getBoundingClientRect();
+    const tools = document.querySelector(".pane .sources .tools").getBoundingClientRect();
+    return { over: tools.left > pill.left && tools.left < pill.right, level: tools.top === pill.top && tools.height === pill.height };
+  });
+  expect(toolsAt.over && toolsAt.level, `the pencil and the mark are not laid over the end of the main pill: ${JSON.stringify(toolsAt)}`);
+  const restNow = await pillBox(1);
+  const mainNowHovered = await page.locator(".pane .sources .pill.main").boundingBox();
+  expect(restNow.x === restAt.x && mainNowHovered.width === mainPill.width, "the pills moved as the pencil and the mark came");
+  const linkWas = await page.evaluate(() => document.querySelector(".pane .sources .pill.main").dataset.item);
+  await page.locator(".pane .sources .tools .tool").click();
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Link of the main source");
+  const fieldWas = await page.evaluate(() => {
+    const f = document.activeElement;
+    return { value: f.value, all: f.selectionStart === 0 && f.selectionEnd === f.value.length };
+  });
+  expect(fieldWas.value.startsWith("https://") && fieldWas.all, `the field does not hold the main link, selected: ${JSON.stringify(fieldWas)}`);
+  await page.keyboard.type("the forum thread");
+  await page.keyboard.press("Enter");
+  await until(() => document.querySelector(".pane .sources .fix .said")?.textContent === "Not a link");
+  await press("Escape");
+  await until((item) => document.querySelector(".pane .sources .pill.main")?.dataset.item === item, linkWas);
+  // A link on the main source's own site fixes it, kept as typed, and
+  // the field shows it so the next time.
+  const fixedTo = `${new URL(fieldWas.value).origin}/fixed-by-hand`;
+  await press("Meta+k");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Link of the main source");
+  await page.keyboard.type(`${fixedTo}#:~:text=devnet`);
+  await page.keyboard.press("Enter");
+  await until(() => !document.querySelector(".pane .sources .fix"));
+  await settled();
+  const linkNow = async () => {
+    await press("Meta+k");
+    await until(() => document.activeElement?.getAttribute("aria-label") === "Link of the main source");
+    const value = await page.evaluate(() => document.activeElement.value);
+    await press("Escape");
+    await until(() => !document.querySelector(".pane .sources .fix"));
+    return value;
+  };
+  expect((await linkNow()) === `${fixedTo}#:~:text=devnet`, "the main source's link was not fixed as typed");
+  await press("z");
+  expect((await linkNow()) === fieldWas.value, "Z did not give the main source its link back");
+  // A link to another site is the main source's link too: the source
+  // keeps its place, and no pill is added.
+  await press("Meta+k");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Link of the main source");
+  await page.keyboard.type("blog.ethereum.org/2026/12/16/devnet?utm_source=x");
+  await page.keyboard.press("Enter");
+  await until(() => !document.querySelector(".pane .sources .fix"));
+  await settled();
+  const pillsFixed = await pillsNow();
+  expect(pillsFixed.length === pillsAll && pillsFixed[0].item === linkWas, `a link to another site changed the pills: ${JSON.stringify(pillsFixed)}`);
+  expect((await linkNow()) === "https://blog.ethereum.org/2026/12/16/devnet?utm_source=x", "the link is not as typed, with https");
+  await press("z");
+  expect((await linkNow()) === fieldWas.value, "Z did not give the main source its link back");
+  // A short name keeps its start, and the pencil and the mark that reach
+  // past its pill lie over the next one, where the pointer finds them.
+  // The walk's sources all have long names, so the main pill is given a
+  // short one for the moment it is measured.
+  const shortText = await page.evaluate(() => {
+    const pill = document.querySelector(".pane .sources .pill.main");
+    const text = [...pill.childNodes].find((n) => n.nodeType === Node.TEXT_NODE);
+    const was = text.data;
+    text.data = "a.io";
+    return was;
+  });
+  const shortPill = await page.locator(".pane .sources .pill.main").boundingBox();
+  expect(shortPill.width < 60, `the main pill is not short: ${shortPill.width}`);
+  await page.mouse.move(shortPill.x + 6, shortPill.y + shortPill.height / 2);
+  await until(() => getComputedStyle(document.querySelector(".pane .sources .tools")).opacity === "1");
+  const reached = await page.evaluate(() =>
+    [...document.querySelectorAll(".pane .sources .tools .tool, .pane .sources .tools .mark")].map((el) => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    }),
+  );
+  expect(reached.length === 2 && reached.every(Boolean), `the pencil and the mark of a short name lie under another pill: ${JSON.stringify(reached)}`);
+  await page.mouse.move(4, 700);
+  await page.evaluate((was) => {
+    const pill = document.querySelector(".pane .sources .pill.main");
+    [...pill.childNodes].find((n) => n.nodeType === Node.TEXT_NODE).data = was;
+  }, shortText);
+
   say("N puts the keyboard in the note, what is typed is kept, and Z takes the note back");
   await page.locator(".today .row", { hasText: first[0] }).click();
   await openIs(first[0]);
@@ -1476,7 +1569,11 @@ try {
   await page.locator('nav.pages button[aria-label="Sources"]').click();
   await page.getByRole("button", { name: "Collect", exact: true }).or(page.getByRole("button", { name: "Find sources", exact: true })).first().waitFor();
 
-  const failed = await page.evaluate(() => window.__calls.filter((c) => c.failed && !["Updates", "Chrome"].includes(c.name)).map((c) => `${c.name}: ${c.failed}`));
+  // The forum thread typed as a link was refused on purpose, and said at
+  // the field, see the step on fixing the main source's link.
+  const failed = await page.evaluate(() =>
+    window.__calls.filter((c) => c.failed && !["Updates", "Chrome"].includes(c.name) && !(c.name === "FixLink" && c.failed === "not a link")).map((c) => `${c.name}: ${c.failed}`),
+  );
   expect(failed.length === 0, `calls failed: ${failed.join("; ")}`);
   expect(errors.length === 0, `the page threw: ${errors.join("; ")}`);
   console.log("walk: done");

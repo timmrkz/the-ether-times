@@ -240,28 +240,22 @@ export function snapShare(v: number): number {
 }
 
 // A story's sources as its pane links them: each item by the name of its
-// source, or the host of its page, and where one source gave two, every
-// one of them by its author too, or the time it came, so two posts of
-// one source are told apart and keep their names when another is made
-// the main one. An author who is the source, an account on X, is no
-// help, and the time is said instead. n is the item's place in the
-// story, which OpenItem takes.
-export function sourceNames(items: StoryItem[]): { n: number; name: string }[] {
+// source, or the host of its page. Where one source gave two, the second
+// is numbered, "mempoolbrief.com 2", as Finder names a copy, and the
+// third 3, by the time each came, then by its id, so a source keeps its
+// number when another is made the main one. Tim chose the number over
+// the time of day and the author on 16 December 2026. nth is that number,
+// 0 for the first, and n is the item's place in the story, which
+// OpenItem takes.
+export function sourceNames(items: StoryItem[]): { n: number; name: string; nth: number }[] {
   const names = items.map((it) => it.source || hostOf(it.url));
-  const by = items.map((it, n) => (it.author && it.author !== names[n] ? it.author : timeOf(it.at)));
-  const out = items.map((_, n) => {
-    const twice = names.filter((x) => x === names[n]).length > 1;
-    return { n, name: twice && by[n] ? `${names[n]}, ${by[n]}` : names[n] };
+  const when = items.map((it) => Date.parse(it.at) || 0);
+  return items.map((it, n) => {
+    let before = 0;
+    for (let m = 0; m < items.length; m++)
+      if (m !== n && names[m] === names[n] && (when[m] < when[n] || (when[m] === when[n] && items[m].id < it.id))) before++;
+    return { n, name: names[n], nth: before > 0 ? before + 1 : 0 };
   });
-  // Two still alike, by one author at one time, are told by their place.
-  return out.map((s) => (out.filter((x) => x.name === s.name).length > 1 ? { n: s.n, name: `${names[s.n]}, ${s.n + 1}` } : s));
-}
-
-// timeOf is the time of day an item came, as the list of a day says it,
-// or "" when it has none.
-function timeOf(at: string): string {
-  const d = new Date(at);
-  return at && !isNaN(d.getTime()) ? d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "";
 }
 
 function hostOf(url: string): string {

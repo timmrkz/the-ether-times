@@ -295,30 +295,32 @@ describe("Today", () => {
 });
 
 describe("sourceNames", () => {
-  const item = (source: string, author: string, url: string, at = "") => ({ id: url, main: false, source, author, url, kind: "post", at, title: "", text: "" });
-  const names = (items: ReturnType<typeof item>[]) => sourceNames(items).map((s) => s.name);
-  test("names each source, an author where one source gave two, and a host where there is no name", () => {
-    expect(names([item("ethresear.ch", "a", "https://ethresear.ch/t/1"), item("ethresear.ch", "b", "https://ethresear.ch/t/2"), item("", "", "https://www.example.org/x")])).toEqual([
-      "ethresear.ch, a",
-      "ethresear.ch, b",
+  const item = (source: string, url: string, at = "") => ({ id: url, main: false, source, author: "", url, kind: "post", at, title: "", text: "" });
+  const names = (items: ReturnType<typeof item>[]) => sourceNames(items).map((s) => (s.nth ? `${s.name} ${s.nth}` : s.name));
+  const at = (h: number) => new Date(2026, 11, 14, h, 16).toISOString();
+  test("names each source, numbers a second from one source, and names a page without one by its host", () => {
+    expect(names([item("ethresear.ch", "https://ethresear.ch/t/1", at(9)), item("ethresear.ch", "https://ethresear.ch/t/2", at(11)), item("", "https://www.example.org/x")])).toEqual([
+      "ethresear.ch",
+      "ethresear.ch 2",
       "example.org",
     ]);
   });
 
-  // A source made the main one keeps its name: the names are the
+  // A source made the main one keeps its number: the names are the
   // items', not their places'.
-  test("keeps each name when another is made the main one", () => {
-    const a = item("ethresear.ch", "a", "https://ethresear.ch/t/1");
-    const b = item("ethresear.ch", "b", "https://ethresear.ch/t/2");
-    expect(names([b, a])).toEqual(["ethresear.ch, b", "ethresear.ch, a"]);
+  test("keeps each number when another is made the main one", () => {
+    const a = item("mempoolbrief.com", "https://mempoolbrief.com/1", at(11));
+    const b = item("mempoolbrief.com", "https://mempoolbrief.com/2", at(19));
+    expect(names([b, a])).toEqual(["mempoolbrief.com 2", "mempoolbrief.com"]);
   });
 
-  // Two posts of one account on X, whose author is the account, are
-  // told by the time each came, and two alike in that too by their place.
-  test("tells two posts of one account by their time", () => {
-    const at = (h: number) => new Date(2026, 11, 14, h, 16).toISOString();
-    expect(names([item("@stani", "@stani", "https://x.com/1", at(17)), item("@stani", "@stani", "https://x.com/2", at(18))])).toEqual(["@stani, 17:16", "@stani, 18:16"]);
-    expect(names([item("@stani", "@stani", "https://x.com/1", at(17)), item("@stani", "@stani", "https://x.com/2", at(17))])).toEqual(["@stani, 1", "@stani, 2"]);
+  // Two that came at one time, or with no time, are numbered by id, so
+  // the order the pane lists them in does not change their numbers.
+  test("numbers two of one time by their id", () => {
+    const a = item("@stani", "https://x.com/1", at(17));
+    const b = item("@stani", "https://x.com/2", at(17));
+    const c = item("@stani", "https://x.com/3");
+    expect(names([b, a, c])).toEqual(["@stani 3", "@stani 2", "@stani"]);
   });
 });
 
