@@ -238,14 +238,22 @@ func TestASiteThatPublishesNoNewsIsNotSuggested(t *testing.T) {
 	e := &exaStandIn{answers: map[string][]sources.Origin{}}
 	m := &modelStandIn{openings: map[string]string{}, verdicts: map[string]stories.Verdict{}, firstHand: true, notNews: true}
 	f, st, blog := judging(t, e, m)
-	if _, err := f.Find(context.Background(), nil); err != nil {
+	res, err := f.Find(context.Background(), nil)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Contains(m.asked, "site") {
 		t.Fatalf("the model was asked %q, want the blog judged by its titles", m.asked)
 	}
-	if _, ok := suggested(st)["feed "+strings.ToLower(blog)+"/feed.xml"]; ok {
+	feed := strings.ToLower(blog) + "/feed.xml"
+	if _, ok := suggested(st)["feed "+feed]; ok {
 		t.Error("a site the model read as no news was suggested")
+	}
+	// It is in the result with the test it failed, for the log, so a
+	// report shows what the tests left out.
+	i := slices.IndexFunc(res.LeftOut, func(l LeftOut) bool { return strings.EqualFold(l.Source.Address, feed) })
+	if i < 0 || !slices.Equal(res.LeftOut[i].Failed, []string{"news"}) {
+		t.Errorf("left out %+v, want the blog with the news test failed", res.LeftOut)
 	}
 }
 
@@ -497,7 +505,7 @@ func TestASiteOnAWiresTrailFitsWhenItWritesAboutCrypto(t *testing.T) {
 		m := (&modelStandIn{noCrypto: c.noCrypto}).ask
 		model := stories.Model(m)
 		src := store.Source{Kind: store.KindSite, Address: "https://senate.example.com/hearings", By: c.by}
-		if got := f.fits(context.Background(), &model, src, titles, &Result{}); got != c.want {
+		if got := len(f.fits(context.Background(), &model, src, titles, &Result{})) == 0; got != c.want {
 			t.Errorf("found by %q, not about crypto %v: fits %v, want %v", c.by, c.noCrypto, got, c.want)
 		}
 	}

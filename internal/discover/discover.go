@@ -186,6 +186,23 @@ const (
 // MaxTrailPages hold instead.
 func atStart(by string) bool { return by == ByExa || by == ByWires }
 
+// LeftOut is a source found that a run read and did not suggest, and
+// the tests it failed: Quiet, or the model's tests it did not pass,
+// firsthand, ethereum, news or crypto, or NoAnswer.
+type LeftOut struct {
+	Source store.Source
+	Failed []string
+}
+
+// Why a source read was left out, besides the model's tests by name.
+const (
+	// Quiet is a source that gave nothing dated in the last Read up to
+	// a day ahead.
+	Quiet = "quiet"
+	// NoAnswer is a site the model gave no answer for that fits.
+	NoAnswer = "no answer"
+)
+
 // Result is what a run did.
 type Result struct {
 	// Suggested are the sources it suggested, Asked how many sites it
@@ -215,6 +232,11 @@ type Result struct {
 	// Trail is each page a trail read, in order, for the log, so a
 	// report shows where the trails went.
 	Trail []TrailPage
+	// LeftOut is each source found that the run read and did not
+	// suggest, with why, for the log, so a report shows whether the
+	// tests leave out a good source, as the user asked on 16 December
+	// 2026.
+	LeftOut []LeftOut
 	// Failed are the ways in whose asking failed, ByExa or ByModel, in
 	// the order they failed, and Errors the first error of each, for the
 	// app's log and the title beside the button. What failed is asked
@@ -559,18 +581,20 @@ func (f *Finder) readFound(ctx context.Context, m *stories.Model, found []Candid
 			break
 		}
 		src := c.Source
+		failed := []string{Quiet}
 		if worth {
 			// The model reads what the site published before it is
 			// suggested, and a site that is not first-hand, not about
 			// Ethereum or not news is left out, see FitAsk. With the
 			// model gone, the site is left for the next run, unsuggested.
-			worth = f.fits(ctx, m, src, titles, res)
+			failed = f.fits(ctx, m, src, titles, res)
 			if ctx.Err() != nil || *m == nil {
 				break
 			}
 		}
 		reached = i + 1
-		if !worth {
+		if len(failed) > 0 {
+			res.LeftOut = append(res.LeftOut, LeftOut{Source: src, Failed: failed})
 			continue
 		}
 		if src.By == "" {

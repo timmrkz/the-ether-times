@@ -721,7 +721,11 @@ func TestARunReadsNoMoreSitesForThoseLeftOut(t *testing.T) {
 	}
 	notes := &modelStandIn{verdicts: map[string]stories.Verdict{}, firstHand: true, notNews: true}
 	var m stories.Model = notes.ask
-	keep, reached := f.readFound(context.Background(), &m, found, probed, &Result{}, nil)
+	res := &Result{}
+	keep, reached := f.readFound(context.Background(), &m, found, probed, res, nil)
+	if len(res.LeftOut) != 10 || !slices.Equal(res.LeftOut[0].Failed, []string{"news"}) {
+		t.Errorf("left out %+v, want the 10 read, each for news", res.LeftOut)
+	}
 	if len(keep) != 0 {
 		t.Errorf("suggested %d sites the model read as no news", len(keep))
 	}
@@ -730,5 +734,22 @@ func TestARunReadsNoMoreSitesForThoseLeftOut(t *testing.T) {
 	}
 	if len(probed) != 10 {
 		t.Errorf("%d sites are noted as asked, want the 10 read, the 5 unread left for the next run", len(probed))
+	}
+}
+
+// A source found that gave nothing recent, only posts dated months
+// ahead, is left out as quiet, and the log says so.
+func TestAQuietSourceIsLeftOutAsQuiet(t *testing.T) {
+	t.Parallel()
+	r := &items{has: map[string][]store.Item{
+		"https://github.com/briefs/later": {{ID: "a", Title: "NEAR", At: time.Date(2027, 4, 27, 0, 0, 0, 0, time.UTC)}},
+	}}
+	f, _ := reading(t, r)
+	found := []Candidate{{Source: store.Source{Kind: store.KindGitHub, Address: "https://github.com/briefs/later"}, Weight: 9}}
+	m := fitting()()
+	res := &Result{}
+	keep, _ := f.readFound(context.Background(), &m, found, map[string]time.Time{}, res, nil)
+	if len(keep) != 0 || len(res.LeftOut) != 1 || !slices.Equal(res.LeftOut[0].Failed, []string{Quiet}) {
+		t.Errorf("kept %v, left out %+v, want it left out as quiet", keep, res.LeftOut)
 	}
 }

@@ -243,3 +243,9 @@ A run no longer reads more sites to make up for those the tests leave
 out. It reads at most `MaxRead`, now `MaxNew`, ten, and stops, and
 the next run reads the rest, as the user asked: each run does the
 least work, and Find sources pressed again does more.
+
+Every source a run reads and leaves out is a line in the app's log,
+"a source was left out", with the tests it failed, or quiet when it
+gave nothing recent. So a report shows whether the tests leave out a
+good source, as the user asked. A source found in a note logs no
+address, like one suggested.
