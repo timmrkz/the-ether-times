@@ -204,7 +204,7 @@ func TestTheAppStartsSayingHowTheLastSearchEnded(t *testing.T) {
 type kept struct{}
 
 func (kept) Find(context.Context, func(discover.Progress)) (discover.Result, error) {
-	end := istore.FindEnd{Suggested: 1, Unasked: istore.NoSearchKey, Failed: []string{discover.ByGitHub}, Why: "GitHub did not answer"}
+	end := istore.FindEnd{Suggested: 1, Unasked: istore.NoSearchKey, Failed: []string{discover.ByExa}, Why: "Exa did not answer"}
 	return discover.Result{Suggested: []istore.Source{{ID: 1}}, Failed: end.Failed, Errors: []error{errors.New(end.Why)}, End: &end}, nil
 }
 
@@ -214,7 +214,7 @@ func TestARunEndsAsItWasKept(t *testing.T) {
 	s, idle := findingWith(t, kept{})
 	s.FindSources()
 	end := over(t, s, idle)
-	if l := end.Last; l.Unasked != istore.NoSearchKey || len(l.Failed) != 1 || l.Failed[0] != discover.ByGitHub || l.Why != "GitHub did not answer" {
+	if l := end.Last; l.Unasked != istore.NoSearchKey || len(l.Failed) != 1 || l.Failed[0] != discover.ByExa || l.Why != "Exa did not answer" {
 		t.Errorf("it ended %+v, want Exa not asked and GitHub failed, as kept", end.Last)
 	}
 }
@@ -227,7 +227,40 @@ func (suggesting) Find(context.Context, func(discover.Progress)) (discover.Resul
 	return discover.Result{Suggested: []istore.Source{
 		{ID: 1, Kind: istore.KindFeed, Address: "https://briefs.example.org/feed.xml", Why: "“Out” started here", By: discover.ByBriefs},
 		{ID: 2, Kind: istore.KindGitHub, Address: "https://github.com/noted/repo", Why: "Your note on “Mine” links here", By: discover.ByNote},
+	}, LeftOut: []discover.LeftOut{
+		{Source: istore.Source{Kind: istore.KindFeed, Address: "https://notes.example.org/index.xml", By: discover.ByExa}, Failed: []string{"ethereum", "news"}},
+		{Source: istore.Source{Kind: istore.KindFeed, Address: "https://noted.example.org/feed.xml", By: discover.ByNote}, Failed: []string{discover.Quiet}},
 	}}, nil
+}
+
+// Every source a run read and left out is logged with the tests it
+// failed, so a report shows whether the tests leave out a good source,
+// as the user asked on 16 December 2026. One found in a note keeps where
+// the note linked out of the log.
+//
+// On the real disk: lumberjack writes the log and knows only the disk.
+// Not parallel: the app's log is one for the whole process.
+func TestASourceLeftOutIsLoggedWithTheTestsItFailed(t *testing.T) {
+	_, read := testLog(t)
+	s, idle := findingWith(t, suggesting{})
+	s.FindSources()
+	over(t, s, idle)
+	var said []map[string]any
+	for _, l := range read() {
+		if l["msg"] == "a source was left out" {
+			said = append(said, l)
+		}
+	}
+	if len(said) != 2 {
+		t.Fatalf("left out lines %v, want two", said)
+	}
+	has(t, said[0], map[string]any{"by": discover.ByExa, "kind": "feed", "address": "https://notes.example.org/index.xml"})
+	if failed, _ := said[0]["failed"].([]any); len(failed) != 2 || failed[0] != "ethereum" || failed[1] != "news" {
+		t.Errorf("failed %v, want ethereum and news", said[0]["failed"])
+	}
+	if _, ok := said[1]["address"]; ok {
+		t.Errorf("the note's link is logged: %v", said[1])
+	}
 }
 
 // A source found in a note is logged by its kind and how it was found,

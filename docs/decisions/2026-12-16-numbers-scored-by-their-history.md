@@ -1,0 +1,158 @@
+# Numbers scored by their history, not by the model
+
+16 December 2026, for the user's report of that evening: a Collect put
+little in Queued, while "a bunch of metrics or data stories point at
+data that declined or rose significantly on the week", and he asked
+"how do we judge significance in the most performant way so that the
+collection can be as fast as possible". He chose, on a card, to score
+the stories of a dashboard's numbers in Go and no longer ask the
+language model of them, and to queue the best few of them by
+themselves. This record covers the score. The queueing is a second
+pull request, which names it.
+
+It changes what [Stories told by numbers](2026-12-12-stories-told-by-numbers.md)
+decided, that "the judge, not Go, decides what is a story" of
+numbers. Go's rules still find what stands out. Now Go also says how
+much.
+
+## What was there
+
+Measured on main at cc158af, and in the user's report of 16 December
+21:38:
+
+- The reader of dashboards, `internal/sources/data`, gives findings:
+  a move, a record, a round number or a year's high or low in a chart,
+  a new leader or a newcomer in a list, and, when a walk finds nothing
+  standing out, the largest move of a week, `RuleWeek`, which need not
+  stand out at all. Each has a weight that orders a site's findings, and
+  nothing else reads it.
+- `collect.carry` offers a finding no brief ran again for 7 briefs, so
+  the report's brief held 40 data stories, stories of findings alone,
+  41 findings in all, among 249.
+- The judge asked the model of each, about 1 s a story, 40 of the 191
+  asks of that run, about 40 s of the run's 248 s.
+- The model scored "Stablecoins on Arbitrum One down 2 % in a week" a
+  3, a move that series makes in about half of all weeks. The user
+  found it in the top quarter of Rejected that evening and called it
+  spam.
+- The user took Aztec's weekly operations +125 % into the brief, and
+  queued Convex's weekly fees +48 % and Unichain's value secured +24 %.
+  Rarity alone scored them 1, 1 and 2, since Aztec and Convex move that
+  much often. Asked on a card, he chose that a large percent counts on
+  its own, beside how rare it is.
+
+## Five designs
+
+1. **Who may know about whom.** How rare a move is needs the whole
+   series, up to two years, and a list's rule needs the list. Only the
+   reader has both: an item keeps a year at most and a list's finding
+   none. So the reader works it out and the item carries it, `Stands`,
+   as it carries `Series` and `Place`. The stories read a number, and
+   learn nothing of charts or lists.
+2. **What changes together.** The rarity, the breakout and the size
+   are tuned together with the rules that find a finding, in
+   `notable.go` and `boards.go`. The limits that turn a number into a
+   score of 1 to 5 change with the judge's scale, in the stories. Two
+   files, one each side of the item.
+3. **Where state lives.** The score could be worked out anew at every
+   run, or kept. The judge's score is kept on the story, and a story of
+   numbers is scored once like any other, by the same fingerprint,
+   `Judged`, so nothing is scored twice and an older build reads a
+   score as it always did.
+4. **What runs together.** Scoring before the judge's loop, in one
+   write, takes the data stories out of the model's queue, so
+   the judge's progress counts only what the model reads. A story that
+   mixes news with a finding is still judged, since the news is the
+   model's to read.
+5. **What a test has to build.** `stands` is a pure function of a
+   finding, tested on series written by hand: one that never moved, one
+   that moved as much a month before, one that swings every other week.
+   The stories' part is a run of the editor with the stand-in model,
+   which must not be asked of a number.
+
+## What converges
+
+All five keep the reader as the one that knows a series and a list,
+and the stories as the one writer of a story's score. 1 and 2 agree
+the item carries how strongly a finding stands out, and the stories
+turn it into a score. The section a finding goes in is the same kind
+of thing: the reader knows the site, so a site names its section and
+the item carries it, `Section`, and a test holds every site to a
+section the brief has.
+
+## The decision
+
+    internal/stories               numbers.go: a data story gets the score
+            |                      of its strongest finding, no model
+    internal/sources/data          Finding.stands: rarity in its own history,
+            |                      breakout, size and the move, a list's by rule
+    internal/store                 Item.Stands, Item.Section
+
+How strongly a move in a chart stands out starts from how rare it is:
+the powers of ten of one in how many spans of the move one as large
+came, in up to 730 days of its own history before the move's own span.
+A move is counted once however many days it stayed as large, so a
+week's move seen once a year is 1.7, and 2.86 at most. That is halved
+when the number stays inside the range of the month before the move,
+and weighed by the number's size, from half at its floor to whole four
+powers of ten over it. Then the move adds itself, 1 for a doubling or
+more. A record, a round number, or a year's high or low is rare by its
+rule, 2.86 or 2.56, weighed the same, with no move added. A series of
+fewer than 90 days of moves has the move alone.
+
+A finding in a list stands by its rule: a new leader 2, a newcomer to
+the top ten 1.5, from far down up to 1.7, a climb of three or more
+places 1.35 to 2, a share of the top that moved 0.5 and 5 times its
+points, a week far from the rest its move and up to 0.5 more for how
+far, and a list's largest week that stands out by no rule half its
+move.
+
+A data story scores 4 from 2, 3 from 1.2, 2 from 0.5, and 1 below. No
+number alone is a 5.
+
+On the report's brief this gives PancakeSwap's year low 4, Base's
+fees +117 % and Unichain +24 % 3, Aztec +125 % and Convex +48 % 2, and
+Arbitrum's stablecoins -2 % 1, read from series of 366 days, the most
+an item keeps.
+
+## Later the same evening: a walk brings only what stands out
+
+The user found "Stablecoins on Arbitrum One down 2 % in a week" in the
+top quarter of Rejected and asked why the app would report a 2 % move.
+It was the largest week of a walk that found nothing standing out,
+which a walk brought since 13 December 2026 so every collection had a
+number. Asked on a card, he chose that a walk brings only moves that
+stand out, and added: when the places visited tell nothing, "explore a
+little more" in "other parts of the forest".
+
+So a walk brings the week that stands out most, `bringing` in
+`internal/sources/data/data.go`, and only one that stands at least 0.5,
+a filler. When nothing new stood out and no week does, it visits 4
+places more of the same site, drawn the same way from those not visited
+yet, `walkOn`, and again once more, `further`. A site whose 12 places
+tell nothing brings nothing.
+
+- Costs: up to 8 more places read a site, each one call of under
+  0.5 MB mostly, only on a Collect whose first 4 told nothing. The
+  sites are read side by side, so it adds the time of 8 calls to the
+  slowest site at most, not timed.
+- Wrong if: most Collects bring no number at all, or the moves brought
+  are still ones the user rejects.
+
+## What follows
+
+- Faster: about 40 s less model work in a run like the report's, 40 of
+  191 asks of about 1 s each, about 16 % of its 248 s, reasoned from
+  its log, not timed. Working out how a finding stands takes
+  1.2 µs on 760 days, in a Go benchmark in a cloud session.
+- The text of a move now says how many times a move as large came,
+  counted the same way, "came twice in the 386 days before", where it
+  said on how many days.
+- A finding written by an older build has no `Stands` and scores 1, so
+  the findings carried from before this build sit at the foot of
+  Rejected until their 7 briefs are over.
+- The model no longer reads why a number moved in the news of the day.
+  A story where news and a finding were grouped together still goes to
+  it.
+- Wrong if: the user takes into the brief data stories scored 1, or
+  rejects most of those scored 4.

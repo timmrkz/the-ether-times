@@ -77,9 +77,9 @@ type SourceRow struct {
 	// found, null when it was not read then, see store.Source.
 	By     string         `json:"by"`
 	Newest *istore.Newest `json:"newest"`
-	// Retired is when a retired source was retired, null for any other,
-	// which the Retired tab shows and sorts by.
-	Retired *time.Time `json:"retired"`
+	// Moved is when the app retired a source, or made it a wire, null
+	// for any other, which the Retired and Wires tabs show and sort by.
+	Moved *time.Time `json:"moved"`
 
 	// Places is the map of a site the app walks, null for a source of
 	// any other kind.
@@ -168,9 +168,9 @@ func (s *EtherTimes) Sources() (SourcesPage, error) {
 			kinds[src.ID] = string(src.Kind)
 			r := s.row(*src, counts[src.ID], now)
 			r.Life = life(*src, sent)
-			if src.State == istore.Retired && !src.Since.IsZero() {
+			if (src.State == istore.Retired || src.State == istore.Wire) && !src.Since.IsZero() {
 				at := src.Since
-				r.Retired = &at
+				r.Moved = &at
 			}
 			if costly[src.ID] {
 				r.Costly = true
@@ -226,6 +226,14 @@ func life(src istore.Source, sent []time.Time) string {
 			return "Retired. " + src.Why
 		}
 		return "Retired"
+	case istore.Wire:
+		// Behind the info mark of its Health on Wires, as a source's life
+		// is on Sources.
+		said := "A wire since " + src.Since.In(istore.Berlin).Format("2 January") + ", its links followed to where its news started"
+		if src.Why != "" {
+			return said + ". " + src.Why
+		}
+		return said
 	case istore.Paused:
 		return "Paused"
 	}
@@ -245,8 +253,13 @@ func (s *EtherTimes) PauseSource(id int64) error { return s.live(id, istore.Life
 // ResumeSource reads a paused source again, in the state it had.
 func (s *EtherTimes) ResumeSource(id int64) error { return s.live(id, istore.LifeResume) }
 
-// BringBackSource puts a retired source on probation from now.
+// BringBackSource puts a retired source or a wire on probation from now.
 func (s *EtherTimes) BringBackSource(id int64) error { return s.live(id, istore.LifeBringBack) }
+
+// WireSource makes a source a wire from now, its links followed, as the
+// app does by itself with a source of mostly weak stories, see
+// store.Wire.
+func (s *EtherTimes) WireSource(id int64) error { return s.live(id, istore.LifeWire) }
 
 // KeepSource removes the app's suggestion to remove a source for its
 // cost, which is not made again for the briefs of a probation.

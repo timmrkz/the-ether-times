@@ -21,6 +21,7 @@
   import { followTheme } from "./lib/theme";
   import { today } from "./lib/today.svelte";
   import { collecting } from "./lib/collecting.svelte";
+  import { pulses } from "./lib/collecting";
   import { finding } from "./lib/finding.svelte";
 
   // The sidebar is a rail until the pointer reaches it, and stays open when
@@ -165,10 +166,10 @@
   const update = $derived(updates.shown);
   const updateDot = $derived(railDot(update));
   const settingsMark = $derived(settingsDot(models.state));
-  // A collection and the work after it run out of sight once Collect is
-  // only on Sources, so Sources wears the pulse meanwhile, as Settings
-  // does while a model downloads.
-  const sourcesMark = $derived(collecting.now?.running || finding.now?.running ? "busy" : "");
+  // Work running out of sight, as Settings shows a model downloading:
+  // Sources while the sources are read, Today while the stories are
+  // worked on, see pulses.
+  const pulsing = $derived(pulses(collecting.now, !!finding.now?.running, today.redrafting.length + today.researching.length));
 
   // Cmd+Q heard: the app dims at once and says what happens next. See
   // quit.go for why the first press only asks while work runs.
@@ -187,11 +188,13 @@
   // A pointer that lands anywhere else takes the keyboard with it. Clicking
   // the arrows of a number field leaves that field holding the keyboard, and
   // then the space bar types into it instead of playing the clip, however
-  // much else you did in between.
+  // much else you did in between. A press in the field's own label
+  // stays with the field: the label is the field to the hand, and the
+  // cross that clears a search stands in it, see SearchField.svelte.
   function handOverFocus(event: PointerEvent) {
     const on = document.activeElement as HTMLElement | null;
     if (!on || on === document.body) return;
-    if (event.target instanceof Node && on.contains(event.target)) return;
+    if (event.target instanceof Node && (on.contains(event.target) || on.closest("label")?.contains(event.target))) return;
     on.blur();
   }
 
@@ -308,7 +311,7 @@
         >
           <span class="mark">
             <Icon name={page.name} />
-            {#if page.name === "sources" && sourcesMark}<span class="dot {sourcesMark}"></span>{/if}
+            {#if (page.name === "sources" && pulsing.sources) || (page.name === "today" && pulsing.today)}<span class="dot busy"></span>{/if}
           </span>
           <span class="label">{page.label}</span>
         </button>

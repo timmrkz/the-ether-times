@@ -7,16 +7,25 @@
   `framed` gives it an edge of its own all round, which shows the
   keyboard is in it as every text field does, for a field that stands in
   a head among buttons. Without it the field is the top of a list and
-  only a line parts it from the rows. What comes after the text, the
-  count and the cross, are the children. Escape in a framed field empties
-  it first, and the next Escape lets go of it, as a search field on the
-  Mac does.
+  only a line parts it from the rows. What comes after the text, like a
+  count or why something was not added, are the children. Escape in a
+  framed field clears it first, and the next Escape lets go of it, as a
+  search field on the Mac does.
+
+  While it holds words, a cross at its end clears it, as the cross in a
+  search field on the Mac does, so a search is cleared with one click
+  when the keyboard is elsewhere and Escape would not reach it, which
+  Tim asked for on 16 December 2026. The cross takes no focus: the keys
+  never reach it, Escape does its work from the field, and a click on
+  it leaves the keyboard where it was, in the field or out of it. The
+  app lets a press in a field's label keep the keyboard in the field,
+  see handOverFocus in App.svelte.
 -->
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type { HTMLInputAttributes } from "svelte/elements";
   import Icon from "./Icon.svelte";
-  import { escapeEmpties } from "../lib/keys";
+  import { clearSearch, escapeEmpties } from "../lib/keys";
 
   let {
     value = $bindable(""),
@@ -44,6 +53,16 @@
     }}
   />
   {@render children?.()}
+  {#if value && !rest.disabled}
+    <button
+      type="button"
+      class="clear quiet"
+      aria-label="Clear"
+      tabindex="-1"
+      onmousedown={(e) => e.preventDefault()}
+      onclick={() => field && clearSearch(field)}><Icon name="clear" size={14} /></button
+    >
+  {/if}
 </label>
 
 <style>
@@ -83,9 +102,33 @@
     box-shadow: none;
   }
 
-  /* A button inside sits within the edge, not over it. */
-  .framed :global(.glyph) {
+  /* The cross is drawn as the Mac draws it in a search field: a filled
+     circle in the colour of the magnifier, the cross cut out of it in
+     the field's own face, and no square behind it under the pointer,
+     only the circle a step darker. Its room is a square as tall as the
+     field inside its edge, so it sits within the edge, not over it. */
+  .clear {
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: calc(var(--control-h) - 2px);
     height: calc(var(--control-h) - 2px);
+    padding: 0;
+    color: var(--muted);
+  }
+
+  .search .clear:hover {
+    color: var(--text);
+    background: transparent;
+  }
+
+  .clear :global(svg circle) {
+    fill: currentColor;
+    stroke: none;
+  }
+
+  .clear :global(svg path) {
+    stroke: var(--ink-1);
   }
 
   /* It asks nothing of the width around it, which is the rows' or the

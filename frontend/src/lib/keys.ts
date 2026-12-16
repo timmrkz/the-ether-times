@@ -69,18 +69,25 @@ export function escapeLetsGo(e: KeyboardEvent) {
   said(`keys: Escape let go of ${field.getAttribute("aria-label") || field.id || field.tagName.toLowerCase()}`);
 }
 
-// Escape in a search field with words in it empties it and keeps the
+// Escape in a search field with words in it clears it and keeps the
 // keyboard there, and the next Escape, on an empty field, lets go of it
 // through escapeLetsGo, the way a search field on the Mac does, as Tim
-// asked on 11 December 2026. The field hears it as typed, so what reads
-// it, a list it narrows, follows.
+// asked on 11 December 2026.
 export function escapeEmpties(e: KeyboardEvent) {
   const field = e.currentTarget as HTMLInputElement | null;
   if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || !field?.value) return;
   e.preventDefault();
+  clearSearch(field);
+  said(`keys: Escape cleared ${field.getAttribute("aria-label") || field.id || "a search"}`);
+}
+
+// Clears a search field the way typing it empty would: the field hears
+// it as typed, so what reads it, a list it narrows, a problem said under
+// it, follows. Escape does it, and so does the cross at the field's end,
+// see SearchField.svelte.
+export function clearSearch(field: HTMLInputElement) {
   field.value = "";
   field.dispatchEvent(new Event("input", { bubbles: true }));
-  said(`keys: Escape emptied ${field.getAttribute("aria-label") || field.id || "a search"}`);
 }
 
 // A key that moves the focus shows where it went. Where macOS would not

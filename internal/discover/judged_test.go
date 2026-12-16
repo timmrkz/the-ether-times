@@ -4,13 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"ethertimes/internal/collect"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -25,13 +28,20 @@ type modelStandIn struct {
 	openings  map[string]string
 	verdicts  map[string]stories.Verdict
 	firstHand bool
+	// notNews reads every site as notes or opinion, not news.
+	notNews bool
 	// homes are the pages that are their maker's own site, by address.
 	homes map[string]bool
 	// origin reads a page it has no verdict for as where its story
 	// started, see fitting.
 	origin bool
-	err    error
-	asked  []string
+	// noCrypto reads every site as not about crypto.
+	noCrypto bool
+	// picks are the words of the links each page cites, by its address,
+	// for the trail question.
+	picks map[string][]string
+	err   error
+	asked []string
 }
 
 func (m *modelStandIn) ask(_ context.Context, a stories.Ask) (string, error) {
@@ -53,6 +63,27 @@ func (m *modelStandIn) ask(_ context.Context, a stories.Ask) (string, error) {
 			}
 		}
 		return answer(map[string]string{"maker": "", "kind": "blog post", "opening": ""})
+	case strings.Contains(a.Schema, `"cites"`):
+		link := line(a.User, "Address: ")
+		m.asked = append(m.asked, "trail "+link)
+		v, ok := m.verdicts[link]
+		if !ok {
+			v = stories.Retelling
+		}
+		cites := []int{}
+		links := a.User[strings.Index(a.User, "The page's links\n")+1:]
+		for _, words := range m.picks[link] {
+			for l := range strings.Lines(links) {
+				n, said, ok := strings.Cut(l, ". ")
+				var i int
+				// A link's own words are the last in brackets.
+				own := said[max(0, strings.LastIndex(said, "[")):]
+				if _, err := fmt.Sscan(n, &i); ok && err == nil && strings.Contains(own, words) && !slices.Contains(cites, i) {
+					cites = append(cites, i)
+				}
+			}
+		}
+		return answer(map[string]any{"verdict": string(v), "by": "a news site", "sentence": line(a.User, "Title: "), "cites": cites})
 	case strings.Contains(a.Schema, `"verdict"`):
 		link := line(a.User, "Address: ")
 		m.asked = append(m.asked, "page "+link)
@@ -75,7 +106,7 @@ func (m *modelStandIn) ask(_ context.Context, a stories.Ask) (string, error) {
 		return answer(map[string]any{"sentence": line(a.User, "Title: "), "own": m.homes[link]})
 	default:
 		m.asked = append(m.asked, "site")
-		return answer(map[string]any{"firsthand": m.firstHand, "ethereum": true, "shows": line(a.User, "- ")})
+		return answer(map[string]any{"firsthand": m.firstHand, "ethereum": true, "crypto": !m.noCrypto, "news": !m.notNews, "shows": line(a.User, "- ")})
 	}
 }
 
@@ -83,7 +114,7 @@ func (m *modelStandIn) ask(_ context.Context, a stories.Ask) (string, error) {
 // model, since Find sources asks nothing without one: it writes no
 // opening, so a story is searched by its headline, reads the first page
 // a search gives as where the story started, and every site as
-// first-hand and about Ethereum.
+// first-hand, about Ethereum and news.
 func fitting() func() stories.Model {
 	m := &modelStandIn{verdicts: map[string]stories.Verdict{}, firstHand: true, origin: true}
 	return func() stories.Model { return m.ask }
@@ -196,6 +227,33 @@ func TestARetellingOrASiteNotFirstHandIsNotSuggested(t *testing.T) {
 	// titles say it is not first-hand, so it is left out.
 	if _, ok := suggested(st)["feed "+strings.ToLower(blog)+"/feed.xml"]; ok {
 		t.Error("a site the model read as not first-hand was suggested")
+	}
+}
+
+// A site the model reads as first-hand and about Ethereum is still not
+// suggested when its posts are notes or opinion, not news, as a
+// researcher's site of notes about many chains was on 16 December.
+func TestASiteThatPublishesNoNewsIsNotSuggested(t *testing.T) {
+	t.Parallel()
+	e := &exaStandIn{answers: map[string][]sources.Origin{}}
+	m := &modelStandIn{openings: map[string]string{}, verdicts: map[string]stories.Verdict{}, firstHand: true, notNews: true}
+	f, st, blog := judging(t, e, m)
+	res, err := f.Find(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(m.asked, "site") {
+		t.Fatalf("the model was asked %q, want the blog judged by its titles", m.asked)
+	}
+	feed := strings.ToLower(blog) + "/feed.xml"
+	if _, ok := suggested(st)["feed "+feed]; ok {
+		t.Error("a site the model read as no news was suggested")
+	}
+	// It is in the result with the test it failed, for the log, so a
+	// report shows what the tests left out.
+	i := slices.IndexFunc(res.LeftOut, func(l LeftOut) bool { return strings.EqualFold(l.Source.Address, feed) })
+	if i < 0 || !slices.Equal(res.LeftOut[i].Failed, []string{"news"}) {
+		t.Errorf("left out %+v, want the blog with the news test failed", res.LeftOut)
 	}
 }
 
@@ -423,5 +481,32 @@ func TestWithNoModelNoMakersSiteIsSearchedFor(t *testing.T) {
 	}
 	if slices.Contains(e.asked, homeWords("Gattaca")) {
 		t.Errorf("Exa was asked %q with no model there", e.asked)
+	}
+}
+
+// A site the briefs point at is suggested when it is first-hand and
+// about Ethereum. One a wire's trail reached is suggested when it writes
+// about crypto at all, first-hand or not, as the user asked on 16
+// December 2026: a regulator, or another wire, whose links the trail
+// goes on from.
+func TestASiteOnAWiresTrailFitsWhenItWritesAboutCrypto(t *testing.T) {
+	t.Parallel()
+	f := &Finder{Kinds: collect.Readers(http.DefaultClient)}
+	titles := []string{"Oversight of prudential regulators", "Stablecoin rules, a hearing"}
+	for _, c := range []struct {
+		by       string
+		noCrypto bool
+		want     bool
+	}{
+		{ByWires, false, true},
+		{ByWires, true, false},
+		{ByBriefs, false, false},
+	} {
+		m := (&modelStandIn{noCrypto: c.noCrypto}).ask
+		model := stories.Model(m)
+		src := store.Source{Kind: store.KindSite, Address: "https://senate.example.com/hearings", By: c.by}
+		if got := len(f.fits(context.Background(), &model, src, titles, &Result{})) == 0; got != c.want {
+			t.Errorf("found by %q, not about crypto %v: fits %v, want %v", c.by, c.noCrypto, got, c.want)
+		}
 	}
 }

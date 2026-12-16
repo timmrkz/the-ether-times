@@ -1,8 +1,8 @@
 <script lang="ts">
-  // Collect, or, with line, where the collection stands, under it: running with how
-  // far it came, or how the last one ended, with the sources that failed.
-  // Sources shows it with where it stands, since how a collection ended
-  // is said where it was started. It is one component,
+  // Collect, on Today, or, with line, where the collection stands, on
+  // Sources: running with how far it came, or how the last one ended,
+  // with the sources that failed, beside the rows of those sources. It is
+  // one component,
   // read from the one state in lib/collecting.svelte.ts. Pressed while it
   // runs it stops, saying Stopping in the frame it was pressed in, see
   // CLAUDE.md.

@@ -104,6 +104,9 @@ const unreadMost = 40
 type site struct {
 	Address string
 	Name    string
+	// Section is the section of the brief its findings belong in, a key
+	// of stories.Sections.
+	Section string
 	kinds   map[string]kind
 	fixed   []store.Place
 	index   []index
@@ -117,6 +120,15 @@ const (
 	walkSize = 4
 	rest     = 20
 	remap    = 20
+)
+
+// further is how many times a walk whose places told nothing visits
+// walkSize places more, and moveLeast how strongly the largest move of a
+// week must stand out for a walk to bring it, a score of 2, see
+// stories.standsFor.
+const (
+	further   = 2
+	moveLeast = 0.5
 )
 
 // sites is every site the reader knows, by its address.
@@ -279,47 +291,81 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		answers[address] = ans.Body
 		return ans.Body, nil
 	}
-	picks := walk(m.Places, req.Briefs, req.Ran, r.rand())
-	visits := make([]sources.Visit, 0, len(picks))
-	// The largest move of the last week of each place visited, of which
-	// the largest not brought before is brought when nothing new stands
-	// out.
+	rnd := r.rand()
+	visited := map[int]bool{}
+	visits := []sources.Visit{}
+	// The move of the last week of each place visited, of which the one
+	// that stands out most and was not brought before is brought when
+	// nothing new stands out.
 	var moves []placed
-	for _, i := range picks {
-		p := &m.Places[i]
-		got, mv, err := st.visit(fetch, *p, from, now)
-		p.Seen, p.Visited, p.Failed = req.Briefs, true, ""
-		v := sources.Visit{Place: p.Key(), Name: p.Name}
-		switch {
-		case err == nil:
-		case ctx.Err() != nil:
-			return sources.Result{}, ctx.Err()
-		case errors.Is(err, sources.ErrMissing):
-			// The site says the place is not there, like a project
-			// ETHBEAT lists but serves no activity of: no place to read,
-			// and no failure to show.
-			gone[i] = true
-			v.Gone = true
-			visits = append(visits, v)
-			continue
-		default:
-			p.Failed = short(err.Error())
-			failed = append(failed, err)
-			v.Failed = p.Failed
-			visits = append(visits, v)
-			continue
-		}
-		v.Findings = len(got)
-		visits = append(visits, v)
-		if mv != nil {
-			moves = append(moves, placed{mover: *mv, place: p.Key(), visit: len(visits) - 1})
-		}
-		for _, f := range got {
-			f.item.Place = p.Key()
-			if f.about != "" {
-				f.item.Place += "/" + f.about
+	visitAll := func(picks []int) error {
+		for _, i := range picks {
+			visited[i] = true
+			p := &m.Places[i]
+			got, mv, err := st.visit(fetch, *p, from, now)
+			p.Seen, p.Visited, p.Failed = req.Briefs, true, ""
+			v := sources.Visit{Place: p.Key(), Name: p.Name}
+			switch {
+			case err == nil:
+			case ctx.Err() != nil:
+				return ctx.Err()
+			case errors.Is(err, sources.ErrMissing):
+				// The site says the place is not there, like a project
+				// ETHBEAT lists but serves no activity of: no place to
+				// read, and no failure to show.
+				gone[i] = true
+				v.Gone = true
+				visits = append(visits, v)
+				continue
+			default:
+				p.Failed = short(err.Error())
+				failed = append(failed, err)
+				v.Failed = p.Failed
+				visits = append(visits, v)
+				continue
 			}
-			all = append(all, f)
+			v.Findings = len(got)
+			visits = append(visits, v)
+			if mv != nil {
+				moves = append(moves, placed{mover: *mv, place: p.Key(), visit: len(visits) - 1})
+			}
+			for _, f := range got {
+				f.item.Place, f.item.Section = p.Key(), st.Section
+				if f.about != "" {
+					f.item.Place += "/" + f.about
+				}
+				all = append(all, f)
+			}
+		}
+		return nil
+	}
+	// What stands out and was brought before is dropped by the
+	// collection, so a walk whose findings are all known brings a move,
+	// the one that stands out most, and only one that stands out at
+	// least moveLeast, as Tim chose on 16 December 2026: a move a series
+	// makes every other week is no news.
+	known := func(f found) bool { return req.Seen != nil && req.Seen(f.item.ID) }
+	news := func() bool { return slices.ContainsFunc(all, func(f found) bool { return !known(f) }) }
+	brought := func() (found, placed, bool) { return bringing(moves, known) }
+	if err := visitAll(walk(m.Places, req.Briefs, req.Ran, rnd)); err != nil {
+		return sources.Result{}, err
+	}
+	// Where the places visited told nothing, the walk goes on into the
+	// rest of the site, as Tim asked on 16 December 2026, a few places
+	// more at a time, so a quiet corner of the forest is no quiet day.
+	for range further {
+		if news() {
+			break
+		}
+		if _, _, ok := brought(); ok {
+			break
+		}
+		more := walkOn(m.Places, visited, req.Briefs, req.Ran, rnd)
+		if len(more) == 0 {
+			break
+		}
+		if err := visitAll(more); err != nil {
+			return sources.Result{}, err
 		}
 	}
 	if len(gone) > 0 {
@@ -331,26 +377,17 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		}
 		m.Places = kept
 	}
-	if len(failed) > 0 && len(failed) == len(picks)-len(gone) {
+	if len(failed) > 0 && len(failed) == len(visited)-len(gone) {
 		return sources.Result{Map: &m, Walk: visits}, errors.Join(failed...)
 	}
-	// What stands out and was brought before is dropped by the
-	// collection, so a walk whose findings are all known brings a move.
-	known := func(f found) bool { return req.Seen != nil && req.Seen(f.item.ID) }
-	if !slices.ContainsFunc(all, func(f found) bool { return !known(f) }) {
-		slices.SortStableFunc(moves, func(a, b placed) int { return cmp.Compare(b.move, a.move) })
-		for _, mv := range moves {
-			f := mv.bring()
-			if known(f) {
-				continue
-			}
-			f.item.Place = mv.place
+	if !news() {
+		if f, mv, ok := brought(); ok {
+			f.item.Place, f.item.Section = mv.place, st.Section
 			if f.about != "" {
 				f.item.Place += "/" + f.about
 			}
 			all = append(all, f)
 			visits[mv.visit].Findings++
-			break
 		}
 	}
 	slices.SortStableFunc(all, func(a, b found) int { return cmp.Compare(b.weight, a.weight) })
@@ -499,7 +536,7 @@ func (st site) visit(fetch func(address string) ([]byte, error), p store.Place, 
 	// visited stands out, see RuleWeek.
 	var mv *mover
 	if f, ok := weekMove(whole); ok && f.Series.Values[f.At] >= least(k.unit, k.flow) {
-		mv = &mover{move: math.Abs(f.Change), bring: func() found {
+		mv = &mover{move: math.Abs(f.Change), stands: f.stands(least(k.unit, k.flow)), bring: func() found {
 			return found{item: f.Item(s), weight: ruleWeight[RuleWeek]}
 		}}
 	}
@@ -513,8 +550,10 @@ func (st site) visit(fetch func(address string) ([]byte, error), p store.Place, 
 // A mover is the largest move of a place's last week, a share, and how
 // to make it a finding, which is only done for the one a walk brings.
 type mover struct {
-	move  float64
-	bring func() found
+	move float64
+	// stands is how strongly the move stands out, see Finding.stands.
+	stands float64
+	bring  func() found
 }
 
 // placed is a mover, the place it was seen at, and its visit's index.
@@ -618,6 +657,41 @@ func walk(places []store.Place, briefs int, ran map[string]store.PlaceCount, rnd
 		picked = append(picked, pick)
 	}
 	return picked
+}
+
+// bringing is the move of moves that stands out most, at least
+// moveLeast, and was not brought before, as a finding, and whether there
+// is one.
+func bringing(moves []placed, known func(found) bool) (found, placed, bool) {
+	moves = slices.Clone(moves)
+	slices.SortStableFunc(moves, func(a, b placed) int { return cmp.Compare(b.stands, a.stands) })
+	for _, mv := range moves {
+		if mv.stands < moveLeast {
+			break
+		}
+		if f := mv.bring(); !known(f) {
+			return f, mv, true
+		}
+	}
+	return found{}, placed{}, false
+}
+
+// walkOn draws the next places of a walk, as walk does, from the places
+// not visited yet, and gives their index in places.
+func walkOn(places []store.Place, visited map[int]bool, briefs int, ran map[string]store.PlaceCount, rnd *rand.Rand) []int {
+	var left []int
+	var others []store.Place
+	for i, p := range places {
+		if !visited[i] {
+			left = append(left, i)
+			others = append(others, p)
+		}
+	}
+	picks := walk(others, briefs, ran, rnd)
+	for k, j := range picks {
+		picks[k] = left[j]
+	}
+	return picks
 }
 
 // series is points as the series the rules read: one value a day, and a

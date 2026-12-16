@@ -232,7 +232,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 				continue
 			}
 			id := st.nextID()
-			facts = append(facts, store.Fact{ID: id, Says: oneLine(f.Says, 400), Quote: oneLine(f.Quote, 400), Page: p.lead.Link, Kind: KindOf(p.lead.Link)})
+			facts = append(facts, store.Fact{ID: id, Says: oneLine(stories.Uncited(f.Says), 400), Quote: oneLine(f.Quote, 400), Page: p.lead.Link, Kind: KindOf(p.lead.Link)})
 			// A fact answers one question, the first it names: one
 			// tied to every question would close them all at once.
 			for _, q := range f.Answers {
