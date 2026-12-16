@@ -23,9 +23,16 @@ const Pushed = 30 * 24 * time.Hour
 // Read is how far back a source found is read before it is suggested.
 const Read = 90 * 24 * time.Hour
 
+// ahead is how far past the moment it is read an item may be dated and
+// still count. A day leaves room for a time zone written wrong. A post
+// dated months ahead, like a page of notes the site dated for later,
+// says nothing of when the site last published, and would make one
+// that publishes no news look alive.
+const ahead = 24 * time.Hour
+
 // newest reads src once, through its kind's reader, from Read back, and
 // gives its newest item, and whether it is worth suggesting: it gave an
-// item, or it cannot be read here, a kind without its key, which the
+// item dated no later than ahead from now, or it cannot be read here, a kind without its key, which the
 // person adding it then gives, or a kind that costs money to read, an
 // account on X, which is suggested unread, held to its budget, see room.
 func (f *Finder) newest(ctx context.Context, src store.Source) (*store.Newest, []string, bool) {
@@ -37,7 +44,8 @@ func (f *Finder) newest(ctx context.Context, src store.Source) (*store.Newest, [
 	if k.Reader == nil || k.Paid != "" {
 		return nil, nil, true
 	}
-	req := sources.Request{Source: src, Since: f.Store.Now().Add(-Read)}
+	now := f.Store.Now()
+	req := sources.Request{Source: src, Since: now.Add(-Read)}
 	if k.Key != "" {
 		if f.Keys == nil {
 			return nil, nil, true
@@ -51,10 +59,13 @@ func (f *Finder) newest(ctx context.Context, src store.Source) (*store.Newest, [
 	rctx, cancel := context.WithTimeout(ctx, probeTime)
 	defer cancel()
 	res, err := read(rctx, k.Reader, req)
-	if err != nil || len(res.Items) == 0 {
+	if err != nil {
 		return nil, nil, false
 	}
-	items := slices.Clone(res.Items)
+	items := slices.DeleteFunc(slices.Clone(res.Items), func(it store.Item) bool { return it.At.After(now.Add(ahead)) })
+	if len(items) == 0 {
+		return nil, nil, false
+	}
 	slices.SortStableFunc(items, func(a, b store.Item) int { return b.At.Compare(a.At) })
 	var titles []string
 	for _, it := range items {
@@ -63,6 +74,11 @@ func (f *Finder) newest(ctx context.Context, src store.Source) (*store.Newest, [
 		}
 	}
 	last := items[0]
+	// A post dated a few hours ahead is newest as of now, as Collect
+	// dates it, see collect's fresh.
+	if last.At.After(now) {
+		last.At = now
+	}
 	// Only its title, never a post's text, which is a person's words
 	// kept as long as the source.
 	return &store.Newest{Title: last.Title, At: last.At, URL: last.URL}, titles, true

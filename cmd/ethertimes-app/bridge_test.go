@@ -19,7 +19,8 @@ package main
 // hears one sentence, the browser, Report a Problem and the updates. The
 // walks reach it by a few more addresses. POST /menu/undo and
 // /menu/redo are the Edit menu. POST /model/hold holds the model's
-// drafting until POST /model/release. POST /brief/new opens a brief after the
+// drafting until POST /model/release, and POST /model/hold-all every
+// call of the model. POST /brief/new opens a brief after the
 // newest, with the stories of the one before, so the newest is an
 // earlier brief that never went out. GET /outside lists what was asked
 // of the outside.
@@ -384,18 +385,21 @@ func bridgeService(t *testing.T) *EtherTimes {
 }
 
 // gate holds the stand-in model's drafting while a walk asks it to,
-// POST /model/hold, until POST /model/release.
+// POST /model/hold, until POST /model/release. POST /model/hold-all
+// holds every call of the model, judging too.
 type gate struct {
 	mu   sync.Mutex
 	held chan struct{}
+	all  bool
 }
 
-func (g *gate) hold() {
+func (g *gate) hold(all bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.held == nil {
 		g.held = make(chan struct{})
 	}
+	g.all = all
 }
 
 func (g *gate) release() {
@@ -405,14 +409,15 @@ func (g *gate) release() {
 		close(g.held)
 		g.held = nil
 	}
+	g.all = false
 }
 
 func (g *gate) model(m stories.Model) stories.Model {
 	return func(ctx context.Context, a stories.Ask) (string, error) {
-		if strings.Contains(a.Schema, `"drafts"`) {
-			g.mu.Lock()
-			held := g.held
-			g.mu.Unlock()
+		g.mu.Lock()
+		held, all := g.held, g.all
+		g.mu.Unlock()
+		if all || strings.Contains(a.Schema, `"drafts"`) {
 			if held != nil {
 				select {
 				case <-held:
@@ -467,9 +472,12 @@ func TestWalks(t *testing.T) {
 			// The model's drafting held and let go, so a walk sees what
 			// the app shows at the press of Draft, before its drafts land.
 			mux.HandleFunc("POST /model/{what}", func(w http.ResponseWriter, r *http.Request) {
-				if r.PathValue("what") == "hold" {
-					g.hold()
-				} else {
+				switch r.PathValue("what") {
+				case "hold":
+					g.hold(false)
+				case "hold-all":
+					g.hold(true)
+				default:
 					g.release()
 				}
 			})
