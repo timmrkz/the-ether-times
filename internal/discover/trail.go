@@ -27,10 +27,11 @@ import (
 // those are followed, never an advertisement, a related story or a
 // share button.
 const (
-	// MaxTrailPages is how many pages one run reads on the trails, and
-	// trailPages how many one wire item's trail reads, so one item does
-	// not take a run's pages.
-	MaxTrailPages = 24
+	// MaxTrailPages is how many pages one run reads on the trails, so a
+	// run stays short, as the user asked on 16 December 2026: Find
+	// sources pressed again follows the trails left. trailPages is how
+	// many one wire item's trail reads before it counts as followed.
+	MaxTrailPages = 8
 	trailPages    = 8
 	// trailSteps is how many links from the wire item's page a trail
 	// goes.

@@ -298,13 +298,16 @@ wire pages above: the trail starts at the wire item's own page.
   wires. It still passes the model's reading of the site before it is
   suggested, as everything does.
 - A trail goes at most four links from the wire's page, reads at most
-  eight pages, and a run at most `MaxTrailPages`, 24. A trail followed
+  eight pages, and a run at most `MaxTrailPages`, 8. The user asked on
+  16 December 2026 that no run of Find sources grow longer: a run does
+  what it can quickly, and pressing Find sources again follows the
+  trails left. A trail followed
   to its end is noted in `Data.Looked` and not followed again within
   `Accepted`, nor its pages read again. A trail a stop or the run's
   pages cut short is followed again by the next run.
 
 The cost is time: a page read and one answer of the model each, some
-seconds, so up to a few minutes a run while there are trails to
+seconds, so up to about a minute a run while there are trails to
 follow, and nothing once they are followed. The question is about 1000
 tokens longer for its 20 links.
 
