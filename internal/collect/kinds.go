@@ -15,6 +15,7 @@ import (
 	"ethertimes/internal/keys"
 	"ethertimes/internal/sources"
 	"ethertimes/internal/sources/data"
+	"ethertimes/internal/sources/events"
 	"ethertimes/internal/sources/exa"
 	"ethertimes/internal/sources/farcaster"
 	"ethertimes/internal/sources/feed"
@@ -41,6 +42,8 @@ func Readers(client *http.Client) Kinds {
 			Recognise: farcaster.Recognise, Title: farcaster.Title, Page: farcaster.Page},
 		store.KindData: {Name: "Data", Reader: data.Reader{Client: client}, Title: data.Title, Page: data.Page, Quiet: true, Walks: true, Most: 3, PlaceName: data.PlaceName,
 			Starting: data.Starting(), Knows: data.Known, Recognise: data.Recognise},
+		store.KindEvents: {Name: "Events", Reader: events.Reader{Client: client}, Title: events.Title, Page: events.Page, Quiet: true,
+			Starting: events.Starting(), Knows: events.Known, Recognise: events.Recognise},
 		store.KindSite: {Name: "Site", Reader: site.Reader{Client: client}, Probe: site.Probe, ProbeLast: true, Title: site.Title, Page: site.Page},
 		store.KindExa: {Name: "Search", Reader: exa.Reader{Client: client}, Key: keys.Exa, Paid: store.PaidExa, Recognise: exa.Recognise,
 			Origins: exa.Reader{Client: client}.Origins},

@@ -54,6 +54,12 @@ func keys(it store.Item) []string {
 		add("place:" + strconv.FormatInt(it.Source, 10) + "/" + it.Place)
 		return out
 	}
+	// An event links to its list's page or to what it happened to, a
+	// page many items share, so it joins others only by what it says.
+	if it.Kind == "event" {
+		add("event:" + it.ID)
+		return out
+	}
 	links := it.Links
 	// An article that links more than mostLinks pages is a roundup, a
 	// week's news in one post, about none of them: tied by them, it

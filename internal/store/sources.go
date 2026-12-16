@@ -20,6 +20,9 @@ const (
 	// KindSite is a site with no feed, read from the page that lists
 	// its articles, see internal/sources/site.
 	KindSite SourceKind = "site"
+	// KindEvents is a list of what happened on chain, one event an item,
+	// like the hacks DefiLlama lists, see internal/sources/events.
+	KindEvents SourceKind = "events"
 )
 
 // SourceState is where a source is in its life, see the spec's Finding

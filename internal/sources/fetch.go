@@ -2,6 +2,7 @@ package sources
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -117,6 +118,10 @@ type Call struct {
 	// them, so a server with nothing newer answers 304 and nothing is
 	// read.
 	Validators Validators
+	// Most is the most of the answer read, MaxAnswer when 0: more only
+	// for an index a reader asks for seldom, like DefiLlama's list of
+	// every chain.
+	Most int64
 }
 
 // Answer is what a call gave.
@@ -137,6 +142,7 @@ func Fetch(ctx context.Context, client *http.Client, c Call) (Answer, error) {
 	if err != nil || u.Scheme != "https" || u.Host == "" {
 		return Answer{}, fmt.Errorf("%q is not an https address", c.Address)
 	}
+	most := cmp.Or(c.Most, MaxAnswer)
 	method := c.Method
 	if method == "" {
 		method = http.MethodGet
@@ -183,15 +189,15 @@ func Fetch(ctx context.Context, client *http.Client, c Call) (Answer, error) {
 		return Answer{}, fmt.Errorf("%s: %w, %d %s", u.Host, ErrLimited, res.StatusCode, http.StatusText(res.StatusCode))
 	case res.StatusCode != http.StatusOK:
 		return Answer{}, fmt.Errorf("%s: %w, %d %s", u.Host, ErrStatus, res.StatusCode, http.StatusText(res.StatusCode))
-	case res.ContentLength > MaxAnswer:
-		return Answer{}, fmt.Errorf("%s answered with %d bytes, more than the %d a source may", u.Host, res.ContentLength, MaxAnswer)
+	case res.ContentLength > most:
+		return Answer{}, fmt.Errorf("%s answered with %d bytes, more than the %d a source may", u.Host, res.ContentLength, most)
 	}
-	body, err := io.ReadAll(io.LimitReader(res.Body, MaxAnswer+1))
+	body, err := io.ReadAll(io.LimitReader(res.Body, most+1))
 	if err != nil {
 		return Answer{}, err
 	}
-	if len(body) > MaxAnswer {
-		return Answer{}, fmt.Errorf("%s answered with more than the %d bytes a source may", u.Host, MaxAnswer)
+	if int64(len(body)) > most {
+		return Answer{}, fmt.Errorf("%s answered with more than the %d bytes a source may", u.Host, most)
 	}
 	return Answer{
 		Body:       body,
