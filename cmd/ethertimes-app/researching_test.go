@@ -508,3 +508,32 @@ func TestDraftSaysHowFarItHasCome(t *testing.T) {
 		t.Errorf("the window heard the drafting at %v, want rising from above 0, under full", steps)
 	}
 }
+
+// Research searches the items of every brief the app keeps, each link
+// as the newest brief kept it.
+func TestResearchSearchesEveryBriefNewestFirst(t *testing.T) {
+	s, _, _ := todayWith(t)
+	for _, c := range []struct {
+		ago   time.Duration
+		title string
+	}{{96 * time.Hour, "Quicknode takes Google's customers, old words"}, {48 * time.Hour, "Quicknode takes Google's customers"}} {
+		b, err := s.store.data.NewBrief(time.Now().Add(-c.ago), time.Now().Add(-c.ago-24*time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.store.data.UpdateBrief(b.ID, func(b *istore.Brief) error {
+			b.Items = []istore.Item{{ID: "q", URL: "https://nodes.example/quicknode", Title: c.title, Text: "Quicknode runs nodes."}}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, err := s.archive()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := a.Search("Quicknode", 1, nil)
+	if a.Len() != 1 || len(got) != 1 || got[0].Title != "Quicknode takes Google's customers" {
+		t.Errorf("%d pages, found %+v, want the one link as the newer brief kept it", a.Len(), got)
+	}
+}

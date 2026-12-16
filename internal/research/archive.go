@@ -41,24 +41,29 @@ const (
 
 // ArchiveFrom is the archive of the items of briefs, given newest first:
 // each link once, as the newest brief that has it kept it. An item whose
-// words Forget took out is not in it.
+// words Forget took out has no link, so it is not in it.
 func ArchiveFrom(briefs iter.Seq[store.Brief]) *Archive {
 	a := &Archive{terms: map[string][]posting{}}
 	seen := map[string]bool{}
+	// counts is one item's words, emptied for the next, so a build of
+	// 15,000 items makes one map rather than one each.
+	counts := map[string]int{}
 	total := 0
 	for b := range briefs {
 		for _, it := range b.Items {
 			link := clean(it.URL)
-			if link == "" || seen[link] || it.Forgotten() {
+			if link == "" || seen[link] {
 				continue
 			}
 			seen[link] = true
 			p := Page{Link: link, Title: it.Title, Text: itemText(it), Links: it.Links}
-			counts := map[string]int{}
+			clear(counts)
 			n := 0
-			for _, w := range stories.Terms(p.Title + "\n" + p.Text) {
-				counts[w]++
-				n++
+			for _, part := range [...]string{p.Title, p.Text} {
+				for _, w := range stories.Terms(part) {
+					counts[w]++
+					n++
+				}
 			}
 			if n == 0 {
 				continue

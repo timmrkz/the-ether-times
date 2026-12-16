@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 	"runtime/debug"
 	"slices"
 	"sync"
@@ -290,7 +291,13 @@ func (s *EtherTimes) earlierStories(brief string) ([]research.Earlier, error) {
 	if at < 0 {
 		at = len(ids)
 	}
-	return research.EarlierFrom(func(yield func(istore.Brief) bool) {
+	return research.EarlierFrom(s.briefsBefore(ids, at)), nil
+}
+
+// briefsBefore is the briefs of ids before at, newest first, each read
+// from disk only as it is reached, one that cannot be read left out.
+func (s *EtherTimes) briefsBefore(ids []string, at int) iter.Seq[istore.Brief] {
+	return func(yield func(istore.Brief) bool) {
 		for i := at - 1; i >= 0; i-- {
 			b, err := s.store.data.Brief(ids[i])
 			if err != nil {
@@ -300,28 +307,17 @@ func (s *EtherTimes) earlierStories(brief string) ([]research.Earlier, error) {
 				return
 			}
 		}
-	}), nil
+	}
 }
 
 // archive is every item the app keeps, in every brief, newest first,
-// for research to search, see research.Archive: built for one run, each
-// brief read from disk as it is reached.
+// for research to search, see research.Archive: built for one run.
 func (s *EtherTimes) archive() (*research.Archive, error) {
 	ids, err := s.store.data.Briefs()
 	if err != nil {
 		return nil, err
 	}
-	return research.ArchiveFrom(func(yield func(istore.Brief) bool) {
-		for i := len(ids) - 1; i >= 0; i-- {
-			b, err := s.store.data.Brief(ids[i])
-			if err != nil {
-				continue
-			}
-			if !yield(b) {
-				return
-			}
-		}
-	}), nil
+	return research.ArchiveFrom(s.briefsBefore(ids, len(ids))), nil
 }
 
 // storyOf is the story id of brief and its items.

@@ -91,6 +91,23 @@ What the numbers say:
   providers of managed nodes, so the archive names QuickNode and no
   other. That is Exa's, in the second pull request.
 
+The query that shipped adds the story's headline. Seven of the 28
+questions belong to a story with an answer elsewhere, so it was
+measured on those seven, the story's own items left out as research
+leaves them out, and an item no one judged counted as no answer:
+
+| Query | Found | Rank |
+| --- | --- | --- |
+| question | 86 % | 74 % |
+| question and guess | 57 % | 70 % |
+| question, guess and headline | 86 % | 79 % |
+
+Seven questions are few, one moves found by 14 points. The questions
+of Settings, What exactly happened and the like, were not among them.
+They name nothing of their own, so their words find nothing the
+headline does not, reasoned, and they share one search by the
+headline.
+
 How fast, measured in a cloud session, five runs, median:
 
 | Step | Items | Time, ms |
@@ -98,11 +115,14 @@ How fast, measured in a cloud session, five runs, median:
 | read seven briefs' items from their files | 1,675 | 12.8 |
 | build the index of words | 1,675 | 58.8 |
 | build the index of words | 15,075 | 484.1 |
+| build the index of words, made-up words as news uses them | 15,000 | 315.4 |
 | one search | 1,675 | 0.3 |
 | one search | 15,075 | 3.4 |
 
 15,075 items are the report's items nine times, about 60 days at 250 a
-day. Not timed: the embedding model on the user's Mac. Its log of 15
+day. The made-up items are `BenchmarkArchiveFrom`, 60 briefs of 250
+items of about 100 words from 30,000, which allocates 164 MB a build,
+let go when the run ends. Not timed: the embedding model on the user's Mac. Its log of 15
 December gives about 23 s for 1,000 texts, so meaning over every kept
 item embeds about 15,000 texts once, about six minutes, and keeps
 them, and words then meaning embeds 41 texts for each question, about
@@ -131,16 +151,26 @@ them, and words then meaning embeds 41 texts for each question, about
    `stories.Plan` ties items in one brief. Reuses what is there, but a
    question is not an item, it has few names, and meaning questions
    fall to 25 % found.
-5. **What a test has to build.** Words and meaning fused, by the rank in
-   each, which needs the points of 2 and the index of 1. The best rank
-   for what came before, 91 %, and below words everywhere else, for the
-   state of 2 and the cost of 1 and 2 together.
+5. **Who knows what is asked.** The model writes the words to search
+   for each question, as discover writes the opening of a page for
+   Exa, and the index of 1 searches them. No state, one more ask of the
+   model for each open question, about 5 to 10 s each on the Mac,
+   reasoned, so about a minute a run for seven questions. Not measured
+   on its own: the guess is words the model writes, and it already
+   lifts the model's own questions and lists. The questions of Settings
+   name nothing for the model to start from but the story, which the
+   headline already brings.
+
+Words and meaning fused, by the rank in each, is in the table, but it
+is 1 and 2 together, not a principle of its own: the best rank for
+what came before, 91 %, and below words everywhere else, for the state
+of 2 and the cost of both.
 
 ## What converges
 
-Four of five keep an index of words built in Go from the briefs as
-they are. Three of five need no new state, and the two that do are
-measured below words alone. Every design that reads the model's guess
+Three of five search an index of words built in Go from the briefs as
+they are, 1, 3 and 5. Four of five need no new state, and 2, which
+does, is measured weakest. Every design that reads the model's guess
 does better with it. Kept from 4: the story's headline goes into every
 query, since the same news elsewhere is what the headline finds best.
 Dropped: passages, which found names better and background worse, and
@@ -149,11 +179,21 @@ meaning, until a question the words cannot reach shows up in a report.
 ## The decision
 
 Design 1. Research searches the words of every item the app still
-keeps, in every brief, with BM25, for each open question: the
-question, the model's guess when it made one, and the story's
-headline. The best two items it has not read become leads for that
-question, one step from the story, read like any page. The story's own
-items and pages it read are left out.
+keeps, in every brief, with BM25, once a run for each open question.
+A question of the user's note or of the model's own is searched in
+its words, the model's guess and the story's headline. The questions
+of Settings share one search, by the headline. The best two items not
+read yet become leads for the question, one step from the story, read
+like any page. The story's own items are never given.
+
+The search runs at the end of a turn, before `settle`: the first turn
+reads the story's own items as before, and a question the model asks
+in a later turn is searched before it can be closed as not found. A
+full frontier lets go of the leads `pick` would read last, so a lead
+for an open question stays. Design 5's lesson goes into the ask: the
+model is told to put in its own questions and guesses the names the
+answer would hold, since those are the words the archive is searched
+by.
 
 ```
 cmd/ethertimes-app    hands research.Run the briefs, newest first
@@ -163,9 +203,15 @@ internal/store        the briefs and their items, as they are
 
 ## What follows
 
-- Research reads about 0.6 s more for each run on 60 days of items,
-  against about four minutes a run. Nothing is kept.
-- A question gets at most two pages from the archive in a run. A
+- Building and searching takes about 0.6 s a run on 60 days of items.
+  Nothing is kept.
+- Runs read more pages. Of the 12 runs in the user's log of 16
+  December, 4 stopped for want of a lead after 0 or 1 page with 10 or
+  11 questions open, 4 ended complete and 4 at their four turns. A
+  page took 25 s, median. A run now goes on while the archive gives
+  leads, up to its old limit of 16 pages, 4 turns, or two turns with
+  nothing new.
+- A search gives at most two pages from the archive in a run. A
   question both gave nothing for is dead as before, and is Exa's to
   try in the second pull request.
 - What research may ask: questions with names, the story's own and the
