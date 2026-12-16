@@ -43,6 +43,7 @@ func named(name string) func(string) string           { return func(string) stri
 var llama = site{
 	Address: "https://defillama.com",
 	Name:    "DefiLlama",
+	Section: "defi",
 	kinds: map[string]kind{
 		"tvl": {address: fixedAddress(llamaTVL), page: fixedAddress("https://defillama.com/chain/ethereum"),
 			name: named("DeFi TVL on Ethereum"), unit: USD, parse: parseLlamaTVL},

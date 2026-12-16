@@ -57,32 +57,32 @@ const menu = async (what) => {
   await page.evaluate((what) => fetch(`/menu/${what}`, { method: "POST" }), what);
 };
 
-// Presses the button of a run, Collect or Find sources, and says what it
-// showed in the frame of the press, before the Go side said anything:
-// its words, and whether its rule drew what is done, which lies along the
-// button's foot from its left edge, rather than strokes waiting. A run starts with its share
-// known, so strokes there waited for nothing and never left, found by
-// Tim on 14 December 2026.
+// Presses the button of a run, Collect on Today or Find sources on
+// Sources, and says what it showed in the frame of the press, before the
+// Go side said anything: its words, and whether its rule drew what is
+// done, which lies along the button's foot from its left edge, rather
+// than strokes waiting. A run starts with its share known, so strokes
+// there waited for nothing and never left, found by Tim on 14 December
+// 2026. And which pages pulse in the sidebar in that frame.
 const pressRun = (name) =>
   page.evaluate(async (name) => {
-    const button = [...document.querySelectorAll('[aria-label="Sources"] button')].find((b) => b.textContent.trim() === name);
+    const button = [...document.querySelectorAll('main button')].find((b) => b.textContent.trim() === name);
     button.click();
     await new Promise((done) => queueMicrotask(done));
     const frame = button.querySelector(".rule-frame");
-    return { words: button.textContent.trim(), waiting: !!frame?.querySelector(".ahead"), done: !!frame?.querySelector(".done") };
+    const pulse = (page) => !!document.querySelector(`aside [aria-label="${page}"] .dot.busy`);
+    return { words: button.textContent.trim(), waiting: !!frame?.querySelector(".ahead"), done: !!frame?.querySelector(".done"), sources: pulse("Sources"), today: pulse("Today") };
   }, name);
 
-// Collect is on Sources alone: the walk goes there through the sidebar,
-// presses it, and comes back to Today, with what the press showed.
+// Collect is in the head of Today's list, as Tim chose on 16 December
+// 2026: the walk goes there through the sidebar and presses it, with what
+// the press showed.
 async function collect() {
-  await page.mouse.move(4, 120);
-  await page.getByRole("button", { name: "Sources", exact: true }).click();
-  await page.getByRole("button", { name: "Collect", exact: true }).waitFor();
-  const shown = await pressRun("Collect");
   await page.mouse.move(4, 120);
   await page.getByRole("button", { name: "Today", exact: true }).click();
   await page.mouse.move(700, 300);
-  return shown;
+  await page.locator(".today .bar").getByRole("button", { name: "Collect", exact: true }).waitFor();
+  return pressRun("Collect");
 }
 
 function expect(ok, what) {
@@ -148,9 +148,21 @@ try {
   await page.locator(".name .link", { hasText: "example.org" }).first().click();
   await until(() => window.__calls.some((c) => c.name === "OpenSource"));
 
-  say("Collect, on Sources, says Collecting with what is done on its rule from its left edge, reads the source, and the stories are grouped and judged, every one in Rejected, the judge's best first, and none in the brief");
+  say("Collect, on Today, says Collecting with what is done on its rule from its left edge, and Sources pulses in the sidebar while it reads, Today not yet. Once the stories are worked on Today pulses and Sources not, and neither once the run ends. It reads the source, and the stories are grouped and judged, every one in Rejected, the judge's best first, and none in the brief");
+  // The model held, so the run waits in the work on the stories, where
+  // the pulse has moved to Today, as Tim asked on 16 December 2026.
+  await fetch(new URL("/model/hold-all", url), { method: "POST" });
   const collected = await collect();
   expect(collected.words === "Collecting" && collected.done && !collected.waiting, `pressed, Collect showed ${JSON.stringify(collected)}`);
+  expect(collected.sources && !collected.today, `pressed, Collect left the sidebar's pulse on ${JSON.stringify(collected)}`);
+  const pulsingIs = (today) =>
+    until((today) => {
+      const on = (p) => !!document.querySelector(`aside [aria-label="${p}"] .dot.busy`);
+      return on("Today") === today && !on("Sources");
+    }, today);
+  await pulsingIs(true);
+  await fetch(new URL("/model/release", url), { method: "POST" });
+  await pulsingIs(false);
   await countIs("left out", 6);
   await countIs("brief", 0);
   await countIs("queued", 0);
@@ -680,26 +692,60 @@ try {
   expect(keysAfter === keysBefore && !(await searchHasKeys()), `the cross moved the keyboard from ${keysBefore} to ${keysAfter}`);
   await until((c) => !document.querySelector(c), cross);
 
-  say("Beside an open story the search keeps its shape and size with the keyboard in it, Preview stays beside it, and Publish is not in the bar");
+  say("Beside an open story the search, while it has the keyboard, grows over Collect and Preview to the end of the row, its frame with it, and the buttons never move, and narrows again when it lets go, as Tim asked on 16 December 2026. Publish is not in the bar");
   await page.locator(".today .row", { hasText: first[0] }).click();
   await openIs(first[0]);
-  // Where the search stands, and whether Preview is there to be pressed.
+  // Where the search's frame ends against the end of the row, where the
+  // buttons stand, and whether they are there to be pressed.
   const reach = () =>
     page.evaluate(() => {
-      const r = document.querySelector(".today .bar .search").getBoundingClientRect();
-      const preview = document.querySelector(".today .bar .preview");
-      return { left: r.left, right: r.right, height: r.height, preview: !!preview && getComputedStyle(preview).visibility === "visible" };
+      const lane = document.querySelector(".today .bar .lane");
+      const end = lane.getBoundingClientRect().right - parseFloat(getComputedStyle(lane).paddingRight);
+      const acts = document.querySelector(".today .bar .acts");
+      const r = acts.getBoundingClientRect();
+      return {
+        short: Math.round(end - document.querySelector(".today .bar .search").getBoundingClientRect().right),
+        acts: getComputedStyle(acts).visibility,
+        at: [Math.round(r.left), Math.round(r.width)],
+      };
     });
-  const still = await reach();
-  expect(still.preview, `at rest the bar shows ${JSON.stringify(still)}`);
+  const narrow = await reach();
+  expect(narrow.short > 0 && narrow.acts === "visible", `at rest the search stands ${JSON.stringify(narrow)}`);
   expect(!(await page.evaluate(() => !!document.querySelector(".today .bar .split"))), "Publish is still in the bar over the list");
   await page.locator(".today .list .bar").click({ position: { x: 4, y: 4 } });
+  // Every frame while the search grows and narrows: the buttons' place,
+  // which must never change, and the search's right edge, which only
+  // moves one way at a time.
+  await page.evaluate(() => {
+    const frames = (window.__grow = []);
+    const tick = () => {
+      const a = document.querySelector(".today .bar .acts").getBoundingClientRect();
+      frames.push({ acts: [Math.round(a.left), Math.round(a.width)], right: Math.round(document.querySelector(".today .bar .search").getBoundingClientRect().right) });
+      if (window.__grow === frames) requestAnimationFrame(tick);
+    };
+    tick();
+  });
   await press("/");
   await until(() => document.activeElement?.getAttribute("aria-label") === "Search the stories");
-  const typing = await reach();
-  expect(JSON.stringify(typing) === JSON.stringify(still), `with the keyboard in it the search stands ${JSON.stringify(typing)}, at rest ${JSON.stringify(still)}`);
+  await until(() => getComputedStyle(document.querySelector(".today .bar .acts")).visibility === "hidden");
+  const over = await reach();
+  expect(over.short === 0, `with the keyboard in it the search stands ${JSON.stringify(over)}`);
   await page.keyboard.press("Escape");
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Search the stories");
+  await until((short) => {
+    const lane = document.querySelector(".today .bar .lane");
+    const end = lane.getBoundingClientRect().right - parseFloat(getComputedStyle(lane).paddingRight);
+    return Math.round(end - document.querySelector(".today .bar .search").getBoundingClientRect().right) === short;
+  }, narrow.short);
+  const frames = await page.evaluate(() => {
+    const f = window.__grow;
+    window.__grow = null;
+    return f;
+  });
+  const moved = frames.filter((f) => f.acts[0] !== narrow.at[0] || f.acts[1] !== narrow.at[1]);
+  expect(moved.length === 0, `the buttons moved while the search grew and narrowed: ${JSON.stringify(moved.slice(0, 3))}, at rest ${JSON.stringify(narrow.at)}`);
+  const back = await reach();
+  expect(back.short === narrow.short && back.acts === "visible" && back.at.join() === narrow.at.join(), `the search let go and stands ${JSON.stringify(back)}`);
 
   say("The sources are pills, the main one first, a click opens one, a drag to the front makes another the main one, and Z takes it back");
   const devnet = first.find((h) => h.startsWith("Devnet"));
@@ -1227,7 +1273,7 @@ try {
   await until(() => document.querySelector(".pane .card.on")?.getAttribute("aria-label") === "Draft 1");
   await briefIs(first);
 
-  say("A story in Rejected drafted with R goes into the brief the moment R is pressed, not done, its drafts fill in there, the pane stays on it, and Z takes it back");
+  say("A story in Rejected drafted with R goes into the brief the moment R is pressed, not done, Today pulses in the sidebar while its drafts are written and Sources does not, until they land, its drafts fill in there, the pane stays on it, and Z takes it back");
   await tab("left out");
   await page.locator(".today .row", { hasText: "Close call: wallet" }).click();
   await openIs("Close call: wallet adds passkeys");
@@ -1266,6 +1312,10 @@ try {
   await countIs("left out", inRejected - 1);
   await countIs("brief", inBrief + 1);
   await until(() => document.querySelectorAll(".pane .card.waiting").length === 2 && [...document.querySelectorAll(".pane .card.waiting")].every((c) => c.querySelector(".wait")?.textContent.trim() === "Drafting" && !!c.querySelector(".rule-frame")));
+  // Today pulses in the sidebar while the story is drafted, and Sources,
+  // which reads nothing now, does not, as Tim asked on 16 December 2026.
+  const pulsing = await page.evaluate(() => ["Today", "Sources"].map((p) => !!document.querySelector(`aside [aria-label="${p}"] .dot.busy`)));
+  expect(pulsing[0] && !pulsing[1], `while Draft ran, Today and Sources pulsed ${JSON.stringify(pulsing)}`);
   // The pane stays on the story, whose row has left Rejected, and J goes
   // on from where it stood there, to the story that took its place, not
   // back to the top of the list, while the model still writes.
@@ -1274,6 +1324,7 @@ try {
   await until((h) => document.querySelector(".today .rows .row.open .headline")?.textContent === h, tookItsPlace);
   await fetch(new URL("/model/release", url), { method: "POST" });
   await settled();
+  await until(() => !document.querySelector('aside [aria-label="Today"] .dot.busy'));
   await countIs("left out", inRejected - 1);
   await countIs("brief", inBrief + 1);
   // In Brief it is headed by its first draft, not done, and says nothing
@@ -1591,11 +1642,13 @@ try {
   await page.getByText("count the last 30 days").waitFor();
   await page.keyboard.press("Escape");
 
-  say("Find sources stands in Collect's place on Suggested, says Finding with what is done on its rule in the frame it is pressed in, and says how it ended beside it");
-  await page.locator('[aria-label="Sources"] .tabs [data-tab="suggested"]').click();
+  say("Find sources is on every tab of Sources and Collect on none, as Tim asked on 16 December 2026, Find sources says Finding with what is done on its rule in the frame it is pressed in, and says how it ended beside it on Suggested");
   const find = page.getByRole("button", { name: "Find sources", exact: true });
-  await find.waitFor();
-  expect((await page.getByRole("button", { name: "Collect", exact: true }).count()) === 0, "Collect is still on Suggested");
+  for (const tab of ["sources", "failing", "wires", "retired", "suggested"]) {
+    await page.locator(`[aria-label="Sources"] .tabs [data-tab="${tab}"]`).click();
+    await find.waitFor();
+    expect((await page.getByRole("button", { name: "Collect", exact: true }).count()) === 0, `Collect is still on ${tab} of Sources`);
+  }
   const finding = await pressRun("Find sources");
   expect(finding.words === "Finding" && finding.done && !finding.waiting, `pressed, Find sources showed ${JSON.stringify(finding)}`);
   // The walk's app has no brief and no key, so the run has nothing to
@@ -1691,7 +1744,7 @@ try {
   await until((n) => document.querySelectorAll('[aria-label="Searches"] .exclusions .site').length === n, before + 1);
   expect((await field.inputValue()) === "", `the field kept ${await field.inputValue()}`);
   await page.locator('nav.pages button[aria-label="Sources"]').click();
-  await page.getByRole("button", { name: "Collect", exact: true }).or(page.getByRole("button", { name: "Find sources", exact: true })).first().waitFor();
+  await page.getByLabel("Search sources").waitFor();
 
   // The forum thread typed as a link was refused on purpose, and said at
   // the field, see the step on fixing the main source's link.

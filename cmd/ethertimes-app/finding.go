@@ -122,6 +122,16 @@ func (f *finding) run(ctx context.Context, cancel context.CancelFunc) {
 		}
 		line.Msg("a source was suggested")
 	}
+	// What the run read and left out, with the tests it failed, so a
+	// report shows whether the tests leave out a good source. A source
+	// found in a note keeps where the note linked out of the log.
+	for _, l := range res.LeftOut {
+		line := theLog.line(zerolog.InfoLevel, "sources").Str("kind", string(l.Source.Kind)).Str("by", l.Source.By).Strs("failed", l.Failed)
+		if l.Source.By != discover.ByNote {
+			line = line.Str("address", l.Source.Address)
+		}
+		line.Msg("a source was left out")
+	}
 	if err != nil {
 		theLog.line(zerolog.ErrorLevel, "sources").Err(err).Msg("new sources could not be found")
 		end.Error = "New sources could not be found. " + err.Error()
