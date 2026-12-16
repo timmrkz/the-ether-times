@@ -197,10 +197,10 @@ func signedLib(p program, stamp int, certs [][]byte, open bool) program {
 // signs afresh what changed, and the app's own program always. The app is
 // sealed after, around what was kept, and every file is checked.
 //
-// On the real disk: codesign's stand-in writes the files it signs.
+// On the real disk: rcodesign's stand-in writes the files it signs.
 func TestHardenKeepsTheSignedBytesOfALibraryThatDidNotChange(t *testing.T) {
-	m := &fakeMac{flags: flagRuntime, microphone: true, certs: testCerts}
-	d := signer(m)
+	m := &fakeRcodesign{flags: flagRuntime, microphone: true, certs: testCerts}
+	d := signerOf(m)
 	before := bundle(t)
 	if err := d.signApp(before); err != nil {
 		t.Fatal(err)
@@ -256,20 +256,10 @@ func TestHardenKeepsTheSignedBytesOfALibraryThatDidNotChange(t *testing.T) {
 	if bytes.Equal(read(after, "Contents/Frameworks/libsherpa-onnx-cxx-api.dylib"), renewed.bytes()) {
 		t.Error("a library signed with a renewed certificate was kept")
 	}
-	// Sealed and checked after the keeping: the app's own signing is the
-	// last, and codesign verifies the bundle after it.
+	// Sealed after the keeping: the app's own signing is the last.
 	signed := m.signed()
-	if last := signed[len(signed)-1]; !strings.HasSuffix(last[len(last)-1], ".app") {
+	if last := signed[len(signed)-1]; !strings.HasSuffix(last, ".app") {
 		t.Errorf("the app was not sealed last: %q", last)
-	}
-	verified := false
-	for _, c := range m.commands {
-		if c[0] == "codesign" && c[1] == "--verify" {
-			verified = true
-		}
-	}
-	if !verified {
-		t.Error("nothing was verified after the keeping")
 	}
 }
 

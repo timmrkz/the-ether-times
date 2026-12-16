@@ -15,7 +15,10 @@
 # Dependabot does not move it, and so are golangci-lint and zizmor,
 # which make lint runs, and govulncheck and osv-scanner, which
 # security.yml runs: Dependabot moves none of them. The CI image carries
-# golangci-lint, zizmor and osv-scanner at these versions.
+# golangci-lint, zizmor and osv-scanner at these versions. rcodesign,
+# which signs every published build with the Developer ID, is pinned in
+# cmd/ethertimes-release/rcodesign.go by its SHA-256, which nothing else
+# watches either.
 set -e
 LLAMA_SLACK=${LLAMA_SLACK:-30}
 behind_only=0
@@ -39,6 +42,7 @@ golangci=$(made GOLANGCI_LINT_VERSION)
 zizmor=$(made ZIZMOR_VERSION)
 govulncheck=$(sed -n 's/.*govulncheck@v\([0-9.]*\).*/\1/p' .github/workflows/security.yml | head -1)
 osv=$(sed -n 's/.*osv-scanner-\([0-9.]*\)\/osv-scanner$/\1/p' .github/workflows/security.yml | head -1)
+rcodesign=$(sed -n 's/^const rcodesignVersion = "\([0-9.]*\)"$/\1/p' cmd/ethertimes-release/rcodesign.go)
 
 out=""
 any=0
@@ -70,6 +74,7 @@ check golangci-lint "$golangci" "$(newest https://github.com/golangci/golangci-l
 check zizmor "$zizmor" "$(newest https://github.com/zizmorcore/zizmor '^v[0-9]+(\.[0-9]+)+$' '^v')"
 check govulncheck "$govulncheck" "$(newest https://github.com/golang/vuln '^v[0-9]+(\.[0-9]+)+$' '^v')"
 check osv-scanner "$osv" "$(newest https://github.com/google/osv-scanner '^v[0-9]+(\.[0-9]+)+$' '^v')"
+check rcodesign "$rcodesign" "$(newest https://github.com/indygreg/apple-platform-rs '^apple-codesign/[0-9]+(\.[0-9]+)+$' '^apple-codesign.')"
 latest=$(newest https://github.com/ggml-org/llama.cpp '^b[0-9]+$' '^b')
 if [ -n "$latest" ] && [ "$((latest - ${llama#b}))" -ge "$LLAMA_SLACK" ]; then
 	row llama.cpp "$llama" "b$latest" 1

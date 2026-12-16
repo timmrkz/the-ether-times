@@ -884,15 +884,15 @@ request.
   update to, without warnings, when it changes what the app is built
   from, and a second, the Go tests on a Mac, only when it changes code
   only a Mac builds, a `_darwin` file, `go.mod` or `go.sum`. A build
-  that is published takes one more after its own, the job that signs it
-  with the Developer ID, because codesign is only on a Mac, see The
-  Developer ID in docs/UPDATES.md. What a Mac does differently is in a
+  that is published takes no Mac: it is signed with the Developer ID on
+  Linux, see The Developer ID in docs/UPDATES.md. What a Mac does differently is in a
   file named for it, `*_darwin.go` or `*_darwin_test.go`, never behind
   `runtime.GOOS` in a file every system builds, and `internal/maccode`
   fails a pull request that breaks that. What no file says is the
   Mac's, the bundle and the hardened runtime, runs every night on main,
   in `mac-nightly.yml`. A session whose change touches the bundle,
-  `bundle.go` in `internal/appbuild`, starts `mac-nightly.yml` on its
+  `bundle.go` in `internal/appbuild`, or how a build is signed,
+  `devid.go` or `rcodesign.go` in `cmd/ethertimes-release`, starts `mac-nightly.yml` on its
   branch through the GitHub API, and reads the run before it says the
   pull request is ready. The race detector runs on Linux only, which
   covers the same Go code. A new Mac job needs a reason that can be said
