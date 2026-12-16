@@ -3,7 +3,7 @@
 // open in the pane, see lib/today.ts.
 
 import { api, errorText, onDrafting, onPreview, onResearch, onToday, type Researching, type StoryView, type Today } from "./api";
-import { after, groupOf, heardDraft, heardResearch, rowOf, sameRow, UNSENT, unsent, walked, type Group, type Heard } from "./today";
+import { after, groupOf, heardDraft, heardResearch, merges, rowOf, sameRow, UNSENT, unsent, walked, type Group, type Heard } from "./today";
 import { toasts } from "./toast.svelte";
 
 export type Act = "accept" | "takeIn" | "reject" | "remove" | "queue" | "reopen" | "up" | "down";
@@ -230,7 +230,7 @@ class TodayState {
   async act(what: Act, id: string) {
     const before = this.now;
     const row = rowOf(before, id);
-    if (!before || !row || (this.readOnly && !(UNSENT.includes(what) && unsent(before, row)))) return;
+    if (!before || !row || (this.readOnly && !(UNSENT.includes(what) && unsent(row)))) return;
     try {
       await this.notes;
       const t = await (what === "up" || what === "down" ? api.move(id, what === "up" ? -1 : 1) : api[what](id));
@@ -287,6 +287,21 @@ class TodayState {
     }
   }
 
+  // merge puts the story gone into the story keep, which takes its
+  // sources and note and stands in the better list of the two.
+  async merge(keep: string, gone: string) {
+    // Not readOnly: a brief that went out still merges the stories it did
+    // not send, see merges.
+    const t = this.now;
+    if (!merges(t, rowOf(t, keep)) || !merges(t, rowOf(t, gone))) return;
+    try {
+      await this.notes;
+      this.take(await api.merge(keep, gone));
+    } catch (e) {
+      toasts.say("today", errorText(e), { report: true });
+    }
+  }
+
   // place puts a story before another of its list, or last for "",
   // where a drag let go of it, in the brief or Queued. Rejected is in
   // score order and takes no drag within it.
@@ -303,7 +318,9 @@ class TodayState {
   // undo takes back the last act, and redo does the last one undone
   // again.
   async step(how: "undo" | "redo") {
-    if (!this.now?.[how] || this.readOnly) return;
+    // The Go side says what Z reaches: on a brief that went out, only
+    // what was done after Publish, see review.Today's Undo.
+    if (!this.now?.[how]) return;
     try {
       await this.notes;
       this.take(await (how === "undo" ? api.undoAct() : api.redoAct()));

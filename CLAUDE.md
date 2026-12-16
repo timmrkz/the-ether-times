@@ -672,9 +672,10 @@ messages, pull request text, code comments and chat replies.
   and sets what research found aside, and Redo brings both back. The
   drafts of a story taken in are no act: Undo takes back the taking in. Queue on the pane, or
   Q, keeps a story in Queued, where it stays as the brief goes out and
-  the next brief starts with it, and a story the brief did not send is
-  still queued after Publish, as the user asked on 15 December 2026, note and drafts and all, until the
-  user acts on it. Rejected holds the rest in the order of the judge's
+  the next brief starts with it, note and drafts and all, until the
+  user acts on it. A story the brief did not send is still queued, or
+  rejected, after Publish, and Z takes that back, as the user asked on 15
+  December 2026. Rejected holds the rest in the order of the judge's
   score, the best on top and the worst at the foot, and takes no drag.
   Nothing is in the brief until the user takes it in, as they chose on
   15 December 2026, when the simulations were removed. The pane shows nothing of what the model made of a story, as

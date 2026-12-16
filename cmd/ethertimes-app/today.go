@@ -272,6 +272,18 @@ func (s *EtherTimes) Split(id, item string) (review.Today, error) {
 	return t, err
 }
 
+// Merge puts the story gone into the story keep, as a row dropped on the
+// sources of the story open on the pane does, see review.Merge, and runs
+// the work after a collection again, so the judge reads the story that
+// took the other in.
+func (s *EtherTimes) Merge(keep, gone string) (review.Today, error) {
+	t, err := s.acted(s.review.Merge(s.shown(), keep, gone))
+	if err == nil {
+		s.collecting.redo()
+	}
+	return t, err
+}
+
 // Move moves a story of the brief up, -1, or down, 1, in its order.
 func (s *EtherTimes) Move(id string, by int) (review.Today, error) {
 	return s.acted(s.review.Move(s.shown(), id, by))

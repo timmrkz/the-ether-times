@@ -441,7 +441,7 @@ try {
   );
   await press("p");
 
-  say("A story the sent brief did not send is still queued from Rejected, by Q and by the Queue button, and Q again takes it back, with nothing else on its pane");
+  say("A story the sent brief did not send is still queued from Rejected, by Q, the Queue button and a drag, taken back by Q again and Z, with nothing else on its pane, and Brief's tab takes no drop");
   // Tim's report of 15 December 2026, 23:58: he found a story in Rejected
   // after Publish and could not queue it for the next day.
   const tab = (g) => page.locator(`.today [data-tab="${g}"]`);
@@ -468,10 +468,68 @@ try {
   await open("left out");
   await press("q");
   await queuedIs(queuedBefore + 1);
+  // Z takes back what was done after Publish, and Shift Z does it again.
+  await press("z");
+  await queuedIs(queuedBefore);
+  await press("Shift+Z");
+  await queuedIs(queuedBefore + 1);
+  // Dragged, as Tim tried: from Queued onto Rejected and back onto
+  // Queued, and Brief's tab takes no drop.
+  const dragTo = async (name, takes) => {
+    const box = await page.locator(".today .rows .row", { hasText: carried }).first().boundingBox();
+    const target = await tab(name).boundingBox();
+    await page.mouse.move(box.x + 200, box.y + box.height / 2);
+    await page.mouse.down();
+    for (let i = 1; i <= 12; i++) {
+      await page.mouse.move(
+        box.x + 200 + ((target.x + target.width / 2 - box.x - 200) * i) / 12,
+        box.y + box.height / 2 + ((target.y + target.height / 2 - box.y - box.height / 2) * i) / 12,
+      );
+    }
+    if (takes) await until((name) => document.querySelector(`.today [data-tab="${name}"]`)?.classList.contains("over"), name);
+    else expect(!(await page.evaluate((name) => document.querySelector(`.today [data-tab="${name}"]`)?.classList.contains("over"), name)), `${name} takes a drop on a sent brief`);
+    await page.mouse.up();
+    await settled();
+  };
+  await tab("queued").click();
+  await dragTo("left out", true);
+  await queuedIs(queuedBefore);
+  await tab("left out").click();
+  const briefCount = await page.evaluate(() => document.querySelector('.today [data-tab="brief"]')?.textContent.trim());
+  await dragTo("brief", false);
   expect(
-    await page.evaluate(() => !window.__calls.some((c) => ["Queue", "Reopen"].includes(c.name) && c.failed)),
-    "Queue on the sent brief failed",
+    (await page.evaluate(() => document.querySelector('.today [data-tab="brief"]')?.textContent.trim())) === briefCount,
+    "a drop on Brief's tab changed the sent brief",
   );
+  await dragTo("queued", true);
+  await queuedIs(queuedBefore + 1);
+  expect(
+    await page.evaluate(() => !window.__calls.some((c) => ["Queue", "Reopen", "Reject", "UndoAct", "RedoAct", "TakeIn"].includes(c.name) && c.failed)),
+    "an act on the sent brief failed",
+  );
+
+  say("A story the sent brief sent takes no story merged into it: its pane does not fade under the frame, and letting go there merges nothing");
+  // The walk's brief has one story it did not send, so the merge of two
+  // of them is walked in Go, TestStoriesNotSentMergeAfterPublish, and
+  // the rule of which rows merge in today.test.ts.
+  await tab("brief").click();
+  await page.locator(".today .rows .row").first().click();
+  await until(() => !!document.querySelector(".pane .headline"));
+  await tab("queued").click();
+  const thrown = await page.locator(".today .rows .row", { hasText: carried }).first().boundingBox();
+  const pane = await page.locator(".today .pane").boundingBox();
+  await page.mouse.move(thrown.x + thrown.width / 2, thrown.y + thrown.height / 2);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++) {
+    const x = thrown.x + thrown.width / 2 + ((pane.x + pane.width / 2 - (thrown.x + thrown.width / 2)) * i) / 8;
+    const y = thrown.y + thrown.height / 2 + ((pane.y + pane.height / 2 - (thrown.y + thrown.height / 2)) * i) / 8;
+    await page.mouse.move(x, y);
+  }
+  expect(await page.evaluate(() => !document.querySelector(".today .pane .drop")), "the pane of a story the brief sent took a drop");
+  await page.mouse.up();
+  await settled();
+  expect(await page.evaluate(() => !window.__calls.some((c) => c.name === "Merge")), "a story was merged into one the brief sent");
+  await queuedIs(queuedBefore + 1);
   await tab("brief").click();
   await settled();
 
