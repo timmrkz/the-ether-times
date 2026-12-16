@@ -30,7 +30,7 @@
   import { asleep, keysElsewhere } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { isHeld } from "../lib/shortcuts";
-  import { busyIn, counts, dragged, dropAct, dropBefore, lifted, LEAST, merges, MOST, rowOf, snapShare, STEP, stepTo, TABS, tabWork, todayKey, unsent, walked, workOn, type Group } from "../lib/today";
+  import { busyIn, cards, counts, dragged, dropAct, dropBefore, lifted, LEAST, merges, MOST, rowOf, snapShare, STEP, stepTo, TABS, tabWork, todayKey, unsent, walked, workOn, type Group } from "../lib/today";
   import { today } from "../lib/today.svelte";
   import type { StoryRow } from "../lib/api";
 
@@ -87,6 +87,11 @@
     return sorting && drag ? dragged(rows, drag.id, drag.to) : rows;
   });
   const dragging = $derived(drag?.moved ? rowOf(t, drag.id) : undefined);
+  // The rows in their cards: the brief breaks after the least and the
+  // most stories Settings asks for, each break a line with its number,
+  // as Tim chose on 16 December 2026. A drag moves the rows past the
+  // breaks, which stay where the counts are.
+  const piles = $derived(cards(shown, today.tab === "brief" && !today.query && t ? [t.least, t.most] : []));
 
   // New story, the last row of Brief and of Queued, adds a story of
   // Tim's own to the list shown, as he asked on 13 December 2026, "a
@@ -489,8 +494,8 @@
     {:else}
       <div class="rows" class:sorting={!!drag?.moved} data-private onscroll={(e) => (under = e.currentTarget.scrollTop > 0)}>
         <div class="lane">
-          {#if shown.length > 0}<div class="stack"><div class="card">
-            {#each shown as row (row.id)}
+          {#if shown.length > 0}<div class="stack">{#each piles as pile, n (n)}<div class="card">
+            {#each pile.rows as row (row.id)}
               {@const doing = working(row)}
               <button
                 id="story-{row.id}"
@@ -516,6 +521,11 @@
               </button>
             {/each}
           </div>
+          {#if pile.at}
+            <!-- A break in the brief at the least or the most stories
+                 Settings asks for, the number in the middle of its line. -->
+            <div class="break" role="separator" aria-label="{pile.at} stories"><span class="num">{pile.at}</span></div>
+          {/if}{/each}
           {#if dragging && !drag?.over && !drag?.into && !today.query}
             <!-- The story held, lifted under the pointer while the rows
                  make room for it. -->
@@ -779,6 +789,35 @@
 
   .row.held > :global(*) {
     visibility: hidden;
+  }
+
+  /* A break between two cards of the brief: a line of the colour of the
+     lines between rows, --gap from the card over it and the one under
+     it, its number in the middle in the small figures of a tab's count.
+     It is as high as the number's line, a whole 16 px. */
+  .break {
+    display: flex;
+    align-items: center;
+    gap: var(--gap);
+    height: 16px;
+    margin-block: var(--gap);
+    color: var(--faint);
+    font-size: var(--size-s);
+    line-height: 16px;
+  }
+
+  /* A break the brief ends on keeps no room of its own under it: New
+     story stands --gap below it, as below a card. */
+  .break:last-child {
+    margin-bottom: 0;
+  }
+
+  .break::before,
+  .break::after {
+    content: "";
+    flex: 1;
+    height: var(--line-w);
+    background: var(--line);
   }
 
   /* The story itself, lifted off the list as a card of one row under

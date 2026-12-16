@@ -144,6 +144,52 @@ try {
   const asked = await page.evaluate((from) => window.__calls.slice(from).map((c) => c.name), beforeCap);
   expect(!asked.some((n) => ["Accept", "TakeIn", "Reject", "Queue", "Reopen", "Place", "UndoAct", "RedoAct"].includes(n)), `Today asked ${asked.join(", ")} to show the new cap`);
 
+  say("Stories, at least and at most, changed in Settings break the brief's list into cards after them, each break a line with its number in the middle and the gap above and under it, and only on Brief");
+  const countTo = async (name, n) => {
+    await page.mouse.move(4, 120);
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.mouse.move(700, 300);
+    const field = page.getByRole("textbox", { name, exact: true }).or(page.getByRole("spinbutton", { name, exact: true }));
+    await field.fill(String(n));
+    await until((n) => window.__calls.some((c) => c.name === "SetEditorSetting" && c.args?.[1] === String(n)), n);
+    await settled();
+    await page.mouse.move(4, 120);
+    await page.getByRole("button", { name: "Today", exact: true }).click();
+    await page.mouse.move(700, 300);
+  };
+  // The five stories of the brief, against no break at 8 and 12.
+  const piles = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll(".today .rows .stack > .card, .today .rows .stack > .break")].map((e) =>
+        e.classList.contains("break") ? `|${e.textContent.trim()}|` : String(e.querySelectorAll(".row").length),
+      ).join(" "),
+    );
+  expect((await piles()) === "5", `with 8 to 12 the brief reads ${await piles()}`);
+  await countTo("Stories, at least", 2);
+  await countTo("Stories, at most", 4);
+  await until(() => document.querySelectorAll(".today .rows .stack > .break").length === 2);
+  expect((await piles()) === "2 |2| 2 |4| 1", `with 2 to 4 the brief reads ${await piles()}`);
+  const spaced = await page.evaluate(() => {
+    const gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--gap"));
+    const b = document.querySelector(".today .rows .stack > .break");
+    const over = b.previousElementSibling.getBoundingClientRect();
+    const under = b.nextElementSibling.getBoundingClientRect();
+    const box = b.getBoundingClientRect();
+    const num = b.querySelector(".num").getBoundingClientRect();
+    const middle = (num.left + num.right) / 2 - (box.left + box.right) / 2;
+    return { above: box.top - over.bottom, below: under.top - box.bottom, gap, middle, whole: Number.isInteger(box.height) };
+  });
+  expect(spaced.above === spaced.gap && spaced.below === spaced.gap, `a break stands ${spaced.above} px under its card and ${spaced.below} px over the next, not the gap of ${spaced.gap}`);
+  expect(Math.abs(spaced.middle) <= 0.5, `the number of a break is ${spaced.middle} px off its middle`);
+  expect(spaced.whole, "a break is not a whole number of pixels high");
+  await page.locator('.today .tabs [data-tab="left out"]').click();
+  await until(() => document.querySelector('.today .tabs [data-tab="left out"]')?.getAttribute("aria-pressed") === "true");
+  expect(await page.evaluate(() => !document.querySelector(".today .rows .break")), "Rejected breaks into cards too");
+  await page.locator('.today .tabs [data-tab="brief"]').click();
+  await countTo("Stories, at least", 8);
+  await countTo("Stories, at most", 12);
+  await until(() => !document.querySelector(".today .rows .break"));
+
   say("The head of the preview starts with Publish, the reading time beside it as numbers alone, and a click on them makes them a pill whose foot is the bar, kept, and back again");
   const head = () =>
     page.evaluate(() => {

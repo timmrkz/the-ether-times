@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { Collecting, StoryRow, Today } from "./api";
-import { after, busyIn, heardDraft, heardResearch, type Heard, counts, dragged, dropAct, dropBefore, found, groupOf, merges, sameRow, snapShare, sourceNames, stepTo, tabWork, todayKey, unsent, walked, workOn } from "./today";
+import { after, busyIn, cards, heardDraft, heardResearch, type Heard, counts, dragged, dropAct, dropBefore, found, groupOf, merges, sameRow, snapShare, sourceNames, stepTo, tabWork, todayKey, unsent, walked, workOn } from "./today";
 
 const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryRow => ({
   id,
@@ -32,6 +32,8 @@ const today = (brief: string[], queued: string[], left: string[]): Today => ({
   seconds: 0,
   cap: 90,
   drafts: 4,
+  least: 8,
+  most: 12,
   step: "",
   link: "",
   went: "",
@@ -358,5 +360,36 @@ describe("heardResearch", () => {
     expect(h).toEqual({ started: [], done: {} });
     // A word after the end, the failure said again, brings nothing back.
     expect(heardResearch(h, [], { story: "b", fraction: 1, done: true })).toBe(h);
+  });
+});
+
+describe("cards", () => {
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `s${i + 1}`);
+  const shape = (rows: string[], breaks: number[]) => cards(rows, breaks).map((c) => `${c.rows.length}:${c.at}`).join(" ");
+
+  test("breaks the brief after the least and the most, with the number at each break", () => {
+    expect(shape(ids(14), [8, 12])).toBe("8:8 4:12 2:0");
+    expect(shape(ids(11), [8, 12])).toBe("8:8 3:0");
+  });
+
+  test("a number the brief reaches exactly ends its last card", () => {
+    expect(shape(ids(8), [8, 12])).toBe("8:8");
+    expect(shape(ids(12), [8, 12])).toBe("8:8 4:12");
+  });
+
+  test("a brief short of the least is one card with no number", () => {
+    expect(shape(ids(5), [8, 12])).toBe("5:0");
+    expect(shape([], [8, 12])).toBe("0:0");
+  });
+
+  test("keeps every row once, in order", () => {
+    const rows = ids(13);
+    expect(cards(rows, [12, 8, 8]).flatMap((c) => c.rows)).toEqual(rows);
+  });
+
+  test("ignores numbers that cannot break a list: none, nothing, or not whole", () => {
+    expect(shape(ids(6), [])).toBe("6:0");
+    expect(shape(ids(6), [0, -2, 2.5, Number.NaN])).toBe("6:0");
+    expect(shape(ids(6), [3, 3])).toBe("3:3 3:0");
   });
 });

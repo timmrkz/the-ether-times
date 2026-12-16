@@ -152,6 +152,25 @@ export function dragged(rows: StoryRow[], id: string, to: number): StoryRow[] {
   return out;
 }
 
+// cards is the rows of a list as the cards Today draws them in. The
+// brief breaks after the least and the most stories Settings asks for,
+// so a glance says whether it has enough, with no rows to count, as Tim
+// asked on 16 December 2026. Each card has at, the number its foot
+// stands at, or 0 where no number ends it. A number the brief reaches
+// exactly ends its last card. Any other list, or one searched, is one
+// card, since its rows are not the brief as it goes out.
+export function cards<T>(rows: T[], breaks: number[]): { rows: T[]; at: number }[] {
+  const at = [...new Set(breaks)].filter((n) => Number.isInteger(n) && n > 0 && n <= rows.length).sort((a, b) => a - b);
+  const out: { rows: T[]; at: number }[] = [];
+  let from = 0;
+  for (const n of at) {
+    out.push({ rows: rows.slice(from, n), at: n });
+    from = n;
+  }
+  if (from < rows.length || out.length === 0) out.push({ rows: rows.slice(from), at: 0 });
+  return out;
+}
+
 // dropBefore is the story id is placed before once let go of in order,
 // or "" for the last.
 export function dropBefore(order: StoryRow[], id: string): string {

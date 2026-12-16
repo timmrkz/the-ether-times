@@ -605,7 +605,7 @@ let stubViewing = "";
 let stubView = 0;
 function todayNow() {
   if (stubStories.length === 0)
-    return { brief: "", date: "", in_brief: [], queued: [], left_out: [], undo: false, redo: false, seconds: 0, cap: 90, drafts: 4, step: "", link: "", went: "", prev: "", next: "", earlier: false, view: stubView };
+    return { brief: "", date: "", in_brief: [], queued: [], left_out: [], undo: false, redo: false, seconds: 0, cap: 90, drafts: 4, least: 8, most: 12, step: "", link: "", went: "", prev: "", next: "", earlier: false, view: stubView };
   const days = stubDays();
   const at = stubViewing ? days.findIndex((d) => d.id === stubViewing) : days.length - 1;
   const neighbours = { prev: days[at - 1]?.id ?? "", next: days[at + 1]?.id ?? "", earlier: at < days.length - 1, view: stubView };
@@ -623,6 +623,8 @@ function todayNow() {
       seconds: 48,
       cap: 90,
       drafts: 4,
+      least: 8,
+      most: 12,
       step: "sent",
       link: `https://example.kit.com/posts/the-ether-times-${day.date.slice(8)}`,
       went: day.id,
@@ -644,6 +646,8 @@ function todayNow() {
     seconds: stubInOrder().reduce((n, id) => n + stubRow(stubById(id)).seconds, 0),
     cap: 90,
     drafts: 4,
+    least: 8,
+    most: 12,
     step: stubBrief.step,
     link: stubBrief.link,
     // Sent, or on its way, the brief stays on Today, read only, as
