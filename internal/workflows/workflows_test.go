@@ -157,6 +157,17 @@ func TestNodeIsPinnedOnce(t *testing.T) {
 	if image != node {
 		t.Errorf("the CI image's Node is %s, and .node-version says %s: raise both together", image, node)
 	}
+	setup, err := os.ReadFile(filepath.Join("..", "..", "scripts", "cloud-setup.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cloud := "none"
+	if m := regexp.MustCompile(`(?m)^NODE_VERSION=(\S+)$`).FindSubmatch(setup); m != nil {
+		cloud = string(m[1])
+	}
+	if cloud != node {
+		t.Errorf("scripts/cloud-setup.sh installs Node %s, and .node-version says %s: raise both together, with its sum", cloud, node)
+	}
 	for _, f := range actionFiles(t) {
 		b, err := os.ReadFile(f)
 		if err != nil {

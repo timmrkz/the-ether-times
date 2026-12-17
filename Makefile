@@ -240,12 +240,10 @@ frontend/node_modules/.package-lock.json: frontend/package-lock.json
 	@out=$$(cd frontend && $(NPM) ci --no-audit --no-fund --loglevel=error 2>&1) || { echo "$$out"; exit 1; }
 
 # The interface, built from frontend/ into cmd/ethertimes-app/dist/app/, which
-# is not in the repository. It needs Node.js.
+# is not in the repository. It needs the Node .node-version names, which
+# the release tool checks, see toolchain.go in internal/appbuild.
 $(UI_BUILT): $(UI_SOURCES)
-	@command -v $(NPM) >/dev/null 2>&1 || { \
-		echo "Node.js is needed to build the app's interface. Install it with: brew install node"; \
-		echo "See docs/INSTALL.md for other systems."; \
-		exit 1; }
+	@$(RELEASE) toolchain -interface
 	@$(MAKE) -s --no-print-directory frontend/node_modules/.package-lock.json
 	@echo "Building the interface"
 	@cd frontend && WERROR='$(WERROR)' $(NPM) run --silent build -- --logLevel warn || { rm -f $@; exit 1; }

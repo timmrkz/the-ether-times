@@ -536,10 +536,12 @@ scan made once is out of date the week after.
   behind.
 - **One pin for each tool CI installs.** Node is `.node-version`,
   which every `setup-node` reads with `node-version-file` and the CI
-  image's `node:` tag repeats. Dependabot cannot move a `.node-version`,
+  image's `node:` tag and `scripts/cloud-setup.sh` repeat. Dependabot cannot move a `.node-version`,
   so it leaves the image's Node alone too, `scripts/upstream.sh` says
   when a newer Node of the same major is out, and `internal/workflows` fails
-  when the two differ or a workflow names a Node of its own. The CI
+  when the three differ or a workflow names a Node of its own. make
+  builds the interface only with that major, `toolchain -interface`, so
+  a Mac builds the app with the Node it was tested with. The CI
   image's packages come from Ubuntu's archive of the day it is built,
   and the image is kept in the registry under the sum of its Dockerfile,
   so the jobs run the same packages until the Dockerfile changes.
