@@ -1,0 +1,288 @@
+package build
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/spf13/afero"
+)
+
+const (
+	repo   = "https://github.com/timmrkz/the-ether-times"
+	commit = "3f2a9c1e5b7d9f0a1c2e4b6d8f0a2c4e6b8d0f1a"
+	dir    = "/caches/source"
+	beside = "/Applications"
+)
+
+// fakeRun answers each program from what the test says, and plays what a
+// real run leaves behind in the files: the copy git checks out and the
+// bundle make builds.
+type fakeRun struct {
+	fs afero.Fs
+	mu sync.Mutex
+	// ran is every program started, its folder, name and arguments.
+	ran []string
+	// fail names a program whose run fails, with what it says.
+	fail, said string
+	// moved is the commit the ref is at when it is fetched.
+	moved string
+}
+
+func (f *fakeRun) Run(_ context.Context, dir string, env []string, name string, args ...string) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ran = append(f.ran, strings.TrimSpace(dir+" "+name+" "+strings.Join(args, " ")))
+	if name == f.fail || (len(args) > 0 && name+" "+args[0] == f.fail) {
+		return []byte(f.said), errors.New("exit status 2")
+	}
+	got := commit
+	if f.moved != "" {
+		got = f.moved
+	}
+	switch {
+	case name == "git" && args[0] == "ls-remote":
+		return []byte(got + "\t" + args[2] + "\n"), nil
+	case name == "git" && args[0] == "init":
+		return nil, f.fs.MkdirAll(filepath.Join(dir, ".git"), 0o700)
+	case name == "git" && args[0] == "checkout":
+		return nil, afero.WriteFile(f.fs, filepath.Join(dir, "engine", "doc.go"), []byte("// Version: 0.4.0\npackage engine\n\nconst Version = \"0.4.0\"\n"), 0o600)
+	case name == "git" && args[0] == "rev-parse":
+		return []byte(got + "\n"), nil
+	case name == "make":
+		return []byte("built\n"), f.fs.MkdirAll(filepath.Join(dir, "bin", "The Ether Times.app", "Contents"), 0o700)
+	}
+	return nil, nil
+}
+
+func builder(t *testing.T) (*Builder, *fakeRun, *[]string) {
+	t.Helper()
+	fs := afero.NewMemMapFs()
+	run := &fakeRun{fs: fs}
+	var steps []string
+	b := &Builder{Repo: repo, Dir: dir, Beside: beside, Run: run, Fs: fs, Env: []string{"PATH=/opt/homebrew/bin:/usr/bin"},
+		Step: func(s string) { steps = append(steps, s) }}
+	if err := fs.MkdirAll(beside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return b, run, &steps
+}
+
+func TestEachChannelIsBuiltFromItsOwnRef(t *testing.T) {
+	for channel, want := range map[string]string{
+		"main":   "refs/heads/main",
+		"pr-171": "refs/pull/171/head",
+	} {
+		got, err := Ref(channel)
+		if err != nil || got != want {
+			t.Errorf("Ref(%q) = %q, %v, want %q", channel, got, err, want)
+		}
+	}
+	for _, bad := range []string{"", "pr-0", "pr-1/../../x", "refs/heads/main", "feature"} {
+		if _, err := Ref(bad); err == nil {
+			t.Errorf("Ref(%q) took a channel that is none", bad)
+		}
+	}
+}
+
+func TestTheNewestCommitIsAskedOfGitHubsGitServer(t *testing.T) {
+	b, run, _ := builder(t)
+	got, err := b.Newest(t.Context(), "pr-171")
+	if err != nil || got != commit {
+		t.Fatalf("Newest = %q, %v, want %s", got, err, commit)
+	}
+	if want := "git ls-remote " + repo + " refs/pull/171/head"; !slices.Contains(run.ran, want) {
+		t.Errorf("ran %q, want %q", run.ran, want)
+	}
+}
+
+func TestAnAnswerThatNamesNoCommitIsNoCommit(t *testing.T) {
+	for _, said := range []string{"", "nonsense\n", "abc\trefs/pull/171/head\n", commit + "\trefs/pull/17/head\n"} {
+		b, run, _ := builder(t)
+		run.fail = ""
+		b.Run = runFunc(func(string, ...string) ([]byte, error) { return []byte(said), nil })
+		if got, err := b.Newest(t.Context(), "pr-171"); err == nil {
+			t.Errorf("an answer %q gave commit %q", said, got)
+		}
+	}
+}
+
+type runFunc func(name string, args ...string) ([]byte, error)
+
+func (f runFunc) Run(_ context.Context, _ string, _ []string, name string, args ...string) ([]byte, error) {
+	return f(name, args...)
+}
+
+func TestABuildFetchesMakesAndStagesBesideTheApp(t *testing.T) {
+	b, run, steps := builder(t)
+	got, err := b.Build(t.Context(), "pr-171", commit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Version != "0.4.0-pr171.3f2a9c1" || got.Commit != commit {
+		t.Errorf("built %+v, want version 0.4.0-pr171.3f2a9c1 of %s", got, commit)
+	}
+	if filepath.Dir(filepath.Dir(got.App)) != beside || !strings.HasPrefix(filepath.Base(filepath.Dir(got.App)), StagePrefix) ||
+		filepath.Base(got.App) != "The Ether Times.app" {
+		t.Errorf("staged at %q, want %s/%s*/The Ether Times.app", got.App, beside, StagePrefix)
+	}
+	if ok, _ := afero.DirExists(b.Fs, got.App); !ok {
+		t.Errorf("nothing is at %s", got.App)
+	}
+	if got.DownloadedPath() != got.App {
+		t.Errorf("DownloadedPath = %q, want %q", got.DownloadedPath(), got.App)
+	}
+	want := []string{
+		dir + " git init --quiet",
+		dir + " git fetch --quiet --no-tags --depth=1 " + repo + " refs/pull/171/head",
+		dir + " git checkout --quiet --force --detach FETCH_HEAD",
+		dir + " git rev-parse HEAD",
+		dir + " make app BUILD_VERSION=0.4.0-pr171.3f2a9c1 BUILD_CHANNEL=pr-171 BUILD_COMMIT=" + commit + " BUILD_HERE=1",
+	}
+	if !slices.Equal(run.ran, want) {
+		t.Errorf("ran\n%s\nwant\n%s", strings.Join(run.ran, "\n"), strings.Join(want, "\n"))
+	}
+	if !slices.Equal(*steps, []string{StepFetch, StepMake, StepStage}) {
+		t.Errorf("steps %q", *steps)
+	}
+}
+
+func TestTheSecondBuildReusesTheCopy(t *testing.T) {
+	b, run, _ := builder(t)
+	for range 2 {
+		if _, err := b.Build(t.Context(), "main", commit); err != nil {
+			t.Fatal(err)
+		}
+	}
+	inits := 0
+	for _, r := range run.ran {
+		if strings.HasSuffix(r, "git init --quiet") {
+			inits++
+		}
+	}
+	if inits != 1 {
+		t.Errorf("the copy was made %d times, want once", inits)
+	}
+}
+
+// The ref moved between the look and the fetch: the build is of the
+// commit fetched, and says so.
+func TestABuildSaysTheCommitItWasMadeFrom(t *testing.T) {
+	b, run, _ := builder(t)
+	run.moved = "9999999e5b7d9f0a1c2e4b6d8f0a2c4e6b8d0f1a"
+	got, err := b.Build(t.Context(), "main", commit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Commit != run.moved || got.Version != "0.4.0-main.9999999" {
+		t.Errorf("built %+v, want the commit fetched", got)
+	}
+}
+
+func TestABuildThatFailsSaysWhatTheProgramSaid(t *testing.T) {
+	for program, said := range map[string]string{
+		"git fetch": "fatal: unable to access 'https://github.com/': Could not resolve host: github.com\n",
+		"make":      "src/lib/today.ts(214,7): error TS2322: Type 'string' is not assignable to type 'number'.\nmake: *** [interface] Error 2\n",
+	} {
+		b, run, _ := builder(t)
+		run.fail, run.said = program, said
+		_, err := b.Build(t.Context(), "pr-171", commit)
+		if err == nil {
+			t.Fatalf("%s failed and the build did not", program)
+		}
+		first := strings.SplitN(said, "\n", 2)[0]
+		if !strings.Contains(err.Error(), first) {
+			t.Errorf("%s: the error %q does not say %q", program, err, first)
+		}
+		if dirs, _ := afero.ReadDir(b.Fs, beside); len(dirs) != 0 {
+			t.Errorf("%s: a failed build left %d folders beside the app", program, len(dirs))
+		}
+	}
+}
+
+func TestABuildIsOfACommitOnly(t *testing.T) {
+	b, run, _ := builder(t)
+	for _, bad := range []string{"", "3f2a9c1", "--upload-pack=x", strings.Repeat("g", 40)} {
+		if _, err := b.Build(t.Context(), "main", bad); err == nil {
+			t.Errorf("Build took %q as a commit", bad)
+		}
+	}
+	if _, err := b.Build(t.Context(), "pr-1/../x", commit); err == nil {
+		t.Error("Build took a channel that is none")
+	}
+	if len(run.ran) != 0 {
+		t.Errorf("ran %q for nothing that is a build", run.ran)
+	}
+}
+
+func TestLastIsTheLineThatSaysWhy(t *testing.T) {
+	for out, want := range map[string]string{
+		"":                             "",
+		"one\ntwo\n":                   "two",
+		"why\nmake: *** [app] Error 2": "why",
+		"why\nmake[1]: Leaving\n\n":    "why",
+		strings.Repeat("x", 400):       strings.Repeat("x", 300),
+	} {
+		if got := Last([]byte(out)); got != want {
+			t.Errorf("Last(%q) = %q, want %q", out, got, want)
+		}
+	}
+}
+
+func TestToolsNamesTheFirstProgramMissing(t *testing.T) {
+	b, _, _ := builder(t)
+	for _, name := range []string{"git", "make", "go", "node"} {
+		if err := afero.WriteFile(b.Fs, "/opt/homebrew/bin/"+name, nil, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	err := b.Tools()
+	if !errors.Is(err, ErrNoTools) || !strings.HasSuffix(err.Error(), ": npm") {
+		t.Fatalf("Tools = %v, want npm missing", err)
+	}
+	if err := afero.WriteFile(b.Fs, "/usr/bin/npm", nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Tools(); err == nil {
+		t.Error("a file that is no program was taken for npm")
+	}
+	if err := b.Fs.Chmod("/usr/bin/npm", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// make builds llama-server with Homebrew's Python, and would start
+	// Homebrew for it, so without it the build is not offered.
+	if err := b.Tools(); !errors.Is(err, ErrNoTools) || !strings.Contains(err.Error(), "python3") {
+		t.Fatalf("Tools = %v, want Homebrew's python3 missing", err)
+	}
+	if err := afero.WriteFile(b.Fs, "/opt/homebrew/bin/python3", nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Tools(); err != nil {
+		t.Errorf("Tools = %v with every program there", err)
+	}
+}
+
+// What git ls-remote says is GitHub's answer, read by code made for it:
+// whatever it holds, the commit read is a full commit of the ref asked
+// for, or none, and nothing panics.
+func FuzzRemoteCommit(f *testing.F) {
+	f.Add([]byte("0123456789abcdef0123456789abcdef01234567\trefs/pull/7/head\n"), "refs/pull/7/head")
+	f.Add([]byte("0123456789abcdef0123456789abcdef01234567\trefs/heads/main\r\n\n"), "refs/heads/main")
+	f.Add([]byte("zz\trefs/heads/main\n\t\n"), "refs/heads/main")
+	f.Fuzz(func(t *testing.T, out []byte, ref string) {
+		commit, err := remoteCommit(out, ref)
+		if err != nil {
+			if commit != "" {
+				t.Errorf("an answer that was refused gave %q", commit)
+			}
+			return
+		}
+		if !fullCommit.MatchString(commit) {
+			t.Errorf("read %q, which is no full commit", commit)
+		}
+	})
+}

@@ -63,13 +63,9 @@ func hasKey() bool {
 // and not run, the same way the bundle reads it.
 var engineVersion = appbuild.EngineVersion
 
-// versionOf is a build's version: the engine's, the channel's tag and the
-// commit, shortened the way git and GitHub shorten it, so the version
-// says what is in the build. builds.yml and publish.yml both name a build
-// by it, and what the app says it is and what the list says it is are one.
+// versionOf is a build's version, see updates.VersionOf.
 func versionOf(engine, channel, commit string) string {
-	tag := strings.ReplaceAll(channel, "-", "")
-	return engine + "-" + tag + "." + commit[:min(len(commit), 7)]
+	return updates.VersionOf(engine, channel, commit)
 }
 
 // pullOf is the open pull request of a branch, if it has one.

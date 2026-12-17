@@ -129,11 +129,14 @@ LICENCES_BUILT := cmd/ethertimes-app/dist/licences.json
 
 # What the build workflow says about a build of the app: its version, the
 # channel it came from and the commit. A build made here leaves them empty,
-# and follows no channel until one is picked in the app. See
+# and follows no channel until one is picked in the app. BUILD_HERE=1 is
+# the app's own build of a channel, Build on this Mac on Updates, which
+# says the rest as the workflow would and that it was made on the Mac. See
 # docs/UPDATES.md.
 BUILD_VERSION ?=
 BUILD_CHANNEL ?=
 BUILD_COMMIT ?=
+BUILD_HERE ?=
 # The processor the app is built for, as Go names it, arm64 for Apple
 # silicon. Empty builds for this machine. builds.yml builds the update on
 # an Intel Mac, whose Macs start in seconds where GitHub's Apple silicon
@@ -153,7 +156,7 @@ export BUILD_ARCH
 # still says its commit, in buildCommit below. See docs/UPDATES.md.
 SHIP_FLAGS := -trimpath -buildvcs=false
 SHIP_LDFLAGS := -s -w
-APP_LDFLAGS := $(SHIP_LDFLAGS) $(LDFLAGS) -X main.buildVersion=$(BUILD_VERSION) -X main.buildChannel=$(BUILD_CHANNEL) -X main.buildCommit=$(BUILD_COMMIT)
+APP_LDFLAGS := $(SHIP_LDFLAGS) $(LDFLAGS) -X main.buildVersion=$(BUILD_VERSION) -X main.buildChannel=$(BUILD_CHANNEL) -X main.buildCommit=$(BUILD_COMMIT) -X main.buildHere=$(BUILD_HERE)
 
 PROGRAMS := $(BIN)/ethertimes-app$(EXE)
 

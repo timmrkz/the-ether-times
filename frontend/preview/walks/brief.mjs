@@ -447,7 +447,23 @@ try {
     }),
     "the box or its buttons run out of a short window, or what it says does not scroll",
   );
-  await page.setViewportSize({ width: 1280, height: 800 });
+  say("The box sits on a whole pixel in the middle of the window, whatever the window's size, issue #30");
+  for (const [width, height] of [
+    [1001, 801],
+    [1280, 799],
+    [999, 640],
+    [1280, 800],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const at = await page.evaluate(() => {
+      const box = document.querySelector("dialog")?.getBoundingClientRect();
+      return box && { top: box.top, left: box.left, high: (innerHeight - box.height) / 2, wide: (innerWidth - box.width) / 2 };
+    });
+    expect(
+      !!at && Number.isInteger(at.top) && Number.isInteger(at.left) && Math.abs(at.top - at.high) <= 1 && Math.abs(at.left - at.wide) <= 1,
+      `in a window of ${width} by ${height} the box is at ${JSON.stringify(at)}, not on a whole pixel in the middle`,
+    );
+  }
   await press("Enter");
   await until(() => !document.querySelector("dialog"));
   expect(!(await page.evaluate(() => window.__calls.some((c) => c.name === "Publish"))), "Cancel published");

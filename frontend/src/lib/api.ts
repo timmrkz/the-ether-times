@@ -332,6 +332,7 @@ export const api = {
   // Updates, see updates.go.
   updates: () => call<UpdateState>("Updates"),
   followChannel: (channel: string) => call<void>("FollowChannel", channel),
+  setUpdateMode: (mode: "" | "build") => call<void>("SetUpdateMode", mode),
   checkForUpdates: () => call<void>("CheckForUpdates"),
   restartToUpdate: () => call<void>("RestartToUpdate"),
   // The collection, see collecting.go, and the sources, see sources.go.
@@ -711,7 +712,15 @@ export interface UpdateState {
   // The newest commit of the channel followed when its build ended
   // without one, empty when there is none and while a commit is built.
   failed: string;
-  phase: "" | "checking" | "current" | "gone" | "downloading" | "ready" | "failed" | "unstarted";
+  phase: "" | "checking" | "current" | "gone" | "downloading" | "building" | "ready" | "failed" | "unstarted";
+  // How a newer build comes: "" downloaded from GitHub, or "build", made
+  // on this Mac from the channel's newest commit. canBuild says this Mac
+  // has what a build needs, here that the build running was made here,
+  // and step the step a build is at.
+  mode: "" | "build";
+  canBuild: boolean;
+  here: boolean;
+  step: "" | "fetch" | "make" | "stage";
   next: string;
   nextName: string;
   nextCommit: string;
