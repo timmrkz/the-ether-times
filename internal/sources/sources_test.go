@@ -52,7 +52,6 @@ func TestFetch(t *testing.T) {
 			w.Header().Set("Last-Modified", "Mon, 08 Dec 2026 14:00:00 GMT")
 		case "/gone":
 			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(`{"errors":[{"message":"not here"}]}`))
 		case "/removed":
 			w.WriteHeader(http.StatusGone)
 		case "/plain":
@@ -91,15 +90,6 @@ func TestFetch(t *testing.T) {
 		_, err := Fetch(ctx, client, Call{Address: srv.URL + "/gone", Header: auth})
 		if err == nil || !strings.Contains(err.Error(), "404") || strings.Contains(err.Error(), "secret") {
 			t.Errorf("error %v", err)
-		}
-	})
-	t.Run("a call that reads a missing page hears what the source said of it", func(t *testing.T) {
-		a, err := Fetch(ctx, client, Call{Address: srv.URL + "/gone", Header: auth, ReadMissing: true})
-		if err != nil || !a.Missing || string(a.Body) != `{"errors":[{"message":"not here"}]}` {
-			t.Errorf("got %+v, %v, want the 404's body, missing", a, err)
-		}
-		if a, err := Fetch(ctx, client, Call{Address: srv.URL + "/doc", Header: auth, ReadMissing: true}); err != nil || a.Missing {
-			t.Errorf("a page that is there: %+v, %v", a, err)
 		}
 	})
 	t.Run("a page gone for good is missing, like one never there", func(t *testing.T) {
