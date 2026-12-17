@@ -8,79 +8,95 @@ import (
 	"ethertimes/internal/stories"
 )
 
-// QueueByNumbers is what the app does to Queued by itself after a
-// Collect, as Tim chose on 16 December 2026. First it takes back to
-// Rejected each data story it queued back or more briefs before brief
-// that nobody touched since, ActAutoUnqueue, so a week the queue was
-// left alone does not block a bigger move. Then it queues the data
-// story that stands out most, stories.NumbersToQueue, ActAutoQueue. Both
-// are the app's acts, and Z takes them back. No finding of a story the
+// Queued is what AutoQueue did: the data story it queued and the story
+// that can wait it queued, "" for none, and the stories it took back
+// to Rejected.
+type Queued struct {
+	Numbers, Waits string
+	Out            []string
+}
+
+// AutoQueue is what the app does to Queued by itself after a Collect,
+// as Tim chose on 16 December 2026. First it takes back to Rejected
+// each story it queued back or more briefs before brief that nobody
+// touched since, ActAutoUnqueue, so a week the queue was left alone
+// does not block a better story. Then it queues the data story that
+// stands out most, stories.NumbersToQueue, and the story that can wait
+// the judge scored highest, stories.WaitsToQueue, each ActAutoQueue.
+// All are the app's acts, and Z takes each back. No item of a story the
 // log names, in brief or in the briefs before it back counts, is queued
 // by itself again, so a story Tim took back or acted on stays where he
-// left it while its finding is carried from brief to brief. A brief that
-// went out changes nothing. The review's lock is held from the pick to
-// the acts, so no act of Tim's comes between them. It says the story it
-// queued, "" for none, and those it took out. See
+// left it while a finding is carried from brief to brief. A brief that
+// went out changes nothing. The review's lock is held from the picks to
+// the acts, so no act of Tim's comes between them. See
 // docs/decisions/2026-12-16-data-stories-queued-by-themselves.md.
-func (r *Review) QueueByNumbers(brief string, back int) (queued string, out []string, err error) {
+func (r *Review) AutoQueue(brief string, back int) (q Queued, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	b, err := r.Store.Brief(brief)
 	if err != nil || b.Out() {
-		return "", nil, err
+		return q, err
 	}
 	ids, err := r.Store.Briefs()
 	if err != nil {
-		return "", nil, err
+		return q, err
 	}
 	at := slices.Index(ids, brief)
 	if at < 0 {
-		return "", nil, fmt.Errorf("%s: no such brief", brief)
+		return q, fmt.Errorf("%s: no such brief", brief)
 	}
 	all, err := r.Store.Decisions().All()
 	if err != nil {
-		return "", nil, err
+		return q, err
 	}
 	byApp := queuedByApp(&b, all)
 	for _, id := range stale(byApp, ids[:at+1], back) {
-		act := store.ActAutoUnqueue
-		err := r.actHeld(r.Store.UpdateOpen, brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
-			before := mark{State: ptr(s.State), At: ptr(place(b, id))}
-			s.State = ""
-			return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil
-		})
-		if err != nil {
-			return "", out, err
+		if err := r.autoMove(brief, id, store.ActAutoUnqueue, ""); err != nil {
+			return q, err
 		}
-		out = append(out, id)
+		q.Out = append(q.Out, id)
 	}
-	if len(out) > 0 {
+	if len(q.Out) > 0 {
 		if b, err = r.Store.Brief(brief); err != nil {
-			return "", out, err
+			return q, err
 		}
 		if all, err = r.Store.Decisions().All(); err != nil {
-			return "", out, err
+			return q, err
 		}
-		for _, id := range out {
+		for _, id := range q.Out {
 			delete(byApp, id)
 		}
 	}
 	acted, err := r.actedOn(ids[max(0, at-back+1):at+1], all)
 	if err != nil {
-		return "", out, err
+		return q, err
 	}
 	app := map[string]bool{}
 	for id := range byApp {
 		app[id] = true
 	}
-	id := stories.NumbersToQueue(&b, acted, app)
-	if id == "" {
-		return "", out, nil
+	// The two picks never name the same story, since a data story never
+	// waits, so both are made from the brief as it was read.
+	q.Numbers = stories.NumbersToQueue(&b, acted, app)
+	q.Waits = stories.WaitsToQueue(&b, acted, app)
+	for _, id := range []*string{&q.Numbers, &q.Waits} {
+		if *id == "" {
+			continue
+		}
+		if err := r.autoMove(brief, *id, store.ActAutoQueue, store.StateQueued); err != nil {
+			*id = ""
+			return q, err
+		}
 	}
-	act := store.ActAutoQueue
-	return id, out, r.actHeld(r.Store.UpdateOpen, brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
+	return q, nil
+}
+
+// autoMove moves the story id of brief to state as the app's own act.
+// Called with r.mu held.
+func (r *Review) autoMove(brief, id, act, state string) error {
+	return r.actHeld(r.Store.UpdateOpen, brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
 		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
-		s.State = store.StateQueued
+		s.State = state
 		return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil
 	})
 }

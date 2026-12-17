@@ -229,8 +229,8 @@ func atoi(s string) int {
 // judgement yet, whether it could wait a day, and keeps it on the
 // story, Story.Wait. It looks only at stories scored waitScore or more
 // that Tim has not touched, and never at a story of his own or of a
-// dashboard's numbers. It moves nothing: Tim's acts are measured
-// against the marks first, as he chose on 16 December 2026. With no
+// dashboard's numbers. It moves nothing itself: after the Collect the
+// app queues the best story marked, see WaitsToQueue. With no
 // embedding model it marks nothing, since both checks must agree.
 func (e *Editor) waits(ctx context.Context, id string, r *Result) error {
 	if e.Embed == nil {
@@ -309,4 +309,49 @@ func looksAt(b *store.Brief, s store.Story, items map[string]store.Item) bool {
 		return false
 	}
 	return !slices.ContainsFunc(s.Items, func(id string) bool { return items[id].Kind == "finding" })
+}
+
+// WaitsToQueue is the story of b that can wait that the app queues by
+// itself after a Collect, "" for none, as Tim chose on 16 December 2026:
+// the queue fills with news that need not run on a given day. Of the
+// stories nobody acted on in b whose mark, Story.Wait, says of their
+// latest judgement that they could wait, with no item in acted, the
+// items of stories Tim or the app acted on before, it is the one the
+// judge scored highest, and of those the one whose headline leans
+// furthest toward later. None while queuedMost of the stories that can
+// wait the app queued, byApp, wait in Queued already. A data story is
+// never one, see NumbersToQueue. The queueing itself is
+// review.AutoQueue.
+func WaitsToQueue(b *store.Brief, acted, byApp map[string]bool) string {
+	items := make(map[string]store.Item, len(b.Items))
+	for _, it := range b.Items {
+		items[it.ID] = it
+	}
+	queued := 0
+	for _, s := range b.Stories {
+		if s.State == store.StateQueued && byApp[s.ID] && !dataStory(s, items) {
+			queued++
+		}
+	}
+	if queued >= queuedMost {
+		return ""
+	}
+	var best *store.Story
+	for i := range b.Stories {
+		s := &b.Stories[i]
+		w := s.Wait
+		if w == nil || !w.Would || w.Of != s.Judged || s.Judged == "" || s.Score < waitScore ||
+			s.Elsewhere || s.Aside || s.Own() || b.Touched(s.ID) || dataStory(*s, items) ||
+			slices.ContainsFunc(s.Items, func(id string) bool { return acted[id] }) {
+			continue
+		}
+		if best == nil || s.Score > best.Score || s.Score == best.Score &&
+			(w.Meaning > best.Wait.Meaning || w.Meaning == best.Wait.Meaning && s.ID < best.ID) {
+			best = s
+		}
+	}
+	if best == nil {
+		return ""
+	}
+	return best.ID
 }

@@ -77,14 +77,14 @@ const (
 	// ActFixLink gives the main source of a story the link Tim typed in
 	// place of the one it was collected with, see review.FixLink.
 	ActFixLink = "fix_link"
-	// ActAutoQueue is a data story the app put in Queued by itself after
-	// a Collect, see review.QueueByNumbers. It is the app's act, not
+	// ActAutoQueue is a data story or a story that can wait the app put
+	// in Queued by itself after a Collect, see review.AutoQueue. It is the app's act, not
 	// Tim's, so what measures his decisions leaves it out, and Z takes
 	// it back like an act of his.
 	ActAutoQueue = "auto_queue"
-	// ActAutoUnqueue takes a data story the app queued, and nobody
-	// touched since, out of Queued and back to Rejected a week of briefs
-	// later, as Tim chose on 16 December 2026, see review.QueueByNumbers.
+	// ActAutoUnqueue takes a story the app queued, and nobody touched
+	// since, out of Queued and back to Rejected a week of briefs later,
+	// as Tim chose on 16 December 2026, see review.AutoQueue.
 	// It is the app's act too, and Z takes it back.
 	ActAutoUnqueue = "auto_unqueue"
 )

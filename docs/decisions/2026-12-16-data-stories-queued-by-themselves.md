@@ -107,6 +107,12 @@ second picker: the same act, `auto_queue`, the same lock and log, the
 same call once a Collect, with its own picker beside `NumbersToQueue`
 and its own count. It needs no second queue.
 
+Later, the same day: the user chose to queue them now rather than watch
+five briefs first. The step became `review.AutoQueue`, which takes out
+what waited a week, then queues the data story `NumbersToQueue` picks
+and the story that can wait `WaitsToQueue` picks, see the record
+[2026-12-16-stories-that-can-wait.md](2026-12-16-stories-that-can-wait.md).
+
 ## What follows
 
 - Cost: about 3.5 ms a Collect, the briefs and the log read once and

@@ -20,6 +20,7 @@ import (
 
 	"ethertimes/internal/collect"
 	"ethertimes/internal/discover"
+	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -523,22 +524,22 @@ func TestTheLogSaysWhereAWalkLooked(t *testing.T) {
 	}
 }
 
-// A Collect queues a data story once, after its stories are judged,
-// and the work an act asks for again queues none, so at most one data
-// story goes into Queued by itself for each Collect, as Tim chose on 16
-// December 2026. A Collect whose queueing failed, or whose work on the
+// A Collect queues its stories once, after they are judged, and the
+// work an act asks for again queues none, so at most one data story and
+// one story that can wait go into Queued by themselves for each
+// Collect, as Tim chose on 16 December 2026. A Collect whose queueing failed, or whose work on the
 // stories was stopped before it, queues on the next run that gets
 // through, a Continue or the work after an act.
-func TestACollectQueuesADataStoryOnce(t *testing.T) {
+func TestACollectQueuesItsStoriesOnce(t *testing.T) {
 	h := held{asked: make(chan struct{}, 1), let: make(chan struct{})}
 	close(h.let)
 	s, _, _, idle := collectingWith(t, h)
 	s.collecting.editor = func() *stories.Editor { return &stories.Editor{Store: s.store.data} }
 	var asked []string
 	var fail error
-	s.collecting.queue = func(brief string) (string, []string, error) {
+	s.collecting.queue = func(brief string) (review.Queued, error) {
 		asked = append(asked, brief)
-		return "", nil, fail
+		return review.Queued{}, fail
 	}
 	s.Collect()
 	ended(t, s, idle)

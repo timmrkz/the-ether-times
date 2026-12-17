@@ -13,8 +13,8 @@
 // reject, move, place and note a story, pick a draft, word it by hand,
 // ask for a redraft and retitle the brief, each logged with what the
 // model proposed, and the app's own acts after a Collect, a data story
-// queued and one taken out of Queued a week later, QueueByNumbers,
-// which Z takes back the same.
+// and a story that can wait queued and one taken out of Queued a week
+// later, AutoQueue, which Z takes back the same.
 // Undo and Redo are read back from the log. Today shows the brief with
 // the briefs before and after it, Story a story with its checks,
 // Preview the email, and Days the calendar in the head of Today.

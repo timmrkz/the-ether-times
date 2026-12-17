@@ -9,6 +9,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"ethertimes/internal/collect"
+	"ethertimes/internal/review"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
 )
@@ -82,10 +83,11 @@ type collecting struct {
 	ager interface {
 		Age() ([]istore.Moved, error)
 	}
-	// queue puts the data story that stands out most in Queued after a
-	// Collect, and takes back to Rejected those it queued a week ago, and
-	// says which, see review.QueueByNumbers. Nil queues none.
-	queue func(brief string) (string, []string, error)
+	// queue puts the data story that stands out most and the best story
+	// that can wait in Queued after a Collect, takes back to Rejected
+	// those it queued a week ago, and says which, see review.AutoQueue.
+	// Nil queues none.
+	queue func(brief string) (review.Queued, error)
 	// changed is told when that work changed the stories.
 	changed func()
 	// again asks for the work after a collection once more when the
@@ -291,8 +293,8 @@ func (c *collecting) collect(ctx context.Context) CollectionEnd {
 }
 
 // edit is the work after a collection: the stories grouped and judged,
-// see stories.Editor, said in end, and the data story that stands out
-// most queued, see queueNumbers.
+// see stories.Editor, said in end, and the stories that wait queued,
+// see autoQueue.
 func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.Laps) {
 	if c.editor == nil {
 		return
@@ -327,7 +329,7 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 		Int64("ms", time.Since(started).Milliseconds()).Msg("the work on the stories ended")
 	logJoins(res)
 	if err == nil && !res.Stopped {
-		c.queueNumbers(res.Brief)
+		c.autoQueue(res.Brief)
 	}
 	// How close the embedding model put the day's items, by pairs at each
 	// step, so the tie of meaning can be set from the Mac's own runs.
@@ -345,13 +347,14 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 	}
 }
 
-// queueNumbers puts in Queued the data story that stands out most of
-// the brief, once for each Collect, as Tim chose on 16 December 2026:
+// autoQueue puts in Queued the data story that stands out most of the
+// brief and its best story that can wait, once for each Collect, as Tim
+// chose on 16 December 2026:
 // on the first run of the work on the stories that runs through after
 // it, a Continue or a run an act asks for included, while the last
 // collection says it has not queued yet, store.CollectionEnd's Queue.
-// It says the story in the log by its ID.
-func (c *collecting) queueNumbers(brief string) {
+// It says each story in the log by its ID.
+func (c *collecting) autoQueue(brief string) {
 	if c.queue == nil || brief == "" || c.collector == nil || c.collector.Store == nil {
 		return
 	}
@@ -360,12 +363,23 @@ func (c *collecting) queueNumbers(brief string) {
 	if !owed {
 		return
 	}
-	id, out, err := c.queue(brief)
-	for _, o := range out {
-		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", o).Msg("a data story queued a week ago went back to Rejected by itself")
+	q, err := c.queue(brief)
+	for _, o := range q.Out {
+		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", o).Msg("a story queued a week ago went back to Rejected by itself")
+	}
+	if q.Numbers != "" {
+		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", q.Numbers).Msg("a data story was queued by itself")
+	}
+	if q.Waits != "" {
+		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", q.Waits).Msg("a story that can wait was queued by itself")
+	}
+	if q.Numbers != "" || q.Waits != "" || len(q.Out) > 0 {
+		if c.changed != nil {
+			c.changed()
+		}
 	}
 	if err != nil {
-		theLog.line(zerolog.ErrorLevel, "stories").Err(err).Msg("no data story could be queued")
+		theLog.line(zerolog.ErrorLevel, "stories").Err(err).Msg("the stories that wait could not be queued")
 		return
 	}
 	err = c.collector.Store.Update(func(d *istore.Data) error {
@@ -375,15 +389,7 @@ func (c *collecting) queueNumbers(brief string) {
 		return nil
 	})
 	if err != nil {
-		theLog.line(zerolog.ErrorLevel, "stories").Err(err).Msg("that the data story was queued could not be kept")
-	}
-	if id != "" {
-		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", id).Msg("a data story was queued by itself")
-	}
-	if id != "" || len(out) > 0 {
-		if c.changed != nil {
-			c.changed()
-		}
+		theLog.line(zerolog.ErrorLevel, "stories").Err(err).Msg("that the stories were queued could not be kept")
 	}
 }
 
