@@ -122,6 +122,10 @@ type Call struct {
 	// for an index a reader asks for seldom, like DefiLlama's list of
 	// every chain.
 	Most int64
+	// ReadMissing reads the body of a 404 or a 410 too, as an Answer
+	// that says Missing, for an API that says in it why it has no such
+	// page, rather than ErrMissing.
+	ReadMissing bool
 }
 
 // Answer is what a call gave.
@@ -132,6 +136,9 @@ type Answer struct {
 	Validators Validators
 	// Unchanged is a 304: nothing newer than the validators sent.
 	Unchanged bool
+	// Missing is a 404 or a 410 read for a call that asked to, see
+	// Call.ReadMissing, and Body is what the source said.
+	Missing bool
 }
 
 // Fetch makes one call to a source and reads its answer, held to
@@ -183,11 +190,11 @@ func Fetch(ctx context.Context, client *http.Client, c Call) (Answer, error) {
 	switch {
 	case res.StatusCode == http.StatusNotModified:
 		return Answer{Validators: v, Unchanged: true}, nil
-	case res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusGone:
+	case (res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusGone) && !c.ReadMissing:
 		return Answer{}, fmt.Errorf("%s: %w, %d %s", u.Host, ErrMissing, res.StatusCode, http.StatusText(res.StatusCode))
 	case res.StatusCode == http.StatusTooManyRequests || res.StatusCode == http.StatusForbidden && res.Header.Get("X-Ratelimit-Remaining") == "0":
 		return Answer{}, fmt.Errorf("%s: %w, %d %s", u.Host, ErrLimited, res.StatusCode, http.StatusText(res.StatusCode))
-	case res.StatusCode != http.StatusOK:
+	case res.StatusCode != http.StatusOK && res.StatusCode != http.StatusNotFound && res.StatusCode != http.StatusGone:
 		return Answer{}, fmt.Errorf("%s: %w, %d %s", u.Host, ErrStatus, res.StatusCode, http.StatusText(res.StatusCode))
 	case res.ContentLength > most:
 		return Answer{}, fmt.Errorf("%s answered with %d bytes, more than the %d a source may", u.Host, res.ContentLength, most)
@@ -198,6 +205,9 @@ func Fetch(ctx context.Context, client *http.Client, c Call) (Answer, error) {
 	}
 	if int64(len(body)) > most {
 		return Answer{}, fmt.Errorf("%s answered with more than the %d bytes a source may", u.Host, most)
+	}
+	if res.StatusCode != http.StatusOK {
+		return Answer{Body: body, Missing: true}, nil
 	}
 	return Answer{
 		Body:       body,

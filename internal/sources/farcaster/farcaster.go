@@ -5,6 +5,7 @@
 package farcaster
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"ethertimes/internal/sources"
@@ -27,6 +29,14 @@ const API = "https://api.neynar.com"
 // Web is where a cast is read on the web.
 const Web = "https://farcaster.xyz"
 
+// Shown is where farcaster.xyz's own app asks for a cast and its
+// replies, the address the cast's page asks, read from that page on Tim's
+// Mac on 17 December 2026. It needs no key and is not documented.
+const Shown = "/~api/v2/thread-casts"
+
+// Checks is how many casts are asked about at once, see Read.
+const Checks = 4
+
 // Limit is how many casts one read asks for, the newest first. A channel
 // gets a few dozen a day, the free tier allows up to 100 at once.
 const Limit = 100
@@ -36,6 +46,8 @@ const Limit = 100
 type Reader struct {
 	Client *http.Client
 	API    string
+	// App is where farcaster.xyz answers for its app, Web when empty.
+	App string
 }
 
 // Feed is an account or a channel.
@@ -178,7 +190,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	if cur.After.After(after) {
 		after = cur.After
 	}
-	items, err := ParseCasts(ans.Body, after)
+	items, hashes, err := parseCasts(ans.Body, after)
 	if err != nil {
 		return sources.Result{Cursor: cur.String()}, err
 	}
@@ -188,7 +200,65 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 			cur.After = items[i].At
 		}
 	}
+	// A cast farcaster.xyz hides is read, so the cursor passes it, and
+	// left out, since its link opens nothing but an error, issue #48.
+	hidden := r.hidden(ctx, hashes)
+	items = slices.DeleteFunc(items, func(it store.Item) bool { return hidden[it.ID] })
 	return sources.Result{Items: items, Cursor: cur.String()}, nil
+}
+
+// hidden are the items, by their ID, of the casts farcaster.xyz says it
+// does not show. Neynar hands over every cast on the network, and the app
+// at farcaster.xyz hides those of some accounts: its page of such a cast
+// says "Error retrieving data", and its own API "Cast 0x... is not
+// available", as Tim saw on 17 December 2026. Only that answer hides a
+// cast: one that cannot be had, or says anything else, keeps it, so an
+// API that moves or goes down loses no cast. Checks casts are asked
+// about at once.
+func (r Reader) hidden(ctx context.Context, hashes map[string]string) map[string]bool {
+	app := cmp.Or(r.App, Web)
+	var (
+		mu     sync.Mutex
+		wg     sync.WaitGroup
+		hidden = map[string]bool{}
+		turns  = make(chan struct{}, Checks)
+	)
+	for id, h := range hashes {
+		wg.Go(func() {
+			turns <- struct{}{}
+			defer func() { <-turns }()
+			address := app + Shown + "?" + url.Values{"castHash": {h}, "limit": {"15"}}.Encode()
+			ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: address, ReadMissing: true})
+			if err != nil || !ans.Missing || !Hidden(ans.Body, h) {
+				return
+			}
+			mu.Lock()
+			hidden[id] = true
+			mu.Unlock()
+		})
+	}
+	wg.Wait()
+	return hidden
+}
+
+// Hidden says whether farcaster.xyz's answer of a 404 about a cast,
+// doc, says it hides the cast whose hash is hash: an error that says
+// "Cast <hash> is not available", the hash written as it is asked.
+func Hidden(doc []byte, hash string) bool {
+	var a struct {
+		Errors []struct {
+			Message string `json:"message"`
+		} `json:"errors"`
+	}
+	if json.Unmarshal(doc, &a) != nil {
+		return false
+	}
+	for _, e := range a.Errors {
+		if strings.EqualFold(e.Message, "Cast "+hash+" is not available") {
+			return true
+		}
+	}
+	return false
 }
 
 // ErrNotNeynar is an answer that is not Neynar's.
@@ -211,6 +281,13 @@ func ParseUser(doc []byte) (int64, error) {
 // ParseCasts reads Neynar's answer of casts and gives those cast after
 // after, oldest first, each with its page on the web.
 func ParseCasts(doc []byte, after time.Time) ([]store.Item, error) {
+	items, _, err := parseCasts(doc, after)
+	return items, err
+}
+
+// parseCasts is ParseCasts, and the whole hash of each item's cast, by
+// the item's ID.
+func parseCasts(doc []byte, after time.Time) ([]store.Item, map[string]string, error) {
 	var f struct {
 		Casts *[]struct {
 			Hash      string    `json:"hash"`
@@ -232,13 +309,14 @@ func ParseCasts(doc []byte, after time.Time) ([]store.Item, error) {
 		} `json:"casts"`
 	}
 	if err := json.Unmarshal(doc, &f); err != nil || f.Casts == nil {
-		return nil, ErrNotNeynar
+		return nil, nil, ErrNotNeynar
 	}
 	casts := *f.Casts
 	if len(casts) > Limit*2 {
 		casts = casts[:Limit*2]
 	}
 	var items []store.Item
+	hashes := map[string]string{}
 	for _, c := range casts {
 		h := strings.ToLower(c.Hash)
 		name := strings.ToLower(c.Author.Username)
@@ -265,6 +343,7 @@ func ParseCasts(doc []byte, after time.Time) ([]store.Item, error) {
 			continue
 		}
 		author := "@" + name
+		hashes[sources.ItemID("farcaster", h)] = h
 		items = append(items, store.Item{
 			ID:     sources.ItemID("farcaster", h),
 			Author: author,
@@ -277,5 +356,5 @@ func ParseCasts(doc []byte, after time.Time) ([]store.Item, error) {
 		})
 	}
 	slices.SortStableFunc(items, func(a, b store.Item) int { return a.At.Compare(b.At) })
-	return items, nil
+	return items, hashes, nil
 }
