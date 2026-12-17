@@ -29,7 +29,7 @@
   import Confirm from "./Confirm.svelte";
   import Rule from "./Rule.svelte";
   import { api, errorText } from "../lib/api";
-  import { failedStories, failing, later, out, publishWords, sendWords } from "../lib/brief";
+  import { failedStories, failing, handLabels, handNext, later, out, publishWords, sendWords, type Hand } from "../lib/brief";
   import { toasts } from "../lib/toast.svelte";
   import { preview } from "../lib/preview.svelte";
   import { today } from "../lib/today.svelte";
@@ -70,48 +70,101 @@
     { value: "all", label: "Publish", detail: "to everyone, asks first" },
   ];
   const checks = $derived(failing(asking));
+
+  // With Substack in Settings the brief is handed over by the clipboard,
+  // as Tim chose on 17 December 2026: the button does the next press,
+  // Copy subject, Copy email, then Mark sent, and its arrow does any of
+  // them again. Substack sends the email, and its own test email takes
+  // the place of ours. See internal/publish's handoff.go.
+  const handOver = $derived(preview.now?.through === "substack");
+  const next = $derived(handNext(step));
+  const hands = (["subject", "email", "mark"] as Hand[]).map((h) => ({ value: h, label: handLabels[h] }));
+  const handBusy: Record<Hand, string> = { subject: "Copying", email: "Copying", mark: "Checking" };
+  const empty = $derived(!t?.brief || (t?.in_brief.length ?? 0) === 0);
 </script>
 
-<span class="split">
-  {#if t?.earlier && !gone}
-    <!-- An earlier brief that never went out, chosen by the arrows or the calendar:
-         only the newest is published or tested, so the button says so. -->
-    <button disabled>Not sent</button>
-  {:else if testing}
-    <button
-      disabled={preview.testing || !t?.brief}
-      onclick={() => preview.test()}>{preview.testing ? "Sending a test" : "Send a test"}</button
-    >
-  {:else if gone && t?.brief}
-    <!-- Sent, the brief stays on Today, read only, and Publish gives way
-         to how it went out, as Tim picked on 11 December 2026, see
-         review.Today's Went. Its time is in the head of the preview, as
-         Tim asked on 12 December 2026: on the button it squeezed the
-         search. -->
-    <button disabled>{publishWords(step, link, false)}</button>
-  {:else}
-    <button
-      disabled={busy || !t?.brief || (t?.in_brief.length ?? 0) === 0}
-      onclick={ask}>{publishWords(step, link, busy)}</button
-    >
-  {/if}
-  <Pick
-    value={preview.to}
-    options={aims}
-    onpick={(v) => preview.aim(v === "all" ? "all" : "test")}
-    label="What the button does"
-    face="icon"
-    icon="more"
-    split
-    disabled={!t?.brief || (t?.earlier && !gone)}
-  />
-  <Rule on={testing ? preview.testing : busy} />
-</span>
-{#if !testing && gone && link}
-  <!-- Its page on Kit once Kit gives it. -->
+{#if handOver}
+  <span class="split">
+    {#if t?.earlier && !gone}
+      <button disabled>Not sent</button>
+    {:else if gone && t?.brief}
+      <button disabled>{publishWords(step, link, false)}</button>
+    {:else}
+      <button disabled={!!preview.handing || empty} onclick={() => preview.hand(next)}
+        >{preview.handing ? handBusy[preview.handing] : handLabels[next]}</button
+      >
+    {/if}
+    <Pick
+      value={next}
+      options={hands}
+      onpick={(v) => preview.hand(v as Hand)}
+      label="What to copy"
+      face="icon"
+      icon="more"
+      split
+      disabled={empty || gone || t?.earlier || !!preview.handing}
+    />
+    <Rule on={!!preview.handing} />
+  </span>
+{:else}
+  <span class="split">
+    {#if t?.earlier && !gone}
+      <!-- An earlier brief that never went out, chosen by the arrows or the calendar:
+           only the newest is published or tested, so the button says so. -->
+      <button disabled>Not sent</button>
+    {:else if testing}
+      <button
+        disabled={preview.testing || !t?.brief}
+        onclick={() => preview.test()}>{preview.testing ? "Sending a test" : "Send a test"}</button
+      >
+    {:else if gone && t?.brief}
+      <!-- Sent, the brief stays on Today, read only, and Publish gives way
+           to how it went out, as Tim picked on 11 December 2026, see
+           review.Today's Went. Its time is in the head of the preview, as
+           Tim asked on 12 December 2026: on the button it squeezed the
+           search. -->
+      <button disabled>{publishWords(step, link, false)}</button>
+    {:else}
+      <button
+        disabled={busy || !t?.brief || (t?.in_brief.length ?? 0) === 0}
+        onclick={ask}>{publishWords(step, link, busy)}</button
+      >
+    {/if}
+    <Pick
+      value={preview.to}
+      options={aims}
+      onpick={(v) => preview.aim(v === "all" ? "all" : "test")}
+      label="What the button does"
+      face="icon"
+      icon="more"
+      split
+      disabled={!t?.brief || (t?.earlier && !gone)}
+    />
+    <Rule on={testing ? preview.testing : busy} />
+  </span>
+{/if}
+{#if (handOver || !testing) && gone && link}
+  <!-- Its page on Kit once Kit gives it, or on Substack once its feed
+       showed it. -->
   <button
     onclick={() => api.openBriefLink(t!.brief).catch((e) => toasts.say("today", errorText(e), { report: true }))}>On the web</button
   >
+{/if}
+
+{#if preview.missing}
+  <!-- Mark sent found no post on the feed: the brief may have gone out
+       under another title, or be scheduled. Marked sent, it is out, and
+       the next Collect starts the next brief, so it asks first. -->
+  <Confirm title="Mark the brief sent?" oncancel={() => (preview.missing = "")}>
+    <p data-private>
+      “{preview.now?.title}” was not found on your Substack: {preview.missing}. Mark it sent anyway, without its page? The
+      next Collect then starts a new brief.
+    </p>
+    {#snippet actions()}
+      <button onclick={() => (preview.missing = "")}>Cancel</button>
+      <button class="danger" onclick={() => preview.hand("mark", true)}>Mark sent</button>
+    {/snippet}
+  </Confirm>
 {/if}
 
 {#if asking}

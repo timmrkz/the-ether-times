@@ -48,6 +48,20 @@ const (
 	// ResearchQuestions are the questions research serves on a story,
 	// one a line, see internal/research.
 	ResearchQuestions = "research_questions"
+	// SendThrough is the newsletter service the brief goes out through,
+	// ThroughKit or ThroughSubstack, and SubstackAddress the address of
+	// the publication on Substack, its host alone.
+	SendThrough     = "send_through"
+	SubstackAddress = "substack_address"
+)
+
+// The newsletter services a brief goes out through, see SendThrough.
+// Kit takes the brief by its API. Substack has no way for an app to
+// post, so the brief is handed to it by the clipboard, as Tim chose on
+// 17 December 2026, see internal/publish.
+const (
+	ThroughKit      = "kit"
+	ThroughSubstack = "substack"
 )
 
 // DefaultEditorialBrief is the editorial brief until Tim writes their own.
@@ -102,6 +116,8 @@ var Defaults = []Default{
 	{"story_count_max", "12", "The most stories a brief aims for", GroupBrief},
 	{"reading_seconds", "90", "The longest the brief may take to read, in seconds", GroupBrief},
 	{"blurb_words", "40", "How many words a blurb has, from 10 to 80. The language model writes to it, and a draft more than 15 % off is written again. If the model misses again, the closest within a fifth takes its place. Your own edits are never held to it", GroupBrief},
+	{SendThrough, `"kit"`, "The service the brief goes out through, Kit or Substack. Substack lets no app post, so with Substack Publish copies the subject and the email for you to paste into a new post there, and Substack sends it", GroupBrief},
+	{SubstackAddress, `""`, "The address of your publication on Substack, like theethertimes.substack.com or your own domain. Publish opens a new post there, and reads its feed to find the post you sent", GroupBrief},
 	{"kit_test_tag", `"Test"`, "The tag in Kit that a test email goes to. Give your own address that tag in Kit", GroupBrief},
 	{"draft_variants", "4", "How many drafts the language model writes for each story", GroupEditor},
 	{EditorialBrief, mustJSON(DefaultEditorialBrief), "What the newsletter covers and for whom. The language model reads it when it judges and drafts a story", GroupEditor},
@@ -217,6 +233,24 @@ func (d *Data) SetSetting(key string, value json.RawMessage, at time.Time) error
 			return fmt.Errorf("%q is no time of day like 13:00", text)
 		}
 		value = json.RawMessage(mustJSON(at.Format("15:04")))
+	case SendThrough:
+		var text string
+		if err := json.Unmarshal(value, &text); err != nil {
+			return err
+		}
+		if text != ThroughKit && text != ThroughSubstack {
+			return fmt.Errorf("%q is no service the brief goes out through", text)
+		}
+	case SubstackAddress:
+		var text string
+		if err := json.Unmarshal(value, &text); err != nil {
+			return err
+		}
+		host, err := SubstackHost(text)
+		if err != nil {
+			return err
+		}
+		value = json.RawMessage(mustJSON(host))
 	}
 	if kindOf(value) == "number" {
 		var n float64
@@ -237,6 +271,33 @@ func (d *Data) SetSetting(key string, value json.RawMessage, at time.Time) error
 	}
 	d.Settings[key] = SettingValue{Value: compact.Bytes(), UpdatedAt: at}
 	return nil
+}
+
+// SubstackHost is the host of a publication's address as it was typed,
+// with or without https:// and a slash at its end, in lower case, ""
+// for none. An address with a path, a port, a scheme other than https
+// or no dot in its host is refused, since the app opens pages under it
+// and reads its feed.
+func SubstackHost(text string) (string, error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return "", nil
+	}
+	wrong := fmt.Errorf("%q is no address like theethertimes.substack.com", text)
+	rest, ok := strings.CutPrefix(strings.ToLower(text), "https://")
+	if !ok && strings.Contains(text, "://") {
+		return "", wrong
+	}
+	host := strings.TrimSuffix(rest, "/")
+	if host == "" || !strings.Contains(host, ".") || strings.HasPrefix(host, ".") || strings.HasSuffix(host, ".") {
+		return "", wrong
+	}
+	for _, r := range host {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '.' || r == '-') {
+			return "", wrong
+		}
+	}
+	return host, nil
 }
 
 func kindOf(raw json.RawMessage) string {

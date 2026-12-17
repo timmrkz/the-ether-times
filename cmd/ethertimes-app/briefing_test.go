@@ -341,3 +341,85 @@ func TestThePreviewsChecksTellTheWindow(t *testing.T) {
 		}
 	}
 }
+
+// substackFeed stands in for the publication's feed: the post it shows,
+// once sent.
+type substackFeed struct {
+	mu          sync.Mutex
+	title, link string
+	at          time.Time
+}
+
+func (f *substackFeed) Find(_ context.Context, subject string, since time.Time) (string, time.Time, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.link == "" || !publish.SameTitle(f.title, subject) || f.at.Before(since) {
+		return "", time.Time{}, nil
+	}
+	return f.link, f.at, nil
+}
+
+// With Substack in Settings, Publish hands the brief over: the subject
+// on the clipboard as a new post opens, then the email as HTML with its
+// text beside it, and Mark sent asks first while the feed does not show
+// the post, then marks it sent with its page once it does. Nothing goes
+// through Kit.
+func TestABriefIsHandedToSubstack(t *testing.T) {
+	s, kit := publishingWith(t)
+	if err := s.store.data.Update(func(d *istore.Data) error {
+		if err := d.SetSetting(istore.SendThrough, []byte(`"substack"`), time.Now()); err != nil {
+			return err
+		}
+		return d.SetSetting(istore.SubstackAddress, []byte(`"theethertimes.substack.com"`), time.Now())
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var clip, rich, plain string
+	var opened []string
+	s.clipboard = func(text string) bool { clip = text; return true }
+	s.richClipboard = func(html, text string) bool { rich, plain = html, text; return true }
+	s.web = func(link string) error { opened = append(opened, link); return nil }
+	feed := &substackFeed{}
+	s.substackFeed = feed
+
+	p, err := s.CopySubject()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Through != istore.ThroughSubstack || p.Step != istore.StepSubjectCopied || clip != p.TitleNow {
+		t.Errorf("after Copy subject: through %q, step %q, clipboard %q, want %q", p.Through, p.Step, clip, p.TitleNow)
+	}
+	if len(opened) != 1 || opened[0] != "https://theethertimes.substack.com/publish/post?type=newsletter" {
+		t.Errorf("Copy subject opened %q", opened)
+	}
+	p, err = s.CopyEmail()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Step != istore.StepEmailCopied || rich != p.HTML || plain == "" {
+		t.Errorf("after Copy email: step %q, the clipboard holds the email %v, text %v", p.Step, rich == p.HTML, plain != "")
+	}
+	m, err := s.MarkSent(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Missing == "" || m.Preview.Step != istore.StepEmailCopied {
+		t.Errorf("a post the feed does not show was marked: %+v", m)
+	}
+	feed.mu.Lock()
+	feed.title, feed.link, feed.at = p.Title, "https://theethertimes.substack.com/p/one", time.Now()
+	feed.mu.Unlock()
+	m, err = s.MarkSent(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Missing != "" || m.Preview.Step != istore.StepSent || m.Preview.Link != "https://theethertimes.substack.com/p/one" {
+		t.Errorf("marked sent: %q %q %q", m.Missing, m.Preview.Step, m.Preview.Link)
+	}
+	if _, err := s.CopyEmail(); !errors.Is(err, publish.ErrOut) {
+		t.Errorf("Copy email after the brief went answered %v", err)
+	}
+	if kit.sends != 0 || len(kit.posts) != 0 {
+		t.Errorf("Kit was asked for %d posts and %d sends", len(kit.posts), kit.sends)
+	}
+}

@@ -319,8 +319,14 @@ type EtherTimes struct {
 	// model.
 	installSpeech   func(m *engine.Machine, ctx context.Context, log *runlog.Log, model engine.SpeechModel, dir string) error
 	installLanguage func(m *engine.Machine, ctx context.Context, log *runlog.Log, model engine.LanguageModel, dir string) error
-	// clipboard stands in for the system's in tests, see copyText.
-	clipboard func(string) bool
+	// clipboard stands in for the system's in tests, see copyText, and
+	// richClipboard for its HTML, see copyRich.
+	clipboard     func(string) bool
+	richClipboard func(html, text string) bool
+	// substackFeed stands in for the publication's feed in tests, see
+	// MarkSent, and web for the browser, see openWeb.
+	substackFeed publish.Finder
+	web          func(link string) error
 	// collecting runs the collections, see collecting.go.
 	collecting collecting
 	// redrafts are the stories Tim's Draft is writing now, see briefing.go.

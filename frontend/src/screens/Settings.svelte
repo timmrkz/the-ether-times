@@ -134,6 +134,8 @@
     draft_variants: "Drafts of each story",
     reading_seconds: "Reading time, at most",
     blurb_words: "Blurb words",
+    send_through: "Send through",
+    substack_address: "Substack address",
     kit_test_tag: "Test tag in Kit",
     subject: "Subject",
     masthead: "Heading at the top",
@@ -144,7 +146,15 @@
   const long = (s: EditorSetting) => s.key === "editorial_brief" || s.key === "house_style" || s.key === "research_questions" || s.key === "footer";
   // The parts of the newsletter that are one line, read whole under their
   // names like the long ones, as the mockup's The email draws them.
-  const line = (s: EditorSetting) => s.key === "subject" || s.key === "masthead" || s.key === "dateline";
+  const line = (s: EditorSetting) =>
+    s.key === "subject" || s.key === "masthead" || s.key === "dateline" || s.key === "substack_address";
+  // The services the brief goes out through, picked from a list, see
+  // store.SendThrough. A pick saves at once.
+  const services = [
+    { value: "kit", label: "Kit" },
+    { value: "substack", label: "Substack" },
+  ];
+  const picked = (s: EditorSetting) => s.key === "send_through";
   const dollars = (micros: number) => `$${(micros / 1_000_000).toFixed(2)}`;
   const budgetSetting = (b: Budget) => settingOf(`${b.api}_monthly_budget_usd`);
 
@@ -494,7 +504,16 @@
                     ></textarea>
                   {/if}
                 </div>
-                {#if !long(s) && !line(s)}
+                {#if picked(s)}
+                  <Pick
+                    value={s.value as string}
+                    options={services}
+                    label={nameOf(s)}
+                    align="right"
+                    fit
+                    onpick={(v) => save(s, v)}
+                  />
+                {:else if !long(s) && !line(s)}
                   <input
                     class="num"
                     type={s.kind === "number" ? "number" : "text"}

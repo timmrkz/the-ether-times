@@ -480,6 +480,10 @@ func TestASettingIsCheckedBeforeItIsKept(t *testing.T) {
 		{XBudget, `1.5`},
 		{EditorialBrief, `"  "`},
 		{"no_such_setting", `1`},
+		{SendThrough, `"mailchimp"`},
+		{SubstackAddress, `"http://theethertimes.substack.com"`},
+		{SubstackAddress, `"theethertimes.substack.com/p/one"`},
+		{SubstackAddress, `"localhost"`},
 	} {
 		if err := d.SetSetting(bad.key, json.RawMessage(bad.value), at); err == nil {
 			t.Errorf("%s took %s", bad.key, bad.value)
@@ -490,6 +494,29 @@ func TestASettingIsCheckedBeforeItIsKept(t *testing.T) {
 	}
 	if _, kept := d.Settings["draft_variants"]; kept {
 		t.Error("a value equal to the default was kept as a change")
+	}
+}
+
+// A Substack address is kept as its host, however it was typed, so the
+// app builds every page and the feed from one form.
+func TestASubstackAddressIsKeptAsItsHost(t *testing.T) {
+	var d Data
+	d.fill()
+	for typed, want := range map[string]string{
+		"theethertimes.substack.com":            "theethertimes.substack.com",
+		" https://TheEtherTimes.substack.com/ ": "theethertimes.substack.com",
+		"the-ether-times.com":                   "the-ether-times.com",
+		"":                                      "",
+	} {
+		if err := d.SetSetting(SubstackAddress, json.RawMessage(mustJSON(typed)), time.Now()); err != nil {
+			t.Fatalf("%q: %v", typed, err)
+		}
+		if got := d.Text(SubstackAddress); got != want {
+			t.Errorf("%q was kept as %q, want %q", typed, got, want)
+		}
+	}
+	if err := d.SetSetting(SendThrough, json.RawMessage(`"substack"`), time.Now()); err != nil || d.Text(SendThrough) != ThroughSubstack {
+		t.Errorf("Substack was not kept: %v", err)
 	}
 }
 

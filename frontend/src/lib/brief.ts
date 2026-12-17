@@ -54,8 +54,34 @@ export function stepWords(step: Step): string {
       return "Scheduled";
     case "sent":
       return "Sent";
+    case "subject copied":
+      return "Subject copied";
+    case "email copied":
+      return "Email copied";
   }
   return "Not sent";
+}
+
+// A brief handed to Substack by the clipboard, one press at a time: the
+// subject, then the email, then Mark sent, see internal/publish's
+// handoff.go. Hand is each press, and handNext the one the button does
+// after the step the brief is at.
+export type Hand = "subject" | "email" | "mark";
+
+export const handLabels: Record<Hand, string> = {
+  subject: "Copy subject",
+  email: "Copy email",
+  mark: "Mark sent",
+};
+
+export function handNext(step: Step): Hand {
+  switch (step) {
+    case "subject copied":
+      return "email";
+    case "email copied":
+      return "mark";
+  }
+  return "subject";
 }
 
 // out says the brief went out or is on its way, so it is never sent

@@ -443,6 +443,13 @@ export const api = {
   // Sends the brief to every subscriber at a time in RFC 3339, or now
   // for "". It cannot be taken back, so the window asks first.
   publish: (at: string, version: string) => call<Preview>("Publish", at, version),
+  // With Substack in Settings, the brief is handed to it by the
+  // clipboard: the subject as a new post opens in the browser, the email
+  // as formatted text, then Mark sent, which finds the post on the
+  // publication's feed, see internal/publish's handoff.go.
+  copySubject: () => call<Preview>("CopySubject"),
+  copyEmail: () => call<Preview>("CopyEmail"),
+  markSent: (anyway: boolean) => call<Marked>("MarkSent", anyway),
   // Every brief, the oldest first, for the calendar by the date,
   // and the one to show on Today, "" for the newest.
   days: () => call<Day[]>("Days"),
@@ -1013,14 +1020,17 @@ export interface Today {
 }
 
 // How far publishing a brief got: nothing yet, a draft being made in
-// Kit, a draft there, being sent, scheduled, or sent.
+// Kit, a draft there, being sent, scheduled, or sent, and for Substack
+// the subject or the email copied.
 export type Step =
   | ""
   | "creating"
   | "draft"
   | "sending"
   | "scheduled"
-  | "sent";
+  | "sent"
+  | "subject copied"
+  | "email copied";
 
 export interface StoryRow {
   id: string;
@@ -1131,6 +1141,15 @@ export interface Preview {
   send_at: string;
   step: Step;
   link: string;
+  // The service it goes out through, by Settings.
+  through: "kit" | "substack";
+}
+
+// How Mark sent ended: the preview after it, and why the post was not
+// found on the feed, "" once the brief is marked sent.
+export interface Marked {
+  preview: Preview;
+  missing: string;
 }
 
 // A check that failed, or has not run on the brief as it is yet.

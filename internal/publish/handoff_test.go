@@ -1,0 +1,128 @@
+package publish
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"ethertimes/internal/store"
+)
+
+// feedOf stands in for the newsletter's feed: one post, found under its
+// title when it went out after since.
+type feedOf struct {
+	title, link string
+	at          time.Time
+	since       time.Time
+}
+
+func (f *feedOf) Find(_ context.Context, subject string, since time.Time) (string, time.Time, error) {
+	f.since = since
+	if f.title == "" || !SameTitle(f.title, subject) || f.at.Before(since) {
+		return "", time.Time{}, nil
+	}
+	return f.link, f.at, nil
+}
+
+// A brief handed to Substack: the subject and the email copied are the
+// email sent now, dated today, and marking it sent finds the post on the
+// feed by that subject, keeps its page and its time, logs the act once,
+// and the brief is out, so a second mark is refused.
+func TestABriefHandedOverIsMarkedSentFromTheFeed(t *testing.T) {
+	t.Parallel()
+	st, b, now := pastSendTime(t)
+	today, _, err := PostAt(st, &b, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &Publisher{Store: st}
+	subject, err := p.CopySubject(b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if subject.Subject != today.Subject {
+		t.Errorf("the subject copied is %q, want the one sent now, %q", subject.Subject, today.Subject)
+	}
+	if got, _ := st.Brief(b.ID); got.Step != store.StepSubjectCopied || got.Out() {
+		t.Errorf("after the subject the brief is at %q, out %v", got.Step, got.Out())
+	}
+	email, md, err := p.CopyEmail(b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if email.HTML != today.HTML || md == "" {
+		t.Error("the email copied is not the one sent now, or has no text for a plain paste")
+	}
+	// Copying the subject again leaves the email copied as it was.
+	if _, err := p.CopySubject(b.ID); err != nil {
+		t.Fatal(err)
+	}
+	copied, _ := st.Brief(b.ID)
+	if copied.Step != store.StepEmailCopied || copied.Sent == nil || copied.Sent.Subject != today.Subject {
+		t.Fatalf("the brief is at %q with %v, want the email copied", copied.Step, copied.Sent)
+	}
+
+	went := now.Add(3 * time.Minute)
+	feed := &feedOf{title: " " + today.Subject + " ", link: "https://theethertimes.substack.com/p/one", at: went}
+	got, err := p.MarkSent(context.Background(), b.ID, feed, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Step != store.StepSent || got.Link != feed.link || !got.SendAt.Equal(went) || !got.Out() {
+		t.Errorf("marked sent, the brief is at %q, %q, %v", got.Step, got.Link, got.SendAt)
+	}
+	if !feed.since.Equal(now.Add(-Lead)) {
+		t.Errorf("the feed was read from %v, want %v before the copy", feed.since, Lead)
+	}
+	if _, err := p.MarkSent(context.Background(), b.ID, feed, true); !errors.Is(err, ErrOut) {
+		t.Errorf("a brief marked sent was marked again: %v", err)
+	}
+	if _, _, err := p.CopyEmail(b.ID); !errors.Is(err, ErrOut) {
+		t.Errorf("a brief marked sent was copied again: %v", err)
+	}
+	logged := 0
+	all, err := st.Decisions().All()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range all {
+		if d.Act == store.ActPublish && d.Brief == b.ID {
+			logged++
+		}
+	}
+	if logged != 1 {
+		t.Errorf("the publish act is %d lines of the log, want 1", logged)
+	}
+}
+
+// A post the feed does not show is not marked sent by itself: Tim is
+// asked, and his yes marks it sent without a page, at the time he said
+// so. Nothing is marked before the email was copied.
+func TestABriefTheFeedDoesNotShowIsMarkedSentOnlyWhenAsked(t *testing.T) {
+	t.Parallel()
+	st, b, now := pastSendTime(t)
+	p := &Publisher{Store: st}
+	ctx := context.Background()
+	if _, err := p.MarkSent(ctx, b.ID, &feedOf{}, true); !errors.Is(err, ErrNotCopied) {
+		t.Errorf("a brief never copied was marked sent: %v", err)
+	}
+	if _, _, err := p.CopyEmail(b.ID); err != nil {
+		t.Fatal(err)
+	}
+	// An older post of the same title is an earlier brief's.
+	old := &feedOf{title: "Wednesday's brief", link: "https://x.substack.com/p/old", at: now.Add(-24 * time.Hour)}
+	if _, err := p.MarkSent(ctx, b.ID, old, false); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("a brief the feed does not show was marked sent: %v", err)
+	}
+	if got, _ := st.Brief(b.ID); got.Out() {
+		t.Fatal("a brief the feed does not show is out")
+	}
+	got, err := p.MarkSent(ctx, b.ID, old, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Step != store.StepSent || got.Link != "" || !got.SendAt.Equal(now) {
+		t.Errorf("marked sent anyway, the brief is at %q, %q, %v", got.Step, got.Link, got.SendAt)
+	}
+}

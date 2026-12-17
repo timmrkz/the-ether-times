@@ -396,6 +396,13 @@ const (
 	// that went out.
 	StepScheduled = "scheduled"
 	StepSent      = "sent"
+	// StepSubjectCopied and StepEmailCopied are a brief handed to a
+	// service with no way for an app to post, Substack, by the
+	// clipboard: its subject, then its email, which Sent keeps as it was
+	// copied. Neither is out, since only the service knows whether it
+	// went, see Publisher.MarkSent in internal/publish.
+	StepSubjectCopied = "subject copied"
+	StepEmailCopied   = "email copied"
 )
 
 // Check is one check before publishing and what it found, see the spec's

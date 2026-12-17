@@ -159,6 +159,8 @@ const editorSettings = [
   { key: "story_count_max", value: 12, description: "The most stories a brief aims for", kind: "number", group: "brief", min: 1 },
   { key: "reading_seconds", value: 90, description: "The longest the brief may take to read, in seconds", kind: "number", group: "brief", min: 0 },
   { key: "blurb_words", value: 40, description: "How many words a blurb has, from 10 to 80. The language model writes to it, and a draft more than 15 % off is written again. If the model misses again, the closest within a fifth takes its place. Your own edits are never held to it", kind: "number", group: "brief", min: 0 },
+  { key: "send_through", value: "kit", description: "The service the brief goes out through, Kit or Substack. Substack lets no app post, so with Substack Publish copies the subject and the email for you to paste into a new post there, and Substack sends it", kind: "text", group: "brief" },
+  { key: "substack_address", value: "", description: "The address of your publication on Substack, like theethertimes.substack.com or your own domain. Publish opens a new post there, and reads its feed to find the post you sent", kind: "text", group: "brief" },
   { key: "kit_test_tag", value: "Test", description: "The tag in Kit that a test email goes to. Give your own address that tag in Kit", kind: "text", group: "brief" },
   { key: "footer", value: "Reply to this email with a tip or a correction.", description: "The text at the foot of every brief, under a line. Markdown links work, like [Kit](https://kit.com)", kind: "text", group: "brief" },
   { key: "draft_variants", value: 4, description: "How many drafts the language model writes for each story", kind: "number", group: "editor", min: 1 },
@@ -589,6 +591,9 @@ function stubPreview() {
     send_at: new Date(Date.now() + (location.search.includes("monday") ? 72 : 3) * 3600_000).toISOString(),
     step: stubBrief.step,
     link: stubBrief.link,
+    // ?substack hands the brief to Substack, as Settings' Send through
+    // does.
+    through: location.search.includes("substack") ? "substack" : "kit",
   };
 }
 const todayListeners = new Set<(ev: unknown) => void>();
@@ -916,6 +921,19 @@ const Answers = {
         stubBrief.sentAt = args[0] || new Date().toISOString();
         stubBrief.link = "https://example.kit.com/posts/the-ether-times-12";
         return stubPreview();
+      case "CopySubject":
+        if (stubBrief.step !== "email copied") stubBrief.step = "subject copied";
+        return stubPreview();
+      case "CopyEmail":
+        stubBrief.step = "email copied";
+        return stubPreview();
+      case "MarkSent":
+        if (stubBrief.step !== "email copied") throw new Error("copy the email first, then paste it into a new post and send it there");
+        if (!args[0] && !location.search.includes("onfeed")) return { preview: stubPreview(), missing: "the post is not on the feed of the newsletter yet" };
+        stubBrief.step = "sent";
+        stubBrief.sentAt = new Date().toISOString();
+        stubBrief.link = args[0] ? "" : "https://theethertimes.substack.com/p/the-ether-times-12";
+        return { preview: stubPreview(), missing: "" };
       case "Days":
         return stubDays();
       case "ShowBrief": {

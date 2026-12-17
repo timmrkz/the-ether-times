@@ -590,6 +590,10 @@ type Preview struct {
 	SendAt time.Time `json:"send_at"`
 	Step   string    `json:"step"`
 	Link   string    `json:"link"`
+	// Through is the service the brief goes out through, kit or
+	// substack, by Settings, so Publish sends it through Kit or hands it
+	// to Substack, see internal/publish's handoff.go.
+	Through string `json:"through"`
 }
 
 // EmailLink gives link back when it is a link of the brief's email as
@@ -621,13 +625,15 @@ func (r *Review) Preview(brief string) (Preview, error) {
 	if err != nil {
 		return Preview{}, err
 	}
+	var through string
+	r.Store.Read(func(d *store.Data) { through = d.Text(store.SendThrough) })
 	if b.Out() && b.Sent != nil {
 		// What went out, as it went: no checks, and no other version.
 		v := thebrief.Version(b.Sent.Subject, b.Sent.HTML)
 		return Preview{Brief: brief, Title: b.Sent.Subject, TitleTyped: b.Title, HTML: b.Sent.HTML,
 			Version: v, VersionNow: v, TitleNow: b.Sent.Subject,
 			Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
-			Findings: []thebrief.Finding{}, SendAt: is.Day, Step: b.Step, Link: b.Link}, nil
+			Findings: []thebrief.Finding{}, SendAt: is.Day, Step: b.Step, Link: b.Link, Through: through}, nil
 	}
 	html := thebrief.Email(out)
 	// Sent now, the email carries today's date, which is not the send
@@ -646,7 +652,7 @@ func (r *Review) Preview(brief string) (Preview, error) {
 	return Preview{Brief: brief, Title: out.Title, TitleTyped: b.Title,
 		HTML: html, Version: version, VersionNow: versionNow, TitleNow: titleNow,
 		Stories: len(out.Stories()), Seconds: out.Seconds, Cap: out.Cap,
-		Findings: found, SendAt: is.Day, Step: b.Step, Link: b.Link}, nil
+		Findings: found, SendAt: is.Day, Step: b.Step, Link: b.Link, Through: through}, nil
 }
 
 // checked is the brief b as it goes out, what it knows of itself, and
