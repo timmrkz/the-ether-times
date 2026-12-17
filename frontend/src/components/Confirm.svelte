@@ -75,7 +75,19 @@
     flex-direction: column;
   }
 
+  /* In the middle of the window, on a whole pixel. The browser's own
+     centring, margin: auto, puts the top between two pixels whenever the
+     room left over is odd or the box's height is not whole, and then the
+     edges and the words of the box look soft, issue #30. So the box is
+     placed from the stylesheet: its top left corner at the middle of the
+     window, rounded down, and moved back by half its own size, rounded.
+     Each of the two is a whole pixel, so the sum is too. */
   dialog {
+    inset: auto;
+    top: round(down, 50%, 1px);
+    left: round(down, 50%, 1px);
+    margin: 0;
+    translate: round(-50%, 1px) round(-50%, 1px);
     width: min(440px, calc(100vw - 48px));
     max-height: calc(100dvh - 2 * var(--edge));
     padding: 18px 20px 16px;
