@@ -466,7 +466,7 @@ try {
   await page.locator(".today .rows .row:has(.mark.done)").click();
   await openIs(checked);
   await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "true");
-  await press(" ");
+  await press("Space");
   await until(() => document.querySelectorAll(".today .rows .row .mark.done").length === 0);
   await countIs("brief", 4);
   await countIs("left out", 2);
@@ -522,10 +522,10 @@ try {
   await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "false");
 
   say("The space bar toggles Done as the button does, also with the keyboard still on the button");
-  await press(" ");
+  await press("Space");
   await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "true");
   await until((h) => [...document.querySelectorAll(".today .rows .row")].some((r) => r.textContent.includes(h) && r.querySelector(".mark.done")), first[2]);
-  await press(" ");
+  await press("Space");
   await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "false");
   await page.locator(".pane .head button", { hasText: "Reject" }).click();
   await countIs("brief", 2);
@@ -539,7 +539,7 @@ try {
   const doneIs = (n) => until((n) => document.querySelectorAll(".today .rows .row .mark.done").length === n, n);
   await page.locator(".today .row", { hasText: first[2] }).click();
   await openIs(first[2]);
-  await press(" ");
+  await press("Space");
   await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "true");
   await press("q");
   await countIs("queued", 1);
@@ -560,7 +560,7 @@ try {
   await tab("queued");
   await page.locator(".today .row", { hasText: first[2] }).click();
   await openIs(first[2]);
-  await press(" ");
+  await press("Space");
   await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "false");
   await doneIs(0);
   await countIs("queued", 1);
@@ -1610,18 +1610,22 @@ try {
   // While the new story is still called New story, the slot stays out
   // of sight and takes no click, the pointer that pressed it still and
   // then on it again, as Tim asked on 17 December 2026.
-  const away = () =>
-    page.evaluate(() => {
+  const slotIs = (shows) =>
+    until((shows) => {
       const slot = document.querySelector(".today .slot");
-      return getComputedStyle(slot).opacity === "0" && slot.disabled;
-    });
-  await until(() => {
-    const slot = document.querySelector(".today .slot");
-    return getComputedStyle(slot).opacity === "0" && slot.disabled;
-  });
-  const slotNow = await page.locator(".today .slot").boundingBox();
-  await page.mouse.move(Math.round(slotNow.x + slotNow.width / 2), Math.round(slotNow.y + slotNow.height / 2));
-  expect(await away(), "New story under the list showed while a new story was being added");
+      return getComputedStyle(slot).opacity === (shows ? "1" : "0") && slot.disabled === !shows;
+    }, shows);
+  const pointAtSlot = async () => {
+    const at = await page.locator(".today .slot").boundingBox();
+    await page.mouse.move(Math.round(at.x + at.width / 2), Math.round(at.y + at.height / 2));
+  };
+  await slotIs(false);
+  await pointAtSlot();
+  await settled();
+  expect(
+    await page.evaluate(() => getComputedStyle(document.querySelector(".today .slot")).opacity === "0"),
+    "New story under the list showed while a new story was being added",
+  );
   await page.mouse.move(700, 300);
   await page.keyboard.press("Escape");
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
@@ -1636,6 +1640,38 @@ try {
   await page.evaluate(() => window.__release("Story"));
   await settled();
   // Taken back, Brief counts one fewer once Today is told so.
+  await countIs("brief", inBrief + 1);
+  // Written in, it is a story, no longer one being added, and the slot
+  // shows again with the pointer on it. X takes it away.
+  await page.mouse.move(700, 300);
+  await press("c");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
+  await slotIs(false);
+  await page.keyboard.type("Mine");
+  await page.keyboard.press("Escape");
+  await until(() => document.querySelector(".today .rows .row.open .headline")?.textContent === "Mine");
+  await pointAtSlot();
+  await slotIs(true);
+  await page.mouse.move(700, 300);
+  await press("x");
+  await countIs("brief", inBrief + 1);
+  // An empty one marked done and left behind is no story being added:
+  // with another story open, the slot shows and adds.
+  await press("c");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
+  await page.keyboard.press("Escape");
+  await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");
+  await press("Space");
+  await page.locator(".today .rows .row").first().click();
+  await until(() => !document.querySelector(".today .rows .row.open .headline.untitled"));
+  await pointAtSlot();
+  await slotIs(true);
+  await page.mouse.move(700, 300);
+  if (await page.locator(".today .rows .row .headline.untitled").count()) {
+    await page.locator(".today .rows .row", { has: page.locator(".headline.untitled") }).click();
+    await until(() => !!document.querySelector(".today .rows .row.open .headline.untitled"));
+    await press("x");
+  }
   await countIs("brief", inBrief + 1);
   await tab("left out");
   await page.locator(".today .row", { hasText: wallet }).click();
