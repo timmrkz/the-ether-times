@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -169,6 +170,46 @@ func TestAnActOnTodayIsShownAndUndone(t *testing.T) {
 	story, err := s.Story(out)
 	if err != nil || len(story.Items) != 1 || story.Items[0].Title != "Rollup cuts fees" {
 		t.Errorf("story %+v, err %v", story, err)
+	}
+}
+
+// A merge of two stories by a drop, and its Undo and Redo, each write a
+// line to the app's log with the ids of the two stories and none of
+// their words, so a report says when the merge was made and taken back,
+// see issue 135. The log is the app's one log, so this test runs alone.
+func TestAMergeAndItsUndoAreInTheLog(t *testing.T) {
+	_, read := testLog(t)
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	td, err := s.Today()
+	if err != nil || len(td.InBrief) != 1 || len(td.LeftOut) != 1 {
+		t.Fatalf("Today %+v, %v, want a story in the brief and one in Rejected", td, err)
+	}
+	keep, gone := td.InBrief[0].ID, td.LeftOut[0].ID
+	if _, err := s.Merge(keep, gone); err != nil {
+		t.Fatal(err)
+	}
+	// The merge has the judge read the story again, which ends first.
+	ended(t, s, idle)
+	if _, err := s.UndoAct(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RedoAct(); err != nil {
+		t.Fatal(err)
+	}
+	lines := read()
+	has(t, find(lines, "two stories were merged"), map[string]any{"from": "today", "story": keep, "gone": gone})
+	has(t, find(lines, "an act was undone"), map[string]any{"from": "today", "act": "merge", "story": keep, "gone": gone})
+	has(t, find(lines, "an act was done again"), map[string]any{"from": "today", "act": "merge", "story": keep, "gone": gone})
+	for _, l := range lines {
+		if fmt.Sprint(l["from"]) != "today" {
+			continue
+		}
+		for _, words := range []string{"Devnet", "Rollup"} {
+			if strings.Contains(fmt.Sprint(l), words) {
+				t.Errorf("a line of Today holds a story's words: %v", l)
+			}
+		}
 	}
 }
 

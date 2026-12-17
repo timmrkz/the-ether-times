@@ -641,7 +641,8 @@ func (r *Review) Leave(brief, id string) (bool, error) {
 	if at < 0 || bk.done[at].Act != store.ActAddStory {
 		return false, nil
 	}
-	return true, r.undoAt(brief, bk, at)
+	_, err = r.undoAt(brief, bk, at)
+	return true, err
 }
 
 // Split takes item out of the story id into a story of its own, as a
@@ -960,68 +961,90 @@ func stacks(all []store.Decision, brief string) (done, undone []store.Decision) 
 	return done, undone
 }
 
+// Step is the act Undo took back or Redo did again: what it was, the
+// store.Act names, the story it names, and for a merge the story that
+// went into it, so the app's log can say which act it was without its
+// words, see issue 135. The zero Step is no act: there was none to take.
+type Step struct {
+	Act   string
+	Story string
+	Gone  string
+}
+
+// Did says whether the step took an act.
+func (s Step) Did() bool { return s.Act != "" }
+
+// stepOf is the Step of the act on line d of the log.
+func stepOf(d store.Decision, m mark) Step {
+	st := Step{Act: d.Act, Story: d.Story}
+	if m.Merge != nil {
+		st.Gone = m.Merge.Gone
+	}
+	return st
+}
+
 // Undo takes back the last act on brief that is not undone, and says
-// whether there was one.
-func (r *Review) Undo(brief string) (bool, error) { return r.step(brief, true) }
+// which it was.
+func (r *Review) Undo(brief string) (Step, error) { return r.step(brief, true) }
 
-// Redo does the last act undone again, and says whether there was one.
-func (r *Review) Redo(brief string) (bool, error) { return r.step(brief, false) }
+// Redo does the last act undone again, and says which it was.
+func (r *Review) Redo(brief string) (Step, error) { return r.step(brief, false) }
 
-func (r *Review) step(brief string, undo bool) (bool, error) {
+func (r *Review) step(brief string, undo bool) (Step, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.stepHeld(brief, undo)
 }
 
 // stepHeld is step, called with r.mu held.
-func (r *Review) stepHeld(brief string, undo bool) (bool, error) {
+func (r *Review) stepHeld(brief string, undo bool) (Step, error) {
 	bk, canUndo, canRedo, err := r.reach(brief)
 	if err != nil {
-		return false, err
+		return Step{}, err
 	}
 	if undo {
 		if !canUndo {
-			return false, nil
+			return Step{}, nil
 		}
-		return true, r.undoAt(brief, bk, len(bk.done)-1)
+		return r.undoAt(brief, bk, len(bk.done)-1)
 	}
 	if !canRedo {
-		return false, nil
+		return Step{}, nil
 	}
 	d := bk.undone[len(bk.undone)-1]
 	var m mark
 	if err := json.Unmarshal(d.After, &m); err != nil {
-		return false, fmt.Errorf("line %d of the log cannot be undone: %w", d.Seq, err)
+		return Step{}, fmt.Errorf("line %d of the log cannot be undone: %w", d.Seq, err)
 	}
 	if err := r.Store.UpdateUnsent(brief, func(b *store.Brief) error { return apply(b, d.Story, m) }); err != nil {
-		return false, err
+		return Step{}, err
 	}
 	if _, err := r.Store.Decisions().Redo(d.Seq, ""); err != nil {
-		return false, err
+		return Step{}, err
 	}
 	bk.undone = bk.undone[:len(bk.undone)-1]
 	bk.done = append(bk.done, d)
-	return true, nil
+	return stepOf(d, m), nil
 }
 
 // undoAt takes back the act at i of the acts done on brief, as an undo
 // in the log, which stacks reads back from wherever the act stands.
 // Called with r.mu held.
-func (r *Review) undoAt(brief string, bk *book, i int) error {
+func (r *Review) undoAt(brief string, bk *book, i int) (Step, error) {
 	d := bk.done[i]
 	var m mark
 	if err := json.Unmarshal(d.Before, &m); err != nil {
-		return fmt.Errorf("line %d of the log cannot be undone: %w", d.Seq, err)
+		return Step{}, fmt.Errorf("line %d of the log cannot be undone: %w", d.Seq, err)
 	}
 	if err := r.Store.UpdateUnsent(brief, func(b *store.Brief) error { return apply(b, d.Story, m) }); err != nil {
-		return err
+		return Step{}, err
 	}
 	if _, err := r.Store.Decisions().Undo(d.Seq, ""); err != nil {
-		return err
+		return Step{}, err
 	}
 	bk.done = slices.Delete(bk.done, i, i+1)
 	bk.undone = append(bk.undone, d)
-	return nil
+	return stepOf(d, m), nil
 }
 
 // Steps says whether brief has an act to undo and one to redo.

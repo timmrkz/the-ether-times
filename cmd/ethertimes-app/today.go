@@ -320,6 +320,10 @@ func (s *EtherTimes) Split(id, item string) (review.Today, error) {
 func (s *EtherTimes) Merge(keep, gone string) (review.Today, error) {
 	t, err := s.acted(s.review.Merge(s.shown(), keep, gone))
 	if err == nil {
+		// The window logs presses and keys, never a drop, so the merge
+		// says itself, by the ids of the two stories and never their
+		// words, see issue 135.
+		theLog.line(zerolog.InfoLevel, "today").Str("story", keep).Str("gone", gone).Msg("two stories were merged")
 		s.collecting.redo()
 	}
 	return t, err
@@ -389,14 +393,34 @@ func (s *EtherTimes) NoteDone(brief, id string) error {
 // UndoAct takes back the last act on the brief, and RedoAct does the last
 // act undone again.
 func (s *EtherTimes) UndoAct() (review.Today, error) {
-	_, err := s.review.Undo(s.shown())
+	st, err := s.review.Undo(s.shown())
+	if err == nil {
+		stepped("an act was undone", st)
+	}
 	return s.acted(err)
 }
 
 // RedoAct does the last act undone again.
 func (s *EtherTimes) RedoAct() (review.Today, error) {
-	_, err := s.review.Redo(s.shown())
+	st, err := s.review.Redo(s.shown())
+	if err == nil {
+		stepped("an act was done again", st)
+	}
 	return s.acted(err)
+}
+
+// stepped logs the act Undo or Redo took, by its name and the ids of its
+// stories, never their words, so a report tells which act Z or Shift Z
+// took back, a merge too, see issue 135. Nothing to take is no line.
+func stepped(msg string, st review.Step) {
+	if !st.Did() {
+		return
+	}
+	line := theLog.line(zerolog.InfoLevel, "today").Str("act", st.Act).Str("story", st.Story)
+	if st.Gone != "" {
+		line = line.Str("gone", st.Gone)
+	}
+	line.Msg(msg)
 }
 
 // storiesChanged tells the window Today as it is, once the work after a

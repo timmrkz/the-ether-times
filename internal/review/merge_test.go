@@ -106,12 +106,15 @@ func TestAMergedStoryGoesToTheBetterList(t *testing.T) {
 	if before := string(all[2].Before); strings.Contains(before, "A report on the Hegota devnet") {
 		t.Errorf("the merge's line holds the item's title: %s", before)
 	}
-	if ok, err := r.Undo(brief); !ok || err != nil {
-		t.Fatalf("undo: %v %v", ok, err)
+	// Undo and Redo say it was the merge, and of which two stories, for
+	// the app's log, see issue 135.
+	want := Step{Act: store.ActMerge, Story: "open", Gone: "dropped"}
+	if st, err := r.Undo(brief); st != want || err != nil {
+		t.Fatalf("undo took %+v, %v, want %+v", st, err, want)
 	}
 	check("undone", false)
-	if ok, err := r.Redo(brief); !ok || err != nil {
-		t.Fatalf("redo: %v %v", ok, err)
+	if st, err := r.Redo(brief); st != want || err != nil {
+		t.Fatalf("redo did %+v, %v, want %+v", st, err, want)
 	}
 	check("done again", true)
 }
@@ -145,7 +148,7 @@ func TestAMergedStoryKeepsTheBetterPlace(t *testing.T) {
 		t.Errorf("story %+v, want in the brief, not done, with three sources", s)
 	}
 	for range 2 {
-		if ok, err := r.Undo(brief); !ok || err != nil {
+		if ok, err := r.Undo(brief); !ok.Did() || err != nil {
 			t.Fatalf("undo: %v %v", ok, err)
 		}
 	}
@@ -164,7 +167,7 @@ func TestAMergedStoryKeepsTheBetterPlace(t *testing.T) {
 	if td := today(t, r, brief); !slices.Equal(ids(td.Queued), []string{"q3", "open", "q1"}) || len(td.LeftOut) != 0 {
 		t.Errorf("Queued %v, Rejected %v, want [q3 open q1] and nothing", ids(td.Queued), ids(td.LeftOut))
 	}
-	if ok, err := r.Undo(brief); !ok || err != nil {
+	if ok, err := r.Undo(brief); !ok.Did() || err != nil {
 		t.Fatalf("undo: %v %v", ok, err)
 	}
 	if td := today(t, r, brief); !slices.Equal(ids(td.Queued), []string{"q3", "q2", "q1"}) || !slices.Equal(ids(td.LeftOut), []string{"open"}) {
@@ -208,7 +211,7 @@ func TestAMergeOutlastsGrouping(t *testing.T) {
 	if o, _ := story(&got, "open"); len(got.Stories) != 1 || !slices.Equal(o.Items, []string{"a", "b", "c"}) || len(o.Apart) != 0 {
 		t.Fatalf("stories %+v, want one story of three sources, kept apart from nothing", got.Stories)
 	}
-	if ok, err := r.Undo(brief); !ok || err != nil {
+	if ok, err := r.Undo(brief); !ok.Did() || err != nil {
 		t.Fatalf("undo: %v %v", ok, err)
 	}
 	got, _ = r.Store.Brief(brief)
@@ -237,14 +240,14 @@ func TestMergeAndSplitAreUndoneAfterARestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	r = &Review{Store: r.Store}
-	if ok, err := r.Undo(brief); !ok || err != nil {
+	if ok, err := r.Undo(brief); !ok.Did() || err != nil {
 		t.Fatalf("undo the merge: %v %v", ok, err)
 	}
 	got, _ := r.Store.Brief(brief)
 	if _, err := story(&got, "dropped"); err != nil {
 		t.Errorf("the merge was not undone: %+v", got.Stories)
 	}
-	if ok, err := r.Undo(brief); !ok || err != nil {
+	if ok, err := r.Undo(brief); !ok.Did() || err != nil {
 		t.Fatalf("undo the split: %v %v", ok, err)
 	}
 	got, _ = r.Store.Brief(brief)
@@ -307,7 +310,7 @@ func TestAMergedStoryIsTouched(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := r.Undo(brief); !ok || err != nil {
+	if ok, err := r.Undo(brief); !ok.Did() || err != nil {
 		t.Fatalf("undo: %v %v", ok, err)
 	}
 	got, _ := r.Store.Brief(brief)
@@ -336,7 +339,7 @@ func TestAMergeLeavesTheWorseList(t *testing.T) {
 	if o, _ := story(&got, "open"); o.State != store.StateBrief || !slices.Equal(o.Items, []string{"a", "s", "b"}) || !slices.Equal(got.Hand[GroupQueued], []string{"other"}) {
 		t.Errorf("open %+v, Queued's hand %v, want in the brief with three sources and [other]", o, got.Hand[GroupQueued])
 	}
-	if ok, err := r.Undo(brief); !ok || err != nil {
+	if ok, err := r.Undo(brief); !ok.Did() || err != nil {
 		t.Fatalf("undo: %v %v", ok, err)
 	}
 	got, _ = r.Store.Brief(brief)
@@ -370,7 +373,7 @@ func TestResearchFollowsTheMergeOutOfTheLog(t *testing.T) {
 			t.Errorf("the log holds what research found: %s", d.Before)
 		}
 	}
-	if ok, err := r.Undo(brief); !ok || err != nil {
+	if ok, err := r.Undo(brief); !ok.Did() || err != nil {
 		t.Fatalf("undo: %v %v", ok, err)
 	}
 	got, _ = r.Store.Brief(brief)
