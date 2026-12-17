@@ -9,15 +9,20 @@ import { describe, expect, it } from "vitest";
 // placed it, and WebKit logged "ResizeObserver loop completed with
 // undelivered notifications" once a frame, issue 185.
 //
-// So no rule of app.css that moves a pressed button may reach a trigger,
-// which is a button of the class pick, see Pick.svelte.
-const css = Object.values(
-  import.meta.glob("../app.css", {
-    query: "?raw",
-    import: "default",
-    eager: true,
-  }) as Record<string, string>,
-)[0];
+// So no rule that moves a pressed element may reach a trigger, which is a
+// button of the class pick, see Pick.svelte: none in app.css, and none in
+// the style of Pick.svelte itself.
+const sheets = import.meta.glob(["../app.css", "./Pick.svelte"], {
+  query: "?raw",
+  import: "default",
+  eager: true,
+}) as Record<string, string>;
+
+// The stylesheet of a file: a .css file whole, and a Svelte file's <style>.
+function style(file: string, text: string): string {
+  if (file.endsWith(".css")) return text;
+  return text.match(/<style[^>]*>([\s\S]*?)<\/style>/)?.[1] ?? "";
+}
 
 // Every rule of the stylesheet as its selector and its declarations,
 // those inside an @media too. Comments are taken out first.
@@ -40,23 +45,48 @@ function selectors(list: string): string[] {
   return out.map((s) => s.trim());
 }
 
+// The last compound of a selector, the element it styles, split at the
+// combinators outside any brackets, so a :not() stays whole.
+function last(selector: string): string {
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < selector.length; i++) {
+    const c = selector[i];
+    if (c === "(") depth++;
+    if (c === ")") depth--;
+    if (depth === 0 && /[\s>~+]/.test(c)) from = i + 1;
+  }
+  return selector.slice(from);
+}
+
 // Whether one selector of a list can match a pressed trigger: it is
-// pressed, it is a button, and it does not leave the class pick out.
+// pressed, it names a button or the class pick or nothing in front of the
+// press, and it does not leave the class pick out.
 function reachesTrigger(selector: string): boolean {
-  if (!/:active\b/.test(selector) || !/^button\b/.test(selector)) return false;
-  const left = [...selector.matchAll(/:not\(([^)]*)\)/g)].flatMap((m) => m[1].split(",").map((s) => s.trim()));
+  const subject = last(selector);
+  if (!/:active\b/.test(subject)) return false;
+  if (!/^(button\b|\.pick\b|:active\b|\*)/.test(subject)) return false;
+  const left = [...subject.matchAll(/:not\(([^)]*)\)/g)].flatMap((m) => m[1].split(",").map((s) => s.trim()));
   return !left.includes(".pick");
 }
 
 describe("a list's trigger when pressed", () => {
-  const moved = rules(css).filter((r) => /(^|;|\s)(transform|scale|translate)\s*:/.test(r.body));
+  const moved = Object.entries(sheets).flatMap(([file, text]) =>
+    rules(style(file, text))
+      .filter((r) => /(^|;|\s)(transform|scale|translate|rotate)\s*:/.test(r.body))
+      .map((r) => ({ ...r, file })),
+  );
+
+  it("reads app.css and Pick.svelte", () => {
+    expect(Object.keys(sheets).map((f) => f.split("/").pop())).toEqual(["app.css", "Pick.svelte"]);
+  });
 
   it("finds the press of a button", () => {
     expect(moved.some((r) => /:active\b/.test(r.selector))).toBe(true);
   });
 
   it("is not moved by the press, so the list is placed against the trigger as it stands", () => {
-    const reach = moved.flatMap((r) => selectors(r.selector).filter(reachesTrigger));
+    const reach = moved.flatMap((r) => selectors(r.selector).filter(reachesTrigger).map((s) => `${r.file}: ${s}`));
     expect(reach).toEqual([]);
   });
 });
