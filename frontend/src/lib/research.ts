@@ -60,7 +60,8 @@ export function doing(live: Live | undefined): string {
   }
 }
 
-// One row of the history: a run's start, with the bigger dot, a page
+// One row of the history: a run's start, Research run 2, with the
+// bigger dot, as Tim asked on 17 December 2026, a page
 // read, with a dot that says what it gave, the drafts landing, and on
 // top of the run going, the step it is at now, its dot pulsing. Found
 // something is a filled dot, nothing new a hollow one, and a page that
@@ -135,7 +136,7 @@ export function history(r: ResearchLine | undefined, live?: Live, now: Date = ne
       const more = p.failed ? "could not be read" : p.facts > 0 ? (p.facts === 1 ? "1 fact" : `${p.facts} facts`) : "nothing new";
       row(kind, at(p.at), shortLink(p.link), p.link, more);
     }
-    row("start", at(run.start), run.n === 1 ? "Research" : "Research again");
+    row("start", at(run.start), `Research run ${run.n}`);
     const timed = rows.some((x) => x.time !== "");
     for (const [i, x] of rows.entries()) {
       x.timed = timed;

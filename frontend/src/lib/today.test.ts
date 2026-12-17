@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { Collecting, StoryRow, Today } from "./api";
-import { after, busyIn, cards, heardDraft, heardResearch, inLine, type Heard, counts, dragged, dropAct, dropBefore, found, groupOf, merges, sameRow, snapShare, sourceNames, stepTo, tabWork, todayKey, unsent, walked, workOn } from "./today";
+import { after, busyIn, cards, heardDraft, heardResearch, inLine, placeAtPress, type Heard, counts, dragged, dropAct, dropBefore, found, groupOf, merges, sameRow, snapShare, sourceNames, stepTo, tabWork, todayKey, unsent, walked, workOn } from "./today";
 
 const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryRow => ({
   id,
@@ -346,6 +346,17 @@ describe("heardDraft", () => {
     done = heardDraft(done, ["a"], "a", 1.5);
     expect(done.a).toBe(1);
     expect(heardDraft(done, ["a"], "b", 0.5)).toBe(done);
+  });
+});
+
+describe("placeAtPress", () => {
+  // Research pressed while others run or wait says its place at once,
+  // behind all of them, and nothing when none runs.
+  test("puts a research pressed behind every other", () => {
+    expect(placeAtPress([], "a")).toBe(0);
+    expect(placeAtPress(["a"], "a")).toBe(0);
+    expect(placeAtPress(["b"], "a")).toBe(1);
+    expect(placeAtPress(["b", "c", "a"], "a")).toBe(2);
   });
 });
 

@@ -3,7 +3,7 @@
 // open in the pane, see lib/today.ts.
 
 import { api, errorText, onDrafting, onPreview, onResearch, onToday, type Researching, type StoryView, type Today } from "./api";
-import { after, groupOf, heardDraft, heardResearch, merges, rowOf, sameRow, UNSENT, unsent, walked, type Group, type Heard, type Live } from "./today";
+import { after, groupOf, heardDraft, heardResearch, merges, placeAtPress, rowOf, sameRow, UNSENT, unsent, walked, type Group, type Heard, type Live } from "./today";
 import { toasts } from "./toast.svelte";
 
 export type Act = "accept" | "takeIn" | "reject" | "remove" | "queue" | "reopen" | "undone" | "up" | "down";
@@ -399,6 +399,8 @@ class TodayState {
   // the note to be saved.
   async research(id: string) {
     if (this.researching.includes(id) || this.redrafting.includes(id) || this.readOnly) return;
+    const place = placeAtPress(this.researching, id);
+    if (place > 0) this.heardOf = { ...this.heardOf, places: { ...this.heardOf.places, [id]: place } };
     this.pressed = [...this.pressed, id];
     const rows = walked(this.now, this.tab, this.query).map((r) => r.id);
     if (this.open === id && rows.includes(id)) this.stood = { id, rows };

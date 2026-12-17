@@ -335,6 +335,15 @@ export function inLine(place: number): string {
   return `${place}${end} in line`;
 }
 
+// placeAtPress is where a research pressed now on story stands in the
+// line before the Go side says so: behind every other research running
+// or waiting, since one runs at a time, 0 when none is. So Research says
+// its place in the frame of the press, never Researching first, which
+// Tim saw flicker on 17 December 2026. The Go side's word then stands.
+export function placeAtPress(researching: readonly string[], story: string): number {
+  return researching.filter((s) => s !== story).length;
+}
+
 // heardResearch is what the window knows once the research of r.story
 // says where it stands. pressed is the stories whose Research runs. A
 // research nobody pressed for shows from its first word until it ends.

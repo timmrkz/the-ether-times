@@ -50,10 +50,10 @@ describe("the research at the foot of the pane", () => {
       ["failed", "13:33", true, "example.org/three", "could not be read", true, true],
       ["nothing", "13:32", true, "example.org/two", "nothing new", true, true],
       ["found", "13:31", true, "example.org/one", "3 facts", true, true],
-      ["start", "13:31", true, "Research again", "", true, false],
+      ["start", "13:31", true, "Research run 2", "", true, false],
       // A run from before times were kept leaves no column for them.
       ["found", "", false, "old.example", "1 fact", false, true],
-      ["start", "", false, "Research", "", true, false],
+      ["start", "", false, "Research run 1", "", true, false],
     ]);
     // Each page opens its link, which the row names.
     expect(rows[1].link).toBe("https://www.example.org/three");
@@ -71,7 +71,7 @@ describe("the research at the foot of the pane", () => {
     expect(rows.slice(0, 4).map((r) => [r.kind, r.time, r.words, r.up, r.down])).toEqual([
       ["now", "14:02", "Reading example.org/next", false, true],
       ["found", "14:01", "example.org/…/new", true, true],
-      ["start", "14:00", "Research again", true, false],
+      ["start", "14:00", "Research run 3", true, false],
       ["drafted", "13:34", "Drafted", false, true],
     ]);
     expect(rows.filter((r) => r.kind === "start")).toHaveLength(3);

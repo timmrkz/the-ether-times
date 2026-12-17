@@ -1689,8 +1689,19 @@ try {
     const row = document.querySelector(".today .rows .row.open .headline")?.textContent;
     return !!row && document.querySelector(".pane .headline")?.textContent === row && !!document.querySelector(".pane .card");
   });
+  // Every word Research shows from the press on is kept, so a frame
+  // of Researching before 1st in line, Tim's flicker of 17 December
+  // 2026, fails here.
+  await page.evaluate(() => {
+    const said = (window.__researchSaid = []);
+    const word = () => [...document.querySelectorAll(".pane .head > button")][2]?.querySelector(".word")?.textContent.trim();
+    said.push(word());
+    new MutationObserver(() => said.at(-1) !== word() && said.push(word())).observe(document.querySelector(".pane .head"), { subtree: true, childList: true, characterData: true });
+  });
   await page.keyboard.press("s");
   await until(() => [...document.querySelectorAll(".pane .head > button")][2]?.querySelector(".word")?.textContent.trim() === "1st in line");
+  const said = await page.evaluate(() => window.__researchSaid);
+  expect(!said.includes("Researching"), `Research showed ${JSON.stringify(said)} on its way to 1st in line`);
   // The words say it, with no rule, as Tim asked on 17 December 2026.
   await until(() => ![...document.querySelectorAll(".pane .head > button")][2]?.querySelector(".rule-frame"));
   const inLine = await research();
