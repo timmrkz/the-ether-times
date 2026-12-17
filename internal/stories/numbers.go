@@ -113,8 +113,9 @@ const (
 // nobody acted on in b, with no finding in acted, the findings of
 // stories Tim or the app acted on before, and about nothing a data story
 // in Queued is about, store.PlaceAbout, the one whose finding stands out
-// most. None while queuedMost data stories wait in Queued already.
-func NumbersToQueue(b *store.Brief, acted map[string]bool) string {
+// most. None while queuedMost of the stories the app queued, byApp,
+// wait in Queued already: the ones Tim queued himself do not count.
+func NumbersToQueue(b *store.Brief, acted, byApp map[string]bool) string {
 	items := make(map[string]store.Item, len(b.Items))
 	for _, it := range b.Items {
 		items[it.ID] = it
@@ -122,7 +123,9 @@ func NumbersToQueue(b *store.Brief, acted map[string]bool) string {
 	queued, about := 0, map[string]bool{}
 	for _, s := range b.Stories {
 		if s.State == store.StateQueued && dataStory(s, items) {
-			queued++
+			if byApp[s.ID] {
+				queued++
+			}
 			for _, id := range s.Items {
 				about[store.PlaceAbout(items[id].Place)] = true
 			}

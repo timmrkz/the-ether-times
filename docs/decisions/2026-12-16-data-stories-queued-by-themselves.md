@@ -74,8 +74,11 @@ Ethereum, that nobody acted on, the one whose finding stands out most.
   `store.PlaceAbout`, so a list's row "Base" and a chart's "base" are
   one thing. Two sites that name one thing apart, like "Arbitrum One" and
   "arbitrum", are not caught.
-- **Five at most.** None while five data stories wait in Queued, so a
-  queue the user leaves alone stops filling rather than growing.
+- **Five at most.** None while five data stories the app queued wait in
+  Queued, so a queue the user leaves alone stops filling rather than
+  growing. Those he queued himself do not count: in his report of 17
+  December, four of his own and the app's first would have stopped the
+  next day's queueing.
 - **A week in Queued.** A data story the app queued that nobody touched
   since goes back to Rejected seven briefs later, the week a finding is
   carried, `auto_unqueue`, as the user chose on a card that evening. So

@@ -182,6 +182,29 @@ func TestADataStoryQueuedAWeekAgoGoesBackToRejected(t *testing.T) {
 	}
 }
 
+// Data stories Tim queued himself do not count toward the five the app
+// keeps in Queued, as in his report of 17 December 2026, where four of
+// his own and one of the app's would have stopped the next queueing.
+func TestDataStoriesTimQueuedLeaveTheAppsFiveFree(t *testing.T) {
+	t.Parallel()
+	ss := make([]store.Story, 6)
+	stands := make([]float64, 6)
+	for i := range ss {
+		ss[i] = store.Story{ID: fmt.Sprintf("s%d", i), Score: 3}
+		stands[i] = 1.5
+	}
+	stands[5] = 2.5
+	r, brief := numbersOf(t, stands, ss...)
+	for i := range 5 {
+		if err := r.Queue(brief, ss[i].ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if id, _, err := r.QueueByNumbers(brief, 7); err != nil || id != "s5" {
+		t.Errorf("with five of Tim's own in Queued the app queued %q, %v, want s5", id, err)
+	}
+}
+
 // BenchmarkQueueByNumbers times what a Collect adds to look for the data
 // story to queue, in a brief of 250 stories after 2,000 acts: the brief
 // and the log read, and every story looked at.

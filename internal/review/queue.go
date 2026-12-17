@@ -41,7 +41,8 @@ func (r *Review) QueueByNumbers(brief string, back int) (queued string, out []st
 	if err != nil {
 		return "", nil, err
 	}
-	for _, id := range stale(&b, ids[:at+1], all, back) {
+	byApp := queuedByApp(&b, all)
+	for _, id := range stale(byApp, ids[:at+1], back) {
 		act := store.ActAutoUnqueue
 		err := r.actHeld(r.Store.UpdateOpen, brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
 			before := mark{State: ptr(s.State), At: ptr(place(b, id))}
@@ -60,12 +61,19 @@ func (r *Review) QueueByNumbers(brief string, back int) (queued string, out []st
 		if all, err = r.Store.Decisions().All(); err != nil {
 			return "", out, err
 		}
+		for _, id := range out {
+			delete(byApp, id)
+		}
 	}
 	acted, err := r.actedOn(ids[max(0, at-back+1):at+1], all)
 	if err != nil {
 		return "", out, err
 	}
-	id := stories.NumbersToQueue(&b, acted)
+	app := map[string]bool{}
+	for id := range byApp {
+		app[id] = true
+	}
+	id := stories.NumbersToQueue(&b, acted, app)
 	if id == "" {
 		return "", out, nil
 	}
@@ -77,13 +85,13 @@ func (r *Review) QueueByNumbers(brief string, back int) (queued string, out []st
 	})
 }
 
-// stale is the stories in Queued of b, the last of briefs, that the app
-// queued back or more briefs before it and that no line of the log but
-// the app's own names since: none Tim acted on, undid or did again. A
+// queuedByApp is the stories in Queued of b that the app queued and
+// that no line of the log but the app's own names since: none Tim acted
+// on, undid or did again. Each maps to the brief it was queued in. A
 // story keeps its ID as Queued carries it into the next brief, so the
 // log names it across briefs.
-func stale(b *store.Brief, briefs []string, all []store.Decision, back int) []string {
-	var out []string
+func queuedByApp(b *store.Brief, all []store.Decision) map[string]string {
+	out := map[string]string{}
 	for _, s := range b.Stories {
 		if s.State != store.StateQueued {
 			continue
@@ -101,13 +109,23 @@ func stale(b *store.Brief, briefs []string, all []store.Decision, back int) []st
 				queuedIn = d.Brief
 			}
 		}
-		if tims || queuedIn == "" {
-			continue
-		}
-		if i := slices.Index(briefs, queuedIn); i >= 0 && len(briefs)-1-i >= back {
-			out = append(out, s.ID)
+		if !tims && queuedIn != "" {
+			out[s.ID] = queuedIn
 		}
 	}
+	return out
+}
+
+// stale is the stories of byApp queued back or more briefs before the
+// last of briefs, in the order of their IDs.
+func stale(byApp map[string]string, briefs []string, back int) []string {
+	var out []string
+	for id, in := range byApp {
+		if i := slices.Index(briefs, in); i >= 0 && len(briefs)-1-i >= back {
+			out = append(out, id)
+		}
+	}
+	slices.Sort(out)
 	return out
 }
 
