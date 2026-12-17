@@ -823,27 +823,34 @@ const FirstWindow = 24 * time.Hour
 // A new brief starts with the stories queued in the one before, see
 // carryQueued.
 func (s *Store) OpenBrief(now time.Time) (Brief, error) {
+	b, _, err := s.BriefToCollect(now)
+	return b, err
+}
+
+// BriefToCollect is OpenBrief, and whether it opened the brief now, so
+// a collection can say so before it reads a source.
+func (s *Store) BriefToCollect(now time.Time) (b Brief, opened bool, err error) {
 	s.briefs.Lock()
 	defer s.briefs.Unlock()
 	ids, err := s.briefIDs()
 	if err != nil {
-		return Brief{}, err
+		return Brief{}, false, err
 	}
 	from := now.Add(-FirstWindow)
 	var last Brief
 	if len(ids) > 0 {
-		var err error
 		if last, err = s.readBrief(ids[len(ids)-1]); err != nil {
-			return Brief{}, err
+			return Brief{}, false, err
 		}
 		if !last.Out() {
-			return last, nil
+			return last, false, nil
 		}
 		if last.Window.To.Before(now) {
 			from = last.Window.To
 		}
 	}
-	return s.newBrief(ids, now, from, &last)
+	b, err = s.newBrief(ids, now, from, &last)
+	return b, err == nil, err
 }
 
 // carryQueued starts next with the stories queued in last, whole: the

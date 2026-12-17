@@ -156,14 +156,19 @@ type Collector struct {
 	one sync.Mutex
 }
 
-// Progress is how far a collection has come.
+// Progress is how far a collection has come. The first is told before
+// any source is read, with nothing done, no Total and no Last.
 type Progress struct {
 	Done  int `json:"done"`
 	Total int `json:"total"`
 	// Found is how many new items it wrote so far.
 	Found int `json:"found"`
+	// Opened is the brief the collection opened, after the one before
+	// went out, see store.OpenBrief, told in the first so the window
+	// shows it at once. Empty when it adds to a brief there was.
+	Opened string `json:"opened"`
 	// Last is the source read in this step and how its reading went,
-	// for the app's log.
+	// for the app's log. Its Source is 0 in the first, before any read.
 	Last Outcome `json:"-"`
 }
 
@@ -214,14 +219,24 @@ const (
 )
 
 // Collect reads every due source once, and tells told how far it came
-// after each, from the goroutine that read it, one at a time.
+// before the first and after each, from the goroutine that read it, one
+// at a time.
 func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, error) {
 	c.one.Lock()
 	defer c.one.Unlock()
 	now := c.Store.Now()
-	brief, err := c.Store.OpenBrief(now)
+	brief, opened, err := c.Store.BriefToCollect(now)
 	if err != nil {
 		return Result{}, err
+	}
+	// Told before the briefs before it are read, which takes a while
+	// with many kept, so a brief opened shows at once.
+	if told != nil {
+		first := Progress{}
+		if opened {
+			first.Opened = brief.ID
+		}
+		told(first)
 	}
 	carried, err := c.carry(brief)
 	if err != nil {

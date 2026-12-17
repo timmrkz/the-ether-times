@@ -112,12 +112,14 @@ describe("Collect", () => {
 });
 
 describe("the pulse in the sidebar", () => {
-  // Sources pulses while Collect reads the sources, Today once the run
-  // works on the stories, and Today alone, as Tim asked on 16 December
-  // 2026. Draft and Research pressed on Today pulse Today too.
-  test("moves from Sources to Today as a collection leaves the sources", () => {
+  // A collection is Today's work from the press to its end, reading the
+  // sources too, and Sources never pulses for it, as Tim asked on 17
+  // December 2026. Draft and Research pressed on Today pulse Today too.
+  test("a collection pulses Today alone, from the press on", () => {
     const run = pressed(idle(null), "collect")!;
-    expect(pulses(run, false, 0)).toEqual({ sources: true, today: false });
+    expect(pulses(run, false, 0)).toEqual({ sources: false, today: true });
+    expect(pulses({ ...run, done: 3, total: 84, found: 2 }, false, 0)).toEqual({ sources: false, today: true });
+    expect(pulses({ ...run, stopping: true }, false, 0)).toEqual({ sources: false, today: true });
     for (const stage of ["group", "judge", "draft"] as const) {
       expect(pulses({ ...run, stage }, false, 0), stage).toEqual({ sources: false, today: true });
     }
@@ -134,6 +136,6 @@ describe("the pulse in the sidebar", () => {
   test("Find sources pulses Sources, Draft and Research pulse Today", () => {
     expect(pulses(idle(null), true, 0)).toEqual({ sources: true, today: false });
     expect(pulses(idle(null), false, 1)).toEqual({ sources: false, today: true });
-    expect(pulses(pressed(idle(null), "collect"), false, 2)).toEqual({ sources: true, today: true });
+    expect(pulses(pressed(idle(null), "collect"), true, 2)).toEqual({ sources: true, today: true });
   });
 });
