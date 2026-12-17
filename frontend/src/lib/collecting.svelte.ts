@@ -3,12 +3,14 @@
 // see pressed, and the next event says how it really stands.
 
 import { api, errorText, onCollecting, type Collecting } from "./api";
-import { collectView, ended, pressed } from "./collecting";
+import { collectView, ended, forward, pressed } from "./collecting";
 import { toasts } from "./toast.svelte";
 
 class CollectingState {
   now = $state<Collecting | null>(null);
-  view = $derived(collectView(this.now));
+  // What Collect shows, its rule kept going forward, see forward.
+  #forward = forward();
+  view = $derived(this.#forward(this.now, collectView(this.now)));
 
   constructor() {
     if (typeof window === "undefined") return;

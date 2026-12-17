@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { dashes, leave, left, next, ring, RING, turn, type Ring } from "./ring";
+import { dashes, HEAD, leave, left, next, reachOf, ring, RING, turn, within, type Ring } from "./ring";
 
 // The same chance every run, so a failure is the same failure again.
 function seeded(seed: number): () => number {
@@ -185,5 +185,44 @@ describe("the phases of the mark of a story", () => {
     expect(next("leaving", unseen(true))).toBe("waiting");
     expect(next("finishing", unseen(false))).toBe("rest");
     expect(next("finishing", unseen(true))).toBe("waiting");
+  });
+});
+
+// Once how far the turn came is known, the ring fills from the top, a
+// little way round from the start, and the strokes run only inside what
+// is filled, as Tim chose on 17 December 2026.
+describe("the fill of a turn", () => {
+  test("starts a little way round and reaches the top again once done", () => {
+    expect(reachOf(0)).toBe(HEAD);
+    expect(reachOf(-1)).toBe(HEAD);
+    expect(reachOf(1)).toBe(RING);
+    expect(reachOf(2)).toBe(RING);
+    expect(reachOf(0.5)).toBeCloseTo(HEAD + (RING - HEAD) / 2);
+  });
+
+  test("cuts the strokes to what is filled", () => {
+    expect(within({ from: 10, length: 20 }, 50)).toEqual({ from: 10, length: 20 });
+    expect(within({ from: 40, length: 20 }, 50)).toEqual({ from: 40, length: 10 });
+    expect(within({ from: 60, length: 20 }, 50)).toBeNull();
+    // Over the top, only the part that came round again shows.
+    expect(within({ from: 90, length: 20 }, 50)).toEqual({ from: 0, length: 10 });
+    expect(within({ from: 90, length: 20 }, 5)).toEqual({ from: 0, length: 5 });
+    expect(within(null, 50)).toBeNull();
+  });
+
+  // Whatever the strokes do, a stroke cut to the fill never reaches past
+  // it, never starts before the top and is never empty.
+  test("never draws past the fill", () => {
+    const r = ring(7);
+    for (let i = 0; i < 400; i++) {
+      turn(r, i / 30, () => 0.5);
+      const fill = reachOf((i % 100) / 100);
+      for (const d of dashes(r).map((d) => within(d, fill))) {
+        if (!d) continue;
+        expect(d.from).toBeGreaterThanOrEqual(0);
+        expect(d.length).toBeGreaterThan(0);
+        expect(d.from + d.length).toBeLessThanOrEqual(fill + 1e-9);
+      }
+    }
   });
 });

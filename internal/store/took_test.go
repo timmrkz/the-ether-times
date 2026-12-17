@@ -23,3 +23,24 @@ func TestLapsTimeEachStepOfARun(t *testing.T) {
 		t.Errorf("a run told no step took %v", got)
 	}
 }
+
+// A step keeps the most units told for it, so the count told again as
+// its work goes on changes nothing, and a step told none has none.
+func TestLapsCountTheUnitsOfEachStep(t *testing.T) {
+	var l Laps
+	if got := l.Units(); got != nil {
+		t.Errorf("a run told no count has units %v", got)
+	}
+	l.Count("read", 12)
+	l.Count("judge", 40)
+	l.Count("judge", 39)
+	l.Count("group", 0)
+	units := l.Units()
+	if units["read"] != 12 || units["judge"] != 40 || len(units) != 2 {
+		t.Errorf("units %v, want read 12 and judge 40", units)
+	}
+	units["read"] = 1
+	if l.Units()["read"] != 12 {
+		t.Error("the units given out changed the ones counted")
+	}
+}

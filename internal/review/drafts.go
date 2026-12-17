@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	thebrief "ethertimes/internal/brief"
 	"ethertimes/internal/store"
@@ -114,6 +115,25 @@ func (r *Review) Researched(brief, id string, found store.Research, asked bool) 
 	}
 	_, err := r.Store.Decisions().Append(store.Decision{Act: store.ActResearch, Brief: brief, Story: id})
 	return err
+}
+
+// DraftsLanded keeps when the drafts written from the last run of
+// research on story id of brief landed, so its pane says when, as Tim
+// chose on 17 December 2026. It is no act: Undo takes the drafts back,
+// and the run keeps when they once landed.
+func (r *Review) DraftsLanded(brief, id string, at time.Time) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.Store.UpdateOpen(brief, func(b *store.Brief) error {
+		s, err := story(b, id)
+		if err != nil {
+			return err
+		}
+		if s.Research != nil && len(s.Research.Ran) > 0 {
+			s.Research.Ran[len(s.Research.Ran)-1].Drafted = at
+		}
+		return nil
+	})
 }
 
 // ResearchDrafted shows the round of drafts written from what research

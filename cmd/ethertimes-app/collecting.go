@@ -38,6 +38,9 @@ type Collecting struct {
 	// stories.Progress, whose marks run on Today. Empty while it
 	// collects and groups.
 	Working []string `json:"working"`
+	// Units is how many units of work each step of this run had so far,
+	// see store.Units, so the rule shares the run by them.
+	Units istore.Units `json:"units,omitempty"`
 	// Last is how the last collection ended, null before the first.
 	Last *CollectionEnd `json:"last"`
 }
@@ -63,8 +66,10 @@ type CollectionEnd struct {
 	// Unfit is how many answers of the model did not fit, twice.
 	Unfit int `json:"unfit"`
 	// Took is how long the reading, "read", and each stage after it
-	// took, kept for the next run's rule, see store.Took.
-	Took istore.Took `json:"took,omitempty"`
+	// took, and Units how many units of work each had, kept for the next
+	// run's rule, see store.Took and store.Units.
+	Took  istore.Took  `json:"took,omitempty"`
+	Units istore.Units `json:"units,omitempty"`
 }
 
 // collecting runs one collection at a time and says how it goes.
@@ -193,10 +198,11 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 	// Each step is timed as it is told, and kept with how the run ended,
 	// so the next run's rule fills by the share each step takes.
 	var laps istore.Laps
-	defer func() { c.keepEnd(&end, laps.End(time.Now())) }()
+	defer func() { c.keepEnd(&end, laps.End(time.Now()), laps.Units()) }()
 	if collecting {
 		laps.At(stepRead, time.Now())
 		end = c.collect(ctx)
+		laps.Count(stepRead, end.Sources)
 		if end.Stopped || end.Error != "" {
 			return
 		}
@@ -216,23 +222,34 @@ func (c *collecting) run(ctx context.Context, cancel context.CancelFunc, collect
 const stepRead = "read"
 
 // keepEnd puts the times of the steps a run went through over those
-// end had, and keeps them with how the last collection ended, so they
-// are there after a restart. A run of the work after an act times only
+// end had, each with its units, or none when the run counted none for
+// it, and keeps them with how the last collection ended, so they are
+// there after a restart. A run of the work after an act times only
 // its stages, and the reading keeps the time of the collection before.
 // It keeps whether the work on the stories was stopped, and in which
 // stage, too, so after a restart Collect still says Continue and reads
 // no source again, issue #44: collect.Collector keeps only the end of
 // the reading.
-func (c *collecting) keepEnd(end *CollectionEnd, took istore.Took) {
+func (c *collecting) keepEnd(end *CollectionEnd, took istore.Took, units istore.Units) {
 	if len(took) > 0 {
-		merged := istore.Took{}
+		merged, counted := istore.Took{}, istore.Units{}
 		for k, ms := range end.Took {
 			merged[k] = ms
+			if n := end.Units[k]; n > 0 {
+				counted[k] = n
+			}
 		}
 		for k, ms := range took {
 			merged[k] = ms
+			delete(counted, k)
+			if n := units[k]; n > 0 {
+				counted[k] = n
+			}
 		}
-		end.Took = merged
+		end.Took, end.Units = merged, counted
+		if len(counted) == 0 {
+			end.Units = nil
+		}
 	}
 	if c.collector == nil || c.collector.Store == nil {
 		return
@@ -242,7 +259,7 @@ func (c *collecting) keepEnd(end *CollectionEnd, took istore.Took) {
 			return nil
 		}
 		if len(end.Took) > 0 {
-			d.Collected.Took = end.Took
+			d.Collected.Took, d.Collected.Units = end.Took, end.Units
 		}
 		d.Collected.Stopped, d.Collected.StoppedIn = end.Stopped, end.StoppedIn
 		return nil
@@ -318,6 +335,8 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 		c.mu.Lock()
 		c.state.Stage, c.state.StageDone, c.state.StageTotal, c.state.Working = p.Stage, p.Done, p.Total, p.Stories
 		laps.At(string(p.Stage), time.Now())
+		laps.Count(string(p.Stage), p.Total)
+		c.state.Units = laps.Units()
 		c.unlockTell()
 		if c.changed != nil {
 			c.changed()
@@ -477,7 +496,7 @@ func (c *collecting) atStart(st *istore.Store) {
 		return
 	}
 	c.mu.Lock()
-	c.state.Last = &CollectionEnd{At: last.At, Sources: last.Sources, Found: last.Found, Failed: last.Failed, Stopped: last.Stopped, StoppedIn: last.StoppedIn, Took: last.Took}
+	c.state.Last = &CollectionEnd{At: last.At, Sources: last.Sources, Found: last.Found, Failed: last.Failed, Stopped: last.Stopped, StoppedIn: last.StoppedIn, Took: last.Took, Units: last.Units}
 	c.mu.Unlock()
 }
 

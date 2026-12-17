@@ -174,8 +174,10 @@ type CollectionEnd struct {
 	// source again.
 	StoppedIn string `json:"stopped_in,omitempty"`
 	// Took is how long its reading and each stage after it took, the
-	// reading as "read", see Took.
-	Took Took `json:"took,omitempty"`
+	// reading as "read", see Took, and Units how many units of work each
+	// had, see Units.
+	Took  Took  `json:"took,omitempty"`
+	Units Units `json:"units,omitempty"`
 	// Queue says the collection has not queued its stories yet: set as
 	// its reading ends, and cleared once the work on its stories ran
 	// through and looked for them, Continue and a restart included, see

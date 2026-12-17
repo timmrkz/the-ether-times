@@ -327,6 +327,8 @@ type EtherTimes struct {
 	redrafts redrafts
 	// researchTurn lets one research run at a time, see Research.
 	researchTurn turn
+	// reads is the pages the research running now kept, see liveReads.
+	reads liveReads
 	// researchAsked is every story an act took in that research was
 	// started for, so each is researched once, see takenIn.
 	researchAsked once

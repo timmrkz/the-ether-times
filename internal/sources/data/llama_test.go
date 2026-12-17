@@ -135,9 +135,9 @@ func TestAMapOfAnEarlierBuildIsReadAgain(t *testing.T) {
 	}
 }
 
-// The prop AMMs are read on every Collect, beside the places the walk
-// draws, as Tim chose on 17 December 2026, and the rest of the map is
-// still walked by chance.
+// The prop AMMs and the options venues are read on every Collect,
+// beside the places the walk draws, as Tim chose and asked on 17
+// December 2026, and the rest of the map is still walked by chance.
 func TestEveryWalkReadsTheProps(t *testing.T) {
 	a := serve(t)
 	res, err := read(t, a.reader(1), llama.Address, nil, 0)
@@ -157,8 +157,8 @@ func TestEveryWalkReadsTheProps(t *testing.T) {
 				t.Errorf("brief %d: %s failed: %s", briefs, v.Place, v.Failed)
 			}
 		}
-		if !walked["dexs-kind/Prop AMM"] || !walked["dexs-kinds/"] || len(walked) < 2+walkSize {
-			t.Errorf("brief %d walked %v, want the prop AMMs and %d more", briefs, walked, walkSize)
+		if !walked["dexs-kind/Prop AMM"] || !walked["dexs-kinds/"] || !walked["options-list/"] || len(walked) < 3+walkSize {
+			t.Errorf("brief %d walked %v, want the prop AMMs, the options venues and %d more", briefs, walked, walkSize)
 		}
 		m = res.Map
 	}
