@@ -20,7 +20,8 @@ package main
 // walks reach it by a few more addresses. POST /menu/undo and
 // /menu/redo are the Edit menu. POST /model/hold holds the model's
 // drafting until POST /model/release, and POST /model/hold-all every
-// call of the model. POST /brief/new opens a brief after the
+// call of the model. POST /sources/hold holds the reading of the
+// sources until POST /sources/release. POST /brief/new opens a brief after the
 // newest, with the stories of the one before, so the newest is an
 // earlier brief that never went out. GET /outside lists what was asked
 // of the outside.
@@ -415,19 +416,46 @@ func (g *gate) release() {
 func (g *gate) model(m stories.Model) stories.Model {
 	return func(ctx context.Context, a stories.Ask) (string, error) {
 		g.mu.Lock()
-		held, all := g.held, g.all
+		all := g.all
 		g.mu.Unlock()
 		if all || strings.Contains(a.Schema, `"drafts"`) {
-			if held != nil {
-				select {
-				case <-held:
-				case <-ctx.Done():
-					return "", ctx.Err()
-				}
+			if err := g.wait(ctx); err != nil {
+				return "", err
 			}
 		}
 		return m(ctx, a)
 	}
+}
+
+// wait returns once the gate is let go, at once when it is not held.
+func (g *gate) wait(ctx context.Context) error {
+	g.mu.Lock()
+	held := g.held
+	g.mu.Unlock()
+	if held == nil {
+		return nil
+	}
+	select {
+	case <-held:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// gatedReader reads a source once its gate lets it, POST /sources/hold
+// until POST /sources/release, so a walk sees what the app shows while
+// Collect reads, before the stories are grouped.
+type gatedReader struct {
+	g *gate
+	sources.Reader
+}
+
+func (r gatedReader) Read(ctx context.Context, req sources.Request) (sources.Result, error) {
+	if err := r.g.wait(ctx); err != nil {
+		return sources.Result{}, err
+	}
+	return r.Reader.Read(ctx, req)
 }
 
 // nowhere is the internet as a walk has it: every request fails.
@@ -466,6 +494,10 @@ func TestWalks(t *testing.T) {
 			o := &outside{}
 			g := &gate{}
 			s.askModel = g.model(walkModel)
+			reads := &gate{}
+			feed := s.collecting.collector.Kinds[istore.KindFeed]
+			feed.Reader = gatedReader{reads, feed.Reader}
+			s.collecting.collector.Kinds[istore.KindFeed] = feed
 			mux := http.NewServeMux()
 			mux.Handle("POST /call", callHandler(s, o))
 			mux.Handle("GET /events", b)
@@ -479,6 +511,15 @@ func TestWalks(t *testing.T) {
 					g.hold(true)
 				default:
 					g.release()
+				}
+			})
+			// The reading of the sources held and let go, so a walk sees
+			// what Collect shows before any source is read.
+			mux.HandleFunc("POST /sources/{what}", func(w http.ResponseWriter, r *http.Request) {
+				if r.PathValue("what") == "hold" {
+					reads.hold(false)
+				} else {
+					reads.release()
 				}
 			})
 			// What the menu bar sends, which a browser has no menu bar for.
@@ -539,9 +580,10 @@ func TestWalks(t *testing.T) {
 			})
 			srv := httptest.NewServer(mux)
 			defer srv.Close()
-			// A walk that fails while the model is held lets it go, so
-			// the server's close does not wait on the Draft held.
+			// A walk that fails while the model or the sources are held
+			// lets them go, so the server's close does not wait on them.
 			defer g.release()
+			defer reads.release()
 			cmd := exec.Command("node", walk, srv.URL)
 			cmd.Dir = frontend
 			cmd.Env = append(os.Environ(), "WALKBROWSER="+os.Getenv("WALKBROWSER"))

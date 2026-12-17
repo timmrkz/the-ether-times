@@ -82,7 +82,8 @@ type collecting struct {
 	ager interface {
 		Age() ([]istore.Moved, error)
 	}
-	// changed is told when that work changed the stories.
+	// changed is told when that work changed the stories, and when a
+	// collection opened a new brief.
 	changed func()
 	// again asks for the work after a collection once more when the
 	// running one ends, see redo.
@@ -266,10 +267,20 @@ func (c *collecting) collect(ctx context.Context) CollectionEnd {
 	started := time.Now()
 	theLog.line(zerolog.InfoLevel, "collect").Msg("a collection starts")
 	res, err := c.collector.Collect(ctx, func(p collect.Progress) {
-		logRead(p.Last)
+		// The first is told before any source is read.
+		if p.Done > 0 {
+			logRead(p.Last)
+		}
 		c.mu.Lock()
 		c.state.Done, c.state.Total, c.state.Found = p.Done, p.Total, p.Found
 		c.unlockTell()
+		// A collection after a brief went out opens a new one, and Today
+		// goes to it the moment Collect is pressed, not once the stories
+		// are grouped, as Tim asked on 17 December 2026. An earlier brief
+		// chosen by the arrows gives way to it too, see viewing.
+		if p.Opened != "" && c.changed != nil {
+			c.changed()
+		}
 	})
 	end := CollectionEnd{Sources: res.Sources, Found: res.Found, Failed: res.Failed, Stopped: res.Stopped}
 	if err != nil {
