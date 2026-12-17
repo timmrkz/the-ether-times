@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
@@ -232,13 +233,13 @@ func TestARoundHasAsManyDraftsAsAsked(t *testing.T) {
 	}
 }
 
-// A round the model keeps missing the words of still has as many drafts
-// as Settings asks: after draftAsks asks the places left take the blurbs
-// closest to the words, the nearest first, as Tim chose on 12 December
-// 2026, when stories showed two or three cards of four. A blurb more
-// than a fifth off never stands in, so half the words never shows, nor
-// does a hyped one, and a place nothing else can fill stays empty.
-func TestARoundIsFilledWithTheClosestBlurbs(t *testing.T) {
+// A blurb is kept whatever its length, and its length never asks the
+// model again, as Tim chose on 17 December 2026: half the blurbs missed
+// the band, each miss cost another ask of 7 to 10 s, up to three a
+// round, and he edits the one he picks anyway. A draft that breaks
+// another rule, a word of hype, is still left out and asked for again.
+// The log counts the blurbs outside the band.
+func TestABlurbOfAnyLengthIsKeptWithoutAskingAgain(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
 	st := openStore(t, now)
@@ -249,66 +250,63 @@ func TestARoundIsFilledWithTheClosestBlurbs(t *testing.T) {
 		drafts: func(Ask) string {
 			calls++
 			if calls == 1 {
-				return `{"drafts":[{"headline":"In band","blurb":"` + told(aBlurb, "In band") + `"},{"headline":"Far short","blurb":"` + told(blurbOf(31), "Far short") + `"},` +
-					`{"headline":"Half","blurb":"` + told(blurbOf(20), "Half") + `"},{"headline":"A huge fork","blurb":"` + told(blurbOf(41), "A huge fork") + `"},` +
-					`{"headline":"Near short","blurb":"` + told(blurbOf(34), "Near short") + `"},{"headline":"Fork","blurb":"Huge news. ` + blurbOf(43) + `"}]}`
+				return `{"drafts":[{"headline":"In band","blurb":"` + told(aBlurb, "In band") + `"},{"headline":"Half","blurb":"` + told(blurbOf(20), "Half") + `"},` +
+					`{"headline":"A huge fork","blurb":"` + told(blurbOf(41), "A huge fork") + `"},{"headline":"Long","blurb":"` + told(blurbOf(60), "Long") + `"}]}`
 			}
-			return `{"drafts":[{"headline":"Long","blurb":"` + told(blurbOf(47), "Long") + `"}]}`
+			return `{"drafts":[{"headline":"Just short","blurb":"` + told(blurbOf(33), "Just short") + `"}]}`
 		},
 	}
 	e := &Editor{Store: st, Model: m.ask}
 	r, err := runTaking(context.Background(), e)
-	if err != nil || r.Drafted != 1 || r.Drafts != 3 {
+	if err != nil || r.Drafted != 1 || r.Drafts != 4 {
 		t.Fatalf("result %+v, err %v", r, err)
 	}
 	b, _ := st.Brief(id)
 	var got []string
 	for _, d := range b.Stories[0].Drafts {
-		got = append(got, d.Headline)
+		got = append(got, fmt.Sprintf("%s %d", d.Headline, wordsIn(d.Blurb)))
 	}
-	if strings.Join(got, "|") != "In band|Near short|Long" || calls != draftAsks {
-		t.Errorf("drafts %v after %d asks, want the one in the band, then 34 and 47 words of 40, and no blurb a fifth off or hyped", got, calls)
+	if strings.Join(got, "|") != "In band 40|Half 20|Long 60|Just short 33" || calls != 2 {
+		t.Errorf("drafts %v after %d asks, want the three kept whatever their words and one asked again for the hyped one", got, calls)
+	}
+	if r.DraftAsks != 2 || r.OffWords != 3 {
+		t.Errorf("%d asks and %d blurbs off the band counted, want 2 and 3", r.DraftAsks, r.OffWords)
 	}
 }
 
 // A draft that breaks Tim's rules is left out, and an answer with none
-// left does not fit. A blurb lands within 15 % of Settings' words, 34
-// to 46 of 40: half of them is as wrong as too many, as Tim found on 11
-// December 2026, when blurbs of 50 words at most came back with 25.
+// left does not fit. A blurb's length is no rule: a blurb of any number
+// of words is kept, as Tim chose on 17 December 2026, but one that runs
+// into the letters the schema allows was cut off and is left out.
 func TestParseDraftsKeepsTheRules(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
 		name, answer string
 		want         int
-		off          []int
 	}{
-		{"fits", draftsOf(4, "Fork date set", aBlurb), 4, nil},
-		{"the edges of the band are kept", `{"drafts":[{"headline":"Fork date","blurb":"` + blurbOf(34) + `"},{"headline":"Fork date","blurb":"` + blurbOf(46) + `"}]}`, 2, nil},
-		{"half the words is left out", `{"drafts":[{"headline":"Fork date","blurb":"` + blurbOf(20) + `"},{"headline":"Fork date","blurb":"` + aBlurb + `"}]}`, 1, []int{20}},
-		{"just short is left out", `{"drafts":[{"headline":"Fork date","blurb":"` + blurbOf(33) + `"}]}`, 0, []int{33}},
-		{"just long is left out", `{"drafts":[{"headline":"Fork date","blurb":"` + blurbOf(47) + `"},{"headline":"Fork date","blurb":"` + blurbOf(60) + `"}]}`, 0, []int{47, 60}},
-		{"a long headline is left out", `{"drafts":[{"headline":"one two three four five six seven","blurb":"` + aBlurb + `"}]}`, 0, nil},
-		{"hype is left out", `{"drafts":[{"headline":"Major upgrade","blurb":"` + aBlurb + `"},{"headline":"Fork date","blurb":"` + blurbOf(39) + ` Game-Changing."},{"headline":"Fork date","blurb":"` + aBlurb + `"}]}`, 1, nil},
-		{"none", `{"drafts":[]}`, 0, nil},
-		{"a count of its words is taken off, issue 123", `{"drafts":[{"headline":"Fork date","blurb":"` + aBlurb + ` (40 words)"},{"headline":"Fork date","blurb":"` + aBlurb + ` [about 40 words]."}]}`, 2, nil},
-		{"more after it", draftsOf(1, "A", aBlurb) + "{}", 0, nil},
-		{"another field", `{"drafts":[{"headline":"Fork","blurb":"` + aBlurb + `","x":1}]}`, 0, nil},
+		{"fits", draftsOf(4, "Fork date set", aBlurb), 4},
+		{"half the words is kept", `{"drafts":[{"headline":"Fork date","blurb":"` + blurbOf(20) + `"},{"headline":"Fork date","blurb":"` + aBlurb + `"}]}`, 2},
+		{"just short and long are kept", `{"drafts":[{"headline":"Fork date","blurb":"` + blurbOf(33) + `"},{"headline":"Fork date","blurb":"` + blurbOf(47) + `"},{"headline":"Fork date","blurb":"` + blurbOf(60) + `"}]}`, 3},
+		{"a blurb cut off at the letters allowed is left out", `{"drafts":[{"headline":"Fork date","blurb":"` + strings.Repeat("x", blurbMost(40)) + `"}]}`, 0},
+		{"a blurb of a few letters is left out", `{"drafts":[{"headline":"Fork date","blurb":"Too short."}]}`, 0},
+		{"a long headline is left out", `{"drafts":[{"headline":"one two three four five six seven","blurb":"` + aBlurb + `"}]}`, 0},
+		{"hype is left out", `{"drafts":[{"headline":"Major upgrade","blurb":"` + aBlurb + `"},{"headline":"Fork date","blurb":"` + blurbOf(39) + ` Game-Changing."},{"headline":"Fork date","blurb":"` + aBlurb + `"}]}`, 1},
+		{"none", `{"drafts":[]}`, 0},
+		{"a count of its words is taken off, issue 123", `{"drafts":[{"headline":"Fork date","blurb":"` + aBlurb + ` (40 words)"},{"headline":"Fork date","blurb":"` + aBlurb + ` [about 40 words]."}]}`, 2},
+		{"more after it", draftsOf(1, "A", aBlurb) + "{}", 0},
+		{"another field", `{"drafts":[{"headline":"Fork","blurb":"` + aBlurb + `","x":1}]}`, 0},
 	} {
-		got, near, err := ParseDrafts(c.answer, 40)
-		var off []int
-		for _, d := range near {
-			off = append(off, wordsIn(d.Blurb))
-		}
+		got, err := ParseDrafts(c.answer, 40)
 		for _, d := range got {
 			if counted.MatchString(d.Blurb) {
 				t.Errorf("%s: a blurb ends with a count of its words: %q", c.name, d.Blurb)
 			}
 		}
-		if len(got) != c.want || (c.want == 0) != (err != nil) || fmt.Sprint(off) != fmt.Sprint(c.off) {
-			t.Errorf("%s: %d drafts, off %v, err %v, want %d, off %v", c.name, len(got), off, err, c.want, c.off)
+		if len(got) != c.want || (c.want == 0) != (err != nil) {
+			t.Errorf("%s: %d drafts, err %v, want %d", c.name, len(got), err, c.want)
 		}
 	}
-	d, _, _ := ParseDrafts(`{"drafts":[{"headline":"  Fork\n date set. ","blurb":"The teams\tset `+blurbOf(38)+`"}]}`, 40)
+	d, _ := ParseDrafts(`{"drafts":[{"headline":"  Fork\n date set. ","blurb":"The teams\tset `+blurbOf(38)+`"}]}`, 40)
 	if len(d) != 1 || d[0].Headline != "Fork date set" || d[0].Blurb != "The teams set "+blurbOf(38) {
 		t.Errorf("not on one line: %+v", d)
 	}
@@ -373,82 +371,24 @@ func TestTheDraftingWritesForAReaderOutside(t *testing.T) {
 			t.Errorf("the drafting of 50 words does not say %q:\n%s", want, long)
 		}
 	}
-	if again := missed([]int{30}, 50); !strings.Contains(again, "saying who it affects, as far as the items say, never with a sentence that only says it matters") {
-		t.Errorf("asking again lets a short blurb grow by a claim the items do not make or by filler:\n%s", again)
-	}
 	if short := ask(30); strings.Contains(short, "Last why it matters") || !strings.Contains(short, "What happened, and what the thing is") {
 		t.Errorf("a blurb of 30 words, about 2 sentences, is asked for three parts:\n%s", short)
 	}
 }
 
-// A round whose blurbs miss the words asks again with how many words
-// they had and how many a blurb has, and keeps only blurbs in the band.
-// A model that never lands in it is asked draftAsks times, and the story
-// is left undrafted rather than given a blurb of half the words.
-func TestARoundAsksAgainWithTheWordsItMissed(t *testing.T) {
+// A model that never writes a draft that keeps the rules, every one
+// hyped, is asked draftAsks times, and the story is left undrafted
+// rather than given a draft that breaks them.
+func TestARoundStopsAskingAfterDraftAsks(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
 	st := openStore(t, now)
-	id := withItems(t, st, now, item("a", "https://a.example/1", "Picked", ""))
-	var asks []string
-	m := &model{
-		judge: func(string) string { return judgement("protocol", 4) },
-		drafts: func(a Ask) string {
-			asks = append(asks, a.User)
-			if len(asks) == 1 {
-				return `{"drafts":[{"headline":"Fork date","blurb":"` + told(blurbOf(20), "Fork date") + `"},{"headline":"Fork day","blurb":"` + told(blurbOf(22), "Fork day") + `"},` +
-					`{"headline":"Devnet set","blurb":"` + told(aBlurb, "Devnet set") + `"},{"headline":"Devnet day","blurb":"` + told(blurbOf(43), "Devnet day") + `"}]}`
-			}
-			return `{"drafts":[{"headline":"Date agreed","blurb":"` + told(blurbOf(37), "Date agreed") + `"},{"headline":"Clients agree","blurb":"` + told(blurbOf(41), "Clients agree") + `"}]}`
-		},
-	}
-	e := &Editor{Store: st, Model: m.ask}
-	r, err := runTaking(context.Background(), e)
-	if err != nil || r.Drafts != 4 || r.DraftAsks != 2 || r.OffWords != 2 {
-		t.Fatalf("result %+v, err %v", r, err)
-	}
-	if len(asks) != 2 || !strings.Contains(asks[1], "Blurbs of 20, 22 words were left out. A blurb has 40 words, never fewer than 34 and never more than 46.") {
-		t.Fatalf("%d asks, the second does not say what it missed:\n%s", len(asks), asks[len(asks)-1])
-	}
-	b, _ := st.Brief(id)
-	for _, d := range b.Stories[0].Drafts {
-		if n := wordsIn(d.Blurb); n < 34 || n > 46 {
-			t.Errorf("a blurb of %d words was kept: %+v", n, d)
-		}
-	}
-
-	// An answer that cannot be read between them does not make the next
-	// ask forget what the one before it missed.
-	st = openStore(t, now)
 	withItems(t, st, now, item("a", "https://a.example/1", "Picked", ""))
-	asks = nil
-	broken := &model{
-		judge: m.judge,
-		drafts: func(a Ask) string {
-			asks = append(asks, a.User)
-			switch len(asks) {
-			case 1:
-				return draftsOf(4, "Fork date", blurbOf(20))
-			case 2:
-				return "not JSON"
-			}
-			return draftsOf(4, "Fork date", aBlurb)
-		},
-	}
-	if r, err := runTaking(context.Background(), &Editor{Store: st, Model: broken.ask}); err != nil || r.Drafted != 1 {
-		t.Fatalf("result %+v, err %v", r, err)
-	}
-	if len(asks) != 3 || !strings.Contains(asks[2], "Blurbs of 20, 20, 20, 20 words were left out.") {
-		t.Errorf("%d asks, the third forgot what the first missed:\n%s", len(asks), asks[len(asks)-1])
-	}
-
 	never := &model{
-		judge:  m.judge,
-		drafts: func(Ask) string { return draftsOf(4, "Fork date", blurbOf(20)) },
+		judge:  func(string) string { return judgement("protocol", 4) },
+		drafts: func(Ask) string { return draftsOf(4, "A huge fork", aBlurb) },
 	}
-	st = openStore(t, now)
-	withItems(t, st, now, item("a", "https://a.example/1", "Picked", ""))
-	r, err = runTaking(context.Background(), &Editor{Store: st, Model: never.ask})
+	r, err := runTaking(context.Background(), &Editor{Store: st, Model: never.ask})
 	if err != nil || r.Drafted != 0 || r.Unfit != 1 || never.asked["draft"] != draftAsks {
 		t.Errorf("result %+v, %d asks, err %v", r, never.asked["draft"], err)
 	}
@@ -536,14 +476,8 @@ func FuzzParseDrafts(f *testing.F) {
 	f.Add(`{"drafts":[{"headline":"\u202eA","blurb":"` + strings.Repeat("x", 300) + `"}]}`)
 	f.Add(`{"drafts":null}`)
 	f.Add(`{"drafts":[{"headline":"Fork date","blurb":"` + aBlurb + ` (40 words) (41 words)"}]}`)
-	least, most := Band(40)
 	f.Fuzz(func(t *testing.T, answer string) {
-		ds, near, err := ParseDrafts(answer, 40)
-		for _, d := range near {
-			if n := wordsIn(d.Blurb); (n >= least && n <= most) || hyped(d.Headline+" "+d.Blurb) || strings.ContainsAny(d.Headline+d.Blurb, "\n\r\t") {
-				t.Errorf("a draft left out for its length alone breaks another rule or keeps it: %+v", d)
-			}
-		}
+		ds, err := ParseDrafts(answer, 40)
 		if err != nil {
 			return
 		}
@@ -551,7 +485,8 @@ func FuzzParseDrafts(f *testing.F) {
 			if counted.MatchString(d.Blurb) {
 				t.Errorf("a blurb ends with a count of its words: %q", d.Blurb)
 			}
-			if d.Headline == "" || strings.ContainsAny(d.Headline+d.Blurb, "\n\r\t") || wordsIn(d.Blurb) < least || wordsIn(d.Blurb) > most || wordsIn(d.Headline) > draftHeadlineWords {
+			if d.Headline == "" || strings.ContainsAny(d.Headline+d.Blurb, "\n\r\t") || hyped(d.Headline+" "+d.Blurb) || wordsIn(d.Headline) > draftHeadlineWords ||
+				utf8.RuneCountInString(d.Blurb) < blurbLeast || utf8.RuneCountInString(d.Blurb) >= blurbMost(40) {
 				t.Errorf("a draft that breaks the rules: %+v", d)
 			}
 		}
@@ -613,7 +548,7 @@ func TestTheModelSaysItsAimBeforeTheDrafts(t *testing.T) {
 	}
 	with := `{"aim":"Say what 0x02 is.","drafts":[{"headline":"Fork date set","blurb":"` + aBlurb + `"}]}`
 	for _, answer := range []string{with, draftsOf(1, "Fork date set", aBlurb)} {
-		if d, _, err := ParseDrafts(answer, 40); err != nil || len(d) != 1 {
+		if d, err := ParseDrafts(answer, 40); err != nil || len(d) != 1 {
 			t.Errorf("%s read as %+v, %v", answer, d, err)
 		}
 	}
@@ -700,11 +635,26 @@ func TestADraftingReadsAShareOfALongStory(t *testing.T) {
 func TestEachDraftTellsTheStoryFromAnAngleOfItsOwn(t *testing.T) {
 	t.Parallel()
 	a := DraftAsk(store.Story{}, "Brief.", "Style.", "", Angles[1:3], 40, time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC), nil, nil, "", nil)
-	if !strings.Contains(a.System, "in 2 drafts, one from each of these angles, in this order:\n1. how: how the thing works") || !strings.Contains(a.System, "2. why: why it happens now") {
-		t.Errorf("the system turn does not list the angles in order:\n%s", a.System)
+	if !strings.HasSuffix(a.User, "Write 2 drafts, one from each of these angles, in this order:\n1. how: how the thing works, as you would explain it to a friend\n2. why: why it happens now: what led to it\n") {
+		t.Errorf("the user turn does not end with the angles in order:\n%s", a.User)
 	}
-	if strings.Contains(a.System, "change:") {
-		t.Errorf("the system turn lists an angle it does not ask for:\n%s", a.System)
+	if strings.Contains(a.User, "change:") || strings.Contains(a.System, "how:") {
+		t.Errorf("the ask lists an angle it does not ask for, or lists them in the system turn:\n%s\n%s", a.System, a.User)
+	}
+	// Asked for other angles, as an ask again is, the ask is the same up
+	// to them, so llama-server reads again only its end, issue 187. Tim's
+	// note still comes last.
+	day := time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)
+	for _, asked := range []string{"", "Say what a devnet is."} {
+		first := DraftAsk(store.Story{}, "Brief.", "Style.", "Blurbs.", Angles[:4], 40, day, nil, nil, asked, nil)
+		again := DraftAsk(store.Story{}, "Brief.", "Style.", "Blurbs.", Angles[2:4], 40, day, nil, nil, asked, nil)
+		at := strings.Index(first.User, "\nWrite ")
+		if first.System != again.System || at < 0 || first.User[:at] != again.User[:at] {
+			t.Errorf("asked %q: an ask of other angles changes more than its end:\n%s\n%s", asked, first.User, again.User)
+		}
+		if asked != "" && !strings.HasSuffix(strings.TrimSpace(first.User), "then write them.") {
+			t.Errorf("Tim's note is not the last of the ask:\n%s", first.User)
+		}
 	}
 	var schema struct {
 		Properties struct {
@@ -780,7 +730,7 @@ func TestFootnoteNumbersAreTakenOffADraft(t *testing.T) {
 		`{"headline":"PoolTogether hack [14]","blurb":"` + blurbOf(30) + ` stole $157,000 [6, 15]. Old Pods [14] fell. [1][2][5]"},` +
 		`{"headline":"PoolTogether hack","blurb":"` + blurbOf(30) + ` lost 1,200 ETH [3 - 4] in 2026 (EIP-7702) [7;9] [12]."},` +
 		`{"headline":"Quantum keys (2)","blurb":"` + blurbOf(30) + ` keys outlast attacks (21, 44). Slots (1,375) went in May (2026) (42)."}]}`
-	got, _, err := ParseDrafts(answer, 40)
+	got, err := ParseDrafts(answer, 40)
 	if err != nil || len(got) != 3 {
 		t.Fatalf("%d drafts, err %v, want 3", len(got), err)
 	}

@@ -184,9 +184,17 @@ func (e *Editor) checked(ctx context.Context, set settings, want int, r *Result,
 		}
 		good = append(good, d)
 	}
-	again, err := e.roundFrom(ctx, set, len(drafts), r, append(slices.Clone(before), drafts...), good, func(angles []Angle) Ask {
+	// The drafts written again mend the ones left out, so they may keep
+	// most of their words: only the story's drafts before this round and
+	// the backed ones count as what a copy repeats. They think no more:
+	// the round's first ask worked out what the items say, and a draft
+	// written again only leaves out the claims named, as an ask again
+	// only mends, report of 17 December 2026, when this round thought
+	// 512 tokens again, about 7 s, in most Drafts.
+	again, err := e.roundFrom(ctx, set, len(drafts), r, before, good, func(angles []Angle) Ask {
 		a := ask(angles)
 		a.User += unbackedSaid(said)
+		a.Think = 0
 		return a
 	})
 	if err != nil {
