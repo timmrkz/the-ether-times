@@ -145,7 +145,12 @@ func TestTitle(t *testing.T) {
 	}{
 		{store.Source{Kind: store.KindGitHub, Address: "https://github.com/ethereum/pm/issues"}, "ethereum/pm issues"},
 		{store.Source{Kind: store.KindGitHub, Address: "https://github.com/ethereum/go-ethereum"}, "ethereum/go-ethereum"},
-		{store.Source{Kind: store.KindFeed, Address: "https://blog.ethereum.org/en/feed.xml"}, "blog.ethereum.org/en"},
+		// A feed is its link, its feed's ending too: two feeds of one site
+		// are two rows, as Tim found adding etherworld.co's on 17 December
+		// 2026.
+		{store.Source{Kind: store.KindFeed, Address: "https://blog.ethereum.org/en/feed.xml"}, "blog.ethereum.org/en/feed.xml"},
+		{store.Source{Kind: store.KindFeed, Address: "https://etherworld.co/latest/rss/"}, "etherworld.co/latest/rss/"},
+		{store.Source{Kind: store.KindFeed, Address: "https://etherworld.co/rss/"}, "etherworld.co/rss/"},
 		{store.Source{Kind: store.KindForum, Address: "https://ethresear.ch"}, "ethresear.ch"},
 		{store.Source{Kind: store.KindSite, Address: "https://www.ethereuminstitutional.org/insights"}, "ethereuminstitutional.org/insights"},
 		{store.Source{Kind: store.KindFarcaster, Address: "https://farcaster.xyz/~/channel/ethereum"}, "farcaster.xyz/~/channel/ethereum"},

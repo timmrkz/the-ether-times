@@ -31,7 +31,7 @@ import (
 // under internal/sources and a line here.
 func Readers(client *http.Client) Kinds {
 	return Kinds{
-		store.KindFeed:  {Name: "Feed", Reader: feed.Reader{Client: client}, Probe: feed.Probe, Title: feed.Title, Page: feed.Page, Suggest: 2},
+		store.KindFeed:  {Name: "Feed", Reader: feed.Reader{Client: client}, Probe: feed.Probe, Page: feed.Page, Suggest: 2},
 		store.KindForum: {Name: "Forum", Reader: forum.Reader{Client: client}, Probe: forum.Probe, Title: forum.Title, Page: forum.Page, Suggest: 1},
 		store.KindGitHub: {Name: "GitHub", Reader: github.Reader{Client: client}, Key: keys.GitHub,
 			Recognise: github.Recognise, Title: github.Title, Page: github.Page, Follow: github.Reader{Client: client},

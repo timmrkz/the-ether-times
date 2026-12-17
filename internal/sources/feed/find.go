@@ -77,16 +77,6 @@ func Named(page []byte, base *url.URL) string {
 	}
 }
 
-// Title is how Sources names a feed or a forum: its host and its path,
-// without the endings a feed's address has.
-func Title(address string) string {
-	u, err := url.Parse(address)
-	if err != nil || u.Host == "" {
-		return address
-	}
-	return strings.TrimPrefix(u.Host, "www.") + feedless(u.Path)
-}
-
 // Page is the site a feed comes from, its address without the feed's own
 // ending, the page a person reads.
 func Page(address string) string {
