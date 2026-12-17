@@ -135,18 +135,18 @@ describe("Today", () => {
       last: null,
     });
     const judging = run("judge", ["c"]);
-    expect(workOn(close, ["c"], null, busyIn(null))).toBe("Drafting");
-    expect(workOn(close, [], judging, busyIn(judging))).toBe("Judging");
-    expect(workOn(brief, [], judging, busyIn(judging))).toBe("");
+    expect(workOn(null, close, ["c"], null, busyIn(null))).toBe("Drafting");
+    expect(workOn(null, close, [], judging, busyIn(judging))).toBe("Judging");
+    expect(workOn(null, brief, [], judging, busyIn(judging))).toBe("");
     const judgingBoth = run("judge", ["b", "c"]);
-    expect(workOn(brief, [], judgingBoth, busyIn(judgingBoth))).toBe("Judging");
+    expect(workOn(null, brief, [], judgingBoth, busyIn(judgingBoth))).toBe("Judging");
     const drafting = run("draft", ["b"]);
-    expect(workOn(brief, [], drafting, busyIn(drafting))).toBe("Drafting");
+    expect(workOn(null, brief, [], drafting, busyIn(drafting))).toBe("Drafting");
     // A story Tim marked done keeps its tick while it is only ranked.
     const done = { ...brief, accepted: true };
-    expect(workOn(done, [], judgingBoth, busyIn(judgingBoth))).toBe("");
+    expect(workOn(null, done, [], judgingBoth, busyIn(judgingBoth))).toBe("");
     // A story Tim asked to research says so, over the run's judging.
-    expect(workOn(close, [], judging, busyIn(judging), ["c"])).toBe("Researching");
+    expect(workOn(null, close, [], judging, busyIn(judging), ["c"])).toBe("Researching");
     // Reading the sources and grouping name no story, and Go may say so
     // with null. A run that ended names none, whatever it said last.
     expect(busyIn(run("", null)).size).toBe(0);
@@ -162,6 +162,17 @@ describe("Today", () => {
     const ended = { ...c, running: false };
     expect(tabWork(t, [], ended, busyIn(ended))["left out"]).toBe(false);
     expect(tabWork(t, [], ended, busyIn(ended), ["a"])).toEqual({ brief: true, queued: false, "left out": false });
+  });
+
+  // Work runs on the newest brief only. An earlier brief that holds the
+  // same stories, a story queued into the next keeps its id, shows no
+  // work on any tab or row, as Tim asked on 16 December 2026.
+  test("an earlier brief shows none of the work on the newest", () => {
+    const t = { ...today(["a"], ["q"], ["r"]), earlier: true };
+    const c: Collecting = { running: true, stopping: false, done: 3, total: 3, found: 2, stage: "draft", stage_done: 0, stage_total: 1, working: ["a"], last: null };
+    expect(tabWork(t, ["q"], c, busyIn(c), ["r"])).toEqual({ brief: false, queued: false, "left out": false });
+    for (const r of [...t.in_brief, ...t.queued, ...t.left_out]) expect(workOn(t, r, ["q"], c, busyIn(c), ["r"])).toBe("");
+    expect(tabWork({ ...t, earlier: false }, ["q"], c, busyIn(c), ["r"])).toEqual({ brief: true, queued: true, "left out": true });
   });
 
   // A story dropped on a tab goes to that list: Brief takes it in, not

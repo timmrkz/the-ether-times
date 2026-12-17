@@ -118,7 +118,7 @@
 
   // What the language model does with a story now, whose row's mark
   // runs while it lasts and says so, see lib/today.ts.
-  const working = (row: StoryRow) => workOn(row, today.redrafting, collecting.now, busy, today.researching);
+  const working = (row: StoryRow) => workOn(t, row, today.redrafting, collecting.now, busy, today.researching);
 
   // How wide Collect and Preview are together, which the search grows
   // over while it has the keyboard beside an open story, see .find. It
@@ -490,7 +490,7 @@
     {#if t?.brief}
       <div class="tabs" class:under>
         <div class="lane">
-          <Tabs {tabs} value={today.tab} onpick={(v) => (today.tab = v)} over={drag?.over ?? null} />
+          <Tabs {tabs} value={today.tab} onpick={(v) => (today.tab = v)} over={drag?.over ?? null} of={t.brief} />
         </div>
       </div>
     {/if}
@@ -533,7 +533,10 @@
               </span>
             </button>
           {/snippet}
-          {#if shown.length > 0}<div class="stack">{#if today.tab === "brief"}{#each laid as e (e.key)}
+          <!-- Every row is keyed by the brief too: a story queued into the
+               next brief keeps its id, and its mark on another brief is
+               another mark, at rest, not the last one running off. -->
+          {#if shown.length > 0}<div class="stack">{#if today.tab === "brief"}{#each laid as e (`${t?.brief}/${e.key}`)}
             {#if "at" in e}
               <!-- A break in the brief at the least or the most stories
                    Settings asks for, the number in the middle of its line. -->
@@ -546,7 +549,7 @@
               <div class="card piece" class:top={e.top} class:foot={e.foot}>{@render story(e.row)}</div>
             {/if}
           {/each}{:else}<div class="card">
-            {#each shown as row (row.id)}{@render story(row)}{/each}
+            {#each shown as row (`${t?.brief}/${row.id}`)}{@render story(row)}{/each}
           </div>{/if}
           {#if dragging && !drag?.over && !drag?.into && !today.query}
             <!-- The story held, lifted under the pointer while the rows
