@@ -649,8 +649,8 @@ func BenchmarkPreviewAndBriefs(b *testing.B) {
 // then the stories of changes to code alone, unjudged, as he chose on
 // 17 December, then a story not about Ethereum, and last a story set
 // aside as not about crypto at all, as he asked on 16 December. A story
-// Tim rejects takes its place by score, and Z takes it back into the
-// brief.
+// Tim rejects goes on top, whatever its score, as he asked on 17
+// December, and Z takes it back into the brief.
 func TestRejectedIsInScoreOrder(t *testing.T) {
 	t.Parallel()
 	r, brief := briefOf(t,
@@ -664,7 +664,7 @@ func TestRejectedIsInScoreOrder(t *testing.T) {
 		store.Story{ID: "new"},
 		store.Story{ID: "high", Score: 4},
 		store.Story{ID: "closer", Score: 3})
-	scores := map[string]int{"a": 4, "low": 2, "chain": 5, "close": 3, "new": 0, "high": 4, "closer": 3}
+	scores := map[string]int{"a": 1, "low": 2, "chain": 5, "close": 3, "new": 0, "high": 4, "closer": 3}
 	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
 		for i := range b.Items {
 			if b.Items[i].Title == "pr" || b.Items[i].Title == "prs" {
@@ -695,7 +695,7 @@ func TestRejectedIsInScoreOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := ids(today(t, r, brief).LeftOut); !slices.Equal(got, []string{"a", "high", "close", "closer", "low", "new", "prs", "pr", "chain", "aside"}) {
-		t.Fatalf("after a is rejected Rejected lists %v, want it where its score puts it", got)
+		t.Fatalf("after a is rejected Rejected lists %v, want it on top", got)
 	}
 	if ok, err := r.Undo(brief); !ok.Did() || err != nil {
 		t.Fatalf("undo: %v %v", ok, err)
@@ -709,8 +709,7 @@ func TestRejectedIsInScoreOrder(t *testing.T) {
 // Queued is sorted by a drag like the brief, Tim's ask, 13 December
 // 2026: the order he gives it stays, a story that comes into the list
 // shows first, one that leaves it leaves his order, and Z takes back
-// each step, the order with it. Rejected is in score order and takes no
-// drag.
+// each step, the order with it. Rejected takes no drag.
 func TestQueuedKeepsTheOrderTimDraggedItInto(t *testing.T) {
 	t.Parallel()
 	queued := func(id string) store.Story {
@@ -739,7 +738,7 @@ func TestQueuedKeepsTheOrderTimDraggedItInto(t *testing.T) {
 	step("Shift Z", redo(), inQueue, "u3", "u2", "u1")
 	step("a story queued comes in first", r.Queue(brief, "a"), inQueue, "a", "u3", "u2", "u1")
 	step("a story rejected leaves the order", r.Reject(brief, "u2"), inQueue, "a", "u3", "u1")
-	step("and takes its place by score in Rejected", nil, rejected, "u2", "x", "y")
+	step("and goes on top of Rejected", nil, rejected, "u2", "x", "y")
 	step("Z puts it back where Tim had it", undo(), inQueue, "a", "u3", "u2", "u1")
 
 	if err := r.Reject(brief, "u1"); err != nil {
@@ -748,7 +747,7 @@ func TestQueuedKeepsTheOrderTimDraggedItInto(t *testing.T) {
 	if err := r.Place(brief, "y", "x"); err == nil {
 		t.Error("a story of Rejected was dragged out of its score order")
 	}
-	step("Rejected stays in score order", nil, rejected, "u1", "x", "y")
+	step("Rejected takes no drag", nil, rejected, "u1", "x", "y")
 	if err := r.Place(brief, "u3", "x"); err == nil {
 		t.Error("a story was placed before one of another list")
 	}
@@ -756,6 +755,63 @@ func TestQueuedKeepsTheOrderTimDraggedItInto(t *testing.T) {
 	if last := all[len(all)-1]; last.Act != store.ActReject {
 		t.Errorf("a failed place was logged: %+v", last)
 	}
+}
+
+// A story Tim moves goes on top of the list it moves into, Brief,
+// Queued or Rejected alike, whatever its score, as he asked on 17
+// December 2026: in Queued it stood where its score put it, and in the
+// brief at the foot. Z puts it back where it stood, and Shift Z on top
+// again. A story of his own he adds stands at the end, where New story
+// is.
+func TestAStoryMovedGoesOnTopOfItsList(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t,
+		store.Story{ID: "b1", State: store.StateBrief, Score: 4},
+		store.Story{ID: "b2", State: store.StateBrief, Score: 3},
+		store.Story{ID: "b3", State: store.StateBrief, Score: 2},
+		store.Story{ID: "q1", State: store.StateQueued, Score: 5},
+		store.Story{ID: "q2", State: store.StateQueued, Score: 3},
+		store.Story{ID: "r1", Score: 5},
+		store.Story{ID: "r2", Score: 4},
+		store.Story{ID: "lo", Score: 1})
+	lists := func() [3][]string {
+		td := today(t, r, brief)
+		return [3][]string{ids(td.InBrief), ids(td.Queued), ids(td.LeftOut)}
+	}
+	step := func(name string, err error, brief, queued, rejected []string) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got, want := lists(), [3][]string{brief, queued, rejected}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s: Brief, Queued and Rejected hold %v, want %v", name, got, want)
+		}
+	}
+	undo := func() error { _, err := r.Undo(brief); return err }
+	redo := func() error { _, err := r.Redo(brief); return err }
+	b := func(ids ...string) []string { return ids }
+
+	step("the lists as they came", nil, b("b1", "b2", "b3"), b("q1", "q2"), b("r1", "r2", "lo"))
+	step("the story scored lowest queued", r.Queue(brief, "lo"), b("b1", "b2", "b3"), b("lo", "q1", "q2"), b("r1", "r2"))
+	step("a story of the brief rejected", r.Reject(brief, "b2"), b("b1", "b3"), b("lo", "q1", "q2"), b("b2", "r1", "r2"))
+	step("and another", r.Reject(brief, "b1"), b("b3"), b("lo", "q1", "q2"), b("b1", "b2", "r1", "r2"))
+	step("a story taken into the brief", r.TakeIn(brief, "r2"), b("r2", "b3"), b("lo", "q1", "q2"), b("b1", "b2", "r1"))
+	step("a story marked done in Rejected", r.Accept(brief, "b2"), b("b2", "r2", "b3"), b("lo", "q1", "q2"), b("b1", "r1"))
+	step("Queue pressed again", r.Reopen(brief, "lo"), b("b2", "r2", "b3"), b("q1", "q2"), b("lo", "b1", "r1"))
+	step("Z", undo(), b("b2", "r2", "b3"), b("lo", "q1", "q2"), b("b1", "r1"))
+	step("Shift Z", redo(), b("b2", "r2", "b3"), b("q1", "q2"), b("lo", "b1", "r1"))
+	step("a story rejected in Rejected stays where it is", r.Reject(brief, "r1"), b("b2", "r2", "b3"), b("q1", "q2"), b("lo", "b1", "r1"))
+	step("a story dropped on Queued", r.Queue(brief, "b3"), b("b2", "r2"), b("b3", "q1", "q2"), b("lo", "b1", "r1"))
+	id, err := r.Add(brief, GroupQueued)
+	step("a story of Tim's own added to Queued", err, b("b2", "r2"), b("b3", "q1", "q2", id), b("lo", "b1", "r1"))
+	own, err := r.Add(brief, GroupBrief)
+	step("and to the brief", err, b("b2", "r2", own), b("b3", "q1", "q2", id), b("lo", "b1", "r1"))
+	for range 10 {
+		if err := undo(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	step("Z all the way back", nil, b("b1", "b2", "b3"), b("q1", "q2"), b("r1", "r2", "lo"))
 }
 
 // Done pressed again, or Reject, takes back what was decided, and the
@@ -1177,7 +1233,7 @@ func TestAStoryNotSentIsQueuedAfterPublish(t *testing.T) {
 		want []string
 	}{
 		{"Queue b", func() error { return r.Queue(sent, "b") }, []string{"b"}},
-		{"Queue c", func() error { return r.Queue(sent, "c") }, []string{"b", "c"}},
+		{"Queue c", func() error { return r.Queue(sent, "c") }, []string{"c", "b"}},
 		{"Queue c again", func() error { return r.Reopen(sent, "c") }, []string{"b"}},
 		{"Reject c", func() error { return r.Reject(sent, "c") }, []string{"b"}},
 	} {

@@ -114,12 +114,12 @@ func TestAStoryOfYourOwnUnderQueued(t *testing.T) {
 		t.Errorf("queued %v after Reject pressed again, want it there", got)
 	}
 	// Queue pressed again on it, in Queued, takes it into the brief, as
-	// no score would.
+	// no score would, on top, as any story taken in.
 	if err := r.Reopen(brief, id); err != nil {
 		t.Fatal(err)
 	}
 	td := today(t, r, brief)
-	if got := ids(td.InBrief); !slices.Equal(got, []string{"a", id}) || len(td.Queued) != 0 {
+	if got := ids(td.InBrief); !slices.Equal(got, []string{id, "a"}) || len(td.Queued) != 0 {
 		t.Errorf("in the brief %v, queued %v after Queue pressed again, want it in the brief", got, ids(td.Queued))
 	}
 }

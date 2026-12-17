@@ -322,8 +322,8 @@ class TodayState {
   }
 
   // place puts a story before another of its list, or last for "",
-  // where a drag let go of it, in the brief or Queued. Rejected is in
-  // score order and takes no drag within it.
+  // where a drag let go of it, in the brief or Queued. Rejected takes no
+  // drag within it.
   async place(id: string, before: string) {
     if (this.readOnly) return;
     try {

@@ -79,8 +79,9 @@
   };
   let drag = $state<Drag | null>(null);
   // Brief and Queued are sorted by a drag, Tim's ask, 13 December 2026.
-  // Rejected is in score order, as he asked on 14 December 2026, so a
-  // story there is dragged only onto a tab.
+  // Rejected is in the order of the judge's score under the stories
+  // moved there, as he asked on 14 and 17 December 2026, so a story
+  // there is dragged only onto a tab.
   const sorting = $derived(!!drag?.moved && !drag.over && !drag.into && !today.query && drag.from !== "left out" && !today.readOnly);
   // The rows of the tab chosen that answer the search, in the order a
   // drag shows them while it lasts.
