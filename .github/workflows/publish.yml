@@ -279,16 +279,22 @@ jobs:
           ZIP: ${{ steps.which.outputs.zip }}
           CHANNEL: ${{ steps.which.outputs.channel }}
           SHA: ${{ steps.which.outputs.sha }}
+          AGAIN: ${{ steps.which.outputs.again == 'true' }}
         run: >-
           ethertimes-release publish -zip "$RUNNER_TEMP/build/app.zip" -as "$ZIP"
-          -packed "$RUNNER_TEMP/packed" -entry "$RUNNER_TEMP/entry.json" -channel "$CHANNEL" -commit "$SHA"
+          -packed "$RUNNER_TEMP/packed" -entry "$RUNNER_TEMP/entry.json" -channel "$CHANNEL" -commit "$SHA" -again="$AGAIN"
 
       # Whatever failed, the refusal of the check or the signer, or any
       # step on the way, says so on the commit that was built, where the
       # pull request shows it. The list reads it, and so does the next
-      # run, which leaves it alone unless it was started with retry.
+      # run, which leaves it alone unless it was started with retry. A
+      # retry cancelled half way, by hand or by its time running out, says
+      # so too, or its Being published would stand for good. A first
+      # publish cancelled is left unmarked, so the next run tries it.
       - name: Say on the commit why it is not published
-        if: failure() && steps.which.outputs.run == 'true'
+        if: >-
+          steps.which.outputs.run == 'true' &&
+          (failure() || (cancelled() && steps.which.outputs.again == 'true'))
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

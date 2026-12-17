@@ -494,6 +494,19 @@ button.primary:hover:not(:disabled) {
   border-color: var(--accent-hi);
 }
 
+/* The two halves of a split button, Publish and Check on Updates, meet
+   with no corners between them, the arrow's side in Pick.svelte. The
+   arrow itself wears the class split too, so this is the span's. */
+span.split {
+  display: flex;
+  border-radius: var(--radius-s);
+}
+
+span.split > button:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
 /* The 2 px rule along the foot of a button or a toast: work in hand on it,
    Rule.svelte, and time running down, RunDown.svelte. One line for both,
    so the two never drift apart. What holds it is its ground.

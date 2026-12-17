@@ -794,6 +794,11 @@ const Answers = {
         updSend();
         updFetch(args[0] as string);
         return null;
+      case "SetUpdateMode":
+        updNow().mode = args[0] as string;
+        updSend();
+        updFetch(updNow().picked || updNow().follows || updNow().channel);
+        return null;
       case "CheckForUpdates":
         // The channel followed, as updates.Followed has it: the one picked,
         // or the one the build came from.
@@ -1302,6 +1307,12 @@ const updNow = () => {
     // A channel gone is the phase gone, whatever else, the way settle in
     // updates.go keeps it.
     phase: gone ? "gone" : local ? "" : fails ? "failed" : "current",
+    // ?canbuild: a Mac with what a build needs, so the arrow offers Build
+    // on this Mac. ?buildmode: that mode picked already.
+    mode: location.search.includes("buildmode") ? "build" : "",
+    canBuild: location.search.includes("canbuild") || location.search.includes("buildmode"),
+    here: false,
+    step: "",
     next: "",
     nextName: "",
     nextCommit: "",
@@ -1341,6 +1352,29 @@ const updFetch = (channel: string) => {
   // when the list is cached, which is what the page has to hold on to.
   upd.phase = "checking";
   updSend();
+  // Built here: the three steps of updates/build, then ready, the way
+  // checkBuild in building.go goes.
+  // The newest commit is 9f8e7d6, so a build of it running is current.
+  if (upd.mode === "build" && !upd.commit.startsWith("9f8e7d6")) {
+    updTimers.push(setTimeout(() => {
+      Object.assign(upd, { phase: "building", step: "fetch", next: "", nextCommit: "9f8e7d6c5b4a", checked: new Date().toISOString() });
+      updSend();
+      const steps = ["make", "stage"];
+      const step = () => {
+        const next = steps.shift();
+        if (next) {
+          upd.step = next;
+          // make is the long step, as it is on a Mac.
+          updTimers.push(setTimeout(step, next === "make" ? 1500 : 300));
+        } else {
+          Object.assign(upd, { phase: "ready", step: "", next: ch.version });
+        }
+        updSend();
+      };
+      updTimers.push(setTimeout(step, 300));
+    }, 200));
+    return;
+  }
   if (ch.version === upd.version) {
     updTimers.push(setTimeout(() => {
       Object.assign(upd, { phase: "current", next: "", checked: new Date().toISOString() });

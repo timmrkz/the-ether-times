@@ -157,18 +157,6 @@
 {/if}
 
 <style>
-  /* The two halves of the split button meet with no corners between
-     them, the arrow's side in Pick.svelte. */
-  .split {
-    display: flex;
-    border-radius: var(--radius-s);
-  }
-
-  .split > button {
-    border-top-right-radius: 0;
-    border-bottom-right-radius: 0;
-  }
-
   /* One line for each story. A long headline is cut short with an
      ellipsis, what is wrong never is: the whole of it is the line's
      title, and in the story's pane. The space over the list is the
