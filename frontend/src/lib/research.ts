@@ -1,4 +1,4 @@
-// What the box at the foot of a story's pane says of its research, see
+// What the line at the foot of a story's pane says of its research, see
 // ResearchBox.svelte, as Tim chose on the canvas of the work queue, 17
 // December 2026: one line closed, and open, what each run did, the
 // newest first. Kept apart from drawing so it can be tested.

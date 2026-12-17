@@ -25,7 +25,7 @@ const two: Researched = {
   ],
 };
 
-describe("the research box", () => {
+describe("the research at the foot of the pane", () => {
   // One line, closed, as Tim chose on 17 December 2026: how many runs and
   // when the last ended, its place while it waits, or what it does now.
   test("says where research stands in one line", () => {

@@ -384,7 +384,7 @@ type Story struct {
 	Research *Researched `json:"research,omitempty"`
 }
 
-// Researched is what research did on a story, as the box at the foot of
+// Researched is what research did on a story, as the line at the foot of
 // its pane lists it: each run, the newest first, with the pages it
 // read, the newest first, as Tim chose on 17 December 2026. At is when
 // the last run ended.
