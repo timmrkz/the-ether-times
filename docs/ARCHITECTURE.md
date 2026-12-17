@@ -64,6 +64,7 @@ rest.
 | 4 what the app keeps | `internal/store/` | `ethertimes.json` with the settings, the shortcuts chosen, the sources, what each paid API spent, the searches of Find sources and the sites they leave out, one folder for each brief, and the decision log, `decisions.jsonl`, see the package's own comment | anything about the screen or a binding |
 | 4 | `internal/keys/` | the five API keys, each in a file of its own of mode 0600 | a key in the log, the settings or the keychain |
 | 4 | `updates/`, `notices/` | finding, checking and fetching a newer build, see [UPDATES.md](UPDATES.md), and the licences of what the app is made of | a second check of trust beside Wails' |
+| 4 | `updates/build/` | a build of a channel's newest commit made on the Mac, with git and make, for Build on this Mac on Updates. See [the decision record](decisions/2026-12-17-a-build-made-on-the-mac.md) | anything about the app, the page or Wails' updater |
 | 5 the engine | `engine/` | the models: the speech model that dictation hears with, through `asr/`, the local language model, run by llama-server and kept loaded, and the embedding model, in a llama-server of its own for each call, with their downloads and checks | anything about the screen, a binding or a click |
 | 5 | `engine.Machine` | what a program keeps for its whole life: the files, the clock, the running servers, what was learned about the machine, made once in `main` | what belongs to one call, and a rule of its own |
 | 6 small libraries | `engine/fileio/` | a path and a file in whatever `afero.Fs` it is handed: where a path really leads, `SafeChild`, a file replaced in one step, one edit of a file at a time | anything about a brief |
@@ -95,7 +96,8 @@ waiting for the day the two disagree.
 | the map of a site the app walks, its places and when each was visited | `maps/<source id>.json` in the app's folder, written whole, see `internal/store/maps.go` | only the collection, `internal/collect/`, from what the reader of the kind gave back, `sources.Result.Map` |
 | the five API keys | one file each in the app's folder, mode 0600. A key in the environment stands in while none is saved | `internal/keys/` |
 | the models the app runs, which models are installed | the models picked in `ethertimes.json`, and the models themselves in `~/.ethertimes/models` | `internal/store/` for the pick, the engine for the downloads |
-| what Updates follows, and when each build it saw was made | `updates.json` and `update-order.json` in the app's folder, written whole | the app's Go side, `cmd/ethertimes-app/updates.go` |
+| what Updates follows and how a build comes, and when each build it saw was made | `updates.json` and `update-order.json` in the app's folder, written whole | the app's Go side, `cmd/ethertimes-app/updates.go` and `building.go` |
+| the copy of the code Build on this Mac builds from | `~/Library/Caches/The Ether Times/source`, outside the app's folder, since it can always be fetched again | `updates/build`, through git |
 | an update on trial: the build before it, and the build that last did not start | the folder `update-before` and the file `update-failed.json` in the app's folder, see [2026-11-28-a-build-that-does-not-start-is-undone.md](decisions/2026-11-28-a-build-that-does-not-start-is-undone.md) | the step that puts a build in place, `install.go`, and the build on trial as it starts and says it started, `trial.go` |
 | the app's log | the log folder, rotated, see [LOGGING.md](LOGGING.md) | `cmd/ethertimes-app/applog.go` |
 | which brief Today shows, when it is an earlier one chosen by the arrows or the calendar | memory, in the app's Go side, kept for as long as the app is open and ended by a newer brief, so the app opens on the newest | `cmd/ethertimes-app/today.go`, `ShowBrief`. What takes work is the store's rule, not this choice's, see [the brief's record](decisions/2026-12-11-the-brief-and-publishing.md#later-the-arrows-and-the-calendar-in-the-title-bar) |
@@ -113,7 +115,8 @@ of its own: it is loaded into the app and kept loaded the same way,
 `engine/speechhost.go`. The app's Go side starts a few programs of its
 own, for a recording, a report, showing a file in Finder and opening a
 link in the chosen browser profile, `/usr/bin/open` in
-`internal/browser`.
+`internal/browser`, and git and make for Build on this Mac, in
+`updates/build`.
 
 ## Where does it go?
 
@@ -171,7 +174,11 @@ which reads this file.
 6. Every path is judged by where it really leads, inside the app's
    folder. Held by `SafeChild` in `engine/fileio/` and its tests and
    fuzz target. The one read outside it is each browser's `Local
-   State`, for the names of its profiles, by `internal/browser/`.
+   State`, for the names of its profiles, by `internal/browser/`. The
+   updates write outside it, each to a place of its own: a build to go
+   in is staged beside the app, and a build made on the Mac keeps its
+   copy of the code in the caches folder, by `updates/build/`, whose
+   paths are made from no outside input.
 7. What comes from outside is read by code made for it, never parsed on
    the way: a model answer, an API answer, a feed, a path. Held by their
    fuzz targets, and from the feeds on, `FuzzParse` of each kind of

@@ -143,7 +143,7 @@ func TestABuildIsPackedWithPatchesAgainstTheBuildsListed(t *testing.T) {
 	// The patch goes up before the entry, so an app that sees the entry
 	// finds it there.
 	gh := &fakeGitHub{}
-	if err := publish(gh, in, "app-main-2.zip", second, entry, "main", "def5678abc12"); err != nil {
+	if err := publish(gh, in, "app-main-2.zip", second, entry, "main", "def5678abc12", false); err != nil {
 		t.Fatal(err)
 	}
 	patch := slices.IndexFunc(gh.did, func(d string) bool { return strings.HasPrefix(d, "upload patch-") })

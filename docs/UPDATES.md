@@ -432,7 +432,10 @@ reviewed yet, and `sign` runs only once it passed:
 A refused build says so on the commit that was built, as a failed
 Ready to update to with the first thing found, so the pull request shows
 why its build never reached the Updates page. A publish that fails for
-any other reason says so the same way.
+any other reason says so the same way. Such a build is tried again only
+when publish.yml is started by hand with retry, and its commit then says
+Being published again until the publish ends, well, badly or cancelled,
+so the Updates page says it is coming and not that it failed.
 
 The signer runs from main, so the lists are main's, and a branch that
 changes them changes nothing about how its own build is judged. Each
@@ -972,6 +975,69 @@ until one is picked. Picking one follows it fully, the way a build from a
 channel does: it looks at once, downloads the channel's newest build by
 itself, Relaunch puts it in, and until then it looks again every ten
 minutes. Once a channel is picked, another channel is what follows it.
+
+### Built on this Mac
+
+A push reaches the app in about five minutes through GitHub, and in
+twenty or more when Actions waits for a Mac or stops. So the button on
+Updates has a second half, the way Publish has, that picks how a newer
+build comes: **Update from GitHub**, as above, or **Build on this Mac**.
+It wears the icon of the way picked, an arrow down onto a line or a
+laptop, so the button says which way checks and relaunches. The
+pick is kept in `updates.json` beside the channel. Everything else works
+the same in both: the app looks every minute and on Check, gets the
+channel's newest commit by itself, holds it ready and offers
+**Relaunch**. Where a download says Downloading, a build says Building.
+
+- **It hears of a push from git, not from the list.** `git ls-remote`
+  asks GitHub's git server for the commit of `refs/heads/main` or of the
+  pull request's `refs/pull/N/head`. That answers while Actions and the
+  channel list stand still.
+- **It builds only this repository's own commits.** A pull request from
+  a fork has a `refs/pull/N/head` too, so a pull request is built only
+  once the channel list names it with a claim signed by the update key,
+  which only builds of this repository's branches get, see
+  `List.Ours`. So a new pull request is built here only after GitHub
+  has published its first build. Once found to be ours it stays ours,
+  and is built while the list cannot be read.
+- **It builds with make,** in a copy of the code of its own in the
+  user's caches, `~/Library/Caches/The Ether Times/source`, one commit
+  fetched at a time. `make app` is stamped as `builds.yml` stamps it,
+  with `BUILD_HERE=1` beside, so the build has GitHub's version of that
+  commit. When GitHub's build of it comes, the app already runs it and
+  downloads nothing. And in the mode from GitHub, a build made here is
+  replaced only by GitHub's build of the channel's newest commit, as git
+  names it, since every build the list names before that is older. The
+  first build takes a few minutes, llama-server included. After it make
+  builds only what changed. make fetches the packages of the commit,
+  npm's for the interface and pip's for cmake, which the user chose on 17
+  December 2026. The first build also builds llama-server in the copy,
+  through make's own install step. That step starts Homebrew only for
+  Go, Node or Python missing, and the pick is offered only where they
+  are there, so it never does.
+- **A build that is stopped stops whole.** Picking another channel or
+  mode calls it off, and make runs in a process group of its own, so
+  its compilers and npm end with it, through `engine/tool`'s runner,
+  at a lower priority than the work the user waits on. One build at a
+  time uses the copy.
+- **It goes in the way a download does.** The bundle is staged beside the
+  app in a folder `ethertimes-build-*`, which the step that puts a build
+  in place takes as it takes Wails' `wails-update-*`, with the same trial.
+- **A build that failed** says so in the line, with what make said on the
+  field under it, and is not made again by itself, only by Check, so a
+  commit that does not build does not take the processor every minute.
+  When an older build made here is ready, it stays ready, and the line
+  says after it that the newer commit did not build.
+- **Only a Mac with the tools offers it**: Xcode's command line tools, Go
+  and Node with npm, looked for in Homebrew's folders and Go's as well as
+  the app's own path. A customer's Mac has none of them, and its button
+  has no second half.
+- **It is signed ad hoc**, as make signs every build made here, so macOS
+  may ask again for the microphone after a build. Signing it with the
+  Developer ID in the keychain is open work of its own.
+
+See `updates/build` and `cmd/ethertimes-app/building.go`, and
+[the decision record](decisions/2026-12-17-a-build-made-on-the-mac.md).
 
 ## What is built
 

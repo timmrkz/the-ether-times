@@ -292,6 +292,7 @@ func TestTheListSaysWhatBecameOfTheNewestBuild(t *testing.T) {
 		{"a build cancelled by hand", [2]string{"completed", "cancelled"}, 0, "", failed},
 		{"a build that timed out", [2]string{"completed", "timed_out"}, 0, "", failed},
 		{"a build whose publishing failed", [2]string{"completed", "success"}, 1, "failure", failed},
+		{"a build whose publishing failed, published again", [2]string{"completed", "success"}, 1, "pending", coming},
 		{"a build still running", [2]string{"in_progress", ""}, 0, "", coming},
 		{"a build waiting for a runner", [2]string{"queued", ""}, 0, "", coming},
 		{"a build that ended well, being published", [2]string{"completed", "success"}, 1, "", coming},
