@@ -361,6 +361,27 @@ func (l List) Find(channel string) (Build, bool) {
 	return Build{}, false
 }
 
+// Ours says whether channel is this repository's own, the one check of
+// trust a build made on the Mac has: main always is, and a pull request is
+// when the list names its build with a claim signed by public, which a
+// build of this repository's branches gets from publish.yml and a fork's
+// never does. A fork's pull request has a ref on GitHub all the same, so
+// git alone cannot tell the two apart.
+func (l List) Ours(public ed25519.PublicKey, channel string) error {
+	if channel == "main" {
+		return nil
+	}
+	b, ok := l.Find(channel)
+	if !ok {
+		return fmt.Errorf("the channel list has no build of %s yet", channel)
+	}
+	installed, _ := b.AsStored()
+	if installed.Channel != channel {
+		return fmt.Errorf("the channel list names %s as %s", channel, installed.Channel)
+	}
+	return VerifyClaim(public, installed)
+}
+
 // Follow is the build of the channel followed: the one picked, or with
 // none picked the one the running build came from. A channel that is not
 // on the list any more, a pull request merged or closed, is followed by
@@ -374,6 +395,16 @@ func (l List) Follow(picked, own string) (Build, bool) {
 		return Build{}, false
 	}
 	return l.Find(wanted)
+}
+
+// VersionOf is a build's version: the engine's, the channel's tag and the
+// commit, shortened the way git and GitHub shorten it, so the version
+// says what is in the build. builds.yml and publish.yml both name a build
+// by it, and so does a build made on the Mac, so what the app says it is
+// and what the list says it is are one, wherever it was built.
+func VersionOf(engine, channel, commit string) string {
+	tag := strings.ReplaceAll(channel, "-", "")
+	return engine + "-" + tag + "." + commit[:min(len(commit), 7)]
 }
 
 // Followed is the channel followed, whether or not it is still there.

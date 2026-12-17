@@ -388,6 +388,10 @@ func (s *EtherTimes) Updates() UpdateState {
 // and looks at once.
 func (s *EtherTimes) FollowChannel(channel string) error { return s.updates.Follow(channel) }
 
+// SetUpdateMode picks how a newer build comes: "" downloaded from GitHub,
+// or "build", made on this Mac from the channel's newest commit.
+func (s *EtherTimes) SetUpdateMode(mode string) error { return s.updates.SetMode(mode) }
+
 // CheckForUpdates reads the channel list again and looks for a newer build
 // now, and downloads it.
 func (s *EtherTimes) CheckForUpdates() { go s.updates.checkNow() }

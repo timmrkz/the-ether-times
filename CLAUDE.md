@@ -734,9 +734,12 @@ messages, pull request text, code comments and chat replies.
   have to remember a second command to get from a fresh machine to a
   running app. A build runner never installs: `CI` in the environment
   turns that off, so what CI builds is what its own workflow asked for.
-  The programs themselves never run a package manager. The models are the
-  app's to fetch, from Settings, and `make models` fetches them from a
-  terminal.
+  The programs themselves never run a package manager, but for Build on
+  this Mac on Updates, which runs make on a Mac that already has what
+  make would ask Homebrew for, so the commit's npm and pip packages are
+  fetched and Homebrew never is, as the user
+  chose on 17 December 2026. The models are the app's to fetch, from Settings, and `make
+  models` fetches them from a terminal.
 - **Build with make.** `make` must finish without any warning on macOS, see
   [docs/BUILD.md](docs/BUILD.md). CI fails the macOS build on a warning from
   clang, Apple's linker or the interface build, with `WERROR=1`.
