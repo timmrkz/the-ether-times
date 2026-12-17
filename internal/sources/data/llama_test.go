@@ -1,0 +1,302 @@
+package data
+
+import (
+	"bytes"
+	"context"
+	"math/rand/v2"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"ethertimes/internal/sources"
+	"ethertimes/internal/store"
+)
+
+// The prop AMMs on Ethereum are a list of their own, by DefiLlama's tag
+// for them, as Tim asked on 12 December 2026, and so is every kind of DEX
+// with enough of them: the DEXs of a kind by their volume, and the kinds
+// by the volume of their DEXs, with nothing on them that is no DEX.
+func TestTheDEXsOfAKindAreAListOfTheirOwn(t *testing.T) {
+	boards, err := llamaDexKinds(fixture(t, llamaDexsOverview), fixture(t, llamaTagged))
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := map[string]board{}
+	for _, b := range boards {
+		by[b.Key] = b
+	}
+	prop, ok := by["llama-dexs:Prop AMM"]
+	if !ok || prop.Name != "Prop AMM volume on Ethereum" {
+		t.Fatalf("boards %v, want one of the prop AMMs", slices.Collect(func(yield func(string) bool) {
+			for _, b := range boards {
+				yield(b.Key)
+			}
+		}))
+	}
+	var names []string
+	week := 0.0
+	for _, r := range prop.Rows {
+		names = append(names, r.Name)
+		week += r.Week
+	}
+	slices.Sort(names)
+	want := []string{"FermiSwap", "Goliath AMM", "Kaliber", "Kipseli", "Metric V1", "Stelaxis", "TaurusFi", "Tempest", "bopAMM"}
+	if !slices.Equal(names, want) {
+		t.Errorf("the prop AMMs are %q, want %q", names, want)
+	}
+	titles := ""
+	for _, f := range prop.Leaders("https://defillama.com", recordedAt) {
+		titles += f.item.Title + "\n"
+		if !strings.HasPrefix(f.item.URL, "https://defillama.com/protocol/") {
+			t.Errorf("%q links to %s, want the DEX's own page", f.item.Title, f.item.URL)
+		}
+	}
+	// A list of fewer than 20 says how many its top holds.
+	if strings.Contains(titles, "top 20") {
+		t.Errorf("a list of %d says top 20:\n%s", len(prop.Rows), titles)
+	}
+	if !strings.Contains(titles, "Metric V1 passes FermiSwap to lead Prop AMM volume on Ethereum") {
+		t.Errorf("the prop AMMs tell\n%s", titles)
+	}
+
+	kinds, ok := by["llama-dexs-kinds"]
+	if !ok {
+		t.Fatal("no board of the kinds of DEX")
+	}
+	var sum *row
+	for i, r := range kinds.Rows {
+		if r.Name == "Prop AMM" {
+			sum = &kinds.Rows[i]
+		}
+		if r.Name == "Private Credit" || r.Name == "Stocks & ETFs" {
+			t.Errorf("%q, the tag of no DEX, is a kind of DEX", r.Name)
+		}
+	}
+	if sum == nil || sum.Week != week {
+		t.Errorf("the prop AMMs together: %+v, want their week of %v", sum, week)
+	}
+}
+
+// A map of DefiLlama has a place for the list of every kind of DEX with
+// enough of them, the prop AMMs among them, and one for the kinds.
+func TestTheMapHasAPlaceForTheProps(t *testing.T) {
+	a := serve(t)
+	res, err := read(t, a.reader(1), llama.Address, nil, 30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kinds []string
+	for _, p := range res.Map.Places {
+		switch p.Kind {
+		case "dexs-kind":
+			kinds = append(kinds, p.Subject+": "+p.Name)
+		case "dexs-kinds":
+			kinds = append(kinds, p.Name)
+		}
+	}
+	want := []string{"AMM: AMM volume on Ethereum", "CLMM: CLMM volume on Ethereum", "DEX volume on Ethereum by kind of DEX", "Prop AMM: Prop AMM volume on Ethereum"}
+	slices.Sort(kinds)
+	if !slices.Equal(kinds, want) {
+		t.Errorf("places %q, want %q", kinds, want)
+	}
+}
+
+// A map an earlier build made, without the lists of the kinds of DEX, is
+// read again at the next Collect, not 20 briefs later, so the prop AMMs
+// are walked from the first Collect after the update.
+func TestAMapOfAnEarlierBuildIsReadAgain(t *testing.T) {
+	a := serve(t)
+	res, err := read(t, a.reader(1), llama.Address, nil, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := *res.Map
+	old.Version = 0
+	old.Places = slices.DeleteFunc(slices.Clone(old.Places), func(p store.Place) bool {
+		return p.Kind == "dexs-kinds" || p.Kind == "dexs-kind"
+	})
+	res, err = read(t, a.reader(2), llama.Address, &old, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Map.Mapped != 4 || !slices.ContainsFunc(res.Map.Places, func(p store.Place) bool { return p.Subject == "Prop AMM" }) {
+		t.Errorf("the old map was not read again: mapped at %d", res.Map.Mapped)
+	}
+	// Once it has them, it waits for remap briefs again.
+	again, err := read(t, a.reader(3), llama.Address, res.Map, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Map.Mapped != 4 {
+		t.Errorf("the map was read again at %d", again.Map.Mapped)
+	}
+}
+
+// The prop AMMs are read on every Collect, beside the places the walk
+// draws, as Tim chose on 17 December 2026, and the rest of the map is
+// still walked by chance.
+func TestEveryWalkReadsTheProps(t *testing.T) {
+	a := serve(t)
+	res, err := read(t, a.reader(1), llama.Address, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := res.Map
+	for briefs := 1; briefs <= 5; briefs++ {
+		res, err := read(t, a.reader(uint64(briefs)+10), llama.Address, m, briefs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		walked := map[string]bool{}
+		for _, v := range res.Walk {
+			walked[v.Place] = true
+			if v.Failed != "" {
+				t.Errorf("brief %d: %s failed: %s", briefs, v.Place, v.Failed)
+			}
+		}
+		if !walked["dexs-kind/Prop AMM"] || !walked["dexs-kinds/"] || len(walked) < 2+walkSize {
+			t.Errorf("brief %d walked %v, want the prop AMMs and %d more", briefs, walked, walkSize)
+		}
+		m = res.Map
+	}
+	for _, f := range llama.followed {
+		if !slices.ContainsFunc(m.Places, func(p store.Place) bool { return p.Key() == f }) {
+			t.Errorf("%s, followed, is no place on the map", f)
+		}
+	}
+}
+
+// DefiLlama's list of every protocol is read about once a day, however
+// many times Tim collects, as he asked on 17 December 2026: the map keeps
+// what the reader reads of it, the tagged protocols, and later Collects
+// read the prop AMMs from there. A day later it is read again, and when
+// it cannot be, the one kept serves.
+func TestTheTaggedListIsReadAboutOnceADay(t *testing.T) {
+	a := serve(t)
+	at := recordedAt
+	r := a.reader(1)
+	r.Now = func() time.Time { return at }
+	asked := func() int {
+		n := 0
+		for _, u := range a.asked {
+			if u == llamaTagged {
+				n++
+			}
+		}
+		return n
+	}
+	res, err := read(t, r, llama.Address, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, ok := res.Map.Kept[llamaTagged]
+	// The recorded list is cut already: what is kept of it is as small.
+	if asked() != 1 || !ok || !kept.At.Equal(at) || len(kept.Body) > 200<<10 {
+		t.Fatalf("the first Collect asked %d times and kept %v, %d bytes", asked(), kept.At, len(kept.Body))
+	}
+	m := res.Map
+	for i, later := range []time.Duration{time.Hour, 6 * time.Hour, 19 * time.Hour} {
+		at = recordedAt.Add(later)
+		res, err := read(t, r, llama.Address, m, i+1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if asked() != 1 {
+			t.Errorf("%v later the list was asked again", later)
+		}
+		for _, v := range res.Walk {
+			if v.Place == "dexs-kind/Prop AMM" && v.Failed != "" {
+				t.Errorf("%v later the prop AMMs failed: %s", later, v.Failed)
+			}
+		}
+		m = res.Map
+	}
+	at = recordedAt.Add(21 * time.Hour)
+	res, err = read(t, r, llama.Address, m, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if asked() != 2 || !res.Map.Kept[llamaTagged].At.Equal(at) {
+		t.Errorf("21 hours later the list was asked %d times, kept at %v", asked(), res.Map.Kept[llamaTagged].At)
+	}
+	a.broken = map[string]int{llamaTagged: http.StatusBadGateway}
+	at = recordedAt.Add(48 * time.Hour)
+	res, err = read(t, r, llama.Address, res.Map, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range res.Walk {
+		if v.Place == "dexs-kind/Prop AMM" && v.Failed != "" {
+			t.Errorf("with the list down, the prop AMMs failed: %s", v.Failed)
+		}
+	}
+	if !res.Map.Kept[llamaTagged].At.Equal(recordedAt.Add(21 * time.Hour)) {
+		t.Errorf("a list that failed replaced the one kept: %v", res.Map.Kept[llamaTagged].At)
+	}
+}
+
+// When DefiLlama's list of every protocol cannot be read, its map is
+// still made from the overviews, every DEX and fee a place, only without
+// the lists of the kinds of DEX, and it waits remap briefs as any map.
+func TestAMapIsMadeWithoutTheTaggedList(t *testing.T) {
+	a := serve(t)
+	a.broken = map[string]int{llamaTagged: http.StatusBadGateway}
+	res, err := read(t, a.reader(1), llama.Address, nil, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kinds := map[string]int{}
+	for _, p := range res.Map.Places {
+		kinds[p.Kind]++
+	}
+	if res.Map.Mapped != 3 || res.Map.Unmapped != "" || kinds["protocol-volume"] < 50 || kinds["protocol-fees"] < 300 || kinds["dexs-kind"] != 0 {
+		t.Errorf("with the tagged list down, the map is mapped %d, %q, %v", res.Map.Mapped, res.Map.Unmapped, kinds)
+	}
+}
+
+// DefiLlama's list of every protocol, the one answer that carries its
+// tags, is about 7 MB, more than a source may answer, and a visit of the
+// prop AMMs still reads it.
+func TestTheTaggedListIsReadThoughItIsLarge(t *testing.T) {
+	var big bytes.Buffer
+	big.WriteString(`{"protocols":[`)
+	for big.Len() <= sources.MaxAnswer {
+		big.WriteString(`{"name":"A protocol of no tag","category":"Lending","chains":["Ethereum"],"tvl":1000000},`)
+	}
+	tagged := fixture(t, llamaTagged)
+	big.Write(tagged[len(`{"protocols":[`):])
+	overview := fixture(t, llamaDexsOverview)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch "https://" + r.Header.Get("X-Asked-Host") + r.URL.RequestURI() {
+		case llamaDexsOverview:
+			_, _ = w.Write(overview)
+		case llamaTagged:
+			_, _ = w.Write(big.Bytes())
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+	c := sources.Client()
+	c.Transport = to{server}
+	r := Reader{Client: c, Now: func() time.Time { return recordedAt }, Rand: rand.New(rand.NewPCG(1, 1))}
+	m := &store.Map{Mapped: 0, Version: llama.version, Places: []store.Place{{Kind: "dexs-kind", Subject: "Prop AMM", Name: "Prop AMM volume on Ethereum"}}}
+	src := store.Source{Kind: store.KindData, Address: llama.Address}
+	res, err := r.Read(context.Background(), sources.Request{Source: src, Since: since, Map: m, Briefs: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := res.Map.Places[0]; !p.Visited || p.Failed != "" {
+		t.Errorf("the prop AMMs read from an answer of %d bytes: %+v", big.Len(), p)
+	}
+	if len(res.Items) == 0 || !strings.Contains(res.Items[0].Title, "Prop AMM volume on Ethereum") {
+		t.Errorf("the prop AMMs told %+v", res.Items)
+	}
+	// The map keeps the tagged protocols alone, not the whole answer.
+	if n := len(res.Map.Kept[llamaTagged].Body); n == 0 || n > 200<<10 {
+		t.Errorf("the map keeps %d bytes of an answer of %d", n, big.Len())
+	}
+}

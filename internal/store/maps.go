@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"strconv"
+	"time"
 
 	"github.com/spf13/afero"
 )
@@ -22,14 +23,30 @@ const MapsDir = "maps"
 type Map struct {
 	// Mapped is the briefs that had gone out when the site's index was
 	// last read, -1 before the first time.
-	Mapped int     `json:"mapped"`
-	Places []Place `json:"places"`
+	Mapped int `json:"mapped"`
+	// Version is the version of the reader's kinds of place of the site
+	// the map was made with, 0 before a site first had one. A map of an
+	// older version is read again at the next walk, so a kind of place
+	// an update brings is walked from then on, not only remap briefs
+	// later.
+	Version int     `json:"version,omitempty"`
+	Places  []Place `json:"places"`
 	// Unread are the parts of the site its index names that no kind of
 	// place reads, for the user to see.
 	Unread []string `json:"unread,omitempty"`
 	// Unmapped is why the site's index could not be read the last time
 	// it was asked, empty when it could. The map is then the one before.
 	Unmapped string `json:"unmapped,omitempty"`
+	// Kept is the answers of the site the reader asks for only about
+	// once a day, by their address, cut to what it reads of them.
+	Kept map[string]Kept `json:"kept,omitempty"`
+}
+
+// Kept is one answer kept on a map: when it was read, and what the
+// reader keeps of it, a JSON document.
+type Kept struct {
+	At   time.Time       `json:"at"`
+	Body json.RawMessage `json:"body"`
 }
 
 // Place is one chart or list of a site. Kind is the kind of place, which
