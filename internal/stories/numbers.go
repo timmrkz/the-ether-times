@@ -94,3 +94,59 @@ func (e *Editor) byNumbers(id string, todo []store.Story, items map[string]store
 		return nil
 	})
 }
+
+// The data story the app queues by itself, as Tim chose on 16 December
+// 2026: a week's number that stands out is news for the whole week, so
+// after each Collect the one that stands out most goes into Queued,
+// where it waits for a day with room. queueScore is the least score of
+// one, and queuedMost how many data stories wait in Queued at most, so
+// a queue Tim does not use stops filling. The queueing itself is
+// review.QueueByNumbers. See
+// docs/decisions/2026-12-16-data-stories-queued-by-themselves.md.
+const (
+	queueScore = 3
+	queuedMost = 5
+)
+
+// NumbersToQueue is the data story of b that the app queues by itself
+// after a Collect, "" for none: of those scored queueScore or more that
+// nobody acted on in b, with no finding in acted, the findings of
+// stories Tim or the app acted on before, and about nothing a data story
+// in Queued is about, store.PlaceAbout, the one whose finding stands out
+// most. None while queuedMost of the stories the app queued, byApp,
+// wait in Queued already: the ones Tim queued himself do not count.
+func NumbersToQueue(b *store.Brief, acted, byApp map[string]bool) string {
+	items := make(map[string]store.Item, len(b.Items))
+	for _, it := range b.Items {
+		items[it.ID] = it
+	}
+	queued, about := 0, map[string]bool{}
+	for _, s := range b.Stories {
+		if s.State == store.StateQueued && dataStory(s, items) {
+			if byApp[s.ID] {
+				queued++
+			}
+			for _, id := range s.Items {
+				about[store.PlaceAbout(items[id].Place)] = true
+			}
+		}
+	}
+	if queued >= queuedMost {
+		return ""
+	}
+	best, most := "", 0.0
+	for _, s := range b.Stories {
+		if s.Judged == "" || s.Score < queueScore || s.Elsewhere || s.Aside || b.Touched(s.ID) || !dataStory(s, items) {
+			continue
+		}
+		stands, skip := 0.0, false
+		for _, id := range s.Items {
+			stands = max(stands, items[id].Stands)
+			skip = skip || acted[id] || about[store.PlaceAbout(items[id].Place)]
+		}
+		if !skip && (best == "" || stands > most || stands == most && s.ID < best) {
+			best, most = s.ID, stands
+		}
+	}
+	return best
+}

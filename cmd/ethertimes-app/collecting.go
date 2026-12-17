@@ -82,6 +82,10 @@ type collecting struct {
 	ager interface {
 		Age() ([]istore.Moved, error)
 	}
+	// queue puts the data story that stands out most in Queued after a
+	// Collect, and takes back to Rejected those it queued a week ago, and
+	// says which, see review.QueueByNumbers. Nil queues none.
+	queue func(brief string) (string, []string, error)
 	// changed is told when that work changed the stories.
 	changed func()
 	// again asks for the work after a collection once more when the
@@ -287,7 +291,8 @@ func (c *collecting) collect(ctx context.Context) CollectionEnd {
 }
 
 // edit is the work after a collection: the stories grouped and judged,
-// see stories.Editor, said in end.
+// see stories.Editor, said in end, and the data story that stands out
+// most queued, see queueNumbers.
 func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.Laps) {
 	if c.editor == nil {
 		return
@@ -321,6 +326,9 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 		Int("drafted", res.Drafted).Int("drafts", res.Drafts).Int("draft_asks", res.DraftAsks).Int("off_words", res.OffWords).Int("copies", res.Copies).Int("echoes", res.Echoes).Int("fact_checks", res.FactChecks).Int("fact_check_fails", res.FactCheckFails).Int("unbacked", res.Unbacked).Int("elsewhere", res.Elsewhere).Int("aside", res.Aside).Int("points_kept", res.PointsKept).Int("looked", res.Looked).Int("waits", res.Waits).Int("joined", len(res.Joins)).Int("unfit", res.Unfit).Bool("no_model", res.NoModel).Bool("stopped", res.Stopped).
 		Int64("ms", time.Since(started).Milliseconds()).Msg("the work on the stories ended")
 	logJoins(res)
+	if err == nil && !res.Stopped {
+		c.queueNumbers(res.Brief)
+	}
 	// How close the embedding model put the day's items, by pairs at each
 	// step, so the tie of meaning can be set from the Mac's own runs.
 	if res.Near != nil {
@@ -334,6 +342,48 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 	}
 	if res.NoWaits != "" {
 		theLog.line(zerolog.WarnLevel, "stories").Str("error", res.NoWaits).Msg("no story was marked for whether it could wait: the embedding model gave nothing")
+	}
+}
+
+// queueNumbers puts in Queued the data story that stands out most of
+// the brief, once for each Collect, as Tim chose on 16 December 2026:
+// on the first run of the work on the stories that runs through after
+// it, a Continue or a run an act asks for included, while the last
+// collection says it has not queued yet, store.CollectionEnd's Queue.
+// It says the story in the log by its ID.
+func (c *collecting) queueNumbers(brief string) {
+	if c.queue == nil || brief == "" || c.collector == nil || c.collector.Store == nil {
+		return
+	}
+	owed := false
+	c.collector.Store.Read(func(d *istore.Data) { owed = d.Collected != nil && d.Collected.Queue })
+	if !owed {
+		return
+	}
+	id, out, err := c.queue(brief)
+	for _, o := range out {
+		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", o).Msg("a data story queued a week ago went back to Rejected by itself")
+	}
+	if err != nil {
+		theLog.line(zerolog.ErrorLevel, "stories").Err(err).Msg("no data story could be queued")
+		return
+	}
+	err = c.collector.Store.Update(func(d *istore.Data) error {
+		if d.Collected != nil {
+			d.Collected.Queue = false
+		}
+		return nil
+	})
+	if err != nil {
+		theLog.line(zerolog.ErrorLevel, "stories").Err(err).Msg("that the data story was queued could not be kept")
+	}
+	if id != "" {
+		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", id).Msg("a data story was queued by itself")
+	}
+	if id != "" || len(out) > 0 {
+		if c.changed != nil {
+			c.changed()
+		}
 	}
 }
 
