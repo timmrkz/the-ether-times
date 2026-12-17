@@ -286,9 +286,11 @@ jobs:
       # Whatever failed, the refusal of the check or the signer, or any
       # step on the way, says so on the commit that was built, where the
       # pull request shows it. The list reads it, and so does the next
-      # run, which leaves it alone unless it was started with retry.
+      # run, which leaves it alone unless it was started with retry. A
+      # job cancelled half way, by hand or by its time running out, says
+      # so too, or a retry's Being published would stand for good.
       - name: Say on the commit why it is not published
-        if: failure() && steps.which.outputs.run == 'true'
+        if: (failure() || cancelled()) && steps.which.outputs.run == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

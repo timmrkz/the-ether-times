@@ -2,6 +2,8 @@ package main
 
 import (
 	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -98,6 +100,57 @@ func TestARefusedBuildIsTriedAgainOnlyWhenAsked(t *testing.T) {
 	}
 	if got, err := publishNext(gh, "main", true, io.Discard); err != nil || outputs(got)["channel"] != "main" {
 		t.Errorf("with retry, main's job planned %v, %v, want main", outputs(got), err)
+	}
+}
+
+// A build whose publish failed, tried again by hand, says on its commit
+// that it is being published the moment its job takes it, so a list
+// written meanwhile, by another pull request's build, says it is coming
+// and not that it failed, issue #42. Once it is up, the mark says so, on
+// main's commit too. A build published the first time is marked nothing
+// before it is up.
+//
+// On the real disk: the release tool reads the public key from its file in the repository.
+func TestABuildTriedAgainIsComingWhileItIsPublished(t *testing.T) {
+	release(t)
+	m, p7 := strings.Repeat("a", 40), strings.Repeat("7", 40)
+	gh := &fakeGitHub{
+		main:     m,
+		open:     []pull{{number: 7, title: "Seven", head: p7, branch: "b"}},
+		done:     map[string]buildRun{"main": {id: "10", commit: m}, "b": {id: "17", commit: p7}},
+		runs:     map[string][2]string{m: {"completed", "success"}, p7: {"completed", "success"}},
+		zips:     map[string]int{"10": 1, "17": 1, "run-" + m: 1, "run-" + p7: 1},
+		readies:  map[string]string{m: "failure"},
+		compares: map[string]string{m + "..." + m: "identical", p7 + "..." + p7: "identical"},
+		files:    map[string]string{"engine/doc.go@" + m: doc, "engine/doc.go@" + p7: doc},
+	}
+	if coming, failed, why := becameOf(gh, m); coming || !failed {
+		t.Fatalf("before the retry, the list says %q, want failed", why)
+	}
+	if got, err := publishNext(gh, "main", true, io.Discard); err != nil || outputs(got)["channel"] != "main" {
+		t.Fatalf("with retry, main's job planned %v, %v, want main", outputs(got), err)
+	}
+	if coming, failed, why := becameOf(gh, m); !coming || failed {
+		t.Errorf("while the retry runs, the list says %q, want coming", why)
+	}
+	if got, err := publishNext(gh, "pr-7", false, io.Discard); err != nil || outputs(got)["channel"] != "pr-7" {
+		t.Fatalf("pr-7's job planned %v, %v, want pr-7", outputs(got), err)
+	}
+	if gh.readies[p7] != "" {
+		t.Errorf("a build published the first time is marked %q before it is up", gh.readies[p7])
+	}
+	dir := t.TempDir()
+	zip, entry := filepath.Join(dir, "app.zip"), filepath.Join(dir, "entry.json")
+	for _, f := range []string{zip, entry} {
+		if err := os.WriteFile(f, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := publish(gh, zip, "app-main-v.zip", "", entry, "main", m); err != nil {
+		t.Fatal(err)
+	}
+	if gh.readies[m] != "success" {
+		t.Errorf("once main's retried build is up, its commit says %q, want success", gh.readies[m])
 	}
 }
 

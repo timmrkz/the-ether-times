@@ -22,6 +22,9 @@ type channelOf struct {
 type waitingBuild struct {
 	channel channelOf
 	run     buildRun
+	// again says its publish failed before and is tried again, with
+	// retry, so its commit still carries the failure.
+	again bool
 }
 
 // publishWaiting looks at every channel, main and each open pull request,
@@ -89,6 +92,14 @@ func publishNext(gh gitHub, channel string, retry bool, log io.Writer) (plan, er
 		if !next.runs() {
 			fmt.Fprintf(log, "%s: %s\n", w.channel.name, next.notice)
 			continue
+		}
+		if w.again {
+			// The commit still says its publish failed, and every list
+			// written while this one runs would say so, issue #42. It
+			// says Being published until the publish ends, well or not.
+			if err := gh.setReady(w.run.commit, "pending", "Being published again", ""); err != nil {
+				fmt.Fprintf(log, "saying on %s that it is published again failed: %v\n", w.run.commit, err)
+			}
 		}
 		next.set("from", w.run.id)
 		next.set("sha", w.run.commit)
@@ -169,7 +180,7 @@ func waitingBuilds(gh gitHub, retry bool, only string, log io.Writer) ([]waiting
 			continue
 		}
 		fmt.Fprintf(log, "%s: the build of %s, run %s, is not up yet\n", c.name, r.commit, r.id)
-		waiting = append(waiting, waitingBuild{channel: c, run: r})
+		waiting = append(waiting, waitingBuild{channel: c, run: r, again: state == "failure"})
 	}
 	return waiting, nil
 }
