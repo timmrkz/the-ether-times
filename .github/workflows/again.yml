@@ -1,0 +1,59 @@
+# Runs a scheduled run on main once more when its only trouble was a job
+# no runner took. GitHub had no arm64 Mac for a nightly on 4 of 16 nights
+# in December 2026, called the job cancelled and the run failed, and
+# nothing tested the Mac those nights. When such a run ends, this asks
+# GitHub to run its failed jobs again, once, the way Re-run failed jobs
+# does on the run's page. The job tell of the run runs with them, so a
+# second try that finds no runner either is told in the workflow's issue,
+# see tell.yml. When GitHub does not run them again, this tells of the
+# run itself, since nothing else would. What is run again is decided in
+# Go, ethertimes-release again, see cmd/ethertimes-release/failed.go.
+#
+# A run that ended is only seen from outside it, so this is a
+# workflow_run, which GitHub runs from main alone, never from a branch's
+# copy of this file. It reads no code of the run it looks at, only the
+# run's number and its try, and checks out main.
+name: Run again
+
+on:
+  # zizmor: ignore[dangerous-triggers] on purpose, see the head of this file, the job checks head_repository and runs main's code
+  workflow_run:
+    workflows: ["Nightly on a Mac", "Nightly fuzzing", "Security"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  # To run the failed jobs of the run again.
+  actions: write
+  # To tell of the run when GitHub does not run it again.
+  issues: write
+  # To check the release tool's signature.
+  attestations: read
+
+jobs:
+  again:
+    # A run on the schedule, of this repository, that failed.
+    if: >-
+      github.event.workflow_run.event == 'schedule' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: main
+      # main's own build of the tool, signed, from no cache anybody else
+      # wrote, see .github/actions/release-tool.
+      - uses: ./.github/actions/release-tool
+      - name: Run the jobs no runner took once more
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          WORKFLOW: ${{ github.event.workflow_run.name }}
+          RUN: ${{ github.event.workflow_run.html_url }}
+          COMMIT: ${{ github.event.workflow_run.head_sha }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: ethertimes-release again -workflow "$WORKFLOW" -run "$RUN" -commit "$COMMIT" -attempt "$ATTEMPT"
