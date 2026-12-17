@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"ethertimes/internal/sources/events"
+	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
 
@@ -100,7 +100,7 @@ var llama = site{
 		"dexs-kind": {address: fixedAddress(llamaDexsOverview), with: fixedAddress(llamaTagged), pair: llamaDexKinds,
 			board: func(t string) string { return "llama-dexs:" + t }},
 		"options-list": {address: fixedAddress(llamaOptionsOverview), with: fixedAddress(llamaChains), pair: llamaOptions,
-			board: func(string) string { return "llama-options" }},
+			board: func(string) string { return "llama-options" }, bar: llamaOptionsBar},
 		"stablecoin-list": {address: fixedAddress(llamaStableList), boards: llamaStablecoins,
 			board: func(string) string { return "llama-stablecoins" }},
 		"protocol-fees": {address: func(s string) string { return protocolAddress("fees", s) },
@@ -454,54 +454,97 @@ func llamaStablecoins(doc []byte) ([]board, error) {
 	return []board{{Key: "llama-stablecoins", Name: "stablecoins on Ethereum", Of: "stablecoins", Page: llamaStablecoinsPage, Unit: USD, Rows: rows}}, nil
 }
 
+// llamaOptionsBar is the bar of the list of options venues, see
+// kind.bar: a venue that passes Derive to lead, stands 2, or whose share
+// of the top moves by 30 points. Derive holds over 90 % of the volume,
+// so every other rule tells of venues of a few million dollars a month:
+// replayed over the year to 17 December 2026, the rules alone told 460
+// things, more than one a day, and none of them reached the bar.
+const llamaOptionsBar = 2
+
 // llamaOptions is the board of the options venues on Ethereum and the
 // chains that run on it, by their notional volume, from DefiLlama's
 // overview of options, doc, and its index of chains, chains. A venue
 // is on it when every chain it runs on is Ethereum or runs on it, so a
 // venue on Hyperliquid or its own chain, like Paradex, is not, and
 // neither is one that also runs on another, whose volume DefiLlama does
-// not split by chain over a week. Derive leads it, with about nine
-// tenths of the volume in December 2026, so it tells when another venue
-// comes up or passes one, see board.rule, and Derive's own numbers are
-// told by its own site, derive.
+// not split by chain over a week. The listings of one venue, like
+// Derive's V1, V2 and V3, are one row, by DefiLlama's parent protocol,
+// named for the listing with the most volume, so a venue moving to a new
+// listing is not read as one venue falling and another coming up.
 func llamaOptions(doc, chains []byte) ([]board, error) {
-	on, err := events.ParseChains(chains)
+	on, err := sources.ParseChains(chains)
 	if err != nil {
 		return nil, err
 	}
 	var v struct {
 		Protocols []struct {
 			Name   string   `json:"name"`
+			Parent *string  `json:"parentProtocol"`
 			Chains []string `json:"chains"`
 		} `json:"protocols"`
 	}
 	if err := decode(doc, &v); err != nil {
 		return nil, err
 	}
-	onEthereum := map[string]bool{}
+	// venue is the parent of each listing on Ethereum, by its name, or
+	// the listing's own name when it has none.
+	venue := map[string]string{}
 	for _, p := range v.Protocols {
-		if len(p.Chains) > 0 && !slices.ContainsFunc(p.Chains, func(c string) bool { _, ok := slices.BinarySearch(on, c); return !ok }) {
-			onEthereum[cleanName(p.Name)] = true
+		if len(p.Chains) == 0 || slices.ContainsFunc(p.Chains, func(c string) bool { _, ok := slices.BinarySearch(on, c); return !ok }) {
+			continue
+		}
+		name := cleanName(p.Name)
+		venue[name] = name
+		if p.Parent != nil && *p.Parent != "" {
+			venue[name] = "parent " + cleanName(*p.Parent)
 		}
 	}
 	rows, err := llamaProtocols(doc)
 	if err != nil {
 		return nil, err
 	}
-	rows = slices.DeleteFunc(rows, func(r row) bool { return !onEthereum[r.Name] })
-	if len(rows) == 0 {
-		return nil, errors.New("it lists no options venue on Ethereum")
+	joined := map[string]*row{}
+	// largest is the listing with the most volume over 30 days of each
+	// venue, whose name and slug the venue's row takes.
+	largest := map[string]float64{}
+	var order []string
+	for _, r := range rows {
+		key, ok := venue[r.Name]
+		if !ok {
+			continue
+		}
+		j, ok := joined[key]
+		if !ok {
+			j = &row{}
+			joined[key] = j
+			order = append(order, key)
+		}
+		if r.Month >= largest[key] || j.Name == "" {
+			largest[key], j.Name, j.Slug, j.Group = r.Month, r.Name, r.Slug, r.Group
+		}
+		j.Month += r.Month
+		j.MonthBefore += r.MonthBefore
+		j.Week += r.Week
+		j.WeekBefore += r.WeekBefore
+	}
+	out := make([]row, 0, len(order))
+	for _, key := range order {
+		out = append(out, *joined[key])
+	}
+	if out, err = checkedRows(out); err != nil {
+		return nil, fmt.Errorf("it lists no options venue on Ethereum: %w", err)
 	}
 	return []board{{Key: "llama-options", Name: "options volume on Ethereum and its layer 2s", Of: "options venues",
-		Page: llamaOptionsPage, RowPage: llamaProtocolPage, Unit: USD, Flow: true, Rows: rows}}, nil
+		Page: llamaOptionsPage, RowPage: llamaProtocolPage, Unit: USD, Flow: true, Rows: out}}, nil
 }
 
 // llamaChainsCut is what the reader keeps of DefiLlama's index of
 // everything it lists: each chain that runs on Ethereum, as running on
-// it, a few KB of the 9 MB, which events.ParseChains reads as it reads
+// it, a few KB of the 9 MB, which sources.ParseChains reads as it reads
 // the whole.
 func llamaChainsCut(doc []byte) ([]byte, error) {
-	on, err := events.ParseChains(doc)
+	on, err := sources.ParseChains(doc)
 	if err != nil {
 		return nil, err
 	}

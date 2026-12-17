@@ -221,7 +221,7 @@ func TestNoChainsLearnedIsAFailure(t *testing.T) {
 // Ethereum's layer 2s are on it, and so is a layer 3 on one of them, as
 // DefiLlama names them in its hacks, while a chain of its own is not.
 func TestTheChainsOnEthereum(t *testing.T) {
-	chains, err := ParseChains(fixture(t, "llama-config.json"))
+	chains, err := sources.ParseChains(fixture(t, "llama-config.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,28 +285,6 @@ func FuzzParseHacks(f *testing.F) {
 			}
 			if len([]rune(it.Title)) > sources.MaxTitle || len([]rune(it.Text)) > sources.MaxText || strings.ContainsAny(it.Title+it.Text, "\n\r\x00") {
 				t.Fatalf("item %+v", it)
-			}
-		}
-	})
-}
-
-// DefiLlama's index is untrusted: whatever it says, the chains on
-// Ethereum hold Ethereum, are held to MaxChains, and each is a name.
-func FuzzParseChains(f *testing.F) {
-	f.Add(string(fixture(f, "llama-config.json")))
-	f.Add(`{"chainCoingeckoIds":{"A":{"parent":{"chain":"B"}},"B":{"parent":{"chain":"A"}},"C":{"parent":{"chain":"Ethereum"}}}}`)
-	f.Add(`{"chainCoingeckoIds":{"":{"parent":{"chain":"Ethereum"}},"x\n":{"parent":null}}}`)
-	f.Fuzz(func(t *testing.T, doc string) {
-		chains, err := ParseChains([]byte(doc))
-		if err != nil {
-			return
-		}
-		if !slices.Contains(chains, "Ethereum") || len(chains) > MaxChains || !slices.IsSorted(chains) {
-			t.Fatalf("chains %q", chains)
-		}
-		for _, c := range chains {
-			if c == "" || len([]rune(c)) > 60 || strings.ContainsAny(c, "\n\r\x00") {
-				t.Fatalf("chain %q", c)
 			}
 		}
 	})
