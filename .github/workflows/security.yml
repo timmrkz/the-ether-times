@@ -169,10 +169,13 @@ jobs:
 
   # A run that fails on main tells of itself, in an issue of its own, see
   # tell.yml. A run by hand on a branch is its session's to read, and a
-  # run that was stopped is no failure.
+  # run that was stopped is no failure. A job no runner took is cancelled
+  # by GitHub, not failed, so it is asked for by name, see again.yml.
   tell:
     needs: [image, go, npm, upstream]
-    if: failure() && github.ref == 'refs/heads/main'
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      (failure() || contains(needs.*.result, 'cancelled'))
     permissions:
       contents: read
       actions: read

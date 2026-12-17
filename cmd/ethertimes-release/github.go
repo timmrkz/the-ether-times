@@ -71,8 +71,15 @@ type gitHub interface {
 	remove(a asset) error
 	// rename gives a file of the release another name.
 	rename(a asset, name string) error
-	// failedJobs are the jobs of a run that failed or ran out of time.
+	// failedJobs are the jobs of a run that failed or ran out of time,
+	// and those GitHub never gave a runner, marked unrun.
 	failedJobs(run int64) ([]job, error)
+	// rerunFailed runs a run's failed and cancelled jobs once more, in a
+	// second try of the same run, with the jobs that need them.
+	rerunFailed(run int64) error
+	// lastGreen is the commit of the newest run on main of the run's
+	// workflow that passed, empty when none did.
+	lastGreen(run int64) (string, error)
 	// openIssue is the number of the open issue with exactly this title
 	// that a workflow opened, 0 when there is none.
 	openIssue(title string) (int, error)
@@ -91,6 +98,9 @@ type gitHub interface {
 
 type job struct {
 	name, url string
+	// unrun is a job GitHub cancelled because no runner took it, which
+	// ran no step: the arm64 Macs, some nights.
+	unrun bool
 }
 
 type pull struct {
@@ -599,6 +609,8 @@ func (g *restGitHub) failedJobs(run int64) ([]job, error) {
 			Name       string  `json:"name"`
 			Conclusion *string `json:"conclusion"`
 			URL        string  `json:"html_url"`
+			RunnerID   *int64  `json:"runner_id"`
+			Steps      []any   `json:"steps"`
 		} `json:"jobs"`
 	}
 	// latest leaves out the tries before a job was run again.
@@ -607,11 +619,42 @@ func (g *restGitHub) failedJobs(run int64) ([]job, error) {
 	}
 	var failed []job
 	for _, j := range jobs.Jobs {
-		if j.Conclusion != nil && (*j.Conclusion == "failure" || *j.Conclusion == "timed_out") {
+		switch {
+		case j.Conclusion == nil:
+		case *j.Conclusion == "failure" || *j.Conclusion == "timed_out":
 			failed = append(failed, job{name: j.Name, url: j.URL})
+		// No runner took it, so it has no runner and ran no step. GitHub
+		// gives up after about 15 minutes and calls it cancelled.
+		case *j.Conclusion == "cancelled" && (j.RunnerID == nil || *j.RunnerID == 0) && len(j.Steps) == 0:
+			failed = append(failed, job{name: j.Name, url: j.URL, unrun: true})
 		}
 	}
 	return failed, nil
+}
+
+func (g *restGitHub) rerunFailed(run int64) error {
+	return g.call(http.MethodPost, "actions/runs/"+strconv.FormatInt(run, 10)+"/rerun-failed-jobs", nil, "", nil)
+}
+
+func (g *restGitHub) lastGreen(run int64) (string, error) {
+	var r struct {
+		WorkflowID int64 `json:"workflow_id"`
+	}
+	if err := g.get("actions/runs/"+strconv.FormatInt(run, 10), &r); err != nil {
+		return "", err
+	}
+	var runs struct {
+		Runs []struct {
+			SHA string `json:"head_sha"`
+		} `json:"workflow_runs"`
+	}
+	if err := g.get("actions/workflows/"+strconv.FormatInt(r.WorkflowID, 10)+"/runs?branch=main&status=success&per_page=1", &runs); err != nil {
+		return "", err
+	}
+	if len(runs.Runs) == 0 {
+		return "", nil
+	}
+	return runs.Runs[0].SHA, nil
 }
 
 // workflowAuthor is who an issue a workflow opens with its own token

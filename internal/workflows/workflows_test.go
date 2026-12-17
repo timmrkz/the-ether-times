@@ -1228,6 +1228,7 @@ func TestThePullRequestsMacTestsFollowItsMacCode(t *testing.T) {
 func TestAScheduledRunThatFailsTellsOfItself(t *testing.T) {
 	t.Parallel()
 	type workflow struct {
+		Name        string            `yaml:"name"`
 		On          map[string]any    `yaml:"on"`
 		Permissions map[string]string `yaml:"permissions"`
 		Jobs        map[string]struct {
@@ -1252,6 +1253,16 @@ func TestAScheduledRunThatFailsTellsOfItself(t *testing.T) {
 	if _, called := tellYML.On["workflow_call"]; !called || !told {
 		t.Error("tell.yml is not a workflow to call that runs ethertimes-release failed")
 	}
+	// again.yml runs a scheduled run once more when no runner took a job
+	// of it, so it lists every workflow on a schedule by its name.
+	var againYML struct {
+		On struct {
+			Run struct {
+				Workflows []string `yaml:"workflows"`
+			} `yaml:"workflow_run"`
+		} `yaml:"on"`
+	}
+	readYAML(t, filepath.Join(root, "again.yml"), &againYML)
 	scheduled := 0
 	for _, f := range actionFiles(t) {
 		if !strings.Contains(filepath.ToSlash(f), "/workflows/") {
@@ -1264,6 +1275,9 @@ func TestAScheduledRunThatFailsTellsOfItself(t *testing.T) {
 		}
 		scheduled++
 		name := filepath.Base(f)
+		if !slices.Contains(againYML.On.Run.Workflows, wf.Name) {
+			t.Errorf("%s runs on a schedule and again.yml does not name %q, so a job no runner took is never run again", name, wf.Name)
+		}
 		tell, ok := wf.Jobs["tell"]
 		if !ok {
 			t.Errorf("%s runs on a schedule and has no job tell, so a failure on main reaches nobody", name)
@@ -1283,7 +1297,7 @@ func TestAScheduledRunThatFailsTellsOfItself(t *testing.T) {
 				t.Errorf("%s: tell does not need %s, so its failure is told by nobody", name, job)
 			}
 		}
-		if want := "failure() && github.ref == 'refs/heads/main'"; tell.If != want {
+		if want := "!cancelled() && github.ref == 'refs/heads/main' && (failure() || contains(needs.*.result, 'cancelled'))"; tell.If != want {
 			t.Errorf("%s: tell runs if %q, want %q", name, tell.If, want)
 		}
 		if tell.Uses != "./.github/workflows/tell.yml" {

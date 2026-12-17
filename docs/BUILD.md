@@ -194,7 +194,11 @@ only when another of its jobs failed on main and calls `tell.yml`, where
 `ethertimes-release failed` opens an issue labelled `tests` and
 `priority/critical`. While that issue is open, every night that fails
 again adds a line to it. It is closed by the fix, never by a night that
-passes. See
+passes. A job no runner took, which GitHub calls cancelled when it has
+no arm64 Mac, is no failure of ours: when that is all that went wrong,
+`again.yml` runs the run's failed jobs once more as it ends, and only a
+second try that finds no runner either is told, with the commit the
+workflow last passed on. See
 [2026-11-21-a-failed-night-tells-of-itself.md](decisions/2026-11-21-a-failed-night-tells-of-itself.md).
 
 ### No code nothing calls

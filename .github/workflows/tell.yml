@@ -1,6 +1,7 @@
 # Tells of a run on a schedule that failed on main, in an issue of its
 # own. Called by the job tell of every workflow on a schedule, which needs
-# every other job of it and runs only when one of them failed on main.
+# every other job of it and runs only when one of them failed on main, or
+# found no runner.
 # The github context here is the caller's, so the workflow, the run and
 # the commit named are the ones that failed. See
 # docs/decisions/2026-11-21-a-failed-night-tells-of-itself.md.
@@ -36,4 +37,6 @@ jobs:
           WORKFLOW: ${{ github.workflow }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           COMMIT: ${{ github.sha }}
-        run: ethertimes-release failed -workflow "$WORKFLOW" -run "$RUN" -commit "$COMMIT"
+          # The run's first try leaves a job no runner took to again.yml.
+          ATTEMPT: ${{ github.run_attempt }}
+        run: ethertimes-release failed -workflow "$WORKFLOW" -run "$RUN" -commit "$COMMIT" -attempt "$ATTEMPT"
