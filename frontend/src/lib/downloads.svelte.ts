@@ -26,7 +26,7 @@ export const models = new Models();
 
 // The dot Settings wears in the sidebar while a model downloads: the
 // pulse, busy in app.css, the same one Updates wears while it works, see
-// railDot in updates.svelte.ts. Only work in hand is marked: a download that failed is said on
+// updatesDot in updates.svelte.ts. Only work in hand is marked: a download that failed is said on
 // the Settings page, which clears it when another model is chosen, and a
 // dot kept here would outlive it. Asked for by Tim, so work on Settings is
 // seen from any page.

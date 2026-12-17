@@ -579,7 +579,9 @@ messages, pull request text, code comments and chat replies.
   back. Nothing pulses, shimmers or bounces, but for two marks the user
   asked for. One is the dot in the sidebar on a page with work running
   out of sight, Updates, Settings, Sources or Today, `.dot.busy` in `app.css`,
-  whose ring widens and fades. The other is the mark of a story on
+  whose ring widens and fades, and the same dot before the line on
+  Updates while a build is looked for, downloading or being built, as
+  the user asked on 17 December 2026. The other is the mark of a story on
   Today, `Mark.svelte`: while the language model judges or drafts the
   story, the rule's own strokes run round its ring,
   `lib/ring.ts` on `lib/strokes.ts`, forward only, so the work on

@@ -817,7 +817,7 @@ with its newest build, so one fetch is the whole check:
    the sidebar, and it says which build is running. The app reads the
    channel list, downloads its build with the rule filling along the foot of the Check button,
    checks it against the key, and says it is ready. Updates on the rail
-   wears a grey dot while it works and a dot in ink once the build is ready. The user clicks **Relaunch**, and the app comes back as that pull
+   wears the pulse while it works, as the page's line does, and a dot in the accent once the build is ready. The user clicks **Relaunch**, and the app comes back as that pull
    request. The sidebar says `0.3.0-prN.a1b2c3d`, and the page adds
    the commit, which opens on GitHub.
 4. **Claude pushes to that pull request.** About a minute later the list
@@ -1007,8 +1007,9 @@ minutes. Once a channel is picked, another channel is what follows it.
 - **The interface**, Updates, the last row of the sidebar, and its own
   page: the row says which build is running and wears a dot whenever the
   page marks something, in the colour the page wears it in: work on a
-  newer build, looking, downloading or a newer commit being built, is a
-  grey dot standing still, while the page's Check carries the rule along
+  newer build, looking, downloading or a newer commit being built, is the
+  pulse, `.dot.busy`, on the rail and before the page's line alike, both
+  from `updatesDot`, while the page's Check carries the rule along
   its foot, and a newer build ready is a dot standing still in the
   accent, a pull request followed that was merged or that conflicts with
   main stands still in the colour of a warning, the dot of work on it in

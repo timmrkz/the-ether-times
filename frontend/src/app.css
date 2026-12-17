@@ -894,7 +894,9 @@ input:not([type="checkbox"], [type="radio"], [type="range"]):focus-visible {
 }
 
 /* Work running out of sight: the pulse, on the rail, for Updates,
-   Settings, Sources and Today, see pulses in lib/collecting.ts. The dot keeps its size and its place, and a ring of the same
+   Settings, Sources and Today, see pulses in lib/collecting.ts, and on
+   the Updates page before the line that says a build is looked for,
+   downloading or being built, so the page says what its rail says. The dot keeps its size and its place, and a ring of the same
    colour widens out of it and fades, once every couple of seconds, so a
    job running on another page is seen from the corner of the eye and
    nothing on the rail moves for it. The ring rests unseen, so Reduce
