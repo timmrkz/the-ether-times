@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -112,5 +113,26 @@ func TestTheEmbeddingModelIsPinned(t *testing.T) {
 	}
 	if _, ok := LanguageModelByName(m.Name); ok {
 		t.Error("the embedding model is offered as a language model")
+	}
+}
+
+// The embedding server reads the texts of one request together, a slot
+// for each, rather than one after another, and the slots share one
+// cache, so a text may still be as long as the whole context. Issue 141.
+//
+// On the real disk: the stand-in llama-server is a program that is run, and its log is a file.
+func TestTheEmbeddingServerReadsARequestsTextsTogether(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in for llama-server is a shell script")
+	}
+	out := launchStandInFor(t, t.TempDir(), true)
+	if !strings.Contains(out, " -np "+itoa(embedBatch)+" ") {
+		t.Errorf("the server has no slot for each of the %d texts of a request: %q", embedBatch, out)
+	}
+	if !strings.Contains(out, " --kv-unified ") {
+		t.Errorf("the slots do not share one cache, so a long text finds no room: %q", out)
+	}
+	if !strings.Contains(out, " --embeddings ") {
+		t.Errorf("not the embedding server: %q", out)
 	}
 }
