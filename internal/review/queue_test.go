@@ -212,32 +212,32 @@ func TestDataStoriesTimQueuedLeaveTheAppsFiveFree(t *testing.T) {
 	}
 }
 
-// A story that can wait goes into Queued beside the data story that
+// The stories that can wait go into Queued beside the data story that
 // stands out most, each the app's act, and Z takes back the last first.
-// Taken back, it is not queued by itself again.
-func TestAStoryThatCanWaitIsQueuedBesideADataStory(t *testing.T) {
+// Taken back, one is not queued by itself again.
+func TestStoriesThatCanWaitAreQueuedBesideADataStory(t *testing.T) {
 	t.Parallel()
 	later := func(id string, score int) store.Story {
 		return store.Story{ID: id, Score: score, Wait: &store.Wait{Of: "j", Meaning: 0.05, Would: true}}
 	}
 	r, brief := numbersOf(t, []float64{2.5}, store.Story{ID: "pancake", Score: 4}, later("roadmap", 4), later("plan", 3), store.Story{ID: "hack", Score: 5})
 	q, err := r.AutoQueue(brief, 7)
-	if err != nil || q.Numbers != "pancake" || q.Waits != "roadmap" || groupOf(t, r, brief, "roadmap") != GroupQueued {
-		t.Fatalf("queued %+v, %v, want pancake and roadmap in Queued", q, err)
+	if err != nil || q.Numbers != "pancake" || !slices.Equal(q.Waits, []string{"roadmap", "plan"}) || groupOf(t, r, brief, "plan") != GroupQueued {
+		t.Fatalf("queued %+v, %v, want pancake, roadmap and plan in Queued", q, err)
 	}
-	if all := acts(t, r); len(all) != 2 || all[1].Act != store.ActAutoQueue || all[1].Story != "roadmap" {
-		t.Errorf("the log %+v, want the app's queue of pancake, then of roadmap", all)
+	if all := acts(t, r); len(all) != 3 || all[2].Act != store.ActAutoQueue || all[2].Story != "plan" {
+		t.Errorf("the log %+v, want the app's queue of pancake, roadmap and plan", all)
 	}
-	if undone, err := r.Undo(brief); err != nil || !undone || groupOf(t, r, brief, "roadmap") != GroupLeftOut || groupOf(t, r, brief, "pancake") != GroupQueued {
-		t.Fatalf("Z took back %v, %v, want roadmap back in Rejected and pancake still in Queued", undone, err)
+	if undone, err := r.Undo(brief); err != nil || !undone || groupOf(t, r, brief, "plan") != GroupLeftOut || groupOf(t, r, brief, "roadmap") != GroupQueued {
+		t.Fatalf("Z took back %v, %v, want plan back in Rejected and roadmap still in Queued", undone, err)
 	}
-	if q, err = r.AutoQueue(brief, 7); err != nil || q.Waits != "plan" {
-		t.Errorf("after Z the app queued %+v, %v, want plan and never roadmap again", q, err)
+	if q, err = r.AutoQueue(brief, 7); err != nil || len(q.Waits) != 0 || q.Numbers != "" {
+		t.Errorf("after Z the app queued %+v, %v, want none and never plan again", q, err)
 	}
 }
 
 // The app keeps at most five stories that can wait it queued in
-// Queued: the sixth waits until one leaves.
+// Queued, all queued at once: the sixth waits until one leaves.
 func TestFiveStoriesThatCanWaitTheAppQueuedAreTheMost(t *testing.T) {
 	t.Parallel()
 	ss := make([]store.Story, 6)
@@ -245,13 +245,17 @@ func TestFiveStoriesThatCanWaitTheAppQueuedAreTheMost(t *testing.T) {
 		ss[i] = store.Story{ID: fmt.Sprintf("w%d", i), Score: 4, Wait: &store.Wait{Of: "j", Meaning: 0.05, Would: true}}
 	}
 	r, brief := briefOf(t, ss...)
-	for i := range 5 {
-		if q, err := r.AutoQueue(brief, 7); err != nil || q.Waits != ss[i].ID {
-			t.Fatalf("queueing %d: %+v, %v, want %s", i, q, err, ss[i].ID)
-		}
+	if q, err := r.AutoQueue(brief, 7); err != nil || !slices.Equal(q.Waits, []string{"w0", "w1", "w2", "w3", "w4"}) {
+		t.Fatalf("queued %+v, %v, want w0 to w4", q, err)
 	}
-	if q, err := r.AutoQueue(brief, 7); err != nil || q.Waits != "" {
+	if q, err := r.AutoQueue(brief, 7); err != nil || len(q.Waits) != 0 {
 		t.Errorf("with five of its own in Queued the app queued %+v, %v, want none", q, err)
+	}
+	if undone, err := r.Undo(brief); err != nil || !undone {
+		t.Fatalf("Z took nothing back, %v", err)
+	}
+	if q, err := r.AutoQueue(brief, 7); err != nil || !slices.Equal(q.Waits, []string{"w5"}) {
+		t.Errorf("with four in Queued the app queued %+v, %v, want w5 and not w4 taken back", q, err)
 	}
 }
 
@@ -261,7 +265,7 @@ func TestFiveStoriesThatCanWaitTheAppQueuedAreTheMost(t *testing.T) {
 func TestAStoryThatCanWaitQueuedAWeekAgoGoesBackToRejected(t *testing.T) {
 	t.Parallel()
 	r, brief := briefOf(t, store.Story{ID: "roadmap", Score: 4, Wait: &store.Wait{Of: "j", Meaning: 0.05, Would: true}})
-	if q, err := r.AutoQueue(brief, 3); err != nil || q.Waits != "roadmap" {
+	if q, err := r.AutoQueue(brief, 3); err != nil || !slices.Equal(q.Waits, []string{"roadmap"}) {
 		t.Fatalf("queued %+v, %v, want roadmap", q, err)
 	}
 	day := now
@@ -277,7 +281,7 @@ func TestAStoryThatCanWaitQueuedAWeekAgoGoesBackToRejected(t *testing.T) {
 		brief = b.ID
 	}
 	q, err := r.AutoQueue(brief, 3)
-	if err != nil || !slices.Equal(q.Out, []string{"roadmap"}) || q.Waits != "" || groupOf(t, r, brief, "roadmap") != GroupLeftOut {
+	if err != nil || !slices.Equal(q.Out, []string{"roadmap"}) || len(q.Waits) != 0 || groupOf(t, r, brief, "roadmap") != GroupLeftOut {
 		t.Errorf("three briefs on: %+v, %v, want roadmap back in Rejected and not queued again", q, err)
 	}
 }

@@ -145,15 +145,19 @@ The user, 16 December 2026, on a card, chose to queue the marked
 stories now rather than watch five briefs first. They want the queue to
 hold any story that need not run on a given day, of which the week's
 data moves were one kind. So after each Collect `review.AutoQueue`
-queues one story that can wait beside the data story, by the step the
+queues stories that can wait beside the data story, by the step the
 data stories already take, with no design of its own:
 
 - `stories.WaitsToQueue` picks, of the stories marked of their latest
   judgement as able to wait, scored 3 or more, untouched, about
-  Ethereum and no data story, the one the judge scored highest, and of
-  two scored the same the one whose headline leans further toward later.
-- One a Collect, and none while five it queued wait in Queued. The ones
-  the user queued and the data stories count apart.
+  Ethereum and no data story, those the judge scored highest, and of
+  two scored the same the one whose headline leans further toward later
+  first.
+- As many as fill Queued up to five the app queued, all in one Collect,
+  so the queue is full the first day. The review asked whether one a
+  Collect, the pace of the data stories, was better, and that choice is
+  the user's. The ones the user queued and the data stories count
+  apart.
 - The act is `auto_queue`, the app's own, and Z takes it back. A story
   taken back, or any story whose item the log names in the last week of
   briefs, is never queued by itself again.

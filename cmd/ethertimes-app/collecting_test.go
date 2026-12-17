@@ -526,8 +526,8 @@ func TestTheLogSaysWhereAWalkLooked(t *testing.T) {
 
 // A Collect queues its stories once, after they are judged, and the
 // work an act asks for again queues none, so at most one data story and
-// one story that can wait go into Queued by themselves for each
-// Collect, as Tim chose on 16 December 2026. A Collect whose queueing failed, or whose work on the
+// the stories that can wait that fill Queued go into it by themselves
+// for each Collect, as Tim chose on 16 December 2026. A Collect whose queueing failed, or whose work on the
 // stories was stopped before it, queues on the next run that gets
 // through, a Continue or the work after an act.
 func TestACollectQueuesItsStoriesOnce(t *testing.T) {
@@ -577,7 +577,7 @@ func TestQueueingTellsTodayWhatMoved(t *testing.T) {
 		want int
 	}{
 		{"a data story", review.Queued{Numbers: "pancake"}, 1},
-		{"a story that can wait", review.Queued{Waits: "roadmap"}, 1},
+		{"a story that can wait", review.Queued{Waits: []string{"roadmap"}}, 1},
 		{"one back to Rejected", review.Queued{Out: []string{"plan"}}, 1},
 		{"nothing", review.Queued{}, 0},
 	} {

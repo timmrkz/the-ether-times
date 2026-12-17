@@ -83,8 +83,8 @@ type collecting struct {
 	ager interface {
 		Age() ([]istore.Moved, error)
 	}
-	// queue puts the data story that stands out most and the best story
-	// that can wait in Queued after a Collect, takes back to Rejected
+	// queue puts the data story that stands out most and the best
+	// stories that can wait in Queued after a Collect, takes back to Rejected
 	// those it queued a week ago, and says which, see review.AutoQueue.
 	// Nil queues none.
 	queue func(brief string) (review.Queued, error)
@@ -348,9 +348,8 @@ func (c *collecting) edit(ctx context.Context, end *CollectionEnd, laps *istore.
 }
 
 // autoQueue puts in Queued the data story that stands out most of the
-// brief and its best story that can wait, once for each Collect, as Tim
-// chose on 16 December 2026:
-// on the first run of the work on the stories that runs through after
+// brief and its best stories that can wait, once for each Collect, as
+// Tim chose on 16 December 2026: on the first run of the work on the stories that runs through after
 // it, a Continue or a run an act asks for included, while the last
 // collection says it has not queued yet, store.CollectionEnd's Queue.
 // It says each story in the log by its ID.
@@ -370,10 +369,10 @@ func (c *collecting) autoQueue(brief string) {
 	if q.Numbers != "" {
 		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", q.Numbers).Msg("a data story was queued by itself")
 	}
-	if q.Waits != "" {
-		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", q.Waits).Msg("a story that can wait was queued by itself")
+	for _, w := range q.Waits {
+		theLog.line(zerolog.InfoLevel, "stories").Str("brief", brief).Str("story", w).Msg("a story that can wait was queued by itself")
 	}
-	if q.Numbers != "" || q.Waits != "" || len(q.Out) > 0 {
+	if q.Numbers != "" || len(q.Waits) > 0 || len(q.Out) > 0 {
 		if c.changed != nil {
 			c.changed()
 		}

@@ -8,12 +8,13 @@ import (
 	"ethertimes/internal/stories"
 )
 
-// Queued is what AutoQueue did: the data story it queued and the story
-// that can wait it queued, "" for none, and the stories it took back
-// to Rejected.
+// Queued is what AutoQueue did: the data story it queued, "" for none,
+// the stories that can wait it queued, and the stories it took back to
+// Rejected.
 type Queued struct {
-	Numbers, Waits string
-	Out            []string
+	Numbers string
+	Waits   []string
+	Out     []string
 }
 
 // AutoQueue is what the app does to Queued by itself after a Collect,
@@ -21,8 +22,9 @@ type Queued struct {
 // each story it queued back or more briefs before brief that nobody
 // touched since, ActAutoUnqueue, so a week the queue was left alone
 // does not block a better story. Then it queues the data story that
-// stands out most, stories.NumbersToQueue, and the story that can wait
-// the judge scored highest, stories.WaitsToQueue, each ActAutoQueue.
+// stands out most, stories.NumbersToQueue, and the stories that can
+// wait the judge scored highest, as many as fill Queued up to its five,
+// stories.WaitsToQueue, each ActAutoQueue.
 // All are the app's acts, and Z takes each back. No item of a story the
 // log names, in brief or in the briefs before it back counts, is queued
 // by itself again, so a story Tim took back or acted on stays where he
@@ -79,18 +81,18 @@ func (r *Review) AutoQueue(brief string, back int) (q Queued, err error) {
 	// waits, so both are made from the brief as it was read.
 	// Each is said in q only once it is in Queued, so a move that
 	// failed is never told as done.
-	picks := []struct {
-		id string
-		to *string
-	}{{stories.NumbersToQueue(&b, acted, app), &q.Numbers}, {stories.WaitsToQueue(&b, acted, app), &q.Waits}}
-	for _, p := range picks {
-		if p.id == "" {
-			continue
-		}
-		if err := r.autoMove(brief, p.id, store.ActAutoQueue, store.StateQueued); err != nil {
+	waits := stories.WaitsToQueue(&b, acted, app)
+	if id := stories.NumbersToQueue(&b, acted, app); id != "" {
+		if err := r.autoMove(brief, id, store.ActAutoQueue, store.StateQueued); err != nil {
 			return q, err
 		}
-		*p.to = p.id
+		q.Numbers = id
+	}
+	for _, id := range waits {
+		if err := r.autoMove(brief, id, store.ActAutoQueue, store.StateQueued); err != nil {
+			return q, err
+		}
+		q.Waits = append(q.Waits, id)
 	}
 	return q, nil
 }

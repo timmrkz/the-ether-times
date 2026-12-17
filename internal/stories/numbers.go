@@ -101,7 +101,8 @@ func (e *Editor) byNumbers(id string, todo []store.Story, items map[string]store
 // where it waits for a day with room. queueScore is the least score of
 // one, and queuedMost how many data stories wait in Queued at most, so
 // a queue Tim does not use stops filling. The stories that can wait
-// the app queues count apart, see WaitsToQueue, up to as many. The
+// the app queues count apart, see WaitsToQueue, up to as many, all at
+// once. The
 // queueing itself is review.AutoQueue. See
 // docs/decisions/2026-12-16-data-stories-queued-by-themselves.md.
 const (
