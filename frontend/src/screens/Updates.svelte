@@ -81,8 +81,8 @@
   // what it does. Everything else works the same. The pick shows at once
   // and looks in the new way.
   const modes = [
-    { value: "github", label: "Update from GitHub", detail: "downloads GitHub's build" },
-    { value: "build", label: "Build on this Mac", detail: "runs make here" },
+    { value: "github", label: "Update from GitHub" },
+    { value: "build", label: "Build on this Mac" },
   ];
   async function pickMode(value: string) {
     if (!update) return;
