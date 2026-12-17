@@ -57,31 +57,32 @@ var reserved = map[string]bool{
 }
 
 // Handle reads an account's address, the link to its page on x.com or
-// twitter.com, and gives its name. The @name and the bare name an older
-// build kept as an address are read too, so its sources can be written
-// as links, see collect.AddStarting.
+// twitter.com, and gives its name. A link and nothing else: an @ means
+// nothing to the app, as Tim asked on 17 December 2026, since it names
+// accounts on many sites.
 func Handle(address string) (string, error) {
-	a := strings.TrimSpace(address)
-	if strings.Contains(a, "://") {
-		u, err := url.Parse(a)
-		if err != nil || u.Scheme != "https" {
-			return "", fmt.Errorf("%q is not an X account", address)
-		}
-		if sources.Site(u.Host) != "x.com" {
-			return "", fmt.Errorf("%q is not an X account", address)
-		}
-		a = strings.Split(strings.Trim(u.Path, "/"), "/")[0]
-		// x.com/i/web/status/1 and the like are X's own pages, no
-		// account's.
-		if reserved[strings.ToLower(a)] {
-			return "", fmt.Errorf("%q is not an X account", address)
-		}
+	u, err := url.Parse(strings.TrimSpace(address))
+	if err != nil || u.Scheme != "https" || u.Host == "" || sources.Site(u.Host) != "x.com" {
+		return "", fmt.Errorf("%q is not an X account", address)
 	}
-	a = strings.TrimPrefix(a, "@")
-	if !handle.MatchString(a) {
+	a := strings.Split(strings.Trim(u.Path, "/"), "/")[0]
+	// x.com/i/web/status/1 and the like are X's own pages, no account's.
+	if reserved[strings.ToLower(a)] || !handle.MatchString(a) {
 		return "", fmt.Errorf("%q is not an X account", address)
 	}
 	return a, nil
+}
+
+// Older is the link an address a build before 17 December 2026 kept for
+// an account stands for, "" for any other. Those builds kept an account
+// as @name. Only collect.AddStarting asks it, to write such an address
+// in Tim's folder as its link, see collect.Kind.Older.
+func Older(address string) string {
+	name, ok := strings.CutPrefix(address, "@")
+	if !ok || !handle.MatchString(name) {
+		return ""
+	}
+	return "https://x.com/" + name
 }
 
 // Page is the account's page on x.com.

@@ -127,21 +127,38 @@ func TestTheKeyIsNeverInAnError(t *testing.T) {
 	}
 }
 
+// An account or a channel is its link. An @ or a / means nothing, as
+// Tim asked on 17 December 2026.
 func TestParseAddress(t *testing.T) {
 	for in, want := range map[string]Feed{
-		"/ethereum": {Channel: "ethereum"},
 		"https://farcaster.xyz/~/channel/ethereum": {Channel: "ethereum"},
 		"https://warpcast.com/~/channel/base":      {Channel: "base"},
-		"@vitalik.eth":                             {User: "vitalik.eth"},
 		"https://farcaster.xyz/dwr":                {User: "dwr"},
 	} {
 		if got, err := ParseAddress(in); err != nil || got != want {
 			t.Errorf("%s gave %+v, %v", in, got, err)
 		}
 	}
-	for _, bad := range []string{"ethereum", "@", "/", "https://evil.example/~/channel/x", "http://farcaster.xyz/dwr", "@a/b"} {
+	for _, bad := range []string{"ethereum", "/ethereum", "@vitalik.eth", "@", "/", "https://evil.example/~/channel/x", "http://farcaster.xyz/dwr", "https://farcaster.xyz/", "https://farcaster.xyz/~/channel/"} {
 		if _, err := ParseAddress(bad); err == nil {
 			t.Errorf("%q was taken", bad)
+		}
+	}
+}
+
+// A build before 17 December 2026 kept an account as @name and a
+// channel as /name, which are written as their links once, and nothing
+// else is.
+func TestAnOlderAddressIsItsLink(t *testing.T) {
+	for in, want := range map[string]string{
+		"/ethereum":                 "https://farcaster.xyz/~/channel/ethereum",
+		"@Vitalik.eth":              "https://farcaster.xyz/vitalik.eth",
+		"ethereum":                  "",
+		"@a/b":                      "",
+		"https://farcaster.xyz/dwr": "",
+	} {
+		if got := Older(in); got != want {
+			t.Errorf("%q is %q, want %q", in, got, want)
 		}
 	}
 }

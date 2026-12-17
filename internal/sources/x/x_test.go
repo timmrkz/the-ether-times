@@ -224,10 +224,10 @@ func TestTheTokenIsNeverInAnError(t *testing.T) {
 	}
 }
 
+// An account is its link. An @ means nothing, so @name and a bare name
+// are no account, as Tim asked on 17 December 2026.
 func TestHandle(t *testing.T) {
 	for in, want := range map[string]string{
-		"@example_client":                       "example_client",
-		"example_client":                        "example_client",
 		"https://x.com/example_client":          "example_client",
 		"https://twitter.com/example_client/":   "example_client",
 		"https://x.com/example_client/status/1": "example_client",
@@ -238,9 +238,24 @@ func TestHandle(t *testing.T) {
 	}
 	// X's own pages, like a post linked as x.com/i/web/status/1, name no
 	// account.
-	for _, bad := range []string{"@", "@a-b", "@sixteen_letters_", "https://evil.example/x", "http://x.com/a", "../a", "https://x.com/i/web/status/1", "https://x.com/search?q=eth", "https://x.com/I/article/2"} {
+	for _, bad := range []string{"@example_client", "example_client", "@", "https://x.com/a-b", "https://x.com/sixteen_letters_", "https://evil.example/x", "http://x.com/a", "../a", "https://x.com/i/web/status/1", "https://x.com/search?q=eth", "https://x.com/I/article/2"} {
 		if _, err := Handle(bad); err == nil {
 			t.Errorf("%q was taken", bad)
+		}
+	}
+}
+
+// A build before 17 December 2026 kept an account as @name, which is
+// written as its link once, and nothing else is.
+func TestAnOlderAccountIsItsLink(t *testing.T) {
+	for in, want := range map[string]string{
+		"@example_client":              "https://x.com/example_client",
+		"example_client":               "",
+		"@a-b":                         "",
+		"https://x.com/example_client": "",
+	} {
+		if got := Older(in); got != want {
+			t.Errorf("%q is %q, want %q", in, got, want)
 		}
 	}
 }

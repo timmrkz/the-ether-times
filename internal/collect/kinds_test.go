@@ -22,10 +22,10 @@ var kinds = Readers(http.DefaultClient)
 
 // What is typed in Sources is recognised by the kind it names, and a
 // dashboard the app reads by its front page. An account or a channel is
-// its link, written one way, and @name or /channel names no source,
-// since an @ names an account on more sites than one. Words alone name
-// no source: they only search the list, since a search costs money each
-// time it runs.
+// its link, written one way. An @ or a / means nothing, as Tim asked on
+// 17 December 2026, so @name and /channel are words like any other.
+// Words alone name no source: they only search the list, since a search
+// costs money each time it runs.
 func TestWhatIsTypedToAddASource(t *testing.T) {
 	for in, want := range map[string]store.Source{
 		"https://x.com/example_client":             {Kind: store.KindX, Address: "https://x.com/example_client"},
@@ -53,12 +53,7 @@ func TestWhatIsTypedToAddASource(t *testing.T) {
 			t.Errorf("%q gave %+v, %v: want %+v", in, got, err, want)
 		}
 	}
-	for _, handle := range []string{"@example_client", "/ethereum", "@vitalik.eth"} {
-		if got, err := kinds.Recognise(handle); !errors.Is(err, ErrNoLink) {
-			t.Errorf("%q gave %+v, %v: want to be told a source is its link", handle, got, err)
-		}
-	}
-	for _, bad := range []string{"", "   ", "https://x.com/not-a-handle!", "ftp://example.org/feed", "https://user@example.org/feed", "https://github.com/ethereum", "geth", "Ethereum protocol upgrades", "search:"} {
+	for _, bad := range []string{"", "   ", "@example_client", "/ethereum", "@vitalik.eth", "https://x.com/not-a-handle!", "ftp://example.org/feed", "https://user@example.org/feed", "https://github.com/ethereum", "geth", "Ethereum protocol upgrades", "search:"} {
 		if got, err := kinds.Recognise(bad); err == nil {
 			t.Errorf("%q was taken as %+v", bad, got)
 		}

@@ -36,10 +36,10 @@ func Readers(client *http.Client) Kinds {
 		store.KindGitHub: {Name: "GitHub", Reader: github.Reader{Client: client}, Key: keys.GitHub,
 			Recognise: github.Recognise, Title: github.Title, Page: github.Page, Follow: github.Reader{Client: client},
 			Suggest: 1, Candidate: github.Candidate},
-		store.KindX: {Name: "X", Reader: x.Reader{Client: client}, Key: keys.X, Paid: store.PaidX, Recognise: x.Recognise, Page: x.Page,
+		store.KindX: {Name: "X", Reader: x.Reader{Client: client}, Key: keys.X, Paid: store.PaidX, Recognise: x.Recognise, Older: x.Older, Page: x.Page,
 			Given: x.Embed{Client: client}, Suggest: 2, Post: x.Post},
 		store.KindFarcaster: {Name: "Farcaster", Reader: farcaster.Reader{Client: client}, Key: keys.Neynar,
-			Recognise: farcaster.Recognise, Page: farcaster.Page},
+			Recognise: farcaster.Recognise, Older: farcaster.Older, Page: farcaster.Page},
 		store.KindData: {Name: "Data", Reader: data.Reader{Client: client}, Title: data.Title, Page: data.Page, Quiet: true, Walks: true, Most: 3, PlaceName: data.PlaceName,
 			Starting: data.Starting(), Knows: data.Known, Recognise: data.Recognise},
 		store.KindEvents: {Name: "Events", Reader: events.Reader{Client: client}, Title: events.Title, Page: events.Page, Quiet: true,
@@ -56,11 +56,6 @@ type Kinds map[store.SourceKind]Kind
 // ErrNotASource is text that names no source the app can read.
 var ErrNotASource = errors.New("this names no source. A search is added as search: and its words")
 
-// ErrNoLink is an account or a channel typed as a site writes it, @name
-// or /name, which names no source: a source is its link, as Tim asked on
-// 17 December 2026, since an @ names an account on more sites than one.
-var ErrNoLink = errors.New("a source is added by its link, like https://x.com/name, not as @name")
-
 // Recognise reads what Tim typed or pasted to add a source: whatever a
 // kind's Recognise knows, the link to an X account, a Farcaster account
 // or channel, a repository's page, or search: or tweets: and words. A link none of them
@@ -71,9 +66,6 @@ func (k Kinds) Recognise(text string) (store.Source, error) {
 	t := strings.TrimSpace(text)
 	if t == "" {
 		return store.Source{}, ErrNotASource
-	}
-	if !strings.ContainsAny(t, " \t") && (strings.HasPrefix(t, "@") || strings.HasPrefix(t, "/")) {
-		return store.Source{}, ErrNoLink
 	}
 	if !strings.Contains(t, "://") && looksLikeLink(t) {
 		t = "https://" + t

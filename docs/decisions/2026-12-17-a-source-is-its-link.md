@@ -28,7 +28,7 @@ On main at ddb3e87:
 
 1. **Who may know about whom: each kind owns its links.** `Recognise`
    gives the page as the address, and the app writes an older address as
-   its kind's `Page`, read back through `Recognise`, when it opens. Only
+   the link its kind's `Older` gives, when it opens. Only
    `internal/collect` and the kind packages change. Nothing above them
    learns a new name. A new kind of account needs nothing more.
 2. **Where state lives: a versioned migration in `internal/store`.** The
@@ -63,12 +63,16 @@ Simulation 1, with the store renaming the keys.
 
 ```
 internal/collect   AddStarting: asLink, then Data.Readdress, then remove a second source at one address
-internal/sources/x, internal/sources/farcaster   Recognise gives the page, Handle and ParseAddress still read the old forms
+internal/sources/x, internal/sources/farcaster   Recognise, Handle and ParseAddress read links alone, Older reads the old forms
 internal/store     LikeKey, Readdress
 ```
 
-Typed `@name` or `/name` is refused with `collect.ErrNoLink`, which says
-a source is added by its link. Sources' search also matches the address
+An @ or a / means nothing anywhere else. Typed `@name` or `/name` is
+words like any other, which narrow the list and name no source, as the
+user asked once more on 17 December 2026: "a source is added by its
+URL. Full stop." The old forms are read in one place, each kind's
+`Older`, which only `AddStarting` asks, so a folder written before is
+rewritten once. Sources' search also matches the address
 Go makes of what is typed, `SourceAddress`, so a link pasted from
 twitter.com or with a share's `?s=` finds its account.
 
