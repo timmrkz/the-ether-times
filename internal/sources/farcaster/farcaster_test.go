@@ -79,7 +79,7 @@ func TestAChannelsCastsOfTheWindow(t *testing.T) {
 		t.Fatalf("%d items, want two: not the one without words or links, not the one from November", len(res.Items))
 	}
 	link, post := res.Items[0], res.Items[1]
-	if link.Text != "" || len(link.Links) != 1 || link.URL != "https://farcaster.xyz/jessepollak/0x1a2b3c4d" {
+	if link.Text != "" || len(link.Links) != 1 || link.URL != "https://farcaster.xyz/~/conversations/0x1a2b3c4d5e6f708192a3b4c5d6e7f80912345678" {
 		t.Errorf("a cast of only a link %+v", link)
 	}
 	if len(link.Linked) != 1 || !reflect.DeepEqual(link.Linked[0], store.Linked{URL: link.Links[0], Title: "Fault proofs are live on Base", Text: "Withdrawals no longer wait on a single proposer."}) {
@@ -163,8 +163,9 @@ func TestAnOlderAddressIsItsLink(t *testing.T) {
 	}
 }
 
-// Untrusted bytes: whatever Neynar says, a cast is a page on
-// farcaster.xyz, after the cursor, with plain text of a bounded length.
+// Untrusted bytes: whatever Neynar says, a cast is its conversation on
+// farcaster.xyz, found by its whole hash, after the cursor, with plain
+// text of a bounded length.
 func FuzzParseCasts(f *testing.F) {
 	f.Add(fixture(f, "casts.json"))
 	f.Fuzz(func(t *testing.T, doc []byte) {
@@ -173,7 +174,7 @@ func FuzzParseCasts(f *testing.F) {
 			return
 		}
 		for _, it := range items {
-			if !strings.HasPrefix(it.URL, Web+"/") || strings.Count(it.URL, "/") != 4 || len(it.URL) > sources.MaxLink {
+			if h, ok := strings.CutPrefix(it.URL, Conversation); !ok || !hash.MatchString(h) || len(it.URL) > sources.MaxLink {
 				t.Fatalf("link %q", it.URL)
 			}
 			if !it.At.After(since) || !utf8.ValidString(it.Text) || utf8.RuneCountInString(it.Text) > sources.MaxText || strings.ContainsAny(it.Text, "\n\r\t") {
