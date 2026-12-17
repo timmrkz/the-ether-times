@@ -44,6 +44,9 @@ var recorded = map[string]string{
 	ethproofsFortnight: "ethproofs-fortnight.json",
 	// Recorded on 15 December 2026, at 21:40 UTC.
 	validatorqueueData: "validatorqueue.html",
+	// Recorded on 17 December 2026, at 16:09 UTC, and cut to the
+	// protocols with a tag and their name and tags, from about 7 MB.
+	llamaTagged: "llama-tagged.json",
 }
 
 // answer is the file the recorded APIs answer address with: its recorded
@@ -200,8 +203,9 @@ func TestASiteIsMappedFromItsIndexAndWalked(t *testing.T) {
 	if visited != walkSize {
 		t.Errorf("%d places visited, want %d", visited, walkSize)
 	}
-	// The index, then one call for each place visited, at most.
-	if len(a.asked) > len(llama.index)+walkSize {
+	// The index, then one call for each place visited, at most, or two
+	// for a list read from two answers.
+	if len(a.asked) > 2*len(llama.index)+2*walkSize {
 		t.Errorf("asked %d addresses: %v", len(a.asked), a.asked)
 	}
 	for _, it := range res.Items {
@@ -512,54 +516,57 @@ func TestEverySiteStartsOnceWithANameAndAPage(t *testing.T) {
 	}
 }
 
-// parsers is every parser of a chart, a list and an index, by a name, and
-// an address whose recorded answer it reads.
-func parsers() map[string]struct {
-	address string
-	parse   func([]byte) (int, error)
-} {
-	out := map[string]struct {
-		address string
-		parse   func([]byte) (int, error)
-	}{}
+// parsers is every parser of a chart, a list and an index, by a name, an
+// address whose recorded answer it reads, and for a parser of two
+// answers the address of the second, whose recorded answer goes with it.
+func parsers() map[string]parser {
+	out := map[string]parser{}
 	for _, s := range sites {
 		for name, k := range s.kinds {
 			address := k.address("aave-v3")
-			if k.chart() {
-				out[s.Name+" "+name] = struct {
-					address string
-					parse   func([]byte) (int, error)
-				}{address, func(doc []byte) (int, error) { p, err := k.parse(doc); return len(p), err }}
-				continue
+			switch {
+			case k.chart():
+				out[s.Name+" "+name] = parser{address: address, parse: func(doc, _ []byte) (int, error) { p, err := k.parse(doc); return len(p), err }}
+			case k.pair != nil:
+				out[s.Name+" "+name] = parser{address: address, with: k.with("aave-v3"), parse: func(doc, with []byte) (int, error) { b, err := k.pair(doc, with); return len(b), err }}
+			default:
+				out[s.Name+" "+name] = parser{address: address, parse: func(doc, _ []byte) (int, error) { b, err := k.boards(doc); return len(b), err }}
 			}
-			boards := k.boards
-			if k.pair != nil {
-				boards = func(doc []byte) ([]board, error) { return k.pair(doc, doc) }
-			}
-			out[s.Name+" "+name] = struct {
-				address string
-				parse   func([]byte) (int, error)
-			}{address, func(doc []byte) (int, error) { b, err := boards(doc); return len(b), err }}
 		}
 		for i, ix := range s.index {
-			out[s.Name+" index "+string(rune('0'+i))] = struct {
-				address string
-				parse   func([]byte) (int, error)
-			}{ix.address, func(doc []byte) (int, error) { l, err := ix.read(doc); return len(l.places) + len(l.unread), err }}
+			name := s.Name + " index " + string(rune('0'+i))
+			if ix.pair != nil {
+				out[name] = parser{address: ix.address, with: ix.with, parse: func(doc, with []byte) (int, error) {
+					l, err := ix.pair(doc, with)
+					return len(l.places) + len(l.unread), err
+				}}
+				continue
+			}
+			out[name] = parser{address: ix.address, parse: func(doc, _ []byte) (int, error) { l, err := ix.read(doc); return len(l.places) + len(l.unread), err }}
 		}
 	}
 	return out
+}
+
+type parser struct {
+	address, with string
+	parse         func(doc, with []byte) (int, error)
 }
 
 // Every parser reads what its API answers, and refuses what is none of
 // it with a reason, never a panic.
 func TestEveryParserReadsItsAnswerAndRefusesOthers(t *testing.T) {
 	for name, p := range parsers() {
-		if n, err := p.parse(fixture(t, p.address)); err != nil || n == 0 {
+		var with []byte
+		if p.with != "" {
+			with = fixture(t, p.with)
+		}
+		if n, err := p.parse(fixture(t, p.address), with); err != nil || n == 0 {
 			t.Errorf("%s: %d read, %v", name, n, err)
 		}
+		// What is none of an answer is given as both of a pair.
 		for _, doc := range []string{`[]`, `{}`, `null`, `[1,2]`, `{"a":1} {"b":2}`} {
-			if n, err := p.parse([]byte(doc)); err == nil && n > 0 {
+			if n, err := p.parse([]byte(doc), []byte(doc)); err == nil && n > 0 {
 				t.Errorf("%s read %d of %s", name, n, doc)
 			}
 		}

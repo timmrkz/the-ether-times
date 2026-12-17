@@ -1,0 +1,141 @@
+package data
+
+import (
+	"bytes"
+	"context"
+	"math/rand/v2"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"ethertimes/internal/sources"
+	"ethertimes/internal/store"
+)
+
+// The prop AMMs on Ethereum are a list of their own, by DefiLlama's tag
+// for them, as Tim asked on 12 December 2026, and so is every kind of DEX
+// with enough of them: the DEXs of a kind by their volume, and the kinds
+// by the volume of their DEXs, with nothing on them that is no DEX.
+func TestTheDEXsOfAKindAreAListOfTheirOwn(t *testing.T) {
+	boards, err := llamaDexKinds(fixture(t, llamaDexsOverview), fixture(t, llamaTagged))
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := map[string]board{}
+	for _, b := range boards {
+		by[b.Key] = b
+	}
+	prop, ok := by["llama-dexs:Prop AMM"]
+	if !ok || prop.Name != "Prop AMM volume on Ethereum" {
+		t.Fatalf("boards %v, want one of the prop AMMs", slices.Collect(func(yield func(string) bool) {
+			for _, b := range boards {
+				yield(b.Key)
+			}
+		}))
+	}
+	var names []string
+	week := 0.0
+	for _, r := range prop.Rows {
+		names = append(names, r.Name)
+		week += r.Week
+	}
+	slices.Sort(names)
+	want := []string{"FermiSwap", "Goliath AMM", "Kaliber", "Kipseli", "Metric V1", "Stelaxis", "TaurusFi", "Tempest", "bopAMM"}
+	if !slices.Equal(names, want) {
+		t.Errorf("the prop AMMs are %q, want %q", names, want)
+	}
+	titles := ""
+	for _, f := range prop.Leaders("https://defillama.com", recordedAt) {
+		titles += f.item.Title + "\n"
+		if !strings.HasPrefix(f.item.URL, "https://defillama.com/protocol/") {
+			t.Errorf("%q links to %s, want the DEX's own page", f.item.Title, f.item.URL)
+		}
+	}
+	if !strings.Contains(titles, "Metric V1 passes FermiSwap to lead Prop AMM volume on Ethereum") {
+		t.Errorf("the prop AMMs tell\n%s", titles)
+	}
+
+	kinds, ok := by["llama-dexs-kinds"]
+	if !ok {
+		t.Fatal("no board of the kinds of DEX")
+	}
+	var sum *row
+	for i, r := range kinds.Rows {
+		if r.Name == "Prop AMM" {
+			sum = &kinds.Rows[i]
+		}
+		if r.Name == "Private Credit" || r.Name == "Stocks & ETFs" {
+			t.Errorf("%q, the tag of no DEX, is a kind of DEX", r.Name)
+		}
+	}
+	if sum == nil || sum.Week != week {
+		t.Errorf("the prop AMMs together: %+v, want their week of %v", sum, week)
+	}
+}
+
+// A map of DefiLlama has a place for the list of every kind of DEX with
+// enough of them, the prop AMMs among them, and one for the kinds.
+func TestTheMapHasAPlaceForTheProps(t *testing.T) {
+	a := serve(t)
+	res, err := read(t, a.reader(1), llama.Address, nil, 30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kinds []string
+	for _, p := range res.Map.Places {
+		switch p.Kind {
+		case "dexs-kind":
+			kinds = append(kinds, p.Subject+": "+p.Name)
+		case "dexs-kinds":
+			kinds = append(kinds, p.Name)
+		}
+	}
+	want := []string{"AMM: AMM volume on Ethereum", "CLMM: CLMM volume on Ethereum", "DEX volume on Ethereum by kind of DEX", "Prop AMM: Prop AMM volume on Ethereum"}
+	slices.Sort(kinds)
+	if !slices.Equal(kinds, want) {
+		t.Errorf("places %q, want %q", kinds, want)
+	}
+}
+
+// DefiLlama's list of every protocol, the one answer that carries its
+// tags, is about 7 MB, more than a source may answer, and a visit of the
+// prop AMMs still reads it.
+func TestTheTaggedListIsReadThoughItIsLarge(t *testing.T) {
+	var big bytes.Buffer
+	big.WriteString(`{"protocols":[`)
+	for big.Len() <= sources.MaxAnswer {
+		big.WriteString(`{"name":"A protocol of no tag","category":"Lending","chains":["Ethereum"],"tvl":1000000},`)
+	}
+	tagged := fixture(t, llamaTagged)
+	big.Write(tagged[len(`{"protocols":[`):])
+	overview := fixture(t, llamaDexsOverview)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch "https://" + r.Header.Get("X-Asked-Host") + r.URL.RequestURI() {
+		case llamaDexsOverview:
+			_, _ = w.Write(overview)
+		case llamaTagged:
+			_, _ = w.Write(big.Bytes())
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+	c := sources.Client()
+	c.Transport = to{server}
+	r := Reader{Client: c, Now: func() time.Time { return recordedAt }, Rand: rand.New(rand.NewPCG(1, 1))}
+	m := &store.Map{Mapped: 0, Places: []store.Place{{Kind: "dexs-kind", Subject: "Prop AMM", Name: "Prop AMM volume on Ethereum"}}}
+	src := store.Source{Kind: store.KindData, Address: llama.Address}
+	res, err := r.Read(context.Background(), sources.Request{Source: src, Since: since, Map: m, Briefs: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := res.Map.Places[0]; !p.Visited || p.Failed != "" {
+		t.Errorf("the prop AMMs read from an answer of %d bytes: %+v", big.Len(), p)
+	}
+	if len(res.Items) == 0 || !strings.Contains(res.Items[0].Title, "Prop AMM volume on Ethereum") {
+		t.Errorf("the prop AMMs told %+v", res.Items)
+	}
+}

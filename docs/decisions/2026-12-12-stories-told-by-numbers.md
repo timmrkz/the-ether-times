@@ -546,3 +546,28 @@ ETH waiting to enter and to leave staking.
   below the least number a finding may be about, and the count of
   validators changed its meaning when validators could hold more than
   32 ETH. The map names them as unread.
+
+## Later: the kinds of DEX
+
+On 12 December 2026 the user asked the briefs to follow prop AMMs on
+Ethereum, issue #60. DefiLlama's overview of DEX volume calls every DEX
+"Dexs" and names no prop AMM, so the walk knew single prop AMMs and
+never the prop AMMs together.
+
+- DefiLlama sorts its DEXs by tags, Prop AMM, CLMM, AMM and more, and
+  only its list of every protocol, `/lite/protocols2`, carries them.
+  On 17 December 2026 it tagged nine DEXs on Ethereum as prop AMMs,
+  with $1.4 billion of volume in the last 7 days.
+- That list is about 7 MB, over what a source may answer, so the reader
+  asks it for up to 16 MB, and only for a map and for a visit of a list
+  by tag, each of which reads it with the overview, an index and a kind
+  of place of two answers.
+- A DEX's kind is its first tag, found by its name, which both answers
+  give the same. The map has the list of each kind with at least 5 DEXs
+  on Ethereum, "Prop AMM volume on Ethereum" among them, and one list of
+  the kinds, "DEX volume on Ethereum by kind of DEX", where the prop AMMs
+  gaining a share of the volume is a finding. What the overview counts
+  beside the DEXs, like a card's payments, is on neither.
+- A finding about a DEX links to its page. One about a kind links to
+  DefiLlama's page of DEX volume on Ethereum, since its pages of a tag
+  could not be reached from a cloud session to be checked.

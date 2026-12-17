@@ -77,10 +77,13 @@ type kind struct {
 func (k kind) chart() bool { return k.parse != nil }
 
 // An index is a call that lists places of a site, and the parser that
-// reads them from its answer.
+// reads them from its answer, by read, or from two, by pair, the one at
+// address and the one at with.
 type index struct {
 	address string
 	read    func(doc []byte) (listed, error)
+	with    string
+	pair    func(doc, with []byte) (listed, error)
 	// extra says the index only names what no reader reads, so a map is
 	// made without it when it cannot be read.
 	extra bool
@@ -284,7 +287,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		if body, ok := answers[address]; ok {
 			return body, nil
 		}
-		ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: address})
+		ans, err := sources.Fetch(ctx, r.Client, call(address))
 		if err != nil {
 			return nil, err
 		}
@@ -478,11 +481,29 @@ func (st site) remap(ctx context.Context, client *http.Client, m *store.Map, bri
 
 // fetch asks the index and reads what it names.
 func (ix index) fetch(ctx context.Context, client *http.Client) (listed, error) {
-	ans, err := sources.Fetch(ctx, client, sources.Call{Address: ix.address})
+	ans, err := sources.Fetch(ctx, client, call(ix.address))
 	if err != nil {
 		return listed{}, err
 	}
-	return ix.read(ans.Body)
+	if ix.pair == nil {
+		return ix.read(ans.Body)
+	}
+	with, err := sources.Fetch(ctx, client, call(ix.with))
+	if err != nil {
+		return listed{}, err
+	}
+	return ix.pair(ans.Body, with.Body)
+}
+
+// call is the call for an answer at address: held to sources.MaxAnswer,
+// but for DefiLlama's list of every protocol, which is larger and read
+// seldom.
+func call(address string) sources.Call {
+	c := sources.Call{Address: address}
+	if address == llamaTagged {
+		c.Most = llamaTaggedMost
+	}
+	return c
 }
 
 // visit reads the place p and gives what stands out in it: in a chart

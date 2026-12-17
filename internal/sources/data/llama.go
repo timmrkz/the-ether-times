@@ -1,9 +1,11 @@
 package data
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
+	"strings"
 
 	"ethertimes/internal/store"
 )
@@ -15,6 +17,13 @@ const (
 	llamaStableList   = "https://stablecoins.llama.fi/stablecoins"
 	llamaFeesOverview = "https://api.llama.fi/overview/fees/ethereum?excludeTotalDataChartBreakdown=true"
 	llamaDexsOverview = "https://api.llama.fi/overview/dexs/ethereum?excludeTotalDataChartBreakdown=true"
+	// llamaTagged is DefiLlama's list of every protocol it follows, the
+	// one answer that carries the tags its site sorts DEXs by, like Prop
+	// AMM, which the overview of DEX volume leaves out. It is about 7 MB,
+	// so it is read under llamaTaggedMost, and only for a map or for a
+	// visit to a list of DEXs by their tag.
+	llamaTagged     = "https://api.llama.fi/lite/protocols2"
+	llamaTaggedMost = 16 << 20
 )
 
 // slug is what DefiLlama names a protocol by in its addresses. A slug
@@ -61,6 +70,10 @@ var llama = site{
 			board: func(c string) string { return "llama-fees:" + c }},
 		"dexs-list": {address: fixedAddress(llamaDexsOverview), boards: llamaDexs,
 			board: func(string) string { return "llama-dexs" }},
+		"dexs-kinds": {address: fixedAddress(llamaDexsOverview), with: fixedAddress(llamaTagged), pair: llamaDexKinds,
+			board: func(string) string { return "llama-dexs-kinds" }},
+		"dexs-kind": {address: fixedAddress(llamaDexsOverview), with: fixedAddress(llamaTagged), pair: llamaDexKinds,
+			board: func(t string) string { return "llama-dexs:" + t }},
 		"stablecoin-list": {address: fixedAddress(llamaStableList), boards: llamaStablecoins,
 			board: func(string) string { return "llama-stablecoins" }},
 		"protocol-fees": {address: func(s string) string { return protocolAddress("fees", s) },
@@ -78,6 +91,7 @@ var llama = site{
 		{Kind: "fees-list", Name: "Fees on Ethereum by protocol"},
 		{Kind: "fees-categories", Name: "Fees on Ethereum by kind of protocol"},
 		{Kind: "dexs-list", Name: "DEX volume on Ethereum by DEX"},
+		{Kind: "dexs-kinds", Name: "DEX volume on Ethereum by kind of DEX"},
 		{Kind: "stablecoin-list", Name: "Stablecoins on Ethereum by supply"},
 	},
 	// DefiLlama has no index of its own parts. These are the sections of
@@ -85,8 +99,29 @@ var llama = site{
 	unread: []string{"TVL by protocol", "Yields", "Lending and borrowing", "Perps", "Options", "Bridges", "Treasuries", "Raises", "Hacks", "Unlocks", "ETF flows", "Chain assets"},
 	index: []index{
 		{address: llamaFeesOverview, read: func(doc []byte) (listed, error) { return llamaPlaces(doc, "protocol-fees", true) }},
-		{address: llamaDexsOverview, read: func(doc []byte) (listed, error) { return llamaPlaces(doc, "protocol-volume", false) }},
+		{address: llamaDexsOverview, with: llamaTagged, pair: llamaDexPlaces},
 	},
+}
+
+// llamaDexPlaces is the places of the overview of DEX volume, doc, and
+// DefiLlama's list of every protocol, tagged: the volume of each DEX,
+// and the list of each kind of DEX with at least categoryLeast of them,
+// like the prop AMMs.
+func llamaDexPlaces(doc, tagged []byte) (listed, error) {
+	out, err := llamaPlaces(doc, "protocol-volume", false)
+	if err != nil {
+		return listed{}, err
+	}
+	boards, err := llamaDexKinds(doc, tagged)
+	if err != nil {
+		return listed{}, err
+	}
+	for _, b := range boards {
+		if t, ok := strings.CutPrefix(b.Key, "llama-dexs:"); ok {
+			out.places = append(out.places, store.Place{Kind: "dexs-kind", Subject: t, Name: b.Name})
+		}
+	}
+	return out, nil
 }
 
 // llamaPlaces is the places an overview's protocols make: a chart of
@@ -183,39 +218,126 @@ func llamaFees(doc []byte) ([]board, error) {
 	}
 	name := "fees paid on Ethereum"
 	out := []board{{Key: "llama-fees", Name: name, Of: "protocols", Page: llamaFeesPage, RowPage: llamaProtocolPage, Unit: USD, Flow: true, Rows: rows}}
-	sums := map[string]*row{}
-	var order []string
-	byCat := map[string][]row{}
+	g := grouped(rows)
+	if len(g.sums) > 0 {
+		out = append(out, board{Key: "llama-fees-categories", Name: name, Of: "kinds of protocol", Page: llamaFeesPage, Unit: USD, Flow: true, Rows: g.sums})
+	}
+	for _, c := range g.order {
+		if len(g.of[c]) >= categoryLeast {
+			out = append(out, board{Key: "llama-fees:" + c, Name: name + " in " + c, Of: "protocols", Page: llamaFeesPage, RowPage: llamaProtocolPage, Unit: USD, Flow: true, Rows: g.of[c]})
+		}
+	}
+	return out, nil
+}
+
+// groups is rows by their Group: the groups in the order they first
+// come, a row of each that sums its rows, and the rows of each. A row of
+// no group is in none.
+type groups struct {
+	order []string
+	sums  []row
+	of    map[string][]row
+}
+
+func grouped(rows []row) groups {
+	g := groups{of: map[string][]row{}}
+	at := map[string]int{}
 	for _, r := range rows {
 		c := r.Group
 		if c == "" {
 			continue
 		}
-		if sums[c] == nil {
-			sums[c] = &row{Name: c}
-			order = append(order, c)
+		i, ok := at[c]
+		if !ok {
+			i = len(g.sums)
+			at[c] = i
+			g.order = append(g.order, c)
+			g.sums = append(g.sums, row{Name: c})
 		}
-		s := sums[c]
+		s := &g.sums[i]
 		s.Month += r.Month
 		s.MonthBefore += r.MonthBefore
 		s.Week += r.Week
 		s.WeekBefore += r.WeekBefore
-		byCat[c] = append(byCat[c], r)
+		g.of[c] = append(g.of[c], r)
 	}
-	all := make([]row, 0, len(order))
-	for _, c := range order {
-		all = append(all, *sums[c])
+	return g
+}
+
+// llamaDexKinds is the boards of the DEXs on Ethereum by their kind, the
+// first tag DefiLlama gives each in tagged, its list of every protocol:
+// every kind by the volume of its DEXs, and the DEXs of each kind with
+// at least categoryLeast of them, like "Prop AMM volume on Ethereum". A
+// DEX of no tag is on neither, and neither is what the overview, doc,
+// counts beside the DEXs, like a payment card's volume. The overview
+// names a DEX as the list does, so a DEX is found in it by its name.
+func llamaDexKinds(doc, tagged []byte) ([]board, error) {
+	rows, err := llamaProtocols(doc)
+	if err != nil {
+		return nil, err
 	}
-	if len(all) > 0 {
-		out = append(out, board{Key: "llama-fees-categories", Name: name, Of: "kinds of protocol", Page: llamaFeesPage, Unit: USD, Flow: true, Rows: all})
+	tags, err := llamaTags(tagged)
+	if err != nil {
+		return nil, err
 	}
-	for _, c := range order {
-		if len(byCat[c]) >= categoryLeast {
-			out = append(out, board{Key: "llama-fees:" + c, Name: name + " in " + c, Of: "protocols", Page: llamaFeesPage, RowPage: llamaProtocolPage, Unit: USD, Flow: true, Rows: byCat[c]})
+	dexs := rows[:0]
+	for _, r := range rows {
+		if r.Group == llamaDex {
+			r.Group = tags[r.Name]
+			dexs = append(dexs, r)
+		}
+	}
+	g := grouped(dexs)
+	if len(g.sums) == 0 {
+		return nil, errNoSeries
+	}
+	out := []board{{Key: "llama-dexs-kinds", Name: "DEX volume on Ethereum", Of: "kinds of DEX", Page: llamaDexsPage, Unit: USD, Flow: true, Rows: g.sums}}
+	for _, t := range g.order {
+		if len(g.of[t]) >= categoryLeast {
+			out = append(out, board{Key: "llama-dexs:" + t, Name: t + " volume on Ethereum", Of: "DEXs", Page: llamaDexsPage, RowPage: llamaProtocolPage, Unit: USD, Flow: true, Rows: g.of[t]})
 		}
 	}
 	return out, nil
 }
+
+// llamaTags reads DefiLlama's list of every protocol, /lite/protocols2,
+// for the first tag of each protocol that has one, by its name, both
+// cleaned as a board's names are. Every other field of the list is left
+// unread.
+func llamaTags(doc []byte) (map[string]string, error) {
+	var v struct {
+		Protocols []struct {
+			Name string   `json:"name"`
+			Tags []string `json:"tags"`
+		} `json:"protocols"`
+	}
+	if err := decode(doc, &v); err != nil {
+		return nil, err
+	}
+	if len(v.Protocols) > maxListed {
+		return nil, fmt.Errorf("it lists %d protocols, more than %d", len(v.Protocols), maxListed)
+	}
+	tags := map[string]string{}
+	for _, p := range v.Protocols {
+		if len(p.Tags) == 0 {
+			continue
+		}
+		if name, t := cleanName(p.Name), cleanName(p.Tags[0]); name != "" && t != "" {
+			tags[name] = t
+		}
+	}
+	if len(tags) == 0 {
+		return nil, errors.New("it tags no protocol")
+	}
+	return tags, nil
+}
+
+// llamaDex is the category DefiLlama gives a DEX.
+const llamaDex = "Dexs"
+
+// maxListed is the most protocols DefiLlama's list of every protocol may
+// hold, about 9,000 in December 2026.
+const maxListed = 50000
 
 // llamaDexs is the board of the DEXs on Ethereum by their volume.
 func llamaDexs(doc []byte) ([]board, error) {
