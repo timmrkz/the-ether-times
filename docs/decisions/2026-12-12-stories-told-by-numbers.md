@@ -581,7 +581,7 @@ The other venues come later.
   lets a round number it held a month and fell back under be told.
 - A kind with a bar has no move a walk brings when nothing else stood
   out: in a surge that move is a new week every day, and in August 2026
-  it would have been told on 6 days in a row.
+  it would have been told on 6 days of one week.
 - When the other venues come, they are read the same way, so Derive's
   volume is not read twice: either the options of every venue become
   places of DefiLlama, and Derive's places move there with their bars,
