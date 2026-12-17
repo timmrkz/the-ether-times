@@ -546,8 +546,9 @@ func TestWhatNoLongerCountsIsForgotten(t *testing.T) {
 
 // A site asked whether it is a source is asked again once 20 briefs went
 // out since, as the user asked on 12 December 2026, never by the days
-// gone: not after 19 briefs however many months, and after 20 however
-// few days. A kind that never asked it asks it at once.
+// gone: not after 19 briefs, though it was asked a year ago, and after
+// 20, all within a day of when it was asked. A kind that never asked it
+// asks it at once.
 func TestASiteAskedWaitsTwentyBriefsNotDays(t *testing.T) {
 	table := collect.Readers(nil)
 	site := Site{Site: "blog.example.org", Weight: 99}
@@ -564,7 +565,7 @@ func TestASiteAskedWaitsTwentyBriefsNotDays(t *testing.T) {
 		t.Errorf("asked %v a year later after %d briefs, want none before %d", got, store.ProbationBriefs-1, store.ProbationBriefs)
 	}
 	if got := (kinds{table}).due([]Site{site}, looked, sent); len(got) != 1 {
-		t.Errorf("asked %v a day later after %d briefs, want the site", got, store.ProbationBriefs)
+		t.Errorf("asked %v after %d briefs within a day, want the site", got, store.ProbationBriefs)
 	}
 	delete(looked, lookedKey(store.KindFeed, site.Site))
 	if !(kinds{table}).dueSite(site, looked, nil) {

@@ -1577,6 +1577,11 @@ func TestASplitSourceIsAStoryOfItsOwn(t *testing.T) {
 			if len(got.Stories) != 1 || !slices.Equal(s.Items, []string{"a", "b"}) || len(s.Apart) != 0 {
 				t.Errorf("%s: stories %+v, want the source back in its story", when, got.Stories)
 			}
+			// b's title never headed the story, so Undo gives the
+			// story no headline of b's.
+			if s.Headline != "The fork has a date" {
+				t.Errorf("%s: headline %q, want the one it had", when, s.Headline)
+			}
 			return
 		}
 		n, err := story(&got, fresh)
