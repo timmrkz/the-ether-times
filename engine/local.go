@@ -163,17 +163,14 @@ func freePort() (int, error) {
 	return listener.Addr().(*net.TCPAddr).Port, nil
 }
 
-// promptBatch is how many tokens of the prompt llama-server reads before
-// it says how far it has come, its logical batch, `-b`. Its own default is
-// 2048, and a machine that reads fewer than 17 tokens a second, the
-// processor of a Windows or Linux machine without a graphics chip
-// llama.cpp can use, would say nothing for longer than localStall and be
-// stopped while it was well. With 512 it has to read fewer than 4.3 a
-// second for that. It is also llama.cpp's physical batch, `-ub`, so the graphics
-// chip of a Mac reads the prompt in the same pieces as before and no
-// slower. Checked against llama.cpp b12332: the server sends its progress
-// in post_decode in tools/server/server-context.cpp, once for every
-// logical batch it decodes.
+// promptBatch is how many tokens of the prompt llama-server reads in one
+// go, its logical batch, `-b`, and its physical batch, `-ub`, so the
+// graphics chip of a Mac reads the prompt in the same pieces as with
+// llama.cpp's own `-ub` of 512. The server says how far it has read only
+// to an ask that sets return_progress, which no ask of the app does, so
+// while the prompt is read nothing comes and askStall runs. Checked
+// against llama.cpp b13177, slot.task->params.return_progress in
+// tools/server/server-context.cpp.
 const promptBatch = 512
 
 // llamaLink is how a program reaches the llama-servers it starts, kept
@@ -274,8 +271,7 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 		// Nothing reads what the server is working on, and it is the
 		// transcript, see llamaLink.keys.
 		"--no-slots",
-		// How far it has read the prompt is said once a batch, see
-		// promptBatch.
+		// The prompt is read in pieces of promptBatch.
 		"-b", itoa(promptBatch),
 		// No more copies of the window than the memory a model is judged
 		// by holds, see checkpoints in language.go. The transcript read
