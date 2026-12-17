@@ -113,6 +113,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		res = clone(*found)
 	}
 	res.Runs++
+	res.Ran = append(res.Ran, store.Ran{Start: r.now()})
 	st := newState(&res, s, items, r.Questions)
 	st.earlier(r.Earlier)
 	var c Counts
@@ -208,13 +209,13 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			if ctx.Err() != nil {
 				return t, ctx.Err()
 			}
-			st.res.Trail = append(st.res.Trail, store.Read{Link: p.lead.Link, Failed: oneLine(err.Error(), 200), Turn: st.res.Turns + n})
+			st.res.Trail = append(st.res.Trail, store.Read{Link: p.lead.Link, Failed: oneLine(err.Error(), 200), Turn: st.res.Turns + n, Run: st.res.Runs, At: r.now()})
 			t.Failed++
 			continue
 		}
 		print := fingerprint(page.Text)
 		if print != "" && st.printed(print) {
-			st.res.Trail = append(st.res.Trail, store.Read{Link: p.lead.Link, Print: print, Note: "the same text as a page read before", Dead: true, Turn: st.res.Turns + n})
+			st.res.Trail = append(st.res.Trail, store.Read{Link: p.lead.Link, Print: print, Note: "the same text as a page read before", Dead: true, Turn: st.res.Turns + n, Run: st.res.Runs, At: r.now()})
 			continue
 		}
 		note, err := r.note(ctx, st, page)
@@ -250,7 +251,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			st.lead(store.Lead{Link: st.shown[l.N-1], Why: oneLine(l.Why, 120), From: p.lead.Link, Step: p.lead.Step + 1, For: st.known(l.For)})
 		}
 		dead := len(facts) == 0
-		st.res.Trail = append(st.res.Trail, store.Read{Link: p.lead.Link, Print: print, Note: oneLine(note.Note, 300), Facts: len(facts), Dead: dead, Turn: st.res.Turns + n})
+		st.res.Trail = append(st.res.Trail, store.Read{Link: p.lead.Link, Print: print, Note: oneLine(note.Note, 300), Facts: len(facts), Dead: dead, Turn: st.res.Turns + n, Run: st.res.Runs, At: r.now()})
 		if q := st.question(p.question); q != nil {
 			q.Pages++
 			if dead {
@@ -294,6 +295,7 @@ func clone(res store.Research) store.Research {
 		out.Questions[i].Answer = slices.Clone(out.Questions[i].Answer)
 	}
 	out.Trail = slices.Clone(res.Trail)
+	out.Ran = slices.Clone(res.Ran)
 	out.Frontier = slices.Clone(res.Frontier)
 	for i := range out.Frontier {
 		out.Frontier[i].For = slices.Clone(out.Frontier[i].For)

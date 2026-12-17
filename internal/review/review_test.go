@@ -1714,3 +1714,55 @@ func TestARowSaysHowOftenItsStoryWasResearched(t *testing.T) {
 		t.Errorf("a story whose research was set aside says %d runs", got)
 	}
 }
+
+// The pane lists what research did, the newest run first and its pages
+// the newest first, each with when, and when its drafts landed. A page
+// from before runs were kept goes under the first run, which has no
+// time, and none of it shows once Undo set the research aside.
+func TestThePaneListsWhatResearchDid(t *testing.T) {
+	t.Parallel()
+	r, id := briefOf(t, drafted("a"))
+	at := func(m int) time.Time { return time.Date(2026, 12, 17, 13, m, 0, 0, time.UTC) }
+	found := store.Research{
+		Runs: 2,
+		At:   at(34),
+		Ran:  []store.Ran{{Start: at(31)}},
+		Trail: []store.Read{
+			{Link: "https://old.example/a", Facts: 2, Turn: 1},
+			{Link: "https://example.org/one", Facts: 3, Turn: 2, Run: 2, At: at(31)},
+			{Link: "https://example.org/two", Dead: true, Turn: 2, Run: 2, At: at(32)},
+			{Link: "https://example.org/three", Failed: "404", Turn: 2, Run: 2, At: at(32)},
+		},
+	}
+	if err := r.Researched(id, "a", found, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.DraftsLanded(id, "a", at(34)); err != nil {
+		t.Fatal(err)
+	}
+	s, err := r.Story(id, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := s.Research
+	if got == nil || len(got.Runs) != 2 || !got.At.Equal(at(34)) {
+		t.Fatalf("the pane shows research %+v, want two runs", got)
+	}
+	last, first := got.Runs[0], got.Runs[1]
+	if last.N != 2 || !last.Start.Equal(at(31)) || !last.Drafted.Equal(at(34)) || len(last.Pages) != 3 {
+		t.Errorf("the last run shows %+v", last)
+	}
+	if p := last.Pages; p[0].Link != "https://example.org/three" || !p[0].Failed || p[1].Facts != 0 || p[1].Failed || p[2].Facts != 3 || !p[2].At.Equal(at(31)) {
+		t.Errorf("the last run's pages show %+v, want the newest first", p)
+	}
+	if first.N != 1 || !first.Start.IsZero() || len(first.Pages) != 1 || first.Pages[0].Link != "https://old.example/a" {
+		t.Errorf("the first run shows %+v, want the untimed page under it", first)
+	}
+	found.Aside = true
+	if err := r.Researched(id, "a", found, false); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := r.Story(id, "a"); err != nil || s.Research != nil {
+		t.Errorf("research set aside shows %+v, %v", s.Research, err)
+	}
+}

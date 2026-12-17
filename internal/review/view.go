@@ -379,6 +379,63 @@ type Story struct {
 	// Unread are the links of Tim's note that could not be read for the
 	// drafts shown, each with why, see store.Draft.Unread.
 	Unread []string `json:"unread"`
+	// Research is what research did on it, nil before any run or once
+	// Undo set it aside, see store.Story.Found.
+	Research *Researched `json:"research,omitempty"`
+}
+
+// Researched is what research did on a story, as the box at the foot of
+// its pane lists it: each run, the newest first, with the pages it
+// read, the newest first, as Tim chose on 17 December 2026. At is when
+// the last run ended.
+type Researched struct {
+	At   time.Time     `json:"at"`
+	Runs []ResearchRun `json:"runs"`
+}
+
+// ResearchRun is one run of research, N from 1, with when it started
+// and when its drafts landed, zero where it was not kept.
+type ResearchRun struct {
+	N       int        `json:"n"`
+	Start   time.Time  `json:"start,omitzero"`
+	Drafted time.Time  `json:"drafted,omitzero"`
+	Pages   []ReadPage `json:"pages"`
+}
+
+// ReadPage is a page a run read: how many facts it gave, none for a page
+// with nothing new, and Failed for one that could not be read.
+type ReadPage struct {
+	Link   string    `json:"link"`
+	At     time.Time `json:"at,omitzero"`
+	Facts  int       `json:"facts"`
+	Failed bool      `json:"failed,omitempty"`
+}
+
+// researched lists what research did on s for its pane. A page read
+// before runs were kept goes under the first run, and a run before their
+// times were kept has none.
+func researched(s *store.Story) *Researched {
+	f := s.Found()
+	if f == nil || f.Runs == 0 {
+		return nil
+	}
+	runs := make([]ResearchRun, f.Runs)
+	untimed := f.Runs - len(f.Ran)
+	for i := range runs {
+		runs[i] = ResearchRun{N: i + 1, Pages: []ReadPage{}}
+		if j := i - untimed; j >= 0 {
+			runs[i].Start, runs[i].Drafted = f.Ran[j].Start, f.Ran[j].Drafted
+		}
+	}
+	for _, r := range f.Trail {
+		i := min(max(r.Run, 1), f.Runs) - 1
+		runs[i].Pages = append(runs[i].Pages, ReadPage{Link: r.Link, At: r.At, Facts: r.Facts, Failed: r.Failed != ""})
+	}
+	for i := range runs {
+		slices.Reverse(runs[i].Pages)
+	}
+	slices.Reverse(runs)
+	return &Researched{At: f.At, Runs: runs}
 }
 
 // Item is one item of a story, as the pane lists it under Sources.
@@ -407,7 +464,7 @@ func (r *Review) Story(brief, id string) (Story, error) {
 		return Story{}, err
 	}
 	names := r.sourceNames()
-	out := Story{Row: rowOf(&b, *s, names, itemsAt(&b)), Note: s.Note, Items: []Item{}, Cards: Cards(s), Checks: []thebrief.Finding{}, Unread: []string{}}
+	out := Story{Row: rowOf(&b, *s, names, itemsAt(&b)), Note: s.Note, Items: []Item{}, Cards: Cards(s), Checks: []thebrief.Finding{}, Unread: []string{}, Research: researched(s)}
 	if shown := s.Shown(); len(shown) > 0 && s.Drafts[shown[0]].Unread != "" {
 		out.Unread = strings.Split(s.Drafts[shown[0]].Unread, "\n")
 	}

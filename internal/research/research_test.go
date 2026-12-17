@@ -178,7 +178,10 @@ func TestResearchAgainStartsWhereTheLastRunStopped(t *testing.T) {
 		}
 		return `{"facts":[],"links":[],"note":"x"}`
 	}}
-	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}}
+	// Each run says when it started, and each page which run read it and
+	// when, for the story's pane.
+	at := time.Date(2026, 12, 17, 13, 6, 0, 0, time.UTC)
+	run := Run{Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return at }}
 	first, _, err := run.Research(context.Background(), s, items)
 	if err != nil {
 		t.Fatal(err)
@@ -195,6 +198,14 @@ func TestResearchAgainStartsWhereTheLastRunStopped(t *testing.T) {
 	}
 	if q := second.Questions[0]; !q.Note || q.Text != "When does it reach mainnet?" {
 		t.Errorf("first question %+v, want Tim's note first", q)
+	}
+	if len(second.Ran) != 2 || !second.Ran[0].Start.Equal(at) || len(first.Ran) != 1 {
+		t.Errorf("the runs say %+v, the first %+v, want two starts", second.Ran, first.Ran)
+	}
+	for _, r := range second.Trail {
+		if r.Run != 1 || !r.At.Equal(at) {
+			t.Errorf("page %+v, want read by run 1 at %v", r, at)
+		}
 	}
 }
 

@@ -11,6 +11,7 @@
   import Icon from "./Icon.svelte";
   import Info from "./Info.svelte";
   import Note from "./Note.svelte";
+  import ResearchBox from "./ResearchBox.svelte";
   import Rule from "./Rule.svelte";
 
   // The story chosen on Today, in the pane beside the list, see the
@@ -509,6 +510,11 @@
           <li>Not read: {u}</li>
         {/each}
       </ul>
+    {/if}
+    <!-- What research did, at the very foot of the pane, under the
+         note, as Tim asked on 17 December 2026. -->
+    {#if story && !own}
+      <ResearchBox research={story.research} now={{ researching, place, drafting: researchDrafts }} />
     {/if}
   {/if}
 </div>

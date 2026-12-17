@@ -1630,7 +1630,7 @@ try {
   await page.mouse.move(700, 300);
   await openIs(drafted);
 
-  say("Research pressed on a second story while the first researches waits its turn, as Tim chose on 17 December 2026: its button says 1st in line over still dashes, its row's mark shows 1 in a still ring, and Stop takes it out of the line. The first, once done, keeps a dot on its mark for researched before");
+  say("Research pressed on a second story while the first researches waits its turn, as Tim chose on 17 December 2026: its button says 1st in line over still dashes, its row's mark shows 1 in a still ring, and Stop takes it out of the line. The first, once done, keeps a dot on its mark for researched before, and the box at the foot of its pane says how many runs, and opens on what each did");
   // The pane's Research, the third of its acts, and the open row's mark.
   const research = () =>
     page.evaluate(() => {
@@ -1683,6 +1683,18 @@ try {
   await until((id) => document.querySelector(".today .rows .row.open")?.dataset.id === id, researchedFirst);
   await until(() => [...document.querySelectorAll(".pane .head > button")][2]?.querySelector(".word")?.textContent.trim() === "Research");
   await until(() => !!document.querySelector(".today .rows .row.open .mark .dot"));
+  // The box at the foot of the pane says it in one line, and opens on
+  // what each run did, the newest first, a run's start at its foot.
+  const researchBox = () =>
+    page.evaluate(() => {
+      const b = document.querySelector('.pane [aria-label="Research"]');
+      return { line: b?.querySelector(".said")?.textContent, rows: [...(b?.querySelectorAll(".history .row") ?? [])].map((r) => r.className.replace(/svelte-\S+/g, "").trim()) };
+    });
+  const closed = await researchBox();
+  expect(/^Research · \d+ runs? · /.test(closed.line ?? "") && closed.rows.length === 0, `the research box showed ${JSON.stringify(closed)}`);
+  await page.locator('.pane [aria-label="Research"] button').click();
+  const opened = await researchBox();
+  expect(opened.rows[0] === "row drafted" && opened.rows.at(-1) === "row start" && opened.rows.includes("row start"), `the research box opened on ${JSON.stringify(opened)}`);
 
   say("Escape puts the story away");
   await page.locator(".today .list").click({ position: { x: 10, y: 60 } });

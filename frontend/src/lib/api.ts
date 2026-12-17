@@ -1056,6 +1056,30 @@ export interface StoryView extends StoryRow {
   // The links of the note that could not be read for the drafts shown,
   // each with why.
   unread: string[];
+  // What research did on it, absent before any run or once Undo set it
+  // aside.
+  research?: Researched;
+}
+
+// What research did on a story, each run the newest first, its pages
+// the newest first. Times absent where they were not kept.
+export interface Researched {
+  at: string;
+  runs: ResearchRun[];
+}
+
+export interface ResearchRun {
+  n: number;
+  start?: string;
+  drafted?: string;
+  pages: ReadPage[];
+}
+
+export interface ReadPage {
+  link: string;
+  at?: string;
+  facts: number;
+  failed?: boolean;
 }
 
 // One draft of a story, as a card in its pane.

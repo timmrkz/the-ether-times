@@ -169,6 +169,9 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 		}
 		return review.Today{}, err
 	}
+	if err := s.review.DraftsLanded(brief, id, time.Now()); err != nil {
+		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("when the drafts from research landed could not be kept")
+	}
 	draft(1)
 	if !pressed {
 		return s.acted(s.review.Redrafted(brief, id, round, ""))
