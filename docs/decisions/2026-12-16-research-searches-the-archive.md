@@ -179,7 +179,11 @@ meaning, until a question the words cannot reach shows up in a report.
 ## The decision
 
 Design 1. Research searches the words of every item the app still
-keeps, in every brief, with BM25, once a run for each open question.
+keeps, in every brief, with BM25, once a run for each open question
+no lead is left for, the last place to look before the question is
+closed as not found. A question the story's links still serve is not
+searched, so a run with its answers in reach reads no more than
+before, as the user asked on 17 December 2026.
 A question of the user's note or of the model's own is searched in
 its words, the model's guess and the story's headline. The questions
 of Settings share one search, by the headline. The best two items not
@@ -208,9 +212,10 @@ internal/store        the briefs and their items, as they are
 - Runs read more pages. Of the 12 runs in the user's log of 16
   December, 4 stopped for want of a lead after 0 or 1 page with 10 or
   11 questions open, 4 ended complete and 4 at their four turns. A
-  page took 25 s, median. A run now goes on while the archive gives
-  leads, up to its old limit of 16 pages, 4 turns, or two turns with
-  nothing new.
+  page took 25 s, median. Only a question with no lead left gets the
+  archive's pages, so the runs that grow are the ones that stopped for
+  want of a lead, up to their old limit of 16 pages, 4 turns, or two
+  turns with nothing new.
 - A search gives at most two pages from the archive in a run. A
   question both gave nothing for is dead as before, and is Exa's to
   try in the second pull request.

@@ -110,12 +110,15 @@ const archivePerQuestion = 2
 // FromArchive is why a lead the archive gave is on the frontier.
 const FromArchive = "found in the app's archive"
 
-// search asks the archive once a run for each open question it was not
-// asked for yet and puts the best pages on the frontier for it, a step
-// from the story, read from what the app kept. It runs at the end of a
-// turn, so the story's own items are read first, and before settle, so
-// a question asked in the turn is not closed as not found before the
-// archive was asked. A question of the user's note or of the model's
+// search asks the archive once a run for each open question no lead is
+// left for, the last place to look before settle closes it as not
+// found, and puts the best pages on the frontier for it, a step from
+// the story, read from what the app kept. A question the story's own
+// links still serve is not searched, so a run that has its answers in
+// reach reads no more pages than before, as the user asked on 17
+// December 2026. It runs at the end of a turn, so the story's own items
+// are read first, and before settle, so a question asked in the turn is
+// not closed as not found before the archive was asked. A question of the user's note or of the model's
 // own is searched in its words, the model's guess at its answer and the
 // headline, the words that found most on the user's questions. The
 // questions of Settings name nothing of their own, so they share one
@@ -141,7 +144,7 @@ func (st *state) search(a *Archive) int {
 	}
 	var fixed []int
 	for _, q := range st.res.Questions {
-		if q.State != store.QuestionOpen || st.searched[q.ID] {
+		if q.State != store.QuestionOpen || st.searched[q.ID] || st.hasLead(q.ID) {
 			continue
 		}
 		st.searched[q.ID] = true
@@ -155,6 +158,11 @@ func (st *state) search(a *Archive) int {
 		give(st.headline, fixed)
 	}
 	return n
+}
+
+// hasLead says a lead not read yet is for question q.
+func (st *state) hasLead(q int) bool {
+	return slices.ContainsFunc(st.res.Frontier, func(l store.Lead) bool { return slices.Contains(l.For, q) })
 }
 
 // onFrontier says link is a lead not read yet.
@@ -485,7 +493,7 @@ func (st *state) settle(turn int) {
 			q.State = store.QuestionDead
 			continue
 		}
-		if turn > 1 && !slices.ContainsFunc(st.res.Frontier, func(l store.Lead) bool { return slices.Contains(l.For, q.ID) }) {
+		if turn > 1 && !st.hasLead(q.ID) {
 			q.State = store.QuestionUnfound
 		}
 	}

@@ -231,6 +231,24 @@ func TestAnOwnQuestionIsSearchedWithItsGuess(t *testing.T) {
 	}
 }
 
+// The archive is the last place to look: a question a link of the story
+// is still for is not searched, and is once no lead is left for it.
+func TestTheArchiveIsAskedOnlyWhenNoLeadIsLeft(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	a := ArchiveFrom(slices.Values(briefs([]store.Item{{URL: "https://other.example/1", Title: "Devnet 3 starts in Berlin"}})))
+	res := store.Research{}
+	st := newState(&res, s, items, []string{"What exactly happened?"})
+	st.forLead("https://github.com/ethereum/pm/issues/1", 1)
+	if n := st.search(a); n != 0 {
+		t.Fatalf("%d leads from the archive for a question a link is still for, want none", n)
+	}
+	st.drop("https://github.com/ethereum/pm/issues/1")
+	if n := st.search(a); n != 1 {
+		t.Errorf("%d leads once no link is left for the question, want the archive's one", n)
+	}
+}
+
 // A lead from the archive is for an open question, so it stays when the
 // frontier is full and the leads pick would read last go.
 func TestAnArchiveLeadStaysOnAFullFrontier(t *testing.T) {
