@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
+	"ethertimes/internal/sources/events"
 	"ethertimes/internal/store"
 )
 
@@ -25,6 +27,16 @@ const (
 	// the map between, cut to the tagged protocols, llamaTaggedCut.
 	llamaTagged     = "https://api.llama.fi/lite/protocols2"
 	llamaTaggedMost = 16 << 20
+	// llamaOptionsOverview is the notional volume of every options venue
+	// DefiLlama follows, on every chain, with the chains each runs on.
+	llamaOptionsOverview = "https://api.llama.fi/overview/options?dataType=dailyNotionalVolume&excludeTotalDataChartBreakdown=true"
+	llamaOptionsPage     = "https://defillama.com/options/notional-volume"
+	// llamaChains is DefiLlama's index of everything it lists, which says
+	// of each chain the chain it runs on. It is about 9 MB, so it is kept
+	// like llamaTagged, cut to the chains that run on Ethereum,
+	// llamaChainsCut.
+	llamaChains     = "https://api.llama.fi/config"
+	llamaChainsMost = 32 << 20
 )
 
 // slug is what DefiLlama names a protocol by in its addresses. A slug
@@ -48,18 +60,24 @@ func fixedAddress(address string) func(string) string { return func(string) stri
 func named(name string) func(string) string           { return func(string) string { return name } }
 
 // llama is DefiLlama: Ethereum's TVL and stablecoins, its fees and DEX
-// volume, the lists of protocols, categories, DEXs and stablecoins, and
-// the fees and volume of every protocol on Ethereum its index names.
+// volume, the lists of protocols, categories, DEXs, stablecoins and
+// options venues, and the fees and volume of every protocol on Ethereum
+// its index names.
 var llama = site{
 	Address: "https://defillama.com",
 	Name:    "DefiLlama",
 	Section: "defi",
-	// 1: the kinds of DEX, by DefiLlama's tags, 17 December 2026.
-	version: 1,
-	kept:    map[string]keep{llamaTagged: {most: llamaTaggedMost, cut: llamaTaggedCut}},
+	// 1: the kinds of DEX, by DefiLlama's tags, 17 December 2026. 2: the
+	// options venues, the same day.
+	version: 2,
+	kept: map[string]keep{
+		llamaTagged: {most: llamaTaggedMost, cut: llamaTaggedCut},
+		llamaChains: {most: llamaChainsMost, cut: llamaChainsCut},
+	},
 	// The prop AMMs, alone and beside the other kinds of DEX, read on
-	// every Collect, as the user chose on 17 December 2026.
-	followed: []string{"dexs-kind/Prop AMM", "dexs-kinds/"},
+	// every Collect, as the user chose on 17 December 2026, and the
+	// options venues, as the user asked the same day.
+	followed: []string{"dexs-kind/Prop AMM", "dexs-kinds/", "options-list/"},
 	kinds: map[string]kind{
 		"tvl": {address: fixedAddress(llamaTVL), page: fixedAddress("https://defillama.com/chain/ethereum"),
 			name: named("DeFi TVL on Ethereum"), unit: USD, parse: parseLlamaTVL},
@@ -81,6 +99,8 @@ var llama = site{
 			board: func(string) string { return "llama-dexs-kinds" }},
 		"dexs-kind": {address: fixedAddress(llamaDexsOverview), with: fixedAddress(llamaTagged), pair: llamaDexKinds,
 			board: func(t string) string { return "llama-dexs:" + t }},
+		"options-list": {address: fixedAddress(llamaOptionsOverview), with: fixedAddress(llamaChains), pair: llamaOptions,
+			board: func(string) string { return "llama-options" }},
 		"stablecoin-list": {address: fixedAddress(llamaStableList), boards: llamaStablecoins,
 			board: func(string) string { return "llama-stablecoins" }},
 		"protocol-fees": {address: func(s string) string { return protocolAddress("fees", s) },
@@ -100,10 +120,11 @@ var llama = site{
 		{Kind: "dexs-list", Name: "DEX volume on Ethereum by DEX"},
 		{Kind: "dexs-kinds", Name: "DEX volume on Ethereum by kind of DEX"},
 		{Kind: "stablecoin-list", Name: "Stablecoins on Ethereum by supply"},
+		{Kind: "options-list", Name: "Options volume on Ethereum by venue"},
 	},
 	// DefiLlama has no index of its own parts. These are the sections of
 	// its site no kind of place reads yet, as its menu names them.
-	unread: []string{"TVL by protocol", "Yields", "Lending and borrowing", "Perps", "Options", "Bridges", "Treasuries", "Raises", "Hacks", "Unlocks", "ETF flows", "Chain assets"},
+	unread: []string{"TVL by protocol", "Yields", "Lending and borrowing", "Perps", "Bridges", "Treasuries", "Raises", "Hacks", "Unlocks", "ETF flows", "Chain assets"},
 	index: []index{
 		{address: llamaFeesOverview, read: func(doc []byte) (listed, error) { return llamaPlaces(doc, "protocol-fees", true) }},
 		{address: llamaDexsOverview, with: llamaTagged, pair: llamaDexPlaces,
@@ -431,4 +452,70 @@ func llamaStablecoins(doc []byte) ([]board, error) {
 		return nil, err
 	}
 	return []board{{Key: "llama-stablecoins", Name: "stablecoins on Ethereum", Of: "stablecoins", Page: llamaStablecoinsPage, Unit: USD, Rows: rows}}, nil
+}
+
+// llamaOptions is the board of the options venues on Ethereum and the
+// chains that run on it, by their notional volume, from DefiLlama's
+// overview of options, doc, and its index of chains, chains. A venue
+// is on it when every chain it runs on is Ethereum or runs on it, so a
+// venue on Hyperliquid or its own chain, like Paradex, is not, and
+// neither is one that also runs on another, whose volume DefiLlama does
+// not split by chain over a week. Derive leads it, with about nine
+// tenths of the volume in December 2026, so it tells when another venue
+// comes up or passes one, see board.rule, and Derive's own numbers are
+// told by its own site, derive.
+func llamaOptions(doc, chains []byte) ([]board, error) {
+	on, err := events.ParseChains(chains)
+	if err != nil {
+		return nil, err
+	}
+	var v struct {
+		Protocols []struct {
+			Name   string   `json:"name"`
+			Chains []string `json:"chains"`
+		} `json:"protocols"`
+	}
+	if err := decode(doc, &v); err != nil {
+		return nil, err
+	}
+	onEthereum := map[string]bool{}
+	for _, p := range v.Protocols {
+		if len(p.Chains) > 0 && !slices.ContainsFunc(p.Chains, func(c string) bool { _, ok := slices.BinarySearch(on, c); return !ok }) {
+			onEthereum[cleanName(p.Name)] = true
+		}
+	}
+	rows, err := llamaProtocols(doc)
+	if err != nil {
+		return nil, err
+	}
+	rows = slices.DeleteFunc(rows, func(r row) bool { return !onEthereum[r.Name] })
+	if len(rows) == 0 {
+		return nil, errors.New("it lists no options venue on Ethereum")
+	}
+	return []board{{Key: "llama-options", Name: "options volume on Ethereum and its layer 2s", Of: "options venues",
+		Page: llamaOptionsPage, RowPage: llamaProtocolPage, Unit: USD, Flow: true, Rows: rows}}, nil
+}
+
+// llamaChainsCut is what the reader keeps of DefiLlama's index of
+// everything it lists: each chain that runs on Ethereum, as running on
+// it, a few KB of the 9 MB, which events.ParseChains reads as it reads
+// the whole.
+func llamaChainsCut(doc []byte) ([]byte, error) {
+	on, err := events.ParseChains(doc)
+	if err != nil {
+		return nil, err
+	}
+	type parent struct {
+		Chain string `json:"chain"`
+	}
+	type chain struct {
+		Parent parent `json:"parent"`
+	}
+	out := map[string]chain{}
+	for _, c := range on {
+		if c != "Ethereum" {
+			out[c] = chain{Parent: parent{Chain: "Ethereum"}}
+		}
+	}
+	return json.Marshal(map[string]map[string]chain{"chainCoingeckoIds": out})
 }

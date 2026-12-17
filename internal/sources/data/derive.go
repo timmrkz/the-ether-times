@@ -26,7 +26,7 @@ const (
 // volume and its open interest, both places on every walk. Tim asked for
 // Derive first, and only its most significant moves, on 17 December
 // 2026, so a finding in either must stand out as much as its bar says.
-// The other options venues come later.
+// Derive among the other venues is DefiLlama's list, see llamaOptions.
 var derive = site{
 	Address: derivePage,
 	Name:    "Derive",

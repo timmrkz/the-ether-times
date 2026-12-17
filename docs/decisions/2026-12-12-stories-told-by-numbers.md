@@ -629,8 +629,31 @@ The other venues come later.
 - A kind with a bar has no move a walk brings when nothing else stood
   out: in a surge that move is a new week every day, and in August 2026
   it would have been told on 6 days of one week.
-- When the other venues come, they are read the same way, so Derive's
-  volume is not read twice: either the options of every venue become
-  places of DefiLlama, followed on every walk like the prop AMMs, and
-  Derive's places move there with their bars, or each venue is a site
-  like Derive.
+- The other venues came the same day, see the next section.
+
+## Later: the options venues
+
+The user then asked for the next step, the venues beside Derive.
+
+- DefiLlama's overview of options lists every venue it follows, 41 in
+  December 2026, with its volume over the last week and the last 30
+  days and the chains it runs on. Its overview of one chain counts only
+  that chain, and Derive runs on a chain of its own, Derive V3, so the
+  reader reads the overview of every chain and keeps the venues whose
+  every chain is Ethereum or runs on it, by DefiLlama's index of chains.
+  That index is the one the events reader reads, through the same
+  parser, about 9 MB, so the map keeps it cut to the chains on
+  Ethereum and reads it again about once a day, as it does the tagged
+  list.
+- A venue on several chains, one of them not on Ethereum, is left out:
+  DefiLlama does not split its week by chain, and Rysk V12, the largest
+  such, does 99 % of its volume on Hyperliquid.
+- They are one list, the options venues by notional volume, followed on
+  every walk like the prop AMMs. Derive held 93 % of it, so its rules
+  tell what matters among them: a venue that takes the lead or comes up
+  from nowhere, a climb, or Derive's share moving by 5 points. No
+  venue's own chart is read: the others did about $25 million a week or
+  less each, and Derive's own numbers stay on its site with their bars,
+  which tell what the list does not.
+- Paradex, the second largest by premium, runs on its own chain, which
+  DefiLlama does not tie to Ethereum, so it is not on the list.
