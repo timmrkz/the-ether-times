@@ -1,12 +1,14 @@
 # Keeping up with what is found in the code we ship but did not write.
 #
-# On a pull request that changes the Go modules or the interface's
-# packages, and on main every Monday: govulncheck over the Go code, which
-# reports only what the code really calls, npm audit over the
-# interface's packages, through audit-ci, which lets through only the
-# warnings frontend/audit-ci.jsonc names, and osv-scanner over both,
-# which fails on a package known to be malicious. Any failing is a red
-# check.
+# On a pull request that changes the Go modules, the interface's
+# packages or the Python packages, and on main every Monday: govulncheck
+# over the Go code, which reports only what the code really calls, npm
+# audit over the interface's packages, through audit-ci, which lets
+# through only the warnings frontend/audit-ci.jsonc names, and
+# osv-scanner over both, which fails on a package known to be malicious.
+# osv-scanner also reads the Python packages, and fails on any flaw
+# there. Any failing is a red check. internal/workflows fails when
+# Dependabot moves packages this check does not read.
 #
 # Every Monday also scripts/upstream.sh, which compares llama.cpp, the
 # speech library, Node and the checkers CI runs with
@@ -27,6 +29,7 @@ on:
       - frontend/package.json
       - frontend/package-lock.json
       - frontend/audit-ci.jsonc
+      - requirements.txt
       - .github/workflows/security.yml
 
 # packages read, so a job pulls the CI image, which is private, with its
@@ -105,6 +108,14 @@ jobs:
           [ -x "$OSV" ] || { echo "::error::osv-scanner 2.7.1 is not in the CI image, raise it in docker/ci/Dockerfile"; exit 1; }
           "$OSV" scan source --format json --lockfile go.mod --lockfile frontend/package-lock.json > "$RUNNER_TEMP/osv.json" || [ $? = 1 ]
           ! grep -o '"MAL-[0-9]*-[0-9]*"' "$RUNNER_TEMP/osv.json"
+      # The Python packages, cmake among them, which builds llama-server,
+      # have no judge of their own, so osv-scanner is theirs and fails on
+      # anything it finds, a known flaw or a malicious release. A flaw
+      # with no fix yet is let through by its id in an osv-scanner.toml
+      # beside requirements.txt, with why, as audit-ci.jsonc does for npm.
+      - name: osv-scanner, Python packages
+        if: ${{ !cancelled() }}
+        run: $ETHERTIMES_CI_TOOLS/osv-scanner-2.7.1/osv-scanner scan source --lockfile requirements.txt
 
   npm:
     runs-on: ubuntu-24.04
