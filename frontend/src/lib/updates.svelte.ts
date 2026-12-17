@@ -27,6 +27,14 @@ export type Mark = "" | "off" | "look" | "new" | "err" | "warn" | "ok" | "idle";
 // way, by their version.
 export const channelName = (id: string) => (id.startsWith("pr-") ? `PR #${id.slice(3)}` : `Branch ${id}`);
 
+// The build running, as Updates at the foot of the sidebar names it: the
+// channel it came from, PR #174 or Branch main, and the version only
+// for a build with none, one made by make. The whole version,
+// 0.3.0-pr174.6648c23, took the row's room and cut Updates short, as
+// Tim showed on 17 December 2026. It stays at the head of the Updates
+// page, with the commit.
+export const buildName = (u: UpdateState | null) => (!u ? "" : u.channel ? channelName(u.channel) : u.version);
+
 // The channel followed, as updates.Followed has it: the one picked, or
 // the one a build from a channel came from. Empty for a build made on
 // the Mac until a channel is chosen.

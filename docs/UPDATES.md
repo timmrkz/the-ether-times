@@ -817,12 +817,12 @@ with its newest build, so one fetch is the whole check:
    so macOS opens it. From then on it is started like any other app, not
    from the terminal.
 3. **The user picks a pull request** in the list on the Updates page. Updates is the last row of
-   the sidebar, and it says which build is running. The app reads the
+   the sidebar, and it names the pull request or branch of the build running. The app reads the
    channel list, downloads its build with the rule filling along the foot of the Check button,
    checks it against the key, and says it is ready. Updates on the rail
    wears the pulse while it works, as the page's line does, and a dot in the accent once the build is ready. The user clicks **Relaunch**, and the app comes back as that pull
-   request. The sidebar says `0.3.0-prN.a1b2c3d`, and the page adds
-   the commit, which opens on GitHub.
+   request. The sidebar says `PR #N`, and the page gives the whole
+   version, `0.3.0-prN.a1b2c3d`, and the commit, which opens on GitHub.
 4. **Claude pushes to that pull request.** About a minute later the list
    says a newer commit is being built, and the page says so, naming it,
    the next time it looks. A few minutes later the workflow
