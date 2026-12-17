@@ -177,13 +177,17 @@ type mark struct {
 
 // splitMark is the item Item of the story From, in a story of its own
 // when Out says so, and back in From when not, see Review.Split. At is
-// its place among From's items and Headline From's headline before the
-// split, both given back with the item.
+// its place among From's items. Titled says From was headed by the
+// item's own title, which the split took off it and Undo gives back from
+// the item, so the log keeps no words of a post, see issue 111.
+// Headline is From's headline as a line written before that kept it,
+// read only for such a line.
 type splitMark struct {
 	From     string `json:"from"`
 	Item     string `json:"item"`
 	Out      bool   `json:"out,omitempty"`
 	At       int    `json:"at,omitempty"`
+	Titled   bool   `json:"titled,omitempty"`
 	Headline string `json:"headline,omitempty"`
 }
 
@@ -675,9 +679,9 @@ func (r *Review) Split(brief, id, item string) (string, error) {
 		}
 		prop, note = proposalOf(b, s), s.Note
 		fresh = stories.FreeID(b, b.Items[at])
-		m := splitMark{From: id, Item: item, At: slices.Index(s.Items, item), Headline: s.Headline}
+		m := splitMark{From: id, Item: item, At: slices.Index(s.Items, item), Titled: s.Headline == stories.Headline(b.Items[at])}
 		before = mark{Split: &m}
-		after = mark{Split: &splitMark{From: m.From, Item: m.Item, Out: true, At: m.At, Headline: m.Headline}}
+		after = mark{Split: &splitMark{From: m.From, Item: m.Item, Out: true, At: m.At}}
 		return split(b, fresh, *after.Split)
 	})
 	if err != nil {
@@ -707,10 +711,14 @@ func split(b *store.Brief, id string, m splitMark) error {
 		return fmt.Errorf("the brief has no item %s", m.Item)
 	}
 	if !m.Out {
-		// The headline the split gave is given back, and one written
-		// since is kept.
-		if m.Headline != "" && len(from.Items) > 0 && from.Headline == headOf(b, from.Items[0]) {
-			from.Headline = m.Headline
+		// The headline the split took, the item's own title, is given
+		// back, and one written since is kept.
+		was := m.Headline
+		if m.Titled {
+			was = stories.Headline(b.Items[at])
+		}
+		if was != "" && len(from.Items) > 0 && from.Headline == headOf(b, from.Items[0]) {
+			from.Headline = was
 		}
 		if !slices.Contains(from.Items, m.Item) {
 			from.Items = slices.Insert(from.Items, min(max(m.At, 0), len(from.Items)), m.Item)

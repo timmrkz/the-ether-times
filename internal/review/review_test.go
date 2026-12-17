@@ -1621,6 +1621,29 @@ func TestASplitSourceIsAStoryOfItsOwn(t *testing.T) {
 	}
 }
 
+// A split logged before issue 111 kept the story's headline in its
+// line, and Undo of such a line still gives that headline back.
+func TestUndoingASplitLoggedWithItsHeadlineGivesItBack(t *testing.T) {
+	t.Parallel()
+	b := &store.Brief{
+		Items: []store.Item{
+			{ID: "a", Title: "The fork has a date", At: now},
+			{ID: "b", Title: "Lido changes its fees", At: now},
+		},
+		Stories: []store.Story{
+			{ID: "s", Items: []string{"b"}, Headline: "Lido changes its fees", Apart: []string{"n"}},
+			{ID: "n", Items: []string{"a"}, Headline: "The fork has a date", Apart: []string{"s"}},
+		},
+	}
+	if err := split(b, "n", splitMark{From: "s", Item: "a", Headline: "The fork has a date"}); err != nil {
+		t.Fatal(err)
+	}
+	s, _ := story(b, "s")
+	if !slices.Equal(s.Items, []string{"a", "b"}) || s.Headline != "The fork has a date" {
+		t.Errorf("story %+v, want a back first with the headline the line kept", s)
+	}
+}
+
 // Undoing a split loses nothing: an item grouping put in the new story
 // since stays there, and the source goes back to its place in its story
 // with the headline the story had, which its title gave.
@@ -1658,6 +1681,13 @@ func TestUndoingASplitLosesNoItem(t *testing.T) {
 	got, _ := st.Brief(b.ID)
 	if s, _ := story(&got, "s"); s.Headline != "Lido changes its fees" {
 		t.Errorf("headline %q after its source left, want the next item's title", s.Headline)
+	}
+	// The log keeps no words of a post: the headline the item's title
+	// gave is named, not written, and Undo gives it back from the item,
+	// see issue 111.
+	all := acts(t, r)
+	if len(all) != 1 || strings.Contains(string(all[0].Before)+string(all[0].After), "The fork has a date") {
+		t.Errorf("the split's line holds the item's title: %+v", all)
 	}
 	// Grouping joins the untouched story t into the new one, as a tie to
 	// the split source would.
