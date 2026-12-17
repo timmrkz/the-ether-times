@@ -1347,6 +1347,89 @@ try {
   await page.locator(".today .rows .row", { hasText: "Close call: wallet" }).click();
   await until(() => document.querySelector(".today .rows .row.open .headline")?.textContent.startsWith("Close call: wallet"));
 
+  say("Draft and Research pressed again while they run ask first, opening on keeping the work, Escape keeps it running, and Stop says Stopping in the frame it is clicked in, stops the work at once with no toast, and Z takes the story back to Rejected");
+  // The pane's acts by their word, and what each button says now.
+  const act = (word) => page.evaluate((word) => [...document.querySelectorAll(".pane .head button")].find((b) => b.querySelector(".word")?.textContent.trim().startsWith(word))?.querySelector(".word")?.textContent.trim() ?? null, word);
+  // The box asks with the safe answer first and focused, and Stop last,
+  // in the colour of a warning.
+  const box = () =>
+    page.evaluate(() => {
+      const d = document.querySelector("dialog[open]");
+      if (!d) return null;
+      const buttons = [...d.querySelectorAll(".buttons button")];
+      return { title: d.querySelector("h2")?.textContent, buttons: buttons.map((b) => b.textContent.trim()).join(), focused: document.activeElement?.textContent.trim(), danger: buttons.at(-1)?.classList.contains("danger") };
+    });
+  // Stop clicked inside the page, and the button's word read each frame
+  // from that one on, while the stop is on its way to the Go side.
+  const stopFrames = (word) =>
+    page.evaluate(
+      (word) =>
+        new Promise((done) => {
+          window.__hold("StopStory");
+          const read = () => [...document.querySelectorAll(".pane .head button .word")].map((w) => w.textContent.trim()).find((w) => w.startsWith(word) || w === "Stopping") ?? "(none)";
+          const out = [];
+          [...document.querySelectorAll("dialog[open] .buttons button")].at(-1).click();
+          const tick = () => {
+            out.push(read());
+            out.length < 4 ? requestAnimationFrame(tick) : done(out);
+          };
+          requestAnimationFrame(tick);
+        }),
+      word,
+    );
+  const toastsBefore = await page.evaluate(() => document.querySelectorAll(".toasts .toast").length);
+  // What the pane shows of the story's drafts, which a stop leaves as
+  // they were.
+  const paneCards = () => page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => c.querySelector(".headline, .wait")?.textContent.trim()).join("|"));
+  const cardsBefore = await paneCards();
+  await fetch(new URL("/model/hold", url), { method: "POST" });
+  await page.keyboard.press("r");
+  await countIs("brief", inBrief + 1);
+  await until(() => [...document.querySelectorAll(".pane .head button .word")].some((w) => w.textContent.trim() === "Drafting"));
+  await page.keyboard.press("r");
+  await until(() => !!document.querySelector("dialog[open]"));
+  const drafting = await box();
+  expect(
+    drafting.title === "Stop the drafting?" && drafting.buttons === "Keep drafting,Stop" && drafting.focused === "Keep drafting" && drafting.danger,
+    `Draft pressed again asks ${JSON.stringify(drafting)}`,
+  );
+  await page.keyboard.press("Escape");
+  await until(() => !document.querySelector("dialog[open]"));
+  expect((await act("Draft")) === "Drafting", `Escape left Draft saying ${await act("Draft")}`);
+  await page.locator(".pane .head button", { hasText: "Drafting" }).click();
+  await until(() => !!document.querySelector("dialog[open]"));
+  const draftStop = await stopFrames("Draft");
+  expect(draftStop.every((w) => w === "Stopping"), `after Stop Draft said ${draftStop.join()}, want Stopping from the frame of the click`);
+  await page.evaluate(() => window.__release("StopStory"));
+  await until(() => [...document.querySelectorAll(".pane .head button")].some((b) => b.querySelector(".word")?.textContent.trim() === "Draft" && !b.disabled));
+  expect(await page.evaluate(() => window.__calls.some((c) => c.name === "StopStory")), "StopStory was not asked");
+  expect((await paneCards()) === cardsBefore, `the story stopped shows ${await paneCards()}, want ${cardsBefore}`);
+
+  await page.keyboard.press("s");
+  await until(() => [...document.querySelectorAll(".pane .head button .word")].some((w) => w.textContent.trim() === "Researching"));
+  await page.locator(".pane .head button", { hasText: "Researching" }).click();
+  await until(() => !!document.querySelector("dialog[open]"));
+  const researching = await box();
+  expect(
+    researching.title === "Stop the research?" && researching.buttons === "Keep researching,Stop" && researching.focused === "Keep researching" && researching.danger,
+    `Research pressed again asks ${JSON.stringify(researching)}`,
+  );
+  const researchStop = await stopFrames("Research");
+  expect(researchStop.every((w) => w === "Stopping"), `after Stop Research said ${researchStop.join()}, want Stopping from the frame of the click`);
+  await page.evaluate(() => window.__release("StopStory"));
+  await until(() => [...document.querySelectorAll(".pane .head button")].some((b) => b.querySelector(".word")?.textContent.trim() === "Research" && !b.disabled));
+  await fetch(new URL("/model/release", url), { method: "POST" });
+  await settled();
+  expect((await paneCards()) === cardsBefore, `after the research stopped the story shows ${await paneCards()}, want ${cardsBefore}`);
+  const toastsAfter = await page.evaluate(() => document.querySelectorAll(".toasts .toast").length);
+  expect(toastsAfter === toastsBefore, `stopping by hand brought ${toastsAfter - toastsBefore} toasts`);
+  await press("z");
+  await countIs("brief", inBrief);
+  await countIs("left out", inRejected);
+  await tab("left out");
+  await page.locator(".today .rows .row", { hasText: "Close call: wallet" }).click();
+  await until(() => document.querySelector(".today .rows .row.open .headline")?.textContent.startsWith("Close call: wallet"));
+
   say("A story of your own: C adds it under the tab shown, its note is its prompt, R drafts it into the brief and its links are its sources, New story under the list shows with the pointer on it and goes when it leaves, Remove takes one away, and one left empty goes");
   const wallet = await open();
   await tab("queued");

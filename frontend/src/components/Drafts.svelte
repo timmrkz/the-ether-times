@@ -36,7 +36,8 @@
     // while it is not known.
     fraction = -1,
     drafting = false,
-  }: { id: string; cards: DraftCard[]; waiting?: number; drafting?: boolean; fraction?: number } = $props();
+    stopping = false,
+  }: { id: string; cards: DraftCard[]; waiting?: number; drafting?: boolean; stopping?: boolean; fraction?: number } = $props();
   const id = untrack(() => given);
 
   const names = $derived(cardNames(cards));
@@ -207,7 +208,7 @@
   {/each}
   {#each { length: cards.length > 0 ? 0 : waiting }, i (i)}
     <div class="card waiting">
-      <span class="wait">{drafting ? "Drafting" : "Not drafted yet"}</span>
+      <span class="wait">{drafting ? (stopping ? "Stopping" : "Drafting") : "Not drafted yet"}</span>
       <Rule on={drafting} {fraction} />
     </div>
   {/each}
