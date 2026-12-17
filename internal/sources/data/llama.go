@@ -455,12 +455,18 @@ func llamaStablecoins(doc []byte) ([]board, error) {
 }
 
 // llamaOptionsBar is the bar of the list of options venues, see
-// kind.bar: a venue that passes Derive to lead, stands 2, or whose share
-// of the top moves by 30 points. Derive holds over 90 % of the volume,
-// so every other rule tells of venues of a few million dollars a month:
-// replayed over the year to 17 December 2026, the rules alone told 460
-// things, more than one a day, and none of them reached the bar.
+// kind.bar: a venue that passes Derive to lead, a venue's week that
+// jumps, see llamaOptionsJump, both stand 2, or a share of the top that
+// moves by 30 points. Derive holds over 90 % of the volume, so every
+// other rule tells of venues of a few million dollars a month: replayed
+// over the year to 17 December 2026, the rules alone told 464 things,
+// more than one a day, and at the bar four stories, CallPut's week
+// jumping three times and Panoptic's once.
 const llamaOptionsBar = 2
+
+// llamaOptionsJump is the least week of a venue whose jump is told, see
+// RuleJump: $10 million, five times its usual week or more.
+const llamaOptionsJump = 10e6
 
 // llamaOptions is the board of the options venues on Ethereum and the
 // chains that run on it, by their notional volume, from DefiLlama's
@@ -536,7 +542,7 @@ func llamaOptions(doc, chains []byte) ([]board, error) {
 		return nil, fmt.Errorf("it lists no options venue on Ethereum: %w", err)
 	}
 	return []board{{Key: "llama-options", Name: "options volume on Ethereum and its layer 2s", Of: "options venues",
-		Page: llamaOptionsPage, RowPage: llamaProtocolPage, Unit: USD, Flow: true, Rows: out}}, nil
+		Page: llamaOptionsPage, RowPage: llamaProtocolPage, Unit: USD, Flow: true, Jump: llamaOptionsJump, Rows: out}}, nil
 }
 
 // llamaChainsCut is what the reader keeps of DefiLlama's index of

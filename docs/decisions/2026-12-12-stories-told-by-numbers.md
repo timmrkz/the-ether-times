@@ -657,12 +657,17 @@ The user then asked for the next step, the venues beside Derive.
   every walk like the prop AMMs. Derive holds over 90 % of it, so the
   list's rules alone tell of venues of a few million dollars a month,
   or of Derive's share of what is left: replayed over the year to 17
-  December 2026, from DefiLlama's daily volumes, they told 460 things,
-  more than one a day. The list has a bar of 2, a venue that passes
-  Derive to lead it or whose share moves by 30 points, and brings no
-  week's move. At the bar the year told nothing, since Derive led every
-  day of it. Derive's own volume and open interest stay on Derive's
-  site, with their own bars, and the list repeats none of them.
+  December 2026, from DefiLlama's daily volumes, they told 464 things,
+  more than one a day. The list has a bar of 2 and brings no week's
+  move. What passes it is a venue that passes Derive to lead, a share
+  that moves by 30 points, and a jump: a venue whose week reaches $10
+  million and five times its usual week, the 23 days before it. The
+  user asked for the jump, since a venue going from $1 million to $20
+  million is news. At the bar the year told four stories, CallPut's
+  week jumping three times, once to $50.3 million, and Panoptic V2's
+  once, to $11.3 million. Derive led every day. Derive's own volume and
+  open interest stay on Derive's site, with their own bars, and the
+  list repeats none of them.
 - No venue's own chart is read, and no chart of all their volume
   either: the others did about $25 million a week or less each, and the
   sum would be Derive's chart again.

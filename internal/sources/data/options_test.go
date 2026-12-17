@@ -100,9 +100,10 @@ func TestDerivesListingsAreOneRow(t *testing.T) {
 // The list of options venues tells only what passes its bar, and brings
 // no week's move. Replayed day by day over the year of DefiLlama's daily
 // volumes recorded on 17 December 2026, cut to the venues on Ethereum,
-// the rules alone tell more than one thing a day, all of them about
-// venues of a few million dollars a month or Derive's share of the rest,
-// and at the bar the year tells nothing: Derive led every day of it.
+// the rules alone tell more than one thing a day, nearly all about
+// venues of a few million dollars a month or Derive's share of the rest.
+// At the bar the year tells four stories, each a venue's week jumping
+// past $10 million, and nothing else: Derive led every day of it.
 func TestTheOptionsVenuesTellOnlyWhatPassesTheBar(t *testing.T) {
 	var v struct {
 		Protocols []map[string]any     `json:"protocols"`
@@ -138,7 +139,9 @@ func TestTheOptionsVenuesTellOnlyWhatPassesTheBar(t *testing.T) {
 	k.bar = 0
 	unbarred.kinds["options-list"] = k
 	place := store.Place{Kind: "options-list", Name: "Options volume on Ethereum by venue"}
-	byRules, atBar, moves := 0, 0, 0
+	byRules, moves := 0, 0
+	toldOf := map[string]int{}
+	var titles []string
 	for i := len(days) - 365; i < len(days); i++ {
 		for _, p := range v.Protocols {
 			n := p["name"].(string)
@@ -164,16 +167,27 @@ func TestTheOptionsVenuesTellOnlyWhatPassesTheBar(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// The findings about one venue are one story, as the app groups
+		// them by their place, until a month has gone by.
 		for _, f := range told {
-			t.Logf("%s told %s, stands %.2f", ats[i].Format(time.DateOnly), f.item.Title, f.item.Stands)
+			if last, ok := toldOf[f.about]; !ok || i-last > 30 {
+				titles = append(titles, ats[i].Format(time.DateOnly)+" "+f.item.Title)
+			}
+			toldOf[f.about] = i
 		}
-		byRules, atBar = byRules+len(all), atBar+len(told)
+		byRules = byRules + len(all)
 		if mv != nil {
 			moves++
 		}
 	}
-	if byRules < 365 || atBar != 0 || moves != 0 {
-		t.Errorf("in the year the rules told %d, the bar let %d through, and %d week's moves were brought", byRules, atBar, moves)
+	want := []string{
+		"2026-06-08 CallPut jumps to $13.9 million in a week in options volume on Ethereum and its layer 2s, 14 times its usual week",
+		"2026-08-26 CallPut jumps to $50.3 million in a week in options volume on Ethereum and its layer 2s, 6 times its usual week",
+		"2026-08-26 Panoptic V2 jumps to $11.3 million in a week in options volume on Ethereum and its layer 2s, 6 times its usual week",
+		"2026-11-29 CallPut jumps to $20.6 million in a week in options volume on Ethereum and its layer 2s, 5 times its usual week",
+	}
+	if byRules < 365 || !slices.Equal(titles, want) || moves != 0 {
+		t.Errorf("in the year the rules told %d, the bar let %q through, want %q, and %d week's moves were brought", byRules, titles, want, moves)
 	}
 }
 
@@ -235,3 +249,39 @@ func TestTheChainsKeptAreTheChainsOnEthereum(t *testing.T) {
 }
 
 func ftoa(x float64) string { return strconv.FormatFloat(x, 'f', -1, 64) }
+
+// A venue's week is a jump when it is at least the board's Jump and five
+// times its usual week, the 23 days before it, and a board with no Jump
+// tells none.
+func TestAVenuesWeekThatJumpsIsTold(t *testing.T) {
+	day := time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)
+	derive := row{Name: "Derive", Month: 3e9, MonthBefore: 3e9, Week: 7e8, WeekBefore: 7e8}
+	for _, c := range []struct {
+		name  string
+		jump  float64
+		venue row
+		want  string
+	}{
+		{"five times its usual week", 10e6, row{Name: "Up", Month: 12e6 + 23e6/7*2, MonthBefore: 8e6, Week: 12e6, WeekBefore: 2e6},
+			"Up jumps to $12 million in a week in options, 6 times its usual week"},
+		{"from nothing", 10e6, row{Name: "Up", Month: 11e6, MonthBefore: 0, Week: 11e6},
+			"Up jumps to $11 million in a week in options, over 100 times its usual week"},
+		{"under the board's Jump", 10e6, row{Name: "Up", Month: 9e6, Week: 9e6}, ""},
+		{"only four times its usual week", 10e6, row{Name: "Up", Month: 12e6 + 23e6/7*3, MonthBefore: 12e6, Week: 12e6, WeekBefore: 3e6}, ""},
+		{"on a board with no Jump", 0, row{Name: "Up", Month: 11e6, Week: 11e6}, ""},
+	} {
+		b := board{Key: "k", Name: "options", Of: "venues", Unit: USD, Flow: true, Jump: c.jump, Rows: []row{derive, c.venue}}
+		got := ""
+		for _, f := range b.Leaders("https://defillama.com", day) {
+			if strings.Contains(f.item.Title, "jumps") {
+				got = f.item.Title
+				if f.item.Stands < llamaOptionsBar {
+					t.Errorf("%s: stands %.2f, under the bar", c.name, f.item.Stands)
+				}
+			}
+		}
+		if got != c.want {
+			t.Errorf("%s: told %q, want %q", c.name, got, c.want)
+		}
+	}
+}
