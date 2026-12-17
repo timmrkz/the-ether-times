@@ -96,10 +96,12 @@ func publishNext(gh gitHub, channel string, retry bool, log io.Writer) (plan, er
 		if w.again {
 			// The commit still says its publish failed, and every list
 			// written while this one runs would say so, issue #42. It
-			// says Being published until the publish ends, well or not.
+			// says Being published until the publish ends, well or not,
+			// and again tells the steps after this one to say which.
 			if err := gh.setReady(w.run.commit, "pending", "Being published again", ""); err != nil {
 				fmt.Fprintf(log, "saying on %s that it is published again failed: %v\n", w.run.commit, err)
 			}
+			next.set("again", "true")
 		}
 		next.set("from", w.run.id)
 		next.set("sha", w.run.commit)

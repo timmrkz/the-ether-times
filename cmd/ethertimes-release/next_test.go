@@ -127,14 +127,17 @@ func TestABuildTriedAgainIsComingWhileItIsPublished(t *testing.T) {
 	if coming, failed, why := becameOf(gh, m); coming || !failed {
 		t.Fatalf("before the retry, the list says %q, want failed", why)
 	}
-	if got, err := publishNext(gh, "main", true, io.Discard); err != nil || outputs(got)["channel"] != "main" {
-		t.Fatalf("with retry, main's job planned %v, %v, want main", outputs(got), err)
+	if got, err := publishNext(gh, "main", true, io.Discard); err != nil || outputs(got)["channel"] != "main" || outputs(got)["again"] != "true" {
+		t.Fatalf("with retry, main's job planned %v, %v, want main, tried again", outputs(got), err)
 	}
 	if coming, failed, why := becameOf(gh, m); !coming || failed {
 		t.Errorf("while the retry runs, the list says %q, want coming", why)
 	}
 	if got, err := publishNext(gh, "pr-7", false, io.Discard); err != nil || outputs(got)["channel"] != "pr-7" {
 		t.Fatalf("pr-7's job planned %v, %v, want pr-7", outputs(got), err)
+	}
+	if got, _ := publishNext(gh, "pr-7", false, io.Discard); outputs(got)["again"] != "" {
+		t.Errorf("a build published the first time is planned as tried again, %v", outputs(got))
 	}
 	if gh.readies[p7] != "" {
 		t.Errorf("a build published the first time is marked %q before it is up", gh.readies[p7])
@@ -146,7 +149,7 @@ func TestABuildTriedAgainIsComingWhileItIsPublished(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := publish(gh, zip, "app-main-v.zip", "", entry, "main", m); err != nil {
+	if err := publish(gh, zip, "app-main-v.zip", "", entry, "main", m, true); err != nil {
 		t.Fatal(err)
 	}
 	if gh.readies[m] != "success" {
