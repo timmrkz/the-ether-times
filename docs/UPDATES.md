@@ -973,6 +973,52 @@ channel does: it looks at once, downloads the channel's newest build by
 itself, Relaunch puts it in, and until then it looks again every ten
 minutes. Once a channel is picked, another channel is what follows it.
 
+### Built on this Mac
+
+A push reaches the app in about five minutes through GitHub, and in
+twenty or more when Actions waits for a Mac or stops. So the button on
+Updates has an arrow, the way Publish has, that picks how a newer build
+comes: **Update from GitHub**, as above, or **Build on this Mac**. The
+pick is kept in `updates.json` beside the channel. Everything else works
+the same in both: the app looks every minute and on Check, gets the
+channel's newest commit by itself, holds it ready and offers
+**Relaunch**. Where a download says Downloading, a build says Building.
+
+- **It hears of a push from git, not from the list.** `git ls-remote`
+  asks GitHub's git server for the commit of `refs/heads/main` or of the
+  pull request's `refs/pull/N/head`. That answers while Actions and the
+  channel list stand still.
+- **It builds only this repository's own commits.** A pull request from
+  a fork has a `refs/pull/N/head` too, so a pull request is built only
+  once the channel list names it with a claim signed by the update key,
+  which only builds of this repository's branches get.
+- **It builds with make,** in a copy of the code of its own in the
+  user's caches, `~/Library/Caches/The Ether Times/source`, one commit
+  fetched at a time. `make app` is stamped as `builds.yml` stamps it,
+  with `BUILD_HERE=1` beside, so the build has GitHub's version of that
+  commit. When GitHub's build of it comes, the app already runs it and
+  downloads nothing. And in the mode from GitHub, a build made here of
+  the commit GitHub is still building is not replaced by the older build
+  the list names. The first build takes a few minutes, llama-server
+  included. After it make builds only what changed. make may install
+  the interface's npm packages, and Homebrew's tools when one is missing,
+  which the user chose on 17 December 2026.
+- **It goes in the way a download does.** The bundle is staged beside the
+  app in a folder `ethertimes-build-*`, which the step that puts a build
+  in place takes as it takes Wails' `wails-update-*`, with the same trial.
+- **A build that failed** says so in the line, with what make said on the
+  field under it, and is not made again by itself, only by Check, so a
+  commit that does not build does not take the processor every minute.
+- **Only a Mac with the tools offers it**: Xcode's command line tools, Go
+  and Node with npm, looked for in Homebrew's folders and Go's as well as
+  the app's own path. A customer's Mac has none of them, and its button
+  has no arrow.
+- **It is signed ad hoc**, as make signs every build made here, so macOS
+  may ask again for the microphone after a build.
+
+See `updates/build` and `cmd/ethertimes-app/building.go`, and
+[the decision record](decisions/2026-12-17-a-build-made-on-the-mac.md).
+
 ## What is built
 
 - **The channel list and the source**, `updates/`: reads and checks the

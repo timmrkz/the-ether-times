@@ -21,6 +21,7 @@ import (
 	"ethertimes/engine"
 	"ethertimes/internal/wake"
 	"ethertimes/updates"
+	"ethertimes/updates/build"
 )
 
 // What the build workflow says about a build, with -ldflags -X. A build
@@ -103,10 +104,20 @@ type UpdateState struct {
 	// that the build there is up to date. Empty when there is none, and
 	// while a commit is being built.
 	Failed string `json:"failed"`
-	// Phase is "", checking, current, gone, downloading, ready, failed or
-	// unstarted, the channel's newest build went in before and did not
-	// say it started, see trial.go.
-	Phase      string `json:"phase"`
+	// Phase is "", checking, current, gone, downloading, building, ready,
+	// failed or unstarted, the channel's newest build went in before and
+	// did not say it started, see trial.go.
+	Phase string `json:"phase"`
+	// Mode is how a newer build comes: "" from GitHub, downloaded, or
+	// "build", made on this Mac from the channel's newest commit, see
+	// updates/build. CanBuild says whether this Mac has what a build
+	// needs, so the page offers the mode only there. Here says the build
+	// running was made on this Mac. Step is the step a build is at:
+	// fetch, make or stage.
+	Mode       string `json:"mode"`
+	CanBuild   bool   `json:"canBuild"`
+	Here       bool   `json:"here"`
+	Step       string `json:"step"`
 	Next       string `json:"next"`
 	NextName   string `json:"nextName"`
 	NextCommit string `json:"nextCommit"`
@@ -167,10 +178,21 @@ type updating struct {
 
 	mu    sync.Mutex
 	state UpdateState
-	// held is the updater whose build is ready, nil when none is. It is
-	// replaced only once a newer build has fully arrived and passed its
-	// checks, so quitting always has the newest build that is whole.
-	held *updater.Updater
+	// held is the build that is ready, an updater that downloaded it or a
+	// build made here, nil when none is. It is replaced only once a newer
+	// build has fully arrived and passed its checks, so quitting always
+	// has the newest build that is whole.
+	held staged
+	// builder makes a build on this Mac, in the mode build, nil where
+	// there is none. builtFailed is the commit whose build here last
+	// failed, which is not built again by itself, only by Check or a
+	// pick, so a broken commit does not take the processor every minute.
+	builder     localBuilder
+	builtFailed string
+	// loadMode and saveMode keep the mode, in updates.json beside the
+	// channel. Nil keeps it nowhere.
+	loadMode func() string
+	saveMode func(string) error
 	// checking is set while a check runs. again is set when a check was
 	// asked for while one ran, so the one running looks once more when it
 	// is done. Picking a channel during a download must not be lost. Both
@@ -263,6 +285,19 @@ type updating struct {
 
 type updatesFile struct {
 	Follow string `json:"follow"`
+	// Mode is how a newer build comes, see UpdateState.Mode.
+	Mode string `json:"mode,omitempty"`
+}
+
+// staged is a build that is ready, where it was put to go in: an updater
+// that unpacked a download, or a build made here.
+type staged interface{ DownloadedPath() string }
+
+// localBuilder is what makes a build on this Mac, *build.Builder in the
+// app.
+type localBuilder interface {
+	Newest(ctx context.Context, channel string) (string, error)
+	Build(ctx context.Context, channel, commit string) (build.Built, error)
 }
 
 func newUpdating(u *updater.Updater, quit func(), st *store, idle func() (func(), bool), emit func(UpdateState)) *updating {
@@ -278,7 +313,25 @@ func newUpdating(u *updater.Updater, quit func(), st *store, idle func() (func()
 			st.load("updates.json", &f)
 			return f.Follow
 		},
-		save:    func(ch string) error { return st.save("updates.json", updatesFile{Follow: ch}) },
+		// The channel and the mode are one file, each written with the
+		// other as it is, under picking.
+		save: func(ch string) error {
+			var f updatesFile
+			st.load("updates.json", &f)
+			f.Follow = ch
+			return st.save("updates.json", f)
+		},
+		loadMode: func() string {
+			var f updatesFile
+			st.load("updates.json", &f)
+			return f.Mode
+		},
+		saveMode: func(mode string) error {
+			var f updatesFile
+			st.load("updates.json", &f)
+			f.Mode = mode
+			return st.save("updates.json", f)
+		},
 		install: startInstall,
 		quit:    quit,
 		failed:  func() string { return failedBuild(appFolder()) },
@@ -308,6 +361,7 @@ func newUpdating(u *updater.Updater, quit func(), st *store, idle func() (func()
 		Save: func(made map[string]time.Time) error { return st.save("update-order.json", made) },
 	}
 	c.setUp(u, updateKeyText, src, exe, runtime.GOOS)
+	c.setUpBuilds(exe)
 	return c
 }
 
@@ -343,9 +397,13 @@ func (c *updating) setUp(u *updater.Updater, keyText string, src *updates.Source
 		Version: c.version,
 		Commit:  buildCommit,
 		Channel: c.own,
+		Here:    buildHere == "1",
 	}
 	if c.own != "" {
 		c.state.Picked = c.load()
+	}
+	if c.loadMode != nil && c.loadMode() == "build" {
+		c.state.Mode = "build"
 	}
 	if c.after == nil {
 		c.after = func(s UpdateState) <-chan time.Time { return time.After(nextCheck(s)) }
@@ -788,6 +846,10 @@ func (c *updating) checkOnce() {
 			s.Problem, s.Detail = "", ""
 		}
 	})
+	if c.mode() == "build" {
+		c.checkBuild(ctx, round, hand, mine)
+		return
+	}
 	rel, err := c.u.Check(ctx)
 	if err != nil {
 		if ctx.Err() == context.Canceled {
@@ -806,6 +868,12 @@ func (c *updating) checkOnce() {
 	c.mu.Lock()
 	behind := c.behind
 	c.behind = false
+	// A build made here of the commit GitHub is still building is newer
+	// than the build the list names, which is of a commit before it, so
+	// that one is not taken in its place.
+	if rel != nil && c.state.Here && c.state.Building != "" && sameCommit(c.state.Building, c.state.Commit) {
+		rel = nil
+	}
 	c.mu.Unlock()
 	if rel == nil && behind && was == "ready" {
 		// The list has not caught up with the build that is ready, which
@@ -891,7 +959,7 @@ func (c *updating) checkOnce() {
 	// the page and the way out never name two different builds. Unless
 	// that one is already being put in place by Relaunch or on the way
 	// out: then it stays where it is until it has gone in.
-	var gone *updater.Updater
+	var gone staged
 	c.change(func(s *UpdateState) {
 		if c.round != round {
 			gone = w
@@ -905,7 +973,7 @@ func (c *updating) checkOnce() {
 		s.Written, s.Total = rel.Artifact.Size, rel.Artifact.Size
 	})
 	unstage(gone)
-	if gone != w {
+	if gone != staged(w) {
 		theLog.line(zerolog.InfoLevel, "updates").Str("channel", rel.Channel).Str("build", rel.Version).Str("file", w.DownloadedPath()).
 			Msg("the build is ready for Relaunch")
 	}
@@ -956,7 +1024,7 @@ func (o offer) Download(ctx context.Context, r *updater.Release, dst io.Writer, 
 // is nothing of its channel to install: it is current, gone, or failed.
 func (c *updating) drop(round int) {
 	c.mu.Lock()
-	var gone *updater.Updater
+	var gone staged
 	if c.round == round {
 		gone, c.held = c.held, nil
 	}
@@ -967,10 +1035,11 @@ func (c *updating) drop(round int) {
 	unstage(gone)
 }
 
-// unstage removes what an updater unpacked and nobody will install: the
-// folder of Wails' own that the updater says it unpacked into, beside the
-// app, and nothing else.
-func unstage(w *updater.Updater) {
+// unstage removes what an updater unpacked, or a build made here was
+// staged in, and nobody will install: the folder beside the app it says
+// it is in, named the way Wails or the builder name theirs, and nothing
+// else.
+func unstage(w staged) {
 	if w == nil {
 		return
 	}
@@ -979,10 +1048,16 @@ func unstage(w *updater.Updater) {
 		return
 	}
 	dir := filepath.Dir(p)
-	if !strings.HasPrefix(filepath.Base(dir), "wails-update-") {
+	if !stagedFolder(filepath.Base(dir)) {
 		return
 	}
 	_ = os.RemoveAll(dir)
+}
+
+// stagedFolder says whether a folder's name is one a build that is ready
+// is put in: Wails' for a download, the builder's for a build made here.
+func stagedFolder(name string) bool {
+	return strings.HasPrefix(name, "wails-update-") || strings.HasPrefix(name, build.StagePrefix)
 }
 
 // Restart quits into the build that is ready. Never while work runs: the

@@ -794,6 +794,11 @@ const Answers = {
         updSend();
         updFetch(args[0] as string);
         return null;
+      case "SetUpdateMode":
+        updNow().mode = args[0] as string;
+        updSend();
+        updFetch(updNow().picked || updNow().follows || updNow().channel);
+        return null;
       case "CheckForUpdates":
         // The channel followed, as updates.Followed has it: the one picked,
         // or the one the build came from.
@@ -1302,6 +1307,12 @@ const updNow = () => {
     // A channel gone is the phase gone, whatever else, the way settle in
     // updates.go keeps it.
     phase: gone ? "gone" : local ? "" : fails ? "failed" : "current",
+    // ?canbuild: a Mac with what a build needs, so the arrow offers Build
+    // on this Mac. ?buildmode: that mode picked already.
+    mode: location.search.includes("buildmode") ? "build" : "",
+    canBuild: location.search.includes("canbuild") || location.search.includes("buildmode"),
+    here: false,
+    step: "",
     next: "",
     nextName: "",
     nextCommit: "",
@@ -1346,6 +1357,27 @@ const updFetch = (channel: string) => {
       Object.assign(upd, { phase: "current", next: "", checked: new Date().toISOString() });
       updSend();
     }, 80));
+    return;
+  }
+  // Built here: the three steps of updates/build, then ready, the way
+  // checkBuild in building.go goes.
+  if (upd.mode === "build") {
+    updTimers.push(setTimeout(() => {
+      Object.assign(upd, { phase: "building", step: "fetch", next: "", nextCommit: "9f8e7d6c5b4a", checked: new Date().toISOString() });
+      updSend();
+      const steps = ["make", "stage"];
+      const step = () => {
+        const next = steps.shift();
+        if (next) {
+          upd.step = next;
+          updTimers.push(setTimeout(step, 300));
+        } else {
+          Object.assign(upd, { phase: "ready", step: "", next: ch.version });
+        }
+        updSend();
+      };
+      updTimers.push(setTimeout(step, 300));
+    }, 200));
     return;
   }
   updTimers.push(setTimeout(() => {

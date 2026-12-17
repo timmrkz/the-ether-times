@@ -8,8 +8,8 @@ then it fetches the code, builds it locally, and just runs the app and
 replaces everything using the locally built source code. So that I might
 be able to get an update quickly within 30 or 60 seconds. Because right
 now, I'm sometimes waiting like 5, 10, or 20 minutes, if not more,
-especially when the GitHub API is down." It is issue #19, which they asked
-for on 10 December as a separate thing for them as the developer.
+especially when the GitHub API is down." They first asked for it on 10
+December, as a separate thing for them as the developer.
 
 On the mockup they chose one split button over a switch in Settings: "why
 not just have a dual button like we have for publish, where you can select
@@ -29,7 +29,7 @@ What was measured on the code as it is.
   `publish.yml`. When Actions stops, the app does not even learn that a
   commit was pushed.
 - A warm build after a one-line change, in a cloud session on 4 cores:
-  the Go app 2.4 to 2.6 s, the interface 3.1 to 3.7 s, issue #19.
+  the Go app 2.4 to 2.6 s, the interface 3.1 to 3.7 s, on 10 December.
 - `make app` already builds the bundle the user runs, signed ad hoc. A
   build made by make has no channel and follows nothing, because
   `buildVersion`, `buildChannel` and `buildCommit` are only set by
