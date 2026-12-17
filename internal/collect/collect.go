@@ -325,7 +325,7 @@ feed:
 	w.result.Followed = fl.following()
 	if w.err == nil {
 		end := &store.CollectionEnd{At: c.Store.Now(), Sources: w.result.Sources, Found: w.result.Found,
-			Failed: w.result.Failed, Stopped: w.result.Stopped}
+			Failed: w.result.Failed, Stopped: w.result.Stopped, Queue: true}
 		w.err = c.Store.Update(func(d *store.Data) error {
 			d.Collected = end
 			return nil

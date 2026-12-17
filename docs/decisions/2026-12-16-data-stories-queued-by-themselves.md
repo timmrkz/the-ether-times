@@ -1,0 +1,122 @@
+# Data stories queued by themselves
+
+16 December 2026, the second half of the user's report of that
+evening: a Collect put little in Queued, while the week's large moves
+"are very very good to actually just put them into the queue", though
+"that doesn't mean that all of them need to be put there". He chose,
+on a card, to queue the best few by themselves, after
+[Numbers scored by their history](2026-12-16-numbers-scored-by-their-history.md)
+gave each data story a score from its numbers alone.
+
+## What was there
+
+On main at 1c1a765:
+
+- A data story, a story whose items are all findings of a dashboard,
+  is scored in Go, `stories.byNumbers`, 4 for a move seen once in a
+  hundred weeks or a new leader, 3 for a newcomer or a large move that
+  breaks out of its month, 2 for a move that stands out a little.
+- Queued holds what the user keeps for a day with room. A story there
+  comes along into the next brief once this one goes out, note and
+  drafts and all, until the user acts on it, `store.OpenBrief`.
+- Only the user's acts change a story's state, through
+  `internal/review/`, the one writer of state, each act a line of
+  `decisions.jsonl` that Z takes back.
+- The marks of stories that can wait are watch only: they move
+  nothing, and leave out every data story.
+
+## The five designs
+
+Each from a principle of its own.
+
+1. **One writer of acts.** `internal/stories` picks the story, as it
+   picks every score, a function of the brief and the log alone.
+   `internal/review` queues it as an act of the app's own, a line of
+   the log with an act name of its own, `auto_queue`, which Undo takes
+   back like any act. The app calls it once after each Collect, after
+   the stories are judged.
+2. **The chain sets it.** `byNumbers` sets a data story it scores 4 to
+   Queued as it writes the score. No new call, but a second writer of
+   state, no line in the log, and nothing for Z to take back.
+3. **The user's acts only.** A mark on the row, like the marks of
+   stories that can wait, and the user presses Q. Nothing moves by
+   itself, which is not what he asked for: the queue fills by itself.
+4. **A list of its own.** A list beside Queued for the numbers the app
+   keeps. A second kind of queue with its own rules, against one
+   primitive per thing, and one more tab on Today.
+5. **At Publish.** When a brief goes out, the best data story of it
+   goes into the next brief's Queued. It waits a day before it shows,
+   and Publish, the one act that writes to the internet, would change
+   stories too.
+
+They converge on the first. The second and fourth break a rule of the
+repository, the third and fifth fall short of what he asked.
+
+## The decision
+
+Once for each Collect the app queues at most one data story,
+`stories.NumbersToQueue`: of the data stories scored 3 or more, about
+Ethereum, that nobody acted on, the one whose finding stands out most.
+
+- **Once a Collect.** The collection says, `CollectionEnd.Queue`, that it
+  has not queued yet, and the first run of the work on the stories that
+  gets through queues and clears it. A Collect stopped while judging
+  queues when Continue gets through, one whose queueing failed on the
+  next run an act asks for, and none queues twice.
+- **Never what was acted on.** A finding is carried for a week of briefs,
+  each time in a new story of the brief it is offered in. So the app
+  skips a story with a finding of any story the log names, in this
+  brief or the six before it, `review.actedOn`. A story taken back with
+  Z, queued and taken out again, or opened in any way, stays where it
+  was left, also on the next day.
+- **One for each thing.** None about what a data story in Queued is
+  already about, the last part of its finding's place, in small letters,
+  `store.PlaceAbout`, so a list's row "Base" and a chart's "base" are
+  one thing. Two sites that name one thing apart, like "Arbitrum One" and
+  "arbitrum", are not caught.
+- **Five at most.** None while five data stories the app queued wait in
+  Queued, so a queue the user leaves alone stops filling rather than
+  growing. Those he queued himself do not count: in his report of 17
+  December, four of his own and the app's first would have stopped the
+  next day's queueing.
+- **A week in Queued.** A data story the app queued that nobody touched
+  since goes back to Rejected seven briefs later, the week a finding is
+  carried, `auto_unqueue`, as the user chose on a card that evening. So
+  a queue he leaves alone never blocks a bigger move for good. Z brings
+  it back, and then it stays, since a line of his names it. A story he
+  acted on in any way, a note included, stays where he put it.
+
+It is logged as `auto_queue`, `review.QueueByNumbers`, the app's act,
+and the week's end as `auto_unqueue`, the app's too,
+so a measure of the user's decisions can leave it out, while Undo and
+Redo take it back and do it again like any act. It leaves Redo as it
+was: what the user undid while Collect ran is still his to do again.
+The review's lock is held from the pick to the act, so no act of his
+comes between.
+
+The score of 3 is where a move breaks out of its month or a list
+gains a newcomer. A score of 2, a move that stands out only a little,
+stays in Rejected for the user to take, as he took Aztec's +125 % on
+16 December.
+
+## The stories that can wait
+
+The app's marks of stories that can wait were built to queue such
+stories by themselves once they hold. That queueing is this step with a
+second picker: the same act, `auto_queue`, the same lock and log, the
+same call once a Collect, with its own picker beside `NumbersToQueue`
+and its own count. It needs no second queue.
+
+## What follows
+
+- Cost: about 3.5 ms a Collect, the briefs and the log read once and
+  every story looked at, `BenchmarkQueueByNumbers` in a cloud session,
+  250 stories after 2,000 acts. A Collect and its stories took about
+  248 s in the user's report.
+- The interface does not change: the story shows in Queued as one the
+  user queued, and its mark is blue as every data story's is.
+- Cost grows with the decision log, which is read whole: about 28 ms
+  after 20,000 acts, still a hundredth of a percent of a Collect.
+- Wrong if the user rejects most of what is queued: then the least
+  score goes up to 4. Wrong too if he takes back with Z most of what
+  leaves after a week: then the week is too short.

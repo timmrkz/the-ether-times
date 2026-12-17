@@ -274,7 +274,9 @@ const (
 	StateAccept = "accept"
 	StateReject = "reject"
 	// StateQueued is a story Tim queued, with Q, the Queue button or a
-	// drop on Queued's tab: it waits in
+	// drop on Queued's tab, or a data story the app queued by itself
+	// after a Collect, ActAutoQueue, until a week later, ActAutoUnqueue:
+	// it waits in
 	// Queued, and when the brief goes out the next brief starts with it,
 	// see OpenBrief. Tim asked for it on 14 December 2026, in place of
 	// Undecided, see
@@ -1015,6 +1017,15 @@ func (c SourceCount) weakIn(t time.Time) (judged, weak int) {
 func PlaceKind(place string) string {
 	kind, _, _ := strings.Cut(place, "/")
 	return kind
+}
+
+// PlaceAbout is what a finding's place is about, the last part of
+// Item.Place, a chart's subject or a list's row, in small letters with
+// a dash for each space, so a list's row "Base" and a chart's "base" are
+// about one thing. Two sites that name one thing apart, like
+// "Arbitrum One" and "arbitrum", stay two.
+func PlaceAbout(place string) string {
+	return strings.ReplaceAll(strings.ToLower(place[strings.LastIndex(place, "/")+1:]), " ", "-")
 }
 
 // PlaceCount is how the findings of one kind of place fared: how many

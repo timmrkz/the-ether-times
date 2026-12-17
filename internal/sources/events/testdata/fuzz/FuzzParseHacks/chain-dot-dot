@@ -1,0 +1,2 @@
+go test fuzz v1
+string("[{\"date\":1797292800,\"name\":\"a\",\"defillamaId\":\"chain#2928..\"}]")

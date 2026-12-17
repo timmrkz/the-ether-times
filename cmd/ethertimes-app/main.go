@@ -135,6 +135,12 @@ func main() {
 	// today.go.
 	svc.review = &review.Review{Store: st.data}
 	svc.collecting.editor = svc.editor
+	// A finding is carried through collect.Carried briefs, a week, so the
+	// app looks that far back for an act on it before it queues one, and
+	// a data story it queued goes back to Rejected after as many.
+	svc.collecting.queue = func(brief string) (string, []string, error) {
+		return svc.review.QueueByNumbers(brief, collect.Carried)
+	}
 	svc.collecting.changed = svc.storiesChanged
 	// A language model that arrives judges what waited for one.
 	svc.keeping.loaded = svc.collecting.modelHere

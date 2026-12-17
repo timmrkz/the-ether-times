@@ -24,13 +24,13 @@ var now = time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
 
 // briefOf is a store with a brief of the stories given, each with an item
 // of its own, judged 3 unless it has a score, and the brief in order.
-func briefOf(t *testing.T, ss ...store.Story) (*Review, string) {
+func briefOf(t testing.TB, ss ...store.Story) (*Review, string) {
 	t.Helper()
 	return briefAt(t, now, ss...)
 }
 
 // briefAt is briefOf on a clock that stands at now.
-func briefAt(t *testing.T, now time.Time, ss ...store.Story) (*Review, string) {
+func briefAt(t testing.TB, now time.Time, ss ...store.Story) (*Review, string) {
 	t.Helper()
 	st, err := store.Open(afero.NewMemMapFs(), "/app", func() time.Time { return now })
 	if err != nil {
