@@ -40,6 +40,8 @@
   import Link from "@lucide/svelte/icons/link";
   import Unlink from "@lucide/svelte/icons/unlink";
   import Merge from "@lucide/svelte/icons/merge";
+  import ArrowDownToLine from "@lucide/svelte/icons/arrow-down-to-line";
+  import LaptopMinimal from "@lucide/svelte/icons/laptop-minimal";
   import type { Component } from "svelte";
 
   const glyphs: Record<string, Component<any>> = {
@@ -77,6 +79,12 @@
     // The other half of a split button, which opens what the button may
     // do instead, as GitHub's merge button does.
     more: ChevronDown,
+    // How a newer build comes, on the arrow beside Check on Updates, Tim's
+    // pick of 17 December 2026: the arrow down onto a line of a download,
+    // macOS's way of bringing an update in, for GitHub's build, and the
+    // laptop for a build made on this Mac.
+    "update-github": ArrowDownToLine,
+    "update-here": LaptopMinimal,
     // Which way a sorted column runs, beside its head, as in Finder's
     // list view: up from A or the least, down from the most.
     ascending: ChevronUp,

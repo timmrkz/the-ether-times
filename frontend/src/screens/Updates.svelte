@@ -75,14 +75,15 @@
     }
   }
 
-  // The arrow beside Check picks how a newer build comes: downloaded
+  // The half beside Check picks how a newer build comes: downloaded
   // from GitHub, or built here from the channel's newest commit, as Tim
   // asked on 17 December 2026, the way the arrow beside Publish picks
-  // what it does. Everything else works the same. The pick shows at once
-  // and looks in the new way.
+  // what it does. It wears the icon of the way picked, so the button
+  // says which way checks and relaunches. Everything else works the
+  // same. The pick shows at once and looks in the new way.
   const modes = [
-    { value: "github", label: "Update from GitHub" },
-    { value: "build", label: "Build on this Mac" },
+    { value: "github", label: "Update from GitHub", icon: "update-github" },
+    { value: "build", label: "Build on this Mac", icon: "update-here" },
   ];
   async function pickMode(value: string) {
     if (!update) return;
@@ -160,7 +161,7 @@
   const looking = $derived(update?.phase === "checking");
   const downloading = $derived(update?.phase === "downloading");
   const building = $derived(update?.phase === "building");
-  // The arrow is there only on a Mac that has what a build needs, and
+  // The pick is there only on a Mac that has what a build needs, and
   // only for a build that updates itself from a channel.
   const split = $derived(!!update?.canBuild);
 
@@ -215,8 +216,9 @@
               minute, every twenty seconds while a newer commit is being built, and downloads the
               newest build by itself. <b>Relaunch</b> restarts the app into it, and if you quit instead,
               it goes in on the way out. A build made on this Mac follows nothing until you choose a
-              channel. The commit under the version opens on GitHub. The arrow beside <b>Check</b>, on a
-              Mac with Xcode's tools, Go and Node, builds the newest commit here instead, without
+              channel. The commit under the version opens on GitHub. The icon beside <b>Check</b>, on a
+              Mac with Xcode's tools, Go and Node, says how a newer build comes: the arrow down
+              downloads GitHub's build, the laptop builds the newest commit here instead, without
               waiting for GitHub's build.
             </Info>
           </span>
@@ -238,7 +240,7 @@
       <!-- Where things stand, and the one thing to do about it. -->
       {#snippet act()}
         {#if split && !update.off && following}
-          <!-- One split button, as Publish is: its arrow picks how a
+          <!-- One split button, as Publish is: its icon picks how a
                newer build comes, and the rule of its work runs along
                both halves, since the two are one button. Both halves are
                plain buttons, as Publish's are. -->
@@ -266,7 +268,6 @@
               onpick={pickMode}
               label="How a newer build comes"
               face="icon"
-              icon="more"
               align="right"
               split
               disabled={restarting}

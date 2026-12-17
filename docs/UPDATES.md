@@ -977,8 +977,10 @@ minutes. Once a channel is picked, another channel is what follows it.
 
 A push reaches the app in about five minutes through GitHub, and in
 twenty or more when Actions waits for a Mac or stops. So the button on
-Updates has an arrow, the way Publish has, that picks how a newer build
-comes: **Update from GitHub**, as above, or **Build on this Mac**. The
+Updates has a second half, the way Publish has, that picks how a newer
+build comes: **Update from GitHub**, as above, or **Build on this Mac**.
+It wears the icon of the way picked, an arrow down onto a line or a
+laptop, so the button says which way checks and relaunches. The
 pick is kept in `updates.json` beside the channel. Everything else works
 the same in both: the app looks every minute and on Check, gets the
 channel's newest commit by itself, holds it ready and offers
@@ -1008,7 +1010,7 @@ channel's newest commit by itself, holds it ready and offers
   npm's for the interface and pip's for cmake, which the user chose on 17
   December 2026. The first build also builds llama-server in the copy,
   through make's own install step. That step starts Homebrew only for
-  Go, Node or Python missing, and the arrow is offered only where they
+  Go, Node or Python missing, and the pick is offered only where they
   are there, so it never does.
 - **A build that is stopped stops whole.** Picking another channel or
   mode calls it off, and make runs in a process group of its own, so
@@ -1026,7 +1028,7 @@ channel's newest commit by itself, holds it ready and offers
 - **Only a Mac with the tools offers it**: Xcode's command line tools, Go
   and Node with npm, looked for in Homebrew's folders and Go's as well as
   the app's own path. A customer's Mac has none of them, and its button
-  has no arrow.
+  has no second half.
 - **It is signed ad hoc**, as make signs every build made here, so macOS
   may ask again for the microphone after a build. Signing it with the
   Developer ID in the keychain is open work of its own.
