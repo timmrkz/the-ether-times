@@ -64,7 +64,7 @@ func backedTokens(n int) int { return n*(claimsMost*(claimMost/3+4)+10) + 20 }
 func BackedAsk(s store.Story, drafts []store.Draft, items map[string]store.Item, names map[int64]Source, note string, pages []store.Linked) Ask {
 	var user strings.Builder
 	if s.Own() {
-		user.WriteString("Tim wrote this story himself. It has no items: its sources are his note and the pages it links to.\n")
+		user.WriteString(ownText(s, items, names, "Tim wrote this story himself. It has no items: its sources are his note and the pages it links to.\n"))
 	} else {
 		user.WriteString(sourcesText(s, items, names))
 	}

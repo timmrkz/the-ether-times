@@ -46,6 +46,17 @@ func ResearchFile(res *store.Research) string {
 	return w.String()
 }
 
+// ownText is what a story of Tim's own is written from and checked
+// against: said, that it has no items, and the story's research file
+// once research found a fact, as Tim asked on 17 December 2026, when
+// Research on a story of his own drafted nothing from it.
+func ownText(s store.Story, items map[string]store.Item, names map[int64]Source, said string) string {
+	if ResearchFile(s.Found()) == "" {
+		return said
+	}
+	return said + "\n" + sourcesText(s, items, names)
+}
+
 // sourcesText is what a draft is written from and checked against: the
 // story's research file once research found a fact, which already holds
 // what its items say and the pages behind them, or else its items.
