@@ -3,7 +3,9 @@ package sources
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -324,6 +326,15 @@ func TestPassing(t *testing.T) {
 		case "/limit":
 			w.Header().Set("X-Ratelimit-Remaining", "0")
 			w.WriteHeader(http.StatusForbidden)
+		case "/busy-5":
+			w.Header().Set("Retry-After", "5")
+			w.WriteHeader(http.StatusTooManyRequests)
+		case "/busy-hour":
+			w.Header().Set("Retry-After", "3600")
+			w.WriteHeader(http.StatusTooManyRequests)
+		case "/busy-date":
+			w.Header().Set("Retry-After", "Wed, 21 Oct 2026 07:28:00 GMT")
+			w.WriteHeader(http.StatusTooManyRequests)
 		default:
 			code, _ := strconv.Atoi(strings.TrimPrefix(r.URL.Path, "/"))
 			w.WriteHeader(code)
@@ -338,7 +349,10 @@ func TestPassing(t *testing.T) {
 		address string
 		passing bool
 	}{
-		{srv.URL + "/429", true},
+		{srv.URL + "/busy-5", true},
+		{srv.URL + "/429", false},
+		{srv.URL + "/busy-hour", false},
+		{srv.URL + "/busy-date", false},
 		{srv.URL + "/500", true},
 		{srv.URL + "/502", true},
 		{srv.URL + "/503", true},
@@ -368,7 +382,34 @@ func TestPassing(t *testing.T) {
 	if !errors.Is(err, ErrStatus) || !strings.HasSuffix(err.Error(), ", 503 Service Unavailable") {
 		t.Errorf("error %v", err)
 	}
-	if Passing(errors.New("the reader stopped on a fault of its own")) || Passing(nil) {
-		t.Error("an error of the app's own is not passing")
+	// Only what Fetch says of the connection passes, never what the app
+	// made of an answer: an empty feed ends in EOF too.
+	for _, err := range []error{
+		errors.New("the reader stopped on a fault of its own"),
+		nil,
+		fmt.Errorf("this is not an RSS or Atom feed: %w", io.EOF),
+		&net.OpError{Op: "dial", Err: errors.New("connection refused")},
+	} {
+		if Passing(err) {
+			t.Errorf("%v is passing", err)
+		}
+	}
+	// A name that does not exist says the same a moment later, one the
+	// resolver could not look up for now may not.
+	gone := &url.Error{Op: "Get", URL: "https://gone.example/feed", Err: &net.OpError{Op: "dial", Err: &net.DNSError{Name: "gone.example", IsNotFound: true}}}
+	busy := &url.Error{Op: "Get", URL: "https://busy.example/feed", Err: &net.OpError{Op: "dial", Err: &net.DNSError{Name: "busy.example", IsTemporary: true}}}
+	if Passing(broke(gone)) || !Passing(broke(busy)) {
+		t.Errorf("a name not found passing %v, one not looked up for now %v", Passing(broke(gone)), Passing(broke(busy)))
+	}
+	// A source that took longer than Timeout costs Timeout again.
+	if Passing(broke(&url.Error{Op: "Get", URL: "https://slow.example/feed", Err: timedOut{}})) {
+		t.Error("a request that timed out is passing")
 	}
 }
+
+// timedOut is a request that took longer than the client allows.
+type timedOut struct{}
+
+func (timedOut) Error() string   { return "Client.Timeout exceeded while awaiting headers" }
+func (timedOut) Timeout() bool   { return true }
+func (timedOut) Temporary() bool { return true }

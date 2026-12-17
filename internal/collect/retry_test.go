@@ -2,9 +2,9 @@ package collect
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"net"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"sync"
 	"testing"
@@ -14,8 +14,16 @@ import (
 	"ethertimes/internal/store"
 )
 
-// down is a connection that could not be made, which may pass.
-var down = &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}
+// down is what Fetch says of a source down for a moment, a 503, which
+// may pass.
+var down = func() error {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer srv.Close()
+	_, err := sources.Fetch(context.Background(), srv.Client(), sources.Call{Address: srv.URL + "/feed"})
+	return err
+}()
 
 // asked counts how often each source was read, and answers as its
 // function says on each ask, counted from 1.
@@ -223,4 +231,59 @@ func sameCounts[K comparable](got, want map[K]int) bool {
 		}
 	}
 	return true
+}
+
+// Sources read side by side fail and are asked again side by side, each
+// kept once, as the window's steps say.
+func TestSourcesReadSideBySideAreAskedAgainSideBySide(t *testing.T) {
+	st, _ := open(t)
+	var addresses []string
+	for i := range 12 {
+		addresses = append(addresses, fmt.Sprintf("s%02d", i))
+	}
+	ids := add(t, st, store.KindFeed, addresses...)
+	r := &asked{answer: func(address string, ask int) (sources.Result, error) {
+		// Every other source fails on its first ask, and one fails on
+		// its second too.
+		n := int(address[2] - '0')
+		if ask == 1 && n%2 == 0 || address == "s04" && ask == 2 {
+			return sources.Result{}, down
+		}
+		return sources.Result{Items: []store.Item{item(address, start)}}, nil
+	}}
+	w := &waited{}
+	var mu sync.Mutex
+	steps := map[int64]int{}
+	col := &Collector{Store: st, Parallel: 4, Wait: w.wait, Kinds: map[store.SourceKind]Kind{store.KindFeed: {Reader: r}}}
+	res, err := col.Collect(context.Background(), func(p Progress) {
+		mu.Lock()
+		defer mu.Unlock()
+		if p.Last.Source != 0 {
+			steps[p.Last.Source] = p.Last.Tries
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Found != 12 || res.Failed != 0 || len(items(t, st, res.Brief)) != 12 {
+		t.Errorf("%+v: want every source found", res)
+	}
+	if !slices.Equal(w.d, Waits) {
+		t.Errorf("waited %v, want %v", w.d, Waits)
+	}
+	for i, id := range ids {
+		want := 1
+		switch {
+		case addresses[i] == "s04":
+			want = 3
+		case i%2 == 0:
+			want = 2
+		}
+		if steps[id] != want || r.asks[addresses[i]] != want {
+			t.Errorf("%s: told %d tries, asked %d times, want %d", addresses[i], steps[id], r.asks[addresses[i]], want)
+		}
+		if s := source(st, id); len(s.Health) != 1 || s.Health[0].Error != "" {
+			t.Errorf("%s health %+v, want one line, well", addresses[i], s.Health)
+		}
+	}
 }

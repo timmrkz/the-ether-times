@@ -9,8 +9,9 @@
 // own behind a recover, and writes what each gave as soon as it is read,
 // so a collection that is stopped, or a source that panics, loses none of
 // what the others gave. A source that failed in a way that may pass, a
-// site busy or down for a moment or a connection that broke, is asked
-// again once the others are read, after 3 seconds and then 10, see Waits,
+// site down for a moment or a connection that broke, see sources.Passing,
+// is asked again once the others are read, after 3 seconds and then 10,
+// see Waits,
 // and only what its last ask gave is kept: one line of health a
 // collection. A page a source does not have is not asked for again.
 //
@@ -233,9 +234,10 @@ const (
 	errPanicPlain = "the reader stopped on a fault of its own"
 )
 
-// Collect reads every due source once, and tells told how far it came
-// before the first and after each, from the goroutine that read it, one
-// at a time.
+// Collect reads every due source, one that failed in a way that may pass
+// up to len(Waits) more times, see again, and tells told how far it came
+// before the first and after each source is kept, from the goroutine
+// that read it, one at a time.
 func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, error) {
 	c.one.Lock()
 	defer c.one.Unlock()
@@ -329,7 +331,7 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 }
 
 // Waits are how long a collection waits before it asks the sources that
-// failed in a way that may pass again, see sources.Passing: a source is
+// failed in a way that may pass, see sources.Passing, again: a source is
 // asked at most once more than there are waits. A site that is busy for
 // a moment, or a connection that broke, mostly answers a few seconds
 // later, and the sources that did answer are read in the meantime, so a
