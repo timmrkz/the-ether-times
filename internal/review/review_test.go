@@ -812,6 +812,27 @@ func TestAStoryMovedGoesOnTopOfItsList(t *testing.T) {
 		}
 	}
 	step("Z all the way back", nil, b("b1", "b2", "b3"), b("q1", "q2"), b("r1", "r2", "lo"))
+	if was, err := r.Store.Brief(brief); err != nil || len(was.Hand) != 0 {
+		t.Fatalf("after Z all the way back the lists keep the orders %v (%v), want none", was.Hand, err)
+	}
+
+	// The app's own acts move a story where its list puts it: one it
+	// takes back to Rejected a week on stands by its score, not on top.
+	step("r1 rejected", r.Reject(brief, "r1"), b("b1", "b2", "b3"), b("q1", "q2"), b("r1", "r2", "lo"))
+	r.mu.Lock()
+	err = r.autoMove(brief, "q2", store.ActAutoUnqueue, "")
+	r.mu.Unlock()
+	step("q2 taken back by the app", err, b("b1", "b2", "b3"), b("q1"), b("r1", "r2", "q2", "lo"))
+	// And Shift Z after Z puts a story over the ones Tim placed again,
+	// though the app moved another between them, which stays first in
+	// Queued as what the app queues does.
+	step("lo queued", r.Queue(brief, "lo"), b("b1", "b2", "b3"), b("lo", "q1"), b("r1", "r2", "q2"))
+	step("Z", undo(), b("b1", "b2", "b3"), b("q1"), b("r1", "r2", "q2", "lo"))
+	r.mu.Lock()
+	err = r.autoMove(brief, "r2", store.ActAutoQueue, store.StateQueued)
+	r.mu.Unlock()
+	step("r2 queued by the app", err, b("b1", "b2", "b3"), b("q1", "r2"), b("r1", "q2", "lo"))
+	step("Shift Z", redo(), b("b1", "b2", "b3"), b("r2", "lo", "q1"), b("r1", "q2"))
 }
 
 // Done pressed again, or Reject, takes back what was decided, and the

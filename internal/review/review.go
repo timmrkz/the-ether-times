@@ -20,8 +20,9 @@
 // Preview the email, and Days the calendar in the head of Today.
 // A story of the user's own, Add, has no items and its links are those
 // of its note, and it is taken back when it is left empty, Leave. The
-// rule of the order is stories.Order, only adding at the end and taking
-// out. See
+// rule of the order is stories.Order, only adding on top and taking
+// out, and a story moved into Queued or Rejected goes on top of it,
+// arrived. See
 // docs/decisions/2026-12-13-a-story-of-your-own.md.
 package review
 
