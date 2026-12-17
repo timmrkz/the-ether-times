@@ -291,7 +291,7 @@ func TestAStoryOfQueuedMovesPastAnyOther(t *testing.T) {
 	if all := acts(t, r); all[len(all)-1].Act != store.ActMove || all[len(all)-1].Story != "u3" {
 		t.Errorf("the move was logged as %+v", all[len(all)-1])
 	}
-	if ok, err := r.Undo(brief); !ok || err != nil {
+	if ok, err := r.Undo(brief); !ok.Did() || err != nil {
 		t.Fatalf("undo: %v %v", ok, err)
 	}
 	if got := ids(today(t, r, brief).Queued); !slices.Equal(got, []string{"u2", "u3", "u1"}) {
