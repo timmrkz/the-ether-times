@@ -22,11 +22,19 @@ type state struct {
 	items       map[string]Page
 	shown       []string
 	deadAt      map[string]int
+	// headline is the story's, which every search of the archive
+	// holds. own are the links of the story's own items, which the
+	// archive never gives, and searched the questions it was asked for
+	// in this run.
+	headline string
+	own      map[string]bool
+	searched map[int]bool
 	// lastFact is the last fact ID given in this run.
 	lastFact int
 }
 
-// maxFrontier is the most links kept to read: past it the furthest go.
+// maxFrontier is the most links kept to read: past it the ones pick
+// would read last go, so a lead for an open question stays.
 // A run reads 16 pages at most and the plan is shown 40, so 100 leave
 // room for Research again while the story's file in the brief stays
 // about 25 KB of leads.
@@ -36,7 +44,7 @@ const maxFrontier = 100
 // of Settings and Tim's note open, the questions not found last time
 // open again, and the story's items and their links on the frontier.
 func newState(res *store.Research, s store.Story, items []store.Item, questions []string) *state {
-	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}}
+	st := &state{res: res, items: map[string]Page{}, deadAt: map[string]int{}, headline: s.Headline, own: map[string]bool{}, searched: map[int]bool{}}
 	for _, r := range res.Trail {
 		if r.Dead {
 			st.deadAt[host(r.Link)]++
@@ -73,6 +81,7 @@ func newState(res *store.Research, s store.Story, items []store.Item, questions 
 			continue
 		}
 		st.items[link] = Page{Link: link, Title: it.Title, Text: itemText(it), Links: it.Links}
+		st.own[link] = true
 		st.lead(store.Lead{Link: link, Why: "an item of the story", Step: 0})
 	}
 	for _, it := range items {
@@ -91,6 +100,74 @@ func (st *state) earlier(earlier []Earlier) {
 		st.items[p.Link] = p
 		st.lead(store.Lead{Link: p.Link, Why: "what an earlier brief told its readers", Step: 0})
 	}
+}
+
+// archivePerQuestion is the most pages the archive gives one search, the
+// two pages a question is read for: no score tells that the archive
+// holds no answer, only reading the page does.
+const archivePerQuestion = 2
+
+// FromArchive is why a lead the archive gave is on the frontier.
+const FromArchive = "found in the app's archive"
+
+// search asks the archive once a run for each open question no lead is
+// left for, the last place to look before settle closes it as not
+// found, and puts the best pages on the frontier for it, a step from
+// the story, read from what the app kept. A question the story's own
+// links still serve is not searched, so a run that has its answers in
+// reach reads no more pages than before, as the user asked on 17
+// December 2026. It runs at the end of a turn, so the story's own items
+// are read first, and before settle, so a question asked in the turn is
+// not closed as not found before the archive was asked. A question of the user's note or of the model's
+// own is searched in its words, the model's guess at its answer and the
+// headline, the words that found most on the user's questions. The
+// questions of Settings name nothing of their own, so they share one
+// search in the headline's words, which finds the same news told in
+// other briefs. It says how many leads it put on the frontier.
+func (st *state) search(a *Archive) int {
+	if a.Len() == 0 {
+		return 0
+	}
+	skip := func(link string) bool { return st.own[link] || st.read(link) }
+	n := 0
+	give := func(query string, questions []int) {
+		for _, p := range a.Search(query, archivePerQuestion, skip) {
+			if _, ok := st.items[p.Link]; !ok {
+				st.items[p.Link] = p
+			}
+			was := st.onFrontier(p.Link)
+			st.lead(store.Lead{Link: p.Link, Why: FromArchive, Step: 1, For: questions})
+			if !was && st.onFrontier(p.Link) {
+				n++
+			}
+		}
+	}
+	var fixed []int
+	for _, q := range st.res.Questions {
+		if q.State != store.QuestionOpen || st.searched[q.ID] || st.hasLead(q.ID) {
+			continue
+		}
+		st.searched[q.ID] = true
+		if !q.Own && !q.Note {
+			fixed = append(fixed, q.ID)
+			continue
+		}
+		give(q.Text+"\n"+q.Guess+"\n"+st.headline, []int{q.ID})
+	}
+	if len(fixed) > 0 {
+		give(st.headline, fixed)
+	}
+	return n
+}
+
+// hasLead says a lead not read yet is for question q.
+func (st *state) hasLead(q int) bool {
+	return slices.ContainsFunc(st.res.Frontier, func(l store.Lead) bool { return slices.Contains(l.For, q) })
+}
+
+// onFrontier says link is a lead not read yet.
+func (st *state) onFrontier(link string) bool {
+	return slices.ContainsFunc(st.res.Frontier, func(l store.Lead) bool { return l.Link == link })
 }
 
 // note makes Tim's note the first question, unless it is one already,
@@ -195,7 +272,8 @@ func (st *state) lead(l store.Lead) {
 	}
 	st.res.Frontier = append(st.res.Frontier, l)
 	if len(st.res.Frontier) > maxFrontier {
-		slices.SortStableFunc(st.res.Frontier, func(a, b store.Lead) int { return cmp.Compare(a.Step, b.Step) })
+		open := st.openIDs()
+		slices.SortStableFunc(st.res.Frontier, func(a, b store.Lead) int { return cmp.Compare(st.rank(b, open), st.rank(a, open)) })
 		st.res.Frontier = st.res.Frontier[:maxFrontier]
 	}
 }
@@ -266,25 +344,10 @@ type pick struct {
 // explores. The closer to the source a page is, the sooner it is read,
 // and the links of a site dead twice wait at the back.
 func (st *state) pick(n int, explore bool) []pick {
-	open := map[int]bool{}
-	for _, q := range st.res.Questions {
-		if q.State == store.QuestionOpen {
-			open[q.ID] = true
-		}
-	}
-	serves := func(l store.Lead) bool { return slices.ContainsFunc(l.For, func(q int) bool { return open[q] }) }
-	score := func(l store.Lead) int {
-		s := 2*closeness(KindOf(l.Link)) - 2*l.Step
-		if st.deadAt[host(l.Link)] >= deadSite {
-			s -= 20
-		}
-		if serves(l) {
-			s += 6
-		}
-		return s
-	}
+	open := st.openIDs()
+	forOpen := func(l store.Lead) bool { return serves(l, open) }
 	ranked := slices.Clone(st.res.Frontier)
-	slices.SortStableFunc(ranked, func(a, b store.Lead) int { return cmp.Compare(score(b), score(a)) })
+	slices.SortStableFunc(ranked, func(a, b store.Lead) int { return cmp.Compare(st.rank(b, open), st.rank(a, open)) })
 	var out []pick
 	taken := map[string]bool{}
 	take := func(l store.Lead) {
@@ -296,12 +359,12 @@ func (st *state) pick(n int, explore bool) []pick {
 		best = 0
 	}
 	for _, l := range ranked {
-		if len(out) < best && serves(l) {
+		if len(out) < best && forOpen(l) {
 			take(l)
 		}
 	}
 	for _, l := range ranked {
-		if len(out) < n && !taken[l.Link] && !serves(l) {
+		if len(out) < n && !taken[l.Link] && !forOpen(l) {
 			take(l)
 		}
 	}
@@ -311,6 +374,36 @@ func (st *state) pick(n int, explore bool) []pick {
 		}
 	}
 	return out
+}
+
+// openIDs is the ids of the open questions.
+func (st *state) openIDs() map[int]bool {
+	open := map[int]bool{}
+	for _, q := range st.res.Questions {
+		if q.State == store.QuestionOpen {
+			open[q.ID] = true
+		}
+	}
+	return open
+}
+
+// serves says l is for one of the open questions.
+func serves(l store.Lead, open map[int]bool) bool {
+	return slices.ContainsFunc(l.For, func(q int) bool { return open[q] })
+}
+
+// rank is how soon l is read: the closer to the source and the story,
+// the sooner, a site dead deadSite times last, and a lead for an open
+// question before one for none.
+func (st *state) rank(l store.Lead, open map[int]bool) int {
+	s := 2*closeness(KindOf(l.Link)) - 2*l.Step
+	if st.deadAt[host(l.Link)] >= deadSite {
+		s -= 20
+	}
+	if serves(l, open) {
+		s += 6
+	}
+	return s
 }
 
 // forQuestion is the open question a page is read for: the first it was
@@ -400,7 +493,7 @@ func (st *state) settle(turn int) {
 			q.State = store.QuestionDead
 			continue
 		}
-		if turn > 1 && !slices.ContainsFunc(st.res.Frontier, func(l store.Lead) bool { return slices.Contains(l.For, q.ID) }) {
+		if turn > 1 && !st.hasLead(q.ID) {
 			q.State = store.QuestionUnfound
 		}
 	}

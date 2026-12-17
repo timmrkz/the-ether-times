@@ -55,7 +55,13 @@ func TestAStoryOfYourOwnIsDraftedOnlyFromItsNote(t *testing.T) {
 		t.Fatalf("Tim's own story after a run %+v, want it as he left it", s)
 	}
 
-	if _, _, _, err := e.Redraft(context.Background(), id, "own-1", "  "); err != ErrNothingYet {
+	if err := st.UpdateBrief(id, func(b *store.Brief) error {
+		b.Stories = append(b.Stories, store.Story{ID: "own-2", Items: []string{}, State: store.StateBrief})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := e.Redraft(context.Background(), id, "own-2", "  "); err != ErrNothingYet {
 		t.Errorf("Draft with an empty note: %v, want %v", err, ErrNothingYet)
 	}
 	e.Pages = func(_ context.Context, link string) (store.Linked, error) {
@@ -72,6 +78,47 @@ func TestAStoryOfYourOwnIsDraftedOnlyFromItsNote(t *testing.T) {
 	}
 	if strings.Contains(got, "Picked") {
 		t.Errorf("the ask reads another story's items:\n%s", got)
+	}
+}
+
+// Research on a story of Tim's own drafts it with nothing asked, from
+// his note and what research found, as Tim found on 17 December 2026,
+// when such a story was researched and got no drafts.
+func TestAStoryOfYourOwnIsDraftedFromItsResearch(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	st := openStore(t, now)
+	id := withItems(t, st, now, item("a", "https://a.example/1", "Picked", ""))
+	note := "Why stakers move to 0x02 https://x.example/post"
+	res := &store.Research{Facts: []store.Fact{{ID: 1, Says: "Compounding pays 4 % more a year", Quote: "pays 4 % more", Page: "https://x.example/post", Kind: "post"}}}
+	if err := st.UpdateBrief(id, func(b *store.Brief) error {
+		b.Stories = append(b.Stories, store.Story{ID: "own-1", Items: []string{}, State: store.StateBrief, Note: note, Research: res})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var asked []string
+	m := &model{drafts: func(a Ask) string {
+		asked = append(asked, a.User)
+		return draftsOf(4, "Stakes compound", aBlurb)
+	}}
+	e := &Editor{Store: st, Model: m.ask}
+	if _, _, _, err := e.Redraft(context.Background(), id, "own-1", ""); err != nil {
+		t.Fatalf("research's drafts of a story of Tim's own: %v", err)
+	}
+	if len(asked) == 0 {
+		t.Fatal("the model was asked for no drafts")
+	}
+	for _, want := range []string{note, "Compounding pays 4 % more a year"} {
+		if !strings.Contains(asked[0], want) {
+			t.Errorf("the ask has no %q:\n%s", want, asked[0])
+		}
+	}
+	b, _ := st.Brief(id)
+	for _, s := range b.Stories {
+		if s.ID == "own-1" && len(s.Drafts) == 0 {
+			t.Error("the story of Tim's own has no drafts")
+		}
 	}
 }
 
