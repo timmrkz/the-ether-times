@@ -426,8 +426,8 @@ scan made once is out of date the week after.
   of the modules and packages it has. It stops only on a licence nobody
   allowed yet, see [THIRD_PARTY.md](THIRD_PARTY.md).
 - **govulncheck** and **npm audit**, `.github/workflows/security.yml`, on
-  every pull request that changes the Go modules or the interface's
-  packages, and on main every Monday. govulncheck reports only what the
+  every pull request that changes the Go modules, the interface's
+  packages or the Python packages, and on main every Monday. govulncheck reports only what the
   code really calls, so a module that is listed and never compiled in, of
   which Wails brings several, is not a finding. npm audit runs through
   audit-ci, one of the interface's own packages, so
@@ -440,9 +440,14 @@ scan made once is out of date the week after.
   does not accept yet is fixed instead, by pinning the fixed version in
   `overrides` in `frontend/package.json`, and the pin is taken out once
   that package accepts the fix.
-  osv-scanner reads both after them, in the same job as govulncheck,
+  osv-scanner reads both after them, and the Python packages in
+  `requirements.txt` too, in the same job as govulncheck,
   against OSV's database, and fails only on a package known to be
-  malicious, a MAL entry, which the two others do not read. A flaw stays
+  malicious, a MAL entry, which the two others do not read. A change to
+  `requirements.txt` starts the check as well, so a malicious cmake
+  release fails it before it builds llama-server, and
+  `internal/workflows` fails when Dependabot moves packages the check
+  does not read. A flaw stays
   theirs to judge, so a warning `audit-ci.jsonc` lets through is not
   failed again. Its version is pinned in the CI image with the sha256 of
   its release, since Dependabot does not move it, and the workflow names
