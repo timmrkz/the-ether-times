@@ -148,13 +148,13 @@ try {
   await page.locator(".name .link", { hasText: "example.org" }).first().click();
   await until(() => window.__calls.some((c) => c.name === "OpenSource"));
 
-  say("Collect, on Today, says Collecting with what is done on its rule from its left edge, and Sources pulses in the sidebar while it reads, Today not yet. Once the stories are worked on Today pulses and Sources not, and neither once the run ends. It reads the source, and the stories are grouped and judged, every one in Rejected, the judge's best first, and none in the brief");
+  say("Collect, on Today, says Collecting with what is done on its rule from its left edge, and Today pulses in the sidebar from the press on and Sources never, as Tim asked on 17 December 2026, and neither once the run ends. It reads the source, and the stories are grouped and judged, every one in Rejected, the judge's best first, and none in the brief");
   // The model held, so the run waits in the work on the stories, where
-  // the pulse has moved to Today, as Tim asked on 16 December 2026.
+  // Today still pulses alone.
   await fetch(new URL("/model/hold-all", url), { method: "POST" });
   const collected = await collect();
   expect(collected.words === "Collecting" && collected.done && !collected.waiting, `pressed, Collect showed ${JSON.stringify(collected)}`);
-  expect(collected.sources && !collected.today, `pressed, Collect left the sidebar's pulse on ${JSON.stringify(collected)}`);
+  expect(collected.today && !collected.sources, `pressed, Collect left the sidebar's pulse on ${JSON.stringify(collected)}`);
   const pulsingIs = (today) =>
     until((today) => {
       const on = (p) => !!document.querySelector(`aside [aria-label="${p}"] .dot.busy`);

@@ -177,9 +177,9 @@ are not.
   in: the pulse for work running, `.dot.busy` in `app.css`, the accent
   for something ready, red for a failure. Updates has `railDot`, Settings
   has `settingsDot`, which pulses while a model downloads and shows
-  nothing else, Sources pulses while Collect reads the sources and while
-  Find sources runs, and Today pulses while the stories are grouped,
-  judged, drafted or researched, `pulses` in `lib/collecting.ts`, so work on a page is seen from any page. A
+  nothing else, Sources pulses while Find sources runs, and Today
+  pulses while a collection runs, from the press of Collect on, and
+  while a story is drafted or researched, `pulses` in `lib/collecting.ts`, so work on a page is seen from any page. A
   failed download is said on the Settings page alone, which clears it
   when another model is chosen.
 
