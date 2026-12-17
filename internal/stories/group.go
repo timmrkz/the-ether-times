@@ -37,9 +37,10 @@ var (
 	// shares it, /name/0x1a2b3c4d or /~/conversations/0x1a2b3c4d..., and
 	// as the app links it, on Neynar's explorer by its whole hash,
 	// /0x1a2b3c4d..., so a post that shares a cast joins the cast's own
-	// item.
-	cast  = regexp.MustCompile(`^/(?:~/conversations/|[^/~][^/]*/)?(0x[0-9a-fA-F]{8})[0-9a-fA-F]*$`)
-	topic = regexp.MustCompile(`^/t/(?:[^/]+/)?(\d+)(?:/\d+)?/?$`)
+	// item. A bare /0x... on farcaster.xyz is an account named so.
+	cast     = regexp.MustCompile(`^/(?:~/conversations/|[^/~][^/]*/)(0x[0-9a-fA-F]{8})[0-9a-fA-F]*$`)
+	explored = regexp.MustCompile(`^/(0x[0-9a-fA-F]{8})[0-9a-fA-F]*$`)
+	topic    = regexp.MustCompile(`^/t/(?:[^/]+/)?(\d+)(?:/\d+)?/?$`)
 )
 
 // keys are what makes two items one story: the pages they are and point
@@ -146,7 +147,11 @@ func pageKey(link string) string {
 		if !strings.Contains(path[1:], "/") {
 			return ""
 		}
-	case host == "farcaster.xyz" || host == "warpcast.com" || host == "explorer.neynar.com":
+	case host == "explorer.neynar.com":
+		if m := explored.FindStringSubmatch(path); m != nil {
+			return "cast:" + strings.ToLower(m[1])
+		}
+	case host == "farcaster.xyz" || host == "warpcast.com":
 		if m := cast.FindStringSubmatch(path); m != nil {
 			return "cast:" + strings.ToLower(m[1])
 		}

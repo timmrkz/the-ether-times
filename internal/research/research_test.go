@@ -261,13 +261,14 @@ func TestLinksAreKeptOnePerPage(t *testing.T) {
 		}
 	}
 	for link, want := range map[string]string{
-		"https://github.com/ethereum/EIPs/pull/1": KindCode,
-		"https://eips.ethereum.org/EIPS/eip-7928": KindSpec,
-		"https://ethresear.ch/t/x/1":              KindForum,
-		"https://governance.aave.com/t/x":         KindForum,
-		"https://x.com/a/status/1":                KindPost,
-		"https://blog.lido.fi/x":                  KindBlog,
-		"https://coindesk.com/x":                  KindNews,
+		"https://github.com/ethereum/EIPs/pull/1":                                KindCode,
+		"https://eips.ethereum.org/EIPS/eip-7928":                                KindSpec,
+		"https://ethresear.ch/t/x/1":                                             KindForum,
+		"https://governance.aave.com/t/x":                                        KindForum,
+		"https://x.com/a/status/1":                                               KindPost,
+		"https://explorer.neynar.com/0x1a2b3c4d5e6f708192a3b4c5d6e7f80912345678": KindPost,
+		"https://blog.lido.fi/x":                                                 KindBlog,
+		"https://coindesk.com/x":                                                 KindNews,
 	} {
 		if got := KindOf(link); got != want {
 			t.Errorf("KindOf(%q) = %q, want %q", link, got, want)
