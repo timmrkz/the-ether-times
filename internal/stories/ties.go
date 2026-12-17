@@ -206,12 +206,16 @@ func freeID(taken map[string]bool, it store.Item) string {
 }
 
 // ties is, for each item, the items it is tied to: by a key both have,
-// by their words, or by their meaning when near says so.
+// by their words, or by their meaning when near says so. A change to
+// code ties only to another, see store.Item.Code: a day's merged pull
+// requests are alike in words and meaning, and with the news they
+// chained one heap of 79 items on 16 December 2026, which hid a thread
+// Tim wanted inside it.
 func ties(items []store.Item, near func(i, j int) bool) [][]int {
 	n := len(items)
 	pairs := make([]map[int]bool, n)
 	tie := func(i, j int) {
-		if i == j {
+		if i == j || items[i].Code() != items[j].Code() {
 			return
 		}
 		if pairs[i] == nil {

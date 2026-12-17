@@ -692,6 +692,9 @@ messages, pull request text, code comments and chat replies.
   rejected, after Publish, and Z takes that back, as the user asked on 15
   December 2026. Rejected holds the rest in the order of the judge's
   score, the best on top and the worst at the foot, and takes no drag.
+  Under them wait the stories of changes to code alone, merged pull
+  requests and issues, grouped only with each other and judged only
+  once taken up, as the user chose on 17 December 2026.
   Nothing is in the brief until the user takes it in, as they chose on
   15 December 2026, when the simulations were removed. The pane shows nothing of what the model made of a story, as
   the user asked on 14 December 2026. New story, at the end

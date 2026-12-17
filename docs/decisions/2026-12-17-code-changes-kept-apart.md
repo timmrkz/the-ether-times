@@ -1,0 +1,104 @@
+# Changes to code are kept apart from the news
+
+## The problem
+
+The user, 16 December 2026: "One thing that the app is not really good at
+is to find the most significant stories for the day and suggest them for
+the brief. The current judging process is trying to do that somehow at
+the moment, but for one, it's kind of slow, and then the quality is
+questionable. The grouping isn't very effective in the sense that there
+are still hundreds of stories unrejected." They asked for judging that is
+faster and surfaces the most important changes in Ethereum of the day.
+On 17 December they chose "Sieve and regroup" from the research below,
+and asked: "how are we making sure that we are not collecting like mere
+code changes and things that are actually not news?"
+
+What was measured, on the report of 16 December 22:40, by hand and by
+the app's own code run over its brief. The scripts are in the project's
+files, `judging-research/`.
+
+- The 249 stories of 16 December: 104 were changes to code, pull
+  requests merged and issues opened on GitHub, 45 news, 32 moves on a
+  dashboard, 25 chatter, 23 about another chain, 12 pieces of a thread
+  and 8 not about crypto. The user took in 20: 13 news, 6 dashboard
+  moves and 1 piece of a thread, no change to code.
+- Across six briefs, the user took in 1 of 152 stories of code changes.
+- Judging is 86 % of the work after a collection: 191 asks of 0.98 s
+  each, 188 of 219 s. Each story of code changes is one of those asks.
+- Grouping chained one story of 79 items, 57 of them merged pull
+  requests, by meaning ties of 0.70 one to the next. It held the
+  post-quantum call thread the user wanted, which the judge then read as
+  a heap of code.
+- With code changes at the foot of Rejected and the judge's order kept
+  for the rest, 24, 45 and 67 % of the user's picks stood in the top 10,
+  20 and 30 % of Rejected, against 20, 41 and 58 % for the order as it
+  is. Eight other orders were tried, by the item's kind and source, by
+  the nearest past picks, by the user's beats, by a list judged at once
+  and by the judge's odds of each score, and none did better beyond the
+  noise. The doc "Finding the day's biggest stories" has the tables.
+
+## Five simulations
+
+**1. Collect less.** The GitHub kind reads releases alone. Nothing to
+group or judge, but a change the user would want, a client's fix for a
+flaw, is never seen, and the choice of what a source brings is the
+user's, in Sources. It cuts what the user asked to keep.
+
+**2. Set them aside, as the items not about crypto are.** Story.Aside
+already keeps a story out of grouping and judging until the user takes
+it up. But a story set aside counts as weak, and a source whose stories
+are mostly weak becomes a wire, `store.Data.Age`: every GitHub source
+would turn into one within 20 briefs. Aside means not about crypto, and
+a change to Ethereum's code is.
+
+**3. A field on the story, Code, set by grouping.** A second flag beside
+Aside, written once and kept. It is state the items already say, which
+can go stale when a story gains an item, and every place that writes a
+story would have to keep it right.
+
+**4. Two plans, one for code and one for the rest.** Grouping runs Plan
+over each part, as the research probe did. Two passes, and the two
+groupings have to be put together without their new stories' IDs
+clashing, the trouble putAside already works round.
+
+**5. A rule over items: a change to code ties only to another.** One
+line in `ties`, where every tie is made, and one predicate on the item,
+`store.Item.Code`, that grouping, judging and Rejected's order read.
+Nothing is stored. A story of code changes alone is not judged until the
+user takes it up, the way a story set aside waits, and Rejected lists it
+under the news, the largest first. It is not counted as judged, so it
+neither ages its source nor shields it.
+
+## What converges
+
+Every simulation but the first keeps the changes collected and out of
+the judge's way. Three of them, 2, 3 and 5, wait for the user to take a
+story up before it is judged, as Aside does. Only 5 adds no state and no
+second pass.
+
+## The decision
+
+Simulation 5. Releases stay news: a client's release is what a reader
+of the brief acts on, and the user took them in.
+
+- `store.Item.Code`: the item is a merged pull request or an issue.
+- `stories.ties`: no tie between an item of code and one that is not,
+  by a key, words or meaning.
+- `stories.Code`: every item of a story is code. The judge skips such a
+  story until `takenUp`.
+- `review.listed`: Rejected is the news by score, then the stories of
+  code, then those about another chain, then those set aside.
+
+## What follows
+
+It costs nothing to run: one comparison per pair of items in grouping,
+and one map of the brief's items when Today lists Rejected. It buys
+about 100 fewer asks of the judge on a day like 16 December, about half
+of judging, reasoned from that day's counts and not timed on the Mac,
+and news no longer lost in a heap of code.
+
+It is wrong if the user takes in code changes from the foot of Rejected
+more than now and then, or if news a pull request tells first, a fix
+for a flaw, waits there unseen. The log at Publish that says where the
+user's picks stood in Rejected, the next part of this work, will show
+both.

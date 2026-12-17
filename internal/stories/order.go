@@ -29,6 +29,23 @@ func Better(a, b *store.Story) int {
 	return cmp.Or(cmp.Compare(b.Score, a.Score), cmp.Compare(len(b.Items), len(a.Items)))
 }
 
+// Code says every item of s is a change to code, see store.Item.Code,
+// by items, every item of the brief by its ID. Such a story is not
+// judged until Tim takes it up, see takenUp, and stands under the news
+// in Rejected: across six briefs he took 1 of 152, and on 16 December
+// 2026 they were 104 of the 249 stories the judge read.
+func Code(s store.Story, items map[string]store.Item) bool {
+	if len(s.Items) == 0 {
+		return false
+	}
+	for _, id := range s.Items {
+		if it, ok := items[id]; !ok || !it.Code() {
+			return false
+		}
+	}
+	return true
+}
+
 // Order keeps the brief's order to the stories in the brief: what is in
 // it stays where it is, what is in it no more goes, and what newly is
 // goes at the end, the better first.

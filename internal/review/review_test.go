@@ -591,9 +591,11 @@ func BenchmarkPreviewAndBriefs(b *testing.B) {
 
 // Rejected is in score order, from the best to the worst, as Tim asked
 // on 14 December 2026: the judge's score, then the story of more items,
-// then a story not about Ethereum, and last a story set aside as not
-// about crypto at all, as he asked on 16 December. A story Tim rejects takes its place by score, and Z takes it
-// back into the brief.
+// then the stories of changes to code alone, unjudged, as he chose on
+// 17 December, then a story not about Ethereum, and last a story set
+// aside as not about crypto at all, as he asked on 16 December. A story
+// Tim rejects takes its place by score, and Z takes it back into the
+// brief.
 func TestRejectedIsInScoreOrder(t *testing.T) {
 	t.Parallel()
 	r, brief := briefOf(t,
@@ -601,6 +603,7 @@ func TestRejectedIsInScoreOrder(t *testing.T) {
 		store.Story{ID: "low", Score: 2},
 		store.Story{ID: "aside", Aside: true},
 		store.Story{ID: "chain", Score: 5, Elsewhere: true},
+		store.Story{ID: "pr"},
 		store.Story{ID: "close", Score: 3},
 		store.Story{ID: "new"},
 		store.Story{ID: "high", Score: 4},
@@ -609,18 +612,26 @@ func TestRejectedIsInScoreOrder(t *testing.T) {
 	if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error {
 		for i := range b.Stories {
 			b.Stories[i].Score = scores[b.Stories[i].ID]
+			if b.Stories[i].ID == "pr" {
+				b.Stories[i].Judged = ""
+			}
+		}
+		for i := range b.Items {
+			if b.Items[i].Title == "pr" {
+				b.Items[i].Kind = "merged"
+			}
 		}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if got := ids(today(t, r, brief).LeftOut); !slices.Equal(got, []string{"high", "close", "closer", "low", "new", "chain", "aside"}) {
+	if got := ids(today(t, r, brief).LeftOut); !slices.Equal(got, []string{"high", "close", "closer", "low", "new", "pr", "chain", "aside"}) {
 		t.Fatalf("Rejected lists %v, want the best first and the worst last", got)
 	}
 	if err := r.Reject(brief, "a"); err != nil {
 		t.Fatal(err)
 	}
-	if got := ids(today(t, r, brief).LeftOut); !slices.Equal(got, []string{"a", "high", "close", "closer", "low", "new", "chain", "aside"}) {
+	if got := ids(today(t, r, brief).LeftOut); !slices.Equal(got, []string{"a", "high", "close", "closer", "low", "new", "pr", "chain", "aside"}) {
 		t.Fatalf("after a is rejected Rejected lists %v, want it where its score puts it", got)
 	}
 	if ok, err := r.Undo(brief); !ok || err != nil {

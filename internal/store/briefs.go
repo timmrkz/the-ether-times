@@ -46,8 +46,9 @@ type Item struct {
 	// two in one story, so a thread's later posts, often the one with the
 	// link, are judged with its first, as Tim asked on 16 December 2026.
 	Continues string `json:"continues,omitempty"`
-	// Kind is post, cast, topic, release, issue, article, finding or
-	// event, something that happened on chain, like a hack.
+	// Kind is post, cast, topic, release, merged, a pull request merged
+	// on GitHub, issue, article, finding or event, something that
+	// happened on chain, like a hack.
 	Kind string `json:"kind"`
 	// Series is the series a finding was found in, up to the day it is
 	// about, nil for every other item. The judge reads it, so it can tell
@@ -102,6 +103,12 @@ type Linked struct {
 	// written: a brief keeps what a page says, not where it leads.
 	Links []string `json:"-"`
 }
+
+// Code says the item is a change to code: a pull request merged or an
+// issue opened on GitHub. Code changes group only with each other, and a
+// story of them alone is not judged until Tim takes it up, see
+// docs/decisions/2026-12-17-code-changes-kept-apart.md. A release is news.
+func (it Item) Code() bool { return it.Kind == "merged" || it.Kind == "issue" }
 
 // LinkedTo is what the item's link leads to, and whether it has it.
 func (it Item) LinkedTo(link string) (Linked, bool) {
