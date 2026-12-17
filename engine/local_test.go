@@ -367,6 +367,8 @@ func launchStandIn(t *testing.T, dir, name string) string {
 
 // launchStandInFor is launchStandIn for the language model, or for the
 // embedding model when embeddings is set.
+//
+// On the real disk: the stand-in llama-server is a program that is run, and its log is a file.
 func launchStandInFor(t *testing.T, dir string, embeddings bool) string {
 	t.Helper()
 	server := filepath.Join(dir, "llama-server")
