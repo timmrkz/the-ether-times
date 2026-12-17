@@ -82,6 +82,20 @@ const charsPerToken = 3.5
 // contextCeiling is the largest context a question is given.
 const contextCeiling = 65536
 
+// askSpare is the room a question is given beyond its messages and its
+// answer, for the chat template's own tokens and for a count of tokens
+// that is only an estimate.
+const askSpare = 512
+
+// PromptRoom is how many letters the messages of a question may have,
+// all together, beside an answer of maxTokens tokens and think tokens of
+// thinking, for it to fit the context the model is kept loaded with, so
+// it finds the model as it is rather than loading it again with twice
+// the room. It measures the way askContext does.
+func PromptRoom(maxTokens, think int) int {
+	return max(int(float64(warmContext-askSpare-maxTokens-think)*charsPerToken), 0)
+}
+
 // askContext is the context a question needs: its messages and the room
 // for its answer, in steps of the context the model is kept loaded with,
 // so a question that fits it finds the model as it is.
@@ -90,7 +104,7 @@ func askContext(q Question) int {
 	for _, m := range q.Messages {
 		chars += runes.Len(m.Content)
 	}
-	need := int(float64(chars)/charsPerToken) + q.MaxTokens + q.Think + 512
+	need := int(float64(chars)/charsPerToken) + q.MaxTokens + q.Think + askSpare
 	size := warmContext
 	for size < need && size < contextCeiling {
 		size *= 2
