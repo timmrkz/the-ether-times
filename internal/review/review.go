@@ -805,7 +805,8 @@ func (r *Review) Remove(brief, id string) error {
 // Move moves a story of the brief up, by -1, or down, by 1, past the
 // next story. A story at the top moved up goes to the foot, and one at
 // the foot moved down to the top, as J and K go round, which Tim asked
-// for on 14 December 2026. A story alone in the brief stays.
+// for on 14 December 2026. A story alone in the brief stays. A story of
+// Queued moves the same way in its list, see moveInList.
 func (r *Review) Move(brief, id string, by int) error {
 	if by != -1 && by != 1 {
 		return fmt.Errorf("a story moves by one, not %d", by)
@@ -813,9 +814,7 @@ func (r *Review) Move(brief, id string, by int) error {
 	return r.act(brief, id, ptr(store.ActMove), func(b *store.Brief, s *store.Story) (mark, mark, error) {
 		from := place(b, id)
 		if from < 0 {
-			// Move story up and down on a story outside the brief change nothing, as at
-			// the edge of a section.
-			return mark{}, mark{}, nil
+			return moveInList(b, *s, by)
 		}
 		shown := InOrder(b)
 		if len(shown) < 2 {
@@ -830,6 +829,32 @@ func (r *Review) Move(brief, id string, by int) error {
 		b.Order = slices.Insert(b.Order, to, id)
 		return mark{At: ptr(from)}, mark{At: ptr(to)}, nil
 	})
+}
+
+// moveInList moves a story of Queued one place up or down in its hand
+// order, as Shift K and Shift J do in the brief, round from either end,
+// which Tim asked for on 14 December 2026. Rejected is in score order
+// and a key there changes nothing, as at the edge of a section.
+func moveInList(b *store.Brief, s store.Story, by int) (mark, mark, error) {
+	if Group(s) != GroupQueued {
+		return mark{}, mark{}, nil
+	}
+	list := listIDs(listed(b, GroupQueued))
+	if len(list) < 2 {
+		return mark{}, mark{}, nil
+	}
+	at := slices.Index(list, s.ID)
+	rest := slices.Delete(slices.Clone(list), at, at+1)
+	// Past an end it goes before the first or after the last, as in the
+	// brief.
+	before := ""
+	switch to := at + by; {
+	case to >= len(list):
+		before = rest[0]
+	case to >= 0 && to < len(rest):
+		before = rest[to]
+	}
+	return placeInList(b, s, before)
 }
 
 // Place puts a story before the story before in its list, or at the

@@ -258,9 +258,64 @@ func TestAStoryAloneInTheBriefStays(t *testing.T) {
 	}
 }
 
-// Move story up and down on a story outside the brief change nothing and are no error,
+// Shift J and Shift K sort Queued as they sort the brief, round from
+// either end, and Z takes a step back, which Tim asked for on 14
+// December 2026 (#92).
+func TestAStoryOfQueuedMovesPastAnyOther(t *testing.T) {
+	t.Parallel()
+	queued := func(id string) store.Story {
+		return store.Story{ID: id, Score: 4, State: store.StateQueued}
+	}
+	r, brief := briefOf(t, picked("a", "protocol"), queued("u1"), queued("u2"), queued("u3"))
+	for _, step := range []struct {
+		id   string
+		by   int
+		want []string
+	}{
+		{"u1", 1, []string{"u2", "u1", "u3"}},
+		{"u1", 1, []string{"u2", "u3", "u1"}},
+		{"u1", 1, []string{"u1", "u2", "u3"}},
+		{"u1", -1, []string{"u2", "u3", "u1"}},
+		{"u3", -1, []string{"u3", "u2", "u1"}},
+	} {
+		if err := r.Move(brief, step.id, step.by); err != nil {
+			t.Fatal(err)
+		}
+		if got := ids(today(t, r, brief).Queued); !slices.Equal(got, step.want) {
+			t.Fatalf("after %s moved by %d Queued is %v, want %v", step.id, step.by, got, step.want)
+		}
+	}
+	if got := ids(today(t, r, brief).InBrief); !slices.Equal(got, []string{"a"}) {
+		t.Errorf("a move in Queued changed the brief to %v", got)
+	}
+	if all := acts(t, r); all[len(all)-1].Act != store.ActMove || all[len(all)-1].Story != "u3" {
+		t.Errorf("the move was logged as %+v", all[len(all)-1])
+	}
+	if ok, err := r.Undo(brief); !ok || err != nil {
+		t.Fatalf("undo: %v %v", ok, err)
+	}
+	if got := ids(today(t, r, brief).Queued); !slices.Equal(got, []string{"u2", "u3", "u1"}) {
+		t.Errorf("after Z Queued is %v", got)
+	}
+}
+
+// A story alone in Queued has nowhere to go, and nothing is logged.
+func TestAStoryAloneInQueuedStays(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, picked("a", "protocol"), store.Story{ID: "u", Score: 4, State: store.StateQueued})
+	for _, by := range []int{-1, 1} {
+		if err := r.Move(brief, "u", by); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := len(acts(t, r)); n != 0 {
+		t.Errorf("%d lines logged for moves that moved nothing", n)
+	}
+}
+
+// Move story up and down on a story of Rejected change nothing and are no error,
 // since a key pressed on a close call is an everyday thing.
-func TestAStoryOutsideTheBriefStaysWhereItIs(t *testing.T) {
+func TestAStoryOfRejectedStaysWhereItIs(t *testing.T) {
 	t.Parallel()
 	r, brief := briefOf(t, picked("a", "protocol"), store.Story{ID: "c", Section: "protocol", Score: 4})
 	for _, by := range []int{-1, 1} {
