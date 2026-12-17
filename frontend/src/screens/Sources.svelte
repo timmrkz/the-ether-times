@@ -176,20 +176,27 @@
     gone = [...gone, { row, at: rows.indexOf(row), tab: sourcesShow.tab }];
     api.removeSource(row.id).finally(load).catch((e) => {
       gone = gone.filter((g) => g.row.id !== row.id);
-      problem = errorText(e);
+      failed(e);
     });
+  }
+
+  // Why an act on a row failed is a toast, whole, with Report: the words
+  // are about the row, not about what was typed, so they stay out of the
+  // search field, where they were cut short (#33). Only Add says why at
+  // the field.
+  function failed(e: unknown) {
+    toasts.say("sources", errorText(e), { report: true });
   }
 
   // An act on a source's life. Add, Bring back and Wire leave the row
   // saying so in its place with Undo. Pause and Resume, each the other's undo, turn
   // the row's button over in the frame of the click.
   function live(r: SourceRow, act: LifeAct) {
-    problem = "";
     if (act === "accept" || act === "bring back" || act === "keep" || act === "wire") {
       gone = [...gone, { row: r, at: rows.indexOf(r), act, tab: sourcesShow.tab }];
       ({ accept: api.acceptSource, "bring back": api.bringBackSource, keep: api.keepSource, wire: api.wireSource })[act](r.id).then(load).catch((e) => {
         gone = gone.filter((g) => g.row.id !== r.id);
-        problem = errorText(e);
+        failed(e);
       });
       return;
     }
@@ -199,7 +206,7 @@
     (act === "pause" ? api.pauseSource(r.id) : api.resumeSource(r.id)).then(load).catch((e) => {
       r.state = was.state;
       r.life = was.life;
-      problem = errorText(e);
+      failed(e);
     });
   }
 
@@ -207,7 +214,7 @@
     api
       .undoSource(id)
       .then(load)
-      .catch((e) => (problem = errorText(e)))
+      .catch(failed)
       .finally(() => (gone = gone.filter((g) => g.row.id !== id)));
   }
 
@@ -215,7 +222,7 @@
     api
       .putBackSource(id)
       .then(load)
-      .catch((e) => (problem = errorText(e)))
+      .catch(failed)
       .finally(() => (gone = gone.filter((g) => g.row.id !== id)));
   }
 
@@ -223,11 +230,11 @@
   // account, the repository, the channel, the site, as Tim asked on 11
   // December 2026. What went wrong has no place of its own, so a toast.
   function openSource(r: SourceRow) {
-    api.openSource(r.id).catch((e) => toasts.say("sources", errorText(e), { report: true }));
+    api.openSource(r.id).catch(failed);
   }
 
   function openNewest(r: SourceRow) {
-    api.openNewest(r.id).catch((e) => toasts.say("sources", errorText(e), { report: true }));
+    api.openNewest(r.id).catch(failed);
   }
 
   // The site whose map is open under its row, one at a time: its places,

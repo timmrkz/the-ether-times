@@ -1654,6 +1654,30 @@ try {
   await settled();
   expect(!(await page.evaluate(() => (window.__watching.disconnect(), window.__emptied))), "the list went empty for a moment after Undo");
 
+  say("A remove Go refuses says why in a toast, whole, with Report, and the search field shows nothing of it, since the words are about the row and not about what was typed (#33): the source was removed elsewhere first, as in Tim's report of 11 December 2026");
+  const goCall = (name, ...args) =>
+    page.evaluate(
+      ([name, args]) =>
+        fetch("/call", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: `main.EtherTimes.${name}`, args }) }).then((r) => r.text()),
+      [name, args],
+    );
+  const sourceID = JSON.parse(await goCall("Sources")).sources[0].id;
+  await goCall("RemoveSource", sourceID);
+  await page.locator('[aria-label="Sources"] tbody tr').first().hover();
+  await page.locator('[aria-label="Sources"] tbody .bin.danger').first().click();
+  const refused = `there is no source ${sourceID} to remove`;
+  await until((words) => [...document.querySelectorAll(".toasts .toast .text")].some((t) => t.textContent.trim() === words), refused);
+  const toast = page.locator(".toasts .toast", { hasText: refused });
+  expect((await toast.getByRole("button", { name: "Report" }).count()) === 1, "the toast offers no Report");
+  expect(!(await page.evaluate(() => document.querySelector('[aria-label="Sources"] .field .problem'))), "the search field says why the row's act failed");
+  await toast.getByRole("button", { name: "Close" }).click();
+  await goCall("PutBackSource", sourceID);
+  await page.mouse.move(4, 120);
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await page.getByRole("button", { name: "Sources", exact: true }).click();
+  await page.mouse.move(700, 300);
+  await all(1);
+
   say("On a narrow window every column of Sources keeps its share, Health its one word whole, the tabs end before the search, and the row's buttons stay in the table, and a click on a source's kind shows that kind alone, kind:feed in the search, and a second click every kind again");
   const wide = page.viewportSize();
   await page.setViewportSize({ width: 700, height: wide.height });
@@ -1810,10 +1834,11 @@ try {
 
   // The forum thread typed as a link was refused on purpose, and said at
   // the field, see the step on fixing the main source's link, and so were
-  // words alone added on Sources, see the step on what Enter cannot add.
+  // words alone added on Sources, see the step on what Enter cannot add,
+  // and a source removed twice, see the step on a remove Go refuses.
   const failed = await page.evaluate(() =>
     window.__calls
-      .filter((c) => c.failed && !["Updates", "Chrome"].includes(c.name) && !(c.name === "FixLink" && c.failed === "not a link") && !(c.name === "AddSource" && c.failed.startsWith("this names no source")))
+      .filter((c) => c.failed && !["Updates", "Chrome"].includes(c.name) && !(c.name === "FixLink" && c.failed === "not a link") && !(c.name === "AddSource" && c.failed.startsWith("this names no source")) && !(c.name === "RemoveSource" && /^there is no source \d+ to remove$/.test(c.failed)))
       .map((c) => `${c.name}: ${c.failed}`),
   );
   expect(failed.length === 0, `calls failed: ${failed.join("; ")}`);
