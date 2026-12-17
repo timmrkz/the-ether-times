@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"time"
@@ -102,6 +103,50 @@ var (
 	ErrLimited = fmt.Errorf("%w, its limit of requests is spent for now", ErrStatus)
 )
 
+// statusError is an answer that was neither the document nor a 304,
+// with its status kept, so Passing can tell one that may pass.
+type statusError struct {
+	code int
+	err  error
+}
+
+func (e *statusError) Error() string { return e.err.Error() }
+func (e *statusError) Unwrap() error { return e.err }
+
+// answered is the error of an answer with code from host, which ends
+// with the status, 503 Service Unavailable.
+func answered(host string, kind error, code int) error {
+	return &statusError{code: code, err: fmt.Errorf("%s: %w, %d %s", host, kind, code, http.StatusText(code))}
+}
+
+// Passing says a source that failed with err may well answer when asked
+// again a little later: it said it is busy or down for a moment, 429,
+// 500, 502, 503 or 504, the request took too long, or the connection
+// could not be made or broke. A page it does not have, a request it
+// refused, an answer the app would not read or a limit GitHub keeps for
+// the hour say the same the next time, and are not passing.
+func Passing(err error) bool {
+	var status *statusError
+	if errors.As(err, &status) {
+		switch status.code {
+		case http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusBadGateway,
+			http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+			return true
+		}
+		return false
+	}
+	var netErr net.Error
+	switch {
+	case errors.As(err, new(*net.OpError)), errors.As(err, new(*net.DNSError)):
+		return true
+	case errors.As(err, &netErr) && netErr.Timeout(), errors.Is(err, context.DeadlineExceeded):
+		return true
+	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+		return true
+	}
+	return false
+}
+
 // Call is one request to a source.
 type Call struct {
 	// Method is GET when empty. A search API is asked with a POST.
@@ -180,15 +225,16 @@ func Fetch(ctx context.Context, client *http.Client, c Call) (Answer, error) {
 		return Answer{}, err
 	}
 	defer res.Body.Close()
+	code := res.StatusCode
 	switch {
-	case res.StatusCode == http.StatusNotModified:
+	case code == http.StatusNotModified:
 		return Answer{Validators: v, Unchanged: true}, nil
-	case res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusGone:
-		return Answer{}, fmt.Errorf("%s: %w, %d %s", u.Host, ErrMissing, res.StatusCode, http.StatusText(res.StatusCode))
-	case res.StatusCode == http.StatusTooManyRequests || res.StatusCode == http.StatusForbidden && res.Header.Get("X-Ratelimit-Remaining") == "0":
-		return Answer{}, fmt.Errorf("%s: %w, %d %s", u.Host, ErrLimited, res.StatusCode, http.StatusText(res.StatusCode))
-	case res.StatusCode != http.StatusOK:
-		return Answer{}, fmt.Errorf("%s: %w, %d %s", u.Host, ErrStatus, res.StatusCode, http.StatusText(res.StatusCode))
+	case code == http.StatusNotFound || code == http.StatusGone:
+		return Answer{}, answered(u.Host, ErrMissing, code)
+	case code == http.StatusTooManyRequests || code == http.StatusForbidden && res.Header.Get("X-Ratelimit-Remaining") == "0":
+		return Answer{}, answered(u.Host, ErrLimited, code)
+	case code != http.StatusOK:
+		return Answer{}, answered(u.Host, ErrStatus, code)
 	case res.ContentLength > most:
 		return Answer{}, fmt.Errorf("%s answered with %d bytes, more than the %d a source may", u.Host, res.ContentLength, most)
 	}

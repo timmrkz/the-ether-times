@@ -307,3 +307,68 @@ func TestPage(t *testing.T) {
 		}
 	}
 }
+
+// A source that is busy or down for a moment is asked again by the
+// collection, and one that answers the same every time is not: a 404 is
+// as missing a second later.
+func TestPassing(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/hung-up":
+			conn, _, err := w.(http.Hijacker).Hijack()
+			if err == nil {
+				_ = conn.Close()
+			}
+		case "/plain":
+			http.Redirect(w, r, "http://example.org/feed", http.StatusFound)
+		case "/limit":
+			w.Header().Set("X-Ratelimit-Remaining", "0")
+			w.WriteHeader(http.StatusForbidden)
+		default:
+			code, _ := strconv.Atoi(strings.TrimPrefix(r.URL.Path, "/"))
+			w.WriteHeader(code)
+		}
+	}))
+	defer srv.Close()
+	client := Client()
+	client.Transport = srv.Client().Transport
+	closed := httptest.NewTLSServer(http.NotFoundHandler())
+	closed.Close()
+	for _, c := range []struct {
+		address string
+		passing bool
+	}{
+		{srv.URL + "/429", true},
+		{srv.URL + "/500", true},
+		{srv.URL + "/502", true},
+		{srv.URL + "/503", true},
+		{srv.URL + "/504", true},
+		{srv.URL + "/hung-up", true},
+		{closed.URL + "/feed", true},
+		{srv.URL + "/404", false},
+		{srv.URL + "/410", false},
+		{srv.URL + "/401", false},
+		{srv.URL + "/403", false},
+		{srv.URL + "/limit", false},
+		{srv.URL + "/400", false},
+		{srv.URL + "/501", false},
+		{srv.URL + "/plain", false},
+		{"http://example.org/feed", false},
+	} {
+		_, err := Fetch(context.Background(), client, Call{Address: c.address})
+		if err == nil {
+			t.Fatalf("%s gave no error", c.address)
+		}
+		if got := Passing(err); got != c.passing {
+			t.Errorf("%s: %v passing %v, want %v", c.address, err, got, c.passing)
+		}
+	}
+	// The status is kept under the same words, so Sources says what it said.
+	_, err := Fetch(context.Background(), client, Call{Address: srv.URL + "/503"})
+	if !errors.Is(err, ErrStatus) || !strings.HasSuffix(err.Error(), ", 503 Service Unavailable") {
+		t.Errorf("error %v", err)
+	}
+	if Passing(errors.New("the reader stopped on a fault of its own")) || Passing(nil) {
+		t.Error("an error of the app's own is not passing")
+	}
+}

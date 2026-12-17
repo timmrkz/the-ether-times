@@ -114,7 +114,7 @@ func main() {
 	// collection and Find sources running at once never both spend the
 	// last of one, see collect.Budgets.
 	budgets := &collect.Budgets{Store: st.data}
-	svc.collecting.collector = &collect.Collector{Store: st.data, Keys: st.keys, Kinds: svc.kinds, Budgets: budgets}
+	svc.collecting.collector = &collect.Collector{Store: st.data, Keys: st.keys, Kinds: svc.kinds, Budgets: budgets, Wait: collect.Sleep}
 	// New sources are found when Find sources is pressed, asking Exa
 	// where the stories of the briefs started, and only sites on the
 	// internet, since the links come from other people's posts, see
