@@ -305,10 +305,20 @@ export function heardDraft(done: Record<string, number>, running: readonly strin
 
 // Heard is what the window heard of the research running: the stories
 // researched with no press of Research, a story taken into the brief,
-// and how far each research has come, -1 while it waits its turn.
+// how far each research has come, -1 while it waits its turn, and
+// where each waits in the line, 1 for the next, see turn in
+// researching.go.
 export interface Heard {
   started: string[];
   done: Record<string, number>;
+  places?: Record<string, number>;
+}
+
+// A place in the line of research as words: 1st in line, 2nd in line.
+export function inLine(place: number): string {
+  const tens = place % 100;
+  const end = tens >= 11 && tens <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[place % 10] ?? "th";
+  return `${place}${end} in line`;
 }
 
 // heardResearch is what the window knows once the research of r.story
@@ -317,14 +327,22 @@ export interface Heard {
 // How far one has come only moves forward, never past 1, and a word
 // that comes after a pressed research ended does not bring its rule
 // back.
-export function heardResearch(h: Heard, pressed: readonly string[], r: { story: string; fraction: number; done?: boolean }): Heard {
+//
+// The place is the last told, since the line only moves up, and the Go
+// side tells the places in order. It goes once the turn comes, or the
+// research ends.
+export function heardResearch(h: Heard, pressed: readonly string[], r: { story: string; fraction: number; done?: boolean; place?: number }): Heard {
   const ours = pressed.includes(r.story);
+  const line = { ...h.places };
+  if (r.fraction < 0 && !r.done && (r.place ?? 0) > 0) line[r.story] = r.place!;
+  else delete line[r.story];
+  const places = Object.keys(line).length > 0 ? line : undefined;
   if (r.done) {
-    if (!h.started.includes(r.story)) return h;
+    if (!h.started.includes(r.story)) return h.places?.[r.story] ? { ...h, places } : h;
     const done = { ...h.done };
     if (!ours) delete done[r.story];
-    return { started: h.started.filter((s) => s !== r.story), done };
+    return { started: h.started.filter((s) => s !== r.story), done, places };
   }
   const started = ours || h.started.includes(r.story) ? h.started : [...h.started, r.story];
-  return { started, done: { ...h.done, [r.story]: Math.max(h.done[r.story] ?? -1, Math.min(1, r.fraction)) } };
+  return { started, done: { ...h.done, [r.story]: Math.max(h.done[r.story] ?? -1, Math.min(1, r.fraction)) }, places };
 }

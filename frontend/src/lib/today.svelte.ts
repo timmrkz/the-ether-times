@@ -411,8 +411,10 @@ class TodayState {
       this.pressed = this.pressed.filter((r) => r !== id);
       this.stopping = this.stopping.filter((r) => r !== id);
       const done = { ...this.heardOf.done };
+      const places = { ...this.heardOf.places };
       delete done[id];
-      this.heardOf = { ...this.heardOf, done };
+      delete places[id];
+      this.heardOf = { ...this.heardOf, done, places };
     }
   }
 
@@ -443,6 +445,12 @@ class TodayState {
   // waits its turn behind another.
   researchDone(story: string): number {
     return this.heardOf.done[story] ?? -1;
+  }
+
+  // placeOf is where the research of story waits in the line, 1 for the
+  // next, 0 when it does not wait.
+  placeOf(story: string): number {
+    return this.heardOf.places?.[story] ?? 0;
   }
 }
 

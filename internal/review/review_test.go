@@ -1682,3 +1682,35 @@ func TestUndoingASplitLosesNoItem(t *testing.T) {
 		t.Errorf("new story %+v (%v), want it kept with u", n, err)
 	}
 }
+
+// A story's row says how many runs of research it had, so its mark shows
+// it was researched before, and none once Undo set the research aside.
+func TestARowSaysHowOftenItsStoryWasResearched(t *testing.T) {
+	t.Parallel()
+	r, id := briefOf(t, drafted("a"))
+	row := func() Row {
+		t.Helper()
+		for _, rw := range slices.Concat(today(t, r, id).InBrief, today(t, r, id).Queued, today(t, r, id).LeftOut) {
+			if rw.ID == "a" {
+				return rw
+			}
+		}
+		t.Fatal("no row of the story")
+		return Row{}
+	}
+	if got := row().Researched; got != 0 {
+		t.Errorf("a story never researched says %d runs", got)
+	}
+	if err := r.Researched(id, "a", store.Research{Runs: 2, Turns: 5}, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := row().Researched; got != 2 {
+		t.Errorf("a story researched twice says %d runs", got)
+	}
+	if err := r.Researched(id, "a", store.Research{Runs: 2, Aside: true}, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := row().Researched; got != 0 {
+		t.Errorf("a story whose research was set aside says %d runs", got)
+	}
+}

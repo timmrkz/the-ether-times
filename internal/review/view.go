@@ -131,6 +131,10 @@ type Row struct {
 	// ToDraft says the drafting after a collection drafts it, by the
 	// rule of stories.ToDraft, for what an act took into the brief.
 	ToDraft bool `json:"-"`
+	// Researched is how many runs of research the story had, see
+	// store.Story.Found, so its mark says it was researched before, as
+	// Tim asked on 17 December 2026.
+	Researched int `json:"researched,omitempty"`
 }
 
 // Today says how Today shows brief, or an empty Today for "".
@@ -287,6 +291,9 @@ func rowOf(b *store.Brief, s store.Story, names map[int64]string, at map[string]
 	}
 	row := Row{ID: s.ID, Headline: s.Headline, Section: stories.SectionName(s.Section), Sources: len(from), Group: Group(s),
 		Accepted: s.Done, Rejected: s.State == store.StateReject, Queued: s.State == store.StateQueued, Own: s.Own(), Data: data, ToDraft: stories.ToDraft(s)}
+	if f := s.Found(); f != nil {
+		row.Researched = f.Runs
+	}
 	if d, ok := s.Wording(); ok {
 		row.Headline, row.Seconds, row.Drafted = d.Headline, thebrief.Seconds(d), true
 		find = append(find, d.Headline, d.Blurb)

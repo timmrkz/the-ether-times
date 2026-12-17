@@ -1040,6 +1040,9 @@ export interface StoryRow {
   // newest brief after it went out: one it did not send, as the Go side
   // decides, see review.Unsent.
   unsent: boolean;
+  // How many runs of research the story had, absent for none, or once
+  // Undo set what it found aside.
+  researched?: number;
 }
 
 // One story as its pane shows it.
@@ -1146,6 +1149,8 @@ export interface Researching {
   brief: string;
   story: string;
   fraction: number;
+  // Where it waits in the line, 1 for the next, while fraction is -1.
+  place?: number;
   done?: boolean;
   error?: string;
 }

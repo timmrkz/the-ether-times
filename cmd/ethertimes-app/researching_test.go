@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -243,6 +244,12 @@ func TestResearchRunsOneStoryAtATime(t *testing.T) {
 			order = append(order, fmt.Sprintf("%s %.0f", r.Story, r.Fraction))
 			mu.Unlock()
 		}
+		// The one waiting is told it is next in line.
+		if r, ok := firstOf[Researching](data); ok && name == string(researchEvent) && r.Fraction < 0 {
+			mu.Lock()
+			order = append(order, fmt.Sprintf("%s waits %d", r.Story, r.Place))
+			mu.Unlock()
+		}
 		return true
 	})
 	waits := make(chan struct{})
@@ -258,7 +265,7 @@ func TestResearchRunsOneStoryAtATime(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	want := []string{first + " 0", first + " 1", second + " 0", second + " 1"}
+	want := []string{first + " 0", second + " waits 1", first + " 1", second + " 0", second + " 1"}
 	if !slices.Equal(order, want) {
 		t.Errorf("the research ran in the order %v, want %v", order, want)
 	}
@@ -388,7 +395,7 @@ func TestResearchIsOnlyForAStoryTakenInThatStaysIn(t *testing.T) {
 	waits := make(chan struct{})
 	s.researchTurn.waits = func() { close(waits) }
 	go func() {
-		unlock, _ := s.researchTurn.take(context.Background(), func() {})
+		unlock, _ := s.researchTurn.take(context.Background(), func(int) {})
 		close(holding)
 		<-hold
 		unlock()
@@ -739,7 +746,7 @@ func TestStopEndsResearchWaitingItsTurn(t *testing.T) {
 		t.Error("a research stopped in line read a page")
 		return istore.Linked{}, errors.New("not read")
 	}
-	give, err := s.researchTurn.take(context.Background(), func() {})
+	give, err := s.researchTurn.take(context.Background(), func(int) {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -755,4 +762,103 @@ func TestStopEndsResearchWaitingItsTurn(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatalf("Research stopped in line failed with %v", err)
 	}
+}
+
+// Work waiting its turn is told its place in the line as it comes and
+// each time the line moves: when the turn is handed on, and when work
+// in front of it is stopped and leaves. The turn goes to the line in the
+// order it came.
+func TestTurnTellsEachWaiterItsPlace(t *testing.T) {
+	var tr turn
+	give, err := tr.take(context.Background(), func(int) { t.Error("the first was told a place") })
+	if err != nil {
+		t.Fatal(err)
+	}
+	places := make([]chan int, 3)
+	got := make(chan int, 3)
+	ctxs := make([]context.CancelFunc, 3)
+	for i := range places {
+		places[i] = make(chan int, 8)
+		waits := make(chan struct{})
+		tr.waits = func() { close(waits) }
+		ctx, cancel := context.WithCancel(context.Background())
+		ctxs[i] = cancel
+		go func() {
+			g, err := tr.take(ctx, func(p int) { places[i] <- p })
+			if err != nil {
+				return
+			}
+			got <- i
+			g()
+		}()
+		<-waits
+		if p := <-places[i]; p != i+1 {
+			t.Fatalf("waiter %d was told place %d, want %d", i, p, i+1)
+		}
+	}
+	tr.waits = nil
+	// The second leaves: the third moves up to 2, the first stays 1.
+	ctxs[1]()
+	if p := <-places[0]; p != 1 {
+		t.Errorf("after the second left, the first was told %d", p)
+	}
+	if p := <-places[2]; p != 2 {
+		t.Errorf("after the second left, the third was told %d, want 2", p)
+	}
+	// The turn goes on: the first takes it, the third is next.
+	give()
+	if i := <-got; i != 0 {
+		t.Errorf("the turn went to waiter %d, want the first", i)
+	}
+	if p := <-places[2]; p != 1 {
+		t.Errorf("once the first took the turn, the third was told %d, want 1", p)
+	}
+	if i := <-got; i != 2 {
+		t.Errorf("the turn went to waiter %d, want the third", i)
+	}
+	for _, c := range ctxs {
+		c()
+	}
+}
+
+// Many take, stop and give the turn at once: each that gets it holds it
+// alone, every place told is within the line, and the turn is free at
+// the end. Run under the race detector.
+func TestTurnHoldsFromManyAtOnce(t *testing.T) {
+	var tr turn
+	var holding, most atomic.Int32
+	var wg sync.WaitGroup
+	for i := range 40 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if i%3 == 0 {
+				cancel()
+			}
+			g, err := tr.take(ctx, func(p int) {
+				if p < 1 || p > 40 {
+					t.Errorf("told place %d", p)
+				}
+			})
+			if err != nil {
+				return
+			}
+			if n := holding.Add(1); n > most.Load() {
+				most.Store(n)
+			}
+			holding.Add(-1)
+			g()
+		}()
+	}
+	wg.Wait()
+	if most.Load() != 1 {
+		t.Errorf("%d held the turn at once", most.Load())
+	}
+	g, err := tr.take(context.Background(), func(int) { t.Error("the turn was still taken at the end") })
+	if err != nil {
+		t.Fatal(err)
+	}
+	g()
 }

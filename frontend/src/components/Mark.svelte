@@ -10,7 +10,7 @@
   import { untrack } from "svelte";
   import { onFrame } from "../lib/frames";
   import { inView } from "../lib/inview";
-  import { dashes, leave, left, next, ring, turn, type Phase, type Ring } from "../lib/ring";
+  import { dashes, leave, left, next, reachOf, ring, turn, within, type Phase, type Ring } from "../lib/ring";
 
   // How a story stands, first on its row on Today, as Reminders puts its
   // check, picked by Tim on the canvas of the story rows, 12 December
@@ -40,7 +40,28 @@
   // Bare is the ring alone, with no disc and no tick, so it shows only
   // while work runs, on a tab of Today whose stories are worked on, as
   // Tim asked on 15 December 2026.
-  let { done, busy, data = false, label, bare = false }: { done: boolean; busy: boolean; data?: boolean; label: string; bare?: boolean } = $props();
+  //
+  // As Tim chose on the canvas of the work queue, 17 December 2026:
+  //
+  //   in line    place, from 1 for the next, as a numeral inside a ring
+  //              of eight still dashes, for a story waiting its turn of
+  //              research behind another. Nothing moves.
+  //   how far    fraction, from 0 to 1 once the turn knows it, fills the
+  //              ring from the top in the lighter green, and the strokes
+  //              run only inside what is filled, as they run inside the
+  //              rule's done part, -1 while not known
+  //   before     a small dot in the middle of a mark at rest: research
+  //              ran on the story, and what it found is in use
+  let {
+    done,
+    busy,
+    data = false,
+    label,
+    bare = false,
+    place = 0,
+    fraction = -1,
+    before = false,
+  }: { done: boolean; busy: boolean; data?: boolean; label: string; bare?: boolean; place?: number; fraction?: number; before?: boolean } = $props();
 
   // Where the mark stands, see next in lib/ring.ts, and what the frame
   // loop and the end of the bounce know, kept apart from the props, since
@@ -48,6 +69,11 @@
   let phase = $state<Phase>("rest");
   let r: Ring | null = null;
   let busyNow = false;
+  // How far round the fill of this turn reaches, -1 while not known. It
+  // keeps the last share it was given until the mark is back at rest,
+  // so the fill stays while the strokes leave and never runs back.
+  let fill = $state(-1);
+  let fillNow = -1;
 
   // Moves to the phase that follows, and does what entering it takes: a
   // new set of strokes for waiting, the strokes sent off for leaving.
@@ -57,6 +83,7 @@
     if (to === "waiting") r = ring(seeds++ % 23);
     else if (to === "leaving") leave(r!, performance.now() / 1000);
     else r = null;
+    if (to === "rest" || (to === "waiting" && phase !== "leaving")) fill = fillNow = -1;
     phase = to;
   }
 
@@ -70,7 +97,11 @@
   $effect.pre(() => {
     busyNow = busy;
     seenNow = seen;
-    untrack(() => go(false, false));
+    const f = fraction;
+    untrack(() => {
+      go(false, false);
+      if (busy && f >= 0 && phase !== "rest") fill = fillNow = Math.max(fillNow, reachOf(f));
+    });
   });
 
   const runs = $derived(!still && seen && (phase === "waiting" || phase === "leaving"));
@@ -84,7 +115,8 @@
       const at = r;
       if (!at) return;
       turn(at, now, Math.random);
-      for (const [i, d] of dashes(at).entries()) {
+      for (const [i, whole] of dashes(at).entries()) {
+        const d = fillNow >= 0 ? within(whole, fillNow) : whole;
         const el = els[i];
         if (!el) continue;
         if (!d) {
@@ -118,6 +150,9 @@
   // Done shows at rest, and while the ring fills, so a story marked done
   // then shows it at once.
   const shows = $derived(done && (phase === "rest" || phase === "finishing"));
+  // In line shows while the story waits and nothing else runs on it.
+  const waits = $derived(place > 0 && phase === "rest");
+  const dot = $derived(before && !waits && !shows && phase === "rest");
 </script>
 
 <!-- The bounce is on the mark itself, an element of the page, whose
@@ -129,6 +164,8 @@
   class:working={phase !== "rest"}
   class:bounce={phase === "finishing"}
   class:bare
+  class:waits
+  class:filled={fill >= 0}
   role={label ? "img" : undefined}
   aria-label={label || undefined}
   {@attach ends}
@@ -139,12 +176,24 @@
       <circle cx="9" cy="9" r="8" class="wash" class:off={shows} />
       <g transform="rotate(-90 9 9)">
         <circle cx="9" cy="9" r="7.35" pathLength="100" class="ring" />
+        {#if waits}
+          <circle cx="9" cy="9" r="7.35" pathLength="100" class="line" />
+        {/if}
+        {#if fill >= 0 && phase !== "rest"}
+          <circle cx="9" cy="9" r="7.35" pathLength="100" class="track" />
+          <circle cx="9" cy="9" r="7.35" pathLength="100" class="reach" style:stroke-dasharray="{fill.toFixed(2)} 100" />
+        {/if}
         {#if phase === "waiting" || phase === "leaving"}
           {#each { length: 3 }, i (i)}<circle cx="9" cy="9" r="7.35" pathLength="100" class="stroke" bind:this={els[i]} />{/each}
         {:else if phase === "finishing"}
           <circle cx="9" cy="9" r="7.35" pathLength="100" class="fill" />
         {/if}
       </g>
+      {#if waits}
+        <text x="9" y="12.6" class="place" class:two={place > 9}>{place}</text>
+      {:else if dot}
+        <circle cx="9" cy="9" r="1.9" class="dot" />
+      {/if}
       <circle cx="9" cy="9" r="8" class="disc" class:off={!shows} />
       <path d="M5.2 9.3l2.4 2.4 5-5.2" class="tick" class:off={!shows} />
     </g>
@@ -197,6 +246,53 @@
     stroke: var(--mark);
     stroke-width: 1.3;
     opacity: 0;
+  }
+
+  /* In line: eight still dashes, 1 px, round the place, each centred on
+     its eighth of the ring, AR2 on the canvas. */
+  .line {
+    fill: none;
+    stroke: var(--mark);
+    stroke-width: 1;
+    stroke-dasharray: 5.25 7.25;
+    stroke-dashoffset: 2.625;
+  }
+
+  /* The place, halfway between the muted ink and the text, AQ4, two
+     digits a size smaller so they fit the ring. */
+  .place {
+    font-family: Inter, sans-serif;
+    font-size: 10px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    fill: color-mix(in srgb, var(--muted) 50%, var(--text));
+    text-anchor: middle;
+  }
+
+  .place.two {
+    font-size: 8px;
+    letter-spacing: -0.02em;
+    transform: translateY(-0.6px);
+  }
+
+  .dot {
+    fill: var(--mark);
+  }
+
+  /* How far the turn came: what is not done yet barely there, what is
+     done the lighter green, and the strokes in the full green inside it,
+     BI on the canvas. The fill eases forward as the turn tells it. */
+  .track {
+    fill: none;
+    stroke: color-mix(in srgb, var(--mark) 12%, transparent);
+    stroke-width: 1.3;
+  }
+
+  .reach {
+    fill: none;
+    stroke: color-mix(in srgb, var(--mark) 55%, transparent);
+    stroke-width: 1.3;
+    transition: stroke-dasharray 400ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 
   /* Done grows in and its tick draws after it, quick and then slowing.
@@ -263,6 +359,12 @@
     }
   }
 
+  /* The fill of the turn fades with the full ring over it. */
+  .mark.bounce .track,
+  .mark.bounce .reach {
+    animation: fade 420ms ease-out 400ms both;
+  }
+
   .mark.bounce {
     animation: bounce 520ms cubic-bezier(0.3, 0, 0.3, 1) 340ms both;
   }
@@ -297,6 +399,14 @@
 
     .mark.working .ring {
       opacity: 1;
+    }
+
+    .mark.filled .ring {
+      opacity: 0;
+    }
+
+    .reach {
+      transition: none;
     }
   }
 </style>

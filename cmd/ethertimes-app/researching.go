@@ -65,7 +65,9 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 	tell := func(f float64) { researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: f}) }
 	defer researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: 1, Done: true})
 	waited := time.Now()
-	given, err := s.researchTurn.take(ctx, func() { tell(-1) })
+	given, err := s.researchTurn.take(ctx, func(place int) {
+		researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: -1, Place: place})
+	})
 	if err != nil {
 		return s.stoppedToday()
 	}
@@ -169,36 +171,83 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 	return s.acted(s.review.ResearchDrafted(brief, id, round))
 }
 
-// turn lets one piece of work run at a time, the rest waiting theirs.
-// Its zero value is ready.
+// turn lets one piece of work run at a time, the rest waiting theirs in
+// the order they came, each told its place in the line as it changes,
+// so Today shows where every story waits, as Tim asked on 17 December
+// 2026. Its zero value is ready.
 type turn struct {
-	once  sync.Once
-	taken chan struct{}
+	mu   sync.Mutex
+	held bool
+	line []*waiter
 	// waits hears a piece of work that found the turn taken, before it
 	// waits, so a test knows it waits.
 	waits func()
 }
 
-// take waits for the turn, telling waiting first when it is taken, and
-// gives what hands it on. Work stopped while it waits leaves the line,
-// with why it was stopped.
-func (t *turn) take(ctx context.Context, waiting func()) (func(), error) {
-	t.once.Do(func() { t.taken = make(chan struct{}, 1) })
-	give := func() { <-t.taken }
-	select {
-	case t.taken <- struct{}{}:
-		return give, nil
-	default:
+// waiter is a piece of work in the line: ready is closed when the turn
+// is handed to it, and place hears where it stands, 1 for the next.
+type waiter struct {
+	ready chan struct{}
+	place func(int)
+}
+
+// take waits for the turn, telling place where it stands in the line
+// while the turn is taken, and gives what hands it on. Work stopped
+// while it waits leaves the line, with why it was stopped, and the work
+// behind it moves up. The places are told under the turn's lock, so
+// they never reach the window out of order.
+func (t *turn) take(ctx context.Context, place func(int)) (func(), error) {
+	t.mu.Lock()
+	if !t.held {
+		t.held = true
+		t.mu.Unlock()
+		return t.give, nil
 	}
-	waiting()
+	w := &waiter{ready: make(chan struct{}), place: place}
+	t.line = append(t.line, w)
+	place(len(t.line))
+	t.mu.Unlock()
 	if t.waits != nil {
 		t.waits()
 	}
 	select {
-	case t.taken <- struct{}{}:
-		return give, nil
+	case <-w.ready:
+		return t.give, nil
 	case <-ctx.Done():
+	}
+	t.mu.Lock()
+	select {
+	case <-w.ready:
+		// Handed the turn as it was stopped: it goes on to the next.
+		t.mu.Unlock()
+		t.give()
 		return nil, context.Cause(ctx)
+	default:
+	}
+	t.line = slices.DeleteFunc(t.line, func(o *waiter) bool { return o == w })
+	t.moved()
+	t.mu.Unlock()
+	return nil, context.Cause(ctx)
+}
+
+// give hands the turn to the first in the line, or frees it.
+func (t *turn) give() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if len(t.line) == 0 {
+		t.held = false
+		return
+	}
+	first := t.line[0]
+	t.line = t.line[1:]
+	close(first.ready)
+	t.moved()
+}
+
+// moved tells everyone in the line their place. t.mu is held.
+func (t *turn) moved() {
+	for i, w := range t.line {
+		w.place(i + 1)
 	}
 }
 
@@ -287,11 +336,13 @@ func (o *once) first(key string) bool {
 // Researching is how far the research of a story has come, -1 while it
 // waits its turn and then from 0 to 1, what its button's rule shows,
 // and Done once it ended, with Error when it failed by itself, since no
-// press waits for its answer.
+// press waits for its answer. Place is where it waits in the line, 1 for
+// the next, told again each time the line moves, 0 once its turn came.
 type Researching struct {
 	Brief    string  `json:"brief"`
 	Story    string  `json:"story"`
 	Fraction float64 `json:"fraction"`
+	Place    int     `json:"place,omitempty"`
 	Done     bool    `json:"done,omitempty"`
 	Error    string  `json:"error,omitempty"`
 }

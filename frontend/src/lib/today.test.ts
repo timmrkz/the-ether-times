@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { Collecting, StoryRow, Today } from "./api";
-import { after, busyIn, cards, heardDraft, heardResearch, type Heard, counts, dragged, dropAct, dropBefore, found, groupOf, merges, sameRow, snapShare, sourceNames, stepTo, tabWork, todayKey, unsent, walked, workOn } from "./today";
+import { after, busyIn, cards, heardDraft, heardResearch, inLine, type Heard, counts, dragged, dropAct, dropBefore, found, groupOf, merges, sameRow, snapShare, sourceNames, stepTo, tabWork, todayKey, unsent, walked, workOn } from "./today";
 
 const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryRow => ({
   id,
@@ -371,6 +371,39 @@ describe("heardResearch", () => {
     expect(h).toEqual({ started: [], done: {} });
     // A word after the end, the failure said again, brings nothing back.
     expect(heardResearch(h, [], { story: "b", fraction: 1, done: true })).toBe(h);
+  });
+
+  // Each story waiting its turn keeps the place last told, which moves
+  // up as the line moves, and loses it when its turn comes, or when it
+  // is stopped in line, as Tim asked on 17 December 2026.
+  test("keeps where each research waits in the line", () => {
+    let h: Heard = { started: [], done: {} };
+    h = heardResearch(h, [], { story: "a", fraction: -1, place: 2 });
+    h = heardResearch(h, ["c"], { story: "c", fraction: -1, place: 3 });
+    expect(h.places).toEqual({ a: 2, c: 3 });
+    h = heardResearch(h, ["c"], { story: "a", fraction: -1, place: 1 });
+    h = heardResearch(h, ["c"], { story: "c", fraction: -1, place: 2 });
+    expect(h.places).toEqual({ a: 1, c: 2 });
+    h = heardResearch(h, ["c"], { story: "a", fraction: 0 });
+    expect(h.places).toEqual({ c: 2 });
+    h = heardResearch(h, ["c"], { story: "c", fraction: 1, done: true });
+    expect(h.places).toBeUndefined();
+  });
+
+  test("says a place in words", () => {
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 111].map(inLine)).toEqual([
+      "1st in line",
+      "2nd in line",
+      "3rd in line",
+      "4th in line",
+      "11th in line",
+      "12th in line",
+      "13th in line",
+      "21st in line",
+      "22nd in line",
+      "23rd in line",
+      "111th in line",
+    ]);
   });
 });
 
