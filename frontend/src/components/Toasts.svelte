@@ -4,7 +4,7 @@
   import RunDown from "./RunDown.svelte";
   import Icon from "./Icon.svelte";
   import { newsShows } from "../lib/removed";
-  import { toasts, type Toast } from "../lib/toast.svelte";
+  import { toasts } from "../lib/toast.svelte";
   import { api } from "../lib/api";
   import { reporting } from "../lib/reporting.svelte";
 
@@ -24,16 +24,10 @@
   // still while the pointer is on it, so a toast being read is not taken
   // away, and the cross closes it at once. It once waited for the pointer
   // before its time began, and Tim found a toast that never went.
-  //
-  // shown says which toasts belong in this window now: a toast about a
-  // video waits while another video is on screen.
-  let { shown = () => true }: { shown?: (t: Toast) => boolean } = $props();
-
-  const list = $derived(toasts.list.filter((t) => shown(t)));
 </script>
 
 <div class="toasts">
-  {#each list as t (t.id)}
+  {#each toasts.list as t (t.id)}
     <div
       class="toast"
       role="alert"

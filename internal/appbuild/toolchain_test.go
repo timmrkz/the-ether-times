@@ -39,6 +39,7 @@ func fakeMachine(goos string, path []string, answers map[string]string, files ..
 			return m
 		},
 		env:  func(string) string { return "" },
+		read: func(string) (string, error) { return "", errors.New("no such file") },
 		home: "/home/t",
 	}
 }
@@ -144,5 +145,50 @@ func TestOursAreFoundOnWindowsByTheirNames(t *testing.T) {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("want %q in %q", want, out.String())
 		}
+	}
+}
+
+// The interface is built only with the Node major .node-version names,
+// the one CI and the builds to update to are made with, so a Mac with
+// another builds nothing and says how to get the right one.
+func TestTheInterfaceIsBuiltWithTheNodeItIsTestedWith(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, node string
+		pinned     bool
+		// said is what the check says, empty when it goes ahead in silence.
+		said string
+	}{
+		{"the same major", "v26.17.2", true, ""},
+		{"the same release", "v26.15.0", true, ""},
+		{"an older major", "v22.23.5", true, "missing  Node.js 26, for the app's interface, as .node-version says, not 22.23.5\n           brew upgrade node, until node --version says v26\n"},
+		{"a newer major", "v27.0.0", true, "not 27.0.0"},
+		{"no Node", "", true, "missing  Node.js 26, for the app's interface\n"},
+		{"no .node-version", "v26.15.0", false, "missing  .node-version"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			answers := map[string]string{}
+			if c.node != "" {
+				answers["node --version"] = c.node
+			}
+			m := fakeMachine("darwin", []string{"node", "npm"}, answers)
+			if c.pinned {
+				m.read = func(p string) (string, error) {
+					if p != ".node-version" {
+						return "", errors.New("no such file")
+					}
+					return "26.15.0", nil
+				}
+			}
+			var out strings.Builder
+			err := toolchainCommand([]string{"-interface"}, m, &out)
+			if (err == nil) != (c.said == "") {
+				t.Errorf("the check ended with %v, and said\n%s", err, out.String())
+			}
+			if !strings.Contains(out.String(), c.said) || (c.said == "" && out.String() != "") {
+				t.Errorf("the check said\n%s\nwant it to hold\n%s", out.String(), c.said)
+			}
+		})
 	}
 }

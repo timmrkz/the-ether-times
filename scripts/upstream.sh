@@ -10,8 +10,12 @@
 # watches what the build scripts fetch, so this does: .github/workflows/security.yml runs it
 # every week and keeps one issue open while anything is behind.
 #
-# llama.cpp makes a build a day, so it counts as behind only once it is
-# LLAMA_SLACK builds back, about a month. Node is here too, since
+# llama.cpp makes about thirty builds a day, so it counts as behind only
+# once it is LLAMA_SLACK builds back, about a month. A newer release of
+# anything else counts the day it comes out, but a pin is raised only to
+# a release a week old, the week Dependabot waits, see
+# .github/dependabot.yml: a release hijacked is usually found and pulled
+# by then. Node is here too, since
 # Dependabot does not move it, and so are golangci-lint and zizmor,
 # which make lint runs, and govulncheck and osv-scanner, which
 # security.yml runs: Dependabot moves none of them. The CI image carries
@@ -20,7 +24,7 @@
 # cmd/ethertimes-release/rcodesign.go by its SHA-256, which nothing else
 # watches either.
 set -e
-LLAMA_SLACK=${LLAMA_SLACK:-30}
+LLAMA_SLACK=${LLAMA_SLACK:-900}
 behind_only=0
 [ "${1:-}" = "--behind" ] && behind_only=1
 

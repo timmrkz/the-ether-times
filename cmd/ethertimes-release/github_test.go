@@ -34,6 +34,7 @@ type fakeGitHub struct {
 	release  map[string]asset
 	data     map[string][]byte
 	jobs     map[int64][]job // a run to its jobs that failed
+	green    string          // the commit the workflow last passed on
 	issues   map[string]int  // the open issues a workflow opened, by title
 	said     map[int]string  // the comments of an issue or a pull request
 	down     bool
@@ -187,6 +188,13 @@ func (f *fakeGitHub) rename(a asset, name string) error {
 }
 
 func (f *fakeGitHub) failedJobs(run int64) ([]job, error) { return f.jobs[run], f.failing() }
+
+func (f *fakeGitHub) rerunFailed(run int64) error {
+	f.did = append(f.did, fmt.Sprintf("rerun %d", run))
+	return f.failing()
+}
+
+func (f *fakeGitHub) lastGreen(int64) (string, error) { return f.green, f.failing() }
 
 func (f *fakeGitHub) openIssue(title string) (int, error) { return f.issues[title], f.failing() }
 
@@ -360,7 +368,16 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 			"/repos/o/r/contents/engine/doc.go":   `{"encoding":"base64","content":"Y29uc3QgVmVyc2lv\nbiA9ICIwLjMuMCIK\n"}`,
 			"/repos/o/r/releases/tags/dev":        `{"id":1,"upload_url":"` + srv.URL + `/uploads/1/assets{?name,label}","assets":[{"id":3,"name":"channels.json","created_at":"2026-11-14T10:00:00Z","updated_at":"2026-11-14T11:00:00Z"}]}`,
 			"/repos/o/r/actions/runs/6/jobs": `{"jobs":[{"name":"unit","conclusion":"failure","html_url":"u"},{"name":"outside","conclusion":"timed_out","html_url":"o"},` +
-				`{"name":"image","conclusion":"success","html_url":"i"},{"name":"late","conclusion":null,"html_url":"l"},{"name":"stopped","conclusion":"cancelled","html_url":"s"}]}`,
+				`{"name":"image","conclusion":"success","html_url":"i"},{"name":"late","conclusion":null,"html_url":"l"},` +
+				`{"name":"stopped","conclusion":"cancelled","html_url":"s","runner_id":1000090812,"steps":[{"name":"Set up job"}]},` +
+				// Each with one sign of a runner, so each sign counts.
+				`{"name":"begun","conclusion":"cancelled","html_url":"b","runner_id":1000090813,"steps":[]},` +
+				`{"name":"stepped","conclusion":"cancelled","html_url":"t","runner_id":0,"steps":[{"name":"Set up job"}]},` +
+				// As GitHub left the job app on 16 December 2026, when no
+				// arm64 Mac took it.
+				`{"name":"app","conclusion":"cancelled","html_url":"a","runner_id":0,"runner_name":"","steps":[]}]}`,
+			"/repos/o/r/actions/runs/6":            `{"id":6,"workflow_id":77}`,
+			"/repos/o/r/actions/workflows/77/runs": `{"workflow_runs":[{"head_sha":"g1"}]}`,
 			"/repos/o/r/issues": `[{"number":20,"title":"Nightly on a Mac failed on main","pull_request":{}},{"number":21,"title":"Nightly on a Mac failed"},` +
 				`{"number":22,"title":"Nightly on a Mac failed on main"}]`,
 			"/repos/o/r/issues/7/comments": `[{"body":"first"},{"body":"<!-- conflicts h m2 -->"}]`,
@@ -425,13 +442,21 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 	b, err := gh.download(as[0])
 	check("a file of the release, where it is stored", string(b), "the list", err)
 	js, err := gh.failedJobs(6)
-	check("the jobs of a run that failed or ran out of time", js, []job{{name: "unit", url: "u"}, {name: "outside", url: "o"}}, err)
+	check("the jobs of a run that failed, ran out of time or found no runner", js, []job{{name: "unit", url: "u"}, {name: "outside", url: "o"}, {name: "app", url: "a", unrun: true}}, err)
+	g, err := gh.lastGreen(6)
+	check("the commit the run's workflow last passed on", g, "g1", err)
+	mu.Lock()
+	asked := heard[len(heard)-1]
+	mu.Unlock()
+	if want := "GET /repos/o/r/actions/workflows/77/runs?branch=main&status=success&per_page=1"; asked != want {
+		t.Errorf("the last run that passed was asked for as %q, want %q", asked, want)
+	}
 	// A pull request of the same title is no issue, and nor is one whose
 	// title only starts the same.
 	i, err := gh.openIssue("Nightly on a Mac failed on main")
 	check("the open issue of that title a workflow opened", i, 22, err)
 	mu.Lock()
-	asked := heard[len(heard)-1]
+	asked = heard[len(heard)-1]
 	mu.Unlock()
 	if want := "GET /repos/o/r/issues?creator=github-actions%5Bbot%5D&page=1&per_page=100&state=open"; asked != want {
 		t.Errorf("the open issues were asked for as %q, want %q, only those a workflow opened", asked, want)
@@ -448,6 +473,7 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 		gh.comment(22, "Failed again"),
 		gh.editIssue(22, "Now"),
 		gh.closeIssue(22, "Done"),
+		gh.rerunFailed(6),
 	} {
 		if err != nil {
 			t.Error(err)
@@ -465,6 +491,7 @@ func TestGitHubIsAskedWhatTheToolNeeds(t *testing.T) {
 		`PATCH /repos/o/r/issues/22 application/json {"body":"Now"}`,
 		`POST /repos/o/r/issues/22/comments application/json {"body":"Done"}`,
 		`PATCH /repos/o/r/issues/22 application/json {"state":"closed","state_reason":"completed"}`,
+		`POST /repos/o/r/actions/runs/6/rerun-failed-jobs`,
 		`POST /repos/o/r/issues application/json {"body":"B","labels":["tests"],"title":"T"}`,
 	}
 	if n, err := gh.newIssue("T", "B", []string{"tests"}); err != nil || n != 23 {

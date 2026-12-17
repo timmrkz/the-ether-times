@@ -21,7 +21,7 @@ FROM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120
 
 # Node, the version .node-version names, lent to the walks' machine
 # below for the steps that install Playwright's browser, and nowhere else.
-FROM node:26.14.0-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS node
+FROM node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS node
 
 FROM ubuntu:24.04@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff33ac AS base
 
@@ -82,18 +82,18 @@ FROM base AS checkers
 ENV ETHERTIMES_CI_TOOLS=/opt/ci-tools
 RUN tmp=$(mktemp -d) && cd "$tmp" && \
 	fetch() { curl -sSfL --retry 3 --retry-all-errors -o "$1" "$2" && echo "$3  $1" | sha256sum -c -; } && \
-	fetch golangci-lint.tar.gz https://github.com/golangci/golangci-lint/releases/download/v2.14.0/golangci-lint-2.14.0-linux-amd64.tar.gz \
-		ab90aeb7b066f92a33415b638a50fe5344bbb75a0d32ad30cc248d88f81032ab && \
-	fetch zizmor.tar.gz https://github.com/zizmorcore/zizmor/releases/download/v1.32.0/zizmor-x86_64-unknown-linux-gnu.tar.gz \
-		bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b && \
+	fetch golangci-lint.tar.gz https://github.com/golangci/golangci-lint/releases/download/v2.16.0/golangci-lint-2.16.0-linux-amd64.tar.gz \
+		9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a476467ca15e758 && \
+	fetch zizmor.tar.gz https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-x86_64-unknown-linux-gnu.tar.gz \
+		3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43 && \
 	fetch osv-scanner https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64 \
 		fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8 && \
-	fetch sherpa-onnx-v2.0.1-linux-x64-shared-no-tts-lib.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.1/sherpa-onnx-v2.0.1-linux-x64-shared-no-tts-lib.tar.bz2 \
-		ce437357915491e6f2754b52bec7dcf62ff6fc6aaed9cdcd66f17807bbaef374 && \
-	install -D -m 644 sherpa-onnx-v2.0.1-linux-x64-shared-no-tts-lib.tar.bz2 /opt/ci-tools/sherpa-onnx-v2.0.1-linux-x64-shared-no-tts-lib.tar.bz2 && \
+	fetch sherpa-onnx-v2.0.4-linux-x64-shared-no-tts-lib.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-linux-x64-shared-no-tts-lib.tar.bz2 \
+		dcf27991f0c4becbc631087df6bb7459ebd9a87cbf7d92d5fbd4c77a7ba61293 && \
+	install -D -m 644 sherpa-onnx-v2.0.4-linux-x64-shared-no-tts-lib.tar.bz2 /opt/ci-tools/sherpa-onnx-v2.0.4-linux-x64-shared-no-tts-lib.tar.bz2 && \
 	tar -xzf golangci-lint.tar.gz && tar -xzf zizmor.tar.gz && \
-	install -D golangci-lint-2.14.0-linux-amd64/golangci-lint /opt/ci-tools/golangci-lint-2.14.0/golangci-lint && \
-	install -D zizmor /opt/ci-tools/zizmor-1.32.0/zizmor && \
+	install -D golangci-lint-2.16.0-linux-amd64/golangci-lint /opt/ci-tools/golangci-lint-2.16.0/golangci-lint && \
+	install -D zizmor /opt/ci-tools/zizmor-1.33.1/zizmor && \
 	install -D osv-scanner /opt/ci-tools/osv-scanner-2.7.1/osv-scanner && \
 	cd / && rm -rf "$tmp"
 

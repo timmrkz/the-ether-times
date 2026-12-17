@@ -19,6 +19,15 @@ import (
 // line to it as a comment, so the issue reads as the history of the
 // nights that failed. Nothing closes it but the fix, because a run that
 // passes the next night says nothing about why one failed.
+//
+// A job no runner took is no failure of ours: GitHub had no arm64 Mac
+// for it on 4 of 16 nights in December 2026, and called it cancelled.
+// When that is all that went wrong, the first try of the run says so in
+// its log, and again.yml runs it once more when the run ends, see again
+// below. A
+// second try that finds no runner either is told, and so is one beside a
+// job that failed, with the commit the workflow last passed on, since
+// nothing has tested that job after it.
 
 // failedLabels are the labels the issue opens with: a failing test is
 // critical, see Priority and size in docs/WORKFLOW.md, and one pull
@@ -29,22 +38,35 @@ var failedLabels = []string{"tests", "priority/critical", "size/medium"}
 // failure finds it again.
 func failedTitle(workflow string) string { return workflow + " failed on main" }
 
-// failedLine is the line a failure adds: when, the run, the commit and
-// the jobs that failed, each with its link.
-func failedLine(when time.Time, runURL, commit string, jobs []job) string {
-	short := commit
-	if len(short) > 7 {
-		short = short[:7]
-	}
-	names := make([]string, 0, len(jobs))
+// failedLine is the line a failure adds: when, the run, the commit, the
+// jobs that failed, each with its link, and the jobs no runner took on
+// the run's second try either, with the commit the workflow last passed
+// on, since.
+func failedLine(when time.Time, runURL, commit string, jobs []job, since string) string {
+	var failed, unrun []string
 	for _, j := range jobs {
-		names = append(names, fmt.Sprintf("[`%s`](%s)", j.name, j.url))
+		link := fmt.Sprintf("[`%s`](%s)", j.name, j.url)
+		if j.unrun {
+			unrun = append(unrun, link)
+		} else {
+			failed = append(failed, link)
+		}
 	}
-	failed := "no job says it failed, so read the run"
-	if len(names) > 0 {
-		failed = "failed " + strings.Join(names, ", ")
+	var said []string
+	if len(failed) > 0 {
+		said = append(said, "failed "+strings.Join(failed, ", "))
 	}
-	return fmt.Sprintf("- %s, [run](%s), commit %s: %s", when.UTC().Format("2006-01-02"), runURL, short, failed)
+	if len(unrun) > 0 {
+		last := "and it never passed on main yet"
+		if since != "" {
+			last = "so it has not passed on main since commit " + shortCommit(since)
+		}
+		said = append(said, "no runner took "+strings.Join(unrun, ", ")+", "+last)
+	}
+	if len(said) == 0 {
+		said = append(said, "no job says it failed, so read the run")
+	}
+	return fmt.Sprintf("- %s, [run](%s), commit %s: %s", when.UTC().Format("2006-01-02"), runURL, shortCommit(commit), strings.Join(said, ", and "))
 }
 
 // failedBody is the issue a first failure opens, laid out the way
@@ -57,18 +79,51 @@ func failedBody(workflow, line string) string {
 		"Opened by `ethertimes-release failed`, see cmd/ethertimes-release/failed.go. Close it with the fix, the workflow never does.\n"
 }
 
-// failed tells of a run of workflow that failed: it opens the issue for
-// the workflow, or adds the run to the one that is open.
-func failed(gh gitHub, workflow, runURL, commit string, now time.Time, log io.Writer) error {
+// runNumber is the number a run's address ends in.
+func runNumber(runURL string) (int64, error) {
 	run, err := strconv.ParseInt(path.Base(runURL), 10, 64)
 	if err != nil || run <= 0 {
-		return fmt.Errorf("-run %q is no address of a run, which ends in its number", runURL)
+		return 0, fmt.Errorf("-run %q is no address of a run, which ends in its number", runURL)
+	}
+	return run, nil
+}
+
+// unrunOf are the jobs of jobs no runner took.
+func unrunOf(jobs []job) []job {
+	var unrun []job
+	for _, j := range jobs {
+		if j.unrun {
+			unrun = append(unrun, j)
+		}
+	}
+	return unrun
+}
+
+// failed tells of a run of workflow that failed, on its try attempt: it
+// opens the issue for the workflow, or adds the run to the one that is
+// open. The first try of a run on the schedule whose only trouble was
+// jobs no runner took is left to again, which runs only those. A run
+// started by hand is told at once.
+func failed(gh gitHub, workflow, runURL, commit string, scheduled bool, attempt int, now time.Time, log io.Writer) error {
+	run, err := runNumber(runURL)
+	if err != nil {
+		return err
 	}
 	jobs, err := gh.failedJobs(run)
 	if err != nil {
 		return err
 	}
-	line := failedLine(now, runURL, commit, jobs)
+	since := ""
+	if unrun := unrunOf(jobs); len(unrun) > 0 {
+		if scheduled && attempt <= 1 && len(unrun) == len(jobs) {
+			fmt.Fprintf(log, "::notice::No runner took %s, so again.yml runs the run's failed jobs once more when it ends.\n", names(unrun))
+			return nil
+		}
+		if since, err = gh.lastGreen(run); err != nil {
+			return err
+		}
+	}
+	line := failedLine(now, runURL, commit, jobs, since)
 	title := failedTitle(workflow)
 	number, err := gh.openIssue(title)
 	if err != nil {
@@ -88,16 +143,74 @@ func failed(gh gitHub, workflow, runURL, commit string, now time.Time, log io.Wr
 	return nil
 }
 
+// names are the names of jobs, one after the other.
+func names(jobs []job) string {
+	n := make([]string, 0, len(jobs))
+	for _, j := range jobs {
+		n = append(n, j.name)
+	}
+	return strings.Join(n, ", ")
+}
+
 func failedCommand(args []string, gh gitHub, now time.Time, log io.Writer) error {
 	fs := flag.NewFlagSet("failed", flag.ContinueOnError)
 	workflow := fs.String("workflow", "", "the workflow's name, as GitHub shows it")
 	run := fs.String("run", "", "the address of the run that failed")
 	commit := fs.String("commit", "", "the commit it ran on")
+	attempt := fs.Int("attempt", 1, "which try of the run this is, github.run_attempt")
+	event := fs.String("event", "", "what started the run, github.event_name")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if *workflow == "" || *run == "" || *commit == "" {
 		return errors.New("failed needs -workflow, -run and -commit")
 	}
-	return failed(gh, *workflow, *run, *commit, now, log)
+	return failed(gh, *workflow, *run, *commit, *event == "schedule", *attempt, now, log)
+}
+
+// again runs once more the failed jobs of a scheduled run on main whose
+// only trouble was jobs no runner took, when the run has ended, see
+// again.yml. Only after its first try: a second that finds no runner
+// either is told, see failed, and so is a job that failed of itself. When
+// GitHub does not run them again, the run is told at once, since nothing
+// else will tell of it.
+func again(gh gitHub, workflow, runURL, commit string, attempt int, now time.Time, log io.Writer) error {
+	run, err := runNumber(runURL)
+	if err != nil {
+		return err
+	}
+	if attempt > 1 {
+		fmt.Fprintf(log, "This was try %d of the run, so it is not run again.\n", attempt)
+		return nil
+	}
+	jobs, err := gh.failedJobs(run)
+	if err != nil {
+		return err
+	}
+	unrun := unrunOf(jobs)
+	if len(unrun) == 0 || len(unrun) != len(jobs) {
+		fmt.Fprintln(log, "A job of the run failed of itself, or none failed, so nothing is run again.")
+		return nil
+	}
+	if err := gh.rerunFailed(run); err != nil {
+		fmt.Fprintf(log, "::error::GitHub did not run %s again: %v\n", names(unrun), err)
+		return errors.Join(err, failed(gh, workflow, runURL, commit, true, attempt+1, now, log))
+	}
+	fmt.Fprintf(log, "::notice::No runner took %s, so the run's failed jobs run once more.\n", names(unrun))
+	return nil
+}
+
+func againCommand(args []string, gh gitHub, now time.Time, log io.Writer) error {
+	fs := flag.NewFlagSet("again", flag.ContinueOnError)
+	workflow := fs.String("workflow", "", "the workflow's name, as GitHub shows it")
+	run := fs.String("run", "", "the address of the run that ended")
+	commit := fs.String("commit", "", "the commit it ran on")
+	attempt := fs.Int("attempt", 0, "which try of the run it was")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *workflow == "" || *run == "" || *commit == "" || *attempt < 1 {
+		return errors.New("again needs -workflow, -run, -commit and -attempt")
+	}
+	return again(gh, *workflow, *run, *commit, *attempt, now, log)
 }

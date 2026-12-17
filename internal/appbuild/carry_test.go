@@ -555,8 +555,8 @@ func TestTheSpeechPinsAreOfTheModulesVersion(t *testing.T) {
 	}
 	for _, module := range []string{"darwin", "linux"} {
 		path, _ := speechModule(module, "arm64")
-		if !strings.Contains(string(mod), path+" v2.0.1") {
-			t.Errorf("go.mod does not name %s v2.0.1, the version speechPins holds the sums of", path)
+		if !strings.Contains(string(mod), path+" v2.0.4") {
+			t.Errorf("go.mod does not name %s v2.0.4, the version speechPins holds the sums of", path)
 		}
 	}
 }

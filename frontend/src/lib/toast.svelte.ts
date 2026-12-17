@@ -1,5 +1,5 @@
-// What went wrong when nothing on screen is about it: a file dropped on
-// the app that is not a video, a call to the Go side that failed with no
+// What went wrong when nothing on screen is about it: a call to the Go
+// side that failed with no
 // row or card of its own, a file Report a Problem turns away. Each is a
 // toast, a note that lies over the app in its top right corner and moves
 // nothing under it. Toasts.svelte is the one place they are drawn.
@@ -10,8 +10,7 @@
 // and saw only the last, because a newer reason from the same place once
 // replaced the older. The same words again from the same place while
 // they show do not stack, they come in on top with their time started
-// again. A toast about a video shows while that video is on screen and
-// waits while it is not. Its time runs down from the moment it shows, the
+// again. Its time runs down from the moment it shows, the
 // way a removed clip's does, and stands still while the pointer is on it.
 // Its cross closes it at once.
 
@@ -20,11 +19,9 @@ import { said } from "./said";
 
 export type Toast = {
   id: number;
-  // Where it comes from: the app, the report window, or a video.
+  // Where it comes from: the app, a page, or the report window.
   from: string;
   text: string;
-  // The video it is about, if it is about one.
-  video?: string;
   // Whether it offers to be reported: a failure the person cannot put
   // right by themselves.
   report?: boolean;
@@ -39,13 +36,13 @@ class Toasts {
   // Says text from a place, on top of what is there. It reads and writes
   // the list untracked, since a place may say something from inside an
   // effect, which would otherwise run again on every toast.
-  say(from: string, text: string, how: { video?: string; report?: boolean } = {}) {
+  say(from: string, text: string, how: { report?: boolean } = {}) {
     const words = text.trim();
     if (!words) return;
     untrack(() => {
       // Marked as a toast, so Settings can list it again once it is gone,
       // see toastsIn in applog.go.
-      said(words, { level: "warn", video: how.video, toast: true });
+      said(words, { level: "warn", toast: true });
       const others = this.list.filter((t) => !(t.from === from && t.text === words));
       this.list = [{ id: next++, from, text: words, ...how }, ...others];
     });

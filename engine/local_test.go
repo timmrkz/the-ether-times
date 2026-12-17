@@ -47,7 +47,7 @@ func heardSaying() (*Machine, func() []string) {
 	m := memoryUnasked(NewMachine(disk))
 	var mu sync.Mutex
 	var lines []string
-	m.Said = func(from, video string, pid int, level slog.Level, line string) {
+	m.Said = func(from string, pid int, level slog.Level, line string) {
 		mu.Lock()
 		defer mu.Unlock()
 		lines = append(lines, fmt.Sprintf("%s %d %s: %s", from, pid, level, line))
@@ -249,9 +249,10 @@ func TestTheServerIsHeardSayingItIsReady(t *testing.T) {
 		{"nothing of note", []string{"load_tensors: loading model tensors\n", "warming up the model\n"}, 0},
 		{"one line", []string{"main: model loaded\n"}, 1},
 		{"split over writes", []string{"main: model lo", "aded\n"}, 1},
-		{"a byte at a time", strings.Split("main: server is listening on http://127.0.0.1:1\n", ""), 1},
-		{"both lines", []string{"main: model loaded\nmain: server is listening on http://127.0.0.1:1\n"}, 2},
-		{"both, apart", []string{"main: model loaded\n", "srv init: ready\n", "main: server is listening\n"}, 2},
+		{"a byte at a time", strings.Split("srv  server_on_li: listening on http://127.0.0.1:1\n", ""), 1},
+		// As b13177 says them, one right after the other.
+		{"both lines", []string{"srv  server_run_i: model loaded\nsrv  server_on_li: listening on http://127.0.0.1:1\n"}, 2},
+		{"both, apart", []string{"srv  server_run_i: model loaded\n", "srv init: ready\n", "srv  server_on_li: listening on http://127.0.0.1:1\n"}, 2},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

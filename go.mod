@@ -4,7 +4,7 @@ go 1.27
 
 require (
 	github.com/gen2brain/malgo v0.11.28
-	github.com/k2-fsa/sherpa-onnx-go/v2 v2.0.1
+	github.com/k2-fsa/sherpa-onnx-go/v2 v2.0.4
 	github.com/klauspost/compress v1.20.5
 	github.com/rs/zerolog v1.35.1
 	github.com/spf13/afero v1.16.1
@@ -20,9 +20,9 @@ require (
 	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/go-ole/go-ole v1.3.0 // indirect
 	github.com/godbus/dbus/v5 v5.2.4 // indirect
-	github.com/k2-fsa/sherpa-onnx-go-linux/v2 v2.0.1 // indirect
-	github.com/k2-fsa/sherpa-onnx-go-macos/v2 v2.0.1 // indirect
-	github.com/k2-fsa/sherpa-onnx-go-windows/v2 v2.0.1 // indirect
+	github.com/k2-fsa/sherpa-onnx-go-linux/v2 v2.0.4 // indirect
+	github.com/k2-fsa/sherpa-onnx-go-macos/v2 v2.0.4 // indirect
+	github.com/k2-fsa/sherpa-onnx-go-windows/v2 v2.0.4 // indirect
 	github.com/mattn/go-colorable v0.1.16 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	golang.org/x/term v0.48.0 // indirect
