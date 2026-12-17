@@ -44,6 +44,10 @@ var recorded = map[string]string{
 	ethproofsFortnight: "ethproofs-fortnight.json",
 	// Recorded on 15 December 2026, at 21:40 UTC.
 	validatorqueueData: "validatorqueue.html",
+	// Recorded on 17 December 2026, at 16:34 UTC.
+	deriveNotional: "derive-notional.json",
+	deriveOIV2:     "derive-oi-v2.json",
+	deriveOIV3:     "derive-oi-v3.json",
 }
 
 // answer is the file the recorded APIs answer address with: its recorded

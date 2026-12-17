@@ -546,3 +546,35 @@ ETH waiting to enter and to leave staking.
   below the least number a finding may be about, and the count of
   validators changed its meaning when validators could hold more than
   32 ETH. The map names them as unread.
+
+## Later: Derive
+
+On 17 December 2026 the user asked how the briefs can follow on-chain
+options. Derive holds most of them on Ethereum and its layer 2s, 93 %
+of the notional volume of the 30 days before. The user asked for
+Derive first, its most important numbers, and only its most
+significant moves, so the brief is not filled with options markets.
+The other venues come later.
+
+- Derive's own API answers what is open now, with no history, so the
+  rules of a chart could not read it. DefiLlama keeps its history,
+  with no key, at api.llama.fi, which the reader asks already. So
+  Derive is a site of its own, named for Derive and linked to its
+  front page, read through DefiLlama, and each finding links to
+  Derive's page on DefiLlama.
+- Two places, every walk: its weekly notional volume, the number its
+  trading is quoted by, and its open interest, what is still open. Its
+  premium follows the volume, so it would tell the same week twice,
+  and the map names it as unread with its perpetuals, its open interest
+  by market, its new markets and its vaults.
+- DefiLlama keeps the open interest of V2, to 6 October 2026, and of
+  V3, from that day, as two protocols. The reader adds the two answers
+  day by day into one chart, a chart with a second address, the way a
+  list already reads two.
+- Its weekly volume swings by half from one week to the next, and the
+  rules alone found 19 things in its last year. A site may set a bar
+  for how strongly a finding must stand out, the score of the 16
+  December change, and Derive's is 2.4: its records, the round numbers
+  it passed for the first time and one it fell back under after a
+  month are told, 6 in its last year. A move must stand out as much,
+  and none of its 10 moves in that year did.
