@@ -110,6 +110,8 @@ func TestADashboardIsRecognisedByItsFrontPage(t *testing.T) {
 		"https://defillama.com/":         "https://defillama.com",
 		"https://www.validatorqueue.com": "https://www.validatorqueue.com",
 		"https://validatorqueue.com/":    "https://www.validatorqueue.com",
+		"https://derive.xyz/":            "https://www.derive.xyz",
+		"https://app.derive.xyz":         "",
 		"https://ethproofs.org/teams":    "",
 		"https://ethproofs.org/?days=7":  "",
 		"https://user@ethproofs.org/":    "",

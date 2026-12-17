@@ -1,6 +1,7 @@
 // Package data reads the dashboards that measure Ethereum, DefiLlama,
-// growthepie, ETHBEAT, Ethproofs and validatorqueue.com, each through
-// what it serves anyone with no key, and gives what stands out in them
+// growthepie, ETHBEAT, Ethproofs and validatorqueue.com, and Derive's
+// options through DefiLlama, each through what it serves anyone with no
+// key, and gives what stands out in them
 // as items, findings. A site is a source of its
 // own, store.KindData, and a forest of places: one chart or one list on
 // one of its pages. The reader keeps a map of a site's places, read from
@@ -56,7 +57,9 @@ const (
 // A kind of place is how a place of it is read: the address of its
 // numbers and its page for what the place is about, its subject, and
 // either a chart, read by its parser into a series, or a list, read into
-// boards, of which it takes the one its board key names.
+// boards, of which it takes the one its board key names. A chart with
+// with is read from two answers, each by its parser, and is their sum
+// day by day, see added.
 type kind struct {
 	address func(subject string) string
 	page    func(subject string) string
@@ -67,11 +70,16 @@ type kind struct {
 	flow  string
 	parse func(doc []byte) ([]point, error)
 	// A list, read by boards from one answer, or by pair from two, the
-	// one at address and the one at with.
+	// one at address and the one at with. A chart may have with too.
 	boards func(doc []byte) ([]board, error)
 	with   func(subject string) string
 	pair   func(doc, with []byte) ([]board, error)
 	board  func(subject string) string
+	// bar is how strongly a finding in a chart of this kind must stand
+	// out to be told, see Finding.stands. A kind with a bar has no move
+	// a walk brings, whose week would be told again on every day of a
+	// surge. 0 leaves it to the rules and moveLeast.
+	bar float64
 }
 
 // chart says the kind is a chart.
@@ -149,7 +157,7 @@ const (
 )
 
 // sites is every site the reader knows, by its address.
-var sites = []site{llama, growthepie, ethbeat, ethproofs, validatorqueue}
+var sites = []site{llama, growthepie, ethbeat, ethproofs, validatorqueue, derive}
 
 // Starting is every site the reader knows, as sources, which the app
 // adds once, see collect.AddStarting.
@@ -608,6 +616,19 @@ func (st site) visit(fetch func(address string) ([]byte, error), p store.Place, 
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s answered with no series the app can read: %w", s.Name, err)
 	}
+	if k.with != nil {
+		with, err := fetch(k.with(p.Subject))
+		if err != nil {
+			return nil, nil, err
+		}
+		more, err := s.parse(with)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%s answered with no series the app can read: %w", s.Name, err)
+		}
+		if points, err = added(points, more); err != nil {
+			return nil, nil, fmt.Errorf("%s added up to no series the app can read: %w", s.Name, err)
+		}
+	}
 	// One value dated in the future would stretch the series to its day,
 	// copies of the last value up to it, and nothing would ever stand
 	// out again. The place says so instead.
@@ -621,13 +642,14 @@ func (st site) visit(fetch func(address string) ([]byte, error), p store.Place, 
 	// The move of its last week, which the walk brings when nothing it
 	// visited stands out, see RuleWeek.
 	var mv *mover
-	if f, ok := weekMove(whole); ok && f.Series.Values[f.At] >= least(k.unit, k.flow) {
-		mv = &mover{move: math.Abs(f.Change), stands: f.stands(least(k.unit, k.flow)), bring: func() found {
+	floor := least(k.unit, k.flow)
+	if f, ok := weekMove(whole); ok && f.Series.Values[f.At] >= floor && k.bar == 0 {
+		mv = &mover{move: math.Abs(f.Change), stands: f.stands(floor), bring: func() found {
 			return found{item: f.Item(s), weight: ruleWeight[RuleWeek]}
 		}}
 	}
 	f, ok := Notable(whole, from)
-	if !ok || f.Series.Values[f.At] < least(k.unit, k.flow) {
+	if !ok || f.Series.Values[f.At] < floor || f.stands(floor) < k.bar {
 		return nil, mv, nil
 	}
 	return []found{{item: f.Item(s), weight: ruleWeight[f.Rule]}}, mv, nil
