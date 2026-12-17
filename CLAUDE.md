@@ -661,7 +661,12 @@ messages, pull request text, code comments and chat replies.
   grows over Collect and Preview to the end of the row, and they never
   move, as the user asked on 16 December 2026, when Collect moved from
   Sources to Today. How the last collection went stays on Sources,
-  under its bar, and Find sources is on every tab there. Publish, one split button whose arrow picks Send a test or
+  under its bar, and Find sources is on every tab there. Brief's rows
+  break into cards after the least and the most stories Settings asks
+  for, each break a line with its number in the middle, as the user
+  chose on 16 December 2026, so nobody counts rows. A brief that went
+  out shows none, since Settings now is not what it went out under.
+  Publish, one split button whose arrow picks Send a test or
   Publish, kept, is first in the head of the preview of the email and
   nowhere else, as the user asked on 15 December 2026. The space bar marks the story open done, and pressed again
   leaves it in the brief, not done. A story dropped on Brief's tab, or
@@ -673,7 +678,10 @@ messages, pull request text, code comments and chat replies.
   is researched and drafted the same way by itself, one research at a
   time, as the user asked on 15 December 2026, and Draft words it again
   from what research found. Undo after Research takes its drafts back
-  and sets what research found aside, and Redo brings both back. The
+  and sets what research found aside, and Redo brings both back.
+  Research or Draft pressed again while it runs, or S and R, asks in
+  the box, and Stop ends the work at once, keeping what research found
+  in its finished rounds, as the user asked on 16 December 2026. The
   drafts of a story taken in are no act: Undo takes back the taking in. Queue on the pane, or
   Q, keeps a story in Queued, where it stays as the brief goes out and
   the next brief starts with it, note and drafts and all, until the

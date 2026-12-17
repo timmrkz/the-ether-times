@@ -388,7 +388,7 @@ func TestResearchIsOnlyForAStoryTakenInThatStaysIn(t *testing.T) {
 	waits := make(chan struct{})
 	s.researchTurn.waits = func() { close(waits) }
 	go func() {
-		unlock := s.researchTurn.take(func() {})
+		unlock, _ := s.researchTurn.take(context.Background(), func() {})
 		close(holding)
 		<-hold
 		unlock()
@@ -535,5 +535,224 @@ func TestResearchSearchesEveryBriefNewestFirst(t *testing.T) {
 	got := a.Search("Quicknode", 1, nil)
 	if a.Len() != 1 || len(got) != 1 || got[0].Title != "Quicknode takes Google's customers" {
 		t.Errorf("%d pages, found %+v, want the one link as the newer brief kept it", a.Len(), got)
+	}
+}
+
+// Draft pressed again and answered Stop ends the drafting at once, as
+// Tim asked on 16 December 2026: the model's answer is not waited for,
+// the press answers with Today and no error, so no toast says it failed,
+// the story keeps the drafts it had, and no act starts it again by
+// itself.
+func TestStopEndsADraftAtOnce(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	out := mustToday(t, s).LeftOut[0].ID
+	asked := make(chan struct{})
+	var once sync.Once
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		once.Do(func() { close(asked) })
+		<-ctx.Done()
+		return "", ctx.Err()
+	}
+	type answer struct {
+		t   review.Today
+		err error
+	}
+	done := make(chan answer, 1)
+	go func() {
+		t, err := s.Redraft(out, "")
+		done <- answer{t, err}
+	}()
+	<-asked
+	if err := s.StopStory(out); err != nil {
+		t.Fatal(err)
+	}
+	got := <-done
+	if got.err != nil {
+		t.Fatalf("Draft stopped by hand failed with %v, want Today as it is", got.err)
+	}
+	if got.t.Brief == "" {
+		t.Error("Draft stopped by hand answered no Today")
+	}
+	if s.redrafts.has(got.t.Brief, out) {
+		t.Error("the story stopped is still drafted")
+	}
+	st, err := s.Story(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Cards) != 0 {
+		t.Errorf("the story stopped has %d drafts, want none", len(st.Cards))
+	}
+	// Draft took it into the brief, and the next act starts no research
+	// of it by itself.
+	if s.researchAsked.first(got.t.Brief + "/" + out) {
+		t.Error("a story stopped by hand would be researched by the next act")
+	}
+}
+
+// Draft stopped while the model checks its drafts' facts keeps none of
+// them either: the drafts written are thrown away, as the box says, not
+// kept unchecked, as the review of PR 152 found.
+func TestStopDuringTheFactCheckKeepsNoDrafts(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	out := mustToday(t, s).LeftOut[0].ID
+	checking := make(chan struct{})
+	var once sync.Once
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		if strings.Contains(a.Schema, `"unbacked"`) {
+			once.Do(func() { close(checking) })
+			<-ctx.Done()
+			return "", ctx.Err()
+		}
+		return standInModel(ctx, a)
+	}
+	done := make(chan error, 1)
+	go func() { _, err := s.Redraft(out, ""); done <- err }()
+	<-checking
+	if err := s.StopStory(out); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("Draft stopped in its fact check failed with %v", err)
+	}
+	st, err := s.Story(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Cards) != 0 {
+		t.Errorf("Draft stopped in its fact check landed %d drafts, want none", len(st.Cards))
+	}
+}
+
+// Research pressed again and answered Stop ends it at once, while it
+// reads a page, and the window hears it ended, so its button rests.
+func TestStopEndsResearchAtOnce(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	out := mustToday(t, s).LeftOut[0].ID
+	reading := make(chan struct{})
+	var once sync.Once
+	s.pages = func(ctx context.Context, _ string) (istore.Linked, error) {
+		once.Do(func() { close(reading) })
+		<-ctx.Done()
+		return istore.Linked{}, ctx.Err()
+	}
+	ended := make(chan struct{})
+	s.tell = emitterFunc(func(name string, data ...any) bool {
+		if r, ok := firstOf[Researching](data); ok && name == string(researchEvent) && r.Story == out && r.Done {
+			if r.Error != "" {
+				t.Errorf("the research stopped says %q", r.Error)
+			}
+			close(ended)
+		}
+		return true
+	})
+	done := make(chan error, 1)
+	go func() { _, err := s.Research(out); done <- err }()
+	<-reading
+	if err := s.StopStory(out); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("Research stopped by hand failed with %v, want Today as it is", err)
+	}
+	<-ended
+}
+
+// Research stopped in its second round keeps what the first round
+// found on the story, so Research again goes on from there, as Tim
+// asked on 16 December 2026: the work stops, what it found stays.
+func TestStopKeepsWhatResearchFoundInItsFinishedRounds(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	before := mustToday(t, s)
+	out := before.LeftOut[0].ID
+	const first, next = "https://github.com/example/rollup/pull/7", "https://github.com/example/rollup/pull/8"
+	if err := s.store.data.UpdateOpen(before.Brief, func(b *istore.Brief) error {
+		for i := range b.Items {
+			b.Items[i].Links = []string{first}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// The first page states a fact and links to the next, which only a
+	// second round reads, and which is held until the stop.
+	reading := make(chan struct{})
+	s.pages = func(ctx context.Context, link string) (istore.Linked, error) {
+		switch link {
+		case first:
+			return istore.Linked{Title: "Lower the fee floor", Text: "This change lowers the fee floor of the rollup to a tenth of what it was.", Links: []string{next}}, nil
+		case next:
+			close(reading)
+			<-ctx.Done()
+			return istore.Linked{}, ctx.Err()
+		}
+		return istore.Linked{}, errors.New("not found")
+	}
+	s.askModel = func(ctx context.Context, a stories.Ask) (string, error) {
+		switch {
+		case strings.Contains(a.Schema, `"quote"`):
+			if strings.Contains(a.User, "fee floor") {
+				return `{"facts":[{"says":"The fee floor falls to a tenth","quote":"lowers the fee floor of the rollup to a tenth","answers":[1]}],"links":[{"n":1,"why":"the next change","for":[2]}],"note":"the change itself"}`, nil
+			}
+			return `{"facts":[],"links":[],"note":"nothing"}`, nil
+		case strings.Contains(a.Schema, `"background"`):
+			return `{"core":"A rollup cuts its fees","background":"","facts":[{"id":1,"says":"The fee floor falls to a tenth"}],"same":[],"sides":[],"maker":""}`, nil
+		case strings.Contains(a.Schema, `"answered"`):
+			return `{"answered":[],"leads":[],"own":[]}`, nil
+		}
+		return standInModel(ctx, a)
+	}
+	done := make(chan error, 1)
+	go func() { _, err := s.Research(out); done <- err }()
+	<-reading
+	if err := s.StopStory(out); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("Research stopped by hand failed with %v", err)
+	}
+	b, err := s.store.data.Brief(before.Brief)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(b.Stories, func(st istore.Story) bool { return st.ID == out })
+	res := b.Stories[i].Found()
+	if res == nil || res.Turns != 1 || len(res.Facts) != 1 || res.Facts[0].Page != first {
+		t.Fatalf("after the stop the story keeps %+v, want the first round's fact", res)
+	}
+	if !slices.ContainsFunc(res.Frontier, func(l istore.Lead) bool { return l.Link == next }) {
+		t.Errorf("after the stop the page the second round was reading is no lead left: %+v", res.Frontier)
+	}
+}
+
+// A research stopped while it waits its turn behind another leaves the
+// line at once, and never reads.
+func TestStopEndsResearchWaitingItsTurn(t *testing.T) {
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	out := mustToday(t, s).LeftOut[0].ID
+	s.pages = func(context.Context, string) (istore.Linked, error) {
+		t.Error("a research stopped in line read a page")
+		return istore.Linked{}, errors.New("not read")
+	}
+	give, err := s.researchTurn.take(context.Background(), func() {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer give()
+	waits := make(chan struct{})
+	s.researchTurn.waits = func() { close(waits) }
+	done := make(chan error, 1)
+	go func() { _, err := s.Research(out); done <- err }()
+	<-waits
+	if err := s.StopStory(out); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("Research stopped in line failed with %v", err)
 	}
 }
