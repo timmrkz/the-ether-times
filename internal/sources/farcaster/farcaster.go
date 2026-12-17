@@ -27,13 +27,6 @@ const API = "https://api.neynar.com"
 // Web is where a cast is read on the web.
 const Web = "https://farcaster.xyz"
 
-// Conversation is where farcaster.xyz opens a cast by its whole hash,
-// with its replies, the link Farcaster's own intent links name for it.
-// The short link of the account's name and the hash's first 10
-// characters, which the app gave before, never opened the cast in the
-// browser, issue #48.
-const Conversation = Web + "/~/conversations/"
-
 // Limit is how many casts one read asks for, the newest first. A channel
 // gets a few dozen a day, the free tier allows up to 100 at once.
 const Limit = 100
@@ -276,7 +269,7 @@ func ParseCasts(doc []byte, after time.Time) ([]store.Item, error) {
 			ID:     sources.ItemID("farcaster", h),
 			Author: author,
 			At:     c.Timestamp.UTC(),
-			URL:    Conversation + h,
+			URL:    Web + "/" + name + "/" + h[:10],
 			Text:   text,
 			Links:  links,
 			Linked: linked,
