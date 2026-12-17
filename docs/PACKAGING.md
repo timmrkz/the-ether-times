@@ -25,7 +25,7 @@ So everything is arm64. The `.app` is not a universal binary.
 ### 2. No model ships
 
 The language model is a 14.4 GB download that wants about 18 GB of free
-memory, and the speech model is 490 MB. Neither belongs in an app that
+memory, and the speech model is 670 MB. Neither belongs in an app that
 updates itself with every pull request. The app fetches both from
 Settings, once, into `~/.ethertimes/models`, and says what each costs to
 fetch before anything starts. The embedding model, 639 MB, which groups

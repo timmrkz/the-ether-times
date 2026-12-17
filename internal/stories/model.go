@@ -7,8 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"ethertimes/engine"
+	"ethertimes/engine/runes"
 )
 
 // Ask is one question to the model: the system turn, the user's turn,
@@ -26,6 +30,67 @@ type Ask struct {
 	// is 0 and Temperature nil.
 	Seed        int64
 	Temperature *float64
+	// yields are the parts of User that give way, in order, when the ask
+	// is bigger than the model as it is loaded, see fit.
+	yields []yield
+}
+
+// yield is a part of an ask's user turn that may give way so the ask
+// fits the model as it is loaded.
+type yield struct {
+	text string
+	// lines gives way a whole line at a time, the last first, and its
+	// first line, the head that says what the lines are, once none of
+	// the rest is left. A part without lines gives way from its end,
+	// letter by letter.
+	lines bool
+}
+
+// shorter is the part in at most n letters.
+func (y yield) shorter(n int) string {
+	if runes.Len(y.text) <= n {
+		return y.text
+	}
+	if n < 2 {
+		return ""
+	}
+	if !y.lines {
+		return runes.Prefix(y.text, n-2) + "…\n"
+	}
+	lines := strings.SplitAfter(y.text, "\n")
+	keep, size := 0, 0
+	for keep < len(lines) && size+runes.Len(lines[keep]) <= n {
+		size += runes.Len(lines[keep])
+		keep++
+	}
+	if keep < 2 {
+		return ""
+	}
+	return strings.Join(lines[:keep], "")
+}
+
+// fit holds a to the context the model is kept loaded with, giving way
+// its yields in order, as far as each must. An ask bigger than that
+// loads the model again with twice the room, or finds no memory for it,
+// issue 72. What has no yield never gives way: an ask still too big
+// once all of them have is asked as it is.
+func fit(a Ask) Ask {
+	room := engine.PromptRoom(a.MaxTokens, a.Think)
+	a.yields = slices.Clone(a.yields)
+	for i, y := range a.yields {
+		over := runes.Len(a.System) + runes.Len(a.User) - room
+		if over <= 0 {
+			break
+		}
+		at := strings.Index(a.User, y.text)
+		if y.text == "" || at < 0 {
+			continue
+		}
+		short := y.shorter(runes.Len(y.text) - over)
+		a.User = a.User[:at] + short + a.User[at+len(y.text):]
+		a.yields[i].text = short
+	}
+	return a
 }
 
 // Model asks the local model and gives what it wrote, engine.Ask in the

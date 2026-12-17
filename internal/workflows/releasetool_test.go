@@ -416,3 +416,70 @@ func TestTheReleaseToolIsBuiltForEveryRunnerThatTakesIt(t *testing.T) {
 		t.Errorf("%d jobs take the release tool and release-tool.yml keeps %d builds, so this test checks nothing", taken, len(kept))
 	}
 }
+
+// Every Go set up off the CI image is the Go the image pins, read from
+// the FROM golang: line of docker/ci/Dockerfile by a step before it,
+// never go.mod's go 1.27, which let setup-go take
+// any 1.27 a runner had. The release tool, which holds the update key,
+// was built with 1.27.4 and its HTTP/2 flaws while the app had a newer
+// Go, issue 39.
+//
+// On the real disk: what is read is the repository's own workflows and actions.
+func TestEveryGoSetUpIsTheGoTheCIImagePins(t *testing.T) {
+	t.Parallel()
+	type step struct {
+		cacheStep `yaml:",inline"`
+		ID        string `yaml:"id"`
+	}
+	var files [][]step
+	var names []string
+	actions, err := filepath.Glob(filepath.Join("..", "..", ".github", "actions", "*", "action.y*ml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range actions {
+		var a struct {
+			Runs struct {
+				Steps []step `yaml:"steps"`
+			} `yaml:"runs"`
+		}
+		readYAML(t, f, &a)
+		files, names = append(files, a.Runs.Steps), append(names, f)
+	}
+	workflows, err := filepath.Glob(filepath.Join("..", "..", ".github", "workflows", "*.y*ml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range workflows {
+		var wf struct {
+			Jobs map[string]struct {
+				Steps []step `yaml:"steps"`
+			} `yaml:"jobs"`
+		}
+		readYAML(t, f, &wf)
+		for _, job := range wf.Jobs {
+			files, names = append(files, job.Steps), append(names, f)
+		}
+	}
+	setUp := 0
+	for i, steps := range files {
+		pinned := map[string]bool{}
+		for _, s := range steps {
+			if strings.Contains(s.Run, "s/^FROM golang:") && strings.Contains(s.Run, "docker/ci/Dockerfile") {
+				pinned[s.ID] = true
+			}
+			if !strings.HasPrefix(s.Uses, "actions/setup-go@") {
+				continue
+			}
+			setUp++
+			version := fmt.Sprint(s.With["go-version"])
+			m := regexp.MustCompile(`^\$\{\{ steps\.([\w-]+)\.outputs\.version \}\}$`).FindStringSubmatch(version)
+			if _, file := s.With["go-version-file"]; file || m == nil || !pinned[m[1]] {
+				t.Errorf("%s sets up Go %q, not the Go a step before it read from docker/ci/Dockerfile", filepath.Base(filepath.Dir(names[i]))+"/"+filepath.Base(names[i]), version)
+			}
+		}
+	}
+	if setUp < 2 {
+		t.Errorf("found %d setup-go steps, want the release tool's and prepare's at least", setUp)
+	}
+}

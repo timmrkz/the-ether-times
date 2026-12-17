@@ -68,15 +68,22 @@ func BackedAsk(s store.Story, drafts []store.Draft, items map[string]store.Item,
 	} else {
 		user.WriteString(sourcesText(s, items, names))
 	}
+	// The pages the note links to give way when the ask is too big for
+	// the model as it is loaded, see fit. Never the sources, the note or
+	// the drafts.
+	var pagesRead yield
 	if len(pages) > 0 {
-		user.WriteString("\nThe pages Tim's note links to, read for the drafting:\n")
+		var read strings.Builder
+		read.WriteString("\nThe pages Tim's note links to, read for the drafting:\n")
 		for i, p := range pages {
-			fmt.Fprintf(&user, "%d. %s", i+1, cut(p.URL, 300))
+			fmt.Fprintf(&read, "%d. %s", i+1, cut(p.URL, 300))
 			if p.Title != "" {
-				user.WriteString(": " + cut(p.Title, 300) + ".")
+				read.WriteString(": " + cut(p.Title, 300) + ".")
 			}
-			user.WriteString(" " + cut(p.Text, noteMost) + "\n")
+			read.WriteString(" " + cut(p.Text, noteMost) + "\n")
 		}
+		pagesRead = yield{text: read.String()}
+		user.WriteString(pagesRead.text)
 	}
 	if note = oneLine(note); note != "" {
 		user.WriteString("\nTim's note, whose facts are as good as the items': " + cut(note, noteMost) + "\n")
@@ -85,7 +92,7 @@ func BackedAsk(s store.Story, drafts []store.Draft, items map[string]store.Item,
 	for i, d := range drafts {
 		fmt.Fprintf(&user, "%d. %s: %s\n", i+1, cut(d.Headline, headlineMost), cut(d.Blurb, blurbsShown))
 	}
-	return Ask{System: backedSystem, User: user.String(), Schema: backedSchema(len(drafts)), MaxTokens: backedTokens(len(drafts)), Think: backedThink}
+	return Ask{System: backedSystem, User: user.String(), Schema: backedSchema(len(drafts)), MaxTokens: backedTokens(len(drafts)), Think: backedThink, yields: []yield{pagesRead}}
 }
 
 // ParseBacked reads the fact check's answer of a round of n drafts: the
@@ -220,7 +227,8 @@ func (e *Editor) factCheck(ctx context.Context, r *Result, check func(drafts []s
 		return nil, true
 	}
 	r.FactChecks++
-	text, err := e.Model(ctx, check(drafts))
+	// Fitted here, the one door a fact check goes through.
+	text, err := e.Model(ctx, fit(check(drafts)))
 	if err != nil {
 		r.FactCheckFails++
 		return nil, false
