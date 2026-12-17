@@ -566,3 +566,35 @@ func TestACollectQueuesItsStoriesOnce(t *testing.T) {
 		t.Errorf("after a queueing that failed the queue was asked %d times in all, want 3: once more, then never", len(asked))
 	}
 }
+
+// Whatever the queueing moved, a data story, a story that can wait or
+// one back to Rejected, Today is told the stories changed, so it shows
+// at once. Nothing moved tells nothing.
+func TestQueueingTellsTodayWhatMoved(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		q    review.Queued
+		want int
+	}{
+		{"a data story", review.Queued{Numbers: "pancake"}, 1},
+		{"a story that can wait", review.Queued{Waits: "roadmap"}, 1},
+		{"one back to Rejected", review.Queued{Out: []string{"plan"}}, 1},
+		{"nothing", review.Queued{}, 0},
+	} {
+		s, _, _, _ := collectingWith(t, nil)
+		err := s.store.data.Update(func(d *istore.Data) error {
+			d.Collected = &istore.CollectionEnd{Queue: true}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.collecting.queue = func(string) (review.Queued, error) { return c.q, nil }
+		told := 0
+		s.collecting.changed = func() { told++ }
+		s.collecting.autoQueue("brief")
+		if told != c.want {
+			t.Errorf("%s: Today was told %d times, want %d", c.name, told, c.want)
+		}
+	}
+}

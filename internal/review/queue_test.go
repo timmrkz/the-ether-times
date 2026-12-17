@@ -214,9 +214,7 @@ func TestDataStoriesTimQueuedLeaveTheAppsFiveFree(t *testing.T) {
 
 // A story that can wait goes into Queued beside the data story that
 // stands out most, each the app's act, and Z takes back the last first.
-// Taken back, it is not queued by itself again. A week later one nobody
-// touched goes back to Rejected the way a data story does, by the same
-// lines of the log.
+// Taken back, it is not queued by itself again.
 func TestAStoryThatCanWaitIsQueuedBesideADataStory(t *testing.T) {
 	t.Parallel()
 	later := func(id string, score int) store.Story {
@@ -235,6 +233,52 @@ func TestAStoryThatCanWaitIsQueuedBesideADataStory(t *testing.T) {
 	}
 	if q, err = r.AutoQueue(brief, 7); err != nil || q.Waits != "plan" {
 		t.Errorf("after Z the app queued %+v, %v, want plan and never roadmap again", q, err)
+	}
+}
+
+// The app keeps at most five stories that can wait it queued in
+// Queued: the sixth waits until one leaves.
+func TestFiveStoriesThatCanWaitTheAppQueuedAreTheMost(t *testing.T) {
+	t.Parallel()
+	ss := make([]store.Story, 6)
+	for i := range ss {
+		ss[i] = store.Story{ID: fmt.Sprintf("w%d", i), Score: 4, Wait: &store.Wait{Of: "j", Meaning: 0.05, Would: true}}
+	}
+	r, brief := briefOf(t, ss...)
+	for i := range 5 {
+		if q, err := r.AutoQueue(brief, 7); err != nil || q.Waits != ss[i].ID {
+			t.Fatalf("queueing %d: %+v, %v, want %s", i, q, err, ss[i].ID)
+		}
+	}
+	if q, err := r.AutoQueue(brief, 7); err != nil || q.Waits != "" {
+		t.Errorf("with five of its own in Queued the app queued %+v, %v, want none", q, err)
+	}
+}
+
+// A story that can wait the app queued goes back to Rejected a week of
+// briefs later when nobody touched it, as a data story does, and is not
+// queued by itself again.
+func TestAStoryThatCanWaitQueuedAWeekAgoGoesBackToRejected(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, store.Story{ID: "roadmap", Score: 4, Wait: &store.Wait{Of: "j", Meaning: 0.05, Would: true}})
+	if q, err := r.AutoQueue(brief, 3); err != nil || q.Waits != "roadmap" {
+		t.Fatalf("queued %+v, %v, want roadmap", q, err)
+	}
+	day := now
+	for range 3 {
+		if err := r.Store.UpdateBrief(brief, func(b *store.Brief) error { b.Step = store.StepSent; return nil }); err != nil {
+			t.Fatal(err)
+		}
+		day = day.Add(24 * time.Hour)
+		b, err := r.Store.OpenBrief(day)
+		if err != nil {
+			t.Fatal(err)
+		}
+		brief = b.ID
+	}
+	q, err := r.AutoQueue(brief, 3)
+	if err != nil || !slices.Equal(q.Out, []string{"roadmap"}) || q.Waits != "" || groupOf(t, r, brief, "roadmap") != GroupLeftOut {
+		t.Errorf("three briefs on: %+v, %v, want roadmap back in Rejected and not queued again", q, err)
 	}
 }
 

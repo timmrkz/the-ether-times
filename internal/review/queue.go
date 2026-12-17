@@ -77,16 +77,20 @@ func (r *Review) AutoQueue(brief string, back int) (q Queued, err error) {
 	}
 	// The two picks never name the same story, since a data story never
 	// waits, so both are made from the brief as it was read.
-	q.Numbers = stories.NumbersToQueue(&b, acted, app)
-	q.Waits = stories.WaitsToQueue(&b, acted, app)
-	for _, id := range []*string{&q.Numbers, &q.Waits} {
-		if *id == "" {
+	// Each is said in q only once it is in Queued, so a move that
+	// failed is never told as done.
+	picks := []struct {
+		id string
+		to *string
+	}{{stories.NumbersToQueue(&b, acted, app), &q.Numbers}, {stories.WaitsToQueue(&b, acted, app), &q.Waits}}
+	for _, p := range picks {
+		if p.id == "" {
 			continue
 		}
-		if err := r.autoMove(brief, *id, store.ActAutoQueue, store.StateQueued); err != nil {
-			*id = ""
+		if err := r.autoMove(brief, p.id, store.ActAutoQueue, store.StateQueued); err != nil {
 			return q, err
 		}
+		*p.to = p.id
 	}
 	return q, nil
 }
