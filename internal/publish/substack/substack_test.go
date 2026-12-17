@@ -2,23 +2,24 @@ package substack
 
 import (
 	"context"
+	_ "embed"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"testing"
 	"time"
 )
 
-// served is the publication's feed from testdata, made in the shape
-// Substack's feed has, on a server of its own.
+// doc is a publication's feed, written in the shape Substack's feed
+// has, since substack.com cannot be reached from where it was made.
+//
+//go:embed testdata/feed.xml
+var doc []byte
+
+// served is the feed on a server of its own.
 func served(t *testing.T) Feed {
 	t.Helper()
-	doc, err := os.ReadFile("testdata/feed.xml")
-	if err != nil {
-		t.Fatal(err)
-	}
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/feed" {
 			http.NotFound(w, r)
