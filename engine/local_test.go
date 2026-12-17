@@ -425,22 +425,50 @@ func TestTheServerIsHandedAKeyOfItsOwn(t *testing.T) {
 	}
 }
 
-// The server keeps no copies of earlier prompts in ordinary memory. Left
-// to itself it keeps up to 8 GiB of them, one each time a search of the
-// next window starts, which the memory a model is judged by does not
-// count and nothing asks for again.
+// The server is told how much it may keep of earlier prompts, so an
+// ask that starts as one before it did is not read whole again, issue
+// 187. Started where what is free is not known, it keeps none, and it
+// copies a slot only when an ask would throw it away, never at every
+// idle.
 //
 // On the real disk: the stand-in llama-server is a program that is run, and its log is a file.
-func TestTheServerKeepsNoCopiesOfEarlierPrompts(t *testing.T) {
+func TestTheServerIsToldWhatItMayKeepOfEarlierPrompts(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the stand-in for llama-server is a shell script")
 	}
 	out := launchStandIn(t, t.TempDir(), "one")
-	if !strings.Contains(out, " --cache-ram 0") {
-		t.Errorf("the server keeps copies of earlier prompts, up to 8 GiB of them by itself: %q", out)
+	if !strings.Contains(out, " --cache-ram 0 ") {
+		t.Errorf("the server keeps copies of earlier prompts with nothing known to be free: %q", out)
 	}
 	if !strings.Contains(out, " --no-cache-idle-slots") {
-		t.Errorf("the server warns at every start that it has no cache to keep idle slots in: %q", out)
+		t.Errorf("the server copies its slot each time it goes idle: %q", out)
+	}
+}
+
+// The copies of earlier prompts take half of what is free once the model
+// is loaded, at most 2 GiB, about two draftings of Gemma 4 with their
+// checkpoints, and nothing when what is free or what the model needs is
+// not known.
+func TestEarlierPromptsAreKeptInMemoryToSpare(t *testing.T) {
+	const gemma = "/models/gemma-4-26B_q4_0-it.gguf"
+	need := modelNeeds(gemma, 16384)
+	for _, c := range []struct {
+		name  string
+		model string
+		free  int64
+		want  int
+	}{
+		{"much to spare", gemma, need + 16<<30, 2048},
+		{"2 GiB to spare", gemma, need + 2<<30, 1024},
+		{"nothing to spare", gemma, need - 1<<20, 0},
+		{"free not known", gemma, 0, 0},
+		{"a model not known", "/nowhere/own.gguf", need + 16<<30, 0},
+	} {
+		m := NewMachine(disk)
+		m.free = func() int64 { return c.free }
+		if got := m.promptCacheMiB(c.model, 16384); got != c.want {
+			t.Errorf("%s: %d MiB, want %d", c.name, got, c.want)
+		}
 	}
 }
 
