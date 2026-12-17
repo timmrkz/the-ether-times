@@ -131,7 +131,9 @@ func TestEveryActionIsPinned(t *testing.T) {
 	}
 }
 
-// Node is pinned once, in .node-version, which every workflow reads.
+// Node is pinned once, in .node-version, which every workflow reads, and
+// the CI image's node tag repeats. Dependabot took the image to Node 26
+// on 14 December 2026 while .node-version stayed on 22, and nothing said.
 //
 // On the real disk: what is read is the repository's own files.
 func TestNodeIsPinnedOnce(t *testing.T) {
@@ -143,6 +145,17 @@ func TestNodeIsPinnedOnce(t *testing.T) {
 	node := strings.TrimSpace(string(b))
 	if !regexp.MustCompile(`^\d+\.\d+\.\d+$`).MatchString(node) {
 		t.Errorf(".node-version holds %q, want a full version like 22.23.4", node)
+	}
+	docker, err := os.ReadFile(filepath.Join("..", "..", "docker", "ci", "Dockerfile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	image := "none"
+	if m := regexp.MustCompile(`(?m)^FROM node:(\d+\.\d+\.\d+)-`).FindSubmatch(docker); m != nil {
+		image = string(m[1])
+	}
+	if image != node {
+		t.Errorf("the CI image's Node is %s, and .node-version says %s: raise both together", image, node)
 	}
 	for _, f := range actionFiles(t) {
 		b, err := os.ReadFile(f)

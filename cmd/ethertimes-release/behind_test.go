@@ -23,9 +23,9 @@ func TestTheIssueOfWhatIsBehindFollowsEachWeek(t *testing.T) {
 	}
 	want := []string{
 		"open #1 \"Newer releases of the tools the app ships\" [shipping priority/important size/small]\n" +
-			"These are behind their newest release upstream, as of 2026-11-22. What reads a video somebody else made needs its fixes, so raise each pin where it is set, run make, and render a short before merging.\n\n" +
+			"These are behind their newest release upstream, as of 2026-11-22. Each carries fixes for what the app runs or ships, so raise each pin where it is set, to a release at least a week old, and run make before merging.\n\n" +
 			"| ffmpeg | 8.0 | 8.1 |\n\nWritten by .github/workflows/security.yml through `ethertimes-release behind`, and closed by it once everything is current.\n",
-		"edit #1 These are behind their newest release upstream, as of 2026-11-22. What reads a video somebody else made needs its fixes, so raise each pin where it is set, run make, and render a short before merging.\n\n| Node | 24.1 | 24.2 |\n",
+		"edit #1 These are behind their newest release upstream, as of 2026-11-22. Each carries fixes for what the app runs or ships, so raise each pin where it is set, to a release at least a week old, and run make before merging.\n\n| Node | 24.1 | 24.2 |\n",
 		"close #1 Everything the app ships is at its newest release again.",
 	}
 	if len(gh.did) != len(want) {

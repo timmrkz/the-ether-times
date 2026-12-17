@@ -524,8 +524,11 @@ scan made once is out of date the week after.
   SHA-256, with their newest releases, and
   the same workflow keeps one issue open while anything is behind and
   closes it once everything is current, through `ethertimes-release
-  behind`, which reads how `upstream.sh` ended. llama.cpp makes a build a day, so
-  it counts only once it is a month behind.
+  behind`, which reads how `upstream.sh` ended. A newer release counts
+  only once it is a week old, the week Dependabot waits, and a pin is
+  raised to a release that old. llama.cpp makes about thirty builds a
+  day, so it counts only once the build pinned is a month older than its
+  newest.
 - **One pin for each tool CI installs.** Node is `.node-version`,
   which every `setup-node` reads with `node-version-file` and the CI
   image's `node:` tag repeats. Dependabot cannot move a `.node-version`,

@@ -432,12 +432,15 @@ func (m *Machine) lookAgain(d time.Duration) <-chan time.Time {
 	return time.After(d)
 }
 
-// readyMarks are the lines llama-server writes once it may be ready: b12332
-// says "model loaded" once the model is in memory and "server is listening"
-// once it takes requests. Either is followed by a look at its health, which
-// decides. An earlier line about its HTTP server listening while it still
-// loads is looked at too, and found not ready yet.
-var readyMarks = []string{"model loaded", "server is listening"}
+// readyMarks are the lines llama-server writes once it may be ready: b13177
+// says "model loaded" once the model is in memory and "listening on" once
+// its HTTP server takes requests, right after it. Either is followed by a
+// look at its health, which decides. b12332 listened before it loaded, so
+// the look after "model loaded" found it ready. b13177 listens after, so
+// that look finds nothing listening yet, and without "listening on" the
+// next look came half a second later. A line about listening while it
+// still loads, as b12332 wrote, is looked at too and found not ready yet.
+var readyMarks = []string{"model loaded", "listening on"}
 
 // serverOutput hears llama-server's output a line at a time. It says on
 // ready whenever a line holds one of readyMarks, hands every line to the
@@ -607,7 +610,7 @@ type loadPhase struct {
 	seconds float64
 }
 
-// loadMarks are the lines llama-server b12332 writes as it begins each
+// loadMarks are the lines llama-server b13177 writes as it begins each
 // part of loading a model, at -lv 4, and what the part is called.
 var loadMarks = []struct{ mark, name string }{
 	{"loading model tensors", "reading the model"},

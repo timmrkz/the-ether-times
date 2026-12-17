@@ -119,6 +119,12 @@ updates:
     ignore:
       - dependency-name: golang
         update-types: [version-update:semver-major, version-update:semver-minor]
+      # Node is .node-version, which Dependabot cannot move, and the
+      # image's tag repeats it, so only its digest moves here. It took
+      # the image to Node 26 on 14 December 2026 while .node-version
+      # stayed on 22. internal/workflows fails when the two part.
+      - dependency-name: node
+        update-types: [version-update:semver-major, version-update:semver-minor, version-update:semver-patch]
       # Its digest still moves, see the head of this file. Dependabot
       # cannot tell what kind of update 24.04 to 26.04 is, so a range.
       - dependency-name: ubuntu
