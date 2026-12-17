@@ -116,12 +116,13 @@ func TestTheEmbeddingModelIsPinned(t *testing.T) {
 	}
 }
 
-// The embedding server reads the texts of one request together, a slot
-// for each, rather than one after another, and the slots share one
-// cache, so a text may still be as long as the whole context. Issue 141.
+// The embedding server has a slot for each text of a request, so it
+// reads as many together as fit in a batch rather than one after
+// another, and the slots share one cache, so a text may still be as long
+// as the whole context. Issue 141.
 //
 // On the real disk: the stand-in llama-server is a program that is run, and its log is a file.
-func TestTheEmbeddingServerReadsARequestsTextsTogether(t *testing.T) {
+func TestTheEmbeddingServerHasASlotForEachTextOfARequest(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the stand-in for llama-server is a shell script")
 	}

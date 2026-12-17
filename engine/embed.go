@@ -59,9 +59,10 @@ const embedRunes = 3000
 // embedBatch is how many texts one request carries.
 const embedBatch = 16
 
-// embedSlots is how many texts the server reads at once: all of one
-// request. With one slot it read them one after another, about 44 ms a
-// text on the Mac in a report of 15 December 2026, see issue 141.
+// embedSlots is how many texts the server may read at once: all of one
+// request, as many as fit in one batch of embedContext tokens, and the
+// rest in the next. With one slot it read them one after another, about
+// 44 ms a text on the Mac in a report of 15 December 2026, see issue 141.
 const embedSlots = embedBatch
 
 // embedWay is the way the engine asks the embedding model, beyond its

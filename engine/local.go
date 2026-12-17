@@ -301,9 +301,11 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 		// Every text is read whole in one batch, its meaning taken off
 		// its last token, as the embedding model's maker runs it. A slot
 		// for each text of a request, see embedBatch, so the server reads
-		// them together in one pass rather than one after another, see
-		// embedSlots. They share one cache, so each may still be as long
-		// as the whole context, and the memory is that of one slot.
+		// as many of them together as fit in one batch rather than one
+		// after another, see embedSlots. They share one cache, so each may
+		// still be as long as the whole context, and the memory is that of
+		// one slot. Texts that do not fit together wait for the next pass,
+		// and the server warns that it found no room for them yet.
 		args = []string{"-m", m.Model, "--host", "127.0.0.1", "--port", itoa(port),
 			"-c", itoa(contextSize), "-b", itoa(contextSize), "-ub", itoa(contextSize), "-ngl", "999",
 			"-np", itoa(embedSlots), "--kv-unified", "--embeddings", "--pooling", "last", "--no-slots"}
