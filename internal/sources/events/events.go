@@ -360,23 +360,27 @@ func dollars(x *float64) *float64 {
 // never lead the link anywhere but DefiLlama's own pages.
 var slug = regexp.MustCompile(`^[a-z0-9][a-z0-9.+()_-]{0,79}$`)
 
+// isSlug says s is a slug, and holds no "..", which would take the
+// address up out of the page it names.
+func isSlug(s string) bool { return slug.MatchString(s) && !strings.Contains(s, "..") }
+
 // page is DefiLlama's page of what was hacked, "" for none: a chain's page
 // for a chain it names by "chain#", a protocol's for a protocol it names
 // by "parent#", and for one it names by a number the protocol's page by
 // its name, which is the slug of 603 of the 610 protocols it numbers. A
 // hack with no ID is of something DefiLlama has no page of.
 func page(id, name string) string {
-	if c, ok := strings.CutPrefix(id, "chain#"); ok && slug.MatchString(c) {
+	if c, ok := strings.CutPrefix(id, "chain#"); ok && isSlug(c) {
 		return "https://defillama.com/chain/" + c
 	}
-	if p, ok := strings.CutPrefix(id, "parent#"); ok && slug.MatchString(p) {
+	if p, ok := strings.CutPrefix(id, "parent#"); ok && isSlug(p) {
 		return "https://defillama.com/protocol/" + p
 	}
 	if id == "" || strings.Trim(id, "0123456789") != "" {
 		return ""
 	}
 	s := strings.ToLower(strings.Join(strings.Fields(name), "-"))
-	if !slug.MatchString(s) {
+	if !isSlug(s) {
 		return ""
 	}
 	return "https://defillama.com/protocol/" + url.PathEscape(s)
