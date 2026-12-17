@@ -139,11 +139,34 @@ func TestTheFirstReadLooksTheAccountUpOnceAndReadsItsPosts(t *testing.T) {
 		t.Errorf("spent %d, %d of it once, want a lookup paid once and the three posts X returned", b.spent, b.once)
 	}
 	q := a.asked[1].URL.Query()
-	if q.Get("exclude") != "replies,retweets" || q.Get("max_results") != "100" || q.Get("start_time") != "2026-12-01T00:00:00Z" || q.Get("since_id") != "" {
+	if q.Get("exclude") != "replies,retweets" || q.Get("max_results") != "100" || q.Get("start_time") != "2026-12-01T00:00:00Z" || q.Get("since_id") != "" ||
+		!strings.Contains(q.Get("tweet.fields"), "in_reply_to_user_id") || q.Has("expansions") {
 		t.Errorf("asked %s", a.asked[1].URL)
 	}
 	if res.Cursor != `{"user":"1491234567890123456","since":"1866000000000000003"}` {
 		t.Errorf("cursor %s", res.Cursor)
+	}
+}
+
+// A thread is its author's replies to their own posts, and the reply
+// often holds the link, so a reply carries on the post it answers and is
+// grouped with it, as Tim asked on 16 December 2026. A reply to someone
+// else carries nothing on. X is asked for no more posts than before.
+func TestAnAuthorsReplyToTheirOwnPostCarriesItOn(t *testing.T) {
+	t.Parallel()
+	items, _, returned, err := ParsePosts(fixture(t, "thread.json"), "example_client", MaxPosts)
+	if err != nil || returned != 3 || len(items) != 3 {
+		t.Fatalf("%d items of %d returned, %v", len(items), returned, err)
+	}
+	first, reply, other := items[0], items[1], items[2]
+	if first.Continues != "" {
+		t.Errorf("the thread's first post carries on %q", first.Continues)
+	}
+	if reply.Continues != first.URL {
+		t.Errorf("the author's reply carries on %q, want %s", reply.Continues, first.URL)
+	}
+	if other.Continues != "" {
+		t.Errorf("a reply to someone else carries on %q", other.Continues)
 	}
 }
 
@@ -227,6 +250,7 @@ func TestHandle(t *testing.T) {
 func FuzzParsePosts(f *testing.F) {
 	f.Add(fixture(f, "posts.json"), 5)
 	f.Add(fixture(f, "none.json"), 5)
+	f.Add(fixture(f, "thread.json"), 5)
 	f.Fuzz(func(t *testing.T, doc []byte, most int) {
 		most = max(1, most%(MaxPosts+1))
 		items, newest, returned, err := ParsePosts(doc, "example_client", most)
@@ -239,6 +263,9 @@ func FuzzParsePosts(f *testing.F) {
 		for _, it := range items {
 			if !strings.HasPrefix(it.URL, "https://x.com/example_client/status/") || !number.MatchString(strings.TrimPrefix(it.URL, "https://x.com/example_client/status/")) {
 				t.Fatalf("link %q", it.URL)
+			}
+			if c := strings.TrimPrefix(it.Continues, "https://x.com/example_client/status/"); it.Continues != "" && (c == it.Continues || !number.MatchString(c)) {
+				t.Fatalf("carries on %q", it.Continues)
 			}
 			if it.Text == "" || !utf8.ValidString(it.Text) || utf8.RuneCountInString(it.Text) > sources.MaxText || strings.ContainsAny(it.Text, "\n\r\t") {
 				t.Fatalf("text %q", it.Text)
