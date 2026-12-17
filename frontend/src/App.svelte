@@ -167,8 +167,8 @@
   const updateDot = $derived(railDot(update));
   const settingsMark = $derived(settingsDot(models.state));
   // Work running out of sight, as Settings shows a model downloading:
-  // Sources while the sources are read, Today while the stories are
-  // worked on, see pulses.
+  // Sources while Find sources runs, Today while a collection runs or
+  // the stories are worked on, see pulses.
   const pulsing = $derived(pulses(collecting.now, !!finding.now?.running, today.redrafting.length + today.researching.length));
 
   // Cmd+Q heard: the app dims at once and says what happens next. See

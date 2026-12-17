@@ -615,14 +615,23 @@ try {
   await tab("brief").click();
   await settled();
 
-  say("The next collection opens the next brief, and the arrow left of the date goes back to the one that went out, read only");
+  say("The next collection opens the next brief, and Today goes to it while the sources are still read, with Today alone pulsing in the sidebar, as Tim asked on 17 December 2026, and the arrow left of the date goes back to the one that went out, read only");
   const sentDate = await page.evaluate(() => document.querySelector(".today .step-day .date")?.textContent);
   expect(
     await page.evaluate(() => document.querySelector('[aria-label="The brief before"]')?.disabled === true),
     "the first brief has a brief before it",
   );
+  // Every source held unread, so no story is grouped yet: only the
+  // collection's start can bring the new brief on.
+  await fetch(new URL("/sources/hold", url), { method: "POST" });
   await collect();
   await until(() => document.querySelector('[aria-label="The brief before"]')?.disabled === false);
+  const reading = await page.evaluate(() => {
+    const on = (p) => !!document.querySelector(`aside [aria-label="${p}"] .dot.busy`);
+    return { today: on("Today"), sources: on("Sources"), collecting: document.querySelector(".today .bar")?.textContent.includes("Collecting") };
+  });
+  expect(reading.today && !reading.sources && reading.collecting, `while the sources were read the new brief showed with ${JSON.stringify(reading)}`);
+  await fetch(new URL("/sources/release", url), { method: "POST" });
   expect(
     await page.evaluate(() => document.querySelector('[aria-label="The brief after"]')?.disabled === true),
     "the newest brief has a brief after it",

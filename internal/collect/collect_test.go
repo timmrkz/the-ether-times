@@ -143,12 +143,17 @@ func TestASecondCollectionFindsNothingNew(t *testing.T) {
 	if res.Found != 4 || res.Sources != 2 || res.Failed != 0 || res.Stopped {
 		t.Fatalf("first collection %+v: want 4 found in 2 sources", res)
 	}
-	if len(told) != 2 || told[1].Done != 2 || told[1].Total != 2 || told[1].Found != 4 {
+	// The first is told before any source is read, and names the brief
+	// the collection opened, so the window shows it at once.
+	if len(told) != 3 || told[0].Done != 0 || told[0].Total != 0 || told[0].Opened != res.Brief || told[0].Last.Source != 0 {
+		t.Fatalf("told %+v: want a start naming the brief %q opened, then one step a source", told, res.Brief)
+	}
+	if told[2].Done != 2 || told[2].Total != 2 || told[2].Found != 4 || told[2].Opened != "" {
 		t.Errorf("told %+v: want one step a source, ending at 2 of 2", told)
 	}
 	// Each step names the source it read and what it found, for the log.
 	var named []int64
-	for _, p := range told {
+	for _, p := range told[1:] {
 		if p.Last.Kind != store.KindFeed || p.Last.Found != 2 || p.Last.Error != "" || p.Last.At.IsZero() {
 			t.Errorf("a step says %+v of its source", p.Last)
 		}

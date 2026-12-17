@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"ethertimes/internal/brief"
+	"ethertimes/internal/collect"
 	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
 	istore "ethertimes/internal/store"
@@ -512,6 +513,112 @@ func TestAModelThatArrivesJudgesWhatWaitedForOne(t *testing.T) {
 	if s.Collection().Running {
 		t.Error("a second load started the work again")
 	}
+}
+
+// Collect pressed after a brief went out opens a new brief, and Today
+// goes to it before the first source is read, not once the stories are
+// grouped: in Tim's report of 17 December 2026 Today stayed on the brief
+// that went out, and he pressed the arrow himself.
+func TestCollectAfterABriefWentOutShowsTheNewBriefAtOnce(t *testing.T) {
+	h := held{asked: make(chan struct{}), let: make(chan struct{})}
+	s, _, _, idle := collectingWith(t, h)
+	s.review = &review.Review{Store: s.store.data}
+	s.collecting.changed = s.storiesChanged
+	// Large enough that telling never waits on the test.
+	told := make(chan review.Today, 16)
+	s.tell = emitterFunc(func(name string, data ...any) bool {
+		if name == string(todayEvent) {
+			told <- data[0].(review.Today)
+		}
+		return true
+	})
+	sent, err := s.store.data.NewBrief(time.Now().Add(-time.Hour), time.Now().Add(-25*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.data.UpdateBrief(sent.ID, func(b *istore.Brief) error { b.Step = istore.StepSent; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if now, err := s.Today(); err != nil || now.Brief != sent.ID {
+		t.Fatalf("Today before Collect shows %q, err %v", now.Brief, err)
+	}
+
+	s.Collect()
+	// The source is asked and not yet answered: nothing is read.
+	<-h.asked
+	select {
+	case now := <-told:
+		if now.Brief == sent.ID || now.Brief != s.newest() || now.Prev != sent.ID || now.Earlier {
+			t.Errorf("Today was told the brief %q, before it %q, earlier %v, want the new one after %q", now.Brief, now.Prev, now.Earlier, sent.ID)
+		}
+	default:
+		t.Error("Today was not told before the first source was read")
+	}
+	close(h.let)
+	ended(t, s, idle)
+
+	// A collection into the brief open already opens none, and Today,
+	// which shows it, is not read again for it.
+	for len(told) > 0 {
+		<-told
+	}
+	h.let = make(chan struct{})
+	s.collecting.collector.Kinds[istore.KindFeed] = collect.Kind{Reader: h}
+	s.Collect()
+	<-h.asked
+	if len(told) > 0 {
+		t.Errorf("Today was told %q as a collection into it started", (<-told).Brief)
+	}
+	close(h.let)
+	ended(t, s, idle)
+}
+
+// Collect pressed while an earlier brief is chosen by the arrows brings
+// Today back to the newest, where the collection's work lands, though it
+// opens no brief.
+func TestCollectOnAnEarlierBriefShowsTheNewest(t *testing.T) {
+	h := held{asked: make(chan struct{}), let: make(chan struct{})}
+	s, _, _, idle := collectingWith(t, h)
+	s.review = &review.Review{Store: s.store.data}
+	s.collecting.changed = s.storiesChanged
+	// Large enough that telling never waits on the test.
+	told := make(chan review.Today, 16)
+	s.tell = emitterFunc(func(name string, data ...any) bool {
+		if name == string(todayEvent) {
+			told <- data[0].(review.Today)
+		}
+		return true
+	})
+	first, err := s.store.data.NewBrief(time.Now().Add(-48*time.Hour), time.Now().Add(-72*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	newest, err := s.store.data.NewBrief(time.Now().Add(-time.Hour), first.Window.To)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if shown, err := s.ShowBrief(first.ID); err != nil || shown.Brief != first.ID {
+		t.Fatalf("ShowBrief showed %q, err %v", shown.Brief, err)
+	}
+	for len(told) > 0 {
+		<-told
+	}
+
+	s.Collect()
+	<-h.asked
+	select {
+	case now := <-told:
+		if now.Brief != newest.ID || now.Earlier {
+			t.Errorf("Today was told the brief %q, earlier %v, want the newest %q", now.Brief, now.Earlier, newest.ID)
+		}
+	default:
+		t.Error("Today was not told as Collect was pressed")
+	}
+	if now, _ := s.Today(); now.Brief != newest.ID {
+		t.Errorf("Today shows %q, want the newest %q", now.Brief, newest.ID)
+	}
+	close(h.let)
+	ended(t, s, idle)
 }
 
 // The arrows and the calendar beside the date show an earlier brief on

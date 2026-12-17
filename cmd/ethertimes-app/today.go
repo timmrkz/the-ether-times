@@ -137,6 +137,20 @@ func (s *EtherTimes) shownOf(newest string) (string, int) {
 	return newest, s.viewing.seq
 }
 
+// newestAgain ends a choice of an earlier brief, so Today shows the
+// newest, and says whether there was one. The count of choices moves on,
+// so a Today told under the choice is dropped by the window.
+func (s *EtherTimes) newestAgain() bool {
+	s.viewing.mu.Lock()
+	defer s.viewing.mu.Unlock()
+	if s.viewing.id == "" {
+		return false
+	}
+	s.viewing.id, s.viewing.newest = "", ""
+	s.viewing.seq++
+	return true
+}
+
 // open is the brief Today shows, refused with store.ErrEarlier when it
 // is not the newest, for what would start slow work on it first, a
 // redraft or a publish. Every other act on it is refused by the store

@@ -46,8 +46,9 @@ type Item struct {
 	// two in one story, so a thread's later posts, often the one with the
 	// link, are judged with its first, as Tim asked on 16 December 2026.
 	Continues string `json:"continues,omitempty"`
-	// Kind is post, cast, topic, release, issue, article, finding or
-	// event, something that happened on chain, like a hack.
+	// Kind is post, cast, topic, release, merged, a pull request merged
+	// on GitHub, issue, article, finding or event, something that
+	// happened on chain, like a hack.
 	Kind string `json:"kind"`
 	// Series is the series a finding was found in, up to the day it is
 	// about, nil for every other item. The judge reads it, so it can tell
@@ -71,6 +72,14 @@ type Item struct {
 	// docs/decisions/2026-12-16-numbers-scored-by-their-history.md.
 	Stands  float64 `json:"stands,omitempty"`
 	Section string  `json:"section,omitempty"`
+	// Code says the item is a change to code: a pull request merged or an
+	// issue opened in a repository read whole, set by the GitHub reader.
+	// A list Tim named on its own, a repository's pull requests or its
+	// issues alone like EIPs or the calls' agendas, is news, and so is a
+	// release. Changes to code group only with each other, and a story of
+	// them alone is not judged until Tim takes it up, see
+	// docs/decisions/2026-12-17-code-changes-kept-apart.md.
+	Code bool `json:"code,omitempty"`
 	// Fixed says Tim gave the item its URL by hand, see review.FixLink:
 	// a collection that reads the item again leaves the URL as he gave it.
 	Fixed bool `json:"fixed,omitempty"`
@@ -814,27 +823,34 @@ const FirstWindow = 24 * time.Hour
 // A new brief starts with the stories queued in the one before, see
 // carryQueued.
 func (s *Store) OpenBrief(now time.Time) (Brief, error) {
+	b, _, err := s.BriefToCollect(now)
+	return b, err
+}
+
+// BriefToCollect is OpenBrief, and whether it opened the brief now, so
+// a collection can say so before it reads a source.
+func (s *Store) BriefToCollect(now time.Time) (b Brief, opened bool, err error) {
 	s.briefs.Lock()
 	defer s.briefs.Unlock()
 	ids, err := s.briefIDs()
 	if err != nil {
-		return Brief{}, err
+		return Brief{}, false, err
 	}
 	from := now.Add(-FirstWindow)
 	var last Brief
 	if len(ids) > 0 {
-		var err error
 		if last, err = s.readBrief(ids[len(ids)-1]); err != nil {
-			return Brief{}, err
+			return Brief{}, false, err
 		}
 		if !last.Out() {
-			return last, nil
+			return last, false, nil
 		}
 		if last.Window.To.Before(now) {
 			from = last.Window.To
 		}
 	}
-	return s.newBrief(ids, now, from, &last)
+	b, err = s.newBrief(ids, now, from, &last)
+	return b, err == nil, err
 }
 
 // carryQueued starts next with the stories queued in last, whole: the

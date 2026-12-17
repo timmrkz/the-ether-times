@@ -317,9 +317,10 @@ func vouched(b *store.Brief, it store.Item, about map[string]bool) bool {
 	return mates < sourceMates || float64(yes) >= sourceShare*float64(mates)
 }
 
-// takenUp says Tim took a story set aside up, into the brief or into
-// Queued: then it is judged, and from then on it is a story like any
-// other. A reject, a note or a split leave it set aside, unjudged.
+// takenUp says Tim took a story set aside, or one of changes to code
+// alone, up, into the brief or into Queued: then it is judged, and a
+// story set aside is from then on a story like any other. A reject, a
+// note or a split leave it unjudged.
 func takenUp(s store.Story) bool {
 	switch s.State {
 	case store.StateAccept, store.StateBrief, store.StateQueued:
