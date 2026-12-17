@@ -2,6 +2,7 @@ package stories
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"ethertimes/internal/store"
@@ -87,4 +88,95 @@ func fiveQueued() *store.Brief {
 		b.Stories[i].State = store.StateQueued
 	}
 	return b
+}
+
+// waiting is a story of news about id, scored score, that the app
+// marked as one that can wait, its headline leaning meaning toward
+// later.
+func waiting(id string, score int, meaning float32) store.Story {
+	return store.Story{ID: id, Headline: id, Score: score, Judged: "j", Items: []string{"n-" + id},
+		Wait: &store.Wait{Of: "j", Meaning: meaning, Would: true}}
+}
+
+// newsBrief is a brief of the stories given, each with an item of news
+// of its own, and a data story, findings, about Base.
+func newsBrief(ss ...store.Story) *store.Brief {
+	b := numbersBrief(numbers("base", "fees/base", 4))
+	for _, s := range ss {
+		b.Items = append(b.Items, store.Item{ID: "n-" + s.ID, Kind: "post"})
+		b.Stories = append(b.Stories, s)
+	}
+	return b
+}
+
+// After a Collect the app queues the stories that can wait the judge
+// scored highest, as Tim chose on 16 December 2026, only those the app
+// marked of their latest judgement, scored 3 or more, that nobody acted
+// on or took back, and as many as fill Queued up to five it queued.
+func TestTheStoriesThatCanWaitScoredHighestAreQueued(t *testing.T) {
+	t.Parallel()
+	with := func(s store.Story, f func(*store.Story)) store.Story {
+		f(&s)
+		return s
+	}
+	five := func(byApp bool) (*store.Brief, map[string]bool) {
+		b := newsBrief(waiting("roadmap", 4, 0.05))
+		app := map[string]bool{}
+		for i := range 5 {
+			id := fmt.Sprintf("q%d", i)
+			b.Items = append(b.Items, store.Item{ID: "n-" + id, Kind: "post"})
+			b.Stories = append(b.Stories, store.Story{ID: id, Items: []string{"n-" + id}, State: store.StateQueued})
+			app[id] = byApp
+		}
+		return b, app
+	}
+	fiveApp, byApp := five(true)
+	fiveTims, _ := five(false)
+	cases := []struct {
+		name  string
+		brief *store.Brief
+		acted map[string]bool
+		byApp map[string]bool
+		want  []string
+	}{
+		{"the highest scored first", newsBrief(waiting("plan", 3, 0.09), waiting("roadmap", 4, 0.03)), nil, nil, []string{"roadmap", "plan"}},
+		{"of two scored the same, the one leaning further toward later first", newsBrief(waiting("plan", 4, 0.03), waiting("roadmap", 4, 0.06)), nil, nil, []string{"roadmap", "plan"}},
+		{"as many as fill Queued up to five", func() *store.Brief {
+			b, _ := five(true)
+			b.Stories = b.Stories[:len(b.Stories)-2]
+			for _, id := range []string{"plan", "draft"} {
+				b.Items = append(b.Items, store.Item{ID: "n-" + id, Kind: "post"})
+				b.Stories = append(b.Stories, waiting(id, 3, 0.05))
+			}
+			return b
+		}(), nil, byApp, []string{"roadmap", "draft"}},
+		{"none that could not wait", newsBrief(with(waiting("hack", 5, 0.05), func(s *store.Story) { s.Wait.Would = false })), nil, nil, nil},
+		{"none marked of an older judgement", newsBrief(with(waiting("plan", 4, 0.05), func(s *store.Story) { s.Judged = "k" })), nil, nil, nil},
+		{"none not marked", newsBrief(with(waiting("plan", 4, 0.05), func(s *store.Story) { s.Wait = nil })), nil, nil, nil},
+		{"none scored under 3", newsBrief(waiting("plan", 2, 0.05)), nil, nil, nil},
+		{"none Tim acted on", newsBrief(with(waiting("plan", 4, 0.05), func(s *store.Story) { s.Note = "later" })), nil, nil, nil},
+		{"none of an item acted on, taken back with Z here or in a brief before", newsBrief(waiting("plan", 4, 0.05), waiting("roadmap", 3, 0.05)), map[string]bool{"n-plan": true}, nil, []string{"roadmap"}},
+		{"none Tim worded himself", newsBrief(with(waiting("plan", 4, 0.05), func(s *store.Story) { s.Mine = true })), nil, nil, nil},
+		{"none of Tim's own", newsBrief(with(waiting("plan", 4, 0.05), func(s *store.Story) { s.ID = store.OwnPrefix + "plan" })), nil, nil, nil},
+		{"none not about Ethereum", newsBrief(with(waiting("plan", 4, 0.05), func(s *store.Story) { s.Elsewhere = true })), nil, nil, nil},
+		{"none set aside", newsBrief(with(waiting("plan", 4, 0.05), func(s *store.Story) { s.Aside = true })), nil, nil, nil},
+		{"never a data story", func() *store.Brief {
+			b := newsBrief()
+			b.Stories[0].Wait = &store.Wait{Of: "j", Meaning: 0.05, Would: true}
+			return b
+		}(), nil, nil, nil},
+		{"none once five the app queued wait in Queued", fiveApp, nil, byApp, nil},
+		{"five Tim queued himself do not count", fiveTims, nil, nil, []string{"roadmap"}},
+		{"data stories the app queued do not count", func() *store.Brief {
+			b := fiveQueued()
+			b.Items = append(b.Items, store.Item{ID: "n-plan", Kind: "post"})
+			b.Stories = append(b.Stories, waiting("plan", 3, 0.05))
+			return b
+		}(), nil, map[string]bool{"a": true, "b": true, "c": true, "d": true, "e": true}, []string{"plan"}},
+	}
+	for _, c := range cases {
+		if got := WaitsToQueue(c.brief, c.acted, c.byApp); !slices.Equal(got, c.want) {
+			t.Errorf("%s: queued %q, want %q", c.name, got, c.want)
+		}
+	}
 }

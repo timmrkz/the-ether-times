@@ -20,6 +20,7 @@ import (
 
 	"ethertimes/internal/collect"
 	"ethertimes/internal/discover"
+	"ethertimes/internal/review"
 	"ethertimes/internal/sources"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -523,22 +524,22 @@ func TestTheLogSaysWhereAWalkLooked(t *testing.T) {
 	}
 }
 
-// A Collect queues a data story once, after its stories are judged,
-// and the work an act asks for again queues none, so at most one data
-// story goes into Queued by itself for each Collect, as Tim chose on 16
-// December 2026. A Collect whose queueing failed, or whose work on the
+// A Collect queues its stories once, after they are judged, and the
+// work an act asks for again queues none, so at most one data story and
+// the stories that can wait that fill Queued go into it by themselves
+// for each Collect, as Tim chose on 16 December 2026. A Collect whose queueing failed, or whose work on the
 // stories was stopped before it, queues on the next run that gets
 // through, a Continue or the work after an act.
-func TestACollectQueuesADataStoryOnce(t *testing.T) {
+func TestACollectQueuesItsStoriesOnce(t *testing.T) {
 	h := held{asked: make(chan struct{}, 1), let: make(chan struct{})}
 	close(h.let)
 	s, _, _, idle := collectingWith(t, h)
 	s.collecting.editor = func() *stories.Editor { return &stories.Editor{Store: s.store.data} }
 	var asked []string
 	var fail error
-	s.collecting.queue = func(brief string) (string, []string, error) {
+	s.collecting.queue = func(brief string) (review.Queued, error) {
 		asked = append(asked, brief)
-		return "", nil, fail
+		return review.Queued{}, fail
 	}
 	s.Collect()
 	ended(t, s, idle)
@@ -563,5 +564,37 @@ func TestACollectQueuesADataStoryOnce(t *testing.T) {
 	ended(t, s, idle)
 	if len(asked) != 3 {
 		t.Errorf("after a queueing that failed the queue was asked %d times in all, want 3: once more, then never", len(asked))
+	}
+}
+
+// Whatever the queueing moved, a data story, a story that can wait or
+// one back to Rejected, Today is told the stories changed, so it shows
+// at once. Nothing moved tells nothing.
+func TestQueueingTellsTodayWhatMoved(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		q    review.Queued
+		want int
+	}{
+		{"a data story", review.Queued{Numbers: "pancake"}, 1},
+		{"a story that can wait", review.Queued{Waits: []string{"roadmap"}}, 1},
+		{"one back to Rejected", review.Queued{Out: []string{"plan"}}, 1},
+		{"nothing", review.Queued{}, 0},
+	} {
+		s, _, _, _ := collectingWith(t, nil)
+		err := s.store.data.Update(func(d *istore.Data) error {
+			d.Collected = &istore.CollectionEnd{Queue: true}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.collecting.queue = func(string) (review.Queued, error) { return c.q, nil }
+		told := 0
+		s.collecting.changed = func() { told++ }
+		s.collecting.autoQueue("brief")
+		if told != c.want {
+			t.Errorf("%s: Today was told %d times, want %d", c.name, told, c.want)
+		}
 	}
 }
