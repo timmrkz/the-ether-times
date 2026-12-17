@@ -32,7 +32,7 @@
   import { asleep, keysElsewhere } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { isHeld } from "../lib/shortcuts";
-  import { busyIn, counts, dragged, dropAct, dropBefore, lifted, LEAST, merges, MOST, rowOf, snapShare, STEP, stepTo, TABS, tabWork, todayKey, unsent, walked, workOn, type Group } from "../lib/today";
+  import { busyIn, cards, counts, dragged, dropAct, dropBefore, lifted, LEAST, merges, MOST, rowOf, snapShare, STEP, stepTo, TABS, tabWork, todayKey, unsent, walked, workOn, type Group } from "../lib/today";
   import { today } from "../lib/today.svelte";
   import type { StoryRow } from "../lib/api";
 
@@ -89,6 +89,13 @@
     return sorting && drag ? dragged(rows, drag.id, drag.to) : rows;
   });
   const dragging = $derived(drag?.moved ? rowOf(t, drag.id) : undefined);
+  // The rows on their cards: the brief breaks after the least and the
+  // most stories Settings asks for, each break a line with its number,
+  // as Tim chose on 16 December 2026. A drag moves the rows past the
+  // breaks, which stay where the counts are, see cards in lib/today.ts.
+  // A brief that went out keeps no lines: Settings now is not what it
+  // went out under, see TestASentBriefKeepsItsCap.
+  const laid = $derived(today.tab === "brief" ? cards(shown, !today.query && !today.readOnly && t ? [t.least, t.most] : []) : []);
 
   // New story, the last row of Brief and of Queued, adds a story of
   // Tim's own to the list shown, as he asked on 13 December 2026, "a
@@ -211,7 +218,7 @@
         // A button with the keyboard on it would take the space bar too,
         // as a click as it comes up, and press itself after Done.
         if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
-        void today.act(row.accepted ? "reopen" : "accept", id);
+        void today.act(row.accepted ? "undone" : "accept", id);
         break;
       }
       case "add":
@@ -219,7 +226,7 @@
         void today.add(today.tab);
         break;
       case "takeIn":
-        // A takes the story into the brief, not done: Done is the space bar's.
+        // A takes the story into the brief, done only if it was: Done is the space bar's.
         if (id) void today.act("takeIn", id);
         break;
       case "queue":
@@ -501,33 +508,46 @@
     {:else}
       <div class="rows" class:sorting={!!drag?.moved} data-private onscroll={(e) => (under = e.currentTarget.scrollTop > 0)}>
         <div class="lane">
-          {#if shown.length > 0}<div class="stack"><div class="card">
-            {#each shown as row (row.id)}
-              {@const doing = working(row)}
-              <button
-                id="story-{row.id}"
-                class="item row"
-                class:open={today.open === row.id}
-                class:held={drag?.moved && drag.id === row.id}
-                data-id={row.id}
-                data-drafted={row.drafted}
-                onclick={() => choose(row)}
-                onpointerdown={(e) => grab(e, row)}
-              >
-                <!-- How the story stands, first on the row, as Reminders
-                     puts its check, on every tab so every headline starts
-                     in one column: Tim chose it, 12 December 2026. -->
-                <Mark done={row.accepted} busy={!!doing} data={row.data} label={doing || (row.accepted ? "Done" : today.tab === "brief" ? "Not done yet" : "")} />
-                <span class="words">
-                  {#if row.headline}
-                    <span class="headline">{row.headline}</span>
-                  {:else}
-                    <span class="headline untitled">New story</span>
-                  {/if}
-                </span>
-              </button>
-            {/each}
-          </div>
+          {#snippet story(row: StoryRow)}
+            {@const doing = working(row)}
+            <button
+              id="story-{row.id}"
+              class="item row"
+              class:open={today.open === row.id}
+              class:held={drag?.moved && drag.id === row.id}
+              data-id={row.id}
+              data-drafted={row.drafted}
+              onclick={() => choose(row)}
+              onpointerdown={(e) => grab(e, row)}
+            >
+              <!-- How the story stands, first on the row, as Reminders
+                   puts its check, on every tab so every headline starts
+                   in one column: Tim chose it, 12 December 2026. -->
+              <Mark done={row.accepted} busy={!!doing} data={row.data} label={doing || (row.accepted ? "Done" : today.tab === "brief" ? "Not done yet" : "")} />
+              <span class="words">
+                {#if row.headline}
+                  <span class="headline">{row.headline}</span>
+                {:else}
+                  <span class="headline untitled">New story</span>
+                {/if}
+              </span>
+            </button>
+          {/snippet}
+          {#if shown.length > 0}<div class="stack">{#if today.tab === "brief"}{#each laid as e (e.key)}
+            {#if "at" in e}
+              <!-- A break in the brief at the least or the most stories
+                   Settings asks for, the number in the middle of its line. -->
+              <div class="break" class:end={e.end} role="separator" aria-label="{e.at} stories"><span class="num">{e.at}</span></div>
+            {:else}
+              <!-- On Brief each row stands on a piece of the app's one
+                   card, the pieces joined into one card between two
+                   breaks, so a row a drag moves past a break stays the
+                   same element. The other lists, long, are one card. -->
+              <div class="card piece" class:top={e.top} class:foot={e.foot}>{@render story(e.row)}</div>
+            {/if}
+          {/each}{:else}<div class="card">
+            {#each shown as row (row.id)}{@render story(row)}{/each}
+          </div>{/if}
           {#if dragging && !drag?.over && !drag?.into && !today.query}
             <!-- The story held, lifted under the pointer while the rows
                  make room for it. -->
@@ -799,7 +819,8 @@
      pointer a row takes --lift, a shade darker in light and lighter in
      dark, and the story open the grey of the page chosen in the sidebar,
      --rail-on. The lines over and under the open row give way to it, so
-     its fill never meets a line of another grey. The open row is named
+     its fill never meets a line of another grey, on Brief see .piece
+     below. The open row is named
      open, not on: button.on in app.css is a pressed toggle, whose edge
      drew a dark line over the row under the pointer, found by Tim, 13
      December 2026. */
@@ -825,6 +846,59 @@
 
   .row.held > :global(*) {
     visibility: hidden;
+  }
+
+  /* The pieces of card a list's rows stand on, one row each, joined
+     into one card between two breaks: the card's edge and corners only
+     at its top and foot, and between two rows the line of .card .item +
+     .item, here the top edge of the piece under it. A row is then 64 px
+     under a line of 1 px, as on one card. The open row's fill meets no
+     line: the lines over and under it give way, as before. */
+  .piece:not(.top) {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+
+  .piece:not(.foot) {
+    border-bottom: 0;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  .piece:not(.top):has(.row.open),
+  .piece:has(.row.open) + .piece:not(.top) {
+    border-top-color: transparent;
+  }
+
+  /* A break between two cards of the brief: a line of the colour of the
+     lines between rows, --gap from the card over it and the one under
+     it, its number in the middle in the figures of a tab's count. It is
+     as high as the number's line, 16 px, and its line stands at 8 px,
+     on a whole pixel. */
+  .break {
+    display: flex;
+    gap: var(--gap);
+    height: 16px;
+    margin-block: var(--gap);
+    color: var(--faint);
+    font-size: var(--size-s);
+    font-weight: 500;
+    line-height: 16px;
+  }
+
+  /* A break the brief ends on keeps no room of its own under it: New
+     story stands --gap below it, as below a card. */
+  .break.end {
+    margin-bottom: 0;
+  }
+
+  .break::before,
+  .break::after {
+    content: "";
+    flex: 1;
+    height: var(--line-w);
+    margin-top: 8px;
+    background: var(--line);
   }
 
   /* The story itself, lifted off the list as a card of one row under

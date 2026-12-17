@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime/debug"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -72,7 +73,7 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 	// afterAct, and the drafting after an act leaves the story to this
 	// Draft while it runs, see redrafts, from before the move, so a
 	// drafting that starts as the story comes in leaves it too.
-	done := s.redrafts.begin(brief, id)
+	ctx, done := s.redrafts.begin(brief, id)
 	defer done()
 	moved, err := s.review.DraftTakesIn(brief, id)
 	if err != nil {
@@ -85,13 +86,16 @@ func (s *EtherTimes) Redraft(id, asked string) (review.Today, error) {
 	theLog.line(zerolog.InfoLevel, "today").Msg("a redraft starts")
 	// Draft's rule fills as the model answers, see draftShare.
 	e := asksTold(s.editor(), func(f float64) { draftingEvent.to(s.tell, Drafting{Brief: brief, Story: id, Fraction: f}) })
-	round, unread, took, err := e.Redraft(context.Background(), brief, id, asked)
+	round, unread, took, err := e.Redraft(ctx, brief, id, asked)
 	theLog.line(zerolog.InfoLevel, "today").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("copies", took.Copies).Int("echoes", took.Echoes).Int("fact_checks", took.FactChecks).Int("fact_check_fails", took.FactCheckFails).Int("unbacked", took.Unbacked).Msg("the redraft's asks ended")
 	if len(unread) > 0 {
 		// How many, never which: a link is what the note says, which the
 		// log never holds. The story's pane says which, see
 		// review.Story.Unread.
 		theLog.line(zerolog.InfoLevel, "today").Int("unread", len(unread)).Msg("links of the note were not read")
+	}
+	if err != nil && stopped(ctx) {
+		return s.stoppedToday()
 	}
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "today").Err(err).Msg("the redraft failed")
@@ -143,40 +147,91 @@ func draftShare(asks int) float64 {
 	return float64(done) / float64(max(4, done+1))
 }
 
-// redrafts are the stories Tim's Draft is writing now. A story Draft
-// took into the brief has no drafts until they land, so the drafting
-// after any act would write it a second time meanwhile, and Tim's Draft
-// would wait behind it at the model. The first drafts leave such a
-// story to the Draft, see stories.Editor.Drafting.
+// redrafts are the stories Tim's Draft or Research is writing now. A
+// story Draft took into the brief has no drafts until they land, so the
+// drafting after any act would write it a second time meanwhile, and
+// Tim's Draft would wait behind it at the model. The first drafts leave
+// such a story to the Draft, see stories.Editor.Drafting. Each piece of
+// work holds a context Stop ends, see StopStory.
 type redrafts struct {
 	mu  sync.Mutex
-	now map[string]int
+	now map[string][]*context.CancelCauseFunc
 }
 
-// begin says Draft writes story id of brief, until the func it gives is
-// called.
-func (r *redrafts) begin(brief, id string) func() {
+// errStopped is why work Tim stopped by hand ended.
+var errStopped = errors.New("stopped by hand")
+
+// begin says Draft or Research writes story id of brief, until the func
+// it gives is called, and gives the context the work runs in, which
+// stop ends.
+func (r *redrafts) begin(brief, id string) (context.Context, func()) {
 	key := brief + "/" + id
+	ctx, cancel := context.WithCancelCause(context.Background())
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.now == nil {
-		r.now = map[string]int{}
+		r.now = map[string][]*context.CancelCauseFunc{}
 	}
-	r.now[key]++
-	return func() {
+	r.now[key] = append(r.now[key], &cancel)
+	return ctx, func() {
+		cancel(nil)
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		if r.now[key]--; r.now[key] <= 0 {
+		r.now[key] = slices.DeleteFunc(r.now[key], func(c *context.CancelCauseFunc) bool { return c == &cancel })
+		if len(r.now[key]) == 0 {
 			delete(r.now, key)
 		}
 	}
 }
 
-// has says whether Draft writes story id of brief now.
+// has says whether Draft or Research writes story id of brief now.
 func (r *redrafts) has(brief, id string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.now[brief+"/"+id] > 0
+	return len(r.now[brief+"/"+id]) > 0
+}
+
+// stop ends the work on story id of brief, and says whether any ran.
+func (r *redrafts) stop(brief, id string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, cancel := range r.now[brief+"/"+id] {
+		(*cancel)(errStopped)
+	}
+	return len(r.now[brief+"/"+id]) > 0
+}
+
+// stopped says whether the work of ctx was stopped by hand.
+func stopped(ctx context.Context) bool {
+	return errors.Is(context.Cause(ctx), errStopped)
+}
+
+// StopStory stops the Research or the Draft running on story id, at
+// once, as Tim asked on 16 December 2026, by pressing the button again
+// and answering Stop. What the model was writing is thrown away, what
+// research found in its whole turns is kept, and the press that started
+// the work answers with Today as it is, without an error. The story is
+// not researched again by itself, see takenIn: he stopped it.
+func (s *EtherTimes) StopStory(id string) error {
+	brief, err := s.open()
+	if err != nil || brief == "" {
+		return err
+	}
+	s.researchAsked.first(brief + "/" + id)
+	if s.redrafts.stop(brief, id) {
+		theLog.line(zerolog.InfoLevel, "today").Msg("the work on a story was stopped by hand")
+	}
+	return nil
+}
+
+// stoppedToday is what Draft and Research answer when they were stopped
+// by hand: Today as it is now, told to the window too.
+func (s *EtherTimes) stoppedToday() (review.Today, error) {
+	t, err := s.Today()
+	if err == nil {
+		todayEvent.to(s.tell, t)
+	}
+	return t, err
 }
 
 // Retitle keeps the brief's title, the email's subject, as Tim types

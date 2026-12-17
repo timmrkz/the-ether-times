@@ -68,6 +68,11 @@ type Today struct {
 	// drafting keeps it, see stories.DraftsWanted: a story
 	// with none shows as many cards waiting for them.
 	Drafts int `json:"drafts"`
+	// Least and Most are how many stories Settings asks the brief for,
+	// at least and at most: Today breaks the list of the brief after
+	// them, so a glance says whether it has enough.
+	Least int `json:"least"`
+	Most  int `json:"most"`
 	// Step is how far publishing got, see store.Brief.Step, and Link the
 	// brief on the web once it is out.
 	Step string `json:"step"`
@@ -101,8 +106,8 @@ type Row struct {
 	Group   string `json:"group"`
 	// Number is its place in the brief, from 1, 0 out of it.
 	Number int `json:"number"`
-	// Accepted, Rejected and Queued say Tim decided it, against the
-	// default or with it.
+	// Accepted says Tim marked it done, store.Story.Done, in whichever
+	// list it is, and Rejected and Queued that he put it there.
 	Accepted bool `json:"accepted"`
 	Rejected bool `json:"rejected"`
 	Queued   bool `json:"queued"`
@@ -147,6 +152,7 @@ func (r *Review) Today(brief string) (Today, error) {
 	}
 	r.Store.Read(func(d *store.Data) {
 		t.Cap, t.Drafts = thebrief.CapOf(d, &b), stories.DraftsWanted(d.Int(stories.VariantsSetting))
+		t.Least, t.Most = d.Int(stories.StoryCountMin), d.Int(stories.StoryCountMax)
 	})
 	t.Undo, t.Redo, err = r.Steps(brief)
 	if err != nil {
@@ -269,7 +275,7 @@ func rowOf(b *store.Brief, s store.Story, names map[int64]string, at map[string]
 		find = append(find, it.Title, it.Author, names[it.Source], siteOf(it.URL))
 	}
 	row := Row{ID: s.ID, Headline: s.Headline, Section: stories.SectionName(s.Section), Sources: len(from), Group: Group(s),
-		Accepted: s.State == store.StateAccept, Rejected: s.State == store.StateReject, Queued: s.State == store.StateQueued, Own: s.Own(), Data: data, ToDraft: stories.ToDraft(s)}
+		Accepted: s.Done, Rejected: s.State == store.StateReject, Queued: s.State == store.StateQueued, Own: s.Own(), Data: data, ToDraft: stories.ToDraft(s)}
 	if d, ok := s.Wording(); ok {
 		row.Headline, row.Seconds, row.Drafted = d.Headline, thebrief.Seconds(d), true
 		find = append(find, d.Headline, d.Blurb)

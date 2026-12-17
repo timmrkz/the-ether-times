@@ -156,6 +156,12 @@ type Story struct {
 	// State is what Tim decided, accept or reject, empty while he has
 	// not.
 	State string `json:"state,omitempty"`
+	// Done is Tim's own mark that his work on the story is done, Done on
+	// its pane or the space bar. It stays with the story wherever it goes,
+	// Queued and Rejected too, and comes back into the brief with it, as
+	// he asked on 16 December 2026. In the brief a done story is
+	// StateAccept, the word every build reads as done, see keepDone.
+	Done bool `json:"done,omitempty"`
 	// Apart is the stories Tim split this one from, or split from it,
 	// with S on a source of its pane: grouping never puts them together
 	// again, see stories.Plan. A story kept apart counts as touched.
@@ -291,6 +297,22 @@ const (
 	StateRemoved = "removed"
 )
 
+// keepDone makes State and Done say the same of a story in the brief:
+// StateAccept is done, so a story a build before Done wrote as accepted
+// is done, and a done story in the brief is StateAccept, so a build
+// before Done reads it as done. Out of the brief State says where it
+// is, Queued or Rejected, and Done alone that it is done. Brief.fill calls
+// it on every brief read and written, so the code that moves a story
+// only sets State and Done.
+func (s *Story) keepDone() {
+	switch {
+	case s.State == StateAccept:
+		s.Done = true
+	case s.State == StateBrief && s.Done:
+		s.State = StateAccept
+	}
+}
+
 // Window is what a brief covers: from the last brief to the latest
 // collection.
 type Window struct {
@@ -400,6 +422,7 @@ func (b *Brief) fill() {
 			st.State = StateBrief
 		}
 		st.Default = ""
+		st.keepDone()
 	}
 	// What Undecided by hand was is queued now, and so is its order, in
 	// a brief that has not gone out. In one that went out it stays
