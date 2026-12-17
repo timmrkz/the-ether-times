@@ -340,8 +340,9 @@
         <span class="label">Bugs</span>
       </button>
       <!-- The build that is running, which is also the way to its updates.
-           It says which build this is, so a report from testing always
-           names what was tested. -->
+           It names the pull request or branch the build came from, so a
+           report from testing names what was tested. The commit is at the
+           head of the Updates page, with the whole version. -->
       <button
         class="quiet nav"
         class:current={nav.view.name === "updates"}

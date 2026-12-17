@@ -33,12 +33,6 @@ const at = (u: Partial<UpdateState>): UpdateState => ({
 
 const inConflict = [{ id: "main" }, { id: "pr-400", conflict: true }] as UpdateState["channels"];
 
-// Tim followed a pull request that closed: the Updates page wore the
-// warning and the sidebar nothing. Every mark the page shows
-// gives the sidebar a dot in the page's colour, and only all well gives
-// none. The page's own dot is the same one, so work running pulses on
-// both: Tim saw a newer commit being built pulse in the sidebar and
-// stand still in grey on the page.
 // Tim's sidebar showed 0.3.0-pr174.6648c23 beside Updates, and Updates
 // lost its last letters to it.
 describe("the build named beside Updates in the sidebar", () => {
@@ -59,6 +53,12 @@ describe("the build named beside Updates in the sidebar", () => {
   });
 });
 
+// Tim followed a pull request that closed: the Updates page wore the
+// warning and the sidebar nothing. Every mark the page shows
+// gives the sidebar a dot in the page's colour, and only all well gives
+// none. The page's own dot is the same one, so work running pulses on
+// both: Tim saw a newer commit being built pulse in the sidebar and
+// stand still in grey on the page.
 describe("the dot on Updates, in the sidebar and on the page", () => {
   const cases: [string, Partial<UpdateState>, string, string][] = [
     ["a pull request followed that was merged", { phase: "gone", gone: "pr-400", ended: "merged", channels: [{ id: "main" }] as UpdateState["channels"] }, "warn", "warn"],
