@@ -81,13 +81,15 @@
      edges and the words of the box look soft, issue #30. So the box is
      placed from the stylesheet: its top left corner at the middle of the
      window, rounded down, and moved back by half its own size, rounded.
-     Each of the two is a whole pixel, so the sum is too. */
+     Each of the two is a whole pixel, so the sum is too. A webview that
+     cannot round a share of the box's own size still puts it in the
+     middle, between pixels as before. */
   dialog {
     inset: auto;
-    top: round(down, 50%, 1px);
-    left: round(down, 50%, 1px);
+    top: 50%;
+    left: 50%;
     margin: 0;
-    translate: round(-50%, 1px) round(-50%, 1px);
+    translate: -50% -50%;
     width: min(440px, calc(100vw - 48px));
     max-height: calc(100dvh - 2 * var(--edge));
     padding: 18px 20px 16px;
@@ -96,6 +98,14 @@
     background: var(--raised);
     color: var(--text);
     box-shadow: var(--float-high);
+  }
+
+  @supports (translate: round(-50%, 1px)) {
+    dialog {
+      top: round(down, 50%, 1px);
+      left: round(down, 50%, 1px);
+      translate: round(-50%, 1px) round(-50%, 1px);
+    }
   }
 
   dialog::backdrop {
