@@ -28,18 +28,18 @@ describe("toasts", () => {
   // and saw only the last, because a newer reason from the same place
   // once replaced the older.
   test("stack newest on top, each a toast of its own", () => {
-    toasts.say("app", "a.png is not a video");
-    toasts.say("app", "b.png is not a video");
-    toasts.say("/v.mp4", "The file is gone", { video: "/v.mp4" });
-    expect(texts()).toEqual(["/v.mp4: The file is gone", "app: b.png is not a video", "app: a.png is not a video"]);
+    toasts.say("app", "a.png is not a picture");
+    toasts.say("app", "b.png is not a picture");
+    toasts.say("sources", "The feed is gone");
+    expect(texts()).toEqual(["sources: The feed is gone", "app: b.png is not a picture", "app: a.png is not a picture"]);
   });
 
   test("the same words from the same place come in on top once, not twice", () => {
-    toasts.say("app", "a.png is not a video");
-    toasts.say("app", "b.png is not a video");
+    toasts.say("app", "a.png is not a picture");
+    toasts.say("app", "b.png is not a picture");
     const first = toasts.list[1].id;
-    toasts.say("app", "a.png is not a video");
-    expect(texts()).toEqual(["app: a.png is not a video", "app: b.png is not a video"]);
+    toasts.say("app", "a.png is not a picture");
+    expect(texts()).toEqual(["app: a.png is not a picture", "app: b.png is not a picture"]);
     // A toast of its own, so its time starts again.
     expect(toasts.list[0].id).not.toBe(first);
   });
@@ -56,22 +56,22 @@ describe("toasts", () => {
     expect(texts()).toEqual(["app: Saved nothing"]);
   });
 
-  test("keep what they are about and whether they offer a report", () => {
-    toasts.say("/v.mp4", "The search failed", { video: "/v.mp4", report: true });
-    expect(toasts.list[0]).toMatchObject({ video: "/v.mp4", report: true });
+  test("keep whether they offer a report", () => {
+    toasts.say("today", "The search failed", { report: true });
+    expect(toasts.list[0]).toMatchObject({ from: "today", report: true });
   });
 
   test("a place's are taken away together, and only its own", () => {
     toasts.say("app", "one");
-    toasts.say("/v.mp4", "two");
+    toasts.say("today", "two");
     toasts.say("app", "three");
     toasts.clear("app");
-    expect(texts()).toEqual(["/v.mp4: two"]);
+    expect(texts()).toEqual(["today: two"]);
   });
 
   test("the newest a place said is its text", () => {
     toasts.say("app", "older");
-    toasts.say("/v.mp4", "elsewhere");
+    toasts.say("today", "elsewhere");
     toasts.say("app", "newer");
     expect(toasts.text("app")).toBe("newer");
     expect(toasts.text("report")).toBe("");
@@ -80,17 +80,17 @@ describe("toasts", () => {
   // Every toast is in the log, so one gone unread is not lost.
   // Its time running out is nothing anybody did, so it is not written.
   test("every toast is in the log once, as it came", () => {
-    toasts.say("app", "a.png is not a video");
+    toasts.say("app", "a.png is not a picture");
     toasts.close(toasts.list[0].id);
     toasts.close(12345);
-    expect(logged).toEqual(["[toast] a.png is not a video"]);
+    expect(logged).toEqual(["[toast] a.png is not a picture"]);
     expect(toasts.list).toEqual([]);
   });
 
-  // Settings lists the last toasts again, with the video each was about.
-  test("a toast is in the log with its words and its video", () => {
-    toasts.say("/v.mp4", "  The file notes.pdf is no video.  ", { video: "/v.mp4" });
-    expect(logged).toEqual(["[toast] The file notes.pdf is no video."]);
-    expect(told).toEqual([{ level: "warn", video: "/v.mp4", toast: true }]);
+  // Settings lists the last toasts again, by their words alone.
+  test("a toast is in the log with its words and marked as a toast", () => {
+    toasts.say("today", "  The file notes.pdf is no picture.  ");
+    expect(logged).toEqual(["[toast] The file notes.pdf is no picture."]);
+    expect(told).toEqual([{ level: "warn", toast: true }]);
   });
 });

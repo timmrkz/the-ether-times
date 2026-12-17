@@ -44,7 +44,7 @@ func unzipped(t *testing.T, path string) map[string]string {
 }
 
 // On the real disk: the report holds the log lumberjack keeps on the disk.
-func TestAReportHoldsTheLogAndNothingOfTheVideo(t *testing.T) {
+func TestAReportHoldsTheLogWithTheHomeFolderAsTilde(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	desk := filepath.Join(home, "Desktop")
@@ -52,9 +52,9 @@ func TestAReportHoldsTheLogAndNothingOfTheVideo(t *testing.T) {
 		t.Fatal(err)
 	}
 	path, _ := testLog(t)
-	video := filepath.Join(home, "Movies", "start.mp4")
-	theLog.line(zerolog.WarnLevel, "files").Str("path", video).Msg("the stream failed")
-	theLog.line(zerolog.TraceLevel, "files").Str("path", video).Msg("read n 16 skip 0")
+	file := filepath.Join(home, "Movies", "start.mp4")
+	theLog.line(zerolog.WarnLevel, "files").Str("path", file).Msg("the stream failed")
+	theLog.line(zerolog.TraceLevel, "files").Str("path", file).Msg("read n 16 skip 0")
 	// An older file of the log, the way lumberjack keeps it.
 	older, err := os.Create(filepath.Join(filepath.Dir(path), "app-2026-10-09T10-00-00.000.log.gz"))
 	if err != nil {
@@ -83,7 +83,7 @@ func TestAReportHoldsTheLogAndNothingOfTheVideo(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := &EtherTimes{store: st, showReport: func(p string) error { shown = append(shown, p); return nil }}
-	first, err := f.ReportProblem("  The picture stopped at 46 s in "+video+".  ", video)
+	first, err := f.ReportProblem("  The picture stopped at 46 s in " + file + ".  ")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestAReportHoldsTheLogAndNothingOfTheVideo(t *testing.T) {
 	}
 	if err := st.data.UpdateOpen(b.ID, func(b *istore.Brief) error {
 		b.Items = append(b.Items, istore.Item{ID: "x1", Kind: "post", URL: "https://x.com/a/status/1", Text: "Glamsterdam ships ePBS"})
-		b.Stories = append(b.Stories, istore.Story{ID: "s1", Items: []string{"x1"}, Note: "Say what ePBS changes for builders, as " + video + " shows",
+		b.Stories = append(b.Stories, istore.Story{ID: "s1", Items: []string{"x1"}, Note: "Say what ePBS changes for builders, as " + file + " shows",
 			Drafts: []istore.Draft{{Headline: "ePBS ships", Blurb: "Builders bid in the protocol.", Round: 1, Asked: "Shorter, and name the fork"}}})
 		return nil
 	}); err != nil {
@@ -108,7 +108,7 @@ func TestAReportHoldsTheLogAndNothingOfTheVideo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := f.ReportProblem("", video)
+	second, err := f.ReportProblem("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestAReportHoldsTheLogAndNothingOfTheVideo(t *testing.T) {
 		t.Errorf("what happened reads %q", got)
 	}
 	if !strings.Contains(files["logs/app.log"], `"path":"~/Movies/start.mp4"`) {
-		t.Errorf("the log in the report does not name the video under ~:\n%s", files["logs/app.log"])
+		t.Errorf("the log in the report does not name the file under ~:\n%s", files["logs/app.log"])
 	}
 	if !strings.Contains(files["logs/recent-frames.log"], `"path":"~/Movies/start.mp4","msg":"read n 16 skip 0"`) {
 		t.Errorf("the trace lines kept in memory are not in the report:\n%s", files["logs/recent-frames.log"])
@@ -162,8 +162,8 @@ func TestAReportHoldsTheLogAndNothingOfTheVideo(t *testing.T) {
 	if !slices.ContainsFunc(found.Sources, func(s *istore.Source) bool { return s.Address == "https://blog.example.org/feed" && s.By == "Exa" }) {
 		t.Errorf("sources.json does not hold the sources:\n%s", files["sources.json"])
 	}
-	if !strings.Contains(files["about.json"], `"video": "start.mp4"`) || !strings.Contains(files["about.json"], `"run": "`+theLog.run+`"`) {
-		t.Errorf("about.json does not name the video and the run:\n%s", files["about.json"])
+	if strings.Contains(files["about.json"], `"video"`) || !strings.Contains(files["about.json"], `"run": "`+theLog.run+`"`) {
+		t.Errorf("about.json names a video, or not the run:\n%s", files["about.json"])
 	}
 	// What the app's own process used, and where its goroutines stood,
 	// the report's own among them.

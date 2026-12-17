@@ -6,19 +6,16 @@ import (
 )
 
 // ProgramSaid hears a line a program the engine starts wrote for the log:
-// which program, from, its process, the video it works on, empty for one
-// that serves every video, and the line at its level. Every program the
-// engine keeps running says its lines through it, the video's decoder as
-// "decoder" and the local model's llama-server as "llama-server", so the
-// app's log holds what each said, the way syslog tags a program. ffmpeg
-// and ffprobe run with their errors only, and a job that fails says them
-// in its own error.
-type ProgramSaid func(from, video string, pid int, level slog.Level, line string)
+// which program, from, its process, and the line at its level. Every
+// program the engine keeps running says its lines through it, the local
+// model's llama-server as "llama-server", so the app's log holds what
+// each said, the way syslog tags a program.
+type ProgramSaid func(from string, pid int, level slog.Level, line string)
 
 // say hands a line to said, when there is one.
-func (said ProgramSaid) say(from, video string, pid int, level slog.Level, line string) {
+func (said ProgramSaid) say(from string, pid int, level slog.Level, line string) {
 	if said != nil {
-		said(from, video, pid, level, line)
+		said(from, pid, level, line)
 	}
 }
 

@@ -47,7 +47,7 @@ func heardSaying() (*Machine, func() []string) {
 	m := memoryUnasked(NewMachine(disk))
 	var mu sync.Mutex
 	var lines []string
-	m.Said = func(from, video string, pid int, level slog.Level, line string) {
+	m.Said = func(from string, pid int, level slog.Level, line string) {
 		mu.Lock()
 		defer mu.Unlock()
 		lines = append(lines, fmt.Sprintf("%s %d %s: %s", from, pid, level, line))

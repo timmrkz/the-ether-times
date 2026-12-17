@@ -83,10 +83,9 @@ export interface LogStatus {
 }
 
 // A toast the app showed, read back from its log: when, in ms since
-// 1970, the video it was about and its words.
+// 1970, and its words.
 export interface LoggedToast {
   at: number;
-  video?: string;
   text: string;
 }
 
@@ -281,12 +280,12 @@ export function onModels(fn: (m: ModelsState) => void): () => void {
 export const api = {
   platform: () => call<string>("Platform"),
   // Lines for the app's log, see lib/said.ts.
-  said: (lines: { at: number; text: string; level?: string; video?: string; act?: string; toast?: boolean }[]) => call<void>("Said", lines),
+  said: (lines: { at: number; text: string; level?: string; act?: string; toast?: boolean }[]) => call<void>("Said", lines),
   // What the person did, so the lines the Go side writes for it carry its
   // id, see Acted in applog.go.
-  acted: (act: { id: string; at: number; what: string; video?: string }) => call<void>("Acted", act),
+  acted: (act: { id: string; at: number; what: string }) => call<void>("Acted", act),
   // Report a Problem, see bugs.go and report.go.
-  reportProblem: (what: string, video: string) => call<string>("ReportProblem", what, video),
+  reportProblem: (what: string) => call<string>("ReportProblem", what),
   openReport: (how: string) => call<void>("OpenReport", how),
   reportAbout: (text: string) => call<void>("ReportAbout", text),
   reportWindowOpen: () => call<boolean>("ReportWindowOpen"),

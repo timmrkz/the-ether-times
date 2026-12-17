@@ -317,7 +317,7 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 	// says goes into the program's log a line at a time, see serverOutput.
 	ready := make(chan struct{}, 1)
 	out := &serverOutput{ready: ready, said: func(pid int, level slog.Level, line string) {
-		e.Said.say("llama-server", "", pid, level, line)
+		e.Said.say("llama-server", pid, level, line)
 	}}
 	// The description of a model file the app does not know is kept, since
 	// it is all that says what the file is.

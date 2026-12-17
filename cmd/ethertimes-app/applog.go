@@ -145,13 +145,12 @@ type LogStatus struct {
 }
 
 // LoggedToast is a toast the app showed, read back from its log: when, in
-// ms since 1970, the video it was about, and its words. Settings shows
+// ms since 1970, and its words. Settings shows
 // the last few, so a toast that ran out unread is not lost and can still
 // be reported.
 type LoggedToast struct {
-	At    int64  `json:"at"`
-	Video string `json:"video,omitempty"`
-	Text  string `json:"text"`
+	At   int64  `json:"at"`
+	Text string `json:"text"`
 }
 
 // toastsShown is how many toasts Settings shows, the last five Tim asked
@@ -172,7 +171,6 @@ func toastsIn(data []byte, toasts []LoggedToast) []LoggedToast {
 		var l struct {
 			Time  string `json:"time"`
 			From  string `json:"from"`
-			Video string `json:"video"`
 			Toast bool   `json:"toast"`
 			Msg   string `json:"msg"`
 		}
@@ -180,7 +178,7 @@ func toastsIn(data []byte, toasts []LoggedToast) []LoggedToast {
 			continue
 		}
 		at, _ := time.Parse(zerolog.TimeFieldFormat, l.Time)
-		toasts = laterToast(toasts, LoggedToast{At: at.UnixMilli(), Video: l.Video, Text: l.Msg})
+		toasts = laterToast(toasts, LoggedToast{At: at.UnixMilli(), Text: l.Msg})
 	}
 	return toasts
 }
@@ -188,7 +186,7 @@ func toastsIn(data []byte, toasts []LoggedToast) []LoggedToast {
 // laterToast is toasts with t said last, in the place of the same toast
 // said before.
 func laterToast(toasts []LoggedToast, t LoggedToast) []LoggedToast {
-	toasts = slices.DeleteFunc(toasts, func(o LoggedToast) bool { return o.Video == t.Video && o.Text == t.Text })
+	toasts = slices.DeleteFunc(toasts, func(o LoggedToast) bool { return o.Text == t.Text })
 	return append(toasts, t)
 }
 
@@ -365,18 +363,13 @@ func (s *EtherTimes) RemoveAppLog() (LogStatus, error) {
 }
 
 // engineLog is the log of an engine the app makes outside a job, which
-// writes into the app's log under from and the video, when there is one:
-// a line at its level, a detail at debug, and no progress. The engines that draw the captions, read the frames, measure
-// the loudness, probe a video, keep the model, check the setup and read a
-// recording all wrote to nothing before, so what the engine warned about
-// there never reached the log a report sends. A caption file
-// without its pill was kept for the rest of a run with nothing to say why.
-func engineLog(from, path string) *runlog.Log {
+// writes into the app's log under from: a line at its level, a detail at
+// debug, and no progress. The engines that keep the model, judge and draft
+// the stories, fetch the models and hear a dictation would otherwise
+// write to nothing, so what the engine warned about there would never
+// reach the log a report sends.
+func engineLog(from string) *runlog.Log {
 	log := runlog.New(io.Discard, false, false)
-	video := ""
-	if path != "" {
-		video = filepath.Base(path)
-	}
 	log.SetSink(func(ev runlog.Event) {
 		var level zerolog.Level
 		switch ev.Kind {
@@ -391,11 +384,7 @@ func engineLog(from, path string) *runlog.Log {
 		default:
 			return
 		}
-		line := theLog.line(level, from)
-		if video != "" {
-			line = line.Str("video", video)
-		}
-		line.Msg(ev.Text)
+		theLog.line(level, from).Msg(ev.Text)
 	})
 	return log
 }
@@ -525,14 +514,9 @@ func (l *appLog) started() {
 }
 
 // said writes a line a program the engine started wrote for the log, from
-// that program with its process, and the video it works on when it works
-// on one, see engine.ProgramSaid.
-func (l *appLog) said(from, video string, pid int, level slog.Level, line string) {
-	entry := l.line(fromSlog(level), from).Int("pid", pid)
-	if video != "" {
-		entry = entry.Str("video", filepath.Base(video))
-	}
-	entry.Msg(line)
+// that program with its process, see engine.ProgramSaid.
+func (l *appLog) said(from string, pid int, level slog.Level, line string) {
+	l.line(fromSlog(level), from).Int("pid", pid).Msg(line)
 }
 
 // takeStandardLog writes what is said through the standard library's log,
@@ -581,14 +565,12 @@ const (
 // SaidLine is one line the window says, with the moment it said it, in ms
 // since 1970, so the window's lines and the Go side's stand in the order
 // they happened, though the window sends its own a moment later. Its
-// level is error, warn, info, debug or trace, debug when it says none,
-// and Video is the file name of the video it is about, where there is one.
+// level is error, warn, info, debug or trace, debug when it says none.
 // Toast marks a toast the app showed, which Settings reads back, see
 // toastsIn.
 type SaidLine struct {
 	At    float64 `json:"at"`
 	Level string  `json:"level,omitempty"`
-	Video string  `json:"video,omitempty"`
 	Act   string  `json:"act,omitempty"`
 	Toast bool    `json:"toast,omitempty"`
 	Text  string  `json:"text"`
@@ -609,9 +591,8 @@ func levelOf(name string) zerolog.Level {
 	return zerolog.DebugLevel
 }
 
-// Said writes what the window reports into the app's log: its errors and
-// warnings, and every step a video takes to its picture and its play, see
-// lib/said.ts.
+// Said writes what the window reports into the app's log: its errors,
+// its warnings and the steps between, see lib/said.ts.
 func (f *EtherTimes) Said(lines []SaidLine) {
 	more := 0
 	if len(lines) > saidLines {
@@ -631,9 +612,6 @@ func (f *EtherTimes) Said(lines []SaidLine) {
 			at = t
 		}
 		ev := theLog.lineAt(levelOf(line.Level), "window", at)
-		if line.Video != "" {
-			ev = ev.Str("video", filepath.Base(line.Video))
-		}
 		if line.Toast {
 			ev = ev.Bool("toast", true)
 		}
@@ -657,14 +635,13 @@ func clipped(s string, n int) string {
 	return s
 }
 
-// Act is one thing the person did: a click, a key or a video picked, with
-// the id every line it sets off carries, the moment, in ms since 1970, a
-// few words on what it was and the video in front. See lib/said.ts.
+// Act is one thing the person did: a click or a key, with the id every
+// line it sets off carries, the moment, in ms since 1970, and a few words
+// on what it was. See lib/said.ts.
 type Act struct {
-	ID    string  `json:"id"`
-	At    float64 `json:"at"`
-	What  string  `json:"what"`
-	Video string  `json:"video,omitempty"`
+	ID   string  `json:"id"`
+	At   float64 `json:"at"`
+	What string  `json:"what"`
 }
 
 // Acted notes what the person did, at once rather than with the window's
@@ -674,16 +651,11 @@ type Act struct {
 func (f *EtherTimes) Acted(a Act) {
 	id := clipped(a.ID, actMax)
 	theLog.act.Store(&id)
-	f.report.sawVideo(a.Video)
 	at := time.Now()
 	if t := time.UnixMilli(int64(a.At)); a.At > 0 && t.Sub(at).Abs() < time.Minute {
 		at = t
 	}
-	ev := theLog.lineAt(zerolog.InfoLevel, "window", at)
-	if a.Video != "" {
-		ev = ev.Str("video", filepath.Base(a.Video))
-	}
-	withAct(ev, id).Msg(clipped(a.What, actWhatMax))
+	withAct(theLog.lineAt(zerolog.InfoLevel, "window", at), id).Msg(clipped(a.What, actWhatMax))
 }
 
 // showInFolder shows a file in Finder, or the file manager elsewhere.

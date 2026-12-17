@@ -139,8 +139,6 @@ type reporting struct {
 	// stop drops the recording the window had going, once the window is
 	// gone, CancelListening. Set by main.go.
 	stop func()
-	// The video of the last act that named one, which a report names.
-	video string
 	// decoding is told each time a picture or a recording handed to the
 	// report is about to be decoded. A test hands in its own, to hold a
 	// decode and see that nothing waits on it.
@@ -361,26 +359,6 @@ func beside(app, work image.Rectangle, w, h int) image.Point {
 	at.X = max(work.Min.X, min(at.X, work.Max.X-w))
 	at.Y = max(work.Min.Y, min(at.Y, work.Max.Y-h))
 	return at
-}
-
-// sawVideo keeps the video an act named, see Acted.
-func (r *reporting) sawVideo(video string) {
-	if r == nil || video == "" {
-		return
-	}
-	r.mu.Lock()
-	r.video = video
-	r.mu.Unlock()
-}
-
-// lastVideo is the video of the last act that named one.
-func (r *reporting) lastVideo() string {
-	if r == nil {
-		return ""
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.video
 }
 
 // ReportDraft gives the draft: what was written and the pictures attached.

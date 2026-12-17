@@ -33,7 +33,7 @@ func (s *EtherTimes) editor() *stories.Editor {
 		return e
 	}
 	opts := s.store.Settings().options()
-	eng := engine.NewEngine(engineLog("stories", ""), s.store.machine)
+	eng := engine.NewEngine(engineLog("stories"), s.store.machine)
 	s.store.setUp(eng, &opts)
 	// The embedding model groups by meaning when it is on this Mac, with
 	// or without the language model.

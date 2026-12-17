@@ -373,7 +373,7 @@
     loaded = false;
     try {
       // Finder shows the report, and the Go side closes this window.
-      await api.reportProblem(what, "");
+      await api.reportProblem(what);
       // The report holds it all, and the next one starts empty.
       field.value = "";
       what = "";
