@@ -1524,7 +1524,7 @@ try {
   await page.locator(".today .rows .row", { hasText: "Close call: wallet" }).click();
   await until(() => document.querySelector(".today .rows .row.open .headline")?.textContent.startsWith("Close call: wallet"));
 
-  say("A story of your own: C adds it under the tab shown, its note is its prompt, R drafts it into the brief and its links are its sources, New story under the list shows with the pointer on it and goes when it leaves, Remove takes one away, and one left empty goes");
+  say("A story of your own: C adds it under the tab shown, its note is its prompt, R drafts it into the brief and its links are its sources, New story under the list shows with the pointer on it and goes when it leaves or while a new story is being added, Remove takes one away, and one left empty goes");
   const wallet = await open();
   await tab("queued");
   const queued = await tabCount("queued");
@@ -1607,6 +1607,21 @@ try {
   await settled();
   await until(() => document.activeElement?.getAttribute("aria-label") === "Note");
   await countIs("brief", inBrief + 2);
+  // While the new story is still called New story, the slot stays out
+  // of sight and takes no click, the pointer that pressed it still and
+  // then on it again, as Tim asked on 17 December 2026.
+  const away = () =>
+    page.evaluate(() => {
+      const slot = document.querySelector(".today .slot");
+      return getComputedStyle(slot).opacity === "0" && slot.disabled;
+    });
+  await until(() => {
+    const slot = document.querySelector(".today .slot");
+    return getComputedStyle(slot).opacity === "0" && slot.disabled;
+  });
+  const slotNow = await page.locator(".today .slot").boundingBox();
+  await page.mouse.move(Math.round(slotNow.x + slotNow.width / 2), Math.round(slotNow.y + slotNow.height / 2));
+  expect(await away(), "New story under the list showed while a new story was being added");
   await page.mouse.move(700, 300);
   await page.keyboard.press("Escape");
   await until(() => document.activeElement?.getAttribute("aria-label") !== "Note");

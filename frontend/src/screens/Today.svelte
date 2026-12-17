@@ -102,6 +102,12 @@
   // little plus or add thingy under every list". Not under Rejected, where nothing is added, not while a
   // search narrows the list, and not on a brief that is only read.
   const canAdd = $derived(!!t?.brief && !today.readOnly && !today.query && (today.tab === "brief" || today.tab === "queued"));
+  // A story of Tim's own still called New story, nothing in its note
+  // yet, is one being added, so the slot under the list stays out of
+  // sight and takes no click until he has written it, as he asked on
+  // 17 December 2026. One left empty is taken back as it is left, see
+  // review.Leave, so this lasts only while it is open.
+  const adding = $derived(shown.some((row) => row.own && !row.headline));
 
   // New story shows while the hand has the pointer on it and goes when it
   // leaves, as Tim asked on 14 December 2026. Not :hover: while another
@@ -586,8 +592,14 @@
               class="quiet slot"
               class:alone={shown.length === 0}
               class:on={onSlot}
+              disabled={adding}
               onpointerleave={() => (onSlot = false)}
-              onclick={() => today.add(today.tab)}
+              onclick={() => {
+                // The new row takes the slot's place under a pointer
+                // that has not moved, so no move would put it away.
+                onSlot = false;
+                void today.add(today.tab);
+              }}
             >
               <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" /></svg>New story
             </button>
@@ -1030,8 +1042,10 @@
     color: var(--text);
   }
 
-  /* Out of the way while a story is dragged. */
-  .rows.sorting .slot {
+  /* Out of the way while a story is dragged, and while one is being
+     added, see adding. */
+  .rows.sorting .slot,
+  .slot:disabled {
     opacity: 0;
   }
 
