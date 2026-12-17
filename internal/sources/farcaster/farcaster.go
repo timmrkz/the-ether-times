@@ -24,8 +24,17 @@ import (
 // API is Neynar's API.
 const API = "https://api.neynar.com"
 
-// Web is where a cast is read on the web.
+// Web is Farcaster's own app on the web, where its accounts and
+// channels have their pages.
 const Web = "https://farcaster.xyz"
+
+// Explorer is where a cast is read on the web, by its whole hash:
+// Neynar's explorer, which shows every cast on the network. farcaster.xyz
+// hides the casts of accounts that have not accepted its terms since 15
+// October 2026, and its link to such a cast opens only an error, issue
+// #48. Tim chose the explorer over another app on 17 December 2026, since
+// it shows the cast without speaking for any one app.
+const Explorer = "https://explorer.neynar.com/"
 
 // Limit is how many casts one read asks for, the newest first. A channel
 // gets a few dozen a day, the free tier allows up to 100 at once.
@@ -55,9 +64,14 @@ var (
 // https://farcaster.xyz/~/channel/<name>. A source is a link and nothing
 // else, as Tim asked on 17 December 2026, so /channel and @name are no
 // addresses. Text that is not a link on Farcaster gives "", and one
-// written wrong an error.
+// written wrong an error, as does a cast on Explorer.
 func Recognise(text string) (string, error) {
 	u, err := url.Parse(text)
+	if err == nil && u.Host != "" && strings.EqualFold("https://"+u.Host+"/", Explorer) {
+		// A cast on the explorer is Farcaster's, and no source: Find
+		// sources takes it for no site to read either.
+		return "", fmt.Errorf("%q is a cast, not a Farcaster account or channel", text)
+	}
 	if err != nil || u.Host == "" || sources.Site(u.Host) != "farcaster.xyz" {
 		return "", nil
 	}
@@ -209,7 +223,7 @@ func ParseUser(doc []byte) (int64, error) {
 }
 
 // ParseCasts reads Neynar's answer of casts and gives those cast after
-// after, oldest first, each with its page on the web.
+// after, oldest first, each with its page on Neynar's explorer.
 func ParseCasts(doc []byte, after time.Time) ([]store.Item, error) {
 	var f struct {
 		Casts *[]struct {
@@ -269,7 +283,7 @@ func ParseCasts(doc []byte, after time.Time) ([]store.Item, error) {
 			ID:     sources.ItemID("farcaster", h),
 			Author: author,
 			At:     c.Timestamp.UTC(),
-			URL:    Web + "/" + name + "/" + h[:10],
+			URL:    Explorer + h,
 			Text:   text,
 			Links:  links,
 			Linked: linked,

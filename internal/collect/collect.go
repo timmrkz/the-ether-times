@@ -93,9 +93,10 @@ type Kind struct {
 	// before the app suggests it, see internal/discover: a link from a
 	// story in a brief counts 1, 2 for a story pulled in from Left out,
 	// and a post of its own in a story in a brief all of it. 0 for a kind
-	// the app never suggests: a search, and a Farcaster channel, whose
-	// links do not open a cast yet. A kind that costs money is suggested
-	// only as far as its budget has room, see internal/discover.
+	// the app never suggests: a search, and Farcaster, until Tim has seen
+	// its casts open on Neynar's explorer, issue #48. A kind that costs
+	// money is suggested only as far as its budget has room, see
+	// internal/discover.
 	Suggest int
 	// Post reads a link to one post of a source of this kind, for a kind
 	// whose posts are where news can start though its site mostly
