@@ -648,6 +648,18 @@ try {
   await listIs([open2[1], open2[0]]);
   await press("z");
   await listIs(open2);
+
+  say("Shift J and Shift K sort Queued as they sort the brief, round from either end, and Z takes each step back (#92)");
+  await page.locator(".today .row", { hasText: open2[0] }).click();
+  await openIs(open2[0]);
+  await press("Shift+J");
+  await listIs([open2[1], open2[0]]);
+  await press("z");
+  await listIs(open2);
+  await press("Shift+K");
+  await listIs([open2[1], open2[0]]);
+  await press("z");
+  await listIs(open2);
   await press("z");
   await press("z");
   await countIs("queued", 0);

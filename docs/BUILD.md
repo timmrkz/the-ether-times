@@ -299,10 +299,9 @@ test ends a package that runs over `UNITTIMEOUT`, 4m in CI, and prints
 every goroutine, so the limit only ever ends a run that even go test
 could not end. No job may take over five minutes, see Keeping the tests
 quick in CLAUDE.md. A job that grows past it is split over machines, the
-way `linux` is. Every job names its `timeout-minutes`, at most 30, near
-its longest run, so one that hangs ends soon rather than after GitHub's
-360. `internal/workflows` holds it, and a limit past five says why beside
-it.
+way `linux` is. Every job names its `timeout-minutes`, at most 30, so
+one that hangs ends long before GitHub's 360. `internal/workflows`
+holds it.
 
 The Go tests are split by patterns that never change, never by a list of
 test names, because Go keys its test cache on `-run`. `-skip` takes

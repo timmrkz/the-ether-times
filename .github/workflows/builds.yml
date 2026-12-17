@@ -161,14 +161,16 @@ jobs:
     # on. CI's Mac tests and mac-nightly.yml stay on Apple silicon, since
     # they do. See The Developer ID in docs/UPDATES.md.
     runs-on: macos-26-intel
-    # 15 minutes, not five: the longest of the 261 builds that passed from
-    # 11 to 17 December 2026 took 8.3 minutes, most 2 to 4, and one that
-    # finds no cache builds Go, the interface and llama-server from the
-    # start. Past 15 something hangs. On 17 December 2026 a cache save in
-    # the post steps of prepare hung for over 30 minutes after the app was
-    # uploaded, and Publish, which waits for the run, waited with it
-    # (#162). The limit was 90.
-    timeout-minutes: 15
+    # 20 minutes, not five: of the 261 builds that passed from 11 to 17
+    # December 2026 most took 2 to 4 minutes and the longest 8.3. One
+    # that found no llama-server in the cache took 11.9 on 16 December,
+    # 7.3 of them building it, and one that finds no Go cache either
+    # takes a few minutes more. A build ended by the limit saves no cache,
+    # so the next one would start as cold. Past 20 something hangs. On 17
+    # December 2026 a cache save in the post steps of prepare hung for
+    # over 30 minutes after the app was uploaded, and Publish, which
+    # waits for the run, waited with it (#162). The limit was 90.
+    timeout-minutes: 20
     # The processor the app is built for, read by make and by prepare.
     env:
       BUILD_ARCH: arm64

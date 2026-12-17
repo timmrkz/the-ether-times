@@ -10,7 +10,7 @@ import (
 )
 
 // longest is the most minutes any job may run before GitHub ends it.
-// mac-nightly.yml's Mac tests take the most. A job that names no limit
+// mac-nightly.yml's app job takes the most. A job that names no limit
 // runs for GitHub's 360 minutes, and one with a limit far past its
 // longest run hangs for as long: the build to update to hung on a cache
 // save for over 30 minutes under its 90 on 17 December 2026 (#162).
@@ -21,7 +21,7 @@ const longest = 30
 // limits of that workflow's jobs.
 //
 // On the real disk: what is read is the repository's own workflows.
-func TestEveryJobHasALimitNearItsLongestRun(t *testing.T) {
+func TestEveryJobHasALimit(t *testing.T) {
 	t.Parallel()
 	for _, f := range actionFiles(t) {
 		if !strings.Contains(filepath.ToSlash(f), "/workflows/") {
