@@ -25,7 +25,7 @@ func streamed(w io.Writer, text string) {
 		fmt.Fprintf(w, "data: %s\n\n", chunk)
 		text = text[n:]
 	}
-	fmt.Fprint(w, `data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":120,"completion_tokens":9}}`+"\n\n")
+	fmt.Fprint(w, `data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":120,"completion_tokens":9,"prompt_tokens_details":{"cached_tokens":96}}}`+"\n\n")
 	fmt.Fprint(w, "data: [DONE]\n\n")
 }
 
@@ -54,7 +54,9 @@ func TestAskSendsTheSchemaAndReadsTheStreamedAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.Text != `{"score": 4}` || a.PromptTokens != 120 || a.Written != 9 || a.Finish != "stop" {
+	// Kept says how much of the prompt the server had read before, so
+	// the log shows what its copies of earlier prompts save, issue 194.
+	if a.Text != `{"score": 4}` || a.PromptTokens != 120 || a.Written != 9 || a.Kept != 96 || a.Finish != "stop" {
 		t.Errorf("answer %+v", a)
 	}
 	format, _ := asked["response_format"].(map[string]any)

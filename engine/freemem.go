@@ -74,6 +74,28 @@ func (m *Machine) roomForModel(model string, ctx int) error {
 	return tooLittleMemory(need, free, m.otherServers())
 }
 
+// promptCacheMost is the most memory the copies of earlier prompts may
+// take, in MiB, see --cache-ram in startServer. A drafting of Gemma 4
+// 26B A4B of about 5,000 tokens is about 1 GiB with its checkpoints, so
+// this keeps the last two: a drafting and the fact check between its
+// asks.
+const promptCacheMost = 2048
+
+// promptCacheMiB is how much memory llama-server may keep copies of
+// earlier prompts in, in MiB: half of what is free once the model is
+// loaded, at most promptCacheMost, and none when the system does not say
+// what is free or the model's needs are not known. The copies are made
+// as asks come, not while the model loads, so they are not part of what
+// a model is judged to need, and a Mac with little to spare keeps few or
+// none.
+func (m *Machine) promptCacheMiB(model string, ctx int) int {
+	need, free := modelNeeds(model, ctx), m.freeMemory()
+	if need <= 0 || free <= 0 {
+		return 0
+	}
+	return int(min(max((free-need)/2, 0)>>20, promptCacheMost))
+}
+
 // ErrNoRoom is a model that does not fit in the memory free now. A search
 // that ends on it says so as it is, without "planning failed" in front,
 // so its first sentence fits the row of the search.
