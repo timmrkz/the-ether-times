@@ -1365,15 +1365,16 @@ try {
   const at = stood.findIndex((h) => h.startsWith("Close call: wallet"));
   const tookItsPlace = stood[at + 1] ?? stood[at - 1];
   // While the model writes, the story is in the brief already, as Tim
-  // asked on 15 December 2026, and the cards waiting say Drafting, with
-  // the rule along their foot.
+  // asked on 15 December 2026, and the cards waiting say Drafting and
+  // breathe, with no rule along their foot, as Tim asked on 17 December
+  // 2026.
   // The model held on the Go side, so Draft's call stays out until it
   // is let go, and nothing waits for the calls to settle meanwhile.
   await fetch(new URL("/model/hold", url), { method: "POST" });
   await page.keyboard.press("r");
   await countIs("left out", inRejected - 1);
   await countIs("brief", inBrief + 1);
-  await until(() => document.querySelectorAll(".pane .card.waiting").length === 2 && [...document.querySelectorAll(".pane .card.waiting")].every((c) => c.querySelector(".wait")?.textContent.trim() === "Drafting" && !!c.querySelector(".rule-frame")));
+  await until(() => document.querySelectorAll(".pane .card.waiting").length === 2 && [...document.querySelectorAll(".pane .card.waiting")].every((c) => c.querySelector(".wait")?.textContent.trim() === "Drafting" && c.classList.contains("breathing") && !c.querySelector(".rule-frame")));
   // Today pulses in the sidebar while the story is drafted, and Sources,
   // which reads nothing now, does not, as Tim asked on 16 December 2026.
   const pulsing = await page.evaluate(() => ["Today", "Sources"].map((p) => !!document.querySelector(`aside [aria-label="${p}"] .dot.busy`)));
