@@ -70,7 +70,8 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 		r := Researching{Brief: brief, Story: id, Fraction: f}
 		if live != nil {
 			live.fraction = f
-			r.Run, r.Reading = live.told(), live.reading
+			r.Run, r.Step, r.Reading, r.Since = live.told(), live.step, live.reading, live.since
+			r.Drafting = live.step == stepDrafting
 		}
 		researchEvent.to(s.tell, r)
 	}
@@ -94,6 +95,8 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 		return review.Today{}, nil
 	}
 	live = &liveRun{run: review.ResearchRun{N: runsOf(story) + 1, Start: time.Now()}}
+	s.reads.start(brief, id)
+	defer s.reads.end()
 	tell(0)
 	var questions string
 	s.store.data.Read(func(d *istore.Data) { questions = d.Text(istore.ResearchQuestions) })
@@ -111,13 +114,13 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 		// The rule fills by the pages read, out of the most the run may
 		// read, up to researchShare, and the drafts fill the rest.
 		Progress: func(read, most int) { tell(researchShare * float64(read) / float64(most)) },
-		Reading: func(link string) {
-			live.reading = link
+		Doing: func(step, link string) {
+			live.now(step, link)
 			tell(live.fraction)
 		},
 		Kept: func(r istore.Read) {
 			live.pages = append(live.pages, review.PageOf(r))
-			live.reading = ""
+			s.reads.kept(r.Link)
 			tell(live.fraction)
 		},
 		Told: func(t research.Turn) {
@@ -171,11 +174,11 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 	if _, err := s.acted(s.review.Researched(brief, id, res, pressed)); err != nil {
 		return review.Today{}, err
 	}
-	// The drafts are told as drafting, so Research says Drafting over
-	// the same rule, as Tim chose on 17 December 2026.
-	draft := func(f float64) {
-		researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: researchShare + (1-researchShare)*f, Drafting: true})
-	}
+	// The drafts are the run's last step, told on the same rule, and
+	// said in the line at the foot of the pane, as Tim asked on 17
+	// December 2026, while Research still says Researching.
+	live.now(stepDrafting, "")
+	draft := func(f float64) { tell(researchShare + (1-researchShare)*f) }
 	draft(0)
 	drafting := asksTold(e, draft)
 	round, _, took, err := drafting.Redraft(ctx, brief, id, "")
@@ -375,21 +378,70 @@ type Researching struct {
 	Fraction float64 `json:"fraction"`
 	Place    int     `json:"place,omitempty"`
 	Drafting bool    `json:"drafting,omitempty"`
-	// Run is the run as it goes, Reading the page it reads now, see
-	// liveRun.
+	// Run is the run as it goes, Step what it does now, since Since,
+	// one of research's steps or drafting, and Reading the page it
+	// reads, see liveRun.
 	Run     *review.ResearchRun `json:"run,omitempty"`
+	Step    string              `json:"step,omitempty"`
+	Since   time.Time           `json:"since,omitzero"`
 	Reading string              `json:"reading,omitempty"`
 	Done    bool                `json:"done,omitempty"`
 	Error   string              `json:"error,omitempty"`
 }
 
+// stepDrafting is the last step of a run, the drafts written from
+// what it found, after research's own steps.
+const stepDrafting = "drafting"
+
 // liveRun is a run of research as it goes: the pages it kept, oldest
-// first, the page it reads now, and how far it came.
+// first, the step it is at since when, the page it reads now, and how
+// far it came.
 type liveRun struct {
 	run      review.ResearchRun
 	pages    []review.ReadPage
+	step     string
+	since    time.Time
 	reading  string
 	fraction float64
+}
+
+// now starts step, with the page it reads for research.StepReading.
+func (l *liveRun) now(step, link string) {
+	l.step, l.reading, l.since = step, link, time.Now()
+}
+
+// liveReads is the pages the run going now kept, which the line at the
+// foot of its pane opens before the run is kept on the story, see
+// OpenReadPage. One research runs at a time, so it holds one run.
+type liveReads struct {
+	mu           sync.Mutex
+	brief, story string
+	links        map[string]bool
+}
+
+func (l *liveReads) start(brief, story string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.brief, l.story, l.links = brief, story, map[string]bool{}
+}
+
+func (l *liveReads) kept(link string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.links[link] = true
+}
+
+func (l *liveReads) end() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.brief, l.story, l.links = "", "", nil
+}
+
+// read says whether the run going on story kept link.
+func (l *liveReads) read(brief, story, link string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.brief == brief && l.story == story && l.links[link]
 }
 
 // told is the run as the window hears it, its pages the newest first,

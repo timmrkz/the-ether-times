@@ -28,25 +28,46 @@ export function when(at: string, now: Date): string {
 
 // The closed line, its parts joined by middle dots: Research · 1 run ·
 // 13:09, Research · 2 runs · last 13:34, Research · 2nd in line,
-// Research · run 3 · researching, and nothing for a story never
-// researched, so the pane says nothing of research it never had.
+// Research · run 3 · Reading example.org/…/page, the step at work as the
+// history's top row says it, as Tim asked on 17 December 2026, and
+// nothing for a story never researched, so the pane says nothing of
+// research it never had.
 export function line(r: ResearchLine | undefined, s: Now, now: Date = new Date()): string[] {
   const runs = r?.runs.length ?? 0;
   if (s.researching && s.place > 0) return ["Research", inLine(s.place)];
-  if (s.researching) return ["Research", `run ${s.live?.run.n ?? runs + 1}`, s.drafting ? "drafting" : "researching"];
+  if (s.researching) return ["Research", `run ${s.live?.run.n ?? runs + 1}`, doing(s.live) || (s.drafting ? "Drafting" : "Starting")];
   if (!r || runs === 0) return [];
   const at = r.at && Date.parse(r.at) > 0 ? when(r.at, now) : "";
   if (runs === 1) return ["Research", "1 run", ...(at ? [at] : [])];
   return ["Research", `${runs} runs`, ...(at ? [`last ${at}`] : [])];
 }
 
+// What the run going does now, in words: the page it reads, the facts
+// it found sorted into what it knows, the next pages planned, the drafts
+// written, or nothing before its first step.
+export function doing(live: Live | undefined): string {
+  switch (live?.step) {
+    case "reading":
+      return live.reading ? `Reading ${shortLink(live.reading)}` : "Reading";
+    case "sorting":
+      return "Sorting the facts";
+    case "planning":
+      return "Planning the next pages";
+    case "drafting":
+      return "Drafting";
+    default:
+      return "";
+  }
+}
+
 // One row of the history: a run's start, with the bigger dot, a page
-// read, with a dot that says what it gave, the page being read now, or
-// the drafts landing, in words alone. Found something is a filled dot,
-// nothing new a hollow one, and a page that could not be read the one
-// in colour, red, as Tim chose on 17 December 2026.
+// read, with a dot that says what it gave, the drafts landing, and on
+// top of the run going, the step it is at now, its dot pulsing. Found
+// something is a filled dot, nothing new a hollow one, and a page that
+// could not be read the one in colour, red, as Tim chose on 17 December
+// 2026.
 export interface Row {
-  kind: "start" | "found" | "nothing" | "failed" | "reading" | "drafted";
+  kind: "start" | "found" | "nothing" | "failed" | "now" | "drafted";
   time: string;
   // Whether its run kept any time, so a run from before times were kept
   // leaves no empty column, found by Tim.
@@ -65,24 +86,40 @@ export interface Row {
 
 // The page as the history names it: its site, and the last part of its
 // path when it has one, the parts between left out, so pages of one
-// site tell apart at a glance.
+// site tell apart at a glance. The part is read as words, %2B as +, and
+// a long one, an address or a hash, keeps its ends, so the row has room
+// for what the page gave.
 export function shortLink(link: string): string {
   try {
     const u = new URL(link);
     const host = u.hostname.replace(/^www\./, "");
     const parts = u.pathname.split("/").filter(Boolean);
     if (parts.length === 0) return host;
-    if (parts.length === 1) return `${host}/${parts[0]}`;
-    return `${host}/…/${parts.at(-1)}`;
+    const last = short(decoded(parts.at(-1)!));
+    return parts.length === 1 ? `${host}/${last}` : `${host}/…/${last}`;
   } catch {
     return link;
   }
 }
 
+function decoded(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
+
+// A part of a path over 24 characters keeps its first 10 and last 6.
+function short(part: string): string {
+  const chars = [...part];
+  return chars.length > 24 ? `${chars.slice(0, 10).join("")}…${chars.slice(-6).join("")}` : part;
+}
+
 // Every row of the history, each run the newest first: its drafts
 // landing, its pages, then its start at its foot, the line joining the
-// dots of one run and never two. The run going, live, comes first, with
-// the page it reads now on top.
+// dots of one run and never two. The run going, live, comes first, the
+// step it is at on top, with the time it began.
 export function history(r: ResearchLine | undefined, live?: Live, now: Date = new Date()): Row[] {
   const out: Row[] = [];
   const at = (t?: string) => (t && Date.parse(t) > 0 ? when(t, now) : "");
@@ -91,34 +128,21 @@ export function history(r: ResearchLine | undefined, live?: Live, now: Date = ne
     const rows: Row[] = [];
     const row = (kind: Row["kind"], time: string, words: string, link = "", more = "") =>
       rows.push({ kind, time, timed: false, words, link, more, run: run.n, up: false, down: false });
-    if (live && run === live.run && live.reading) row("reading", "", `Reading ${shortLink(live.reading)}`);
+    if (live && run === live.run) row("now", at(live.since || run.start), doing(live) || "Starting");
     if (run.drafted) row("drafted", at(run.drafted), "Drafted");
     for (const p of run.pages) {
       const kind = p.failed ? "failed" : p.facts > 0 ? "found" : "nothing";
       const more = p.failed ? "could not be read" : p.facts > 0 ? (p.facts === 1 ? "1 fact" : `${p.facts} facts`) : "nothing new";
-      // A page of the run going is kept only once the run is, and
-      // opens from then on, see review.ReadLink.
-      row(kind, at(p.at), shortLink(p.link), live && run === live.run ? "" : p.link, more);
+      row(kind, at(p.at), shortLink(p.link), p.link, more);
     }
     row("start", at(run.start), run.n === 1 ? "Research" : "Research again");
     const timed = rows.some((x) => x.time !== "");
-    for (const x of rows) x.timed = timed;
-    const dots = rows.flatMap((x, i) => (dotless(x) ? [] : [i]));
-    const first = dots[0] ?? 0;
-    const last = dots.at(-1) ?? 0;
-    for (const i of dots) {
-      rows[i].up = i > first;
-      rows[i].down = i < last;
+    for (const [i, x] of rows.entries()) {
+      x.timed = timed;
+      x.up = i > 0;
+      x.down = i < rows.length - 1;
     }
-    // A row with no dot between two dots carries the line through.
-    for (let i = first + 1; i < last; i++) if (dotless(rows[i])) rows[i].up = rows[i].down = true;
     out.push(...rows);
   }
   return out;
-}
-
-// Whether a row has no dot of its own: the drafts landing and the page
-// being read are said in words alone.
-export function dotless(r: Row): boolean {
-  return r.kind === "drafted" || r.kind === "reading";
 }

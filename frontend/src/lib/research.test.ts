@@ -35,18 +35,19 @@ describe("the research at the foot of the pane", () => {
     expect(line(two, rest, today)).toEqual(["Research", "2 runs", "last 13:34"]);
     expect(line(two, rest, new Date(2026, 11, 18, 9, 0))).toEqual(["Research", "2 runs", "last 17 Dec 13:34"]);
     expect(line(two, { researching: true, place: 2, drafting: false })).toEqual(["Research", "2nd in line"]);
-    expect(line(two, { researching: true, place: 0, drafting: false })).toEqual(["Research", "run 3", "researching"]);
-    expect(line(undefined, { researching: true, place: 0, drafting: true })).toEqual(["Research", "run 1", "drafting"]);
+    expect(line(two, { researching: true, place: 0, drafting: false })).toEqual(["Research", "run 3", "Starting"]);
+    expect(line(undefined, { researching: true, place: 0, drafting: true })).toEqual(["Research", "run 1", "Drafting"]);
   });
 
-  // Open, each run the newest first: its drafts in words, its pages each
+  // Open, each run the newest first: its drafts landing, its pages each
   // with the dot of what it gave, its start with the bigger dot at its
-  // foot, a line joining the dots of one run only.
+  // foot, every row a dot on the line joining the run, as Tim asked on
+  // 17 December 2026, and no line between two runs.
   test("lists what each run did, the newest first", () => {
     const rows = history(two, undefined, today);
     expect(rows.map((r) => [r.kind, r.time, r.timed, r.words, r.more, r.up, r.down])).toEqual([
-      ["drafted", "13:34", true, "Drafted", "", false, false],
-      ["failed", "13:33", true, "example.org/three", "could not be read", false, true],
+      ["drafted", "13:34", true, "Drafted", "", false, true],
+      ["failed", "13:33", true, "example.org/three", "could not be read", true, true],
       ["nothing", "13:32", true, "example.org/two", "nothing new", true, true],
       ["found", "13:31", true, "example.org/one", "3 facts", true, true],
       ["start", "13:31", true, "Research again", "", true, false],
@@ -59,22 +60,30 @@ describe("the research at the foot of the pane", () => {
     expect(history(undefined)).toEqual([]);
   });
 
-  // While research runs, its run shows as it goes, the page it reads now
-  // on top, as Tim asked on 17 December 2026, and the closed line counts
-  // it, through its drafts too.
+  // While research runs, its run shows as it goes, the step at work on
+  // top with the time it began, as Tim asked on 17 December 2026, and
+  // the closed line says the same step, through the drafts too. A page
+  // the run kept opens before the run ends.
   test("shows the run going as it goes", () => {
-    const live = { run: { n: 3, start: at(14, 0), pages: [{ link: "https://example.org/a/b/new", at: at(14, 1), facts: 2 }] }, reading: "https://example.org/next" };
+    const run = { n: 3, start: at(14, 0), pages: [{ link: "https://example.org/a/b/new", at: at(14, 1), facts: 2 }] };
+    const live = { run, step: "reading", since: at(14, 2), reading: "https://example.org/next" };
     const rows = history(two, live, today);
-    expect(rows.slice(0, 4).map((r) => [r.kind, r.words, r.up, r.down])).toEqual([
-      ["reading", "Reading example.org/next", false, false],
-      ["found", "example.org/…/new", false, true],
-      ["start", "Research again", true, false],
-      ["drafted", "Drafted", false, false],
+    expect(rows.slice(0, 4).map((r) => [r.kind, r.time, r.words, r.up, r.down])).toEqual([
+      ["now", "14:02", "Reading example.org/next", false, true],
+      ["found", "14:01", "example.org/…/new", true, true],
+      ["start", "14:00", "Research again", true, false],
+      ["drafted", "13:34", "Drafted", false, true],
     ]);
     expect(rows.filter((r) => r.kind === "start")).toHaveLength(3);
-    expect([rows[1].link, rows[4].link]).toEqual(["", "https://www.example.org/three"]);
-    expect(line(two, { researching: true, place: 0, drafting: false, live })).toEqual(["Research", "run 3", "researching"]);
-    expect(line(two, { researching: true, place: 0, drafting: true, live: { ...live, reading: "" } })).toEqual(["Research", "run 3", "drafting"]);
+    expect([rows[0].link, rows[1].link]).toEqual(["", "https://example.org/a/b/new"]);
+    const now = (l: typeof live) => line(two, { researching: true, place: 0, drafting: l.step === "drafting", live: l });
+    expect(now(live)).toEqual(["Research", "run 3", "Reading example.org/next"]);
+    expect(now({ ...live, step: "sorting", reading: "" })).toEqual(["Research", "run 3", "Sorting the facts"]);
+    expect(now({ ...live, step: "planning", reading: "" })).toEqual(["Research", "run 3", "Planning the next pages"]);
+    expect(now({ ...live, step: "drafting", reading: "" })).toEqual(["Research", "run 3", "Drafting"]);
+    // Before its first step, the run is starting, since its start.
+    expect(now({ ...live, step: "", since: "", reading: "" })).toEqual(["Research", "run 3", "Starting"]);
+    expect(history(undefined, { ...live, step: "", since: "", reading: "" }, today)[0]).toMatchObject({ kind: "now", time: "14:00", words: "Starting" });
   });
 
   test("names a page by its site and the last part of its path", () => {
@@ -82,5 +91,9 @@ describe("the research at the foot of the pane", () => {
     expect(shortLink("https://ethresear.ch/state-expiry")).toBe("ethresear.ch/state-expiry");
     expect(shortLink("https://ethresear.ch/")).toBe("ethresear.ch");
     expect(shortLink("not a link")).toBe("not a link");
+    // A long part keeps its ends, and is read as words, as Tim's report
+    // of 17 December 2026 showed an address cut off what the page gave.
+    expect(shortLink("https://etherscan.io/address/0xb1d1eae60eea9525032a6dcb4c1ce336a1de71be")).toBe("etherscan.io/…/0xb1d1eae6…de71be");
+    expect(shortLink("https://t.me/%2ByytV8ZEI8")).toBe("t.me/+yytV8ZEI8");
   });
 });

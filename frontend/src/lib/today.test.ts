@@ -355,10 +355,11 @@ describe("heardResearch", () => {
   test("keeps the run going until the research ends", () => {
     const run = { n: 2, start: "2026-12-17T13:00:00Z", pages: [{ link: "https://a.example/", facts: 1 }] };
     let h: Heard = { started: [], done: {} };
-    h = heardResearch(h, ["a"], { story: "a", fraction: 0.1, run, reading: "https://b.example/" });
-    expect(h.live?.a).toEqual({ run, reading: "https://b.example/" });
-    h = heardResearch(h, ["a"], { story: "a", fraction: 0.85, drafting: true });
-    expect(h.live?.a).toEqual({ run, reading: "" });
+    const since = "2026-12-17T13:01:00Z";
+    h = heardResearch(h, ["a"], { story: "a", fraction: 0.1, run, step: "reading", since, reading: "https://b.example/" });
+    expect(h.live?.a).toEqual({ run, step: "reading", since, reading: "https://b.example/" });
+    h = heardResearch(h, ["a"], { story: "a", fraction: 0.85, drafting: true, run, step: "drafting", since });
+    expect(h.live?.a).toEqual({ run, step: "drafting", since, reading: "" });
     h = heardResearch(h, ["a"], { story: "a", fraction: 1, done: true });
     expect(h.live).toBeUndefined();
   });

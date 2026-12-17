@@ -4,17 +4,19 @@
   // 2026: one line, closed at first, Research · 2 runs · last 13:34, with
   // no mark before it, since the story's row has the mark. Open, it lists
   // what each run did, the newest first, in the words of lib/research.ts:
-  // a run's start with the bigger dot, each page read with a small one,
+  // a run's start with the bigger dot, each page read with a smaller one,
   // filled for a page that found something, hollow for one with nothing
   // new, and red for one that could not be read, the one colour, and the
-  // drafts landing in words. A thin line joins the dots of one run. The
-  // run going shows as it goes, the page it reads now on top, and a page
-  // kept opens in the browser. It is a disclosure as Finder's list view
-  // has it, its chevron pointing right while closed and down while open,
-  // the whole width of the pane. A story never researched shows none of
-  // it.
+  // drafts landing. A thin line joins the dots of one run. The run going
+  // shows as it goes: on top the step it is at, with the time it began
+  // and the sidebar's pulsing dot, and the closed line says the same
+  // step, as Tim asked on 17 December 2026. Each page read is a link,
+  // underlined, and opens in the browser, the run going's
+  // too. It is a disclosure as Finder's list view has it, its chevron
+  // pointing right while closed and down while open, the whole width of
+  // the pane. A story never researched shows none of it.
   import { api, errorText, type ResearchLine } from "../lib/api";
-  import { dotless, history, line, type Now } from "../lib/research";
+  import { history, line, type Now } from "../lib/research";
   import { toasts } from "../lib/toast.svelte";
   import Icon from "./Icon.svelte";
 
@@ -46,13 +48,13 @@
             <span class="gutter">
               {#if r.up}<span class="up"></span>{/if}
               {#if r.down}<span class="down"></span>{/if}
-              {#if !dotless(r)}<span class="dot"></span>{/if}
+              <span class="mark" class:dot={r.kind === "now"} class:busy={r.kind === "now"}></span>
             </span>
             {#if r.timed}<span class="time num">{r.time}</span>{/if}
             <span class="words"
-              >{#if r.link}<button class="link page" onclick={() => visit(r.link)}>{r.words}</button>{:else}{r.words}{/if}{#if r.more}<span
-                  class="more">{` · ${r.more}`}</span
-                >{/if}</span
+              >{#if r.link}<button class="link page" onclick={() => visit(r.link)}>{r.words}</button>{:else}<span class="name"
+                  >{r.words}</span
+                >{/if}{#if r.more}<span class="more">{` · ${r.more}`}</span>{/if}</span
             >
           </li>
         {/each}
@@ -122,7 +124,9 @@
   }
 
   /* Each row 24 px high, the dots in a column 12 px wide, the line on
-     its 6th pixel, so a dot of an odd size sits whole on it. */
+     its 6th pixel, so a dot of an odd size sits whole on it: 7 px for
+     a page, the drafts and the step at work, 11 px for a run's start,
+     the bigger dots Tim asked for on 17 December 2026. */
   .row {
     position: relative;
     display: flex;
@@ -151,11 +155,11 @@
      hollow. */
   .up {
     top: 0;
-    height: 10px;
+    height: 9px;
   }
 
   .down {
-    top: 15px;
+    top: 16px;
     bottom: 0;
   }
 
@@ -167,23 +171,12 @@
     top: 18px;
   }
 
-  /* A row with no dot carries the line through. */
-  .drafted .up,
-  .reading .up {
-    height: 12px;
-  }
-
-  .drafted .down,
-  .reading .down {
-    top: 12px;
-  }
-
-  .dot {
+  .mark {
     position: absolute;
-    left: 3px;
-    top: 10px;
-    width: 5px;
-    height: 5px;
+    left: 2px;
+    top: 9px;
+    width: 7px;
+    height: 7px;
     box-sizing: border-box;
     border-radius: 50%;
     background: var(--muted);
@@ -191,17 +184,26 @@
 
   /* A page with nothing new: the dot hollow, its edge the found dot's
      grey. */
-  .nothing .dot {
+  .nothing .mark {
     background: none;
     border: 1px solid var(--muted);
   }
 
-  .failed .dot {
+  .failed .mark {
     background: var(--err);
   }
 
+  /* The step at work: the sidebar's dot, .dot.busy in app.css, its
+     ring widening and fading, at the size of the dots here. */
+  .now .mark {
+    position: absolute;
+    width: 7px;
+    height: 7px;
+    background: var(--accent);
+  }
+
   /* A run's start: the bigger dot, in ink. */
-  .start .dot {
+  .start .mark {
     left: 0;
     top: 7px;
     width: 11px;
@@ -215,32 +217,49 @@
     color: var(--faint);
   }
 
-  /* The pages in the faint ink, what each gave a step brighter, as the
-     canvas drew them. */
+  /* The words of a row: a page's name gives way first, cut at its
+     end, so what the page gave always shows. */
   .words {
     flex: 1;
+    display: flex;
     min-width: 0;
     white-space: pre;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    color: var(--faint);
+    color: var(--muted);
   }
 
+  .name,
   .page {
-    color: inherit;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* A page is a link, button.link in app.css, and keeps a faint
+     underline at rest too, since a list of names in the link's ink did
+     not say they open, found by Tim on 17 December 2026. */
+  .page {
+    color: var(--muted);
+    text-decoration: underline;
+    text-decoration-color: var(--faint);
+    text-underline-offset: 3px;
+  }
+
+  .page:hover {
+    color: var(--text);
+    text-decoration-color: currentColor;
   }
 
   .more {
-    color: var(--muted);
+    flex: none;
+    color: var(--faint);
+  }
+
+  .start .words,
+  .now .words {
+    color: var(--text);
   }
 
   .start .words {
-    color: var(--text);
     font-weight: 500;
-  }
-
-  .reading .words,
-  .drafted .words {
-    color: var(--muted);
   }
 </style>

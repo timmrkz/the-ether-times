@@ -1479,12 +1479,23 @@ try {
   expect(await page.evaluate(() => window.__calls.some((c) => c.name === "StopStory")), "StopStory was not asked");
   expect((await paneCards()) === cardsBefore, `the story stopped shows ${await paneCards()}, want ${cardsBefore}`);
 
-  // Research says Researching, and Drafting once it writes the drafts
-  // from what it found, the model held there, as Tim chose on 17
-  // December 2026: one turn on one button.
+  // Research says Researching to the end of its turn, and the line at
+  // the foot of the pane says the step at work, Drafting once it writes
+  // the drafts from what it found, the model held there, as Tim asked
+  // on 17 December 2026.
   await page.keyboard.press("s");
   const researchAct = () => page.evaluate(() => [...document.querySelectorAll(".pane .head button .word")][2]?.textContent.trim());
-  await until(() => [...document.querySelectorAll(".pane .head button .word")][2]?.textContent.trim() === "Drafting");
+  await until(() => /· Drafting$/.test(document.querySelector(".pane .research .said")?.textContent ?? ""));
+  expect((await researchAct()) === "Researching", `while it drafted, Research said ${await researchAct()}`);
+  // Open, the line's top row is the step at work, with its pulsing dot
+  // and the time it began.
+  await page.locator('.pane [aria-label="Research"] button.head').click();
+  const step = await page.evaluate(() => {
+    const r = document.querySelector('.pane [aria-label="Research"] .history .row');
+    return { kind: r?.classList.contains("now"), busy: !!r?.querySelector(".mark.busy"), time: r?.querySelector(".time")?.textContent, words: r?.querySelector(".words")?.textContent };
+  });
+  expect(step.kind && step.busy && /^\d\d:\d\d$/.test(step.time ?? "") && step.words === "Drafting", `the step at work showed ${JSON.stringify(step)}`);
+  await page.locator('.pane [aria-label="Research"] button.head').click();
   const draftAct = await page.evaluate(() => {
     const b = [...document.querySelectorAll(".pane .head button")].filter((b) => b.querySelector(".word"))[3];
     return { words: b?.querySelector(".word")?.textContent.trim(), off: b?.disabled };
@@ -1671,7 +1682,7 @@ try {
   // The model held, the calls wait, so no key here waits for them to
   // settle.
   await page.keyboard.press("s");
-  await until(() => ["Researching", "Drafting"].includes([...document.querySelectorAll(".pane .head > button")][2]?.querySelector(".word")?.textContent.trim()));
+  await until(() => [...document.querySelectorAll(".pane .head > button")][2]?.querySelector(".word")?.textContent.trim() === "Researching");
   await page.keyboard.press("j");
   await until((id) => document.querySelector(".today .rows .row.open")?.dataset.id !== id, researchedFirst);
   await until(() => {

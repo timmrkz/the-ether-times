@@ -550,6 +550,12 @@ func (r *Review) ReadLink(brief, id, link string) (string, error) {
 	}) {
 		return "", errors.New("research read no such page")
 	}
+	return WebLink(link)
+}
+
+// WebLink is link as the browser opens it, refused when it is no web
+// address, http or https with a host.
+func WebLink(link string) (string, error) {
 	u, err := url.Parse(link)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 		return "", errors.New("the page has no web address to open")

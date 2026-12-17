@@ -318,10 +318,13 @@ export interface Heard {
   live?: Record<string, Live>;
 }
 
-// A run of research as it goes: its pages the newest first, and the page
-// it reads now, empty between two.
+// A run of research as it goes: its pages the newest first, the step it
+// is at since when, empty before its first, and the page it reads now
+// while that step is reading.
 export interface Live {
   run: ResearchRun;
+  step: string;
+  since: string;
   reading: string;
 }
 
@@ -345,13 +348,21 @@ export function inLine(place: number): string {
 export function heardResearch(
   h: Heard,
   pressed: readonly string[],
-  r: { story: string; fraction: number; done?: boolean; place?: number; drafting?: boolean; run?: ResearchRun; reading?: string },
+  r: {
+    story: string;
+    fraction: number;
+    done?: boolean;
+    place?: number;
+    drafting?: boolean;
+    run?: ResearchRun;
+    step?: string;
+    since?: string;
+    reading?: string;
+  },
 ): Heard {
   const runs = { ...h.live };
-  // The run stays through its drafts, which tell no run, so its line
-  // shows it until the story is read again with the run kept.
-  if (r.run && !r.done) runs[r.story] = { run: r.run, reading: r.reading ?? "" };
-  else if (r.drafting && !r.done && runs[r.story]) runs[r.story] = { ...runs[r.story], reading: "" };
+  // The run stays through its drafts, its last step, until it ends.
+  if (r.run && !r.done) runs[r.story] = { run: r.run, step: r.step ?? "", since: r.since ?? "", reading: r.reading ?? "" };
   else delete runs[r.story];
   const live = Object.keys(runs).length > 0 ? runs : undefined;
   const ours = pressed.includes(r.story);

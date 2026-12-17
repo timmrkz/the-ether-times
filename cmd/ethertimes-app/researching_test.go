@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"ethertimes/internal/research"
 	"ethertimes/internal/review"
 	istore "ethertimes/internal/store"
 	"ethertimes/internal/stories"
@@ -239,8 +240,9 @@ func TestResearchRunsOneStoryAtATime(t *testing.T) {
 		return istore.Linked{}, errors.New("not found")
 	}
 	s.tell = emitterFunc(func(name string, data ...any) bool {
-		// A page read or kept is told too, see liveRun, and left out here.
-		if r, ok := firstOf[Researching](data); ok && name == string(researchEvent) && !r.Done && (r.Fraction == 0 || r.Fraction == 1) && r.Reading == "" && (r.Run == nil || len(r.Run.Pages) == 0) {
+		// Each step of the run and each page kept is told too, see
+		// liveRun, and left out here.
+		if r, ok := firstOf[Researching](data); ok && name == string(researchEvent) && !r.Done && ((r.Fraction == 0 && r.Step == "") || (r.Fraction == 1 && r.Step == stepDrafting)) {
 			mu.Lock()
 			order = append(order, fmt.Sprintf("%s %.0f", r.Story, r.Fraction))
 			mu.Unlock()
@@ -336,10 +338,10 @@ func TestAStoryTakenInIsResearchedThenDrafted(t *testing.T) {
 	if len(heard) < 2 || heard[0].Fraction != 0 || !heard[len(heard)-1].Done || heard[len(heard)-1].Error != "" {
 		t.Errorf("the window heard %+v, want 0 first and a done without error last", heard)
 	}
-	// The drafts after the research are told as drafting, from where
-	// the research left the rule to full, so Research says Drafting.
+	// The drafts after the research are told as its last step, from
+	// where the research left the rule to full, with when they began.
 	drafts := slices.IndexFunc(heard, func(r Researching) bool { return r.Drafting })
-	if drafts < 0 || heard[drafts].Fraction != researchShare || !heard[len(heard)-2].Drafting || heard[len(heard)-2].Fraction != 1 {
+	if drafts < 0 || heard[drafts].Fraction != researchShare || heard[drafts].Step != stepDrafting || heard[drafts].Since.IsZero() || !heard[len(heard)-2].Drafting || heard[len(heard)-2].Fraction != 1 {
 		t.Errorf("the window heard %+v, want drafting from %v to 1 before the end", heard, researchShare)
 	}
 	for _, r := range heard[:max(drafts, 0)] {
@@ -349,10 +351,17 @@ func TestAStoryTakenInIsResearchedThenDrafted(t *testing.T) {
 	}
 	// Each page is told as it is read and once it is kept, the run's
 	// pages the newest first, so the pane shows the run as it goes.
-	reads := slices.IndexFunc(heard, func(r Researching) bool { return r.Reading != "" })
+	reads := slices.IndexFunc(heard, func(r Researching) bool {
+		return r.Step == research.StepReading && r.Reading != "" && !r.Since.IsZero()
+	})
 	kept := slices.IndexFunc(heard, func(r Researching) bool { return r.Run != nil && len(r.Run.Pages) > 0 })
 	if reads < 0 || kept < reads || heard[kept].Run.N != 1 || heard[kept].Run.Start.IsZero() || heard[kept].Run.Pages[0].Link != heard[reads].Reading {
 		t.Errorf("the window heard %+v, want the page read told, then kept on run 1", heard)
+	}
+	// The model's work after the pages is told too, so the line never
+	// stands still while the model works.
+	if !slices.ContainsFunc(heard, func(r Researching) bool { return r.Step == research.StepPlanning }) {
+		t.Errorf("the window heard %+v, want the next pages planned told", heard)
 	}
 	if collected {
 		t.Error("taking a story in ran a collection, which Sources shows")
@@ -880,4 +889,26 @@ func TestTurnHoldsFromManyAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	g()
+}
+
+// A page the run going kept opens before the run is kept on the story,
+// as Tim found he could not click one on 17 December 2026, but only on
+// that story of that brief, and only while the run goes.
+func TestThePagesOfTheRunGoingOpen(t *testing.T) {
+	t.Parallel()
+	var l liveReads
+	l.start("2026-12-17", "a")
+	l.kept("https://example.org/page")
+	if !l.read("2026-12-17", "a", "https://example.org/page") {
+		t.Error("a page the run kept does not open")
+	}
+	for _, c := range [][3]string{{"2026-12-17", "b", "https://example.org/page"}, {"2026-12-16", "a", "https://example.org/page"}, {"2026-12-17", "a", "https://example.org/other"}} {
+		if l.read(c[0], c[1], c[2]) {
+			t.Errorf("%q opens, which the run going on a did not keep", c)
+		}
+	}
+	l.end()
+	if l.read("2026-12-17", "a", "https://example.org/page") {
+		t.Error("a page of a run that ended opens from the run, not the story")
+	}
 }

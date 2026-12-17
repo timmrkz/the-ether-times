@@ -76,11 +76,10 @@
     researchDrafts || (!!row && workOn(today.now, row, today.redrafting, collecting.now, busyIn(collecting.now)) === "Drafting"),
   );
   // What Research says: its place while it waits its turn, then
-  // Researching, then Drafting as the drafts from what it found are
-  // written, one turn on one rule, as Tim chose on 17 December 2026.
-  const researchWord = $derived(
-    !researching ? "Research" : stopping ? "Stopping" : place ? inLine(place) : researchDrafts ? "Drafting" : "Researching",
-  );
+  // Researching to the end of its turn, its drafts too, one rule, as Tim
+  // asked on 17 December 2026: the line at the foot of the pane says the
+  // step at work, Drafting among them.
+  const researchWord = $derived(!researching ? "Research" : stopping ? "Stopping" : place ? inLine(place) : "Researching");
   // A brief that went out stays on Today, read only, as Tim chose on 11
   // December 2026, and so does an earlier one chosen by the arrows or the calendar:
   // the pane shows the wording in the brief, the one that went out, and

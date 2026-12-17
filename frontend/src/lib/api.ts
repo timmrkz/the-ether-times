@@ -1187,9 +1187,12 @@ export interface Researching {
   place?: number;
   // The research ended and the drafts from it are written.
   drafting?: boolean;
-  // The run as it goes, its pages the newest first, and the page it
+  // The run as it goes, its pages the newest first, the step it is at
+  // since when, reading, sorting, planning or drafting, and the page it
   // reads now, for the line at the foot of the pane.
   run?: ResearchRun;
+  step?: string;
+  since?: string;
   reading?: string;
   done?: boolean;
   error?: string;

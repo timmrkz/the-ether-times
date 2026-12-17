@@ -181,13 +181,19 @@ func TestResearchAgainStartsWhereTheLastRunStopped(t *testing.T) {
 	// Each run says when it started, and each page which run read it and
 	// when, for the story's pane.
 	at := time.Date(2026, 12, 17, 13, 6, 0, 0, time.UTC)
-	// The pane hears each page as it is read and as it is kept.
-	var reading []string
+	// The pane hears each page as it is read and as it is kept, and the
+	// model's work after the pages of a turn.
+	var reading, steps []string
 	var kept []store.Read
 	run := Run{
 		Model: m.ask, Read: read.read, Questions: []string{"What exactly happened?"}, Now: func() time.Time { return at },
-		Reading: func(link string) { reading = append(reading, link) },
-		Kept:    func(r store.Read) { kept = append(kept, r) },
+		Doing: func(step, link string) {
+			steps = append(steps, step)
+			if step == StepReading {
+				reading = append(reading, link)
+			}
+		},
+		Kept: func(r store.Read) { kept = append(kept, r) },
 	}
 	first, _, err := run.Research(context.Background(), s, items)
 	if err != nil {
@@ -195,6 +201,9 @@ func TestResearchAgainStartsWhereTheLastRunStopped(t *testing.T) {
 	}
 	if len(kept) == 0 || !slices.Equal(kept, first.Trail) || len(reading) != len(kept) || reading[0] != kept[0].Link {
 		t.Errorf("heard reading %q and kept %+v, the trail is %+v", reading, kept, first.Trail)
+	}
+	if i := slices.Index(steps, StepSorting); i < 1 || steps[i-1] != StepReading || i+1 >= len(steps) || steps[i+1] != StepPlanning {
+		t.Errorf("heard the steps %q, want a page read, then the facts sorted, then the next pages planned", steps)
 	}
 	notes := m.asks["note"]
 	s.Research = &first

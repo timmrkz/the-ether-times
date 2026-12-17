@@ -445,11 +445,19 @@ func (s *EtherTimes) storiesChanged() {
 }
 
 // OpenReadPage opens a page research read on a story, as the line at
-// the foot of its pane lists it, in the browser. A page read by the run
-// going now is not kept yet, so it opens once the run is kept, see
-// review.ReadLink.
+// the foot of its pane lists it, in the browser: one the story's
+// research kept, see review.ReadLink, or one the run going now kept,
+// which the story keeps only once the run ends.
 func (s *EtherTimes) OpenReadPage(id, link string) error {
-	u, err := s.review.ReadLink(s.shown(), id, link)
+	brief := s.shown()
+	if s.reads.read(brief, id, link) {
+		u, err := review.WebLink(link)
+		if err != nil {
+			return err
+		}
+		return s.openWeb(u)
+	}
+	u, err := s.review.ReadLink(brief, id, link)
 	if err != nil {
 		return err
 	}

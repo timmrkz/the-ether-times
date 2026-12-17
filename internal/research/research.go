@@ -75,12 +75,13 @@ type Run struct {
 	// show how far it has come. The most grows when a note adds a
 	// question, and the run may stop before it.
 	Progress func(read, most int)
-	// Reading hears the link of each page as the run starts to read it,
-	// and Kept each page's line of the trail once it is kept, so the
-	// pane can show the run as it goes, as Tim asked on 17 December
-	// 2026. Either may be nil.
-	Reading func(link string)
-	Kept    func(store.Read)
+	// Doing hears each step of the run as it starts, with the link of
+	// the page for StepReading, and Kept each page's line of the trail
+	// once it is kept, so the pane can show the run as it goes, the
+	// model's work between pages too, as Tim asked on 17 December 2026.
+	// Either may be nil.
+	Doing func(step, link string)
+	Kept  func(store.Read)
 	// Now is the clock, Told hears each turn's counts as it ends.
 	Now  func() time.Time
 	Told func(Turn)
@@ -98,6 +99,15 @@ type Counts struct {
 	Turns, Pages, Dead, Failed, Facts, Closed int
 	Stopped                                   string
 }
+
+// The steps of a run, as Doing hears them: a page read and noted by
+// the model, the facts it found sorted into the file, and the questions
+// checked and the next pages planned.
+const (
+	StepReading  = "reading"
+	StepSorting  = "sorting"
+	StepPlanning = "planning"
+)
 
 // Why a run stops.
 const (
@@ -203,6 +213,13 @@ func (r Run) keep(st *state, read store.Read) {
 	}
 }
 
+// doing tells Doing the step the run starts.
+func (r Run) doing(step, link string) {
+	if r.Doing != nil {
+		r.Doing(step, link)
+	}
+}
+
 func (r Run) now() time.Time {
 	if r.Now == nil {
 		return time.Now()
@@ -218,9 +235,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 	answers := map[int][]int{}
 	for _, p := range picks {
 		st.drop(p.lead.Link)
-		if r.Reading != nil {
-			r.Reading(p.lead.Link)
-		}
+		r.doing(StepReading, p.lead.Link)
 		page, err := st.page(ctx, r.Read, p.lead.Link)
 		if err != nil {
 			if ctx.Err() != nil {
@@ -282,6 +297,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 	}
 	added := 0
 	if len(pool) > 0 {
+		r.doing(StepSorting, "")
 		var err error
 		if added, err = r.narrow(ctx, st, pool); err != nil {
 			return t, err
@@ -289,6 +305,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 	}
 	t.Facts = added
 	t.Closed = st.answer(answers)
+	r.doing(StepPlanning, "")
 	closed, err := r.ask(ctx, st)
 	if err != nil {
 		return t, err

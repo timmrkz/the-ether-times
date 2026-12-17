@@ -580,8 +580,9 @@ messages, pull request text, code comments and chat replies.
   asked for. One is the dot in the sidebar on a page with work running
   out of sight, Updates, Settings, Sources or Today, `.dot.busy` in `app.css`,
   whose ring widens and fades, and the same dot before the line on
-  Updates while a build is looked for, downloading or being built, as
-  the user asked on 17 December 2026. The second is the mark of a story on
+  Updates while a build is looked for, downloading or being built, and
+  on the step at work in the line of research at the foot of a story's
+  pane, as the user asked on 17 December 2026. The second is the mark of a story on
   Today, `Mark.svelte`: while the language model judges or drafts the
   story, the rule's own strokes run round its ring,
   `lib/ring.ts` on `lib/strokes.ts`, forward only, so the work on
@@ -698,13 +699,15 @@ messages, pull request text, code comments and chat replies.
   time, as the user asked on 15 December 2026, and Draft words it again
   from what research found. Undo after Research takes its drafts back
   and sets what research found aside, and Redo brings both back.
-  Research says Researching, then Drafting as it writes the drafts
-  from what it found, on one rule, and its place while it waits its
-  turn. A line at the foot of the pane, under the note, on every story
-  and every brief, says what
-  research did, and opens on each run, the newest first, the pages it
-  read and when, each opening in the browser, and the run going as it
-  goes, as the user chose on 17 December 2026. Research pressed while
+  Research says Researching to the end of its turn, its drafts too, on
+  one rule, and its place while it waits its turn. A line at the foot
+  of the pane, under the note, on every story and every brief, says
+  what research did, and opens on each run, the newest first, the
+  pages it read and when, each opening in the browser, and the run
+  going as it goes, its step at work on top with the time it began,
+  Reading a page, Sorting the facts, Planning the next pages or
+  Drafting, which the closed line says too, as the user chose on 17
+  December 2026. Research pressed while
   it waits its turn leaves the line at once.
   Research or Draft pressed again while it runs, or S and R, asks in
   the box, and Stop ends the work at once, keeping what research found
