@@ -8,8 +8,7 @@
 // each named on the source it finds, store.Source.By: where the stories
 // the user kept started, first by the page most of their posts are or
 // link to, see cited.go, then for the stories left the earliest page
-// Exa knows about each, see origins.go, the other repositories of the
-// teams behind those the app reads, see related.go, and the links in
+// Exa knows about each, see origins.go, and the links in
 // those stories and the posts in them of sources nobody follows yet.
 // How many of the stories started at a source the app read is kept
 // with how the run ended. The links of the user's note on such a
@@ -355,7 +354,7 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 			started.Sites = append(started.Sites, s)
 		}
 	}
-	sites := kinds{f.Kinds}.due(started.Sites, looked, now)
+	sites := kinds{f.Kinds}.due(started.Sites, looked, in.sent)
 	askedSite := map[string]bool{}
 	for i, site := range sites {
 		if ctx.Err() != nil {
@@ -367,7 +366,7 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 		src, kinds, err := f.ask(ctx, site)
 		if ctx.Err() != nil {
 			// Stopped while it asked: the site counts as not asked, so
-			// the next run asks it again rather than a month later.
+			// the next run asks it again rather than 20 briefs later.
 			break
 		}
 		res.Asked++
@@ -394,7 +393,7 @@ func (f *Finder) Find(ctx context.Context, tell func(Progress)) (Result, error) 
 	// back the story it was found for, so the next run asks it again
 	// rather than losing what Exa was paid for. No cap cuts one, see due.
 	for _, s := range started.Sites {
-		if !askedSite[s.Site] && (kinds{f.Kinds}).dueSite(s, looked, now) {
+		if !askedSite[s.Site] && (kinds{f.Kinds}).dueSite(s, looked, in.sent) {
 			for _, n := range s.noted {
 				delete(probed, n)
 			}
@@ -950,14 +949,11 @@ func ranked(found []Candidate) []Candidate {
 	return c
 }
 
-// Asked is how often a site is asked by one kind: once in this long,
-// however often the stories link to it.
-const Asked = 30 * 24 * time.Hour
-
 // due is the sites a run asks, at most MaxProbes, the most pointed at
 // first: those that a kind they are pointed at enough for has not asked
-// in the last Asked, see Data.Looked.
-func (k kinds) due(sites []Site, looked map[string]time.Time, now time.Time) []Site {
+// since before the last store.ProbationBriefs briefs of sent went out,
+// see Data.Looked and waited.
+func (k kinds) due(sites []Site, looked map[string]time.Time, sent []time.Time) []Site {
 	var out []Site
 	cut := 0
 	for _, s := range sites {
@@ -966,7 +962,7 @@ func (k kinds) due(sites []Site, looked map[string]time.Time, now time.Time) []S
 		if !atStart(s.By) && cut == MaxProbes {
 			continue
 		}
-		if k.dueSite(s, looked, now) {
+		if k.dueSite(s, looked, sent) {
 			out = append(out, s)
 			if !atStart(s.By) {
 				cut++
@@ -976,14 +972,14 @@ func (k kinds) due(sites []Site, looked map[string]time.Time, now time.Time) []S
 	return out
 }
 
-// dueSite says whether a kind s is pointed at enough for has not asked
-// it in the last Asked.
-func (k kinds) dueSite(s Site, looked map[string]time.Time, now time.Time) bool {
+// dueSite says whether a kind s is pointed at enough for has waited the
+// briefs of sent since it last asked s, or never asked it, see waited.
+func (k kinds) dueSite(s Site, looked map[string]time.Time, sent []time.Time) bool {
 	for _, kind := range k.probing() {
 		if k.Kinds[kind].Suggest > s.Weight {
 			continue
 		}
-		if at, ok := looked[lookedKey(kind, s.Site)]; !ok || now.Sub(at) >= Asked {
+		if waited(looked, sent, lookedKey(kind, s.Site)) {
 			return true
 		}
 	}

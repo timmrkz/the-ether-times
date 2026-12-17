@@ -168,7 +168,7 @@ func TestEveryActIsUndoneAndDoneAgain(t *testing.T) {
 		if !s.look(after) || !after.Undo || after.Redo {
 			t.Errorf("%s: after the act %+v", s.name, after)
 		}
-		if ok, err := r.Undo(brief); !ok || err != nil {
+		if ok, err := r.Undo(brief); !ok.Did() || err != nil {
 			t.Fatalf("%s: undo %v %v", s.name, ok, err)
 		}
 		undone := today(t, r, brief)
@@ -180,7 +180,7 @@ func TestEveryActIsUndoneAndDoneAgain(t *testing.T) {
 		if all := acts(t, r); all[len(all)-1].Act != store.ActUndo || all[len(all)-1].Undoes != last.Seq || all[len(all)-1].Story != last.Story {
 			t.Errorf("%s: the undo logged %+v", s.name, all[len(all)-1])
 		}
-		if ok, err := r.Redo(brief); !ok || err != nil {
+		if ok, err := r.Redo(brief); !ok.Did() || err != nil {
 			t.Fatalf("%s: redo %v %v", s.name, ok, err)
 		}
 		if redone := today(t, r, brief); !slices.Equal(ids(redone.InBrief), ids(after.InBrief)) || redone.Redo {
@@ -189,11 +189,11 @@ func TestEveryActIsUndoneAndDoneAgain(t *testing.T) {
 	}
 	// Undo goes back through every act, and then there is nothing more.
 	for range steps {
-		if ok, err := r.Undo(brief); !ok || err != nil {
+		if ok, err := r.Undo(brief); !ok.Did() || err != nil {
 			t.Fatalf("undo %v %v", ok, err)
 		}
 	}
-	if ok, _ := r.Undo(brief); ok {
+	if ok, _ := r.Undo(brief); ok.Did() {
 		t.Error("an undo with nothing left to undo")
 	}
 	if got := ids(today(t, r, brief).InBrief); !slices.Equal(got, []string{"a", "b", "c"}) {
@@ -234,7 +234,7 @@ func TestAStoryMovesPastAnyOther(t *testing.T) {
 	if got := ids(today(t, r, brief).InBrief); !slices.Equal(got, []string{"a", "c", "b"}) {
 		t.Fatalf("after b went round the brief is %v", got)
 	}
-	if ok, err := r.Undo(brief); !ok || err != nil {
+	if ok, err := r.Undo(brief); !ok.Did() || err != nil {
 		t.Fatalf("undo: %v %v", ok, err)
 	}
 	if got := ids(today(t, r, brief).InBrief); !slices.Equal(got, []string{"b", "a", "c"}) {
@@ -258,9 +258,64 @@ func TestAStoryAloneInTheBriefStays(t *testing.T) {
 	}
 }
 
-// Move story up and down on a story outside the brief change nothing and are no error,
+// Shift J and Shift K sort Queued as they sort the brief, round from
+// either end, and Z takes a step back, which Tim asked for on 14
+// December 2026 (#92).
+func TestAStoryOfQueuedMovesPastAnyOther(t *testing.T) {
+	t.Parallel()
+	queued := func(id string) store.Story {
+		return store.Story{ID: id, Score: 4, State: store.StateQueued}
+	}
+	r, brief := briefOf(t, picked("a", "protocol"), queued("u1"), queued("u2"), queued("u3"))
+	for _, step := range []struct {
+		id   string
+		by   int
+		want []string
+	}{
+		{"u1", 1, []string{"u2", "u1", "u3"}},
+		{"u1", 1, []string{"u2", "u3", "u1"}},
+		{"u1", 1, []string{"u1", "u2", "u3"}},
+		{"u1", -1, []string{"u2", "u3", "u1"}},
+		{"u3", -1, []string{"u3", "u2", "u1"}},
+	} {
+		if err := r.Move(brief, step.id, step.by); err != nil {
+			t.Fatal(err)
+		}
+		if got := ids(today(t, r, brief).Queued); !slices.Equal(got, step.want) {
+			t.Fatalf("after %s moved by %d Queued is %v, want %v", step.id, step.by, got, step.want)
+		}
+	}
+	if got := ids(today(t, r, brief).InBrief); !slices.Equal(got, []string{"a"}) {
+		t.Errorf("a move in Queued changed the brief to %v", got)
+	}
+	if all := acts(t, r); all[len(all)-1].Act != store.ActMove || all[len(all)-1].Story != "u3" {
+		t.Errorf("the move was logged as %+v", all[len(all)-1])
+	}
+	if ok, err := r.Undo(brief); !ok || err != nil {
+		t.Fatalf("undo: %v %v", ok, err)
+	}
+	if got := ids(today(t, r, brief).Queued); !slices.Equal(got, []string{"u2", "u3", "u1"}) {
+		t.Errorf("after Z Queued is %v", got)
+	}
+}
+
+// A story alone in Queued has nowhere to go, and nothing is logged.
+func TestAStoryAloneInQueuedStays(t *testing.T) {
+	t.Parallel()
+	r, brief := briefOf(t, picked("a", "protocol"), store.Story{ID: "u", Score: 4, State: store.StateQueued})
+	for _, by := range []int{-1, 1} {
+		if err := r.Move(brief, "u", by); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := len(acts(t, r)); n != 0 {
+		t.Errorf("%d lines logged for moves that moved nothing", n)
+	}
+}
+
+// Move story up and down on a story of Rejected change nothing and are no error,
 // since a key pressed on a close call is an everyday thing.
-func TestAStoryOutsideTheBriefStaysWhereItIs(t *testing.T) {
+func TestAStoryOfRejectedStaysWhereItIs(t *testing.T) {
 	t.Parallel()
 	r, brief := briefOf(t, picked("a", "protocol"), store.Story{ID: "c", Section: "protocol", Score: 4})
 	for _, by := range []int{-1, 1} {
@@ -292,7 +347,7 @@ func TestANoteBeforeAnActIsLoggedFirst(t *testing.T) {
 	if len(all) != 2 || all[0].Act != store.ActNote || all[1].Act != store.ActReject {
 		t.Fatalf("logged %+v, want the note, then the reject", all)
 	}
-	if ok, err := r.Undo(brief); !ok || err != nil {
+	if ok, err := r.Undo(brief); !ok.Did() || err != nil {
 		t.Fatalf("undo: %v %v", ok, err)
 	}
 	td := today(t, r, brief)
@@ -642,7 +697,7 @@ func TestRejectedIsInScoreOrder(t *testing.T) {
 	if got := ids(today(t, r, brief).LeftOut); !slices.Equal(got, []string{"a", "high", "close", "closer", "low", "new", "prs", "pr", "chain", "aside"}) {
 		t.Fatalf("after a is rejected Rejected lists %v, want it where its score puts it", got)
 	}
-	if ok, err := r.Undo(brief); !ok || err != nil {
+	if ok, err := r.Undo(brief); !ok.Did() || err != nil {
 		t.Fatalf("undo: %v %v", ok, err)
 	}
 	td := today(t, r, brief)
@@ -731,7 +786,7 @@ func TestDecidedAndQueuedByHand(t *testing.T) {
 	if all := acts(t, r); all[len(all)-1].Act != store.ActQueue || all[len(all)-2].Act != store.ActReopen {
 		t.Errorf("logged %+v", all)
 	}
-	if ok, err := r.Undo(brief); !ok || err != nil {
+	if ok, err := r.Undo(brief); !ok.Did() || err != nil {
 		t.Fatalf("undo %v %v", ok, err)
 	}
 	if got := ids(today(t, r, brief).InBrief); !slices.Equal(got, []string{"a", "b"}) {
@@ -782,7 +837,7 @@ func TestDoneAgainKeepsTheStoryInTheBrief(t *testing.T) {
 	if td := today(t, r, brief); slices.Contains(ids(td.InBrief), "out") || !slices.Contains(ids(td.LeftOut), "out") {
 		t.Fatalf("Reject again put out in %v / %v", ids(td.InBrief), ids(td.LeftOut))
 	}
-	if ok, err := r.Undo(brief); !ok || err != nil {
+	if ok, err := r.Undo(brief); !ok.Did() || err != nil {
 		t.Fatalf("undo %v %v", ok, err)
 	}
 	if got := ids(today(t, r, brief).LeftOut); !slices.Equal(got, []string{"out"}) {
@@ -936,13 +991,13 @@ func TestZOnADoneOfAnOlderBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	r = &Review{Store: r.Store}
-	if ok, err := r.Undo(brief); !ok || err != nil {
+	if ok, err := r.Undo(brief); !ok.Did() || err != nil {
 		t.Fatalf("undo %v %v", ok, err)
 	}
 	if got := stored(t, r, brief, "old"); got.State != store.StateBrief || got.Done {
 		t.Fatalf("Z on an older build's Done left the story %q, done %v", got.State, got.Done)
 	}
-	if ok, err := r.Redo(brief); !ok || err != nil {
+	if ok, err := r.Redo(brief); !ok.Did() || err != nil {
 		t.Fatalf("redo %v %v", ok, err)
 	}
 	if got := stored(t, r, brief, "old"); got.State != store.StateAccept || !got.Done {
@@ -995,7 +1050,7 @@ func TestATakenInStoryIsNotDone(t *testing.T) {
 		t.Errorf("out was logged as %q, want a pull in", acts["out"])
 	}
 	for range 3 {
-		if ok, err := r.Undo(brief); !ok || err != nil {
+		if ok, err := r.Undo(brief); !ok.Did() || err != nil {
 			t.Fatalf("undo %v %v", ok, err)
 		}
 	}
@@ -1018,7 +1073,7 @@ func TestTheMainSourceIsChosenFromTheStorysItems(t *testing.T) {
 	if s, _ := story(&b, "a"); s.Main != "i0" {
 		t.Fatalf("main %q", s.Main)
 	}
-	if ok, err := r.Undo(brief); !ok || err != nil {
+	if ok, err := r.Undo(brief); !ok.Did() || err != nil {
 		t.Fatalf("undo %v %v", ok, err)
 	}
 	b, _ = r.Store.Brief(brief)
@@ -1061,7 +1116,7 @@ func TestASentBriefTakesNoChange(t *testing.T) {
 		}
 	}
 	// What was done before it went out is not taken back.
-	if ok, err := r.Undo(brief); ok || err != nil {
+	if ok, err := r.Undo(brief); ok.Did() || err != nil {
 		t.Errorf("Undo on a sent brief undid %v, %v", ok, err)
 	}
 	now, _ := r.Store.Brief(brief)
@@ -1146,13 +1201,13 @@ func TestAStoryNotSentIsQueuedAfterPublish(t *testing.T) {
 	if !today(t, r, sent).Undo {
 		t.Fatal("Z is not offered for an act after Publish")
 	}
-	if ok, err := r.Undo(sent); !ok || err != nil {
+	if ok, err := r.Undo(sent); !ok.Did() || err != nil {
 		t.Fatalf("Z after Publish: %v, %v", ok, err)
 	}
 	if row := today(t, r, sent).LeftOut[0]; row.ID != "c" || row.Rejected {
 		t.Errorf("after Z c stands in Rejected as %+v", row)
 	}
-	if ok, err := r.Redo(sent); !ok || err != nil {
+	if ok, err := r.Redo(sent); !ok.Did() || err != nil {
 		t.Fatalf("Redo after Publish: %v, %v", ok, err)
 	}
 	for range 4 {
@@ -1163,7 +1218,7 @@ func TestAStoryNotSentIsQueuedAfterPublish(t *testing.T) {
 	if td := today(t, r, sent); td.Undo || len(td.Queued) != 0 {
 		t.Errorf("after every act since Publish is taken back, Z is offered %v and Queued holds %v", td.Undo, ids(td.Queued))
 	}
-	if ok, err := r.Undo(sent); ok || err != nil {
+	if ok, err := r.Undo(sent); ok.Did() || err != nil {
 		t.Errorf("Z took back what was done before Publish: %v, %v", ok, err)
 	}
 	for range 4 {
@@ -1543,7 +1598,7 @@ func TestAJoinKeepsTheStoryTimActedOn(t *testing.T) {
 	if p, err := story(&got, "picked"); len(got.Stories) != 2 || err != nil || p.Picked != 1 || !slices.Equal(p.Items, []string{"a", "b"}) {
 		t.Errorf("stories %+v", got.Stories)
 	}
-	if ok, err := r.Undo(b.ID); err != nil || !ok {
+	if ok, err := r.Undo(b.ID); err != nil || !ok.Did() {
 		t.Fatalf("Undo of the pick: %v, %v", ok, err)
 	}
 	got, _ = st.Brief(b.ID)
@@ -1596,6 +1651,11 @@ func TestASplitSourceIsAStoryOfItsOwn(t *testing.T) {
 			if len(got.Stories) != 1 || !slices.Equal(s.Items, []string{"a", "b"}) || len(s.Apart) != 0 {
 				t.Errorf("%s: stories %+v, want the source back in its story", when, got.Stories)
 			}
+			// b's title never headed the story, so Undo gives the
+			// story no headline of b's.
+			if s.Headline != "The fork has a date" {
+				t.Errorf("%s: headline %q, want the one it had", when, s.Headline)
+			}
 			return
 		}
 		n, err := story(&got, fresh)
@@ -1627,16 +1687,39 @@ func TestASplitSourceIsAStoryOfItsOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("grouped again", true)
-	if ok, err := r.Undo(b.ID); !ok || err != nil {
+	if ok, err := r.Undo(b.ID); !ok.Did() || err != nil {
 		t.Fatalf("undo: %v %v", ok, err)
 	}
 	check("undone", false)
-	if ok, err := r.Redo(b.ID); !ok || err != nil {
+	if ok, err := r.Redo(b.ID); !ok.Did() || err != nil {
 		t.Fatalf("redo: %v %v", ok, err)
 	}
 	check("done again", true)
 	if _, err := r.Split(b.ID, fresh, "b"); err == nil {
 		t.Error("a story of one source was split")
+	}
+}
+
+// A split logged before issue 111 kept the story's headline in its
+// line, and Undo of such a line still gives that headline back.
+func TestUndoingASplitLoggedWithItsHeadlineGivesItBack(t *testing.T) {
+	t.Parallel()
+	b := &store.Brief{
+		Items: []store.Item{
+			{ID: "a", Title: "The fork has a date", At: now},
+			{ID: "b", Title: "Lido changes its fees", At: now},
+		},
+		Stories: []store.Story{
+			{ID: "s", Items: []string{"b"}, Headline: "Lido changes its fees", Apart: []string{"n"}},
+			{ID: "n", Items: []string{"a"}, Headline: "The fork has a date", Apart: []string{"s"}},
+		},
+	}
+	if err := split(b, "n", splitMark{From: "s", Item: "a", Headline: "The fork has a date"}); err != nil {
+		t.Fatal(err)
+	}
+	s, _ := story(b, "s")
+	if !slices.Equal(s.Items, []string{"a", "b"}) || s.Headline != "The fork has a date" {
+		t.Errorf("story %+v, want a back first with the headline the line kept", s)
 	}
 }
 
@@ -1678,6 +1761,13 @@ func TestUndoingASplitLosesNoItem(t *testing.T) {
 	if s, _ := story(&got, "s"); s.Headline != "Lido changes its fees" {
 		t.Errorf("headline %q after its source left, want the next item's title", s.Headline)
 	}
+	// The log keeps no words of a post: the headline the item's title
+	// gave is named, not written, and Undo gives it back from the item,
+	// see issue 111.
+	all := acts(t, r)
+	if len(all) != 1 || strings.Contains(string(all[0].Before)+string(all[0].After), "The fork has a date") {
+		t.Errorf("the split's line holds the item's title: %+v", all)
+	}
 	// Grouping joins the untouched story t into the new one, as a tie to
 	// the split source would.
 	if err := st.UpdateOpen(b.ID, func(b *store.Brief) error {
@@ -1688,7 +1778,7 @@ func TestUndoingASplitLosesNoItem(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := r.Undo(b.ID); !ok || err != nil {
+	if ok, err := r.Undo(b.ID); !ok.Did() || err != nil {
 		t.Fatalf("undo: %v %v", ok, err)
 	}
 	got, _ = st.Brief(b.ID)

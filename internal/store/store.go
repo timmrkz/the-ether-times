@@ -135,10 +135,10 @@ type Data struct {
 	LinksOpen Where `json:"links_open,omitzero"`
 	// Looked is when Find sources last asked something, see
 	// internal/discover: each site whether it is a source, by kind and its
-	// one name, so a site is asked once a month however often stories
-	// link to it, each source for the others of the people behind it,
-	// "related ", once a month too, and each story of a brief where it
-	// started, "origin ", once. Those two go once they no longer count.
+	// one name, so a site is asked again only once ProbationBriefs briefs
+	// went out, however often stories link to it, and each story of a
+	// brief where it started, "origin ", once, which goes once it no
+	// longer counts.
 	Looked map[string]time.Time `json:"looked,omitempty"`
 	// Shortcuts are the keys Tim gave the acts of Today in place of the
 	// ones they came with, act to key, see shortcuts.go. Empty, every act

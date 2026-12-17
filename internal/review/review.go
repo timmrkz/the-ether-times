@@ -177,13 +177,17 @@ type mark struct {
 
 // splitMark is the item Item of the story From, in a story of its own
 // when Out says so, and back in From when not, see Review.Split. At is
-// its place among From's items and Headline From's headline before the
-// split, both given back with the item.
+// its place among From's items. Titled says From was headed by the
+// item's own title, which the split took off it and Undo gives back from
+// the item, so the log keeps no words of a post, see issue 111.
+// Headline is From's headline as a line written before that kept it,
+// read only for such a line.
 type splitMark struct {
 	From     string `json:"from"`
 	Item     string `json:"item"`
 	Out      bool   `json:"out,omitempty"`
 	At       int    `json:"at,omitempty"`
+	Titled   bool   `json:"titled,omitempty"`
 	Headline string `json:"headline,omitempty"`
 }
 
@@ -641,7 +645,8 @@ func (r *Review) Leave(brief, id string) (bool, error) {
 	if at < 0 || bk.done[at].Act != store.ActAddStory {
 		return false, nil
 	}
-	return true, r.undoAt(brief, bk, at)
+	_, err = r.undoAt(brief, bk, at)
+	return true, err
 }
 
 // Split takes item out of the story id into a story of its own, as a
@@ -674,9 +679,9 @@ func (r *Review) Split(brief, id, item string) (string, error) {
 		}
 		prop, note = proposalOf(b, s), s.Note
 		fresh = stories.FreeID(b, b.Items[at])
-		m := splitMark{From: id, Item: item, At: slices.Index(s.Items, item), Headline: s.Headline}
+		m := splitMark{From: id, Item: item, At: slices.Index(s.Items, item), Titled: s.Headline == stories.Headline(b.Items[at])}
 		before = mark{Split: &m}
-		after = mark{Split: &splitMark{From: m.From, Item: m.Item, Out: true, At: m.At, Headline: m.Headline}}
+		after = mark{Split: &splitMark{From: m.From, Item: m.Item, Out: true, At: m.At}}
 		return split(b, fresh, *after.Split)
 	})
 	if err != nil {
@@ -706,10 +711,14 @@ func split(b *store.Brief, id string, m splitMark) error {
 		return fmt.Errorf("the brief has no item %s", m.Item)
 	}
 	if !m.Out {
-		// The headline the split gave is given back, and one written
-		// since is kept.
-		if m.Headline != "" && len(from.Items) > 0 && from.Headline == headOf(b, from.Items[0]) {
-			from.Headline = m.Headline
+		// The headline the split took, the item's own title, is given
+		// back, and one written since is kept.
+		was := m.Headline
+		if m.Titled {
+			was = stories.Headline(b.Items[at])
+		}
+		if was != "" && len(from.Items) > 0 && from.Headline == headOf(b, from.Items[0]) {
+			from.Headline = was
 		}
 		if !slices.Contains(from.Items, m.Item) {
 			from.Items = slices.Insert(from.Items, min(max(m.At, 0), len(from.Items)), m.Item)
@@ -805,7 +814,8 @@ func (r *Review) Remove(brief, id string) error {
 // Move moves a story of the brief up, by -1, or down, by 1, past the
 // next story. A story at the top moved up goes to the foot, and one at
 // the foot moved down to the top, as J and K go round, which Tim asked
-// for on 14 December 2026. A story alone in the brief stays.
+// for on 14 December 2026. A story alone in the brief stays. A story of
+// Queued moves the same way in its list, see moveInList.
 func (r *Review) Move(brief, id string, by int) error {
 	if by != -1 && by != 1 {
 		return fmt.Errorf("a story moves by one, not %d", by)
@@ -813,9 +823,7 @@ func (r *Review) Move(brief, id string, by int) error {
 	return r.act(brief, id, ptr(store.ActMove), func(b *store.Brief, s *store.Story) (mark, mark, error) {
 		from := place(b, id)
 		if from < 0 {
-			// Move story up and down on a story outside the brief change nothing, as at
-			// the edge of a section.
-			return mark{}, mark{}, nil
+			return moveInList(b, *s, by)
 		}
 		shown := InOrder(b)
 		if len(shown) < 2 {
@@ -830,6 +838,32 @@ func (r *Review) Move(brief, id string, by int) error {
 		b.Order = slices.Insert(b.Order, to, id)
 		return mark{At: ptr(from)}, mark{At: ptr(to)}, nil
 	})
+}
+
+// moveInList moves a story of Queued one place up or down in its hand
+// order, as Shift K and Shift J do in the brief, round from either end,
+// which Tim asked for on 14 December 2026. Rejected is in score order
+// and a key there changes nothing, as at the edge of a section.
+func moveInList(b *store.Brief, s store.Story, by int) (mark, mark, error) {
+	if Group(s) != GroupQueued {
+		return mark{}, mark{}, nil
+	}
+	list := listIDs(listed(b, GroupQueued))
+	if len(list) < 2 {
+		return mark{}, mark{}, nil
+	}
+	at := slices.Index(list, s.ID)
+	rest := slices.Delete(slices.Clone(list), at, at+1)
+	// Past an end it goes before the first or after the last, as in the
+	// brief.
+	before := ""
+	switch to := at + by; {
+	case to >= len(list):
+		before = rest[0]
+	case to >= 0 && to < len(rest):
+		before = rest[to]
+	}
+	return placeInList(b, s, before)
 }
 
 // Place puts a story before the story before in its list, or at the
@@ -960,68 +994,90 @@ func stacks(all []store.Decision, brief string) (done, undone []store.Decision) 
 	return done, undone
 }
 
+// Step is the act Undo took back or Redo did again: what it was, the
+// store.Act names, the story it names, and for a merge the story that
+// went into it, so the app's log can say which act it was without its
+// words, see issue 135. The zero Step is no act: there was none to take.
+type Step struct {
+	Act   string
+	Story string
+	Gone  string
+}
+
+// Did says whether the step took an act.
+func (s Step) Did() bool { return s.Act != "" }
+
+// stepOf is the Step of the act on line d of the log.
+func stepOf(d store.Decision, m mark) Step {
+	st := Step{Act: d.Act, Story: d.Story}
+	if m.Merge != nil {
+		st.Gone = m.Merge.Gone
+	}
+	return st
+}
+
 // Undo takes back the last act on brief that is not undone, and says
-// whether there was one.
-func (r *Review) Undo(brief string) (bool, error) { return r.step(brief, true) }
+// which it was.
+func (r *Review) Undo(brief string) (Step, error) { return r.step(brief, true) }
 
-// Redo does the last act undone again, and says whether there was one.
-func (r *Review) Redo(brief string) (bool, error) { return r.step(brief, false) }
+// Redo does the last act undone again, and says which it was.
+func (r *Review) Redo(brief string) (Step, error) { return r.step(brief, false) }
 
-func (r *Review) step(brief string, undo bool) (bool, error) {
+func (r *Review) step(brief string, undo bool) (Step, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.stepHeld(brief, undo)
 }
 
 // stepHeld is step, called with r.mu held.
-func (r *Review) stepHeld(brief string, undo bool) (bool, error) {
+func (r *Review) stepHeld(brief string, undo bool) (Step, error) {
 	bk, canUndo, canRedo, err := r.reach(brief)
 	if err != nil {
-		return false, err
+		return Step{}, err
 	}
 	if undo {
 		if !canUndo {
-			return false, nil
+			return Step{}, nil
 		}
-		return true, r.undoAt(brief, bk, len(bk.done)-1)
+		return r.undoAt(brief, bk, len(bk.done)-1)
 	}
 	if !canRedo {
-		return false, nil
+		return Step{}, nil
 	}
 	d := bk.undone[len(bk.undone)-1]
 	var m mark
 	if err := json.Unmarshal(d.After, &m); err != nil {
-		return false, fmt.Errorf("line %d of the log cannot be undone: %w", d.Seq, err)
+		return Step{}, fmt.Errorf("line %d of the log cannot be undone: %w", d.Seq, err)
 	}
 	if err := r.Store.UpdateUnsent(brief, func(b *store.Brief) error { return apply(b, d.Story, m) }); err != nil {
-		return false, err
+		return Step{}, err
 	}
 	if _, err := r.Store.Decisions().Redo(d.Seq, ""); err != nil {
-		return false, err
+		return Step{}, err
 	}
 	bk.undone = bk.undone[:len(bk.undone)-1]
 	bk.done = append(bk.done, d)
-	return true, nil
+	return stepOf(d, m), nil
 }
 
 // undoAt takes back the act at i of the acts done on brief, as an undo
 // in the log, which stacks reads back from wherever the act stands.
 // Called with r.mu held.
-func (r *Review) undoAt(brief string, bk *book, i int) error {
+func (r *Review) undoAt(brief string, bk *book, i int) (Step, error) {
 	d := bk.done[i]
 	var m mark
 	if err := json.Unmarshal(d.Before, &m); err != nil {
-		return fmt.Errorf("line %d of the log cannot be undone: %w", d.Seq, err)
+		return Step{}, fmt.Errorf("line %d of the log cannot be undone: %w", d.Seq, err)
 	}
 	if err := r.Store.UpdateUnsent(brief, func(b *store.Brief) error { return apply(b, d.Story, m) }); err != nil {
-		return err
+		return Step{}, err
 	}
 	if _, err := r.Store.Decisions().Undo(d.Seq, ""); err != nil {
-		return err
+		return Step{}, err
 	}
 	bk.done = slices.Delete(bk.done, i, i+1)
 	bk.undone = append(bk.undone, d)
-	return nil
+	return stepOf(d, m), nil
 }
 
 // Steps says whether brief has an act to undo and one to redo.

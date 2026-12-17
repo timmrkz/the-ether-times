@@ -35,6 +35,9 @@ jobs:
   image:
     name: find or build
     runs-on: ubuntu-24.04
+    # Past five: building the three images takes up to the ten minutes its
+    # step allows, though a run that finds them there takes seconds.
+    timeout-minutes: 15
     outputs:
       ref: ${{ steps.tag.outputs.ref }}
       checkers: ${{ steps.tag.outputs.checkers }}

@@ -47,6 +47,7 @@ func TestWhatIsTypedToAddASource(t *testing.T) {
 		"https://growthepie.com":                   {Kind: store.KindData, Address: "https://www.growthepie.com"},
 		"https://ethproofs.org/teams":              {Address: "https://ethproofs.org/teams"},
 		"https://www.validatorqueue.com":           {Kind: store.KindData, Address: "https://www.validatorqueue.com"},
+		"https://derive.xyz":                       {Kind: store.KindData, Address: "https://www.derive.xyz"},
 	} {
 		got, err := kinds.Recognise(in)
 		if err != nil || got.Kind != want.Kind || got.Address != want.Address {

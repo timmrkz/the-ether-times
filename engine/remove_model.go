@@ -22,7 +22,8 @@ func RemoveLanguageModel(m LanguageModel, dir string) error {
 }
 
 // RemoveSpeechModel deletes an installed speech model, its folder, and
-// whatever a download or an unpacking of it left behind.
+// whatever a download of it left behind, and what an earlier build that
+// unpacked an archive left.
 func RemoveSpeechModel(m SpeechModel, dir string) error {
 	if dir == "" {
 		dir = ModelsDir()

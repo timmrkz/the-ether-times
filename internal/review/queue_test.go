@@ -60,7 +60,7 @@ func TestADataStoryQueuedByItselfIsTakenBackWithZ(t *testing.T) {
 	if all := acts(t, r); len(all) != 1 || all[0].Act != store.ActAutoQueue || all[0].Story != "pancake" {
 		t.Errorf("the log %+v, want one line, the app's queue of pancake", all)
 	}
-	if undone, err := r.Undo(brief); err != nil || !undone || groupOf(t, r, brief, "pancake") != GroupLeftOut {
+	if undone, err := r.Undo(brief); err != nil || !undone.Did() || groupOf(t, r, brief, "pancake") != GroupLeftOut {
 		t.Fatalf("Z took it back %v, %v, want pancake back in Rejected", undone, err)
 	}
 	if id, _, err = numbersQueued(r, brief, 7); err != nil || id != "base" {
@@ -80,7 +80,7 @@ func TestADataStoryTakenBackIsNotQueuedInTheNextBrief(t *testing.T) {
 	if id, _, err := numbersQueued(r, first, 7); err != nil || id != "pancake" {
 		t.Fatalf("queued %q, %v, want pancake", id, err)
 	}
-	if undone, err := r.Undo(first); err != nil || !undone {
+	if undone, err := r.Undo(first); err != nil || !undone.Did() {
 		t.Fatalf("Z took nothing back, %v", err)
 	}
 	b, err := r.Store.Brief(first)
@@ -120,13 +120,13 @@ func TestADataStoryQueuedByItselfLeavesRedoAlone(t *testing.T) {
 	if err := r.TakeIn(brief, "news"); err != nil {
 		t.Fatal(err)
 	}
-	if undone, err := r.Undo(brief); err != nil || !undone {
+	if undone, err := r.Undo(brief); err != nil || !undone.Did() {
 		t.Fatalf("Z took nothing back, %v", err)
 	}
 	if id, _, err := numbersQueued(r, brief, 7); err != nil || id != "pancake" {
 		t.Fatalf("queued %q, %v, want pancake", id, err)
 	}
-	if redone, err := r.Redo(brief); err != nil || !redone || groupOf(t, r, brief, "news") != GroupBrief {
+	if redone, err := r.Redo(brief); err != nil || !redone.Did() || groupOf(t, r, brief, "news") != GroupBrief {
 		t.Errorf("Redo after the app's queue %v, %v, want news in the brief again", redone, err)
 	}
 	// Read back from the log, as after a restart, the same holds.
@@ -134,7 +134,7 @@ func TestADataStoryQueuedByItselfLeavesRedoAlone(t *testing.T) {
 	if _, redo, err := fresh.Steps(brief); err != nil || redo {
 		t.Errorf("read back, Redo is left %v, %v, want nothing left once news was done again", redo, err)
 	}
-	if undone, err := fresh.Undo(brief); err != nil || !undone || groupOf(t, r, brief, "news") == GroupBrief {
+	if undone, err := fresh.Undo(brief); err != nil || !undone.Did() || groupOf(t, r, brief, "news") == GroupBrief {
 		t.Errorf("read back, Z took back %v, %v, want news taken out again first", undone, err)
 	}
 }
@@ -180,7 +180,7 @@ func TestADataStoryQueuedAWeekAgoGoesBackToRejected(t *testing.T) {
 	if groupOf(t, r, brief, "kept") != GroupQueued {
 		t.Errorf("the story Tim wrote a note on left Queued")
 	}
-	if undone, err := r.Undo(brief); err != nil || !undone || groupOf(t, r, brief, "pancake") != GroupQueued {
+	if undone, err := r.Undo(brief); err != nil || !undone.Did() || groupOf(t, r, brief, "pancake") != GroupQueued {
 		t.Fatalf("Z brought it back %v, %v, want pancake in Queued", undone, err)
 	}
 	next()
@@ -228,7 +228,7 @@ func TestStoriesThatCanWaitAreQueuedBesideADataStory(t *testing.T) {
 	if all := acts(t, r); len(all) != 3 || all[2].Act != store.ActAutoQueue || all[2].Story != "plan" {
 		t.Errorf("the log %+v, want the app's queue of pancake, roadmap and plan", all)
 	}
-	if undone, err := r.Undo(brief); err != nil || !undone || groupOf(t, r, brief, "plan") != GroupLeftOut || groupOf(t, r, brief, "roadmap") != GroupQueued {
+	if undone, err := r.Undo(brief); err != nil || !undone.Did() || groupOf(t, r, brief, "plan") != GroupLeftOut || groupOf(t, r, brief, "roadmap") != GroupQueued {
 		t.Fatalf("Z took back %v, %v, want plan back in Rejected and roadmap still in Queued", undone, err)
 	}
 	if q, err = r.AutoQueue(brief, 7); err != nil || len(q.Waits) != 0 || q.Numbers != "" {
@@ -251,7 +251,7 @@ func TestFiveStoriesThatCanWaitTheAppQueuedAreTheMost(t *testing.T) {
 	if q, err := r.AutoQueue(brief, 7); err != nil || len(q.Waits) != 0 {
 		t.Errorf("with five of its own in Queued the app queued %+v, %v, want none", q, err)
 	}
-	if undone, err := r.Undo(brief); err != nil || !undone {
+	if undone, err := r.Undo(brief); err != nil || !undone.Did() {
 		t.Fatalf("Z took nothing back, %v", err)
 	}
 	if q, err := r.AutoQueue(brief, 7); err != nil || !slices.Equal(q.Waits, []string{"w5"}) {
