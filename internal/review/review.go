@@ -140,8 +140,12 @@ var ErrNoStory = errors.New("the brief has no such story")
 // leaves that part alone.
 type mark struct {
 	State *string `json:"state,omitempty"`
-	At    *int    `json:"at,omitempty"`
-	Note  *string `json:"note,omitempty"`
+	// Done is the story's mark of Tim's own, see store.Story.Done, kept
+	// beside every State. A line written before it had none: there
+	// StateAccept alone was done.
+	Done *bool   `json:"done,omitempty"`
+	At   *int    `json:"at,omitempty"`
+	Note *string `json:"note,omitempty"`
 	// The drafts: the round shown, the draft picked, whether Tim's own
 	// wording goes in instead, and his wording.
 	Round  *int      `json:"round,omitempty"`
@@ -274,6 +278,12 @@ func apply(b *store.Brief, id string, m mark) error {
 	}
 	if m.State != nil {
 		s.State = *m.State
+		if m.Done == nil {
+			s.Done = *m.State == store.StateAccept
+		}
+	}
+	if m.Done != nil {
+		s.Done = *m.Done
 	}
 	if m.Note != nil {
 		s.Note = *m.Note
@@ -418,34 +428,35 @@ func (r *Review) Accept(brief, id string) error {
 		if missed(*s) {
 			act = store.ActPullIn
 		}
-		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
-		s.State = store.StateAccept
+		before := stand(b, s)
+		s.Done, s.State = true, store.StateAccept
 		stories.Order(b)
-		return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil
+		return before, stand(b, s), nil
 	})
 }
 
-// TakeIn takes the story into the brief, not done, as a drop on Brief's
-// tab and A do. Done stays Tim's own mark that the work on a story is
-// done, so a story just taken in is not done until he says so. A story
+// TakeIn takes the story into the brief as a drop on Brief's tab and A
+// do, and keeps its Done. Done stays Tim's own mark that the work on a
+// story is done, so a story just taken in is not done until he says so,
+// unless he said so before it moved. A story
 // in the brief already stays as it is, and one the judge did not propose
 // or Tim rejected is logged as a pull in, since the source behind a missed
 // story counts double.
 func (r *Review) TakeIn(brief, id string) error {
 	act := store.ActTakeIn
 	return r.act(brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
-		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
+		before := stand(b, s)
 		if stories.InBrief(*s) {
 			return before, before, nil
 		}
 		if takeIn(b, s) {
 			act = store.ActPullIn
 		}
-		return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil
+		return before, stand(b, s), nil
 	})
 }
 
-// takeIn puts the story into the brief, not done, the one way A, a drop
+// takeIn puts the story into the brief, keeping its Done, the one way A, a drop
 // on Brief's tab and a Draft on a story outside the brief take one in,
 // and says whether it was missed, a pull in.
 func takeIn(b *store.Brief, s *store.Story) (pulled bool) {
@@ -462,8 +473,8 @@ func missed(s store.Story) bool {
 	return s.State == store.StateReject || s.State == "" && !stories.Proposed(s)
 }
 
-// DraftTakesIn takes a story in Queued or Rejected into the brief, not
-// done, as TakeIn does, when Tim presses Draft on it, since a story he
+// DraftTakesIn takes a story in Queued or Rejected into the brief, as
+// TakeIn does, when Tim presses Draft on it, since a story he
 // drafts is one he means to run, as he asked on 15 December 2026, and
 // says whether it moved. Its drafts fill in there, see Redrafted. A story
 // in the brief stays where it stands, and nothing is logged for it.
@@ -471,7 +482,7 @@ func (r *Review) DraftTakesIn(brief, id string) (bool, error) {
 	act := store.ActTakeIn
 	moved := false
 	err := r.act(brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
-		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
+		before := stand(b, s)
 		if g := Group(*s); g != GroupQueued && g != GroupLeftOut {
 			return before, before, nil
 		}
@@ -479,7 +490,7 @@ func (r *Review) DraftTakesIn(brief, id string) (bool, error) {
 			act = store.ActPullIn
 		}
 		moved = true
-		return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil
+		return before, stand(b, s), nil
 	})
 	return moved, err
 }
@@ -496,22 +507,19 @@ func (r *Review) Queue(brief, id string) error {
 	return r.settle(brief, id, store.ActQueue, store.StateQueued)
 }
 
-// Reopen takes back what was decided of the story, a Done, a Reject or
-// a Queue pressed again. Done pressed again leaves the story in the
-// brief, not done, as the user expects of a toggle: Done had sent it to
-// Undecided or Rejected when the user had taken it in from there, so the
-// space bar seemed to throw stories out of the brief, report of 11
-// December 2026, 17:14. Queue or Reject pressed again leaves the story
-// in Rejected, by its score, where nothing is decided of it and where
-// the judge alone puts a story since the simulations were removed. Z
-// takes it back to where it was.
+// Reopen takes back a Reject or a Queue pressed again. It leaves the
+// story in Rejected, by its score, where nothing is decided of it and
+// where the judge alone puts a story since the simulations were removed,
+// and keeps its Done, Tim's own mark. A story in the brief stays where it
+// stands: Done pressed again is Undone. Z takes it back to where it was.
 func (r *Review) Reopen(brief, id string) error {
 	act := store.ActReopen
 	return r.actUnsent(brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
-		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
+		before := stand(b, s)
 		switch {
-		case s.State == store.StateAccept || s.State == store.StateBrief:
-			s.State = store.StateBrief
+		case stories.InBrief(*s):
+			// It stays where it stands, done or not: Done pressed again
+			// is Undone.
 		case s.Own():
 			// A story of Tim's own is never judged: Queue pressed again
 			// takes it into the brief, Reject pressed again leaves it in
@@ -525,17 +533,40 @@ func (r *Review) Reopen(brief, id string) error {
 			s.State = ""
 		}
 		stories.Order(b)
-		return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil
+		return before, stand(b, s), nil
 	})
+}
+
+// Undone takes the Done mark off a story, Done pressed again, and leaves
+// it where it is: in the brief, not done, or in Queued or Rejected,
+// since Done is Tim's own mark and says nothing of where a story goes,
+// as he asked on 16 December 2026. It is logged as a Reopen, which
+// takes back a Done.
+func (r *Review) Undone(brief, id string) error {
+	return r.act(brief, id, ptr(store.ActReopen), func(b *store.Brief, s *store.Story) (mark, mark, error) {
+		before := stand(b, s)
+		s.Done = false
+		if s.State == store.StateAccept {
+			s.State = store.StateBrief
+		}
+		stories.Order(b)
+		return before, stand(b, s), nil
+	})
+}
+
+// stand is where the story stands, its State, its Done and its place in
+// the brief, as an act marks it before and after.
+func stand(b *store.Brief, s *store.Story) mark {
+	return mark{State: ptr(s.State), Done: ptr(s.Done), At: ptr(place(b, s.ID))}
 }
 
 // settle gives the story the state, logged as act.
 func (r *Review) settle(brief, id, act, state string) error {
 	return r.actUnsent(brief, id, &act, func(b *store.Brief, s *store.Story) (mark, mark, error) {
-		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
+		before := stand(b, s)
 		s.State = state
 		stories.Order(b)
-		return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil
+		return before, stand(b, s), nil
 	})
 }
 
@@ -744,10 +775,10 @@ func (r *Review) SetMain(brief, id, item string) error {
 // Reject leaves the story out of the brief.
 func (r *Review) Reject(brief, id string) error {
 	return r.actUnsent(brief, id, ptr(store.ActReject), func(b *store.Brief, s *store.Story) (mark, mark, error) {
-		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
+		before := stand(b, s)
 		s.State = store.StateReject
 		stories.Order(b)
-		return before, mark{State: ptr(s.State), At: ptr(place(b, id))}, nil
+		return before, stand(b, s), nil
 	})
 }
 
@@ -760,10 +791,10 @@ func (r *Review) Remove(brief, id string) error {
 		if !s.Own() {
 			return mark{}, mark{}, errors.New("only a story of your own is removed, the others are rejected")
 		}
-		before := mark{State: ptr(s.State), At: ptr(place(b, id))}
+		before := stand(b, s)
 		s.State = store.StateRemoved
 		stories.Order(b)
-		return before, mark{State: ptr(s.State), At: ptr(-1)}, nil
+		return before, mark{State: ptr(s.State), Done: ptr(s.Done), At: ptr(-1)}, nil
 	})
 }
 

@@ -291,14 +291,16 @@ try {
 
   say("A headline too long for the list stays on one line and fades at its end, so every row is one height, and no row has a grip");
   // A copy of the first row with a headline longer than any list is
-  // wide, put second and drawn by the same rules, measured beside the row
-  // that was second, which carries the same line over it, and taken away
-  // again.
+  // wide, put second and drawn by the same rules, on Brief with the piece
+  // of card it stands on, measured beside the row that was second, and
+  // taken away again.
   const long = await page.evaluate(() => {
     const [row, second] = document.querySelectorAll(".today .rows .row");
-    const copy = row.cloneNode(true);
+    const holder = row.closest(".piece") ?? row;
+    const piece = holder.cloneNode(true);
+    const copy = piece.classList.contains("row") ? piece : piece.querySelector(".row");
     copy.querySelector(".headline").textContent = "A headline far longer than the list beside the story is wide, ".repeat(3);
-    row.after(copy);
+    holder.after(piece);
     const h = copy.querySelector(".headline");
     const seen = {
       high: Math.round(copy.getBoundingClientRect().height),
@@ -310,7 +312,7 @@ try {
       fades: getComputedStyle(h).maskImage.includes("gradient"),
       grips: document.querySelectorAll(".today .rows .handle").length,
     };
-    copy.remove();
+    piece.remove();
     return seen;
   });
   expect(long.lines === 1 && long.cut && long.fades && long.high === long.other && Number.isInteger(long.top) && long.grips === 0, `the long row stands as ${JSON.stringify(long)}`);
@@ -328,8 +330,10 @@ try {
   expect(tone.open !== tone.other && !tone.on, `the open row is ${tone.open} beside ${tone.other}`);
   const gives = await page.evaluate(() => {
     const rows = [...document.querySelectorAll(".today .rows .row")];
+    // On Brief the line over a row is the top edge of the piece of card
+    // it stands on, see .piece in Today.svelte.
     const next = rows[rows.findIndex((r) => r.classList.contains("open")) + 1];
-    return next && getComputedStyle(next).borderTopColor;
+    return next && getComputedStyle(next.closest(".piece") ?? next).borderTopColor;
   });
   expect(gives === "rgba(0, 0, 0, 0)", `the line under the open row is ${gives}`);
   const last = page.locator(".today .rows .row").last();
@@ -507,6 +511,44 @@ try {
   await press("z");
   await press("z");
   await briefIs(first);
+
+  say("Done is Tim's own mark and goes wherever the story goes: done and queued, it keeps its check in Queued, A takes it back into the brief with its check, and the space bar in Queued takes the check off and leaves it there, which Z gives back");
+  const doneIs = (n) => until((n) => document.querySelectorAll(".today .rows .row .mark.done").length === n, n);
+  await page.locator(".today .row", { hasText: first[2] }).click();
+  await openIs(first[2]);
+  await press(" ");
+  await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "true");
+  await press("q");
+  await countIs("queued", 1);
+  await tab("queued");
+  await listIs([first[2]]);
+  await doneIs(1);
+  await page.locator(".today .row", { hasText: first[2] }).click();
+  await openIs(first[2]);
+  await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "true");
+  await press("a");
+  await countIs("brief", 3);
+  await tab("brief");
+  await until((h) => [...document.querySelectorAll(".today .rows .row")].some((r) => r.textContent.includes(h) && r.querySelector(".mark.done")), first[2]);
+  await page.locator(".today .row", { hasText: first[2] }).click();
+  await openIs(first[2]);
+  await press("q");
+  await countIs("queued", 1);
+  await tab("queued");
+  await page.locator(".today .row", { hasText: first[2] }).click();
+  await openIs(first[2]);
+  await press(" ");
+  await until(() => document.querySelector(".pane .head .done")?.getAttribute("aria-pressed") === "false");
+  await doneIs(0);
+  await countIs("queued", 1);
+  await press("z");
+  await doneIs(1);
+  await countIs("queued", 1);
+  // Z takes back the queue, the take in, the queue and the Done.
+  for (let i = 0; i < 4; i++) await press("z");
+  await tab("brief");
+  await briefIs(first);
+  await doneIs(0);
 
   say("Q queues the story open for the next brief, the pane goes on to the next story as X does, in Queued its Queue stays pressed, Q again leaves it in Rejected, and Z and Shift Z take each back");
   await page.locator(".today .row", { hasText: first[2] }).click();
@@ -1340,6 +1382,89 @@ try {
   await countIs("brief", inBrief);
   await tab("left out");
   // Back in Rejected, the story drafted is opened again.
+  await page.locator(".today .rows .row", { hasText: "Close call: wallet" }).click();
+  await until(() => document.querySelector(".today .rows .row.open .headline")?.textContent.startsWith("Close call: wallet"));
+
+  say("Draft and Research pressed again while they run ask first, opening on keeping the work, Escape keeps it running, and Stop says Stopping in the frame it is clicked in, stops the work at once with no toast, and Z takes the story back to Rejected");
+  // The pane's acts by their word, and what each button says now.
+  const act = (word) => page.evaluate((word) => [...document.querySelectorAll(".pane .head button")].find((b) => b.querySelector(".word")?.textContent.trim().startsWith(word))?.querySelector(".word")?.textContent.trim() ?? null, word);
+  // The box asks with the safe answer first and focused, and Stop last,
+  // in the colour of a warning.
+  const box = () =>
+    page.evaluate(() => {
+      const d = document.querySelector("dialog[open]");
+      if (!d) return null;
+      const buttons = [...d.querySelectorAll(".buttons button")];
+      return { title: d.querySelector("h2")?.textContent, buttons: buttons.map((b) => b.textContent.trim()).join(), focused: document.activeElement?.textContent.trim(), danger: buttons.at(-1)?.classList.contains("danger") };
+    });
+  // Stop clicked inside the page, and the button's word read each frame
+  // from that one on, while the stop is on its way to the Go side.
+  const stopFrames = (word) =>
+    page.evaluate(
+      (word) =>
+        new Promise((done) => {
+          window.__hold("StopStory");
+          const read = () => [...document.querySelectorAll(".pane .head button .word")].map((w) => w.textContent.trim()).find((w) => w.startsWith(word) || w === "Stopping") ?? "(none)";
+          const out = [];
+          [...document.querySelectorAll("dialog[open] .buttons button")].at(-1).click();
+          const tick = () => {
+            out.push(read());
+            out.length < 4 ? requestAnimationFrame(tick) : done(out);
+          };
+          requestAnimationFrame(tick);
+        }),
+      word,
+    );
+  const toastsBefore = await page.evaluate(() => document.querySelectorAll(".toasts .toast").length);
+  // What the pane shows of the story's drafts, which a stop leaves as
+  // they were.
+  const paneCards = () => page.evaluate(() => [...document.querySelectorAll(".pane .card")].map((c) => c.querySelector(".headline, .wait")?.textContent.trim()).join("|"));
+  const cardsBefore = await paneCards();
+  await fetch(new URL("/model/hold", url), { method: "POST" });
+  await page.keyboard.press("r");
+  await countIs("brief", inBrief + 1);
+  await until(() => [...document.querySelectorAll(".pane .head button .word")].some((w) => w.textContent.trim() === "Drafting"));
+  await page.keyboard.press("r");
+  await until(() => !!document.querySelector("dialog[open]"));
+  const drafting = await box();
+  expect(
+    drafting.title === "Stop the drafting?" && drafting.buttons === "Keep drafting,Stop" && drafting.focused === "Keep drafting" && drafting.danger,
+    `Draft pressed again asks ${JSON.stringify(drafting)}`,
+  );
+  await page.keyboard.press("Escape");
+  await until(() => !document.querySelector("dialog[open]"));
+  expect((await act("Draft")) === "Drafting", `Escape left Draft saying ${await act("Draft")}`);
+  await page.locator(".pane .head button", { hasText: "Drafting" }).click();
+  await until(() => !!document.querySelector("dialog[open]"));
+  const draftStop = await stopFrames("Draft");
+  expect(draftStop.every((w) => w === "Stopping"), `after Stop Draft said ${draftStop.join()}, want Stopping from the frame of the click`);
+  await page.evaluate(() => window.__release("StopStory"));
+  await until(() => [...document.querySelectorAll(".pane .head button")].some((b) => b.querySelector(".word")?.textContent.trim() === "Draft" && !b.disabled));
+  expect(await page.evaluate(() => window.__calls.some((c) => c.name === "StopStory")), "StopStory was not asked");
+  expect((await paneCards()) === cardsBefore, `the story stopped shows ${await paneCards()}, want ${cardsBefore}`);
+
+  await page.keyboard.press("s");
+  await until(() => [...document.querySelectorAll(".pane .head button .word")].some((w) => w.textContent.trim() === "Researching"));
+  await page.locator(".pane .head button", { hasText: "Researching" }).click();
+  await until(() => !!document.querySelector("dialog[open]"));
+  const researching = await box();
+  expect(
+    researching.title === "Stop the research?" && researching.buttons === "Keep researching,Stop" && researching.focused === "Keep researching" && researching.danger,
+    `Research pressed again asks ${JSON.stringify(researching)}`,
+  );
+  const researchStop = await stopFrames("Research");
+  expect(researchStop.every((w) => w === "Stopping"), `after Stop Research said ${researchStop.join()}, want Stopping from the frame of the click`);
+  await page.evaluate(() => window.__release("StopStory"));
+  await until(() => [...document.querySelectorAll(".pane .head button")].some((b) => b.querySelector(".word")?.textContent.trim() === "Research" && !b.disabled));
+  await fetch(new URL("/model/release", url), { method: "POST" });
+  await settled();
+  expect((await paneCards()) === cardsBefore, `after the research stopped the story shows ${await paneCards()}, want ${cardsBefore}`);
+  const toastsAfter = await page.evaluate(() => document.querySelectorAll(".toasts .toast").length);
+  expect(toastsAfter === toastsBefore, `stopping by hand brought ${toastsAfter - toastsBefore} toasts`);
+  await press("z");
+  await countIs("brief", inBrief);
+  await countIs("left out", inRejected);
+  await tab("left out");
   await page.locator(".today .rows .row", { hasText: "Close call: wallet" }).click();
   await until(() => document.querySelector(".today .rows .row.open .headline")?.textContent.startsWith("Close call: wallet"));
 

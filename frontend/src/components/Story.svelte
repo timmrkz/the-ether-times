@@ -6,6 +6,7 @@
   import { collecting } from "../lib/collecting.svelte";
   import { busyIn, lifted, rowOf, sourceNames, unsent, workOn } from "../lib/today";
   import { toasts } from "../lib/toast.svelte";
+  import Confirm from "./Confirm.svelte";
   import Drafts from "./Drafts.svelte";
   import Icon from "./Icon.svelte";
   import Info from "./Info.svelte";
@@ -61,6 +62,8 @@
   const cards = $derived(story?.cards ?? []);
   const redrafting = $derived(today.redrafting.includes(id));
   const researching = $derived(today.researching.includes(id));
+  // Tim stopped its Research or Draft, which has not ended yet.
+  const stopping = $derived(today.stopping.includes(id));
   // Drafted now, asked for or by the work after a collection, as the
   // row's mark says it, so the cards waiting say Drafting with it.
   const working = $derived(!!row && workOn(row, today.redrafting, collecting.now, busyIn(collecting.now)) === "Drafting");
@@ -235,15 +238,38 @@
   // Redraft asks the model for new drafts, with the note as what to
   // change, as R does, see the spec's Redraft.
   let drafts = $state<Drafts>();
+  // Pressed again while it drafts, it asks whether to stop, as Tim asked
+  // on 16 December 2026.
   export function redraft() {
-    if (!row || redrafting || researching || empty) return;
+    if (!row || empty || researching) return;
+    if (redrafting) {
+      if (!stopping) asking = "draft";
+      return;
+    }
     void today.redraft(id, note?.words() ?? "");
   }
   // Research reads further than the story's items, the note its first
   // question, then drafts the story from what it found, as S does.
+  // Pressed again while it runs, or waits its turn, it asks whether to
+  // stop, the same way.
   export function research() {
-    if (!row || redrafting || researching || empty) return;
+    if (!row || empty || redrafting) return;
+    if (researching) {
+      if (!stopping) asking = "research";
+      return;
+    }
     void today.research(id);
+  }
+  // The work the box over the workspace asks about stopping, until it is
+  // answered. Work that ended meanwhile has nothing left to stop, so the
+  // box goes with it.
+  let asking = $state<"research" | "draft" | null>(null);
+  $effect(() => {
+    if ((asking === "research" && !researching) || (asking === "draft" && !redrafting)) asking = null;
+  });
+  function stop() {
+    asking = null;
+    void today.stop(id);
   }
   // edit puts the keyboard in the picked draft, as E does.
   export function edit() {
@@ -300,18 +326,26 @@
     {/if}
   {/if}
   {#if row && !readOnly}
-    <button disabled={redrafting || researching || empty} onclick={research}
-      ><Icon name="research" /><span class="word">{researching ? "Researching" : "Research"}</span><Rule on={researching} fraction={today.researchDone(id)} /></button
+    <!-- Each, pressed again while its work runs, asks whether to stop it,
+         and says Stopping from the answer until the work has ended. -->
+    <button disabled={redrafting || stopping || empty} onclick={research}
+      ><Icon name="research" /><span class="word">{researching ? (stopping ? "Stopping" : "Researching") : "Research"}</span><Rule
+        on={researching}
+        fraction={today.researchDone(id)}
+      /></button
     >
-    <button disabled={redrafting || researching || empty} onclick={redraft}
-      ><Icon name="draft" /><span class="word">{redrafting ? "Drafting" : "Draft"}</span><Rule on={redrafting} fraction={today.draftDone(id)} /></button
+    <button disabled={researching || stopping || empty} onclick={redraft}
+      ><Icon name="draft" /><span class="word">{redrafting ? (stopping ? "Stopping" : "Drafting") : "Draft"}</span><Rule
+        on={redrafting}
+        fraction={today.draftDone(id)}
+      /></button
     >
     <button
       class="done"
       class:on={row.accepted}
       class:data={row.data}
       aria-pressed={row.accepted}
-      onclick={() => today.act(row.accepted ? "reopen" : "accept", id)}><Icon name="check" size={14} /><span class="word">Done</span></button
+      onclick={() => today.act(row.accepted ? "undone" : "accept", id)}><Icon name="check" size={14} /><span class="word">Done</span></button
     >
   {/if}
   <button class="quiet close" aria-label="Close" onclick={() => today.close()}>
@@ -424,7 +458,7 @@
       <h2 class="headline">{story?.headline ?? row?.headline ?? ""}</h2>
     {/if}
     {#if story && !readOnly}
-      <Drafts {id} cards={[]} waiting={today.now?.drafts ?? 0} drafting={working} fraction={redrafting ? today.draftDone(id) : -1} />
+      <Drafts {id} cards={[]} waiting={today.now?.drafts ?? 0} drafting={working} stopping={stopping && redrafting} fraction={redrafting ? today.draftDone(id) : -1} />
     {/if}
   {/if}
   {#if checks.length > 0 && !readOnly}
@@ -464,6 +498,24 @@
     {/if}
   {/if}
 </div>
+
+{#if asking === "research"}
+  <Confirm title="Stop the research?" oncancel={() => (asking = null)}>
+    <p>It stops at once. What it found in the rounds of reading it finished is kept, and Research goes on from there.</p>
+    {#snippet actions()}
+      <button onclick={() => (asking = null)}>Keep researching</button>
+      <button class="danger" onclick={stop}>Stop</button>
+    {/snippet}
+  </Confirm>
+{:else if asking === "draft"}
+  <Confirm title="Stop the drafting?" oncancel={() => (asking = null)}>
+    <p>It stops at once. The drafts being written are thrown away, and the story keeps what it had.</p>
+    {#snippet actions()}
+      <button onclick={() => (asking = null)}>Keep drafting</button>
+      <button class="danger" onclick={stop}>Stop</button>
+    {/snippet}
+  </Confirm>
+{/if}
 
 <style>
   /* Level with the bar over the list, --head-h with no line at its foot:
