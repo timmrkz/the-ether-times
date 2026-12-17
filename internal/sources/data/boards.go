@@ -36,6 +36,9 @@ type board struct {
 	Week bool
 	// Note says what a row's number is, where the board's name does not.
 	Note string
+	// Jump is the least week a row's jump is told at, see RuleJump, 0 on
+	// a board that tells none.
+	Jump float64
 	Rows []row
 }
 
@@ -59,6 +62,9 @@ const (
 	RuleClimb    = "climb"
 	RuleShare    = "share"
 	RuleApart    = "apart"
+	// RuleJump is a row whose last 7 days are at least jumpTimes its
+	// usual week, the 23 days before them, and at least the board's Jump.
+	RuleJump = "jump"
 )
 
 const (
@@ -76,6 +82,9 @@ const (
 	// in their spread, and apartMove the least move it must be.
 	apartLeast = 4.0
 	apartMove  = 0.25
+	// jumpTimes is how many times its usual week a row's week is, at
+	// least, to be a jump.
+	jumpTimes = 5.0
 	// maxRows is the most rows a board may have.
 	maxRows = 5000
 	// nameMost is the most letters of a name on a board.
@@ -103,8 +112,9 @@ type standing struct {
 }
 
 // Leaders is what stands out among the leaders of b, read at day: a new
-// leader, a newcomer to the lead, a climb in it, a leader's share of the
-// top that moved, and one whose week is far from the others'. Each row
+// leader, a jump on a board that tells them, a newcomer to the lead, a
+// climb in it, a leader's share of the top that moved, and one whose
+// week is far from the others'. Each row
 // gives its strongest at most.
 func (b board) Leaders(dashboard string, day time.Time) []found {
 	st, now, then, weeks := b.standings()
@@ -211,6 +221,10 @@ func (b board) rule(s standing, then []row, k int, mid, spread float64) (standou
 	case s.now == 1 && s.then > 1:
 		return standout{rule: RuleLeader, weight: 4, stands: 2,
 			title: fmt.Sprintf("%s passes %s to lead %s", name, then[0].Name, b.Name)}, true
+	case b.jumps(s.row):
+		r := s.row
+		return standout{rule: RuleJump, weight: 4, stands: 2,
+			title: fmt.Sprintf("%s jumps to %s in a week in %s, %s its usual week", name, amount(r.Week, b.Unit), b.Name, timesSaid(r.Week/usualWeek(r)))}, true
 	case s.now <= lead && s.then == 0:
 		return standout{rule: RuleNewcomer, weight: 3, stands: 1.5,
 			title: fmt.Sprintf("%s enters the top %d of %s", name, lead, b.Name)}, true
@@ -237,6 +251,26 @@ func (b board) rule(s standing, then []row, k int, mid, spread float64) (standou
 			title: fmt.Sprintf("%s %s %s in a week in %s, while the top %d moved %s", name, way, percent(math.Abs(s.weekChange)), b.Name, k, signed(mid))}, true
 	}
 	return standout{}, false
+}
+
+// jumps says r's last 7 days are a jump on b, see RuleJump.
+func (b board) jumps(r row) bool {
+	return b.Jump > 0 && b.Flow && !b.Week && r.Week >= b.Jump && r.Week >= jumpTimes*usualWeek(r)
+}
+
+// usualWeek is r's volume over a week of the 23 days before its last 7,
+// which its Month holds with them.
+func usualWeek(r row) float64 {
+	return max(r.Month-r.Week, 0) * 7 / 23
+}
+
+// timesSaid says how many times as large a number is, "34 times", or "over
+// 100 times" past a hundred and where the usual was nothing.
+func timesSaid(x float64) string {
+	if math.IsInf(x, 0) || math.IsNaN(x) || x > 100 {
+		return "over 100 times"
+	}
+	return fmt.Sprintf("%.0f times", x)
 }
 
 // item is what s stands out by, o, as an item: its numbers and the top

@@ -3,7 +3,7 @@
   import { keymap } from "./lib/keymap.svelte";
   import { api, onAcknowledgements, onUndo, onShowUpdates, onQuit } from "./lib/api";
   import { nav, shell } from "./lib/state.svelte";
-  import { updatesDot, updates } from "./lib/updates.svelte";
+  import { buildName, updatesDot, updates } from "./lib/updates.svelte";
   import { models, settingsDot } from "./lib/downloads.svelte";
   import Icon from "./components/Icon.svelte";
   import Bar from "./components/Bar.svelte";
@@ -340,8 +340,9 @@
         <span class="label">Bugs</span>
       </button>
       <!-- The build that is running, which is also the way to its updates.
-           It says which build this is, so a report from testing always
-           names what was tested. -->
+           It names the pull request or branch the build came from, so a
+           report from testing names what was tested. The commit is at the
+           head of the Updates page, with the whole version. -->
       <button
         class="quiet nav"
         class:current={nav.view.name === "updates"}
@@ -357,7 +358,7 @@
           {#if updateDot}<span class="dot {updateDot}"></span>{/if}
         </span>
         <span class="label">Updates</span>
-        <span class="label muted small num build">{update?.version ?? ""}</span>
+        <span class="label muted small num build">{buildName(update)}</span>
       </button>
     </div>
   </aside>
@@ -593,7 +594,9 @@
   /* The build stands at the far end of its row, where a count stands in
      a list, and whole: it names what is being tested, so it keeps its own
      width and Updates has what is left. Shared out evenly, the two had
-     half the row each, and 0.3.0-pr29.db33a28 lost its last letters. */
+     half the row each, and 0.3.0-pr29.db33a28 lost its last letters.
+     Whole, that version left Updates too little, so the row names the
+     channel, PR #174, see buildName. */
   .nav .build {
     flex: none;
     margin-left: auto;

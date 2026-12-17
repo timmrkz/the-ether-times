@@ -194,7 +194,12 @@ only when another of its jobs failed on main and calls `tell.yml`, where
 `ethertimes-release failed` opens an issue labelled `tests` and
 `priority/critical`. While that issue is open, every night that fails
 again adds a line to it. It is closed by the fix, never by a night that
-passes. See
+passes. A job no runner took, which GitHub calls cancelled when it has
+no arm64 Mac, is no failure of ours: when that is all that went wrong,
+`again.yml` runs the run's failed jobs once more as it ends, and only a
+second try that finds no runner either is told, with the commit the
+workflow last passed on. Such an issue has no fix of ours and is closed
+by hand once a night passes on a Mac again. See
 [2026-11-21-a-failed-night-tells-of-itself.md](decisions/2026-11-21-a-failed-night-tells-of-itself.md).
 
 ### No code nothing calls
@@ -524,14 +529,19 @@ scan made once is out of date the week after.
   SHA-256, with their newest releases, and
   the same workflow keeps one issue open while anything is behind and
   closes it once everything is current, through `ethertimes-release
-  behind`, which reads how `upstream.sh` ended. llama.cpp makes a build a day, so
-  it counts only once it is a month behind.
+  behind`, which reads how `upstream.sh` ended. A pin is raised only
+  to a release a week old, the week Dependabot waits, so a release
+  younger than that waits in the issue. llama.cpp makes about thirty
+  builds a day, so it counts only once it is 900 builds, about a month,
+  behind.
 - **One pin for each tool CI installs.** Node is `.node-version`,
   which every `setup-node` reads with `node-version-file` and the CI
-  image's `node:` tag repeats. Dependabot cannot move a `.node-version`,
+  image's `node:` tag and `scripts/cloud-setup.sh` repeat. Dependabot cannot move a `.node-version`,
   so it leaves the image's Node alone too, `scripts/upstream.sh` says
   when a newer Node of the same major is out, and `internal/workflows` fails
-  when the two differ or a workflow names a Node of its own. The CI
+  when the three differ or a workflow names a Node of its own. make
+  builds the interface only with that major, `toolchain -interface`, so
+  a Mac builds the app with the Node it was tested with. The CI
   image's packages come from Ubuntu's archive of the day it is built,
   and the image is kept in the registry under the sum of its Dockerfile,
   so the jobs run the same packages until the Dockerfile changes.

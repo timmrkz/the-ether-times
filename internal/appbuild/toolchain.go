@@ -41,6 +41,9 @@ type machine struct {
 	glob func(pattern string) []string
 	// env is os.Getenv.
 	env func(name string) string
+	// read gives a file of the checkout, trimmed, or an error when it is
+	// not there.
+	read func(path string) (string, error)
 	// home is the person's home folder, where the app keeps its models,
 	// and exe what a program's name ends in, .exe on Windows.
 	home, exe string
@@ -83,6 +86,10 @@ func thisMachine(goos string) machine {
 			return m
 		},
 		env: os.Getenv,
+		read: func(path string) (string, error) {
+			b, err := os.ReadFile(path)
+			return strings.TrimSpace(string(b)), err
+		},
 	}
 }
 
@@ -133,6 +140,29 @@ func building(m machine) []tool {
 			fix: "sudo apt install patchelf"})
 	}
 	return tools
+}
+
+// interfaceNode is the Node the app's interface is built with: the major
+// .node-version names, the Node CI and the builds to update to are made
+// with. Any other Node builds an app nobody tested, so a build stops on
+// it. Only the major is held: a patch of the same line changes nothing
+// the interface uses.
+func interfaceNode(m machine) tool {
+	want, err := m.read(".node-version")
+	if err != nil || want == "" {
+		return tool{what: ".node-version, which names the Node the interface is built with", fix: "run make from the top of the checkout"}
+	}
+	major := strings.SplitN(want, ".", 2)[0]
+	fix := m.hint("brew upgrade node, until node --version says v"+major,
+		"Node "+major+" from https://nodejs.org, or fnm, which reads .node-version",
+		"winget install OpenJS.NodeJS, until node --version says v"+major)
+	have, err := m.output("node", "--version")
+	if err != nil || have == "" {
+		return tool{what: "Node.js " + major + ", for the app's interface", fix: fix}
+	}
+	have = strings.TrimPrefix(have, "v")
+	return tool{what: "Node.js " + major + ", for the app's interface, as .node-version says, not " + have,
+		ok: strings.SplitN(have, ".", 2)[0] == major, fix: fix}
 }
 
 // besideOrPath is a program beside the programs make builds, or on the
@@ -193,7 +223,8 @@ func report(out io.Writer, tools []tool, all bool) int {
 
 // toolchainCommand is ethertimes-release toolchain. With no flag it says
 // what a build is missing and fails when anything is, which stops make
-// before it builds. With -running it says what running is missing after
+// before it builds. With -interface it does the same for the Node the
+// interface is built with, which make asks before it builds the interface. With -running it says what running is missing after
 // a build, and never fails, since the app fetches what it needs. With
 // -all it says everything, building and running, and fails when
 // anything is missing, which make check ignores.
@@ -201,6 +232,7 @@ func toolchainCommand(args []string, m machine, out io.Writer) error {
 	fs := flag.NewFlagSet("toolchain", flag.ContinueOnError)
 	all := fs.Bool("all", false, "say everything found, for building and for running")
 	run := fs.Bool("running", false, "say only what running the programs is missing, and never fail")
+	ui := fs.Bool("interface", false, "say whether the Node the interface is built with is the one .node-version names")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -214,6 +246,10 @@ func toolchainCommand(args []string, m machine, out io.Writer) error {
 			return fmt.Errorf("%d missing, see above", missing)
 		}
 		fmt.Fprintln(out, "Everything is in place.")
+	case *ui:
+		if report(out, []tool{interfaceNode(m)}, false) > 0 {
+			return fmt.Errorf("install the above, then run make again")
+		}
 	case *run:
 		if report(out, running(m), false) > 0 {
 			fmt.Fprintln(out, "The app fetches what it needs on its first run. make check lists everything.")

@@ -205,7 +205,7 @@ func (d *downloads) start(kind, name string, fetch func(ctx context.Context, log
 		d.changed()
 	}
 
-	log := engineLog("models", "")
+	log := engineLog("models")
 	log.SetSink(func(ev runlog.Event) {
 		if ev.Kind != runlog.EventProgress {
 			return

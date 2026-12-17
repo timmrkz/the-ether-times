@@ -83,10 +83,9 @@ export interface LogStatus {
 }
 
 // A toast the app showed, read back from its log: when, in ms since
-// 1970, the video it was about and its words.
+// 1970, and its words.
 export interface LoggedToast {
   at: number;
-  video?: string;
   text: string;
 }
 
@@ -281,12 +280,12 @@ export function onModels(fn: (m: ModelsState) => void): () => void {
 export const api = {
   platform: () => call<string>("Platform"),
   // Lines for the app's log, see lib/said.ts.
-  said: (lines: { at: number; text: string; level?: string; video?: string; act?: string; toast?: boolean }[]) => call<void>("Said", lines),
+  said: (lines: { at: number; text: string; level?: string; act?: string; toast?: boolean }[]) => call<void>("Said", lines),
   // What the person did, so the lines the Go side writes for it carry its
   // id, see Acted in applog.go.
-  acted: (act: { id: string; at: number; what: string; video?: string }) => call<void>("Acted", act),
+  acted: (act: { id: string; at: number; what: string }) => call<void>("Acted", act),
   // Report a Problem, see bugs.go and report.go.
-  reportProblem: (what: string, video: string) => call<string>("ReportProblem", what, video),
+  reportProblem: (what: string) => call<string>("ReportProblem", what),
   openReport: (how: string) => call<void>("OpenReport", how),
   reportAbout: (text: string) => call<void>("ReportAbout", text),
   reportWindowOpen: () => call<boolean>("ReportWindowOpen"),
@@ -333,6 +332,7 @@ export const api = {
   // Updates, see updates.go.
   updates: () => call<UpdateState>("Updates"),
   followChannel: (channel: string) => call<void>("FollowChannel", channel),
+  setUpdateMode: (mode: "" | "build") => call<void>("SetUpdateMode", mode),
   checkForUpdates: () => call<void>("CheckForUpdates"),
   restartToUpdate: () => call<void>("RestartToUpdate"),
   // The collection, see collecting.go, and the sources, see sources.go.
@@ -404,6 +404,7 @@ export const api = {
   addStory: (group: string) => call<string>("AddStory", group),
   leaveStory: (brief: string, id: string) => call<void>("LeaveStory", brief, id),
   openItem: (id: string, n: number) => call<void>("OpenItem", id, n),
+  openReadPage: (id: string, link: string) => call<void>("OpenReadPage", id, link),
   openLink: (link: string) => call<void>("OpenLink", link),
   openSource: (id: number) => call<void>("OpenSource", id),
   openNewest: (id: number) => call<void>("OpenNewest", id),
@@ -712,7 +713,15 @@ export interface UpdateState {
   // The newest commit of the channel followed when its build ended
   // without one, empty when there is none and while a commit is built.
   failed: string;
-  phase: "" | "checking" | "current" | "gone" | "downloading" | "ready" | "failed" | "unstarted";
+  phase: "" | "checking" | "current" | "gone" | "downloading" | "building" | "ready" | "failed" | "unstarted";
+  // How a newer build comes: "" downloaded from GitHub, or "build", made
+  // on this Mac from the channel's newest commit. canBuild says this Mac
+  // has what a build needs, here that the build running was made here,
+  // and step the step a build is at.
+  mode: "" | "build";
+  canBuild: boolean;
+  here: boolean;
+  step: "" | "fetch" | "make" | "stage";
   next: string;
   nextName: string;
   nextCommit: string;
@@ -749,6 +758,9 @@ export interface Collecting {
   // The stories the stage still works on, whose marks run on Today, null
   // or empty while it collects and groups.
   working?: string[] | null;
+  // How many units of work each step of this run had so far, the
+  // sources read as "read", the stories judged or drafted by stage.
+  units?: Record<string, number>;
   last: CollectionEnd | null;
 }
 
@@ -770,8 +782,10 @@ export interface CollectionEnd {
   // Answers of the model that did not fit, twice.
   unfit: number;
   // How long the reading, "read", and each stage after it took, in
-  // milliseconds, for the next run's rule.
+  // milliseconds, and how many units of work each had, for the next
+  // run's rule.
   took?: Record<string, number>;
+  units?: Record<string, number>;
 }
 
 export function onCollecting(fn: (c: Collecting) => void): () => void {
@@ -1035,6 +1049,9 @@ export interface StoryRow {
   // newest brief after it went out: one it did not send, as the Go side
   // decides, see review.Unsent.
   unsent: boolean;
+  // How many runs of research the story had, absent for none, or once
+  // Undo set what it found aside.
+  research_runs?: number;
 }
 
 // One story as its pane shows it.
@@ -1048,6 +1065,30 @@ export interface StoryView extends StoryRow {
   // The links of the note that could not be read for the drafts shown,
   // each with why.
   unread: string[];
+  // What research did on it, absent before any run or once Undo set it
+  // aside.
+  research?: ResearchLine;
+}
+
+// What research did on a story, each run the newest first, its pages
+// the newest first. Times absent where they were not kept.
+export interface ResearchLine {
+  at: string;
+  runs: ResearchRun[];
+}
+
+export interface ResearchRun {
+  n: number;
+  start?: string;
+  drafted?: string;
+  pages: ReadPage[];
+}
+
+export interface ReadPage {
+  link: string;
+  at?: string;
+  facts: number;
+  failed?: boolean;
 }
 
 // One draft of a story, as a card in its pane.
@@ -1141,6 +1182,17 @@ export interface Researching {
   brief: string;
   story: string;
   fraction: number;
+  // Where it waits in the line, 1 for the next, while fraction is -1.
+  place?: number;
+  // The research ended and the drafts from it are written.
+  drafting?: boolean;
+  // The run as it goes, its pages the newest first, the step it is at
+  // since when, reading, sorting, planning or drafting, and the page it
+  // reads now, for the line at the foot of the pane.
+  run?: ResearchRun;
+  step?: string;
+  since?: string;
+  reading?: string;
   done?: boolean;
   error?: string;
 }

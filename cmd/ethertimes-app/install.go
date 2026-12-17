@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"ethertimes/updates/build"
 )
 
 // A build that is ready is put in place by a step of our own, on quit
@@ -101,8 +103,8 @@ func (s installStep) run() error {
 	if !strings.HasSuffix(s.target, ".app") || !filepath.IsAbs(s.target) {
 		return fmt.Errorf("%q is not an app to replace", s.target)
 	}
-	if filepath.Ext(s.from) != ".app" || !strings.HasPrefix(filepath.Base(filepath.Dir(s.from)), "wails-update-") {
-		return fmt.Errorf("%q is not a build the updater unpacked", s.from)
+	if filepath.Ext(s.from) != ".app" || !stagedFolder(filepath.Base(filepath.Dir(s.from))) {
+		return fmt.Errorf("%q is not a build the updater unpacked or the app made", s.from)
 	}
 	if !filepath.IsAbs(s.folder) || s.version == "" {
 		return errors.New("the step was not told where the app's files are or which build it puts in")
@@ -319,7 +321,8 @@ func tidyUpdates(dir string, now time.Time) {
 		}
 	}
 	wails, _ := filepath.Glob(filepath.Join(dir, "wails-update-*"))
-	for _, name := range wails {
+	here, _ := filepath.Glob(filepath.Join(dir, build.StagePrefix+"*"))
+	for _, name := range append(wails, here...) {
 		if !old(name, 24*time.Hour) || !aboutUs(name) {
 			continue
 		}

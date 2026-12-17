@@ -576,20 +576,35 @@ messages, pull request text, code comments and chat replies.
   from the left and run out to the right, and as work comes out of
   waiting they run off before what is done slides in. Everything on the
   rule only ever moves forward, never past where the work stands and
-  back. Nothing pulses, shimmers or bounces, but for two marks the user
+  back. Nothing pulses, shimmers or bounces, but for three things the user
   asked for. One is the dot in the sidebar on a page with work running
   out of sight, Updates, Settings, Sources or Today, `.dot.busy` in `app.css`,
   whose ring widens and fades, and the same dot before the line on
-  Updates while a build is looked for, downloading or being built, as
-  the user asked on 17 December 2026. The other is the mark of a story on
+  Updates while a build is looked for, downloading or being built, and
+  on the step at work in the line of research at the foot of a story's
+  pane, as the user asked on 17 December 2026. The second is the mark of a story on
   Today, `Mark.svelte`: while the language model judges or drafts the
   story, the rule's own strokes run round its ring,
   `lib/ring.ts` on `lib/strokes.ts`, forward only, so the work on
-  several stories shows where it still runs. When its turn is over, the
+  several stories shows where it still runs. Once the turn on it says
+  how far it came, Research or Draft pressed, the ring fills that far in
+  a lighter green and the strokes run only inside the fill, as they run
+  inside the rule. When its turn is over, the
   strokes run off at the top, the ring fills once, and the mark gives
-  one small bounce as it fades back to rest. A tab of Today holding a
+  one small bounce as it fades back to rest. A story waiting its turn
+  of research shows its place in the line as a numeral in a ring of
+  eight still dashes, and its Research says 2nd in line, with no rule,
+  and a story researched before
+  keeps a small dot in its mark, as the user chose on 17 December 2026.
+  Collect says the step at work in a word, Collecting, Grouping,
+  Judging or Drafting, with no count, its rule sharing the run by the
+  units of work of each step. A tab of Today holding a
   story worked on shows the same ring beside its name, with no disc, as
-  the user chose over the rule along the tab's foot.
+  the user chose over the rule along the tab's foot. The third is the
+  empty draft cards of a story being drafted, which breathe, `.breathing` in `app.css`,
+  their opacity falling and coming back as Frame Fairy's waiting places
+  do, in place of a rule along each, as the user asked on 17 December
+  2026, since how far the work has come is said on its button.
   Work that is paused keeps what is done and
   stops moving, it does not disappear. **An animation used in two places is one component, used, never
   copied**: a copy made to look alike drifts the day either is changed,
@@ -684,6 +699,16 @@ messages, pull request text, code comments and chat replies.
   time, as the user asked on 15 December 2026, and Draft words it again
   from what research found. Undo after Research takes its drafts back
   and sets what research found aside, and Redo brings both back.
+  Research says Researching to the end of its turn, its drafts too, on
+  one rule, and its place while it waits its turn. A line at the foot
+  of the pane, under the note, on every story and every brief, says
+  what research did, and opens on each run, the newest first, the
+  pages it read and when, each opening in the browser, and the run
+  going as it goes, its step at work on top with the time it began,
+  Reading a page, Sorting the facts, Planning the next pages or
+  Drafting, which the closed line says too, as the user chose on 17
+  December 2026. Research pressed while
+  it waits its turn leaves the line at once.
   Research or Draft pressed again while it runs, or S and R, asks in
   the box, and Stop ends the work at once, keeping what research found
   in its finished rounds, as the user asked on 16 December 2026. The
@@ -734,9 +759,12 @@ messages, pull request text, code comments and chat replies.
   have to remember a second command to get from a fresh machine to a
   running app. A build runner never installs: `CI` in the environment
   turns that off, so what CI builds is what its own workflow asked for.
-  The programs themselves never run a package manager. The models are the
-  app's to fetch, from Settings, and `make models` fetches them from a
-  terminal.
+  The programs themselves never run a package manager, but for Build on
+  this Mac on Updates, which runs make on a Mac that already has what
+  make would ask Homebrew for, so the commit's npm and pip packages are
+  fetched and Homebrew never is, as the user
+  chose on 17 December 2026. The models are the app's to fetch, from Settings, and `make
+  models` fetches them from a terminal.
 - **Build with make.** `make` must finish without any warning on macOS, see
   [docs/BUILD.md](docs/BUILD.md). CI fails the macOS build on a warning from
   clang, Apple's linker or the interface build, with `WERROR=1`.

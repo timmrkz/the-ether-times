@@ -386,7 +386,7 @@ func (st *store) speechOpener() func(dir string) (engine.Recognizer, error) {
 	}
 	fakes := st.standIns
 	return func(dir string) (engine.Recognizer, error) {
-		e := engine.NewEngine(engineLog("listen", ""), st.machine)
+		e := engine.NewEngine(engineLog("listen"), st.machine)
 		e.OpenRecognizer = asr.Open
 		if fakes != nil {
 			fakes(e, &engine.Options{})

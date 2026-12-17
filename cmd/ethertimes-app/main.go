@@ -327,6 +327,8 @@ type EtherTimes struct {
 	redrafts redrafts
 	// researchTurn lets one research run at a time, see Research.
 	researchTurn turn
+	// reads is the pages the research running now kept, see liveReads.
+	reads liveReads
 	// researchAsked is every story an act took in that research was
 	// started for, so each is researched once, see takenIn.
 	researchAsked once
@@ -387,6 +389,10 @@ func (s *EtherTimes) Updates() UpdateState {
 // FollowChannel picks the channel to update from, main or a pull request,
 // and looks at once.
 func (s *EtherTimes) FollowChannel(channel string) error { return s.updates.Follow(channel) }
+
+// SetUpdateMode picks how a newer build comes: "" downloaded from GitHub,
+// or "build", made on this Mac from the channel's newest commit.
+func (s *EtherTimes) SetUpdateMode(mode string) error { return s.updates.SetMode(mode) }
 
 // CheckForUpdates reads the channel list again and looks for a newer build
 // now, and downloads it.

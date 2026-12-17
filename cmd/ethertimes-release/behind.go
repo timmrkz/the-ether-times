@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-// The weekly look at what the app ships but we did not write, ffmpeg and
-// the libraries it is built with, llama.cpp, the speech library and Node,
+// The weekly look at what the app ships but we did not write, llama.cpp,
+// the speech library, Node and the checkers CI runs,
 // keeps one issue open while any of them is behind its newest release,
 // and closes it once all are current. scripts/upstream.sh --behind
 // compares them, and this says what its answer means for the issue.
@@ -19,13 +19,13 @@ import (
 // behindTitle is the issue's title, which is how the next week finds it.
 const behindTitle = "Newer releases of the tools the app ships"
 
-// behindLabels are the labels the issue opens with: a fix in what reads
-// a video somebody else made is soon, and a pin raised is one place.
+// behindLabels are the labels the issue opens with: a fix in what the app
+// runs or ships is soon, and a pin raised is one place.
 var behindLabels = []string{"shipping", "priority/important", "size/small"}
 
 func behindBody(table string, now time.Time) string {
 	return "These are behind their newest release upstream, as of " + now.UTC().Format("2006-01-02") +
-		". What reads a video somebody else made needs its fixes, so raise each pin where it is set, run make, and render a short before merging.\n\n" +
+		". Each carries fixes for what the app runs or ships, so raise each pin where it is set, to a release at least a week old, and run make before merging.\n\n" +
 		strings.TrimSpace(table) + "\n\n" +
 		"Written by .github/workflows/security.yml through `ethertimes-release behind`, and closed by it once everything is current.\n"
 }

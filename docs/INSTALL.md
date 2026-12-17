@@ -50,8 +50,11 @@ the development packages for it:
 sudo apt install libgtk-4-dev libwebkitgtk-6.0-dev
 ```
 
-Building the interface needs Node.js, `brew install node` on a Mac and
-`sudo apt install nodejs npm` on Linux.
+Building the interface needs the Node.js major `.node-version` names,
+the one CI tests the app with, and make stops before the interface on
+any other: `brew install node` on a Mac while Homebrew's `node` is that
+major, and on Linux Node from nodejs.org or fnm, which reads
+`.node-version`.
 
 ## 5. The keys
 

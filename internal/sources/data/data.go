@@ -75,10 +75,11 @@ type kind struct {
 	with   func(subject string) string
 	pair   func(doc, with []byte) ([]board, error)
 	board  func(subject string) string
-	// bar is how strongly a finding in a chart of this kind must stand
-	// out to be told, see Finding.stands. A kind with a bar has no move
-	// a walk brings, whose week would be told again on every day of a
-	// surge. 0 leaves it to the rules and moveLeast.
+	// bar is how strongly a finding in a chart or a list of this kind
+	// must stand out to be told, see Finding.stands and the Stands of a
+	// list's finding. A kind with a bar has no move a walk brings, whose
+	// week would be told again on every day of a surge. 0 leaves it to
+	// the rules and moveLeast.
 	bar float64
 }
 
@@ -606,7 +607,11 @@ func (st site) visit(fetch func(address string) ([]byte, error), p store.Place, 
 		for _, b := range boards {
 			if b.Key == key {
 				day := now.UTC().Truncate(24 * time.Hour)
-				return b.Leaders(st.Address, day), b.Mover(st.Address, day), nil
+				if k.bar == 0 {
+					return b.Leaders(st.Address, day), b.Mover(st.Address, day), nil
+				}
+				told := slices.DeleteFunc(b.Leaders(st.Address, day), func(f found) bool { return f.item.Stands < k.bar })
+				return told, nil, nil
 			}
 		}
 		return nil, nil, fmt.Errorf("%s is no longer on %s", p.Name, st.Name)

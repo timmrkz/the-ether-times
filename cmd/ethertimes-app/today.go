@@ -33,7 +33,7 @@ func (s *EtherTimes) editor() *stories.Editor {
 		return e
 	}
 	opts := s.store.Settings().options()
-	eng := engine.NewEngine(engineLog("stories", ""), s.store.machine)
+	eng := engine.NewEngine(engineLog("stories"), s.store.machine)
 	s.store.setUp(eng, &opts)
 	// The embedding model groups by meaning when it is on this Mac, with
 	// or without the language model.
@@ -442,6 +442,26 @@ func (s *EtherTimes) storiesChanged() {
 		return
 	}
 	todayEvent.to(s.tell, t)
+}
+
+// OpenReadPage opens a page research read on a story, as the line at
+// the foot of its pane lists it, in the browser: one the story's
+// research kept, see review.ReadLink, or one the run going now kept,
+// which the story keeps only once the run ends.
+func (s *EtherTimes) OpenReadPage(id, link string) error {
+	brief := s.shown()
+	if s.reads.read(brief, id, link) {
+		u, err := review.WebLink(link)
+		if err != nil {
+			return err
+		}
+		return s.openWeb(u)
+	}
+	u, err := s.review.ReadLink(brief, id, link)
+	if err != nil {
+		return err
+	}
+	return s.openWeb(u)
 }
 
 // OpenItem opens item n of a story, as its pane lists them under

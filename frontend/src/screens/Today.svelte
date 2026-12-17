@@ -32,7 +32,7 @@
   import { asleep, keysElsewhere } from "../lib/keys";
   import { keymap } from "../lib/keymap.svelte";
   import { isHeld } from "../lib/shortcuts";
-  import { busyIn, cards, counts, dragged, dropAct, dropBefore, lifted, LEAST, merges, MOST, rowOf, snapShare, STEP, stepTo, TABS, tabWork, todayKey, unsent, walked, workOn, type Group } from "../lib/today";
+  import { busyIn, cards, counts, dragged, dropAct, dropBefore, lifted, LEAST, merges, MOST, inLine, rowOf, snapShare, STEP, stepTo, TABS, tabWork, todayKey, unsent, walked, workOn, type Group } from "../lib/today";
   import { today } from "../lib/today.svelte";
   import type { StoryRow } from "../lib/api";
 
@@ -119,6 +119,10 @@
   // What the language model does with a story now, whose row's mark
   // runs while it lasts and says so, see lib/today.ts.
   const working = (row: StoryRow) => workOn(t, row, today.redrafting, collecting.now, busy, today.researching);
+  // How far the turn on a story came, for its mark: Research and Draft
+  // pressed on it say, the work after a collection does not, -1.
+  const turnOf = (id: string, doing: string) =>
+    doing === "Researching" ? today.researchDone(id) : doing === "Drafting" && today.redrafting.includes(id) ? today.draftDone(id) : -1;
 
   // How wide Collect and Preview are together, which the search grows
   // over while it has the keyboard beside an open story, see .find. It
@@ -510,6 +514,7 @@
         <div class="lane">
           {#snippet story(row: StoryRow)}
             {@const doing = working(row)}
+            {@const place = doing === "Researching" ? today.placeOf(row.id) : 0}
             <button
               id="story-{row.id}"
               class="item row"
@@ -523,7 +528,18 @@
               <!-- How the story stands, first on the row, as Reminders
                    puts its check, on every tab so every headline starts
                    in one column: Tim chose it, 12 December 2026. -->
-              <Mark done={row.accepted} busy={!!doing} data={row.data} label={doing || (row.accepted ? "Done" : today.tab === "brief" ? "Not done yet" : "")} />
+              <!-- A story waiting its turn of research shows its place,
+                   one at work how far its turn came, and one researched
+                   before a dot, as Tim chose on 17 December 2026. -->
+              <Mark
+                done={row.accepted}
+                busy={!!doing && !place}
+                data={row.data}
+                {place}
+                fraction={turnOf(row.id, doing)}
+                before={!!row.research_runs}
+                label={place ? inLine(place) : doing || (row.accepted ? "Done" : today.tab === "brief" ? "Not done yet" : "")}
+              />
               <span class="words">
                 {#if row.headline}
                   <span class="headline">{row.headline}</span>

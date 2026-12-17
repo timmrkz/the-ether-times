@@ -104,8 +104,6 @@ than read with the eye:
 Other fields come where they mean something: `ms` for how long something
 took, `status`, `bytes` and `said` for a call, `pid` for a line a program
 the app started wrote, llama-server, and `build` when the app starts.
-The log also has a `video` field, kept from the app this one began as,
-which nothing in this app fills yet.
 
 ### Acts
 

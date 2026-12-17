@@ -131,7 +131,9 @@ func TestEveryActionIsPinned(t *testing.T) {
 	}
 }
 
-// Node is pinned once, in .node-version, which every workflow reads.
+// Node is pinned once, in .node-version, which every workflow reads, and
+// the CI image's node tag repeats. Dependabot took the image to Node 26
+// on 14 December 2026 while .node-version stayed on 22, and nothing said.
 //
 // On the real disk: what is read is the repository's own files.
 func TestNodeIsPinnedOnce(t *testing.T) {
@@ -143,6 +145,28 @@ func TestNodeIsPinnedOnce(t *testing.T) {
 	node := strings.TrimSpace(string(b))
 	if !regexp.MustCompile(`^\d+\.\d+\.\d+$`).MatchString(node) {
 		t.Errorf(".node-version holds %q, want a full version like 22.23.4", node)
+	}
+	docker, err := os.ReadFile(filepath.Join("..", "..", "docker", "ci", "Dockerfile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	image := "none"
+	if m := regexp.MustCompile(`(?m)^FROM node:(\d+\.\d+\.\d+)-`).FindSubmatch(docker); m != nil {
+		image = string(m[1])
+	}
+	if image != node {
+		t.Errorf("the CI image's Node is %s, and .node-version says %s: raise both together", image, node)
+	}
+	setup, err := os.ReadFile(filepath.Join("..", "..", "scripts", "cloud-setup.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cloud := "none"
+	if m := regexp.MustCompile(`(?m)^NODE_VERSION=(\S+)$`).FindSubmatch(setup); m != nil {
+		cloud = string(m[1])
+	}
+	if cloud != node {
+		t.Errorf("scripts/cloud-setup.sh installs Node %s, and .node-version says %s: raise both together, with its sum", cloud, node)
 	}
 	for _, f := range actionFiles(t) {
 		b, err := os.ReadFile(f)
@@ -1221,6 +1245,7 @@ func TestThePullRequestsMacTestsFollowItsMacCode(t *testing.T) {
 func TestAScheduledRunThatFailsTellsOfItself(t *testing.T) {
 	t.Parallel()
 	type workflow struct {
+		Name        string            `yaml:"name"`
 		On          map[string]any    `yaml:"on"`
 		Permissions map[string]string `yaml:"permissions"`
 		Jobs        map[string]struct {
@@ -1245,6 +1270,41 @@ func TestAScheduledRunThatFailsTellsOfItself(t *testing.T) {
 	if _, called := tellYML.On["workflow_call"]; !called || !told {
 		t.Error("tell.yml is not a workflow to call that runs ethertimes-release failed")
 	}
+	// again.yml runs a scheduled run once more when no runner took a job
+	// of it, so it lists every workflow on a schedule by its name.
+	// It runs from main with a token that writes, so it acts only on a
+	// run on the schedule of this repository, and runs main's code.
+	var againYML struct {
+		On struct {
+			Run struct {
+				Workflows []string `yaml:"workflows"`
+				Branches  []string `yaml:"branches"`
+			} `yaml:"workflow_run"`
+		} `yaml:"on"`
+		Jobs map[string]struct {
+			If    string `yaml:"if"`
+			Steps []struct {
+				With map[string]any `yaml:"with"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	readYAML(t, filepath.Join(root, "again.yml"), &againYML)
+	if !slices.Equal(againYML.On.Run.Branches, []string{"main"}) {
+		t.Errorf("again.yml runs after runs on %q, want main alone", againYML.On.Run.Branches)
+	}
+	for name, j := range againYML.Jobs {
+		for _, want := range []string{
+			"github.event.workflow_run.event == 'schedule'",
+			"github.event.workflow_run.head_repository.full_name == github.repository",
+		} {
+			if !strings.Contains(j.If, want) {
+				t.Errorf("again.yml: job %s runs if %q, which does not hold %q", name, j.If, want)
+			}
+		}
+		if len(j.Steps) == 0 || j.Steps[0].With["ref"] != "main" {
+			t.Errorf("again.yml: job %s does not check out main first", name)
+		}
+	}
 	scheduled := 0
 	for _, f := range actionFiles(t) {
 		if !strings.Contains(filepath.ToSlash(f), "/workflows/") {
@@ -1257,6 +1317,9 @@ func TestAScheduledRunThatFailsTellsOfItself(t *testing.T) {
 		}
 		scheduled++
 		name := filepath.Base(f)
+		if !slices.Contains(againYML.On.Run.Workflows, wf.Name) {
+			t.Errorf("%s runs on a schedule and again.yml does not name %q, so a job no runner took is never run again", name, wf.Name)
+		}
 		tell, ok := wf.Jobs["tell"]
 		if !ok {
 			t.Errorf("%s runs on a schedule and has no job tell, so a failure on main reaches nobody", name)
@@ -1276,7 +1339,7 @@ func TestAScheduledRunThatFailsTellsOfItself(t *testing.T) {
 				t.Errorf("%s: tell does not need %s, so its failure is told by nobody", name, job)
 			}
 		}
-		if want := "failure() && github.ref == 'refs/heads/main'"; tell.If != want {
+		if want := "!cancelled() && github.ref == 'refs/heads/main' && (failure() || contains(needs.*.result, 'cancelled'))"; tell.If != want {
 			t.Errorf("%s: tell runs if %q, want %q", name, tell.If, want)
 		}
 		if tell.Uses != "./.github/workflows/tell.yml" {

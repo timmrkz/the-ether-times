@@ -51,6 +51,11 @@ var recorded = map[string]string{
 	// Recorded on 17 December 2026, at 16:09 UTC, and cut to the
 	// protocols with a tag and their name and tags, from about 7 MB.
 	llamaTagged: "llama-tagged.json",
+	// Recorded on 17 December 2026: the overview of options at 17:49 UTC,
+	// cut to its venues and the fields the reader reads, and the index of
+	// chains at 16:09 UTC, as llamaChainsCut keeps it.
+	llamaOptionsOverview: "llama-options.json",
+	llamaChains:          "llama-chains.json",
 }
 
 // answer is the file the recorded APIs answer address with: its recorded

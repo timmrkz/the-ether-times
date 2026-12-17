@@ -82,8 +82,7 @@ func has(t *testing.T, line map[string]any, want map[string]any) {
 }
 
 // The window's lines reach the app's log as JSON, each under the moment
-// the window said it, with its level, the video it is about and the run
-// of the app, with what one call may write held to a few hundred lines.
+// the window said it, with its level and the run of the app, with what one call may write held to a few hundred lines.
 // Several windows' calls at once keep their lines whole. A trace line is
 // kept in memory, not in the file.
 func TestSaidWritesTheAppLog(t *testing.T) {
@@ -93,7 +92,7 @@ func TestSaidWritesTheAppLog(t *testing.T) {
 	before := time.Now().Add(-3 * time.Second).Truncate(time.Millisecond)
 	f.Said([]SaidLine{
 		{At: float64(before.UnixMilli()), Level: "error", Text: "frame queue: The app could not decode the picture."},
-		{Video: "/videos/start.mp4", Text: "video preview: opening\n"},
+		{Text: "story pane: opening\n"},
 		{Level: "trace", Text: "a frame"},
 	})
 	var lots []SaidLine
@@ -113,7 +112,7 @@ func TestSaidWritesTheAppLog(t *testing.T) {
 	if at, _ := time.Parse(zerolog.TimeFieldFormat, fmt.Sprint(err["time"])); !at.Equal(before) {
 		t.Errorf("the line stands at %v, want the moment the window said it, %v", err["time"], before)
 	}
-	has(t, find(lines, "video preview: opening"), map[string]any{"level": "debug", "video": "start.mp4", "msg": "video preview: opening"})
+	has(t, find(lines, "story pane: opening"), map[string]any{"level": "debug", "msg": "story pane: opening"})
 	if find(lines, "a frame") != nil {
 		t.Error("a trace line was written to the file")
 	}
@@ -243,29 +242,23 @@ func TestTheRecentTraceLinesAreTheLast(t *testing.T) {
 }
 
 // What an engine the app makes outside a job says goes into the app's log
-// under the part and the video: that the words could not be measured and
-// the caption file has no pill above all, which went nowhere before,
-// found by the second review. The engines that read the frames, measure
-// the loudness, probe a video, keep the model, check the setup and read a
-// recording wrote to nothing too.
+// under the part, at its level, a detail at debug, and its progress not at
+// all. Without it, what the engines that keep the model, judge the
+// stories, fetch the models and hear a dictation warned about would go
+// nowhere.
 func TestAnEngineOutsideAJobWritesIntoTheAppsLog(t *testing.T) {
 	_, read := testLog(t)
-	log := engineLog("captions", "/videos/start.mp4")
-	log.Detail("could not measure the caption words, the highlight is off for this clip")
-	log.Warn("the caption file of the video preview has no pill, the words could not be measured")
-	log.Progress("measuring")
+	log := engineLog("stories")
+	log.Detail("the judge's answer was read again")
+	log.Warn("the model's answer was cut off, the story is judged again")
+	log.Progress("judging")
+	log.Error("llama-server is missing")
 	lines := read()
-	has(t, find(lines, "could not measure the caption words"), map[string]any{"level": "debug", "from": "captions", "video": "start.mp4"})
-	has(t, find(lines, "the caption file of the video preview has no pill"), map[string]any{"level": "warn", "from": "captions", "video": "start.mp4"})
-	if find(lines, "measuring") != nil {
+	has(t, find(lines, "the judge's answer was read again"), map[string]any{"level": "debug", "from": "stories"})
+	has(t, find(lines, "the model's answer was cut off"), map[string]any{"level": "warn", "from": "stories"})
+	has(t, find(lines, "llama-server is missing"), map[string]any{"level": "error", "from": "stories"})
+	if find(lines, "judging") != nil {
 		t.Error("the engine's progress was written")
-	}
-
-	engineLog("setup", "").Error("ffprobe is missing")
-	line := find(read(), "ffprobe is missing")
-	has(t, line, map[string]any{"level": "error", "from": "setup"})
-	if _, ok := line["video"]; ok {
-		t.Errorf("a line about no video names one, %v", line)
 	}
 }
 
@@ -362,9 +355,9 @@ func TestTheLogCanBeRemovedWhole(t *testing.T) {
 }
 
 // Settings shows the last five toasts the app showed, newest first, read
-// back from its log, the older files too, with when each came and the
-// video it was about. A toast said again stands once, where it was said
-// last. A line that only names a toast, one from elsewhere and one cut off
+// back from its log, the older files too, with when each came. A toast
+// said again stands once, where it was said last. A line an older build
+// wrote with a video field is read as any other. A line that only names a toast, one from elsewhere and one cut off
 // are no toasts. Removing the log takes them away too.
 //
 // On the real disk: lumberjack writes the log and knows only the disk.
@@ -393,7 +386,7 @@ func TestSettingsShowsTheLastToasts(t *testing.T) {
 	s.Said([]SaidLine{
 		{At: at(0), Level: "warn", Toast: true, Text: "three"},
 		{At: at(1), Level: "info", Text: "toast closed: three"},
-		{At: at(2), Level: "warn", Video: "/videos/start.mp4", Toast: true, Text: "The video start.mp4 is gone."},
+		{At: at(2), Level: "warn", Toast: true, Text: "The source could not be read."},
 		{At: at(3), Level: "warn", Toast: true, Text: "four"},
 		{At: at(4), Level: "warn", Text: "the window said \"toast\":true as words"},
 		{At: at(5), Level: "warn", Toast: true, Text: "five"},
@@ -411,9 +404,9 @@ func TestSettingsShowsTheLastToasts(t *testing.T) {
 	want := []LoggedToast{
 		{At: int64(at(6)), Text: "four"},
 		{At: int64(at(5)), Text: "five"},
-		{At: int64(at(2)), Video: "start.mp4", Text: "The video start.mp4 is gone."},
+		{At: int64(at(2)), Text: "The source could not be read."},
 		{At: int64(at(0)), Text: "three"},
-		{At: time.Date(2026, 11, 12, 8, 1, 0, 0, time.UTC).UnixMilli(), Video: "talk.mp4", Text: "two"},
+		{At: time.Date(2026, 11, 12, 8, 1, 0, 0, time.UTC).UnixMilli(), Text: "two"},
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("Settings shows the toasts\n%v\nwant the last five, newest first\n%v", got, want)

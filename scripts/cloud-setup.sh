@@ -5,6 +5,8 @@
 #
 # It installs, side by side:
 # - Go 1.27, downloaded from the Go module proxy, so no Go needs to be there
+# - Node, the version .node-version names, which make builds the interface
+#   with, ahead of the Node the machine came with on the search path
 # - GTK 4 and WebKitGTK 6, for compiling the app, and patchelf, which make
 #   looks for before it builds
 # - the engineering skills from two plugins on claude.ai, which do not
@@ -20,6 +22,12 @@ GO_VERSION=1.27.5
 #   go mod download -json golang.org/toolchain@v0.0.1-goVERSION.linux-amd64
 # and sha256sum of the Zip it names.
 GO_SHA256=4759eb3a2fe575e774414e1d470f4ba6306dabcd41721064d788ef09836a1476
+
+NODE_VERSION=26.15.0
+# The SHA-256 of node-v$NODE_VERSION-linux-x64.tar.xz, from the
+# SHASUMS256.txt beside it on nodejs.org. It is .node-version's, and
+# internal/workflows fails when the two part.
+NODE_SHA256=8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6
 
 # Each line is a repository on GitHub and the commit its skills are taken
 # from. A skill is instructions Claude follows with push rights to this
@@ -60,6 +68,37 @@ install_go() {
 	ln -sf /usr/local/go/bin/gofmt /usr/local/bin/gofmt
 	rm -rf "$tmp"
 	/usr/local/go/bin/go version
+}
+
+# Node goes into /usr/local/node, and node, npm and npx into ~/.local/bin,
+# which the search path holds before /opt/node22/bin, where the machine
+# keeps the Node it came with.
+install_node() {
+	if /usr/local/node/bin/node --version 2>/dev/null | grep -qx "v$NODE_VERSION"; then
+		echo "Node $NODE_VERSION is already there"
+	else
+		local tmp name="node-v$NODE_VERSION-linux-x64"
+		tmp=$(mktemp -d)
+		curl -fsSL --retry 3 -o "$tmp/node.tar.xz" \
+			"https://nodejs.org/dist/v$NODE_VERSION/$name.tar.xz" || return 1
+		local got
+		got=$(sha256sum "$tmp/node.tar.xz" | cut -d' ' -f1)
+		if [ "$got" != "$NODE_SHA256" ]; then
+			log "Node is not the one pinned: sha256 $got, expected $NODE_SHA256"
+			rm -rf "$tmp"
+			return 1
+		fi
+		tar -xJf "$tmp/node.tar.xz" -C "$tmp" || return 1
+		rm -rf /usr/local/node
+		mv "$tmp/$name" /usr/local/node || return 1
+		rm -rf "$tmp"
+	fi
+	local bin="${HOME:-/root}/.local/bin"
+	mkdir -p "$bin" || return 1
+	for p in node npm npx; do
+		ln -sf "/usr/local/node/bin/$p" "$bin/$p" || return 1
+	done
+	/usr/local/node/bin/node --version
 }
 
 install_packages() {
@@ -124,6 +163,8 @@ install_go >/tmp/ethertimes-setup-go.log 2>&1 &
 go_job=$!
 install_packages >/tmp/ethertimes-setup-packages.log 2>&1 &
 packages_job=$!
+install_node >/tmp/ethertimes-setup-node.log 2>&1 &
+node_job=$!
 install_skills >/tmp/ethertimes-setup-skills.log 2>&1 &
 skills_job=$!
 
@@ -138,6 +179,12 @@ if wait "$packages_job"; then
 else
 	log "system packages failed, see /tmp/ethertimes-setup-packages.log:"
 	tail -n 20 /tmp/ethertimes-setup-packages.log
+fi
+if wait "$node_job"; then
+	log "Node ready: $(/usr/local/node/bin/node --version)"
+else
+	log "Node failed, see /tmp/ethertimes-setup-node.log:"
+	tail -n 20 /tmp/ethertimes-setup-node.log
 fi
 if wait "$skills_job"; then
 	log "skills ready: $(grep -c "^skills/" "${HOME:-/root}/.claude/skills/.ethertimes-skills")"

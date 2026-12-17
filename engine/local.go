@@ -163,17 +163,14 @@ func freePort() (int, error) {
 	return listener.Addr().(*net.TCPAddr).Port, nil
 }
 
-// promptBatch is how many tokens of the prompt llama-server reads before
-// it says how far it has come, its logical batch, `-b`. Its own default is
-// 2048, and a machine that reads fewer than 17 tokens a second, the
-// processor of a Windows or Linux machine without a graphics chip
-// llama.cpp can use, would say nothing for longer than localStall and be
-// stopped while it was well. With 512 it has to read fewer than 4.3 a
-// second for that. It is also llama.cpp's physical batch, `-ub`, so the graphics
-// chip of a Mac reads the prompt in the same pieces as before and no
-// slower. Checked against llama.cpp b12332: the server sends its progress
-// in post_decode in tools/server/server-context.cpp, once for every
-// logical batch it decodes.
+// promptBatch is how many tokens of the prompt llama-server reads in one
+// go, its logical batch, `-b`, and its physical batch, `-ub`, so the
+// graphics chip of a Mac reads the prompt in the same pieces as with
+// llama.cpp's own `-ub` of 512. The server says how far it has read only
+// to an ask that sets return_progress, which no ask of the app does, so
+// while the prompt is read nothing comes and askStall runs. Checked
+// against llama.cpp b13177, slot.task->params.return_progress in
+// tools/server/server-context.cpp.
 const promptBatch = 512
 
 // llamaLink is how a program reaches the llama-servers it starts, kept
@@ -274,8 +271,7 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 		// Nothing reads what the server is working on, and it is the
 		// transcript, see llamaLink.keys.
 		"--no-slots",
-		// How far it has read the prompt is said once a batch, see
-		// promptBatch.
+		// The prompt is read in pieces of promptBatch.
 		"-b", itoa(promptBatch),
 		// No more copies of the window than the memory a model is judged
 		// by holds, see checkpoints in language.go. The transcript read
@@ -299,10 +295,16 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 		"--no-cache-idle-slots"}
 	if m.Embeddings {
 		// Every text is read whole in one batch, its meaning taken off
-		// its last token, as the embedding model's maker runs it.
+		// its last token, as the embedding model's maker runs it. A slot
+		// for each text of a request, see embedBatch, so the server reads
+		// as many of them together as fit in one batch rather than one
+		// after another, see embedSlots. They share one cache, so each may
+		// still be as long as the whole context, and the memory is that of
+		// one slot. Texts that do not fit together wait for the next pass,
+		// and the server warns that it found no room for them yet.
 		args = []string{"-m", m.Model, "--host", "127.0.0.1", "--port", itoa(port),
 			"-c", itoa(contextSize), "-b", itoa(contextSize), "-ub", itoa(contextSize), "-ngl", "999",
-			"-np", "1", "--embeddings", "--pooling", "last", "--no-slots"}
+			"-np", itoa(embedSlots), "--kv-unified", "--embeddings", "--pooling", "last", "--no-slots"}
 	}
 	e.Log.Detail("%s %s", server, strings.Join(args, " "))
 	key, err := newServerKey()
@@ -317,7 +319,7 @@ func (e *Engine) startServer(ctx context.Context, m LocalModel, contextSize int)
 	// says goes into the program's log a line at a time, see serverOutput.
 	ready := make(chan struct{}, 1)
 	out := &serverOutput{ready: ready, said: func(pid int, level slog.Level, line string) {
-		e.Said.say("llama-server", "", pid, level, line)
+		e.Said.say("llama-server", pid, level, line)
 	}}
 	// The description of a model file the app does not know is kept, since
 	// it is all that says what the file is.
@@ -432,12 +434,16 @@ func (m *Machine) lookAgain(d time.Duration) <-chan time.Time {
 	return time.After(d)
 }
 
-// readyMarks are the lines llama-server writes once it may be ready: b12332
-// says "model loaded" once the model is in memory and "server is listening"
-// once it takes requests. Either is followed by a look at its health, which
-// decides. An earlier line about its HTTP server listening while it still
-// loads is looked at too, and found not ready yet.
-var readyMarks = []string{"model loaded", "server is listening"}
+// readyMarks are the lines llama-server writes once it may be ready, and
+// each is followed by a look at its health, which decides. b13177 starts
+// its HTTP server before it loads the model, so /health answers "loading"
+// until it is done, marks itself ready, says "model loaded", and then
+// "listening on" for each address. The look after "model loaded" finds it
+// ready, and the one after "listening on" is a second chance at no cost.
+// b12332 said "server is listening" instead, which b13177 no longer does.
+// Checked in tools/server/server.cpp of b13177, is_ready and
+// server_on_listening.
+var readyMarks = []string{"model loaded", "listening on"}
 
 // serverOutput hears llama-server's output a line at a time. It says on
 // ready whenever a line holds one of readyMarks, hands every line to the
@@ -607,7 +613,7 @@ type loadPhase struct {
 	seconds float64
 }
 
-// loadMarks are the lines llama-server b12332 writes as it begins each
+// loadMarks are the lines llama-server b13177 writes as it begins each
 // part of loading a model, at -lv 4, and what the part is called.
 var loadMarks = []struct{ mark, name string }{
 	{"loading model tensors", "reading the model"},

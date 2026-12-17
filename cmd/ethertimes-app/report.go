@@ -34,9 +34,8 @@ import (
 // since Tim's report of 14 December 2026 could not say where a source
 // came from. goroutines.txt and the process in about.json say what
 // the app's own process ran and used, since his report of 15 December
-// could not say where a running fan and 4 GB came from. It never holds a video, its
-// transcript or its captions, and paths under the home folder are
-// written as ~, so the Mac's user name does not travel. Bugs in the
+// could not say where a running fan and 4 GB came from. Paths under the
+// home folder are written as ~, so the Mac's user name does not travel. Bugs in the
 // sidebar, bugs.go and docs/LOGGING.md.
 
 // What the person may write, a few pages at most.
@@ -70,21 +69,17 @@ type aboutMachine struct {
 	Arch      string `json:"arch"`
 	Chip      string `json:"chip,omitempty"`
 	MemoryGB  int64  `json:"memoryGB,omitempty"`
-	Video     string `json:"video,omitempty"`
 	// Brief is the brief Today showed, of those in briefs/.
 	Brief string `json:"brief,omitempty"`
 	// Process is what the app's own process had used by the report.
 	Process appUse `json:"process"`
 }
 
-func machine(video string) aboutMachine {
+func machine() aboutMachine {
 	a := aboutMachine{
 		Made: time.Now().Format(time.RFC3339), Build: runningVersion(), Run: theLog.run,
 		OS: runtime.GOOS, Arch: runtime.GOARCH, MemoryGB: engine.MachineMemory() >> 30,
 		Process: appNow(),
-	}
-	if video != "" {
-		a.Video = filepath.Base(video)
 	}
 	a.OSVersion, a.Chip = systemAbout()
 	return a
@@ -100,15 +95,11 @@ func homeless(b []byte) []byte {
 }
 
 // ReportProblem writes a report of a problem to the Desktop, shows it in
-// Finder and closes the report window, with what the person says happened, the pictures they
-// attached and the video that was in front, by its file name only, or
-// without one the video last worked on. It gives the report's path, and
-// lets go of the draft it was made from.
-func (f *EtherTimes) ReportProblem(what, video string) (string, error) {
+// Finder and closes the report window, with what the person says
+// happened and the pictures they attached. It gives the report's path,
+// and lets go of the draft it was made from.
+func (f *EtherTimes) ReportProblem(what string) (string, error) {
 	what = cut(what, reportWordsMax)
-	if video == "" {
-		video = f.report.lastVideo()
-	}
 	sent, pictures := f.report.reportPictures()
 	theLog.line(zerolog.InfoLevel, "report").Int("characters", len(what)).Int("pictures", len(pictures)).Msg("a report of a problem is being made")
 	var buf bytes.Buffer
@@ -126,7 +117,7 @@ func (f *EtherTimes) ReportProblem(what, video string) (string, error) {
 			return "", err
 		}
 	}
-	m := machine(video)
+	m := machine()
 	var briefs []string
 	if f.store != nil {
 		m.Brief = f.shown()

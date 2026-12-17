@@ -63,7 +63,9 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := s.store.data.UpdateBrief(b.ID, func(b *istore.Brief) error {
-		b.Stories = []istore.Story{{ID: "a"}}
+		// b was researched once and read no page, so its research line
+		// and its run are built with nothing in them.
+		b.Stories = []istore.Story{{ID: "a"}, {ID: "b", Research: &istore.Research{Runs: 1}}}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -72,11 +74,15 @@ func TestEveryListTheWindowReadsIsMadeWhereItsTypeIsBuilt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	researched, err := s.Story("b")
+	if err != nil {
+		t.Fatal(err)
+	}
 	preview, err := s.review.Preview(b.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sent = append(sent, empty, story, preview)
+	sent = append(sent, empty, story, researched, preview)
 	// Where links open, with no browser and with one.
 	s.browsers = &browserFiles{fs: afero.NewMemMapFs(), support: "/support"}
 	sent = append(sent, s.LinksOpen())

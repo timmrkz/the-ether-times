@@ -115,6 +115,13 @@ func TestCollectSaysAtOnceThatItRunsAndHowItEnded(t *testing.T) {
 	if _, ok := kept[stepRead]; !ok {
 		t.Errorf("the times kept are %v, want the reading among them", kept)
 	}
+	// So is how many sources it read, for the next run to share its
+	// rule by.
+	var units istore.Units
+	s.store.data.Read(func(d *istore.Data) { units = d.Collected.Units })
+	if got.Last.Units[stepRead] != 1 || units[stepRead] != 1 {
+		t.Errorf("the collection ended with the units %v and kept %v, want the 1 source read", got.Last.Units, units)
+	}
 	mu.Lock()
 	defer mu.Unlock()
 	if len(*heard) < 2 || !(*heard)[0].Running || (*heard)[len(*heard)-1].Running {
@@ -596,5 +603,24 @@ func TestQueueingTellsTodayWhatMoved(t *testing.T) {
 		if told != c.want {
 			t.Errorf("%s: Today was told %d times, want %d", c.name, told, c.want)
 		}
+	}
+}
+
+// A run puts the time and the units of each step it went through over
+// those of the run before. A step it timed and counted nothing for loses
+// the old count, since the count no longer goes with the time, and a
+// step it did not go through keeps both, like the reading after an act
+// on Today.
+func TestKeepEndPutsEachStepsTimeWithItsUnits(t *testing.T) {
+	var c collecting
+	end := CollectionEnd{
+		Took:  istore.Took{stepRead: 9000, "group": 6000, "judge": 91000},
+		Units: istore.Units{stepRead: 40, "judge": 65},
+	}
+	c.keepEnd(&end, istore.Took{"group": 5000, "judge": 3000, "draft": 70000}, istore.Units{"draft": 2})
+	wantTook := istore.Took{stepRead: 9000, "group": 5000, "judge": 3000, "draft": 70000}
+	wantUnits := istore.Units{stepRead: 40, "draft": 2}
+	if !maps.Equal(end.Took, wantTook) || !maps.Equal(end.Units, wantUnits) {
+		t.Errorf("kept took %v and units %v, want %v and %v", end.Took, end.Units, wantTook, wantUnits)
 	}
 }

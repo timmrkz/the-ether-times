@@ -55,9 +55,12 @@
 //	ethertimes-release channels
 //	    write the channel list again from every entry, and take away what
 //	    nobody can reach any more
-//	ethertimes-release failed -workflow W -run URL -commit X
+//	ethertimes-release failed -workflow W -run URL -commit X -attempt N -event E
 //	    open the issue that says a scheduled run of W failed on main, or
 //	    add the run to the one that is open, see failed.go
+//	ethertimes-release again -workflow W -run URL -commit X -attempt N
+//	    for again.yml: run once more the jobs of a scheduled run on main
+//	    that no runner took, after its first try, see failed.go
 //	ethertimes-release walks
 //	    for ci.yml: whether a pull request's merge commit changes what
 //	    the walks build, the app's programs and the app's own tests, see
@@ -157,6 +160,8 @@ func main() {
 		err = channelsCommand(gitHubFromEnv())
 	case "failed":
 		err = failedCommand(args, gitHubFromEnv(), time.Now(), os.Stdout)
+	case "again":
+		err = againCommand(args, gitHubFromEnv(), time.Now(), os.Stdout)
 	case "behind":
 		err = behindCommand(args, gitHubFromEnv(), time.Now(), os.Stdout)
 	case "walks":
@@ -183,7 +188,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: ethertimes-release key | build-plan | publish-waiting | publish-next | pack | check | sign | publish | not-published | channels | failed | behind | walks | fits | self | keep | conflicts | toolchain | carry-libs | bundle, see the head of main.go")
+	fmt.Fprintln(os.Stderr, "usage: ethertimes-release key | build-plan | publish-waiting | publish-next | pack | check | sign | publish | not-published | channels | failed | again | behind | walks | fits | self | keep | conflicts | toolchain | carry-libs | bundle, see the head of main.go")
 	os.Exit(2)
 }
 

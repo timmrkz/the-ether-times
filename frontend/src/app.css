@@ -494,6 +494,19 @@ button.primary:hover:not(:disabled) {
   border-color: var(--accent-hi);
 }
 
+/* The two halves of a split button, Publish and Check on Updates, meet
+   with no corners between them, the arrow's side in Pick.svelte. The
+   arrow itself wears the class split too, so this is the span's. */
+span.split {
+  display: flex;
+  border-radius: var(--radius-s);
+}
+
+span.split > button:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
 /* The 2 px rule along the foot of a button or a toast: work in hand on it,
    Rule.svelte, and time running down, RunDown.svelte. One line for both,
    so the two never drift apart. What holds it is its ground.
@@ -926,6 +939,37 @@ input:not([type="checkbox"], [type="radio"], [type="range"]):focus-visible {
   to {
     transform: scale(2.7);
     opacity: 0;
+  }
+}
+
+/* A place where work will land, breathing while the work runs: the
+   empty draft cards of a story being drafted, as Tim asked on 17
+   December 2026 in place of a rule along each card, since how far the
+   work has come is said once, on the button that started it. Its
+   opacity falls to 0.45 and comes back, two seconds, in and out, ported
+   as it is from Frame Fairy's `.waiting`, which is Tailwind's
+   animate-pulse. --breath-in sets one place off after the one before.
+   The breath is the place's own opacity, which gives it a surface of
+   its own while it runs, so the place is a whole number of pixels. */
+.breathing {
+  animation: breath 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  animation-delay: var(--breath-in, 0ms);
+}
+
+@keyframes breath {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .breathing {
+    animation: none;
+    opacity: 0.75;
   }
 }
 

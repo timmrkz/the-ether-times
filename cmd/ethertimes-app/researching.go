@@ -62,10 +62,24 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 	// each wait behind the other's asks and both end late. A run waiting
 	// its turn shows the rule's waiting strokes, and the story is read
 	// once its turn comes, with what changed meanwhile.
-	tell := func(f float64) { researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: f}) }
+	// The run as it goes, once its turn came, so the line at the foot of
+	// the pane shows each page as it is read, as Tim asked on 17
+	// December 2026. Only the research's own goroutine touches it.
+	var live *liveRun
+	tell := func(f float64) {
+		r := Researching{Brief: brief, Story: id, Fraction: f}
+		if live != nil {
+			live.fraction = f
+			r.Run, r.Step, r.Reading, r.Since = live.told(), live.step, live.reading, live.since
+			r.Drafting = live.step == stepDrafting
+		}
+		researchEvent.to(s.tell, r)
+	}
 	defer researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: 1, Done: true})
 	waited := time.Now()
-	given, err := s.researchTurn.take(ctx, func() { tell(-1) })
+	given, err := s.researchTurn.take(ctx, func(place int) {
+		researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: -1, Place: place})
+	})
 	if err != nil {
 		return s.stoppedToday()
 	}
@@ -80,6 +94,9 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 		theLog.line(zerolog.InfoLevel, "research").Msg("a story taken in left the brief before its research")
 		return review.Today{}, nil
 	}
+	live = &liveRun{run: review.ResearchRun{N: runsOf(story) + 1, Start: time.Now()}}
+	s.reads.start(brief, id)
+	defer s.reads.end()
 	tell(0)
 	var questions string
 	s.store.data.Read(func(d *istore.Data) { questions = d.Text(istore.ResearchQuestions) })
@@ -97,6 +114,15 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 		// The rule fills by the pages read, out of the most the run may
 		// read, up to researchShare, and the drafts fill the rest.
 		Progress: func(read, most int) { tell(researchShare * float64(read) / float64(most)) },
+		Doing: func(step, link string) {
+			live.now(step, link)
+			tell(live.fraction)
+		},
+		Kept: func(r istore.Read) {
+			live.pages = append(live.pages, review.PageOf(r))
+			s.reads.kept(r.Link)
+			tell(live.fraction)
+		},
 		Told: func(t research.Turn) {
 			theLog.line(zerolog.InfoLevel, "research").Int("turn", t.Turn).Int("archive", t.Archive).Int("pages", t.Pages).Int("dead", t.Dead).Int("failed", t.Failed).
 				Int("facts", t.Facts).Int("closed", t.Closed).Bool("explore", t.Explore).Msg("a turn of research ended")
@@ -148,8 +174,13 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 	if _, err := s.acted(s.review.Researched(brief, id, res, pressed)); err != nil {
 		return review.Today{}, err
 	}
-	tell(researchShare)
-	drafting := asksTold(e, func(f float64) { tell(researchShare + (1-researchShare)*f) })
+	// The drafts are the run's last step, told on the same rule, and
+	// said in the line at the foot of the pane, as Tim asked on 17
+	// December 2026, while Research still says Researching.
+	live.now(stepDrafting, "")
+	draft := func(f float64) { tell(researchShare + (1-researchShare)*f) }
+	draft(0)
+	drafting := asksTold(e, draft)
 	round, _, took, err := drafting.Redraft(ctx, brief, id, "")
 	theLog.line(zerolog.InfoLevel, "research").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("fact_checks", took.FactChecks).Int("fact_check_fails", took.FactCheckFails).Msg("the drafts from the research file ended")
 	if err != nil && stopped(ctx) {
@@ -162,43 +193,93 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 		}
 		return review.Today{}, err
 	}
-	tell(1)
+	if err := s.review.DraftsLanded(brief, id, time.Now()); err != nil {
+		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("when the drafts from research landed could not be kept")
+	}
+	draft(1)
 	if !pressed {
 		return s.acted(s.review.Redrafted(brief, id, round, ""))
 	}
 	return s.acted(s.review.ResearchDrafted(brief, id, round))
 }
 
-// turn lets one piece of work run at a time, the rest waiting theirs.
-// Its zero value is ready.
+// turn lets one piece of work run at a time, the rest waiting theirs in
+// the order they came, each told its place in the line as it changes,
+// so Today shows where every story waits, as Tim asked on 17 December
+// 2026. Its zero value is ready.
 type turn struct {
-	once  sync.Once
-	taken chan struct{}
+	mu   sync.Mutex
+	held bool
+	line []*waiter
 	// waits hears a piece of work that found the turn taken, before it
 	// waits, so a test knows it waits.
 	waits func()
 }
 
-// take waits for the turn, telling waiting first when it is taken, and
-// gives what hands it on. Work stopped while it waits leaves the line,
-// with why it was stopped.
-func (t *turn) take(ctx context.Context, waiting func()) (func(), error) {
-	t.once.Do(func() { t.taken = make(chan struct{}, 1) })
-	give := func() { <-t.taken }
-	select {
-	case t.taken <- struct{}{}:
-		return give, nil
-	default:
+// waiter is a piece of work in the line: ready is closed when the turn
+// is handed to it, and place hears where it stands, 1 for the next.
+type waiter struct {
+	ready chan struct{}
+	place func(int)
+}
+
+// take waits for the turn, telling place where it stands in the line
+// while the turn is taken, and gives what hands it on. Work stopped
+// while it waits leaves the line, with why it was stopped, and the work
+// behind it moves up. The places are told under the turn's lock, so
+// they never reach the window out of order.
+func (t *turn) take(ctx context.Context, place func(int)) (func(), error) {
+	t.mu.Lock()
+	if !t.held {
+		t.held = true
+		t.mu.Unlock()
+		return t.give, nil
 	}
-	waiting()
+	w := &waiter{ready: make(chan struct{}), place: place}
+	t.line = append(t.line, w)
+	place(len(t.line))
+	t.mu.Unlock()
 	if t.waits != nil {
 		t.waits()
 	}
 	select {
-	case t.taken <- struct{}{}:
-		return give, nil
+	case <-w.ready:
+		return t.give, nil
 	case <-ctx.Done():
+	}
+	t.mu.Lock()
+	select {
+	case <-w.ready:
+		// Handed the turn as it was stopped: it goes on to the next.
+		t.mu.Unlock()
+		t.give()
 		return nil, context.Cause(ctx)
+	default:
+	}
+	t.line = slices.DeleteFunc(t.line, func(o *waiter) bool { return o == w })
+	t.moved()
+	t.mu.Unlock()
+	return nil, context.Cause(ctx)
+}
+
+// give hands the turn to the first in the line, or frees it.
+func (t *turn) give() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if len(t.line) == 0 {
+		t.held = false
+		return
+	}
+	first := t.line[0]
+	t.line = t.line[1:]
+	close(first.ready)
+	t.moved()
+}
+
+// moved tells everyone in the line their place. t.mu is held.
+func (t *turn) moved() {
+	for i, w := range t.line {
+		w.place(i + 1)
 	}
 }
 
@@ -287,13 +368,100 @@ func (o *once) first(key string) bool {
 // Researching is how far the research of a story has come, -1 while it
 // waits its turn and then from 0 to 1, what its button's rule shows,
 // and Done once it ended, with Error when it failed by itself, since no
-// press waits for its answer.
+// press waits for its answer. Place is where it waits in the line, 1 for
+// the next, told again each time the line moves, 0 once its turn came,
+// and Drafting says the research ended and the drafts from it are
+// written.
 type Researching struct {
 	Brief    string  `json:"brief"`
 	Story    string  `json:"story"`
 	Fraction float64 `json:"fraction"`
-	Done     bool    `json:"done,omitempty"`
-	Error    string  `json:"error,omitempty"`
+	Place    int     `json:"place,omitempty"`
+	Drafting bool    `json:"drafting,omitempty"`
+	// Run is the run as it goes, Step what it does now, since Since,
+	// one of research's steps or drafting, and Reading the page it
+	// reads, see liveRun.
+	Run     *review.ResearchRun `json:"run,omitempty"`
+	Step    string              `json:"step,omitempty"`
+	Since   time.Time           `json:"since,omitzero"`
+	Reading string              `json:"reading,omitempty"`
+	Done    bool                `json:"done,omitempty"`
+	Error   string              `json:"error,omitempty"`
+}
+
+// stepDrafting is the last step of a run, the drafts written from
+// what it found, after research's own steps.
+const stepDrafting = "drafting"
+
+// liveRun is a run of research as it goes: the pages it kept, oldest
+// first, the step it is at since when, the page it reads now, and how
+// far it came.
+type liveRun struct {
+	run      review.ResearchRun
+	pages    []review.ReadPage
+	step     string
+	since    time.Time
+	reading  string
+	fraction float64
+}
+
+// now starts step, with the page it reads for research.StepReading.
+func (l *liveRun) now(step, link string) {
+	l.step, l.reading, l.since = step, link, time.Now()
+}
+
+// liveReads is the pages the run going now kept, which the line at the
+// foot of its pane opens before the run is kept on the story, see
+// OpenReadPage. One research runs at a time, so it holds one run.
+type liveReads struct {
+	mu           sync.Mutex
+	brief, story string
+	links        map[string]bool
+}
+
+func (l *liveReads) start(brief, story string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.brief, l.story, l.links = brief, story, map[string]bool{}
+}
+
+func (l *liveReads) kept(link string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.links[link] = true
+}
+
+func (l *liveReads) end() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.brief, l.story, l.links = "", "", nil
+}
+
+// read says whether the run going on story kept link.
+func (l *liveReads) read(brief, story, link string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.brief == brief && l.story == story && l.links[link]
+}
+
+// told is the run as the window hears it, its pages the newest first,
+// a copy of its own, since an event is sent after it is made.
+func (l *liveRun) told() *review.ResearchRun {
+	r := l.run
+	r.Pages = make([]review.ReadPage, len(l.pages))
+	for i, p := range l.pages {
+		r.Pages[len(l.pages)-1-i] = p
+	}
+	return &r
+}
+
+// runsOf is how many runs of research story had, none once Undo set
+// them aside.
+func runsOf(story istore.Story) int {
+	if f := story.Found(); f != nil {
+		return f.Runs
+	}
+	return 0
 }
 
 // researchShare is the part of the rule research fills, the drafts

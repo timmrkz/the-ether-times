@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import type { UpdateState } from "./api";
-import { updatesDot, standing, Updates } from "./updates.svelte";
+import { buildName, updatesDot, standing, Updates } from "./updates.svelte";
 
 const at = (u: Partial<UpdateState>): UpdateState => ({
   version: "0.3.0-pr400.102dc91",
@@ -16,6 +16,10 @@ const at = (u: Partial<UpdateState>): UpdateState => ({
   building: "",
   failed: "",
   phase: "current",
+  mode: "",
+  canBuild: false,
+  here: false,
+  step: "",
   next: "",
   nextName: "",
   nextCommit: "",
@@ -28,6 +32,26 @@ const at = (u: Partial<UpdateState>): UpdateState => ({
 });
 
 const inConflict = [{ id: "main" }, { id: "pr-400", conflict: true }] as UpdateState["channels"];
+
+// Tim's sidebar showed 0.3.0-pr174.6648c23 beside Updates, and Updates
+// lost its last letters to it.
+describe("the build named beside Updates in the sidebar", () => {
+  test("a pull request's build is named by the pull request, not its whole version", () => {
+    expect(buildName(at({ version: "0.3.0-pr174.6648c23", channel: "pr-174" }))).toBe("PR #174");
+  });
+  test("main's build is named by the branch", () => {
+    expect(buildName(at({ version: "0.3.0-main.6648c23", channel: "main" }))).toBe("Branch main");
+  });
+  test("a build made here of a channel is named the same as GitHub's", () => {
+    expect(buildName(at({ version: "0.3.0-pr174.6648c23", channel: "pr-174", here: true }))).toBe("PR #174");
+  });
+  test("a build made by make, with no channel, keeps its version", () => {
+    expect(buildName(at({ version: "0.3.0-local", channel: "" }))).toBe("0.3.0-local");
+  });
+  test("nothing heard yet names nothing", () => {
+    expect(buildName(null)).toBe("");
+  });
+});
 
 // Tim followed a pull request that closed: the Updates page wore the
 // warning and the sidebar nothing. Every mark the page shows
@@ -54,6 +78,10 @@ describe("the dot on Updates, in the sidebar and on the page", () => {
     ["built on this Mac", { channel: "", phase: "" }, "idle", ""],
     ["not checked yet", { phase: "" }, "idle", ""],
     ["a build that does not update itself", { off: "Made by make." }, "off", ""],
+    ["a commit being built on this Mac", { mode: "build", phase: "building", nextCommit: "abcdef0123", step: "make" }, "look", "busy"],
+    ["a build on this Mac that did not finish", { mode: "build", phase: "failed", problem: "abcdef0 did not build." }, "err", "err"],
+    ["up to date on this Mac while GitHub builds", { mode: "build", building: "abcdef0123" }, "ok", ""],
+    ["up to date on this Mac while GitHub's build failed", { mode: "build", failed: "abcdef0123" }, "ok", ""],
   ];
   for (const [name, u, mark, dot] of cases) {
     test(`${name}: the page marks ${mark}, the sidebar ${dot || "nothing"}`, () => {
@@ -139,6 +167,15 @@ describe("the line under the build", () => {
     ["built on this Mac", { channel: "", phase: "" }, {}, "Built on this Mac", "It stays as it is until you choose a channel to follow."],
     ["not checked yet", { phase: "" }, {}, "Not checked yet", "It looks when the app starts and every minute."],
     ["off", { off: "Made by make." }, {}, "This build does not update itself", "Made by make."],
+    // Built on this Mac, the mode the arrow beside Check picks.
+    ["looking on this Mac", { mode: "build", phase: "checking" }, {}, "Looking for a newer commit", "Of PR #400."],
+    ["fetching on this Mac", { mode: "build", phase: "building", nextCommit: "0123456789", step: "fetch" }, {}, "Building the newest commit here", "0123456. Fetching it from GitHub."],
+    ["running make on this Mac", { mode: "build", phase: "building", nextCommit: "0123456789", step: "make" }, {}, "Building the newest commit here", "0123456. Running make."],
+    ["staging on this Mac", { mode: "build", phase: "building", nextCommit: "0123456789", step: "stage" }, {}, "Building the newest commit here", "0123456. Putting it beside the app."],
+    ["ready on this Mac", { mode: "build", phase: "ready", next: "0.3.0-pr400.0123456" }, {}, "A newer build is ready", "0.3.0-pr400.0123456, built on this Mac. Relaunch to finish updating, or it goes in when you quit."],
+    ["ready on this Mac, a newer commit did not build", { mode: "build", phase: "ready", next: "0.3.0-pr400.0123456", problem: "abcdef0 did not build. Check builds it again." }, {}, "A newer build is ready", "0.3.0-pr400.0123456, built on this Mac. Relaunch to finish updating, or it goes in when you quit. abcdef0 did not build. Check builds it again."],
+    ["failed on this Mac", { mode: "build", phase: "failed", problem: "0123456 did not build. Retry builds it again.", checked: justNow }, {}, "Nothing was built", "0123456 did not build. Retry builds it again. Checked just now."],
+    ["up to date on this Mac", { mode: "build", building: "abcdef0123", failed: "0123456789", checked: justNow }, {}, "Up to date", "This is the newest commit of PR #400. Checked just now."],
   ];
   for (const [name, u, how, head, more] of cases) {
     test(`${name}: ${head}`, () => {

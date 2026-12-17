@@ -561,10 +561,8 @@ func draftFromSeveral(t *testing.T, seed uint64) {
 					_ = s.ReportWindowOpen()
 				case 4:
 					r.closeWindow("app")
-					r.sawVideo("/videos/a.mp4")
 				case 5:
 					_, _ = r.reportPictures()
-					_ = r.lastVideo()
 				}
 			}
 		})
@@ -812,13 +810,13 @@ func TestAReportHoldsThePictures(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := &EtherTimes{store: st, report: newReporting(engine.NewMachine(afero.NewMemMapFs()), "/config/report"), showReport: func(string) error { return nil }}
-	f.Acted(Act{ID: "a1", What: "picked a video", Video: filepath.Join(home, "Movies", "start.mp4")})
+	f.Acted(Act{ID: "a1", What: "clicked Collect"})
 	f.Acted(Act{ID: "r1", What: "clicked Report"})
 	f.report.attach("drop", []handed{{name: "a.png", data: pngOf(t, 12, 8)}, {name: "b.png", data: pngOf(t, 8, 12)}})
 	shut := 0
 	f.report.make = func(closed func()) (func(), func()) { return func() {}, func() { shut++; closed() } }
 	f.OpenReport("bugs")
-	path, err := f.ReportProblem("It froze.", "")
+	path, err := f.ReportProblem("It froze.")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -845,8 +843,8 @@ func TestAReportHoldsThePictures(t *testing.T) {
 			t.Fatalf("%s is %dx%d, %v, want %v", name, cfg.Width, cfg.Height, err, want)
 		}
 	}
-	if !bytes.Contains(got["The Ether Times report/about.json"], []byte(`"video": "start.mp4"`)) {
-		t.Fatalf("the report does not name the video last worked on: %s", got["The Ether Times report/about.json"])
+	if bytes.Contains(got["The Ether Times report/about.json"], []byte(`"video"`)) {
+		t.Fatalf("the report names a video, which this app never has: %s", got["The Ether Times report/about.json"])
 	}
 	if d := f.ReportDraft(); len(d.Pictures) != 0 || d.Text != "" {
 		t.Fatalf("after the report the draft is %+v", d)

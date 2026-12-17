@@ -27,6 +27,14 @@ export type Mark = "" | "off" | "look" | "new" | "err" | "warn" | "ok" | "idle";
 // way, by their version.
 export const channelName = (id: string) => (id.startsWith("pr-") ? `PR #${id.slice(3)}` : `Branch ${id}`);
 
+// The build running, as Updates at the foot of the sidebar names it: the
+// channel it came from, PR #174 or Branch main, and the version only
+// for a build with none, one made by make. The whole version,
+// 0.3.0-pr174.6648c23, took the row's room and cut Updates short, as
+// Tim showed on 17 December 2026. It stays at the head of the Updates
+// page, with the commit.
+export const buildName = (u: UpdateState | null) => (!u ? "" : u.channel ? channelName(u.channel) : u.version);
+
 // The channel followed, as updates.Followed has it: the one picked, or
 // the one a build from a channel came from. Empty for a build made on
 // the Mac until a channel is chosen.
@@ -62,6 +70,13 @@ function when(checked: string | undefined, now: number): string {
 
 const short = (commit: string) => commit.slice(0, 7);
 
+// The step a build on this Mac is at, in what it does.
+const stepWords: Record<string, string> = {
+  fetch: "Fetching it from GitHub.",
+  make: "Running make.",
+  stage: "Putting it beside the app.",
+};
+
 // Where things stand, in the words of the line under the build: its mark,
 // what it is in a few words, then what that means. working is the work
 // Relaunch waits for, in its own words, empty when there is none.
@@ -79,11 +94,28 @@ export function standing(
   // there is is still offered, it is the newest there is, but never as
   // the newest commit: a build of the commit before was once tested as
   // the fix it did not have yet.
-  const building = u.building ? short(u.building) : "";
+  // Builds made on this Mac, the mode Tim picks on the arrow beside
+  // Check, as he asked on 17 December 2026. GitHub's builds then say
+  // nothing here: a commit being built there, or failed there, is not
+  // what this Mac waits for.
+  const here = u.mode === "build";
+  const building = u.building && !here ? short(u.building) : "";
   const stillBuilding = building ? ` ${building} is being built.` : "";
   switch (u.phase) {
     case "checking":
-      return { mark: "look", head: "Looking for a newer build", more: followingName ? `Of ${followingName}.` : "" };
+      return {
+        mark: "look",
+        head: here ? "Looking for a newer commit" : "Looking for a newer build",
+        more: followingName ? `Of ${followingName}.` : "",
+      };
+    // Work running, the same as looking: the commit, and the step make is
+    // at in the words of what it does.
+    case "building":
+      return {
+        mark: "look",
+        head: "Building the newest commit here",
+        more: `${short(u.nextCommit)}. ${stepWords[u.step] ?? ""}`.trim(),
+      };
     case "downloading": {
       const part = u.total > 0 ? `${Math.floor((u.written / u.total) * 100)} % of ${size(u.total)}.` : "";
       // Work running, the same as looking.
@@ -93,12 +125,20 @@ export function standing(
       return {
         mark: "new",
         head: "A newer build is ready",
-        more: working
+        // A newer commit that did not build while this one waits says so
+        // after it, where the build would have been.
+        more: here
+          ? `${next}, built on this Mac. Relaunch to finish updating, or it goes in when you quit. ${u.problem}`.trim()
+          : working
           ? `${next}. Relaunch once ${working} is done, or it goes in when you quit.${stillBuilding}`
           : `${next}. Relaunch to finish updating, or it goes in when you quit.${stillBuilding}`,
       };
     case "failed":
-      return { mark: "err", head: "The check did not get through", more: `${u.problem} ${when(u.checked, now)}`.trim() };
+      return {
+        mark: "err",
+        head: here ? "Nothing was built" : "The check did not get through",
+        more: `${u.problem} ${when(u.checked, now)}`.trim(),
+      };
     // The channel's newest build went in and did not start, so the build
     // before it was put back. The app does not take it again by itself.
     // Check takes it all the same, and the next build of the channel goes
@@ -121,7 +161,7 @@ export function standing(
       // The newest commit's build failed, was cancelled or was not
       // published, so the build there is is not the channel as it is.
       // Up to date was said here while a failed build was run again.
-      if (u.failed)
+      if (u.failed && !here)
         return {
           mark: "err",
           head: `The build of ${short(u.failed)} failed`,
@@ -136,7 +176,7 @@ export function standing(
       return {
         mark: "ok",
         head: "Up to date",
-        more: `This is the newest build of ${followingName}. ${when(u.checked, now)}`.trim(),
+        more: `This is the newest ${here ? "commit" : "build"} of ${followingName}. ${when(u.checked, now)}`.trim(),
       };
     // The pull request followed was merged or closed. Nothing downloads
     // by itself: which channel to follow next is the person's to say.
