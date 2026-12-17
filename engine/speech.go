@@ -41,8 +41,8 @@ type SpeechModel struct {
 	Maker string `json:"maker"`
 	// Languages it covers, in words.
 	Languages string `json:"languages"`
-	// Download is the size of the archive in bytes, Unpacked what it costs
-	// on disk once it is there. Both are said before anything starts,
+	// Download is the size of its files in bytes, Unpacked what they cost
+	// on disk once they are there, the same now that nothing is unpacked. Both are said before anything starts,
 	// because a download nobody agreed to is a download nobody wanted.
 	Download int64 `json:"download"`
 	Unpacked int64 `json:"unpacked"`

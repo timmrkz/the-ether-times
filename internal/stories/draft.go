@@ -281,8 +281,9 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	}
 	var user strings.Builder
 	// What gives way when the ask is too big for the model as it is
-	// loaded: the pages the note links to first, then Tim's blurbs, the
-	// oldest first. Never the note, the items or the drafts before.
+	// loaded, see fit: the pages the note links to first, then Tim's
+	// blurbs, the oldest first. Never the note, the story's items or
+	// research, or the drafts before.
 	var pagesRead, blurbsRead yield
 	if blurbs != "" {
 		user.WriteString(blurbs + "\n")
@@ -300,7 +301,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 		user.WriteString(sourcesText(s, items, names))
 	}
 	if asked == "" {
-		return fit(Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: []yield{blurbsRead}})
+		return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: []yield{blurbsRead}}
 	}
 	if len(pages) > 0 {
 		var read strings.Builder
@@ -337,7 +338,7 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	// His note comes last, after everything it speaks of, so it is the
 	// last the model reads before it writes, and its aim starts from it.
 	user.WriteString("\nTim asks for new drafts: " + cut(asked, noteMost) + "\n\nDo what he asks. Say in aim what that means for the drafts, then write them.\n")
-	return fit(Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: []yield{pagesRead, blurbsRead}})
+	return Ask{System: system, User: user.String(), Schema: draftSchema(angles, words), MaxTokens: draftTokens(n, words), Think: draftThink, yields: []yield{pagesRead, blurbsRead}}
 }
 
 // ToDraft says the drafting after a collection drafts the story: one in
@@ -846,8 +847,8 @@ func (e *Editor) roundFrom(ctx context.Context, set settings, want int, r *Resul
 		if len(echo) > 0 {
 			a.User += echoesSaid(echo)
 		}
-		// What an ask again adds, and the fact check's word on the
-		// drafts it left out, make room for themselves.
+		// Fitted here, the one door a drafting goes through, once its
+		// thinking and what an ask again adds are known.
 		a = fit(a)
 		text, err := e.Model(ctx, a)
 		if err != nil {
