@@ -15,8 +15,8 @@ import { said } from "./said";
 // least this long, the answer after it, on the page and in the sidebar.
 const LOOK_AT_LEAST = 1400;
 
-// What the line under the build starts with. look is work running, a
-// grey dot, with the rule along Check, and new a build waiting to be picked up, a dot. Something that
+// What the line under the build starts with. look is work running, the
+// dot that pulses, and new a build waiting to be picked up, a dot. Something that
 // needs a look is the triangle, warn or err. ok is the check, and idle and
 // off show nothing.
 export type Mark = "" | "off" | "look" | "new" | "err" | "warn" | "ok" | "idle";
@@ -165,13 +165,16 @@ export function standing(
 }
 
 // The dot Updates in the sidebar wears for where things stand, as the
-// classes of app.css's .dot, empty for none. Work running is the pulse,
-// busy, so it is seen from any page. Otherwise it is the page's mark in
+// classes of app.css's .dot, empty for none, and the dot before the line
+// under the build on the page, so the two never differ. Work running is
+// the pulse, busy, so it is seen from any page and on the page itself:
+// Tim saw a newer commit being built pulse in the sidebar while the page
+// showed a grey dot standing still, on 17 Dec 2026. Otherwise it is the page's mark in
 // the colour the page wears it in, standing still: the accent for a build
 // ready, or, on a pull request in conflict, the colour of a warning, and
 // a triangle on the page is a dot in the triangle's colour. All is well, the check, is no dot: the sidebar only
 // speaks when there is something to look at.
-export function railDot(u: UpdateState | null): string {
+export function updatesDot(u: UpdateState | null): string {
   const { mark } = standing(u);
   const warn = conflicted(u) ? " warn" : "";
   switch (mark) {
@@ -225,7 +228,7 @@ export class Updates {
 
   #show(u: UpdateState) {
     this.shown = u;
-    const dot = railDot(u);
+    const dot = updatesDot(u);
     if (dot === this.#dot) return;
     this.#dot = dot;
     const s = standing(u);

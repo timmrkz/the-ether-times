@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import type { UpdateState } from "./api";
-import { railDot, standing, Updates } from "./updates.svelte";
+import { updatesDot, standing, Updates } from "./updates.svelte";
 
 const at = (u: Partial<UpdateState>): UpdateState => ({
   version: "0.3.0-pr400.102dc91",
@@ -32,8 +32,10 @@ const inConflict = [{ id: "main" }, { id: "pr-400", conflict: true }] as UpdateS
 // Tim followed a pull request that closed: the Updates page wore the
 // warning and the sidebar nothing. Every mark the page shows
 // gives the sidebar a dot in the page's colour, and only all well gives
-// none.
-describe("the dot on Updates in the sidebar", () => {
+// none. The page's own dot is the same one, so work running pulses on
+// both: Tim saw a newer commit being built pulse in the sidebar and
+// stand still in grey on the page.
+describe("the dot on Updates, in the sidebar and on the page", () => {
   const cases: [string, Partial<UpdateState>, string, string][] = [
     ["a pull request followed that was merged", { phase: "gone", gone: "pr-400", ended: "merged", channels: [{ id: "main" }] as UpdateState["channels"] }, "warn", "warn"],
     ["a pull request followed that closed", { phase: "gone", gone: "pr-400", ended: "closed", channels: [{ id: "main" }] as UpdateState["channels"] }, "err", "err"],
@@ -56,12 +58,12 @@ describe("the dot on Updates in the sidebar", () => {
   for (const [name, u, mark, dot] of cases) {
     test(`${name}: the page marks ${mark}, the sidebar ${dot || "nothing"}`, () => {
       expect(standing(at(u)).mark).toBe(mark);
-      expect(railDot(at(u))).toBe(dot);
+      expect(updatesDot(at(u))).toBe(dot);
     });
   }
 
   test("is no dot before anything is known", () => {
-    expect(railDot(null)).toBe("");
+    expect(updatesDot(null)).toBe("");
   });
 });
 

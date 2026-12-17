@@ -3,7 +3,7 @@
   import { keymap } from "./lib/keymap.svelte";
   import { api, onAcknowledgements, onUndo, onShowUpdates, onQuit } from "./lib/api";
   import { nav, shell } from "./lib/state.svelte";
-  import { railDot, updates } from "./lib/updates.svelte";
+  import { updatesDot, updates } from "./lib/updates.svelte";
   import { models, settingsDot } from "./lib/downloads.svelte";
   import Icon from "./components/Icon.svelte";
   import Bar from "./components/Bar.svelte";
@@ -164,7 +164,7 @@
   // the dot the Updates page's own mark makes. See
   // docs/UPDATES.md.
   const update = $derived(updates.shown);
-  const updateDot = $derived(railDot(update));
+  const updateDot = $derived(updatesDot(update));
   const settingsMark = $derived(settingsDot(models.state));
   // Work running out of sight, as Settings shows a model downloading:
   // Sources while Find sources runs, Today while a collection runs or

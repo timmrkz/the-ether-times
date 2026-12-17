@@ -16,7 +16,7 @@
   import Icon from "../components/Icon.svelte";
   import Info from "../components/Info.svelte";
   import Pick from "../components/Pick.svelte";
-  import { channelName, conflicted as conflictedIn, ended as endedIn, following as followingIn, standing as standingOf, updates } from "../lib/updates.svelte";
+  import { channelName, conflicted as conflictedIn, ended as endedIn, following as followingIn, standing as standingOf, updates, updatesDot } from "../lib/updates.svelte";
 
   // What is on screen, which the sidebar's dot on Updates is read from
   // too, so the two say the same, see lib/updates.svelte.ts.
@@ -128,6 +128,8 @@
   // Where things stand, in the words of the line under the build, with
   // the mark the sidebar's dot is made from.
   const standing = $derived(standingOf(update, { working, now }));
+  // The dot before that line, the one Updates wears in the sidebar.
+  const dot = $derived(updatesDot(update));
 
   // What the system said when a check did not get through.
   const detail = $derived(update?.phase === "failed" ? update.detail : "");
@@ -225,11 +227,14 @@
         {/if}
       {/snippet}
       <div class="item" class:told={!!detail}>
-        <!-- Work running is the rule along the foot of Check, and its
-             mark a still grey dot. A build waiting to be picked up is a dot
-             in ink. Something that needs a look is the triangle, the way
-             the settings mark a missing key, in the colour of a warning or
-             of a failure. Work on a pull request in conflict keeps its dot,
+        <!-- Work running pulses, the same dot as Updates in the sidebar,
+             read from the same updatesDot, so the page never looks idle
+             while the sidebar says work runs. Tim saw a newer commit being
+             built pulse in the sidebar and stand still in grey here. A
+             build waiting to be picked up is the dot in the accent.
+             Something that needs a look is the triangle, the way the
+             settings mark a missing key, in the colour of a warning or of
+             a failure. Work on a pull request in conflict keeps its dot,
              in the colour of a warning. -->
         <span class="mark {standing.mark}" aria-hidden="true">
           {#if standing.mark === "ok"}
@@ -237,12 +242,7 @@
           {:else if standing.mark === "warn" || standing.mark === "err"}
             <Icon name="warn" />
           {:else}
-            <span
-              class="dot"
-              class:off={standing.mark === "look" && !conflicted}
-              class:ready={standing.mark === "new"}
-              class:warn={conflicted && (standing.mark === "new" || standing.mark === "look")}
-            ></span>
+            <span class="dot {dot}"></span>
           {/if}
         </span>
         <div class="words">
