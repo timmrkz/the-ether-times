@@ -342,6 +342,23 @@ func TestTheJudgeIsNotAskedWhy(t *testing.T) {
 	}
 }
 
+// The subjects Tim asked the briefs to follow closely reach the judge
+// while he has not written an editorial brief of his own: the judge
+// knows of a subject only what the brief says, and the Ethereum Economic
+// Zone's audit of 16 December 2026 was judged a line worth, 3 of 5.
+func TestTheJudgeKnowsTheSubjectsTimFollows(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
+	s := store.Story{ID: "a", Items: []string{"i"}, Headline: "EEZ core contracts audited"}
+	items := map[string]store.Item{"i": {ID: "i", Title: "EEZ core contracts audited", At: now}}
+	ask := JudgeAsk(s, (&store.Data{}).Text(store.EditorialBrief), "", now, items, nil)
+	for _, subject := range []string{"Ethereum Economic Zone", "prop AMMs"} {
+		if !strings.Contains(ask.System, subject) {
+			t.Errorf("the judge is not told to follow %s:\n%s", subject, ask.System)
+		}
+	}
+}
+
 func FuzzParseJudgement(f *testing.F) {
 	f.Add(judgement("protocol", 4))
 	f.Add(`{"section":"x","score":0}`)

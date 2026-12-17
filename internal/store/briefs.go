@@ -40,6 +40,12 @@ type Item struct {
 	// knows its site read behind it. Other people's words, kept as long
 	// as Text, see docs/decisions/2026-12-11-what-a-link-leads-to.md.
 	Linked []Linked `json:"linked,omitempty"`
+	// Continues is the address of the post this one carries on: an X
+	// post its author wrote as a reply to their own earlier post, the way
+	// a thread is written. Empty for every other item. Grouping puts the
+	// two in one story, so a thread's later posts, often the one with the
+	// link, are judged with its first, as Tim asked on 16 December 2026.
+	Continues string `json:"continues,omitempty"`
 	// Kind is post, cast, topic, release, issue, article, finding or
 	// event, something that happened on chain, like a hack.
 	Kind string `json:"kind"`

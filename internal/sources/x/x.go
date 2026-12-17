@@ -204,9 +204,12 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		return sources.Result{Cursor: cur.String()}, store.ErrOverBudget
 	}
 	q := url.Values{
-		"max_results":  {strconv.FormatInt(most, 10)},
-		"exclude":      {"replies,retweets"},
-		"tweet.fields": {"created_at,entities,note_tweet"},
+		"max_results": {strconv.FormatInt(most, 10)},
+		"exclude":     {"replies,retweets"},
+		// The author and the post a reply answers are fields of the posts
+		// X returns, and X charges by the post, not by its fields. No
+		// expansion is asked, since it would return the posts answered.
+		"tweet.fields": {"created_at,entities,note_tweet,author_id,in_reply_to_user_id,referenced_tweets"},
 	}
 	if cur.Since != "" {
 		q.Set("since_id", cur.Since)
@@ -269,6 +272,9 @@ func ParsePosts(doc []byte, name string, most int) (items []store.Item, newest s
 			ID        string    `json:"id"`
 			Text      string    `json:"text"`
 			CreatedAt time.Time `json:"created_at"`
+			AuthorID  string    `json:"author_id"`
+			ReplyTo   string    `json:"in_reply_to_user_id"`
+			Refs      []ref     `json:"referenced_tweets"`
 			NoteTweet *struct {
 				Text string `json:"text"`
 			} `json:"note_tweet"`
@@ -330,16 +336,39 @@ func ParsePosts(doc []byte, name string, most int) (items []store.Item, newest s
 			}
 		}
 		items = append(items, store.Item{
-			ID:     sources.ItemID("x", d.ID),
-			Author: "@" + name,
-			At:     d.CreatedAt.UTC(),
-			URL:    "https://x.com/" + name + "/status/" + d.ID,
-			Text:   text,
-			Links:  links,
-			Linked: linked,
-			Kind:   "post",
+			ID:        sources.ItemID("x", d.ID),
+			Author:    "@" + name,
+			At:        d.CreatedAt.UTC(),
+			URL:       "https://x.com/" + name + "/status/" + d.ID,
+			Text:      text,
+			Links:     links,
+			Linked:    linked,
+			Kind:      "post",
+			Continues: continues(name, d.AuthorID, d.ReplyTo, d.Refs),
 		})
 	}
 	slices.SortStableFunc(items, func(a, b store.Item) int { return a.At.Compare(b.At) })
 	return items, newest, returned, nil
+}
+
+// ref is a post a post refers to, as X names it: the post it answers,
+// replied_to, quotes, quoted, or reposts, retweeted.
+type ref struct {
+	Type string `json:"type"`
+	ID   string `json:"id"`
+}
+
+// continues is the address of the post a post carries on, when it is
+// its author's reply to their own post, the way a thread is written,
+// and empty for any other post, a reply to someone else included.
+func continues(name, author, replyTo string, refs []ref) string {
+	if author == "" || replyTo != author {
+		return ""
+	}
+	for _, r := range refs {
+		if r.Type == "replied_to" && number.MatchString(r.ID) {
+			return "https://x.com/" + name + "/status/" + r.ID
+		}
+	}
+	return ""
 }
