@@ -33,12 +33,7 @@ var (
 	eipText = regexp.MustCompile(`(?i)\b(?:EIP|ERC)[- ]?(\d{1,5})\b`)
 	eipPage = regexp.MustCompile(`^/(?:EIPS|ERCS)/(?:eip|erc)-(\d{1,5})(?:\.md)?$`)
 	xPost   = regexp.MustCompile(`^/[^/]+/status/(\d+)`)
-	// A cast, by the first 10 characters of its hash, as farcaster.xyz
-	// shares it, /name/0x1a2b3c4d, and as the app links it, by its whole
-	// hash, /~/conversations/0x1a2b3c4d..., so a post that shares a cast
-	// joins the cast's own item.
-	cast  = regexp.MustCompile(`^/(?:~/conversations|[^/~][^/]*)/(0x[0-9a-fA-F]{8})[0-9a-fA-F]*$`)
-	topic = regexp.MustCompile(`^/t/(?:[^/]+/)?(\d+)(?:/\d+)?/?$`)
+	topic   = regexp.MustCompile(`^/t/(?:[^/]+/)?(\d+)(?:/\d+)?/?$`)
 )
 
 // keys are what makes two items one story: the pages they are and point
@@ -137,18 +132,11 @@ func pageKey(link string) string {
 		if m := eipPage.FindStringSubmatch(path); m != nil {
 			return "eip:" + strings.TrimLeft(m[1], "0")
 		}
-	case host == "x.com":
+	case host == "x.com" || host == "farcaster.xyz":
 		if m := xPost.FindStringSubmatch(path); m != nil {
 			return host + ":" + m[1]
 		}
 		// A profile is who said it, not what was said.
-		if !strings.Contains(path[1:], "/") {
-			return ""
-		}
-	case host == "farcaster.xyz" || host == "warpcast.com":
-		if m := cast.FindStringSubmatch(path); m != nil {
-			return "farcaster.xyz:" + strings.ToLower(m[1])
-		}
 		if !strings.Contains(path[1:], "/") {
 			return ""
 		}
