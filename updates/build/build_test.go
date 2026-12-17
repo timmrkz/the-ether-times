@@ -141,7 +141,7 @@ func TestABuildFetchesMakesAndStagesBesideTheApp(t *testing.T) {
 		dir + " git fetch --quiet --no-tags --depth=1 " + repo + " refs/pull/171/head",
 		dir + " git checkout --quiet --force --detach FETCH_HEAD",
 		dir + " git rev-parse HEAD",
-		dir + " make app BUILD_VERSION=0.4.0-pr171.3f2a9c1 BUILD_CHANNEL=pr-171 BUILD_COMMIT=" + commit + " BUILD_HERE=1 INSTALL=0",
+		dir + " make app BUILD_VERSION=0.4.0-pr171.3f2a9c1 BUILD_CHANNEL=pr-171 BUILD_COMMIT=" + commit + " BUILD_HERE=1",
 	}
 	if !slices.Equal(run.ran, want) {
 		t.Errorf("ran\n%s\nwant\n%s", strings.Join(run.ran, "\n"), strings.Join(want, "\n"))
@@ -251,6 +251,14 @@ func TestToolsNamesTheFirstProgramMissing(t *testing.T) {
 		t.Error("a file that is no program was taken for npm")
 	}
 	if err := b.Fs.Chmod("/usr/bin/npm", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// make builds llama-server with Homebrew's Python, and would start
+	// Homebrew for it, so without it the build is not offered.
+	if err := b.Tools(); !errors.Is(err, ErrNoTools) || !strings.Contains(err.Error(), "python3") {
+		t.Fatalf("Tools = %v, want Homebrew's python3 missing", err)
+	}
+	if err := afero.WriteFile(b.Fs, "/opt/homebrew/bin/python3", nil, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := b.Tools(); err != nil {

@@ -75,9 +75,9 @@ nothing fetched. But a commit that changes `package-lock.json` then
 builds with the packages of an older one, and nothing says so, and the
 version would claim a build GitHub never made. And it is a second recipe
 of the build beside make, which drifts the day either changes. Dropped,
-as a whole. What is kept: make runs with `INSTALL=0`, so it never starts
-Homebrew for a tool that is missing, which `Builder.Tools` checks first.
-Only the packages the commit itself pins are fetched, npm's from its
+as a whole. What is kept: the arrow is offered only where `Builder.Tools`
+finds Go, Node and Homebrew's Python, what `scripts/tools.sh` would ask
+Homebrew for, so make never starts Homebrew. Only the packages the commit itself pins are fetched, npm's from its
 lockfile and pip's cmake with its hashes. The user chose the build with
 make on 17 December 2026.
 
@@ -124,7 +124,9 @@ a test, and the fold as a refactoring of its own, once both run.
   is `engine/tool`'s, each program in a process group of its own, so a
   build called off ends with every program make started. The controller
   takes a `builder` interface, which its tests hand in.
-- From 3: make with `INSTALL=0`, never Homebrew.
+- From 3: make never starts Homebrew, since the tools it would install
+  are required before the arrow is offered. `INSTALL=0` was tried and
+  left out llama-server, which make's install step builds.
 - From 5: two checks for now, and in the mode from GitHub a build made
   here is replaced only by GitHub's build of the channel's newest commit,
   as git names it.

@@ -166,12 +166,14 @@ func (b *Builder) Build(ctx context.Context, channel, commit string) (Built, err
 	b.step(StepMake)
 	// The same version, channel and commit builds.yml stamps, so GitHub's
 	// build of this commit, when it comes, is the one running and is not
-	// downloaded. BUILD_HERE says the build was made here. INSTALL=0
-	// keeps make from starting Homebrew for whatever this Mac is missing:
-	// what a build needs is checked by Tools first, and only the
-	// packages of the commit itself, npm's and pip's, are fetched.
+	// downloaded. BUILD_HERE says the build was made here. make's own
+	// install step stays on, since it is also what builds llama-server
+	// in the copy the first time: with INSTALL=0 the first build stopped
+	// on llama-server missing, found by Tim on 17 December 2026. It
+	// starts Homebrew only for Go, Node or Python missing, which Tools
+	// checks first, so here it never does.
 	out, err := b.Run.Run(ctx, b.Dir, b.Env, b.program("make"), "app",
-		"BUILD_VERSION="+version, "BUILD_CHANNEL="+channel, "BUILD_COMMIT="+got, "BUILD_HERE=1", "INSTALL=0")
+		"BUILD_VERSION="+version, "BUILD_CHANNEL="+channel, "BUILD_COMMIT="+got, "BUILD_HERE=1")
 	if err != nil {
 		return Built{}, fmt.Errorf("make stopped: %w: %s", err, Last(out))
 	}
@@ -267,17 +269,31 @@ func Last(out []byte) string {
 var ErrNoTools = errors.New("a program the build needs is missing")
 
 // Tools says whether the programs a build runs are on the path of the
-// builder's environment: git, make, Go and Node with npm. Xcode's command
-// line tools are the app's own question, since on a Mac git and make are
-// stubs that only offer to install them when they are not there.
+// builder's environment: git, make, Go and Node with npm, and Homebrew's
+// Python, which building llama-server needs. They are what
+// scripts/tools.sh would otherwise install with Homebrew, so with them
+// there make never starts it. Xcode's command line tools are the app's
+// own question, since on a Mac git and make are stubs that only offer to
+// install them when they are not there.
 func (b *Builder) Tools() error {
 	for _, name := range []string{"git", "make", "go", "node", "npm"} {
 		if b.find(name) == "" {
 			return fmt.Errorf("%w: %s", ErrNoTools, name)
 		}
 	}
-	return nil
+	// The same test as scripts/tools.sh: the Python macOS brings is too
+	// old, so only Homebrew's counts.
+	for _, python := range brewPython {
+		if b.runnable(python) {
+			return nil
+		}
+	}
+	return fmt.Errorf("%w: Homebrew's python3", ErrNoTools)
 }
+
+// brewPython is where Homebrew puts python3, on Apple silicon and on
+// Intel, the two places scripts/tools.sh looks.
+var brewPython = []string{"/opt/homebrew/bin/python3", "/usr/local/bin/python3"}
 
 // program is the program of that name a build starts: the one Tools found
 // on the path of Env, or the name itself, which the system then looks for.
@@ -304,10 +320,15 @@ func (b *Builder) find(name string) string {
 		if dir == "" {
 			continue
 		}
-		full := filepath.Join(dir, name)
-		if fi, err := b.Fs.Stat(full); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 {
+		if full := filepath.Join(dir, name); b.runnable(full) {
 			return full
 		}
 	}
 	return ""
+}
+
+// runnable says whether path is a file that may be run.
+func (b *Builder) runnable(path string) bool {
+	fi, err := b.Fs.Stat(path)
+	return err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0
 }
