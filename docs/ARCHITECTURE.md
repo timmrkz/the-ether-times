@@ -54,9 +54,9 @@ rest.
 | 3 publishing | `internal/publish/` | sending a brief through the newsletter service, `Service`, so nothing is sent twice: its draft there, the test email, and the send or the schedule of the version the user confirmed. The one writer of a brief's post, its step, its link and when it goes out. See [the decision record](decisions/2026-12-11-the-brief-and-publishing.md) | a call of one service's own, which is its file under it, or a rule about what the brief says |
 | 3 | `internal/publish/kit/` | Kit's API v4 behind `Service`: broadcasts made, changed, read and sent, public on Kit's page of past briefs, the test sent to a tag of its own, and Kit's answers read as untrusted | a step of publishing, which is `internal/publish/`'s |
 | 3 the stories, the brief and the review | `internal/stories/` | what the model makes of a brief's items: [what is set aside](decisions/2026-12-16-items-not-about-crypto-set-aside.md), stories [grouped by ties](decisions/2026-12-15-stories-grouped-by-ties.md), judged once, the drafts, what Find sources asks it. The writer of a story's score, the model's or a number's. See [the decision record](decisions/2026-12-10-stories-and-review.md) | a person's act, or a call to llama-server of its own |
-| 3 | `internal/research/` | the research of a story, which Research or taking it into the brief starts, [one cycle](decisions/2026-12-15-research-on-a-story.md) of pages read and noted, the research file rewritten from them and what is still open asked, counted turn by turn, each fact with its page | a fact no page states, a tool the model picks, the brief itself |
+| 3 | `internal/research/` | the research of a story, which Research or taking it into the brief starts, [one cycle](decisions/2026-12-15-research-on-a-story.md) of pages read and noted, the research file rewritten from them and what is still open asked, counted turn by turn, each fact with its page, its pages led to by links or [found by words in every item kept](decisions/2026-12-16-research-searches-the-archive.md) | a fact no page states, a tool the model picks, the brief itself |
 | 3 | `internal/brief/` | the brief as it goes out, worked out from the stored brief: its subject, its entries in the user's order, its reading time, its Markdown and the email's HTML, `Email`, and the checks before publishing. The one writer of the checks' results | a click, or a call to a newsletter service |
-| 3 | `internal/review/` | what the user does on Today, and the data story the app queues after a Collect, each act a line of the decision log, Undo and Redo read back from it, the brief as Today and the preview show it. The one writer of a story's state, note, draft picked, the user's own wording, a story of the user's own, a source split out, a story merged in, a link fixed, what research found, and the brief's title, note and order | a rule about what the model says, which is the stories' |
+| 3 | `internal/review/` | what the user does on Today, and the stories the app queues after a Collect, each act a line of the decision log, Undo and Redo read back from it, the brief as Today and the preview show it. The one writer of a story's state, note, draft picked, the user's own wording, a story of the user's own, a source split out, a story merged in, a link fixed, what research found, and the brief's title, note and order | a rule about what the model says, which is the stories' |
 | 3 the collection and the sources | `internal/collect/` | the collection: every due source asked through its reader, what was seen before dropped, the new items written into the open brief, `Looker` for the links of a note, and `Budgets`, the one holder of a paid API's month. The writer of items collected, cursors, health and the maps of the sites the kind `data` walks | a reader of its own, a rule about one kind of source, which the table of kinds gives, or a story, which comes after it |
 | 3 | `internal/discover/` | the sources the app finds when Find sources is pressed, and never otherwise, the searches it asks, and every source moved on by its yield after each collection. The one writer of a suggested source and of the app's own moves of a source's life | a rule about one kind of source, which the table of kinds gives, or the user's act on a source, which is a binding's through `store.Data.Live` |
 | 3 | `internal/sources/` | the one interface every kind of source is read through, `Reader`, and what the kinds share: `Fetch`, a paid API's budget, `Follower`, `PublicClient`, which reaches only the internet, and `Retold`, the sites left out. Each kind is a package under it. See [the decision record](decisions/2026-12-09-sources-read-through-one-interface.md) | a write of any file. A reader gives what it found and the cursor to carry on from, and the collection writes them |
@@ -135,7 +135,8 @@ link in the chosen browser profile, `/usr/bin/open` in
   kind in `internal/store/sources.go`. It reads through `sources.Fetch`
   and writes nothing. The same package says how what the user types becomes
   one of its sources, `Recognise` or `Probe`, and how Sources names it,
-  `Title`, knowing its site by `sources.Site`. Then one line in the
+  `Title`, knowing its site by `sources.Site`, and gives a link as the
+  address, see invariant 11. Then one line in the
   table of kinds, `collect.Readers`, and nothing else in the app names
   the kind.
 - Something a person does that the brief learns from: a line in the
@@ -186,6 +187,13 @@ which reads this file.
     `*_darwin.go` or `*_darwin_test.go`, with its counterpart in a file
     built for the other systems. Held by `internal/maccode`, see
     [2026-11-20-a-mac-only-for-mac-code.md](decisions/2026-11-20-a-mac-only-for-mac-code.md).
+11. A source's address is a link, its page, written one way, never a
+    site's own way of naming it, like @name or /channel, as the user
+    asked on 17 December 2026. A search's words are the one address that
+    is no link. An address an older build kept otherwise is written as
+    its link when the app opens. Held by `TestWhatIsTypedToAddASource`
+    and `TestAnAccountKeptAsAnHandleBecomesItsLink` in `internal/collect`,
+    see [2026-12-17-a-source-is-its-link.md](decisions/2026-12-17-a-source-is-its-link.md).
 
 ## Boundaries
 

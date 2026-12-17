@@ -1,0 +1,313 @@
+package research
+
+import (
+	"context"
+	"fmt"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"ethertimes/internal/store"
+)
+
+// briefs is an archive's briefs, newest first, each with its items.
+func briefs(items ...[]store.Item) []store.Brief {
+	var out []store.Brief
+	for _, its := range items {
+		out = append(out, store.Brief{Items: its})
+	}
+	return out
+}
+
+func links(ps []Page) []string {
+	var out []string
+	for _, p := range ps {
+		out = append(out, p.Link)
+	}
+	return out
+}
+
+// The page whose words the question uses most comes first, a page that
+// says them once and in passing after it, and a page that shares no
+// word with the question never comes at all.
+func TestTheArchiveFindsThePagesInTheQuestionsWords(t *testing.T) {
+	t.Parallel()
+	a := ArchiveFrom(slices.Values(briefs([]store.Item{
+		{URL: "https://nodes.example/quicknode", Title: "Quicknode takes over managed nodes",
+			Text: "Quicknode said customers of the managed node service can move their Ethereum nodes to Quicknode."},
+		{URL: "https://fees.example/blobs", Title: "Blob fees fall", Text: "Blob fees fell to a year low on Ethereum."},
+		{URL: "https://news.example/google", Title: "Google ends a service",
+			Text: "Google Cloud ends its blockchain node engine, a managed node service, next year."},
+	})))
+	if a.Len() != 3 {
+		t.Fatalf("%d pages, want 3", a.Len())
+	}
+	got := links(a.Search("Which managed node providers gain customers? Quicknode", 5, nil))
+	want := []string{"https://nodes.example/quicknode", "https://news.example/google"}
+	if !slices.Equal(got, want) {
+		t.Errorf("found %v, want %v: the page with the question's words first, none that shares no word", got, want)
+	}
+	if got := a.Search("staking withdrawals", 5, nil); len(got) != 0 {
+		t.Errorf("found %v for words no item has, want nothing", links(got))
+	}
+}
+
+// A link is in the archive once, as the newest brief kept it, and an
+// item whose words Forget took out, or that has no words at all, is not
+// in it.
+func TestTheArchiveHoldsEachLinkOnceAsTheNewestBriefKeptIt(t *testing.T) {
+	t.Parallel()
+	a := ArchiveFrom(slices.Values(briefs(
+		[]store.Item{{URL: "https://nodes.example/quicknode", Title: "Quicknode adds Google customers", Text: "new words"}},
+		[]store.Item{
+			{URL: "https://nodes.example/quicknode/", Title: "Quicknode old title", Text: "old words"},
+			{ID: "forgotten"},
+			{URL: "https://empty.example/a", Title: "a"},
+		},
+	)))
+	if a.Len() != 1 {
+		t.Fatalf("%d pages, want the one link once", a.Len())
+	}
+	got := a.Search("Quicknode", 5, nil)
+	if len(got) != 1 || got[0].Title != "Quicknode adds Google customers" {
+		t.Errorf("found %+v, want the newest brief's copy", got)
+	}
+}
+
+// What skip says is left out, and the next best page takes its place,
+// up to n.
+func TestTheArchiveLeavesOutWhatSkipSays(t *testing.T) {
+	t.Parallel()
+	a := ArchiveFrom(slices.Values(briefs([]store.Item{
+		{URL: "https://a.example/1", Title: "Quicknode nodes nodes"},
+		{URL: "https://a.example/2", Title: "Quicknode nodes"},
+		{URL: "https://a.example/3", Title: "Quicknode"},
+	})))
+	got := links(a.Search("Quicknode nodes", 2, func(link string) bool { return link == "https://a.example/1" }))
+	if want := []string{"https://a.example/2", "https://a.example/3"}; !slices.Equal(got, want) {
+		t.Errorf("found %v, want %v", got, want)
+	}
+	if got := (*Archive)(nil).Search("Quicknode", 2, nil); got != nil {
+		t.Errorf("no archive found %v", links(got))
+	}
+}
+
+// A question of the user's note is answered from a page of another
+// brief that no link of the story leads to. The story's own items are
+// read first and never given by the archive.
+func TestResearchAnswersTheNoteFromTheArchive(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	s.Note = "Which providers run Ethereum nodes for others?"
+	archive := ArchiveFrom(slices.Values(briefs(
+		items,
+		[]store.Item{{URL: "https://nodes.example/quicknode", Title: "Quicknode runs Ethereum nodes",
+			Text: "Quicknode, Alchemy and Infura run Ethereum nodes for teams that do not run their own."}},
+	)))
+	var read []string
+	m := &model{narrow: keepAll, plan: noPlan, note: func(user string) string {
+		page := strings.SplitN(strings.SplitN(user, "Page: ", 2)[1], "\n", 2)[0]
+		read = append(read, page)
+		switch page {
+		case "https://news.example/devnet":
+			return `{"facts":[{"says":"Devnet 3 started on Monday","quote":"started devnet 3 on Monday","answers":[2]}],"links":[],"note":"the item"}`
+		case "https://nodes.example/quicknode":
+			return `{"facts":[{"says":"Quicknode, Alchemy and Infura run nodes for others","quote":"Quicknode, Alchemy and Infura run Ethereum nodes","answers":[1]}],"links":[],"note":"a provider's page"}`
+		}
+		return `{"facts":[],"links":[],"note":"nothing"}`
+	}}
+	var turns []Turn
+	run := Run{Model: m.ask, Read: pages{}.read, Archive: archive, Now: func() time.Time { return day },
+		Questions: []string{"What exactly happened?"}, Told: func(t Turn) { turns = append(turns, t) }}
+	res, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"https://news.example/devnet", "https://nodes.example/quicknode"}; !slices.Equal(read, want) {
+		t.Errorf("read %v, want the story's item first and once, then the archive's page", read)
+	}
+	if !slices.ContainsFunc(res.Facts, func(f store.Fact) bool { return f.Page == "https://nodes.example/quicknode" }) {
+		t.Errorf("facts %+v, want the one the archive's page states", res.Facts)
+	}
+	if len(turns) < 2 || turns[0].Archive != 1 || turns[1].Archive != 0 {
+		t.Errorf("turns %+v, want the archive's one lead counted in the first turn and in no other", turns)
+	}
+}
+
+// A question the model asks in a later turn is searched before the turn
+// ends, so the archive's page is read for it rather than the question
+// closed as not found for want of a lead.
+func TestAQuestionAskedLateIsSearchedBeforeItIsClosed(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	read := pages{}
+	items[0].Links = nil
+	for i := range 5 {
+		link := fmt.Sprintf("https://site%d.example/p", i)
+		read[link] = Page{Text: fmt.Sprintf("page %d says nothing of use", i)}
+		items[0].Links = append(items[0].Links, link)
+	}
+	archive := ArchiveFrom(slices.Values(briefs([]store.Item{{URL: "https://nodes.example/quicknode", Title: "Quicknode adds a service",
+		Text: "Quicknode and Alchemy run Ethereum nodes for teams."}})))
+	plans := 0
+	m := &model{narrow: keepAll, plan: func(string) string {
+		plans++
+		if plans == 2 {
+			return `{"answered":[],"leads":[],"own":[{"text":"Which providers run nodes for the client teams?","serves":1,"from":1,"guess":"Quicknode and Alchemy","links":[]}]}`
+		}
+		return `{"answered":[],"leads":[],"own":[]}`
+	}, note: func(user string) string {
+		switch {
+		case strings.Contains(user, "Page: https://news.example/devnet"):
+			return `{"facts":[{"says":"Devnet 3 started on Monday","quote":"started devnet 3 on Monday","answers":[1]}],"links":[],"note":"the item"}`
+		case strings.Contains(user, "Page: https://nodes.example/quicknode"):
+			return `{"facts":[{"says":"Quicknode and Alchemy run nodes","quote":"Quicknode and Alchemy run Ethereum nodes","answers":[5]}],"links":[],"note":"a provider"}`
+		}
+		return `{"facts":[],"links":[],"note":"nothing"}`
+	}}
+	run := Run{Model: m.ask, Read: read.read, Archive: archive, Now: func() time.Time { return day },
+		Questions: []string{"What exactly happened?", "Compared to what?", "Why this way?", "For whom?"}}
+	res, _, err := run.Research(context.Background(), s, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(res.Questions, func(q store.Question) bool { return q.Own })
+	if i < 0 || res.Questions[i].ID != 5 {
+		t.Fatalf("questions %+v, want the model's own as question 5", res.Questions)
+	}
+	if q := res.Questions[i]; len(q.Answer) != 1 || !slices.ContainsFunc(res.Facts, func(f store.Fact) bool {
+		return f.ID == q.Answer[0] && f.Page == "https://nodes.example/quicknode"
+	}) {
+		t.Errorf("the late question %+v, facts %+v, want the archive's page read for it", q, res.Facts)
+	}
+}
+
+// The questions of Settings name nothing of their own, so they share one
+// search in the headline's words, and a question is searched once a run:
+// asked again, the archive gives nothing more.
+func TestSettingsQuestionsSearchByTheHeadlineOnceARun(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	a := ArchiveFrom(slices.Values(briefs([]store.Item{
+		{URL: "https://other.example/1", Title: "Devnet 3 starts in Berlin"},
+		{URL: "https://other.example/2", Title: "Devnet 3 starts, teams say"},
+		{URL: "https://other.example/3", Title: "Devnet 3 starts late"},
+		{URL: "https://other.example/4", Title: "Validators exit"},
+	})))
+	res := store.Research{}
+	st := newState(&res, s, items, []string{"What exactly happened?", "Compared to what?"})
+	if n := st.search(a); n != 2 {
+		t.Fatalf("%d leads, want the best 2 for the headline", n)
+	}
+	for _, l := range res.Frontier {
+		if l.Why == FromArchive && !slices.Equal(l.For, []int{1, 2}) {
+			t.Errorf("lead %+v, want it for both questions of Settings", l)
+		}
+	}
+	st.drop("https://other.example/1")
+	st.drop("https://other.example/2")
+	if n := st.search(a); n != 0 {
+		t.Errorf("searched again in the same run, %d more leads", n)
+	}
+}
+
+// A question of the model's own is searched with its guess, which
+// names what the question only asks about.
+func TestAnOwnQuestionIsSearchedWithItsGuess(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	a := ArchiveFrom(slices.Values(briefs([]store.Item{{URL: "https://nodes.example/quicknode", Title: "Quicknode adds a service"}})))
+	for _, c := range []struct {
+		guess string
+		want  int
+	}{{"", 0}, {"Quicknode", 1}} {
+		res := store.Research{Questions: []store.Question{{ID: 1, Text: "Who gains customers?", Own: true, Guess: c.guess, State: store.QuestionOpen}}}
+		st := newState(&res, s, items, nil)
+		if n := st.search(a); n != c.want {
+			t.Errorf("guess %q: %d leads, want %d", c.guess, n, c.want)
+		}
+	}
+}
+
+// The archive is the last place to look: a question a link of the story
+// is still for is not searched, and is once no lead is left for it.
+func TestTheArchiveIsAskedOnlyWhenNoLeadIsLeft(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	a := ArchiveFrom(slices.Values(briefs([]store.Item{{URL: "https://other.example/1", Title: "Devnet 3 starts in Berlin"}})))
+	res := store.Research{}
+	st := newState(&res, s, items, []string{"What exactly happened?"})
+	st.forLead("https://github.com/ethereum/pm/issues/1", 1)
+	if n := st.search(a); n != 0 {
+		t.Fatalf("%d leads from the archive for a question a link is still for, want none", n)
+	}
+	st.drop("https://github.com/ethereum/pm/issues/1")
+	if n := st.search(a); n != 1 {
+		t.Errorf("%d leads once no link is left for the question, want the archive's one", n)
+	}
+}
+
+// A lead from the archive is for an open question, so it stays when the
+// frontier is full and the leads pick would read last go.
+func TestAnArchiveLeadStaysOnAFullFrontier(t *testing.T) {
+	t.Parallel()
+	s, items := story()
+	items[0].Links = nil
+	for i := range maxFrontier + 20 {
+		items[0].Links = append(items[0].Links, fmt.Sprintf("https://site%d.example/p", i))
+	}
+	a := ArchiveFrom(slices.Values(briefs([]store.Item{{URL: "https://other.example/1", Title: "Devnet 3 starts in Berlin"}})))
+	res := store.Research{}
+	st := newState(&res, s, items, []string{"What exactly happened?"})
+	if n := st.search(a); n != 1 || !st.onFrontier("https://other.example/1") || len(res.Frontier) != maxFrontier {
+		t.Errorf("%d leads, on the frontier %v, frontier of %d, want the archive's lead kept on a full frontier",
+			n, st.onFrontier("https://other.example/1"), len(res.Frontier))
+	}
+	if !st.onFrontier("https://news.example/devnet") {
+		t.Error("the story's own item was cut")
+	}
+}
+
+// sixtyDays is the archive at its largest: 60 days of about 250 items,
+// each a title and about 90 words of text, the words drawn as news uses
+// them, a few often and most rarely, from 30,000.
+func sixtyDays() []store.Brief {
+	r := rand.New(rand.NewPCG(1, 2))
+	zipf := rand.NewZipf(r, 1.1, 1, 30_000-1)
+	word := func() string { return fmt.Sprintf("w%d", zipf.Uint64()) }
+	var out []store.Brief
+	for d := range 60 {
+		var items []store.Item
+		for i := range 250 {
+			var title, text []string
+			for range 8 {
+				title = append(title, word())
+			}
+			for range 90 {
+				text = append(text, word())
+			}
+			items = append(items, store.Item{URL: fmt.Sprintf("https://site%d.example/%d/%d", i%40, d, i),
+				Title: strings.Join(title, " "), Text: strings.Join(text, " ")})
+		}
+		out = append(out, store.Brief{Items: items})
+	}
+	return out
+}
+
+// Building the archive of 15,000 items, once a research run.
+func BenchmarkArchiveFrom(b *testing.B) {
+	all := sixtyDays()
+	for b.Loop() {
+		ArchiveFrom(slices.Values(all))
+	}
+}
+
+// One question searched in it, as each open question is once a run.
+func BenchmarkArchiveSearch(b *testing.B) {
+	a := ArchiveFrom(slices.Values(sixtyDays()))
+	for b.Loop() {
+		a.Search("Which w12 w311 gain from w4? w2051 and w980 w17 w26 w5003", 2, nil)
+	}
+}

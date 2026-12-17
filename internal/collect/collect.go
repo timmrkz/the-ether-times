@@ -66,6 +66,10 @@ type Kind struct {
 	// its address, "" for text that is not one, or why it is one written
 	// wrong. Nil for a kind only Probe can tell.
 	Recognise func(text string) (string, error)
+	// Older gives the link an address an older build kept in a site's
+	// own way stands for, "" for any other, see AddStarting. Nil for a
+	// kind whose addresses were always links.
+	Older func(address string) string
 	// Probe asks a link whether it is a source of this kind and gives its
 	// address, or "". Nil for a kind Recognise tells.
 	Probe func(ctx context.Context, client *http.Client, link string) (string, error)

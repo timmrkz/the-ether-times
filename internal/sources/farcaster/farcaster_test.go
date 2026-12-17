@@ -103,11 +103,11 @@ func TestAChannelsCastsOfTheWindow(t *testing.T) {
 // The spec's done-when: a second collection finds nothing new.
 func TestAnAccountIsLookedUpOnceAndReadFromItsCursor(t *testing.T) {
 	a := serve(t)
-	first := a.read(t, "@vitalik.eth", "")
+	first := a.read(t, "https://farcaster.xyz/vitalik.eth", "")
 	if a.asked[0].URL.Query().Get("username") != "vitalik.eth" || a.asked[1].URL.Query().Get("fid") != "5650" || a.asked[1].URL.Query().Get("include_replies") != "false" {
 		t.Errorf("asked %s then %s", a.asked[0].URL, a.asked[1].URL)
 	}
-	second := a.read(t, "@vitalik.eth", first.Cursor)
+	second := a.read(t, "https://farcaster.xyz/vitalik.eth", first.Cursor)
 	if len(second.Items) != 0 || second.Cursor != first.Cursor {
 		t.Errorf("second %+v", second)
 	}
@@ -120,28 +120,45 @@ func TestTheKeyIsNeverInAnError(t *testing.T) {
 	a := serve(t)
 	c := sources.Client()
 	c.Transport = a.Client().Transport
-	src := store.Source{Kind: store.KindFarcaster, Address: "/ethereum"}
+	src := store.Source{Kind: store.KindFarcaster, Address: "https://farcaster.xyz/~/channel/ethereum"}
 	_, err := Reader{Client: c, API: a.URL}.Read(context.Background(), sources.Request{Source: src, Key: "wrong-secret", Since: since})
 	if err == nil || strings.Contains(err.Error(), "secret") {
 		t.Errorf("error %v", err)
 	}
 }
 
+// An account or a channel is its link. An @ or a / means nothing, as
+// Tim asked on 17 December 2026.
 func TestParseAddress(t *testing.T) {
 	for in, want := range map[string]Feed{
-		"/ethereum": {Channel: "ethereum"},
 		"https://farcaster.xyz/~/channel/ethereum": {Channel: "ethereum"},
 		"https://warpcast.com/~/channel/base":      {Channel: "base"},
-		"@vitalik.eth":                             {User: "vitalik.eth"},
 		"https://farcaster.xyz/dwr":                {User: "dwr"},
 	} {
 		if got, err := ParseAddress(in); err != nil || got != want {
 			t.Errorf("%s gave %+v, %v", in, got, err)
 		}
 	}
-	for _, bad := range []string{"ethereum", "@", "/", "https://evil.example/~/channel/x", "http://farcaster.xyz/dwr", "@a/b"} {
+	for _, bad := range []string{"ethereum", "/ethereum", "@vitalik.eth", "@", "/", "https://evil.example/~/channel/x", "http://farcaster.xyz/dwr", "https://farcaster.xyz/", "https://farcaster.xyz/~/channel/"} {
 		if _, err := ParseAddress(bad); err == nil {
 			t.Errorf("%q was taken", bad)
+		}
+	}
+}
+
+// A build before 17 December 2026 kept an account as @name and a
+// channel as /name, which are written as their links once, and nothing
+// else is.
+func TestAnOlderAddressIsItsLink(t *testing.T) {
+	for in, want := range map[string]string{
+		"/ethereum":                 "https://farcaster.xyz/~/channel/ethereum",
+		"@Vitalik.eth":              "https://farcaster.xyz/vitalik.eth",
+		"ethereum":                  "",
+		"@a/b":                      "",
+		"https://farcaster.xyz/dwr": "",
+	} {
+		if got := Older(in); got != want {
+			t.Errorf("%q is %q, want %q", in, got, want)
 		}
 	}
 }

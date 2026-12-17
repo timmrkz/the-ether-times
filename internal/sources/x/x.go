@@ -56,30 +56,33 @@ var reserved = map[string]bool{
 	"jobs": true, "download": true, "communities": true, "lists": true, "status": true,
 }
 
-// Handle reads an account as Tim gives it, @name, name or a link to its
-// page on x.com or twitter.com, and gives its name without the @.
+// Handle reads an account's address, the link to its page on x.com or
+// twitter.com, and gives its name. A link and nothing else: an @ means
+// nothing to the app, as Tim asked on 17 December 2026, since it names
+// accounts on many sites.
 func Handle(address string) (string, error) {
-	a := strings.TrimSpace(address)
-	if strings.Contains(a, "://") {
-		u, err := url.Parse(a)
-		if err != nil || u.Scheme != "https" {
-			return "", fmt.Errorf("%q is not an X account", address)
-		}
-		if sources.Site(u.Host) != "x.com" {
-			return "", fmt.Errorf("%q is not an X account", address)
-		}
-		a = strings.Split(strings.Trim(u.Path, "/"), "/")[0]
-		// x.com/i/web/status/1 and the like are X's own pages, no
-		// account's.
-		if reserved[strings.ToLower(a)] {
-			return "", fmt.Errorf("%q is not an X account", address)
-		}
+	u, err := url.Parse(strings.TrimSpace(address))
+	if err != nil || u.Scheme != "https" || u.Host == "" || sources.Site(u.Host) != "x.com" {
+		return "", fmt.Errorf("%q is not an X account", address)
 	}
-	a = strings.TrimPrefix(a, "@")
-	if !handle.MatchString(a) {
+	a := strings.Split(strings.Trim(u.Path, "/"), "/")[0]
+	// x.com/i/web/status/1 and the like are X's own pages, no account's.
+	if reserved[strings.ToLower(a)] || !handle.MatchString(a) {
 		return "", fmt.Errorf("%q is not an X account", address)
 	}
 	return a, nil
+}
+
+// Older is the link an address a build before 17 December 2026 kept for
+// an account stands for, "" for any other. Those builds kept an account
+// as @name. Only collect.AddStarting asks it, to write such an address
+// in Tim's folder as its link, see collect.Kind.Older.
+func Older(address string) string {
+	name, ok := strings.CutPrefix(address, "@")
+	if !ok || !handle.MatchString(name) {
+		return ""
+	}
+	return "https://x.com/" + name
 }
 
 // Page is the account's page on x.com.
@@ -91,18 +94,21 @@ func Page(address string) string {
 	return "https://x.com/" + h
 }
 
-// Recognise reads what Tim typed to add a source as an X account, @name
-// or a link on x.com or twitter.com, and gives its address, @name. Text
-// that is not about X gives "", and an account written wrong an error.
+// Recognise reads what Tim typed to add a source as an X account, a link
+// on x.com or twitter.com, and gives its address, the link to its page,
+// https://x.com/<name>. A source is a link and nothing else, as Tim
+// asked on 17 December 2026: @name is no address, since an @ names an
+// account on more sites than X. Text that is not a link on X gives "",
+// and an account written wrong an error.
 func Recognise(text string) (string, error) {
-	if !strings.HasPrefix(text, "@") && !onX(text) {
+	if !onX(text) {
 		return "", nil
 	}
 	h, err := Handle(text)
 	if err != nil {
 		return "", err
 	}
-	return "@" + h, nil
+	return "https://x.com/" + h, nil
 }
 
 // Post reads a link to one post on x.com or twitter.com, which a story's

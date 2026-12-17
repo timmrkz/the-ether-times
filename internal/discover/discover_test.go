@@ -76,7 +76,7 @@ func fixture(t *testing.T, blog string) (*store.Store, sourcesHad) {
 			d.Sources = append(d.Sources, s)
 			return s.ID
 		}
-		had.followed = add(store.KindX, "@followed", store.Active, now.Add(-10*24*time.Hour))
+		had.followed = add(store.KindX, "https://x.com/followed", store.Active, now.Add(-10*24*time.Hour))
 		had.forum = add(store.KindForum, "https://ethresear.ch", store.Active, now.Add(-90*24*time.Hour))
 		add(store.KindExa, "tweets: blob streaming", store.Active, now.Add(-90*24*time.Hour))
 		add(store.KindGitHub, "https://github.com/ethereum/EIPs/pulls", store.Active, now.Add(-90*24*time.Hour))
@@ -184,7 +184,7 @@ func TestAcceptedStoriesSuggestTheExpectedFeedAndRepository(t *testing.T) {
 		// enough to say the story started there.
 		"feed " + strings.ToLower(srv.URL) + "/feed.xml": "Linked from 2 stories in briefs",
 		"github https://github.com/newclient/node":       "Linked from a story in a brief",
-		"x @newvoice": "Posted in a story of the brief of 9 December",
+		"x https://x.com/newvoice":                       "Posted in a story of the brief of 9 December",
 	}
 	if len(got) != len(want) {
 		t.Errorf("suggested %d sources, want %d: %v", len(got), len(want), keys(got))
@@ -211,7 +211,7 @@ func TestAcceptedStoriesSuggestTheExpectedFeedAndRepository(t *testing.T) {
 	if !slices.Contains(told, Progress{Step: StepSites, Done: 1, Total: 1}) || told[len(told)-1] != (Progress{Step: StepRead, Done: 3, Total: 3}) {
 		t.Errorf("told %v, want the one site asked, then the three found read", told)
 	}
-	if x := got["x @newvoice"]; x.Newest != nil {
+	if x := got["x https://x.com/newvoice"]; x.Newest != nil {
 		t.Errorf("the account on X was read before it was suggested: %+v", x.Newest)
 	}
 	// Each is read once before it is suggested, and shows its newest
@@ -510,7 +510,7 @@ func BenchmarkCandidates(b *testing.B) {
 	}
 	var have []store.Source
 	for i := range 40 {
-		have = append(have, store.Source{ID: int64(i + 1), Kind: store.KindX, Address: "@acct" + strconv.Itoa(i), State: store.Active})
+		have = append(have, store.Source{ID: int64(i + 1), Kind: store.KindX, Address: "https://x.com/acct" + strconv.Itoa(i), State: store.Active})
 	}
 	f := &Finder{Model: fitting(), Store: st, Kinds: collect.Readers(http.DefaultClient)}
 	b.ResetTimer()

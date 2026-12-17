@@ -223,8 +223,8 @@ type Story struct {
 	Research *Research `json:"research,omitempty"`
 	// Wait is whether the story could wait a day, as the app judged it
 	// after the judge, see stories.Editor's waits. Nil before it was
-	// judged so. Nothing moves on it yet, and nothing shows it: Tim's
-	// acts on the next briefs are measured against it first.
+	// judged so. After a Collect the app queues the best story that
+	// could, see stories.WaitsToQueue. Nothing shows it.
 	Wait *Wait `json:"wait,omitempty"`
 }
 

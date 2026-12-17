@@ -138,3 +138,36 @@ briefs, from the user's report:
 4. Marked stories the user took into the brief the same day are listed
    for him, with one question: would any of them have been worse a day
    later. A yes counts against the first measure.
+
+## Later: the marks move stories
+
+The user, 16 December 2026, on a card, chose to queue the marked
+stories now rather than watch five briefs first. They want the queue to
+hold any story that need not run on a given day, of which the week's
+data moves were one kind. So after each Collect `review.AutoQueue`
+queues stories that can wait beside the data story, by the step the
+data stories already take, with no design of its own:
+
+- `stories.WaitsToQueue` picks, of the stories marked of their latest
+  judgement as able to wait, scored 3 or more, untouched, about
+  Ethereum and no data story, those the judge scored highest, and of
+  two scored the same the one whose headline leans further toward later
+  first.
+- As many as fill Queued up to five the app queued, all in one Collect,
+  so the queue is full the first day, as the user chose on 17 December
+  2026 over one a Collect, the pace of the data stories. The ones the
+  user queued and the data stories count apart.
+- The act is `auto_queue`, the app's own, and Z takes it back. A story
+  taken back, or any story whose item the log names in the last week of
+  briefs, is never queued by itself again.
+- One nobody touched goes back to Rejected after a week of briefs,
+  `auto_unqueue`, as a data story does.
+
+What follows:
+
+- Cost: the pick looks once more over the brief already read, about
+  0.16 ms more a Collect in a Go benchmark, inside the spread of the
+  measurement.
+- Wrong if the user takes back with Z, or moves into the brief that
+  same day, more than one in fifty of the stories queued, the limit
+  this record set for the mark. Then the margin of meaning goes up.

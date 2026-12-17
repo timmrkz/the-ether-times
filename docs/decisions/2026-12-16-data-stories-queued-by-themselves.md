@@ -86,7 +86,7 @@ Ethereum, that nobody acted on, the one whose finding stands out most.
   it back, and then it stays, since a line of his names it. A story he
   acted on in any way, a note included, stays where he put it.
 
-It is logged as `auto_queue`, `review.QueueByNumbers`, the app's act,
+It is logged as `auto_queue`, `review.QueueByNumbers`, later `review.AutoQueue`, the app's act,
 and the week's end as `auto_unqueue`, the app's too,
 so a measure of the user's decisions can leave it out, while Undo and
 Redo take it back and do it again like any act. It leaves Redo as it
@@ -107,10 +107,16 @@ second picker: the same act, `auto_queue`, the same lock and log, the
 same call once a Collect, with its own picker beside `NumbersToQueue`
 and its own count. It needs no second queue.
 
+Later, the same day: the user chose to queue them now rather than watch
+five briefs first. The step became `review.AutoQueue`, which takes out
+what waited a week, then queues the data story `NumbersToQueue` picks
+and the story that can wait `WaitsToQueue` picks, see the record
+[2026-12-16-stories-that-can-wait.md](2026-12-16-stories-that-can-wait.md).
+
 ## What follows
 
 - Cost: about 3.5 ms a Collect, the briefs and the log read once and
-  every story looked at, `BenchmarkQueueByNumbers` in a cloud session,
+  every story looked at, `BenchmarkQueueByNumbers`, later `BenchmarkAutoQueue`, in a cloud session,
   250 stories after 2,000 acts. A Collect and its stories took about
   248 s in the user's report.
 - The interface does not change: the story shows in Queued as one the

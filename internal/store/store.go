@@ -176,10 +176,10 @@ type CollectionEnd struct {
 	// Took is how long its reading and each stage after it took, the
 	// reading as "read", see Took.
 	Took Took `json:"took,omitempty"`
-	// Queue says the collection has not queued its data story yet: set
-	// as its reading ends, and cleared once the work on its stories ran
-	// through and looked for one, Continue and a restart included, see
-	// review.QueueByNumbers.
+	// Queue says the collection has not queued its stories yet: set as
+	// its reading ends, and cleared once the work on its stories ran
+	// through and looked for them, Continue and a restart included, see
+	// review.AutoQueue.
 	Queue bool `json:"queue,omitempty"`
 }
 

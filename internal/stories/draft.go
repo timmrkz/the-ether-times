@@ -289,8 +289,8 @@ func DraftAsk(s store.Story, brief, style, blurbs string, angles []Angle, words 
 	}
 	if s.Own() {
 		// Tim's own story has no items: his note says what it is, and
-		// the pages it links to are its sources.
-		user.WriteString("Tim wrote this story himself. It has no items: what it is about is his note below, and the pages it links to.\n")
+		// the pages it links to and what research found are its sources.
+		user.WriteString(ownText(s, items, names, "Tim wrote this story himself. It has no items: what it is about is his note below, and the pages it links to.\n"))
 	} else {
 		user.WriteString(sourcesText(s, items, names))
 	}
@@ -649,7 +649,9 @@ func (e *Editor) Redraft(ctx context.Context, id, story, asked string) (int, []U
 	if err != nil {
 		return 0, nil, Result{}, err
 	}
-	if s.Own() && strings.TrimSpace(asked) == "" {
+	// Research drafts with nothing asked, from the note, so a story of
+	// Tim's own needs words in the one or the other.
+	if s.Own() && strings.TrimSpace(asked) == "" && strings.TrimSpace(s.Note) == "" {
 		return 0, nil, Result{}, ErrNothingYet
 	}
 	pages, unread := readNote(ctx, e.Pages, asked)

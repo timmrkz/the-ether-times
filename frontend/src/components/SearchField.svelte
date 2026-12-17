@@ -53,7 +53,7 @@
     }}
   />
   {@render children?.()}
-  {#if value && !rest.disabled}
+  {#if value && !rest.disabled && !rest.readonly}
     <button
       type="button"
       class="clear quiet"

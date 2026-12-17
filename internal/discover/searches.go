@@ -135,6 +135,6 @@ func (f *Finder) Searches() (Listed, error) {
 // has removed, so its search and when it was asked can go.
 func gone(sources []*store.Source, key string) bool {
 	return !slices.ContainsFunc(sources, func(s *store.Source) bool {
-		return s.State != store.Removed && "like "+keyOf(s.Kind, s.Address) == key
+		return s.State != store.Removed && store.LikeKey(s.Kind, s.Address) == key
 	})
 }

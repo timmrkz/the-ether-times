@@ -114,7 +114,7 @@ func (b board) Leaders(dashboard string, day time.Time) []found {
 	mid, spread := middle(weeks)
 	var out []found
 	for _, s := range st {
-		if o, ok := b.rule(s, then, mid, spread); ok {
+		if o, ok := b.rule(s, then, min(top, len(now)), mid, spread); ok {
 			out = append(out, found{item: b.item(dashboard, day, o, s, now, then), about: s.row.Name, weight: o.weight})
 		}
 	}
@@ -203,8 +203,9 @@ type standout struct {
 	stands float64
 }
 
-// rule is the strongest rule s stands out by.
-func (b board) rule(s standing, then []row, mid, spread float64) (standout, bool) {
+// rule is the strongest rule s stands out by, on a board whose top, of
+// at most top rows, holds k.
+func (b board) rule(s standing, then []row, k int, mid, spread float64) (standout, bool) {
 	name := s.row.Name
 	switch {
 	case s.now == 1 && s.then > 1:
@@ -225,7 +226,7 @@ func (b board) rule(s standing, then []row, mid, spread float64) (standout, bool
 			way = "shrinks"
 		}
 		return standout{rule: RuleShare, way: way, weight: 2 + 10*math.Abs(s.share-s.shareThen), stands: 0.5 + 5*math.Abs(s.share-s.shareThen),
-			title: fmt.Sprintf("%s's share of the top %d in %s %s to %s", name, top, b.Name, way, percent(s.share))}, true
+			title: fmt.Sprintf("%s's share of the top %d in %s %s to %s", name, k, b.Name, way, percent(s.share))}, true
 	case s.weekKnown && spread > 0 && math.Abs(s.weekChange) >= apartMove && math.Abs(s.weekChange-mid)/spread >= apartLeast:
 		way := "up"
 		if s.weekChange < 0 {
@@ -233,7 +234,7 @@ func (b board) rule(s standing, then []row, mid, spread float64) (standout, bool
 		}
 		z := math.Abs(s.weekChange-mid) / spread
 		return standout{rule: RuleApart, way: way, weight: 1.5 + min(z, 10)/5, stands: min(math.Abs(s.weekChange), 1) + min(z, 10)/20,
-			title: fmt.Sprintf("%s %s %s in a week in %s, while the top %d moved %s", name, way, percent(math.Abs(s.weekChange)), b.Name, top, signed(mid))}, true
+			title: fmt.Sprintf("%s %s %s in a week in %s, while the top %d moved %s", name, way, percent(math.Abs(s.weekChange)), b.Name, k, signed(mid))}, true
 	}
 	return standout{}, false
 }
@@ -268,7 +269,7 @@ func (b board) item(dashboard string, day time.Time, o standout, s standing, now
 	if b.Note != "" {
 		fmt.Fprintf(&t, " %s", b.Note)
 	}
-	fmt.Fprintf(&t, " Its share of the top %d: %s.", top, percent(s.share))
+	fmt.Fprintf(&t, " Its share of the top %d: %s.", min(top, len(now)), percent(s.share))
 	fmt.Fprintf(&t, " The top 5 now: %s.", leaders(now, b.Unit, func(r row) float64 { return r.Month }))
 	fmt.Fprintf(&t, " The top 5 %s: %s.", then5, leaders(then, b.Unit, func(r row) float64 { return r.MonthBefore }))
 	page := b.Page

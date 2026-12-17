@@ -49,74 +49,75 @@ var (
 	hash     = regexp.MustCompile(`^0x[0-9a-f]{8,64}$`)
 )
 
-// Recognise reads what Tim typed to add a source as a Farcaster channel,
-// /ethereum, or a link on farcaster.xyz or warpcast.com to an account or
-// a channel, and gives its address, /channel or @name. Text that is not
-// about Farcaster gives "", and one written wrong an error.
+// Recognise reads what Tim typed to add a source as a Farcaster account
+// or channel, a link on farcaster.xyz or warpcast.com, and gives its
+// address, the link to its page: https://farcaster.xyz/<name> or
+// https://farcaster.xyz/~/channel/<name>. A source is a link and nothing
+// else, as Tim asked on 17 December 2026, so /channel and @name are no
+// addresses. Text that is not a link on Farcaster gives "", and one
+// written wrong an error.
 func Recognise(text string) (string, error) {
 	u, err := url.Parse(text)
-	onFarcaster := err == nil && u.Host != "" && sources.Site(u.Host) == "farcaster.xyz"
-	if !strings.HasPrefix(text, "/") && !onFarcaster {
+	if err != nil || u.Host == "" || sources.Site(u.Host) != "farcaster.xyz" {
 		return "", nil
 	}
 	f, err := ParseAddress(text)
 	if err != nil {
 		return "", err
 	}
-	if f.Channel != "" {
-		return "/" + f.Channel, nil
-	}
-	return "@" + f.User, nil
-}
-
-// Title is how Sources names a Farcaster source: a channel as Farcaster
-// /name, an account as its @name.
-func Title(address string) string {
-	if f, err := ParseAddress(address); err == nil && f.Channel != "" {
-		return "Farcaster /" + f.Channel
-	}
-	return address
+	return f.Page(), nil
 }
 
 // Page is the channel's or the account's page on farcaster.xyz.
 func Page(address string) string {
 	f, err := ParseAddress(address)
-	switch {
-	case err != nil:
+	if err != nil {
 		return ""
-	case f.Channel != "":
+	}
+	return f.Page()
+}
+
+// Page is the channel's or the account's page on farcaster.xyz, its
+// address.
+func (f Feed) Page() string {
+	if f.Channel != "" {
 		return "https://farcaster.xyz/~/channel/" + f.Channel
 	}
 	return "https://farcaster.xyz/" + f.User
 }
 
-// ParseAddress reads a source's address as Tim gives it: @name or a
-// link to the account, /ethereum or a link to the channel.
+// ParseAddress reads a source's address, the link to an account or a
+// channel on farcaster.xyz or warpcast.com. A link and nothing else: an
+// @ or a / means nothing to the app, as Tim asked on 17 December 2026.
 func ParseAddress(address string) (Feed, error) {
-	a := strings.ToLower(strings.TrimSpace(address))
-	if strings.Contains(a, "://") {
-		u, err := url.Parse(a)
-		if err != nil || u.Scheme != "https" {
-			return Feed{}, fmt.Errorf("%q is not a Farcaster account or channel", address)
-		}
-		if sources.Site(u.Host) != "farcaster.xyz" {
-			return Feed{}, fmt.Errorf("%q is not a Farcaster account or channel", address)
-		}
-		parts := strings.Split(strings.Trim(u.Path, "/"), "/")
-		switch {
-		case len(parts) >= 3 && parts[0] == "~" && parts[1] == "channel":
-			a = "/" + parts[2]
-		case len(parts) >= 1:
-			a = "@" + parts[0]
-		}
+	u, err := url.Parse(strings.ToLower(strings.TrimSpace(address)))
+	if err != nil || u.Scheme != "https" || u.Host == "" || sources.Site(u.Host) != "farcaster.xyz" {
+		return Feed{}, fmt.Errorf("%q is not a Farcaster account or channel", address)
 	}
+	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
 	switch {
-	case strings.HasPrefix(a, "/") && channel.MatchString(a[1:]):
-		return Feed{Channel: a[1:]}, nil
-	case strings.HasPrefix(a, "@") && username.MatchString(a[1:]):
-		return Feed{User: a[1:]}, nil
+	case len(parts) >= 3 && parts[0] == "~" && parts[1] == "channel" && channel.MatchString(parts[2]):
+		return Feed{Channel: parts[2]}, nil
+	case parts[0] != "~" && username.MatchString(parts[0]):
+		return Feed{User: parts[0]}, nil
 	}
 	return Feed{}, fmt.Errorf("%q is not a Farcaster account or channel", address)
+}
+
+// Older is the link an address a build before 17 December 2026 kept for
+// an account or a channel stands for, "" for any other. Those builds
+// kept an account as @name and a channel as /name. Only
+// collect.AddStarting asks it, to write such an address in Tim's folder
+// as its link, see collect.Kind.Older.
+func Older(address string) string {
+	a := strings.ToLower(address)
+	if name, ok := strings.CutPrefix(a, "/"); ok && channel.MatchString(name) {
+		return Feed{Channel: name}.Page()
+	}
+	if name, ok := strings.CutPrefix(a, "@"); ok && username.MatchString(name) {
+		return Feed{User: name}.Page()
+	}
+	return ""
 }
 
 // cursor is where the next read carries on: an account's fid, looked up

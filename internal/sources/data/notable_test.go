@@ -238,16 +238,27 @@ func FuzzLists(f *testing.F) {
 	for _, st := range sites {
 		for _, name := range slices.Sorted(maps.Keys(st.kinds)) {
 			if k := st.kinds[name]; !k.chart() {
-				boards := k.boards
-				if k.pair != nil {
-					// Both answers of a pair are the bytes given.
-					boards = func(doc []byte) ([]board, error) { return k.pair(doc, doc) }
+				if k.pair == nil {
+					lists = append(lists, list{address: k.address("dexs"), boards: k.boards})
+					continue
 				}
-				lists = append(lists, list{address: k.address("dexs"), boards: boards})
+				// A pair is given the bytes as each of its answers in
+				// turn, beside the other's recorded answer.
+				first, with := fixture(f, k.address("dexs")), fixture(f, k.with("dexs"))
+				lists = append(lists,
+					list{address: k.address("dexs"), boards: func(doc []byte) ([]board, error) { return k.pair(doc, with) }},
+					list{address: k.with("dexs"), boards: func(doc []byte) ([]board, error) { return k.pair(first, doc) }})
 			}
 		}
 		for _, ix := range st.index {
-			lists = append(lists, list{address: ix.address, read: ix.read})
+			if ix.pair == nil {
+				lists = append(lists, list{address: ix.address, read: ix.read})
+				continue
+			}
+			first, with := fixture(f, ix.address), fixture(f, ix.with)
+			lists = append(lists,
+				list{address: ix.address, read: func(doc []byte) (listed, error) { return ix.pair(doc, with) }},
+				list{address: ix.with, read: func(doc []byte) (listed, error) { return ix.pair(first, doc) }})
 		}
 	}
 	for i, l := range lists {

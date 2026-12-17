@@ -125,7 +125,7 @@ func TestAListsFindingStandsByItsRule(t *testing.T) {
 			t.Errorf("%s: %d findings, want one standing %.2f: %+v", tc.name, len(got), tc.want, got)
 		}
 	}
-	share, _ := steady(30).rule(standing{row: row{Name: "P"}, now: 3, then: 3, share: 0.20, shareThen: 0.14}, nil, 0, 0)
+	share, _ := steady(30).rule(standing{row: row{Name: "P"}, now: 3, then: 3, share: 0.20, shareThen: 0.14}, nil, top, 0, 0)
 	if math.Abs(share.stands-0.8) > 1e-9 {
 		t.Errorf("a share of the top moved 6 points stands %.2f, want 0.80", share.stands)
 	}

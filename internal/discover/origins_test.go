@@ -485,7 +485,7 @@ func TestWhatIsFoundIsReadThroughTheFindersClient(t *testing.T) {
 	}
 	// An account on X costs money to read and is suggested unread, so
 	// it is the one suggestion.
-	if got := suggested(st); len(got) != 1 || got["x @newvoice"].Address != "@NewVoice" {
+	if got := suggested(st); len(got) != 1 || got["x https://x.com/newvoice"].Address != "https://x.com/NewVoice" {
 		t.Errorf("suggested %v, want only the account on X, since nothing else could be read", keys(got))
 	}
 }

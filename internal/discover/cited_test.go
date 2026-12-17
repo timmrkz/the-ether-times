@@ -110,7 +110,7 @@ func TestTheStoriesThatStartedAtASourceReadAreCounted(t *testing.T) {
 		{ID: 2, Kind: store.KindFeed, Address: "https://blog.read.org/feed.xml", State: store.Probation},
 		{ID: 3, Kind: store.KindExa, Address: "search: blobs", State: store.Active},
 		{ID: 4, Kind: store.KindFeed, Address: "https://blog.suggested.org/feed.xml", State: store.Suggested},
-		{ID: 5, Kind: store.KindX, Address: "@someone", State: store.Active},
+		{ID: 5, Kind: store.KindX, Address: "https://x.com/someone", State: store.Active},
 	}
 	post := func(id string, links ...string) store.Item {
 		return store.Item{ID: id, Source: 5, URL: "https://x.com/someone/status/" + id, At: at, Links: links}
@@ -159,7 +159,7 @@ func TestTheStoriesThatStartedAtASourceReadAreCounted(t *testing.T) {
 	if len(traced.Sources) != 2 || traced.Sources[0].Source.Address != "https://github.com/new/repo" || traced.Sources[0].Weight != 2 {
 		t.Fatalf("sources %+v", traced.Sources)
 	}
-	if x := traced.Sources[1]; x.Source.Kind != store.KindX || x.Source.Address != "@NewDev" || x.Weight != 2 ||
+	if x := traced.Sources[1]; x.Source.Kind != store.KindX || x.Source.Address != "https://x.com/NewDev" || x.Weight != 2 ||
 		x.Source.Why != "“Started on X” started here, in the brief of 9 December, 2 of its posts point here" {
 		t.Errorf("account %+v, want the one a post's link named, weighing the two that point at it", x)
 	}
@@ -193,7 +193,7 @@ func TestTheLinksOfANoteArePossibleSources(t *testing.T) {
 		traced.Sources[0].Source.By != ByNote || traced.Sources[0].Weight != k.enough() {
 		t.Fatalf("sources %+v, want the repository, found in the note, weighing enough", traced.Sources)
 	}
-	if x, page := traced.Sources[1].Source, traced.Sources[2].Source; x.Address != "@donnoh" || x.By != ByNote || page.Address != "@NewDev" || page.By != ByNote {
+	if x, page := traced.Sources[1].Source, traced.Sources[2].Source; x.Address != "https://x.com/donnoh" || x.By != ByNote || page.Address != "https://x.com/NewDev" || page.By != ByNote {
 		t.Errorf("accounts %+v and %+v, want those of the note's post and page on X, found in the note", x, page)
 	}
 	sites := map[string]Site{}

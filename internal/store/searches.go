@@ -78,6 +78,38 @@ type Search struct {
 // asked, the one spelling of it.
 func LookedKey(key string) string { return "origin " + key }
 
+// LikeKey is the key of the wider search for sites like the source of
+// kind at address, see Search.Key, the one spelling of it.
+func LikeKey(kind SourceKind, address string) string {
+	return "like " + string(kind) + "\x00" + strings.ToLower(address)
+}
+
+// Readdress gives s the address it is at now, and every key made from
+// the one it had, its wider search, when that was last asked and the
+// sources that search found, so the search keeps its pause and is not
+// asked again before its time, see collect.AddStarting.
+func (d *Data) Readdress(s *Source, address string) {
+	was, now := LikeKey(s.Kind, s.Address), LikeKey(s.Kind, address)
+	s.Address = address
+	if was == now {
+		return
+	}
+	for _, search := range d.Searches {
+		if search.Key == was {
+			search.Key = now
+		}
+	}
+	if at, ok := d.Looked[LookedKey(was)]; ok {
+		delete(d.Looked, LookedKey(was))
+		d.Looked[LookedKey(now)] = at
+	}
+	for _, other := range d.Sources {
+		if other.Search == was {
+			other.Search = now
+		}
+	}
+}
+
 // kept is s as the store keeps it: a story's search without the story's
 // words, see Search.
 func (s Search) kept() Search {

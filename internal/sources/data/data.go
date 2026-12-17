@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"math/rand/v2"
 	"net/http"
@@ -85,10 +86,15 @@ type kind struct {
 func (k kind) chart() bool { return k.parse != nil }
 
 // An index is a call that lists places of a site, and the parser that
-// reads them from its answer.
+// reads them from its answer, by read, or from two, by pair, the one at
+// address and the one at with. An index with both reads its first
+// answer alone by read when the one at with cannot be read, so a second
+// answer that adds to a map never keeps the rest of it from being read.
 type index struct {
 	address string
 	read    func(doc []byte) (listed, error)
+	with    string
+	pair    func(doc, with []byte) (listed, error)
 	// extra says the index only names what no reader reads, so a map is
 	// made without it when it cannot be read.
 	extra bool
@@ -119,6 +125,17 @@ type site struct {
 	fixed   []store.Place
 	index   []index
 	unread  []string
+	// version is the version of its kinds of place, raised when a kind
+	// is added whose places come from the index, so a map made before is
+	// read again at once, see store.Map.Version.
+	version int
+	// followed is the places the user follows, by their key: each walk
+	// visits them, beside the places it draws.
+	followed []string
+	// kept is the answers of the site that change little in a day and
+	// are large, by their address, read about once a day and kept on the
+	// map between, see site.get.
+	kept map[string]keep
 }
 
 // The walk: how many places a collection visits on a site, and how many
@@ -272,33 +289,35 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		_, ok := st.kinds[p.Kind]
 		return !ok
 	})
-	if m.Mapped < 0 || req.Briefs-m.Mapped >= remap {
-		if err := st.remap(ctx, r.Client, &m, req.Briefs); err != nil {
+	m.Kept = maps.Clone(m.Kept)
+	now := r.now()
+	// A walk asks each address once, though two places read the same
+	// answer, like DefiLlama's fees and its lists of them, and an answer
+	// the site keeps no more than about once a day, see site.kept.
+	answers := map[string][]byte{}
+	fetch := func(address string) ([]byte, error) {
+		if body, ok := answers[address]; ok {
+			return body, nil
+		}
+		body, err := st.get(ctx, r.Client, &m, now, address)
+		if err != nil {
+			return nil, err
+		}
+		answers[address] = body
+		return body, nil
+	}
+	if m.Mapped < 0 || req.Briefs-m.Mapped >= remap || m.Version < st.version {
+		if err := st.remap(fetch, &m, req.Briefs); err != nil {
 			if ctx.Err() != nil || len(m.Places) == 0 {
 				return sources.Result{}, err
 			}
 			m.Unmapped = short(err.Error())
 		}
 	}
-	now := r.now()
 	from := req.Since.UTC().Truncate(24*time.Hour).AddDate(0, 0, -lag)
 	var all []found
 	var failed []error
 	gone := map[int]bool{}
-	// A walk asks each address once, though two places read the same
-	// answer, like DefiLlama's fees and its lists of them.
-	answers := map[string][]byte{}
-	fetch := func(address string) ([]byte, error) {
-		if body, ok := answers[address]; ok {
-			return body, nil
-		}
-		ans, err := sources.Fetch(ctx, r.Client, sources.Call{Address: address})
-		if err != nil {
-			return nil, err
-		}
-		answers[address] = ans.Body
-		return ans.Body, nil
-	}
 	rnd := r.rand()
 	visited := map[int]bool{}
 	visits := []sources.Visit{}
@@ -355,7 +374,18 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	known := func(f found) bool { return req.Seen != nil && req.Seen(f.item.ID) }
 	news := func() bool { return slices.ContainsFunc(all, func(f found) bool { return !known(f) }) }
 	brought := func() (found, placed, bool) { return bringing(moves, known) }
-	if err := visitAll(walk(m.Places, req.Briefs, req.Ran, rnd)); err != nil {
+	// The places the user follows are visited every walk, before the
+	// walk draws its own.
+	var follow []int
+	for i, p := range m.Places {
+		if slices.Contains(st.followed, p.Key()) {
+			follow = append(follow, i)
+		}
+	}
+	if err := visitAll(follow); err != nil {
+		return sources.Result{}, err
+	}
+	if err := visitAll(walkOn(m.Places, visited, req.Briefs, req.Ran, rnd)); err != nil {
 		return sources.Result{}, err
 	}
 	// Where the places visited told nothing, the walk goes on into the
@@ -432,7 +462,8 @@ func short(why string) string {
 // that cannot be read, but for an extra one, leaves the map as it was
 // and says why. An extra one that cannot be read leaves what it named
 // as it was.
-func (st site) remap(ctx context.Context, client *http.Client, m *store.Map, briefs int) error {
+// It asks for answers through fetch.
+func (st site) remap(fetch func(address string) ([]byte, error), m *store.Map, briefs int) error {
 	known := map[string]store.Place{}
 	for _, p := range m.Places {
 		known[p.Key()] = p
@@ -455,7 +486,7 @@ func (st site) remap(ctx context.Context, client *http.Client, m *store.Map, bri
 	unread := slices.Clone(st.unread)
 	extraFailed := false
 	for _, ix := range st.index {
-		got, err := ix.fetch(ctx, client)
+		got, err := ix.fetch(fetch)
 		if err != nil {
 			if ix.extra {
 				extraFailed = true
@@ -480,17 +511,72 @@ func (st site) remap(ctx context.Context, client *http.Client, m *store.Map, bri
 			named = append(named, u)
 		}
 	}
-	m.Places, m.Unread, m.Mapped, m.Unmapped = places, named, briefs, ""
+	m.Places, m.Unread, m.Mapped, m.Unmapped, m.Version = places, named, briefs, "", st.version
 	return nil
 }
 
-// fetch asks the index and reads what it names.
-func (ix index) fetch(ctx context.Context, client *http.Client) (listed, error) {
-	ans, err := sources.Fetch(ctx, client, sources.Call{Address: ix.address})
+// fetch asks the index and reads what it names, through fetch.
+func (ix index) fetch(fetch func(address string) ([]byte, error)) (listed, error) {
+	doc, err := fetch(ix.address)
 	if err != nil {
 		return listed{}, err
 	}
-	return ix.read(ans.Body)
+	if ix.pair == nil {
+		return ix.read(doc)
+	}
+	with, err := fetch(ix.with)
+	if err != nil {
+		if ix.read != nil {
+			return ix.read(doc)
+		}
+		return listed{}, err
+	}
+	return ix.pair(doc, with)
+}
+
+// get is st's answer at address, read at now. An answer st keeps, see
+// site.kept, is read past sources.MaxAnswer and cut to what the reader
+// reads, kept on m, and read again only once it is keptFor old. One
+// that cannot be read again is the one kept, however old, while there
+// is one.
+func (st site) get(ctx context.Context, client *http.Client, m *store.Map, now time.Time, address string) ([]byte, error) {
+	k, ok := st.kept[address]
+	if !ok {
+		ans, err := sources.Fetch(ctx, client, sources.Call{Address: address})
+		return ans.Body, err
+	}
+	old, have := m.Kept[address]
+	if have && !old.At.After(now) && now.Sub(old.At) < keptFor {
+		return old.Body, nil
+	}
+	ans, err := sources.Fetch(ctx, client, sources.Call{Address: address, Most: k.most})
+	if err == nil {
+		var body []byte
+		if body, err = k.cut(ans.Body); err == nil {
+			if m.Kept == nil {
+				m.Kept = map[string]store.Kept{}
+			}
+			m.Kept[address] = store.Kept{At: now, Body: body}
+			return body, nil
+		}
+	}
+	if have && ctx.Err() == nil {
+		return old.Body, nil
+	}
+	return nil, err
+}
+
+// keptFor is how long an answer kept on a map is read from there: a
+// little less than a day, so a Collect at the same hour each day reads
+// it again.
+const keptFor = 20 * time.Hour
+
+// A keep is how a site keeps an answer it asks for seldom: the most of
+// it read, and cut, what the reader keeps of it, a smaller document the
+// same parser reads.
+type keep struct {
+	most int64
+	cut  func(doc []byte) ([]byte, error)
 }
 
 // visit reads the place p and gives what stands out in it: in a chart

@@ -691,8 +691,9 @@ messages, pull request text, code comments and chat replies.
   Q, keeps a story in Queued, where it stays as the brief goes out and
   the next brief starts with it, note and drafts and all, until the
   user acts on it. After each Collect the app queues the data story
-  that stands out most by itself, and takes one nobody touched back to
-  Rejected a week later, as the user chose on 16 December 2026. A story the brief did not send is still queued, or
+  that stands out most by itself, and the best stories that can wait a
+  day, up to five, and takes one nobody touched back to Rejected a week
+  later, as the user chose on 16 December 2026. A story the brief did not send is still queued, or
   rejected, after Publish, and Z takes that back, as the user asked on 15
   December 2026. Rejected holds the rest in the order of the judge's
   score, the best on top and the worst at the foot, and takes no drag.

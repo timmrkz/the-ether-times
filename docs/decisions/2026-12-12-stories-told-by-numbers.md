@@ -547,6 +547,53 @@ ETH waiting to enter and to leave staking.
   validators changed its meaning when validators could hold more than
   32 ETH. The map names them as unread.
 
+## Later: the kinds of DEX
+
+On 12 December 2026 the user asked the briefs to follow prop AMMs on
+Ethereum. DefiLlama's overview of DEX volume calls every DEX
+"Dexs" and names no prop AMM, so the walk knew single prop AMMs and
+never the prop AMMs together.
+
+- DefiLlama sorts its DEXs by tags, Prop AMM, CLMM, AMM and more, and
+  only its list of every protocol, `/lite/protocols2`, carries them.
+  On 17 December 2026 it tagged nine DEXs on Ethereum as prop AMMs,
+  with $1.4 billion of volume in the last 7 days.
+- That list is about 7 MB, over what a source may answer, so the reader
+  asks it for up to 16 MB, and only for a map and for a visit of a list
+  by tag, each of which reads it with the overview, an index and a kind
+  of place of two answers. When it cannot be read, the map is made from
+  the overview alone, without the lists by tag, so the rest of the map
+  never waits on it.
+- The walk drew the prop AMMs by chance, about 2.6 times a year in a
+  simulation of the real walk on the live map. The user chose on 17
+  December 2026 that they are read every Collect: a site names the
+  places the user follows, `followed`, which every walk visits before
+  it draws its own 4. DefiLlama follows the prop AMMs and the kinds of
+  DEX.
+- The user collects several times a day, and the tags change far more
+  seldom, so the user asked on 17 December 2026 that the 7 MB list be
+  read about once a day. A site names the answers it keeps, `kept`:
+  each is read, cut to what the reader reads of it, the protocols with
+  a tag, about 120 KB, and kept on the map, `store.Map.Kept`, for 20
+  hours. A Collect in between reads it from the map. One that cannot be
+  read again is the one kept, however old.
+- A list of fewer than 20 rows says how many its top holds, "share of
+  the top 9", where every list said "top 20" before.
+- A DEX's kind is its first tag, found by its name, which both answers
+  give the same. The map has the list of each kind with at least 5 DEXs
+  on Ethereum, "Prop AMM volume on Ethereum" among them, and one list of
+  the kinds, "DEX volume on Ethereum by kind of DEX", where the prop AMMs
+  gaining a share of the volume is a finding. What the overview counts
+  beside the DEXs, like a card's payments, is on neither.
+- A finding about a DEX links to its page. One about a kind links to
+  DefiLlama's page of DEX volume on Ethereum, since its pages of a tag
+  could not be reached from a cloud session to be checked.
+- A map says the version of its site's kinds of place it was made with,
+  `store.Map.Version`, and DefiLlama's is now 1. A map of an older
+  version is read again at the next walk, not 20 briefs later, so the
+  prop AMMs are walked from the first Collect after the update. An index
+  that cannot be read then is asked again at the next Collect.
+
 ## Later: Derive
 
 On 17 December 2026 the user asked how the briefs can follow on-chain
@@ -584,5 +631,6 @@ The other venues come later.
   it would have been told on 6 days of one week.
 - When the other venues come, they are read the same way, so Derive's
   volume is not read twice: either the options of every venue become
-  places of DefiLlama, and Derive's places move there with their bars,
-  or each venue is a site like Derive.
+  places of DefiLlama, followed on every walk like the prop AMMs, and
+  Derive's places move there with their bars, or each venue is a site
+  like Derive.
