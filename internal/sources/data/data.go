@@ -78,7 +78,9 @@ func (k kind) chart() bool { return k.parse != nil }
 
 // An index is a call that lists places of a site, and the parser that
 // reads them from its answer, by read, or from two, by pair, the one at
-// address and the one at with.
+// address and the one at with. An index with both reads its first
+// answer alone by read when the one at with cannot be read, so a second
+// answer that adds to a map never keeps the rest of it from being read.
 type index struct {
 	address string
 	read    func(doc []byte) (listed, error)
@@ -118,6 +120,10 @@ type site struct {
 	// is added whose places come from the index, so a map made before is
 	// read again at once, see store.Map.Version.
 	version int
+	// most is the answers of the site read past sources.MaxAnswer, by
+	// their address, to the most bytes each may be: only answers asked
+	// seldom.
+	most map[string]int64
 }
 
 // The walk: how many places a collection visits on a site, and how many
@@ -291,7 +297,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		if body, ok := answers[address]; ok {
 			return body, nil
 		}
-		ans, err := sources.Fetch(ctx, r.Client, call(address))
+		ans, err := sources.Fetch(ctx, r.Client, st.call(address))
 		if err != nil {
 			return nil, err
 		}
@@ -454,7 +460,7 @@ func (st site) remap(ctx context.Context, client *http.Client, m *store.Map, bri
 	unread := slices.Clone(st.unread)
 	extraFailed := false
 	for _, ix := range st.index {
-		got, err := ix.fetch(ctx, client)
+		got, err := st.fetch(ctx, client, ix)
 		if err != nil {
 			if ix.extra {
 				extraFailed = true
@@ -483,31 +489,29 @@ func (st site) remap(ctx context.Context, client *http.Client, m *store.Map, bri
 	return nil
 }
 
-// fetch asks the index and reads what it names.
-func (ix index) fetch(ctx context.Context, client *http.Client) (listed, error) {
-	ans, err := sources.Fetch(ctx, client, call(ix.address))
+// fetch asks st's index ix and reads what it names.
+func (st site) fetch(ctx context.Context, client *http.Client, ix index) (listed, error) {
+	ans, err := sources.Fetch(ctx, client, st.call(ix.address))
 	if err != nil {
 		return listed{}, err
 	}
 	if ix.pair == nil {
 		return ix.read(ans.Body)
 	}
-	with, err := sources.Fetch(ctx, client, call(ix.with))
+	with, err := sources.Fetch(ctx, client, st.call(ix.with))
 	if err != nil {
+		if ix.read != nil && ctx.Err() == nil {
+			return ix.read(ans.Body)
+		}
 		return listed{}, err
 	}
 	return ix.pair(ans.Body, with.Body)
 }
 
-// call is the call for an answer at address: held to sources.MaxAnswer,
-// but for DefiLlama's list of every protocol, which is larger and read
-// seldom.
-func call(address string) sources.Call {
-	c := sources.Call{Address: address}
-	if address == llamaTagged {
-		c.Most = llamaTaggedMost
-	}
-	return c
+// call is the call for st's answer at address, held to sources.MaxAnswer
+// or to what st allows that answer, see site.most.
+func (st site) call(address string) sources.Call {
+	return sources.Call{Address: address, Most: st.most[address]}
 }
 
 // visit reads the place p and gives what stands out in it: in a chart

@@ -55,6 +55,7 @@ var llama = site{
 	Section: "defi",
 	// 1: the kinds of DEX, by DefiLlama's tags, 17 December 2026.
 	version: 1,
+	most:    map[string]int64{llamaTagged: llamaTaggedMost},
 	kinds: map[string]kind{
 		"tvl": {address: fixedAddress(llamaTVL), page: fixedAddress("https://defillama.com/chain/ethereum"),
 			name: named("DeFi TVL on Ethereum"), unit: USD, parse: parseLlamaTVL},
@@ -101,7 +102,8 @@ var llama = site{
 	unread: []string{"TVL by protocol", "Yields", "Lending and borrowing", "Perps", "Options", "Bridges", "Treasuries", "Raises", "Hacks", "Unlocks", "ETF flows", "Chain assets"},
 	index: []index{
 		{address: llamaFeesOverview, read: func(doc []byte) (listed, error) { return llamaPlaces(doc, "protocol-fees", true) }},
-		{address: llamaDexsOverview, with: llamaTagged, pair: llamaDexPlaces},
+		{address: llamaDexsOverview, with: llamaTagged, pair: llamaDexPlaces,
+			read: func(doc []byte) (listed, error) { return llamaPlaces(doc, "protocol-volume", false) }},
 	},
 }
 

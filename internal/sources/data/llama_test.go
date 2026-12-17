@@ -54,6 +54,10 @@ func TestTheDEXsOfAKindAreAListOfTheirOwn(t *testing.T) {
 			t.Errorf("%q links to %s, want the DEX's own page", f.item.Title, f.item.URL)
 		}
 	}
+	// A list of fewer than 20 says how many its top holds.
+	if strings.Contains(titles, "top 20") {
+		t.Errorf("a list of %d says top 20:\n%s", len(prop.Rows), titles)
+	}
 	if !strings.Contains(titles, "Metric V1 passes FermiSwap to lead Prop AMM volume on Ethereum") {
 		t.Errorf("the prop AMMs tell\n%s", titles)
 	}
@@ -131,6 +135,25 @@ func TestAMapOfAnEarlierBuildIsReadAgain(t *testing.T) {
 	}
 }
 
+// When DefiLlama's list of every protocol cannot be read, its map is
+// still made from the overviews, every DEX and fee a place, only without
+// the lists of the kinds of DEX, and it waits remap briefs as any map.
+func TestAMapIsMadeWithoutTheTaggedList(t *testing.T) {
+	a := serve(t)
+	a.broken = map[string]int{llamaTagged: http.StatusBadGateway}
+	res, err := read(t, a.reader(1), llama.Address, nil, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kinds := map[string]int{}
+	for _, p := range res.Map.Places {
+		kinds[p.Kind]++
+	}
+	if res.Map.Mapped != 3 || res.Map.Unmapped != "" || kinds["protocol-volume"] < 50 || kinds["protocol-fees"] < 300 || kinds["dexs-kind"] != 0 {
+		t.Errorf("with the tagged list down, the map is mapped %d, %q, %v", res.Map.Mapped, res.Map.Unmapped, kinds)
+	}
+}
+
 // DefiLlama's list of every protocol, the one answer that carries its
 // tags, is about 7 MB, more than a source may answer, and a visit of the
 // prop AMMs still reads it.
@@ -157,7 +180,7 @@ func TestTheTaggedListIsReadThoughItIsLarge(t *testing.T) {
 	c := sources.Client()
 	c.Transport = to{server}
 	r := Reader{Client: c, Now: func() time.Time { return recordedAt }, Rand: rand.New(rand.NewPCG(1, 1))}
-	m := &store.Map{Mapped: 0, Places: []store.Place{{Kind: "dexs-kind", Subject: "Prop AMM", Name: "Prop AMM volume on Ethereum"}}}
+	m := &store.Map{Mapped: 0, Version: llama.version, Places: []store.Place{{Kind: "dexs-kind", Subject: "Prop AMM", Name: "Prop AMM volume on Ethereum"}}}
 	src := store.Source{Kind: store.KindData, Address: llama.Address}
 	res, err := r.Read(context.Background(), sources.Request{Source: src, Since: since, Map: m, Briefs: 1})
 	if err != nil {

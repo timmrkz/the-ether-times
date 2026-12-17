@@ -550,7 +550,7 @@ ETH waiting to enter and to leave staking.
 ## Later: the kinds of DEX
 
 On 12 December 2026 the user asked the briefs to follow prop AMMs on
-Ethereum, issue #60. DefiLlama's overview of DEX volume calls every DEX
+Ethereum. DefiLlama's overview of DEX volume calls every DEX
 "Dexs" and names no prop AMM, so the walk knew single prop AMMs and
 never the prop AMMs together.
 
@@ -561,7 +561,11 @@ never the prop AMMs together.
 - That list is about 7 MB, over what a source may answer, so the reader
   asks it for up to 16 MB, and only for a map and for a visit of a list
   by tag, each of which reads it with the overview, an index and a kind
-  of place of two answers.
+  of place of two answers. When it cannot be read, the map is made from
+  the overview alone, without the lists by tag, so the rest of the map
+  never waits on it.
+- A list of fewer than 20 rows says how many its top holds, "share of
+  the top 9", where every list said "top 20" before.
 - A DEX's kind is its first tag, found by its name, which both answers
   give the same. The map has the list of each kind with at least 5 DEXs
   on Ethereum, "Prop AMM volume on Ethereum" among them, and one list of
