@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -20,7 +19,7 @@ import (
 
 // The speech models somebody can install, and installing one.
 //
-// No model ships with the app. The speech model is 490 MB, which is not an
+// No model ships with the app. The speech model is 670 MB, which is not an
 // installer, and the app fetches it from whoever published it on first run.
 // See docs/PACKAGING.md.
 //
@@ -31,7 +30,7 @@ import (
 
 // SpeechModel is one recogniser that can be installed.
 type SpeechModel struct {
-	// Name is the folder it unpacks to, under the models folder, and the
+	// Name is the folder it is fetched into, under the models folder, and the
 	// name the engine knows it by.
 	Name string `json:"name"`
 	// Title is what it is called in the app.
@@ -47,15 +46,28 @@ type SpeechModel struct {
 	// because a download nobody agreed to is a download nobody wanted.
 	Download int64 `json:"download"`
 	Unpacked int64 `json:"unpacked"`
-	// URL is where it comes from, whoever published it rather than us. Nothing
-	// is redistributed, so its licence is between the user and whoever
+	// URL is the folder its files come from, whoever published it rather
+	// than us, at one commit, so the bytes behind it can never change.
+	// sherpa-onnx's own archive of the model, a release asset, was built
+	// again under the same name on 7 November and on 14 December 2026,
+	// and each time the app's sum no longer fitted, issue 15. Nothing is
+	// redistributed, so its licence is between the user and whoever
 	// published it.
 	URL string `json:"url"`
-	// SHA256 of the archive. What arrives over a network is untrusted, and
-	// a model that is not what it claims to be is not unpacked.
-	SHA256 string `json:"-"`
+	// Files are what the model is made of, each fetched from URL and held
+	// to its size and sum.
+	Files []ModelFile `json:"-"`
 	// Recommended marks the one the app offers when nobody has chosen.
 	Recommended bool `json:"recommended"`
+}
+
+// ModelFile is one file of a model, its size in bytes and its SHA-256.
+// What arrives over a network is untrusted, and a file that is not what
+// it claims to be is not kept.
+type ModelFile struct {
+	Name   string
+	Size   int64
+	SHA256 string
 }
 
 // SpeechModels is every model that can be installed, best first.
@@ -66,17 +78,24 @@ func SpeechModels() []SpeechModel {
 		About:     "NVIDIA's recogniser, quantised. Fast on any machine and accurate on speech.",
 		Maker:     "NVIDIA",
 		Languages: "25 European languages, German and English among them",
-		Download:  487_211_443,
-		Unpacked:  671_341_917,
-		URL:       "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2",
-		// sherpa-onnx built this archive again on 7 November 2026 under the
-		// same name, so the sum and the sizes are of that build.
-		SHA256:      "1495e91b59d7fc53ddca91f3431758ec99f8fa253fdb0e1e851be0f72b14b0f9",
+		// The files are what they are fetched as, so the download and
+		// what it costs on disk are the same.
+		Download: 671_607_391,
+		Unpacked: 671_607_391,
+		// The files sherpa-onnx's archive held on 17 December 2026, the
+		// same bytes, at the commit of 14 December 2026.
+		URL: "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/",
+		Files: []ModelFile{
+			{"tokens.txt", 93_939, "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"},
+			{"joiner.int8.onnx", 6_355_277, "cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98"},
+			{"decoder.int8.onnx", 11_845_274, "0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5"},
+			{"encoder.int8.onnx", 653_312_901, "269c3819b33395c9a85b68afa6378d76cb52ccb2f38cb9e657285c23e0a1ebe8"},
+		},
 		Recommended: true,
 	}}
 }
 
-// SpeechModelByName finds one by the name it unpacks to.
+// SpeechModelByName finds one by the name of its folder.
 func SpeechModelByName(name string) (SpeechModel, bool) {
 	for _, m := range SpeechModels() {
 		if m.Name == name {
@@ -114,13 +133,15 @@ func SpeechModelReady(dir string) bool {
 	return err == nil && !info.IsDir() && info.Size() > 0
 }
 
-// InstallSpeechModel fetches a model through the machine's network and
-// unpacks it, reporting as it goes.
+// InstallSpeechModel fetches a model's files through the machine's
+// network, each held to its size and sum, reporting as it goes.
 //
-// It is written to be interrupted. The download lands beside the folder
-// under a part name, the unpacking goes to a folder of its own, and only a
-// complete model is moved into place, so a machine that loses power or a
-// person who presses cancel is left with no model rather than half of one.
+// It is written to be interrupted. The files land in a folder beside the
+// model's under a part name, each under a part name of its own until its
+// sum is checked, and only a complete model is moved into place, so a
+// machine that loses power or a person who presses cancel is left with no
+// model rather than half of one. A second try keeps the files checked
+// and carries on with the one that stopped.
 func (mc *Machine) InstallSpeechModel(ctx context.Context, log *runlog.Log, m SpeechModel, dir string) error {
 	if dir == "" {
 		dir = ModelsDir()
@@ -132,69 +153,59 @@ func (mc *Machine) InstallSpeechModel(ctx context.Context, log *runlog.Log, m Sp
 		return err
 	}
 	part := filepath.Join(dir, m.Name+".part")
-	staging := filepath.Join(dir, m.Name+".unpacking")
 	final := filepath.Join(dir, m.Name)
-	// Half an unpacking is never worth keeping. Half a download is: it is
-	// what a second try carries on from, rather than beginning again at
-	// nothing.
-	defer os.RemoveAll(staging)
-
-	// Bytes that turned out to be the wrong ones go, so a second try does
-	// not carry on from them for ever.
-	wrong := func(err error) error {
+	// What a build that fetched the model as one archive left: the
+	// archive, under the name the folder now has, and half an unpacking.
+	// Neither is anything to carry on from.
+	if info, err := os.Lstat(part); err == nil && !info.IsDir() {
 		os.Remove(part)
-		return err
 	}
+	os.RemoveAll(filepath.Join(dir, m.Name+".unpacking"))
+	// A folder with nothing fetched in it is nothing to keep. One with a
+	// file in it stays, for a second try to carry on from.
+	defer os.Remove(part)
 
 	return log.Step("speech model", func() error {
-		sum, err := mc.download(ctx, log, m.URL, m.Download, part, m.Title)
-		if err != nil {
+		if err := os.MkdirAll(part, 0o755); err != nil {
 			return err
 		}
-		if m.SHA256 != "" && !strings.EqualFold(sum, m.SHA256) {
-			return wrong(renderErr("%s did not arrive as expected. It should be %s and came to %s.",
-				m.Title, m.SHA256, sum))
-		}
-
-		// Unpacking has no share to report, so it says what it is doing
-		// and the app shows work in hand without a number, which it
-		// already knows how to do.
-		// What is happening, and not what it is happening to: the job
-		// carries the model's title, so saying it here as well would put
-		// the same name on screen twice in one row.
-		log.Progress("unpacking")
-		if err := os.RemoveAll(staging); err != nil {
-			return err
-		}
-		if err := unpackTarBz2(ctx, part, staging); err != nil {
-			// An archive that will not unpack is an archive that is wrong,
-			// whatever its checksum said, and there is nothing in it to
-			// carry on from.
-			if ctx.Err() == nil {
-				return wrong(err)
+		before := int64(0)
+		for _, f := range m.Files {
+			into, err := fileio.SafeChild(part, f.Name)
+			if err != nil {
+				return err
 			}
-			return err
+			// A file under its own name is one whose sum was checked.
+			if info, err := os.Stat(into); err == nil && info.Size() == f.Size {
+				before += f.Size
+				continue
+			}
+			sum, err := mc.download(ctx, log, m.URL+f.Name, f.Size, into+".part", m.Title, span{before, m.Download})
+			if err != nil {
+				return err
+			}
+			if !strings.EqualFold(sum, f.SHA256) {
+				// Bytes that turned out to be the wrong ones go, so a
+				// second try does not carry on from them for ever.
+				os.Remove(into + ".part")
+				return renderErr("%s did not arrive as expected. Its %s should be %s and came to %s.",
+					m.Title, f.Name, f.SHA256, sum)
+			}
+			if err := os.Rename(into+".part", into); err != nil {
+				return err
+			}
+			before += f.Size
 		}
-
-		// The archive holds one folder named after the model. Take what is
-		// inside it rather than nesting it a second time.
-		inner := filepath.Join(staging, m.Name)
-		if _, err := os.Stat(inner); err != nil {
-			inner = staging
-		}
-		if _, err := os.Stat(filepath.Join(inner, "tokens.txt")); err != nil {
-			return wrong(renderErr("%s unpacked without a tokens.txt, so it is not the model it claims to be.",
-				m.Title))
+		if !SpeechModelReady(part) {
+			return renderErr("%s came without a tokens.txt, so it is not the model it claims to be.", m.Title)
 		}
 		if err := os.RemoveAll(final); err != nil {
 			return err
 		}
-		if err := os.Rename(inner, final); err != nil {
+		if err := os.Rename(part, final); err != nil {
 			return err
 		}
 		log.ClearProgress()
-		// The archive has done its work, so it goes.
-		os.Remove(part)
 		return nil
 	})
 }
@@ -217,8 +228,11 @@ func (mc *Machine) InstallSpeechModel(ctx context.Context, log *runlog.Log, m Sp
 // expect is how big it should be, used to report how far the download has
 // come when the server does not say, to know a download that stopped early
 // from one that finished, and to stop one that goes on past it, see
-// downloadRoom. what is the name to say it by.
-func (mc *Machine) download(ctx context.Context, log *runlog.Log, url string, expect int64, path, what string) (string, error) {
+// downloadRoom. what is the name to say it by. of is where the file
+// stands in a download of several, so the share it reports is of the
+// whole and only ever moves forward. Its zero value is a file that is the
+// whole download.
+func (mc *Machine) download(ctx context.Context, log *runlog.Log, url string, expect int64, path, what string, of span) (string, error) {
 	have := int64(0)
 	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
 		have = info.Size()
@@ -312,7 +326,12 @@ func (mc *Machine) download(ctx context.Context, log *runlog.Log, url string, ex
 	if res.ContentLength <= 0 {
 		total = expect
 	}
-	done, err := copyWithProgress(ctx, log, io.MultiWriter(file, sum), body, have, total, "fetching")
+	whole := total
+	if of.whole > 0 {
+		whole = of.whole
+	}
+	done, err := copyWithProgress(ctx, log, io.MultiWriter(file, sum), body, of.before+have, whole, "fetching")
+	done -= of.before
 	if err != nil {
 		return "", stalled(err)
 	}
@@ -330,6 +349,10 @@ func (mc *Machine) download(ctx context.Context, log *runlog.Log, url string, ex
 	}
 	return hex.EncodeToString(sum.Sum(nil)), nil
 }
+
+// span is where one file stands in a download of several: the bytes of
+// the files before it and of them all.
+type span struct{ before, whole int64 }
 
 // downloadRoom is how far past its known size a download may go: a hundredth
 // of it, and never less than a megabyte. The checksum decides whether it is
@@ -435,20 +458,4 @@ func inMB(n int64) string {
 		return fmt.Sprintf("%d MB", n/1e6)
 	}
 	return fmt.Sprintf("%d KB", n/1e3)
-}
-
-// unpackTarBz2 writes an archive into a folder, refusing anything that
-// would land outside it, see fileio.UnpackTarBz2. An archive that cannot
-// be read is said the way a failed render is.
-func unpackTarBz2(ctx context.Context, archive, into string) error {
-	err := fileio.UnpackTarBz2(ctx, archive, into)
-	switch {
-	case err == nil:
-		return nil
-	case ctx.Err() != nil:
-		return ErrCancelled
-	case errors.Is(err, fileio.ErrArchive):
-		return renderErr("%s", err.Error())
-	}
-	return err
 }

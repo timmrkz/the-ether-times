@@ -476,7 +476,7 @@ func (mc *Machine) InstallLanguageModel(ctx context.Context, log *runlog.Log, m 
 	}
 
 	return log.Step("language model", func() error {
-		sum, err := mc.download(ctx, log, m.URL, m.Download, part, m.Title)
+		sum, err := mc.download(ctx, log, m.URL, m.Download, part, m.Title, span{})
 		if err != nil {
 			return err
 		}
