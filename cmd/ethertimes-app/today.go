@@ -237,8 +237,8 @@ func (s *EtherTimes) Accept(id string) (review.Today, error) {
 	return s.acted(s.review.Accept(s.shown(), id))
 }
 
-// TakeIn takes a story into the brief, not done, as a drop on Brief's
-// tab and A do.
+// TakeIn takes a story into the brief, keeping its Done, as a drop on
+// Brief's tab and A do.
 func (s *EtherTimes) TakeIn(id string) (review.Today, error) {
 	return s.acted(s.review.TakeIn(s.shown(), id))
 }
@@ -259,9 +259,15 @@ func (s *EtherTimes) Queue(id string) (review.Today, error) {
 	return s.acted(s.review.Queue(s.shown(), id))
 }
 
-// Reopen takes back a Done, a Reject or a Queue, see review.Reopen.
+// Reopen takes back a Reject or a Queue, see review.Reopen.
 func (s *EtherTimes) Reopen(id string) (review.Today, error) {
 	return s.acted(s.review.Reopen(s.shown(), id))
+}
+
+// Undone takes the Done mark off a story and leaves it where it is,
+// Done pressed again, see review.Undone.
+func (s *EtherTimes) Undone(id string) (review.Today, error) {
+	return s.acted(s.review.Undone(s.shown(), id))
 }
 
 // SetMain chooses the item a story's headline links to.

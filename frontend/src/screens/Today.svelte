@@ -218,7 +218,7 @@
         // A button with the keyboard on it would take the space bar too,
         // as a click as it comes up, and press itself after Done.
         if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
-        void today.act(row.accepted ? "reopen" : "accept", id);
+        void today.act(row.accepted ? "undone" : "accept", id);
         break;
       }
       case "add":
@@ -226,7 +226,7 @@
         void today.add(today.tab);
         break;
       case "takeIn":
-        // A takes the story into the brief, not done: Done is the space bar's.
+        // A takes the story into the brief, done only if it was: Done is the space bar's.
         if (id) void today.act("takeIn", id);
         break;
       case "queue":

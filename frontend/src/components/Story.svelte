@@ -345,7 +345,7 @@
       class:on={row.accepted}
       class:data={row.data}
       aria-pressed={row.accepted}
-      onclick={() => today.act(row.accepted ? "reopen" : "accept", id)}><Icon name="check" size={14} /><span class="word">Done</span></button
+      onclick={() => today.act(row.accepted ? "undone" : "accept", id)}><Icon name="check" size={14} /><span class="word">Done</span></button
     >
   {/if}
   <button class="quiet close" aria-label="Close" onclick={() => today.close()}>

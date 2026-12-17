@@ -218,7 +218,7 @@ export function tabWork(t: Today | null, asked: string[], c: Collecting | null, 
 }
 
 // What a drop on a tab does to a story from another: Brief takes it in,
-// not done, since Done is Tim's own mark, Queued queues it for the next
+// done only if it was, since Done is Tim's own mark, Queued queues it for the next
 // brief, Rejected rejects it. A drop on its own tab does nothing.
 export function dropAct(from: Group, on: Group): "takeIn" | "queue" | "reject" | null {
   if (from === on) return null;
