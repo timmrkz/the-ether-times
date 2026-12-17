@@ -427,9 +427,9 @@ scan made once is out of date the week after.
   allowed yet, see [THIRD_PARTY.md](THIRD_PARTY.md).
 - **govulncheck** and **npm audit**, `.github/workflows/security.yml`, on
   every pull request that changes the Go modules, the interface's
-  packages or the Python packages, and on main every Monday. govulncheck reports only what the
-  code really calls, so a module that is listed and never compiled in, of
-  which Wails brings several, is not a finding. npm audit runs through
+  packages or the Python packages, and on main every Monday. govulncheck
+  reports only what the code really calls, so a module that is listed
+  and never compiled in, of which Wails brings several, is not a finding. npm audit runs through
   audit-ci, one of the interface's own packages, so
   `frontend/package-lock.json` locks it with everything it brings and
   Dependabot keeps it current like the rest. It fails on every warning, low ones too, in what ships and
@@ -440,18 +440,20 @@ scan made once is out of date the week after.
   does not accept yet is fixed instead, by pinning the fixed version in
   `overrides` in `frontend/package.json`, and the pin is taken out once
   that package accepts the fix.
-  osv-scanner reads both after them, and the Python packages in
-  `requirements.txt` too, in the same job as govulncheck,
+  osv-scanner reads both after them, in the same job as govulncheck,
   against OSV's database, and fails only on a package known to be
-  malicious, a MAL entry, which the two others do not read. A change to
-  `requirements.txt` starts the check as well, so a malicious cmake
-  release fails it before it builds llama-server, and
-  `internal/workflows` fails when Dependabot moves packages the check
-  does not read. A flaw stays
+  malicious, a MAL entry, which the two others do not read. A flaw stays
   theirs to judge, so a warning `audit-ci.jsonc` lets through is not
-  failed again. Its version is pinned in the CI image with the sha256 of
-  its release, since Dependabot does not move it, and the workflow names
-  the same version and fails when the image lacks it. Any of them
+  failed again. The Python packages in `requirements.txt`, cmake among
+  them, have no other judge, so a second osv-scanner step reads them and
+  fails on any finding, a known flaw or a malicious release. A change to
+  `requirements.txt` starts the check too, so such a release cannot be
+  merged, though the build of its pull request may already have run it
+  on a Mac. `internal/workflows` fails when Dependabot moves packages
+  the check does not read. osv-scanner's version is pinned in the CI
+  image with the sha256 of its release, since Dependabot does not move
+  it, and the workflow names the same version and fails when the image
+  lacks it. Any of them
   failing is a red check.
 - **The workflows keep no token on disk and are read by a linter.**
   Every checkout says `persist-credentials: false`, so a later step, a

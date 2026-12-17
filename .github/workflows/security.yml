@@ -5,8 +5,9 @@
 # over the Go code, which reports only what the code really calls, npm
 # audit over the interface's packages, through audit-ci, which lets
 # through only the warnings frontend/audit-ci.jsonc names, and
-# osv-scanner over all three, which fails on a package known to be
-# malicious. Any failing is a red check. internal/workflows fails when
+# osv-scanner over both, which fails on a package known to be malicious.
+# osv-scanner also reads the Python packages, and fails on any flaw
+# there. Any failing is a red check. internal/workflows fails when
 # Dependabot moves packages this check does not read.
 #
 # Every Monday also scripts/upstream.sh, which compares llama.cpp, the
@@ -91,13 +92,11 @@ jobs:
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
       # OSV's database lists the packages known to be malicious, the MAL
       # entries, which govulncheck and npm audit do not read. osv-scanner
-      # reads it over the Go modules, the interface's packages and the
-      # Python packages, cmake among them, which builds llama-server, after
+      # reads it over the Go modules and the interface's packages, after
       # govulncheck even when that failed, and fails on a MAL entry
       # alone, which it prints. A flaw is govulncheck's and npm audit's to
       # judge, with what audit-ci.jsonc lets through, so one finding never
-      # has two judges that disagree. A flaw in a Python package fails
-      # nothing: they only build, and none of them ships. It exits 1 when it finds anything,
+      # has two judges that disagree. It exits 1 when it finds anything,
       # flaws too, and more on an error of its own. A release from GitHub,
       # in the CI image, checked against its sha256 there, since
       # Dependabot does not move it, scripts/upstream.sh says when a newer
@@ -107,8 +106,16 @@ jobs:
         run: |
           OSV=$ETHERTIMES_CI_TOOLS/osv-scanner-2.7.1/osv-scanner
           [ -x "$OSV" ] || { echo "::error::osv-scanner 2.7.1 is not in the CI image, raise it in docker/ci/Dockerfile"; exit 1; }
-          "$OSV" scan source --format json --lockfile go.mod --lockfile frontend/package-lock.json --lockfile requirements.txt > "$RUNNER_TEMP/osv.json" || [ $? = 1 ]
+          "$OSV" scan source --format json --lockfile go.mod --lockfile frontend/package-lock.json > "$RUNNER_TEMP/osv.json" || [ $? = 1 ]
           ! grep -o '"MAL-[0-9]*-[0-9]*"' "$RUNNER_TEMP/osv.json"
+      # The Python packages, cmake among them, which builds llama-server,
+      # have no judge of their own, so osv-scanner is theirs and fails on
+      # anything it finds, a known flaw or a malicious release. A flaw
+      # with no fix yet is let through by its id in an osv-scanner.toml
+      # beside requirements.txt, with why, as audit-ci.jsonc does for npm.
+      - name: osv-scanner, Python packages
+        if: ${{ !cancelled() }}
+        run: $ETHERTIMES_CI_TOOLS/osv-scanner-2.7.1/osv-scanner scan source --lockfile requirements.txt
 
   npm:
     runs-on: ubuntu-24.04
