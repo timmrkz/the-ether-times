@@ -145,7 +145,7 @@ func TestASecondCollectionFindsNothingNew(t *testing.T) {
 	}
 	// The first is told before any source is read, and names the brief
 	// the collection opened, so the window shows it at once.
-	if len(told) != 3 || told[0].Done != 0 || told[0].Total != 2 || told[0].Opened != res.Brief || told[0].Last.Source != 0 {
+	if len(told) != 3 || told[0].Done != 0 || told[0].Total != 0 || told[0].Opened != res.Brief || told[0].Last.Source != 0 {
 		t.Fatalf("told %+v: want a start naming the brief %q opened, then one step a source", told, res.Brief)
 	}
 	if told[2].Done != 2 || told[2].Total != 2 || told[2].Found != 4 || told[2].Opened != "" {

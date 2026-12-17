@@ -271,20 +271,22 @@ func (c *collecting) collect(ctx context.Context) CollectionEnd {
 	started := time.Now()
 	theLog.line(zerolog.InfoLevel, "collect").Msg("a collection starts")
 	res, err := c.collector.Collect(ctx, func(p collect.Progress) {
-		// The first is told before any source is read.
-		if p.Done > 0 {
-			logRead(p.Last)
+		// The first is told before any source is read, with nothing
+		// done. A collection after a brief went out opens a new one
+		// then, and Today goes to it the moment Collect is pressed, not
+		// once the stories are grouped, as Tim asked on 17 December 2026.
+		// An earlier brief chosen by the arrows gives way to it too, see
+		// viewing.
+		if p.Done == 0 {
+			if p.Opened != "" && c.changed != nil {
+				c.changed()
+			}
+			return
 		}
+		logRead(p.Last)
 		c.mu.Lock()
 		c.state.Done, c.state.Total, c.state.Found = p.Done, p.Total, p.Found
 		c.unlockTell()
-		// A collection after a brief went out opens a new one, and Today
-		// goes to it the moment Collect is pressed, not once the stories
-		// are grouped, as Tim asked on 17 December 2026. An earlier brief
-		// chosen by the arrows gives way to it too, see viewing.
-		if p.Opened != "" && c.changed != nil {
-			c.changed()
-		}
 	})
 	end := CollectionEnd{Sources: res.Sources, Found: res.Found, Failed: res.Failed, Stopped: res.Stopped}
 	if err != nil {
@@ -472,7 +474,15 @@ func (c *collecting) atStart(st *istore.Store) {
 // stop asks the running collection to stop: what is being read is
 // dropped and asked again next time, what was read is kept.
 // Collect starts a collection, unless one runs, and says how it stands.
-func (s *EtherTimes) Collect() Collecting { return s.collecting.start() }
+// An earlier brief chosen by the arrows gives way to the newest, where
+// the collection's work lands.
+func (s *EtherTimes) Collect() Collecting {
+	st := s.collecting.start()
+	if s.newestAgain() {
+		s.storiesChanged()
+	}
+	return st
+}
 
 // StopCollecting stops the running collection. What it read is kept.
 func (s *EtherTimes) StopCollecting() Collecting { return s.collecting.stop() }

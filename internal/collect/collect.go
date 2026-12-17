@@ -157,7 +157,7 @@ type Collector struct {
 }
 
 // Progress is how far a collection has come. The first is told before
-// any source is read, with Done 0 and no Last.
+// any source is read, with nothing done, no Total and no Last.
 type Progress struct {
 	Done  int `json:"done"`
 	Total int `json:"total"`
@@ -225,17 +225,18 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	c.one.Lock()
 	defer c.one.Unlock()
 	now := c.Store.Now()
-	before, err := c.Store.Briefs()
+	brief, opened, err := c.Store.BriefToCollect(now)
 	if err != nil {
 		return Result{}, err
 	}
-	brief, err := c.Store.OpenBrief(now)
-	if err != nil {
-		return Result{}, err
-	}
-	opened := ""
-	if !slices.Contains(before, brief.ID) {
-		opened = brief.ID
+	// Told before the briefs before it are read, which takes a while
+	// with many kept, so a brief opened shows at once.
+	if told != nil {
+		first := Progress{}
+		if opened {
+			first.Opened = brief.ID
+		}
+		told(first)
 	}
 	carried, err := c.carry(brief)
 	if err != nil {
@@ -271,9 +272,6 @@ func (c *Collector) Collect(ctx context.Context, told func(Progress)) (Result, e
 	w := &writer{c: c, brief: brief.ID, seen: seen, linked: linked(brief), told: told, total: len(due)}
 	fl := newFollower(c, brief)
 	w.result.Brief, w.result.Sources, w.result.Carried = brief.ID, len(due), carried
-	if told != nil {
-		told(Progress{Total: len(due), Opened: opened})
-	}
 	budgets := c.Budgets
 	if budgets == nil {
 		budgets = &Budgets{Store: c.Store}

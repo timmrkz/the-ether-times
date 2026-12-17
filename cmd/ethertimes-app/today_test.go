@@ -573,6 +573,54 @@ func TestCollectAfterABriefWentOutShowsTheNewBriefAtOnce(t *testing.T) {
 	ended(t, s, idle)
 }
 
+// Collect pressed while an earlier brief is chosen by the arrows brings
+// Today back to the newest, where the collection's work lands, though it
+// opens no brief.
+func TestCollectOnAnEarlierBriefShowsTheNewest(t *testing.T) {
+	h := held{asked: make(chan struct{}), let: make(chan struct{})}
+	s, _, _, idle := collectingWith(t, h)
+	s.review = &review.Review{Store: s.store.data}
+	s.collecting.changed = s.storiesChanged
+	// Large enough that telling never waits on the test.
+	told := make(chan review.Today, 16)
+	s.tell = emitterFunc(func(name string, data ...any) bool {
+		if name == string(todayEvent) {
+			told <- data[0].(review.Today)
+		}
+		return true
+	})
+	first, err := s.store.data.NewBrief(time.Now().Add(-48*time.Hour), time.Now().Add(-72*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	newest, err := s.store.data.NewBrief(time.Now().Add(-time.Hour), first.Window.To)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if shown, err := s.ShowBrief(first.ID); err != nil || shown.Brief != first.ID {
+		t.Fatalf("ShowBrief showed %q, err %v", shown.Brief, err)
+	}
+	for len(told) > 0 {
+		<-told
+	}
+
+	s.Collect()
+	<-h.asked
+	select {
+	case now := <-told:
+		if now.Brief != newest.ID || now.Earlier {
+			t.Errorf("Today was told the brief %q, earlier %v, want the newest %q", now.Brief, now.Earlier, newest.ID)
+		}
+	default:
+		t.Error("Today was not told as Collect was pressed")
+	}
+	if now, _ := s.Today(); now.Brief != newest.ID {
+		t.Errorf("Today shows %q, want the newest %q", now.Brief, newest.ID)
+	}
+	close(h.let)
+	ended(t, s, idle)
+}
+
 // The arrows and the calendar beside the date show an earlier brief on
 // Today, read only: every act on it is refused and leaves no line in the
 // log, Publish too, and a newer brief opened since ends the choice.
