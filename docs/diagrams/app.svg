@@ -95,7 +95,7 @@
 <text class="c" x="459" y="651">budgets</text>
 <rect class="box" x="529" y="586" width="207" height="41" rx="8"/>
 <text class="n" x="541" y="606">newer builds</text>
-<text class="p" x="541" y="623">updates/</text>
+<text class="p" x="541" y="623">updates/, updates/build/</text>
 <rect class="box" x="529" y="635" width="207" height="41" rx="8"/>
 <text class="n" x="541" y="655">licences of parts</text>
 <text class="p" x="541" y="672">notices/</text>

@@ -361,6 +361,27 @@ func (l List) Find(channel string) (Build, bool) {
 	return Build{}, false
 }
 
+// Ours says whether channel is this repository's own, the one check of
+// trust a build made on the Mac has: main always is, and a pull request is
+// when the list names its build with a claim signed by public, which a
+// build of this repository's branches gets from publish.yml and a fork's
+// never does. A fork's pull request has a ref on GitHub all the same, so
+// git alone cannot tell the two apart.
+func (l List) Ours(public ed25519.PublicKey, channel string) error {
+	if channel == "main" {
+		return nil
+	}
+	b, ok := l.Find(channel)
+	if !ok {
+		return fmt.Errorf("the channel list has no build of %s yet", channel)
+	}
+	installed, _ := b.AsStored()
+	if installed.Channel != channel {
+		return fmt.Errorf("the channel list names %s as %s", channel, installed.Channel)
+	}
+	return VerifyClaim(public, installed)
+}
+
 // Follow is the build of the channel followed: the one picked, or with
 // none picked the one the running build came from. A channel that is not
 // on the list any more, a pull request merged or closed, is followed by

@@ -141,7 +141,7 @@ func TestABuildFetchesMakesAndStagesBesideTheApp(t *testing.T) {
 		dir + " git fetch --quiet --no-tags --depth=1 " + repo + " refs/pull/171/head",
 		dir + " git checkout --quiet --force --detach FETCH_HEAD",
 		dir + " git rev-parse HEAD",
-		dir + " make app BUILD_VERSION=0.4.0-pr171.3f2a9c1 BUILD_CHANNEL=pr-171 BUILD_COMMIT=" + commit + " BUILD_HERE=1",
+		dir + " make app BUILD_VERSION=0.4.0-pr171.3f2a9c1 BUILD_CHANNEL=pr-171 BUILD_COMMIT=" + commit + " BUILD_HERE=1 INSTALL=0",
 	}
 	if !slices.Equal(run.ran, want) {
 		t.Errorf("ran\n%s\nwant\n%s", strings.Join(run.ran, "\n"), strings.Join(want, "\n"))
@@ -256,4 +256,25 @@ func TestToolsNamesTheFirstProgramMissing(t *testing.T) {
 	if err := b.Tools(); err != nil {
 		t.Errorf("Tools = %v with every program there", err)
 	}
+}
+
+// What git ls-remote says is GitHub's answer, read by code made for it:
+// whatever it holds, the commit read is a full commit of the ref asked
+// for, or none, and nothing panics.
+func FuzzRemoteCommit(f *testing.F) {
+	f.Add([]byte("0123456789abcdef0123456789abcdef01234567\trefs/pull/7/head\n"), "refs/pull/7/head")
+	f.Add([]byte("0123456789abcdef0123456789abcdef01234567\trefs/heads/main\r\n\n"), "refs/heads/main")
+	f.Add([]byte("zz\trefs/heads/main\n\t\n"), "refs/heads/main")
+	f.Fuzz(func(t *testing.T, out []byte, ref string) {
+		commit, err := remoteCommit(out, ref)
+		if err != nil {
+			if commit != "" {
+				t.Errorf("an answer that was refused gave %q", commit)
+			}
+			return
+		}
+		if !fullCommit.MatchString(commit) {
+			t.Errorf("read %q, which is no full commit", commit)
+		}
+	})
 }

@@ -117,8 +117,10 @@ export function standing(
       return {
         mark: "new",
         head: "A newer build is ready",
+        // A newer commit that did not build while this one waits says so
+        // after it, where the build would have been.
         more: here
-          ? `${next}, built on this Mac. Relaunch to finish updating, or it goes in when you quit.`
+          ? `${next}, built on this Mac. Relaunch to finish updating, or it goes in when you quit. ${u.problem}`.trim()
           : working
           ? `${next}. Relaunch once ${working} is done, or it goes in when you quit.${stillBuilding}`
           : `${next}. Relaunch to finish updating, or it goes in when you quit.${stillBuilding}`,

@@ -153,6 +153,7 @@ describe("the line under the build", () => {
     ["running make on this Mac", { mode: "build", phase: "building", nextCommit: "0123456789", step: "make" }, {}, "Building the newest commit here", "0123456. Running make."],
     ["staging on this Mac", { mode: "build", phase: "building", nextCommit: "0123456789", step: "stage" }, {}, "Building the newest commit here", "0123456. Putting it beside the app."],
     ["ready on this Mac", { mode: "build", phase: "ready", next: "0.3.0-pr400.0123456" }, {}, "A newer build is ready", "0.3.0-pr400.0123456, built on this Mac. Relaunch to finish updating, or it goes in when you quit."],
+    ["ready on this Mac, a newer commit did not build", { mode: "build", phase: "ready", next: "0.3.0-pr400.0123456", problem: "abcdef0 did not build. Check builds it again." }, {}, "A newer build is ready", "0.3.0-pr400.0123456, built on this Mac. Relaunch to finish updating, or it goes in when you quit. abcdef0 did not build. Check builds it again."],
     ["failed on this Mac", { mode: "build", phase: "failed", problem: "0123456 did not build. Retry builds it again.", checked: justNow }, {}, "Nothing was built", "0123456 did not build. Retry builds it again. Checked just now."],
     ["up to date on this Mac", { mode: "build", building: "abcdef0123", failed: "0123456789", checked: justNow }, {}, "Up to date", "This is the newest commit of PR #400. Checked just now."],
   ];

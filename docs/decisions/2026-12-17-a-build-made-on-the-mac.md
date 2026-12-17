@@ -66,18 +66,20 @@ zip packed to be unpacked again costs a few seconds of the 30. Dropped:
 it bends the one check of trust there is, which `updates/` must never
 hold a second of.
 
-### 3. Where state lives: the copy of the code in the caches
+### 3. What a program may do: install nothing
 
-The question is where the copy of the code and the pick of the mode
-live. The pick is what Updates follows, so it goes in `updates.json`
-beside the channel, written whole the way a pick is. The copy of the
-code is a file that can always be fetched again, like the builds already
-downloaded, which live in the user's caches, `~/Library/Caches/The Ether
-Times/builds`. So the copy is `~/Library/Caches/The Ether Times/source`,
-outside the app's folder, and a report or a backup never carries it.
-Go's and npm's own caches stay where they are, shared with any make the
-user runs. A build is staged beside the app, as Wails stages its
-downloads, so it goes in by a rename. Cost: none beyond 1.
+The programs never run a package manager, CLAUDE.md said. Held to that,
+the build would be `go build` and `npm run build` over the copy, with
+the interface's packages and llama-server taken from what is there, and
+nothing fetched. But a commit that changes `package-lock.json` then
+builds with the packages of an older one, and nothing says so, and the
+version would claim a build GitHub never made. And it is a second recipe
+of the build beside make, which drifts the day either changes. Dropped,
+as a whole. What is kept: make runs with `INSTALL=0`, so it never starts
+Homebrew for a tool that is missing, which `Builder.Tools` checks first.
+Only the packages the commit itself pins are fetched, npm's from its
+lockfile and pip's cmake with its hashes. The user chose the build with
+make on 17 December 2026.
 
 ### 4. What runs together: a program of its own for the build
 
@@ -90,26 +92,42 @@ job that goes wrong fails itself. Dropped. What is kept: the build runs
 on the controller's own goroutine, under the check's context, so picking
 another channel or quitting stops it, and only one runs at a time.
 
-### 5. What a test has to build: a runner handed in
+### 5. One state machine: two getters under one check
 
-A test of the build mode must not run git or make, nor go to the network
-or the disk. So the builder takes a `Runner`, which in the app starts
-programs and in a test answers from a table, and an `afero.Fs` for its
-few files: whether the copy exists, the engine's version in it, the
-folder a build is staged in. The controller takes a `builder` interface,
-which its tests hand in, the way they hand in Wails' updater today, and
-which says when each step is reached, so a test holds a build in hand
-without a clock.
+`checkOnce` decides, for a download, whether the build is the one
+running, already ready, to be swapped, not to be taken again or ready
+now. A build here needs the same decisions. So one check could make them
+once, over a getter, Wails' updater or the builder, each with "the
+newest" and "get it". The two modes could then not disagree at their
+seam, where a build made here was once replaced by an older download.
+But the two getters are not one shape: Wails' check reads the list and
+hands back a signed release with a size to count down, a build here asks
+git and has steps and no size, and the list is only its check of trust.
+Folding them means reshaping the check every update goes through, the
+one the user relies on every day, in the same change as a new way to
+update. Not now: `checkBuild` beside `checkOnce`, with the seam held by
+a test, and the fold as a refactoring of its own, once both run.
 
 ## What converges
 
-- From 1, 3, 4 and 5: a package under `updates/` that knows git and make,
+- From 1 and 4: a package under `updates/` that knows git and make,
   and nothing of the app. The controller keeps the state, the held
   build, Relaunch and the way out for both modes.
-- From 3: the pick in `updates.json`, the copy in the caches, the staged
-  build beside the app.
-- From 5: a `Runner` and an `afero.Fs` handed in, and a `builder`
-  interface in the controller.
+- Where state lives: the pick is what Updates follows, so it goes in
+  `updates.json` beside the channel. The copy of the code can always be
+  fetched again, like the downloads in the user's caches, so it is
+  `~/Library/Caches/The Ether Times/source`, outside the app's folder,
+  and a report or a backup never carries it. A build is staged beside
+  the app, as Wails stages its downloads, so it goes in by a rename.
+- What a test builds: the builder takes a `Runner` and an `afero.Fs`, so
+  a test runs no git or make and goes to no disk. In the app the runner
+  is `engine/tool`'s, each program in a process group of its own, so a
+  build called off ends with every program make started. The controller
+  takes a `builder` interface, which its tests hand in.
+- From 3: make with `INSTALL=0`, never Homebrew.
+- From 5: two checks for now, and in the mode from GitHub a build made
+  here is replaced only by GitHub's build of the channel's newest commit,
+  as git names it.
 - From 2, only the lesson: the build here never passes through Wails'
   updater or the update key. It is trusted because the user's own Mac
   made it from a commit git fetched over HTTPS from GitHub.
@@ -160,8 +178,8 @@ while Actions is down, as long as git on GitHub answers.
 
 It costs the processor a build for every push while the mode is on, a
 first build of a few minutes, llama-server included, and the app running
-`make`, which may install npm packages, and Homebrew's tools when one is
-missing. A build here is signed ad hoc, as make signs it today, so macOS
+`make`, which fetches the commit's npm and pip packages, never
+Homebrew. A build here is signed ad hoc, as make signs it today, so macOS
 may ask again for the microphone after one. Signing it with the
 Developer ID in the keychain is the next change, in the builder alone.
 

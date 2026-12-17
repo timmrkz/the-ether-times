@@ -174,7 +174,11 @@ which reads this file.
 6. Every path is judged by where it really leads, inside the app's
    folder. Held by `SafeChild` in `engine/fileio/` and its tests and
    fuzz target. The one read outside it is each browser's `Local
-   State`, for the names of its profiles, by `internal/browser/`.
+   State`, for the names of its profiles, by `internal/browser/`. The
+   updates write outside it, each to a place of its own: a build to go
+   in is staged beside the app, and a build made on the Mac keeps its
+   copy of the code in the caches folder, by `updates/build/`, whose
+   paths are made from no outside input.
 7. What comes from outside is read by code made for it, never parsed on
    the way: a model answer, an API answer, a feed, a path. Held by their
    fuzz targets, and from the feeds on, `FuzzParse` of each kind of

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"errors"
+	"net/http"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -35,6 +36,9 @@ type fakeBuilder struct {
 func (f *fakeBuilder) Newest(context.Context, string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.newest == "" {
+		return "", errors.New("git did not answer")
+	}
 	return f.newest, nil
 }
 
@@ -57,7 +61,9 @@ func (f *fakeBuilder) Build(ctx context.Context, channel, commit string) (build.
 		return build.Built{}, fail
 	}
 	return build.Built{
-		App:     filepath.Join("/Applications", build.StagePrefix+"1", "The Ether Times.app"),
+		// A folder that is never made, so the step that tidies a staged
+		// build away, os.RemoveAll in unstage, finds nothing to remove.
+		App:     filepath.Join("/nonexistent-ethertimes-test", build.StagePrefix+"1", "The Ether Times.app"),
 		Version: updates.VersionOf("0.4.0", channel, commit),
 		Commit:  commit,
 	}, nil
@@ -240,6 +246,46 @@ func TestABuildMadeHereIsNotReplacedByAnOlderDownload(t *testing.T) {
 	}
 }
 
+// GitHub's builds of a channel lag behind its commits, by minutes when
+// Actions waits. A build made here is of a commit newer than any of them,
+// so in the mode from GitHub it is replaced only by GitHub's build of the
+// channel's newest commit, as git names it. Tim's build made here was
+// replaced by GitHub's build of the commit before, which went in when he
+// quit, found by the review.
+func TestABuildMadeHereIsReplacedOnlyByTheNewestCommitsBuild(t *testing.T) {
+	newestIsGitHubs := "abc1234" + pushed[7:]
+	for _, c := range []struct {
+		name, newest string
+		taken        bool
+	}{
+		{"GitHub has built an older commit", pushed, false},
+		{"GitHub has built the newest commit", newestIsGitHubs, true},
+		{"git does not answer", "", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cs := newChannelServer(t)
+			cs.publish(t, [3]string{"main", "0.4.0-main.abc1234", "main"})
+			f := &fakeBuilder{newest: c.newest}
+			c2, _ := testUpdating(t, cs, false, "main", "")
+			c2.after = never
+			c2.builder = f
+			c2.state.Commit, c2.state.Here = running, true
+			cleanStaged(t, c2)
+			c2.checkNow()
+			s := c2.State()
+			if c.taken && (s.Phase != "ready" || s.Next != "0.4.0-main.abc1234") {
+				t.Errorf("GitHub's build of the newest commit was not taken: %+v", s)
+			}
+			if !c.taken && (s.Phase != "current" || c2.staged() != "") {
+				t.Errorf("the build made here was replaced: %+v, staged %q", s, c2.staged())
+			}
+			if len(f.builds()) != 0 {
+				t.Errorf("built %v in the mode from GitHub", f.builds())
+			}
+		})
+	}
+}
+
 func TestTwoCommitsAreOneWhenEitherIsShortened(t *testing.T) {
 	for _, c := range []struct {
 		a, b string
@@ -255,5 +301,54 @@ func TestTwoCommitsAreOneWhenEitherIsShortened(t *testing.T) {
 		if got := sameCommit(c.a, c.b); got != c.same {
 			t.Errorf("sameCommit(%q, %q) = %v", c.a, c.b, got)
 		}
+	}
+}
+
+// A newer commit that does not build while an older build made here is
+// ready leaves that one ready, and the line under it says so: an outcome
+// stays where its work was. It said nothing, found by the review.
+func TestANewerCommitThatDoesNotBuildIsSaidBesideTheReadyOne(t *testing.T) {
+	cs := newChannelServer(t)
+	cs.publish(t, [3]string{"pr-20", "0.4.0-pr20.1111111", "twenty"})
+	f := &fakeBuilder{newest: pushed}
+	c := buildingAs(t, cs, f, "pr-20")
+	c.checkNow()
+	later := "2222222" + pushed[7:]
+	f.mu.Lock()
+	f.newest, f.fail = later, errors.New("make: *** [app] Error 2")
+	f.mu.Unlock()
+	c.checkNow()
+	s := c.State()
+	if s.Phase != "ready" || s.NextCommit != pushed || s.Problem != "2222222 did not build. Check builds it again." {
+		t.Errorf("after the newer commit failed: %+v", s)
+	}
+}
+
+// Whether a pull request is this repository's own never changes, so one
+// found to be is built while the list cannot be read, when Actions, which
+// writes the list, is down and the build here is all there is. One never
+// found to be is not.
+func TestAPullRequestFoundOursIsBuiltWhileTheListIsDown(t *testing.T) {
+	cs := newChannelServer(t)
+	cs.publish(t, [3]string{"pr-20", "0.4.0-pr20.1111111", "twenty"})
+	f := &fakeBuilder{newest: pushed}
+	c := buildingAs(t, cs, f, "pr-20")
+	c.checkNow()
+	cs.mu.Lock()
+	cs.status = http.StatusServiceUnavailable
+	cs.mu.Unlock()
+	later := "2222222" + pushed[7:]
+	f.mu.Lock()
+	f.newest = later
+	f.mu.Unlock()
+	c.checkNow()
+	if s := c.State(); s.Phase != "ready" || s.NextCommit != later {
+		t.Errorf("with the list down: %+v, built %v", s, f.builds())
+	}
+
+	other := buildingAs(t, cs, &fakeBuilder{newest: pushed}, "pr-20")
+	other.checkNow()
+	if s := other.State(); s.Phase != "failed" {
+		t.Errorf("a pull request never found ours was built with the list down: %+v", s)
 	}
 }

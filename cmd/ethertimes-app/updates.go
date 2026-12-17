@@ -189,6 +189,10 @@ type updating struct {
 	// pick, so a broken commit does not take the processor every minute.
 	builder     localBuilder
 	builtFailed string
+	// ours is the channels found to be this repository's own, see
+	// updates.List.Ours, which a build here goes on trusting while the
+	// list cannot be read.
+	ours map[string]bool
 	// loadMode and saveMode keep the mode, in updates.json beside the
 	// channel. Nil keeps it nowhere.
 	loadMode func() string
@@ -865,15 +869,12 @@ func (c *updating) checkOnce() {
 		})
 		return
 	}
+	if rel != nil && !c.newerThanHere(ctx, rel) {
+		rel = nil
+	}
 	c.mu.Lock()
 	behind := c.behind
 	c.behind = false
-	// A build made here of the commit GitHub is still building is newer
-	// than the build the list names, which is of a commit before it, so
-	// that one is not taken in its place.
-	if rel != nil && c.state.Here && c.state.Building != "" && sameCommit(c.state.Building, c.state.Commit) {
-		rel = nil
-	}
 	c.mu.Unlock()
 	if rel == nil && behind && was == "ready" {
 		// The list has not caught up with the build that is ready, which

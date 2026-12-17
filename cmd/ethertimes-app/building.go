@@ -13,14 +13,15 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/rs/zerolog"
 	"github.com/spf13/afero"
+	"github.com/wailsapp/wails/v3/pkg/updater"
 
+	"ethertimes/engine/tool"
 	"ethertimes/updates"
 	"ethertimes/updates/build"
 )
@@ -55,7 +56,7 @@ func (c *updating) setUpBuilds(exe string) {
 		Dir:    filepath.Join(caches, "The Ether Times", "source"),
 		Beside: stagingFolder(exe),
 		Env:    env,
-		Run:    programs{},
+		Run:    programs{tool.Runner{Group: true}},
 		Fs:     afero.NewOsFs(),
 		Step:   c.stepped,
 	}
@@ -66,14 +67,13 @@ func (c *updating) setUpBuilds(exe string) {
 	c.state.CanBuild = true
 }
 
-// programs starts a build's programs, git, make and ditto, and gives
-// what they wrote.
-type programs struct{}
+// programs starts a build's programs, git, make and ditto, through the
+// engine's one runner, each in a group of its own, so a build that is
+// stopped ends with every program make started, at Background.
+type programs struct{ tool.Runner }
 
-func (programs) Run(ctx context.Context, dir string, env []string, name string, args ...string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Dir, cmd.Env = dir, env
-	return cmd.CombinedOutput()
+func (p programs) Run(ctx context.Context, dir string, env []string, name string, args ...string) ([]byte, error) {
+	return p.Combined(ctx, dir, env, name, args...)
 }
 
 // mode is how a newer build comes now.
@@ -152,6 +152,36 @@ func sameCommit(a, b string) bool {
 	return n >= 7 && a[:n] == b[:n]
 }
 
+// newerThanHere says whether GitHub's build rel may take the place of the
+// build running, when that was made on this Mac. A build made here is of
+// a commit GitHub may not have built yet, and every build the list names
+// before it is older. Which commit came first only git knows, so GitHub's
+// build is taken only when it is of the channel's newest commit, the one
+// GitHub's git server names: until then the build made here stays. Should
+// the server not answer, it stays too. Tim got GitHub's build of the
+// commit before put in its place, which went in when he quit.
+func (c *updating) newerThanHere(ctx context.Context, rel *updater.Release) bool {
+	c.mu.Lock()
+	here, running, b := c.state.Here, c.state.Commit, c.builder
+	c.mu.Unlock()
+	if !here {
+		return true
+	}
+	commit, _ := rel.Metadata["commit"].(string)
+	if sameCommit(commit, running) {
+		return false
+	}
+	if b == nil {
+		// No git to ask on this Mac any more: a build of the commit GitHub
+		// is still building is the one thing known to be older.
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		return !(c.state.Building != "" && sameCommit(c.state.Building, running))
+	}
+	newest, err := b.Newest(ctx, updates.Followed(c.picked(), c.own))
+	return err == nil && sameCommit(newest, commit)
+}
+
 // checkBuild is a look in the mode build: the channel's newest commit,
 // asked of GitHub's git server, built here when it is not the one
 // running. The channel list is read first, for what the page lists and
@@ -171,29 +201,36 @@ func (c *updating) checkBuild(ctx context.Context, round int, hand bool, mine fu
 			s.Checked = time.Now()
 		})
 	}
+	// Whether a channel is ours never changes, so a channel found to be
+	// is built even while the list cannot be read.
+	c.mu.Lock()
+	known := c.ours[channel]
+	c.mu.Unlock()
 	list, err := c.src.Fetch(ctx)
 	switch {
-	case err != nil && channel != "main":
+	case err != nil && channel != "main" && !known:
 		if ctx.Err() == context.Canceled {
 			return
 		}
 		fail("Could not read the list of pull requests, so nothing was built. Try again in a few minutes.", err)
 		return
 	case err == nil:
-		b, ok := list.Follow(c.picked(), c.own)
-		if !ok {
+		if _, ok := list.Follow(c.picked(), c.own); !ok {
 			// Merged or closed, which the state already says.
 			c.drop(round)
 			mine(func(s *UpdateState) { s.Checked = time.Now() })
 			return
 		}
-		if channel != "main" {
-			installed, _ := b.AsStored()
-			if err := updates.VerifyClaim(c.src.Key, installed); err != nil {
-				fail("This pull request is not one of this repository's own, so it is not built here.", err)
-				return
-			}
+		if err := list.Ours(c.src.Key, channel); err != nil {
+			fail("This pull request is not one of this repository's own, so it is not built here.", err)
+			return
 		}
+		c.mu.Lock()
+		if c.ours == nil {
+			c.ours = map[string]bool{}
+		}
+		c.ours[channel] = true
+		c.mu.Unlock()
 	}
 	commit, err := c.builder.Newest(ctx, channel)
 	if err != nil {
@@ -256,8 +293,12 @@ func (c *updating) checkBuild(ctx context.Context, round int, hand bool, mine fu
 		c.builtFailed = commit
 		c.mu.Unlock()
 		theLog.line(zerolog.WarnLevel, "updates").Str("channel", channel).Str("commit", commit).Err(err).Msg("the build here failed")
-		// A build that is ready still is. Check tries again.
+		// A build that is ready still is, and the line under it says the
+		// newer commit did not build. Check tries again.
 		if swap {
+			mine(func(s *UpdateState) {
+				s.Problem, s.Detail = commit[:7]+" did not build. Check builds it again.", plainUpdateError(err)
+			})
 			return
 		}
 		c.drop(round)

@@ -27,6 +27,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/spf13/afero"
 
@@ -71,6 +72,10 @@ type Builder struct {
 	Fs  afero.Fs
 	// Step is told each step as it starts. Nil tells nobody.
 	Step func(step string)
+
+	// One build at a time in the copy: a build that was stopped can take
+	// a moment to end, and the next must not fetch under it.
+	mu sync.Mutex
 }
 
 // Built is a build made here, staged beside the app.
@@ -110,10 +115,16 @@ func (b *Builder) Newest(ctx context.Context, channel string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	out, err := b.Run.Run(ctx, "", b.Env, "git", "ls-remote", b.Repo, ref)
+	out, err := b.Run.Run(ctx, "", b.Env, b.program("git"), "ls-remote", b.Repo, ref)
 	if err != nil {
 		return "", fmt.Errorf("git could not ask GitHub for the newest commit: %w: %s", err, Last(out))
 	}
+	return remoteCommit(out, ref)
+}
+
+// remoteCommit reads the commit of ref from what git ls-remote said, which
+// GitHub's answer is: a line of a commit, a tab and a ref, for each ref.
+func remoteCommit(out []byte, ref string) (string, error) {
 	for line := range strings.SplitSeq(string(out), "\n") {
 		commit, name, ok := strings.Cut(strings.TrimSpace(line), "\t")
 		if ok && name == ref && fullCommit.MatchString(commit) {
@@ -128,6 +139,8 @@ func (b *Builder) Newest(ctx context.Context, channel string) (string, error) {
 // the one Newest found: should the ref have moved on since, the build is
 // of the commit fetched, and Built says which.
 func (b *Builder) Build(ctx context.Context, channel, commit string) (Built, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	ref, err := Ref(channel)
 	if err != nil {
 		return Built{}, err
@@ -153,9 +166,12 @@ func (b *Builder) Build(ctx context.Context, channel, commit string) (Built, err
 	b.step(StepMake)
 	// The same version, channel and commit builds.yml stamps, so GitHub's
 	// build of this commit, when it comes, is the one running and is not
-	// downloaded. BUILD_HERE says the build was made here.
-	out, err := b.Run.Run(ctx, b.Dir, b.Env, "make", "app",
-		"BUILD_VERSION="+version, "BUILD_CHANNEL="+channel, "BUILD_COMMIT="+got, "BUILD_HERE=1")
+	// downloaded. BUILD_HERE says the build was made here. INSTALL=0
+	// keeps make from starting Homebrew for whatever this Mac is missing:
+	// what a build needs is checked by Tools first, and only the
+	// packages of the commit itself, npm's and pip's, are fetched.
+	out, err := b.Run.Run(ctx, b.Dir, b.Env, b.program("make"), "app",
+		"BUILD_VERSION="+version, "BUILD_CHANNEL="+channel, "BUILD_COMMIT="+got, "BUILD_HERE=1", "INSTALL=0")
 	if err != nil {
 		return Built{}, fmt.Errorf("make stopped: %w: %s", err, Last(out))
 	}
@@ -174,7 +190,7 @@ func (b *Builder) Build(ctx context.Context, channel, commit string) (Built, err
 // needs.
 func (b *Builder) fetch(ctx context.Context, ref string) (string, error) {
 	git := func(args ...string) ([]byte, error) {
-		return b.Run.Run(ctx, b.Dir, b.Env, "git", args...)
+		return b.Run.Run(ctx, b.Dir, b.Env, b.program("git"), args...)
 	}
 	if ok, _ := afero.DirExists(b.Fs, filepath.Join(b.Dir, ".git")); !ok {
 		if err := b.Fs.MkdirAll(b.Dir, 0o700); err != nil {
@@ -214,7 +230,7 @@ func (b *Builder) stage(ctx context.Context) (string, error) {
 	if err := b.Fs.Rename(built, app); err == nil {
 		return app, nil
 	}
-	if out, err := b.Run.Run(ctx, "", b.Env, "ditto", built, app); err != nil {
+	if out, err := b.Run.Run(ctx, "", b.Env, b.program("ditto"), built, app); err != nil {
 		_ = b.Fs.RemoveAll(dir)
 		return "", fmt.Errorf("the build could not be put beside the app: %w: %s", err, Last(out))
 	}
@@ -255,31 +271,43 @@ var ErrNoTools = errors.New("a program the build needs is missing")
 // line tools are the app's own question, since on a Mac git and make are
 // stubs that only offer to install them when they are not there.
 func (b *Builder) Tools() error {
-	path := ""
-	for _, kv := range b.Env {
-		if v, ok := strings.CutPrefix(kv, "PATH="); ok {
-			path = v
-		}
-	}
 	for _, name := range []string{"git", "make", "go", "node", "npm"} {
-		if !b.onPath(path, name) {
+		if b.find(name) == "" {
 			return fmt.Errorf("%w: %s", ErrNoTools, name)
 		}
 	}
 	return nil
 }
 
-// onPath says whether a program of that name is in one of the folders of
-// path, the way exec.LookPath looks, but in the path given rather than the
-// app's own.
-func (b *Builder) onPath(path, name string) bool {
+// program is the program of that name a build starts: the one Tools found
+// on the path of Env, or the name itself, which the system then looks for.
+// A bare name was looked for on the app's own path, which from Finder is
+// not the one Tools checked.
+func (b *Builder) program(name string) string {
+	if found := b.find(name); found != "" {
+		return found
+	}
+	return name
+}
+
+// find is where a program of that name is in the folders of the path of
+// Env, the way exec.LookPath looks, but in that path rather than the
+// app's own. Empty when there is none.
+func (b *Builder) find(name string) string {
+	path := ""
+	for _, kv := range b.Env {
+		if v, ok := strings.CutPrefix(kv, "PATH="); ok {
+			path = v
+		}
+	}
 	for _, dir := range filepath.SplitList(path) {
 		if dir == "" {
 			continue
 		}
-		if fi, err := b.Fs.Stat(filepath.Join(dir, name)); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 {
-			return true
+		full := filepath.Join(dir, name)
+		if fi, err := b.Fs.Stat(full); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 {
+			return full
 		}
 	}
-	return false
+	return ""
 }
