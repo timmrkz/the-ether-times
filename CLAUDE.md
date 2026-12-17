@@ -16,7 +16,7 @@ mockups are the artifacts made from `docs/mockups/`.
 The chain runs on its own up to one decision point, the user's review:
 collect new posts from curated X accounts, forums, GitHub, feeds,
 Farcaster and a few Exa searches, group the items about the same thing
-into one story, judge every story with the local language model, so
+into one story, judge every story but changes to code with the local language model, so
 Rejected lists them the best first, let the user take into the brief
 the stories they want, research every story taken in and draft a
 headline and a short blurb from what it found, let the user review, and publish
@@ -694,6 +694,11 @@ messages, pull request text, code comments and chat replies.
   rejected, after Publish, and Z takes that back, as the user asked on 15
   December 2026. Rejected holds the rest in the order of the judge's
   score, the best on top and the worst at the foot, and takes no drag.
+  Under the news wait the stories of changes to code alone, the merged
+  pull requests and issues of a repository read whole, grouped only
+  with each other and judged only once taken up, as the user chose on
+  17 December 2026, and under them the stories about another chain and
+  last those set aside as not about crypto.
   Nothing is in the brief until the user takes it in, as they chose on
   15 December 2026, when the simulations were removed. The pane shows nothing of what the model made of a story, as
   the user asked on 14 December 2026. New story, at the end

@@ -46,8 +46,9 @@ type Item struct {
 	// two in one story, so a thread's later posts, often the one with the
 	// link, are judged with its first, as Tim asked on 16 December 2026.
 	Continues string `json:"continues,omitempty"`
-	// Kind is post, cast, topic, release, issue, article, finding or
-	// event, something that happened on chain, like a hack.
+	// Kind is post, cast, topic, release, merged, a pull request merged
+	// on GitHub, issue, article, finding or event, something that
+	// happened on chain, like a hack.
 	Kind string `json:"kind"`
 	// Series is the series a finding was found in, up to the day it is
 	// about, nil for every other item. The judge reads it, so it can tell
@@ -71,6 +72,14 @@ type Item struct {
 	// docs/decisions/2026-12-16-numbers-scored-by-their-history.md.
 	Stands  float64 `json:"stands,omitempty"`
 	Section string  `json:"section,omitempty"`
+	// Code says the item is a change to code: a pull request merged or an
+	// issue opened in a repository read whole, set by the GitHub reader.
+	// A list Tim named on its own, a repository's pull requests or its
+	// issues alone like EIPs or the calls' agendas, is news, and so is a
+	// release. Changes to code group only with each other, and a story of
+	// them alone is not judged until Tim takes it up, see
+	// docs/decisions/2026-12-17-code-changes-kept-apart.md.
+	Code bool `json:"code,omitempty"`
 	// Fixed says Tim gave the item its URL by hand, see review.FixLink:
 	// a collection that reads the item again leaves the URL as he gave it.
 	Fixed bool `json:"fixed,omitempty"`

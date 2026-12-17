@@ -200,9 +200,12 @@ func (r *Review) Today(brief string) (Today, error) {
 //
 // Rejected: by score, from the best to the worst, as Tim asked on 14
 // December 2026, stories.Better, so the stories the judge proposes head
-// it, then a story not about Ethereum, and last a story grouping set
-// aside as not about crypto at all, as Tim asked on 16 December 2026. A
-// story he rejects takes its place by score too. It keeps no hand order, since its order is the score.
+// it, then the stories of changes to code alone, which are not judged,
+// the largest first, as Tim chose on 17 December 2026, then a story not
+// about Ethereum, and last a story grouping set aside as not about
+// crypto at all, as he asked on 16 December 2026. A story he rejects
+// takes its place by score too. It keeps no hand order, since its order
+// is the score.
 func listed(b *store.Brief, g string) []store.Story {
 	var out []store.Story
 	for _, s := range b.Stories {
@@ -211,8 +214,16 @@ func listed(b *store.Brief, g string) []store.Story {
 		}
 	}
 	if g == GroupLeftOut {
+		items := make(map[string]store.Item, len(b.Items))
+		for _, it := range b.Items {
+			items[it.ID] = it
+		}
+		code := make(map[string]bool, len(out))
+		for _, s := range out {
+			code[s.ID] = stories.Code(s, items)
+		}
 		slices.SortStableFunc(out, func(a, b store.Story) int {
-			return cmp.Or(cmp.Compare(boolInt(a.Aside), boolInt(b.Aside)), cmp.Compare(boolInt(a.Elsewhere), boolInt(b.Elsewhere)), stories.Better(&a, &b))
+			return cmp.Or(cmp.Compare(boolInt(a.Aside), boolInt(b.Aside)), cmp.Compare(boolInt(a.Elsewhere), boolInt(b.Elsewhere)), cmp.Compare(boolInt(code[a.ID]), boolInt(code[b.ID])), stories.Better(&a, &b))
 		})
 		return out
 	}

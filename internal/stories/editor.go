@@ -405,20 +405,21 @@ func (e *Editor) judge(ctx context.Context, id string, set settings, r *Result, 
 	if err != nil {
 		return err
 	}
+	items := map[string]store.Item{}
+	for _, it := range b.Items {
+		items[it.ID] = it
+	}
 	var todo []store.Story
 	for _, s := range b.Stories {
 		// A story of Tim's own has no items to judge: he chose it. A
-		// story set aside is not judged until he takes it up.
-		if !s.Own() && !(s.Aside && !takenUp(s)) && s.Judged != Judged(s, set.brief) {
+		// story set aside, or of changes to code alone, is not judged
+		// until he takes it up.
+		if !s.Own() && !((s.Aside || Code(s, items)) && !takenUp(s)) && s.Judged != Judged(s, set.brief) {
 			todo = append(todo, s)
 		}
 	}
 	if len(todo) == 0 {
 		return nil
-	}
-	items := map[string]store.Item{}
-	for _, it := range b.Items {
-		items[it.ID] = it
 	}
 	if todo, err = e.byNumbers(id, todo, items, set.brief, r); err != nil || len(todo) == 0 {
 		return err

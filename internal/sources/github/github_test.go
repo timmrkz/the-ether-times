@@ -154,15 +154,20 @@ func TestASecondReadFindsNothingNew(t *testing.T) {
 
 // Tim adds a repository by its address and it brings its releases, its
 // issues and its merged pull requests, each list asked once, oldest
-// first, with one cursor for each.
+// first, with one cursor for each. Its issues and pull requests are
+// changes to its code, its releases news.
 func TestARepositoryReadsItsReleasesIssuesAndPullRequests(t *testing.T) {
 	a := serve(t)
 	res := read(t, a, "https://github.com/ethereum/go-ethereum", "")
 	want := "release ethereum/go-ethereum: v1.17.1 | release ethereum/go-ethereum: Bucharest Rotor (v1.17.2) | " +
-		"merged ethereum/go-ethereum: core: lower the default gas limit target | issue ethereum/go-ethereum: Snap sync stalls after the Fusaka fork block"
+		"merged code ethereum/go-ethereum: core: lower the default gas limit target | issue code ethereum/go-ethereum: Snap sync stalls after the Fusaka fork block"
 	var got []string
 	for _, it := range res.Items {
-		got = append(got, it.Kind+" "+it.Title)
+		kind := it.Kind
+		if it.Code {
+			kind += " code"
+		}
+		got = append(got, kind+" "+it.Title)
 		if it.Source != 4 {
 			t.Errorf("item %+v is not of its source", it)
 		}
@@ -261,18 +266,20 @@ func TestTheAgendasOfEthereumPM(t *testing.T) {
 	if q := a.asked[0].URL.Query(); q.Get("state") != "all" || q.Get("sort") != "created" {
 		t.Errorf("asked %s", a.asked[0].URL)
 	}
-	if res.Items[1].Kind != "issue" || res.Items[1].Author != "timbeiko" {
+	if res.Items[1].Kind != "issue" || res.Items[1].Author != "timbeiko" || res.Items[1].Code {
 		t.Errorf("item %+v", res.Items[1])
 	}
 }
 
+// A repository's merged pull requests read alone, a list Tim named
+// for its news like EIPs, are news, not changes to code.
 func TestMergedPullRequests(t *testing.T) {
 	a := serve(t)
 	res := read(t, a, "https://github.com/ethereum/EIPs/pulls", "")
 	if got := titles(res.Items); got != "ethereum/EIPs: Update EIP-7928: move to Last Call" {
 		t.Errorf("titles %q: want only the one merged, with its own link", got)
 	}
-	if res.Items[0].Kind != "merged" || !res.Items[0].At.Equal(time.Date(2026, 12, 9, 8, 0, 0, 0, time.UTC)) {
+	if res.Items[0].Kind != "merged" || res.Items[0].Code || !res.Items[0].At.Equal(time.Date(2026, 12, 9, 8, 0, 0, 0, time.UTC)) {
 		t.Errorf("item %+v: want dated when it was merged", res.Items[0])
 	}
 }

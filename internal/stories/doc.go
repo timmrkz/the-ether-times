@@ -11,7 +11,10 @@
 // In order: the items not about crypto set aside first, each a story of
 // its own that is never grouped or judged and stands at the foot of
 // Rejected, see docs/decisions/2026-12-16-items-not-about-crypto-set-aside.md.
-// Then the other items grouped into stories, each judged once. A story
+// Then the other items grouped into stories, each judged once. A change
+// to code groups only with other changes to code, and a story of them
+// alone waits unjudged under the news in Rejected until Tim takes it up,
+// see docs/decisions/2026-12-17-code-changes-kept-apart.md. A story
 // about what a sent brief already had is marked covered, with how that
 // was found, or an update. Nothing is in the brief until Tim takes it
 // in: the simulations and their votes were removed on 15 December 2026,
