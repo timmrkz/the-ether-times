@@ -458,7 +458,7 @@
       <h2 class="headline">{story?.headline ?? row?.headline ?? ""}</h2>
     {/if}
     {#if story && !readOnly}
-      <Drafts {id} cards={[]} waiting={today.now?.drafts ?? 0} drafting={working} stopping={stopping && redrafting} fraction={redrafting ? today.draftDone(id) : -1} />
+      <Drafts {id} cards={[]} waiting={today.now?.drafts ?? 0} drafting={working} stopping={stopping && redrafting} />
     {/if}
   {/if}
   {#if checks.length > 0 && !readOnly}

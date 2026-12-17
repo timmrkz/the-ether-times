@@ -589,7 +589,11 @@ messages, pull request text, code comments and chat replies.
   strokes run off at the top, the ring fills once, and the mark gives
   one small bounce as it fades back to rest. A tab of Today holding a
   story worked on shows the same ring beside its name, with no disc, as
-  the user chose over the rule along the tab's foot.
+  the user chose over the rule along the tab's foot. The empty draft
+  cards of a story being drafted breathe, `.breathing` in `app.css`,
+  their opacity falling and coming back as Frame Fairy's waiting places
+  do, in place of a rule along each, as the user asked on 17 December
+  2026, since how far the work has come is said on its button.
   Work that is paused keeps what is done and
   stops moving, it does not disappear. **An animation used in two places is one component, used, never
   copied**: a copy made to look alike drifts the day either is changed,
