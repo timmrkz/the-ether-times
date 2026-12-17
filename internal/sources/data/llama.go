@@ -53,6 +53,8 @@ var llama = site{
 	Address: "https://defillama.com",
 	Name:    "DefiLlama",
 	Section: "defi",
+	// 1: the kinds of DEX, by DefiLlama's tags, 17 December 2026.
+	version: 1,
 	kinds: map[string]kind{
 		"tvl": {address: fixedAddress(llamaTVL), page: fixedAddress("https://defillama.com/chain/ethereum"),
 			name: named("DeFi TVL on Ethereum"), unit: USD, parse: parseLlamaTVL},

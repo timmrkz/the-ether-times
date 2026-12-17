@@ -114,6 +114,10 @@ type site struct {
 	fixed   []store.Place
 	index   []index
 	unread  []string
+	// version is the version of its kinds of place, raised when a kind
+	// is added whose places come from the index, so a map made before is
+	// read again at once, see store.Map.Version.
+	version int
 }
 
 // The walk: how many places a collection visits on a site, and how many
@@ -267,7 +271,7 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		_, ok := st.kinds[p.Kind]
 		return !ok
 	})
-	if m.Mapped < 0 || req.Briefs-m.Mapped >= remap {
+	if m.Mapped < 0 || req.Briefs-m.Mapped >= remap || m.Version < st.version {
 		if err := st.remap(ctx, r.Client, &m, req.Briefs); err != nil {
 			if ctx.Err() != nil || len(m.Places) == 0 {
 				return sources.Result{}, err
@@ -475,7 +479,7 @@ func (st site) remap(ctx context.Context, client *http.Client, m *store.Map, bri
 			named = append(named, u)
 		}
 	}
-	m.Places, m.Unread, m.Mapped, m.Unmapped = places, named, briefs, ""
+	m.Places, m.Unread, m.Mapped, m.Unmapped, m.Version = places, named, briefs, "", st.version
 	return nil
 }
 

@@ -100,6 +100,37 @@ func TestTheMapHasAPlaceForTheProps(t *testing.T) {
 	}
 }
 
+// A map an earlier build made, without the lists of the kinds of DEX, is
+// read again at the next Collect, not 20 briefs later, so the prop AMMs
+// are walked from the first Collect after the update.
+func TestAMapOfAnEarlierBuildIsReadAgain(t *testing.T) {
+	a := serve(t)
+	res, err := read(t, a.reader(1), llama.Address, nil, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := *res.Map
+	old.Version = 0
+	old.Places = slices.DeleteFunc(slices.Clone(old.Places), func(p store.Place) bool {
+		return p.Kind == "dexs-kinds" || p.Kind == "dexs-kind"
+	})
+	res, err = read(t, a.reader(2), llama.Address, &old, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Map.Mapped != 4 || !slices.ContainsFunc(res.Map.Places, func(p store.Place) bool { return p.Subject == "Prop AMM" }) {
+		t.Errorf("the old map was not read again: mapped at %d", res.Map.Mapped)
+	}
+	// Once it has them, it waits for remap briefs again.
+	again, err := read(t, a.reader(3), llama.Address, res.Map, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Map.Mapped != 4 {
+		t.Errorf("the map was read again at %d", again.Map.Mapped)
+	}
+}
+
 // DefiLlama's list of every protocol, the one answer that carries its
 // tags, is about 7 MB, more than a source may answer, and a visit of the
 // prop AMMs still reads it.

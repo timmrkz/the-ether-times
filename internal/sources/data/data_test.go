@@ -750,7 +750,7 @@ func TestAnIndexThatCannotBeReadLeavesTheMapAsItWas(t *testing.T) {
 func TestAWalkOfKnownFindingsBringsOnlyAMoveThatStands(t *testing.T) {
 	a := serve(t)
 	places := []store.Place{{Kind: "fees-list", Name: "Fees on Ethereum by protocol"}}
-	first, err := read(t, a.reader(5), llama.Address, &store.Map{Mapped: 0, Places: places}, 1)
+	first, err := read(t, a.reader(5), llama.Address, &store.Map{Mapped: 0, Version: llama.version, Places: places}, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -764,7 +764,7 @@ func TestAWalkOfKnownFindingsBringsOnlyAMoveThatStands(t *testing.T) {
 	if len(brought) == 0 {
 		t.Fatal("the fixture's list has nothing standing out to start from")
 	}
-	again, err := read(t, a.reader(5), llama.Address, &store.Map{Mapped: 0, Places: places}, 1, func(id string) bool { return brought[id] })
+	again, err := read(t, a.reader(5), llama.Address, &store.Map{Mapped: 0, Version: llama.version, Places: places}, 1, func(id string) bool { return brought[id] })
 	if err != nil {
 		t.Fatal(err)
 	}

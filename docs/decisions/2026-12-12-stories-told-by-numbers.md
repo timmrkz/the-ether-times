@@ -571,3 +571,8 @@ never the prop AMMs together.
 - A finding about a DEX links to its page. One about a kind links to
   DefiLlama's page of DEX volume on Ethereum, since its pages of a tag
   could not be reached from a cloud session to be checked.
+- A map says the version of its site's kinds of place it was made with,
+  `store.Map.Version`, and DefiLlama's is now 1. A map of an older
+  version is read again at the next walk, not 20 briefs later, so the
+  prop AMMs are walked from the first Collect after the update. An index
+  that cannot be read then is asked again at the next Collect.
