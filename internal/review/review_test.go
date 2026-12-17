@@ -1326,6 +1326,25 @@ func BenchmarkPreview(bm *testing.B) {
 	})
 }
 
+// BenchmarkStoryResearched times the pane of a story researched three
+// times that read 60 pages, which lists what each run did, see
+// researchLine.
+func BenchmarkStoryResearched(b *testing.B) {
+	s := drafted("a")
+	res := store.Research{Runs: 3}
+	for i := range 60 {
+		res.Trail = append(res.Trail, store.Read{Link: fmt.Sprintf("https://example.org/%d", i), Facts: i % 3, Turn: i / 10, Run: i/20 + 1})
+	}
+	s.Research = &res
+	r, id := briefOf(b, s)
+	b.ResetTimer()
+	for b.Loop() {
+		if _, err := r.Story(id, "a"); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 // Today says how many drafts a round writes, Settings' count, so a story
 // with none shows as many cards waiting for them.
 func TestTodaySaysHowManyDraftsARoundWrites(t *testing.T) {
@@ -1698,19 +1717,19 @@ func TestARowSaysHowOftenItsStoryWasResearched(t *testing.T) {
 		t.Fatal("no row of the story")
 		return Row{}
 	}
-	if got := row().Researched; got != 0 {
+	if got := row().ResearchRuns; got != 0 {
 		t.Errorf("a story never researched says %d runs", got)
 	}
 	if err := r.Researched(id, "a", store.Research{Runs: 2, Turns: 5}, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := row().Researched; got != 2 {
+	if got := row().ResearchRuns; got != 2 {
 		t.Errorf("a story researched twice says %d runs", got)
 	}
 	if err := r.Researched(id, "a", store.Research{Runs: 2, Aside: true}, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := row().Researched; got != 0 {
+	if got := row().ResearchRuns; got != 0 {
 		t.Errorf("a story whose research was set aside says %d runs", got)
 	}
 }

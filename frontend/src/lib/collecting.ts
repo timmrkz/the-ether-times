@@ -158,18 +158,25 @@ export function collectView(c: Collecting | null, now: Date = new Date()): Colle
 // What shows a collection, kept going forward: the rule's share never
 // falls while a run goes on, since a step's share grows when its count of
 // units comes in, see wholeRun, and a fall would start the rule over,
-// see follow in lib/rule.ts. It holds where it is until the work passes
-// it. A run that ends, or a new one, which starts at an earlier step,
-// starts from what it says.
+// see follow in lib/rule.ts. When the share falls, the rule stays where
+// it stands, and from there on what the work does shares out only what
+// is left of the rule, so it moves on with the next unit and is full
+// when the work is. A run that ends, or a new one, which starts at an
+// earlier step, starts from what it says.
 export function forward(): (c: Collecting | null, view: CollectView) => CollectView {
-  let most = -1;
+  let shown = -1;
+  let heard = -1;
   let step = -1;
   return (c, view) => {
     const at = c ? runSteps.indexOf(c.stage) : -1;
-    if (!view.busy || view.fraction < 0 || at < step) most = -1;
+    const f = view.fraction;
+    if (!view.busy || f < 0 || at < step) shown = heard = -1;
     step = view.busy ? at : -1;
-    most = Math.max(most, view.fraction);
-    return view.busy && view.fraction >= 0 ? { ...view, fraction: most } : view;
+    if (!view.busy || f < 0) return view;
+    if (shown < 0) shown = f;
+    else if (f > heard && heard < 1) shown += ((1 - shown) * (f - heard)) / (1 - heard);
+    heard = f;
+    return { ...view, fraction: Math.min(shown, 1) };
   };
 }
 

@@ -127,10 +127,15 @@ describe("Collect", () => {
     });
     const see = (c: Collecting) => shown(c, collectView(c)).fraction;
     expect(see(at("judge", 5, 10, { read: 12 }))).toBeCloseTo(0.5);
-    // Forty stories to judge, not ten: judging grows, and the rule holds.
+    // Forty stories to judge, not ten: judging grows, and the rule
+    // stays where it stands, then moves on with the very next story,
+    // sharing out what is left, and is full when the work is.
     expect(collectView(at("judge", 5, 40, { read: 12 })).fraction).toBeLessThan(0.5);
     expect(see(at("judge", 5, 40, { read: 12 }))).toBeCloseTo(0.5);
-    expect(see(at("judge", 39, 40, { read: 12 }))).toBeGreaterThan(0.5);
+    const next = see(at("judge", 6, 40, { read: 12 }));
+    expect(next).toBeGreaterThan(0.5);
+    expect(see(at("judge", 39, 40, { read: 12 }))).toBeGreaterThan(next);
+    expect(see(at("draft", 2, 2, { read: 12, judge: 40 }))).toBeCloseTo(1);
     // The run ends, and a new one starts from where it is.
     expect(see(idle(end({ took })))).toBe(-1);
     expect(see(at("group", 0, 0))).toBeCloseTo(0.1);

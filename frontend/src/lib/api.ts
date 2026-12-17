@@ -1042,7 +1042,7 @@ export interface StoryRow {
   unsent: boolean;
   // How many runs of research the story had, absent for none, or once
   // Undo set what it found aside.
-  researched?: number;
+  research_runs?: number;
 }
 
 // One story as its pane shows it.
@@ -1058,12 +1058,12 @@ export interface StoryView extends StoryRow {
   unread: string[];
   // What research did on it, absent before any run or once Undo set it
   // aside.
-  research?: Researched;
+  research?: ResearchLine;
 }
 
 // What research did on a story, each run the newest first, its pages
 // the newest first. Times absent where they were not kept.
-export interface Researched {
+export interface ResearchLine {
   at: string;
   runs: ResearchRun[];
 }

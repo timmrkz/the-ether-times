@@ -576,12 +576,12 @@ messages, pull request text, code comments and chat replies.
   from the left and run out to the right, and as work comes out of
   waiting they run off before what is done slides in. Everything on the
   rule only ever moves forward, never past where the work stands and
-  back. Nothing pulses, shimmers or bounces, but for two marks the user
+  back. Nothing pulses, shimmers or bounces, but for three things the user
   asked for. One is the dot in the sidebar on a page with work running
   out of sight, Updates, Settings, Sources or Today, `.dot.busy` in `app.css`,
   whose ring widens and fades, and the same dot before the line on
   Updates while a build is looked for, downloading or being built, as
-  the user asked on 17 December 2026. The other is the mark of a story on
+  the user asked on 17 December 2026. The second is the mark of a story on
   Today, `Mark.svelte`: while the language model judges or drafts the
   story, the rule's own strokes run round its ring,
   `lib/ring.ts` on `lib/strokes.ts`, forward only, so the work on
@@ -599,8 +599,8 @@ messages, pull request text, code comments and chat replies.
   Judging or Drafting, with no count, its rule sharing the run by the
   units of work of each step. A tab of Today holding a
   story worked on shows the same ring beside its name, with no disc, as
-  the user chose over the rule along the tab's foot. The empty draft
-  cards of a story being drafted breathe, `.breathing` in `app.css`,
+  the user chose over the rule along the tab's foot. The third is the
+  empty draft cards of a story being drafted, which breathe, `.breathing` in `app.css`,
   their opacity falling and coming back as Frame Fairy's waiting places
   do, in place of a rule along each, as the user asked on 17 December
   2026, since how far the work has come is said on its button.

@@ -537,7 +537,7 @@
                 data={row.data}
                 {place}
                 fraction={turnOf(row.id, doing)}
-                before={!!row.researched}
+                before={!!row.research_runs}
                 label={place ? inLine(place) : doing || (row.accepted ? "Done" : today.tab === "brief" ? "Not done yet" : "")}
               />
               <span class="words">

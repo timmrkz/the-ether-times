@@ -9,12 +9,13 @@
   // new, and red for one that could not be read, the one colour, and the
   // drafts landing in words. A thin line joins the dots of one run. It is
   // a disclosure as Finder's list view has it, its chevron pointing right
-  // while closed and down while open.
-  import type { Researched } from "../lib/api";
+  // while closed and down while open. A story never researched shows
+  // none of it.
+  import type { ResearchLine } from "../lib/api";
   import { history, line, type Now } from "../lib/research";
   import Icon from "./Icon.svelte";
 
-  let { research, now }: { research: Researched | undefined; now: Now } = $props();
+  let { research, now }: { research: ResearchLine | undefined; now: Now } = $props();
 
   let open = $state(false);
   const words = $derived(line(research, now));
@@ -22,30 +23,32 @@
   const opens = $derived((research?.runs.length ?? 0) > 0);
 </script>
 
-<section class="research" aria-label="Research" data-private>
-  {#if opens}
-    <button class="quiet head" aria-expanded={open} onclick={() => (open = !open)}
-      ><span class="turn" class:open><Icon name="chevron" size={12} /></span>{@render said()}</button
-    >
-  {:else}
-    <div class="head">{@render said()}</div>
-  {/if}
-  {#if open && opens}
-    <ol class="history">
-      {#each rows as r, i (i)}
-        <li class="row {r.kind}">
-          <span class="gutter">
-            {#if r.up}<span class="up"></span>{/if}
-            {#if r.down}<span class="down"></span>{/if}
-            {#if r.kind !== "drafted"}<span class="dot"></span>{/if}
-          </span>
-          <span class="time num">{r.time}</span>
-          <span class="words">{r.words}{#if r.more}<span class="more">{` · ${r.more}`}</span>{/if}</span>
-        </li>
-      {/each}
-    </ol>
-  {/if}
-</section>
+{#if words.length > 0}
+  <section class="research" aria-label="Research" data-private>
+    {#if opens}
+      <button class="quiet head" aria-expanded={open} onclick={() => (open = !open)}
+        ><span class="turn" class:open><Icon name="chevron" size={12} /></span>{@render said()}</button
+      >
+    {:else}
+      <div class="head">{@render said()}</div>
+    {/if}
+    {#if open && opens}
+      <ol class="history">
+        {#each rows as r, i (i)}
+          <li class="row {r.kind}">
+            <span class="gutter">
+              {#if r.up}<span class="up"></span>{/if}
+              {#if r.down}<span class="down"></span>{/if}
+              {#if r.kind !== "drafted"}<span class="dot"></span>{/if}
+            </span>
+            <span class="time num">{r.time}</span>
+            <span class="words">{r.words}{#if r.more}<span class="more">{` · ${r.more}`}</span>{/if}</span>
+          </li>
+        {/each}
+      </ol>
+    {/if}
+  </section>
+{/if}
 
 {#snippet said()}
   <span class="said num"

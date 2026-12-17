@@ -1,9 +1,9 @@
 // What the line at the foot of a story's pane says of its research, see
-// ResearchBox.svelte, as Tim chose on the canvas of the work queue, 17
+// ResearchLine.svelte, as Tim chose on the canvas of the work queue, 17
 // December 2026: one line closed, and open, what each run did, the
 // newest first. Kept apart from drawing so it can be tested.
 
-import type { Researched } from "./api";
+import type { ResearchLine } from "./api";
 import { clock } from "./collecting";
 import { inLine } from "./today";
 
@@ -25,12 +25,13 @@ export function when(at: string, now: Date): string {
 
 // The closed line, its parts joined by middle dots: Research · 1 run ·
 // 13:09, Research · 2 runs · last 13:34, Research · 2nd in line,
-// Research · run 3 · researching, or Research · not researched.
-export function line(r: Researched | undefined, s: Now, now: Date = new Date()): string[] {
+// Research · run 3 · researching, and nothing for a story never
+// researched, so the pane says nothing of research it never had.
+export function line(r: ResearchLine | undefined, s: Now, now: Date = new Date()): string[] {
   const runs = r?.runs.length ?? 0;
   if (s.researching && s.place > 0) return ["Research", inLine(s.place)];
   if (s.researching) return ["Research", `run ${runs + 1}`, s.drafting ? "drafting" : "researching"];
-  if (!r || runs === 0) return ["Research", "not researched"];
+  if (!r || runs === 0) return [];
   const at = r.at && Date.parse(r.at) > 0 ? when(r.at, now) : "";
   if (runs === 1) return ["Research", "1 run", ...(at ? [at] : [])];
   return ["Research", `${runs} runs`, ...(at ? [`last ${at}`] : [])];
@@ -67,7 +68,7 @@ export function shortLink(link: string): string {
 // Every row of the history, each run the newest first: its drafts
 // landing, its pages, then its start at its foot, the line joining the
 // dots of one run and never two.
-export function history(r: Researched | undefined, now: Date = new Date()): Row[] {
+export function history(r: ResearchLine | undefined, now: Date = new Date()): Row[] {
   const out: Row[] = [];
   const at = (t?: string) => (t && Date.parse(t) > 0 ? when(t, now) : "");
   for (const run of r?.runs ?? []) {

@@ -168,7 +168,7 @@ try {
   await page.locator(".name .link", { hasText: "example.org" }).first().click();
   await until(() => window.__calls.some((c) => c.name === "OpenSource"));
 
-  say("Collect, on Today, says Collecting with what is done on its rule from its left edge, and Today pulses in the sidebar from the press on and Sources never, as Tim asked on 17 December 2026, and neither once the run ends. It reads the source, and the stories are grouped and judged, every one in Rejected, the judge's best first, and none in the brief");
+  say("Collect, on Today, says Collecting with what is done on its rule from its left edge, then Judging while the stories are judged, and Today pulses in the sidebar from the press on and Sources never, as Tim asked on 17 December 2026, and neither once the run ends. It reads the source, and the stories are grouped and judged, every one in Rejected, the judge's best first, and none in the brief");
   // The model held, so the run waits in the work on the stories, where
   // Today still pulses alone.
   await fetch(new URL("/model/hold-all", url), { method: "POST" });
@@ -181,6 +181,9 @@ try {
       return on("Today") === today && !on("Sources");
     }, today);
   await pulsingIs(true);
+  // Held in judging, Collect says the step in a word, with no count, as
+  // Tim chose on 17 December 2026.
+  await until(() => document.querySelector(".today .bar .acts button")?.textContent.trim() === "Judging");
   await fetch(new URL("/model/release", url), { method: "POST" });
   await pulsingIs(false);
   await countIs("left out", 6);
@@ -1630,7 +1633,7 @@ try {
   await page.mouse.move(700, 300);
   await openIs(drafted);
 
-  say("Research pressed on a second story while the first researches waits its turn, as Tim chose on 17 December 2026: its button says 1st in line over still dashes, its row's mark shows 1 in a still ring, and Stop takes it out of the line. The first, once done, keeps a dot on its mark for researched before, and the line at the foot of its pane says how many runs, and opens on what each did");
+  say("Research pressed on a second story while the first researches waits its turn, as Tim chose on 17 December 2026: its button says 1st in line over still dashes, its row's mark shows 1 in a still ring, narrow its Research square shows 1, and Stop takes it out of the line. The first, once done, keeps a dot on its mark for researched before, and the line at the foot of its pane says how many runs, and opens on what each did");
   // The pane's Research, the third of its acts, and the open row's mark.
   const research = () =>
     page.evaluate(() => {
@@ -1671,6 +1674,21 @@ try {
     inLine.dashes && !inLine.strokes && inLine.waits && inLine.place === "1" && !inLine.dot && inLine.label === "1st in line",
     `the story in line showed ${JSON.stringify(inLine)}`,
   );
+  // Narrow, the pane's acts are squares, and Research's says the place
+  // in place of its icon, as Tim chose on 17 December 2026.
+  const paneEdge = page.getByRole("separator", { name: "Width of the story" });
+  await paneEdge.focus();
+  await page.keyboard.press("End");
+  await until(() => document.querySelector(".pane .edge")?.getAttribute("aria-valuenow") === "30");
+  const square = await page.evaluate(() => {
+    const b = [...document.querySelectorAll(".pane .head > button")][2];
+    const place = b?.querySelector(".place");
+    return { place: place?.textContent.trim() ?? "", shown: !!place && place.getBoundingClientRect().width > 1, icon: !!b?.querySelector(":scope > svg") && b.querySelector(":scope > svg").getBoundingClientRect().width > 1 };
+  });
+  expect(square.place === "1" && square.shown && !square.icon, `narrow, the Research square of the story in line showed ${JSON.stringify(square)}`);
+  await paneEdge.focus();
+  await page.keyboard.press("Home");
+  await until(() => document.querySelector(".pane .edge")?.getAttribute("aria-valuenow") === "50");
   await page.locator(".pane .head > button", { hasText: "1st in line" }).click();
   await until(() => !!document.querySelector("dialog[open]"));
   await page.locator("dialog[open] .buttons button").last().click();

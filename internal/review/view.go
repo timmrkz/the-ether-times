@@ -131,10 +131,10 @@ type Row struct {
 	// ToDraft says the drafting after a collection drafts it, by the
 	// rule of stories.ToDraft, for what an act took into the brief.
 	ToDraft bool `json:"-"`
-	// Researched is how many runs of research the story had, see
+	// ResearchRuns is how many runs of research the story had, see
 	// store.Story.Found, so its mark says it was researched before, as
 	// Tim asked on 17 December 2026.
-	Researched int `json:"researched,omitempty"`
+	ResearchRuns int `json:"research_runs,omitempty"`
 }
 
 // Today says how Today shows brief, or an empty Today for "".
@@ -292,7 +292,7 @@ func rowOf(b *store.Brief, s store.Story, names map[int64]string, at map[string]
 	row := Row{ID: s.ID, Headline: s.Headline, Section: stories.SectionName(s.Section), Sources: len(from), Group: Group(s),
 		Accepted: s.Done, Rejected: s.State == store.StateReject, Queued: s.State == store.StateQueued, Own: s.Own(), Data: data, ToDraft: stories.ToDraft(s)}
 	if f := s.Found(); f != nil {
-		row.Researched = f.Runs
+		row.ResearchRuns = f.Runs
 	}
 	if d, ok := s.Wording(); ok {
 		row.Headline, row.Seconds, row.Drafted = d.Headline, thebrief.Seconds(d), true
@@ -381,14 +381,14 @@ type Story struct {
 	Unread []string `json:"unread"`
 	// Research is what research did on it, nil before any run or once
 	// Undo set it aside, see store.Story.Found.
-	Research *Researched `json:"research,omitempty"`
+	Research *ResearchLine `json:"research,omitempty"`
 }
 
-// Researched is what research did on a story, as the line at the foot of
+// ResearchLine is what research did on a story, as the line at the foot of
 // its pane lists it: each run, the newest first, with the pages it
 // read, the newest first, as Tim chose on 17 December 2026. At is when
 // the last run ended.
-type Researched struct {
+type ResearchLine struct {
 	At   time.Time     `json:"at"`
 	Runs []ResearchRun `json:"runs"`
 }
@@ -411,10 +411,10 @@ type ReadPage struct {
 	Failed bool      `json:"failed,omitempty"`
 }
 
-// researched lists what research did on s for its pane. A page read
+// researchLine lists what research did on s for its pane. A page read
 // before runs were kept goes under the first run, and a run before their
 // times were kept has none.
-func researched(s *store.Story) *Researched {
+func researchLine(s *store.Story) *ResearchLine {
 	f := s.Found()
 	if f == nil || f.Runs == 0 {
 		return nil
@@ -435,7 +435,7 @@ func researched(s *store.Story) *Researched {
 		slices.Reverse(runs[i].Pages)
 	}
 	slices.Reverse(runs)
-	return &Researched{At: f.At, Runs: runs}
+	return &ResearchLine{At: f.At, Runs: runs}
 }
 
 // Item is one item of a story, as the pane lists it under Sources.
@@ -464,7 +464,7 @@ func (r *Review) Story(brief, id string) (Story, error) {
 		return Story{}, err
 	}
 	names := r.sourceNames()
-	out := Story{Row: rowOf(&b, *s, names, itemsAt(&b)), Note: s.Note, Items: []Item{}, Cards: Cards(s), Checks: []thebrief.Finding{}, Unread: []string{}, Research: researched(s)}
+	out := Story{Row: rowOf(&b, *s, names, itemsAt(&b)), Note: s.Note, Items: []Item{}, Cards: Cards(s), Checks: []thebrief.Finding{}, Unread: []string{}, Research: researchLine(s)}
 	if shown := s.Shown(); len(shown) > 0 && s.Drafts[shown[0]].Unread != "" {
 		out.Unread = strings.Split(s.Drafts[shown[0]].Unread, "\n")
 	}

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { Researched } from "./api";
+import type { ResearchLine } from "./api";
 import { history, line, shortLink } from "./research";
 
 // Times on the clock of the machine the test runs on, so they read back
@@ -8,7 +8,7 @@ const at = (h: number, m: number, day = 17) => new Date(2026, 11, day, h, m).toI
 const today = new Date(2026, 11, 17, 15, 0);
 const rest = { researching: false, place: 0, drafting: false };
 
-const two: Researched = {
+const two: ResearchLine = {
   at: at(13, 34),
   runs: [
     {
@@ -27,9 +27,10 @@ const two: Researched = {
 
 describe("the research at the foot of the pane", () => {
   // One line, closed, as Tim chose on 17 December 2026: how many runs and
-  // when the last ended, its place while it waits, or what it does now.
+  // when the last ended, its place while it waits, or what it does now,
+  // and nothing on a story never researched.
   test("says where research stands in one line", () => {
-    expect(line(undefined, rest)).toEqual(["Research", "not researched"]);
+    expect(line(undefined, rest)).toEqual([]);
     expect(line({ at: at(13, 9), runs: [{ n: 1, pages: [] }] }, rest, today)).toEqual(["Research", "1 run", "13:09"]);
     expect(line(two, rest, today)).toEqual(["Research", "2 runs", "last 13:34"]);
     expect(line(two, rest, new Date(2026, 11, 18, 9, 0))).toEqual(["Research", "2 runs", "last 17 Dec 13:34"]);

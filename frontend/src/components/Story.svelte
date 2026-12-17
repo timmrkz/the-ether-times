@@ -11,7 +11,7 @@
   import Icon from "./Icon.svelte";
   import Info from "./Info.svelte";
   import Note from "./Note.svelte";
-  import Researched from "./Researched.svelte";
+  import ResearchLine from "./ResearchLine.svelte";
   import Rule from "./Rule.svelte";
 
   // The story chosen on Today, in the pane beside the list, see the
@@ -514,7 +514,7 @@
     <!-- What research did, at the very foot of the pane, under the
          note, as Tim asked on 17 December 2026. -->
     {#if story && !own}
-      <Researched research={story.research} now={{ researching, place, drafting: researchDrafts }} />
+      <ResearchLine research={story.research} now={{ researching, place, drafting: researchDrafts }} />
     {/if}
   {/if}
 </div>
