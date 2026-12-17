@@ -165,7 +165,7 @@ const editorSettings = [
   {
     key: "editorial_brief",
     value:
-      "The Ether Times is a daily email that explains what happened on Ethereum in the past 24 hours, in plain words, for curious people who do not follow it every day. It covers what changed in the protocol, in layer 2s, in DeFi and apps, in security and in governance, and the dates that matter next. It picks the news that changes something for people who hold, use or build on Ethereum, and leaves out prices, trading, hype and insider talk that changes nothing yet.",
+      "The Ether Times is a daily email that explains what happened on Ethereum in the past 24 hours, in plain words, for curious people who do not follow it every day. It covers what changed in the protocol, in layer 2s, in DeFi and apps, in security and in governance, and the dates that matter next. It picks the news that changes something for people who hold, use or build on Ethereum, and leaves out prices, trading, hype and insider talk that changes nothing yet. It follows two subjects closely and ranks their real news among the day's stories: the Ethereum Economic Zone (EEZ), where rollups and Ethereum call each other in one transaction, and prop AMMs, where market makers quote their own prices onchain.",
     description: "What the newsletter covers and for whom. The language model reads it when it judges and drafts a story",
     kind: "text",
     group: "editor",
@@ -373,6 +373,9 @@ type StubStory = {
   // The judge's score, from 1 to 5.
   score: number;
   state: string;
+  // Tim's own Done, which stays with the story in every list, as
+  // store.Story.Done.
+  done?: boolean;
   // Told from a dashboard's numbers, as the validator count is.
   data?: boolean;
   note: string;
@@ -475,7 +478,7 @@ function stubRow(s: StubStory) {
     sources: s.sources,
     group: stubGroup(s),
     number,
-    accepted: s.state === "accept",
+    accepted: s.state === "accept" || !!s.done,
     rejected: s.state === "reject",
     queued: s.state === "queued",
     seconds: chosen ? stubWords(chosen) : 0,
@@ -925,6 +928,7 @@ const Answers = {
         return stubAct(() => {
           const st = stubById(String(args[0]));
           st.state = "accept";
+          st.done = true;
           if (st.drafts.length === 0) st.drafts = stubDraftsOf(st.headline);
           if (!stubOrder.includes(st.id)) stubOrder.push(st.id);
         });
@@ -932,7 +936,7 @@ const Answers = {
         return stubAct(() => {
           const st = stubById(String(args[0]));
           if (st.state === "accept" || st.state === "brief") return;
-          st.state = "brief";
+          st.state = st.done ? "accept" : "brief";
           if (st.drafts.length === 0) st.drafts = stubDraftsOf(st.headline);
           if (!stubOrder.includes(st.id)) stubOrder.push(st.id);
         });
@@ -958,16 +962,24 @@ const Answers = {
       case "Reopen":
         return stubAct(() => {
           const st = stubById(String(args[0]));
-          // Done pressed again leaves the story in the brief, Queue or
-          // Reject pressed again in Rejected, and a story of Tim's own
-          // goes from Queued to the brief and back, as review.Reopen does.
+          // Queue or Reject pressed again leaves the story in Rejected, a
+          // story in the brief stays, and a story of Tim's own goes from
+          // Queued to the brief and back, as review.Reopen does.
           const own = stubOwn(st);
           const back = st.state === "accept" || st.state === "brief" || (own && st.state === "queued");
-          st.state = back ? "brief" : own ? "queued" : "";
+          st.state = back ? (st.done ? "accept" : "brief") : own ? "queued" : "";
           if (back && st.drafts.length === 0) st.drafts = stubDraftsOf(st.headline);
           const inBrief = st.state === "brief";
           if (inBrief && !stubOrder.includes(st.id)) stubOrder.push(st.id);
           if (!inBrief) stubOrder = stubOrder.filter((o) => o !== st.id);
+        });
+      case "Undone":
+        return stubAct(() => {
+          // Done pressed again takes the mark off where the story stands,
+          // as review.Undone does.
+          const st = stubById(String(args[0]));
+          st.done = false;
+          if (st.state === "accept") st.state = "brief";
         });
       case "SetMain":
         return stubAct(() => {

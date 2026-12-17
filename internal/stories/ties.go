@@ -224,7 +224,7 @@ func ties(items []store.Item, near func(i, j int) bool) [][]int {
 	}
 	hub := max(hubLeast, int(math.Ceil(hubShare*float64(n))))
 	byKey := map[string][]int{}
-	for i, it := range items {
+	for i, it := range roundupThreads(items) {
 		for _, k := range keys(it) {
 			byKey[k] = append(byKey[k], i)
 		}
@@ -315,4 +315,63 @@ func cosine(a, b map[string]float64) float64 {
 		dot += x * b[k]
 	}
 	return dot
+}
+
+// threadPages is the most pages a thread's posts can link between them
+// and still be one piece of news: the report, the release, the post.
+const threadPages = 1
+
+// roundupThreads is items with Continues taken off the posts of every
+// thread that links more than threadPages pages, a recap of several
+// pieces of news in one thread. Tied post to post, it would chain every
+// story it links into one, the way a roundup article would. A thread of
+// one piece of news, its first post and the reply with the link, stays
+// one, and a recap's posts stand apart as they did before threads were
+// tied. items itself is not changed.
+func roundupThreads(items []store.Item) []store.Item {
+	byPost := map[string]int{}
+	for i, it := range items {
+		if k := pageKey(it.URL); k != "" {
+			byPost[k] = i
+		}
+	}
+	// first is the first post of the thread item i is in, within the
+	// items, as far as Continues leads, at most len(items) steps.
+	first := func(i int) int {
+		for range items {
+			j, ok := byPost[pageKey(items[i].Continues)]
+			if !ok || j == i {
+				break
+			}
+			i = j
+		}
+		return i
+	}
+	threads := map[int][]int{}
+	for i, it := range items {
+		if it.Continues != "" {
+			threads[first(i)] = append(threads[first(i)], i)
+		}
+	}
+	out, cloned := items, false
+	for head, posts := range threads {
+		pages := map[string]bool{}
+		for _, i := range append([]int{head}, posts...) {
+			for _, l := range items[i].Links {
+				if k := pageKey(l); k != "" && k != pageKey(items[i].URL) {
+					pages[k] = true
+				}
+			}
+		}
+		if len(pages) <= threadPages {
+			continue
+		}
+		if !cloned {
+			out, cloned = slices.Clone(items), true
+		}
+		for _, i := range posts {
+			out[i].Continues = ""
+		}
+	}
+	return out
 }

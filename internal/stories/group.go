@@ -15,10 +15,10 @@ import (
 // How items become stories, see the spec's Stories and
 // docs/decisions/2026-12-15-stories-grouped-by-ties.md. Two items are
 // tied when they point to the same page, post, forum thread, EIP or
-// repository, when one links the other, or when their words are close,
-// see ties.go. A story is every item a chain of ties reaches from its
-// first within Steps ties, so grouping errs toward too much, and Tim
-// splits an item off by hand.
+// repository, when one links the other, when one carries the other on
+// as its author's own reply, or when their words are close, see
+// ties.go. A story is every item a chain of ties reaches from its first,
+// so grouping errs toward too much, and Tim splits an item off by hand.
 //
 // A story keeps its ID and its items: an item joins a story or starts
 // one, and two stories a tie reaches are joined only when Tim touched at
@@ -71,6 +71,8 @@ func keys(it store.Item) []string {
 		add(pageKey(l))
 		add(repoKey(l))
 	}
+	// The post a thread's later post carries on is the same story.
+	add(pageKey(it.Continues))
 	// The EIPs a title names, or those a post's text names. A text that
 	// names more than mostEIPs is a roundup, about none of them.
 	if m := eipText.FindAllStringSubmatch(it.Title, -1); len(m) > 0 {

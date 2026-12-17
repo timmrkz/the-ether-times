@@ -189,6 +189,11 @@ export function dropBefore(order: StoryRow[], id: string): string {
 // 11 and 14 December 2026. busy is the stories the work names, see
 // Collecting's working in api.ts. researched is the stories researched
 // now, by Research or as they were taken into the brief.
+//
+// t is the brief Today shows. Work only ever changes the newest brief,
+// see ErrEarlier in internal/store, so an earlier one shows none, even
+// for a story queued into the next brief, which keeps its id there. Tim
+// saw the rings of the newest on an earlier day, 16 December 2026.
 export type Work = "" | "Judging" | "Drafting" | "Researching";
 
 const doing: Record<Collecting["stage"], Work> = { "": "", group: "", judge: "Judging", draft: "Drafting" };
@@ -196,7 +201,8 @@ const doing: Record<Collecting["stage"], Work> = { "": "", group: "", judge: "Ju
 // A story Tim marked done is passed over while it is judged, so its
 // green tick stays: that only ranks it, and his Done stands over any
 // rank.
-export function workOn(r: StoryRow, asked: string[], c: Collecting | null, busy: ReadonlySet<string>, researched: string[] = []): Work {
+export function workOn(t: Today | null, r: StoryRow, asked: string[], c: Collecting | null, busy: ReadonlySet<string>, researched: string[] = []): Work {
+  if (t?.earlier) return "";
   if (researched.includes(r.id)) return "Researching";
   if (asked.includes(r.id)) return "Drafting";
   if (!c?.running || !busy.has(r.id)) return "";
@@ -213,12 +219,12 @@ export function busyIn(c: Collecting | null): Set<string> {
 // names, or one Tim asked to draft or research.
 export function tabWork(t: Today | null, asked: string[], c: Collecting | null, busy: ReadonlySet<string>, researched: string[] = []): Record<Group, boolean> {
   const out = {} as Record<Group, boolean>;
-  for (const [g] of TABS) out[g] = rowsIn(t, g).some((r) => workOn(r, asked, c, busy, researched) !== "");
+  for (const [g] of TABS) out[g] = rowsIn(t, g).some((r) => workOn(t, r, asked, c, busy, researched) !== "");
   return out;
 }
 
 // What a drop on a tab does to a story from another: Brief takes it in,
-// not done, since Done is Tim's own mark, Queued queues it for the next
+// done only if it was, since Done is Tim's own mark, Queued queues it for the next
 // brief, Rejected rejects it. A drop on its own tab does nothing.
 export function dropAct(from: Group, on: Group): "takeIn" | "queue" | "reject" | null {
   if (from === on) return null;

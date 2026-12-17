@@ -66,7 +66,7 @@
   const stopping = $derived(today.stopping.includes(id));
   // Drafted now, asked for or by the work after a collection, as the
   // row's mark says it, so the cards waiting say Drafting with it.
-  const working = $derived(!!row && workOn(row, today.redrafting, collecting.now, busyIn(collecting.now)) === "Drafting");
+  const working = $derived(!!row && workOn(today.now, row, today.redrafting, collecting.now, busyIn(collecting.now)) === "Drafting");
   // A brief that went out stays on Today, read only, as Tim chose on 11
   // December 2026, and so does an earlier one chosen by the arrows or the calendar:
   // the pane shows the wording in the brief, the one that went out, and
@@ -345,7 +345,7 @@
       class:on={row.accepted}
       class:data={row.data}
       aria-pressed={row.accepted}
-      onclick={() => today.act(row.accepted ? "reopen" : "accept", id)}><Icon name="check" size={14} /><span class="word">Done</span></button
+      onclick={() => today.act(row.accepted ? "undone" : "accept", id)}><Icon name="check" size={14} /><span class="word">Done</span></button
     >
   {/if}
   <button class="quiet close" aria-label="Close" onclick={() => today.close()}>
