@@ -729,6 +729,12 @@ func TestAFailedPublishMarksItsCommit(t *testing.T) {
 	if marks < 0 || !strings.Contains(steps[marks].If, "failure()") {
 		t.Fatal("publish has no step that marks the commit when a step before it failed")
 	}
+	// A retry marks its commit Being published, so one cancelled half way
+	// says it is not, or the mark stands for good, issue #42. A first
+	// publish cancelled stays unmarked, so the next run tries it again.
+	if !strings.Contains(steps[marks].If, "(cancelled() && steps.which.outputs.again == 'true')") {
+		t.Errorf("the step that marks a failed publish runs on %q, which marks no retry cancelled half way, or marks a first publish cancelled", steps[marks].If)
+	}
 	for _, command := range []string{"publish-next", "check", "harden", "pack", "sign", "publish"} {
 		if i := stepRunning(steps, command); i > marks {
 			t.Errorf("%s runs after the step that marks a failed publish, which so never hears of it", command)

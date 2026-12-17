@@ -26,6 +26,12 @@ type Runner struct {
 	// LeaveAfter for ffmpeg and a grace of its own for llama-server.
 	// Empty, it is time.After. A test hands in a wait that is up at once.
 	Leave func(time.Duration) <-chan time.Time
+	// Group starts each program in a process group of its own, and a
+	// program whose work is called off is stopped with all it started:
+	// make, whose compilers and npm went on when make alone was killed,
+	// and held its output open until they ended by themselves. Stop, when
+	// set, still decides how.
+	Group bool
 }
 
 // LeaveAfter is how long a program that was stopped has to end before it
@@ -91,6 +97,31 @@ func (r Runner) Run(ctx context.Context, cwd string, name string, args ...string
 	return Result{Code: code, Stdout: stdout.String(), Stderr: stderr.String()}
 }
 
+// Combined is Run for a program started in cwd with the environment env,
+// at Background, that gives what it wrote, its output and its errors in
+// the order it wrote them, and an *exec.ExitError when it failed. A build
+// is run this way: nobody waits on it the way they wait on a key, and what
+// it said last is why it failed.
+func (r Runner) Combined(ctx context.Context, cwd string, env []string, name string, args ...string) ([]byte, error) {
+	cmd := r.Command(ctx, name, args...)
+	cmd.Dir, cmd.Env = cwd, env
+	var said bytes.Buffer
+	out := &CutWriter{w: &said}
+	cmd.Stdout, cmd.Stderr = out, out
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	_ = Lower(cmd.Process)
+	left, err := r.Finish(ctx, cmd, out)
+	if left {
+		return said.Bytes(), errors.New(filepath.Base(name) + " " + LeftBehind)
+	}
+	if err == nil && ctx.Err() != nil {
+		err = ctx.Err()
+	}
+	return said.Bytes(), err
+}
+
 // Bytes is Run for a program whose output is bytes, a picture or sound,
 // with its exit code.
 func (r Runner) Bytes(ctx context.Context, cwd string, name string, args ...string) ([]byte, int) {
@@ -130,7 +161,14 @@ func (r Runner) BytesOf(ctx context.Context, cwd string, size int, name string, 
 func (r Runner) Command(ctx context.Context, name string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, name, args...)
 	stop := r.Stop
-	if stop == nil {
+	if r.Group {
+		inGroup(cmd)
+	}
+	switch {
+	case stop != nil:
+	case r.Group:
+		stop = killGroup
+	default:
 		stop = func(p *os.Process) error { return p.Kill() }
 	}
 	cmd.Cancel = func() error { return stop(cmd.Process) }

@@ -47,7 +47,7 @@
 //	    ETHERTIMES_UPDATE_KEY, and write its entry for the channel list.
 //	    Once build/team-id.txt names a team, it refuses a build not signed
 //	    by that team with the hardened runtime, see hardened.go
-//	ethertimes-release publish -zip F -as NAME -entry F -channel C -commit X [-packed D]
+//	ethertimes-release publish -zip F -as NAME -entry F -channel C -commit X [-packed D] [-again]
 //	    upload the build and its entry, and what pack wrote beside it,
 //	    and mark a pull request's commit Ready to update to
 //	ethertimes-release not-published -commit X -run URL [-refusal F]
@@ -480,8 +480,9 @@ func publishCommand(args []string, gh gitHub) error {
 	channel := fs.String("channel", "", "main, or pr- and the pull request's number")
 	commit := fs.String("commit", "", "the whole commit it was built from")
 	packed := fs.String("packed", "", "the folder pack wrote, whose parts and pieces go up too")
+	again := fs.Bool("again", false, "its publish failed before and is tried again, so main's commit is marked up too")
 	_ = fs.Parse(args)
-	return publish(gh, *zipPath, *as, *packed, *entry, *channel, *commit)
+	return publish(gh, *zipPath, *as, *packed, *entry, *channel, *commit, *again)
 }
 
 func notPublishedCommand(args []string, gh gitHub) error {

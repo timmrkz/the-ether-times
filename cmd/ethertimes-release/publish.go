@@ -34,7 +34,7 @@ import (
 // the entry, so nothing an entry names is missing when the app reads it.
 // The stored zip itself is never uploaded, see pack.go. A piece is named by the SHA-256 of the
 // file it holds, so one that is there already is the same file and stays.
-func publish(gh gitHub, zipPath, zipName, packed, entryPath, channel, commit string) error {
+func publish(gh gitHub, zipPath, zipName, packed, entryPath, channel, commit string, again bool) error {
 	zip, err := os.ReadFile(zipPath)
 	if err != nil {
 		return err
@@ -69,8 +69,10 @@ func publish(gh gitHub, zipPath, zipName, packed, entryPath, channel, commit str
 	}
 	// This workflow runs from main, so its checks show on main's commit
 	// and not on the pull request. The pull request learns its build is
-	// ready from a status on the commit that was built.
-	if channel == "main" {
+	// ready from a status on the commit that was built. main's commits
+	// carry no mark, but for one whose publish failed and is tried again,
+	// which publish-next marked Being published: it says it is up.
+	if channel == "main" && !again {
 		return nil
 	}
 	return gh.setReady(commit, "success", "On the Updates page as "+channel, "")

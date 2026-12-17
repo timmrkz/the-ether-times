@@ -91,7 +91,7 @@ func TestAPublishUploadsOnlyThePiecesTheReleaseLacks(t *testing.T) {
 	}
 	gh := &fakeGitHub{}
 
-	if err := publish(gh, built(first), "app-main-1.zip", first, entry, "main", "c1"); err != nil {
+	if err := publish(gh, built(first), "app-main-1.zip", first, entry, "main", "c1", false); err != nil {
 		t.Fatal(err)
 	}
 	p1 := partsIn(t, first)
@@ -108,7 +108,7 @@ func TestAPublishUploadsOnlyThePiecesTheReleaseLacks(t *testing.T) {
 	}
 
 	gh.did = nil
-	if err := publish(gh, built(second), "app-main-2.zip", second, entry, "main", "c2"); err != nil {
+	if err := publish(gh, built(second), "app-main-2.zip", second, entry, "main", "c2", false); err != nil {
 		t.Fatal(err)
 	}
 	p2 := partsIn(t, second)
