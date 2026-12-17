@@ -934,3 +934,44 @@ func TestJudgedCountsAStoryOnceAndOnlyItemsSince(t *testing.T) {
 		t.Errorf("judged %+v, want the carried story once for source 1 and nothing for source 2's old item", judged)
 	}
 }
+
+// A done story in the brief is written as accepted, the word a build
+// before Done reads as done, and one a build before Done wrote as
+// accepted is read as done. Out of the brief only Done says it.
+func TestADoneStoryIsWrittenAsEveryBuildReadsIt(t *testing.T) {
+	t.Parallel()
+	s, _, c := open(t)
+	b, err := s.NewBrief(c.now(), c.now().Add(-24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.UpdateBrief(b.ID, func(b *Brief) error {
+		b.Stories = []Story{
+			{ID: "in", State: StateBrief, Done: true},
+			{ID: "queued", State: StateQueued, Done: true},
+			{ID: "old", State: StateAccept},
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := s.BriefBytes(b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct{ Stories []Story }
+	if err := json.Unmarshal(raw, &file); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Brief(b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []struct{ file, read string }{{StateAccept, StateAccept}, {StateQueued, StateQueued}, {StateAccept, StateAccept}}
+	for i, w := range want {
+		if f, r := file.Stories[i], got.Stories[i]; f.State != w.file || r.State != w.read || !r.Done {
+			t.Errorf("%s is written %q and read %q, done %v, want %q, %q and done", r.ID, f.State, r.State, r.Done, w.file, w.read)
+		}
+	}
+}

@@ -378,10 +378,12 @@ export const api = {
   // A story of Tim's own taken away, to no list, which Z brings back.
   remove: (id: string) => call<Today>("RemoveStory", id),
   // A story queued for the next brief, as Q, the Queue button and a drop
-  // on its tab do, and a Done, a Reject or a Queue taken back, see
-  // review.Reopen.
+  // on its tab do, and a Reject or a Queue taken back, see review.Reopen.
   queue: (id: string) => call<Today>("Queue", id),
   reopen: (id: string) => call<Today>("Reopen", id),
+  // Done pressed again, which takes the mark off and leaves the story
+  // where it is, see review.Undone.
+  undone: (id: string) => call<Today>("Undone", id),
   // The item a story's headline links to, in the pane and in the email.
   setMain: (id: string, item: string) => call<Today>("SetMain", id, item),
   // fixLink gives the main source of a story the link Tim typed, or adds
@@ -428,6 +430,9 @@ export const api = {
   // research reads further than a story's items, then drafts it from
   // what it found, minutes on the Mac, see EtherTimes.Research.
   research: (id: string) => call<Today>("Research", id),
+  // stopStory stops the Research or the Draft running on a story at
+  // once, and the press that started it answers, see EtherTimes.StopStory.
+  stopStory: (id: string) => call<void>("StopStory", id),
   retitle: (title: string) => call<void>("Retitle", title),
   // The email as it goes out, and its checks, which then run again on
   // what changed and tell the window with onPreview.

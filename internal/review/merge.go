@@ -30,9 +30,10 @@ type mergeMark struct {
 	// Items is the items the story that went gave the one that kept them.
 	Items []string `json:"items,omitempty"`
 	Took  bool     `json:"took,omitempty"`
-	// State, Note, Apart, Merged, Score and Judged are the story that
-	// kept them, before.
+	// State, Done, Note, Apart, Merged, Score and Judged are the story
+	// that kept them, before.
 	State  string   `json:"state,omitempty"`
+	Done   bool     `json:"done,omitempty"`
 	Note   string   `json:"note,omitempty"`
 	Apart  []string `json:"apart,omitempty"`
 	Merged []string `json:"merged,omitempty"`
@@ -134,7 +135,7 @@ func (r *Review) Merge(brief, keep, gone string) error {
 		}
 		before = mark{Merge: &mergeMark{
 			Gone: gone, Story: &was, Index: i, Items: gave, Took: k.Research == nil && b.Stories[i].Research != nil,
-			State: k.State, Note: k.Note, Apart: slices.Clone(k.Apart), Merged: slices.Clone(k.Merged), Score: k.Score, Judged: k.Judged,
+			State: k.State, Done: k.Done, Note: k.Note, Apart: slices.Clone(k.Apart), Merged: slices.Clone(k.Merged), Score: k.Score, Judged: k.Judged,
 			Order: slices.Clone(b.Order), Hand: cloneHands(b.Hand),
 		}}
 		return merge(b, keep, gone)
@@ -193,6 +194,8 @@ func merge(b *store.Brief, keep, gone string) error {
 			setHand(b, from, slices.DeleteFunc(slices.Clone(b.Hand[from]), func(id string) bool { return id == keep }))
 		}
 	}
+	// Done is Tim's own mark, so the story is done when either was.
+	k.Done = k.Done || g.Done
 	for grp, list := range b.Hand {
 		if slices.Contains(list, gone) {
 			setHand(b, grp, slices.DeleteFunc(slices.Clone(list), func(id string) bool { return id == gone }))
@@ -220,7 +223,7 @@ func unmerge(b *store.Brief, keep string, m mergeMark) error {
 		return err
 	}
 	k.Items = slices.DeleteFunc(k.Items, func(id string) bool { return slices.Contains(m.Items, id) })
-	k.State, k.Note, k.Apart, k.Merged, k.Score, k.Judged = m.State, m.Note, slices.Clone(m.Apart), slices.Clone(m.Merged), m.Score, m.Judged
+	k.State, k.Done, k.Note, k.Apart, k.Merged, k.Score, k.Judged = m.State, m.Done || m.State == store.StateAccept, m.Note, slices.Clone(m.Apart), slices.Clone(m.Merged), m.Score, m.Judged
 	g := *m.Story
 	g.Items = slices.Clone(g.Items)
 	if m.Took {

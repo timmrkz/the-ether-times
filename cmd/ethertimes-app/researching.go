@@ -47,7 +47,7 @@ func (s *EtherTimes) Research(id string) (review.Today, error) {
 // no act, as drafting after an act always did, so Undo (⌘Z) goes on
 // taking back what Tim did, not work that ended meanwhile.
 func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool) (review.Today, error) {
-	done := s.redrafts.begin(brief, id)
+	ctx, done := s.redrafts.begin(brief, id)
 	defer done()
 	moved, err := s.review.DraftTakesIn(brief, id)
 	if err != nil {
@@ -64,7 +64,11 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 	tell := func(f float64) { researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: f}) }
 	defer researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: 1, Done: true})
 	waited := time.Now()
-	defer s.researchTurn.take(func() { tell(-1) })()
+	given, err := s.researchTurn.take(ctx, func() { tell(-1) })
+	if err != nil {
+		return s.stoppedToday()
+	}
+	defer given()
 	story, items, err := s.storyOf(brief, id)
 	if err != nil {
 		return review.Today{}, err
@@ -102,20 +106,23 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 		return review.Today{}, err
 	}
 	var best []float64
-	run.Earlier, best = research.Related(context.Background(), e.Embed, story, items, earlier)
+	run.Earlier, best = research.Related(ctx, e.Embed, story, items, earlier)
 	// The best scores say how near the line the closest earlier stories
 	// came, to set the line from a report.
 	theLog.line(zerolog.InfoLevel, "research").Int("items", len(items)).Bool("again", story.Found() != nil).Int64("waited_ms", time.Since(waited).Milliseconds()).
 		Int("earlier_stories", len(earlier)).Int("earlier_related", len(run.Earlier)).Floats64("earlier_best", best).Msg("research starts")
-	res, c, err := run.Research(context.Background(), story, items)
+	res, c, err := run.Research(ctx, story, items)
 	if err != nil {
-		theLog.line(zerolog.WarnLevel, "research").Err(err).Int("turns", c.Turns).Msg("research failed")
+		theLog.line(zerolog.WarnLevel, "research").Err(err).Int("turns", c.Turns).Bool("stopped", stopped(ctx)).Msg("research failed")
 		// What the whole turns before found is kept, so Research again
-		// goes on from there.
+		// goes on from there, after a stop by hand too.
 		if c.Turns > 0 {
 			if _, kept := s.acted(s.review.Researched(brief, id, res, pressed)); kept != nil {
 				return review.Today{}, kept
 			}
+		}
+		if stopped(ctx) {
+			return s.stoppedToday()
 		}
 		if errors.Is(err, research.ErrNoFit) {
 			return review.Today{}, errors.New("the language model's answers did not keep to their form. What research found so far is kept. Try Research again")
@@ -136,8 +143,11 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 	}
 	tell(researchShare)
 	drafting := asksTold(e, func(f float64) { tell(researchShare + (1-researchShare)*f) })
-	round, _, took, err := drafting.Redraft(context.Background(), brief, id, "")
+	round, _, took, err := drafting.Redraft(ctx, brief, id, "")
 	theLog.line(zerolog.InfoLevel, "research").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("fact_checks", took.FactChecks).Int("fact_check_fails", took.FactCheckFails).Msg("the drafts from the research file ended")
+	if err != nil && stopped(ctx) {
+		return s.stoppedToday()
+	}
 	if err != nil {
 		theLog.line(zerolog.WarnLevel, "research").Err(err).Msg("the drafts from the research file failed")
 		if errors.Is(err, stories.ErrNoFit) {
@@ -153,24 +163,36 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 }
 
 // turn lets one piece of work run at a time, the rest waiting theirs.
+// Its zero value is ready.
 type turn struct {
-	mu sync.Mutex
+	once  sync.Once
+	taken chan struct{}
 	// waits hears a piece of work that found the turn taken, before it
 	// waits, so a test knows it waits.
 	waits func()
 }
 
 // take waits for the turn, telling waiting first when it is taken, and
-// gives what hands it on.
-func (t *turn) take(waiting func()) func() {
-	if !t.mu.TryLock() {
-		waiting()
-		if t.waits != nil {
-			t.waits()
-		}
-		t.mu.Lock()
+// gives what hands it on. Work stopped while it waits leaves the line,
+// with why it was stopped.
+func (t *turn) take(ctx context.Context, waiting func()) (func(), error) {
+	t.once.Do(func() { t.taken = make(chan struct{}, 1) })
+	give := func() { <-t.taken }
+	select {
+	case t.taken <- struct{}{}:
+		return give, nil
+	default:
 	}
-	return t.mu.Unlock
+	waiting()
+	if t.waits != nil {
+		t.waits()
+	}
+	select {
+	case t.taken <- struct{}{}:
+		return give, nil
+	case <-ctx.Done():
+		return nil, context.Cause(ctx)
+	}
 }
 
 // takenIn researches the stories an act took into the brief with no
