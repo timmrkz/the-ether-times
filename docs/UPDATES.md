@@ -432,7 +432,10 @@ reviewed yet, and `sign` runs only once it passed:
 A refused build says so on the commit that was built, as a failed
 Ready to update to with the first thing found, so the pull request shows
 why its build never reached the Updates page. A publish that fails for
-any other reason says so the same way.
+any other reason says so the same way. Such a build is tried again only
+when publish.yml is started by hand with retry, and its commit then says
+Being published again until the publish ends, well, badly or cancelled,
+so the Updates page says it is coming and not that it failed.
 
 The signer runs from main, so the lists are main's, and a branch that
 changes them changes nothing about how its own build is judged. Each
