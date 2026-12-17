@@ -152,11 +152,11 @@ func (a *apis) reader(seed uint64) Reader {
 }
 
 // recordedAt is when the answers in testdata were recorded, and
-// lastRecorded when the newest of them was, validatorqueue.com's page,
-// which holds values up to the day before.
+// lastRecorded when the newest of them was, Derive's on DefiLlama, which
+// hold values up to the day they were recorded.
 var (
 	recordedAt   = time.Date(2026, 12, 12, 21, 0, 0, 0, time.UTC)
-	lastRecorded = time.Date(2026, 12, 15, 21, 40, 0, 0, time.UTC)
+	lastRecorded = time.Date(2026, 12, 17, 16, 34, 0, 0, time.UTC)
 )
 
 // The brief the recorded answers are read for: its window began at noon on

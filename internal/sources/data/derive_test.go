@@ -3,6 +3,7 @@ package data
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -11,9 +12,6 @@ import (
 	"ethertimes/internal/sources"
 	"ethertimes/internal/store"
 )
-
-// deriveRecorded is when Derive's answers were recorded.
-var deriveRecorded = time.Date(2026, 12, 17, 16, 34, 0, 0, time.UTC)
 
 // Derive is read through DefiLlama: both its places, its weekly options
 // volume and its open interest, are visited on every walk, the open
@@ -25,7 +23,7 @@ var deriveRecorded = time.Date(2026, 12, 17, 16, 34, 0, 0, time.UTC)
 func TestDeriveTellsWhatItsOptionsDo(t *testing.T) {
 	a := serve(t)
 	r := a.reader(1)
-	r.Now = func() time.Time { return deriveRecorded }
+	r.Now = func() time.Time { return lastRecorded }
 	src := store.Source{Kind: store.KindData, Address: "https://www.derive.xyz"}
 	res, err := r.Read(context.Background(), sources.Request{Source: src, Since: time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC), Briefs: 3})
 	if err != nil {
@@ -59,10 +57,11 @@ func TestDeriveTellsWhatItsOptionsDo(t *testing.T) {
 }
 
 // Derive's weekly volume often doubles in a week, so a move the rules
-// alone would tell is not told unless it stands out past the site's bar.
-// With its answer cut at 11 December 2026, the newest the rules find is
-// its rise of 139 % in the week to 9 December, which a site with no bar
-// tells and Derive does not, nor brings as the walk's move.
+// alone would tell is not told unless it stands out past its bar. With
+// its answer cut at 11 December 2026, the newest the rules find is its
+// rise of 139 % in the week to 9 December, which a chart with no bar
+// tells and Derive's does not. Nor does Derive's bring its week's move,
+// which in a surge would be told again on every day of it.
 func TestDeriveTellsOnlyWhatStandsOutPastItsBar(t *testing.T) {
 	var doc struct {
 		Name  string       `json:"name"`
@@ -81,7 +80,10 @@ func TestDeriveTellsOnlyWhatStandsOutPastItsBar(t *testing.T) {
 	place := store.Place{Kind: "notional", Name: "Weekly options volume on Derive"}
 	from, now := time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC), end.Add(12*time.Hour)
 	unbarred := derive
-	unbarred.bar = 0
+	unbarred.kinds = maps.Clone(derive.kinds)
+	k := unbarred.kinds["notional"]
+	k.bar = 0
+	unbarred.kinds["notional"] = k
 	got, mv, err := unbarred.visit(fetch, place, from, now)
 	if err != nil || len(got) != 1 || got[0].item.Title != "Weekly options volume on Derive up 139 % in a week" || mv == nil {
 		t.Fatalf("with no bar: %+v, %+v, %v", got, mv, err)
@@ -110,5 +112,39 @@ func TestTwoAnswersAddUpDayByDay(t *testing.T) {
 	}
 	if got, err := added([]point{{At: d(4), Value: maxValue}}, []point{{At: d(4), Value: maxValue}}); err == nil {
 		t.Errorf("added %v", got)
+	}
+}
+
+// Derive's open interest is V2's and V3's added: on 6 October 2026, the
+// day V3 began, V2's last value of 1 and V3's first of $2.236 billion,
+// and on 16 December, the newest day the walk's move is read on, V3's
+// alone, $1.392 billion.
+func TestDeriveOpenInterestJoinsV2AndV3(t *testing.T) {
+	fetch := func(address string) ([]byte, error) { return fixture(t, address), nil }
+	unbarred := derive
+	unbarred.kinds = maps.Clone(derive.kinds)
+	k := unbarred.kinds["open-interest"]
+	k.bar = 0
+	unbarred.kinds["open-interest"] = k
+	_, mv, err := unbarred.visit(fetch, store.Place{Kind: "open-interest", Name: "Options open interest on Derive"}, time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC), lastRecorded)
+	if err != nil || mv == nil {
+		t.Fatalf("%+v, %v", mv, err)
+	}
+	s := mv.bring().item.Series
+	at := func(d time.Time) float64 {
+		i := int(d.Sub(s.First) / (24 * time.Hour))
+		if i < 0 || i >= len(s.Values) {
+			t.Fatalf("the series %s to %d days later holds no %s", s.First, len(s.Values), d)
+		}
+		return s.Values[i]
+	}
+	if s.First.After(time.Date(2025, 12, 17, 0, 0, 0, 0, time.UTC)) {
+		t.Errorf("the series starts %s, after V2's year", s.First)
+	}
+	if v := at(time.Date(2026, 10, 6, 0, 0, 0, 0, time.UTC)); v != 2_236_000_001 {
+		t.Errorf("6 October: %v", v)
+	}
+	if v := s.Values[len(s.Values)-1]; v != 1_392_249_025 {
+		t.Errorf("the newest day: %v", v)
 	}
 }

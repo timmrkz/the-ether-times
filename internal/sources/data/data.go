@@ -74,6 +74,11 @@ type kind struct {
 	with   func(subject string) string
 	pair   func(doc, with []byte) ([]board, error)
 	board  func(subject string) string
+	// bar is how strongly a finding in a chart of this kind must stand
+	// out to be told, see Finding.stands. A kind with a bar has no move
+	// a walk brings, whose week would be told again on every day of a
+	// surge. 0 leaves it to the rules and moveLeast.
+	bar float64
 }
 
 // chart says the kind is a chart.
@@ -114,10 +119,6 @@ type site struct {
 	fixed   []store.Place
 	index   []index
 	unread  []string
-	// bar is how strongly a finding of the site must stand out to be
-	// told, see Finding.stands, a move a walk brings too. 0 leaves it to
-	// the rules and moveLeast.
-	bar float64
 }
 
 // The walk: how many places a collection visits on a site, and how many
@@ -556,13 +557,13 @@ func (st site) visit(fetch func(address string) ([]byte, error), p store.Place, 
 	// visited stands out, see RuleWeek.
 	var mv *mover
 	floor := least(k.unit, k.flow)
-	if f, ok := weekMove(whole); ok && f.Series.Values[f.At] >= floor && f.stands(floor) >= st.bar {
+	if f, ok := weekMove(whole); ok && f.Series.Values[f.At] >= floor && k.bar == 0 {
 		mv = &mover{move: math.Abs(f.Change), stands: f.stands(floor), bring: func() found {
 			return found{item: f.Item(s), weight: ruleWeight[RuleWeek]}
 		}}
 	}
 	f, ok := Notable(whole, from)
-	if !ok || f.Series.Values[f.At] < floor || f.stands(floor) < st.bar {
+	if !ok || f.Series.Values[f.At] < floor || f.stands(floor) < k.bar {
 		return nil, mv, nil
 	}
 	return []found{{item: f.Item(s), weight: ruleWeight[f.Rule]}}, mv, nil

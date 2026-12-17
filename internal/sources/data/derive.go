@@ -25,18 +25,17 @@ const (
 // the options traded on Ethereum and its layer 2s: its weekly notional
 // volume and its open interest, both places on every walk. Tim asked for
 // Derive first, and only its most significant moves, on 17 December
-// 2026, so a finding must stand out as much as deriveBar says. The
-// other options venues come later.
+// 2026, so a finding in either must stand out as much as its bar says.
+// The other options venues come later.
 var derive = site{
 	Address: derivePage,
 	Name:    "Derive",
 	Section: "defi",
-	bar:     deriveBar,
 	kinds: map[string]kind{
 		"notional": {address: fixedAddress(deriveNotional), page: fixedAddress(deriveLlama),
-			name: named("Weekly options volume on Derive"), unit: USD, flow: Sum, parse: parseLlamaOverview},
+			name: named("Weekly options volume on Derive"), unit: USD, flow: Sum, parse: parseLlamaOverview, bar: deriveVolumeBar},
 		"open-interest": {address: fixedAddress(deriveOIV2), with: fixedAddress(deriveOIV3), page: fixedAddress(deriveLlama),
-			name: named("Options open interest on Derive"), unit: USD, parse: parseLlamaOverview},
+			name: named("Options open interest on Derive"), unit: USD, parse: parseLlamaOverview, bar: deriveInterestBar},
 	},
 	fixed: []store.Place{
 		{Kind: "notional", Name: "Weekly options volume on Derive"},
@@ -51,28 +50,35 @@ var derive = site{
 	},
 }
 
-// deriveBar is how strongly a finding about Derive must stand out. Its
-// weekly volume swings by half from one week to the next, so the rules
-// alone found 19 things in its last year, one every 19 days. At this bar
-// 6 of them are told: its records, the round numbers it passed for the
-// first time, and $500 million lost in December 2026 after a month over
-// it. A move must stand out as much, and none of its 10 that year did.
-const deriveBar = 2.4
+// The bars of Derive's places, see kind.bar. Its weekly volume swings
+// by half from one week to the next, so the rules alone found 19 things
+// in its last year, one every 19 days. At its bar 6 of them are told:
+// its records, the round numbers it passed for the first time, and $500
+// million lost in December 2026 after a month over it. None of its 10
+// moves stood out as much. Its open interest is a level that moves less,
+// and its bar lets a round number it held a month and falls back under
+// be told, like $2 billion, which stands out 2.34.
+const (
+	deriveVolumeBar   = 2.4
+	deriveInterestBar = 2.0
+)
 
 // added is two series added day by day: a day in one of them alone is
-// its value, a day in both the sum. It is how a chart read from two
-// answers, like Derive's open interest before and after V3, is one
-// series.
+// its value, a day in both the sum, at the start of the day in UTC. It
+// is how a chart read from two answers, like Derive's open interest
+// before and after V3, is one series. Each answer gives at most one
+// value a day, as DefiLlama's do.
 func added(a, b []point) ([]point, error) {
 	sum := map[int64]float64{}
 	for _, p := range slices.Concat(a, b) {
-		sum[p.At.Unix()] += p.Value
+		sum[day(p.At).Unix()] += p.Value
 	}
 	out := make([]point, 0, len(sum))
 	for _, p := range slices.Concat(a, b) {
-		if v, ok := sum[p.At.Unix()]; ok {
-			out = append(out, point{At: p.At, Value: v})
-			delete(sum, p.At.Unix())
+		d := day(p.At)
+		if v, ok := sum[d.Unix()]; ok {
+			out = append(out, point{At: d, Value: v})
+			delete(sum, d.Unix())
 		}
 	}
 	slices.SortFunc(out, func(x, y point) int { return cmp.Compare(x.At.Unix(), y.At.Unix()) })
