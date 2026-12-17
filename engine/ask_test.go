@@ -159,6 +159,32 @@ func TestAskContextGrowsWithThePrompt(t *testing.T) {
 	}
 }
 
+// A question of PromptRoom's letters finds the model as it is loaded,
+// and one letter more than that takes a context twice the size, so
+// what holds an ask to PromptRoom holds it to the model as it is.
+func TestPromptRoomIsTheMostThatFitsTheModelAsLoaded(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ answer, think int }{{300, 0}, {2000, 512}, {4000, 512}} {
+		room := PromptRoom(c.answer, c.think)
+		ask := func(letters int) int {
+			half := letters / 2
+			return askContext(Question{Messages: []Message{{"system", strings.Repeat("s", half)}, {"user", strings.Repeat("ü", letters-half)}},
+				MaxTokens: c.answer, Think: c.think})
+		}
+		if got := ask(room); got != warmContext {
+			t.Errorf("%d letters beside %d and %d take %d, want %d", room, c.answer, c.think, got, warmContext)
+		}
+		// A letter more is a token more only every few letters, so the
+		// next whole token over is what must not fit.
+		if got := ask(room + 4); got != 2*warmContext {
+			t.Errorf("%d letters beside %d and %d take %d, want %d", room+4, c.answer, c.think, got, 2*warmContext)
+		}
+	}
+	if PromptRoom(warmContext, 0) != 0 {
+		t.Error("an answer as big as the context leaves room for letters")
+	}
+}
+
 // FuzzReadAnswer reads what a server streams, which is untrusted: it
 // never panics, and an answer it gives was finished.
 func FuzzReadAnswer(f *testing.F) {

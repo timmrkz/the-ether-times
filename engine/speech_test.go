@@ -1,17 +1,19 @@
 package engine
 
 import (
-	"archive/tar"
-	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"ethertimes/engine/runlog"
@@ -19,52 +21,52 @@ import (
 	"github.com/spf13/afero"
 )
 
-// A tar.bz2 the way the real one comes: one folder named after the model,
-// with tokens.txt inside it. bzip2 has no writer in the standard library,
-// so the system's is used and the test skips without it.
-func modelArchive(t *testing.T, entries map[string]string) []byte {
-	t.Helper()
-	if _, err := exec.LookPath("bzip2"); err != nil {
-		t.Skip("bzip2 is not installed")
-	}
-	var plain bytes.Buffer
-	w := tar.NewWriter(&plain)
-	for name, body := range entries {
-		head := &tar.Header{Name: name, Mode: 0o644, Size: int64(len(body)), Typeflag: tar.TypeReg}
-		if body == "" && strings.HasSuffix(name, "/") {
-			head = &tar.Header{Name: name, Mode: 0o755, Typeflag: tar.TypeDir}
-		}
-		if err := w.WriteHeader(head); err != nil {
-			t.Fatal(err)
-		}
-		if head.Typeflag == tar.TypeReg {
-			if _, err := w.Write([]byte(body)); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.Command("bzip2", "-c")
-	cmd.Stdin = &plain
-	packed, err := cmd.Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return packed
+// modelFiles are a speech model's files as a test serves them: a
+// tokens.txt the recogniser opens first and a model.
+var modelFiles = map[string]string{
+	"tokens.txt": "a 0\nb 1\n",
+	"model.onnx": "not really a model, but long enough to be cut in two",
 }
 
-// Serves an archive, so the whole install runs without reaching the real
-// internet. Tests need no network, which is a rule.
-func serving(t *testing.T, body []byte) *httptest.Server {
+// testModel is a model of files, each held to its real size and sum,
+// fetched from url.
+func testModel(url string, files map[string]string) SpeechModel {
+	m := SpeechModel{Name: "test-model", Title: "Test", URL: url + "/at/commit/"}
+	for _, name := range []string{"tokens.txt", "model.onnx"} {
+		sum := sha256.Sum256([]byte(files[name]))
+		m.Files = append(m.Files, ModelFile{name, int64(len(files[name])), hex.EncodeToString(sum[:])})
+		m.Download += int64(len(files[name]))
+	}
+	m.Unpacked = m.Download
+	return m
+}
+
+// serving serves files under the folder testModel names, so the whole
+// install runs without reaching the real internet. Tests need no
+// network, which is a rule. answer, when not nil, answers a request
+// itself when it gives true. asked counts the requests for each file.
+func serving(t *testing.T, files map[string]string, answer func(w http.ResponseWriter, name string) bool) (*httptest.Server, map[string]int) {
 	t.Helper()
+	var mu sync.Mutex
+	asked := map[string]int{}
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimPrefix(r.URL.Path, "/at/commit/")
+		mu.Lock()
+		asked[name]++
+		mu.Unlock()
+		if answer != nil && answer(w, name) {
+			return
+		}
+		body, ok := files[name]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
 		w.Header().Set("content-length", strconv.Itoa(len(body)))
-		w.Write(body)
+		w.Write([]byte(body))
 	}))
 	t.Cleanup(s.Close)
-	return s
+	return s, asked
 }
 
 func quietLog() *runlog.Log { return runlog.New(io.Discard, false, false) }
@@ -77,18 +79,12 @@ func online() *Machine {
 	return m
 }
 
-// On the real disk: the speech model is unpacked into the folder the speech library loads.
+// On the real disk: the speech model is written into the folder the speech library loads.
 func TestInstallingASpeechModel(t *testing.T) {
-	const name = "test-model"
-	good := modelArchive(t, map[string]string{
-		name + "/tokens.txt": "a 0\nb 1\n",
-		name + "/model.onnx": "not really a model",
-	})
-
-	t.Run("it arrives, unpacks and is usable", func(t *testing.T) {
+	t.Run("it arrives and is usable", func(t *testing.T) {
 		dir := t.TempDir()
-		s := serving(t, good)
-		m := SpeechModel{Name: name, Title: "Test", URL: s.URL, Download: int64(len(good))}
+		s, _ := serving(t, modelFiles, nil)
+		m := testModel(s.URL, modelFiles)
 		if m.Installed(dir) {
 			t.Fatal("said it was there before anything happened")
 		}
@@ -98,60 +94,62 @@ func TestInstallingASpeechModel(t *testing.T) {
 		if !m.Installed(dir) {
 			t.Fatal("installed and then said it was not there")
 		}
-		body, err := os.ReadFile(filepath.Join(dir, name, "tokens.txt"))
-		if err != nil || len(body) == 0 {
-			t.Fatalf("tokens.txt: %v", err)
+		for name, want := range modelFiles {
+			if body, err := os.ReadFile(filepath.Join(dir, m.Name, name)); err != nil || string(body) != want {
+				t.Errorf("%s came out as %q, %v", name, body, err)
+			}
 		}
 		// Nothing half finished is left lying about.
-		for _, leftover := range []string{name + ".part", name + ".unpacking"} {
-			if _, err := os.Stat(filepath.Join(dir, leftover)); err == nil {
-				t.Errorf("%s was left behind", leftover)
-			}
+		entries, _ := os.ReadDir(dir)
+		if len(entries) != 1 {
+			t.Errorf("left %d things, want only the model", len(entries))
 		}
 	})
 
 	t.Run("installing again does nothing and does not fetch", func(t *testing.T) {
 		dir := t.TempDir()
-		asked := 0
-		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			asked++
-			w.Write(good)
-		}))
-		defer s.Close()
-		m := SpeechModel{Name: name, Title: "Test", URL: s.URL, Download: int64(len(good))}
-		for i := 0; i < 2; i++ {
+		s, asked := serving(t, modelFiles, nil)
+		m := testModel(s.URL, modelFiles)
+		for range 2 {
 			if err := online().InstallSpeechModel(context.Background(), quietLog(), m, dir); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if asked != 1 {
-			t.Errorf("fetched %d times, want 1", asked)
+		for name := range modelFiles {
+			if asked[name] != 1 {
+				t.Errorf("fetched %s %d times, want 1", name, asked[name])
+			}
 		}
 	})
 
-	// What arrives over a network is untrusted. The checksum is the whole
-	// reason the model is not unpacked straight from the socket.
+	// The bytes behind a URL its publisher can replace changed twice,
+	// issue 15. Pinned or not, a file that is not what it claims is
+	// refused, and nothing of it is kept.
 	t.Run("a model that is not what it claims is refused", func(t *testing.T) {
 		dir := t.TempDir()
-		s := serving(t, good)
-		m := SpeechModel{Name: name, Title: "Test", URL: s.URL, Download: int64(len(good)),
-			SHA256: "0000000000000000000000000000000000000000000000000000000000000000"}
+		rebuilt := maps.Clone(modelFiles)
+		rebuilt["model.onnx"] = strings.Repeat("x", len(modelFiles["model.onnx"]))
+		s, _ := serving(t, rebuilt, nil)
+		m := testModel(s.URL, modelFiles)
 		err := online().InstallSpeechModel(context.Background(), quietLog(), m, dir)
-		if err == nil {
-			t.Fatal("took a model with the wrong checksum")
+		if err == nil || !strings.Contains(err.Error(), "Its model.onnx should be") {
+			t.Fatalf("took a model with the wrong sum: %v", err)
 		}
 		if m.Installed(dir) {
-			t.Error("and unpacked it anyway")
+			t.Error("and installed it anyway")
+		}
+		if _, err := os.Stat(filepath.Join(dir, m.Name+".part", "model.onnx.part")); err == nil {
+			t.Error("and kept the wrong bytes to carry on from")
 		}
 	})
 
-	t.Run("an archive without the model in it is refused", func(t *testing.T) {
+	t.Run("a model without its tokens is refused", func(t *testing.T) {
 		dir := t.TempDir()
-		wrong := modelArchive(t, map[string]string{"readme.txt": "nothing to see"})
-		s := serving(t, wrong)
-		m := SpeechModel{Name: name, Title: "Test", URL: s.URL, Download: int64(len(wrong))}
+		empty := map[string]string{"tokens.txt": "", "model.onnx": modelFiles["model.onnx"]}
+		s, _ := serving(t, empty, nil)
+		m := testModel(s.URL, empty)
 		if err := online().InstallSpeechModel(context.Background(), quietLog(), m, dir); err == nil {
-			t.Fatal("took an archive with no tokens.txt")
+			t.Fatal("took a model with an empty tokens.txt")
 		}
 		if m.Installed(dir) {
 			t.Error("and said it was installed")
@@ -160,11 +158,8 @@ func TestInstallingASpeechModel(t *testing.T) {
 
 	t.Run("a server that says no leaves nothing behind", func(t *testing.T) {
 		dir := t.TempDir()
-		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			http.Error(w, "gone", http.StatusNotFound)
-		}))
-		defer s.Close()
-		m := SpeechModel{Name: name, Title: "Test", URL: s.URL}
+		s, _ := serving(t, nil, nil)
+		m := testModel(s.URL, modelFiles)
 		if err := online().InstallSpeechModel(context.Background(), quietLog(), m, dir); err == nil {
 			t.Fatal("took a 404 for a model")
 		}
@@ -174,25 +169,76 @@ func TestInstallingASpeechModel(t *testing.T) {
 		}
 	})
 
+	// A second try asks only for what the first did not finish: the
+	// files it checked stay, and the one that stopped carries on.
+	t.Run("a second try keeps the files already checked", func(t *testing.T) {
+		dir := t.TempDir()
+		down := true
+		s, asked := serving(t, modelFiles, func(w http.ResponseWriter, name string) bool {
+			if name == "model.onnx" && down {
+				http.Error(w, "busy", http.StatusServiceUnavailable)
+				return true
+			}
+			return false
+		})
+		m := testModel(s.URL, modelFiles)
+		if err := online().InstallSpeechModel(context.Background(), quietLog(), m, dir); err == nil {
+			t.Fatal("a model with a file missing was installed")
+		}
+		if m.Installed(dir) {
+			t.Fatal("half a model looks installed")
+		}
+		down = false
+		if err := online().InstallSpeechModel(context.Background(), quietLog(), m, dir); err != nil {
+			t.Fatal(err)
+		}
+		if asked["tokens.txt"] != 1 || asked["model.onnx"] != 2 {
+			t.Errorf("asked for %v, want tokens.txt once and model.onnx twice", asked)
+		}
+		if !m.Installed(dir) {
+			t.Error("the second try did not install it")
+		}
+	})
+
+	// A build that fetched the model as one archive left it under the
+	// name the folder of files now has. It is no folder to fetch into.
+	t.Run("an archive an earlier build left is no obstacle", func(t *testing.T) {
+		dir := t.TempDir()
+		s, _ := serving(t, modelFiles, nil)
+		m := testModel(s.URL, modelFiles)
+		if err := os.WriteFile(filepath.Join(dir, m.Name+".part"), []byte("half a tar.bz2"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(dir, m.Name+".unpacking", m.Name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := online().InstallSpeechModel(context.Background(), quietLog(), m, dir); err != nil {
+			t.Fatal(err)
+		}
+		entries, _ := os.ReadDir(dir)
+		if !m.Installed(dir) || len(entries) != 1 {
+			t.Errorf("installed %v, with %d things in the folder, want only the model", m.Installed(dir), len(entries))
+		}
+	})
+
 	// Cancel has to leave no model rather than half of one, because half a
 	// model looks installed and fails on the first second of audio.
 	t.Run("cancelling leaves no model at all", func(t *testing.T) {
 		dir := t.TempDir()
 		ctx, stop := context.WithCancel(context.Background())
-		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("content-length", strconv.Itoa(len(good)*40))
-			w.Write(good)
-			stop()
-			// Keep sending, so the copy is inside the loop when the stop
-			// lands rather than already finished.
-			for i := 0; i < 39; i++ {
-				if _, err := w.Write(good); err != nil {
-					return
-				}
+		body := modelFiles["model.onnx"]
+		s, _ := serving(t, modelFiles, func(w http.ResponseWriter, name string) bool {
+			if name != "model.onnx" {
+				return false
 			}
-		}))
-		defer s.Close()
-		m := SpeechModel{Name: name, Title: "Test", URL: s.URL}
+			w.Header().Set("content-length", strconv.Itoa(len(body)))
+			w.Write([]byte(body[:10]))
+			w.(http.Flusher).Flush()
+			stop()
+			// The rest never comes before the stop is heard.
+			return true
+		})
+		m := testModel(s.URL, modelFiles)
 		err := online().InstallSpeechModel(ctx, quietLog(), m, dir)
 		if err == nil {
 			t.Fatal("a cancelled install reported success")
@@ -203,98 +249,8 @@ func TestInstallingASpeechModel(t *testing.T) {
 	})
 }
 
-// A tar can name anything it likes, including a way out of the folder it is
-// being written into. Nothing from a network gets to choose where it lands.
-//
-// On the real disk: what is tested is that nothing is written outside a folder on the disk.
-func TestAnArchiveCannotWriteOutsideWhereItIsPut(t *testing.T) {
-	if _, err := exec.LookPath("bzip2"); err != nil {
-		t.Skip("bzip2 is not installed")
-	}
-	root := t.TempDir()
-	into := filepath.Join(root, "into")
-	guard := filepath.Join(root, "guard.txt")
-	if err := os.WriteFile(guard, []byte("untouched"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	for _, name := range []string{
-		"../guard.txt",
-		"../../guard.txt",
-		"a/../../guard.txt",
-		"/tmp/ethertimes-should-never-exist",
-	} {
-		t.Run(name, func(t *testing.T) {
-			archive := filepath.Join(t.TempDir(), "a.tar.bz2")
-			if err := os.WriteFile(archive,
-				modelArchive(t, map[string]string{name: "got out"}), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			err := unpackTarBz2(context.Background(), archive, into)
-			body, _ := os.ReadFile(guard)
-			if string(body) != "untouched" {
-				t.Fatalf("%s wrote over a file outside the folder", name)
-			}
-			if _, statErr := os.Stat("/tmp/ethertimes-should-never-exist"); statErr == nil {
-				os.Remove("/tmp/ethertimes-should-never-exist")
-				t.Fatalf("%s wrote an absolute path", name)
-			}
-			// Refusing is the wanted answer, and silently landing inside
-			// the folder would be acceptable too. Writing outside is not,
-			// and that is what the two checks above are for.
-			_ = err
-		})
-	}
-}
-
-// A link is a way to point at something outside the folder without naming
-// it in the header. The models have none, so none is written.
-//
-// On the real disk: what is tested is that no link is written on the disk.
-func TestLinksInAnArchiveAreNotWritten(t *testing.T) {
-	if _, err := exec.LookPath("bzip2"); err != nil {
-		t.Skip("bzip2 is not installed")
-	}
-	var plain bytes.Buffer
-	w := tar.NewWriter(&plain)
-	for _, h := range []*tar.Header{
-		{Name: "tokens.txt", Mode: 0o644, Size: 2, Typeflag: tar.TypeReg},
-		{Name: "escape", Mode: 0o777, Typeflag: tar.TypeSymlink, Linkname: "/etc/passwd"},
-		{Name: "escape2", Mode: 0o777, Typeflag: tar.TypeLink, Linkname: "tokens.txt"},
-	} {
-		if err := w.WriteHeader(h); err != nil {
-			t.Fatal(err)
-		}
-		if h.Typeflag == tar.TypeReg {
-			w.Write([]byte("ok"))
-		}
-	}
-	w.Close()
-	cmd := exec.Command("bzip2", "-c")
-	cmd.Stdin = &plain
-	packed, err := cmd.Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := t.TempDir()
-	archive := filepath.Join(dir, "a.tar.bz2")
-	if err := os.WriteFile(archive, packed, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	into := filepath.Join(dir, "into")
-	if err := unpackTarBz2(context.Background(), archive, into); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Lstat(filepath.Join(into, "escape")); err == nil {
-		t.Error("a symlink was written")
-	}
-	if _, err := os.Lstat(filepath.Join(into, "escape2")); err == nil {
-		t.Error("a hard link was written")
-	}
-	if _, err := os.Stat(filepath.Join(into, "tokens.txt")); err != nil {
-		t.Error("the ordinary file was thrown away with them")
-	}
-}
+// pinnedFolder is a folder of a model on Hugging Face at one commit.
+var pinnedFolder = regexp.MustCompile(`^https://huggingface\.co/[^/]+/[^/]+/resolve/[0-9a-f]{40}/$`)
 
 // The list is what the app offers, so it has to be offerable: every
 // entry needs the words a person reads before agreeing to a download, and
@@ -310,18 +266,23 @@ func TestEverySpeechModelCanBeOffered(t *testing.T) {
 		if m.Name == "" || m.Title == "" || m.About == "" || m.Languages == "" {
 			t.Errorf("%q cannot be shown: %+v", m.Name, m)
 		}
-		if m.URL == "" || !strings.HasPrefix(m.URL, "https://") {
-			t.Errorf("%s is not fetched over https: %q", m.Name, m.URL)
+		// Untrusted input, from a folder at one commit, so the bytes
+		// behind it can never change, issue 15. A file with no sum is a
+		// file nothing checks.
+		if !pinnedFolder.MatchString(m.URL) {
+			t.Errorf("%s is not fetched from a folder at one commit: %q", m.Name, m.URL)
+		}
+		total := int64(0)
+		for _, f := range m.Files {
+			if f.Name == "" || strings.ContainsAny(f.Name, "/\\") || f.Size <= 0 || len(f.SHA256) != 64 {
+				t.Errorf("%s has a file it cannot check: %+v", m.Name, f)
+			}
+			total += f.Size
 		}
 		// Without this the app cannot say what the download costs, and
 		// a download nobody agreed to is a download nobody wanted.
-		if m.Download <= 0 {
-			t.Errorf("%s does not say how big it is", m.Name)
-		}
-		// Untrusted input. A model with no checksum is a model nothing
-		// checks, and it is unpacked straight onto the machine.
-		if len(m.SHA256) != 64 {
-			t.Errorf("%s has no usable checksum: %q", m.Name, m.SHA256)
+		if len(m.Files) == 0 || m.Download != total || m.Unpacked != total {
+			t.Errorf("%s says it is %d to fetch and %d on disk, and its files are %d", m.Name, m.Download, m.Unpacked, total)
 		}
 		if seen[m.Name] {
 			t.Errorf("%s is listed twice", m.Name)

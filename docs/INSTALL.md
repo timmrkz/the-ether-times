@@ -38,7 +38,7 @@ a terminal.
   version, a 14.4 GB download that needs about 18 GB of free memory while
   it runs.
 - The speech model, for dictation, is NVIDIA's Parakeet TDT 0.6B v3,
-  about 490 MB to download and 670 MB unpacked. It covers 25 European
+  about 670 MB to download and on disk. It covers 25 European
   languages, German and English among them.
 
 ## 4. The interface

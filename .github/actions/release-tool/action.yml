@@ -19,8 +19,9 @@
 #
 # With no such asset, one that fails the check, or one built from other
 # code, right after a change to the tool, it builds the tool from the
-# checkout with setup-go and no cache, stamped with its key, which takes
-# about 12 s, into a folder of its own. With download false it only builds: the job that signs the
+# checkout with the Go the CI image pins, through setup-go and with no
+# cache, stamped with its key, which takes about 12 s, into a folder of
+# its own. With download false it only builds: the job that signs the
 # tool as main runs no tool it downloaded.
 name: Release tool
 description: ethertimes-release on the path, as main built and signed it, or built here with no cache
@@ -68,10 +69,22 @@ runs:
       env:
         TOOL: ${{ runner.temp }}/release-tool/download/ethertimes-release
       run: chmod +x "$TOOL" && "$TOOL" fits
+    # The Go the CI image pins, the one the app is built with. go.mod's
+    # go 1.27 let setup-go take any 1.27 the runner had, 1.27.4 with its
+    # HTTP/2 flaws on one job, for the tool that holds the update key,
+    # issue 39. No cache, not even of the toolchain, since any run on
+    # main can write one.
+    - id: go
+      if: steps.fits.outputs.fits != 'true'
+      shell: bash
+      run: |
+        version=$(sed -n 's/^FROM golang:\([0-9.]*\)-.*/\1/p' docker/ci/Dockerfile)
+        [ -n "$version" ] || { echo "::error::no Go version in the FROM golang: line of docker/ci/Dockerfile"; exit 1; }
+        echo "version=$version" >> "$GITHUB_OUTPUT"
     - if: steps.fits.outputs.fits != 'true'
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
-        go-version-file: go.mod
+        go-version: ${{ steps.go.outputs.version }}
         cache: false
     - if: steps.fits.outputs.fits != 'true'
       shell: bash
@@ -79,7 +92,10 @@ runs:
         # self builds with no C either way. The same here lets its build
         # find every package in this one's cache.
         CGO_ENABLED: "0"
+        # The Go above and no other: a go.mod that asks for a newer one
+        # fails here rather than download it.
+        GOTOOLCHAIN: local
         # A folder of its own: a download that failed its check stays
         # where it was put, and is never built over or put on the path.
         TOOL: ${{ runner.temp }}/release-tool/built/ethertimes-release
-      run: go run -trimpath ./cmd/ethertimes-release self -out "$TOOL"
+      run: go version && go run -trimpath ./cmd/ethertimes-release self -out "$TOOL"

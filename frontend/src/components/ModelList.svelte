@@ -84,7 +84,7 @@
 
   // What a running download says in place of the memory it needs: how
   // far it has come, the way the size is said. A step with no bytes to
-  // count, the unpacking, says what it is doing.
+  // count says what it is doing.
   function said(d: Download): string {
     const text = d.said ?? "";
     const far = /[\d.]+ [KMG]B of [\d.]+ [KMG]B/.exec(text);

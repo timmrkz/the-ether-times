@@ -152,7 +152,7 @@ func modelInUse(settings Settings) string {
 }
 
 // downloads are the models on their way, one of each kind at a time,
-// since two would write over each other's unpacking folder.
+// since two would write over each other's part files.
 type downloads struct {
 	mu    sync.Mutex
 	items []Download
@@ -286,7 +286,7 @@ const (
 	kindEmbedding = "embedding"
 )
 
-// InstallSpeechModel downloads a speech model, checks it and unpacks it,
+// InstallSpeechModel downloads a speech model's files and checks each,
 // in the background. Settings follows it on the models event.
 func (s *EtherTimes) InstallSpeechModel(name string) error {
 	model, ok := engine.SpeechModelByName(name)

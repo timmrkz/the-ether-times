@@ -69,11 +69,11 @@ func TestALinkOnTheSameSiteFixesTheMainSource(t *testing.T) {
 		t.Errorf("the log holds %+v, want one fix_link", d)
 	}
 	r = &Review{Store: r.Store}
-	if ok, err := r.Undo(brief); !ok || err != nil {
+	if ok, err := r.Undo(brief); !ok.Did() || err != nil {
 		t.Fatalf("undo: %v %v", ok, err)
 	}
 	check("undone", "https://forum.example.org/t/eip-7928/24081/37", false)
-	if ok, err := r.Redo(brief); !ok || err != nil {
+	if ok, err := r.Redo(brief); !ok.Did() || err != nil {
 		t.Fatalf("redo: %v %v", ok, err)
 	}
 	check("redone", "https://forum.example.org/t/eip-7928/24081?u=tim", true)
@@ -95,7 +95,7 @@ func TestALinkToAnotherSiteIsTheMainSourcesLinkToo(t *testing.T) {
 	if s, _ := story(&b, "open"); !slices.Equal(s.Items, []string{"topic", "post"}) {
 		t.Errorf("the story's items are %v", s.Items)
 	}
-	if ok, err := r.Undo(brief); !ok || err != nil {
+	if ok, err := r.Undo(brief); !ok.Did() || err != nil {
 		t.Fatalf("undo: %v %v", ok, err)
 	}
 	if got, _ = links(t, r, brief); !slices.Equal(got, []string{"https://forum.example.org/t/eip-7928/24081/37", "https://x.com/someone/status/1"}) {

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -169,6 +170,59 @@ func TestAnActOnTodayIsShownAndUndone(t *testing.T) {
 	story, err := s.Story(out)
 	if err != nil || len(story.Items) != 1 || story.Items[0].Title != "Rollup cuts fees" {
 		t.Errorf("story %+v, err %v", story, err)
+	}
+}
+
+// A merge of two stories by a drop, its Undo and Redo, and a split by a
+// drag each write a line to the app's log with the ids of the stories
+// and none of their words, so a report says when they were made and
+// taken back, see issue 135. Each line keeps the press it came from as
+// its act. The log is the app's one log, so this test runs alone.
+func TestAMergeAndItsUndoAreInTheLog(t *testing.T) {
+	_, read := testLog(t)
+	s, idle, _ := todayWith(t)
+	collected(t, s, idle)
+	td, err := s.Today()
+	if err != nil || len(td.InBrief) != 1 || len(td.LeftOut) != 1 {
+		t.Fatalf("Today %+v, %v, want a story in the brief and one in Rejected", td, err)
+	}
+	keep, gone := td.InBrief[0].ID, td.LeftOut[0].ID
+	press := "a41"
+	theLog.act.Store(&press)
+	if _, err := s.Merge(keep, gone); err != nil {
+		t.Fatal(err)
+	}
+	// The merge has the judge read the story again, which ends first.
+	ended(t, s, idle)
+	if _, err := s.UndoAct(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RedoAct(); err != nil {
+		t.Fatal(err)
+	}
+	merged, err := s.Story(keep)
+	if err != nil || len(merged.Items) != 2 {
+		t.Fatalf("merged story %+v, %v, want both sources", merged, err)
+	}
+	item := merged.Items[1].ID
+	if _, err := s.Split(keep, item); err != nil {
+		t.Fatal(err)
+	}
+	ended(t, s, idle)
+	lines := read()
+	has(t, find(lines, "two stories were merged"), map[string]any{"from": "today", "act": press, "story": keep, "gone": gone})
+	has(t, find(lines, "an act was undone"), map[string]any{"from": "today", "act": press, "step": "merge", "story": keep, "gone": gone})
+	has(t, find(lines, "an act was done again"), map[string]any{"from": "today", "act": press, "step": "merge", "story": keep, "gone": gone})
+	has(t, find(lines, "a source was split from its story"), map[string]any{"from": "today", "act": press, "story": keep, "item": item})
+	for _, l := range lines {
+		if fmt.Sprint(l["from"]) != "today" {
+			continue
+		}
+		for _, words := range []string{"Devnet", "Rollup"} {
+			if strings.Contains(fmt.Sprint(l), words) {
+				t.Errorf("a line of Today holds a story's words: %v", l)
+			}
+		}
 	}
 }
 
