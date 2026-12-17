@@ -362,6 +362,15 @@ func (neverAnswers) RoundTrip(r *http.Request) (*http.Response, error) {
 // On the real disk: the stand-in llama-server is a program that is run, and its log is a file.
 func launchStandIn(t *testing.T, dir, name string) string {
 	t.Helper()
+	return launchStandInFor(t, dir, false)
+}
+
+// launchStandInFor is launchStandIn for the language model, or for the
+// embedding model when embeddings is set.
+//
+// On the real disk: the stand-in llama-server is a program that is run, and its log is a file.
+func launchStandInFor(t *testing.T, dir string, embeddings bool) string {
+	t.Helper()
 	server := filepath.Join(dir, "llama-server")
 	if _, err := os.Stat(server); err != nil {
 		// It says what it was handed and ends, so the start is over once
@@ -377,7 +386,7 @@ func launchStandIn(t *testing.T, dir, name string) string {
 	}
 	m, said := heardSaying()
 	e := NewEngine(runlog.New(io.Discard, false, false), m)
-	_, _, _ = e.startServer(context.Background(), LocalModel{Server: server, Model: model}, 16384)
+	_, _, _ = e.startServer(context.Background(), LocalModel{Server: server, Model: model, Embeddings: embeddings}, 16384)
 	return strings.Join(said(), "\n")
 }
 
