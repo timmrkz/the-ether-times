@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import type { UpdateState } from "./api";
-import { updatesDot, standing, Updates } from "./updates.svelte";
+import { buildName, updatesDot, standing, Updates } from "./updates.svelte";
 
 const at = (u: Partial<UpdateState>): UpdateState => ({
   version: "0.3.0-pr400.102dc91",
@@ -39,6 +39,26 @@ const inConflict = [{ id: "main" }, { id: "pr-400", conflict: true }] as UpdateS
 // none. The page's own dot is the same one, so work running pulses on
 // both: Tim saw a newer commit being built pulse in the sidebar and
 // stand still in grey on the page.
+// Tim's sidebar showed 0.3.0-pr174.6648c23 beside Updates, and Updates
+// lost its last letters to it.
+describe("the build named beside Updates in the sidebar", () => {
+  test("a pull request's build is named by the pull request, not its whole version", () => {
+    expect(buildName(at({ version: "0.3.0-pr174.6648c23", channel: "pr-174" }))).toBe("PR #174");
+  });
+  test("main's build is named by the branch", () => {
+    expect(buildName(at({ version: "0.3.0-main.6648c23", channel: "main" }))).toBe("Branch main");
+  });
+  test("a build made here of a channel is named the same as GitHub's", () => {
+    expect(buildName(at({ version: "0.3.0-pr174.6648c23", channel: "pr-174", here: true }))).toBe("PR #174");
+  });
+  test("a build made by make, with no channel, keeps its version", () => {
+    expect(buildName(at({ version: "0.3.0-local", channel: "" }))).toBe("0.3.0-local");
+  });
+  test("nothing heard yet names nothing", () => {
+    expect(buildName(null)).toBe("");
+  });
+});
+
 describe("the dot on Updates, in the sidebar and on the page", () => {
   const cases: [string, Partial<UpdateState>, string, string][] = [
     ["a pull request followed that was merged", { phase: "gone", gone: "pr-400", ended: "merged", channels: [{ id: "main" }] as UpdateState["channels"] }, "warn", "warn"],
