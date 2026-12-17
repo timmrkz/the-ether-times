@@ -27,7 +27,7 @@ type Finder interface {
 // ErrNotFound is a brief marked sent that the service's feed does not
 // show: Tim may have sent it under another title, or scheduled it, so
 // he is asked before it is marked sent without its page.
-var ErrNotFound = errors.New("the post is not on the feed of the newsletter yet")
+var ErrNotFound = errors.New("its feed shows no post of that title since the email was copied")
 
 // ErrNotCopied is a brief marked sent before its email was copied.
 var ErrNotCopied = errors.New("copy the email first, then paste it into a new post and send it there")

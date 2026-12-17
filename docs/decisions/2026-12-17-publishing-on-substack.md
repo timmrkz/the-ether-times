@@ -1,0 +1,101 @@
+# The brief is handed to Substack by the clipboard
+
+17 December 2026, for publishing on Substack while Kit may block sending.
+
+## The problem
+
+The user's ask of 17 December 2026, 23:52 Berlin: "And could you work on
+making publishing on Substack as simple as possible? We might have to
+migrate off of Kit." On a card the same night the user picked "Copy,
+paste, mark sent" over a draft made through Substack's private API and
+over staying on Kit.
+
+What was found, by web search, since substack.com cannot be reached from
+a cloud session:
+
+- Substack has no API that posts. Its developer API returns public
+  profile data only, and its terms bar automated access. Tools that post
+  use the login cookie on private endpoints, which the user turned down.
+- Every publication has a public RSS feed at `/feed`, the one way
+  Substack lets an app read what it published.
+- Pasted HTML keeps headings and links in Substack's editor, by users'
+  reports, not tried here.
+
+Read from the code on main at c9cb41a:
+
+- `internal/publish` sends through `Service`, which makes a draft, reads
+  it, sends it and sends a test, and writes each step into the brief
+  before its call, so nothing is sent twice. Kit is its one service.
+- `Brief.Step`, `Brief.Link`, `Brief.SendAt` and `Brief.Sent` are written
+  by `internal/publish` alone. `Brief.Out` turns on with a step of sending
+  or a link, and from then on the next Collect opens the next brief.
+- The app's clipboard is Wails', `Clipboard.SetText`, text only.
+
+## Five simulations
+
+**1. Who may know about whom: Substack behind `Service`.** A
+`publish/substack` service whose Create and Update keep the post in
+memory, whose Send puts it on the clipboard and whose Read asks the feed.
+No new names cross into `publish`. But Send would claim a send that
+never happened, Read would turn a brief sent from a draft that was never
+sent, and the test email would have nothing to do. Every rule `Publisher`
+keeps would hold for a service that does none of it.
+
+**2. What changes together: the hand-off in `publish`, a finder beside
+it.** `Publisher` gains `CopySubject`, `CopyEmail` and `MarkSent`, and
+two steps, `StepSubjectCopied` and `StepEmailCopied`, neither out.
+`MarkSent` takes a `Finder`, which `publish/substack` gives from the feed,
+as `kit` gives `Service`. Three names cross from the app into `publish`,
+one from `publish/substack`. The window gets one field, `Preview.Through`.
+The next change, another service with no API, is a second finder.
+Costs one pull request.
+
+**3. Where state lives: the window keeps the hand-off.** The window
+copies from the preview it holds and remembers how far it got in its
+own storage. No Go change but Mark sent. But a restart forgets the
+step, the clipboard needs a press that WebKit honours only while the
+press lasts, and the email copied, not the brief now, is what was sent:
+only the Go side has it.
+
+**4. What runs together: Mark sent with no feed.** Like 2, but Mark sent
+only marks, with no link. Simpler by one package, but the brief has no
+page, On the web has nothing to open, and a brief never sent can be
+marked sent by a slip.
+
+**5. What a test has to build: a service of its own kind.** A second
+interface, `Handed`, beside `Service`, with Copy and Find, and
+`Publisher` taking either. Tests build a fake of each. Two kinds of
+service, and every place that publishes asks which it holds.
+
+## What converges
+
+Four of the five keep the steps in the brief, written by `publish`
+alone, since only the Go side knows what was copied and a restart must
+not lose it. Four read the feed for the post's page. Only 1 pretends
+Substack can send, dropped. Only 3 keeps state in the window, dropped.
+5's second kind of service is 2's `Finder` with a name more, dropped
+for 2.
+
+## The decision
+
+Simulation 2, drawn as layers, each using only the ones under it:
+
+    window      Publish.svelte, Settings.svelte   Copy subject, Copy email, Mark sent, by Preview.through
+    bindings    cmd/ethertimes-app/briefing.go    CopySubject, CopyEmail, MarkSent, the clipboard, the browser
+    publish     handoff.go                        the steps, the email kept as copied, the log line
+    finder      publish/substack                  the publication's feed, read by sources/feed
+    store       Brief.Step, Sent, SendAt, Link    StepSubjectCopied, StepEmailCopied
+
+Settings' Send through picks Kit or Substack, and Substack address names
+the publication. The email goes on the Mac's clipboard as HTML with its
+Markdown beside it, `clipboard_darwin.go`.
+
+## What follows
+
+It costs two pastes and a window switch for each brief, and Substack's
+own Send. It buys publishing with no key, nothing stored that Substack
+could turn down, and nothing that breaks when Substack changes its site.
+It would be wrong if Substack's editor dropped the links or headings of
+the pasted email, if `/publish/post?type=newsletter` stopped opening a
+new post, or if the feed came to name posts by something other than the
+title they were sent under.

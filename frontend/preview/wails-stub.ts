@@ -929,7 +929,7 @@ const Answers = {
         return stubPreview();
       case "MarkSent":
         if (stubBrief.step !== "email copied") throw new Error("copy the email first, then paste it into a new post and send it there");
-        if (!args[0] && !location.search.includes("onfeed")) return { preview: stubPreview(), missing: "the post is not on the feed of the newsletter yet" };
+        if (!args[0] && !location.search.includes("onfeed")) return { preview: stubPreview(), missing: "its feed shows no post of that title since the email was copied" };
         stubBrief.step = "sent";
         stubBrief.sentAt = new Date().toISOString();
         stubBrief.link = args[0] ? "" : "https://theethertimes.substack.com/p/the-ether-times-12";
