@@ -56,6 +56,9 @@ var llama = site{
 	// 1: the kinds of DEX, by DefiLlama's tags, 17 December 2026.
 	version: 1,
 	most:    map[string]int64{llamaTagged: llamaTaggedMost},
+	// The prop AMMs, alone and beside the other kinds of DEX, read on
+	// every Collect, as the user chose on 17 December 2026.
+	followed: []string{"dexs-kind/Prop AMM", "dexs-kinds/"},
 	kinds: map[string]kind{
 		"tvl": {address: fixedAddress(llamaTVL), page: fixedAddress("https://defillama.com/chain/ethereum"),
 			name: named("DeFi TVL on Ethereum"), unit: USD, parse: parseLlamaTVL},

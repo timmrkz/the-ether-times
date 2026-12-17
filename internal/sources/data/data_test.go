@@ -200,12 +200,13 @@ func TestASiteIsMappedFromItsIndexAndWalked(t *testing.T) {
 	if kinds["protocol-fees"] < 300 || kinds["protocol-volume"] < 50 || kinds["fees-category"] < 10 || kinds["tvl"] != 1 {
 		t.Errorf("the map holds %v", kinds)
 	}
-	if visited != walkSize {
-		t.Errorf("%d places visited, want %d", visited, walkSize)
+	// The places followed, and the walk's own.
+	if visited != len(llama.followed)+walkSize {
+		t.Errorf("%d places visited, want %d", visited, len(llama.followed)+walkSize)
 	}
 	// The index, then one call for each place visited, at most, or two
 	// for a list read from two answers.
-	if len(a.asked) > 2*len(llama.index)+2*walkSize {
+	if len(a.asked) > 2*len(llama.index)+2*(len(llama.followed)+walkSize) {
 		t.Errorf("asked %d addresses: %v", len(a.asked), a.asked)
 	}
 	for _, it := range res.Items {
@@ -361,7 +362,9 @@ func TestAMapIsReadAgainEveryRemapBriefs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(a.asked) > walkSize || res.Map.Mapped != 0 {
+	// The places followed read the overview of DEX volume and the
+	// tagged list, the walk one answer for each place.
+	if len(a.asked) > 2+walkSize || res.Map.Mapped != 0 {
 		t.Errorf("the index was read again after %d briefs: %v", remap-1, a.asked)
 	}
 	before := map[string]store.Place{}

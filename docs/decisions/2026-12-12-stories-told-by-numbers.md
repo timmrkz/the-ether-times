@@ -564,6 +564,12 @@ never the prop AMMs together.
   of place of two answers. When it cannot be read, the map is made from
   the overview alone, without the lists by tag, so the rest of the map
   never waits on it.
+- The walk drew the prop AMMs by chance, about 2.6 times a year in a
+  simulation of the real walk on the live map. The user chose on 17
+  December 2026 that they are read every Collect: a site names the
+  places the user follows, `followed`, which every walk visits before
+  it draws its own 4. DefiLlama follows the prop AMMs and the kinds of
+  DEX, so every Collect reads the tagged list.
 - A list of fewer than 20 rows says how many its top holds, "share of
   the top 9", where every list said "top 20" before.
 - A DEX's kind is its first tag, found by its name, which both answers

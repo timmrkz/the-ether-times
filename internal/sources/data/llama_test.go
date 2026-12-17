@@ -135,6 +135,40 @@ func TestAMapOfAnEarlierBuildIsReadAgain(t *testing.T) {
 	}
 }
 
+// The prop AMMs are read on every Collect, beside the places the walk
+// draws, as Tim chose on 17 December 2026, and the rest of the map is
+// still walked by chance.
+func TestEveryWalkReadsTheProps(t *testing.T) {
+	a := serve(t)
+	res, err := read(t, a.reader(1), llama.Address, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := res.Map
+	for briefs := 1; briefs <= 5; briefs++ {
+		res, err := read(t, a.reader(uint64(briefs)+10), llama.Address, m, briefs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		walked := map[string]bool{}
+		for _, v := range res.Walk {
+			walked[v.Place] = true
+			if v.Failed != "" {
+				t.Errorf("brief %d: %s failed: %s", briefs, v.Place, v.Failed)
+			}
+		}
+		if !walked["dexs-kind/Prop AMM"] || !walked["dexs-kinds/"] || len(walked) < 2+walkSize {
+			t.Errorf("brief %d walked %v, want the prop AMMs and %d more", briefs, walked, walkSize)
+		}
+		m = res.Map
+	}
+	for _, f := range llama.followed {
+		if !slices.ContainsFunc(m.Places, func(p store.Place) bool { return p.Key() == f }) {
+			t.Errorf("%s, followed, is no place on the map", f)
+		}
+	}
+}
+
 // When DefiLlama's list of every protocol cannot be read, its map is
 // still made from the overviews, every DEX and fee a place, only without
 // the lists of the kinds of DEX, and it waits remap briefs as any map.

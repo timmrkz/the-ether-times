@@ -120,6 +120,9 @@ type site struct {
 	// is added whose places come from the index, so a map made before is
 	// read again at once, see store.Map.Version.
 	version int
+	// followed is the places the user follows, by their key: each walk
+	// visits them, beside the places it draws.
+	followed []string
 	// most is the answers of the site read past sources.MaxAnswer, by
 	// their address, to the most bytes each may be: only answers asked
 	// seldom.
@@ -360,7 +363,18 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 	known := func(f found) bool { return req.Seen != nil && req.Seen(f.item.ID) }
 	news := func() bool { return slices.ContainsFunc(all, func(f found) bool { return !known(f) }) }
 	brought := func() (found, placed, bool) { return bringing(moves, known) }
-	if err := visitAll(walk(m.Places, req.Briefs, req.Ran, rnd)); err != nil {
+	// The places the user follows are visited every walk, before the
+	// walk draws its own.
+	var follow []int
+	for i, p := range m.Places {
+		if slices.Contains(st.followed, p.Key()) {
+			follow = append(follow, i)
+		}
+	}
+	if err := visitAll(follow); err != nil {
+		return sources.Result{}, err
+	}
+	if err := visitAll(walkOn(m.Places, visited, req.Briefs, req.Ran, rnd)); err != nil {
 		return sources.Result{}, err
 	}
 	// Where the places visited told nothing, the walk goes on into the
