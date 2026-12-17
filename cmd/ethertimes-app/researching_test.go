@@ -335,6 +335,17 @@ func TestAStoryTakenInIsResearchedThenDrafted(t *testing.T) {
 	if len(heard) < 2 || heard[0].Fraction != 0 || !heard[len(heard)-1].Done || heard[len(heard)-1].Error != "" {
 		t.Errorf("the window heard %+v, want 0 first and a done without error last", heard)
 	}
+	// The drafts after the research are told as drafting, from where
+	// the research left the rule to full, so Research says Drafting.
+	drafts := slices.IndexFunc(heard, func(r Researching) bool { return r.Drafting })
+	if drafts < 0 || heard[drafts].Fraction != researchShare || !heard[len(heard)-2].Drafting || heard[len(heard)-2].Fraction != 1 {
+		t.Errorf("the window heard %+v, want drafting from %v to 1 before the end", heard, researchShare)
+	}
+	for _, r := range heard[:max(drafts, 0)] {
+		if r.Drafting {
+			t.Errorf("the research was told as drafting before its drafts: %+v", heard)
+		}
+	}
 	if collected {
 		t.Error("taking a story in ran a collection, which Sources shows")
 	}

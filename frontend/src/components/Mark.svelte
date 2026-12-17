@@ -69,6 +69,7 @@
   let phase = $state<Phase>("rest");
   let r: Ring | null = null;
   let busyNow = false;
+  let placeNow = 0;
   // How far round the fill of this turn reaches, -1 while not known. It
   // keeps the last share it was given until the mark is back at rest,
   // so the fill stays while the strokes leave and never runs back.
@@ -77,8 +78,11 @@
 
   // Moves to the phase that follows, and does what entering it takes: a
   // new set of strokes for waiting, the strokes sent off for leaving.
+  // A story found to wait in line goes straight back to rest, with no
+  // fill and no bounce, since no work on it ended: its research was
+  // pressed and heard to wait a moment later.
   function go(left: boolean, ended: boolean) {
-    const to = next(phase, { busy: busyNow, still, seen: seenNow, left, ended });
+    const to = placeNow > 0 ? "rest" : next(phase, { busy: busyNow, still, seen: seenNow, left, ended });
     if (to === phase) return;
     if (to === "waiting") r = ring(seeds++ % 23);
     else if (to === "leaving") leave(r!, performance.now() / 1000);
@@ -97,6 +101,7 @@
   $effect.pre(() => {
     busyNow = busy;
     seenNow = seen;
+    placeNow = place;
     const f = fraction;
     untrack(() => {
       go(false, false);

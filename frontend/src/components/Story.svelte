@@ -4,7 +4,7 @@
   import { findingWords, paneChecks } from "../lib/brief";
   import { today } from "../lib/today.svelte";
   import { collecting } from "../lib/collecting.svelte";
-  import { busyIn, lifted, rowOf, sourceNames, unsent, workOn } from "../lib/today";
+  import { busyIn, inLine, lifted, rowOf, sourceNames, unsent, workOn } from "../lib/today";
   import { toasts } from "../lib/toast.svelte";
   import Confirm from "./Confirm.svelte";
   import Drafts from "./Drafts.svelte";
@@ -64,9 +64,22 @@
   const researching = $derived(today.researching.includes(id));
   // Tim stopped its Research or Draft, which has not ended yet.
   const stopping = $derived(today.stopping.includes(id));
-  // Drafted now, asked for or by the work after a collection, as the
-  // row's mark says it, so the cards waiting say Drafting with it.
-  const working = $derived(!!row && workOn(today.now, row, today.redrafting, collecting.now, busyIn(collecting.now)) === "Drafting");
+  // Where its research waits in the line, 1 for the next, 0 when it
+  // does not wait, and whether its research ended and drafts now.
+  const place = $derived(researching ? today.placeOf(id) : 0);
+  const researchDrafts = $derived(researching && today.researchDrafts(id));
+  // Drafted now, asked for, after its research or by the work after a
+  // collection, as the row's mark says it, so the cards waiting say
+  // Drafting with it.
+  const working = $derived(
+    researchDrafts || (!!row && workOn(today.now, row, today.redrafting, collecting.now, busyIn(collecting.now)) === "Drafting"),
+  );
+  // What Research says: its place while it waits its turn, then
+  // Researching, then Drafting as the drafts from what it found are
+  // written, one turn on one rule, as Tim chose on 17 December 2026.
+  const researchWord = $derived(
+    !researching ? "Research" : stopping ? "Stopping" : place ? inLine(place) : researchDrafts ? "Drafting" : "Researching",
+  );
   // A brief that went out stays on Today, read only, as Tim chose on 11
   // December 2026, and so does an earlier one chosen by the arrows or the calendar:
   // the pane shows the wording in the brief, the one that went out, and
@@ -328,11 +341,12 @@
   {#if row && !readOnly}
     <!-- Each, pressed again while its work runs, asks whether to stop it,
          and says Stopping from the answer until the work has ended. -->
+    <!-- In a pane too narrow for words, Research in line shows its
+         place in place of its icon, as Tim asked on 17 December 2026. -->
     <button disabled={redrafting || stopping || empty} onclick={research}
-      ><Icon name="research" /><span class="word">{researching ? (stopping ? "Stopping" : "Researching") : "Research"}</span><Rule
-        on={researching}
-        fraction={today.researchDone(id)}
-      /></button
+      >{#if place}<span class="place num" class:two={place > 9} aria-hidden="true">{place}</span>{:else}<Icon name="research" />{/if}<span
+        class="word">{researchWord}</span
+      ><Rule on={researching} held={place > 0} fraction={today.researchDone(id)} /></button
     >
     <button disabled={researching || stopping || empty} onclick={redraft}
       ><Icon name="draft" /><span class="word">{redrafting ? (stopping ? "Stopping" : "Drafting") : "Draft"}</span><Rule
@@ -458,7 +472,7 @@
       <h2 class="headline">{story?.headline ?? row?.headline ?? ""}</h2>
     {/if}
     {#if story && !readOnly}
-      <Drafts {id} cards={[]} waiting={today.now?.drafts ?? 0} drafting={working} stopping={stopping && redrafting} />
+      <Drafts {id} cards={[]} waiting={today.now?.drafts ?? 0} drafting={working} stopping={stopping && (redrafting || researchDrafts)} />
     {/if}
   {/if}
   {#if checks.length > 0 && !readOnly}
@@ -555,8 +569,21 @@
     gap: 6px;
   }
 
-  .head > button:not(.done, .close) > :global(svg) {
+  .head > button:not(.done, .close) > :global(svg),
+  .head > button > .place {
     display: none;
+  }
+
+  /* The place in line, in the square of Research, a size smaller for two
+     digits so they fit it. */
+  .place {
+    font-size: var(--size-m);
+    font-weight: 500;
+    line-height: 1;
+  }
+
+  .place.two {
+    font-size: var(--size-s);
   }
 
   @container pane (width < 490px) {
@@ -565,7 +592,8 @@
       padding: 0;
     }
 
-    .head > button:not(.done, .close) > :global(svg) {
+    .head > button:not(.done, .close) > :global(svg),
+    .head > button > .place {
       display: block;
     }
 

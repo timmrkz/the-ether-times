@@ -390,6 +390,21 @@ describe("heardResearch", () => {
     expect(h.places).toBeUndefined();
   });
 
+  // The drafts after the research are told as drafting, so Research
+  // says Drafting over the same rule until the research ends.
+  test("knows when the research drafts", () => {
+    let h: Heard = { started: [], done: {} };
+    h = heardResearch(h, [], { story: "a", fraction: 0.5 });
+    expect(h.drafting).toBeUndefined();
+    h = heardResearch(h, [], { story: "a", fraction: 0.8, drafting: true });
+    expect(h.drafting).toEqual(["a"]);
+    h = heardResearch(h, [], { story: "a", fraction: 0.9, drafting: true });
+    expect(h.drafting).toEqual(["a"]);
+    expect(h.done.a).toBe(0.9);
+    h = heardResearch(h, [], { story: "a", fraction: 1, done: true });
+    expect(h).toEqual({ started: [], done: {} });
+  });
+
   test("says a place in words", () => {
     expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 111].map(inLine)).toEqual([
       "1st in line",

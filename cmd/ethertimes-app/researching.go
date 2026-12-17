@@ -150,8 +150,13 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 	if _, err := s.acted(s.review.Researched(brief, id, res, pressed)); err != nil {
 		return review.Today{}, err
 	}
-	tell(researchShare)
-	drafting := asksTold(e, func(f float64) { tell(researchShare + (1-researchShare)*f) })
+	// The drafts are told as drafting, so Research says Drafting over
+	// the same rule, as Tim chose on 17 December 2026.
+	draft := func(f float64) {
+		researchEvent.to(s.tell, Researching{Brief: brief, Story: id, Fraction: researchShare + (1-researchShare)*f, Drafting: true})
+	}
+	draft(0)
+	drafting := asksTold(e, draft)
 	round, _, took, err := drafting.Redraft(ctx, brief, id, "")
 	theLog.line(zerolog.InfoLevel, "research").Int("draft_asks", took.DraftAsks).Int("off_words", took.OffWords).Int("fact_checks", took.FactChecks).Int("fact_check_fails", took.FactCheckFails).Msg("the drafts from the research file ended")
 	if err != nil && stopped(ctx) {
@@ -164,7 +169,7 @@ func (s *EtherTimes) research(brief, id string, e *stories.Editor, pressed bool)
 		}
 		return review.Today{}, err
 	}
-	tell(1)
+	draft(1)
 	if !pressed {
 		return s.acted(s.review.Redrafted(brief, id, round, ""))
 	}
@@ -337,12 +342,15 @@ func (o *once) first(key string) bool {
 // waits its turn and then from 0 to 1, what its button's rule shows,
 // and Done once it ended, with Error when it failed by itself, since no
 // press waits for its answer. Place is where it waits in the line, 1 for
-// the next, told again each time the line moves, 0 once its turn came.
+// the next, told again each time the line moves, 0 once its turn came,
+// and Drafting says the research ended and the drafts from it are
+// written.
 type Researching struct {
 	Brief    string  `json:"brief"`
 	Story    string  `json:"story"`
 	Fraction float64 `json:"fraction"`
 	Place    int     `json:"place,omitempty"`
+	Drafting bool    `json:"drafting,omitempty"`
 	Done     bool    `json:"done,omitempty"`
 	Error    string  `json:"error,omitempty"`
 }

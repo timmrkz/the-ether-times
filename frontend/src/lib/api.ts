@@ -1151,6 +1151,8 @@ export interface Researching {
   fraction: number;
   // Where it waits in the line, 1 for the next, while fraction is -1.
   place?: number;
+  // The research ended and the drafts from it are written.
+  drafting?: boolean;
   done?: boolean;
   error?: string;
 }

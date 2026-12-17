@@ -414,7 +414,8 @@ class TodayState {
       const places = { ...this.heardOf.places };
       delete done[id];
       delete places[id];
-      this.heardOf = { ...this.heardOf, done, places };
+      const drafting = this.heardOf.drafting?.filter((s) => s !== id);
+      this.heardOf = { ...this.heardOf, done, places, drafting };
     }
   }
 
@@ -451,6 +452,12 @@ class TodayState {
   // next, 0 when it does not wait.
   placeOf(story: string): number {
     return this.heardOf.places?.[story] ?? 0;
+  }
+
+  // researchDrafts says the research of story ended and its drafts are
+  // written, so Research says Drafting over the same rule.
+  researchDrafts(story: string): boolean {
+    return !!this.heardOf.drafting?.includes(story);
   }
 }
 

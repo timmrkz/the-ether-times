@@ -1464,9 +1464,18 @@ try {
   expect(await page.evaluate(() => window.__calls.some((c) => c.name === "StopStory")), "StopStory was not asked");
   expect((await paneCards()) === cardsBefore, `the story stopped shows ${await paneCards()}, want ${cardsBefore}`);
 
+  // Research says Researching, and Drafting once it writes the drafts
+  // from what it found, the model held there, as Tim chose on 17
+  // December 2026: one turn on one button.
   await page.keyboard.press("s");
-  await until(() => [...document.querySelectorAll(".pane .head button .word")].some((w) => w.textContent.trim() === "Researching"));
-  await page.locator(".pane .head button", { hasText: "Researching" }).click();
+  const researchAct = () => page.evaluate(() => [...document.querySelectorAll(".pane .head button .word")][2]?.textContent.trim());
+  await until(() => [...document.querySelectorAll(".pane .head button .word")][2]?.textContent.trim() === "Drafting");
+  const draftAct = await page.evaluate(() => {
+    const b = [...document.querySelectorAll(".pane .head button")].filter((b) => b.querySelector(".word"))[3];
+    return { words: b?.querySelector(".word")?.textContent.trim(), off: b?.disabled };
+  });
+  expect(draftAct.words === "Draft" && draftAct.off, `while Research drafted, Draft showed ${JSON.stringify(draftAct)}`);
+  await page.locator(".pane .head button", { hasText: await researchAct() }).first().click();
   await until(() => !!document.querySelector("dialog[open]"));
   const researching = await box();
   expect(
@@ -1620,6 +1629,60 @@ try {
   await page.getByRole("button", { name: "Today", exact: true }).click();
   await page.mouse.move(700, 300);
   await openIs(drafted);
+
+  say("Research pressed on a second story while the first researches waits its turn, as Tim chose on 17 December 2026: its button says 1st in line over still dashes, its row's mark shows 1 in a still ring, and Stop takes it out of the line. The first, once done, keeps a dot on its mark for researched before");
+  // The pane's Research, the third of its acts, and the open row's mark.
+  const research = () =>
+    page.evaluate(() => {
+      const b = [...document.querySelectorAll(".pane .head > button")][2];
+      const mark = document.querySelector(".today .rows .row.open .mark");
+      return {
+        words: b?.querySelector(".word")?.textContent.trim(),
+        dashes: !!b?.querySelector(".rule-frame .dashes"),
+        strokes: !!b?.querySelector(".rule-frame .ahead:not(.dashes)"),
+        waits: !!mark?.classList.contains("waits"),
+        place: mark?.querySelector(".place")?.textContent ?? "",
+        dot: !!mark?.querySelector(".dot"),
+        label: mark?.getAttribute("aria-label") ?? "",
+      };
+    });
+  // Two stories of the brief, so neither moves to another tab.
+  await tab("brief");
+  // Its drafts change its headline, so it is found again by its id.
+  const researchedFirst = await page.evaluate(() => document.querySelector(".today .rows .row")?.dataset.id);
+  await page.locator(`.today .rows .row[data-id="${researchedFirst}"]`).click();
+  await until((id) => document.querySelector(".today .rows .row.open")?.dataset.id === id, researchedFirst);
+  await settled();
+  await fetch(new URL("/model/hold", url), { method: "POST" });
+  // The model held, the calls wait, so no key here waits for them to
+  // settle.
+  await page.keyboard.press("s");
+  await until(() => ["Researching", "Drafting"].includes([...document.querySelectorAll(".pane .head > button")][2]?.querySelector(".word")?.textContent.trim()));
+  await page.keyboard.press("j");
+  await until((id) => document.querySelector(".today .rows .row.open")?.dataset.id !== id, researchedFirst);
+  await until(() => {
+    const row = document.querySelector(".today .rows .row.open .headline")?.textContent;
+    return !!row && document.querySelector(".pane .headline")?.textContent === row && !!document.querySelector(".pane .card");
+  });
+  await page.keyboard.press("s");
+  await until(() => [...document.querySelectorAll(".pane .head > button")][2]?.querySelector(".word")?.textContent.trim() === "1st in line");
+  const inLine = await research();
+  expect(
+    inLine.dashes && !inLine.strokes && inLine.waits && inLine.place === "1" && !inLine.dot && inLine.label === "1st in line",
+    `the story in line showed ${JSON.stringify(inLine)}`,
+  );
+  await page.locator(".pane .head > button", { hasText: "1st in line" }).click();
+  await until(() => !!document.querySelector("dialog[open]"));
+  await page.locator("dialog[open] .buttons button").last().click();
+  await until(() => [...document.querySelectorAll(".pane .head > button")][2]?.querySelector(".word")?.textContent.trim() === "Research");
+  const leftLine = await research();
+  expect(!leftLine.waits && leftLine.place === "", `the story stopped in line showed ${JSON.stringify(leftLine)}`);
+  await fetch(new URL("/model/release", url), { method: "POST" });
+  await settled();
+  await page.locator(`.today .rows .row[data-id="${researchedFirst}"]`).click();
+  await until((id) => document.querySelector(".today .rows .row.open")?.dataset.id === id, researchedFirst);
+  await until(() => [...document.querySelectorAll(".pane .head > button")][2]?.querySelector(".word")?.textContent.trim() === "Research");
+  await until(() => !!document.querySelector(".today .rows .row.open .mark .dot"));
 
   say("Escape puts the story away");
   await page.locator(".today .list").click({ position: { x: 10, y: 60 } });
@@ -1828,7 +1891,12 @@ try {
       tabs: [...document.querySelectorAll(".today .tabs [data-tab]")].map((h) => `${h.textContent.replace(/\s+/g, " ").trim()}${h.getAttribute("aria-pressed") === "true" ? " (chosen)" : ""}`),
       rows: [...document.querySelectorAll(".today .row .headline, .today .gone")].map((h) => h.textContent.replace(/\s+/g, " ").trim()),
       open: document.querySelector(".pane .headline")?.textContent ?? null,
+      acts: [...document.querySelectorAll(".pane .head button .word")].map((w) => w.textContent.trim()),
+      toasts: [...document.querySelectorAll(".toasts .toast")].map((t) => t.textContent.replace(/\s+/g, " ").trim()),
+      marks: [...document.querySelectorAll(".today .rows .row .mark")].map((m) => m.className.replace(/svelte-\S+/g, "").trim() + (m.querySelector(".dot") ? " dot" : "")),
       calls: window.__calls.filter((c) => c.failed).map((c) => `${c.name}: ${c.failed}`),
+      last: window.__calls.slice(-6).map((c) => c.name),
+      focus: document.activeElement?.tagName + " " + (document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.className ?? ""),
     }))
     .catch((e) => String(e));
   console.error(`walk: the page showed ${JSON.stringify(shown)}`);
