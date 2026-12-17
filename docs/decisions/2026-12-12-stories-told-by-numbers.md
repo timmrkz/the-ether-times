@@ -629,8 +629,47 @@ The other venues come later.
 - A kind with a bar has no move a walk brings when nothing else stood
   out: in a surge that move is a new week every day, and in August 2026
   it would have been told on 6 days of one week.
-- When the other venues come, they are read the same way, so Derive's
-  volume is not read twice: either the options of every venue become
-  places of DefiLlama, followed on every walk like the prop AMMs, and
-  Derive's places move there with their bars, or each venue is a site
-  like Derive.
+- The other venues came the same day, see the next section.
+
+## Later: the options venues
+
+The user then asked for the next step, the venues beside Derive.
+
+- DefiLlama's overview of options lists every venue it follows, 41 in
+  December 2026, with its volume over the last week and the last 30
+  days and the chains it runs on. Its overview of one chain counts only
+  that chain, and Derive runs on a chain of its own, Derive V3, so the
+  reader reads the overview of every chain and keeps the venues whose
+  every chain is Ethereum or runs on it, by DefiLlama's index of chains.
+  That index is the one the events reader reads, through the same
+  parser, `sources.ParseChains`, about 9 MB, so the map keeps it cut to
+  the chains on Ethereum and reads it again about once a day, as it
+  does the tagged list.
+- A venue on several chains, one of them not on Ethereum, is left out:
+  DefiLlama does not split its week by chain, and Rysk V12, the largest
+  such, does 99 % of its volume on Hyperliquid.
+- The listings of one venue are one row, by DefiLlama's parent
+  protocol, named for the listing with the most volume. DefiLlama lists
+  Derive three times, V1, V2 and V3, and moved its volume from V2 to V3
+  in October 2026, which read as one venue collapsing and another
+  coming up from nowhere.
+- They are one list, the options venues by notional volume, followed on
+  every walk like the prop AMMs. Derive holds over 90 % of it, so the
+  list's rules alone tell of venues of a few million dollars a month,
+  or of Derive's share of what is left: replayed over the year to 17
+  December 2026, from DefiLlama's daily volumes, they told 464 things,
+  more than one a day. The list has a bar of 2 and brings no week's
+  move. What passes it is a venue that passes Derive to lead, a share
+  that moves by 30 points, and a jump: a venue whose week reaches $10
+  million and five times its usual week, the 23 days before it. The
+  user asked for the jump, since a venue going from $1 million to $20
+  million is news. At the bar the year told four stories, CallPut's
+  week jumping three times, once to $50.3 million, and Panoptic V2's
+  once, to $11.3 million. Derive led every day. Derive's own volume and
+  open interest stay on Derive's site, with their own bars, and the
+  list repeats none of them.
+- No venue's own chart is read, and no chart of all their volume
+  either: the others did about $25 million a week or less each, and the
+  sum would be Derive's chart again.
+- Paradex, the second largest by premium, runs on its own chain, which
+  DefiLlama does not tie to Ethereum, so it is not on the list.
