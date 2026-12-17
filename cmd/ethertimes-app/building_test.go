@@ -136,7 +136,7 @@ func TestABuildThatFailedIsNotMadeAgainByItself(t *testing.T) {
 	c := buildingAs(t, cs, f, "main")
 	c.checkNow()
 	s := c.State()
-	if s.Phase != "failed" || s.Problem != "The build here failed." || !strings.Contains(s.Detail, "TS2322") {
+	if s.Phase != "failed" || !strings.HasSuffix(s.Problem, " did not build. Retry builds it again.") || !strings.Contains(s.Detail, "TS2322") {
 		t.Fatalf("after a failed build: %+v", s)
 	}
 	c.check()

@@ -75,6 +75,29 @@
     }
   }
 
+  // The arrow beside Check picks how a newer build comes: downloaded
+  // from GitHub, or built here from the channel's newest commit, as Tim
+  // asked on 17 December 2026, the way the arrow beside Publish picks
+  // what it does. Everything else works the same. The pick shows at once
+  // and looks in the new way.
+  const modes = [
+    { value: "github", label: "Update from GitHub", detail: "downloads GitHub's build" },
+    { value: "build", label: "Build on this Mac", detail: "runs make here" },
+  ];
+  async function pickMode(value: string) {
+    if (!update) return;
+    const mode = value === "build" ? "build" : "";
+    if (mode === update.mode) return;
+    problem = "";
+    updates.heard({ ...update, mode, phase: "checking", step: "" });
+    try {
+      await api.setUpdateMode(mode);
+    } catch (e) {
+      problem = errorText(e);
+      updates.ask();
+    }
+  }
+
   async function install() {
     problem = "";
     restarting = true;
@@ -136,6 +159,10 @@
 
   const looking = $derived(update?.phase === "checking");
   const downloading = $derived(update?.phase === "downloading");
+  const building = $derived(update?.phase === "building");
+  // The arrow is there only on a Mac that has what a build needs, and
+  // only for a build that updates itself from a channel.
+  const split = $derived(!!update?.canBuild);
 
   // Work the page started is the rule along the foot of its button,
   // waiting while Check looks or Relaunch restarts, filling while a build
@@ -169,7 +196,7 @@
                 class="link num"
                 style="--custom-contextmenu: commit"
                 onclick={() => api.openCommit().catch((e) => (problem = errorText(e)))}>{short(update.commit)}</button
-              >{:else}Built on this Mac{/if}
+              >{#if update.here}, built on this Mac{/if}{:else}Built on this Mac{/if}
           </span>
         </div>
         <span class="grow"></span>
@@ -188,7 +215,9 @@
               minute, every twenty seconds while a newer commit is being built, and downloads the
               newest build by itself. <b>Relaunch</b> restarts the app into it, and if you quit instead,
               it goes in on the way out. A build made on this Mac follows nothing until you choose a
-              channel. The commit under the version opens on GitHub.
+              channel. The commit under the version opens on GitHub. The arrow beside <b>Check</b>, on a
+              Mac with Xcode's tools, Go and Node, builds the newest commit here instead, without
+              waiting for GitHub's build.
             </Info>
           </span>
           <Pick
@@ -208,7 +237,43 @@
 
       <!-- Where things stand, and the one thing to do about it. -->
       {#snippet act()}
-        {#if update.phase === "ready"}
+        {#if split && !update.off && following}
+          <!-- One split button, as Publish is: its arrow picks how a
+               newer build comes, and the rule of its work runs along
+               both halves, since the two are one button. Both halves are
+               plain buttons, as Publish's are. -->
+          <span class="split act">
+            {#if update.phase === "ready"}
+              <button onclick={install} disabled={restarting || !!working}
+                >{restarting ? "Relaunching" : "Relaunch"}</button
+              >
+            {:else}
+              <button onclick={check} disabled={looking || downloading || building}>
+                {building
+                  ? "Building"
+                  : downloading
+                    ? "Downloading"
+                    : looking
+                      ? "Checking"
+                      : update.phase === "failed"
+                        ? "Retry"
+                        : "Check"}
+              </button>
+            {/if}
+            <Pick
+              value={update.mode === "build" ? "build" : "github"}
+              options={modes}
+              onpick={pickMode}
+              label="How a newer build comes"
+              face="icon"
+              icon="more"
+              align="right"
+              split
+              disabled={restarting}
+            />
+            <Rule on={restarting || looking || downloading || building} fraction={update.phase === "ready" ? -1 : share} />
+          </span>
+        {:else if update.phase === "ready"}
           <button
             class="act primary"
             onclick={install}

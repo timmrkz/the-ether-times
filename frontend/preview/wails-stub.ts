@@ -1352,16 +1352,10 @@ const updFetch = (channel: string) => {
   // when the list is cached, which is what the page has to hold on to.
   upd.phase = "checking";
   updSend();
-  if (ch.version === upd.version) {
-    updTimers.push(setTimeout(() => {
-      Object.assign(upd, { phase: "current", next: "", checked: new Date().toISOString() });
-      updSend();
-    }, 80));
-    return;
-  }
   // Built here: the three steps of updates/build, then ready, the way
   // checkBuild in building.go goes.
-  if (upd.mode === "build") {
+  // The newest commit is 9f8e7d6, so a build of it running is current.
+  if (upd.mode === "build" && !upd.commit.startsWith("9f8e7d6")) {
     updTimers.push(setTimeout(() => {
       Object.assign(upd, { phase: "building", step: "fetch", next: "", nextCommit: "9f8e7d6c5b4a", checked: new Date().toISOString() });
       updSend();
@@ -1370,7 +1364,8 @@ const updFetch = (channel: string) => {
         const next = steps.shift();
         if (next) {
           upd.step = next;
-          updTimers.push(setTimeout(step, 300));
+          // make is the long step, as it is on a Mac.
+          updTimers.push(setTimeout(step, next === "make" ? 1500 : 300));
         } else {
           Object.assign(upd, { phase: "ready", step: "", next: ch.version });
         }
@@ -1378,6 +1373,13 @@ const updFetch = (channel: string) => {
       };
       updTimers.push(setTimeout(step, 300));
     }, 200));
+    return;
+  }
+  if (ch.version === upd.version) {
+    updTimers.push(setTimeout(() => {
+      Object.assign(upd, { phase: "current", next: "", checked: new Date().toISOString() });
+      updSend();
+    }, 80));
     return;
   }
   updTimers.push(setTimeout(() => {

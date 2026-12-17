@@ -263,7 +263,7 @@ func (c *updating) checkBuild(ctx context.Context, round int, hand bool, mine fu
 		c.drop(round)
 		mine(func(s *UpdateState) {
 			s.Phase, s.Step = "failed", ""
-			s.Problem, s.Detail = "The build here failed.", plainUpdateError(err)
+			s.Problem, s.Detail = commit[:7]+" did not build. Retry builds it again.", plainUpdateError(err)
 		})
 		return
 	}

@@ -59,6 +59,7 @@ The query of the page tells the fake Go side what to pretend,
 | `?unbuilt` | a build to update to that is still being made |
 | `?listfails` | the list of builds cannot be read |
 | `?updatesoff` | updating turned off |
+| `?canbuild` | a Mac with what a build needs, so the arrow beside Check offers Build on this Mac, and `?buildmode` that mode picked, a look building for a few seconds |
 | `?nosources` | no sources added yet. Otherwise Sources shows the sources under the table |
 | `?nostories` | no brief yet on Today. Otherwise Today has eleven stories: six in the brief, each with four drafts, and five in Rejected, and every act undoes from a stack |
 | `?failing` | a link of the brief's first story answers 404, so the preview and Publish name a failing check |
