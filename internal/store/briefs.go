@@ -72,6 +72,14 @@ type Item struct {
 	// docs/decisions/2026-12-16-numbers-scored-by-their-history.md.
 	Stands  float64 `json:"stands,omitempty"`
 	Section string  `json:"section,omitempty"`
+	// Code says the item is a change to code: a pull request merged or an
+	// issue opened in a repository read whole, set by the GitHub reader.
+	// A list Tim named on its own, a repository's pull requests or its
+	// issues alone like EIPs or the calls' agendas, is news, and so is a
+	// release. Changes to code group only with each other, and a story of
+	// them alone is not judged until Tim takes it up, see
+	// docs/decisions/2026-12-17-code-changes-kept-apart.md.
+	Code bool `json:"code,omitempty"`
 	// Fixed says Tim gave the item its URL by hand, see review.FixLink:
 	// a collection that reads the item again leaves the URL as he gave it.
 	Fixed bool `json:"fixed,omitempty"`
@@ -103,12 +111,6 @@ type Linked struct {
 	// written: a brief keeps what a page says, not where it leads.
 	Links []string `json:"-"`
 }
-
-// Code says the item is a change to code: a pull request merged or an
-// issue opened on GitHub. Code changes group only with each other, and a
-// story of them alone is not judged until Tim takes it up, see
-// docs/decisions/2026-12-17-code-changes-kept-apart.md. A release is news.
-func (it Item) Code() bool { return it.Kind == "merged" || it.Kind == "issue" }
 
 // LinkedTo is what the item's link leads to, and whether it has it.
 func (it Item) LinkedTo(link string) (Linked, bool) {

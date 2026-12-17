@@ -209,14 +209,18 @@ type proposed struct {
 	// Aside says grouping set the story aside as not about crypto, so
 	// an act that takes it up can be counted against that check.
 	Aside bool `json:"aside,omitempty"`
+	// Code says the story is of changes to code alone, which the judge
+	// does not read until Tim takes it up, see stories.Code, so an act
+	// that takes it up is counted against keeping code apart.
+	Code bool `json:"code,omitempty"`
 	// Draft is the model's draft that was picked when Tim worded a story
 	// by hand, what his own wording took the place of.
 	Draft *store.Draft `json:"draft,omitempty"`
 }
 
-// proposalOf is what the app proposed of s.
-func proposalOf(s *store.Story) proposed {
-	return proposed{Score: s.Score, Elsewhere: s.Elsewhere, Aside: s.Aside}
+// proposalOf is what the app proposed of s, a story of b.
+func proposalOf(b *store.Brief, s *store.Story) proposed {
+	return proposed{Score: s.Score, Elsewhere: s.Elsewhere, Aside: s.Aside, Code: stories.CodeIn(b, *s)}
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -348,7 +352,7 @@ func (r *Review) actIn(update func(string, func(*store.Brief) error) error, brie
 		if err != nil {
 			return err
 		}
-		prop = proposalOf(s)
+		prop = proposalOf(b, s)
 		note = s.Note
 		was, _ := json.Marshal(b)
 		hands := cloneHands(b.Hand)
@@ -650,7 +654,7 @@ func (r *Review) Split(brief, id, item string) (string, error) {
 		if at < 0 {
 			return fmt.Errorf("the brief has no item %s", item)
 		}
-		prop, note = proposalOf(s), s.Note
+		prop, note = proposalOf(b, s), s.Note
 		fresh = stories.FreeID(b, b.Items[at])
 		m := splitMark{From: id, Item: item, At: slices.Index(s.Items, item), Headline: s.Headline}
 		before = mark{Split: &m}
@@ -862,7 +866,7 @@ func (r *Review) NoteDone(brief, id string) error {
 	if err != nil {
 		return err
 	}
-	return r.noteDone(brief, id, s.Note, proposalOf(s))
+	return r.noteDone(brief, id, s.Note, proposalOf(&b, s))
 }
 
 // noteDone logs note as the note on the story id, unless the log has it

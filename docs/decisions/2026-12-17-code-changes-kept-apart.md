@@ -37,7 +37,7 @@ files, `judging-research/`.
   and by the judge's odds of each score, and none did better beyond the
   noise. The doc "Finding the day's biggest stories" has the tables.
 
-## Five simulations
+## Six simulations
 
 **1. Collect less.** The GitHub kind reads releases alone. Nothing to
 group or judge, but a change the user would want, a client's fix for a
@@ -69,33 +69,55 @@ user takes it up, the way a story set aside waits, and Rejected lists it
 under the news, the largest first. It is not counted as judged, so it
 neither ages its source nor shields it.
 
+**6. The line drawn by the list a source reads, not by the item's kind.**
+The review of the pull request found that three of the starting
+sources are lists the user named for their news, `ethereum/EIPs/pulls`,
+`ethereum/ERCs/pulls` and `ethereum/pm/issues`, the call agendas, and
+that the one story of merged pull requests the user took in six briefs
+came from one of them. By kind alone, an EIP's merged pull request
+would also stop joining its topic on Ethereum Magicians. A repository
+read whole, the way Find sources suggests a client's, is read for its
+releases, and its issues and merged pull requests are its code. Only
+the GitHub reader knows which it read, so it says so on the item. It
+costs 5 to 8 asks of the judge a day, the stories of those lists.
+
 ## What converges
 
 Every simulation but the first keeps the changes collected and out of
 the judge's way. Three of them, 2, 3 and 5, wait for the user to take a
 story up before it is judged, as Aside does. Only 5 adds no state and no
-second pass.
+second pass, and 6 draws its line where the user drew it, by what he
+asked a source to read.
 
 ## The decision
 
-Simulation 5. Releases stay news: a client's release is what a reader
-of the brief acts on, and the user took them in.
+Simulation 5, with the line of 6. Releases stay news: a client's
+release is what a reader of the brief acts on, and the user took them
+in.
 
-- `store.Item.Code`: the item is a merged pull request or an issue.
+- `store.Item.Code`: the item is a merged pull request or an issue of a
+  repository read whole, set by the GitHub reader. An item collected
+  before has none and is news.
 - `stories.ties`: no tie between an item of code and one that is not,
-  by a key, words or meaning.
+  by a key, words or meaning. `stories.Plan` joins no unit of code to
+  one that is not, so a story that already holds both, grouped before,
+  takes no more of either kind through the other.
 - `stories.Code`: every item of a story is code. The judge skips such a
-  story until `takenUp`.
+  story until `takenUp`, and the decision log's `proposed` says
+  `code` on an act on it, as it says `aside`.
 - `review.listed`: Rejected is the news by score, then the stories of
-  code, then those about another chain, then those set aside.
+  code, by score and then the largest first, then those about another
+  chain, then those set aside.
 
 ## What follows
 
 It costs nothing to run: one comparison per pair of items in grouping,
 and one map of the brief's items when Today lists Rejected. It buys
-about 100 fewer asks of the judge on a day like 16 December, about half
+about 95 fewer asks of the judge on a day like 16 December, about half
 of judging, reasoned from that day's counts and not timed on the Mac,
-and news no longer lost in a heap of code.
+and news no longer lost in a heap of code. Most of that comes from the
+client repositories added on 15 December: on 10 to 14 December the
+stories of code were 1 to 16 a day.
 
 It is wrong if the user takes in code changes from the foot of Rejected
 more than now and then, or if news a pull request tells first, a fix

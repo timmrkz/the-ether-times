@@ -275,8 +275,12 @@ func (r Reader) Read(ctx context.Context, req sources.Request) (sources.Result, 
 		unchanged = unchanged && a.unchanged
 		items = append(items, a.items...)
 	}
+	// A repository read whole is read for its releases: its issues and
+	// merged pull requests are changes to its code, see store.Item.Code.
+	// A list read alone is one Tim named for its news, like EIPs.
 	for i := range items {
 		items[i].Source = req.Source.ID
+		items[i].Code = items[i].Kind != "release"
 	}
 	slices.SortStableFunc(items, func(a, b store.Item) int { return a.At.Compare(b.At) })
 	return sources.Result{Items: items, Cursor: writeCursors(cursors), Unchanged: unchanged}, nil

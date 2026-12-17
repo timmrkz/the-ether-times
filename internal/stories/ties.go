@@ -90,6 +90,16 @@ func Plan(b *store.Brief, named map[string]bool, near func(i, j int) bool) Group
 		}
 	}
 	slices.SortStableFunc(byFirst, func(x, y int) int { return earlier(first[x], first[y]) })
+	// A unit is of code when every item of it is, see Code. A story that
+	// holds code and news, grouped before 17 December 2026, takes no more
+	// of either: its changes to code would tie new ones to its news.
+	code := make([]bool, len(units))
+	for u, members := range units {
+		code[u] = len(members) > 0
+		for _, i := range members {
+			code[u] = code[u] && b.Items[i].Code
+		}
+	}
 
 	// Each unit not yet in a cluster starts one, the unit with the
 	// earliest first item first, and the cluster takes every unit a
@@ -140,7 +150,7 @@ func Plan(b *store.Brief, named map[string]bool, near func(i, j int) bool) Group
 			queue = queue[1:]
 			for _, j := range tied[i] {
 				v := unitOf[j]
-				if cluster[v] >= 0 || v < stories && slices.ContainsFunc(held, func(h int) bool { return apart[[2]int{h, v}] }) {
+				if cluster[v] >= 0 || code[v] != code[u] || v < stories && slices.ContainsFunc(held, func(h int) bool { return apart[[2]int{h, v}] }) {
 					continue
 				}
 				take(v)
@@ -215,7 +225,7 @@ func ties(items []store.Item, near func(i, j int) bool) [][]int {
 	n := len(items)
 	pairs := make([]map[int]bool, n)
 	tie := func(i, j int) {
-		if i == j || items[i].Code() != items[j].Code() {
+		if i == j || items[i].Code != items[j].Code {
 			return
 		}
 		if pairs[i] == nil {

@@ -21,9 +21,9 @@ func TestCodeChangesGroupApartAndWaitForTim(t *testing.T) {
 	pr := "https://github.com/ethereum/go-ethereum/pull/1"
 	at := func(i int) time.Time { return now.Add(time.Duration(i) * time.Minute) }
 	id := withItems(t, st, now,
-		store.Item{ID: "m1", Source: 1, URL: pr, Title: "core: add the new opcode", At: at(1), Kind: "merged"},
-		store.Item{ID: "m2", Source: 1, URL: "https://github.com/ethereum/go-ethereum/pull/2", Title: "core: test the new opcode", Links: []string{pr}, At: at(2), Kind: "merged"},
-		store.Item{ID: "i1", Source: 1, URL: "https://github.com/ethereum/go-ethereum/issues/3", Title: "The new opcode breaks the tracer", Links: []string{"https://github.com/ethereum/go-ethereum/pull/2"}, At: at(3), Kind: "issue"},
+		store.Item{ID: "m1", Source: 1, URL: pr, Title: "core: add the new opcode", At: at(1), Kind: "merged", Code: true},
+		store.Item{ID: "m2", Source: 1, URL: "https://github.com/ethereum/go-ethereum/pull/2", Title: "core: test the new opcode", Links: []string{pr}, At: at(2), Kind: "merged", Code: true},
+		store.Item{ID: "i1", Source: 1, URL: "https://github.com/ethereum/go-ethereum/issues/3", Title: "The new opcode breaks the tracer", Links: []string{"https://github.com/ethereum/go-ethereum/pull/2"}, At: at(3), Kind: "issue", Code: true},
 		store.Item{ID: "p1", Source: 2, URL: "https://x.example/p1", Title: "Geth ships the new opcode", Links: []string{pr}, At: at(4), Kind: "post"},
 		store.Item{ID: "r1", Source: 1, URL: "https://github.com/ethereum/go-ethereum/releases/tag/v1.17.0", Title: "Geth v1.17.0", Links: []string{pr}, At: at(5), Kind: "release"})
 	m := &model{judge: func(string) string { return judgement("protocol", 4) }}
@@ -81,8 +81,12 @@ func TestCodeChangesGroupApartAndWaitForTim(t *testing.T) {
 func TestCodeIsAStoryOfCodeChangesAlone(t *testing.T) {
 	t.Parallel()
 	items := map[string]store.Item{
-		"m": {ID: "m", Kind: "merged"}, "i": {ID: "i", Kind: "issue"},
+		"m": {ID: "m", Kind: "merged", Code: true}, "i": {ID: "i", Kind: "issue", Code: true},
 		"r": {ID: "r", Kind: "release"}, "p": {ID: "p", Kind: "post"},
+	}
+	var b store.Brief
+	for _, it := range items {
+		b.Items = append(b.Items, it)
 	}
 	for _, c := range []struct {
 		items []string
@@ -94,10 +98,37 @@ func TestCodeIsAStoryOfCodeChangesAlone(t *testing.T) {
 		{[]string{"r"}, false},
 		{[]string{"p", "i"}, false},
 		{[]string{"gone"}, false},
+		{[]string{"eip"}, false},
+		{[]string{"m", "eip"}, false},
 		{nil, false},
 	} {
 		if got := Code(store.Story{Items: c.items}, items); got != c.want {
 			t.Errorf("Code of %v = %v, want %v", c.items, got, c.want)
 		}
+		if got := CodeIn(&b, store.Story{Items: c.items}); got != c.want {
+			t.Errorf("CodeIn of %v = %v, want %v", c.items, got, c.want)
+		}
+	}
+}
+
+// A story grouped before code was kept apart, of a change to code and
+// a post, takes the news tied to its post and no change to code tied to
+// its own: it would chain the two again.
+func TestAStoryOfCodeAndNewsTakesNoMoreCode(t *testing.T) {
+	t.Parallel()
+	m1 := item("m1", "https://github.com/o/r/pull/1", "Add the opcode", "")
+	m1.Kind, m1.Code = "merged", true
+	p1 := item("p1", "https://x.example/p1", "The opcode ships", "", "https://blog.example/opcode")
+	m2 := item("m2", "https://github.com/o/r/pull/2", "Test the opcode", "", "https://github.com/o/r/pull/1")
+	m2.Kind, m2.Code = "merged", true
+	p2 := item("p2", "https://y.example/p2", "Why the opcode matters", "", "https://blog.example/opcode")
+	br := &store.Brief{Items: []store.Item{m1, p1, m2, p2}, Stories: []store.Story{{ID: "s", Items: []string{"m1", "p1"}}}}
+	planned(br, nil)
+	got := map[string][]string{}
+	for _, s := range br.Stories {
+		got[s.ID] = s.Items
+	}
+	if len(br.Stories) != 2 || !slices.Equal(got["s"], []string{"m1", "p1", "p2"}) {
+		t.Errorf("stories %v, want s with p2 and m2 a story of its own", got)
 	}
 }

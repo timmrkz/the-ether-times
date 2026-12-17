@@ -102,12 +102,12 @@ func (r *Review) Merge(brief, keep, gone string) error {
 	// A note or a wording typed and not logged yet goes into the log
 	// first, while both stories are there for it, so the merge is the
 	// last line and Undo takes back the merge.
-	prop := proposalOf(k)
+	prop := proposalOf(&b, k)
 	for _, s := range []*store.Story{k, g} {
-		if err := r.noteDone(brief, s.ID, s.Note, proposalOf(s)); err != nil {
+		if err := r.noteDone(brief, s.ID, s.Note, proposalOf(&b, s)); err != nil {
 			return err
 		}
-		if err := r.typed(brief, s.ID, proposalOf(s)); err != nil {
+		if err := r.typed(brief, s.ID, proposalOf(&b, s)); err != nil {
 			return err
 		}
 	}
