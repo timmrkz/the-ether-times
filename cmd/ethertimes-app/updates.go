@@ -25,11 +25,14 @@ import (
 
 // What the build workflow says about a build, with -ldflags -X. A build
 // made by make leaves them empty: it has no channel, and its version is the
-// engine's with -local after it.
+// engine's with -local after it. buildHere is 1 in a build the app made of
+// a channel on this Mac, which says the rest as the workflow would, see
+// updates/build.
 var (
 	buildVersion string
 	buildChannel string
 	buildCommit  string
+	buildHere    string
 )
 
 // The public half of the update key. Every build trusts this key and no

@@ -376,6 +376,16 @@ func (l List) Follow(picked, own string) (Build, bool) {
 	return l.Find(wanted)
 }
 
+// VersionOf is a build's version: the engine's, the channel's tag and the
+// commit, shortened the way git and GitHub shorten it, so the version
+// says what is in the build. builds.yml and publish.yml both name a build
+// by it, and so does a build made on the Mac, so what the app says it is
+// and what the list says it is are one, wherever it was built.
+func VersionOf(engine, channel, commit string) string {
+	tag := strings.ReplaceAll(channel, "-", "")
+	return engine + "-" + tag + "." + commit[:min(len(commit), 7)]
+}
+
 // Followed is the channel followed, whether or not it is still there.
 func Followed(picked, own string) string {
 	if picked != "" {
