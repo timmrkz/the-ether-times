@@ -67,7 +67,15 @@ func (f *Finder) likeAsk(have []store.Source, titles map[int64][]string, looked 
 // last store.ProbationBriefs briefs went out. Every wait in the app counts
 // in briefs, as the user asked on 12 December 2026, never in days.
 func again(looked map[string]time.Time, sent []time.Time, key string) bool {
-	at, ok := looked[originKey(key)]
+	return waited(looked, sent, originKey(key))
+}
+
+// waited says whether what looked notes under key is due again: never
+// noted, or noted before the last store.ProbationBriefs briefs of sent
+// went out. A search asked more than once and a site asked whether it is
+// a source both wait this way, see again and kinds.dueSite.
+func waited(looked map[string]time.Time, sent []time.Time, key string) bool {
+	at, ok := looked[key]
 	return !ok || store.SentSince(sent, at) >= store.ProbationBriefs
 }
 

@@ -522,15 +522,16 @@ func TestAStopBeforeExasSiteIsAskedAsksTheStoryAgain(t *testing.T) {
 
 // What a run notes that no longer counts goes when a run writes: a
 // story asked where it started once its brief is past the month the
-// briefs are read for, and a source asked for its related once a month
-// has passed. A site asked stays, as before.
+// briefs are read for, and what an older version noted of a source asked
+// for its related, which nothing asks any more. A site asked stays,
+// however long ago, since it waits in briefs.
 func TestWhatNoLongerCountsIsForgotten(t *testing.T) {
 	looked := map[string]time.Time{
 		"origin old":    now.Add(-Accepted - time.Hour),
 		"origin new":    now.Add(-time.Hour),
-		"related old":   now.Add(-Asked),
+		"related old":   now.Add(-90 * 24 * time.Hour),
 		"related new":   now.Add(-time.Hour),
-		"feed site.org": now.Add(-Accepted - time.Hour),
+		"feed site.org": now.Add(-365 * 24 * time.Hour),
 	}
 	forget(looked, now)
 	var left []string
@@ -538,8 +539,37 @@ func TestWhatNoLongerCountsIsForgotten(t *testing.T) {
 		left = append(left, k)
 	}
 	slices.Sort(left)
-	if strings.Join(left, "|") != "feed site.org|origin new|related new" {
+	if strings.Join(left, "|") != "feed site.org|origin new" {
 		t.Errorf("left %v", left)
+	}
+}
+
+// A site asked whether it is a source is asked again once 20 briefs went
+// out since, as the user asked on 12 December 2026, never by the days
+// gone: not after 19 briefs, though it was asked a year ago, and after
+// 20, all within a day of when it was asked. A kind that never asked it
+// asks it at once.
+func TestASiteAskedWaitsTwentyBriefsNotDays(t *testing.T) {
+	table := collect.Readers(nil)
+	site := Site{Site: "blog.example.org", Weight: 99}
+	asked := now.Add(-365 * 24 * time.Hour)
+	looked := map[string]time.Time{}
+	for _, kind := range (kinds{table}).probing() {
+		looked[lookedKey(kind, site.Site)] = asked
+	}
+	var sent []time.Time
+	for i := range store.ProbationBriefs {
+		sent = append(sent, asked.Add(time.Duration(i+1)*time.Hour))
+	}
+	if got := (kinds{table}).due([]Site{site}, looked, sent[:store.ProbationBriefs-1]); len(got) != 0 {
+		t.Errorf("asked %v a year later after %d briefs, want none before %d", got, store.ProbationBriefs-1, store.ProbationBriefs)
+	}
+	if got := (kinds{table}).due([]Site{site}, looked, sent); len(got) != 1 {
+		t.Errorf("asked %v after %d briefs within a day, want the site", got, store.ProbationBriefs)
+	}
+	delete(looked, lookedKey(store.KindFeed, site.Site))
+	if !(kinds{table}).dueSite(site, looked, nil) {
+		t.Error("a kind that never asked the site waits for briefs")
 	}
 }
 
@@ -557,7 +587,7 @@ func TestWhatExaFoundIsNeverCutByTheCapsOfARun(t *testing.T) {
 		sites = append(sites, Site{Site: fmt.Sprintf("exa%d.example.org", i), Weight: 99, By: ByExa})
 	}
 	table := collect.Readers(nil)
-	due := kinds{table}.due(sites, nil, now)
+	due := kinds{table}.due(sites, nil, nil)
 	exa := 0
 	for _, s := range due {
 		if s.By == ByExa {

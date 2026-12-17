@@ -75,13 +75,13 @@ func TestEveryActOnTheDraftsIsUndone(t *testing.T) {
 		if last := all[len(all)-1]; last.Act != s.act || last.Story != "a" {
 			t.Errorf("%s: logged %+v", s.name, last)
 		}
-		if ok, err := r.Undo(brief); !ok || err != nil {
+		if ok, err := r.Undo(brief); !ok.Did() || err != nil {
 			t.Fatalf("%s: undo %v %v", s.name, ok, err)
 		}
 		if got := chosen(t, r, brief, "a"); got != was {
 			t.Errorf("%s: undone, %q goes in, want %q", s.name, got, was)
 		}
-		if ok, err := r.Redo(brief); !ok || err != nil {
+		if ok, err := r.Redo(brief); !ok.Did() || err != nil {
 			t.Fatalf("%s: redo %v %v", s.name, ok, err)
 		}
 		if got := chosen(t, r, brief, "a"); got != s.want {
@@ -136,7 +136,7 @@ func TestTheTitleAsTyped(t *testing.T) {
 	if p.Title != "My title" {
 		t.Errorf("preview %+v", p)
 	}
-	if ok, err := r.Undo(brief); !ok || err != nil {
+	if ok, err := r.Undo(brief); !ok.Did() || err != nil {
 		t.Fatalf("undo %v %v", ok, err)
 	}
 	if p, _ = r.Preview(brief); p.TitleTyped != "" {
@@ -187,7 +187,7 @@ func TestYourWordsTakeTheCardTheyWereTypedInto(t *testing.T) {
 		t.Errorf("another draft picked, cards %+v", c)
 	}
 	for range 3 {
-		if ok, err := r.Undo(brief); !ok || err != nil {
+		if ok, err := r.Undo(brief); !ok.Did() || err != nil {
 			t.Fatalf("undo %v %v", ok, err)
 		}
 	}
@@ -273,14 +273,14 @@ func TestYourCardStaysThroughARedraft(t *testing.T) {
 		t.Errorf("typed into a new card, cards %s, want %s", got, want)
 	}
 	for range 4 {
-		if ok, err := r.Undo(brief); !ok || err != nil {
+		if ok, err := r.Undo(brief); !ok.Did() || err != nil {
 			t.Fatalf("undo %v %v", ok, err)
 		}
 	}
 	if got, want := cards(), "0:0:One, -1:1:Mine edited picked, 2:2:Three"; got != want {
 		t.Errorf("the redraft undone, cards %s, want %s", got, want)
 	}
-	if ok, err := r.Redo(brief); !ok || err != nil {
+	if ok, err := r.Redo(brief); !ok.Did() || err != nil {
 		t.Fatalf("redo %v %v", ok, err)
 	}
 	if got, want := cards(), "3:3:Four, -1:4:Mine edited picked, 5:5:Five"; got != want {

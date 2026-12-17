@@ -378,9 +378,9 @@ func (s *EtherTimes) sent(id, what string, fn func(ctx context.Context) error) (
 			err = fmt.Errorf("%s stopped unexpectedly: %v", what, v)
 		}
 	}()
-	theLog.line(zerolog.InfoLevel, "brief").Str("act", what).Msg("publishing")
+	theLog.line(zerolog.InfoLevel, "brief").Str("publish", what).Msg("publishing")
 	if err := fn(context.Background()); err != nil {
-		theLog.line(zerolog.WarnLevel, "brief").Str("act", what).Err(err).Msg("publishing failed")
+		theLog.line(zerolog.WarnLevel, "brief").Str("publish", what).Err(err).Msg("publishing failed")
 		s.storiesChanged()
 		return review.Preview{}, err
 	}

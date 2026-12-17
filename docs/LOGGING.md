@@ -112,7 +112,10 @@ which nothing in this app fills yet.
 What the person did is the thread a fault is followed by. Each act is a
 line at `info` with a short id of its own, named by the control it was
 on: a button by its label or its words, a row of a list by its label
-alone. Whatever shows what a story, an item or a note says is marked
+alone. A row dropped on a story's sources to merge the two, or a source
+dragged out of a story to split it, is no press, so the Go side writes
+the merge and the split, and what Undo and Redo took, as a `today` line
+with the ids of the stories and no words. Whatever shows what a story, an item or a note says is marked
 `data-private`, and a control inside it is named by its label alone,
 never by its words, so the log holds none of them. A report
 carries them beside the log, in its briefs, see What a person
