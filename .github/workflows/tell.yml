@@ -37,6 +37,8 @@ jobs:
           WORKFLOW: ${{ github.workflow }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           COMMIT: ${{ github.sha }}
-          # The run's first try leaves a job no runner took to again.yml.
+          # The first try of a run on the schedule leaves a job no runner
+          # took to again.yml.
           ATTEMPT: ${{ github.run_attempt }}
-        run: ethertimes-release failed -workflow "$WORKFLOW" -run "$RUN" -commit "$COMMIT" -attempt "$ATTEMPT"
+          EVENT: ${{ github.event_name }}
+        run: ethertimes-release failed -workflow "$WORKFLOW" -run "$RUN" -commit "$COMMIT" -attempt "$ATTEMPT" -event "$EVENT"

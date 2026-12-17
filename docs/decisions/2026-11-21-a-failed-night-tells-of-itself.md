@@ -127,8 +127,13 @@ anybody hearing. Five ways to run it again:
    GitHub started the 02:37 nightly anywhere between 08:46 and 22:02 UTC
    from 10 to 17 December, so no fixed hour is sure to come after the
    first run has ended.
-2. **The run reruns itself from `tell`.** A run that is still going
-   cannot be run again, GitHub only reruns a run that has ended.
+2. **`tell` starts a new run** of its own workflow by
+   `workflow_dispatch` when a job found no runner, and that run tells
+   at once if it finds none either. No list of names, but it runs every
+   job again, Linux and the Mac job that passed, and every workflow on
+   a schedule hands its `tell` a token that starts workflows. A run
+   cannot run its own jobs again, since GitHub only reruns a run that
+   has ended.
 3. **A watcher on `workflow_run`**, `again.yml`, which runs when a run
    ends and asks GitHub to run its failed jobs again, once. This is 4
    above, turned down for telling because its list of names has to be
@@ -145,13 +150,23 @@ anybody hearing. Five ways to run it again:
 3 with 5 for the second try converges. `tell` now runs when a job it
 needs failed or was cancelled, unless the run itself was stopped,
 `!cancelled()`. `ethertimes-release failed` takes the run's try: a
-first try whose only trouble was jobs no runner took says so in its log
+first try on the schedule whose only trouble was jobs no runner took says so in its log
 and tells nobody. `again.yml` runs `ethertimes-release again`, which
 asks GitHub to run the failed jobs again only for such a first try. A
 second try runs `tell` again, and a job no runner took then is told,
 with the commit the workflow last passed on, since nothing tested it
 after. A job no runner took beside one that failed of itself is told on
-the first try. The second try starts as soon as the first ends, which
-costs at most one more Mac job a night and may meet the same shortage.
+the first try, and so is one in a run started by hand, which nothing
+runs again. When GitHub refuses to run the jobs again, `again` tells of
+the run itself, so no answer of GitHub's leaves it unheard. The second
+try starts as soon as the first ends, which costs at most one more Mac
+job a night and may meet the same shortage.
+
+An issue for a second miss opens like any other failed night, but it
+has no fix in our code: it says the Mac has not been tested since a
+commit, which a session reads before trusting main on a Mac. It is
+closed by hand once a night passes on a Mac again, with that run named.
+
 It was wrong if a run whose Mac was missing passes neither try nor
-reaches an issue.
+reaches an issue, or if such issues come more than twice a month, when
+the Mac jobs want a runner GitHub has more of.

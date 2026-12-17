@@ -198,7 +198,8 @@ passes. A job no runner took, which GitHub calls cancelled when it has
 no arm64 Mac, is no failure of ours: when that is all that went wrong,
 `again.yml` runs the run's failed jobs once more as it ends, and only a
 second try that finds no runner either is told, with the commit the
-workflow last passed on. See
+workflow last passed on. Such an issue has no fix of ours and is closed
+by hand once a night passes on a Mac again. See
 [2026-11-21-a-failed-night-tells-of-itself.md](decisions/2026-11-21-a-failed-night-tells-of-itself.md).
 
 ### No code nothing calls
@@ -528,11 +529,11 @@ scan made once is out of date the week after.
   SHA-256, with their newest releases, and
   the same workflow keeps one issue open while anything is behind and
   closes it once everything is current, through `ethertimes-release
-  behind`, which reads how `upstream.sh` ended. A newer release counts
-  only once it is a week old, the week Dependabot waits, and a pin is
-  raised to a release that old. llama.cpp makes about thirty builds a
-  day, so it counts only once the build pinned is a month older than its
-  newest.
+  behind`, which reads how `upstream.sh` ended. A pin is raised only
+  to a release a week old, the week Dependabot waits, so a release
+  younger than that waits in the issue. llama.cpp makes about thirty
+  builds a day, so it counts only once it is 900 builds, about a month,
+  behind.
 - **One pin for each tool CI installs.** Node is `.node-version`,
   which every `setup-node` reads with `node-version-file` and the CI
   image's `node:` tag repeats. Dependabot cannot move a `.node-version`,

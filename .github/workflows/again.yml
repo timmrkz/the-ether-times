@@ -5,8 +5,9 @@
 # GitHub to run its failed jobs again, once, the way Re-run failed jobs
 # does on the run's page. The job tell of the run runs with them, so a
 # second try that finds no runner either is told in the workflow's issue,
-# see tell.yml. What is run again is decided in Go, ethertimes-release
-# again, see cmd/ethertimes-release/failed.go.
+# see tell.yml. When GitHub does not run them again, this tells of the
+# run itself, since nothing else would. What is run again is decided in
+# Go, ethertimes-release again, see cmd/ethertimes-release/failed.go.
 #
 # A run that ended is only seen from outside it, so this is a
 # workflow_run, which GitHub runs from main alone, never from a branch's
@@ -25,6 +26,8 @@ permissions:
   contents: read
   # To run the failed jobs of the run again.
   actions: write
+  # To tell of the run when GitHub does not run it again.
+  issues: write
   # To check the release tool's signature.
   attestations: read
 
@@ -49,6 +52,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          WORKFLOW: ${{ github.event.workflow_run.name }}
           RUN: ${{ github.event.workflow_run.html_url }}
+          COMMIT: ${{ github.event.workflow_run.head_sha }}
           ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
-        run: ethertimes-release again -run "$RUN" -attempt "$ATTEMPT"
+        run: ethertimes-release again -workflow "$WORKFLOW" -run "$RUN" -commit "$COMMIT" -attempt "$ATTEMPT"

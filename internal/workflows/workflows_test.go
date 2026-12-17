@@ -1255,14 +1255,39 @@ func TestAScheduledRunThatFailsTellsOfItself(t *testing.T) {
 	}
 	// again.yml runs a scheduled run once more when no runner took a job
 	// of it, so it lists every workflow on a schedule by its name.
+	// It runs from main with a token that writes, so it acts only on a
+	// run on the schedule of this repository, and runs main's code.
 	var againYML struct {
 		On struct {
 			Run struct {
 				Workflows []string `yaml:"workflows"`
+				Branches  []string `yaml:"branches"`
 			} `yaml:"workflow_run"`
 		} `yaml:"on"`
+		Jobs map[string]struct {
+			If    string `yaml:"if"`
+			Steps []struct {
+				With map[string]any `yaml:"with"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
 	}
 	readYAML(t, filepath.Join(root, "again.yml"), &againYML)
+	if !slices.Equal(againYML.On.Run.Branches, []string{"main"}) {
+		t.Errorf("again.yml runs after runs on %q, want main alone", againYML.On.Run.Branches)
+	}
+	for name, j := range againYML.Jobs {
+		for _, want := range []string{
+			"github.event.workflow_run.event == 'schedule'",
+			"github.event.workflow_run.head_repository.full_name == github.repository",
+		} {
+			if !strings.Contains(j.If, want) {
+				t.Errorf("again.yml: job %s runs if %q, which does not hold %q", name, j.If, want)
+			}
+		}
+		if len(j.Steps) == 0 || j.Steps[0].With["ref"] != "main" {
+			t.Errorf("again.yml: job %s does not check out main first", name)
+		}
+	}
 	scheduled := 0
 	for _, f := range actionFiles(t) {
 		if !strings.Contains(filepath.ToSlash(f), "/workflows/") {

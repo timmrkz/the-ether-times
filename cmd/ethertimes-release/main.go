@@ -55,10 +55,10 @@
 //	ethertimes-release channels
 //	    write the channel list again from every entry, and take away what
 //	    nobody can reach any more
-//	ethertimes-release failed -workflow W -run URL -commit X
+//	ethertimes-release failed -workflow W -run URL -commit X -attempt N -event E
 //	    open the issue that says a scheduled run of W failed on main, or
 //	    add the run to the one that is open, see failed.go
-//	ethertimes-release again -run URL -attempt N
+//	ethertimes-release again -workflow W -run URL -commit X -attempt N
 //	    for again.yml: run once more the jobs of a scheduled run on main
 //	    that no runner took, after its first try, see failed.go
 //	ethertimes-release walks
@@ -161,7 +161,7 @@ func main() {
 	case "failed":
 		err = failedCommand(args, gitHubFromEnv(), time.Now(), os.Stdout)
 	case "again":
-		err = againCommand(args, gitHubFromEnv(), os.Stdout)
+		err = againCommand(args, gitHubFromEnv(), time.Now(), os.Stdout)
 	case "behind":
 		err = behindCommand(args, gitHubFromEnv(), time.Now(), os.Stdout)
 	case "walks":

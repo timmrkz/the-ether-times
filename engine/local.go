@@ -428,14 +428,15 @@ func (m *Machine) lookAgain(d time.Duration) <-chan time.Time {
 	return time.After(d)
 }
 
-// readyMarks are the lines llama-server writes once it may be ready: b13177
-// says "model loaded" once the model is in memory and "listening on" once
-// its HTTP server takes requests, right after it. Either is followed by a
-// look at its health, which decides. b12332 listened before it loaded, so
-// the look after "model loaded" found it ready. b13177 listens after, so
-// that look finds nothing listening yet, and without "listening on" the
-// next look came half a second later. A line about listening while it
-// still loads, as b12332 wrote, is looked at too and found not ready yet.
+// readyMarks are the lines llama-server writes once it may be ready, and
+// each is followed by a look at its health, which decides. b13177 starts
+// its HTTP server before it loads the model, so /health answers "loading"
+// until it is done, marks itself ready, says "model loaded", and then
+// "listening on" for each address. The look after "model loaded" finds it
+// ready, and the one after "listening on" is a second chance at no cost.
+// b12332 said "server is listening" instead, which b13177 no longer does.
+// Checked in tools/server/server.cpp of b13177, is_ready and
+// server_on_listening.
 var readyMarks = []string{"model loaded", "listening on"}
 
 // serverOutput hears llama-server's output a line at a time. It says on

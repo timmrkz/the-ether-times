@@ -101,9 +101,10 @@ func unrunOf(jobs []job) []job {
 
 // failed tells of a run of workflow that failed, on its try attempt: it
 // opens the issue for the workflow, or adds the run to the one that is
-// open. A first try whose only trouble was jobs no runner took is left
-// to again.
-func failed(gh gitHub, workflow, runURL, commit string, attempt int, now time.Time, log io.Writer) error {
+// open. The first try of a run on the schedule whose only trouble was
+// jobs no runner took is left to again, which runs only those. A run
+// started by hand is told at once.
+func failed(gh gitHub, workflow, runURL, commit string, scheduled bool, attempt int, now time.Time, log io.Writer) error {
 	run, err := runNumber(runURL)
 	if err != nil {
 		return err
@@ -114,7 +115,7 @@ func failed(gh gitHub, workflow, runURL, commit string, attempt int, now time.Ti
 	}
 	since := ""
 	if unrun := unrunOf(jobs); len(unrun) > 0 {
-		if attempt <= 1 && len(unrun) == len(jobs) {
+		if scheduled && attempt <= 1 && len(unrun) == len(jobs) {
 			fmt.Fprintf(log, "::notice::No runner took %s, so again.yml runs the run's failed jobs once more when it ends.\n", names(unrun))
 			return nil
 		}
@@ -157,20 +158,23 @@ func failedCommand(args []string, gh gitHub, now time.Time, log io.Writer) error
 	run := fs.String("run", "", "the address of the run that failed")
 	commit := fs.String("commit", "", "the commit it ran on")
 	attempt := fs.Int("attempt", 1, "which try of the run this is, github.run_attempt")
+	event := fs.String("event", "", "what started the run, github.event_name")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if *workflow == "" || *run == "" || *commit == "" {
 		return errors.New("failed needs -workflow, -run and -commit")
 	}
-	return failed(gh, *workflow, *run, *commit, *attempt, now, log)
+	return failed(gh, *workflow, *run, *commit, *event == "schedule", *attempt, now, log)
 }
 
 // again runs once more the failed jobs of a scheduled run on main whose
 // only trouble was jobs no runner took, when the run has ended, see
 // again.yml. Only after its first try: a second that finds no runner
-// either is told, see failed, and so is a job that failed of itself.
-func again(gh gitHub, runURL string, attempt int, log io.Writer) error {
+// either is told, see failed, and so is a job that failed of itself. When
+// GitHub does not run them again, the run is told at once, since nothing
+// else will tell of it.
+func again(gh gitHub, workflow, runURL, commit string, attempt int, now time.Time, log io.Writer) error {
 	run, err := runNumber(runURL)
 	if err != nil {
 		return err
@@ -189,21 +193,24 @@ func again(gh gitHub, runURL string, attempt int, log io.Writer) error {
 		return nil
 	}
 	if err := gh.rerunFailed(run); err != nil {
-		return err
+		fmt.Fprintf(log, "::error::GitHub did not run %s again: %v\n", names(unrun), err)
+		return errors.Join(err, failed(gh, workflow, runURL, commit, true, attempt+1, now, log))
 	}
 	fmt.Fprintf(log, "::notice::No runner took %s, so the run's failed jobs run once more.\n", names(unrun))
 	return nil
 }
 
-func againCommand(args []string, gh gitHub, log io.Writer) error {
+func againCommand(args []string, gh gitHub, now time.Time, log io.Writer) error {
 	fs := flag.NewFlagSet("again", flag.ContinueOnError)
+	workflow := fs.String("workflow", "", "the workflow's name, as GitHub shows it")
 	run := fs.String("run", "", "the address of the run that ended")
+	commit := fs.String("commit", "", "the commit it ran on")
 	attempt := fs.Int("attempt", 0, "which try of the run it was")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if *run == "" || *attempt < 1 {
-		return errors.New("again needs -run and -attempt")
+	if *workflow == "" || *run == "" || *commit == "" || *attempt < 1 {
+		return errors.New("again needs -workflow, -run, -commit and -attempt")
 	}
-	return again(gh, *run, *attempt, log)
+	return again(gh, *workflow, *run, *commit, *attempt, now, log)
 }
