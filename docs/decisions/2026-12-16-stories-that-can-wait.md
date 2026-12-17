@@ -154,10 +154,9 @@ data stories already take, with no design of its own:
   two scored the same the one whose headline leans further toward later
   first.
 - As many as fill Queued up to five the app queued, all in one Collect,
-  so the queue is full the first day. The review asked whether one a
-  Collect, the pace of the data stories, was better, and that choice is
-  the user's. The ones the user queued and the data stories count
-  apart.
+  so the queue is full the first day, as the user chose on 17 December
+  2026 over one a Collect, the pace of the data stories. The ones the
+  user queued and the data stories count apart.
 - The act is `auto_queue`, the app's own, and Z takes it back. A story
   taken back, or any story whose item the log names in the last week of
   briefs, is never queued by itself again.
