@@ -184,13 +184,14 @@ func (e *Editor) checked(ctx context.Context, set settings, want int, r *Result,
 		}
 		good = append(good, d)
 	}
-	// The drafts written again mend the ones left out, so they may keep
-	// most of their words: only the story's drafts before this round and
-	// the backed ones count as what a copy repeats. They think no more:
-	// the round's first ask worked out what the items say, and a draft
-	// written again only leaves out the claims named, as an ask again
-	// only mends, report of 17 December 2026, when this round thought
-	// 512 tokens again, about 7 s, in most Drafts.
+	// The drafts written again take the places of the ones left out, so
+	// they may keep many of their words: only the story's drafts before
+	// this round and the backed ones count as what a copy repeats. They
+	// are written without thinking, as every ask again is: the model is
+	// told the claims to leave out and the drafts kept, not the draft it
+	// replaces, and writes that angle anew. The second fact check still
+	// reads them. Thinking here cost 512 tokens, about 7 s, in most
+	// Drafts, issue 187.
 	again, err := e.roundFrom(ctx, set, len(drafts), r, before, good, func(angles []Angle) Ask {
 		a := ask(angles)
 		a.User += unbackedSaid(said)

@@ -83,8 +83,8 @@ func TestTheLargestDraftingFitsTheModelAsLoaded(t *testing.T) {
 	brief, style := letters("brief", 2000), letters("style", 1000)
 	day := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
 
-	// Seven drafts that keep, and one left out for its length, so the
-	// ask again names the seven kept and says by how much one missed.
+	// Seven drafts that keep, and one left out, so the ask again names
+	// the seven kept.
 	var good []string
 	for i := range len(Angles) - 1 {
 		good = append(good, fmt.Sprintf(`{"angle":%q,"headline":"Kept %c","blurb":%q}`, Angles[i].Key, 'a'+i, distinctWords(fmt.Sprint("k", i), words)))

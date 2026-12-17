@@ -27,9 +27,9 @@ const VariantsSetting = "draft_variants"
 // What a draft may be, as Tim set the rules on 10 December 2026: a
 // headline of a couple of words a reader understands, and a blurb that
 // says what the thing is or how it works, with no fluff, see hype. Its
-// length is BlurbWordsSetting, a target the blurb lands within
-// blurbBand of, as Tim chose on 11 December 2026, when blurbs asked for
-// 50 words at most came back with half of that.
+// length is BlurbWordsSetting, a target the model is asked to land
+// within blurbBand of, and a blurb that misses it is kept, see
+// ParseDrafts.
 const (
 	draftHeadlineWords = 6
 	headlineMost       = 80
@@ -84,7 +84,7 @@ func blurbMost(words int) int {
 // same in every ask of a story.
 func draftFormat(words int) string {
 	least, most := Band(words)
-	return fmt.Sprintf("You write one story of today's brief: a headline and a blurb, in the drafts the end of the message asks for, one from each angle it lists, in that order.\n"+
+	return fmt.Sprintf("You write one story of today's brief: a headline and a blurb, in the drafts the message asks for, one from each angle it lists, in that order.\n"+
 		"Each draft opens on what its angle puts first. Two drafts never share a sentence, an opening or a run of more than three words, but for names.\n\n"+
 		"The reader is curious and sharp but does not follow Ethereum every day. The brief explains the world to them in plain words. "+
 		"After a blurb they can tell a friend what happened and why it matters.\n\n"+
@@ -105,10 +105,12 @@ func draftFormat(words int) string {
 
 // anglesAsked is the end of a drafting's user turn: how many drafts, and
 // the angles they are written from. Only it changes when an ask again
-// asks for the angles a round lacks, so llama-server reads again only
-// from here and keeps what it read of the rest, the system turn, Tim's
-// blurbs and the story's items, a few thousand tokens. In the system
-// turn, as it was, the angles made every ask again read it all again.
+// asks for the angles a round lacks, so the ask is the same as the one
+// before up to near its end. llama-server keeps a checkpoint about 512
+// tokens before the end of a prompt, and Tim's log of 17 December 2026
+// shows an ask again that read 115 tokens of 4,303 that way, after a
+// first ask that thought. In the system turn, as they were, the angles
+// made an ask for other angles read the whole prompt again.
 func anglesAsked(angles []Angle) string {
 	return fmt.Sprintf("\nWrite %d drafts, one from each of these angles, in this order:\n%s", len(angles), anglesList(angles))
 }

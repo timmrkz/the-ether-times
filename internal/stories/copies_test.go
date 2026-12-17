@@ -124,10 +124,9 @@ func TestARoundOfCopiesTakesTheLeastAlike(t *testing.T) {
 	}
 }
 
-// A blurb off its words that copies a draft before never stands in for
-// a missing draft, however near its words: the one in words of its own
-// does.
-func TestANearBlurbThatCopiesNeverStandsIn(t *testing.T) {
+// A blurb that copies a draft before never stands in for a missing
+// draft, whatever its words: the one in words of its own does.
+func TestABlurbThatCopiesADraftBeforeNeverStandsIn(t *testing.T) {
 	t.Parallel()
 	before := []store.Draft{{Headline: "Before", Blurb: told(aBlurb, "Before")}}
 	near := strings.Join(strings.Fields(before[0].Blurb)[:35], " ")
