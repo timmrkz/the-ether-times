@@ -22,7 +22,7 @@ func sourcesApp() *EtherTimes {
 // at the field.
 func TestASourceTypedInSourcesIsAdded(t *testing.T) {
 	s := sourcesApp()
-	for _, typed := range []string{"@VitalikButerin", "github.com/ethereum/pm", "/ethereum"} {
+	for _, typed := range []string{"https://x.com/VitalikButerin", "github.com/ethereum/pm", "https://farcaster.xyz/~/channel/ethereum"} {
 		r, err := s.AddSource(typed)
 		if err != nil {
 			t.Fatalf("%q: %v", typed, err)
@@ -31,7 +31,7 @@ func TestASourceTypedInSourcesIsAdded(t *testing.T) {
 			t.Fatalf("%q was added as %+v", typed, r)
 		}
 	}
-	if _, err := s.AddSource("@vitalikbuterin"); !errors.Is(err, collect.ErrThere) {
+	if _, err := s.AddSource("twitter.com/vitalikbuterin"); !errors.Is(err, collect.ErrThere) {
 		t.Fatalf("the same account again said %v", err)
 	}
 	page, err := s.Sources()
@@ -62,7 +62,7 @@ func TestASourceTypedInSourcesIsAdded(t *testing.T) {
 func TestASourceRemovedIsPutBackWhereItWas(t *testing.T) {
 	s := sourcesApp()
 	var ids []int64
-	for _, typed := range []string{"@a", "@b", "@c"} {
+	for _, typed := range []string{"https://x.com/a", "https://x.com/b", "https://x.com/c"} {
 		r, err := s.AddSource(typed)
 		if err != nil {
 			t.Fatal(err)
@@ -319,5 +319,26 @@ func TestADashboardsRowSaysWhatItsWalkCannotRead(t *testing.T) {
 	want := []PlaceFailed{{Name: "The site's index of its places", Why: "api.llama.fi: 502 Bad Gateway"}, {Name: "Weekly fees paid to Aave V3", Why: "it answered 404"}}
 	if p.Count != 3 || p.Seen != 2 || !slices.Equal(p.Failed, want) || len(p.Unread) != 1 || p.Unread[0] != "Yields" {
 		t.Errorf("the dashboard's places are %+v", p)
+	}
+}
+
+// A link to an account typed in Sources' search names the account's
+// source however it was pasted, so the search finds the row Tim follows,
+// and words or a link no kind knows name none.
+func TestALinkTypedInTheSearchNamesItsSource(t *testing.T) {
+	s := sourcesApp()
+	for typed, want := range map[string]string{
+		"https://x.com/etheconomiczone":              "https://x.com/etheconomiczone",
+		"https://twitter.com/EthEconomicZone?s=21":   "https://x.com/EthEconomicZone",
+		"x.com/etheconomiczone/":                     "https://x.com/etheconomiczone",
+		"https://www.x.com/etheconomiczone/status/1": "https://x.com/etheconomiczone",
+		"https://warpcast.com/~/channel/ethereum":    "https://farcaster.xyz/~/channel/ethereum",
+		"etheconomiczone":                            "",
+		"@etheconomiczone":                           "",
+		"https://blog.ethereum.org/":                 "",
+	} {
+		if got := s.SourceAddress(typed); got != want {
+			t.Errorf("%q names %q, want %q", typed, got, want)
+		}
 	}
 }

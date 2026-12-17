@@ -358,6 +358,19 @@ func (s *EtherTimes) AddSource(text string) (SourceRow, error) {
 	return s.row(src, istore.SourceCount{}, now), nil
 }
 
+// SourceAddress is the address of the source what is typed in Sources'
+// field names, written the one way its kind writes it, "" for text that
+// names none, so the search finds an account however its link was
+// pasted: from twitter.com, with a share's ?s=, with a slash at its end.
+// It asks nothing on the web, so a feed's link no kind knows gives "".
+func (s *EtherTimes) SourceAddress(text string) string {
+	src, err := s.kinds.Recognise(text)
+	if err != nil || src.Kind == "" {
+		return ""
+	}
+	return src.Address
+}
+
 // RemoveSource removes a source, see store.Data.RemoveSource, and logs
 // it.
 func (s *EtherTimes) RemoveSource(id int64) error {

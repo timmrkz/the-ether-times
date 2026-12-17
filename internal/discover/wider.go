@@ -42,7 +42,7 @@ func (f *Finder) likeAsk(have []store.Source, titles map[int64][]string, looked 
 		if page == "" {
 			continue
 		}
-		key := "like " + keyOf(s.Kind, s.Address)
+		key := store.LikeKey(s.Kind, s.Address)
 		if !again(looked, sent, key) || paused[key] {
 			continue
 		}

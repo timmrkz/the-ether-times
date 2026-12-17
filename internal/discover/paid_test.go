@@ -46,14 +46,14 @@ func TestAccountsOnXAreSuggestedAsFarAsTheBudgetHasRoom(t *testing.T) {
 				return err
 			}
 			for i, micros := range c.spent {
-				d.Sources = append(d.Sources, &store.Source{ID: d.NewID(), Kind: store.KindX, Address: "@read" + string(rune('a'+i)), State: store.Active,
+				d.Sources = append(d.Sources, &store.Source{ID: d.NewID(), Kind: store.KindX, Address: "https://x.com/read" + string(rune('a'+i)), State: store.Active,
 					Spent: store.Spend{Month: month, Micros: micros}})
 				if err := d.Spend(store.PaidX, micros, now); err != nil {
 					return err
 				}
 			}
 			for range c.waiting {
-				d.Sources = append(d.Sources, &store.Source{ID: d.NewID(), Kind: store.KindX, Address: "@waiting", State: store.Suggested})
+				d.Sources = append(d.Sources, &store.Source{ID: d.NewID(), Kind: store.KindX, Address: "https://x.com/waiting", State: store.Suggested})
 			}
 			// A source of another kind spends nothing of X's.
 			d.Sources = append(d.Sources, &store.Source{ID: d.NewID(), Kind: store.KindFeed, Address: "https://blog.example.org/feed.xml", State: store.Suggested})

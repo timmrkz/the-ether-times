@@ -344,6 +344,7 @@ export const api = {
   sourceFinding: () => call<SourceFinding>("SourceFinding"),
   sources: () => call<SourcesPage>("Sources"),
   addSource: (text: string) => call<SourceRow>("AddSource", text),
+  sourceAddress: (text: string) => call<string>("SourceAddress", text),
   removeSource: (id: number) => call<void>("RemoveSource", id),
   putBackSource: (id: number) => call<void>("PutBackSource", id),
   // A source's life, see sources.go: a suggested source added, one read

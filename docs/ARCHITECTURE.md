@@ -135,7 +135,8 @@ link in the chosen browser profile, `/usr/bin/open` in
   kind in `internal/store/sources.go`. It reads through `sources.Fetch`
   and writes nothing. The same package says how what the user types becomes
   one of its sources, `Recognise` or `Probe`, and how Sources names it,
-  `Title`, knowing its site by `sources.Site`. Then one line in the
+  `Title`, knowing its site by `sources.Site`, and gives a link as the
+  address, see invariant 11. Then one line in the
   table of kinds, `collect.Readers`, and nothing else in the app names
   the kind.
 - Something a person does that the brief learns from: a line in the
@@ -186,6 +187,13 @@ which reads this file.
     `*_darwin.go` or `*_darwin_test.go`, with its counterpart in a file
     built for the other systems. Held by `internal/maccode`, see
     [2026-11-20-a-mac-only-for-mac-code.md](decisions/2026-11-20-a-mac-only-for-mac-code.md).
+11. A source's address is a link, its page, written one way, never a
+    site's own way of naming it, like @name or /channel, as the user
+    asked on 17 December 2026. A search's words are the one address that
+    is no link. An address an older build kept otherwise is written as
+    its link when the app opens. Held by `TestWhatIsTypedToAddASource`
+    and `TestAnAccountKeptAsAnHandleBecomesItsLink` in `internal/collect`,
+    see [2026-12-17-a-source-is-its-link.md](decisions/2026-12-17-a-source-is-its-link.md).
 
 ## Boundaries
 

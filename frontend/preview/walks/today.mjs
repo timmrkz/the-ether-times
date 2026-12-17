@@ -144,6 +144,26 @@ try {
     "the second Escape did not let go of the search",
   );
 
+  say("What Enter cannot add says why at the field and keeps the keyboard in it, so Escape empties it and takes the why away at once, as Tim found on 17 December 2026");
+  await page.keyboard.press("/");
+  await until(() => document.activeElement?.getAttribute("aria-label") === "Search sources");
+  await search.fill("words alone");
+  await page.keyboard.press("Enter");
+  await until(() => !!document.querySelector('[aria-label="Sources"] .field .problem'));
+  expect(
+    await page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "Search sources"),
+    `the keyboard left the search when Enter could not add, it is in ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80))}`,
+  );
+  await page.keyboard.press("Escape");
+  expect(
+    await page.evaluate(() => {
+      const input = document.querySelector('[aria-label="Search sources"]');
+      return document.activeElement === input && input.value === "" && !document.querySelector('[aria-label="Sources"] .field .problem');
+    }),
+    "one Escape did not empty the search and take the why away",
+  );
+  await page.keyboard.press("Escape");
+
   say("A source's name on Sources is a link that opens its page in the browser");
   await page.locator(".name .link", { hasText: "example.org" }).first().click();
   await until(() => window.__calls.some((c) => c.name === "OpenSource"));
@@ -1789,9 +1809,12 @@ try {
   await page.getByLabel("Search sources").waitFor();
 
   // The forum thread typed as a link was refused on purpose, and said at
-  // the field, see the step on fixing the main source's link.
+  // the field, see the step on fixing the main source's link, and so were
+  // words alone added on Sources, see the step on what Enter cannot add.
   const failed = await page.evaluate(() =>
-    window.__calls.filter((c) => c.failed && !["Updates", "Chrome"].includes(c.name) && !(c.name === "FixLink" && c.failed === "not a link")).map((c) => `${c.name}: ${c.failed}`),
+    window.__calls
+      .filter((c) => c.failed && !["Updates", "Chrome"].includes(c.name) && !(c.name === "FixLink" && c.failed === "not a link") && !(c.name === "AddSource" && c.failed.startsWith("this names no source")))
+      .map((c) => `${c.name}: ${c.failed}`),
   );
   expect(failed.length === 0, `calls failed: ${failed.join("; ")}`);
   expect(errors.length === 0, `the page threw: ${errors.join("; ")}`);

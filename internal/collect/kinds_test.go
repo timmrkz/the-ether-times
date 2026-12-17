@@ -21,17 +21,20 @@ import (
 var kinds = Readers(http.DefaultClient)
 
 // What is typed in Sources is recognised by the kind it names, and a
-// dashboard the app reads by its front page. Words
-// alone name no source: they only search the list, since a search costs
-// money each time it runs.
+// dashboard the app reads by its front page. An account or a channel is
+// its link, written one way. An @ or a / means nothing, as Tim asked on
+// 17 December 2026, so @name and /channel are words like any other.
+// Words alone name no source: they only search the list, since a search
+// costs money each time it runs.
 func TestWhatIsTypedToAddASource(t *testing.T) {
 	for in, want := range map[string]store.Source{
-		"@example_client":                          {Kind: store.KindX, Address: "@example_client"},
-		"https://x.com/example_client":             {Kind: store.KindX, Address: "@example_client"},
-		"https://twitter.com/example_client/":      {Kind: store.KindX, Address: "@example_client"},
-		"/ethereum":                                {Kind: store.KindFarcaster, Address: "/ethereum"},
-		"https://farcaster.xyz/~/channel/ethereum": {Kind: store.KindFarcaster, Address: "/ethereum"},
-		"https://farcaster.xyz/vitalik.eth":        {Kind: store.KindFarcaster, Address: "@vitalik.eth"},
+		"https://x.com/example_client":             {Kind: store.KindX, Address: "https://x.com/example_client"},
+		"https://twitter.com/example_client/":      {Kind: store.KindX, Address: "https://x.com/example_client"},
+		"x.com/example_client":                     {Kind: store.KindX, Address: "https://x.com/example_client"},
+		"https://x.com/example_client/status/42":   {Kind: store.KindX, Address: "https://x.com/example_client"},
+		"https://farcaster.xyz/~/channel/ethereum": {Kind: store.KindFarcaster, Address: "https://farcaster.xyz/~/channel/ethereum"},
+		"https://warpcast.com/~/channel/ethereum":  {Kind: store.KindFarcaster, Address: "https://farcaster.xyz/~/channel/ethereum"},
+		"https://farcaster.xyz/vitalik.eth":        {Kind: store.KindFarcaster, Address: "https://farcaster.xyz/vitalik.eth"},
 		"https://github.com/ethereum/go-ethereum":  {Kind: store.KindGitHub, Address: "https://github.com/ethereum/go-ethereum"},
 		"github.com/ethereum/pm/issues":            {Kind: store.KindGitHub, Address: "https://github.com/ethereum/pm/issues"},
 		"https://github.com/ethereum/EIPs/pulls":   {Kind: store.KindGitHub, Address: "https://github.com/ethereum/EIPs/pulls"},
@@ -50,7 +53,7 @@ func TestWhatIsTypedToAddASource(t *testing.T) {
 			t.Errorf("%q gave %+v, %v: want %+v", in, got, err, want)
 		}
 	}
-	for _, bad := range []string{"", "   ", "@not-a-handle!", "ftp://example.org/feed", "https://user@example.org/feed", "https://github.com/ethereum", "geth", "Ethereum protocol upgrades", "search:"} {
+	for _, bad := range []string{"", "   ", "@example_client", "/ethereum", "@vitalik.eth", "https://x.com/not-a-handle!", "ftp://example.org/feed", "https://user@example.org/feed", "https://github.com/ethereum", "geth", "Ethereum protocol upgrades", "search:"} {
 		if got, err := kinds.Recognise(bad); err == nil {
 			t.Errorf("%q was taken as %+v", bad, got)
 		}
@@ -144,8 +147,8 @@ func TestTitle(t *testing.T) {
 		{store.Source{Kind: store.KindFeed, Address: "https://blog.ethereum.org/en/feed.xml"}, "blog.ethereum.org/en"},
 		{store.Source{Kind: store.KindForum, Address: "https://ethresear.ch"}, "ethresear.ch"},
 		{store.Source{Kind: store.KindSite, Address: "https://www.ethereuminstitutional.org/insights"}, "ethereuminstitutional.org/insights"},
-		{store.Source{Kind: store.KindFarcaster, Address: "/ethereum"}, "Farcaster /ethereum"},
-		{store.Source{Kind: store.KindX, Address: "@example_client"}, "@example_client"},
+		{store.Source{Kind: store.KindFarcaster, Address: "https://farcaster.xyz/~/channel/ethereum"}, "farcaster.xyz/~/channel/ethereum"},
+		{store.Source{Kind: store.KindX, Address: "https://x.com/example_client"}, "x.com/example_client"},
 		{store.Source{Kind: store.KindFeed, Address: "https://a.org/f", Name: "EF blog"}, "EF blog"},
 	} {
 		if got := kinds.Title(c.src); got != c.want {
@@ -162,11 +165,11 @@ func TestEachSourceHasItsPageOnTheWeb(t *testing.T) {
 		src  store.Source
 		want string
 	}{
-		{store.Source{Kind: store.KindX, Address: "@example_client"}, "https://x.com/example_client"},
+		{store.Source{Kind: store.KindX, Address: "https://x.com/example_client"}, "https://x.com/example_client"},
 		{store.Source{Kind: store.KindGitHub, Address: "https://github.com/ethereum/go-ethereum"}, "https://github.com/ethereum/go-ethereum"},
 		{store.Source{Kind: store.KindGitHub, Address: "https://github.com/ethereum/pm/issues"}, "https://github.com/ethereum/pm/issues"},
-		{store.Source{Kind: store.KindFarcaster, Address: "/ethereum"}, "https://farcaster.xyz/~/channel/ethereum"},
-		{store.Source{Kind: store.KindFarcaster, Address: "@vitalik.eth"}, "https://farcaster.xyz/vitalik.eth"},
+		{store.Source{Kind: store.KindFarcaster, Address: "https://farcaster.xyz/~/channel/ethereum"}, "https://farcaster.xyz/~/channel/ethereum"},
+		{store.Source{Kind: store.KindFarcaster, Address: "https://farcaster.xyz/vitalik.eth"}, "https://farcaster.xyz/vitalik.eth"},
 		{store.Source{Kind: store.KindFeed, Address: "https://blog.ethereum.org/en/feed.xml"}, "https://blog.ethereum.org/en"},
 		{store.Source{Kind: store.KindForum, Address: "https://ethresear.ch"}, "https://ethresear.ch"},
 		{store.Source{Kind: store.KindSite, Address: "https://www.ethereuminstitutional.org/insights"}, "https://www.ethereuminstitutional.org/insights"},
@@ -264,15 +267,94 @@ func TestTheDashboardsStartInAFolderMadeBeforeThem(t *testing.T) {
 	})
 }
 
+// A folder an older build kept X accounts and Farcaster accounts and
+// channels in, as @name and /channel, has them as their links once the
+// app opens, every state of them, with what was read of them kept, so
+// Sources shows and finds each by its link, and adding the link again
+// finds the one there. A search's words and a link stay as they were.
+// The wider search for sites like a source keeps its pause and when it
+// was asked, so it is not asked again and paid for before its time. An
+// account an older build added a second time, as @name beside its link,
+// is read once, by the one added first.
+func TestAnAccountKeptAsAnHandleBecomesItsLink(t *testing.T) {
+	st, err := store.Open(afero.NewMemMapFs(), "/app", time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	err = st.Update(func(d *store.Data) error {
+		d.Started = true
+		d.Sources = append(d.Sources,
+			&store.Source{ID: d.NewID(), Kind: store.KindX, Address: "@EthEconomicZone", State: store.Active, Cursor: `{"user":"7"}`},
+			&store.Source{ID: d.NewID(), Kind: store.KindX, Address: "@gone", State: store.Removed, Was: store.Probation},
+			&store.Source{ID: d.NewID(), Kind: store.KindFarcaster, Address: "/ethereum", State: store.Active},
+			&store.Source{ID: d.NewID(), Kind: store.KindFarcaster, Address: "@vitalik.eth", State: store.Suggested},
+			&store.Source{ID: d.NewID(), Kind: store.KindExa, Address: "tweets: blob fees", State: store.Active},
+			&store.Source{ID: d.NewID(), Kind: store.KindGitHub, Address: "https://github.com/ethereum/pm/issues", State: store.Active},
+			&store.Source{ID: d.NewID(), Kind: store.KindFeed, Address: "https://found.example.org/feed.xml", State: store.Suggested,
+				Search: "like farcaster\x00/ethereum"},
+			&store.Source{ID: d.NewID(), Kind: store.KindX, Address: "@etheconomiczone", State: store.Suggested})
+		d.Searches = append(d.Searches, &store.Search{Key: "like farcaster\x00/ethereum", Way: store.SearchLike, Paused: true})
+		d.Looked = map[string]time.Time{"origin like farcaster\x00/ethereum": at.Add(-time.Hour)}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := AddStarting(st, Readers(http.DefaultClient), at); err != nil {
+		t.Fatal(err)
+	}
+	channel := "like farcaster\x00https://farcaster.xyz/~/channel/ethereum"
+	want := []string{
+		"https://x.com/EthEconomicZone",
+		"https://x.com/gone",
+		"https://farcaster.xyz/~/channel/ethereum",
+		"https://farcaster.xyz/vitalik.eth",
+		"tweets: blob fees",
+		"https://github.com/ethereum/pm/issues",
+	}
+	st.Read(func(d *store.Data) {
+		if len(d.Sources) < len(want) {
+			t.Fatalf("the sources are %+v", d.Sources)
+		}
+		for i, w := range want {
+			if d.Sources[i].Address != w {
+				t.Errorf("source %d is at %q, want %q", i, d.Sources[i].Address, w)
+			}
+		}
+		if s := d.Sources[0]; s.State != store.Active || s.Cursor != `{"user":"7"}` {
+			t.Errorf("the account lost what was read of it: %+v", s)
+		}
+		if s := d.Sources[1]; s.State != store.Removed || s.Was != store.Probation {
+			t.Errorf("the removed account is %+v", s)
+		}
+		if s := d.Sources[7]; s.Address != "https://x.com/etheconomiczone" || s.State != store.Removed || s.Was != store.Suggested {
+			t.Errorf("the account added again is %+v, want it removed, as the one added first is read", s)
+		}
+		if len(d.Searches) != 1 || d.Searches[0].Key != channel || !d.Searches[0].Paused {
+			t.Errorf("the search for sites like the channel is %+v, want it under the channel's link, paused", d.Searches)
+		}
+		if asked, ok := d.Looked["origin "+channel]; !ok || !asked.Equal(at.Add(-time.Hour)) || len(d.Looked) != 1 {
+			t.Errorf("when it was asked is %v", d.Looked)
+		}
+		if d.Sources[6].Search != channel {
+			t.Errorf("the site it found names %q as its search", d.Sources[6].Search)
+		}
+	})
+	if _, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/etheconomiczone", at); !errors.Is(err, ErrThere) {
+		t.Errorf("the account's link added again: %v", err)
+	}
+}
+
 // A source is added once: the same kind at the same address again, in
 // other letters too, is refused and names the one there.
 func TestASourceIsAddedOnce(t *testing.T) {
 	st, _ := open(t)
-	src, _, err := kinds.Add(context.Background(), nil, st, "@Example_Client", start)
+	src, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/Example_Client", start)
 	if err != nil || src.ID == 0 || src.State != store.Active || !src.Added.Equal(start) {
 		t.Fatalf("added %+v, %v", src, err)
 	}
-	if _, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/example_client", start); !errors.Is(err, ErrThere) || !strings.Contains(err.Error(), "@Example_Client") {
+	if _, _, err := kinds.Add(context.Background(), nil, st, "https://twitter.com/example_client", start); !errors.Is(err, ErrThere) || !strings.Contains(err.Error(), "x.com/Example_Client") {
 		t.Fatalf("added twice: %v", err)
 	}
 	if _, _, err := kinds.Add(context.Background(), nil, st, "geth", start); !errors.Is(err, ErrNotASource) {
@@ -284,7 +366,7 @@ func TestASourceIsAddedOnce(t *testing.T) {
 // cursor, rather than a second time.
 func TestASourceRemovedAndAddedAgainComesBack(t *testing.T) {
 	st, _ := open(t)
-	src, _, err := kinds.Add(context.Background(), nil, st, "@a", start)
+	src, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/a", start)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,7 +375,7 @@ func TestASourceRemovedAndAddedAgainComesBack(t *testing.T) {
 		_, err := d.RemoveSource(src.ID)
 		return err
 	})
-	back, _, err := kinds.Add(context.Background(), nil, st, "@a", start.Add(time.Hour))
+	back, _, err := kinds.Add(context.Background(), nil, st, "https://x.com/a", start.Add(time.Hour))
 	if err != nil || back.ID != src.ID || back.State != store.Active || back.Cursor != `{"user":"1"}` || !back.Added.Equal(start) {
 		t.Fatalf("added again: %+v, %v", back, err)
 	}
@@ -311,12 +393,12 @@ func TestASuggestedSourceTypedInIsTakenIn(t *testing.T) {
 	st, _ := open(t)
 	_ = st.Update(func(d *store.Data) error {
 		d.Sources = append(d.Sources,
-			&store.Source{ID: d.NewID(), Kind: store.KindX, Address: "@Talked", State: store.Suggested, Why: "Named 3 times this week by accounts you follow"},
-			&store.Source{ID: d.NewID(), Kind: store.KindX, Address: "@gone", State: store.Removed, Was: store.Suggested, Why: "Posted in a story of the brief of 9 December"})
+			&store.Source{ID: d.NewID(), Kind: store.KindX, Address: "https://x.com/Talked", State: store.Suggested, Why: "Named 3 times this week by accounts you follow"},
+			&store.Source{ID: d.NewID(), Kind: store.KindX, Address: "https://x.com/gone", State: store.Removed, Was: store.Suggested, Why: "Posted in a story of the brief of 9 December"})
 		return nil
 	})
 	later := start.Add(time.Hour)
-	for _, typed := range []string{"@talked", "@gone"} {
+	for _, typed := range []string{"https://x.com/talked", "x.com/gone"} {
 		src, was, err := kinds.Add(context.Background(), nil, st, typed, later)
 		if err != nil || src.State != store.Active || !src.Since.Equal(later) || src.Why != "" {
 			t.Errorf("%s typed in: %+v, %v", typed, src, err)
