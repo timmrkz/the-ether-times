@@ -164,7 +164,7 @@ func TestAWiresTrailIsFollowedToWhereItsNewsStarted(t *testing.T) {
 		t.Fatalf("found %+v, want %+v", sites, want)
 	}
 	for _, s := range got.Sites {
-		if !(kinds{f.Kinds}).dueSite(s, nil, now) {
+		if !(kinds{f.Kinds}).dueSite(s, nil, nil) {
 			t.Fatalf("%s found on the trail is not asked at once", s.Site)
 		}
 	}
