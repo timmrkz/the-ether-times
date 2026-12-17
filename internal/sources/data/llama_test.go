@@ -169,6 +169,75 @@ func TestEveryWalkReadsTheProps(t *testing.T) {
 	}
 }
 
+// DefiLlama's list of every protocol is read about once a day, however
+// many times Tim collects, as he asked on 17 December 2026: the map keeps
+// what the reader reads of it, the tagged protocols, and later Collects
+// read the prop AMMs from there. A day later it is read again, and when
+// it cannot be, the one kept serves.
+func TestTheTaggedListIsReadAboutOnceADay(t *testing.T) {
+	a := serve(t)
+	at := recordedAt
+	r := a.reader(1)
+	r.Now = func() time.Time { return at }
+	asked := func() int {
+		n := 0
+		for _, u := range a.asked {
+			if u == llamaTagged {
+				n++
+			}
+		}
+		return n
+	}
+	res, err := read(t, r, llama.Address, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, ok := res.Map.Kept[llamaTagged]
+	// The recorded list is cut already: what is kept of it is as small.
+	if asked() != 1 || !ok || !kept.At.Equal(at) || len(kept.Body) > 200<<10 {
+		t.Fatalf("the first Collect asked %d times and kept %v, %d bytes", asked(), kept.At, len(kept.Body))
+	}
+	m := res.Map
+	for i, later := range []time.Duration{time.Hour, 6 * time.Hour, 19 * time.Hour} {
+		at = recordedAt.Add(later)
+		res, err := read(t, r, llama.Address, m, i+1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if asked() != 1 {
+			t.Errorf("%v later the list was asked again", later)
+		}
+		for _, v := range res.Walk {
+			if v.Place == "dexs-kind/Prop AMM" && v.Failed != "" {
+				t.Errorf("%v later the prop AMMs failed: %s", later, v.Failed)
+			}
+		}
+		m = res.Map
+	}
+	at = recordedAt.Add(21 * time.Hour)
+	res, err = read(t, r, llama.Address, m, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if asked() != 2 || !res.Map.Kept[llamaTagged].At.Equal(at) {
+		t.Errorf("21 hours later the list was asked %d times, kept at %v", asked(), res.Map.Kept[llamaTagged].At)
+	}
+	a.broken = map[string]int{llamaTagged: http.StatusBadGateway}
+	at = recordedAt.Add(48 * time.Hour)
+	res, err = read(t, r, llama.Address, res.Map, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range res.Walk {
+		if v.Place == "dexs-kind/Prop AMM" && v.Failed != "" {
+			t.Errorf("with the list down, the prop AMMs failed: %s", v.Failed)
+		}
+	}
+	if !res.Map.Kept[llamaTagged].At.Equal(recordedAt.Add(21 * time.Hour)) {
+		t.Errorf("a list that failed replaced the one kept: %v", res.Map.Kept[llamaTagged].At)
+	}
+}
+
 // When DefiLlama's list of every protocol cannot be read, its map is
 // still made from the overviews, every DEX and fee a place, only without
 // the lists of the kinds of DEX, and it waits remap briefs as any map.
@@ -225,5 +294,9 @@ func TestTheTaggedListIsReadThoughItIsLarge(t *testing.T) {
 	}
 	if len(res.Items) == 0 || !strings.Contains(res.Items[0].Title, "Prop AMM volume on Ethereum") {
 		t.Errorf("the prop AMMs told %+v", res.Items)
+	}
+	// The map keeps the tagged protocols alone, not the whole answer.
+	if n := len(res.Map.Kept[llamaTagged].Body); n == 0 || n > 200<<10 {
+		t.Errorf("the map keeps %d bytes of an answer of %d", n, big.Len())
 	}
 }

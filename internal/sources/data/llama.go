@@ -1,6 +1,7 @@
 package data
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -20,8 +21,8 @@ const (
 	// llamaTagged is DefiLlama's list of every protocol it follows, the
 	// one answer that carries the tags its site sorts DEXs by, like Prop
 	// AMM, which the overview of DEX volume leaves out. It is about 7 MB,
-	// so it is read under llamaTaggedMost, and only for a map or for a
-	// visit to a list of DEXs by their tag.
+	// so it is read under llamaTaggedMost, about once a day, and kept on
+	// the map between, cut to the tagged protocols, llamaTaggedCut.
 	llamaTagged     = "https://api.llama.fi/lite/protocols2"
 	llamaTaggedMost = 16 << 20
 )
@@ -55,7 +56,7 @@ var llama = site{
 	Section: "defi",
 	// 1: the kinds of DEX, by DefiLlama's tags, 17 December 2026.
 	version: 1,
-	most:    map[string]int64{llamaTagged: llamaTaggedMost},
+	kept:    map[string]keep{llamaTagged: {most: llamaTaggedMost, cut: llamaTaggedCut}},
 	// The prop AMMs, alone and beside the other kinds of DEX, read on
 	// every Collect, as the user chose on 17 December 2026.
 	followed: []string{"dexs-kind/Prop AMM", "dexs-kinds/"},
@@ -307,22 +308,56 @@ func llamaDexKinds(doc, tagged []byte) ([]board, error) {
 	return out, nil
 }
 
+// tagged is DefiLlama's list of every protocol, /lite/protocols2, as
+// the reader reads it: each protocol's name and tags.
+type tagged struct {
+	Protocols []taggedProtocol `json:"protocols"`
+}
+
+type taggedProtocol struct {
+	Name string   `json:"name"`
+	Tags []string `json:"tags,omitempty"`
+}
+
+func readTagged(doc []byte) (tagged, error) {
+	var v tagged
+	if err := decode(doc, &v); err != nil {
+		return tagged{}, err
+	}
+	if len(v.Protocols) > maxListed {
+		return tagged{}, fmt.Errorf("it lists %d protocols, more than %d", len(v.Protocols), maxListed)
+	}
+	return v, nil
+}
+
+// llamaTaggedCut is what the reader keeps of DefiLlama's list of every
+// protocol: the protocols with a tag, by their name and tags, about 120
+// KB of the 7 MB, which llamaTags reads as it reads the whole.
+func llamaTaggedCut(doc []byte) ([]byte, error) {
+	v, err := readTagged(doc)
+	if err != nil {
+		return nil, err
+	}
+	out := tagged{Protocols: []taggedProtocol{}}
+	for _, p := range v.Protocols {
+		if len(p.Tags) > 0 {
+			out.Protocols = append(out.Protocols, p)
+		}
+	}
+	if len(out.Protocols) == 0 {
+		return nil, errors.New("it tags no protocol")
+	}
+	return json.Marshal(out)
+}
+
 // llamaTags reads DefiLlama's list of every protocol, /lite/protocols2,
 // for the first tag of each protocol that has one, by its name, both
 // cleaned as a board's names are. Every other field of the list is left
 // unread.
 func llamaTags(doc []byte) (map[string]string, error) {
-	var v struct {
-		Protocols []struct {
-			Name string   `json:"name"`
-			Tags []string `json:"tags"`
-		} `json:"protocols"`
-	}
-	if err := decode(doc, &v); err != nil {
+	v, err := readTagged(doc)
+	if err != nil {
 		return nil, err
-	}
-	if len(v.Protocols) > maxListed {
-		return nil, fmt.Errorf("it lists %d protocols, more than %d", len(v.Protocols), maxListed)
 	}
 	tags := map[string]string{}
 	for _, p := range v.Protocols {

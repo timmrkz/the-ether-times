@@ -615,7 +615,10 @@ func BenchmarkMapASite(b *testing.B) {
 	for b.Loop() {
 		for _, st := range sites {
 			m := &store.Map{Mapped: 0}
-			if err := st.remap(context.Background(), r.Client, m, remap); err != nil {
+			fetch := func(address string) ([]byte, error) {
+				return st.get(context.Background(), r.Client, m, recordedAt, address)
+			}
+			if err := st.remap(fetch, m, remap); err != nil {
 				b.Fatal(err)
 			}
 		}

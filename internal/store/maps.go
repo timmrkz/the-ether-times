@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"strconv"
+	"time"
 
 	"github.com/spf13/afero"
 )
@@ -36,6 +37,16 @@ type Map struct {
 	// Unmapped is why the site's index could not be read the last time
 	// it was asked, empty when it could. The map is then the one before.
 	Unmapped string `json:"unmapped,omitempty"`
+	// Kept is the answers of the site the reader asks for only about
+	// once a day, by their address, cut to what it reads of them.
+	Kept map[string]Kept `json:"kept,omitempty"`
+}
+
+// Kept is one answer kept on a map: when it was read, and what the
+// reader keeps of it, a JSON document.
+type Kept struct {
+	At   time.Time       `json:"at"`
+	Body json.RawMessage `json:"body"`
 }
 
 // Place is one chart or list of a site. Kind is the kind of place, which

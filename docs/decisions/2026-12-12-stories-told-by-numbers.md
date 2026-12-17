@@ -569,7 +569,14 @@ never the prop AMMs together.
   December 2026 that they are read every Collect: a site names the
   places the user follows, `followed`, which every walk visits before
   it draws its own 4. DefiLlama follows the prop AMMs and the kinds of
-  DEX, so every Collect reads the tagged list.
+  DEX.
+- The user collects several times a day, and the tags change far more
+  seldom, so the user asked on 17 December 2026 that the 7 MB list be
+  read about once a day. A site names the answers it keeps, `kept`:
+  each is read, cut to what the reader reads of it, the protocols with
+  a tag, about 120 KB, and kept on the map, `store.Map.Kept`, for 20
+  hours. A Collect in between reads it from the map. One that cannot be
+  read again is the one kept, however old.
 - A list of fewer than 20 rows says how many its top holds, "share of
   the top 9", where every list said "top 20" before.
 - A DEX's kind is its first tag, found by its name, which both answers
