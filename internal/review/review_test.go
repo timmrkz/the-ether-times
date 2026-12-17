@@ -1185,6 +1185,27 @@ func TestTodaySaysHowManyDraftsARoundWrites(t *testing.T) {
 	}
 }
 
+// Today says how many stories Settings asks the brief for, at least and
+// at most, so the list of the brief breaks after them.
+func TestTodaySaysHowManyStoriesTheBriefAsksFor(t *testing.T) {
+	t.Parallel()
+	r, id := briefOf(t, drafted("a"))
+	if got := today(t, r, id); got.Least != 8 || got.Most != 12 {
+		t.Errorf("Today says %d to %d stories, want Settings' 8 to 12", got.Least, got.Most)
+	}
+	if err := r.Store.Update(func(d *store.Data) error {
+		if err := d.SetSetting(stories.StoryCountMin, json.RawMessage("2"), now.Add(time.Hour)); err != nil {
+			return err
+		}
+		return d.SetSetting(stories.StoryCountMax, json.RawMessage("5"), now.Add(time.Hour))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := today(t, r, id); got.Least != 2 || got.Most != 5 {
+		t.Errorf("Today says %d to %d stories after Settings said 2 to 5", got.Least, got.Most)
+	}
+}
+
 // Today and the preview say the reading time against the cap the brief
 // went out under, and a brief not sent yet against Settings' cap now, so
 // a change in Settings moves only the brief still being made, as Tim

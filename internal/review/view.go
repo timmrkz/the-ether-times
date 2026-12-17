@@ -68,6 +68,11 @@ type Today struct {
 	// drafting keeps it, see stories.DraftsWanted: a story
 	// with none shows as many cards waiting for them.
 	Drafts int `json:"drafts"`
+	// Least and Most are how many stories Settings asks the brief for,
+	// at least and at most: Today breaks the list of the brief after
+	// them, so a glance says whether it has enough.
+	Least int `json:"least"`
+	Most  int `json:"most"`
 	// Step is how far publishing got, see store.Brief.Step, and Link the
 	// brief on the web once it is out.
 	Step string `json:"step"`
@@ -147,6 +152,7 @@ func (r *Review) Today(brief string) (Today, error) {
 	}
 	r.Store.Read(func(d *store.Data) {
 		t.Cap, t.Drafts = thebrief.CapOf(d, &b), stories.DraftsWanted(d.Int(stories.VariantsSetting))
+		t.Least, t.Most = d.Int(stories.StoryCountMin), d.Int(stories.StoryCountMax)
 	})
 	t.Undo, t.Redo, err = r.Steps(brief)
 	if err != nil {

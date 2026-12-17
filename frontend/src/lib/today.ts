@@ -152,6 +152,28 @@ export function dragged(rows: StoryRow[], id: string, to: number): StoryRow[] {
   return out;
 }
 
+// cards is the rows of a list as Today lays them out, one after another
+// in one keyed list, each on a piece of card. The brief breaks after the
+// least and the most stories Settings asks for, so a glance says whether
+// it has enough, with no rows to count, as Tim asked on 16 December 2026.
+// A break is an entry of its own with the number it stands at, keyed by
+// it, and the rows on either side say they end or start a card, top and
+// foot. A row a drag moves past a break so stays the same element, and a
+// story's ring runs on, see Mark.svelte. A number the brief reaches
+// exactly ends the list, and that break says end. Any other list, or one
+// searched, has no break, since its rows are not the brief as it goes out.
+export type Laid<T> = { key: string; row: T; top: boolean; foot: boolean } | { key: string; at: number; end: boolean };
+
+export function cards<T extends { id: string }>(rows: T[], breaks: number[]): Laid<T>[] {
+  const at = new Set(breaks.filter((n) => Number.isInteger(n) && n > 0 && n <= rows.length));
+  const out: Laid<T>[] = [];
+  for (const [i, row] of rows.entries()) {
+    out.push({ key: row.id, row, top: i === 0 || at.has(i), foot: i === rows.length - 1 || at.has(i + 1) });
+    if (at.has(i + 1)) out.push({ key: `break ${i + 1}`, at: i + 1, end: i === rows.length - 1 });
+  }
+  return out;
+}
+
 // dropBefore is the story id is placed before once let go of in order,
 // or "" for the last.
 export function dropBefore(order: StoryRow[], id: string): string {
