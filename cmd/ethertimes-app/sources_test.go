@@ -321,3 +321,24 @@ func TestADashboardsRowSaysWhatItsWalkCannotRead(t *testing.T) {
 		t.Errorf("the dashboard's places are %+v", p)
 	}
 }
+
+// A link to an account typed in Sources' search names the account's
+// source however it was pasted, so the search finds the row Tim follows,
+// and words or a link no kind knows name none.
+func TestALinkTypedInTheSearchNamesItsSource(t *testing.T) {
+	s := sourcesApp()
+	for typed, want := range map[string]string{
+		"https://x.com/etheconomiczone":              "https://x.com/etheconomiczone",
+		"https://twitter.com/EthEconomicZone?s=21":   "https://x.com/EthEconomicZone",
+		"x.com/etheconomiczone/":                     "https://x.com/etheconomiczone",
+		"https://www.x.com/etheconomiczone/status/1": "https://x.com/etheconomiczone",
+		"https://warpcast.com/~/channel/ethereum":    "https://farcaster.xyz/~/channel/ethereum",
+		"etheconomiczone":                            "",
+		"@etheconomiczone":                           "",
+		"https://blog.ethereum.org/":                 "",
+	} {
+		if got := s.SourceAddress(typed); got != want {
+			t.Errorf("%q names %q, want %q", typed, got, want)
+		}
+	}
+}

@@ -132,7 +132,23 @@
   // The room of the buttons of every source on the page, see buttonRoom.
   const room = $derived(buttonRoom(page?.sources ?? [], suggesting));
   // A removed row stays in whatever tab and search it was removed from.
-  const visible = $derived(inView(rows, sourcesShow.tab, typed, new Map(gone.map((g) => [g.row.id, g.tab]))));
+  // The address of the source what is typed names, as Go writes it, so a
+  // link pasted from twitter.com or with a share's ?s= finds its account,
+  // see SourceAddress in sources.go. An answer for text no longer typed
+  // is dropped.
+  let named = $state({ text: "", address: "" });
+  $effect(() => {
+    const text = typed.trim();
+    if (!text) return;
+    api
+      .sourceAddress(text)
+      .then((address) => {
+        if (typed.trim() === text) named = { text, address };
+      })
+      .catch(() => {});
+  });
+  const typedAddress = $derived(named.text === typed.trim() ? named.address : "");
+  const visible = $derived(inView(rows, sourcesShow.tab, typed, new Map(gone.map((g) => [g.row.id, g.tab])), typedAddress));
 
   // A search for a kind, kind:forum, only narrows the rows, as words do,
   // and adds nothing.

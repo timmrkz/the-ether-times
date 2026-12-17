@@ -56,6 +56,11 @@ type Kinds map[store.SourceKind]Kind
 // ErrNotASource is text that names no source the app can read.
 var ErrNotASource = errors.New("this names no source. A search is added as search: and its words")
 
+// ErrNoLink is an account or a channel typed as a site writes it, @name
+// or /name, which names no source: a source is its link, as Tim asked on
+// 17 December 2026, since an @ names an account on more sites than one.
+var ErrNoLink = errors.New("a source is added by its link, like https://x.com/name, not as @name")
+
 // Recognise reads what Tim typed or pasted to add a source: whatever a
 // kind's Recognise knows, the link to an X account, a Farcaster account
 // or channel, a repository's page, or search: or tweets: and words. A link none of them
@@ -66,6 +71,9 @@ func (k Kinds) Recognise(text string) (store.Source, error) {
 	t := strings.TrimSpace(text)
 	if t == "" {
 		return store.Source{}, ErrNotASource
+	}
+	if !strings.ContainsAny(t, " \t") && (strings.HasPrefix(t, "@") || strings.HasPrefix(t, "/")) {
+		return store.Source{}, ErrNoLink
 	}
 	if !strings.Contains(t, "://") && looksLikeLink(t) {
 		t = "https://" + t

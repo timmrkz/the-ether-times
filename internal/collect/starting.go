@@ -33,11 +33,16 @@ var Starting = []store.Source{
 // whenever the app has none of them in any state, so a folder made before
 // a kind came reads them too, and one Tim removed stays removed. It
 // removes a source whose kind's reader no longer knows its address,
-// Kind.Knows, which an older build added, and writes an address an
+// Kind.Knows, which an older build added. It writes an address an
 // older build kept in a site's own way, @name or /channel, as the link
-// it stands for, see asLink.
+// it stands for, see asLink, and removes a source that is then a second
+// one at the address of another, which an older build adds when its
+// @name is typed or suggested again.
 func AddStarting(st *store.Store, kinds Kinds, at time.Time) error {
 	return st.Update(func(d *store.Data) error {
+		for _, s := range d.Sources {
+			d.Readdress(s, asLink(kinds[s.Kind], s.Address))
+		}
 		if !d.Started {
 			d.Started = true
 			addEach(d, Starting, at)
@@ -45,11 +50,16 @@ func AddStarting(st *store.Store, kinds Kinds, at time.Time) error {
 		for _, k := range slices.Sorted(maps.Keys(kinds)) {
 			addEach(d, kinds[k].Starting, at)
 		}
-		for _, s := range d.Sources {
-			if k, ok := kinds[s.Kind]; ok && k.Knows != nil && s.State != store.Removed && !k.Knows(s.Address) {
+		for i, s := range d.Sources {
+			if s.State == store.Removed {
+				continue
+			}
+			k, ok := kinds[s.Kind]
+			if ok && k.Knows != nil && !k.Knows(s.Address) || slices.ContainsFunc(d.Sources[:i], func(o *store.Source) bool {
+				return o.State != store.Removed && o.Kind == s.Kind && strings.EqualFold(o.Address, s.Address)
+			}) {
 				s.Was, s.State = s.State, store.Removed
 			}
-			s.Address = asLink(kinds[s.Kind], s.Address)
 		}
 		return nil
 	})

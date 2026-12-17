@@ -203,7 +203,7 @@ const srcRow = (id: number, name: string, kind: string, health: string, says: st
   id,
   name,
   kind,
-  address: name,
+  address: /^x\.com\//.test(name) ? `https://${name}` : name,
   state: "active",
   health,
   says,
@@ -272,7 +272,7 @@ const srcRows = location.search.includes("nosources")
       srcRow(2, "ethresear.ch", "Forum", "good", "OK", 58, 3, -1),
       srcRow(3, "ethereum/pm", "GitHub", "good", "OK", 31, 4, -1),
       srcRow(4, "Exa news scout", "Search", "good", "OK", 140, 3, 2_200_000),
-      srcRow(5, "@example_l2", "X", "good", "OK", 204, 4, 1_020_000),
+      srcRow(5, "x.com/example_l2", "X", "good", "OK", 204, 4, 1_020_000),
       srcRow(6, "Ethereum Magicians", "Forum", "good", "OK", 92, 2, -1),
       srcRow(7, "EF blog", "Feed", "good", "OK", 4, 2, -1),
       srcRow(8, "forum.example-gov.org", "Forum", "bad", "Failed", 0, 0, -1),
@@ -285,7 +285,7 @@ const srcRows = location.search.includes("nosources")
       srcLife(srcRow(14, "example/node", "GitHub", "good", "OK", 6, 1, -1), "probation", "On probation, 12 briefs left"),
       srcLife(srcRow(15, "forum.example-dao.org", "Forum", "good", "OK", 0, 0, -1), "retired", "Retired. In no brief in its 30 days on probation"),
       srcLife(srcRow(18, "example-wire.news", "Feed", "good", "OK", 212, 0, -1), "wire", "A wire since 15 December, its links followed to where its news started. 15 of its last 20 stories were not Ethereum or scored lowest, so its links are followed instead"),
-      srcLife(srcRow(16, "@example_paused", "X", "good", "OK", 12, 0, 40_000), "paused", "Paused"),
+      srcLife(srcRow(16, "x.com/example_paused", "X", "good", "OK", 12, 0, 40_000), "paused", "Paused"),
     ];
 // The account that costs the most and was in no brief is suggested for
 // removal.
@@ -499,7 +499,7 @@ function stubItems(s: StubStory) {
   const items = Array.from({ length: s.sources }, (_, i) => ({
     id: `${s.id}-i${i}`,
     main: false,
-    source: ["ethresear.ch", "@example_client", "EF blog", "ethereum/pm"][i % 4],
+    source: ["ethresear.ch", "x.com/example_client", "EF blog", "ethereum/pm"][i % 4],
     kind: ["topic", "post", "article", "release"][i % 4],
     author: "example",
     at: at630(),
@@ -576,7 +576,7 @@ function stubPreview() {
               kind: "links",
               story: r.id,
               headline: i === 0 ? "Execution clients ship the fork's date after weeks of calls between every team" : r.headline,
-              says: "@ethereum: it answers 404 Not Found. ethresear.ch: it answers 500 Internal Server Error",
+              says: "x.com/ethereum: it answers 404 Not Found. ethresear.ch: it answers 500 Internal Server Error",
             },
             ...(i % 2 ? [{ kind: "drafts", story: r.id, headline: r.headline, says: "" }] : []),
           ]),
@@ -1107,13 +1107,17 @@ const Answers = {
       }
       case "Sources":
         return sourcesNow();
+      case "SourceAddress": {
+        const m = /^(?:https?:\/\/)?(?:www\.)?(?:x|twitter)\.com\/(\w{1,15})/i.exec(String(args[0]).trim());
+        return m ? `https://x.com/${m[1]}` : "";
+      }
       case "AddSource": {
         const text = String(args[0]).trim();
         if (srcRows.some((r) => r.name.toLowerCase() === text.toLowerCase())) throw new Error(`${text}: this source is there already`);
         if (/^https?:\/\/[^/]*example\.com/.test(text)) throw new Error("there is no feed and no forum at this link");
-        const kind = text.startsWith("@")
+        const kind = /^(https?:\/\/)?(www\.)?(x|twitter)\.com\//.test(text)
           ? "X"
-          : text.startsWith("/")
+          : /^(https?:\/\/)?(farcaster\.xyz|warpcast\.com)\//.test(text)
             ? "Farcaster"
             : /^(https?:\/\/)?github\.com\//.test(text)
               ? "GitHub"

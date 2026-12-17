@@ -103,11 +103,11 @@ func TestAChannelsCastsOfTheWindow(t *testing.T) {
 // The spec's done-when: a second collection finds nothing new.
 func TestAnAccountIsLookedUpOnceAndReadFromItsCursor(t *testing.T) {
 	a := serve(t)
-	first := a.read(t, "@vitalik.eth", "")
+	first := a.read(t, "https://farcaster.xyz/vitalik.eth", "")
 	if a.asked[0].URL.Query().Get("username") != "vitalik.eth" || a.asked[1].URL.Query().Get("fid") != "5650" || a.asked[1].URL.Query().Get("include_replies") != "false" {
 		t.Errorf("asked %s then %s", a.asked[0].URL, a.asked[1].URL)
 	}
-	second := a.read(t, "@vitalik.eth", first.Cursor)
+	second := a.read(t, "https://farcaster.xyz/vitalik.eth", first.Cursor)
 	if len(second.Items) != 0 || second.Cursor != first.Cursor {
 		t.Errorf("second %+v", second)
 	}
@@ -120,7 +120,7 @@ func TestTheKeyIsNeverInAnError(t *testing.T) {
 	a := serve(t)
 	c := sources.Client()
 	c.Transport = a.Client().Transport
-	src := store.Source{Kind: store.KindFarcaster, Address: "/ethereum"}
+	src := store.Source{Kind: store.KindFarcaster, Address: "https://farcaster.xyz/~/channel/ethereum"}
 	_, err := Reader{Client: c, API: a.URL}.Read(context.Background(), sources.Request{Source: src, Key: "wrong-secret", Since: since})
 	if err == nil || strings.Contains(err.Error(), "secret") {
 		t.Errorf("error %v", err)

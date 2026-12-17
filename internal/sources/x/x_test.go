@@ -105,7 +105,7 @@ func (a *api) read(src store.Source, b sources.Budget) (sources.Result, error) {
 }
 
 func account(cursor string) store.Source {
-	return store.Source{ID: 9, Kind: store.KindX, Address: "@example_client", Cursor: cursor, State: store.Active}
+	return store.Source{ID: 9, Kind: store.KindX, Address: "https://x.com/example_client", Cursor: cursor, State: store.Active}
 }
 
 func TestTheFirstReadLooksTheAccountUpOnceAndReadsItsPosts(t *testing.T) {

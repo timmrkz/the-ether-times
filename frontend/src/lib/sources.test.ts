@@ -6,9 +6,9 @@ import { wires, actSaid, agoSaid, asked, buttonRoom, cannotRead, placesSaid, col
 
 const row = (r: Partial<SourceRow>): SourceRow => ({
   id: 1,
-  name: "@example",
+  name: "x.com/example",
   kind: "X",
-  address: "@example",
+  address: "https://x.com/example",
   state: "active",
   health: "good",
   says: "OK",
@@ -48,10 +48,10 @@ describe("Sources", () => {
   // or address holds what was typed. The tabs count what Go counted.
   test("shows the rows of a tab that hold what was typed", () => {
     const rows = [
-      row({ id: 1, name: "@a" }),
+      row({ id: 1, name: "x.com/a", address: "https://x.com/a" }),
       row({ id: 2, name: "ethresear.ch", kind: "Forum", address: "https://ethresear.ch", health: "bad", look: true }),
       row({ id: 3, name: "EF blog", kind: "Feed", health: "warn", look: true }),
-      row({ id: 4, name: "@s", state: "suggested", health: "warn" }),
+      row({ id: 4, name: "x.com/s", address: "https://x.com/s", state: "suggested", health: "warn" }),
       row({ id: 5, name: "wire", state: "retired", moved: "2026-12-14T10:00:00Z" }),
       row({ id: 6, name: "other wire", state: "wire", moved: "2026-12-15T10:00:00Z" }),
     ];
@@ -69,7 +69,7 @@ describe("Sources", () => {
     expect(counts(page)).toEqual({ sources: 3, suggested: 1, failing: 2, wires: 1, retired: 1 });
     // A row removed on Sources counts down there and on no other tab,
     // as it did on Suggested in the user's report of 16 December 2026.
-    const costly = row({ id: 7, name: "@paid", costly: true });
+    const costly = row({ id: 7, name: "x.com/paid", address: "https://x.com/paid", costly: true });
     const goneOn = new Map<number, Tab>([[7, "sources"]]);
     expect(ids(inView([...rows, costly], "sources", "", goneOn))).toEqual([1, 2, 3, 7]);
     expect(ids(inView([...rows, costly], "suggested", "", goneOn))).toEqual([4]);
@@ -96,7 +96,7 @@ describe("Sources", () => {
   // not every kind with an x in it.
   test("a click on a kind shows that kind alone, and again every kind", () => {
     const rows = [
-      row({ id: 1, name: "@a" }),
+      row({ id: 1, name: "x.com/a", address: "https://x.com/a" }),
       row({ id: 2, name: "ethresear.ch", kind: "Forum" }),
       row({ id: 3, name: "ethereum-magicians.org", kind: "Forum" }),
       row({ id: 4, name: "EF blog", kind: "Feed" }),
@@ -196,28 +196,47 @@ describe("Sources", () => {
     expect(actSaid("wire", 20)).toBe("A wire, its links followed, under Wires");
   });
 
+  // A link pasted into the search finds the source it names, however it
+  // was pasted, by the address Go makes of it, as Tim found on 17
+  // December 2026 when x.com's link found nothing. Without that address
+  // the words still narrow the rows as before.
+  test("a pasted link finds the source it names", () => {
+    const rows = [
+      row({ id: 1, name: "x.com/etheconomiczone", address: "https://x.com/etheconomiczone" }),
+      row({ id: 2, name: "x.com/other", address: "https://x.com/other" }),
+      row({ id: 3, name: "ethresear.ch", kind: "Forum", address: "https://ethresear.ch" }),
+    ];
+    const ids = (rs: SourceRow[]) => rs.map((r) => r.id);
+    const pasted = "https://twitter.com/EthEconomicZone?s=21";
+    expect(ids(shown(rows, "sources", pasted))).toEqual([]);
+    expect(ids(shown(rows, "sources", pasted, "https://x.com/EthEconomicZone"))).toEqual([1]);
+    expect(ids(inView(rows, "sources", pasted, new Map(), "https://x.com/EthEconomicZone"))).toEqual([1]);
+    expect(ids(shown(rows, "sources", "https://x.com/etheconomiczone"))).toEqual([1]);
+    expect(ids(shown(rows, "sources", "x.com"))).toEqual([1, 2]);
+  });
+
   // A column head sorts as Finder's do: words from A, numbers and times
   // from the most, a second click turns it round, and ties keep their
   // names in order.
   test("sorts by a column, ties by name", () => {
     const rs = [
       row({ id: 1, name: "ethresear.ch", kind: "Forum", items: 7, cost: -1, health: "good" }),
-      row({ id: 2, name: "@avsa", kind: "X", items: 6, cost: 40000, health: "good" }),
-      row({ id: 3, name: "@dannyryan", kind: "X", items: 0, cost: 10000, health: "bad" }),
+      row({ id: 2, name: "x.com/avsa", kind: "X", items: 6, cost: 40000, health: "good" }),
+      row({ id: 3, name: "x.com/dannyryan", kind: "X", items: 0, cost: 10000, health: "bad" }),
       row({ id: 4, name: "blog.ethereum.org", kind: "Feed", items: 0, cost: -1, health: "warn" }),
       row({ id: 5, name: "source 10", kind: "Feed", items: 0, cost: -1, health: "good" }),
       row({ id: 6, name: "source 9", kind: "Feed", items: 0, cost: -1, health: "good" }),
     ];
     const names = (s: Parameters<typeof sorted>[1]) => sorted(rs, s).map((r) => r.name);
-    expect(names(startSort)).toEqual(["@avsa", "blog.ethereum.org", "@dannyryan", "ethresear.ch", "source 9", "source 10"]);
-    expect(names(nextSort(startSort, "name"))).toEqual(["source 10", "source 9", "ethresear.ch", "@dannyryan", "blog.ethereum.org", "@avsa"]);
+    expect(names(startSort)).toEqual(["blog.ethereum.org", "ethresear.ch", "source 9", "source 10", "x.com/avsa", "x.com/dannyryan"]);
+    expect(names(nextSort(startSort, "name"))).toEqual(["x.com/dannyryan", "x.com/avsa", "source 10", "source 9", "ethresear.ch", "blog.ethereum.org"]);
     const items = nextSort(startSort, "items");
     expect(items).toEqual({ key: "items", down: true });
-    expect(names(items)).toEqual(["ethresear.ch", "@avsa", "blog.ethereum.org", "@dannyryan", "source 9", "source 10"]);
-    expect(names(nextSort(startSort, "cost")).slice(0, 2)).toEqual(["@avsa", "@dannyryan"]);
-    expect(names(nextSort(startSort, "health")).slice(0, 2)).toEqual(["@dannyryan", "blog.ethereum.org"]);
+    expect(names(items)).toEqual(["ethresear.ch", "x.com/avsa", "blog.ethereum.org", "source 9", "source 10", "x.com/dannyryan"]);
+    expect(names(nextSort(startSort, "cost")).slice(0, 2)).toEqual(["x.com/avsa", "x.com/dannyryan"]);
+    expect(names(nextSort(startSort, "health")).slice(0, 2)).toEqual(["x.com/dannyryan", "blog.ethereum.org"]);
     expect(nextSort(startSort, "kind")).toEqual({ key: "kind", down: false });
-    expect(names(nextSort(startSort, "kind"))).toEqual(["blog.ethereum.org", "source 9", "source 10", "ethresear.ch", "@avsa", "@dannyryan"]);
+    expect(names(nextSort(startSort, "kind"))).toEqual(["blog.ethereum.org", "source 9", "source 10", "ethresear.ch", "x.com/avsa", "x.com/dannyryan"]);
   });
 
   test("keeps the sort chosen, and starts from the name", () => {

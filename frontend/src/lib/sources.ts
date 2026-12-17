@@ -51,17 +51,20 @@ export function withKind(typed: string, kind: string): string {
 }
 
 // The rows of a tab whose name, kind or address holds what was typed,
-// of the kind asked for. Which source is under Failing or Suggested is
-// Go's to say, look, state and costly, so this only filters. Suggested
-// holds what the app found, to add or remove, and the paid sources it
-// suggests removing.
-export function shown(rows: SourceRow[], tab: Tab, typed: string): SourceRow[] {
+// of the kind asked for, or whose address is the one what was typed
+// names, address, as Go writes it, see SourceAddress in sources.go, so a
+// link pasted from twitter.com or with a share's ?s= finds its account.
+// Which source is under Failing or Suggested is Go's to say, look,
+// state and costly, so this only filters. Suggested holds what the app
+// found, to add or remove, and the paid sources it suggests removing.
+export function shown(rows: SourceRow[], tab: Tab, typed: string, address = ""): SourceRow[] {
   const { kind, words: q } = asked(typed);
+  const at = address.toLowerCase();
   return rows.filter(
     (r) =>
       (tab === "sources" ? readForStories(r) : tab === "suggested" ? r.state === "suggested" || r.costly : tab === "retired" ? r.state === "retired" : tab === "wires" ? r.state === "wire" : r.look) &&
       (!kind || r.kind.toLowerCase() === kind) &&
-      (!q || r.name.toLowerCase().includes(q) || r.kind.toLowerCase().includes(q) || r.address.toLowerCase().includes(q)),
+      (!q || r.name.toLowerCase().includes(q) || r.kind.toLowerCase().includes(q) || r.address.toLowerCase().includes(q) || (at !== "" && r.address.toLowerCase() === at)),
   );
 }
 
@@ -70,10 +73,10 @@ export function shown(rows: SourceRow[], tab: Tab, typed: string): SourceRow[] {
 // goneOn by its id. It showed on every tab, so a source removed on
 // Sources counted down on Suggested too, as the user found on 16
 // December 2026.
-export function inView(rows: SourceRow[], tab: Tab, typed: string, goneOn: Map<number, Tab>): SourceRow[] {
+export function inView(rows: SourceRow[], tab: Tab, typed: string, goneOn: Map<number, Tab>, address = ""): SourceRow[] {
   return rows.filter((r) => {
     const on = goneOn.get(r.id);
-    return on ? on === tab : shown([r], tab, typed).length > 0;
+    return on ? on === tab : shown([r], tab, typed, address).length > 0;
   });
 }
 
@@ -219,7 +222,7 @@ const names = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 function compare(a: SourceRow, b: SourceRow, key: SortKey): number {
   switch (key) {
     case "name":
-      return names.compare(a.name.replace(/^@/, ""), b.name.replace(/^@/, ""));
+      return names.compare(a.name, b.name);
     case "kind":
       return names.compare(a.kind, b.kind);
     case "health":
