@@ -94,10 +94,30 @@ export function reach(share: number): string {
 // takes an equal part. step is the one at work, done of total in it, 0
 // of 0 while that is not known yet. A step the run skips is passed over,
 // so the rule only moves forward.
-export function wholeRun(steps: readonly string[], step: string, done: number, total: number, took?: Record<string, number>): number {
+//
+// With units, a step's share is by its units of work, as Tim chose on 17
+// December 2026: the time one unit took last time, units.last, times
+// the units it has now, units.now, so judging 60 stories takes twice the
+// rule of judging 30. A step either count leaves out takes the time it
+// took. The share of a step whose count comes once it starts can grow
+// then, so what shows a run keeps it from going back, see forward in
+// lib/collecting.ts.
+export function wholeRun(
+  steps: readonly string[],
+  step: string,
+  done: number,
+  total: number,
+  took?: Record<string, number>,
+  units?: { last?: Record<string, number>; now?: Record<string, number> },
+): number {
   const at = Math.max(steps.indexOf(step), 0);
   const inStep = total > 0 ? Math.min(done / total, 1) : 0;
-  const times = steps.map((s) => Math.max(took?.[s] ?? 0, 0));
+  const scaled = (s: string, ms: number) => {
+    const was = units?.last?.[s] ?? 0;
+    const is = units?.now?.[s] ?? 0;
+    return was > 0 && is > 0 ? (ms / was) * is : ms;
+  };
+  const times = steps.map((s) => scaled(s, Math.max(took?.[s] ?? 0, 0)));
   const sum = times.reduce((a, b) => a + b, 0);
   const parts = sum > 0 ? times.map((t) => Math.max(t, sum / 20)) : steps.map(() => 1);
   const whole = parts.reduce((a, b) => a + b, 0);

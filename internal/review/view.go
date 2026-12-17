@@ -131,6 +131,10 @@ type Row struct {
 	// ToDraft says the drafting after a collection drafts it, by the
 	// rule of stories.ToDraft, for what an act took into the brief.
 	ToDraft bool `json:"-"`
+	// ResearchRuns is how many runs of research the story had, see
+	// store.Story.Found, so its mark says it was researched before, as
+	// Tim asked on 17 December 2026.
+	ResearchRuns int `json:"research_runs,omitempty"`
 }
 
 // Today says how Today shows brief, or an empty Today for "".
@@ -287,6 +291,9 @@ func rowOf(b *store.Brief, s store.Story, names map[int64]string, at map[string]
 	}
 	row := Row{ID: s.ID, Headline: s.Headline, Section: stories.SectionName(s.Section), Sources: len(from), Group: Group(s),
 		Accepted: s.Done, Rejected: s.State == store.StateReject, Queued: s.State == store.StateQueued, Own: s.Own(), Data: data, ToDraft: stories.ToDraft(s)}
+	if f := s.Found(); f != nil {
+		row.ResearchRuns = f.Runs
+	}
 	if d, ok := s.Wording(); ok {
 		row.Headline, row.Seconds, row.Drafted = d.Headline, thebrief.Seconds(d), true
 		find = append(find, d.Headline, d.Blurb)
@@ -372,6 +379,68 @@ type Story struct {
 	// Unread are the links of Tim's note that could not be read for the
 	// drafts shown, each with why, see store.Draft.Unread.
 	Unread []string `json:"unread"`
+	// Research is what research did on it, nil before any run or once
+	// Undo set it aside, see store.Story.Found.
+	Research *ResearchLine `json:"research,omitempty"`
+}
+
+// ResearchLine is what research did on a story, as the line at the foot of
+// its pane lists it: each run, the newest first, with the pages it
+// read, the newest first, as Tim chose on 17 December 2026. At is when
+// the last run ended.
+type ResearchLine struct {
+	At   time.Time     `json:"at"`
+	Runs []ResearchRun `json:"runs"`
+}
+
+// ResearchRun is one run of research, N from 1, with when it started
+// and when its drafts landed, zero where it was not kept.
+type ResearchRun struct {
+	N       int        `json:"n"`
+	Start   time.Time  `json:"start,omitzero"`
+	Drafted time.Time  `json:"drafted,omitzero"`
+	Pages   []ReadPage `json:"pages"`
+}
+
+// ReadPage is a page a run read: how many facts it gave, none for a page
+// with nothing new, and Failed for one that could not be read.
+type ReadPage struct {
+	Link   string    `json:"link"`
+	At     time.Time `json:"at,omitzero"`
+	Facts  int       `json:"facts"`
+	Failed bool      `json:"failed,omitempty"`
+}
+
+// PageOf is a page research read as the pane lists it.
+func PageOf(r store.Read) ReadPage {
+	return ReadPage{Link: r.Link, At: r.At, Facts: r.Facts, Failed: r.Failed != ""}
+}
+
+// researchLine lists what research did on s for its pane. A page read
+// before runs were kept goes under the first run, and a run before their
+// times were kept has none.
+func researchLine(s *store.Story) *ResearchLine {
+	f := s.Found()
+	if f == nil || f.Runs == 0 {
+		return nil
+	}
+	runs := make([]ResearchRun, f.Runs)
+	untimed := f.Runs - len(f.Ran)
+	for i := range runs {
+		runs[i] = ResearchRun{N: i + 1, Pages: []ReadPage{}}
+		if j := i - untimed; j >= 0 {
+			runs[i].Start, runs[i].Drafted = f.Ran[j].Start, f.Ran[j].Drafted
+		}
+	}
+	for _, r := range f.Trail {
+		i := min(max(r.Run, 1), f.Runs) - 1
+		runs[i].Pages = append(runs[i].Pages, PageOf(r))
+	}
+	for i := range runs {
+		slices.Reverse(runs[i].Pages)
+	}
+	slices.Reverse(runs)
+	return &ResearchLine{At: f.At, Runs: runs}
 }
 
 // Item is one item of a story, as the pane lists it under Sources.
@@ -400,7 +469,7 @@ func (r *Review) Story(brief, id string) (Story, error) {
 		return Story{}, err
 	}
 	names := r.sourceNames()
-	out := Story{Row: rowOf(&b, *s, names, itemsAt(&b)), Note: s.Note, Items: []Item{}, Cards: Cards(s), Checks: []thebrief.Finding{}, Unread: []string{}}
+	out := Story{Row: rowOf(&b, *s, names, itemsAt(&b)), Note: s.Note, Items: []Item{}, Cards: Cards(s), Checks: []thebrief.Finding{}, Unread: []string{}, Research: researchLine(s)}
 	if shown := s.Shown(); len(shown) > 0 && s.Drafts[shown[0]].Unread != "" {
 		out.Unread = strings.Split(s.Drafts[shown[0]].Unread, "\n")
 	}
@@ -463,6 +532,33 @@ func (r *Review) ItemLink(brief, id string, n int) (string, error) {
 	u, err := url.Parse(s.Items[n].URL)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 		return "", errors.New("the item has no web page to open")
+	}
+	return u.String(), nil
+}
+
+// ReadLink is a page research read on story id, as the line at the foot
+// of its pane lists it, to open in the browser. The link must be one
+// the story's research kept, so the window opens only what research
+// read, never a link it makes up.
+func (r *Review) ReadLink(brief, id, link string) (string, error) {
+	s, err := r.Story(brief, id)
+	if err != nil {
+		return "", err
+	}
+	if s.Research == nil || !slices.ContainsFunc(s.Research.Runs, func(run ResearchRun) bool {
+		return slices.ContainsFunc(run.Pages, func(p ReadPage) bool { return p.Link == link })
+	}) {
+		return "", errors.New("research read no such page")
+	}
+	return WebLink(link)
+}
+
+// WebLink is link as the browser opens it, refused when it is no web
+// address, http or https with a host.
+func WebLink(link string) (string, error) {
+	u, err := url.Parse(link)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return "", errors.New("the page has no web address to open")
 	}
 	return u.String(), nil
 }

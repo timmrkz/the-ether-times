@@ -942,6 +942,37 @@ input:not([type="checkbox"], [type="radio"], [type="range"]):focus-visible {
   }
 }
 
+/* A place where work will land, breathing while the work runs: the
+   empty draft cards of a story being drafted, as Tim asked on 17
+   December 2026 in place of a rule along each card, since how far the
+   work has come is said once, on the button that started it. Its
+   opacity falls to 0.45 and comes back, two seconds, in and out, ported
+   as it is from Frame Fairy's `.waiting`, which is Tailwind's
+   animate-pulse. --breath-in sets one place off after the one before.
+   The breath is the place's own opacity, which gives it a surface of
+   its own while it runs, so the place is a whole number of pixels. */
+.breathing {
+  animation: breath 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  animation-delay: var(--breath-in, 0ms);
+}
+
+@keyframes breath {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .breathing {
+    animation: none;
+    opacity: 0.75;
+  }
+}
+
 /* Work on something that needs a look, a pull request in conflict with
    main: the same dot and the same pulse, in the colour of a warning. */
 .dot.warn {
