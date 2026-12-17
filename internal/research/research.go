@@ -75,6 +75,13 @@ type Run struct {
 	// show how far it has come. The most grows when a note adds a
 	// question, and the run may stop before it.
 	Progress func(read, most int)
+	// Doing hears each step of the run as it starts, with the link of
+	// the page for StepReading, and Kept each page's line of the trail
+	// once it is kept, so the pane can show the run as it goes, the
+	// model's work between pages too, as Tim asked on 17 December 2026.
+	// Either may be nil.
+	Doing func(step, link string)
+	Kept  func(store.Read)
 	// Now is the clock, Told hears each turn's counts as it ends.
 	Now  func() time.Time
 	Told func(Turn)
@@ -92,6 +99,15 @@ type Counts struct {
 	Turns, Pages, Dead, Failed, Facts, Closed int
 	Stopped                                   string
 }
+
+// The steps of a run, as Doing hears them: a page read and noted by
+// the model, the facts it found sorted into the file, and the questions
+// checked and the next pages planned.
+const (
+	StepReading  = "reading"
+	StepSorting  = "sorting"
+	StepPlanning = "planning"
+)
 
 // Why a run stops.
 const (
@@ -113,6 +129,7 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 		res = clone(*found)
 	}
 	res.Runs++
+	res.Ran = append(res.Ran, store.Ran{Start: r.now()})
 	st := newState(&res, s, items, r.Questions)
 	st.earlier(r.Earlier)
 	var c Counts
@@ -188,6 +205,21 @@ func (r Run) Research(ctx context.Context, s store.Story, items []store.Item) (s
 	return res, c, nil
 }
 
+// keep puts a page read on the trail, and tells Kept.
+func (r Run) keep(st *state, read store.Read) {
+	st.res.Trail = append(st.res.Trail, read)
+	if r.Kept != nil {
+		r.Kept(read)
+	}
+}
+
+// doing tells Doing the step the run starts.
+func (r Run) doing(step, link string) {
+	if r.Doing != nil {
+		r.Doing(step, link)
+	}
+}
+
 func (r Run) now() time.Time {
 	if r.Now == nil {
 		return time.Now()
@@ -203,18 +235,19 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 	answers := map[int][]int{}
 	for _, p := range picks {
 		st.drop(p.lead.Link)
+		r.doing(StepReading, p.lead.Link)
 		page, err := st.page(ctx, r.Read, p.lead.Link)
 		if err != nil {
 			if ctx.Err() != nil {
 				return t, ctx.Err()
 			}
-			st.res.Trail = append(st.res.Trail, store.Read{Link: p.lead.Link, Failed: oneLine(err.Error(), 200), Turn: st.res.Turns + n})
+			r.keep(st, store.Read{Link: p.lead.Link, Failed: oneLine(err.Error(), 200), Turn: st.res.Turns + n, Run: st.res.Runs, At: r.now()})
 			t.Failed++
 			continue
 		}
 		print := fingerprint(page.Text)
 		if print != "" && st.printed(print) {
-			st.res.Trail = append(st.res.Trail, store.Read{Link: p.lead.Link, Print: print, Note: "the same text as a page read before", Dead: true, Turn: st.res.Turns + n})
+			r.keep(st, store.Read{Link: p.lead.Link, Print: print, Note: "the same text as a page read before", Dead: true, Turn: st.res.Turns + n, Run: st.res.Runs, At: r.now()})
 			continue
 		}
 		note, err := r.note(ctx, st, page)
@@ -250,7 +283,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 			st.lead(store.Lead{Link: st.shown[l.N-1], Why: oneLine(l.Why, 120), From: p.lead.Link, Step: p.lead.Step + 1, For: st.known(l.For)})
 		}
 		dead := len(facts) == 0
-		st.res.Trail = append(st.res.Trail, store.Read{Link: p.lead.Link, Print: print, Note: oneLine(note.Note, 300), Facts: len(facts), Dead: dead, Turn: st.res.Turns + n})
+		r.keep(st, store.Read{Link: p.lead.Link, Print: print, Note: oneLine(note.Note, 300), Facts: len(facts), Dead: dead, Turn: st.res.Turns + n, Run: st.res.Runs, At: r.now()})
 		if q := st.question(p.question); q != nil {
 			q.Pages++
 			if dead {
@@ -264,6 +297,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 	}
 	added := 0
 	if len(pool) > 0 {
+		r.doing(StepSorting, "")
 		var err error
 		if added, err = r.narrow(ctx, st, pool); err != nil {
 			return t, err
@@ -271,6 +305,7 @@ func (r Run) turn(ctx context.Context, st *state, picks []pick, n int, explore b
 	}
 	t.Facts = added
 	t.Closed = st.answer(answers)
+	r.doing(StepPlanning, "")
 	closed, err := r.ask(ctx, st)
 	if err != nil {
 		return t, err
@@ -294,6 +329,7 @@ func clone(res store.Research) store.Research {
 		out.Questions[i].Answer = slices.Clone(out.Questions[i].Answer)
 	}
 	out.Trail = slices.Clone(res.Trail)
+	out.Ran = slices.Clone(res.Ran)
 	out.Frontier = slices.Clone(res.Frontier)
 	for i := range out.Frontier {
 		out.Frontier[i].For = slices.Clone(out.Frontier[i].For)

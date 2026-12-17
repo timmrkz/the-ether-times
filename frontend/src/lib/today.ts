@@ -3,7 +3,7 @@
 // page in them, so each is tested on its own. Today.svelte draws it.
 
 import { actOf, NONE_CHOSEN, numbered, type Act } from "./shortcuts";
-import type { Collecting, StoryItem, StoryRow, Today } from "./api";
+import type { Collecting, ResearchRun, StoryItem, StoryRow, Today } from "./api";
 import { matches } from "./match";
 
 export type Group = StoryRow["group"];
@@ -305,10 +305,43 @@ export function heardDraft(done: Record<string, number>, running: readonly strin
 
 // Heard is what the window heard of the research running: the stories
 // researched with no press of Research, a story taken into the brief,
-// and how far each research has come, -1 while it waits its turn.
+// how far each research has come, -1 while it waits its turn, and
+// where each waits in the line, 1 for the next, see turn in
+// researching.go, and the stories whose research ended and whose drafts
+// from it are written.
 export interface Heard {
   started: string[];
   done: Record<string, number>;
+  places?: Record<string, number>;
+  drafting?: string[];
+  // The run of research going on a story, as the Go side last told it.
+  live?: Record<string, Live>;
+}
+
+// A run of research as it goes: its pages the newest first, the step it
+// is at since when, empty before its first, and the page it reads now
+// while that step is reading.
+export interface Live {
+  run: ResearchRun;
+  step: string;
+  since: string;
+  reading: string;
+}
+
+// A place in the line of research as words: 1st in line, 2nd in line.
+export function inLine(place: number): string {
+  const tens = place % 100;
+  const end = tens >= 11 && tens <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[place % 10] ?? "th";
+  return `${place}${end} in line`;
+}
+
+// placeAtPress is where a research pressed now on story stands in the
+// line before the Go side says so: behind every other research running
+// or waiting, since one runs at a time, 0 when none is. So Research says
+// its place in the frame of the press, never Researching first, which
+// Tim saw flicker on 17 December 2026. The Go side's word then stands.
+export function placeAtPress(researching: readonly string[], story: string): number {
+  return researching.filter((s) => s !== story).length;
 }
 
 // heardResearch is what the window knows once the research of r.story
@@ -317,14 +350,44 @@ export interface Heard {
 // How far one has come only moves forward, never past 1, and a word
 // that comes after a pressed research ended does not bring its rule
 // back.
-export function heardResearch(h: Heard, pressed: readonly string[], r: { story: string; fraction: number; done?: boolean }): Heard {
+//
+// The place is the last told, since the line only moves up, and the Go
+// side tells the places in order. It goes once the turn comes, or the
+// research ends.
+export function heardResearch(
+  h: Heard,
+  pressed: readonly string[],
+  r: {
+    story: string;
+    fraction: number;
+    done?: boolean;
+    place?: number;
+    drafting?: boolean;
+    run?: ResearchRun;
+    step?: string;
+    since?: string;
+    reading?: string;
+  },
+): Heard {
+  const runs = { ...h.live };
+  // The run stays through its drafts, its last step, until it ends.
+  if (r.run && !r.done) runs[r.story] = { run: r.run, step: r.step ?? "", since: r.since ?? "", reading: r.reading ?? "" };
+  else delete runs[r.story];
+  const live = Object.keys(runs).length > 0 ? runs : undefined;
   const ours = pressed.includes(r.story);
+  const line = { ...h.places };
+  if (r.fraction < 0 && !r.done && (r.place ?? 0) > 0) line[r.story] = r.place!;
+  else delete line[r.story];
+  const places = Object.keys(line).length > 0 ? line : undefined;
+  const others = (h.drafting ?? []).filter((s) => s !== r.story);
+  const writing = r.drafting && !r.done ? [...others, r.story] : others;
+  const drafting = writing.length > 0 ? writing : undefined;
   if (r.done) {
-    if (!h.started.includes(r.story)) return h;
+    if (!h.started.includes(r.story)) return h.places?.[r.story] || h.drafting?.includes(r.story) || h.live?.[r.story] ? { ...h, places, drafting, live } : h;
     const done = { ...h.done };
     if (!ours) delete done[r.story];
-    return { started: h.started.filter((s) => s !== r.story), done };
+    return { started: h.started.filter((s) => s !== r.story), done, places, drafting, live };
   }
   const started = ours || h.started.includes(r.story) ? h.started : [...h.started, r.story];
-  return { started, done: { ...h.done, [r.story]: Math.max(h.done[r.story] ?? -1, Math.min(1, r.fraction)) } };
+  return { started, done: { ...h.done, [r.story]: Math.max(h.done[r.story] ?? -1, Math.min(1, r.fraction)) }, places, drafting, live };
 }

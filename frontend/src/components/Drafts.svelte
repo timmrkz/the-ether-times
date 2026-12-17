@@ -5,7 +5,6 @@
   import { afterRest } from "../lib/rest";
   import { today } from "../lib/today.svelte";
   import { toasts } from "../lib/toast.svelte";
-  import Rule from "./Rule.svelte";
 
   // The drafts of a story as cards, two side by side, as the spec's Story
   // and the mockup's story pane draw them, or one under the other in a
@@ -22,9 +21,11 @@
   // A story with no drafts yet shows the cards they will stand in,
   // waiting, as many as Settings' count, so the pane shows where the
   // drafts will stand from the start: they say Not drafted yet, and
-  // Drafting with the rule along their foot while the model writes, as
-  // Tim picked on 15 December 2026. The headline over them goes when the
-  // drafts come, since each draft has its own.
+  // Drafting while the model writes, breathing, `.breathing` in app.css,
+  // as Tim asked on 17 December 2026 in place of the rule along their
+  // foot. How far the work has come is said once, on the button that
+  // started it. The headline over them goes when the drafts come, since
+  // each draft has its own.
   //
   // Every card shows what a story says, so the pane around it is
   // data-private.
@@ -32,12 +33,9 @@
     id: given,
     cards,
     waiting = 0,
-    // How far the Draft writing them has come, see today.draftDone, -1
-    // while it is not known.
-    fraction = -1,
     drafting = false,
     stopping = false,
-  }: { id: string; cards: DraftCard[]; waiting?: number; drafting?: boolean; stopping?: boolean; fraction?: number } = $props();
+  }: { id: string; cards: DraftCard[]; waiting?: number; drafting?: boolean; stopping?: boolean } = $props();
   const id = untrack(() => given);
 
   const names = $derived(cardNames(cards));
@@ -207,9 +205,8 @@
     </div>
   {/each}
   {#each { length: cards.length > 0 ? 0 : waiting }, i (i)}
-    <div class="card waiting">
+    <div class="card waiting" class:breathing={drafting && !stopping} style:--breath-in="{i * 200}ms">
       <span class="wait">{drafting ? (stopping ? "Stopping" : "Drafting") : "Not drafted yet"}</span>
-      <Rule on={drafting} {fraction} />
     </div>
   {/each}
 </div>

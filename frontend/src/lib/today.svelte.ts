@@ -3,7 +3,7 @@
 // open in the pane, see lib/today.ts.
 
 import { api, errorText, onDrafting, onPreview, onResearch, onToday, type Researching, type StoryView, type Today } from "./api";
-import { after, groupOf, heardDraft, heardResearch, merges, rowOf, sameRow, UNSENT, unsent, walked, type Group, type Heard } from "./today";
+import { after, groupOf, heardDraft, heardResearch, merges, placeAtPress, rowOf, sameRow, UNSENT, unsent, walked, type Group, type Heard, type Live } from "./today";
 import { toasts } from "./toast.svelte";
 
 export type Act = "accept" | "takeIn" | "reject" | "remove" | "queue" | "reopen" | "undone" | "up" | "down";
@@ -399,6 +399,8 @@ class TodayState {
   // the note to be saved.
   async research(id: string) {
     if (this.researching.includes(id) || this.redrafting.includes(id) || this.readOnly) return;
+    const place = placeAtPress(this.researching, id);
+    if (place > 0) this.heardOf = { ...this.heardOf, places: { ...this.heardOf.places, [id]: place } };
     this.pressed = [...this.pressed, id];
     const rows = walked(this.now, this.tab, this.query).map((r) => r.id);
     if (this.open === id && rows.includes(id)) this.stood = { id, rows };
@@ -411,8 +413,13 @@ class TodayState {
       this.pressed = this.pressed.filter((r) => r !== id);
       this.stopping = this.stopping.filter((r) => r !== id);
       const done = { ...this.heardOf.done };
+      const places = { ...this.heardOf.places };
       delete done[id];
-      this.heardOf = { ...this.heardOf, done };
+      delete places[id];
+      const drafting = this.heardOf.drafting?.filter((s) => s !== id);
+      const live = { ...this.heardOf.live };
+      delete live[id];
+      this.heardOf = { ...this.heardOf, done, places, drafting, live };
     }
   }
 
@@ -443,6 +450,24 @@ class TodayState {
   // waits its turn behind another.
   researchDone(story: string): number {
     return this.heardOf.done[story] ?? -1;
+  }
+
+  // placeOf is where the research of story waits in the line, 1 for the
+  // next, 0 when it does not wait.
+  placeOf(story: string): number {
+    return this.heardOf.places?.[story] ?? 0;
+  }
+
+  // researchDrafts says the research of story ended and its drafts are
+  // written, so Research says Drafting over the same rule.
+  researchDrafts(story: string): boolean {
+    return !!this.heardOf.drafting?.includes(story);
+  }
+
+  // liveRun is the run of research going on story, as the Go side last
+  // told it, for the line at the foot of its pane.
+  liveRun(story: string): Live | undefined {
+    return this.heardOf.live?.[story];
   }
 }
 

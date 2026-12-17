@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { Collecting, StoryRow, Today } from "./api";
-import { after, busyIn, cards, heardDraft, heardResearch, type Heard, counts, dragged, dropAct, dropBefore, found, groupOf, merges, sameRow, snapShare, sourceNames, stepTo, tabWork, todayKey, unsent, walked, workOn } from "./today";
+import { after, busyIn, cards, heardDraft, heardResearch, inLine, placeAtPress, type Heard, counts, dragged, dropAct, dropBefore, found, groupOf, merges, sameRow, snapShare, sourceNames, stepTo, tabWork, todayKey, unsent, walked, workOn } from "./today";
 
 const row = (id: string, group: StoryRow["group"], section = "Protocol"): StoryRow => ({
   id,
@@ -349,7 +349,32 @@ describe("heardDraft", () => {
   });
 });
 
+describe("placeAtPress", () => {
+  // Research pressed while others run or wait says its place at once,
+  // behind all of them, and nothing when none runs.
+  test("puts a research pressed behind every other", () => {
+    expect(placeAtPress([], "a")).toBe(0);
+    expect(placeAtPress(["a"], "a")).toBe(0);
+    expect(placeAtPress(["b"], "a")).toBe(1);
+    expect(placeAtPress(["b", "c", "a"], "a")).toBe(2);
+  });
+});
+
 describe("heardResearch", () => {
+  // The run going is kept as told, through its drafts, and goes when
+  // the research ends, so the pane's line shows it as it goes.
+  test("keeps the run going until the research ends", () => {
+    const run = { n: 2, start: "2026-12-17T13:00:00Z", pages: [{ link: "https://a.example/", facts: 1 }] };
+    let h: Heard = { started: [], done: {} };
+    const since = "2026-12-17T13:01:00Z";
+    h = heardResearch(h, ["a"], { story: "a", fraction: 0.1, run, step: "reading", since, reading: "https://b.example/" });
+    expect(h.live?.a).toEqual({ run, step: "reading", since, reading: "https://b.example/" });
+    h = heardResearch(h, ["a"], { story: "a", fraction: 0.85, drafting: true, run, step: "drafting", since });
+    expect(h.live?.a).toEqual({ run, step: "drafting", since, reading: "" });
+    h = heardResearch(h, ["a"], { story: "a", fraction: 1, done: true });
+    expect(h.live).toBeUndefined();
+  });
+
   test("a pressed research's rule only moves forward, stops at full, and its end leaves it to the press", () => {
     let h: Heard = { started: [], done: {} };
     h = heardResearch(h, ["a"], { story: "a", fraction: 0.4 });
@@ -371,6 +396,54 @@ describe("heardResearch", () => {
     expect(h).toEqual({ started: [], done: {} });
     // A word after the end, the failure said again, brings nothing back.
     expect(heardResearch(h, [], { story: "b", fraction: 1, done: true })).toBe(h);
+  });
+
+  // Each story waiting its turn keeps the place last told, which moves
+  // up as the line moves, and loses it when its turn comes, or when it
+  // is stopped in line, as Tim asked on 17 December 2026.
+  test("keeps where each research waits in the line", () => {
+    let h: Heard = { started: [], done: {} };
+    h = heardResearch(h, [], { story: "a", fraction: -1, place: 2 });
+    h = heardResearch(h, ["c"], { story: "c", fraction: -1, place: 3 });
+    expect(h.places).toEqual({ a: 2, c: 3 });
+    h = heardResearch(h, ["c"], { story: "a", fraction: -1, place: 1 });
+    h = heardResearch(h, ["c"], { story: "c", fraction: -1, place: 2 });
+    expect(h.places).toEqual({ a: 1, c: 2 });
+    h = heardResearch(h, ["c"], { story: "a", fraction: 0 });
+    expect(h.places).toEqual({ c: 2 });
+    h = heardResearch(h, ["c"], { story: "c", fraction: 1, done: true });
+    expect(h.places).toBeUndefined();
+  });
+
+  // The drafts after the research are told as drafting, so Research
+  // says Drafting over the same rule until the research ends.
+  test("knows when the research drafts", () => {
+    let h: Heard = { started: [], done: {} };
+    h = heardResearch(h, [], { story: "a", fraction: 0.5 });
+    expect(h.drafting).toBeUndefined();
+    h = heardResearch(h, [], { story: "a", fraction: 0.8, drafting: true });
+    expect(h.drafting).toEqual(["a"]);
+    h = heardResearch(h, [], { story: "a", fraction: 0.9, drafting: true });
+    expect(h.drafting).toEqual(["a"]);
+    expect(h.done.a).toBe(0.9);
+    h = heardResearch(h, [], { story: "a", fraction: 1, done: true });
+    expect(h).toEqual({ started: [], done: {} });
+  });
+
+  test("says a place in words", () => {
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 111].map(inLine)).toEqual([
+      "1st in line",
+      "2nd in line",
+      "3rd in line",
+      "4th in line",
+      "11th in line",
+      "12th in line",
+      "13th in line",
+      "21st in line",
+      "22nd in line",
+      "23rd in line",
+      "111th in line",
+    ]);
   });
 });
 

@@ -83,6 +83,28 @@ export function dashes(r: Ring): ({ from: number; length: number } | null)[] {
   });
 }
 
+// How far round the ring the fill of a turn reaches, in hundredths from
+// the top, once how far the turn came is known: it starts a little way
+// round, as the rule starts at its head, so begun work shows from its
+// first second, see reach in lib/rule.ts.
+export const HEAD = 6;
+export function reachOf(fraction: number): number {
+  return HEAD + (RING - HEAD) * Math.min(Math.max(fraction, 0), 1);
+}
+
+// A stroke cut to the part of the ring that is filled, from the top to
+// fill, so the strokes run inside what is done, as they do inside the
+// rule, as Tim chose on 17 December 2026: the fill says how far, the
+// strokes that the work goes on. A stroke over the top shows the part
+// that came round again. Null for one wholly ahead of the fill.
+export function within(d: { from: number; length: number } | null, fill: number): { from: number; length: number } | null {
+  if (!d) return null;
+  const end = d.from + d.length;
+  if (d.from < fill) return { from: d.from, length: Math.min(end, fill) - d.from };
+  const over = Math.min(end - RING, fill);
+  return over > 0 ? { from: 0, length: over } : null;
+}
+
 // Where the mark of a story stands, see Mark.svelte: at rest, waiting
 // while the model works on the story, leaving as the strokes run off at the top, and
 // finishing as the ring fills and the mark bounces.

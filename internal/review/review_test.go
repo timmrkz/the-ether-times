@@ -1381,6 +1381,25 @@ func BenchmarkPreview(bm *testing.B) {
 	})
 }
 
+// BenchmarkStoryResearched times the pane of a story researched three
+// times that read 60 pages, which lists what each run did, see
+// researchLine.
+func BenchmarkStoryResearched(b *testing.B) {
+	s := drafted("a")
+	res := store.Research{Runs: 3}
+	for i := range 60 {
+		res.Trail = append(res.Trail, store.Read{Link: fmt.Sprintf("https://example.org/%d", i), Facts: i % 3, Turn: i / 10, Run: i/20 + 1})
+	}
+	s.Research = &res
+	r, id := briefOf(b, s)
+	b.ResetTimer()
+	for b.Loop() {
+		if _, err := r.Story(id, "a"); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 // Today says how many drafts a round writes, Settings' count, so a story
 // with none shows as many cards waiting for them.
 func TestTodaySaysHowManyDraftsARoundWrites(t *testing.T) {
@@ -1770,5 +1789,96 @@ func TestUndoingASplitLosesNoItem(t *testing.T) {
 	}
 	if err != nil || !slices.Equal(n.Items, []string{"u"}) || len(n.Apart) != 0 {
 		t.Errorf("new story %+v (%v), want it kept with u", n, err)
+	}
+}
+
+// A story's row says how many runs of research it had, so its mark shows
+// it was researched before, and none once Undo set the research aside.
+func TestARowSaysHowOftenItsStoryWasResearched(t *testing.T) {
+	t.Parallel()
+	r, id := briefOf(t, drafted("a"))
+	row := func() Row {
+		t.Helper()
+		for _, rw := range slices.Concat(today(t, r, id).InBrief, today(t, r, id).Queued, today(t, r, id).LeftOut) {
+			if rw.ID == "a" {
+				return rw
+			}
+		}
+		t.Fatal("no row of the story")
+		return Row{}
+	}
+	if got := row().ResearchRuns; got != 0 {
+		t.Errorf("a story never researched says %d runs", got)
+	}
+	if err := r.Researched(id, "a", store.Research{Runs: 2, Turns: 5}, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := row().ResearchRuns; got != 2 {
+		t.Errorf("a story researched twice says %d runs", got)
+	}
+	if err := r.Researched(id, "a", store.Research{Runs: 2, Aside: true}, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := row().ResearchRuns; got != 0 {
+		t.Errorf("a story whose research was set aside says %d runs", got)
+	}
+}
+
+// The pane lists what research did, the newest run first and its pages
+// the newest first, each with when, and when its drafts landed. A page
+// from before runs were kept goes under the first run, which has no
+// time, and none of it shows once Undo set the research aside.
+func TestThePaneListsWhatResearchDid(t *testing.T) {
+	t.Parallel()
+	r, id := briefOf(t, drafted("a"))
+	at := func(m int) time.Time { return time.Date(2026, 12, 17, 13, m, 0, 0, time.UTC) }
+	found := store.Research{
+		Runs: 2,
+		At:   at(34),
+		Ran:  []store.Ran{{Start: at(31)}},
+		Trail: []store.Read{
+			{Link: "https://old.example/a", Facts: 2, Turn: 1},
+			{Link: "https://example.org/one", Facts: 3, Turn: 2, Run: 2, At: at(31)},
+			{Link: "https://example.org/two", Dead: true, Turn: 2, Run: 2, At: at(32)},
+			{Link: "https://example.org/three", Failed: "404", Turn: 2, Run: 2, At: at(32)},
+		},
+	}
+	if err := r.Researched(id, "a", found, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.DraftsLanded(id, "a", at(34)); err != nil {
+		t.Fatal(err)
+	}
+	s, err := r.Story(id, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := s.Research
+	if got == nil || len(got.Runs) != 2 || !got.At.Equal(at(34)) {
+		t.Fatalf("the pane shows research %+v, want two runs", got)
+	}
+	last, first := got.Runs[0], got.Runs[1]
+	if last.N != 2 || !last.Start.Equal(at(31)) || !last.Drafted.Equal(at(34)) || len(last.Pages) != 3 {
+		t.Errorf("the last run shows %+v", last)
+	}
+	if p := last.Pages; p[0].Link != "https://example.org/three" || !p[0].Failed || p[1].Facts != 0 || p[1].Failed || p[2].Facts != 3 || !p[2].At.Equal(at(31)) {
+		t.Errorf("the last run's pages show %+v, want the newest first", p)
+	}
+	if first.N != 1 || !first.Start.IsZero() || len(first.Pages) != 1 || first.Pages[0].Link != "https://old.example/a" {
+		t.Errorf("the first run shows %+v, want the untimed page under it", first)
+	}
+	// A page research read opens, and a link it never read does not.
+	if u, err := r.ReadLink(id, "a", "https://example.org/three"); err != nil || u != "https://example.org/three" {
+		t.Errorf("the page read opens %q, %v", u, err)
+	}
+	if u, err := r.ReadLink(id, "a", "https://elsewhere.example/"); err == nil {
+		t.Errorf("a page research never read opens %q", u)
+	}
+	found.Aside = true
+	if err := r.Researched(id, "a", found, false); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := r.Story(id, "a"); err != nil || s.Research != nil {
+		t.Errorf("research set aside shows %+v, %v", s.Research, err)
 	}
 }

@@ -28,6 +28,11 @@ type Research struct {
 	// Runs is how many runs researched the story, Turns their turns.
 	Runs  int `json:"runs,omitempty"`
 	Turns int `json:"turns,omitempty"`
+	// Ran is when each run started and its drafts landed, the first
+	// first, so the story's pane lists what happened when, as Tim chose
+	// on 17 December 2026. A research from before then has fewer than
+	// Runs, the first runs untimed.
+	Ran []Ran `json:"ran,omitempty"`
 	// At is when the last run ended.
 	At time.Time `json:"at"`
 	// Aside says Undo set it aside, as Tim asked on 15 December 2026:
@@ -44,6 +49,13 @@ func (s *Story) Found() *Research {
 		return nil
 	}
 	return s.Research
+}
+
+// Ran is one run of research: when it started, and when the drafts
+// written from what it found landed, zero while none did.
+type Ran struct {
+	Start   time.Time `json:"start"`
+	Drafted time.Time `json:"drafted,omitzero"`
 }
 
 // Fact is one thing a page states, in the model's words and in the
@@ -121,6 +133,10 @@ type Read struct {
 	Dead   bool   `json:"dead,omitempty"`
 	Failed string `json:"failed,omitempty"`
 	Turn   int    `json:"turn"`
+	// Run is the run that read it, from 1, and At when, both zero for a
+	// page read before runs kept them, 17 December 2026.
+	Run int       `json:"run,omitempty"`
+	At  time.Time `json:"at,omitzero"`
 }
 
 // Lead is a link research saw and may read: why, from which page, and
