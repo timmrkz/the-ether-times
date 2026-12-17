@@ -259,7 +259,7 @@
         bind:field={search}
         aria-label="Search sources"
         placeholder="Search, or add a link or search: words"
-        disabled={adding}
+        readonly={adding}
         oninput={() => (problem = "")}
         onkeydown={(e: KeyboardEvent) => e.key === "Enter" && add()}
       >
