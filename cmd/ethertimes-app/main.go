@@ -142,6 +142,7 @@ func main() {
 		return svc.review.AutoQueue(brief, collect.Carried)
 	}
 	svc.collecting.changed = svc.storiesChanged
+	svc.collecting.handed = svc.sentFromSubstack
 	// A language model that arrives judges what waited for one.
 	svc.keeping.loaded = svc.collecting.modelHere
 	// What the Go side tells the window goes through Wails' events, once

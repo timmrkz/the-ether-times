@@ -2,10 +2,13 @@ package publish
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
+	"ethertimes/internal/brief"
 	"ethertimes/internal/store"
 )
 
@@ -63,8 +66,16 @@ func TestABriefHandedOverIsMarkedSentFromTheFeed(t *testing.T) {
 		t.Fatalf("the brief is at %q with %v, want the email copied", copied.Step, copied.Sent)
 	}
 
+	// What changes after the copy is not what went out: the log keeps
+	// the text that was copied.
+	if err := st.Update(func(d *store.Data) error {
+		return d.SetSetting(brief.FooterSetting, json.RawMessage(`"A footer typed after the copy"`), now)
+	}); err != nil {
+		t.Fatal(err)
+	}
 	went := now.Add(3 * time.Minute)
-	feed := &feedOf{title: " " + today.Subject + " ", link: "https://theethertimes.substack.com/p/one", at: went}
+	// Substack sets the apostrophe of {weekday}'s brief as a typographic one.
+	feed := &feedOf{title: " " + strings.ReplaceAll(today.Subject, "'", "\u2019") + " ", link: "https://theethertimes.substack.com/p/one", at: went}
 	got, err := p.MarkSent(context.Background(), b.ID, feed, false)
 	if err != nil {
 		t.Fatal(err)
@@ -86,9 +97,13 @@ func TestABriefHandedOverIsMarkedSentFromTheFeed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	want, _ := json.Marshal(md)
 	for _, d := range all {
 		if d.Act == store.ActPublish && d.Brief == b.ID {
 			logged++
+			if string(d.After) != string(want) {
+				t.Errorf("the log keeps %s, want the text copied", d.After)
+			}
 		}
 	}
 	if logged != 1 {
@@ -124,5 +139,26 @@ func TestABriefTheFeedDoesNotShowIsMarkedSentOnlyWhenAsked(t *testing.T) {
 	}
 	if got.Step != store.StepSent || got.Link != "" || !got.SendAt.Equal(now) {
 		t.Errorf("marked sent anyway, the brief is at %q, %q, %v", got.Step, got.Link, got.SendAt)
+	}
+}
+
+// failing is a feed that cannot be read.
+type failing struct{}
+
+func (failing) Find(context.Context, string, time.Time) (string, time.Time, error) {
+	return "", time.Time{}, errors.New("no answer")
+}
+
+// A feed that cannot be read is said as such, so Tim is asked, and is
+// told apart from a failure of the app's own.
+func TestAFeedThatCannotBeReadIsSaid(t *testing.T) {
+	t.Parallel()
+	st, b, _ := pastSendTime(t)
+	p := &Publisher{Store: st}
+	if _, _, err := p.CopyEmail(b.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.MarkSent(context.Background(), b.ID, failing{}, false); !errors.Is(err, ErrUnread) {
+		t.Errorf("a feed that did not answer gave %v", err)
 	}
 }

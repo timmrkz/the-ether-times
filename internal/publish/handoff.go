@@ -11,6 +11,7 @@ package publish
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -29,6 +30,9 @@ type Finder interface {
 // he is asked before it is marked sent without its page.
 var ErrNotFound = errors.New("its feed shows no post of that title since the email was copied")
 
+// ErrUnread is a feed that could not be read: Tim is asked too.
+var ErrUnread = errors.New("its feed could not be read")
+
 // ErrNotCopied is a brief marked sent before its email was copied.
 var ErrNotCopied = errors.New("copy the email first, then paste it into a new post and send it there")
 
@@ -45,9 +49,10 @@ func (p *Publisher) CopySubject(id string) (Post, error) {
 	if err != nil {
 		return post, err
 	}
-	if b.Step == store.StepEmailCopied {
-		// The email copied before stays the one marked sent: the step
-		// says what is copied last, and the email is still copied.
+	if b.Step == store.StepEmailCopied && b.Sent != nil {
+		// The email copied before stays the one marked sent, and its
+		// subject the one Mark sent looks for on the feed.
+		post.Subject = b.Sent.Subject
 		return post, nil
 	}
 	return post, p.step(id, func(b *store.Brief) { b.Step = store.StepSubjectCopied })
@@ -63,7 +68,7 @@ func (p *Publisher) CopyEmail(id string) (Post, string, error) {
 	if err != nil {
 		return post, md, err
 	}
-	sent := &store.Email{Subject: post.Subject, HTML: post.HTML}
+	sent := &store.Email{Subject: post.Subject, HTML: post.HTML, Markdown: md}
 	p.Store.Read(func(d *store.Data) { sent.Cap = brief.CapOf(d, &b) })
 	at := p.Store.Now()
 	return post, md, p.step(id, func(b *store.Brief) { b.Step, b.SendAt, b.Sent = store.StepEmailCopied, at, sent })
@@ -102,7 +107,7 @@ func (p *Publisher) MarkSent(ctx context.Context, id string, f Finder, anyway bo
 	}
 	link, at, err := f.Find(ctx, b.Sent.Subject, b.SendAt.Add(-Lead))
 	if err != nil && !anyway {
-		return b, err
+		return b, fmt.Errorf("%w: %w", ErrUnread, err)
 	}
 	if link == "" && !anyway {
 		return b, ErrNotFound
@@ -110,11 +115,9 @@ func (p *Publisher) MarkSent(ctx context.Context, id string, f Finder, anyway bo
 	if at.IsZero() {
 		at = p.Store.Now()
 	}
-	is, err := brief.IssueAt(p.Store, &b, b.SendAt)
-	if err != nil {
-		return b, err
-	}
-	if err := p.logged(id, brief.Markdown(brief.Of(&b, is))); err != nil {
+	// The act is logged with the Markdown of the email copied, which is
+	// what Tim pasted and sent, whatever changed in the brief since.
+	if err := p.logged(id, b.Sent.Markdown); err != nil {
 		return b, err
 	}
 	if err := p.step(id, func(b *store.Brief) { b.Step, b.SendAt, b.Link = store.StepSent, at, link }); err != nil {
@@ -124,7 +127,16 @@ func (p *Publisher) MarkSent(ctx context.Context, id string, f Finder, anyway bo
 }
 
 // SameTitle says two titles are one, as a feed may give back a title
-// with its spaces or its case changed.
+// with its spaces or its case changed, or its quotes and dashes made
+// typographic, the brief's own subject being {weekday}'s brief.
 func SameTitle(a, b string) bool {
-	return strings.EqualFold(strings.Join(strings.Fields(a), " "), strings.Join(strings.Fields(b), " "))
+	return strings.EqualFold(plainTitle(a), plainTitle(b))
+}
+
+// typographic turns the quotes and dashes an editor may set back into
+// the ones typed on a keyboard.
+var typographic = strings.NewReplacer("\u2018", "'", "\u2019", "'", "\u201c", `"`, "\u201d", `"`, "\u2013", "-", "\u2014", "-", "\u00a0", " ")
+
+func plainTitle(s string) string {
+	return strings.Join(strings.Fields(typographic.Replace(s)), " ")
 }

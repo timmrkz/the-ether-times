@@ -100,8 +100,13 @@
     }
   }
 
-  const group = (name: EditorSetting["group"]) => editor.filter((s) => s.group === name);
   const settingOf = (key: string) => editor.find((s) => s.key === key);
+  // A setting of one service shows only while the brief goes out through
+  // it: the Substack address with Substack, the test tag with Kit.
+  const through = $derived((settingOf("send_through")?.value as string) || "kit");
+  const forService: Record<string, string> = { substack_address: "substack", kit_test_tag: "kit" };
+  const group = (name: EditorSetting["group"]) =>
+    editor.filter((s) => s.group === name && (forService[s.key] ?? through) === through);
 
   // A change goes once the hand rests, and a refusal is said at the field
   // that was typed wrong.

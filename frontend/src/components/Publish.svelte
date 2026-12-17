@@ -81,7 +81,37 @@
   const hands = (["subject", "email", "mark"] as Hand[]).map((h) => ({ value: h, label: handLabels[h] }));
   const handBusy: Record<Hand, string> = { subject: "Copying", email: "Copying", mark: "Checking" };
   const empty = $derived(!t?.brief || (t?.in_brief.length ?? 0) === 0);
+
+  // Substack sends the email, where the app cannot ask, so the checks
+  // that fail are named before the email is copied, in the box Publish
+  // shows for Kit. Copying sends nothing, so its button is no warning.
+  let copying = $state<Preview | null>(null);
+  const copyChecks = $derived(failing(copying));
+  async function hand(what: Hand) {
+    if (what !== "email") return preview.hand(what);
+    reading = true;
+    const p = await preview.load();
+    reading = false;
+    if (p && failing(p).failed.length > 0) copying = p;
+    else if (p) void preview.hand("email");
+  }
+  function copyAnyway() {
+    copying = null;
+    void preview.hand("email");
+  }
 </script>
+
+{#snippet failedList(failed: ReturnType<typeof failing>["failed"])}
+  {@const stories = failedStories(failed)}
+  <p>{failed.length === 1 ? "A check fails:" : "Checks that fail:"}</p>
+  <ul class="failed" data-private>
+    {#each stories as s, i (i)}
+      <li>
+        <span class="line"><span class="headline">{s.headline}</span><span class="wrong">&nbsp;· {s.wrong}</span></span>
+      </li>
+    {/each}
+  </ul>
+{/snippet}
 
 {#if handOver}
   <span class="split">
@@ -90,21 +120,21 @@
     {:else if gone && t?.brief}
       <button disabled>{publishWords(step, link, false)}</button>
     {:else}
-      <button disabled={!!preview.handing || empty} onclick={() => preview.hand(next)}
-        >{preview.handing ? handBusy[preview.handing] : handLabels[next]}</button
+      <button disabled={!!preview.handing || reading || empty} onclick={() => hand(next)}
+        >{preview.handing ? handBusy[preview.handing] : reading ? "Checking" : handLabels[next]}</button
       >
     {/if}
     <Pick
       value={next}
       options={hands}
-      onpick={(v) => preview.hand(v as Hand)}
+      onpick={(v) => hand(v as Hand)}
       label="What to copy"
       face="icon"
       icon="more"
       split
-      disabled={empty || gone || t?.earlier || !!preview.handing}
+      disabled={empty || gone || t?.earlier || !!preview.handing || reading}
     />
-    <Rule on={!!preview.handing} />
+    <Rule on={!!preview.handing || reading} />
   </span>
 {:else}
   <span class="split">
@@ -167,6 +197,17 @@
   </Confirm>
 {/if}
 
+{#if copying}
+  <Confirm title="Copy the email anyway?" oncancel={() => (copying = null)}>
+    <p>Substack sends what you paste, and the app cannot ask again there.</p>
+    {@render failedList(copyChecks.failed)}
+    {#snippet actions()}
+      <button onclick={() => (copying = null)}>Cancel</button>
+      <button onclick={copyAnyway}>Copy email</button>
+    {/snippet}
+  </Confirm>
+{/if}
+
 {#if asking}
   {@const at = asking.send_at}
   {@const scheduled = later(at, now())}
@@ -187,15 +228,7 @@
       </p>
     {/if}
     {#if checks.failed.length > 0}
-      {@const stories = failedStories(checks.failed)}
-      <p>{checks.failed.length === 1 ? "A check fails:" : "Checks that fail:"}</p>
-      <ul class="failed" data-private>
-        {#each stories as s, i (i)}
-          <li>
-            <span class="line"><span class="headline">{s.headline}</span><span class="wrong">&nbsp;· {s.wrong}</span></span>
-          </li>
-        {/each}
-      </ul>
+      {@render failedList(checks.failed)}
     {:else if checks.waiting.length > 0}
       <p>Some checks are still running.</p>
     {/if}

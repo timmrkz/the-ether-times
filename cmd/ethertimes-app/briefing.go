@@ -592,22 +592,44 @@ func (s *EtherTimes) MarkSent(anyway bool) (Marked, error) {
 	if err != nil {
 		return Marked{}, err
 	}
-	var feed publish.Finder = substack.Feed{Client: sources.Client(), Host: s.substackHost}
-	if s.substackFeed != nil {
-		feed = s.substackFeed
-	}
+	feed := s.substackFinder()
 	var missing string
 	p, err := s.sent(id, "mark sent", func(ctx context.Context) error {
 		_, err := s.publisher().MarkSent(ctx, id, feed, anyway)
-		if err != nil && !anyway && !errors.Is(err, publish.ErrOut) && !errors.Is(err, publish.ErrNotCopied) {
-			// Not found, or the feed could not be read: either way Tim
-			// is asked whether it went.
+		if errors.Is(err, publish.ErrNotFound) || errors.Is(err, publish.ErrUnread) {
+			// Either way Tim is asked whether it went.
 			missing = err.Error()
 			return nil
 		}
 		return err
 	})
 	return Marked{Preview: p, Missing: missing}, err
+}
+
+// substackFinder is the feed Mark sent reads, the publication's by
+// Settings unless a test hands in its own.
+func (s *EtherTimes) substackFinder() publish.Finder {
+	if s.substackFeed != nil {
+		return s.substackFeed
+	}
+	return substack.Feed{Client: sources.Client(), Host: s.substackHost}
+}
+
+// sentFromSubstack marks the newest brief sent, before a collection,
+// when its email was copied and the feed shows the post: Tim sent it
+// and did not press Mark sent. A brief the feed does not show stays as
+// it is, and the collection adds to it.
+func (s *EtherTimes) sentFromSubstack(ctx context.Context) {
+	id := s.current()
+	b, err := s.store.data.Brief(id)
+	if id == "" || err != nil || b.Step != istore.StepEmailCopied {
+		return
+	}
+	if _, err := s.publisher().MarkSent(ctx, id, s.substackFinder(), false); err != nil {
+		theLog.line(zerolog.InfoLevel, "brief").Err(err).Msg("a brief copied for Substack was not found sent before the collection")
+		return
+	}
+	theLog.line(zerolog.InfoLevel, "brief").Msg("a brief copied for Substack was found sent before the collection")
 }
 
 // copyRich puts html on the clipboard with text beside it, for a paste

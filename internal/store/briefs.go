@@ -378,6 +378,10 @@ type Email struct {
 	Subject string `json:"subject"`
 	HTML    string `json:"html"`
 	Cap     int    `json:"cap,omitempty"`
+	// Markdown is the email's text as it was copied for Substack, what
+	// the decision log keeps once it is marked sent, empty for a brief
+	// sent through Kit, whose log line is written at the send.
+	Markdown string `json:"markdown,omitempty"`
 }
 
 // How far publishing a brief got, Brief.Step. Each is written before the

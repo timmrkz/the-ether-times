@@ -406,15 +406,21 @@ func TestABriefIsHandedToSubstack(t *testing.T) {
 	if m.Missing == "" || m.Preview.Step != istore.StepEmailCopied {
 		t.Errorf("a post the feed does not show was marked: %+v", m)
 	}
+	// Sent from Substack and Mark sent forgotten: the next collection
+	// finds it on the feed and marks it sent before it adds a story.
 	feed.mu.Lock()
 	feed.title, feed.link, feed.at = p.Title, "https://theethertimes.substack.com/p/one", time.Now()
 	feed.mu.Unlock()
-	m, err = s.MarkSent(false)
+	s.sentFromSubstack(context.Background())
+	p, err = s.Preview()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.Missing != "" || m.Preview.Step != istore.StepSent || m.Preview.Link != "https://theethertimes.substack.com/p/one" {
-		t.Errorf("marked sent: %q %q %q", m.Missing, m.Preview.Step, m.Preview.Link)
+	if p.Step != istore.StepSent || p.Link != "https://theethertimes.substack.com/p/one" {
+		t.Errorf("found sent before a collection: %q %q", p.Step, p.Link)
+	}
+	if m, err := s.MarkSent(false); !errors.Is(err, publish.ErrOut) {
+		t.Errorf("Mark sent of a brief marked sent answered %+v, %v", m, err)
 	}
 	if _, err := s.CopyEmail(); !errors.Is(err, publish.ErrOut) {
 		t.Errorf("Copy email after the brief went answered %v", err)
