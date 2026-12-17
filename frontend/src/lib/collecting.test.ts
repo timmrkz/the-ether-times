@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { Collecting, CollectionEnd } from "./api";
-import { collectView, ended, pressed, pulses } from "./collecting";
+import { collectView, ended, forward, pressed, pulses } from "./collecting";
 
 const end = (e: Partial<CollectionEnd>): CollectionEnd => ({
   at: new Date(2026, 11, 10, 13, 2).toISOString(),
@@ -41,7 +41,7 @@ describe("Collect", () => {
     let c: Collecting | null = idle(end({ stopped: true, stopped_in: "judge", found: 7 }));
     expect(collectView(c)).toMatchObject({ button: "Continue", press: "collect" });
     c = pressed(c, collectView(c).press);
-    expect(collectView(c)).toMatchObject({ button: "Collecting", busy: true, status: "Grouping the stories, step 1 of 3" });
+    expect(collectView(c)).toMatchObject({ button: "Grouping", busy: true, status: "Grouping the stories, step 1 of 3" });
   });
 
   // How the last collection ended stays beside Collect, with the sources
@@ -72,16 +72,18 @@ describe("Collect", () => {
   });
 
   // After the sources come the stories: grouped, judged and drafted,
-  // each said on Collect with how far it came and which step of the run
-  // it is, the rule filling once over the whole run, each of its four
-  // steps a quarter until a run was timed, see stories.Editor.
+  // each named on Collect in a word with no count, as Tim asked on 17
+  // December 2026, and said on Sources with how far it came and which
+  // step of the run it is, the rule filling once over the whole run,
+  // each of its four steps a quarter until a run was timed, see
+  // stories.Editor.
   test("says the work on the stories while it runs", () => {
     const run = (stage: Collecting["stage"], done: number, total: number): Collecting => ({ ...idle(null), running: true, done: 12, total: 12, stage, stage_done: done, stage_total: total });
-    expect(collectView(run("group", 0, 0))).toMatchObject({ button: "Collecting", status: "Grouping the stories, step 2 of 4", fraction: 0.25 });
-    expect(collectView(run("judge", 3, 12))).toMatchObject({ status: "Judging 3 of 12 stories, step 3 of 4", fraction: 0.5625 });
+    expect(collectView(run("group", 0, 0))).toMatchObject({ button: "Grouping", status: "Grouping the stories, step 2 of 4", fraction: 0.25 });
+    expect(collectView(run("judge", 3, 12))).toMatchObject({ button: "Judging", status: "Judging 3 of 12 stories, step 3 of 4", fraction: 0.5625 });
     expect(collectView({ ...run("judge", 3, 12), stopping: true })).toMatchObject({ button: "Stopping", status: "Stopping", fraction: 0.5625 });
     // Drafting ran for minutes with no words beside the button, only the rule.
-    expect(collectView(run("draft", 0, 6))).toMatchObject({ button: "Collecting", status: "Drafting 0 of 6 stories, step 4 of 4", fraction: 0.75 });
+    expect(collectView(run("draft", 0, 6))).toMatchObject({ button: "Drafting", status: "Drafting 0 of 6 stories, step 4 of 4", fraction: 0.75 });
     expect(collectView(run("draft", 6, 6))).toMatchObject({ fraction: 1 });
     // The work after an act on Today reads no source: three steps.
     const after = (stage: Collecting["stage"], done: number, total: number): Collecting => ({ ...run(stage, done, total), done: 0, total: 0 });
@@ -96,6 +98,46 @@ describe("Collect", () => {
     expect(collectView(timed("judge", 0, 12)).fraction).toBeCloseTo(0.2);
     expect(collectView(timed("draft", 0, 6)).fraction).toBeCloseTo(0.8);
     expect(collectView({ ...timed("", 0, 0), done: 6, total: 12 }).fraction).toBeCloseTo(0.05);
+    // By units: last time 12 sources and 30 stories judged, this time
+    // 60 stories, so judging takes 120 s of the run's 160 s.
+    const counted = (stage: Collecting["stage"], done: number, total: number): Collecting => ({
+      ...run(stage, done, total),
+      units: { read: 12 },
+      last: end({ took, units: { read: 12, judge: 30 } }),
+    });
+    expect(collectView(counted("judge", 0, 60)).fraction).toBeCloseTo(20 / 160);
+    expect(collectView(counted("judge", 30, 60)).fraction).toBeCloseTo(80 / 160);
+  });
+
+  // The rule never falls while a run goes on, even when a step's count
+  // comes in and makes its share grow: it holds until the work passes
+  // it. A new run, or the end, starts it from what it says.
+  test("keeps the rule going forward through a run", () => {
+    const shown = forward();
+    const took = { read: 10_000, group: 10_000, judge: 60_000, draft: 20_000 };
+    const at = (stage: Collecting["stage"], done: number, total: number, units?: Record<string, number>): Collecting => ({
+      ...idle(end({ took, units: { read: 12, judge: 10 } })),
+      running: true,
+      done: 12,
+      total: 12,
+      stage,
+      stage_done: done,
+      stage_total: total,
+      units,
+    });
+    const see = (c: Collecting) => shown(c, collectView(c)).fraction;
+    expect(see(at("judge", 5, 10, { read: 12 }))).toBeCloseTo(0.5);
+    // Forty stories to judge, not ten: judging grows, and the rule holds.
+    expect(collectView(at("judge", 5, 40, { read: 12 })).fraction).toBeLessThan(0.5);
+    expect(see(at("judge", 5, 40, { read: 12 }))).toBeCloseTo(0.5);
+    expect(see(at("judge", 39, 40, { read: 12 }))).toBeGreaterThan(0.5);
+    // The run ends, and a new one starts from where it is.
+    expect(see(idle(end({ took })))).toBe(-1);
+    expect(see(at("group", 0, 0))).toBeCloseTo(0.1);
+    // A run after an act on Today starts at an earlier step than the
+    // last one stood at, with no end heard between: it starts over.
+    shown(at("draft", 1, 2), collectView(at("draft", 1, 2)));
+    expect(see({ ...at("group", 0, 0), done: 0, total: 0 })).toBeCloseTo(0);
   });
 
   // No language model means the stories are only grouped, which Collect

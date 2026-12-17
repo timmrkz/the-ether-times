@@ -7,10 +7,11 @@ import { stepOf, wholeRun } from "./rule";
 
 export type CollectView = {
   // The words on the button, and what a press does. While a collection
-  // runs the button says what it is doing, Collecting, as every button
-  // with work in hand does, and a press stops it, as Tim asked on 14
-  // December 2026.
-  button: "Collect" | "Collecting" | "Stopping" | "Continue";
+  // runs the button says what it is doing, as every button with work in
+  // hand does, and a press stops it, as Tim asked on 14 December 2026.
+  // It names the step at work in a word, with no count, Collecting,
+  // Grouping, Judging or Drafting, as Tim asked on 17 December 2026.
+  button: "Collect" | "Collecting" | "Grouping" | "Judging" | "Drafting" | "Stopping" | "Continue";
   press: "collect" | "stop" | "";
   // Running work wears the rule along Collect's foot, with how far it
   // came, -1 when not known.
@@ -40,11 +41,13 @@ const of = (c: Collecting, one: string, many: string) =>
 // Go side.
 // Every stage has its words, or the build fails, so no stretch of a run
 // is shown with none: drafting once was, for minutes.
-const stages: Record<Collecting["stage"], { says: (c: Collecting) => string }> = {
-  "": { says: (c) => (c.total === 0 ? "Collecting" : `${c.done} of ${c.total} sources, ${items(c.found).toLowerCase()}`) },
-  group: { says: () => "Grouping the stories" },
-  judge: { says: (c) => `Judging${of(c, "story", "stories")}` },
-  draft: { says: (c) => `Drafting${of(c, "story", "stories")}` },
+// The line on Sources says how far the step came, and the button only
+// its word.
+const stages: Record<Collecting["stage"], { word: CollectView["button"]; says: (c: Collecting) => string }> = {
+  "": { word: "Collecting", says: (c) => (c.total === 0 ? "Collecting" : `${c.done} of ${c.total} sources, ${items(c.found).toLowerCase()}`) },
+  group: { word: "Grouping", says: () => "Grouping the stories" },
+  judge: { word: "Judging", says: (c) => `Judging${of(c, "story", "stories")}` },
+  draft: { word: "Drafting", says: (c) => `Drafting${of(c, "story", "stories")}` },
 };
 
 // The steps of a collection, in the order they run.
@@ -70,12 +73,20 @@ export function collectView(c: Collecting | null, now: Date = new Date()): Colle
   // How far the whole run came, the rule filling once from reading the
   // sources to drafting, each step the share of the time it took the
   // last time, never starting over at each, as Tim asked on 12 December
-  // 2026. Work after an act on Today reads no source, so it has one step
-  // fewer. Go names the reading "read" in what it kept.
+  // 2026, by its units of work, the sources read and the stories judged
+  // and drafted, as he chose on 17 December 2026. Work after an act on
+  // Today reads no source, so it has one step fewer. Go names the
+  // reading "read" in what it kept.
   const steps = (c: Collecting) => (c.total > 0 || !c.stage ? runSteps : runSteps.slice(1));
-  const took = (c: Collecting) => (c.last?.took ? { ...c.last.took, "": c.last.took.read ?? 0 } : undefined);
+  const read = (m?: Record<string, number>) => (m ? { ...m, "": m.read ?? 0 } : undefined);
+  const units = (c: Collecting) => ({
+    last: read(c.last?.units),
+    now: { ...read(c.units), "": c.total, ...(c.stage ? { [c.stage]: c.stage_total } : {}) },
+  });
   const fraction = (c: Collecting) =>
-    c.stage ? wholeRun(steps(c), c.stage, c.stage_done, c.stage_total, took(c)) : wholeRun(steps(c), "", c.done, c.total, took(c));
+    c.stage
+      ? wholeRun(steps(c), c.stage, c.stage_done, c.stage_total, read(c.last?.took), units(c))
+      : wholeRun(steps(c), "", c.done, c.total, read(c.last?.took), units(c));
   const said = (c: Collecting) => `${stages[c.stage].says(c)}, step ${stepOf(steps(c), c.stage)}`;
   if (c?.running && c.stopping) {
     return {
@@ -91,7 +102,7 @@ export function collectView(c: Collecting | null, now: Date = new Date()): Colle
   }
   if (c?.running) {
     return {
-      button: "Collecting",
+      button: stages[c.stage].word,
       press: "stop",
       busy: true,
       fraction: fraction(c),
@@ -141,6 +152,24 @@ export function collectView(c: Collecting | null, now: Date = new Date()): Colle
           .join(" "),
     failed,
     noModel,
+  };
+}
+
+// What shows a collection, kept going forward: the rule's share never
+// falls while a run goes on, since a step's share grows when its count of
+// units comes in, see wholeRun, and a fall would start the rule over,
+// see follow in lib/rule.ts. It holds where it is until the work passes
+// it. A run that ends, or a new one, which starts at an earlier step,
+// starts from what it says.
+export function forward(): (c: Collecting | null, view: CollectView) => CollectView {
+  let most = -1;
+  let step = -1;
+  return (c, view) => {
+    const at = c ? runSteps.indexOf(c.stage) : -1;
+    if (!view.busy || view.fraction < 0 || at < step) most = -1;
+    step = view.busy ? at : -1;
+    most = Math.max(most, view.fraction);
+    return view.busy && view.fraction >= 0 ? { ...view, fraction: most } : view;
   };
 }
 

@@ -183,4 +183,16 @@ describe("a whole run on the rule", () => {
     expect(wholeRun(steps, "d", 1, 1, took)).toBeCloseTo(1);
     expect(wholeRun(steps, "b", 0, 0, {})).toBe(0.25);
   });
+
+  // By units of work, a step takes the time one unit took last time,
+  // times the units it has now: judging 60 stories at 1 s each is twice
+  // the rule of last time's 30, and a step with no count keeps its time.
+  test("shares a run by its units of work", () => {
+    const steps = ["read", "judge"];
+    const took = { read: 30_000, judge: 30_000 };
+    expect(wholeRun(steps, "judge", 0, 60, took)).toBeCloseTo(0.5);
+    expect(wholeRun(steps, "judge", 0, 60, took, { last: { judge: 30 }, now: { judge: 60 } })).toBeCloseTo(1 / 3);
+    expect(wholeRun(steps, "judge", 0, 60, took, { last: { judge: 30 } })).toBeCloseTo(0.5);
+    expect(wholeRun(steps, "judge", 60, 60, took, { last: { judge: 30 }, now: { judge: 60 } })).toBeCloseTo(1);
+  });
 });

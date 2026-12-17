@@ -749,6 +749,9 @@ export interface Collecting {
   // The stories the stage still works on, whose marks run on Today, null
   // or empty while it collects and groups.
   working?: string[] | null;
+  // How many units of work each step of this run had so far, the
+  // sources read as "read", the stories judged or drafted by stage.
+  units?: Record<string, number>;
   last: CollectionEnd | null;
 }
 
@@ -770,8 +773,10 @@ export interface CollectionEnd {
   // Answers of the model that did not fit, twice.
   unfit: number;
   // How long the reading, "read", and each stage after it took, in
-  // milliseconds, for the next run's rule.
+  // milliseconds, and how many units of work each had, for the next
+  // run's rule.
   took?: Record<string, number>;
+  units?: Record<string, number>;
 }
 
 export function onCollecting(fn: (c: Collecting) => void): () => void {
