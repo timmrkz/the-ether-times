@@ -56,8 +56,10 @@ var reserved = map[string]bool{
 	"jobs": true, "download": true, "communities": true, "lists": true, "status": true,
 }
 
-// Handle reads an account as Tim gives it, @name, name or a link to its
-// page on x.com or twitter.com, and gives its name without the @.
+// Handle reads an account's address, the link to its page on x.com or
+// twitter.com, and gives its name. The @name and the bare name an older
+// build kept as an address are read too, so its sources can be written
+// as links, see collect.AddStarting.
 func Handle(address string) (string, error) {
 	a := strings.TrimSpace(address)
 	if strings.Contains(a, "://") {
@@ -91,18 +93,21 @@ func Page(address string) string {
 	return "https://x.com/" + h
 }
 
-// Recognise reads what Tim typed to add a source as an X account, @name
-// or a link on x.com or twitter.com, and gives its address, @name. Text
-// that is not about X gives "", and an account written wrong an error.
+// Recognise reads what Tim typed to add a source as an X account, a link
+// on x.com or twitter.com, and gives its address, the link to its page,
+// https://x.com/<name>. A source is a link and nothing else, as Tim
+// asked on 17 December 2026: @name is no address, since an @ names an
+// account on more sites than X. Text that is not a link on X gives "",
+// and an account written wrong an error.
 func Recognise(text string) (string, error) {
-	if !strings.HasPrefix(text, "@") && !onX(text) {
+	if !onX(text) {
 		return "", nil
 	}
 	h, err := Handle(text)
 	if err != nil {
 		return "", err
 	}
-	return "@" + h, nil
+	return "https://x.com/" + h, nil
 }
 
 // Post reads a link to one post on x.com or twitter.com, which a story's

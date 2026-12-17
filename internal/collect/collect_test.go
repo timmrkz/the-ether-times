@@ -337,7 +337,7 @@ func TestAReaderThatPanicsFailsItsSourceAlone(t *testing.T) {
 // failure of the source, see NoKey. The key it has goes to the reader.
 func TestAKeyIsHandedOverOrItsSourceWaits(t *testing.T) {
 	st, c := open(t)
-	ids := add(t, st, store.KindX, "@a")
+	ids := add(t, st, store.KindX, "https://x.com/a")
 	var got string
 	ring := keyring{}
 	col := &Collector{Store: st, Keys: ring, Kinds: map[store.SourceKind]Kind{store.KindX: {Key: keys.X, Reader: reader(func(_ context.Context, req sources.Request) (sources.Result, error) {
@@ -378,7 +378,7 @@ func paid(t *testing.T, n, parallel int) (*Collector, *store.Store, *clock, []in
 	_ = st.Update(func(d *store.Data) error { return d.SetSetting(store.XBudget, []byte("1"), c.now()) })
 	var handles []string
 	for i := range n {
-		handles = append(handles, fmt.Sprintf("@a%d", i))
+		handles = append(handles, fmt.Sprintf("https://x.com/a%d", i))
 	}
 	ids := add(t, st, store.KindX, handles...)
 	col := &Collector{Store: st, Keys: keyring{keys.X: "t"}, Parallel: parallel,
@@ -624,7 +624,7 @@ func TestNoTokenIsWrittenAnywhere(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	add(t, st, store.KindX, "@alice", "@bob")
+	add(t, st, store.KindX, "https://x.com/alice", "https://x.com/bob")
 	col := &Collector{Store: st, Keys: keyring{keys.X: token}, Kinds: map[store.SourceKind]Kind{
 		store.KindX: {Reader: x.Reader{Client: srv.Client(), API: srv.URL}, Key: keys.X, Paid: store.PaidX},
 	}}

@@ -39,7 +39,7 @@ func Readers(client *http.Client) Kinds {
 		store.KindX: {Name: "X", Reader: x.Reader{Client: client}, Key: keys.X, Paid: store.PaidX, Recognise: x.Recognise, Page: x.Page,
 			Given: x.Embed{Client: client}, Suggest: 2, Post: x.Post},
 		store.KindFarcaster: {Name: "Farcaster", Reader: farcaster.Reader{Client: client}, Key: keys.Neynar,
-			Recognise: farcaster.Recognise, Title: farcaster.Title, Page: farcaster.Page},
+			Recognise: farcaster.Recognise, Page: farcaster.Page},
 		store.KindData: {Name: "Data", Reader: data.Reader{Client: client}, Title: data.Title, Page: data.Page, Quiet: true, Walks: true, Most: 3, PlaceName: data.PlaceName,
 			Starting: data.Starting(), Knows: data.Known, Recognise: data.Recognise},
 		store.KindEvents: {Name: "Events", Reader: events.Reader{Client: client}, Title: events.Title, Page: events.Page, Quiet: true,
@@ -57,8 +57,8 @@ type Kinds map[store.SourceKind]Kind
 var ErrNotASource = errors.New("this names no source. A search is added as search: and its words")
 
 // Recognise reads what Tim typed or pasted to add a source: whatever a
-// kind's Recognise knows, an X account, a Farcaster channel, a
-// repository's page, search: or tweets: and words. A link none of them
+// kind's Recognise knows, the link to an X account, a Farcaster account
+// or channel, a repository's page, or search: or tweets: and words. A link none of them
 // knows is given with no kind, for Probe to ask. Words that are none of
 // these name no source, since the field they are typed in also searches
 // the list.
@@ -102,7 +102,8 @@ func (k Kinds) sorted() []store.SourceKind {
 }
 
 // Title is how Sources names a source: its name when it has one, what
-// its kind makes of its address, or its address.
+// its kind makes of its address, or its address, a link without its
+// https://, as a feed's is.
 func (k Kinds) Title(s store.Source) string {
 	if s.Name != "" {
 		return s.Name
@@ -110,7 +111,7 @@ func (k Kinds) Title(s store.Source) string {
 	if title := k[s.Kind].Title; title != nil {
 		return title(s.Address)
 	}
-	return s.Address
+	return strings.TrimPrefix(s.Address, "https://")
 }
 
 // Page is where a person looks at s on the web, as its name in Sources

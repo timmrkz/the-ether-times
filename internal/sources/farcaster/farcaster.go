@@ -49,49 +49,47 @@ var (
 	hash     = regexp.MustCompile(`^0x[0-9a-f]{8,64}$`)
 )
 
-// Recognise reads what Tim typed to add a source as a Farcaster channel,
-// /ethereum, or a link on farcaster.xyz or warpcast.com to an account or
-// a channel, and gives its address, /channel or @name. Text that is not
-// about Farcaster gives "", and one written wrong an error.
+// Recognise reads what Tim typed to add a source as a Farcaster account
+// or channel, a link on farcaster.xyz or warpcast.com, and gives its
+// address, the link to its page: https://farcaster.xyz/<name> or
+// https://farcaster.xyz/~/channel/<name>. A source is a link and nothing
+// else, as Tim asked on 17 December 2026, so /channel and @name are no
+// addresses. Text that is not a link on Farcaster gives "", and one
+// written wrong an error.
 func Recognise(text string) (string, error) {
 	u, err := url.Parse(text)
-	onFarcaster := err == nil && u.Host != "" && sources.Site(u.Host) == "farcaster.xyz"
-	if !strings.HasPrefix(text, "/") && !onFarcaster {
+	if err != nil || u.Host == "" || sources.Site(u.Host) != "farcaster.xyz" {
 		return "", nil
 	}
 	f, err := ParseAddress(text)
 	if err != nil {
 		return "", err
 	}
-	if f.Channel != "" {
-		return "/" + f.Channel, nil
-	}
-	return "@" + f.User, nil
-}
-
-// Title is how Sources names a Farcaster source: a channel as Farcaster
-// /name, an account as its @name.
-func Title(address string) string {
-	if f, err := ParseAddress(address); err == nil && f.Channel != "" {
-		return "Farcaster /" + f.Channel
-	}
-	return address
+	return f.Page(), nil
 }
 
 // Page is the channel's or the account's page on farcaster.xyz.
 func Page(address string) string {
 	f, err := ParseAddress(address)
-	switch {
-	case err != nil:
+	if err != nil {
 		return ""
-	case f.Channel != "":
+	}
+	return f.Page()
+}
+
+// Page is the channel's or the account's page on farcaster.xyz, its
+// address.
+func (f Feed) Page() string {
+	if f.Channel != "" {
 		return "https://farcaster.xyz/~/channel/" + f.Channel
 	}
 	return "https://farcaster.xyz/" + f.User
 }
 
-// ParseAddress reads a source's address as Tim gives it: @name or a
-// link to the account, /ethereum or a link to the channel.
+// ParseAddress reads a source's address, the link to an account or a
+// channel. The @name and /channel an older build kept as an address are
+// read too, so its sources can be written as links, see
+// collect.AddStarting.
 func ParseAddress(address string) (Feed, error) {
 	a := strings.ToLower(strings.TrimSpace(address))
 	if strings.Contains(a, "://") {

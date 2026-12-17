@@ -135,7 +135,10 @@ link in the chosen browser profile, `/usr/bin/open` in
   kind in `internal/store/sources.go`. It reads through `sources.Fetch`
   and writes nothing. The same package says how what the user types becomes
   one of its sources, `Recognise` or `Probe`, and how Sources names it,
-  `Title`, knowing its site by `sources.Site`. Then one line in the
+  `Title`, knowing its site by `sources.Site`. A source's address is a
+  link, its page, written one way, never a site's own way of naming it
+  like @name, as the user asked on 17 December 2026. A search's words
+  are the one address that is no link. Then one line in the
   table of kinds, `collect.Readers`, and nothing else in the app names
   the kind.
 - Something a person does that the brief learns from: a line in the

@@ -3,6 +3,7 @@ package collect
 import (
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"ethertimes/internal/store"
@@ -24,7 +25,7 @@ var Starting = []store.Source{
 	{Kind: store.KindGitHub, Address: "https://github.com/ethereum/go-ethereum"},
 	{Kind: store.KindGitHub, Address: "https://github.com/ethereum/consensus-specs"},
 	{Kind: store.KindFeed, Address: "https://blog.ethereum.org/feed.xml"},
-	{Kind: store.KindFarcaster, Address: "/ethereum"},
+	{Kind: store.KindFarcaster, Address: "https://farcaster.xyz/~/channel/ethereum"},
 }
 
 // AddStarting adds the starting sources once, as at, before anything
@@ -32,7 +33,9 @@ var Starting = []store.Source{
 // whenever the app has none of them in any state, so a folder made before
 // a kind came reads them too, and one Tim removed stays removed. It
 // removes a source whose kind's reader no longer knows its address,
-// Kind.Knows, which an older build added.
+// Kind.Knows, which an older build added, and writes an address an
+// older build kept in a site's own way, @name or /channel, as the link
+// it stands for, see asLink.
 func AddStarting(st *store.Store, kinds Kinds, at time.Time) error {
 	return st.Update(func(d *store.Data) error {
 		if !d.Started {
@@ -46,9 +49,29 @@ func AddStarting(st *store.Store, kinds Kinds, at time.Time) error {
 			if k, ok := kinds[s.Kind]; ok && k.Knows != nil && s.State != store.Removed && !k.Knows(s.Address) {
 				s.Was, s.State = s.State, store.Removed
 			}
+			s.Address = asLink(kinds[s.Kind], s.Address)
 		}
 		return nil
 	})
+}
+
+// asLink is a source's address as a link. Every source is one, as Tim
+// asked on 17 December 2026, so a source is named the same way on every
+// site: an @ names an account on X, on Farcaster and on more sites
+// besides. An older build kept an X account as @name and a Farcaster
+// account or channel as @name or /channel, so such an address is
+// written as its kind's page, the link Recognise gives for it now. An
+// address that is a link already, or one its kind cannot write as one,
+// a search's words, is kept as it is.
+func asLink(k Kind, address string) string {
+	if strings.Contains(address, "://") || k.Page == nil || k.Recognise == nil {
+		return address
+	}
+	link, err := k.Recognise(k.Page(address))
+	if err != nil || link == "" {
+		return address
+	}
+	return link
 }
 
 // addEach adds each of srcs as an active source, as at, but for one the app

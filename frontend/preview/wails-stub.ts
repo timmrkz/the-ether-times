@@ -268,7 +268,7 @@ let linksWhere = {
 const srcRows = location.search.includes("nosources")
   ? []
   : [
-      srcRow(1, "@example_client", "X", "good", "OK", 126, 9, 630_000),
+      srcRow(1, "x.com/example_client", "X", "good", "OK", 126, 9, 630_000),
       srcRow(2, "ethresear.ch", "Forum", "good", "OK", 58, 3, -1),
       srcRow(3, "ethereum/pm", "GitHub", "good", "OK", 31, 4, -1),
       srcRow(4, "Exa news scout", "Search", "good", "OK", 140, 3, 2_200_000),
@@ -277,7 +277,7 @@ const srcRows = location.search.includes("nosources")
       srcRow(7, "EF blog", "Feed", "good", "OK", 4, 2, -1),
       srcRow(8, "forum.example-gov.org", "Forum", "bad", "Failed", 0, 0, -1),
       srcRow(9, "Farcaster ethereum channel", "Farcaster", "good", "OK", 480, 1, -1),
-      srcRow(10, "@example_defi", "X", "good", "OK", 345, 0, 1_730_000),
+      srcRow(10, "x.com/example_defi", "X", "good", "OK", 345, 0, 1_730_000),
       srcRow(11, "example-client.dev/blog", "Feed", "warn", "Empty", 0, 0, -1),
       srcSite(srcRow(17, "growthepie", "Data", "good", "OK", 9, 1, -1)),
       srcFound(srcLife(srcRow(12, "blog.example-client.dev", "Feed", "new", "New", 0, 0, -1), "suggested", "Linked from 2 stories in briefs"), "Briefs", "Example Client v2.3, the release notes", 2),

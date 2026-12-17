@@ -7,8 +7,10 @@
   // Tim chose so on 16 December 2026. How the last collection went stays
   // here, under the bar, with the sources that failed.
   //
-  // Typing narrows the rows, and Enter adds what was typed: an @account,
-  // a Farcaster /channel, a link, or search: and words for the Exa scout.
+  // Typing narrows the rows, and Enter adds what was typed: a link, to an
+  // account, a channel, a feed or a site, or search: and words for the
+  // Exa scout. A source is a link, never an @account, as Tim asked on 17
+  // December 2026.
   // Words alone only narrow the rows, since a search costs money each
   // time it runs. What cannot be added says why at the field. Why a
   // source failed is behind the info mark in its health, which shows
@@ -240,7 +242,7 @@
         bind:value={typed}
         bind:field={search}
         aria-label="Search sources"
-        placeholder="Search, or add an @account, a link or search: words"
+        placeholder="Search, or add a link or search: words"
         disabled={adding}
         oninput={() => (problem = "")}
         onkeydown={(e: KeyboardEvent) => e.key === "Enter" && add()}
@@ -261,7 +263,7 @@
        last collection went, beside the sources it read. -->
   <p class="run-line">{#if suggesting || finding.now?.running}<Find line />{:else}<Collect line />{/if}</p>
   {#if page && page.sources.length === 0 && gone.length === 0}
-    <Empty head="No sources yet" line="Paste a link, an @account, a /channel, or search: and words into the field above, and press Enter." />
+    <Empty head="No sources yet" line="Paste a link, or search: and words, into the field above, and press Enter." />
   {:else if page}
     <div class="body">
       <div class="stats">

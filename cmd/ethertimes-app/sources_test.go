@@ -22,7 +22,7 @@ func sourcesApp() *EtherTimes {
 // at the field.
 func TestASourceTypedInSourcesIsAdded(t *testing.T) {
 	s := sourcesApp()
-	for _, typed := range []string{"@VitalikButerin", "github.com/ethereum/pm", "/ethereum"} {
+	for _, typed := range []string{"https://x.com/VitalikButerin", "github.com/ethereum/pm", "https://farcaster.xyz/~/channel/ethereum"} {
 		r, err := s.AddSource(typed)
 		if err != nil {
 			t.Fatalf("%q: %v", typed, err)
@@ -31,7 +31,7 @@ func TestASourceTypedInSourcesIsAdded(t *testing.T) {
 			t.Fatalf("%q was added as %+v", typed, r)
 		}
 	}
-	if _, err := s.AddSource("@vitalikbuterin"); !errors.Is(err, collect.ErrThere) {
+	if _, err := s.AddSource("twitter.com/vitalikbuterin"); !errors.Is(err, collect.ErrThere) {
 		t.Fatalf("the same account again said %v", err)
 	}
 	page, err := s.Sources()
@@ -62,7 +62,7 @@ func TestASourceTypedInSourcesIsAdded(t *testing.T) {
 func TestASourceRemovedIsPutBackWhereItWas(t *testing.T) {
 	s := sourcesApp()
 	var ids []int64
-	for _, typed := range []string{"@a", "@b", "@c"} {
+	for _, typed := range []string{"https://x.com/a", "https://x.com/b", "https://x.com/c"} {
 		r, err := s.AddSource(typed)
 		if err != nil {
 			t.Fatal(err)
